@@ -3,50 +3,42 @@
 Updated 2026-12-24 ~14:50. Mode: **unattended** (owner 10:50 "stop asking and run unattended"; owner is
 occasionally present and talking).
 
-## Where we are (PAUSED for a session switch, owner ~2026-12-24 evening)
+## Where we are
 
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH"; merge to main + push when a plan is done and
-reviewed; small flash/monitor on `/dev/cu.usbserial-16` may go direct). Owner asked to pause at a clean point to switch
-sessions; no new work started after that.
+reviewed; small flash/monitor on `/dev/cu.usbserial-16` may go direct).
 
-Executed with superpowers:subagent-driven-development; each lane has a ledger (git-ignored) — **read it first**:
-- **Plan 3a, firmware look** — `docs/superpowers/plans/2026-12-24-firmware-look.md`, branch `firmware-look` in this
-  checkout; ledger `.superpowers/sdd/2026-12-24-firmware-look/progress.md`. Tasks 1–8 complete and reviewed; Tasks 1–9
-  reviewed; Task 10 done (flashed: the board now shows the new look, V1.2.0, joins, HOME) but its task review is not run.
-  Remaining: T10 review, final whole-branch review (opus), one fix wave, merge to main, push.
-- **Plan 2, server core** — `docs/superpowers/plans/2026-12-24-server-core.md`, worktree
-  `/Users/caw/git/esp32-workout-server`, branch `server-core`; ledger
-  `/Users/caw/git/esp32-workout-server/.superpowers/sdd/2026-12-24-server-core/progress.md`. Tasks 1–7 complete
-  and reviewed; Task 8 (stats) committed 55ea0c0, review not run. Open: Task 8 review, Task 5
-  fix round 2 (login limiter eviction — see ledger), Task 9 (config, backup, Docker, smoke test; docker build is a
-  heavy run, offline), final review, merge, push. One server implementer at a time in the worktree (ruling).
-- **Plans 3b / 3c** (firmware domain + screens) written and committed on firmware-look; 3b's seed ids aligned to the
-  server's `protocol/seed.json` (ruling in the plan). Start after 3a merges. 3b Task 12 needs a one-time
-  `device.sh journal-init` (old art data in the journal region).
-- The board runs the new look (V1.2.0, commit 0f58f91). 👉 Owner: look at the board's frame and setup pages vs the mockups.
+- **Plan 3a, firmware look: DONE, on main and pushed** (3b3c7e5..6e3fac2): SIBYL palette dark+light, Saira type scale,
+  outline widgets, mockup keyboard, 32 px status bar + 56 px tab bar, setup pages; reviewed per task + final opus review
+  + one fix wave. The board runs it (V1.2.0: boots, joins, HOME). 👉 Owner: look at the board vs the mockups.
+- **Plan 2, server core** — worktree `/Users/caw/git/esp32-workout-server`, branch `server-core`; ledger
+  `/Users/caw/git/esp32-workout-server/.superpowers/sdd/2026-12-24-server-core/progress.md` (read it first). Tasks 1–8
+  complete and reviewed; Task 9 (config, backups, Docker, smoke) in progress; then final review, merge, push.
+- **Next: plan 3b** (`docs/superpowers/plans/2026-12-24-firmware-domain.md`, 12 tasks), then 3c
+  (`…-firmware-screens.md`, 11 tasks). 3b reads the server's `protocol/seed.json` once plan 2 is on main. 3b Task 12
+  needs a one-time `device.sh journal-init` (old art data in the journal region).
 
-## Owner look (plan 3a)
+## Carry into plan 3b / 3c (from plan 3a's reviews)
 
-Owner look: the board's frame (status bar, header, tab bar) and setup pages vs the mockups; the refused-password and
-TRY AGAIN paths. Flashed 0f58f91 on `/dev/cu.usbserial-16` (2026-12-24): boots, joins the saved network, `app: home`.
+- 3b: 13 copy rows referenced nowhere (line, commute, departs_in, departs_now, appearance, birthday, ok, minutes_unit,
+  commutes, lines, never, from, to) + lunar/pause helpers in time_text; `is_wpa_password` lacks a multibyte test; the
+  open network's "Joining…" row is kept by index, so after a re-scan TRY AGAIN can label the wrong row;
+  -Wmissing-field-initializers in setup_controller.cpp.
+- 3c: primary button has no pressed look (pressed fill = normal fill; decide); the keyboard upper-cases its own copy
+  words outside `shown_text`; `place_in_bar`/`BarPlace` unused; fonts: title clip range in fix_font_metrics.py wider
+  than measured, icon fonts' line_height 18/16/12 vs type_tokens 22/20/16, Saira instanced twice for 500/300; sim
+  checks: disabled-keyboard check lacks a positive control, the non_latin shot never shows the placeholder glyph,
+  `check_names_as_given` not called in 5ghz.back/unusable.retry/offline, boot checks measure "1.2.3" not the shown
+  string, duplicated pixel helpers in sim_scenarios_app.cpp, §8 tags a span group by its tallest role.
+- Plan 3a rulings worth knowing: accented capitals (À É …) may clip ≤3 px at the top in `title` (titles only show the
+  app's own English); network names never go in label/button/title roles (they upper-case); a disabled keyboard is
+  non-clickable while joining.
 
 ## Handover items for the owner (decided provisionally)
 
 - Seed equipment: front squats, bench press, deadlifts seeded as **barbell**, Russian twists bodyweight, shrugs and
   reverse raises dumbbell (from OWNER-ROUTINE's names). Confirm; editable on device/web (E16).
 - Keyboard without å ä ö (Keyboard mockup). Calf raises with or without dumbbells.
-
-## Carry into plan 3 (from the firmware-base reviews)
-
-- Prune dead commute code before building on it: ~370 KB unused Chinese fonts, 27 unused copy rows (prune with
-  `copy_test`, `make_fonts.sh`, `check_glyphs.py`), `page_stack` + its test's commute keys, main REQUIRES `demo`,
-  commute tables in `check_layout.py`/`check_roles.py`, `icons.h` leftovers (duplicate E429, old icon constants),
-  unused setup view members, `demo_system_time.h` CONFIG_COMMUTE_DEMO_DATA comment, logbook "SL" comments.
-- `device.sh restore` overwrites the journal partition: add a guard before the journal holds sets (P1/Y3).
-- Safe start: read-only stores are not enforced yet (`AppPorts::store` kept for it); 30-min retry is unconditional.
-- Sim gaps: no sim run for "joined, clock not synced → HOME" (host-tested) or "safe start leaves the radio alone".
-- The keyboard has Swedish letters (å ä ö) while the UI is English — owner's call.
-- Selected-tab colour is S's blue; design language accent is cyan.
 
 ## Carry into plan 4
 
