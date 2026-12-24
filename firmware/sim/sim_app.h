@@ -21,6 +21,7 @@ struct AppStart {
   bool has_wifi = true;           // the router answers
   bool is_clock_set = true;       // the clock kept its time (else SNTP sets it 2 s after the link comes up)
   bool is_safe_start = false;
+  bool stops_at_boot_screen = false;  // returns with the boot screen up, before start_app (the start_up scenario)
 };
 
 // Starts the app on the demo sources, Thursday 24 December 2026, 09:41 Stockholm time.

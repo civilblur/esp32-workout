@@ -6,6 +6,7 @@
 #include "app/model/start_plan.h"
 #include "app/ui/safe_start_view.h"
 #include "app_shell/frame.h"
+#include "boot_screen.h"
 #include "copy/time_text.h"
 #include "local_time/model/stockholm_time.h"
 #include "setup_controller.h"
@@ -137,6 +138,7 @@ void AppController::show_tab(app_shell::AppTab tab) {
 
 void AppController::adopt_screen() {
   lv_obj_t* active = lv_screen_active();
+  release_boot_screen();  // the first screen the app loads replaces the boot screen
   if (active == screen_) return;
   lv_obj_t* old = std::exchange(screen_, active);
   if (old != nullptr) lv_obj_delete_async(old);

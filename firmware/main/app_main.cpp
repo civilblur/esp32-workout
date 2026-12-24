@@ -26,6 +26,7 @@
 #include "cJSON.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_lvgl_port.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "local_time/adapter/sntp_system_time.h"
@@ -257,7 +258,14 @@ extern "C" void app_main() {
   board::wait_after_crashes_before_display();
   if (!shared::start_nvs()) ESP_LOGE(kLogTag, "NVS unusable: every setting read and write fails this run");
   start_json_memory();
-  board::start_board();  // the boot screen shows from here until start_app's first screen
+  board::start_board();
+  if (lvgl_port_lock(0)) {  // the boot screen shows from here until start_app's first screen
+    app::show_boot_screen();
+    lvgl_port_unlock();
+    ESP_LOGI(kLogTag, "boot screen shown");
+  } else {
+    ESP_LOGE(kLogTag, "boot screen: the LVGL lock was not taken");
+  }
   // Not in a safe start: a crash there must lead to the 30 min wait, not to another safe start at once.
   if (!crash_start.is_safe_start) board::note_display_started();
   log_memory("boot", true);
@@ -277,7 +285,6 @@ extern "C" void app_main() {
                                                                     : std::function<int32_t()>()});
     static logbook::NullEventLog no_event_log;  // the event log is off without the `log` partition
     logbook::EventLog* event_log = logbook::get_event_log();
-    lv_obj_t* boot_screen = lv_screen_active();
     app::start_app({.network = device->network_service,
                     .store = device->app_store,
                     .clock = device->clock_service,
@@ -287,7 +294,6 @@ extern "C" void app_main() {
                     .wall_clock = device->clock_source,
                     .restart = [] { esp_restart(); },
                     .log = log_app_line});
-    if (lv_screen_active() != boot_screen) lv_obj_delete(boot_screen);  // the app owns the screens from here
     ESP_LOGI(kLogTag, "app started; free heap %u, %s", static_cast<unsigned>(esp_get_free_heap_size()),
              is_safe_start ? "safe start" : "live Wi-Fi, SNTP clock");
     log_memory("app started", true);

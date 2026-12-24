@@ -8,6 +8,7 @@
 #include "app/model/start_plan.h"
 #include "local_time/service/clock_service.h"
 #include "logbook/port/event_log.h"
+#include "lvgl.h"
 #include "network/service/network_service.h"
 #include "shared/port/clock.h"
 #include "shared/port/kv_store.h"
@@ -30,6 +31,11 @@ struct AppPorts {
   // The app's own log lines (never a network name or a password). Empty: none.
   std::function<void(std::string_view)> log = {};
 };
+
+// Shows the boot screen, the heading "SIBYL SYSTEM OS V<x.y.z>", as the active screen. The device calls it once the
+// panel is up (under the LVGL lock), the simulator calls it the same way; start_app frees it once its first screen is
+// up. Returns it.
+lv_obj_t* show_boot_screen();
 
 // Starts the app: the safe start (start_mode safe: every store read-only, no Wi-Fi) or a normal start. Call once, on
 // the main loop. Defined in src/ui/start_app.cpp.
