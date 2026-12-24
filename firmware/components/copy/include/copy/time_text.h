@@ -12,6 +12,10 @@ std::string to_clock_text(int32_t minute_of_day);
 // A countdown: minutes and two-digit seconds, "0:52", "1:30", "10:00". Below 0 is 0.
 std::string to_duration_text(int32_t seconds);
 
+// How long ago, in English: "Today", "Yesterday", "3 days ago", from 14 days whole weeks ("2 weeks ago"). Below 0 (a
+// clock behind) is today.
+std::string to_days_ago_text(int32_t days);
+
 // The short weekday, as the status bar's date writes it: "Lör", "週六". weekday_mon0 is clamped to 0..6.
 std::string to_short_weekday_text(int32_t weekday_mon0, Language language);
 

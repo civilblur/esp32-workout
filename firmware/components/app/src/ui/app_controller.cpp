@@ -12,6 +12,7 @@
 #include "equipment_controller.h"
 #include "home_controller.h"
 #include "local_time/model/stockholm_time.h"
+#include "routines_controller.h"
 #include "session_controller.h"
 #include "settings/ui/settings_page.h"
 #include "settings_controller.h"
@@ -52,6 +53,7 @@ AppController::~AppController() {
   setup_.reset();  // gives the network's callbacks back
   session_.reset();
   home_.reset();   // gives the store's callback back
+  routines_.reset();
   settings_.reset();
   equipment_.reset();
   wifi_.reset();  // gives the network's callbacks back
@@ -139,6 +141,7 @@ void AppController::open_home_after_setup() {
                                         [this, alive](const journal::RecordId& routine_id, int32_t variant_index) {
                                           if (!alive.expired()) open_session(routine_id, variant_index);
                                         }});
+  routines_ = std::make_unique<RoutinesController>(ports_);
   settings_ = std::make_unique<SettingsController>(
       ports_, SettingsController::Hooks{.rebuild =
                                             [this, alive] {
@@ -269,10 +272,12 @@ void AppController::show_tab(app_shell::AppTab tab) {
   content_ = nullptr;
   page_bar_ = nullptr;
   home_->show(nullptr);  // the old content goes with its screen; the pill's words are read for the new frame
+  routines_->show(nullptr);
   settings_->show(nullptr);
   content_ = app_shell::make_frame(make_frame_view());
   // The other tabs' content areas are empty: their screens come with their features.
   if (tab == app_shell::AppTab::home) home_->show(content_);
+  if (tab == app_shell::AppTab::routines) routines_->show(content_);
   if (tab == app_shell::AppTab::settings) settings_->show(content_);
   lv_screen_load(lv_obj_get_screen(content_));
   adopt_screen();
@@ -287,6 +292,7 @@ void AppController::adopt_screen() {
   if (lv_obj_get_screen(content_ != nullptr ? content_ : active) != active) {
     content_ = nullptr;
     if (home_) home_->show(nullptr);
+    if (routines_) routines_->show(nullptr);
     if (settings_) settings_->show(nullptr);
   }
 }
@@ -316,6 +322,7 @@ void AppController::refresh_clock() {
   if (content_ == nullptr || setup_) return;
   refresh_frame();
   if (home_) home_->refresh();
+  if (routines_) routines_->refresh();
 }
 
 // Each minute, at the minute: the clock line changes.

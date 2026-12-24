@@ -72,3 +72,14 @@ TEST_CASE("English dates, American (owner 2026-12-15): the weekday, a comma, the
   CHECK(to_day_number_text(26, Language::en) == "26");
   CHECK(to_year_text(1990, Language::en) == "1990");
 }
+
+TEST_CASE("days ago: today, yesterday, days, then whole weeks; a clock behind is today") {
+  CHECK(to_days_ago_text(0) == "Today");
+  CHECK(to_days_ago_text(1) == "Yesterday");
+  CHECK(to_days_ago_text(2) == "2 days ago");
+  CHECK(to_days_ago_text(13) == "13 days ago");
+  CHECK(to_days_ago_text(14) == "2 weeks ago");
+  CHECK(to_days_ago_text(20) == "2 weeks ago");
+  CHECK(to_days_ago_text(21) == "3 weeks ago");
+  CHECK(to_days_ago_text(-3) == "Today");
+}

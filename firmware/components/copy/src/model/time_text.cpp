@@ -46,6 +46,15 @@ std::string to_duration_text(int32_t seconds) {
   return std::to_string(whole / 60) + ":" + two_digits(whole % 60);
 }
 
+std::string to_days_ago_text(int32_t days) {
+  if (days <= 0) return std::string(get_copy(CopyId::today, Language::en));
+  if (days == 1) return std::string(get_copy(CopyId::yesterday, Language::en));
+  const bool is_weeks = days >= 14;
+  const std::string count = std::to_string(is_weeks ? days / 7 : days);
+  const std::string_view values[] = {count};
+  return format_copy(is_weeks ? CopyId::weeks_ago : CopyId::days_ago, Language::en, values);
+}
+
 std::string to_short_weekday_text(int32_t weekday_mon0, Language language) {
   const auto weekday = static_cast<size_t>(std::clamp<int32_t>(weekday_mon0, 0, 6));
   if (language == Language::en) return std::string(kEnShortWeekdays[weekday]);

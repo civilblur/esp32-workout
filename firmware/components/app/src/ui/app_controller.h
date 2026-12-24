@@ -14,6 +14,7 @@ namespace app::ui {
 
 class EquipmentController;
 class HomeController;
+class RoutinesController;
 class SessionController;
 class SettingsController;
 class SetupController;
@@ -54,6 +55,7 @@ class AppController {
   std::unique_ptr<SetupController> setup_;
   std::unique_ptr<HomeController> home_;  // once the frame is up
   std::unique_ptr<SessionController> session_;  // while its screen is up
+  std::unique_ptr<RoutinesController> routines_;  // once the frame is up
   std::unique_ptr<SettingsController> settings_;  // once the frame is up
   std::unique_ptr<EquipmentController> equipment_;  // while one of its pages is up
   std::unique_ptr<WifiSettingsController> wifi_;    // while the Wi-Fi page or its join screens are up

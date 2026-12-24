@@ -202,6 +202,8 @@ int32_t size(Size size) {
       return kFigureCardPx;
     case Size::figure_row:
       return kSpace24;
+    case Size::figure_routine:
+      return 29;
     case Size::picture:
       return kPicturePx;
     case Size::note_field:
