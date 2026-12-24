@@ -559,6 +559,7 @@ void check_heat_map(lv_obj_t* screen, lv_obj_t* map) {
 }
 
 lv_obj_t* session_split = nullptr;
+void check_menu_lifetimes(lv_obj_t* screen, lv_obj_t* column);
 
 void open_session_parts_screen() {
   using ui_kit::MarkTone;
@@ -751,16 +752,86 @@ void open_session_parts_screen() {
                 "a disabled split's words");
   ui_kit::update_split_button(split, "Log set 2", true, false);
 
-  // The menu goes with its anchor, without on_closed (which may hold the button).
-  lv_obj_t* other = ui_kit::make_split_button(column, "Log set 3", [] {}, [] {});
-  lv_obj_update_layout(screen);
-  const std::array<ui_kit::MenuItem, 1> items{ui_kit::MenuItem{.text = "Undo set 1", .detail = "", .on_tap = [] {}}};
-  ui_kit::open_menu(other, items, [] { ++closes; });
-  catcher = get_last_child(screen);
+  check_menu_lifetimes(screen, column);
+}
+
+// A menu and its anchor deleted in every order, with new objects made in between (so freed memory is used again): the
+// menu goes with its anchor, and neither touches the other once it is gone.
+void check_menu_lifetimes(lv_obj_t* screen, lv_obj_t* column) {
+  static int32_t closed = 0;
+  static int32_t tapped = 0;
+  static lv_obj_t* anchor = nullptr;
+  const auto make_anchor = [](lv_obj_t* parent) {
+    anchor = ui_kit::make_split_button(parent, "Log set 3", [] {}, [] {});
+    lv_obj_update_layout(lv_obj_get_screen(parent));
+  };
+  // What a rebuilt screen does: the button goes and another is made.
+  const auto rebuild = [column] {
+    lv_obj_delete(anchor);
+    anchor = ui_kit::make_split_button(column, "Log set 4", [] {}, [] {});
+  };
+  const auto open = [](std::function<void()> on_closed, std::function<void()> on_tap) {
+    const std::array<ui_kit::MenuItem, 1> items{
+        ui_kit::MenuItem{.text = "Undo set 1", .detail = "", .on_tap = std::move(on_tap)}};
+    ui_kit::open_menu(anchor, items, std::move(on_closed));
+    lv_obj_update_layout(lv_obj_get_screen(anchor));
+    return get_last_child(lv_obj_get_screen(anchor));  // the cover
+  };
+  const auto expect_gone = [](lv_obj_t* cover, const std::string& what) {
+    use_finger(SimStep{});
+    expect(!lv_obj_is_valid(cover), "the menu stayed: " + what);
+  };
+
+  // The anchor goes while the menu is open: without on_closed (it may hold the button).
+  make_anchor(column);
+  lv_obj_t* cover = open([] { ++closed; }, [] {});
+  rebuild();
+  expect_gone(cover, "its anchor was deleted");
+  expect_px(closed, 0, "on_closed's calls after the anchor went");
+
+  // A row's tap rebuilds the screen, from on_tap and from on_closed.
+  lv_obj_delete(anchor);
+  make_anchor(column);
+  cover = open([] {}, [rebuild] {
+    ++tapped;
+    rebuild();
+  });
+  tap_centre(get_child(get_child(cover, 0), 0));
+  expect_gone(cover, "a row's tap rebuilt the screen");
+  expect_px(tapped, 1, "the rebuilding row's calls");
+  lv_obj_delete(anchor);
+  make_anchor(column);
+  cover = open(rebuild, [] {});
+  tap_centre(get_child(get_child(cover, 0), 0));
+  expect_gone(cover, "on_closed rebuilt the screen");
+
+  // The menu closes first, then the anchor goes.
+  lv_obj_delete(anchor);
+  make_anchor(column);
+  cover = open([] {}, [] {});
+  tap_at(4, 60);
+  expect_gone(cover, "a tap outside");
+  rebuild();
+  lv_obj_delete(anchor);
+
+  // The whole screen goes with the menu open.
+  lv_obj_t* other = ui_kit::make_screen();
+  make_anchor(other);
+  cover = open([] { ++closed; }, [] {});
   lv_obj_delete(other);
-  use_finger(SimStep{});
-  expect(!lv_obj_is_valid(catcher), "the menu outlived its anchor");
-  expect_px(closes, 3, "on_closed's calls after the anchor went");
+  expect_gone(cover, "its screen was deleted");
+  expect_px(closed, 0, "on_closed's calls after the screen went");
+
+  // Opened from the anchor's own tap (the anchor is handling an event while the menu takes hold of it).
+  static lv_obj_t* cover_of_own_tap = nullptr;
+  anchor = ui_kit::make_button(column, plain("More"), ui_kit::ButtonStyle::plain,
+                               [open] { cover_of_own_tap = open([] {}, [] {}); });
+  lv_obj_update_layout(screen);
+  tap_centre(anchor);
+  expect(cover_of_own_tap != nullptr && lv_obj_is_valid(cover_of_own_tap), "the anchor's own tap opened no menu");
+  lv_obj_delete(anchor);
+  expect_gone(cover_of_own_tap, "its anchor went after its own tap opened it");
+  ui_kit::settle_layout(screen);
 }
 
 void open_set_menu_screen() {

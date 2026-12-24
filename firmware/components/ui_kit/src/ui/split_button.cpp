@@ -83,7 +83,21 @@ lv_obj_t* make_menu_row(lv_obj_t* menu, const MenuItem& item) {
   return row;
 }
 
-void delete_cover(lv_event_t* e) { internal::delete_later(static_cast<lv_obj_t*>(lv_event_get_user_data(e))); }
+// What an open menu knows of its anchor: a child put in it, of no size, that goes when the anchor goes. A callback on
+// the anchor itself would be added, and later removed, while the anchor may be handling an event (a menu opened from
+// its own tap), which LVGL 9.2.2 does not allow (lv_event_send holds on to the list).
+struct MenuLink {
+  lv_obj_t* watcher;  // nullptr once deleted
+  lv_obj_t* cover;    // nullptr once deleted
+};
+
+lv_obj_t* make_watcher(lv_obj_t* anchor) {
+  lv_obj_t* watcher = internal::make_box(anchor);
+  lv_obj_add_flag(watcher, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_HIDDEN));
+  lv_obj_set_size(watcher, 0, 0);
+  tags::tag(watcher, tags::Kind::widget);
+  return watcher;
+}
 
 }  // namespace
 
@@ -116,12 +130,12 @@ lv_obj_t* make_split_button(lv_obj_t* parent, std::string_view words, std::funct
 
   internal::set_on_enabled_tap(main_part, std::move(on_main));
   internal::set_on_enabled_tap(menu_part, std::move(on_menu));
-  Split* state = split.get();  // lives as long as the button, so as its parts
-  internal::on_pressed_change(main_part, [state](bool is_pressed) {
-    lv_obj_set_style_text_color(state->words, state->get_color(is_pressed), 0);
+  // Shared: the button's reference goes before its parts do.
+  internal::on_pressed_change(main_part, [split](bool is_pressed) {
+    lv_obj_set_style_text_color(split->words, split->get_color(is_pressed), 0);
   });
-  internal::on_pressed_change(menu_part, [state](bool is_pressed) {
-    lv_obj_set_style_text_color(state->chevron, state->get_color(is_pressed), 0);
+  internal::on_pressed_change(menu_part, [split](bool is_pressed) {
+    lv_obj_set_style_text_color(split->chevron, split->get_color(is_pressed), 0);
   });
   set_enabled(button, *split, true);
   return button;
@@ -147,11 +161,16 @@ void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<
     if (*closed) (*closed)();
   };
   internal::set_on_tap(cover, close);
-  // An anchor deleted under its menu (a rebuilt screen) takes the menu with it; the cover going first lets go of the
-  // anchor.
-  lv_obj_add_event_cb(anchor, delete_cover, LV_EVENT_DELETE, cover);
-  internal::on_event(cover, LV_EVENT_DELETE, [cover, anchor](lv_event_t*) {
-    lv_obj_remove_event_cb_with_user_data(anchor, delete_cover, cover);
+  // An anchor deleted under its menu (a rebuilt screen, a row's tap) takes the menu with it. Either may be deleted
+  // first: the watcher says when it goes, and the cover, going, only deletes a watcher that is still there.
+  auto link = std::make_shared<MenuLink>(MenuLink{.watcher = make_watcher(anchor), .cover = cover});
+  internal::on_event(link->watcher, LV_EVENT_DELETE, [link](lv_event_t*) {
+    link->watcher = nullptr;
+    if (link->cover != nullptr) internal::delete_later(link->cover);
+  });
+  internal::on_event(cover, LV_EVENT_DELETE, [link](lv_event_t*) {
+    link->cover = nullptr;
+    if (link->watcher != nullptr) lv_obj_delete(link->watcher);
   });
 
   lv_obj_t* menu = internal::make_box(cover);

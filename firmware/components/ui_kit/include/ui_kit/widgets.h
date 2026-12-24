@@ -375,7 +375,8 @@ struct MenuItem {
 };
 // A menu above anchor (8 px), as wide as it, Size::row rows in a separator outline; the page stays visible. A row's
 // tap, a tap outside the menu and a tap on the anchor close it: on_closed, then the row's on_tap. An anchor deleted
-// while its menu is open takes the menu with it, without on_closed.
+// while its menu is open takes the menu with it, without on_closed. While open the anchor has one more child (hidden, of no
+// size), so it may be opened from the anchor's own tap.
 void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<void()> on_closed);
 
 // ---- Heat map and progress ----

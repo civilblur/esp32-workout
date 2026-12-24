@@ -92,13 +92,10 @@ void delete_hidden(void* obj) { lv_obj_delete(static_cast<lv_obj_t*>(obj)); }
 
 }  // namespace
 
-void delete_later(lv_obj_t* obj) {
-  if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return;  // already on its way
-  lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
-  lv_async_call(delete_hidden, obj);
-  lv_obj_add_event_cb(
-      obj, [](lv_event_t* e) { lv_async_call_cancel(delete_hidden, lv_event_get_current_target(e)); }, LV_EVENT_DELETE,
-      nullptr);
+void delete_later(lv_obj_t* cover) {
+  if (lv_obj_has_flag(cover, LV_OBJ_FLAG_HIDDEN)) return;  // already on its way
+  lv_obj_add_flag(cover, LV_OBJ_FLAG_HIDDEN);
+  lv_async_call(delete_hidden, cover);
 }
 
 lv_obj_t* make_cover(lv_obj_t* screen) {
@@ -107,6 +104,9 @@ lv_obj_t* make_cover(lv_obj_t* screen) {
   lv_obj_set_size(cover, LV_PCT(100), LV_PCT(100));
   lv_obj_set_align(cover, LV_ALIGN_TOP_LEFT);
   tags::tag(cover, tags::Kind::widget);
+  lv_obj_add_event_cb(
+      cover, [](lv_event_t* e) { lv_async_call_cancel(delete_hidden, lv_event_get_current_target(e)); },
+      LV_EVENT_DELETE, nullptr);
   return cover;
 }
 

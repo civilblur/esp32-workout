@@ -84,9 +84,11 @@ void set_on_enabled_tap(lv_obj_t* obj, std::function<void()> on_tap);
 // colours, which don't follow their parent's pressed state.
 void on_pressed_change(lv_obj_t* obj, std::function<void(bool is_pressed)> on_change);
 
-// Hides obj now and deletes it on the main loop's next pass, so it may be called from the tap of one of obj's own
-// children; nothing more happens if obj is deleted first.
-void delete_later(lv_obj_t* obj);
+// Hides a make_cover box now and deletes it on the main loop's next pass, so it may be called from its own tap or
+// one of its children's; nothing more happens if it is deleted first. Only for make_cover's: they watch for that
+// from the start, as no callback may be added to an object while it handles an event (LVGL 9.2.2 lv_event_send holds
+// on to the list, which moves when it grows).
+void delete_later(lv_obj_t* cover);
 
 // A full-screen box floating over the screen that takes every tap, so nothing under it gets one.
 lv_obj_t* make_cover(lv_obj_t* screen);
