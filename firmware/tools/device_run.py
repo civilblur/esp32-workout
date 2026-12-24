@@ -3,7 +3,7 @@
 a short summary (design "Device checks without the user"). tools/device.sh run <steps…> runs it with the IDF Python
 (pyserial) and the port's lock held; on its own it takes the lock itself (tools/device_lock.py).
 
-  python -I tools/device_run.py --port /dev/cu.usbserial-110 "tap-text Svenska" "tap-text Fortsätt" "watch 10"
+  python -I tools/device_run.py --port /dev/cu.usbserial-16 "tap-text Svenska" "tap-text Fortsätt" "watch 10"
 
 Opening the port restarts the board (macOS, the USB bridge), so every run starts with a fresh boot and waits for
 `app started` (and, after a normal start, for the start-up screen to hand over to the tab: `start-up: over`). Steps
@@ -35,7 +35,7 @@ characters it typed; `tap-text` shows its text only when it is a screen word (on
 components/copy/include/copy/copy_table.inc), else <text> (a network's name is never a screen word).
 A step whose answer says it failed (a text not shown, a key not found) stops the run (exit 1). This script never
 erases NVS by itself: only an `erase-user-data` step, in a test build, does.
-The whole log: <main checkout>/build/device-out/run.log, or the file --log names (tools/board-day.sh: a unique one).
+The whole log: <main checkout>/firmware/build/device-out/run.log, or the file --log names (tools/board-day.sh: a unique one).
 """
 import argparse
 import contextlib
@@ -253,6 +253,8 @@ class Session:
 
     def send(self, command, logged_text=None):
         """logged_text: what the log shows instead of the command (a line with a secret in it)."""
+        if logged_text is None and command.split(" ", 1)[0] in ("type", "tap-text"):
+            logged_text = self.redactor.label(command)  # typed text could be a password; a tapped one a network's name
         self.log.write(f"-- sent: {command if logged_text is None else logged_text}\n")
         self.link.write((command + "\n").encode("utf-8"))
 
@@ -430,8 +432,9 @@ def open_link(port):
 
 
 def get_log_path(repo_dir):
-    """<main checkout>/build/device-out/run.log (the main checkout's build folder, as tools/shared_build_dir.sh)."""
-    log_dir = find_main_checkout(repo_dir) / "build" / "device-out"
+    """<main checkout>/firmware/build/device-out/run.log (git-ignored, as tools/shared_build_dir.sh)."""
+    main_checkout = find_main_checkout(repo_dir)
+    log_dir = (main_checkout / "firmware" if main_checkout != Path(repo_dir) else main_checkout) / "build" / "device-out"
     log_dir.mkdir(parents=True, exist_ok=True)
     return log_dir / "run.log"
 
@@ -439,16 +442,18 @@ def get_log_path(repo_dir):
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--port", required=True)
-    parser.add_argument("--log", help="the whole log's file (default: <main checkout>/build/device-out/run.log)")
+    parser.add_argument("--log", help="the whole log's file (default: <main checkout>/firmware/build/device-out/run.log)")
     parser.add_argument("steps", nargs="*")
     args = parser.parse_args(argv)
     repo_dir = TOOLS.parent
     device_lock = read_tool("device_lock")
+    device_lock.require_project_port(args.port)
     held = contextlib.nullcontext() if os.environ.get("DEVICE_LOCK_HELD") else device_lock.hold(args.port,
                                                                                                 "device_run.py")
     log_path = Path(args.log) if args.log else get_log_path(repo_dir)
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    with held, open(log_path, "w", encoding="utf-8") as log:
+    with held, open(os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as log:
+        os.chmod(log_path, 0o600)  # also a log made earlier
         link = open_link(args.port)
         with link:
             code = Session(link, log).run(args.steps, repo_dir)

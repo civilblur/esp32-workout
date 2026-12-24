@@ -2,7 +2,7 @@
 """Read the device's serial log (DTR/RTS held low) for N seconds (copied from esp32-music-display, without its unlock).
 
 Usage (with the ESP-IDF Python, which has pyserial; tools/device.sh monitor runs it):
-  python -I tools/serial_log.py /dev/cu.usbserial-<n> 30 [reset]
+  python -I tools/serial_log.py /dev/cu.usbserial-16 30 [reset]
 
 `reset` pulses EN once so you see a fresh boot. Keep captures short (<= 40 s) and never run one while a queued flash
 (tools/queue-device.sh) is pending: the serial port is shared and a capture breaks the flash.
@@ -40,6 +40,7 @@ def main():
         print(__doc__.strip(), file=sys.stderr)
         return 2
     port_name, seconds = args[0], float(args[1])
+    device_lock.require_project_port(port_name)
     is_reset = len(args) > 2 and args[2] == "reset"
     held = contextlib.nullcontext() if os.environ.get("DEVICE_LOCK_HELD") else device_lock.hold(port_name,
                                                                                                 "serial_log.py")

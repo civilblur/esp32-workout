@@ -143,6 +143,40 @@ def use_sample_copy_table():
     return table.name
 
 
+def test_log_never_holds_typed_text():
+    name = "run.log's sent lines never hold typed text, and the log file is mode 600"
+    clock = FakeClock()
+    link = FakeLink(clock, BOOT, {"type hemligt1": ["I (5200) app: serial: type: 8 letters typed"]})
+    out, log = io.StringIO(), io.StringIO()
+    device_run.Session(link, log, out, clock).run(["watch 1", "type hemligt1"], ROOT)
+    check(name, "hemligt" not in log.getvalue() and "-- sent: type <8 characters>" in log.getvalue(), log.getvalue())
+    path = Path(tempfile.mkdtemp()) / "run.log"
+    path.write_text("old", encoding="utf-8")
+    path.chmod(0o644)
+    old_run = device_run.Session.run
+    device_run.Session.run = lambda self, steps, repo: 0
+    device_run.open_link = lambda port: contextlib_null()
+    try:
+        device_run.main(["--port", "/dev/cu.usbserial-16", "--log", str(path)])
+    finally:
+        device_run.Session.run = old_run
+    check(name, (path.stat().st_mode & 0o777) == 0o600, oct(path.stat().st_mode))
+
+
+def test_other_ports_are_refused():
+    name = "device_run.py refuses a port that is not /dev/cu.usbserial-16"
+    try:
+        device_run.main(["--port", "/dev/cu.usbserial-110", "watch 1"])
+        check(name, False, "accepted")
+    except SystemExit as stop:
+        check(name, stop.code == 1, f"exit {stop.code}")
+
+
+def contextlib_null():
+    import contextlib
+    return contextlib.nullcontext()
+
+
 def test_redaction_on_every_path():
     name = "no network name or typed text on any printed path"
     sample_table = use_sample_copy_table()
@@ -314,6 +348,8 @@ def main():
     test_crash_waits_for_the_next_start()
     test_log_dump_waits_for_its_end()
     test_redaction_on_every_path()
+    test_log_never_holds_typed_text()
+    test_other_ports_are_refused()
     test_failed_step_stops_the_run()
     test_steps_wait_for_the_start_up_screen()
     test_env_from_a_linked_worktree()

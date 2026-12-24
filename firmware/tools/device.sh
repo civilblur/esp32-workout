@@ -26,6 +26,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
+# The script's own absolute path, before any cd: the lock re-executes it.
+script_path="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 source "$repo_root/tools/shared_build_dir.sh"
 esp_dir="${WORKOUT_ESP_DIR:-$shared_build_dir/esp}"
 
@@ -93,7 +95,7 @@ keep_build_outputs() {
 # Every action that uses the serial port holds the port's lock (tools/device_lock.py), so two flashes, or a flash and
 # a log read, never overlap.
 if [[ "${1:-}" != build && -z "${DEVICE_LOCK_HELD:-}" ]]; then
-  exec python3 "$repo_root/tools/device_lock.py" "$ESPPORT" "device.sh $*" -- env DEVICE_LOCK_HELD=1 "$0" "$@"
+  exec python3 "$repo_root/tools/device_lock.py" "$ESPPORT" "device.sh ${1:-}" -- env DEVICE_LOCK_HELD=1 "$script_path" "$@"
 fi
 
 case "${1:-}" in

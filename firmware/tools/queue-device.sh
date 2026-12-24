@@ -37,8 +37,8 @@ if [[ "${WORKOUT_TEST_BUILD:-}" == 1 ]]; then
 fi
 job_command="${port_assignment}${test_build_assignment}ESPBAUD=$(printf '%q' "${ESPBAUD:-460800}") firmware/tools/device.sh$(printf ' %q' "$@")"
 job_id="$("$test_queue" enqueue --repo "$git_root" --commit "$commit" --cmd "$job_command" \
-  --label "esp32-workout device $* at ${commit:0:9}")"
-echo "queue-device.sh: job $job_id (device $*, ${commit:0:9})" >&2
+  --label "esp32-workout device $1 at ${commit:0:9}")"
+echo "queue-device.sh: job $job_id (device $1, ${commit:0:9})" >&2
 if [[ "$1" != build && "$1" != flash ]]; then
   exec "$test_queue" wait "$job_id" --tail 60  # monitor, coredump, backup...: the output is the point
 fi

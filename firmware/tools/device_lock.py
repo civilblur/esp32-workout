@@ -16,8 +16,17 @@ import sys
 import tempfile
 import time
 
+# This project's board and no other (CLAUDE.md, "Device"; the same rule as tools/serial_port.sh).
+PROJECT_PORT = "/dev/cu.usbserial-16"
 LOCK_DIR = os.environ.get("DEVICE_LOCK_DIR", os.path.join(tempfile.gettempdir(), "device-locks"))
 POLL_S = 2.0
+
+
+def require_project_port(port):
+    """Exits with a message unless port is this project's board."""
+    if port != PROJECT_PORT:
+        print(f"serial port: {port} is not this project's board; only {PROJECT_PORT} may be used", file=sys.stderr)
+        sys.exit(1)
 
 
 def get_lock_path(port):
@@ -29,8 +38,8 @@ def hold(port, label, timeout_s=None):
     """Holds the port's lock for the with block; waits while someone else holds it."""
     if timeout_s is None:
         timeout_s = float(os.environ.get("DEVICE_LOCK_TIMEOUT_S", "900"))
-    os.makedirs(LOCK_DIR, exist_ok=True)
-    lock_file = open(get_lock_path(port), "a+")
+    os.makedirs(LOCK_DIR, mode=0o700, exist_ok=True)
+    lock_file = open(os.open(get_lock_path(port), os.O_RDWR | os.O_CREAT, 0o600), "a+")
     deadline = time.monotonic() + timeout_s
     told = False
     while True:
