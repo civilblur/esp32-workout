@@ -13,8 +13,9 @@
 // drops queued requests whose is_wanted() is false (unsent, counted in dropped_count), then sends the first interactive
 // one, else the first background one (FIFO within a priority); the sent request goes to `sent` and is in flight.
 // answer(index, ...) delivers the reply of a sent request, always (an in-flight request is never dropped); a body over
-// max_bytes becomes too_large. A request with on_chunk gets the whole body as one first chunk: a body over max_raw_bytes
-// is too_large, else the kept body is the reply's and max_bytes caps it. A bad or repeated index fails the test.
+// max_bytes cannot be read: too_large for a 2xx, else the status with an empty body. A request with on_chunk gets the
+// whole body as one first chunk: a body over max_raw_bytes cannot be read either, else the kept body is the reply's and
+// max_bytes caps it. A bad or repeated index fails the test.
 // With hold_queue false (default) send_request dispatches at once, so `sent` fills as the code under test sends.
 class FakeHttpClient final : public shared::HttpClient {
  public:
@@ -62,17 +63,23 @@ class FakeHttpClient final : public shared::HttpClient {
       FAIL("FakeHttpClient::answer: request " << index << " was not sent or is already answered");
     }
     const shared::HttpRequest& request = sent[index];
-    if (result && request.on_chunk) {
-      if (request.max_raw_bytes != 0 && result->body.size() > request.max_raw_bytes) {
-        result = std::unexpected(shared::Error::too_large);
-      } else {
-        std::string kept;
-        request.on_chunk(result->body, true, kept);
-        result->body = std::move(kept);
+    if (result) {
+      bool is_unreadable = false;
+      if (request.on_chunk) {
+        is_unreadable = request.max_raw_bytes != 0 && result->body.size() > request.max_raw_bytes;
+        if (!is_unreadable) {
+          std::string kept;
+          request.on_chunk(result->body, true, kept);
+          result->body = std::move(kept);
+        }
       }
-    }
-    if (result && request.max_bytes != 0 && result->body.size() > request.max_bytes) {
-      result = std::unexpected(shared::Error::too_large);
+      if (is_unreadable || (request.max_bytes != 0 && result->body.size() > request.max_bytes)) {
+        if (result->status_code >= 200 && result->status_code < 300) {
+          result = std::unexpected(shared::Error::too_large);
+        } else {
+          result->body.clear();
+        }
+      }
     }
     auto reply = std::move(replies_[index]);
     replies_[index] = nullptr;

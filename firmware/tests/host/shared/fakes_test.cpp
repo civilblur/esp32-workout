@@ -120,3 +120,32 @@ TEST_CASE("http fake: a body over max_bytes is too_large") {
   http.answer(0, shared::HttpResponse{.status_code = 200, .body = "12345"});
   CHECK(got.error() == shared::Error::too_large);
 }
+
+TEST_CASE("fakes.http_request_keeps_method_body_and_token") {
+  FakeHttpClient http;
+  int32_t status = 0;
+  std::string body;
+  http.send_request({.url = "u", .method = shared::HttpMethod::post, .body = R"({"a":1})", .bearer_token = "t"},
+                    [&](shared::Result<shared::HttpResponse> r) {
+                      status = r->status_code;
+                      body = r->body;
+                    });
+  REQUIRE(http.sent.size() == 1);
+  CHECK(http.sent[0].method == shared::HttpMethod::post);
+  CHECK(http.sent[0].body == R"({"a":1})");
+  CHECK(http.sent[0].bearer_token == "t");
+  http.answer(0, shared::HttpResponse{.status_code = 422, .body = R"({"error":"x"})"});
+  CHECK(status == 422);
+  CHECK(body == R"({"error":"x"})");
+}
+
+TEST_CASE("fakes.http_error_body_over_max_bytes_keeps_the_status") {
+  FakeHttpClient http;
+  shared::Result<shared::HttpResponse> got = shared::HttpResponse{};
+  http.send_request(make_request("u", shared::HttpPriority::background, 4),
+                    [&](shared::Result<shared::HttpResponse> r) { got = std::move(r); });
+  http.answer(0, shared::HttpResponse{.status_code = 401, .body = "12345"});
+  REQUIRE(got.has_value());
+  CHECK(got->status_code == 401);
+  CHECK(got->body.empty());
+}

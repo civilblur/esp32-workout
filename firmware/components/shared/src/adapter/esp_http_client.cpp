@@ -1,6 +1,6 @@
 // shared::HttpClient over esp_http_client: one worker task, interactive requests first, a kept connection per host.
 // From esp32-music-display's esp_http_client_adapter.cpp (its body reading, its TLS error mapping, its Date header
-// handler), without bearer tokens and POST bodies; with SL's own needs on top: two priorities, the unwanted request
+// handler); with SL's own needs on top: two priorities, the unwanted request
 // dropped unsent, Retry-After, a whole-request deadline, the connection kept 75 s and a body streamed through the
 // request's on_chunk (a trip reply's key filter: only the kept part is held).
 // Memory: the worker's 12 KB stack is internal RAM (design "Tasks, cores and locking"; TLS handshakes and the SL
@@ -43,7 +43,7 @@ constexpr int64_t kStepTimeoutMs = 10'000;     // per connect (with TLS), write 
 constexpr int64_t kRequestTimeoutMs = 20'000;  // a whole request, however it trickles in
 constexpr int64_t kKeepOpenMs = 75'000;        // a connection's life after its last reply (spec "Request budget")
 constexpr int kRxBufferBytes = 2048;           // esp_http_client's receive buffer (headers and body pass through it)
-constexpr int kTxBufferBytes = 1024;           // the request line and headers: SL's URLs are under 400 bytes
+constexpr int kTxBufferBytes = 1024;           // the request line and headers: a URL and a bearer token
 constexpr size_t kReadChunkBytes = 4096;
 constexpr size_t kBodySpareBytes = 64 * 1024;  // left free after a body: room for its parse
 // What on_chunk may keep beyond a chunk's own bytes: bytes it held back from earlier chunks (the key filter: a key of
@@ -325,8 +325,50 @@ Result<std::string> read_streamed_body(esp_http_client_handle_t client, int64_t 
   return body;
 }
 
-// One request over `connection` (worker task). A failed step closes the connection; so does a reply whose body is not
-// read (any status but 2xx) and a server's `Connection: close`. A 2xx reply read to its end keeps it open.
+// The method and the two headers that depend on the request. A kept connection holds the last request's headers, so
+// each one is set or deleted every time. False when a header cannot be stored (no memory).
+bool set_request_head(esp_http_client_handle_t client, const HttpRequest& request) {
+  switch (request.method) {
+    case HttpMethod::get:
+      esp_http_client_set_method(client, HTTP_METHOD_GET);
+      break;
+    case HttpMethod::post:
+      esp_http_client_set_method(client, HTTP_METHOD_POST);
+      break;
+    case HttpMethod::put:
+      esp_http_client_set_method(client, HTTP_METHOD_PUT);
+      break;
+  }
+  if (request.bearer_token.empty()) {
+    esp_http_client_delete_header(client, "Authorization");
+  } else {
+    const std::string value = "Bearer " + request.bearer_token;
+    if (esp_http_client_set_header(client, "Authorization", value.c_str()) != ESP_OK) return false;
+  }
+  if (request.body.empty()) {
+    esp_http_client_delete_header(client, "Content-Type");
+  } else if (esp_http_client_set_header(client, "Content-Type", "application/json") != ESP_OK) {
+    return false;
+  }
+  return true;
+}
+
+// Writes the whole request body before the deadline (a write may take less than it is given).
+bool write_body(esp_http_client_handle_t client, std::string_view body, int64_t deadline_ms) {
+  while (!body.empty()) {
+    const int timeout_ms = get_step_timeout_ms(deadline_ms);
+    if (timeout_ms == 0) return false;
+    esp_http_client_set_timeout_ms(client, timeout_ms);
+    const size_t chunk_bytes = std::min(body.size(), kReadChunkBytes);
+    const int written_bytes = esp_http_client_write(client, body.data(), static_cast<int>(chunk_bytes));
+    if (written_bytes <= 0) return false;
+    body.remove_prefix(static_cast<size_t>(written_bytes));
+  }
+  return true;
+}
+
+// One request over `connection` (worker task). A failed step closes the connection; so does a server's
+// `Connection: close`. A reply read to its end keeps it open.
 Result<HttpResponse> exchange(Connection& connection, const HttpRequest& request, int64_t deadline_ms) {
   esp_http_client_handle_t client = connection.client;
   const auto close = [&connection] {
@@ -338,13 +380,17 @@ Result<HttpResponse> exchange(Connection& connection, const HttpRequest& request
     return std::unexpected(Error::network_unreachable);  // a URL it cannot parse
   }
   connection.headers = {};
+  if (!set_request_head(client, request)) {
+    close();
+    return std::unexpected(Error::network_unreachable);
+  }
   const int timeout_ms = get_step_timeout_ms(deadline_ms);
   if (timeout_ms == 0) return std::unexpected(Error::network_unreachable);
   esp_http_client_set_timeout_ms(client, timeout_ms);
 
   const bool was_open = connection.is_open;
   const int64_t open_start_ms = get_now_ms();
-  if (esp_http_client_open(client, 0) != ESP_OK) {
+  if (esp_http_client_open(client, static_cast<int>(request.body.size())) != ESP_OK) {
     const Error error = to_connect_error(client);
     close();
     return std::unexpected(error);
@@ -355,8 +401,12 @@ Result<HttpResponse> exchange(Connection& connection, const HttpRequest& request
     ESP_LOGI(kLogTag, "%.*s connected in %d ms", static_cast<int>(host.size()), host.data(),
              static_cast<int>(get_now_ms() - open_start_ms));
   }
-  // The round trip starts once the request is written (open returns then): the server's Date is sent during the header
-  // wait, so DNS, TCP and the TLS handshake of a new connection must not count (ClockService adds half of it).
+  if (!write_body(client, request.body, deadline_ms)) {
+    close();
+    return std::unexpected(Error::network_unreachable);
+  }
+  // The round trip starts once the request is written: the server's Date is sent during the header wait, so DNS, TCP
+  // and the TLS handshake of a new connection must not count (ClockService adds half of it).
   const int64_t sent_ms = get_now_ms();
   const int headers_timeout_ms = get_step_timeout_ms(deadline_ms);
   if (headers_timeout_ms == 0) {
@@ -375,18 +425,17 @@ Result<HttpResponse> exchange(Connection& connection, const HttpRequest& request
   response.round_trip_ms = get_now_ms() - sent_ms;
   response.date_header = std::move(connection.headers.date);
   response.retry_after_s = connection.headers.retry_after_s;
-  if (response.status_code < 200 || response.status_code >= 300) {
-    close();  // the body is not wanted; not reading it leaves the connection unusable
-    return response;
-  }
-  if (content_length == 0 && connection.headers.has_content_length) {
+  const bool is_success = response.status_code >= 200 && response.status_code < 300;
+  const bool has_no_body = response.status_code == 204 || response.status_code == 304;
+  if (has_no_body || (content_length == 0 && connection.headers.has_content_length)) {
     // An empty body: esp_http_client takes it for a chunked one, whose read would wait for the timeout.
   } else {
     auto body = request.on_chunk ? read_streamed_body(client, content_length, request, deadline_ms)
                                  : read_body(client, content_length, request.max_bytes, deadline_ms);
     if (!body) {
       close();
-      return std::unexpected(body.error());
+      if (is_success) return std::unexpected(body.error());
+      return response;  // the status says what happened; its body is lost
     }
     response.body = std::move(*body);
   }
