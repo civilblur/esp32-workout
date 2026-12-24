@@ -2,8 +2,8 @@
 # Runs firmware/tools/device.sh <args> for the current HEAD on the shared test queue, waits for it, and exits with the job's
 # exit code (from esp32-commute-simple). The queue builds the commit in a fresh worktree: commit first;
 # uncommitted changes are not included.
-#   firmware/tools/queue-device.sh build | flash | monitor [seconds] | coredump [elf] | backup | restore <file> | logs |
-#                         run <steps…>
+#   firmware/tools/queue-device.sh build | flash | monitor [seconds] | coredump [elf] | backup | restore [--include-journal] <file> |
+#                         journal-init | logs | run <steps…>
 # A restore file must be an absolute path (the job runs in another folder). WORKOUT_TEST_BUILD=1 (the test build:
 # sdkconfig.test) is passed on into the job's command.
 # build and flash print a short summary (tools/summarize_log.py): ok + app partition free, or the compiler errors;
@@ -15,8 +15,8 @@ git_root="$(git -C "$repo_root" rev-parse --show-toplevel)"
 test_queue="$HOME/.claude/skills/caw-orchestrator/scripts/test-queue"
 
 if [[ $# -eq 0 ]]; then
-  echo "usage: firmware/tools/queue-device.sh build | flash | monitor [seconds] | coredump [elf] | backup | restore <file> | logs |" \
-    "run <steps…>" >&2
+  echo "usage: firmware/tools/queue-device.sh build | flash | monitor [seconds] | coredump [elf] | backup | restore [--include-journal] <file> |" \
+    "journal-init | logs | run <steps…>" >&2
   exit 2
 fi
 if [[ -n "$(git -C "$repo_root" status --porcelain --untracked-files=no -- .)" ]]; then

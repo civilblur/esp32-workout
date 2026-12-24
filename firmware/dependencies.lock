@@ -97,6 +97,16 @@ dependencies:
     source:
       type: idf
     version: 5.5.1
+  joltwallet/littlefs:
+    component_hash: 98b5f96bcfbbfad65630fc3c47374e1b0da438c85432f76c7f4676010247576b
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.23.4
   lvgl/lvgl:
     component_hash: 096c69af22eaf8a2b721e3913da91918c5e6bf1a762a113ec01f401aa61337a0
     dependencies: []
@@ -111,7 +121,8 @@ direct_dependencies:
 - espressif/esp_lcd_touch_gt911
 - espressif/esp_lvgl_port
 - idf
+- joltwallet/littlefs
 - lvgl/lvgl
-manifest_hash: ecfd9494b0c1fbb8aab674d5dbe9245c50a082dfbffb5e2e2eef9b8c445c26b8
+manifest_hash: 61b2f3e6832e83bd635eef490acd8b1f7130191908229ca2c45272fd03fed002
 target: esp32s3
 version: 2.0.0

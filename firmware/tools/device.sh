@@ -8,7 +8,11 @@
 #   firmware/tools/device.sh coredump [elf]     reads the crash dump from the coredump partition and prints the crashed task
 #                                      and its backtrace; decoded with the ELF of the last flash unless [elf] names one
 #   firmware/tools/device.sh backup             whole 16 MB flash → <main checkout>/firmware/build/device-backup/flash-<date>.bin
-#   firmware/tools/device.sh restore <file>     writes a backup back to the whole flash
+#   firmware/tools/device.sh restore <file>     writes a 16 MB backup back, leaving the `journal` partition as it is
+#   firmware/tools/device.sh restore --include-journal <file>
+#                                      writes the whole file from 0: the journal too is replaced by the backup's
+#   firmware/tools/device.sh journal-init       once per board: erases the `journal` partition, only when it holds no
+#                                      journal (no LittleFS), so the firmware can format it
 #   firmware/tools/device.sh logs               reads the 1 MB `log` partition (the event log) and prints it, oldest first
 #                                      (tools/log_dump.py); the image stays in <main checkout>/firmware/build/device-logs/
 #   firmware/tools/device.sh run <steps…>       one serial session of steps (tools/device_run.py): serial commands such as
@@ -51,8 +55,8 @@ if [[ -n "$python_env_path" ]]; then
 fi
 
 show_usage() {
-  echo "usage: firmware/tools/device.sh build | flash | monitor [seconds] | coredump [elf] | backup | restore <file> | logs |" \
-    "run <steps…>" >&2
+  echo "usage: firmware/tools/device.sh build | flash | monitor [seconds] | coredump [elf] | backup | restore [--include-journal] <file> |" \
+    "journal-init | logs | run <steps…>" >&2
 }
 
 if [[ ! -f "$IDF_PATH/export.sh" ]]; then
@@ -97,6 +101,19 @@ keep_build_outputs() {
 if [[ "${1:-}" != build && -z "${DEVICE_LOCK_HELD:-}" ]]; then
   exec python3 "$repo_root/tools/device_lock.py" "$ESPPORT" "device.sh ${1:-}" -- env DEVICE_LOCK_HELD=1 "$script_path" "$@"
 fi
+
+# Sets journal_offset and journal_size from partitions.csv.
+read_journal_partition() {
+  read -r journal_offset journal_size < <(awk -F, '$1 ~ /^journal *$/ { gsub(/ /, ""); print $4, $5 }' partitions.csv)
+  if [[ -z "${journal_offset:-}" || -z "${journal_size:-}" ]]; then
+    echo "device.sh: no journal partition in partitions.csv" >&2
+    exit 2
+  fi
+}
+
+run_esptool() {
+  esptool.py --chip esp32s3 --port "$ESPPORT" -b "${ESPBAUD:-460800}" "$@"
+}
 
 case "${1:-}" in
   build)
@@ -194,12 +211,53 @@ case "${1:-}" in
     python -I tools/device_run.py --port "$ESPPORT" "$@"
     ;;
   restore)
-    if [[ -z "${2:-}" || ! -f "$2" ]]; then
+    include_journal=0
+    backup_file="${2:-}"
+    if [[ "$backup_file" == --include-journal ]]; then
+      include_journal=1
+      backup_file="${3:-}"
+    fi
+    if [[ -z "$backup_file" || ! -f "$backup_file" ]]; then
       echo "device.sh: restore needs a backup file" >&2
       show_usage
       exit 2
     fi
-    esptool.py --chip esp32s3 --port "$ESPPORT" -b "${ESPBAUD:-460800}" write_flash 0 "$2"
+    if [[ $include_journal -eq 1 ]]; then
+      run_esptool write_flash 0 "$backup_file"
+    else
+      # The journal's logged sets are newer than any backup: write what lies before it and what lies after it.
+      read_journal_partition
+      file_size=$(($(wc -c < "$backup_file")))
+      if [[ $file_size -ne $((0x1000000)) ]]; then
+        echo "device.sh: $backup_file is not a 16 MB backup ($file_size bytes)" >&2
+        exit 2
+      fi
+      piece_dir="$(mktemp -d)"
+      trap 'rm -rf "$piece_dir"' EXIT
+      journal_end=$((journal_offset + journal_size))
+      head -c $((journal_offset)) "$backup_file" > "$piece_dir/before.bin"
+      tail -c +$((journal_end + 1)) "$backup_file" > "$piece_dir/after.bin"
+      run_esptool write_flash 0x0 "$piece_dir/before.bin"
+      run_esptool write_flash "$(printf '0x%x' "$journal_end")" "$piece_dir/after.bin"
+      echo "restore: the journal partition was left as it is (restore --include-journal writes it too)"
+    fi
+    ;;
+  journal-init)
+    read_journal_partition
+    piece_dir="$(mktemp -d)"
+    trap 'rm -rf "$piece_dir"' EXIT
+    # LittleFS keeps its superblock, with the magic "littlefs", in the first two 4 KB blocks. no_reset: the board stays
+    # in the bootloader, so nothing writes between this check and the erase.
+    run_esptool --after no_reset read_flash "$journal_offset" 0x2000 "$piece_dir/head.bin"
+    if [[ $(($(wc -c < "$piece_dir/head.bin"))) -ne $((0x2000)) ]]; then
+      echo "journal-init: the read came back short; nothing erased" >&2
+      exit 1
+    fi
+    if LC_ALL=C grep -a -q littlefs "$piece_dir/head.bin"; then
+      echo "journal-init: the journal partition holds a journal; nothing erased" >&2
+      exit 1
+    fi
+    run_esptool erase_region "$journal_offset" "$journal_size"
     ;;
   *)
     show_usage

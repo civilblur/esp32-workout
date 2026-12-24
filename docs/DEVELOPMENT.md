@@ -36,7 +36,10 @@ temp `/dev` (`WORKOUT_DEV_DIR`).
 | `firmware/tools/device.sh monitor 20` | resets the board and prints its serial log for 20 s |
 | `firmware/tools/device.sh logs` | reads the `log` partition (the event log) and prints it, oldest first |
 | `firmware/tools/device.sh coredump` | decodes the last crash from the `coredump` partition |
-| `firmware/tools/device.sh backup` / `restore <absolute file>` | reads or writes the whole 16 MB flash |
+| `firmware/tools/device.sh backup` | reads the whole 16 MB flash |
+| `firmware/tools/device.sh restore <absolute file>` | writes a 16 MB backup back, all but the `journal` partition |
+| `firmware/tools/device.sh restore --include-journal <absolute file>` | writes the whole file: the journal is replaced by the backup's |
+| `firmware/tools/device.sh journal-init` | once per board: erases the `journal` partition, only when it holds no journal |
 | `firmware/tools/device.sh run <steps…>` | one serial session of steps (`firmware/tools/device_run.py`) |
 | `firmware/tools/test-host.sh` | host tests with sanitizers, then the tool checks (needs `firmware/tests/host`) |
 | `firmware/tools/sim.sh shots` | simulator screenshots (needs `firmware/sim`); `SIM_LIGHT=1` writes the light appearance to `build/sim-shots-light/` |
@@ -97,7 +100,7 @@ State: `<main checkout>/firmware/build/device-out/version.json`. The header,
 
 ```
 bash firmware/tools/tests/serial_port_test.sh
-bash firmware/tools/tests/device_sh_test.sh
+bash firmware/tools/tests/device_sh_test.sh   # fake ESP-IDF install and esptool.py: no port, no flash
 bash firmware/tools/tests/boot_version_test.sh
 bash firmware/tools/tests/tools/check_purity_test.sh
 python3 -I firmware/tools/tests/tools/device_run_test.py
@@ -109,6 +112,19 @@ python3 -I firmware/tools/tests/tools/log_dump_test.py <image>
 
 `firmware/partitions.csv`: nvs, otadata, phy_init, two 5 MB app slots, coredump, `art` (0.75 MB), `journal` (4 MB
 LittleFS, the logged sets waiting for the server) and `log` (1 MB event log at `0xf00000`).
+
+## The journal partition
+
+`journal` is a 4 MB LittleFS at `0xb00000` with the logged sets that the server has not confirmed. The firmware mounts
+it at `/journal` and formats it only when its first two 4 KB blocks are blank (all `0xFF`), never in a safe start. A
+partition that holds other data is left untouched and the journal is unavailable (the boot log says why).
+
+- **`journal-init`, once per board** (a new board, or one that held other data there): it reads the first 8 KB and
+  erases the partition only when they hold no LittleFS. It refuses on a journal.
+- **Restore guard:** `restore` leaves the partition as it is, so sets logged after the backup are not lost.
+  `restore --include-journal` overwrites them with the backup's.
+- The boot log has one line: `app: journal: <ok|read only|unavailable>, <n> records, <n> skipped, writer <8 hex>,
+  <n> ms`.
 
 ## Server
 

@@ -9,4 +9,8 @@ The durable record store on the device (LittleFS): never loses a logged set.
 - `port/journal_files.h`: the folder (tests and simulator: `demo::MemoryJournalFiles`).
 - `port/journal_writer.h`, `service/inline_journal_writer.h`: how the app appends; `on_done` runs as a main-loop job.
 
+- `model/mount_rule.h`: only a blank partition is ever formatted.
+- `adapter/` (device only): `journal_partition.h` (mounts LittleFS at `/journal`), `littlefs_journal_files.h`,
+  `worker_journal_writer.h` (appends on the `journal` task; the status is cached on the main loop).
+
 Host tests: `tests/host/journal/`.

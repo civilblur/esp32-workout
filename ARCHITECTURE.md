@@ -64,9 +64,10 @@ Built so far (firmware base):
 | `local_time` | SNTP, time zone |
 | `logbook` | The event log (diagnostics) |
 | `network` | Wi-Fi, saved networks |
+| `journal` | The logged sets on LittleFS: records, month files, the writer task (device only) |
 | `board` | Panel, touch, backlight, crash count in RTC memory, serial reader (device only) |
 | `app_shell` | The status bar, content area and five-tab bar (home, routines, stats, music, settings) |
 | `setup` | First-run Wi-Fi setup screens |
 | `app` | Start plan (crash count, safe start), page stack, serial commands; `app::start_app` |
 
-Other folders under `firmware/components/` (`exercises`, `history`, `journal`, …) are placeholders for later plans.
+Other folders under `firmware/components/` (`exercises`, `history`, `routines`, …) are placeholders for later plans.

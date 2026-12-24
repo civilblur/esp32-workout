@@ -1,10 +1,10 @@
-// The firmware (design "Architecture"): the crash count, the logs, NVS, the board, then the app (app::start_app) on
-// the main loop, and app_main returns. The boot screen ("SIBYL SYSTEM OS V<x.y.z>") shows from the board's start until
-// start_app has built its first screen. Wi-Fi is the real radio (network::EspWifiRadio), every store is real NVS, and
-// the clock is the system's, set by SNTP. After a crash the firmware writes a core dump to the coredump partition;
-// after 3 crashes in a row it starts safe (GLOSSARY "Safe start"), without Wi-Fi: no radio object is made at all. The
-// logs (log ring, event log; logbook/adapter/device_logbook.h) run from the first line. The serial console takes
-// commands (app/model/serial_command.h: taps, `log-dump`, and in a test build `crash` and `erase-user-data`).
+// The firmware (design "Architecture"): the crash count, the logs, NVS, the board, the journal, then the app
+// (app::start_app) on the main loop, and app_main returns. The boot screen ("SIBYL SYSTEM OS V<x.y.z>") shows from the
+// board's start until start_app has built its first screen. Wi-Fi is the real radio (network::EspWifiRadio), every
+// store is real NVS, and the clock is the system's, set by SNTP. After a crash the firmware writes a core dump to the
+// coredump partition; after 3 crashes in a row it starts safe (GLOSSARY "Safe start"), without Wi-Fi: no radio object
+// is made at all. The logs (log ring, event log; logbook/adapter/device_logbook.h) run from the first line. The serial
+// console takes commands (app/model/serial_command.h: taps, `log-dump`, and in a test build `crash` and `erase-user-data`).
 // Nothing here logs a network name or a password: the saved networks are counted, never named.
 #include <algorithm>
 #include <cstdint>
@@ -23,12 +23,18 @@
 #include "board/crash_count.h"
 #include "board/cxx_memory.h"
 #include "board/serial_reader.h"
+#include "bootloader_random.h"
 #include "cJSON.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_lvgl_port.h"
+#include "esp_random.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "journal/adapter/journal_partition.h"
+#include "journal/adapter/littlefs_journal_files.h"
+#include "journal/adapter/worker_journal_writer.h"
+#include "journal/service/journal.h"
 #include "local_time/adapter/sntp_system_time.h"
 #include "local_time/service/clock_service.h"
 #include "logbook/adapter/device_logbook.h"
@@ -142,11 +148,50 @@ class NoWifiRadio final : public network::WifiRadio {
   void start_radio() override {}
 };
 
+// A new journal's writer id: 16 random bytes. Before the Wi-Fi radio starts, so the hardware RNG takes its entropy
+// from the bootloader's source, which must be off again before the radio (or the ADC) is used.
+journal::WriterId draw_writer_id() {
+  journal::WriterId id;
+  bootloader_random_enable();
+  esp_fill_random(id.bytes.data(), id.bytes.size());
+  bootloader_random_disable();
+  return id;
+}
+
+const char* to_state_text(journal::JournalState state) {
+  switch (state) {
+    case journal::JournalState::ok: return "ok";
+    case journal::JournalState::read_only: return "read only";
+    case journal::JournalState::unavailable: return "unavailable";
+  }
+  return "unavailable";
+}
+
+// The journal on its partition, opened here and nowhere else: exactly once per start. Never freed. A safe start writes
+// nothing to it. new_writer_id is used only by a journal that has none yet.
+journal::Journal& open_journal(bool is_safe_start, const journal::WriterId& new_writer_id) {
+  const int64_t started_us = esp_timer_get_time();
+  const journal::JournalMount mount = journal::mount_journal(!is_safe_start);
+  auto* files = new journal::LittlefsJournalFiles;
+  auto* store = new journal::Journal(*files, is_safe_start);
+  int32_t record_count = 0;
+  if (mount.state == journal::JournalState::ok) {
+    const auto opened = store->open([&new_writer_id] { return new_writer_id; },
+                                    [&record_count](const journal::Record&) { ++record_count; });
+    if (!opened) ESP_LOGE(kLogTag, "journal: open failed: %s", shared::to_error_name(opened.error()).data());
+  }
+  ESP_LOGI(kLogTag, "journal: %s, %d records, %d skipped, writer %.8s, %d ms", to_state_text(store->get_status().state),
+           static_cast<int>(record_count), static_cast<int>(store->get_skipped_line_count()),
+           store->get_writer().to_hex().c_str(), static_cast<int>((esp_timer_get_time() - started_us) / 1000));
+  return *store;
+}
+
 // The app's adapters and stores, made once and never freed: the app runs until power-off.
 struct Device {
   // The radio is made before the network service that holds it (member order): none at all in a safe start.
-  explicit Device(bool is_safe_start)
-      : wifi_radio(is_safe_start ? nullptr : new network::EspWifiRadio(loop, network::read_default_device_name())) {}
+  Device(bool is_safe_start, journal::Journal& opened_journal)
+      : wifi_radio(is_safe_start ? nullptr : new network::EspWifiRadio(loop, network::read_default_device_name())),
+        journal(opened_journal) {}
   network::WifiRadio& get_radio() {
     if (wifi_radio != nullptr) return *wifi_radio;
     return no_radio;
@@ -163,6 +208,8 @@ struct Device {
   shared::NvsKvStore clock_store{"clock"};
   local_time::ClockService clock_service{clock_source, loop, clock_store, sntp};
   network::NetworkService network_service{get_radio(), network_store, loop};
+  journal::Journal& journal;
+  journal::WorkerJournalWriter journal_writer{journal, loop};
 };
 
 Device* device = nullptr;
@@ -272,7 +319,10 @@ extern "C" void app_main() {
   log_saved_networks();
 
   const app::StartMode start_mode = crash_start.is_safe_start ? app::StartMode::safe : app::StartMode::normal;
-  device = new Device(crash_start.is_safe_start);
+  const journal::WriterId new_writer_id = draw_writer_id();
+  journal::Journal& journal = open_journal(crash_start.is_safe_start, new_writer_id);
+  device = new Device(crash_start.is_safe_start, journal);
+  device->journal_writer.refresh_status();
   device->loop.start();
   device->loop.post_job([start_mode, is_safe_start = crash_start.is_safe_start] {
     app::start_serial_dispatch({.scheduler = device->loop,

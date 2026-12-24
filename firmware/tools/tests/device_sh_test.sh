@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Tests tools/device.sh's port actions without any real port: a fake WORKOUT_DEV_DIR holds a stand-in cu.usbserial-16,
-# a scratch DEVICE_LOCK_DIR holds the lock, and `restore` without a file is the action: it runs inside the lock
-# (after the re-exec) and fails on its own check before touching a port. Also the port rule of device_run.py and
-# serial_log.py, and what device_run.py writes to its log.
+# Tests tools/device.sh's port actions without any real port or esptool.py: a fake WORKOUT_DEV_DIR holds a stand-in
+# cu.usbserial-16, a scratch DEVICE_LOCK_DIR holds the lock, and a fake ESP-IDF install (WORKOUT_ESP_DIR) puts a fake
+# esptool.py on PATH that records what it was asked. Covers the lock re-exec, `restore` and `journal-init`, and the port
+# rule of device_run.py and serial_log.py.
 #   bash firmware/tools/tests/device_sh_test.sh
 set -uo pipefail
 
@@ -15,6 +15,41 @@ export WORKOUT_DEV_DIR="$tmp" DEVICE_LOCK_DIR="$tmp/locks"
 unset ESPPORT DEVICE_LOCK_HELD
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
+
+# This test must never reach a real serial port or the real esptool.py: device.sh sources export.sh, which would put
+# the real esptool.py in front of anything on PATH. So it runs on a fake install, with no real tool on PATH.
+unset IDF_PATH IDF_TOOLS_PATH IDF_PYTHON_ENV_PATH ESPBAUD
+export WORKOUT_ESP_DIR="$tmp/esp"
+mkdir -p "$tmp/bin" "$tmp/esp/esp-idf/tools/cmake"
+printf 'export PATH="%s:$PATH"\n' "$tmp/bin" > "$tmp/esp/esp-idf/export.sh"
+want_idf="$(sed -n 's/^# toolchain-esp-idf \([^ ]*\).*/\1/p' "$tools_dir/deps.txt")"
+IFS=. read -r idf_major idf_minor idf_patch <<<"$want_idf"
+printf 'set(IDF_VERSION_MAJOR %s)\nset(IDF_VERSION_MINOR %s)\nset(IDF_VERSION_PATCH %s)\n' \
+  "$idf_major" "$idf_minor" "$idf_patch" > "$tmp/esp/esp-idf/tools/cmake/version.cmake"
+# The fake esptool.py: records its arguments; read_flash writes $FAKE_READ_FILE to the file it was asked for.
+cat > "$tmp/bin/esptool.py" <<'FAKE'
+#!/bin/bash
+echo "$*" >> "$FAKE_ESPTOOL_RECORD"
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case "${args[i]}" in
+    read_flash)
+      [[ -z "${FAKE_READ_FAILS:-}" ]] || exit 1
+      cp "$FAKE_READ_FILE" "${args[i + 3]}"
+      ;;
+    write_flash)
+      for ((j = i + 1; j + 1 < ${#args[@]}; j += 2)); do
+        echo "wrote ${args[j]} $(wc -c < "${args[j + 1]}" | tr -d ' ') $(head -c 1 "${args[j + 1]}")" >> "$FAKE_ESPTOOL_RECORD.writes"
+      done
+      ;;
+  esac
+done
+FAKE
+chmod +x "$tmp/bin/esptool.py"
+export PATH="$tmp/bin:/usr/bin:/bin" FAKE_ESPTOOL_RECORD="$tmp/esptool.args"
+# The guard, before device.sh runs at all.
+found="$(bash -c '. "$1" >/dev/null; command -v esptool.py' _ "$tmp/esp/esp-idf/export.sh")"
+[[ "$found" == "$tmp/bin/esptool.py" ]] || fail "esptool.py resolves to '$found', outside the test's folder; nothing was run"
 
 # The re-exec under the lock reaches the action from the repo root, from firmware/ and from another folder.
 git_root="$(git -C "$repo_root" rev-parse --show-toplevel)"
@@ -38,6 +73,75 @@ for bad in /dev/cu.usbserial-99999 /dev/cu.not-this-board; do
   out="$(python3 -I "$tools_dir/serial_log.py" "$bad" 1 2>&1)" && fail "serial_log.py accepted $bad"
   [[ "$out" == *"is not this project's board"* ]] || fail "serial_log.py: no refusal message for $bad: $out"
 done
+
+# restore and journal-init, against the fake esptool.py.
+record="$FAKE_ESPTOOL_RECORD"
+run_device() {  # sets out and code; a fresh record
+  rm -f "$record" "$record.writes"
+  out="$(bash "$tools_dir/device.sh" "$@" 2>&1)"; code=$?
+}
+assert_untouched() { grep -qE 'write_flash|erase' "$record" 2>/dev/null && fail "$1: flash was written or erased: $(cat "$record")"; true; }
+count_in_record() { grep -c -- "$1" "$record"; }
+
+# A 16 MB backup whose pieces start with a letter that says where they came from.
+backup="$tmp/backup.bin"
+dd if=/dev/zero of="$backup" bs=65536 count=256 2>/dev/null
+printf 'A' | dd of="$backup" bs=1 seek=0 conv=notrunc 2>/dev/null
+printf 'J' | dd of="$backup" bs=1 seek=$((0xb00000)) conv=notrunc 2>/dev/null
+printf 'L' | dd of="$backup" bs=1 seek=$((0xf00000)) conv=notrunc 2>/dev/null
+
+run_device restore "$backup"
+[[ $code -eq 0 ]] || fail "restore: exit $code: $out"
+[[ "$(count_in_record write_flash)" == 2 ]] || fail "restore: not two write_flash calls: $(cat "$record")"
+# Everything before the journal (11 MB) and everything after it (1 MB), so no range overlaps 0xb00000-0xefffff.
+want=$'wrote 0x0 11534336 A\nwrote 0xf00000 1048576 L'
+[[ "$(cat "$record.writes")" == "$want" ]] || fail "restore: wrote $(cat "$record.writes")"
+grep -q -- "--port /dev/cu.usbserial-16 " "$record" || fail "restore: port: $(cat "$record")"
+
+run_device restore --include-journal "$backup"
+[[ $code -eq 0 ]] || fail "restore --include-journal: exit $code: $out"
+[[ "$(count_in_record write_flash)" == 1 && "$(cat "$record.writes")" == "wrote 0 16777216 A" ]] \
+  || fail "restore --include-journal: $(cat "$record")"
+
+run_device restore --include-journal
+[[ $code -eq 2 && "$out" == *"restore needs a backup file"* ]] || fail "restore --include-journal, no file: $code: $out"
+assert_untouched "restore --include-journal, no file"
+
+# A file that is not a whole flash cannot be cut around the journal.
+head -c 4096 "$backup" > "$tmp/short.bin"
+run_device restore "$tmp/short.bin"
+[[ $code -eq 2 && "$out" == *"not a 16 MB backup"* ]] || fail "restore of a short file: $code: $out"
+assert_untouched "restore of a short file"
+
+blank="$tmp/blank.bin"
+head -c 8192 /dev/zero | LC_ALL=C tr '\0' '\377' > "$blank"
+[[ "$(wc -c < "$blank" | tr -d ' ')" == 8192 ]] || fail "blank file size"
+
+# The LittleFS magic at byte 8 of block 0, and of block 1.
+for at in 8 4104; do
+  cp "$blank" "$tmp/journal.bin"
+  printf 'littlefs' | dd of="$tmp/journal.bin" bs=1 seek="$at" conv=notrunc 2>/dev/null
+  FAKE_READ_FILE="$tmp/journal.bin" run_device journal-init
+  [[ $code -eq 1 && "$out" == *"the journal partition holds a journal"* ]] || fail "journal-init, journal at $at: $code: $out"
+  grep -q "read_flash 0xb00000 0x2000" "$record" || fail "journal-init: did not read the journal: $(cat "$record")"
+  assert_untouched "journal-init on a journal"
+done
+
+FAKE_READ_FILE="$blank" run_device journal-init
+[[ $code -eq 0 ]] || fail "journal-init on a blank partition: $code: $out"
+grep -q "erase_region 0xb00000 0x400000$" "$record" || fail "journal-init: no erase of the journal: $(cat "$record")"
+[[ "$(count_in_record erase)" == 1 ]] || fail "journal-init: more than one erase: $(cat "$record")"
+assert_no_write() { grep -q write_flash "$record" && fail "journal-init wrote"; true; }
+assert_no_write
+
+# A failed or short read proves nothing: nothing is erased.
+FAKE_READ_FILE="$blank" FAKE_READ_FAILS=1 run_device journal-init
+[[ $code -ne 0 ]] || fail "journal-init with a failed read: exit 0"
+assert_untouched "journal-init with a failed read"
+head -c 100 "$blank" > "$tmp/part.bin"
+FAKE_READ_FILE="$tmp/part.bin" run_device journal-init
+[[ $code -ne 0 ]] || fail "journal-init with a short read: exit 0"
+assert_untouched "journal-init with a short read"
 
 # From a linked worktree (a queue job's), with GIT_DIR=/nonexistent exported as device.sh does before its lock
 # re-exec, the shared build folder is still the main checkout's firmware/build.
