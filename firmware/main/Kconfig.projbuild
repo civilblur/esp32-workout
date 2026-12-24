@@ -1,0 +1,19 @@
+menu "SIBYL SYSTEM OS"
+
+config WORKOUT_TEST_COMMANDS
+    bool "Test serial commands"
+    default n
+    help
+        Adds the test builds' serial commands (design "Device checks without the user"). Never in the build the owner
+        gets. firmware/tools/device.sh builds with it on when WORKOUT_TEST_BUILD=1 (sdkconfig.test).
+
+config WORKOUT_CXX_MALLOC_RULE
+    bool "Diagnostics: C++ blocks by malloc's rule (the old allocator)"
+    default n
+    help
+        C++'s new and delete (components/board/src/adapter/cxx_memory.cpp) as before 2026-12-13: a block under
+        CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL in internal RAM, a larger one in PSRAM. Every app log line then ends with
+        the C++ bytes alive and internal RAM's free bytes, to see which step takes internal RAM. Off (the default):
+        C++ allocates in PSRAM first. Only to compare memory on the board; never in the build the owner gets.
+
+endmenu

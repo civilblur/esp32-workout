@@ -1,0 +1,3 @@
+# The test build's additions to sdkconfig.defaults (tools/device.sh with WORKOUT_TEST_BUILD=1): the test serial
+# commands (main/Kconfig.projbuild). Never in the build the user gets.
+CONFIG_WORKOUT_TEST_COMMANDS=y

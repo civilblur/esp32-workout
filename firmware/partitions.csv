@@ -1,0 +1,19 @@
+# Partition table for the 16 MB flash (docs/foundations/flash-and-crashes.md: planned on day one, the whole flash).
+# Updates over Wi-Fi: room kept now (two 5 MB app slots and otadata), so adding them later needs no new table and no
+# USB reflash of the data partitions. Until then the board boots ota_0, which `idf.py flash` writes.
+# Name,   Type, SubType,  Offset,   Size
+nvs,      data, nvs,      0x9000,   0x10000
+otadata,  data, ota,      0x19000,  0x2000
+phy_init, data, phy,      0x1b000,  0x1000
+ota_0,    app,  ota_0,    0x20000,  0x500000
+ota_1,    app,  ota_1,    0x520000, 0x500000
+# Written only when the firmware crashes (ELF core dump); read with esp-coredump and the ELF of that flash.
+coredump, data, coredump, 0xa20000, 128K
+# The artworks and any large read-only tables (fonts), out of the app image (REQUIREMENTS J4): the app image is copied
+# into PSRAM at boot (CONFIG_SPIRAM_XIP_FROM_PSRAM). Empty for now. Subtype 0x40: custom. 0.75 MB.
+art,      data, 0x40,     0xa40000, 0xc0000
+# The journal: logged sets and sessions waiting for the server (REQUIREMENTS P1, Y3), 4 MB LittleFS (subtype 0x83).
+journal,  data, littlefs, 0xb00000, 0x400000
+# The event log (GLOSSARY "Event log", components/logbook): a ring of 4 KB sectors, about 40 days at about 1 KB an hour.
+# Offset and size as in the commute display.
+log,      data, 0x41,     0xf00000, 0x100000

@@ -1,0 +1,73 @@
+# Development
+
+How to build, test and flash the firmware (`firmware/`, ESP-IDF project `sibyl_os`). Run every command from the repo
+root. The tools come from esp32-commute-simple; where they differ, this page is right.
+
+## The port rule
+
+This project's board is **`/dev/cu.usbserial-16`** and no other port is ever flashed, monitored, reset or erased
+(CLAUDE.md, "Device"). `firmware/tools/serial_port.sh` enforces it: `read_serial_port` prints that path, or exits 1 when
+the port is missing or when `ESPPORT` names any other port. Every port action goes through it. If macOS renumbers the
+port after a replug, ask the owner; do not guess. `bash firmware/tools/tests/serial_port_test.sh` tests the rule on a
+temp `/dev` (`WORKOUT_DEV_DIR`).
+
+## Toolchain
+
+- ESP-IDF 5.5.1, pinned in `firmware/tools/deps.txt` (line `toolchain-esp-idf`), installed in the main checkout's
+  git-ignored `firmware/build/esp/` (`esp-idf/` and `tools/`). `device.sh` uses it read only and checks its version.
+  `WORKOUT_ESP_DIR` names another install; the default is `<main checkout>/firmware/build/esp`, so a queue job's fresh
+  worktree finds it too.
+- `idf.py` builds in `firmware/build/idf/`, so `idf.py fullclean` can never delete `build/esp`, `build/deps` or
+  `build/fonts`. The test build (`WORKOUT_TEST_BUILD=1`, `sdkconfig.defaults` plus `sdkconfig.test`) uses
+  `firmware/build/device-test/`.
+- Registry components are pinned exactly in `firmware/main/idf_component.yml` and resolved in the committed
+  `firmware/dependencies.lock`; they download into `<main checkout>/firmware/build/esp-component-cache/`.
+- Host-test archives (`firmware/tools/deps.txt`) go to `firmware/build/deps/` (`firmware/tools/fetch_deps.sh`); fonts
+  to `firmware/build/fonts/`.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `firmware/tools/device.sh build` | builds (no port needed); prints the app partition's free space |
+| `firmware/tools/device.sh flash` | builds and flashes `/dev/cu.usbserial-16`; keeps the ELF as `<main checkout>/firmware/build/device-out/flashed.elf` |
+| `firmware/tools/device.sh monitor 20` | resets the board and prints its serial log for 20 s |
+| `firmware/tools/device.sh logs` | reads the `log` partition (the event log) and prints it, oldest first |
+| `firmware/tools/device.sh coredump` | decodes the last crash from the `coredump` partition |
+| `firmware/tools/device.sh backup` / `restore <absolute file>` | reads or writes the whole 16 MB flash |
+| `firmware/tools/device.sh run <steps…>` | one serial session of steps (`firmware/tools/device_run.py`) |
+| `firmware/tools/test-host.sh` | host tests with sanitizers, then the tool checks (needs `firmware/tests/host`) |
+| `firmware/tools/sim.sh shots` | simulator screenshots (needs `firmware/sim`) |
+
+Port actions hold the port's lock (`firmware/tools/device_lock.py`), so two jobs never use the board at once.
+
+## The shared test queue
+
+`firmware/tools/queue-device.sh <same arguments>` runs the same job for HEAD in a fresh worktree through the shared
+test queue (`~/.claude/skills/caw-orchestrator/scripts/test-queue`, jobs and logs in `/Users/caw/git/.test-queue/`).
+Commit first: uncommitted changes are not included. The port is checked before queueing. `build` and `flash` print a
+short summary; the full log's path is on the last line. Heavy and exclusive runs from every repo go through the queue.
+
+## Boot version
+
+`firmware/tools/boot_version.py` (from esp32-music-display) works out the version shown at boot. `device.sh build` writes
+the last flashed version, `flash` the next one, and `commit` makes it the flashed one after a successful flash. Major
+changes when the number of `firmware/components/*` folders that hold a `CMakeLists.txt` changes, minor when the number
+of `.cpp` and `.h` files under `components/` and `main/` changes, else patch; the first flash is `1.0.0`. State:
+`<main checkout>/firmware/build/device-out/version.json`. The header,
+`firmware/components/ui_kit/src/ui/boot_version.inc`, is git-ignored.
+
+## Tool tests
+
+```
+bash firmware/tools/tests/serial_port_test.sh
+bash firmware/tools/tests/boot_version_test.sh
+bash firmware/tools/tests/tools/check_purity_test.sh
+python3 -I firmware/tools/tests/tools/device_run_test.py
+python3 -I firmware/tools/tests/tools/log_dump_test.py <image>   # the image the host tests write (logbook)
+```
+
+## Flash layout
+
+`firmware/partitions.csv`: nvs, otadata, phy_init, two 5 MB app slots, coredump, `art` (0.75 MB), `journal` (4 MB
+LittleFS, the logged sets waiting for the server) and `log` (1 MB event log at `0xf00000`).

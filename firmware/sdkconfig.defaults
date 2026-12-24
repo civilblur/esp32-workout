@@ -1,0 +1,102 @@
+# Device configuration: Guition ESP32-4848S040 (ESP32-S3R8, 16 MB flash, 8 MB octal PSRAM, 480×480 RGB panel).
+# Copied from esp32-music-display's sdkconfig.defaults (its Wi-Fi, TLS and lwIP lines too; not its storage options).
+# A test build (tools/device.sh with WORKOUT_TEST_BUILD=1) adds sdkconfig.test on top.
+
+# Chip and flash
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# C++: no exceptions, no RTTI; optimise for speed (LVGL drawing)
+# CONFIG_COMPILER_CXX_EXCEPTIONS is not set
+# CONFIG_COMPILER_CXX_RTTI is not set
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_COMPILER_STACK_CHECK_MODE_NORM=y
+
+# PSRAM: octal, 80 MHz; large allocations (LVGL, its framebuffers) go there
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
+# The log ring (components/logbook) sits in PSRAM's noinit section, so a panic restart keeps its newest lines for the
+# event log (the crash tail). The boot memory test skips that section.
+CONFIG_SPIRAM_ALLOW_NOINIT_SEG_EXTERNAL_MEMORY=y
+# Wi-Fi and lwIP buffers in PSRAM: internal RAM is tight with the RGB panel's bounce buffers and Wi-Fi
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+# Wi-Fi's static RX and TX buffers stay in internal RAM (DMA), 1.6 KB each from boot on; the PSRAM defaults (16 / 16,
+# block ack window 16) held ~51 KB. 10 / 8 / 10 give ~22 KB back (the reference's fix/internal-ram-headroom); a TCP
+# window here is 5760 bytes (4 frames), so 10 RX buffers keep up.
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=10
+CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=8
+CONFIG_ESP_WIFI_RX_BA_WIN=10
+# Wi-Fi library code runs from PSRAM (XIP, below), not internal RAM, as the reference: up to 18 KB more internal heap
+# (libpp's and libnet80211's IRAM code). Turned off (as in the commute display): internal heap is tight with TLS
+# connections up. Wi-Fi throughput drops a little; this app moves a few KB a minute.
+# CONFIG_ESP_WIFI_IRAM_OPT is not set
+# CONFIG_ESP_WIFI_RX_IRAM_OPT is not set
+# WPA3 (SAE) networks join too (EspWifiRadio sets sae_pwe_h2e for both methods)
+CONFIG_ESP_WIFI_ENABLE_WPA3_SAE=y
+
+# RGB panel without drift (docs/HARDWARE.md, "Avoiding screen drift")
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+# Not RESTART_IN_VSYNC: in ESP-IDF 5.5.1 with bounce buffers it never resets the driver's EOF count, so one late
+# bounce-buffer refill leaves the picture shifted until reboot.
+# CONFIG_LCD_RGB_RESTART_IN_VSYNC is not set
+CONFIG_LCD_RGB_ISR_IRAM_SAFE=y
+CONFIG_ESP32S3_DATA_CACHE_64KB=y
+CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
+
+# Crash dump: on a panic the firmware writes an ELF core dump to the `coredump` partition (partitions.csv).
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
+
+# Watchdog: a hang of 15 s panics, so a core dump is written and the device restarts. The pause before the restart
+# slows a crash loop (and its core dump flash writes) to one every few seconds.
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=15
+CONFIG_ESP_SYSTEM_PANIC_REBOOT_DELAY_SECONDS=5
+
+# Tasks
+# app_main only starts everything and returns (the app runs on the main loop, 16 KB of its own): 8 KB
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+CONFIG_FREERTOS_HZ=1000
+# The default event loop's task (sys_evt) runs the Wi-Fi and IP event handlers; at the 2304 default the reference had
+# only 252 bytes of stack never used. 3584 leaves ~1.5 KB.
+CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=3584
+
+# https: verified against the ESP-IDF CA bundle; sockets for HTTP, SNTP and DNS at
+# once (default 10). TLS buffers and handshakes in PSRAM: each https connection takes about 30-50 KB, too much for
+# internal RAM. No time and date checks of the certificates (the clock may not be set when a server's date is asked for).
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+# CONFIG_MBEDTLS_HAVE_TIME_DATE is not set
+CONFIG_LWIP_MAX_SOCKETS=16
+
+# LVGL 9.2: matches sim/lv_conf.h; change both together. Differences, on purpose: LVGL allocates in PSRAM
+# (CONFIG_LV_USE_CUSTOM_MALLOC: components/board/src/adapter/lvgl_memory.cpp) instead of its own 4 MB pool, the OS
+# layer stays off because esp_lvgl_port does the locking, and there is no SDL driver. Snapshots are on, as in the simulator. A failed LVGL assert aborts
+# instead of halting in while(1) (stdlib.h here, LV_ASSERT_HANDLER in CMakeLists.txt). Flex and grid layouts are on (LVGL's defaults, as in the simulator).
+CONFIG_LV_ASSERT_HANDLER_INCLUDE="stdlib.h"
+CONFIG_LV_COLOR_DEPTH_16=y
+CONFIG_LV_USE_CUSTOM_MALLOC=y
+CONFIG_LV_USE_BUILTIN_STRING=y
+CONFIG_LV_USE_BUILTIN_SPRINTF=y
+CONFIG_LV_OS_NONE=y
+CONFIG_LV_DEF_REFR_PERIOD=16
+CONFIG_LV_USE_LOG=y
+CONFIG_LV_LOG_LEVEL_WARN=y
+CONFIG_LV_LOG_PRINTF=y
+CONFIG_LV_FONT_FMT_TXT_LARGE=y
+CONFIG_LV_USE_FONT_PLACEHOLDER=y
+# CONFIG_LV_USE_FONT_COMPRESSED is not set
+CONFIG_LV_USE_SNAPSHOT=y
+# CONFIG_LV_BUILD_EXAMPLES is not set
+CONFIG_LV_USE_FLEX=y
+CONFIG_LV_USE_GRID=y
+# ui_kit's qr_code.cpp (the server token's QR) needs it; off in LVGL's defaults, on in sim/lv_conf.h too.
+CONFIG_LV_USE_QRCODE=y
