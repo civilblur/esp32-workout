@@ -21,6 +21,7 @@ class SettingsController {
     std::function<void()> open_about;  // the About page takes the tab's place
     std::function<void()> open_chips = {};    // so does Weight chips
     std::function<void()> open_handles = {};  // and Handles
+    std::function<void()> open_wifi = {};     // and Wi-Fi
   };
 
   SettingsController(const AppPorts& ports, Hooks hooks);

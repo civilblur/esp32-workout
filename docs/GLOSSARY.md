@@ -41,6 +41,9 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Suggestion | The routine (and variant) the device proposes next, with a one-line reason. | Reminder |
 | Rested | A muscle group not trained as a main group for 48 hours or more (or never). Without a rotation, the routine with the most rested groups is suggested. | |
 | Core due | Fewer than 2 sessions this week had a set with abs/core as its main group. | |
+| Wi-Fi page | Settings → Wi-Fi: the joined network (tap: forget it), the other saved networks (tap: join) and JOIN ANOTHER NETWORK, which opens the setup's network list with a back. | Setup |
+| Joined network | The network the device is connected to now. | Saved network |
+| Saved network | A network that joined before and whose password the device keeps; it joins one by itself. FORGET removes it. | Joined network |
 | Weekly target | How many training days a week you aim for (default 2; adjustable). Owner's words: "2 full body workouts a week", then "two lighted dots for each week". | |
 | Training day | A day (local midnight to midnight) on which a session with at least one logged set **started** (a session past midnight counts for its start day), of any routine. What the heat map, the weekly target and the reminder count. | Session |
 | Training settings | The weekly target, remind after, heads-up and session gap. They are records, so the web app edits them too. | Settings (the tab) |

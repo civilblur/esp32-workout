@@ -17,6 +17,7 @@
 #include "settings_controller.h"
 #include "setup_controller.h"
 #include "ui_kit/version_text.h"
+#include "wifi_settings_controller.h"
 
 namespace app::ui {
 namespace {
@@ -53,6 +54,7 @@ AppController::~AppController() {
   home_.reset();   // gives the store's callback back
   settings_.reset();
   equipment_.reset();
+  wifi_.reset();  // gives the network's callbacks back
   ports_.network.on_link_changed = {};
   ports_.clock.on_time_known = {};
   ports_.clock.on_clock_set = {};
@@ -153,6 +155,10 @@ void AppController::open_home_after_setup() {
                                         .open_handles =
                                             [this, alive] {
                                               if (!alive.expired()) open_equipment(true);
+                                            },
+                                        .open_wifi =
+                                            [this, alive] {
+                                              if (!alive.expired()) open_wifi();
                                             }});
   show_tab(app_shell::AppTab::home);
   post_clock_tick();
@@ -208,9 +214,29 @@ void AppController::open_equipment(bool is_handles) {
   }
 }
 
+void AppController::open_wifi() {
+  const std::weak_ptr<bool> alive = alive_;
+  WifiSettingsController::Hooks hooks;
+  hooks.on_page = [this, alive](lv_obj_t* status_bar) {
+    if (alive.expired()) return;
+    adopt_screen();  // the frame goes, or the screen before
+    page_bar_ = status_bar;
+    set_page_status();
+  };
+  hooks.on_close = [this, alive] {
+    if (!alive.expired()) close_to_settings();
+  };
+  hooks.log = [this, alive](std::string_view line) {
+    if (!alive.expired()) log(line);
+  };
+  wifi_ = std::make_unique<WifiSettingsController>(ports_, std::move(hooks));
+  wifi_->open();
+}
+
 void AppController::close_to_settings() {
   if (page_bar_ == nullptr) return;  // a second tap on back
   equipment_.reset();
+  wifi_.reset();
   show_tab(app_shell::AppTab::settings);
   settings_->restore_scroll();
 }

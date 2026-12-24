@@ -44,7 +44,7 @@ std::function<void()> SetupController::guard(std::function<void()> action) {
   };
 }
 
-void SetupController::start() {
+void SetupController::take_network_callbacks() {
   const std::weak_ptr<bool> alive = alive_;
   network_.on_scan_done = [this, alive](std::vector<network::AccessPoint> networks) {
     if (!alive.expired()) on_scan_done(std::move(networks));
@@ -59,6 +59,21 @@ void SetupController::start() {
     if (previous_on_link_changed_) previous_on_link_changed_(link);
     on_link_changed(link);
   };
+}
+
+void SetupController::start_from_settings(std::function<void()> on_back, std::function<void()> on_joined) {
+  is_from_settings_ = true;
+  on_back_ = std::move(on_back);
+  on_joined_ = std::move(on_joined);
+  take_network_callbacks();
+  state_.is_clock_synced = clock_.is_known();
+  state_ = next_setup_state(state_, BootWithoutNetwork{});
+  enter_step();  // a scan
+  show();
+}
+
+void SetupController::start() {
+  take_network_callbacks();
   state_.is_clock_synced = clock_.is_known();
   if (network_.has_credentials()) {
     // The saved network being joined (newest first), for the page that may follow; shown, never logged.
@@ -85,7 +100,8 @@ void SetupController::apply(const SetupEvent& event) {
     // not wiped here (the password page's text area, the credentials the network service keeps to rejoin).
     std::fill(password_.begin(), password_.end(), '\0');
     password_.clear();
-    if (hooks_.on_done) hooks_.on_done();
+    const std::function<void()> finished = is_from_settings_ ? on_joined_ : hooks_.on_done;
+    if (finished) finished();
     return;
   }
   show();
@@ -134,7 +150,8 @@ void SetupController::show() {
 
 void SetupController::open_wifi_list() {
   if (is_5ghz_help_shown_) {
-    setup::WifiUnusableView help{.language = get_mode(), .problem = setup::WifiProblem::only_5ghz};
+    setup::WifiUnusableView help{
+        .language = get_mode(), .problem = setup::WifiProblem::only_5ghz, .network_name = {}};
     const auto back_to_list = guard([this] {
       is_5ghz_help_shown_ = false;
       open_wifi_list();
@@ -143,7 +160,7 @@ void SetupController::open_wifi_list() {
     if (hooks_.adopt_screen) hooks_.adopt_screen();
     return;
   }
-  setup::WifiListView view{.language = get_mode()};
+  setup::WifiListView view{.language = get_mode(), .networks = {}};
   listed_.clear();
   for (size_t index = 0; index < networks_.size(); ++index) {
     view.networks.push_back(to_wifi_network(networks_[index]));
@@ -152,10 +169,15 @@ void SetupController::open_wifi_list() {
   view.is_scanning = is_scanning_;
   view.is_empty_scan = has_scanned_ && networks_.empty();
   const bool is_joining = state_.step == SetupStep::joining;
-  view.is_joining = is_joining && !joining_row_;  // a saved network at boot: the list's spinner, no row
-  if (is_joining) view.joining_row = joining_row_;
+  // The row by the network's name: a scan since the tap may have changed the order.
+  if (is_joining && is_joining_open_network_) {
+    for (size_t row = 0; row < listed_.size(); ++row) {
+      if (networks_[listed_[row]].ssid == chosen_network_.ssid) view.joining_row = row;
+    }
+  }
+  view.is_joining = is_joining && !view.joining_row;  // a saved network at boot: the list's spinner, no row
   setup::open_wifi_list(
-      view, {}, [this, alive = std::weak_ptr<bool>(alive_)](size_t row) {
+      view, on_back_ ? guard(on_back_) : std::function<void()>{}, [this, alive = std::weak_ptr<bool>(alive_)](size_t row) {
         if (!alive.expired()) choose_network(row);
       },
       guard([this] {
@@ -172,15 +194,14 @@ void SetupController::choose_network(size_t row) {
   is_password_shown_ = false;
   password_error_.reset();
   is_joining_with_password_ = false;
-  joining_row_.reset();
   const bool is_locked = chosen_network_.is_secured;
-  if (!is_locked) joining_row_ = row;  // shown before apply() draws the joining list
+  is_joining_open_network_ = !is_locked;  // set before apply() draws the joining list
   apply(NetworkPicked{is_locked});
   if (!is_locked && state_.step == SetupStep::joining) network_.start_join({chosen_network_.ssid, ""});
 }
 
 void SetupController::open_wifi_password() {
-  setup::WifiPasswordView view{.language = get_mode()};
+  setup::WifiPasswordView view{.language = get_mode(), .network_name = {}, .typed = {}};
   view.network_name = chosen_network_.ssid;
   view.typed = password_;
   view.is_shown = is_password_shown_;
@@ -243,12 +264,17 @@ void SetupController::try_again() {
 }
 
 void SetupController::on_link_changed(const network::WifiLink& link) {
+  if (link.status != network::WifiStatus::connected) return;
+  // From Settings the device may be on another network all along: only the picked one, once it was tried, ends the flow.
+  const bool was_tried = state_.step == SetupStep::joining || state_.step == SetupStep::wifi_unusable;
+  if (is_from_settings_ && (!was_tried || link.ssid != chosen_network_.ssid)) return;
   // Connected in any step (auto-join of a saved network, or a slow router coming up after the timeout): setup is done.
-  if (link.status == network::WifiStatus::connected) apply(LinkConnected{});
+  apply(LinkConnected{});
 }
 
 void SetupController::open_wifi_unusable() {
-  setup::WifiUnusableView view{.language = get_mode(), .problem = setup::WifiProblem::cant_join};
+  setup::WifiUnusableView view{
+      .language = get_mode(), .problem = setup::WifiProblem::cant_join, .network_name = {}};
   view.network_name = chosen_network_.ssid;
   setup::open_wifi_unusable(view, guard([this] { apply(Back{}); }), guard([this] { try_again(); }));
   if (hooks_.adopt_screen) hooks_.adopt_screen();

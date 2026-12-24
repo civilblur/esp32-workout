@@ -4,6 +4,7 @@
 //                             scrolls and its thumb stands 8 px from the right edge
 //   setup.non_latin           "Café 網" (a letter Saira lacks): the row still taps and joins with the finger
 //   setup.joining             an open network joins: its row says "Joining…", no row responds
+//   setup.joining.rescan      TRY AGAIN after a scan that changed the list's order: Joining… is on the joined network
 //   setup.password            "Hemma" tapped: the password page (a locked network), the keyboard pinned at the bottom
 //   setup.password.joining    the password sent, the router silent: "Joining…" under the field, the keys dead
 //   setup.password.wrong      the router refuses the password: the page again, the text kept, the refusal in warn
@@ -418,6 +419,28 @@ bool reach_unusable() {
          expect_text(word(CopyId::try_again), "the unusable page");
 }
 
+// Grannen is picked from the list as it was before a new scan answered: the answer puts a stronger network first, and
+// TRY AGAIN must still say "Joining…" on Grannen's row.
+void open_joining_rescan() {
+  if (!reach_unusable()) return;
+  demo::DemoWifiRadio* radio = get_sim_radio();
+  if (radio == nullptr) return fail("no radio");
+  radio->add_network({"Stugan", -30, true});
+  // The header's back, then Grannen at once: the scan the list started has not answered yet.
+  lv_obj_send_event(lv_obj_get_child(get_header(), 0), LV_EVENT_CLICKED, nullptr);
+  lv_obj_update_layout(lv_screen_active());
+  if (find_label("Stugan") != nullptr) return fail("the new scan answered before the tap");
+  if (!tap_sim_text("Grannen")) return;
+  advance_sim_app(app::kJoinTimeoutMs + 2'000);
+  lv_obj_update_layout(lv_screen_active());
+  if (!tap_sim_text(word(CopyId::try_again))) return;
+  lv_obj_update_layout(lv_screen_active());
+  lv_obj_t* row = find_row(word(CopyId::wifi_joining));
+  if (row == nullptr) return fail("no row says '" + word(CopyId::wifi_joining) + "' after TRY AGAIN");
+  expect(find_label("Stugan") != nullptr, "the list is not the new scan's");
+  expect(find_label_in(row, "Grannen") != nullptr, "the row that says Joining\xE2\x80\xA6 is not Grannen's");
+}
+
 void open_unusable() {
   if (!reach_unusable()) return;
   check_page_layout("setup unusable layout");
@@ -520,6 +543,7 @@ void add_sim_scenarios_setup(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "setup.long_name", open_long_name);
   add_sim_scenario(scenarios, "setup.non_latin", open_non_latin);
   add_sim_scenario(scenarios, "setup.joining", open_joining);
+  add_sim_scenario(scenarios, "setup.joining.rescan", open_joining_rescan);
   add_sim_scenario(scenarios, "setup.password", open_password);
   add_sim_scenario(scenarios, "setup.password.joining", open_password_joining);
   add_sim_scenario(scenarios, "setup.password.wrong", open_password_wrong);

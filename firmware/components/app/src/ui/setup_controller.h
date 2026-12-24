@@ -3,6 +3,9 @@
 // app/model/setup_flow (the order) and to network::NetworkService (scan, join). It posts join_timed_out after
 // kJoinTimeoutMs in `joining`. It never logs a network name or a password: the log gets the step's name only.
 //
+// Settings' Wi-Fi page runs the same screens for JOIN ANOTHER NETWORK (start_from_settings): the list has a back, and
+// only a join of the picked network ends the flow.
+//
 // Every screen it opens is handed to the app's own screen ownership (hooks.adopt_screen: the screen it replaces is
 // freed). Everything runs on the main loop.
 #include <functional>
@@ -37,9 +40,14 @@ class SetupController {
 
   // The first screen: boot_with_network when a saved network exists (joining, 20 s at most), else the list.
   void start();
+  // The list at once, from Settings: on_back from the list's back, on_joined when the picked network is joined (called
+  // in the place of Hooks::on_done). Both come from inside an event or a network callback: the owner must not free this
+  // controller before they return.
+  void start_from_settings(std::function<void()> on_back, std::function<void()> on_joined);
   SetupStep get_step() const { return state_.step; }
 
  private:
+  void take_network_callbacks();
   void apply(const SetupEvent& event);
   void enter_step();
   void show();
@@ -61,6 +69,9 @@ class SetupController {
   Hooks hooks_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 
+  bool is_from_settings_ = false;
+  std::function<void()> on_back_;    // the list's, from Settings
+  std::function<void()> on_joined_;  // from Settings
   SetupState state_;
   std::function<void(const network::WifiLink&)> previous_on_link_changed_;
   std::vector<network::AccessPoint> networks_;
@@ -69,7 +80,7 @@ class SetupController {
   std::vector<size_t> listed_;  // list row → networks_ index
   network::AccessPoint chosen_network_{};
   bool is_joining_with_password_ = false;  // the join the user typed a password for (its page keeps the spinner)
-  std::optional<size_t> joining_row_;      // the list row an open network was picked from, while it joins
+  bool is_joining_open_network_ = false;   // an open network was picked: its row, found by name, says "Joining…"
   bool is_5ghz_help_shown_ = false;        // "Don't see your network?": the page's own sub-state, no flow step
   std::string password_;
   bool is_password_shown_ = false;

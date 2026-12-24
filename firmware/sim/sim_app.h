@@ -60,6 +60,9 @@ demo::DemoWifiRadio* get_sim_radio();
 shared::KvStore* get_sim_app_store();
 history::TrainingStore* get_sim_training();
 
+// Every write to the `network` namespace refused (a failing flash), or taken again.
+void set_sim_network_store_refusing(bool is_refusing);
+
 // The memory behind the running app's stores (the safe start's wrappers bypassed).
 struct SimStores {
   const SimMemoryKvStore* app = nullptr;

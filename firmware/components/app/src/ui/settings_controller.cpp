@@ -99,7 +99,10 @@ settings::ui::SettingsView SettingsController::make_view() {
           };
           break;
         case RowId::wifi:
-          break;  // its page comes with plan 3c Task 3
+          row.on_tap = [this, alive] {
+            if (!alive.expired()) open_page(hooks_.open_wifi);
+          };
+          break;
       }
     }
   }

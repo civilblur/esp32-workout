@@ -12,11 +12,18 @@
 //   settings.handles          Handles: the default tagged
 //   settings.handle           a new handle: the name page first, DONE, SAVE
 //   settings.handle.edit      the default: another one, DELETE HANDLE asks and deletes
+//   settings.wifi             Hemma joined, with its signal; FORGET asks, then the page has no network
+//   settings.wifi.confirm     the forget question
+//   settings.wifi.join        JOIN ANOTHER NETWORK: setup's list with a back; Grannen joins; Hemma is saved
+//   settings.wifi.page        a joined and a saved network
+//   settings.wifi.password    JOIN ANOTHER NETWORK, a refused password, then the right one
+//   settings.wifi.failed      a saved network that does not join; a forget that cannot be written
 #include <algorithm>
 #include <string>
 #include <vector>
 
 #include "app/find_label.h"
+#include "demo/demo_wifi_radio.h"
 #include "demo/memory_journal_files.h"
 #include "history/model/training_settings.h"
 #include "history/service/training_store.h"
@@ -502,6 +509,200 @@ void open_handle_edit() {
   tap("Dumbbell handle");
 }
 
+// ---- The Wi-Fi page ----
+
+bool is_above(const char* upper, const char* lower) {
+  const auto first = app::find_label_centre(upper);
+  const auto second = app::find_label_centre(lower);
+  return first && second && first->y < second->y;
+}
+
+void check_no_names_logged() {
+  for (const std::string& line : get_sim_app_log()) {
+    for (const char* name : {"Hemma", "Grannen"}) {
+      expect(line.find(name) == std::string::npos, "the log has a network's name: '" + line + "'");
+    }
+  }
+}
+
+// The network's row on the Wi-Fi page: the object a tap on its name reaches.
+lv_obj_t* find_network_row(const char* name) {
+  const auto centre = app::find_label_centre(name);
+  if (!centre) return nullptr;
+  lv_point_t point = *centre;
+  lv_obj_t* at = lv_indev_search_obj(lv_screen_active(), &point);
+  while (at != nullptr && lv_obj_get_width(at) != 440) at = lv_obj_get_parent(at);
+  return at;
+}
+
+void open_wifi(const AppStart& start = {}) {
+  open_tab(start);
+  scroll_to_bottom();
+  tap("Wi-Fi");
+  advance_sim_app(1'000);
+  settle();
+}
+
+// From the Wi-Fi page: JOIN ANOTHER NETWORK, the scan answered.
+void open_wifi_list() {
+  tap("Join another network");
+  advance_sim_app(1'000);
+  settle();
+}
+
+void open_wifi_joined() {
+  open_wifi();
+  expect_text("Joined");
+  expect_text("Hemma");
+  expect_no_text("HEMMA");
+  expect_no_text("Saved");
+  expect_text("Join another network");
+  expect_text("09:41");
+  lv_obj_t* row = find_network_row("Hemma");
+  // The name, the padlock and the fan.
+  expect(row != nullptr && lv_obj_get_child_count(row) == 3, "Hemma's row has no padlock and signal");
+  check_page("settings wifi");
+  tap("Hemma");
+  expect_text("Forget Hemma?");
+  tap("Cancel");
+  expect_text("Hemma");
+  expect(get_sim_stores().network != nullptr && get_sim_radio() != nullptr, "no app");
+  tap("Hemma");
+  tap("Forget");
+  settle();
+  expect_no_text("Joined");
+  expect_no_text("Hemma");
+  expect_no_text("Saved");
+  expect_no_text("Not saved. Try again");
+  expect_text("Join another network");
+  expect_text("Wi-Fi");
+  expect_text("09:41");
+  check_page("settings wifi forgotten");
+  // It stays on Settings: back, and the row says so.
+  tap_back();
+  expect_text("Not connected");
+  tap("Wi-Fi");
+  check_no_names_logged();
+}
+
+void open_wifi_confirm() {
+  open_wifi();
+  tap("Hemma");
+  expect_text("Forget Hemma?");
+  expect_text("Forget");
+  check_page("settings wifi confirm");
+}
+
+void open_wifi_join() {
+  open_wifi();
+  open_wifi_list();
+  expect_text("Choose your network");
+  expect_text("Grannen");
+  expect_text("09:41");
+  expect(lv_obj_get_child_count(get_header()) == 2, "the list's header has no back");
+  check_page("settings wifi list");
+  tap_back();
+  expect_text("Joined");
+  expect_text("Join another network");
+  open_wifi_list();
+  tap("Grannen");
+  advance_sim_app(2'000);
+  settle();
+  expect_text("Joined");
+  expect_text("Saved");
+  lv_obj_t* joined = find_network_row("Grannen");
+  lv_obj_t* saved = find_network_row("Hemma");
+  expect(joined != nullptr && saved != nullptr && get_area(joined).y1 < get_area(saved).y1,
+         "Grannen is not joined above the saved Hemma");
+  // The open network's row: the name and the fan.
+  expect(joined != nullptr && lv_obj_get_child_count(joined) == 2, "Grannen's row has no signal");
+  // A saved network's tap joins it (the demo radio answers at once: "Joining…" is settings.wifi.failed's).
+  tap("Hemma");
+  advance_sim_app(2'000);
+  settle();
+  joined = find_network_row("Hemma");
+  saved = find_network_row("Grannen");
+  expect(joined != nullptr && saved != nullptr && get_area(joined).y1 < get_area(saved).y1,
+         "Hemma is not joined again above Grannen");
+  expect(get_sim_radio()->get_join_count() > 0, "no join");
+  // Forgetting the joined one leaves it and joins the other saved network.
+  tap("Hemma");
+  tap("Forget");
+  advance_sim_app(5'000);
+  settle();
+  expect_text("Joined");
+  expect_text("Grannen");
+  expect_no_text("Hemma");
+  expect_no_text("Saved");
+  check_no_names_logged();
+}
+
+void open_wifi_page() {
+  open_wifi();
+  open_wifi_list();
+  tap("Grannen");
+  advance_sim_app(2'000);
+  settle();
+  expect_text("Saved");
+  check_page("settings wifi page");
+}
+
+void open_wifi_password() {
+  open_wifi();
+  tap("Hemma");
+  tap("Forget");
+  open_wifi_list();
+  tap("Hemma");
+  WalkSteps wrong("settings.wifi.password", copy::Language::en);
+  wrong.type("wrongpass").tap("123").type("1");
+  wrong.tap_key("Join", {}, 3'000);
+  if (!run_sim_walk(wrong.take())) return;
+  settle();
+  expect_text("Incorrect password");
+  tap_back();
+  expect_text("Choose your network");
+  tap("Hemma");
+  WalkSteps right("settings.wifi.password", copy::Language::en);
+  right.type_password({});
+  right.tap_key("Join", {}, 3'000);
+  if (!run_sim_walk(right.take())) return;
+  settle();
+  expect_text("Joined");
+  expect_text("Hemma");
+  expect_text("Join another network");
+  check_no_names_logged();
+}
+
+void open_wifi_failed() {
+  open_wifi();
+  open_wifi_list();
+  tap("Grannen");
+  advance_sim_app(2'000);
+  settle();
+  get_sim_radio()->set_router_down(true);
+  settle();
+  expect_no_text("Joined");
+  tap("Hemma");
+  expect_text("Joining\xE2\x80\xA6");
+  advance_sim_app(40'000);
+  settle();
+  expect_no_text("Joining\xE2\x80\xA6");
+  expect_text("Can't join the network");
+  get_sim_radio()->set_router_down(false);
+  advance_sim_app(60'000);
+  settle();
+  expect_text("Joined");
+  set_sim_network_store_refusing(true);
+  const char* joined = is_above("Hemma", "Saved") ? "Hemma" : "Grannen";
+  tap(joined);
+  tap("Forget");
+  settle();
+  expect_text("Not saved. Try again");
+  expect_no_text(joined);
+  check_page("settings wifi failed");
+  set_sim_network_store_refusing(false);
+}
+
 }  // namespace
 
 void add_sim_scenarios_settings(std::vector<SimScenario>& scenarios) {
@@ -521,6 +722,12 @@ void add_sim_scenarios_settings(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "settings.handle.name", open_handle_name);
   add_sim_scenario(scenarios, "settings.handle.new", open_handle_new);
   add_sim_scenario(scenarios, "settings.chips.layer", open_chips_layer);
+  add_sim_scenario(scenarios, "settings.wifi", open_wifi_joined);
+  add_sim_scenario(scenarios, "settings.wifi.confirm", open_wifi_confirm);
+  add_sim_scenario(scenarios, "settings.wifi.join", open_wifi_join);
+  add_sim_scenario(scenarios, "settings.wifi.page", open_wifi_page);
+  add_sim_scenario(scenarios, "settings.wifi.password", open_wifi_password);
+  add_sim_scenario(scenarios, "settings.wifi.failed", open_wifi_failed);
 }
 
 }  // namespace sim

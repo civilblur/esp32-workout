@@ -177,6 +177,10 @@ shared::KvStore* get_sim_app_store() { return app_run ? app_run->app_store : nul
 
 history::TrainingStore* get_sim_training() { return app_run ? app_run->training.get() : nullptr; }
 
+void set_sim_network_store_refusing(bool is_refusing) {
+  if (app_run) app_run->network.set_refusing(is_refusing);
+}
+
 SimStores get_sim_stores() {
   if (!app_run) return {};
   return {.app = &app_run->app,
