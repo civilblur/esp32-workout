@@ -32,7 +32,7 @@ temp `/dev` (`WORKOUT_DEV_DIR`).
 | Command | What it does |
 | --- | --- |
 | `firmware/tools/device.sh build` | builds (no port needed); prints the app partition's free space |
-| `firmware/tools/device.sh flash` | builds and flashes `/dev/cu.usbserial-16`; keeps the ELF as `firmware/build/device-out/flashed.elf` |
+| `firmware/tools/device.sh flash` | builds, flashes `/dev/cu.usbserial-16`, keeps the ELF in `device-out/` |
 | `firmware/tools/device.sh monitor 20` | resets the board and prints its serial log for 20 s |
 | `firmware/tools/device.sh logs` | reads the `log` partition (the event log) and prints it, oldest first |
 | `firmware/tools/device.sh coredump` | decodes the last crash from the `coredump` partition |
@@ -73,11 +73,11 @@ retrying in the background. The log never carries a network name or password.
 
 ## Boot version
 
-`firmware/tools/boot_version.py` (from esp32-music-display) works out the version shown at boot. `device.sh build` writes
-the last flashed version, `flash` the next one, and `commit` makes it the flashed one after a successful flash. Major
-changes when the number of `firmware/components/*` folders that hold a `CMakeLists.txt` changes, minor when the number
-of `.cpp` and `.h` files under `components/` and `main/` changes, else patch; the first flash is `1.0.0`. State:
-`<main checkout>/firmware/build/device-out/version.json`. The header,
+`firmware/tools/boot_version.py` (from esp32-music-display) works out the version shown at boot. `device.sh build`
+writes the last flashed version, `flash` the next one, and `commit` makes it the flashed one after a successful flash.
+Major changes when the number of `firmware/components/*` folders that hold a `CMakeLists.txt` changes, minor when the
+number of `.cpp` and `.h` files under `components/` and `main/` changes, else patch; the first flash is `1.0.0`.
+State: `<main checkout>/firmware/build/device-out/version.json`. The header,
 `firmware/components/ui_kit/src/ui/boot_version.inc`, is git-ignored.
 
 ## Tool tests
