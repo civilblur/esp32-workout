@@ -1,7 +1,8 @@
 // make_frame: status bar (the clock), content area, tab bar.
 //
 // Object tree (the getters below rely on it):
-//   screen ─┬─ status bar ─── clock (only while the clock is set)
+//   screen ─┬─ status bar ─┬─ clock (empty while the clock is not set)
+//           │              └─ status word
 //           ├─ content
 //           └─ tab bar
 #include "app_shell/frame.h"
@@ -38,13 +39,14 @@ lv_obj_t* make_frame(const FrameView& view) {
   lv_obj_t* screen = ui_kit::make_screen();
   lv_obj_set_flex_flow(screen, LV_FLEX_FLOW_COLUMN);
   lv_obj_t* bar = ui_kit::make_status_line(screen);
-  if (!view.clock_text.empty()) ui_kit::add_status_clock(bar, view.clock_text);
+  ui_kit::set_status_clock(bar, view.clock_text);
+  ui_kit::set_status_word(bar, copy::get_copy(copy::CopyId::status_not_paired, copy::Language::en));  // until sync (plan 4)
 
-  // The content: Inset::screen at the sides, under_bar to the tab bar (the status bar holds the gap above it).
+  // The content: Inset::screen at the sides, under_header below the status bar, under_bar above the tab bar.
   lv_obj_t* content = ui_kit::stack(screen, ui_kit::Gap::between_cards);
   lv_obj_set_flex_grow(content, 1);
   ui_kit::set_inset_sides(content, ui_kit::Inset::screen);
-  ui_kit::set_edges(content, ui_kit::Gap::paragraph, ui_kit::Gap::under_bar);
+  ui_kit::set_edges(content, ui_kit::Gap::under_header, ui_kit::Gap::under_bar);
 
   make_app_tab_bar(screen, view.selected_tab, view.on_tab);
   return content;
@@ -74,19 +76,11 @@ lv_obj_t* make_app_tab_bar(lv_obj_t* parent, AppTab selected, const std::functio
 
 lv_obj_t* get_frame_tab_bar(lv_obj_t* content) { return lv_obj_get_child(lv_obj_get_parent(content), 2); }
 
-std::string get_frame_key(const FrameView& view) {
-  std::string key = view.clock_text.empty() ? "-" : "+";
-  key += std::to_string(static_cast<int32_t>(view.selected_tab));
-  return key;
-}
+std::string get_frame_key(const FrameView& view) { return std::to_string(static_cast<int32_t>(view.selected_tab)); }
 
 bool update_frame(lv_obj_t* content, const FrameView& view) {
   lv_obj_t* bar = lv_obj_get_child(lv_obj_get_parent(content), 0);
-  const uint32_t want = view.clock_text.empty() ? 0 : 1;
-  if (lv_obj_get_child_count(bar) != want) return false;
-  if (want == 0) return true;
-  const std::array<ui_kit::TextPart, 1> parts{ui_kit::TextPart{view.clock_text}};
-  return ui_kit::update_text_line(lv_obj_get_child(bar, 0), parts);
+  return ui_kit::set_status_clock(bar, view.clock_text);
 }
 
 }  // namespace app_shell

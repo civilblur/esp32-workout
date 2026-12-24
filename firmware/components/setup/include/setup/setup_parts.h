@@ -34,7 +34,7 @@ void add_description(lv_obj_t* row, copy::CopyId id, const copy::LanguageMode& m
 
 // make_page with "‹ Back" (or no back button when on_back is empty).
 ui_kit::Page make_setup_page(const ui_kit::BilingualText& title, const copy::LanguageMode& mode,
-                             std::function<void()> on_back, bool has_footer, const char* title_icon = nullptr);
+                             std::function<void()> on_back, bool has_footer);
 
 // A centred line or two under the nav bar saying what the screen asks (Role::body).
 lv_obj_t* make_prompt(lv_obj_t* column, const ui_kit::BilingualText& text);

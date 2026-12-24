@@ -15,6 +15,7 @@ COPY(leave_at, "Gå {0}", "{0} 出門", "Leave at {0}")
 COPY(settings, "Inställningar", "設定", "Settings")
 COPY(search, "Sök", "搜尋", "Search")
 COPY(back, "Tillbaka", "返回", "Back")
+COPY(status_not_paired, "NOT PAIRED", "NOT PAIRED", "NOT PAIRED")
 // The page under Allmänt with "Börja om" (GLOSSARY "Reset page"), as iOS's "Överför eller återställ".
 COPY(reset, "Återställ", "重設", "Reset")
 COPY(done, "Klar", "完成", "Done")

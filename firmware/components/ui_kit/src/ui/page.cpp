@@ -7,10 +7,10 @@
 namespace ui_kit {
 
 Page make_page(const BilingualText& title, std::function<void()> on_back, const BilingualText& back_label,
-               bool has_footer, const char* title_icon) {
+               bool has_footer) {
   lv_obj_t* screen = make_screen();
   lv_obj_set_flex_flow(screen, LV_FLEX_FLOW_COLUMN);
-  make_nav_bar(screen, title, std::move(on_back), back_label, title_icon);
+  make_nav_bar(screen, title, std::move(on_back), back_label);
   lv_obj_t* column = make_scroll_column(screen);
   lv_obj_set_height(column, 0);
   lv_obj_set_flex_grow(column, 1);

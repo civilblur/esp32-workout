@@ -158,6 +158,28 @@ void check_list_row(lv_obj_t* screen, lv_obj_t* list, lv_obj_t* row) {
          "the line under a row sticks out of x 20..459");
 }
 
+// A titled header with a back: 56 px tall, the title (Role::item) starts at x 60, a separator line under it.
+void check_header(lv_obj_t* screen) {
+  lv_obj_update_layout(screen);
+  lv_obj_t* bar = lv_obj_get_child(screen, 0);
+  lv_area_t bar_area, title_area;
+  lv_obj_get_coords(bar, &bar_area);
+  expect(lv_area_get_height(&bar_area) == 56, "the header is not 56 px tall");
+  // The title is the label that is not the back's: the last label in the bar.
+  lv_obj_t* title = nullptr;
+  for (uint32_t index = 0; index < lv_obj_get_child_count(bar); ++index) {
+    lv_obj_t* child = lv_obj_get_child(bar, static_cast<int32_t>(index));
+    if (!lv_obj_has_flag(child, LV_OBJ_FLAG_FLOATING) && lv_obj_check_type(child, &lv_label_class)) title = child;
+  }
+  if (title == nullptr && lv_obj_get_child_count(bar) > 0) title = lv_obj_get_child(lv_obj_get_child(bar, 1), 0);
+  expect(title != nullptr, "the header has no title label");
+  if (title == nullptr) return;
+  lv_obj_get_coords(title, &title_area);
+  expect(title_area.x1 == 60, "the header title starts at x " + std::to_string(title_area.x1) + ", not 60");
+  expect(is_same_on_panel(pixel_at(screen, 240, bar_area.y2), ui_kit::kColorSeparator),
+         "no separator line under the header");
+}
+
 void open_lists_screen(LanguageMode mode) {
   lv_obj_t* screen = ui_kit::make_screen();
   lv_obj_set_flex_flow(screen, LV_FLEX_FLOW_COLUMN);
@@ -175,6 +197,7 @@ void open_lists_screen(LanguageMode mode) {
   ui_kit::add_switch_row(display, plain("Night shift"), false, {});
   lv_screen_load(screen);
   check_list_row(screen, schedule, rest_row);
+  check_header(screen);
 }
 
 // The three button styles and a disabled primary one, a refused field and the scroll column's thumb.

@@ -43,14 +43,13 @@ lv_obj_t* make_scroll_column(lv_obj_t* parent);
 // has_footer, a footer at the bottom for the screen's one main button (make_button into it), which never scrolls away.
 // While the column has more below its bottom edge (a list longer than the screen), a hairline tops the footer, as
 // iOS's toolbar edge: the list visibly goes on under it and stops above the button when scrolled to its end.
-// title_icon (ui_kit/icons.h, may be nullptr): an icon before the nav bar's title.
 struct Page {
   lv_obj_t* screen;  // not loaded: lv_screen_load(page.screen)
   lv_obj_t* column;  // make_scroll_column
   lv_obj_t* footer;  // nullptr without a footer
 };
 Page make_page(const BilingualText& title, std::function<void()> on_back, const BilingualText& back_label,
-               bool has_footer, const char* title_icon = nullptr);
+               bool has_footer);
 
 // Text that wraps over several lines: the primary language in role, the secondary below it in caption, both in tone.
 // Full width; set a text_align style on it to centre the lines.
@@ -63,17 +62,19 @@ lv_obj_t* make_bilingual_label(lv_obj_t* parent, const BilingualText& text, Role
 
 // ---- Bars ----
 
-// iOS navigation bar: the title centred (Role::item), with title_icon (ui_kit/icons.h) before it when
-// set; a back button at the left (chevron, plus back_label when it is not empty: pass to_bilingual(CopyId::back,
-// mode)) when on_back is set. Size::bar tall, Size::row_two_line when the title or the back label has two lines.
+// The page header: 56 px with a 1 px separator line under it. With on_back: a 48 x 48 back target (the chevron) at the
+// left (padding 8) and the title (Role::item, one line, "…" when too long) from x 60. Without a title, the back is the
+// chevron and back_label (Role::button) in one 48 px tall button. Without on_back the title starts at x 20.
 lv_obj_t* make_nav_bar(lv_obj_t* parent, const BilingualText& title, std::function<void()> on_back,
-                       const BilingualText& back_label = {}, const char* title_icon = nullptr);
+                       const BilingualText& back_label = {});
 
-// The tabs' status bar's line: Size::status_bar tall with the under_bar gap to the content as its own bottom padding,
-// Inset::screen at the sides, a flex row (make_frame's status bar; owner 2026-12-09: the screens that keep it).
+// The tabs' status bar: 32 px tall with a 1 px separator line under it (inside the 32), Inset::screen at the sides, a
+// row with the clock (child 0, Role::label in the label tone, empty while there is no clock) at the left and the status
+// word (child 1, dim, empty unless set) at the right; always these two children.
 lv_obj_t* make_status_line(lv_obj_t* parent);
-// The clock in a status line, in the status bar's place and role: the middle, out of the line's flow.
-lv_obj_t* add_status_clock(lv_obj_t* status_line, std::string_view clock_text);
+// Set the clock / the status word of a make_status_line bar. False when the bar is not one.
+bool set_status_clock(lv_obj_t* status_line, std::string_view text);
+bool set_status_word(lv_obj_t* status_line, std::string_view text);
 // One tab of the tab bar. icon may be nullptr: glyph then picks a Material Symbols icon (ui_kit/icons.h: home is
 // kIconHome, routines kIconRoutines, stats kIconStats, music kIconMusic, settings kIconSettings; none: text only).
 enum class TabGlyph { none, home, routines, stats, music, settings };

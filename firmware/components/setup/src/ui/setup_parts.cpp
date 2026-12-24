@@ -46,9 +46,9 @@ std::string get_primary(CopyId id, const copy::LanguageMode& mode, const std::st
 }
 
 ui_kit::Page make_setup_page(const ui_kit::BilingualText& title, const copy::LanguageMode& mode,
-                             std::function<void()> on_back, bool has_footer, const char* title_icon) {
+                             std::function<void()> on_back, bool has_footer) {
   const ui_kit::BilingualText back_label = on_back ? ui_kit::to_bilingual(CopyId::back, mode) : ui_kit::BilingualText{};
-  return ui_kit::make_page(title, std::move(on_back), back_label, has_footer, title_icon);
+  return ui_kit::make_page(title, std::move(on_back), back_label, has_footer);
 }
 
 lv_obj_t* make_prompt(lv_obj_t* column, const ui_kit::BilingualText& text) {

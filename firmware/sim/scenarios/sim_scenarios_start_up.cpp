@@ -13,9 +13,20 @@
 #include "sim_app.h"
 #include "sim_display.h"
 #include "sim_scenarios.h"
+#include "ui_kit/model/boot_heading.h"
+#include "ui_kit/widgets.h"
 
 namespace sim {
 namespace {
+
+// The first label under obj.
+lv_obj_t* find_label(lv_obj_t* obj) {
+  if (lv_obj_check_type(obj, &lv_label_class)) return obj;
+  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
+    if (lv_obj_t* found = find_label(lv_obj_get_child(obj, static_cast<int32_t>(index)))) return found;
+  }
+  return nullptr;
+}
 
 // The first label's text under obj (the heading is the screen's only text).
 bool find_text(lv_obj_t* obj, std::string* text) {
@@ -43,6 +54,14 @@ void open_boot() {
   static const std::regex kHeading{R"(^SIBYL SYSTEM OS V\d+\.\d+\.\d+$)"};
   if (!std::regex_match(heading, kHeading)) {
     set_sim_scenario_failed("start_up: the heading is '" + heading + "', not SIBYL SYSTEM OS V<x.y.z>");
+  }
+  // One line (title line box 32 px) that fits the 440 px between the margins.
+  const int32_t width = ui_kit::text_width(ui_kit::Role::title, ui_kit::make_boot_heading("1.2.3"));
+  if (width > 440) set_sim_scenario_failed("start_up: the heading is " + std::to_string(width) + " px wide, over 440");
+  lv_obj_update_layout(lv_screen_active());
+  lv_obj_t* label = find_label(lv_screen_active());
+  if (label == nullptr || lv_obj_get_height(label) != 32) {
+    set_sim_scenario_failed("start_up: the heading is not one 32 px line");
   }
 }
 
