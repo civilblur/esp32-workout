@@ -10,7 +10,7 @@ use workoutd::error::StoreError;
 use workoutd::seed::ensure_seeded;
 use workoutd::stats::days::Day;
 use workoutd::store::Store;
-use workoutd::store::backup::{backup_once, private_dir, prune};
+use workoutd::store::backup::{backup_once, private_dir, private_files, prune};
 
 const BACKUP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 const BACKUPS_KEPT: usize = 7;
@@ -30,10 +30,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // Every file the server makes (database, journal, backups) is for its own user only.
     umask(0o077);
     let config = Config::from_env()?;
-    // A mounted directory owned by someone else cannot be tightened; the files in it are still private.
+    // A mounted directory owned by someone else cannot be tightened; that is fine while every file in it is private.
     if let Err(e) = private_dir(&config.data_dir) {
         eprintln!("cannot make {} private: {e}", config.data_dir.display());
     }
+    private_files(&config.db_path(), &config.backup_dir())?;
     let store = Store::open(&config.db_path())?;
     let clock = Arc::new(SystemClock);
     ensure_seeded(&mut store.lock(), clock.now_ms())?;

@@ -118,3 +118,40 @@ fn backups_are_private() {
     let path = backup_once(&store.lock(), &old, "2026-12-24").unwrap();
     assert_eq!((mode(&old), mode(&path)), (0o700, 0o600));
 }
+
+#[cfg(unix)]
+#[test]
+fn start_up_tightens_existing_files() {
+    use std::io::BufRead;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::{Command, Stdio};
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let dir = temp_dir();
+    let db = dir.join("workout.db");
+    drop(Store::open(&db).unwrap());
+    let backups = dir.join("backup");
+    std::fs::create_dir(&backups).unwrap();
+    let old = backups.join("workout-2026-12-01.db");
+    std::fs::write(&old, b"x").unwrap();
+    for p in [&db, &old] {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
+
+    let mut server = Command::new(env!("CARGO_BIN_EXE_workoutd"))
+        .env("WORKOUT_DATA_DIR", &dir)
+        .env("WORKOUT_LISTEN", "127.0.0.1:0")
+        .env("WORKOUTD_SETUP_TOKEN", "throwaway-test-token")
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let listening = std::io::BufReader::new(server.stderr.take().unwrap())
+        .lines()
+        .map_while(Result::ok)
+        .any(|line| line.contains("listening on"));
+    let modes = (mode(&db), mode(&old));
+    server.kill().unwrap();
+    server.wait().unwrap();
+
+    assert!(listening);
+    assert_eq!(modes, (0o600, 0o600));
+}

@@ -40,7 +40,8 @@ link.
 
 `<data>/workout.db` (SQLite, WAL). On start and every 24 h the server copies it to
 `<data>/backup/workout-YYYY-MM-DD.db` (UTC date) and keeps the 7 newest. A failed backup is logged and the server keeps
-running. Directories are 0700 and files 0600. The backups are in the same volume as the database: copy them elsewhere
+running. Directories are 0700 and files 0600; files already there are tightened at start, and the server refuses to
+start if one cannot be. The backups are in the same volume as the database: copy them elsewhere
 to survive a lost disk.
 
 ## First account

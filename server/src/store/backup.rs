@@ -25,11 +25,65 @@ pub fn private_dir(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Makes the database (with its `-wal`, `-shm` and `-journal`) and every backup that is already there 0600. An error
+/// means one of them may be readable by others: the server must not start. A missing file is fine.
+pub fn private_files(db: &Path, backups: &Path) -> Result<(), String> {
+    let mut files = Vec::new();
+    for suffix in ["", "-wal", "-shm", "-journal"] {
+        let mut name = db.as_os_str().to_owned();
+        name.push(suffix);
+        files.push(PathBuf::from(name));
+    }
+    let unreadable = |e| format!("cannot list {}: {e}", backups.display());
+    match std::fs::read_dir(backups) {
+        Ok(entries) => {
+            for entry in entries {
+                let entry = entry.map_err(unreadable)?;
+                if entry.file_name().to_string_lossy().starts_with("workout-") {
+                    files.push(entry.path());
+                }
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(unreadable(e)),
+    }
+    for file in &files {
+        private_file(file)
+            .map_err(|e| format!("cannot make {} private (0600): {e}", file.display()))?;
+    }
+    Ok(())
+}
+
+/// 0600 unless group and others already have nothing.
+fn private_file(file: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        match std::fs::metadata(file) {
+            Ok(m) if m.permissions().mode() & 0o077 != 0 => {
+                std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600))?
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = file;
+    Ok(())
+}
+
 /// Writes `<dir>/workout-<day>.db`, replacing that day's copy. The copy is made under a `.tmp` name and renamed, so a
 /// crash never leaves half a backup under the real name.
 pub fn backup_once(c: &Connection, dir: &Path, day: &str) -> Result<PathBuf, StoreError> {
     let io = |e: std::io::Error| StoreError::Io(e);
-    private_dir(dir).map_err(io)?;
+    // A mounted directory owned by someone else cannot be tightened; the copy below is private on its own.
+    if let Err(e) = private_dir(dir) {
+        if !dir.is_dir() {
+            return Err(io(e));
+        }
+        eprintln!("cannot make {} private: {e}", dir.display());
+    }
     let path = dir.join(format!("workout-{day}.db"));
     let tmp = dir.join(format!("workout-{day}.db.tmp"));
     // VACUUM INTO refuses an existing file.
