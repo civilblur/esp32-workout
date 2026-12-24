@@ -782,3 +782,64 @@ TEST_CASE("journal.pulled_append_keeps_writer_and_no_seq") {
   CHECK(no_room.error() == shared::Error::storage_full);
   CHECK(read_file(files, kMonth) == full);
 }
+
+TEST_CASE("journal.pulled_record_with_an_id_never_issued_is_refused") {
+  MemoryJournalFiles files;
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  REQUIRE(append_set(journal, 1));  // takes counter 1
+  const std::string before = read_file(files, kMonth);
+  for (const char* id : {"d1d1d1d1d1d1d1d18000000000000000", "d1d1d1d1d1d1d1d10000000000000002"}) {
+    CAPTURE(id);
+    Record pulled = make_pulled();
+    pulled.id = RecordId::parse_hex(id).value();
+    const auto refused = journal.append({pulled}, AppendKind::pulled);
+    REQUIRE_FALSE(refused.has_value());
+    CHECK(refused.error() == shared::Error::input_invalid);
+  }
+  CHECK(read_file(files, kMonth) == before);
+  Journal again{files, false};
+  REQUIRE(open(again).result.has_value());
+  CHECK(again.make_record_id().to_hex() == "d1d1d1d1d1d1d1d10000000000000002");
+}
+
+TEST_CASE("journal.pulled_edit_of_an_own_record_is_taken") {  // a web edit keeps the id the device made
+  MemoryJournalFiles files;
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  REQUIRE(append_set(journal, 1));
+  Record edit = make_pulled(kTime + 100);
+  edit.id = RecordId::parse_hex("d1d1d1d1d1d1d1d10000000000000001").value();
+  CHECK(journal.append({edit}, AppendKind::pulled).has_value());
+}
+
+TEST_CASE("journal.pulled_lines_never_raise_the_id_counter") {
+  MemoryJournalFiles files;
+  {
+    Journal journal{files, false};
+    REQUIRE(open(journal).result.has_value());
+    REQUIRE(append_set(journal, 1));
+  }
+  Record poisoned = make_pulled();
+  poisoned.id = RecordId::parse_hex("d1d1d1d1d1d1d1d18000000000000000").value();
+  REQUIRE(files.append_and_sync(kMonth, journal::encode_record_line(poisoned)));
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  CHECK(journal.make_record_id().to_hex() == "d1d1d1d1d1d1d1d10000000000000002");
+}
+
+TEST_CASE("journal.record_ids_stop_at_the_max_instead_of_wrapping") {
+  MemoryJournalFiles files;
+  // One below 2^53, the largest count meta.json holds exactly.
+  REQUIRE(files.replace_file("meta.json",
+                             R"({"v":1,"writer":"d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1","ack":0,"ids":9007199254740991})"));
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  CHECK(journal.make_record_id().to_hex() == "d1d1d1d1d1d1d1d10020000000000000");
+  for (int i = 0; i < 2; ++i) CHECK(journal.make_record_id() == RecordId{});
+  const auto refused = journal.append({make_set(journal, 1)}, AppendKind::set);
+  REQUIRE_FALSE(refused.has_value());
+  CHECK(refused.error() == shared::Error::input_invalid);
+  CHECK(files.list_files().value() == std::vector<std::string>{"meta.json"});
+  CHECK(journal.get_last_seq() == 0);
+}

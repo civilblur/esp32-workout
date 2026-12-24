@@ -22,6 +22,9 @@ struct RecordId {
 
 using WriterId = RecordId;
 
+// A record id's counter (its last 8 bytes) stops here, the largest count meta.json holds exactly: it never wraps.
+inline constexpr uint64_t kMaxIdCounter = uint64_t{1} << 53;
+
 enum class RecordKind { exercise, routine, rotation, settings, weight_chip, handle, session, set, other };
 
 std::string_view to_kind_name(RecordKind kind);

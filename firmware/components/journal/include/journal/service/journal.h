@@ -36,10 +36,12 @@ class Journal {
   // Fills writer and seq into the records (AppendKind::pulled: keeps their writer and takes only seq 0) and writes
   // them as one write; ok means they are on flash.
   // unsupported: the journal is not writable. storage_full: it would eat into the reserve. input_invalid: a record
-  // that would not read back. storage_failed: the write failed and was cut off again.
+  // that would not read back, one with a nil id, or a pulled one whose id has this writer's prefix and a counter never
+  // issued here. storage_failed: the write failed and was cut off again.
   shared::Result<std::vector<Record>> append(std::vector<Record> records, AppendKind kind);
 
-  // The writer id's first 8 bytes, then a counter. May run while another task appends or writes the marks.
+  // The writer id's first 8 bytes, then a counter. May run while another task appends or writes the marks. Past
+  // kMaxIdCounter it gives the nil id, which append refuses.
   RecordId make_record_id();
 
   SyncMarks get_sync_marks() const { return {acked_seq_, db_id_, pull_cursor_}; }

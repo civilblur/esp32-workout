@@ -129,9 +129,9 @@ shared::Result<void> Journal::open(const std::function<WriterId()>& make_writer_
       }
       uint64_t& last_seq = last_seqs[record->writer];
       last_seq = std::max(last_seq, record->seq);
-      uint64_t& counter = last_counters[get_id_half(record->id, 0)];
-      counter = std::max(counter, get_id_half(record->id, 8));
-      if (record->seq > 0) {
+      if (record->seq > 0) {  // own appends only: a pulled id must not move the id counter
+        uint64_t& counter = last_counters[get_id_half(record->id, 0)];
+        counter = std::max(counter, get_id_half(record->id, 8));
         seq_ranges[name][record->writer].add(record->seq);
         newest_change_ms_ = std::max(newest_change_ms_, record->changed_at_ms);
         if (!newest_own || record->changed_at_ms >= newest_own->changed_at_ms) newest_own = *record;
@@ -178,9 +178,12 @@ shared::Result<std::vector<Record>> Journal::append(std::vector<Record> records,
     if (!is_pulled) {
       record.writer = writer_;
       record.seq = ++seq;
-    } else if (record.seq != 0) {
+    } else if (record.seq != 0 || (get_id_half(record.id, 0) == get_id_half(writer_, 0) &&
+                                   get_id_half(record.id, 8) > id_counter_.load())) {
+      // A web edit keeps the id this device made; one it never made would make the next own ids collide.
       return std::unexpected(shared::Error::input_invalid);
     }
+    if (record.id == RecordId{}) return std::unexpected(shared::Error::input_invalid);
     if (record.kind != RecordKind::other) record.kind_name = to_kind_name(record.kind);
     const std::string line = encode_record_line(record);
     if (!is_storable(record, line)) return std::unexpected(shared::Error::input_invalid);
@@ -218,8 +221,12 @@ shared::Result<std::vector<Record>> Journal::append(std::vector<Record> records,
 }
 
 RecordId Journal::make_record_id() {
+  uint64_t last = id_counter_.load();
+  do {
+    if (last >= kMaxIdCounter) return {};
+  } while (!id_counter_.compare_exchange_weak(last, last + 1));
+  uint64_t counter = last + 1;
   RecordId id = writer_;
-  uint64_t counter = ++id_counter_;
   for (size_t i = id.bytes.size(); i-- > 8; counter >>= 8) id.bytes[i] = static_cast<uint8_t>(counter);
   return id;
 }

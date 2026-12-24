@@ -47,6 +47,9 @@ A missing or bad `db`, `since` or `ids` reads as empty or 0, so an older `meta.j
 
 - The outbox (`read_outbox`) is this journal's own records above a sequence number, oldest first. A month file that
   can't be read fails the whole read, so the ack never passes records that were not sent.
+- The record-id counter comes from this journal's own appends and `ids`, never from pulled records. A pulled record
+  whose id has this writer's prefix and a counter never issued here is refused (a web edit of an own record is taken),
+  and at the counter's maximum no more ids are made: nothing is written under a reused id.
 - Pulled records (`AppendKind::pulled`) keep their writer, have no sequence number, use the edit reserve and leave the
   time floor for approximate times alone.
 - Known limit, two flash faults in a row: if an append fails and cutting its bytes off fails too, the journal turns
