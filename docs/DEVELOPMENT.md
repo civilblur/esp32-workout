@@ -59,12 +59,11 @@ Small runs (flash, monitor) may go direct from the main checkout: `ESPPORT=/dev/
 firmware/tools/device.sh flash` and `… monitor 60` (device.sh still takes the port lock; owner, 2026-12-24). Heavy runs
 go through the queue. Never call `idf.py` or esptool against the port.
 
-The serial log shows, in order: the logbook lines, `app: reset reason: …, crashes in a row N`, the board lines
+The serial log shows, in order: the logbook lines, `app: SIBYL SYSTEM OS V<x.y.z>` (the boot heading, also drawn on the screen), `app: reset reason: …, crashes in a row N`, the board lines
 (`board: display 480 x 480 ready`), `app: saved Wi-Fi: NVS network/wifi: none` (or `… N network(s)`, never a name),
 the network driver line (`hostname SIBYL-xxxx`), then either `app: setup step wifi_list` (no saved network: the owner
 picks the network and types the password on the board) or the join lines, the "connected" line and the clock line, and
-`app: app started`. The heading `SIBYL SYSTEM OS V<x.y.z>` is drawn on the screen (boot screen); it is not a serial
-line. The log never carries a network name or password.
+`app: app started`. The log never carries a network name or password.
 
 ## Boot version
 

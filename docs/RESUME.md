@@ -101,3 +101,5 @@ the mockups and the design spec: `superpowers:writing-plans`, then the firmware 
 esp32-commute-simple and flashed on `/dev/cu.usbserial-16`.
 
 - **Firmware base on the board (2026-12-24 14:00):** flashed `/dev/cu.usbserial-16` (direct, owner allowed; boot version 1.0.0, app 61% free). Boot log: no crash (`crashes in a row 0`), `saved Wi-Fi: NVS network/wifi: none`, Wi-Fi driver up (`SIBYL-2CA0`), `setup step wifi_list`, 6 networks scanned, no join tried. **Owner step: pick the home network and type the password on the board**, then check the log shows the connected line, the clock line and the frame. (The log also showed `setup step wifi_password` at 7 s: a touch on the board, not us.) The queue's flash job failed on a worktree ESP-IDF path; fixed in its own commit.
+
+- Update 14:25: the owner joined the home network; the board now boots with 1 saved network, joins, shows home and syncs the clock (flash 1.0.2, `fix: boot log shows the heading`, `fix: boot log never carries a network name`). The owner step above is done.
