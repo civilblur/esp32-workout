@@ -18,6 +18,12 @@ occasionally present and talking).
 
 ## Next step
 
+- NOW (~15:40): plan 3a written; UX review (19) + Opus code review (4 blocker/16 important/14 minor:
+  `…-firmware-look-review.md`) being folded in by an Opus agent (changelog `…-firmware-look-revision.md`). Then execute.
+- Earlier (14:58): writing **plan 3a, firmware look** (`docs/superpowers/plans/2026-12-24-firmware-look.md`): restyle ui_kit +
+  frame + setup pages to the mockups, and the dead-code cleanup. A research agent is writing
+  `docs/superpowers/plans/2026-12-24-firmware-look-map.md`. Then execute it unattended (subagent-driven), merge to main, push.
+  Plan 3b (domain + screens) after.
 1. Write **plan 3 (firmware domain) before plan 2 (server)** — proposed to the owner, no objection yet: first task =
    restyle ui_kit to `docs/DESIGN-LANGUAGE.md` (cyan accent #5FD4E6, fonts, spacing, cut corners) + the cleanups
    below; then the mockup screens (HOME dashboard/heat map, ROUTINES, session/set logging with the local journal,
