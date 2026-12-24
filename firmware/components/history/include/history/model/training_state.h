@@ -1,0 +1,34 @@
+#pragma once
+// Everything the journal and the seeds say, typed.
+#include <vector>
+
+#include "exercises/model/exercise.h"
+#include "history/model/training_settings.h"
+#include "journal/model/record.h"
+#include "routines/model/routine.h"
+#include "session/model/equipment.h"
+#include "session/model/session.h"
+
+namespace history {
+
+struct TrainingState {
+  std::vector<exercises::Exercise> exercises;
+  std::vector<routines::Routine> routines;
+  routines::Rotation rotation;
+  TrainingSettings settings;
+  std::vector<session::WeightChip> chips;
+  std::vector<session::Handle> handles;
+  std::vector<session::Session> sessions;
+  std::vector<session::LoggedSet> sets;  // by logged_at_ms, then seq
+
+  // nullptr when there is none; hidden ones are found too.
+  const exercises::Exercise* find_exercise(const journal::RecordId& id) const;
+  const routines::Routine* find_routine(const journal::RecordId& id) const;
+  const session::Session* find_session(const journal::RecordId& id) const;
+};
+
+// GLOSSARY "Counted" (session/model/session_rules.h).
+bool is_set_counted(const TrainingState& state, const session::LoggedSet& set);
+bool is_session_counted(const TrainingState& state, const session::Session& session);
+
+}  // namespace history

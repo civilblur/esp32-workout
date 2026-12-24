@@ -25,6 +25,9 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Rotation | An optional order of routines (A → B → A …) the suggestion follows first. | Routine |
 | Session | One time you did a routine (or a free set of exercises): when it started, which routine and variant, and the sets you logged. The first logged set starts it and 2 h without a logged set ends it; there is no start or finish button. "Haven't worked out in X days" counts days since the last session. | Exercise |
 | Set | One logged set within a session: exercise, weight, reps, and when. | |
+| Counted | A set or session that stats, days and rules see: a session counts when it is not deleted, or a set of it changed after the delete; a set counts when it is not deleted and its session counts. | Set, Session |
+| Running session | The session of the newest counted set while that set is less than 2 h old; the next set of the same routine joins it. | Session |
+| Record time | The time a record gets: the clock's when it is set, else an approximate one (the newest time known at the start plus uptime). | Session |
 | Carried weight | The weight an exercise starts at: what you last logged for it, in any routine. The exercise's own weight is used only before its first session. | |
 | Volume | Weight × reps summed; a dumbbell exercise counts every dumbbell (8 kg × 10 with two dumbbells = 160 kg). | |
 | Range | The period a stats view covers: 4W, 12W, 6M, 1Y, ALL; weeks start Monday and end with the current week. | Routine |

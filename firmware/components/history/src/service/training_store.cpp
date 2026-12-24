@@ -1,0 +1,230 @@
+#include "history/service/training_store.h"
+
+#include <algorithm>
+#include <tuple>
+#include <utility>
+
+#include "exercises/model/exercise_record.h"
+#include "journal/model/seed_records.h"
+#include "routines/model/routine_record.h"
+#include "session/model/session_record.h"
+
+namespace history {
+namespace {
+
+constexpr int64_t kMinuteMs = 60'000;
+
+bool is_logged_before(const session::LoggedSet& a, const session::LoggedSet& b) {
+  return std::tie(a.logged_at_ms, a.seq) < std::tie(b.logged_at_ms, b.seq);
+}
+
+// Puts a decoded value over the one with its id, or at the end.
+template <class T>
+bool put(std::vector<T>& values, shared::Result<T> value) {
+  if (!value) return false;
+  const auto found = std::ranges::find(values, value->id, &T::id);
+  if (found == values.end()) {
+    values.push_back(std::move(*value));
+  } else {
+    *found = std::move(*value);
+  }
+  return true;
+}
+
+// The same for the records there is one of.
+template <class T>
+bool put(T& kept, shared::Result<T> value) {
+  if (!value) return false;
+  kept = std::move(*value);
+  return true;
+}
+
+// A record of this device's own; the journal fills writer and seq.
+journal::Record make_record(const journal::RecordId& id, journal::RecordKind kind, journal::RecordTime now,
+                            bool is_hidden, std::string data) {
+  journal::Record record;
+  record.id = id;
+  record.kind = kind;
+  record.changed_at_ms = now.unix_ms;
+  record.is_approx = now.is_approximate;
+  record.is_hidden = is_hidden;
+  record.data = std::move(data);
+  return record;
+}
+
+}  // namespace
+
+TrainingStore::TrainingStore(journal::JournalWriter& writer) : writer_(writer) {}
+
+void TrainingStore::apply(const journal::Record& record) {
+  if (record.kind == journal::RecordKind::other) {
+    ++ignored_count_;
+    return;
+  }
+  const auto kept = versions_.find(record.id);
+  if (kept != versions_.end()) {
+    journal::Record old;  // the parts of the kept version the conflict rule reads
+    old.changed_at_ms = kept->second.changed_at_ms;
+    old.is_approx = kept->second.is_approx;
+    old.writer = kept->second.writer;
+    if (!journal::is_newer(record, old)) return;
+  }
+  // A set that is new here needs no search for an earlier version: the replay stays linear in the sets.
+  if (record.kind == journal::RecordKind::set && kept != versions_.end()) {
+    const auto found = std::find_if(state_.sets.rbegin(), state_.sets.rend(),
+                                    [&](const session::LoggedSet& set) { return set.id == record.id; });
+    if (found != state_.sets.rend() && session::decode_set(record)) state_.sets.erase(std::next(found).base());
+  }
+  if (!apply_data(record)) {
+    ++ignored_count_;
+    return;
+  }
+  versions_[record.id] = {record.changed_at_ms, record.is_approx, record.writer};
+}
+
+bool TrainingStore::apply_data(const journal::Record& record) {
+  switch (record.kind) {
+    case journal::RecordKind::exercise:
+      return put(state_.exercises, exercises::decode_exercise(record));
+    case journal::RecordKind::routine:
+      return put(state_.routines, routines::decode_routine(record));
+    case journal::RecordKind::rotation:
+      return put(state_.rotation, routines::decode_rotation(record));
+    case journal::RecordKind::settings:
+      return put(state_.settings, decode_settings(record));
+    case journal::RecordKind::weight_chip:
+      return put(state_.chips, session::decode_weight_chip(record));
+    case journal::RecordKind::handle:
+      return put(state_.handles, session::decode_handle(record));
+    case journal::RecordKind::session:
+      return put(state_.sessions, session::decode_session(record));
+    case journal::RecordKind::set: {
+      auto set = session::decode_set(record);
+      if (!set) return false;
+      put_set(std::move(*set));
+      return true;
+    }
+    case journal::RecordKind::other:
+      break;
+  }
+  return false;
+}
+
+// `set` is not in the list. Before finish_load the order is the replay's.
+void TrainingStore::put_set(session::LoggedSet set) {
+  const auto at = is_loaded_ ? std::upper_bound(state_.sets.begin(), state_.sets.end(), set, is_logged_before)
+                             : state_.sets.end();
+  state_.sets.insert(at, std::move(set));
+}
+
+void TrainingStore::finish_load() {
+  std::stable_sort(state_.sets.begin(), state_.sets.end(), is_logged_before);
+  is_loaded_ = true;
+}
+
+void TrainingStore::log_set(const session::LogSetRequest& request, journal::RecordTime now,
+                            std::function<void(shared::Result<session::LoggedSet>)> on_done) {
+  if (is_writing()) {
+    on_done(std::unexpected(shared::Error::busy));
+    return;
+  }
+  const auto plan = session::plan_log_set(state_.sessions, state_.sets, request, now,
+                                          state_.settings.session_gap_min * kMinuteMs,
+                                          [this] { return writer_.make_record_id(); });
+  std::vector<journal::Record> records;
+  if (plan.new_session) {
+    records.push_back(make_record(plan.new_session->id, journal::RecordKind::session, now, false,
+                                  session::encode_session_data(*plan.new_session)));
+  }
+  records.push_back(
+      make_record(plan.set.id, journal::RecordKind::set, now, false, session::encode_set_data(plan.set)));
+  write(std::move(records), journal::AppendKind::set,
+        [on_done = std::move(on_done)](shared::Result<std::vector<journal::Record>> written) {
+          if (!written) {
+            on_done(std::unexpected(written.error()));
+            return;
+          }
+          on_done(session::decode_set(written->back()));
+        });
+}
+
+void TrainingStore::hide_set(const journal::RecordId& set_id, journal::RecordTime now, Done on_done) {
+  if (is_writing()) {
+    on_done(std::unexpected(shared::Error::busy));
+    return;
+  }
+  const auto set = std::ranges::find(state_.sets, set_id, &session::LoggedSet::id);
+  if (set == state_.sets.end()) {
+    on_done(std::unexpected(shared::Error::not_found));
+    return;
+  }
+  // The set's reserve, not an edit's: whoever can still log a set can still undo it.
+  write({make_record(set_id, journal::RecordKind::set, now, true, session::encode_set_data(*set))},
+        journal::AppendKind::set, [on_done = std::move(on_done)](shared::Result<std::vector<journal::Record>> written) {
+          on_done(written.transform([](const auto&) {}));
+        });
+}
+
+void TrainingStore::set_session_variant(const journal::RecordId& session_id, int32_t variant_index,
+                                        journal::RecordTime now, Done on_done) {
+  if (is_writing()) {
+    on_done(std::unexpected(shared::Error::busy));
+    return;
+  }
+  const session::Session* found = state_.find_session(session_id);
+  if (found == nullptr) {
+    on_done(std::unexpected(shared::Error::not_found));
+    return;
+  }
+  session::Session session = *found;
+  session.variant_index = variant_index;
+  // A deleted session that a later set brought back is written as not hidden: hidden with this newer time, it would
+  // drop those sets again (R22).
+  const bool is_hidden = !is_session_counted(state_, session);
+  save({make_record(session_id, journal::RecordKind::session, now, is_hidden, session::encode_session_data(session))},
+       std::move(on_done));
+}
+
+void TrainingStore::save(std::vector<journal::Record> records, Done on_done) {
+  if (is_writing()) {
+    on_done(std::unexpected(shared::Error::busy));
+    return;
+  }
+  write(std::move(records), journal::AppendKind::edit,
+        [on_done = std::move(on_done)](shared::Result<std::vector<journal::Record>> written) {
+          on_done(written.transform([](const auto&) {}));
+        });
+}
+
+void TrainingStore::stamp(std::vector<journal::Record>& records) const {
+  std::map<journal::RecordId, int64_t> stamped;  // two versions of one record in one write stay in order
+  for (journal::Record& record : records) {
+    const auto earlier = stamped.find(record.id);
+    const auto kept = versions_.find(record.id);
+    if (earlier != stamped.end()) {
+      record.changed_at_ms = std::max(record.changed_at_ms, earlier->second + 1);
+    } else if (kept != versions_.end()) {
+      record.changed_at_ms = std::max(record.changed_at_ms, kept->second.changed_at_ms + 1);
+    }
+    stamped[record.id] = record.changed_at_ms;
+  }
+}
+
+void TrainingStore::write(std::vector<journal::Record> records, journal::AppendKind kind,
+                          std::function<void(shared::Result<std::vector<journal::Record>>)> on_done) {
+  stamp(records);
+  writer_.append(std::move(records), kind,
+                 [this, on_done = std::move(on_done)](shared::Result<std::vector<journal::Record>> written) {
+                   if (written) {
+                     for (const journal::Record& record : *written) apply(record);
+                     if (on_changed) on_changed();
+                   }
+                   on_done(std::move(written));
+                 });
+}
+
+void load_seeds(TrainingStore& store) {
+  for (const journal::Record& record : journal::get_seed_records()) store.apply(record);
+}
+
+}  // namespace history

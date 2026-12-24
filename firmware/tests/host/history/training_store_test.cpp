@@ -1,0 +1,380 @@
+#include "history/service/training_store.h"
+
+#include <doctest/doctest.h>
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "demo/memory_journal_files.h"
+#include "fakes/fake_scheduler.h"
+#include "journal/model/seed_records.h"
+#include "journal/service/inline_journal_writer.h"
+#include "journal/service/journal.h"
+#include "session/model/session_record.h"
+
+using demo::MemoryJournalFiles;
+using history::TrainingStore;
+using journal::Record;
+using journal::RecordId;
+using journal::RecordKind;
+using journal::RecordTime;
+using session::LoggedSet;
+using session::LogSetRequest;
+
+namespace {
+
+constexpr int64_t kNow = journal::kBuildFloorUnixMs + 3'600'000;
+constexpr int64_t kMinute = 60'000;
+const char* const kMonth = "2026-12.jl";
+
+journal::WriterId make_writer() { return RecordId::parse_hex("d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1").value(); }
+
+// A device from its start: the seeds, the journal replayed into the store.
+struct Device {
+  explicit Device(MemoryJournalFiles& files) : files_(files), journal(files, false) {
+    history::load_seeds(store);
+    REQUIRE(journal.open(make_writer, [this](const Record& record) {
+      replayed.push_back(record);
+      store.apply(record);
+    }).has_value());
+    store.finish_load();
+  }
+
+  LogSetRequest request(int32_t weight_g = 8000) const {
+    const auto& routine = store.get_state().routines.front();
+    return {.routine_id = routine.id,
+            .variant_index = 0,
+            .exercise_id = routine.entries.front().exercise_id,
+            .weight_g = weight_g,
+            .reps = 10};
+  }
+  // Logs and runs the job; the answer.
+  shared::Result<LoggedSet> log(RecordTime now, int32_t weight_g = 8000) {
+    std::optional<shared::Result<LoggedSet>> answer;
+    store.log_set(request(weight_g), now, [&](shared::Result<LoggedSet> result) { answer = std::move(result); });
+    scheduler.run_due();
+    REQUIRE(answer.has_value());
+    return *answer;
+  }
+  shared::Result<void> hide(const RecordId& set_id, RecordTime now) {
+    std::optional<shared::Result<void>> answer;
+    store.hide_set(set_id, now, [&](shared::Result<void> result) { answer = result; });
+    scheduler.run_due();
+    REQUIRE(answer.has_value());
+    return *answer;
+  }
+  std::string read_month() const { return files_.read_file(kMonth).value_or(""); }
+
+  MemoryJournalFiles& files_;
+  FakeScheduler scheduler;
+  journal::Journal journal;
+  journal::InlineJournalWriter writer{journal, scheduler};
+  TrainingStore store{writer};
+  std::vector<Record> replayed;
+};
+
+size_t count_lines(const std::string& text) {
+  size_t count = 0;
+  for (const char c : text) count += c == '\n';
+  return count;
+}
+
+const LoggedSet* find_set(const TrainingStore& store, const RecordId& id) {
+  for (const LoggedSet& set : store.get_state().sets) {
+    if (set.id == id) return &set;
+  }
+  return nullptr;
+}
+
+Record make_version(Record record, int64_t changed_at_ms, bool is_approx, const std::string& name) {
+  record.changed_at_ms = changed_at_ms;
+  record.is_approx = is_approx;
+  record.writer = make_writer();
+  const auto at = record.data.find("\"name\":\"");
+  REQUIRE(at != std::string::npos);
+  const auto from = at + 8;
+  record.data.replace(from, record.data.find('"', from) - from, name);
+  return record;
+}
+
+Record get_seed_exercise() {
+  for (const Record& record : journal::get_seed_records()) {
+    if (record.kind == RecordKind::exercise) return record;
+  }
+  FAIL("no seed exercise");
+  return {};
+}
+
+}  // namespace
+
+TEST_CASE("training_store.seeds_fill_the_state") {
+  MemoryJournalFiles files;
+  Device device{files};
+  const auto& state = device.store.get_state();
+  CHECK(state.exercises.size() == 15);
+  CHECK(state.routines.size() == 2);
+  CHECK(state.rotation.routine_ids.size() == 2);
+  CHECK(state.chips.size() == 2);
+  CHECK(state.handles.size() == 1);
+  CHECK(state.settings.session_gap_min == 120);
+  CHECK(state.find_routine(state.rotation.routine_ids[0]) != nullptr);
+  CHECK(state.find_exercise(state.exercises[3].id) == &state.exercises[3]);
+  CHECK(state.find_session(RecordId{}) == nullptr);
+  CHECK(device.store.get_ignored_count() == 0);
+  CHECK(device.store.get_status().state == journal::JournalState::ok);
+}
+
+TEST_CASE("training_store.later_version_wins_on_replay") {
+  MemoryJournalFiles files;
+  Device device{files};
+  const Record seed = get_seed_exercise();
+  const auto name = [&] { return device.store.get_state().find_exercise(seed.id)->name; };
+
+  device.store.apply(make_version(seed, 5, false, "Edited"));
+  CHECK(name() == "Edited");
+  device.store.apply(make_version(seed, 5, true, "Approximate tie"));
+  CHECK(name() == "Edited");
+  device.store.apply(make_version(seed, 3, false, "Older"));
+  CHECK(name() == "Edited");
+  device.store.apply(seed);
+  CHECK(name() == "Edited");
+  CHECK(device.store.get_state().exercises.size() == 15);
+}
+
+TEST_CASE("training_store.log_set_writes_session_and_set_once") {
+  MemoryJournalFiles files;
+  Device device{files};
+  std::optional<shared::Result<LoggedSet>> answer;
+  int changed = 0;
+  size_t sets_at_done = 0;
+  device.store.on_changed = [&] { ++changed; };
+  device.store.log_set(device.request(), {kNow, false}, [&](shared::Result<LoggedSet> result) {
+    sets_at_done = device.store.get_state().sets.size();
+    answer = std::move(result);
+  });
+  CHECK(device.store.is_writing());
+  CHECK_FALSE(answer.has_value());
+  CHECK(device.store.get_state().sets.empty());  // nothing is shown as logged before the append returned
+  device.scheduler.run_due();
+  CHECK_FALSE(device.store.is_writing());
+  REQUIRE(answer.has_value());
+  REQUIRE(answer->has_value());
+  CHECK(sets_at_done == 1);
+  CHECK(changed == 1);
+  CHECK((*answer)->seq == 2);
+  CHECK(count_lines(device.read_month()) == 2);
+
+  Device reopened{files};
+  REQUIRE(reopened.replayed.size() == 2);
+  const Record& session_record = reopened.replayed[0];
+  const Record& set_record = reopened.replayed[1];
+  CHECK(session_record.kind == RecordKind::session);
+  CHECK(session_record.changed_at_ms == kNow);
+  CHECK(session_record.data.find(R"("day":"2026-12-24")") != std::string::npos);
+  CHECK(session_record.data.find(R"("variant":1)") != std::string::npos);
+  CHECK(set_record.kind == RecordKind::set);
+  CHECK(set_record.data.find(R"("set_no":1)") != std::string::npos);
+  CHECK(set_record.data.find(R"("logged_at_ms":)" + std::to_string(kNow)) != std::string::npos);
+  CHECK(reopened.store.get_state().sets == device.store.get_state().sets);
+  CHECK(reopened.store.get_state().sessions == device.store.get_state().sessions);
+  const auto& state = reopened.store.get_state();
+  CHECK(history::is_set_counted(state, state.sets[0]));
+  CHECK(history::is_session_counted(state, state.sessions[0]));
+}
+
+TEST_CASE("training_store.second_log_while_writing_is_refused") {
+  MemoryJournalFiles files;
+  Device device{files};
+  std::vector<shared::Result<LoggedSet>> answers;
+  const auto keep = [&](shared::Result<LoggedSet> result) { answers.push_back(std::move(result)); };
+  device.store.log_set(device.request(), {kNow, false}, keep);
+  device.store.log_set(device.request(), {kNow + 200, false}, keep);
+  REQUIRE(answers.size() == 1);  // at once
+  CHECK(answers[0].error() == shared::Error::busy);
+  CHECK(device.hide(RecordId{}, {kNow, false}).error() == shared::Error::busy);
+  REQUIRE(answers.size() == 2);
+  REQUIRE(answers[1].has_value());
+  CHECK(answers[1]->set_number == 1);
+  CHECK(count_lines(device.read_month()) == 2);
+  CHECK(device.log({kNow + 2000, false})->set_number == 2);
+  CHECK(device.store.get_state().sessions.size() == 1);
+}
+
+TEST_CASE("training_store.undo_in_the_same_ms_wins") {
+  MemoryJournalFiles files;
+  Device device{files};
+  const RecordTime now{kNow, false};
+  const RecordId id = device.log(now)->id;
+  REQUIRE(device.hide(id, now).has_value());
+  CHECK(find_set(device.store, id)->is_hidden);
+  CHECK(find_set(device.store, id)->changed_at_ms == kNow + 1);
+
+  Device reopened{files};
+  CHECK(reopened.store.get_state().sets.size() == 1);
+  CHECK(find_set(reopened.store, id)->is_hidden);
+  CHECK(find_set(reopened.store, id)->changed_at_ms == kNow + 1);
+  CHECK(find_set(reopened.store, id)->logged_at_ms == kNow);
+}
+
+TEST_CASE("training_store.hide_set_hides_and_frees_the_number") {
+  MemoryJournalFiles files;
+  Device device{files};
+  device.log({kNow, false});
+  const RecordId second = device.log({kNow + kMinute, false})->id;
+  REQUIRE(device.hide(second, {kNow + 2 * kMinute, false}).has_value());
+  const auto& state = device.store.get_state();
+  CHECK(state.sets.size() == 2);
+  CHECK_FALSE(history::is_set_counted(state, *find_set(device.store, second)));
+  CHECK(device.log({kNow + 3 * kMinute, false})->set_number == 2);
+  CHECK(device.hide(RecordId{}, {kNow, false}).error() == shared::Error::not_found);
+}
+
+TEST_CASE("training_store.failed_write_leaves_state") {
+  MemoryJournalFiles files;
+  Device device{files};
+  int changed = 0;
+  device.store.on_changed = [&] { ++changed; };
+  files.set_failing(true);
+  CHECK(device.log({kNow, false}).error() == shared::Error::storage_failed);
+  CHECK(device.store.get_state().sets.empty());
+  CHECK(device.store.get_state().sessions.empty());
+  CHECK(changed == 0);
+  files.set_failing(false);
+  CHECK(device.log({kNow, false})->set_number == 1);
+}
+
+TEST_CASE("training_store.full_journal_refuses_the_set") {
+  MemoryJournalFiles files;
+  Device device{files};
+  files.set_capacity(journal::kSetReserveBytes);
+  CHECK(device.log({kNow, false}).error() == shared::Error::storage_full);
+  CHECK(device.store.get_state().sets.empty());
+  CHECK(device.store.get_state().sessions.empty());
+}
+
+TEST_CASE("training_store.log_without_clock") {
+  MemoryJournalFiles files;
+  {
+    Device before{files};
+    before.log({kNow + 100 * kMinute, false});
+  }
+  Device device{files};
+  const int64_t newest = device.writer.get_newest_change_ms();
+  CHECK(newest == kNow + 100 * kMinute);
+  const RecordTime now = journal::make_record_time(false, 0, 5000, newest);
+  const auto set = device.log(now);
+  REQUIRE(set.has_value());
+  CHECK(set->is_approximate);
+  CHECK(set->logged_at_ms >= newest);
+
+  Device reopened{files};
+  const Record& record = reopened.replayed.back();
+  CHECK(record.is_approx);
+  CHECK(record.changed_at_ms >= newest);
+}
+
+TEST_CASE("record_time_is_steady_within_a_run") {
+  MemoryJournalFiles files;
+  Device device{files};
+  const int64_t floor = device.writer.get_newest_change_ms();  // once, at the open
+  std::vector<int64_t> times;
+  for (const int64_t uptime_min : {30, 32, 34}) {
+    times.push_back(device.log(journal::make_record_time(false, 0, uptime_min * kMinute, floor))->logged_at_ms);
+  }
+  CHECK(times[1] - times[0] == 2 * kMinute);
+  CHECK(times[2] - times[1] == 2 * kMinute);
+  CHECK(device.store.get_state().sessions.size() == 1);
+  CHECK(device.store.get_state().sets.back().set_number == 3);
+}
+
+TEST_CASE("training_store.sets_stay_in_time_order") {
+  MemoryJournalFiles files;
+  Device device{files};
+  device.log({kNow + kMinute, false}, 1000);
+  device.log({kNow, false}, 2000);  // the clock was set back
+  const auto& sets = device.store.get_state().sets;
+  REQUIRE(sets.size() == 2);
+  CHECK(sets[0].weight_g == 2000);
+  CHECK(sets[1].weight_g == 1000);
+  Device reopened{files};
+  CHECK(reopened.store.get_state().sets == sets);
+}
+
+TEST_CASE("training_store.variant_switch_writes_a_new_session_version") {
+  MemoryJournalFiles files;
+  Device device{files};
+  device.log({kNow, false});
+  const RecordId id = device.store.get_state().sessions[0].id;
+  const auto set_variant = [&](const RecordId& session_id, int32_t variant) {
+    std::optional<shared::Result<void>> answer;
+    device.store.set_session_variant(session_id, variant, {kNow, false},
+                                     [&](shared::Result<void> result) { answer = result; });
+    device.scheduler.run_due();
+    REQUIRE(answer.has_value());
+    return *answer;
+  };
+  REQUIRE(set_variant(id, 1).has_value());
+  CHECK(device.store.get_state().find_session(id)->variant_index == 1);
+  CHECK(device.store.get_state().find_session(id)->changed_at_ms == kNow + 1);
+  CHECK(device.store.get_state().sets.size() == 1);
+  CHECK(set_variant(RecordId{}, 0).error() == shared::Error::not_found);
+
+  Device reopened{files};
+  CHECK(reopened.store.get_state().find_session(id)->variant_index == 1);
+  CHECK(reopened.store.get_state().sessions.size() == 1);
+}
+
+TEST_CASE("training_store.variant_switch_keeps_a_revived_session_counted") {
+  MemoryJournalFiles files;
+  Device device{files};
+  device.log({kNow, false});
+  // Deleted on the web app, then a set logged later on the device (R22).
+  auto session = device.store.get_state().sessions[0];
+  Record deleted{.id = session.id, .kind = RecordKind::session, .changed_at_ms = kNow + 1, .writer = make_writer(),
+                 .is_hidden = true, .data = session::encode_session_data(session)};
+  auto set = device.store.get_state().sets[0];
+  Record later{.id = set.id, .kind = RecordKind::set, .changed_at_ms = kNow + 2, .writer = make_writer(),
+               .data = session::encode_set_data(set)};
+  device.store.apply(deleted);
+  device.store.apply(later);
+  const auto& state = device.store.get_state();
+  REQUIRE(history::is_session_counted(state, state.sessions[0]));
+
+  device.store.set_session_variant(session.id, 1, {kNow + kMinute, false}, [](shared::Result<void>) {});
+  device.scheduler.run_due();
+  CHECK(history::is_session_counted(state, state.sessions[0]));
+  CHECK(history::is_set_counted(state, state.sets[0]));
+}
+
+TEST_CASE("training_store.save_stamps_every_version") {
+  MemoryJournalFiles files;
+  Device device{files};
+  const Record seed = get_seed_exercise();
+  device.store.apply(make_version(seed, kNow + 50, false, "Kept"));
+  std::optional<shared::Result<void>> answer;
+  // Two edits of one record in one save, both stamped before the kept version: the second still wins.
+  device.store.save({make_version(seed, kNow, false, "First"), make_version(seed, kNow, false, "Second")},
+                    [&](shared::Result<void> result) { answer = result; });
+  device.scheduler.run_due();
+  REQUIRE(answer.has_value());
+  CHECK(answer->has_value());
+  CHECK(device.store.get_state().find_exercise(seed.id)->name == "Second");
+
+  Device reopened{files};
+  REQUIRE(reopened.replayed.size() == 2);
+  CHECK(reopened.replayed[0].changed_at_ms == kNow + 51);
+  CHECK(reopened.replayed[1].changed_at_ms == kNow + 52);
+  CHECK(reopened.store.get_state().find_exercise(seed.id)->name == "Second");
+}
+
+TEST_CASE("training_store.unknown_kind_is_ignored") {
+  MemoryJournalFiles files;
+  Device device{files};
+  const auto before = device.store.get_state().exercises;
+  device.store.apply({.id = make_writer(), .kind = RecordKind::other, .kind_name = "trigger", .changed_at_ms = kNow});
+  device.store.apply({.id = make_writer(), .kind = RecordKind::set, .changed_at_ms = kNow});  // no fields: no codec
+  CHECK(device.store.get_ignored_count() == 2);
+  CHECK(device.store.get_state().exercises == before);
+  CHECK(device.store.get_state().sets.empty());
+}
