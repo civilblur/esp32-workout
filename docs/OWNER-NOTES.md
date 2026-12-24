@@ -52,4 +52,6 @@ diamond joints, dashed start pose, the weight as a white target). Not the plain 
   default answers; decide, log the ruling, keep going.
 - "you can bypass the queue since your flash is very lighweight": small flash/monitor runs on
   `/dev/cu.usbserial-16` may run `firmware/tools/device.sh` directly; heavy runs still go through the test queue.
+- 2026-12-24 evening: "continue unattended, you may run 3 workers, and bypass the queue when needing to build and
+  flash": up to 3 agents at once; device builds and flashes on `/dev/cu.usbserial-16` run directly, not via the queue.
 - The board must look like the mockups: the owner judges progress on the board itself.
