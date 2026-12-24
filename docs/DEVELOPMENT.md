@@ -1,7 +1,9 @@
 # Development
 
 How to build, test and flash the firmware (`firmware/`, ESP-IDF project `sibyl_os`). Run every command from the repo
-root. The tools come from esp32-commute-simple; where they differ from that project's docs, this page is right (this repo's tools win).
+root. The tools come from esp32-commute-simple and have been changed here (the port rule, the shared build folder, the
+boot version). When this page and the commute project's docs disagree about a command, this page describes this repo's
+tool and is the one to follow.
 
 ## The port rule
 
@@ -20,7 +22,7 @@ temp `/dev` (`WORKOUT_DEV_DIR`).
 - `idf.py` builds in `firmware/build/idf/`, so `idf.py fullclean` can never delete `build/esp`, `build/deps` or
   `build/fonts`. The test build (`WORKOUT_TEST_BUILD=1`, `sdkconfig.defaults` plus `sdkconfig.test`) uses
   `firmware/build/device-test/`.
-- Registry components are pinned exactly in `firmware/main/idf_component.yml` and resolved in the committed
+- Registry components are pinned exactly in `firmware/components/board/idf_component.yml` and resolved in the committed
   `firmware/dependencies.lock`; they download into `<main checkout>/firmware/build/esp-component-cache/`.
 - Host-test archives (`firmware/tools/deps.txt`) go to `firmware/build/deps/` (`firmware/tools/fetch_deps.sh`); fonts
   to `firmware/build/fonts/`.
@@ -30,7 +32,7 @@ temp `/dev` (`WORKOUT_DEV_DIR`).
 | Command | What it does |
 | --- | --- |
 | `firmware/tools/device.sh build` | builds (no port needed); prints the app partition's free space |
-| `firmware/tools/device.sh flash` | builds and flashes `/dev/cu.usbserial-16`; keeps the ELF as `<main checkout>/firmware/build/device-out/flashed.elf` |
+| `firmware/tools/device.sh flash` | builds and flashes `/dev/cu.usbserial-16`; keeps the ELF as `device-out/flashed.elf` (in the main checkout's `firmware/build/`) |
 | `firmware/tools/device.sh monitor 20` | resets the board and prints its serial log for 20 s |
 | `firmware/tools/device.sh logs` | reads the `log` partition (the event log) and prints it, oldest first |
 | `firmware/tools/device.sh coredump` | decodes the last crash from the `coredump` partition |
@@ -59,11 +61,15 @@ Small runs (flash, monitor) may go direct from the main checkout: `ESPPORT=/dev/
 firmware/tools/device.sh flash` and `… monitor 60` (device.sh still takes the port lock; owner, 2026-12-24). Heavy runs
 go through the queue. Never call `idf.py` or esptool against the port.
 
-The serial log shows, in order: the logbook lines, `app: SIBYL SYSTEM OS V<x.y.z>` (the boot heading, also drawn on the screen), `app: reset reason: …, crashes in a row N`, the board lines
-(`board: display 480 x 480 ready`), `app: saved Wi-Fi: NVS network/wifi: none` (or `… N network(s)`, never a name),
-the network driver line (`hostname SIBYL-xxxx`), then either `app: setup step wifi_list` (no saved network: the owner
-picks the network and types the password on the board) or the join lines, the "connected" line and the clock line, and
-`app: app started`. The log never carries a network name or password.
+The serial log shows, in order: the logbook lines, `app: SIBYL SYSTEM OS V<x.y.z>` (the boot heading; the screen shows
+the same heading from `app: boot screen shown` until the app's first screen replaces it), `app: reset reason: …,
+crashes in a row N`, the board lines (`board: display 480 x 480 ready`), `app: boot screen shown`,
+`app: saved Wi-Fi: NVS network/wifi: none` (or `… N network(s)`, never a name), the network driver line
+(`hostname SIBYL-xxxx`), `app: link: joining`, `app: setup step wifi_list` (no saved network: the owner picks the
+network and types the password on the board) or `app: setup step joining` (a saved network), `app: app started`, then
+the join lines (`network: connected, address …`, `app: link: up`), `app: setup step done` and `app: app: home`. With a
+saved network that does not join, setup also ends in `done` after 20 s and the app shows HOME; the network keeps
+retrying in the background. The log never carries a network name or password.
 
 ## Boot version
 
@@ -78,10 +84,12 @@ of `.cpp` and `.h` files under `components/` and `main/` changes, else patch; th
 
 ```
 bash firmware/tools/tests/serial_port_test.sh
+bash firmware/tools/tests/device_sh_test.sh
 bash firmware/tools/tests/boot_version_test.sh
 bash firmware/tools/tests/tools/check_purity_test.sh
 python3 -I firmware/tools/tests/tools/device_run_test.py
-python3 -I firmware/tools/tests/tools/log_dump_test.py <image>   # needs the logbook host image: run firmware/tools/test-host.sh first, it writes build/logbook_dump_image.bin and runs this test
+# the logbook host image comes from firmware/tools/test-host.sh (build/logbook_dump_image.bin); it runs this test too
+python3 -I firmware/tools/tests/tools/log_dump_test.py <image>
 ```
 
 ## Flash layout
