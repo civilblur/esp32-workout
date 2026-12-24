@@ -40,7 +40,7 @@ lv_obj_t* make_text_field(lv_obj_t* parent, std::string_view text, const Bilingu
 
   lv_obj_t* textarea = internal::make_field_textarea(field, text);
 
-  lv_obj_t* hint = make_bilingual_label(field, placeholder, Role::body, Tone::quiet);
+  lv_obj_t* hint = make_bilingual_label(field, placeholder, Role::item, Tone::quiet);
   lv_obj_add_flag(hint, LV_OBJ_FLAG_FLOATING);
   lv_obj_set_width(hint, LV_PCT(80));
   lv_obj_align(hint, LV_ALIGN_LEFT_MID, internal::kCursorPx, 0);  // where the text starts

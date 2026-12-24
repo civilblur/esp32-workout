@@ -4,6 +4,7 @@
 #include <string>
 
 #include "src/widgets/span/lv_span_private.h"
+#include "ui_kit/text_case.h"
 #include "ui_kit/widgets.h"
 
 namespace app {
@@ -21,11 +22,19 @@ lv_point_t centre_of(lv_obj_t* obj) {
   return {(area.x1 + area.x2) / 2, (area.y1 + area.y2) / 2};
 }
 
+// A label, span line or key shows text as given or, in the label, button and title roles, upper case
+// (ui_kit::to_upper_latin1): this is the one place that knows, for the sim, the walks and the serial `tap`.
+bool matches(std::string_view shown, std::string_view text) {
+  return shown == text || shown == ui_kit::to_upper_latin1(text);
+}
+
 std::optional<lv_point_t> search(lv_obj_t* obj, std::string_view text, bool is_key, bool skips_typed) {
   if (obj == nullptr || lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return std::nullopt;
   if (skips_typed && lv_obj_check_type(obj, &lv_textarea_class)) return std::nullopt;
   if (is_key) {
-    if (const auto key = ui_kit::get_keyboard_key_centre(obj, text); key && is_on_display(*key)) return key;
+    for (const std::string& wanted : {std::string(text), ui_kit::to_upper_latin1(text)}) {
+      if (const auto key = ui_kit::get_keyboard_key_centre(obj, wanted); key && is_on_display(*key)) return key;
+    }
   } else if (lv_obj_check_type(obj, &lv_spangroup_class)) {
     // A text_line: its parts' words joined ("07:51" struck, then " 07:55").
     std::string joined;
@@ -33,13 +42,13 @@ std::optional<lv_point_t> search(lv_obj_t* obj, std::string_view text, bool is_k
       const lv_span_t* span = lv_spangroup_get_child(obj, static_cast<int32_t>(index));
       if (span->txt != nullptr) joined += span->txt;
     }
-    if (text == joined) {
+    if (matches(joined, text)) {
       const lv_point_t centre = centre_of(obj);
       if (is_on_display(centre)) return centre;
     }
   } else if (lv_obj_check_type(obj, &lv_label_class)) {
     const char* label_text = lv_label_get_text(obj);
-    if (label_text != nullptr && text == label_text) {
+    if (label_text != nullptr && matches(label_text, text)) {
       const lv_point_t centre = centre_of(obj);
       if (is_on_display(centre)) return centre;
     }

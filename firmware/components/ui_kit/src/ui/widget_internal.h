@@ -20,7 +20,7 @@ lv_obj_t* make_box(lv_obj_t* parent);
 // (an empty field) is drawn inside the text area and not cut off.
 inline constexpr int32_t kCursorPx = kSpace2;
 
-// The one-line text area of a text, search or password field, flex-grown in the field's row: Role::body text, the
+// The one-line text area of a text, search or password field, flex-grown in the field's row: Role::item text, the
 // cursor a kCursorPx accent bar that blinks while the text area is focused (LV_STATE_FOCUSED). Focus is the
 // keyboard's to give (attach_keyboard), never a tap's: LVGL's own click focus is off.
 lv_obj_t* make_field_textarea(lv_obj_t* field, std::string_view text);
@@ -36,6 +36,8 @@ void on_event(lv_obj_t* obj, lv_event_code_t code, std::function<void(lv_event_t
 void set_on_tap(lv_obj_t* obj, std::function<void()> on_tap);
 
 // The font and the letter spacing (px) of a role: what a text in the role is drawn with.
+// The text a role shows: upper case for label, button and title, as given otherwise.
+std::string shown_text(Role role, std::string_view text);
 const lv_font_t* get_role_font(Role role);
 int32_t get_role_letter_space(Role role);
 

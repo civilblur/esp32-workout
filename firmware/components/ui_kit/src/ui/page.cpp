@@ -41,12 +41,12 @@ Page make_page(const BilingualText& title, std::function<void()> on_back, const 
 lv_obj_t* make_paragraph(lv_obj_t* parent, const BilingualText& text, Role role, Tone tone) {
   lv_obj_t* box = stack(parent, Gap::paragraph);
   if (!text.primary.empty()) paragraph(box, role, text.primary, tone);
-  if (!text.secondary.empty()) paragraph(box, Role::caption, text.secondary);
+  if (!text.secondary.empty()) paragraph(box, Role::label, text.secondary);
   return box;
 }
 
 lv_obj_t* make_section_footer(lv_obj_t* parent, const BilingualText& text) {
-  lv_obj_t* footer = make_paragraph(parent, text, Role::caption);
+  lv_obj_t* footer = make_paragraph(parent, text, Role::label);
   set_inset_sides(footer, Inset::card);
   set_gap_before(footer, Gap::tight);
   tags::tag(footer, tags::get_tag(footer)->kind).is_section = true;  // the next section: between_sections after it

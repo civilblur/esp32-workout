@@ -16,19 +16,18 @@
 
 namespace ui_kit {
 
-// The type roles (the SIBYL scale, Saira: font px / line box).
+// The type roles (the SIBYL scale, Saira: font px / line box / weight / tracking). label, button and title are shown
+// upper case (ui_kit/text_case.h); the text given stays as it is.
 enum class Role {
-  title,      // nav bar title: item 20/26
-  heading,    // a screen's one message: title 28/32, 300, +1 tracking
-  date_line,  // the status bar's date and time: label 12/16, 500, +2
-  body,       // a list row's title, paragraphs, fields: item 20/26
-  quiet,      // a row's value: body 16/22, secondary
-  caption,    // headers and footers, tab labels: label 12/16, 500, +2, secondary
-  button,     // buttons and the back label: button 15/20, 500, +2
+  label,    // status clock, headers, footers, tab labels: 12/16, 500, +2, UPPER, secondary colour
+  body,     // paragraphs, a row's value: 16/22, 400
+  item,     // a list row's title, fields, the nav bar title: 20/26, 400
+  button,   // buttons and the back label: 15/20, 500, +2, UPPER, accent
+  title,    // a screen's one message: 28/32, 300, +1, UPPER
+  readout,  // a big figure: 44/44, 300, tabular digits
 };
 
-// A text's colour, by meaning. normal is the role's own colour (label, or secondary for quiet, caption and
-// countdown_word); one state never changes a role, only its tone.
+// A text's colour, by meaning. normal is the role's own colour (the label colour, or secondary for label, accent for button); one state never changes a role, only its tone.
 enum class Tone {
   normal,
   quiet,   // the secondary label colour on a line whose role is label-coloured
@@ -70,7 +69,7 @@ enum class Size {
 int32_t gap(Gap gap);
 int32_t inset(Inset inset);
 int32_t size(Size size);
-// The role's line box: 16, 20, 22, 26 or 32 px.
+// The role's line box: 16, 20, 22, 26, 32 or 44 px.
 int32_t line_box(Role role);
 // How wide text is in the role's font (letter spacing included), for the rare decision a screen makes on width.
 int32_t text_width(Role role, std::string_view text);

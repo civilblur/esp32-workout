@@ -50,6 +50,16 @@ void open_password() {
   lv_obj_update_layout(lv_screen_active());
   if (!expect_text("Hemma", "the password page's title") || !expect_text(word(CopyId::join), "the password page")) return;
   check_page_layout("setup password layout");
+  // The SHOW toggle (copy "Show", drawn SHOW) turns into HIDE once tapped.
+  if (!tap_sim_text(word(CopyId::show_password))) return;
+  advance_sim_app(300);
+  lv_obj_update_layout(lv_screen_active());
+  if (!expect_text(word(CopyId::hide_password), "the toggle after a tap")) return;
+  if (app::find_label_centre(word(CopyId::show_password))) {
+    set_sim_scenario_failed("setup: the toggle still reads SHOW after a tap");
+    return;
+  }
+  check_page_layout("setup password shown layout");
 }
 
 void open_unusable() {

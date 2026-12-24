@@ -44,9 +44,9 @@ lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items,
     if (icon != nullptr) {
       // The icon and the words side by side, centred as one in the segment.
       holder = line(segment, Gap::icon_text);
-      ui_kit::icon(holder, icon, Role::body);
+      ui_kit::icon(holder, icon, Role::item);
     }
-    lv_obj_t* label = make_bilingual_label(holder, items[index], Role::body);
+    lv_obj_t* label = make_bilingual_label(holder, items[index], Role::item);
     if (icon != nullptr) internal::fit_bilingual_to_text(label);
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
     internal::set_bilingual_colors(label, kColorLabel, kColorLabel, internal::kSecondaryOnColorOpa);

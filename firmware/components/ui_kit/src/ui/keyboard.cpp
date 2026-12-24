@@ -18,6 +18,7 @@
 #include "src/draw/lv_draw_private.h"                          // a draw task's area: the return key's smaller word
 #include "src/widgets/buttonmatrix/lv_buttonmatrix_private.h"  // the keys' areas, for get_keyboard_key_centre
 #include "ui_kit/fonts.h"
+#include "ui_kit/text_case.h"
 #include "ui_kit/widgets.h"
 #include "widget_internal.h"
 
@@ -85,6 +86,7 @@ struct KeyboardState {
   lv_obj_t* textarea = nullptr;
   lv_obj_t* field = nullptr;  // attach_keyboard's: a tap in it shows the keyboard, a tap outside it hides it
   std::function<void(bool)> on_shown;
+  std::string return_shown;        // the return key's word upper case, which the map points at
   std::vector<const char*> map;    // the page's keys with the return key's word: LVGL keeps the pointer, not a copy
   std::vector<lv_obj_t*> watched;  // objects carrying this keyboard's handlers (its field, text area, scrollers)
 };
@@ -133,8 +135,9 @@ void show_page(lv_obj_t* keyboard, KeyboardPage page, bool is_reported = false) 
               return *key != '\0' && std::string_view(key) != "\n";
             })) == widths.size());
   state->map.assign(keys.begin(), keys.end());
+  state->return_shown = to_upper_latin1(state->return_key.word);
   for (const char*& key : state->map) {
-    if (std::string_view(key) == kKeyReturn) key = state->return_key.word.c_str();
+    if (std::string_view(key) == kKeyReturn) key = state->return_shown.c_str();
   }
   lv_buttonmatrix_set_map(keyboard, state->map.data());
   lv_buttonmatrix_set_ctrl_map(keyboard, widths.data());

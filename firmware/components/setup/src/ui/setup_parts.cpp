@@ -52,7 +52,7 @@ ui_kit::Page make_setup_page(const ui_kit::BilingualText& title, const copy::Lan
 }
 
 lv_obj_t* make_prompt(lv_obj_t* column, const ui_kit::BilingualText& text) {
-  lv_obj_t* prompt = ui_kit::make_paragraph(column, text, ui_kit::Role::quiet);
+  lv_obj_t* prompt = ui_kit::make_paragraph(column, text, ui_kit::Role::body, ui_kit::Tone::quiet);
   lv_obj_set_style_text_align(prompt, LV_TEXT_ALIGN_CENTER, 0);
   return prompt;
 }
@@ -71,8 +71,8 @@ static lv_obj_t* make_state_block(lv_obj_t* parent) {
 lv_obj_t* make_message_state(lv_obj_t* parent, const char* icon, const ui_kit::BilingualText& text) {
   lv_obj_t* block = make_state_block(parent);
   lv_obj_t* line = ui_kit::line(block, ui_kit::Gap::icon_text);
-  if (icon != nullptr) ui_kit::icon(line, icon, ui_kit::Role::heading, ui_kit::Tone::quiet);
-  ui_kit::text(line, ui_kit::Role::heading, text.primary, ui_kit::Tone::quiet);  // one language at a time
+  if (icon != nullptr) ui_kit::icon(line, icon, ui_kit::Role::title, ui_kit::Tone::quiet);
+  ui_kit::text(line, ui_kit::Role::title, text.primary, ui_kit::Tone::quiet);  // one language at a time
   return block;
 }
 

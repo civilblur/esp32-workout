@@ -62,12 +62,12 @@ lv_obj_t* make_password_field(lv_obj_t* parent, std::string_view text, const Bil
     const bool now_shown = lv_textarea_get_password_mode(textarea);
     lv_textarea_set_password_mode(textarea, !now_shown);
     const BilingualText& words = now_shown ? hide_label : show_label;
-    lv_label_set_text(lv_obj_get_child(label, 0), words.primary.c_str());
-    if (lv_obj_t* second = lv_obj_get_child(label, 1)) lv_label_set_text(second, words.secondary.c_str());
+    ui_kit::set_text(lv_obj_get_child(label, 0), words.primary);
+    if (lv_obj_t* second = lv_obj_get_child(label, 1)) ui_kit::set_text(second, words.secondary);
     if (on_show) on_show(now_shown);  // now_shown: the text was dots, so it is shown now
   });
 
-  lv_obj_t* hint = make_bilingual_label(field, placeholder, Role::body, Tone::quiet);
+  lv_obj_t* hint = make_bilingual_label(field, placeholder, Role::item, Tone::quiet);
   lv_obj_add_flag(hint, LV_OBJ_FLAG_FLOATING);
   lv_obj_set_width(hint, LV_PCT(60));
   lv_obj_align(hint, LV_ALIGN_LEFT_MID, internal::kCursorPx, 0);  // where the text starts

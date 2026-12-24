@@ -7,7 +7,7 @@ namespace ui_kit {
 lv_obj_t* make_bilingual_label(lv_obj_t* parent, const BilingualText& text, Role role, Tone tone) {
   lv_obj_t* box = stack(parent, Gap::paragraph);
   internal::make_line_label(box, text.primary, role, tone);
-  if (!text.secondary.empty()) internal::make_line_label(box, text.secondary, Role::caption);
+  if (!text.secondary.empty()) internal::make_line_label(box, text.secondary, Role::label);
   return box;
 }
 

@@ -63,7 +63,7 @@ lv_obj_t* make_bilingual_label(lv_obj_t* parent, const BilingualText& text, Role
 
 // ---- Bars ----
 
-// iOS navigation bar: the title centred (Role::title), with title_icon (ui_kit/icons.h) before it when
+// iOS navigation bar: the title centred (Role::item), with title_icon (ui_kit/icons.h) before it when
 // set; a back button at the left (chevron, plus back_label when it is not empty: pass to_bilingual(CopyId::back,
 // mode)) when on_back is set. Size::bar tall, Size::row_two_line when the title or the back label has two lines.
 lv_obj_t* make_nav_bar(lv_obj_t* parent, const BilingualText& title, std::function<void()> on_back,
@@ -149,11 +149,11 @@ void set_row_title_sl_text(lv_obj_t* row);
 
 // A value at the right of a row made by add_list_row (with an empty value), built by the caller: an empty flex row
 // (items centred, Gap::tight apart, at most half the row), before the chevron. Fill it with icon, make_line_badge or
-// text (Role::quiet for words and times, as add_list_row's value).
+// text (Role::body for words and times, as add_list_row's value).
 lv_obj_t* add_row_value(lv_obj_t* row);
 
 // Replaces the title of a row made by add_*_row with mixed-colour lines (make_text_line), e.g. "Byt till ● 4 vid
-// Gullmarsplan": primary in Role::body, secondary (may be empty) below it in Role::caption.
+// Gullmarsplan": primary in Role::item, secondary (may be empty) below it in Role::label.
 void set_row_title_parts(lv_obj_t* row, std::span<const TextPart> primary, std::span<const TextPart> secondary);
 
 // Replaces the title of a row made by add_*_row with an empty column (it grows, as the title did) for the caller to
@@ -166,7 +166,7 @@ lv_obj_t* replace_row_title(lv_obj_t* row);
 void set_row_icon_beside_first_line(lv_obj_t* row);
 
 // A plain-language line under a row's title saying what the option does for the person ("Skärmen blir mörkare när
-// ingen rör den"): Role::caption, wrapped, never cut. The row grows to fit it (at least Size::row_two_line, the title
+// ingen rör den"): Role::label, wrapped, never cut. The row grows to fit it (at least Size::row_two_line, the title
 // and description centred on the row). Primary language only. Empty: nothing.
 void set_row_description(lv_obj_t* row, std::string_view description);
 
@@ -243,7 +243,7 @@ void set_wheel_selected(lv_obj_t* wheels, int32_t column, int32_t selected);
 
 // ---- Text entry ----
 
-// iOS text field: the typed text on one line in Role::body, the placeholder (both lines) while empty, on
+// iOS text field: the typed text on one line in Role::item, the placeholder (both lines) while empty, on
 // kColorGroupedBackground. Size::touch tall, taller when the placeholder has two lines. With on_tap, the field is a
 // button that opens the typing screen (its text area then takes no touches); without it, attach_keyboard to the field
 // and its get_text_field_textarea.

@@ -106,3 +106,7 @@ TEST_CASE("the workout tab names and the boot heading are English in every langu
     CHECK(get_copy(row.id, Language::zh_hk) == row.text);
   }
 }
+TEST_CASE("the copy table keeps its own case; the role upper-cases on screen") {
+  CHECK(get_copy(CopyId::join, Language::en) == "Join");
+  CHECK(get_copy(CopyId::wifi_choose, Language::en) == "Choose your network");
+}

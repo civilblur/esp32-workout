@@ -30,8 +30,8 @@ void open_wifi_password(const WifiPasswordView& view, std::function<void()> on_b
     lv_obj_t* problem = ui_kit::line(section, ui_kit::Gap::icon_text);
     lv_obj_set_width(problem, LV_PCT(100));
     ui_kit::set_inset_sides(problem, ui_kit::Inset::card);
-    ui_kit::icon(problem, ui_kit::kIconError, ui_kit::Role::caption, ui_kit::Tone::label);
-    ui_kit::text(problem, ui_kit::Role::caption, parts::get_primary(*view.error, view.language), ui_kit::Tone::label);
+    ui_kit::icon(problem, ui_kit::kIconError, ui_kit::Role::label, ui_kit::Tone::label);
+    ui_kit::text(problem, ui_kit::Role::label, parts::get_primary(*view.error, view.language), ui_kit::Tone::label);
   }
   lv_obj_t* field = ui_kit::make_password_field(
       section, view.typed, ui_kit::to_bilingual(CopyId::password, view.language),
@@ -48,7 +48,7 @@ void open_wifi_password(const WifiPasswordView& view, std::function<void()> on_b
     lv_obj_set_size(joining, LV_PCT(100), ui_kit::size(ui_kit::Size::row));
     lv_obj_set_flex_align(joining, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     ui_kit::make_spinner(joining, ui_kit::SpinnerSize::small);
-    ui_kit::text(joining, ui_kit::Role::body, copy::get_copy(CopyId::wifi_joining, view.language.primary),
+    ui_kit::text(joining, ui_kit::Role::item, copy::get_copy(CopyId::wifi_joining, view.language.primary),
                  ui_kit::Tone::quiet);
     lv_obj_add_state(textarea, LV_STATE_DISABLED);
   } else {

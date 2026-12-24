@@ -18,7 +18,7 @@ enum class Kind {
 
 struct Tag {
   Kind kind = Kind::widget;
-  Role role = Role::body;                // text: its role
+  Role role = Role::item;                // text: its role
   int32_t icon_px = 0;                   // icon: its box
   std::optional<Gap> gap;                // container: the gap between its items
   std::optional<Gap> gap_before;         // any: the gap before it in its container, when not the container's

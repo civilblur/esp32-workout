@@ -62,7 +62,7 @@ lv_obj_t* make_tab_bar(lv_obj_t* parent, std::span<const TabItem> items, int32_t
     const TabItem& item = items[index];
     const bool is_selected = static_cast<int32_t>(index) == selected;
     const Tone tone = is_selected ? Tone::accent : Tone::quiet;
-    const lv_color_t color = text_color(Role::caption, tone);
+    const lv_color_t color = text_color(Role::label, tone);
 
     lv_obj_t* tab = internal::make_box(bar);
     lv_obj_set_height(tab, LV_PCT(100));
@@ -74,7 +74,7 @@ lv_obj_t* make_tab_bar(lv_obj_t* parent, std::span<const TabItem> items, int32_t
     lv_obj_set_style_opa(tab, LV_OPA_40, LV_STATE_PRESSED);
 
     make_tab_icon(tab, item, color);
-    lv_obj_t* text = make_bilingual_label(tab, item.label, Role::caption, tone);
+    lv_obj_t* text = make_bilingual_label(tab, item.label, Role::label, tone);
     lv_obj_set_style_text_align(text, LV_TEXT_ALIGN_CENTER, 0);
     internal::set_bilingual_tones(text, tone, tone);
     internal::set_on_tap(tab, item.on_tap);

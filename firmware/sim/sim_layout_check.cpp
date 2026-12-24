@@ -15,6 +15,7 @@
 #include "src/widgets/span/lv_span_private.h"
 #include "ui_kit/layout_tags.h"
 #include "ui_kit/roles.h"
+#include "ui_kit/text_case.h"
 #include "ui_kit/widgets.h"
 
 namespace sim {
@@ -34,13 +35,12 @@ std::string to_text(const lv_area_t& area) {
 
 const char* get_role_name(Role role) {
   switch (role) {
-    case Role::title: return "title";
-    case Role::heading: return "heading";
-    case Role::date_line: return "date_line";
+    case Role::label: return "label";
     case Role::body: return "body";
-    case Role::quiet: return "quiet";
-    case Role::caption: return "caption";
+    case Role::item: return "item";
     case Role::button: return "button";
+    case Role::title: return "title";
+    case Role::readout: return "readout";
   }
   return "?";
 }
@@ -519,6 +519,35 @@ bool check_centred(std::string_view scenario, lv_obj_t* obj) {
   return true;
 }
 
+// ---- 8. Upper case: a label, button or title shows its text upper case (ui_kit::to_upper_latin1) ----
+
+std::string get_shown_text(lv_obj_t* obj) {
+  if (lv_obj_check_type(obj, &lv_label_class)) return lv_label_get_text(obj);
+  std::string text;
+  for (uint32_t index = 0; index < lv_spangroup_get_span_count(obj); ++index) {
+    const lv_span_t* span = lv_spangroup_get_child(obj, static_cast<int32_t>(index));
+    if (span->txt != nullptr) text += span->txt;
+  }
+  return text;
+}
+
+bool check_upper_case(std::string_view scenario, lv_obj_t* obj) {
+  if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return true;
+  const Tag* tag = ui_kit::tags::get_tag(obj);
+  if (tag != nullptr && tag->kind == Kind::text && is_text(obj) &&
+      (tag->role == Role::label || tag->role == Role::button || tag->role == Role::title)) {
+    const std::string text = get_shown_text(obj);
+    if (text != ui_kit::to_upper_latin1(text)) {
+      return fail(scenario, describe(obj) + " (" + get_role_name(tag->role) + ") is not upper case");
+    }
+    return true;
+  }
+  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
+    if (!check_upper_case(scenario, lv_obj_get_child(obj, static_cast<int32_t>(index)))) return false;
+  }
+  return true;
+}
+
 // The open alert when there is one (a full-screen floating box over the page), else the screen.
 lv_obj_t* get_top_root(lv_obj_t* screen) {
   for (int32_t index = static_cast<int32_t>(lv_obj_get_child_count(screen)) - 1; index >= 0; --index) {
@@ -540,7 +569,8 @@ void check_layout_system(std::string_view scenario_name) {
   if (!check_tagged_containers(scenario_name, root)) return;
   if (!check_gaps(scenario_name, root)) return;
   if (!check_space_bar(scenario_name, root)) return;
-  check_centred(scenario_name, root);
+  if (!check_centred(scenario_name, root)) return;
+  check_upper_case(scenario_name, root);
 }
 
 }  // namespace sim

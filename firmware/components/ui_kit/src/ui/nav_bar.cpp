@@ -49,8 +49,8 @@ lv_obj_t* make_status_line(lv_obj_t* parent) {
 }
 
 lv_obj_t* add_status_clock(lv_obj_t* status_line, std::string_view clock_text) {
-  const std::array<TextPart, 1> parts{TextPart{std::string(clock_text)}};
-  lv_obj_t* clock = text_line(status_line, Role::date_line, parts);
+  const std::array<TextPart, 1> parts{TextPart{std::string(clock_text), Tone::label}};
+  lv_obj_t* clock = text_line(status_line, Role::label, parts);
   place_in_bar(clock, BarPlace::middle);
   return clock;
 }
@@ -67,12 +67,12 @@ lv_obj_t* make_nav_bar(lv_obj_t* parent, const BilingualText& title, std::functi
   if (title_icon != nullptr) {
     // The icon and the title side by side, centred as one.
     lv_obj_t* holder = line(bar, Gap::icon_text);
-    icon(holder, title_icon, Role::title);
-    lv_obj_t* title_text = make_bilingual_label(holder, title, Role::title);
+    icon(holder, title_icon, Role::item);
+    lv_obj_t* title_text = make_bilingual_label(holder, title, Role::item);
     internal::fit_bilingual_to_text(title_text);
     lv_obj_center(holder);
   } else {
-    lv_obj_t* title_text = make_bilingual_label(bar, title, Role::title);
+    lv_obj_t* title_text = make_bilingual_label(bar, title, Role::item);
     lv_obj_set_style_text_align(title_text, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_center(title_text);
   }

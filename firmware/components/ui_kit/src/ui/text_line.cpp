@@ -60,23 +60,24 @@ void lay_out(lv_obj_t* line, const StoredLine& stored) {
     const TextPart& part = parts[index];
     if (part.text.empty()) continue;
     const Role type = type_of(part);
-    const int32_t width = get_text_width(part.text, type);
+    const std::string shown = internal::shown_text(type, part.text);
+    const int32_t width = get_text_width(shown, type);
     int32_t rest = 0;  // what the parts after this one need
     for (std::size_t later = index + 1; later < parts.size(); ++later) {
       rest += get_text_width(parts[later].text, type_of(parts[later]));
     }
     if (used + width + rest <= max_width) {
-      add_span(line, stored, part, part.text);
+      add_span(line, stored, part, shown);
       used += width;
       continue;
     }
     if (used + width <= max_width && max_width - used - width >= get_text_width(kEllipsis, type)) {
-      add_span(line, stored, part, part.text);  // fits, but the rest doesn't: the "…" goes after this part
+      add_span(line, stored, part, shown);  // fits, but the rest doesn't: the "…" goes after this part
       used += width;
       continue;
     }
     const int32_t room = max_width - used - get_text_width(kEllipsis, type);
-    std::string cut = cut_to_width(part.text, type, std::max<int32_t>(room, 0));
+    std::string cut = cut_to_width(shown, type, std::max<int32_t>(room, 0));
     while (!cut.empty() && cut.back() == ' ') cut.pop_back();
     add_span(line, stored, part, cut + kEllipsis);
     break;

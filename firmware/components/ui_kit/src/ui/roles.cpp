@@ -10,6 +10,7 @@
 
 #include "ui_kit/fonts.h"
 #include "ui_kit/layout_tags.h"
+#include "ui_kit/text_case.h"
 #include "ui_kit/text_fit.h"
 #include "ui_kit/tokens.h"
 #include "ui_kit/widgets.h"
@@ -30,26 +31,25 @@ enum class RoleColor { label, secondary, accent };
 
 RoleStyle get_style(Role role) {
   switch (role) {
-    case Role::title:
-    case Role::body:
-      return {&font_item, 26, 0};
-    case Role::quiet:
-      return {&font_body, 22, 0};
-    case Role::caption:
-    case Role::date_line:
+    case Role::label:
       return {&font_label, 16, 2};
+    case Role::body:
+      return {&font_body, 22, 0};
+    case Role::item:
+      return {&font_item, 26, 0};
     case Role::button:
       return {&font_button, 20, 2};
-    case Role::heading:
+    case Role::title:
       return {&font_title, 32, 1};
+    case Role::readout:
+      return {&font_readout, 44, 0};
   }
   return {&font_item, 26, 0};
 }
 
 RoleColor get_role_color(Role role) {
   switch (role) {
-    case Role::quiet:
-    case Role::caption:
+    case Role::label:
       return RoleColor::secondary;
     case Role::button:
       return RoleColor::accent;
@@ -84,12 +84,27 @@ void apply_role(lv_obj_t* label, Role role, Tone tone) {
 
 lv_obj_t* make_label(lv_obj_t* parent, Role role, std::string_view text, Tone tone) {
   lv_obj_t* label = lv_label_create(parent);
-  lv_label_set_text(label, std::string(text).c_str());
+  lv_label_set_text(label, internal::shown_text(role, text).c_str());
   apply_role(label, role, tone);
   return label;
 }
 
 }  // namespace
+
+// The one choke point for upper-casing: every text a role shows or measures goes through here.
+std::string internal::shown_text(Role role, std::string_view text) {
+  switch (role) {
+    case Role::label:
+    case Role::button:
+    case Role::title:
+      return to_upper_latin1(text);
+    case Role::body:
+    case Role::item:
+    case Role::readout:
+      break;
+  }
+  return std::string(text);
+}
 
 const lv_font_t* internal::get_role_font(Role role) { return get_style(role).font; }
 int32_t internal::get_role_letter_space(Role role) { return get_style(role).letter_space; }
@@ -173,7 +188,8 @@ int32_t line_box(Role role) { return get_style(role).line_box; }
 
 int32_t text_width(Role role, std::string_view text) {
   const RoleStyle style = get_style(role);
-  return lv_text_get_width(text.data(), static_cast<uint32_t>(text.size()), style.font, style.letter_space);
+  const std::string shown = internal::shown_text(role, text);
+  return lv_text_get_width(shown.data(), static_cast<uint32_t>(shown.size()), style.font, style.letter_space);
 }
 
 lv_color_t text_color(Role role, Tone tone) {
@@ -247,7 +263,9 @@ std::string* internal::get_cut_text(lv_obj_t* label) {
   return nullptr;
 }
 
-void internal::set_cut_text(lv_obj_t* label, std::string* whole, std::string_view text) {
+void internal::set_cut_text(lv_obj_t* label, std::string* whole, std::string_view given) {
+  const tags::Tag* tag = tags::get_tag(label);
+  const std::string text = shown_text(tag != nullptr ? tag->role : Role::item, given);
   if (*whole != text) whole->assign(text);
   // Fitted to the label's width once it has one; before its first layout the size-changed event fits it.
   const int32_t width = lv_obj_get_content_width(label);
@@ -291,12 +309,13 @@ void set_text(lv_obj_t* label, std::string_view text) {
     internal::set_cut_text(label, whole, text);
     return;
   }
-  lv_label_set_text(label, std::string(text).c_str());
+  const tags::Tag* tag = tags::get_tag(label);
+  lv_label_set_text(label, internal::shown_text(tag != nullptr ? tag->role : Role::item, text).c_str());
 }
 
 void set_tone(lv_obj_t* label, Tone tone) {
   const tags::Tag* tag = tags::get_tag(label);
-  lv_obj_set_style_text_color(label, text_color(tag != nullptr ? tag->role : Role::body, tone), 0);
+  lv_obj_set_style_text_color(label, text_color(tag != nullptr ? tag->role : Role::item, tone), 0);
 }
 
 

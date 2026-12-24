@@ -37,20 +37,20 @@ void add_variant(std::vector<SimScenario>& scenarios, std::string_view name, voi
   add_sim_scenario(scenarios, name, [open] { open({copy::Language::en, std::nullopt}); });
 }
 
-// Every type role: the primary language's sample (the secondary's in two-language mode on body), an exercise name
-// beside the smaller ones.
+// Every type role, one line each, in the scale's order: label, body, item, button, title, readout (label, button and
+// title show upper case; the sample text is given in sentence case).
 void open_type_screen(LanguageMode mode) {
   using ui_kit::Role;
-  const std::string station = "Bench press";
   const std::string primary = get_sample(mode.primary);
-  const std::string secondary = mode.secondary ? get_sample(*mode.secondary) : "";
   lv_obj_t* screen = ui_kit::make_screen();
-  lv_obj_t* column = ui_kit::stack(screen, ui_kit::Gap::paragraph);
+  lv_obj_t* column = ui_kit::stack(screen, ui_kit::Gap::in_group);
   ui_kit::set_inset(column, ui_kit::Inset::screen);
-  ui_kit::text(column, Role::caption, primary + " – " + station);
-  ui_kit::text(column, Role::body, (secondary.empty() ? primary : secondary) + " – " + station);
-  ui_kit::text(column, Role::title, primary + " – " + station);
-  ui_kit::text(column, Role::heading, primary);
+  ui_kit::text(column, Role::label, primary);
+  ui_kit::text(column, Role::body, primary);
+  ui_kit::text(column, Role::item, primary);
+  ui_kit::text(column, Role::button, primary, ui_kit::Tone::accent);
+  ui_kit::text(column, Role::title, "Next set");
+  ui_kit::text(column, Role::readout, "07:42 1 / 2");
   lv_screen_load(screen);
 }
 
@@ -92,8 +92,8 @@ void open_colors_screen(LanguageMode) {
     std::snprintf(hex, sizeof hex, "#%02X%02X%02X", swatch.color.red, swatch.color.green, swatch.color.blue);
     lv_obj_t* name = ui_kit::stack(cell, ui_kit::Gap::paragraph);
     lv_obj_set_width(name, LV_SIZE_CONTENT);
-    ui_kit::text(name, ui_kit::Role::caption, swatch.name, ui_kit::Tone::label);
-    ui_kit::text(name, ui_kit::Role::caption, hex, ui_kit::Tone::label);
+    ui_kit::text(name, ui_kit::Role::label, swatch.name, ui_kit::Tone::label);
+    ui_kit::text(name, ui_kit::Role::label, hex, ui_kit::Tone::label);
   }
   lv_screen_load(screen);
 }

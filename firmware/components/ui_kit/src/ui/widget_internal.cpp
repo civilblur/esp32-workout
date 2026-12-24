@@ -93,8 +93,8 @@ void set_bilingual_colors(lv_obj_t* text, lv_color_t primary, lv_color_t seconda
 void set_bilingual_tones(lv_obj_t* text, Tone primary, Tone secondary, lv_opa_t secondary_opa) {
   lv_obj_t* first = lv_obj_get_child(text, 0);
   const tags::Tag* tag = tags::get_tag(first);
-  const Role role = tag != nullptr ? tag->role : Role::body;
-  set_bilingual_colors(text, text_color(role, primary), text_color(Role::caption, secondary), secondary_opa);
+  const Role role = tag != nullptr ? tag->role : Role::item;
+  set_bilingual_colors(text, text_color(role, primary), text_color(Role::label, secondary), secondary_opa);
 }
 
 void fit_bilingual_to_text(lv_obj_t* text) {

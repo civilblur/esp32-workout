@@ -18,10 +18,10 @@ void open_safe_start(const SafeStartView& view, std::function<void()> on_retry) 
   ui_kit::set_inset_sides(column, ui_kit::Inset::card);
 
   lv_obj_t* message = ui_kit::make_paragraph(column, ui_kit::to_bilingual(copy::CopyId::safe_start, view.language),
-                                             ui_kit::Role::heading);
+                                             ui_kit::Role::title);
   lv_obj_set_style_text_align(message, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_t* detail = ui_kit::make_paragraph(column, ui_kit::to_bilingual(copy::CopyId::safe_start_detail, view.language),
-                                            ui_kit::Role::quiet);
+                                            ui_kit::Role::body, ui_kit::Tone::quiet);
   lv_obj_set_style_text_align(detail, LV_TEXT_ALIGN_CENTER, 0);
 
   lv_obj_t* footer = ui_kit::stack(screen, ui_kit::Gap::paragraph);

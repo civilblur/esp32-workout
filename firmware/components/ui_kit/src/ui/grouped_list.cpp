@@ -59,7 +59,7 @@ lv_obj_t* make_row(lv_obj_t* list, const BilingualText& title) {
   lv_obj_set_style_bg_opa(row, LV_OPA_COVER, LV_STATE_PRESSED);
   if (!is_first) add_row_separator(row);
 
-  lv_obj_t* text = make_bilingual_label(row, title, Role::body);
+  lv_obj_t* text = make_bilingual_label(row, title, Role::item);
   lv_obj_set_flex_grow(text, 1);
   return row;
 }
@@ -113,7 +113,7 @@ lv_obj_t* get_previous(lv_obj_t* obj) {
 }  // namespace
 
 lv_obj_t* make_section_header(lv_obj_t* parent, const BilingualText& text) {
-  lv_obj_t* header = make_bilingual_label(parent, text, Role::caption);
+  lv_obj_t* header = make_bilingual_label(parent, text, Role::label);
   set_inset_sides(header, Inset::card);
   if (lv_obj_get_index(header) > 0) {
     set_gap_before(header, Gap::between_sections);
@@ -162,8 +162,8 @@ lv_obj_t* add_list_row(lv_obj_t* list, const BilingualText& title, std::string_v
   lv_obj_t* row = make_row(list, title);
   if (!value.empty()) {
     // Its own width up to half the row; a longer value ends in "…".
-    lv_obj_t* value_label = internal::make_line_label(row, value, Role::quiet);
-    lv_obj_set_width(value_label, text_width(Role::quiet, value) + 1);
+    lv_obj_t* value_label = internal::make_line_label(row, value, Role::body, Tone::quiet);
+    lv_obj_set_width(value_label, text_width(Role::body, value) + 1);
     lv_obj_set_style_max_width(value_label, LV_PCT(50), 0);
   }
   if (has_chevron) internal::make_chevron(row, false, kChevronHeight, kChevronStroke, kColorChevron);
@@ -209,7 +209,7 @@ void set_switch_row_enabled(lv_obj_t* row, bool is_enabled) {
 lv_obj_t* add_check_row(lv_obj_t* list, const BilingualText& title, std::string_view value, bool is_checked,
                         std::function<void()> on_tap) {
   lv_obj_t* row = add_list_row(list, title, value, false, std::move(on_tap));
-  lv_obj_t* check = icon(row, kIconCheck, Role::body, Tone::accent);
+  lv_obj_t* check = icon(row, kIconCheck, Role::item, Tone::accent);
   if (!is_checked) lv_obj_set_style_text_opa(check, LV_OPA_TRANSP, 0);  // keeps the titles lined up
   return row;
 }
@@ -272,7 +272,7 @@ lv_obj_t* make_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t ma
   lv_obj_set_style_pad_column(row, gap(Gap::icon_text) + kSliderKnobPx / 2, 0);
   tags::tag(row, tags::Kind::widget);
   if (has_ends) make_end_dot(row, *low_end);
-  else if (has_icons) icon(row, low_icon, Role::quiet);
+  else if (has_icons) icon(row, low_icon, Role::body, Tone::quiet);
   lv_obj_t* slider = lv_slider_create(row);
   lv_obj_remove_style_all(slider);
   lv_obj_set_flex_grow(slider, 1);
@@ -305,7 +305,7 @@ lv_obj_t* make_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t ma
     });
   }
   if (has_ends) make_end_dot(row, *high_end);
-  else if (has_icons) icon(row, high_icon, Role::quiet);
+  else if (has_icons) icon(row, high_icon, Role::body, Tone::quiet);
   if (is_inert) {
     lv_obj_add_state(slider, LV_STATE_DISABLED);
     lv_obj_remove_flag(slider, LV_OBJ_FLAG_CLICKABLE);
@@ -338,7 +338,7 @@ lv_obj_t* add_row_icon(lv_obj_t* row, const char* glyph, Tone tone) {
   lv_obj_set_flex_align(column, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   set_layout_key(column, kIconColumnKey);
   tags::tag(column, tags::Kind::icon).icon_px = kIconColumnPx;  // the column is the icon's drawn box (spec "List row")
-  lv_obj_t* drawn = icon(column, glyph, Role::body, tone);
+  lv_obj_t* drawn = icon(column, glyph, Role::item, tone);
   lv_obj_move_to_index(column, 0);
   return drawn;
 }
@@ -379,9 +379,9 @@ void set_row_title_parts(lv_obj_t* row, std::span<const TextPart> primary, std::
   lv_obj_set_flex_grow(column, 1);
   lv_obj_set_width(column, 0);
   lv_obj_move_to_index(column, index);
-  text_line(column, Role::body, primary, TextLineWidth::fill);
+  text_line(column, Role::item, primary, TextLineWidth::fill);
   if (!secondary.empty()) {
-    text_line(column, Role::caption, secondary, TextLineWidth::fill);
+    text_line(column, Role::label, secondary, TextLineWidth::fill);
     lv_obj_set_height(row, size(Size::row_two_line));
   }
 }
@@ -437,7 +437,7 @@ void set_row_description(lv_obj_t* row, std::string_view description) {
   for (uint32_t index = 0; index < lv_obj_get_child_count(row); ++index) {
     lv_obj_t* child = lv_obj_get_child(row, static_cast<int32_t>(index));
     if (lv_obj_get_style_flex_grow(child, LV_PART_MAIN) != 1) continue;
-    paragraph(child, Role::caption, description);  // a description is never cut: it wraps
+    paragraph(child, Role::label, description);  // a description is never cut: it wraps
     lv_obj_set_height(child, LV_SIZE_CONTENT);
     // A fixed, even height (so the row has a whole-pixel middle): the title and the wrapped description with
     // 12 px above and below, at least Size::row_two_line.
