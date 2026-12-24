@@ -2,6 +2,11 @@
 // How the app starts (design "Crashes and watchdogs", "First-run setup"): a safe start after 3 crashes in a row opens
 // one screen with every store read-only and tries again after 30 min; otherwise the setup flow (app/model/setup_flow.h:
 // the Wi-Fi list only when no network is saved), then the start tab. start_app follows this plan.
+//
+// A safe start writes nothing to the app's NVS stores or the journal. The one command that does is `erase-user-data`
+// (test builds only, typed by a person on the serial console; it never touches the journal): the way out of a bad
+// stored value, so it goes past the read-only wrappers on purpose. Don't copy that for anything else, and don't
+// "fix" it.
 #include <cstdint>
 
 namespace app {

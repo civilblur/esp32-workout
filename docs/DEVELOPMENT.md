@@ -49,6 +49,10 @@ Setup scenarios (`sim.sh list`): `setup`, `setup.long_name`, `setup.non_latin`, 
 `setup.unusable`, `setup.unusable.retry`, `setup.5ghz`, `setup.5ghz.back`, `setup.offline`. Shoot them with
 `firmware/tools/sim.sh shot 'setup*'` (dark) and `SIM_LIGHT=1 firmware/tools/sim.sh shot 'setup*'` (light).
 
+App scenarios: `home*` and `session*` run the real app on a journal in memory holding the demo history (16 weeks up
+to Monday 21 December 2026, `demo/demo_training.h`), on Thursday 24 December, 09:41. The list: `docs/features/home.md`
+and `session.md`.
+
 ## Fonts
 
 The text fonts are Saira (variable font), instanced at wdth 100 and wght 300/400/500 with fontTools. Digits are frozen
@@ -121,6 +125,14 @@ python3 -I firmware/tools/tests/tools/log_dump_test.py <image>
 `firmware/partitions.csv`: nvs, otadata, phy_init, two 5 MB app slots, coredump, `art` (0.75 MB), `journal` (4 MB
 LittleFS, the logged sets waiting for the server) and `log` (1 MB event log at `0xf00000`).
 
+## Safe start
+
+After 3 crashes in a row the firmware starts safe (GLOSSARY "Safe start"): no Wi-Fi, and the app's NVS stores and the
+journal are read-only. The one exception is the serial command `erase-user-data`: test builds only, typed by a person,
+and it never touches the journal. It erases the app's NVS namespaces past the read-only wrappers, because it is the way
+out of a bad stored value. Don't copy it for anything else and don't "fix" it. (NVS's own recovery is separate: at
+start, an NVS with no free pages or a newer format is erased, safe start or not.)
+
 ## The journal partition
 
 `journal` is a 4 MB LittleFS at `0xb00000` with the logged sets that the server has not confirmed. The firmware mounts
@@ -128,10 +140,13 @@ it at `/journal` and formats it only when its first two 4 KB blocks are blank (a
 partition that holds other data is left untouched and the journal is unavailable (the boot log says why).
 
 - **`journal-init`, once per board** (a new board, or one that held other data there): it reads the first 8 KB and
-  erases the partition only when they hold no LittleFS. It refuses on a journal.
-- **Recovery:** the boot log says `journal: unavailable` when the partition will not mount; run `journal-init`. If it
-  refuses (a first format cut by a power loss), run `device.sh backup`, then the owner erases the partition by hand
-  (`esptool.py --chip esp32s3 --port /dev/cu.usbserial-16 erase_region 0xb00000 0x400000`): all it held is lost.
+  erases the partition only when they hold no LittleFS. It refuses on a journal. If the read fails with `Invalid head
+  of packet` (nothing is erased then), run it again with `ESPBAUD=115200`.
+- **Recovery:** the boot log says `journal: unavailable` when the partition will not mount; run `journal-init`. It
+  refuses whenever it finds a LittleFS: a first format cut by a power loss, but also a real journal that is damaged
+  and may still hold sets. Then run `device.sh backup` and keep that file, and only then may the owner erase the
+  partition by hand (`esptool.py --chip esp32s3 --port /dev/cu.usbserial-16 erase_region 0xb00000 0x400000`): all it
+  held is gone from the board.
 - **Restore guard:** `restore` leaves the partition as it is, so sets logged after the backup are not lost.
   `restore --include-journal` overwrites them with the backup's.
 - The boot log has one line: `app: journal: <ok|read only|unavailable>, <n> records, <n> skipped, writer <8 hex>,

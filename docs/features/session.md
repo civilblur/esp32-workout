@@ -1,0 +1,34 @@
+# Session screen
+
+Doing a routine: the exercise list, the form (weight and reps), the split LOG button, the rest timer, and the dumbbell
+and how-to layers. Terms: GLOSSARY "Session screen", "Running session", "Rest timer", "Dumbbell view", "How-to layer".
+
+## What it does
+
+- Opens from HOME's card, OTHER ROUTINE or the session pill, on the first exercise with sets left.
+- The form starts at the same set of the last session with this exercise, else this session's previous set, else the
+  exercise's weight with the routine's reps. Weight steps are 250 g.
+- LOG writes the set (and its session, when it starts one). The split button's menu undoes the exercise's last set
+  (the record is hidden, not deleted). A variant change is saved on the running session.
+- The rest timer counts from the last set's record time, so it survives a restart. +1 MIN is saved too.
+- WEIGHT's dumbbell layer shows the chips to load on one dumbbell and what is short; USE takes the other load it
+  offers. The how-to layer shows the exercise picture and its note.
+
+## Files
+
+`firmware/components/session/` (`model/`, `ui/`), `app/src/ui/session_controller.{h,cpp}`, `ui_kit` (split button,
+stepper, dumbbell drawing). Host tests: `tests/host/session/`.
+
+## Rules
+
+- A set counts on screen only after the journal confirmed it. A refused set keeps the form as it was.
+- After a saved set LOG is inert for 1 s, so a double tap logs one set.
+- A session runs until 2 h after its last set. Past the planned sets the label reads "Set 4", without "of 3".
+- Every word comes from the copy table.
+- Opening the how-to layer logs `app: how to drawn in <n> ms`. Measured on the board (first seed exercise): 126 ms.
+
+## Sim scenarios
+
+`session`, `session.rest`, `session.rest_over`, `session.menu`, `session.double_tap`, `session.full`, `session.ended`,
+`session.long_name`, `session.dumbbell`, `session.dumbbell_short`, `session.dumbbell_heavy`,
+`session.dumbbell_no_handle`, `session.howto`, `session.howto_no_picture`.

@@ -1,12 +1,10 @@
 # Resume point
 
-Updated 2026-12-24 ~14:50. Mode: **unattended** (owner 10:50 "stop asking and run unattended"; owner is
-occasionally present and talking).
+Updated 2026-12-24, after plan 3b's last task. Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH";
+merge to main + push when a plan is done and reviewed; up to 3 agents; small flash/monitor on
+`/dev/cu.usbserial-16` may go direct).
 
 ## Where we are
-
-Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH"; merge to main + push when a plan is done and
-reviewed; small flash/monitor on `/dev/cu.usbserial-16` may go direct).
 
 - **Plan 3a, firmware look: DONE, on main and pushed** (3b3c7e5..6e3fac2): SIBYL palette dark+light, Saira type scale,
   outline widgets, mockup keyboard, 32 px status bar + 56 px tab bar, setup pages; reviewed per task + final opus review
@@ -15,9 +13,17 @@ reviewed; small flash/monitor on `/dev/cu.usbserial-16` may go direct).
   seed.json (22 records, re-applied on every start), accounts/setup token/login limiter, pairing, sync, stats (520-week
   cap), backups, offline Docker image (~6 MB) + smoke test; 86 tests. Reviewed per task + final opus review + one fix
   wave. Not deployed yet (owner: `docker compose up` in `server/`, see server/README.md).
-- **Next: plan 3b** (`docs/superpowers/plans/2026-12-24-firmware-domain.md`, 12 tasks), then 3c
-  (`…-firmware-screens.md`, 11 tasks). 3b reads the server's `protocol/seed.json` once plan 2 is on main. 3b Task 12
-  needs a one-time `device.sh journal-init` (old art data in the journal region).
+- **Plan 3b, firmware domain: all 12 tasks built** on branch `firmware-domain`, on the board (V2.0.2: empty journal
+  `ok` in ~115 ms, joins, HOME). `journal-init` is done on this board. Next: the branch's final review, merge to main
+  and push; then plan 3c (`…-firmware-screens.md`, 11 tasks).
+
+## 👉 Owner: look at the board
+
+- HOME and the session screen on the board vs the mockups.
+- Log a real set and reboot: it is still there.
+- The rest timer.
+- The dumbbell layer's loads vs your real chips.
+- Log the entered or the loaded dumbbell weight (8 kg or 8.25 kg)? (open question 1 below)
 
 ## Carry into plan 4 (firmware sync) / plan 5 (web app), from plan 2's reviews
 
@@ -84,6 +90,6 @@ via limiter eviction accepted; permission hardening stops at 0700/0600 + umask +
   Owner asked: audit first, assume the views, then approve before any change.
 
 - Their next mockup feedback (they review the canvas and send notes).
-- Open questions: (1) log entered weight 8 kg or loaded 8.25 kg; (2) each variant its own place in the routine
+- Open questions: (1) log the entered or the loaded dumbbell weight (8 kg or 8.25 kg)? (2) each variant its own place in the routine
   list? (3) proposed E13 exercise short name — still needed now the strip is gone? (4) web dashboard heat map to
   match the new device style (offered).
