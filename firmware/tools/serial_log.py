@@ -14,8 +14,6 @@ import os
 import sys
 import time
 
-import serial
-
 
 def read_tool(name):
     """A module from this folder, loaded by path: -I leaves this folder off sys.path."""
@@ -40,7 +38,8 @@ def main():
         print(__doc__.strip(), file=sys.stderr)
         return 2
     port_name, seconds = args[0], float(args[1])
-    device_lock.require_project_port(port_name)
+    device_lock.require_project_port(port_name)  # before pyserial is even imported: a wrong port never opens
+    import serial  # only the IDF Python has it
     is_reset = len(args) > 2 and args[2] == "reset"
     held = contextlib.nullcontext() if os.environ.get("DEVICE_LOCK_HELD") else device_lock.hold(port_name,
                                                                                                 "serial_log.py")

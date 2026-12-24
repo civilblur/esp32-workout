@@ -166,7 +166,7 @@ def test_log_never_holds_typed_text():
 def test_other_ports_are_refused():
     name = "device_run.py refuses a port that is not /dev/cu.usbserial-16"
     try:
-        device_run.main(["--port", "/dev/cu.usbserial-110", "watch 1"])
+        device_run.main(["--port", "/dev/cu.usbserial-99999", "watch 1"])
         check(name, False, "accepted")
     except SystemExit as stop:
         check(name, stop.code == 1, f"exit {stop.code}")

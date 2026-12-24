@@ -31,9 +31,12 @@ out="$(cd "$git_root" && firmware/tools/device.sh restore 2>&1)"; code=$?
 grep -q "restore needs\|secret" "$tmp/locks/device-cu.usbserial-16.lock" && fail "lock file text"
 
 # device_run.py and serial_log.py refuse every port but /dev/cu.usbserial-16.
-for bad in /dev/cu.usbserial-110 /dev/cu.usbmodem1323201; do
-  python3 -I "$tools_dir/device_run.py" --port "$bad" "watch 1" >/dev/null 2>&1 && fail "device_run.py accepted $bad"
-  python3 -I "$tools_dir/serial_log.py" "$bad" 1 >/dev/null 2>&1 && fail "serial_log.py accepted $bad"
+# Made-up port names: a regressed check must not be able to open another project's board.
+for bad in /dev/cu.usbserial-99999 /dev/cu.not-this-board; do
+  out="$(python3 -I "$tools_dir/device_run.py" --port "$bad" "watch 1" 2>&1)" && fail "device_run.py accepted $bad"
+  [[ "$out" == *"is not this project's board"* ]] || fail "device_run.py: no refusal message for $bad: $out"
+  out="$(python3 -I "$tools_dir/serial_log.py" "$bad" 1 2>&1)" && fail "serial_log.py accepted $bad"
+  [[ "$out" == *"is not this project's board"* ]] || fail "serial_log.py: no refusal message for $bad: $out"
 done
 
 # From a linked worktree (a queue job's), with GIT_DIR=/nonexistent exported as device.sh does before its lock

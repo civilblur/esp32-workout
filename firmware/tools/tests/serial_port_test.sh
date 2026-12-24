@@ -17,21 +17,21 @@ touch "$tmp/cu.usbserial-16"
 out="$(read_serial_port 2>&1)"; code=$?
 [[ $code -eq 0 && "$out" == /dev/cu.usbserial-16 ]] || fail "only -16: exit $code, '$out'"
 
-# -16 and -110: still -16
-touch "$tmp/cu.usbserial-110"
+# -16 and -99999: still -16
+touch "$tmp/cu.usbserial-99999"
 out="$(read_serial_port 2>&1)"; code=$?
-[[ $code -eq 0 && "$out" == /dev/cu.usbserial-16 ]] || fail "-16 and -110: exit $code, '$out'"
+[[ $code -eq 0 && "$out" == /dev/cu.usbserial-16 ]] || fail "-16 and -99999: exit $code, '$out'"
 
 # ESPPORT naming another board, with -16 present: refused
-out="$(ESPPORT=/dev/cu.usbserial-110 read_serial_port 2>&1)"; code=$?
-[[ $code -eq 1 ]] || fail "ESPPORT=-110: exit $code, '$out'"
+out="$(ESPPORT=/dev/cu.usbserial-99999 read_serial_port 2>&1)"; code=$?
+[[ $code -eq 1 ]] || fail "ESPPORT=-99999: exit $code, '$out'"
 # ESPPORT naming -16 itself is fine
 out="$(ESPPORT=/dev/cu.usbserial-16 read_serial_port 2>&1)"; code=$?
 [[ $code -eq 0 && "$out" == /dev/cu.usbserial-16 ]] || fail "ESPPORT=-16: exit $code, '$out'"
 
-# only -110: refused, the message names the port that is needed
+# only -99999: refused, the message names the port that is needed
 rm "$tmp/cu.usbserial-16"
 out="$(read_serial_port 2>&1)"; code=$?
-[[ $code -eq 1 && "$out" == *"/dev/cu.usbserial-16"* ]] || fail "only -110: exit $code, '$out'"
+[[ $code -eq 1 && "$out" == *"/dev/cu.usbserial-16"* ]] || fail "only -99999: exit $code, '$out'"
 
 echo "serial_port_test ok"
