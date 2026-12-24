@@ -141,7 +141,7 @@ void EspWifiRadio::start_join(const WifiCredentials& credentials) {
 
   esp_err_t result = esp_wifi_set_config(WIFI_IF_STA, &config);
   if (result == ESP_OK) result = esp_wifi_connect();
-  ESP_LOGI(kLogTag, "joining \"%s\"", credentials.ssid.c_str());  // never the password
+  ESP_LOGI(kLogTag, "joining");  // never the network name or the password
   if (result == ESP_OK) return;
   ESP_LOGW(kLogTag, "join not started: %s", esp_err_to_name(result));
   scheduler_.post_job([this, join_count] { apply_disconnect(join_count, WIFI_REASON_UNSPECIFIED); });

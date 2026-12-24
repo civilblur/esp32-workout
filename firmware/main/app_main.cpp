@@ -243,6 +243,8 @@ void on_serial_command(app::SerialCommand command) {
 }  // namespace
 
 extern "C" void app_main() {
+  // The Wi-Fi driver logs "connected with <network name>" at info level: nothing may log a network name.
+  esp_log_level_set("wifi", ESP_LOG_WARN);
   // First: the crash count, then the logs (the boot record carries the count).
   const board::CrashStart crash_start = board::read_crash_start();
   logbook::start_logbook(crash_start.crashes_in_a_row);
