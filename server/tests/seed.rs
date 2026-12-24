@@ -27,6 +27,9 @@ const ROUTINE_A: &str = "1a09f4c29bea4781fd72169b600ea0cd";
 const ROUTINE_B: &str = "6d2f1c399b65dab6321179a97a869753";
 const ROTATION: &str = "74d6a05d3fc075f17322ad6a1afd22e9";
 const SETTINGS: &str = "e4e53ab7f7349569bc7546f9eccb9f85";
+const HANDLE: &str = "fa55a31ece0774cfa4bb0b35f2e83728";
+const CHIP_2500: &str = "7ef3c6f34a880f16f4f52a97cab7c0cd";
+const CHIP_500: &str = "ca96a697815ea523a2e9a6cdc4ba30a9";
 
 fn ex(slug: &str) -> String {
     EXERCISES
@@ -66,7 +69,10 @@ fn seed_ids_follow_the_rule() {
     all.push(("routine", "routine-b", ROUTINE_B));
     all.push(("rotation", "main", ROTATION));
     all.push(("settings", "main", SETTINGS));
-    assert_eq!(all.len(), 19);
+    all.push(("handle", "default", HANDLE));
+    all.push(("weight_chip", "2500", CHIP_2500));
+    all.push(("weight_chip", "500", CHIP_500));
+    assert_eq!(all.len(), 22);
     let recs = seed_records();
     for (kind, slug, id) in all {
         assert_eq!(seed_id(kind, slug), id, "{kind}/{slug}");
@@ -80,7 +86,7 @@ fn seed_ids_follow_the_rule() {
 #[test]
 fn seed_records_are_fixed_versions() {
     let recs = seed_records();
-    assert_eq!(recs.len(), 19);
+    assert_eq!(recs.len(), 22);
     for r in &recs {
         assert_eq!(r.writer, SEED_WRITER);
         assert_eq!(r.changed_at_ms, 0);
@@ -92,6 +98,17 @@ fn seed_records_are_fixed_versions() {
         (n("exercise"), n("routine"), n("rotation"), n("settings")),
         (15, 2, 1, 1)
     );
+    assert_eq!((n("handle"), n("weight_chip")), (1, 2));
+}
+
+#[test]
+fn equipment_seeds_match_the_device() {
+    assert_eq!(
+        find(HANDLE).data,
+        json!({"name": "Dumbbell handle", "weight_g": 1250, "count": 2, "is_default": true})
+    );
+    assert_eq!(find(CHIP_2500).data, json!({"weight_g": 2500, "count": 4}));
+    assert_eq!(find(CHIP_500).data, json!({"weight_g": 500, "count": 8}));
 }
 
 #[test]
@@ -196,7 +213,7 @@ fn seeding_happens_once_and_never_resurrects() {
         let s = Store::open(&path).unwrap();
         let mut c = s.lock();
         assert!(ensure_seeded(&mut c, T0).unwrap());
-        assert_eq!(count(&c).unwrap(), 19);
+        assert_eq!(count(&c).unwrap(), 22);
         let mut hidden = rec(
             "exercise",
             &bench,
@@ -213,7 +230,7 @@ fn seeding_happens_once_and_never_resurrects() {
     let mut c = s.lock();
     assert!(!ensure_seeded(&mut c, T0 + 1).unwrap());
     assert!(get(&c, &bench).unwrap().unwrap().record.hidden);
-    assert_eq!(count(&c).unwrap(), 19);
+    assert_eq!(count(&c).unwrap(), 22);
 }
 
 #[tokio::test]
@@ -221,7 +238,7 @@ async fn a_new_device_pulls_the_seed() {
     let app = TestApp::new();
     let c = app.state.store.lock();
     let page = changes_since(&c, 0, 500, None).unwrap();
-    assert_eq!(page.records.len(), 19);
-    assert_eq!(page.next, 19);
+    assert_eq!(page.records.len(), 22);
+    assert_eq!(page.next, 22);
     assert!(!page.more);
 }

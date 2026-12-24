@@ -50,7 +50,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Term | Meaning | Not to be confused with |
 | --- | --- | --- |
 | Journal | The device's durable record store on its flash: every exercise, routine, session and set, as records with ids. | Event log |
-| Seed data | The owner's exercises, Routines A and B, the rotation and the settings, with fixed ids in `protocol/seed.json`, created by the server on its first start and by the device on its first start; editable like any record. | |
+| Seed data | The owner's exercises, Routines A and B, the rotation, the settings, the default dumbbell handle and the two weight chips, with fixed ids in `protocol/seed.json`, created by the server on its first start and by the device on its first start; editable like any record. | |
 | Account | A web app login: user name and password; all accounts see the same data. | Device |
 | Pairing code | The 6 digits the web app shows for 10 minutes; typed on the device, traded once for a device token. | |
 | Device token | The device's secret for the sync API; the server keeps only its hash; revoked from the web app. | |

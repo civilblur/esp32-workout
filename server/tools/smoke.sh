@@ -77,7 +77,7 @@ expect "push acked_seq" "$acked" 3
 pulled() {
   api -H @"$tmp/device-header" "$base/api/v1/changes?since=0" | jq -r '.records | length'
 }
-expect "pulled records" "$(pulled)" 22
+expect "pulled records" "$(pulled)" 25
 
 count=$(api -b "$tmp/cookies" "$base/api/v1/stats/training-days?range=4w&today=2026-12-24" |
   jq -r '.weeks[] | select(.start == "2026-12-21") | .count')
@@ -85,7 +85,7 @@ expect "training days in the week of 12-21" "$count" 1
 
 docker restart "$name" >/dev/null
 wait_health
-expect "pulled records after restart" "$(pulled)" 22
+expect "pulled records after restart" "$(pulled)" 25
 
 docker exec "$name" sh -c 'ls /data/backup/workout-*.db' >/dev/null || fail "no backup in /data/backup"
 echo "ok: backup exists"

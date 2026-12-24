@@ -74,7 +74,7 @@ async fn push_needs_a_device_token() {
         .await;
     assert_eq!(r.status, 204);
     assert_eq!(push(&app, &token, &req).await.status, 401);
-    assert_eq!(max_no(&app), 19);
+    assert_eq!(max_no(&app), 22);
 }
 
 #[tokio::test]
@@ -91,7 +91,7 @@ async fn server_writer_is_reserved() {
     assert_eq!(r.status, 422, "{}", r.text);
     assert_eq!(r.json["error"], "bad_writer");
     assert!(r.json.get("index").is_none());
-    assert_eq!(max_no(&app), 19);
+    assert_eq!(max_no(&app), 22);
 }
 
 #[tokio::test]
@@ -101,7 +101,7 @@ async fn push_fixture_then_pull_it_back() {
     let r = push(&app, &token, &fixture_push()).await;
     assert_eq!(r.status, 200, "{}", r.text);
     assert_eq!(r.json, fixture("push-response.json"));
-    let r = pull(&app, &Auth::Bearer(token), 19, None).await;
+    let r = pull(&app, &Auth::Bearer(token), 22, None).await;
     assert_eq!(r.status, 200, "{}", r.text);
     assert_eq!(r.json, fixture("changes-response.json"));
 }
@@ -203,11 +203,11 @@ async fn two_devices_converge_whatever_the_order() {
         assert_eq!(got.record.writer, W_B);
         assert_eq!(got.record.data, json!({"v": "b"}));
     }
-    let r = pull(a1, &Auth::Bearer(ta1.clone()), 19, Some(W_A)).await;
+    let r = pull(a1, &Auth::Bearer(ta1.clone()), 22, Some(W_A)).await;
     let recs = r.json["records"].as_array().unwrap();
     assert_eq!(recs.len(), 1);
     assert_eq!(recs[0]["data"], json!({"v": "b"}));
-    let r = pull(a1, &Auth::Bearer(tb1.clone()), 19, Some(W_B)).await;
+    let r = pull(a1, &Auth::Bearer(tb1.clone()), 22, Some(W_B)).await;
     assert_eq!(r.json["records"].as_array().unwrap().len(), 0);
 }
 
@@ -235,7 +235,7 @@ async fn oversized_or_broken_batch_stores_nothing() {
     let r = push(&app, &token, &broken).await;
     assert_eq!(r.status, 422);
     assert_eq!(r.json, fixture("error-invalid-record.json"));
-    assert_eq!(max_no(&app), 19);
+    assert_eq!(max_no(&app), 22);
     let r = push(&app, &token, &mk(100, &|_| json!({}))).await;
     assert_eq!(r.status, 200, "{}", r.text);
     assert_eq!(r.json["acked_seq"], 100);
@@ -296,7 +296,7 @@ async fn pull_query_is_checked() {
         .call("GET", "/api/v1/changes?limit=500", None, &dev)
         .await;
     assert_eq!(r.status, 200);
-    assert_eq!(r.json["records"].as_array().unwrap().len(), 19);
+    assert_eq!(r.json["records"].as_array().unwrap().len(), 22);
     let r = app.call("GET", "/api/v1/changes", None, &Auth::None).await;
     assert_eq!(r.status, 401);
     assert_eq!(r.json["error"], "unauthorized");

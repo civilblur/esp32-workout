@@ -32,7 +32,9 @@ Fields the server reads are in bold; others pass through untouched.
 | `settings` | **`weekly_target`** (plan 3b adds the rest) |
 | `session` | `routine_id` (or null), `variant` (1-based or null), `started_at_ms`, **`day`** (`YYYY-MM-DD`, the writer's local date when it started) |
 | `set` | **`session_id`**, **`exercise_id`**, `set_no` (1-based), **`weight_g`**, **`reps`**, **`logged_at_ms`** |
-| `weight_chip`, `handle`, `trigger` | reserved names, defined by plan 3b |
+| `weight_chip` | `weight_g`, `count` (how many the owner has) |
+| `handle` | `name`, `weight_g`, `count`, `is_default` |
+| `trigger` | reserved name |
 
 Muscle group keys: `chest back shoulders biceps triceps forearms core quads hamstrings glutes calves traps`.
 
@@ -106,8 +108,9 @@ version that writer wrote. `change_no` is bumped only when a stored column reall
 
 ## Seed data (R17, R18)
 
-`seed.json` is `{"records":[…]}`: 19 records, the single source for the server and the firmware: 15 `exercise`
-(slug = its picture key), `routine` `routine-a` and `routine-b`, `rotation` `main`, `settings` `main`. An id is the
+`seed.json` is `{"records":[…]}`: 22 records, the single source for the server and the firmware: 15 `exercise`
+(slug = its picture key), `routine` `routine-a` and `routine-b`, `rotation` `main`, `settings` `main`, `handle` `default` ("Dumbbell handle",
+1250 g, two, the default), `weight_chip` `2500` (2.5 kg × 4) and `500` (0.5 kg × 8). An id is the
 first 32 hex characters of SHA-256 of `sibyl-seed/<kind>/<slug>`; `writer` is `SEED_WRITER` (32 zeros),
 `changed_at_ms` 0, `approx` false, `hidden` false, no `seq`. The server enters it once per database
 (`meta.seeded = "1"`) and never again, so a hidden or edited seed record stays so. A device stores seed records as
