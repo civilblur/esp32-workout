@@ -46,7 +46,8 @@ RoutineDraft start_draft(std::span<const Routine> routines, std::optional<journa
 // An edit that changes something sets is_dirty. One that names no entry, block or exercise does nothing.
 void rename(RoutineDraft& draft, std::string_view name);  // 1 to 40 bytes, else ignored
 void add_entry(RoutineDraft& draft, int32_t block, const exercises::Exercise& exercise);
-void remove_entry(RoutineDraft& draft, EntryRef ref);                // the variant block is no entry
+// Takes no exercise out of the draft: a new one removed here is still saved. The variant block is no entry.
+void remove_entry(RoutineDraft& draft, EntryRef ref);
 void move_item(RoutineDraft& draft, EntryRef ref, int32_t delta);    // stops at the ends
 void set_sets(RoutineDraft& draft, EntryRef ref, int32_t sets);
 void set_reps(RoutineDraft& draft, EntryRef ref, int32_t reps);
@@ -63,7 +64,12 @@ void edit_exercise(RoutineDraft& draft, std::span<const exercises::Exercise> cur
 void hide_exercise(RoutineDraft& draft, std::span<const exercises::Exercise> current, journal::RecordId id);
 void delete_routine(RoutineDraft& draft);
 
-// Something changed, there is a name, and the main list or a variant has an entry.
+// The draft's copy of an exercise, else the saved one; null when neither has it. Holds until the next edit.
+const exercises::Exercise* find_draft_exercise(const RoutineDraft& draft, std::span<const exercises::Exercise> current,
+                                               journal::RecordId id);
+
+// Something changed, there is a name, and the main list or a variant has an entry. A deleted exercise needs no entry:
+// its delete must reach SAVE.
 bool can_save(const RoutineDraft& draft);
 
 // What SAVE writes, in one append: the changed exercises, the routine, and after a delete the rotation without it.

@@ -201,15 +201,21 @@ void add_new_exercise(RoutineDraft& draft, int32_t block, std::string_view name,
   exercises::Exercise exercise;  // its defaults: dumbbell, chest, 3 x 10, 90 s, no picture
   exercise.id = make_id();
   exercise.name = name;
+  exercise.short_name = exercises::make_short_name(name);  // E13's default
   exercise.weight_g = kNewExerciseWeightG;
   add_entry(draft, block, exercise);
   keep_exercise(draft, std::move(exercise));
 }
 
+const exercises::Exercise* find_draft_exercise(const RoutineDraft& draft, std::span<const exercises::Exercise> current,
+                                               journal::RecordId id) {
+  const exercises::Exercise* own = find(draft.exercises, id);
+  return own != nullptr ? own : find(current, id);
+}
+
 void edit_exercise(RoutineDraft& draft, std::span<const exercises::Exercise> current, journal::RecordId id,
                    const std::function<void(exercises::Exercise&)>& edit) {
-  const exercises::Exercise* found = find(draft.exercises, id);
-  if (found == nullptr) found = find(current, id);
+  const exercises::Exercise* found = find_draft_exercise(draft, current, id);
   if (found == nullptr) return;
   exercises::Exercise exercise = *found;
   edit(exercise);
@@ -245,7 +251,8 @@ bool can_save(const RoutineDraft& draft) {
   const Routine& routine = draft.routine;
   const bool has_entry =
       !routine.entries.empty() || std::ranges::any_of(routine.variants, [](const auto& list) { return !list.empty(); });
-  return draft.is_dirty && !routine.name.empty() && has_entry;
+  const bool hides_an_exercise = std::ranges::any_of(draft.exercises, &exercises::Exercise::is_hidden);
+  return draft.is_dirty && !routine.name.empty() && (has_entry || hides_an_exercise);
 }
 
 std::vector<journal::Record> to_records(const RoutineDraft& draft, std::span<const exercises::Exercise> current,

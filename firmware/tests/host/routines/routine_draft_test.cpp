@@ -259,9 +259,9 @@ TEST_CASE("routine_draft_test.records_decode") {
   RoutineDraft draft = f.open(0);
   routines::rename(draft, "Push day");
   const RecordId press = draft.routine.entries[1].exercise_id;
+  std::ranges::find(f.exercises, press, &Exercise::id)->other_keys = R"({"x_extra":2})";
   routines::edit_exercise(draft, f.exercises, press, [](Exercise& exercise) {
     exercise.weight_g = 14000;
-    exercise.other_keys = R"({"x_extra":2})";
   });
   const auto records = f.save(draft);
   REQUIRE(records.size() == 2);
@@ -304,6 +304,7 @@ TEST_CASE("routine_draft_test.new_exercise_is_saved_with_the_routine") {
   REQUIRE(draft.exercises.size() == 1);
   const Exercise& made = draft.exercises[0];
   CHECK(made.name == "Hammer curls");
+  CHECK(made.short_name == "HAMME");
   CHECK(made.equipment == exercises::Equipment::dumbbell);
   CHECK(made.dumbbell_count == 2);
   CHECK(made.primary == MuscleGroup::chest);
@@ -404,4 +405,60 @@ TEST_CASE("routine_draft_test.can_save") {
   CHECK(routines::can_save(draft));  // one entry, in a variant
   draft.routine.name.clear();
   CHECK_FALSE(routines::can_save(draft));
+}
+
+TEST_CASE("routine_draft_test.delete_exercise_that_was_the_only_entry_can_be_saved") {
+  Fixture f;
+  const Exercise curl = f.find("Biceps curls");
+  Routine one = f.routines[0];
+  one.entries = {{.exercise_id = curl.id}};
+  one.variants.clear();
+  one.variant_position = -1;
+  f.routines = {one};
+  RoutineDraft draft = f.open(0);
+  routines::hide_exercise(draft, f.exercises, curl.id);
+  CHECK(draft.routine.entries.empty());
+  CHECK(routines::can_save(draft));
+
+  const auto records = f.save(draft);
+  REQUIRE(records.size() == 2);
+  CHECK(records[0].kind == RecordKind::exercise);
+  CHECK(records[0].id == curl.id);
+  CHECK(records[0].is_hidden);
+  CHECK(exercises::decode_exercise(records[0]).has_value());
+  CHECK(records[1].kind == RecordKind::routine);
+  CHECK(records[1].id == one.id);
+  CHECK_FALSE(records[1].is_hidden);
+  const Routine saved = decode_routine_record(records[1]);
+  CHECK(saved.name == one.name);
+  CHECK(saved.note == one.note);
+  CHECK(saved.entries.empty());
+  CHECK(saved.variant_position == -1);
+
+  draft.routine.name.clear();  // a name is still needed
+  CHECK_FALSE(routines::can_save(draft));
+}
+
+TEST_CASE("routine_draft_test.a_new_exercise_taken_out_of_the_routine_is_still_saved") {
+  Fixture f;
+  RoutineDraft draft = f.open(0);
+  routines::add_new_exercise(draft, -1, "Dips", [&f] { return f.make_id(); });
+  routines::remove_entry(draft, EntryRef{-1, 5});  // REMOVE FROM keeps the exercise
+  CHECK(draft.routine == f.routines[0]);
+  const auto records = f.save(draft);
+  REQUIRE(records.size() == 2);
+  CHECK(records[0].kind == RecordKind::exercise);
+  CHECK_FALSE(records[0].is_hidden);
+}
+
+TEST_CASE("routine_draft_test.find_draft_exercise") {
+  Fixture f;
+  RoutineDraft draft = f.open(0);
+  const RecordId id = draft.routine.entries[0].exercise_id;
+  CHECK(routines::find_draft_exercise(draft, f.exercises, id) == &*std::ranges::find(f.exercises, id, &Exercise::id));
+  routines::edit_exercise(draft, f.exercises, id, [](Exercise& exercise) { exercise.weight_g = 14000; });
+  CHECK(routines::find_draft_exercise(draft, f.exercises, id) == &draft.exercises[0]);
+  routines::add_new_exercise(draft, -1, "Dips", [&f] { return f.make_id(); });
+  CHECK(routines::find_draft_exercise(draft, f.exercises, draft.exercises[1].id) == &draft.exercises[1]);
+  CHECK(routines::find_draft_exercise(draft, f.exercises, RecordId{}) == nullptr);
 }
