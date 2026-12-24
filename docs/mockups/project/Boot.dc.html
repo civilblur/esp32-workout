@@ -100,7 +100,6 @@ button{font-family:inherit;cursor:pointer}
             </div>
             <div style="position: absolute; left: 20px; top: 400px; width: 440px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
               <button type="button" style="height: 48px; border: 1px solid {{s.tone}}; background: {{s.tone}}; color: {{s.c.bg}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em; box-shadow: {{s.buttonGlow}}">START AGAIN</button>
-              <button type="button" style="height: 48px; border: 1px solid {{s.tone}}; background: none; color: {{s.tone}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">SHOW LOG</button>
             </div>
           </sc-if>
         </div>
@@ -135,17 +134,18 @@ button{font-family:inherit;cursor:pointer}
       </div>
       <div style="display: flex; flex-direction: column; gap: 4px">
         <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: #5FD4E6">GLOW (STATIC, A FEW)</span>
-        <span>The 96 px number and the 28 px verdict carry a soft glow; the inner arcs sit on a wider arc at 16 % opacity; START AGAIN has a box-shadow glow. LVGL has no text shadow: on the device the number's glow is one circle object behind it (shadow 32 px, 12 % opacity), drawn once.</span>
+        <span>The 96 px number carries a soft glow (the verdict's text glow is not built: LVGL has no text shadow); the inner arcs sit on a wider arc at 16 % opacity; START AGAIN has a box-shadow glow. LVGL has no text shadow: on the device the number's glow is one circle object behind it (shadow 32 px, 12 % opacity), drawn once.</span>
       </div>
     </div>
     <div style="display: flex; flex-direction: column; gap: 16px">
       <div style="display: flex; flex-direction: column; gap: 4px">
         <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: #5FD4E6">TIMINGS</span>
-        <span>At least 2.4 s on screen (one band pass). Searching up to 10 s, joining 15 s, clock 10 s. Resolved: held 1.5 s, then HOME. Join fails: NETWORK CAN'T JOIN (amber) for 1 s, then the Wi-Fi setup pages; no saved network: NOT SET UP, then the Wi-Fi list.</span>
+        <span>At least 2.4 s on screen (one band pass). Searching up to 10 s, joining 15 s, clock 10 s. Resolved: held 1.5 s, then HOME. A saved network that can't join: NETWORK CAN'T JOIN (amber) for 1 s, then HOME (the network keeps retrying; owner ruling, plan 1). Only with no saved network: NOT SET UP for 1 s, then the Wi-Fi list. CLOCK SKIPPED: no hue word and no verdict.</span>
       </div>
       <div style="display: flex; flex-direction: column; gap: 4px">
         <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: #5FD4E6">COPY STRINGS</span>
-        <span>Existing: SIBYL SYSTEM OS · LAST SESSION · DAYS AGO · THIS WEEK · Your settings are saved. · START AGAIN · SHOW LOG · SAFE START · Started with display and touch only · Waiting for the network · {0} days without training</span>
+        <span>SHOW LOG is not drawn: later, once a log viewer exists (no action for it yet).</span>
+        <span>Existing: SIBYL SYSTEM OS · LAST SESSION · DAYS AGO · THIS WEEK · Your settings are saved. · START AGAIN · SAFE START · Started with display and touch only · Waiting for the network · {0} days without training</span>
         <span>Boot lines: DISPLAY · TOUCH · TRAINING LOG · NETWORK · CLOCK. Statuses: OK · SEARCHING · JOINING · CONNECTED · CAN'T JOIN · NOT SET UP · SKIPPED</span>
         <span>New: 係数 COEFFICIENT · 色相 (with SCANNING, CLEAR, CLOUDING, CLOUDED) · 心理診断 PSYCHOLOGICAL SCAN · SCANNING · 判定 VERDICT · NOT A TARGET · TRIGGER LOCKED · 執行モード ENFORCEMENT MODE · TRAINING · 再起動 RESTARTS · IN A ROW</span>
         <span>The verdict NOT A TARGET · TRIGGER LOCKED is two lines (28 px does not fit it on one). Japanese glyphs: a small fixed set, pre-rendered (DESIGN-LANGUAGE). Values, not copy: version, record count, clock, network name (as given, never upper-cased).</span>

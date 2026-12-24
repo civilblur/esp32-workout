@@ -105,6 +105,13 @@ void add_reading(const BootState& state, const BootFacts& facts, BootView& view)
   view.ring_label = get_word(CopyId::boot_coefficient);
   view.hue_tag = get_word(CopyId::boot_hue_tag);
   view.readouts = make_readouts(state.clock == BootClock::set ? facts.reading : std::nullopt);
+  if (state.clock == BootClock::skipped) {
+    // No clock, no verdict (the mockup): no hue word, no SCANNING; after CAN'T JOIN the reason alone.
+    view.hero = std::string(kUnknown);
+    view.hue_tag.clear();
+    if (state.network == BootNetwork::cant_join) view.detail = get_word(CopyId::wifi_cant_join_unnamed);
+    return;
+  }
   if (state.clock != BootClock::set || !facts.reading) {
     view.hero = std::string(kUnknown);
     view.hue = get_word(CopyId::boot_scanning);
@@ -135,9 +142,11 @@ void add_reading(const BootState& state, const BootFacts& facts, BootView& view)
   view.verdict_tag = get_word(CopyId::boot_enforcement_tag);
   view.verdict_label = get_word(CopyId::boot_enforcement);
   view.verdict = get_word(CopyId::boot_training);
-  const std::string days = std::to_string(reading.days_since_last.value_or(0));
+  const int32_t day_count = reading.days_since_last.value_or(0);
+  const std::string days = std::to_string(day_count);
   const std::string_view values[] = {days};
-  view.detail = copy::format_copy(CopyId::reminder_days, copy::Language::en, values);
+  view.detail = day_count == 1 ? get_word(CopyId::reminder_day)
+                               : copy::format_copy(CopyId::reminder_days, copy::Language::en, values);
 }
 
 }  // namespace

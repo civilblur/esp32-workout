@@ -2,7 +2,9 @@
 // The first-run setup's order (REQUIREMENTS H4; Wi-Fi only): pure, so every path through it is host-tested.
 // next_setup_state moves one step; the screens and the network are SetupController's (app/src/ui).
 //
-//   boot_with_network → joining → done            (a saved network: HOME at once, joined or not)
+//   boot_with_network → joining → done            (a saved network: HOME at once, joined or not). Since the boot
+//   screen does the start-up join (app/model/boot_sequence.h), this path is reached only by a race: a network saved
+//   (serial wifi-join) during the boot screen's NOT SET UP hold.
 //   boot_without_network → wifi_list → (wifi_password → joining | joining for an open network)
 //   joining → done (connected)
 //           | wifi_password (the router refused the password the owner typed: the page returns with the error)

@@ -32,7 +32,6 @@ COPY(wifi_cant_join_detail, "Check that the router is on and in range, then try 
 // The can't-join page's title (the network's name is the header's title).
 COPY(wifi_cant_join_unnamed, "Can't join the network", "Can't join the network", "Can't join the network")
 COPY(wifi_none_found, "Inga nätverk hittades", "找不到網絡", "No networks found")
-COPY(safe_start, "Skärmen startade om flera gånger", "螢幕多次重新啟動", "The screen restarted several times")
 COPY(safe_start_detail, "Dina inställningar är sparade.", "你的設定已保存。", "Your settings are saved.")
 COPY(safe_start_retry, "Starta igen", "重新啟動", "Start again")
 COPY(try_again, "Try again", "Try again", "Try again")
@@ -59,6 +58,7 @@ COPY(heads_up_tomorrow, "Train by tomorrow", "Train by tomorrow", "Train by tomo
 COPY(heads_up_days, "Train within {0} days", "Train within {0} days", "Train within {0} days")
 COPY(reminder, "Reminder", "Reminder", "Reminder")
 COPY(reminder_days, "{0} days without training", "{0} days without training", "{0} days without training")
+COPY(reminder_day, "1 day without training", "1 day without training", "1 day without training")
 COPY(storage, "Storage", "Storage", "Storage")
 COPY(storage_used, "The training log is {0} % full", "The training log is {0} % full", "The training log is {0} % full")
 COPY(storage_full, "Log full. New sets can't be saved", "Log full. New sets can't be saved", "Log full. New sets can't be saved")

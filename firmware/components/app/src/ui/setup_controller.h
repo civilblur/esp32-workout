@@ -35,7 +35,8 @@ class SetupController {
   SetupController(const SetupController&) = delete;
   SetupController& operator=(const SetupController&) = delete;
 
-  // The first screen: boot_with_network when a saved network exists (joining, 20 s at most), else the list.
+  // The first screen: boot_with_network when a saved network exists (joining, 20 s at most; only reached when one was
+  // saved during the boot screen's NOT SET UP hold, as the boot screen joins a saved network itself), else the list.
   void start();
   SetupStep get_step() const { return state_.step; }
 

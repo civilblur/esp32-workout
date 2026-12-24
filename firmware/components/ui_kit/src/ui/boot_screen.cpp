@@ -580,7 +580,7 @@ void update_reading(BootScreen& state, bool may_move) {
     set_text_if_new(state.hero, view.hero);
   }
 
-  set_shown(state.verdict, !view.verdict.empty());
+  set_shown(state.verdict, !view.verdict.empty() || !view.detail.empty());
   set_tagged_label(state.verdict_tag, state.verdict_label, view.verdict_tag, view.verdict_label);
   set_text_if_new(state.verdict_text, view.verdict);
   set_color(state.verdict_text, tone);

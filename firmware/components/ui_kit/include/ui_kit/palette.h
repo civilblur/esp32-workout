@@ -1,7 +1,8 @@
 #pragma once
 // The SIBYL palette as plain 0xRRGGBB numbers and the metrics that go with it (no LVGL, so host tests can read them).
 // The values are the device mockups' colours (docs/mockups/project/*.dc.html, the `c` object); the panel has no alpha,
-// so every blend is precomputed opaque on the background. No red, green or blue anywhere: a problem uses warn.
+// so every blend is precomputed opaque on the background. No red, green or blue: a problem uses warn. The one
+// exception is the boot screen's BootRgb below (docs/DESIGN-LANGUAGE.md, "Boot screen exception").
 // tokens.h builds the LVGL palettes from these.
 #include <cstdint>
 

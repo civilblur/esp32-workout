@@ -33,7 +33,8 @@ Inspiration only: no logos, names or art from the show.
 | off (scroll thumb, tracks, disabled marks) | `#3E4248` | `#C9C9C9` |
 
 Opaque values: the panel has no alpha, so every blend is precomputed on the background. Lines are `#244B54` (dark) and
-`#80CEDF` (light). No red, green or blue: an error uses the warning colour. No shadows, no gradients, radius 0.
+`#80CEDF` (light). No red, green or blue: an error uses the warning colour. No shadows, no gradients, radius 0. (One exception: the
+boot screen, below.)
 Pressed (button, row, key, tab): `accent_fill`.
 
 Hex values are a first proposal; contrast is checked on the board (the panel shows colours differently from a Mac).
@@ -45,7 +46,20 @@ Hex values are a first proposal; contrast is checked on the board (the panel sho
   projects). Japanese tags are a small fixed set of glyphs pre-rendered, not a full CJK font.
 - Big numbers for what you read from across the room: days since the last session, the current set's weight and reps.
 - Motion: fades and line draws, 150–300 ms; nothing loops while idle (saves redraws, see
-  `docs/foundations/rendering.md`).
+  `docs/foundations/rendering.md`). The boot screen's rings are the one exception (below).
+
+## Boot screen exception
+
+The boot screen (GLOSSARY "Boot screen", mockup `Boot.dc.html`) is the one place that may break the rules above, for
+the Psycho-Pass scan look the owner asked for; nothing else in the app may copy these:
+
+- its own background, darker than bg (`#060A0F` dark), so the glow reads;
+- red-magenta (`#FF4F7B` dark, `#C8104A` light), only for the safe start's state;
+- shadows: the one blurred circle behind the coefficient (dark only) and START AGAIN's glow;
+- one gradient: the scan band's 2 stops (transparent to 12 % cyan);
+- motion that loops: the rings turn and the band runs only while a boot line is pending, then stop for good.
+
+The colours are `BootRgb` in `ui_kit/palette.h`. Not yet confirmed by the owner (docs/RESUME.md).
 
 ## Home screen sketch (first proposal; superseded by the heat map home in the design spec, "Home screen: heat map")
 

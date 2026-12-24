@@ -190,7 +190,30 @@ TEST_CASE("CAN'T JOIN: warn, the name kept, CLOCK SKIPPED, the reticle locked wi
   CHECK_FALSE(view.is_scanning);
   CHECK(view.hero == "--");
   CHECK_FALSE(view.is_lit);
+  // No verdict without the clock: no hue word, no SCANNING, only the detail.
+  CHECK(view.hue.empty());
+  CHECK(view.hue_tag.empty());
+  CHECK(view.verdict.empty());
+  CHECK(view.verdict_tag.empty());
+  CHECK(view.verdict_label.empty());
   CHECK(view.detail == "Can't join the network");
+}
+
+TEST_CASE("the clock skipped after CONNECTED: no verdict, no hue word, no detail") {
+  BootState state = apply(joining(), app::BootLinkConnected{}, 50);
+  state = apply(state, app::BootTick{}, 50 + app::kBootClockMs);
+  const BootView view = app::ui::make_boot_view(state, {});
+  CHECK(view.hue.empty());
+  CHECK(view.verdict.empty());
+  CHECK(view.detail.empty());
+}
+
+TEST_CASE("one day without training is singular (the reminder after 1 day)") {
+  BootFacts facts = facts_with(1);
+  facts.reading->remind_after_days = 1;
+  const BootView view = app::ui::make_boot_view(resolved(), facts);
+  CHECK(view.hero == "100");
+  CHECK(view.detail == "1 day without training");
 }
 
 TEST_CASE("NOT SET UP: warn, no name row, no CLOCK line, the Wi-Fi list next") {

@@ -41,7 +41,7 @@ struct BootView {
   std::vector<BootLine> lines;
   std::vector<BootReadout> readouts;  // LAST SESSION, THIS WEEK; none in a safe start
   std::string note;                   // under the lines (the safe start's "Your settings are saved.")
-  // The verdict block (not in a safe start).
+  // The verdict block (not in a safe start; with the clock skipped only the detail, or nothing).
   std::string verdict_tag;    // 判定
   std::string verdict_label;  // VERDICT
   std::string verdict;        // NOT A TARGET

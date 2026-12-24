@@ -113,9 +113,7 @@ void BootController::log_changes(const BootState& before) {
 }
 
 void BootController::show() {
-  const std::function<void()> restart = restart_;
-  show_boot_view(make_boot_view(state_, facts_), restart ? std::function<void()>([restart] { restart(); })
-                                                         : std::function<void()>());
+  show_boot_view(make_boot_view(state_, facts_), restart_);
 }
 
 // One job at the next deadline (a timeout or the exit); an older one finds nothing to do.
