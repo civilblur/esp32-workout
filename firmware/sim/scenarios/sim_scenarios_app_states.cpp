@@ -1,12 +1,17 @@
 // The states of the app itself, not of one feature:
 //   app_states   the safe start (after 3 crashes in a row): the real app started in safe mode shows the one screen,
 //                "The screen restarted several times", "Your settings are saved." and the button "Start again"; no
-//                Wi-Fi is started (the demo radio stays untouched)
+//                Wi-Fi is started (the demo radio stays untouched), and every store is read-only: a write through the
+//                app's KV store or the training store answers unsupported, and "Start again" leaves the stores as they were
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "app/find_label.h"
 #include "copy/copy.h"
+#include "demo/demo_wifi_radio.h"
+#include "demo/memory_journal_files.h"
+#include "history/service/training_store.h"
 #include "sim_app.h"
 #include "sim_display.h"
 #include "sim_scenarios.h"
@@ -14,6 +19,42 @@
 
 namespace sim {
 namespace {
+
+// What the memory stores hold, as one text.
+std::string read_sim_stores() {
+  const SimStores stores = get_sim_stores();
+  std::string held = std::string(stores.app->is_empty() ? "app empty" : "app written") +
+                     (stores.clock->is_empty() ? ", clock empty" : ", clock written") + ", network " +
+                     stores.network->read_string("wifi").value_or("none");
+  for (const std::string& name : stores.journal->list_files().value_or(std::vector<std::string>{})) {
+    held += ", " + name + " " + stores.journal->read_file(name).value_or("unreadable");
+  }
+  return held;
+}
+
+void check_safe_start_stores() {
+  const demo::DemoWifiRadio* radio = get_sim_radio();
+  if (radio->get_scan_count() != 0 || radio->get_join_count() != 0) {
+    return set_sim_scenario_failed("app_states: the safe start used the Wi-Fi radio");
+  }
+  const std::string before = read_sim_stores();
+  if (get_sim_app_store()->write_string("key", "value").error_or(shared::Error::busy) != shared::Error::unsupported) {
+    set_sim_scenario_failed("app_states: the safe start's KV store took a write");
+  }
+  history::TrainingStore& training = *get_sim_training();
+  if (training.get_state().sets.empty()) set_sim_scenario_failed("app_states: the safe start loaded no history");
+  const auto& routine = training.get_state().routines.front();
+  std::optional<shared::Error> answer;
+  training.log_set({.routine_id = routine.id, .variant_index = 0, .exercise_id = routine.entries.front().exercise_id},
+                   {0, true}, [&answer](auto result) {
+                     if (!result) answer = result.error();
+                   });
+  advance_sim_app(100);
+  if (answer != shared::Error::unsupported) set_sim_scenario_failed("app_states: the safe start logged a set");
+  if (!tap_sim_text(copy::get_copy(copy::CopyId::safe_start_retry, copy::Language::en))) return;
+  advance_sim_app(100);
+  if (read_sim_stores() != before) set_sim_scenario_failed("app_states: the safe start changed a store");
+}
 
 void open_safe_start() {
   start_sim_app({.is_safe_start = true});
@@ -55,6 +96,7 @@ void open_safe_start() {
   if (button_area.x1 != 20 || lv_area_get_width(&button_area) != 440) {
     set_sim_scenario_failed("app_states: the retry button is not 440 wide from x 20");
   }
+  check_safe_start_stores();
 }
 
 }  // namespace

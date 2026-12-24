@@ -7,14 +7,21 @@
 
 #include "app/app.h"
 #include "app/find_label.h"
+#include "app/model/record_time_source.h"
 #include "app_shell/model/app_tabs.h"
 #include "copy/copy.h"
 #include "demo/demo_system_time.h"
+#include "demo/demo_training.h"
 #include "demo/demo_wifi_radio.h"
+#include "demo/memory_journal_files.h"
+#include "history/service/load_training.h"
+#include "journal/service/inline_journal_writer.h"
+#include "journal/service/journal.h"
 #include "local_time/model/stockholm_time.h"
 #include "logbook/port/event_log.h"
 #include "lvgl.h"
 #include "network/service/network_store.h"
+#include "shared/service/read_only_kv_store.h"
 #include "sim_display.h"
 #include "sim_main_loop.h"
 #include "sim_memory_kv_store.h"
@@ -24,9 +31,21 @@ namespace sim {
 namespace {
 
 constexpr int32_t kSettleMs = 3'000;
+constexpr int32_t kRunningSetCount = 4;
+
+journal::WriterId make_sim_writer_id() {
+  return journal::RecordId::parse_hex("5157515751575157515751575157aaaa").value();
+}
 
 struct AppRun {
   SimMemoryKvStore app, network, clock;
+  // What a safe start hands out instead, as app_main does.
+  shared::ReadOnlyKvStore app_read_only{app}, network_read_only{network}, clock_read_only{clock};
+  shared::KvStore* app_store = &app;
+  demo::MemoryJournalFiles journal_files;
+  std::unique_ptr<journal::Journal> journal;
+  std::unique_ptr<journal::InlineJournalWriter> journal_writer;
+  std::unique_ptr<history::TrainingStore> training;
   logbook::NullEventLog event_log;
   std::unique_ptr<demo::DemoSystemTime> time;
   std::unique_ptr<demo::DemoWifiRadio> radio;
@@ -36,6 +55,37 @@ struct AppRun {
 };
 std::unique_ptr<AppRun> app_run;
 std::vector<std::string> last_log;  // kept after stop_sim_app, for a check that reads it
+
+// The journal as the device had it before this start: written by a writable journal of its own.
+void write_demo_journal(demo::MemoryJournalFiles& files, const AppStart& start, int64_t now_ms) {
+  const bool has_history = start.history == AppStart::History::demo;
+  if (!has_history && !start.running_minutes_ago) return;
+  journal::Journal journal{files, false};
+  journal::InlineJournalWriter writer{journal, SimMainLoop::get()};
+  history::TrainingStore store{writer};
+  if (!history::load_training(journal, store, make_sim_writer_id)) {
+    return set_sim_scenario_failed("sim app: the demo journal did not open");
+  }
+  if (has_history) demo::fill_demo_history(journal, store, now_ms, start.last_session_days_ago);
+  if (start.running_minutes_ago) {
+    demo::start_demo_session(journal, store, now_ms, *start.running_minutes_ago, kRunningSetCount);
+  }
+}
+
+// The journal and the training store the app gets, with the start's faults.
+void open_sim_training(AppRun& run, const AppStart& start) {
+  demo::MemoryJournalFiles& files = run.journal_files;
+  if (start.is_journal_full) {
+    files.set_capacity(*files.get_total_bytes() - *files.get_free_bytes());
+  }
+  files.set_unreadable(start.is_journal_unavailable);
+  run.journal = std::make_unique<journal::Journal>(files, start.is_safe_start);
+  run.journal_writer = std::make_unique<journal::InlineJournalWriter>(*run.journal, SimMainLoop::get());
+  run.training = std::make_unique<history::TrainingStore>(*run.journal_writer);
+  // An unreadable journal stays unavailable; the store keeps the seeds.
+  (void)history::load_training(*run.journal, *run.training, make_sim_writer_id);
+  files.set_failing(start.is_journal_failing);
+}
 
 }  // namespace
 
@@ -60,17 +110,26 @@ void start_sim_app(const AppStart& start) {
   run.radio = std::make_unique<demo::DemoWifiRadio>(loop);
   run.radio->set_router_down(!start.has_wifi);
   for (const network::AccessPoint& extra : start.extra_networks) run.radio->add_network(extra);
-  run.network_service = std::make_unique<network::NetworkService>(*run.radio, run.network, loop);
-  run.clock_service = std::make_unique<local_time::ClockService>(*run.time, loop, run.clock, *run.time);
+  write_demo_journal(run.journal_files, start, start_s * 1000);
+  open_sim_training(run, start);
+  const bool is_read_only =
+      app::make_start_plan({.is_safe_start = start.is_safe_start}).is_stores_read_only;
+  if (is_read_only) run.app_store = &run.app_read_only;
+  shared::KvStore& network_store = is_read_only ? static_cast<shared::KvStore&>(run.network_read_only) : run.network;
+  shared::KvStore& clock_store = is_read_only ? static_cast<shared::KvStore&>(run.clock_read_only) : run.clock;
+  run.network_service = std::make_unique<network::NetworkService>(*run.radio, network_store, loop);
+  run.clock_service = std::make_unique<local_time::ClockService>(*run.time, loop, clock_store, *run.time);
   app::show_boot_screen();  // as app_main does once the panel is up
   if (start.stops_at_boot_screen) return;
   app::start_app({.network = *run.network_service,
-                  .store = run.app,
+                  .store = *run.app_store,
                   .clock = *run.clock_service,
                   .event_log = run.event_log,
                   .start_mode = start.is_safe_start ? app::StartMode::safe : app::StartMode::normal,
                   .scheduler = loop,
                   .wall_clock = *run.time,
+                  .training = *run.training,
+                  .record_time = app::make_record_time_source(*run.clock_service, *run.time, *run.journal_writer),
                   .restart = [] {},
                   .log = [](std::string_view line) {
                     if (app_run) app_run->log.emplace_back(line);
@@ -81,6 +140,18 @@ void start_sim_app(const AppStart& start) {
 void advance_sim_app(int64_t ms) { SimMainLoop::get().advance_ms(ms); }
 
 demo::DemoWifiRadio* get_sim_radio() { return app_run ? app_run->radio.get() : nullptr; }
+
+shared::KvStore* get_sim_app_store() { return app_run ? app_run->app_store : nullptr; }
+
+history::TrainingStore* get_sim_training() { return app_run ? app_run->training.get() : nullptr; }
+
+SimStores get_sim_stores() {
+  if (!app_run) return {};
+  return {.app = &app_run->app,
+          .network = &app_run->network,
+          .clock = &app_run->clock,
+          .journal = &app_run->journal_files};
+}
 
 const std::vector<std::string>& get_sim_app_log() { return app_run ? app_run->log : last_log; }
 

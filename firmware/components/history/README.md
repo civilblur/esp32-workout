@@ -10,5 +10,6 @@ Built so far:
   HOME says about the history (the running session too).
 - `service/training_store.h`: the state on the main loop and every write. The state changes only after the journal
   confirmed the write; one write at a time (`busy`).
+- `service/load_training.h`: the seeds and the journal into the training store, once at the start.
 
 Host tests: `tests/host/history/`.

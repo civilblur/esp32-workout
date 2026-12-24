@@ -33,6 +33,7 @@ void DemoWifiRadio::answer_later(std::function<void()> answer, bool is_join) {
 }
 
 void DemoWifiRadio::start_scan() {
+  ++scan_count_;
   if (!is_powered_) return;
   answer_later([this] {
     std::vector<AccessPoint> heard = get_demo_networks();
@@ -42,6 +43,7 @@ void DemoWifiRadio::start_scan() {
 }
 
 void DemoWifiRadio::start_join(const network::WifiCredentials& credentials) {
+  ++join_count_;
   if (!is_powered_) return;
   ++join_generation_;  // a join in flight is replaced
   std::vector<AccessPoint> known = get_demo_networks();

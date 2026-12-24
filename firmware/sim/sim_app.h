@@ -2,14 +2,21 @@
 // The app scenarios' shared parts (sim/scenarios/sim_scenarios_app.cpp, sim_scenarios_setup.cpp): the real app
 // (app::start_app) on the demo radio, the demo clock and a memory store, on the simulator's main loop.
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "network/model/network_list.h"
+#include "sim_memory_kv_store.h"
 
 namespace demo {
 class DemoWifiRadio;
+class MemoryJournalFiles;
+}
+
+namespace history {
+class TrainingStore;
 }
 
 namespace sim {
@@ -25,6 +32,13 @@ struct AppStart {
   bool is_safe_start = false;
   bool stops_at_boot_screen = false;  // returns with the boot screen up, before start_app (the start_up scenario)
   std::vector<network::AccessPoint> extra_networks = {};  // heard after the demo's three (DemoWifiRadio::add_network)
+  // The journal. demo: 16 weeks of sessions up to Monday 21 December (demo/demo_training.h); none: the seeds alone.
+  enum class History { none, demo } history = History::demo;
+  std::optional<int32_t> running_minutes_ago = {};  // a running session with 4 sets, the last that long ago
+  bool is_journal_full = false;                     // no room for another record
+  bool is_journal_unavailable = false;              // the journal can't be read
+  bool is_journal_failing = false;                  // every write fails
+  std::optional<int32_t> last_session_days_ago = {};  // the newest demo session moved to that many days before today
 };
 
 // Starts the app on the demo sources, Thursday 24 December 2026, 09:41 Stockholm time.
@@ -35,6 +49,19 @@ void advance_sim_app(int64_t ms);
 
 // The running app's demo radio (nullptr when none runs).
 demo::DemoWifiRadio* get_sim_radio();
+
+// What the running app was handed (AppPorts::store, ::training); nullptr when none runs.
+shared::KvStore* get_sim_app_store();
+history::TrainingStore* get_sim_training();
+
+// The memory behind the running app's stores (the safe start's wrappers bypassed).
+struct SimStores {
+  const SimMemoryKvStore* app = nullptr;
+  const SimMemoryKvStore* network = nullptr;
+  const SimMemoryKvStore* clock = nullptr;
+  const demo::MemoryJournalFiles* journal = nullptr;
+};
+SimStores get_sim_stores();
 
 // The lines the app logged since it started (`setup step wifi_list`, `app: tab routines` …).
 const std::vector<std::string>& get_sim_app_log();

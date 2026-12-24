@@ -4,4 +4,4 @@ idf_component_register(
   SRCS "app_main.cpp"
   INCLUDE_DIRS "."
   REQUIRES shared copy calendar local_time logbook network ui_kit board app app_shell setup json lvgl
-           journal bootloader_support)
+           journal history bootloader_support)

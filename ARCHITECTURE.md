@@ -74,6 +74,6 @@ Built so far (firmware base):
 | `board` | Panel, touch, backlight, crash count in RTC memory, serial reader (device only) |
 | `app_shell` | The status bar, content area and five-tab bar (home, routines, stats, music, settings) |
 | `setup` | First-run Wi-Fi setup screens |
-| `app` | Start plan (crash count, safe start), page stack, serial commands; `app::start_app` |
+| `app` | Start plan (crash count, safe start), page stack, serial commands, record times; `app::start_app` |
 
 Other folders under `firmware/components/` (`sync`, …) are placeholders for later plans.

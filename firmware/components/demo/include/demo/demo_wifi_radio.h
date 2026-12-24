@@ -35,11 +35,15 @@ class DemoWifiRadio final : public network::WifiRadio {
 
   bool is_powered() const { return is_powered_; }
   const std::string& get_hostname() const { return hostname_; }
+  int32_t get_scan_count() const { return scan_count_; }  // start_scan calls
+  int32_t get_join_count() const { return join_count_; }  // start_join calls
 
  private:
   void answer_later(std::function<void()> answer, bool is_join);
 
   shared::Scheduler& scheduler_;
+  int32_t scan_count_ = 0;
+  int32_t join_count_ = 0;
   bool is_powered_ = true;
   bool is_router_down_ = false;
   bool is_connected_ = false;

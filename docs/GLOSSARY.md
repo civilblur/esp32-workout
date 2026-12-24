@@ -44,6 +44,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Weekly target | How many training days a week you aim for (default 2; adjustable). Owner's words: "2 full body workouts a week", then "two lighted dots for each week". | |
 | Training day | A day (local midnight to midnight) on which a session with at least one logged set **started** (a session past midnight counts for its start day), of any routine. What the heat map, the weekly target and the reminder count. | Session |
 | Training settings | The weekly target, remind after, heads-up and session gap. They are records, so the web app edits them too. | Settings (the tab) |
+| Training store | The device's in-memory view of the journal: the newest version of every record, by kind. Every change goes through the journal first. | Session |
 | Reminder | The notice that it has been X days since the last session. | Heads-up |
 | Heads-up | The earlier notice that the reminder day is near (default 1 day before X). | Reminder |
 | Weight chip | One removable plate for a dumbbell handle (owner's word), defined by you: its weight and how many you own. | |

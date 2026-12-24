@@ -1,10 +1,11 @@
-// The firmware (design "Architecture"): the crash count, the logs, NVS, the board, the journal, then the app
-// (app::start_app) on the main loop, and app_main returns. The boot screen ("SIBYL SYSTEM OS V<x.y.z>") shows from the
-// board's start until start_app has built its first screen. Wi-Fi is the real radio (network::EspWifiRadio), every
-// store is real NVS, and the clock is the system's, set by SNTP. After a crash the firmware writes a core dump to the
-// coredump partition; after 3 crashes in a row it starts safe (GLOSSARY "Safe start"), without Wi-Fi: no radio object
-// is made at all. The logs (log ring, event log; logbook/adapter/device_logbook.h) run from the first line. The serial
-// console takes commands (app/model/serial_command.h: taps, `log-dump`, and in a test build `crash` and `erase-user-data`).
+// The firmware (design "Architecture"): the crash count, the logs, NVS, the board, the journal and the training data,
+// then the app (app::start_app) on the main loop, and app_main returns. The boot screen ("SIBYL SYSTEM OS V<x.y.z>")
+// shows from the board's start until start_app has built its first screen. Wi-Fi is the real radio
+// (network::EspWifiRadio), every store is real NVS, and the clock is the system's, set by SNTP. After a crash the
+// firmware writes a core dump to the coredump partition; after 3 crashes in a row it starts safe (GLOSSARY "Safe
+// start"): no radio object is made at all, and every NVS store and the journal are read-only. The logs (log ring, event
+// log; logbook/adapter/device_logbook.h) run from the first line. The serial console takes commands
+// (app/model/serial_command.h: taps, `log-dump`, and in a test build `crash` and `erase-user-data`).
 // Nothing here logs a network name or a password: the saved networks are counted, never named.
 #include <algorithm>
 #include <cstdint>
@@ -16,6 +17,7 @@
 #include <utility>
 
 #include "app/app.h"
+#include "app/model/record_time_source.h"
 #include "app/model/serial_command.h"
 #include "app/model/start_plan.h"
 #include "app/serial_dispatch.h"
@@ -31,6 +33,7 @@
 #include "esp_random.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "history/service/load_training.h"
 #include "journal/adapter/journal_partition.h"
 #include "journal/adapter/littlefs_journal_files.h"
 #include "journal/adapter/worker_journal_writer.h"
@@ -45,6 +48,7 @@
 #include "shared/adapter/main_loop.h"
 #include "shared/adapter/nvs_kv_store.h"
 #include "shared/adapter/system_clock.h"
+#include "shared/service/read_only_kv_store.h"
 #include "ui_kit/ui/boot_screen.h"
 
 // No eFuses: these configs burn eFuses at build, flash or first boot, which can't be undone.
@@ -167,30 +171,26 @@ const char* to_state_text(journal::JournalState state) {
   return "unavailable";
 }
 
-// The journal on its partition, opened here and nowhere else: exactly once per start. Never freed. A safe start writes
-// nothing to it. new_writer_id is used only by a journal that has none yet.
-journal::Journal& open_journal(bool is_safe_start, const journal::WriterId& new_writer_id) {
-  const int64_t started_us = esp_timer_get_time();
-  const journal::JournalMount mount = journal::mount_journal(!is_safe_start);
-  auto* files = new journal::LittlefsJournalFiles;
-  auto* store = new journal::Journal(*files, is_safe_start);
-  int32_t record_count = 0;
-  if (mount.state == journal::JournalState::ok) {
-    const auto opened = store->open([&new_writer_id] { return new_writer_id; },
-                                    [&record_count](const journal::Record&) { ++record_count; });
-    if (!opened) ESP_LOGE(kLogTag, "journal: open failed: %s", shared::to_error_name(opened.error()).data());
+// An NVS namespace as the app gets it: read-only in a safe start (app/model/start_plan.h, is_stores_read_only).
+struct AppNvsStore {
+  AppNvsStore(const char* name_space, bool is_read_only) : nvs(name_space), is_read_only(is_read_only) {}
+  shared::KvStore& get() {
+    if (is_read_only) return read_only;
+    return nvs;
   }
-  ESP_LOGI(kLogTag, "journal: %s, %d records, %d skipped, writer %.8s, %d ms", to_state_text(store->get_status().state),
-           static_cast<int>(record_count), static_cast<int>(store->get_skipped_line_count()),
-           store->get_writer().to_hex().c_str(), static_cast<int>((esp_timer_get_time() - started_us) / 1000));
-  return *store;
-}
+  shared::NvsKvStore nvs;
+  const bool is_read_only;
+  shared::ReadOnlyKvStore read_only{nvs};
+};
 
 // The app's adapters and stores, made once and never freed: the app runs until power-off.
 struct Device {
   // The radio is made before the network service that holds it (member order): none at all in a safe start.
-  Device(bool is_safe_start, journal::Journal& opened_journal)
+  Device(bool is_safe_start, bool is_stores_read_only, journal::Journal& opened_journal)
       : wifi_radio(is_safe_start ? nullptr : new network::EspWifiRadio(loop, network::read_default_device_name())),
+        app_store("app", is_stores_read_only),
+        network_store("network", is_stores_read_only),
+        clock_store("clock", is_stores_read_only),
         journal(opened_journal) {}
   network::WifiRadio& get_radio() {
     if (wifi_radio != nullptr) return *wifi_radio;
@@ -203,14 +203,35 @@ struct Device {
   network::EspWifiRadio* wifi_radio;  // the Wi-Fi driver; none in a safe start
   NoWifiRadio no_radio;
   // Real NVS: the network the owner joins on the device stays saved through every flash.
-  shared::NvsKvStore app_store{"app"};
-  shared::NvsKvStore network_store{"network"};
-  shared::NvsKvStore clock_store{"clock"};
-  local_time::ClockService clock_service{clock_source, loop, clock_store, sntp};
-  network::NetworkService network_service{get_radio(), network_store, loop};
+  AppNvsStore app_store;
+  AppNvsStore network_store;
+  AppNvsStore clock_store;
+  local_time::ClockService clock_service{clock_source, loop, clock_store.get(), sntp};
+  network::NetworkService network_service{get_radio(), network_store.get(), loop};
   journal::Journal& journal;
   journal::WorkerJournalWriter journal_writer{journal, loop};
+  history::TrainingStore training{journal_writer};
 };
+
+// Loads the seeds and the journal into the training store, on app_main before anything is queued, then hands the
+// writer the journal's values. new_writer_id is used only by a journal that has none yet.
+void open_training(Device& made, const journal::JournalMount& mount, const journal::WriterId& new_writer_id,
+                   int64_t started_us) {
+  int32_t record_count = 0;
+  if (mount.state == journal::JournalState::ok) {
+    const auto opened = history::load_training(made.journal, made.training,
+                                               [&new_writer_id] { return new_writer_id; }, &record_count);
+    if (!opened) ESP_LOGE(kLogTag, "journal: open failed: %s", shared::to_error_name(opened.error()).data());
+  } else {
+    history::load_seeds(made.training);  // the journal stays unopened and unavailable
+    made.training.finish_load();
+  }
+  const journal::Journal& journal = made.journal;
+  ESP_LOGI(kLogTag, "journal: %s, %d records, %d skipped, writer %.8s, %d ms", to_state_text(journal.get_status().state),
+           static_cast<int>(record_count), static_cast<int>(journal.get_skipped_line_count()),
+           journal.get_writer().to_hex().c_str(), static_cast<int>((esp_timer_get_time() - started_us) / 1000));
+  made.journal_writer.refresh_status();
+}
 
 Device* device = nullptr;
 
@@ -277,7 +298,8 @@ void post_health_job(bool is_safe_start) {
 // `erase-user-data` (test builds): every NVS namespace of the app erased; returns how many could not be.
 int32_t erase_user_data() {
   int32_t failed_count = 0;
-  for (shared::NvsKvStore* store : {&device->app_store, &device->network_store, &device->clock_store}) {
+  // The command is the way out of a bad stored value, so it erases in a safe start too: past the read-only wrappers.
+  for (shared::NvsKvStore* store : {&device->app_store.nvs, &device->network_store.nvs, &device->clock_store.nvs}) {
     if (!store->erase_all_keys()) ++failed_count;
   }
   return failed_count;
@@ -320,9 +342,15 @@ extern "C" void app_main() {
 
   const app::StartMode start_mode = crash_start.is_safe_start ? app::StartMode::safe : app::StartMode::normal;
   const journal::WriterId new_writer_id = draw_writer_id();
-  journal::Journal& journal = open_journal(crash_start.is_safe_start, new_writer_id);
-  device = new Device(crash_start.is_safe_start, journal);
-  device->journal_writer.refresh_status();
+  const bool is_stores_read_only =
+      app::make_start_plan({.is_safe_start = crash_start.is_safe_start}).is_stores_read_only;
+  const int64_t journal_started_us = esp_timer_get_time();
+  const journal::JournalMount mount = journal::mount_journal(!crash_start.is_safe_start);
+  // The journal, made here and nowhere else (once per start, never freed); a safe start writes nothing to it.
+  auto* journal_files = new journal::LittlefsJournalFiles;
+  auto* journal = new journal::Journal(*journal_files, is_stores_read_only);
+  device = new Device(crash_start.is_safe_start, is_stores_read_only, *journal);
+  open_training(*device, mount, new_writer_id, journal_started_us);
   device->loop.start();
   device->loop.post_job([start_mode, is_safe_start = crash_start.is_safe_start] {
     app::start_serial_dispatch({.scheduler = device->loop,
@@ -336,12 +364,15 @@ extern "C" void app_main() {
     static logbook::NullEventLog no_event_log;  // the event log is off without the `log` partition
     logbook::EventLog* event_log = logbook::get_event_log();
     app::start_app({.network = device->network_service,
-                    .store = device->app_store,
+                    .store = device->app_store.get(),
                     .clock = device->clock_service,
                     .event_log = event_log != nullptr ? *event_log : no_event_log,
                     .start_mode = start_mode,
                     .scheduler = device->loop,
                     .wall_clock = device->clock_source,
+                    .training = device->training,
+                    .record_time = app::make_record_time_source(device->clock_service, device->clock_source,
+                                                                device->journal_writer),
                     .restart = [] { esp_restart(); },
                     .log = log_app_line});
     ESP_LOGI(kLogTag, "app started; free heap %u, %s", static_cast<unsigned>(esp_get_free_heap_size()),

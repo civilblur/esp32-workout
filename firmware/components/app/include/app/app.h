@@ -6,6 +6,8 @@
 #include <string_view>
 
 #include "app/model/start_plan.h"
+#include "history/service/training_store.h"
+#include "journal/model/record_time.h"
 #include "local_time/service/clock_service.h"
 #include "logbook/port/event_log.h"
 #include "lvgl.h"
@@ -26,6 +28,10 @@ struct AppPorts {
   shared::Scheduler& scheduler;
   // The wall clock (Unix seconds) the status bar's clock line reads; shown only while `clock` knows the time.
   const shared::Clock& wall_clock;
+  // The training data, loaded (history::load_training) before start_app. In a safe start its journal is read-only.
+  history::TrainingStore& training;
+  // The time a new record gets (app/model/record_time_source.h).
+  std::function<journal::RecordTime()> record_time;
   // The board's restart (the safe start's "Start again" and its 30 min retry). Empty: none.
   std::function<void()> restart = {};
   // The app's own log lines (never a network name or a password). Empty: none.
