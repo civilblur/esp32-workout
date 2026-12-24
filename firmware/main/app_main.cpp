@@ -47,10 +47,12 @@
 #include "network/adapter/esp_wifi_radio.h"
 #include "network/service/network_store.h"
 #include "sdkconfig.h"
+#include "settings/model/settings_rules.h"
 #include "shared/adapter/main_loop.h"
 #include "shared/adapter/nvs_kv_store.h"
 #include "shared/adapter/system_clock.h"
 #include "shared/service/read_only_kv_store.h"
+#include "ui_kit/tokens.h"
 #include "ui_kit/ui/boot_screen.h"
 
 // No eFuses: these configs burn eFuses at build, flash or first boot, which can't be undone.
@@ -330,6 +332,12 @@ extern "C" void app_main() {
   if (!shared::start_nvs()) ESP_LOGE(kLogTag, "NVS unusable: every setting read and write fails this run");
   start_json_memory();
   board::start_board();
+  {  // the theme before the first screen (the boot screen)
+    const shared::NvsKvStore theme_store{"app"};
+    if (settings::read_theme(theme_store) == settings::Theme::light) {
+      ui_kit::set_appearance(ui_kit::Appearance::light);
+    }
+  }
   if (lvgl_port_lock(0)) {  // the boot screen shows from here until start_app's first screen
     app::show_boot_screen();
     lvgl_port_unlock();

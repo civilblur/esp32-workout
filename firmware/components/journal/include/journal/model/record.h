@@ -7,6 +7,8 @@
 #include <string>
 #include <string_view>
 
+#include "journal/model/record_time.h"
+
 namespace journal {
 
 // 128 bits, written as 32 lower-case hex characters.
@@ -37,6 +39,9 @@ struct Record {
   bool is_hidden = false;
   std::string data = "{}";  // a JSON object
 };
+
+// A record of this device's own, changed now; the journal fills writer and seq.
+Record make_own_record(const RecordId& id, RecordKind kind, RecordTime now, bool is_hidden, std::string data);
 
 // The conflict rule (R9): does version `a` replace version `b`? A full tie keeps `b`.
 bool is_newer(const Record& a, const Record& b);

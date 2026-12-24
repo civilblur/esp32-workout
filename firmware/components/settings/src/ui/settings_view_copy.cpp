@@ -1,0 +1,77 @@
+#include <array>
+#include <string_view>
+
+#include "copy/copy.h"
+#include "settings/ui/settings_view.h"
+
+namespace settings::ui {
+namespace {
+
+using copy::CopyId;
+
+std::string get_text(CopyId id) { return std::string(copy::get_copy(id, copy::Language::en)); }
+
+std::string format_text(CopyId id, const std::string& value) {
+  const std::array<std::string_view, 1> values{value};
+  return copy::format_copy(id, copy::Language::en, values);
+}
+
+std::string get_days_text(int32_t days) {
+  return days == 1 ? get_text(CopyId::unit_day) : format_text(CopyId::unit_days, std::to_string(days));
+}
+
+SettingsRow make_stepper_row(RowId id, CopyId label, std::string value, int32_t number, StepLimits limits) {
+  return {.id = id,
+          .kind = RowKind::stepper,
+          .label = get_text(label),
+          .value = std::move(value),
+          .can_less = number > limits.min,
+          .can_more = number < limits.max};
+}
+
+SettingsRow make_link_row(RowId id, CopyId label, std::string value) {
+  return {.id = id, .kind = RowKind::link, .label = get_text(label), .value = std::move(value)};
+}
+
+}  // namespace
+
+SettingsView make_settings_view(const SettingsInput& input) {
+  const history::TrainingSettings& values = input.settings;
+  const std::string heads_up =
+      values.heads_up_days == 0 ? get_text(CopyId::off) : get_days_text(values.heads_up_days);
+  const std::string handles = input.handle_count == 1
+                                  ? get_text(CopyId::handles_one)
+                                  : format_text(CopyId::handles_count, std::to_string(input.handle_count));
+
+  SettingsView view;
+  view.sections.push_back(
+      {.label = get_text(CopyId::settings_training),
+       .rows = {make_stepper_row(RowId::weekly_target, CopyId::weekly_target, get_days_text(values.weekly_target),
+                                 values.weekly_target, get_weekly_target_limits()),
+                make_stepper_row(RowId::remind_after, CopyId::remind_after, get_days_text(values.remind_after_days),
+                                 values.remind_after_days, get_remind_after_limits()),
+                make_stepper_row(RowId::heads_up, CopyId::heads_up, heads_up, values.heads_up_days,
+                                 get_heads_up_limits(values.remind_after_days))},
+       .notice = input.has_failed ? get_text(CopyId::save_failed) : std::string()});
+  view.sections.push_back(
+      {.label = get_text(CopyId::settings_equipment),
+       .rows = {make_link_row(RowId::weight_chips, CopyId::weight_chips,
+                              format_text(CopyId::chips_count, std::to_string(input.chip_count))),
+                make_link_row(RowId::handles, CopyId::handles, handles)}});
+  view.sections.push_back({.label = get_text(CopyId::settings_screen),
+                           .rows = {{.id = RowId::theme,
+                                     .kind = RowKind::segmented,
+                                     .label = get_text(CopyId::theme),
+                                     .options = {get_text(CopyId::theme_dark), get_text(CopyId::theme_light)},
+                                     .selected = input.theme == Theme::light ? 1 : 0}}});
+  view.sections.push_back(
+      {.label = get_text(CopyId::settings_connections),
+       .rows = {make_link_row(RowId::wifi, CopyId::setup_wifi_title,
+                              input.wifi_name.empty() ? get_text(CopyId::not_connected) : input.wifi_name)}});
+  view.sections.push_back(
+      {.label = get_text(CopyId::settings_system),
+       .rows = {make_link_row(RowId::about, CopyId::about, format_text(CopyId::version_value, input.version))}});
+  return view;
+}
+
+}  // namespace settings::ui

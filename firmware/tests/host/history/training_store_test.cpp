@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <vector>
@@ -397,4 +398,15 @@ TEST_CASE("training_store.unknown_kind_is_ignored") {
   CHECK(device.store.get_ignored_count() == 2);
   CHECK(device.store.get_state().exercises == before);
   CHECK(device.store.get_state().sets.empty());
+}
+
+TEST_CASE("training_store.make_record_id gives the writer's ids") {
+  MemoryJournalFiles files;
+  Device device(files);
+  const RecordId first = device.store.make_record_id();
+  const RecordId second = device.store.make_record_id();
+  CHECK(first != second);
+  // The writer's ids start with its own first 8 bytes.
+  const journal::WriterId writer = make_writer();
+  CHECK(std::equal(first.bytes.begin(), first.bytes.begin() + 8, writer.bytes.begin()));
 }

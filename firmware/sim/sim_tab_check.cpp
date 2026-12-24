@@ -13,6 +13,11 @@ namespace {
 // Room kept free above the tab bar: content flush on it reads as cut off.
 constexpr int32_t kTabBarClearancePx = 4;
 
+// A list that scrolls (ui_kit::make_scroll_column): it clips what it holds.
+bool is_scroll_list(lv_obj_t* obj) {
+  return lv_obj_has_flag(obj, LV_OBJ_FLAG_SCROLLABLE) && lv_obj_get_scroll_dir(obj) == LV_DIR_VER;
+}
+
 // Fails when a descendant of obj reaches into the kTabBarClearancePx above limit_y (the tab bar's top) or past the
 // screen's sides. Returns false once failed.
 bool check_inside(lv_obj_t* obj, int32_t limit_y, const char* what) {
@@ -28,7 +33,7 @@ bool check_inside(lv_obj_t* obj, int32_t limit_y, const char* what) {
                               std::to_string(kTabBarClearancePx) + " px kept free above it) or the screen's side");
       return false;
     }
-    if (!check_inside(child, limit_y, what)) return false;
+    if (!is_scroll_list(child) && !check_inside(child, limit_y, what)) return false;
   }
   return true;
 }

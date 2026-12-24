@@ -1,0 +1,85 @@
+#include <doctest/doctest.h>
+
+#include <string>
+
+#include "history/model/training_settings.h"
+#include "settings/ui/settings_view.h"
+
+using settings::Theme;
+using settings::ui::make_settings_view;
+using settings::ui::RowId;
+using settings::ui::RowKind;
+using settings::ui::SettingsInput;
+using settings::ui::SettingsRow;
+using settings::ui::SettingsView;
+
+namespace {
+
+SettingsInput make_input() {
+  return {.settings = history::make_seed_settings(),
+          .chip_count = 12,
+          .handle_count = 1,
+          .wifi_name = "Hemma",
+          .theme = Theme::dark,
+          .version = "0.0.0",
+          .has_failed = false};
+}
+
+const SettingsRow& find_row(const SettingsView& view, RowId id) {
+  for (const auto& section : view.sections) {
+    for (const SettingsRow& row : section.rows) {
+      if (row.id == id) return row;
+    }
+  }
+  FAIL("no such row");
+  return view.sections.front().rows.front();
+}
+
+}  // namespace
+
+TEST_CASE("settings_view.sections_and_values") {
+  const SettingsView view = make_settings_view(make_input());
+  REQUIRE(view.sections.size() == 5);
+  CHECK(view.sections[0].label == "Training");
+  CHECK(view.sections[1].label == "Equipment");
+  CHECK(view.sections[2].label == "Screen");
+  CHECK(view.sections[3].label == "Connections");
+  CHECK(view.sections[4].label == "System");
+  CHECK(find_row(view, RowId::weekly_target).value == "2 days");
+  CHECK(find_row(view, RowId::remind_after).value == "3 days");
+  CHECK(find_row(view, RowId::heads_up).value == "1 day");
+  CHECK(find_row(view, RowId::weight_chips).value == "12 chips");
+  CHECK(find_row(view, RowId::handles).value == "1 handle");
+  CHECK(find_row(view, RowId::wifi).value == "Hemma");
+  CHECK(find_row(view, RowId::about).value == "V0.0.0");
+  CHECK(find_row(view, RowId::theme).kind == RowKind::segmented);
+  CHECK(find_row(view, RowId::theme).options == std::vector<std::string>{"Dark", "Light"});
+  CHECK(find_row(view, RowId::theme).selected == 0);
+  CHECK(view.sections[0].notice.empty());
+}
+
+TEST_CASE("settings_view.off_not_connected_light_and_failed") {
+  SettingsInput input = make_input();
+  input.settings.heads_up_days = 0;
+  input.handle_count = 2;
+  input.wifi_name.clear();
+  input.theme = Theme::light;
+  input.has_failed = true;
+  const SettingsView view = make_settings_view(input);
+  CHECK(find_row(view, RowId::heads_up).value == "Off");
+  CHECK_FALSE(find_row(view, RowId::heads_up).can_less);
+  CHECK(find_row(view, RowId::handles).value == "2 handles");
+  CHECK(find_row(view, RowId::wifi).value == "Not connected");
+  CHECK(find_row(view, RowId::theme).selected == 1);
+  CHECK(view.sections[0].notice == "Not saved. Try again");
+}
+
+TEST_CASE("settings_view.a_stored_target_above_the_limit") {
+  SettingsInput input = make_input();
+  input.settings.weekly_target = 9;
+  const SettingsView view = make_settings_view(input);
+  const SettingsRow& row = find_row(view, RowId::weekly_target);
+  CHECK(row.value == "9 days");
+  CHECK_FALSE(row.can_more);
+  CHECK(row.can_less);
+}

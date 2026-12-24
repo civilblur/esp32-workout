@@ -1,5 +1,7 @@
 #include "journal/model/record.h"
 
+#include <utility>
+
 namespace journal {
 namespace {
 
@@ -42,6 +44,17 @@ RecordKind parse_kind_name(std::string_view name) {
     if (kKindNames[i] == name) return static_cast<RecordKind>(i);
   }
   return RecordKind::other;
+}
+
+Record make_own_record(const RecordId& id, RecordKind kind, RecordTime now, bool is_hidden, std::string data) {
+  Record record;
+  record.id = id;
+  record.kind = kind;
+  record.changed_at_ms = now.unix_ms;
+  record.is_approx = now.is_approximate;
+  record.is_hidden = is_hidden;
+  record.data = std::move(data);
+  return record;
 }
 
 bool is_newer(const Record& a, const Record& b) {

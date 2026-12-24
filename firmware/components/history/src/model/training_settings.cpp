@@ -22,7 +22,8 @@ shared::Result<TrainingSettings> decode_settings(const journal::Record& record) 
   if (!weekly_target) return std::unexpected(shared::Error::protocol_invalid);
 
   TrainingSettings settings;
-  settings.weekly_target = *weekly_target;
+  settings.id = record.id;
+  settings.weekly_target = *weekly_target > 0 ? *weekly_target : settings.weekly_target;  // as the server
   settings.remind_after_days = data->take_int("remind_after_days").value_or(settings.remind_after_days);
   settings.heads_up_days = data->take_int("heads_up_days").value_or(settings.heads_up_days);
   settings.session_gap_min = data->take_int("session_gap_min").value_or(settings.session_gap_min);

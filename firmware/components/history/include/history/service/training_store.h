@@ -36,6 +36,8 @@ class TrainingStore {
   journal::JournalStatus get_status() const { return writer_.get_status(); }
   bool is_writing() const { return writer_.is_busy(); }
   int32_t get_ignored_count() const { return ignored_count_; }
+  // A new record's id (main loop only): the id source every editor's make_id is bound to.
+  journal::RecordId make_record_id() { return writer_.make_record_id(); }
 
   // Writes the set, with its session when it starts one.
   void log_set(const session::LogSetRequest& request, journal::RecordTime now,

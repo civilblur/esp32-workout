@@ -32,6 +32,9 @@ struct AppStart {
   bool is_clock_set = true;       // the clock kept its time (else SNTP sets it 2 s after the link comes up)
   bool is_safe_start = false;
   bool stops_at_boot_screen = false;  // returns with the boot screen up, before start_app (the start_up scenario)
+  bool is_light = false;  // the store's theme is light (a SIM_LIGHT=1 run's is too)
+  // Starts again on the memory stores and memory journal of the previous start_sim_app, as after a restart.
+  bool keeps_stores = false;
   std::vector<network::AccessPoint> extra_networks = {};  // heard after the demo's three (DemoWifiRadio::add_network)
   // The journal. demo: 16 weeks of sessions up to Monday 21 December (demo/demo_training.h); none: the seeds alone.
   enum class History { none, demo } history = History::demo;

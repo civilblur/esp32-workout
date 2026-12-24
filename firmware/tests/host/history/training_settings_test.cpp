@@ -28,3 +28,19 @@ TEST_CASE("training_settings.weekly_target_is_required") {
     CHECK(settings.error() == shared::Error::protocol_invalid);
   }
 }
+
+TEST_CASE("training_settings.weekly_target_of_zero_or_less_is_two") {
+  for (const char* data : {R"({"weekly_target":0})", R"({"weekly_target":-1})"}) {
+    const auto settings = history::decode_settings(with_data(read_fixture("settings"), data));
+    REQUIRE(settings.has_value());
+    CHECK(settings->weekly_target == 2);
+  }
+}
+
+TEST_CASE("training_settings.the_id_is_the_records") {
+  journal::Record record = read_fixture("settings");
+  record.id = journal::RecordId::parse_hex("0123456789abcdef0123456789abcdef").value();
+  const auto settings = history::decode_settings(record);
+  REQUIRE(settings.has_value());
+  CHECK(settings->id == record.id);
+}

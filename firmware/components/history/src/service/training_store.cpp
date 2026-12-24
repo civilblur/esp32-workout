@@ -39,19 +39,6 @@ bool put(T& kept, shared::Result<T> value) {
   return true;
 }
 
-// A record of this device's own; the journal fills writer and seq.
-journal::Record make_record(const journal::RecordId& id, journal::RecordKind kind, journal::RecordTime now,
-                            bool is_hidden, std::string data) {
-  journal::Record record;
-  record.id = id;
-  record.kind = kind;
-  record.changed_at_ms = now.unix_ms;
-  record.is_approx = now.is_approximate;
-  record.is_hidden = is_hidden;
-  record.data = std::move(data);
-  return record;
-}
-
 }  // namespace
 
 TrainingStore::TrainingStore(journal::JournalWriter& writer) : writer_(writer) {}
@@ -133,11 +120,11 @@ void TrainingStore::log_set(const session::LogSetRequest& request, journal::Reco
                                           [this] { return writer_.make_record_id(); });
   std::vector<journal::Record> records;
   if (plan.new_session) {
-    records.push_back(make_record(plan.new_session->id, journal::RecordKind::session, now, false,
+    records.push_back(journal::make_own_record(plan.new_session->id, journal::RecordKind::session, now, false,
                                   session::encode_session_data(*plan.new_session)));
   }
   records.push_back(
-      make_record(plan.set.id, journal::RecordKind::set, now, false, session::encode_set_data(plan.set)));
+      journal::make_own_record(plan.set.id, journal::RecordKind::set, now, false, session::encode_set_data(plan.set)));
   write(std::move(records), journal::AppendKind::set,
         [on_done = std::move(on_done)](shared::Result<std::vector<journal::Record>> written) {
           if (!written) {
@@ -159,7 +146,7 @@ void TrainingStore::hide_set(const journal::RecordId& set_id, journal::RecordTim
     return;
   }
   // The set's reserve, not an edit's: whoever can still log a set can still undo it.
-  write({make_record(set_id, journal::RecordKind::set, now, true, session::encode_set_data(*set))},
+  write({journal::make_own_record(set_id, journal::RecordKind::set, now, true, session::encode_set_data(*set))},
         journal::AppendKind::set, [on_done = std::move(on_done)](shared::Result<std::vector<journal::Record>> written) {
           on_done(written.transform([](const auto&) {}));
         });
@@ -182,7 +169,8 @@ void TrainingStore::set_session_variant(const journal::RecordId& session_id, int
   // drop those sets again (R22).
   const bool is_hidden = !is_session_counted(state_, session);
   // The set's reserve, not an edit's: the switch goes with the logging, as the undo does.
-  write({make_record(session_id, journal::RecordKind::session, now, is_hidden, session::encode_session_data(session))},
+  write({journal::make_own_record(session_id, journal::RecordKind::session, now, is_hidden,
+                                  session::encode_session_data(session))},
         journal::AppendKind::set, [on_done = std::move(on_done)](shared::Result<std::vector<journal::Record>> written) {
           on_done(written.transform([](const auto&) {}));
         });

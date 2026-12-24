@@ -7,11 +7,15 @@
 #include "app/ui/safe_start_view.h"
 #include "app_shell/frame.h"
 #include "boot_screen.h"
+#include "copy/copy.h"
 #include "copy/time_text.h"
 #include "home_controller.h"
 #include "local_time/model/stockholm_time.h"
 #include "session_controller.h"
+#include "settings/ui/settings_page.h"
+#include "settings_controller.h"
 #include "setup_controller.h"
+#include "ui_kit/version_text.h"
 
 namespace app::ui {
 namespace {
@@ -46,6 +50,7 @@ AppController::~AppController() {
   setup_.reset();  // gives the network's callbacks back
   session_.reset();
   home_.reset();   // gives the store's callback back
+  settings_.reset();
   ports_.network.on_link_changed = {};
   ports_.clock.on_time_known = {};
   ports_.clock.on_clock_set = {};
@@ -130,6 +135,15 @@ void AppController::open_home_after_setup() {
                                         [this, alive](const journal::RecordId& routine_id, int32_t variant_index) {
                                           if (!alive.expired()) open_session(routine_id, variant_index);
                                         }});
+  settings_ = std::make_unique<SettingsController>(
+      ports_, SettingsController::Hooks{.rebuild =
+                                            [this, alive] {
+                                              if (!alive.expired()) show_tab(tab_);
+                                            },
+                                        .open_about =
+                                            [this, alive] {
+                                              if (!alive.expired()) open_about();
+                                            }});
   show_tab(app_shell::AppTab::home);
   post_clock_tick();
 }
@@ -148,6 +162,32 @@ void AppController::open_session(const journal::RecordId& routine_id, int32_t va
 void AppController::close_session() {
   session_.reset();
   show_tab(app_shell::AppTab::home);
+}
+
+void AppController::open_about() {
+  const std::weak_ptr<bool> alive = alive_;
+  const ui_kit::Page page = settings::ui::open_about(ui_kit::get_version_text(), [this, alive] {
+    if (alive.expired()) return;
+    // Not inside the back button's own event: it goes with its screen.
+    ports_.scheduler.post_job([this, alive] {
+      if (!alive.expired()) close_about();
+    });
+  });
+  adopt_screen();  // the frame goes
+  about_bar_ = lv_obj_get_child(page.screen, 0);
+  set_about_status();
+}
+
+void AppController::close_about() {
+  if (about_bar_ == nullptr) return;  // a second tap on back
+  show_tab(app_shell::AppTab::settings);
+  settings_->restore_scroll();
+}
+
+void AppController::set_about_status() {
+  if (about_bar_ == nullptr) return;
+  ui_kit::set_status_clock(about_bar_, get_clock_text());
+  ui_kit::set_status_word(about_bar_, copy::get_copy(copy::CopyId::status_not_paired, copy::Language::en));
 }
 
 app_shell::FrameView AppController::make_frame_view() {
@@ -170,10 +210,13 @@ app_shell::FrameView AppController::make_frame_view() {
 void AppController::show_tab(app_shell::AppTab tab) {
   tab_ = tab;
   content_ = nullptr;
+  about_bar_ = nullptr;
   home_->show(nullptr);  // the old content goes with its screen; the pill's words are read for the new frame
+  settings_->show(nullptr);
   content_ = app_shell::make_frame(make_frame_view());
   // The other tabs' content areas are empty: their screens come with their features.
   if (tab == app_shell::AppTab::home) home_->show(content_);
+  if (tab == app_shell::AppTab::settings) settings_->show(content_);
   lv_screen_load(lv_obj_get_screen(content_));
   adopt_screen();
 }
@@ -187,6 +230,7 @@ void AppController::adopt_screen() {
   if (lv_obj_get_screen(content_ != nullptr ? content_ : active) != active) {
     content_ = nullptr;
     if (home_) home_->show(nullptr);
+    if (settings_) settings_->show(nullptr);
   }
 }
 
@@ -195,6 +239,7 @@ void AppController::apply_link(const network::WifiLink& link) {
   log(std::string("link: ") + (state == shared::LinkState::up ? "up" : state == shared::LinkState::joining ? "joining" : "lost"));
   ports_.event_log.note_link(state);
   ports_.clock.set_link_up(state == shared::LinkState::up);
+  if (settings_) settings_->refresh();  // the Wi-Fi row names the joined network
 }
 
 std::string AppController::get_clock_text() const {
@@ -210,6 +255,7 @@ void AppController::refresh_frame() {
 
 // The clock is set or a minute on: the clock line, and what HOME reads from the time.
 void AppController::refresh_clock() {
+  set_about_status();
   if (content_ == nullptr || setup_) return;
   refresh_frame();
   if (home_) home_->refresh();

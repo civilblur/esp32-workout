@@ -15,6 +15,8 @@ struct TrainingSettings {
   int32_t heads_up_days = 1;
   int32_t session_gap_min = 120;
   std::string other_keys = "{}";
+  // The record's id it was read with (the seed's `settings/main` until a newer record is applied): a write goes there.
+  journal::RecordId id = {};
 
   bool operator==(const TrainingSettings&) const = default;
 };

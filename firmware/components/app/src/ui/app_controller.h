@@ -14,6 +14,7 @@ namespace app::ui {
 
 class HomeController;
 class SessionController;
+class SettingsController;
 class SetupController;
 
 class AppController {
@@ -32,6 +33,9 @@ class AppController {
   void show_tab(app_shell::AppTab tab);
   void open_session(const journal::RecordId& routine_id, int32_t variant_index);
   void close_session();  // back to HOME; the session keeps running
+  void open_about();     // the About page, over the SETTINGS tab
+  void close_about();
+  void set_about_status();  // the About page's status bar
   void adopt_screen();  // the screen just loaded is the app's; the one it replaces is freed
   void apply_link(const network::WifiLink& link);
   app_shell::FrameView make_frame_view();
@@ -46,6 +50,8 @@ class AppController {
   std::unique_ptr<SetupController> setup_;
   std::unique_ptr<HomeController> home_;  // once the frame is up
   std::unique_ptr<SessionController> session_;  // while its screen is up
+  std::unique_ptr<SettingsController> settings_;  // once the frame is up
+  lv_obj_t* about_bar_ = nullptr;                 // the About page's status bar, while it shows
   lv_obj_t* screen_ = nullptr;   // the screen the app owns now
   lv_obj_t* content_ = nullptr;  // the frame's content area while a tab shows (else nullptr)
   app_shell::AppTab tab_ = app_shell::AppTab::home;

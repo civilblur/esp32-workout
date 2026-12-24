@@ -1,6 +1,7 @@
 // The real app on the demo sources (see sim_app.h).
 #include "sim_app.h"
 
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <utility>
@@ -21,11 +22,13 @@
 #include "logbook/port/event_log.h"
 #include "lvgl.h"
 #include "network/service/network_store.h"
+#include "settings/model/settings_rules.h"
 #include "shared/service/read_only_kv_store.h"
 #include "sim_display.h"
 #include "sim_main_loop.h"
 #include "sim_memory_kv_store.h"
 #include "sim_tab_check.h"
+#include "ui_kit/tokens.h"
 
 namespace sim {
 namespace {
@@ -37,12 +40,29 @@ journal::WriterId make_sim_writer_id() {
   return journal::RecordId::parse_hex("5157515751575157515751575157aaaa").value();
 }
 
-struct AppRun {
+// What a restart keeps: the NVS namespaces and the journal's files.
+struct SimDisks {
   SimMemoryKvStore app, network, clock;
+  demo::MemoryJournalFiles journal_files;
+};
+std::shared_ptr<SimDisks> last_disks;
+
+// The appearance the run was started with (sim_main).
+ui_kit::Appearance get_run_appearance() {
+  const char* light = std::getenv("SIM_LIGHT");
+  return light != nullptr && std::string_view(light) == "1" ? ui_kit::Appearance::light : ui_kit::Appearance::dark;
+}
+
+struct AppRun {
+  explicit AppRun(std::shared_ptr<SimDisks> kept) : disks(std::move(kept)) {}
+  std::shared_ptr<SimDisks> disks;
+  SimMemoryKvStore& app = disks->app;
+  SimMemoryKvStore& network = disks->network;
+  SimMemoryKvStore& clock = disks->clock;
+  demo::MemoryJournalFiles& journal_files = disks->journal_files;
   // What a safe start hands out instead, as app_main does.
   shared::ReadOnlyKvStore app_read_only{app}, network_read_only{network}, clock_read_only{clock};
   shared::KvStore* app_store = &app;
-  demo::MemoryJournalFiles journal_files;
   std::unique_ptr<journal::Journal> journal;
   std::unique_ptr<journal::InlineJournalWriter> journal_writer;
   std::unique_ptr<history::TrainingStore> training;
@@ -95,6 +115,8 @@ void open_sim_training(AppRun& run, const AppStart& start) {
 void stop_sim_app() {
   app::stop_app();
   SimMainLoop::get().clear();
+  // A scenario that changed the theme never leaks it into the next one.
+  if (app_run) ui_kit::set_appearance(get_run_appearance());
   app_run.reset();
 }
 
@@ -102,9 +124,13 @@ void start_sim_app(const AppStart& start) {
   stop_sim_app();
   SimMainLoop& loop = SimMainLoop::get();
   loop.start();
-  app_run = std::make_unique<AppRun>();
+  const bool keeps_stores = start.keeps_stores && last_disks != nullptr;
+  if (!keeps_stores) last_disks = std::make_shared<SimDisks>();
+  app_run = std::make_unique<AppRun>(last_disks);
   AppRun& run = *app_run;
-  if (start.has_saved_network) {
+  const bool is_light = start.is_light || get_run_appearance() == ui_kit::Appearance::light;
+  if (!keeps_stores && is_light) (void)settings::write_theme(run.app, settings::Theme::light);
+  if (!keeps_stores && start.has_saved_network) {
     network::NetworkStore store{run.network};
     (void)store.write_networks({{"Hemma", std::string(demo::kDemoWifiPassword)}});
   }
@@ -113,7 +139,7 @@ void start_sim_app(const AppStart& start) {
   run.radio = std::make_unique<demo::DemoWifiRadio>(loop);
   run.radio->set_router_down(!start.has_wifi);
   for (const network::AccessPoint& extra : start.extra_networks) run.radio->add_network(extra);
-  write_demo_journal(run.journal_files, start, start_s * 1000);
+  if (!keeps_stores) write_demo_journal(run.journal_files, start, start_s * 1000);
   open_sim_training(run, start);
   const bool is_read_only =
       app::make_start_plan({.is_safe_start = start.is_safe_start}).is_stores_read_only;
@@ -122,7 +148,10 @@ void start_sim_app(const AppStart& start) {
   shared::KvStore& clock_store = is_read_only ? static_cast<shared::KvStore&>(run.clock_read_only) : run.clock;
   run.network_service = std::make_unique<network::NetworkService>(*run.radio, network_store, loop);
   run.clock_service = std::make_unique<local_time::ClockService>(*run.time, loop, clock_store, *run.time);
-  app::show_boot_screen();  // as app_main does once the panel is up
+  // The theme, then the boot screen, as app_main does once the panel is up.
+  ui_kit::set_appearance(settings::read_theme(run.app) == settings::Theme::light ? ui_kit::Appearance::light
+                                                                                 : ui_kit::Appearance::dark);
+  app::show_boot_screen();
   if (start.stops_at_boot_screen) return;
   app::start_app({.network = *run.network_service,
                   .store = *run.app_store,

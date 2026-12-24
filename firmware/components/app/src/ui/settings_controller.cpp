@@ -1,0 +1,164 @@
+// SettingsController: see settings_controller.h.
+#include "settings_controller.h"
+
+#include <utility>
+
+#include "settings/ui/settings_page.h"
+#include "ui_kit/tokens.h"
+#include "ui_kit/version_text.h"
+
+namespace app::ui {
+namespace {
+
+using settings::SettingKey;
+using settings::ui::RowId;
+
+constexpr uint32_t kWriteAfterMs = 1500;  // after the last tap
+
+}  // namespace
+
+SettingsController::SettingsController(const AppPorts& ports, Hooks hooks) : ports_(ports), hooks_(std::move(hooks)) {}
+
+SettingsController::~SettingsController() { *alive_ = false; }
+
+void SettingsController::show(lv_obj_t* content) {
+  const bool is_leaving = content_ != nullptr && content == nullptr;
+  content_ = content;
+  if (content_ != nullptr) settings::ui::fill_settings(content_, make_view());
+  if (is_leaving) write();
+}
+
+void SettingsController::refresh() {
+  if (content_ != nullptr) settings::ui::update_settings(content_, make_view());
+}
+
+void SettingsController::restore_scroll() {
+  if (content_ != nullptr) settings::ui::set_settings_scroll(content_, kept_scroll_);
+}
+
+void SettingsController::keep_scroll() {
+  if (content_ != nullptr) kept_scroll_ = settings::ui::get_settings_scroll(content_);
+}
+
+history::TrainingSettings SettingsController::get_values() const {
+  return draft_ ? *draft_ : ports_.training.get_state().settings;
+}
+
+settings::ui::SettingsView SettingsController::make_view() {
+  const history::TrainingState& state = ports_.training.get_state();
+  settings::ui::SettingsInput input;
+  input.settings = get_values();
+  for (const session::WeightChip& chip : state.chips) input.chip_count += chip.is_hidden ? 0 : chip.count;
+  for (const session::Handle& handle : state.handles) input.handle_count += handle.is_hidden ? 0 : handle.count;
+  input.wifi_name = ports_.network.get_current_ssid();
+  // The appearance on show: it holds also when the theme could not be saved.
+  input.theme = ui_kit::get_appearance() == ui_kit::Appearance::light ? settings::Theme::light : settings::Theme::dark;
+  input.version = ui_kit::get_version_text();
+  input.has_failed = has_failed_;
+
+  settings::ui::SettingsView view = settings::ui::make_settings_view(input);
+  const std::weak_ptr<bool> alive = alive_;
+  const auto stepper = [this, alive](SettingKey key, int32_t delta) {
+    return [this, alive, key, delta] {
+      if (!alive.expired()) step(key, delta);
+    };
+  };
+  for (settings::ui::SettingsSection& section : view.sections) {
+    for (settings::ui::SettingsRow& row : section.rows) {
+      switch (row.id) {
+        case RowId::weekly_target:
+          row.on_less = stepper(SettingKey::weekly_target, -1);
+          row.on_more = stepper(SettingKey::weekly_target, 1);
+          break;
+        case RowId::remind_after:
+          row.on_less = stepper(SettingKey::remind_after, -1);
+          row.on_more = stepper(SettingKey::remind_after, 1);
+          break;
+        case RowId::heads_up:
+          row.on_less = stepper(SettingKey::heads_up, -1);
+          row.on_more = stepper(SettingKey::heads_up, 1);
+          break;
+        case RowId::theme:
+          row.on_select = [this, alive](int32_t index) {
+            if (!alive.expired()) set_theme(index);
+          };
+          break;
+        case RowId::about:
+          row.on_tap = [this, alive] {
+            if (!alive.expired()) open_about();
+          };
+          break;
+        case RowId::weight_chips:
+        case RowId::handles:
+        case RowId::wifi:
+          break;  // their pages come with plan 3c Tasks 2 and 3
+      }
+    }
+  }
+  return view;
+}
+
+void SettingsController::step(SettingKey key, int32_t delta) {
+  const history::TrainingSettings before = get_values();
+  const history::TrainingSettings after = settings::step_setting(before, key, delta);
+  has_failed_ = false;
+  if (after != before) {
+    draft_ = after;
+    ++edit_;
+    post_write();
+  }
+  refresh();
+}
+
+// Writes kWriteAfterMs from now; a newer call takes this one's place.
+void SettingsController::post_write() {
+  ports_.scheduler.post_delayed_job(kWriteAfterMs, [this, alive = std::weak_ptr<bool>(alive_), timer = ++timer_] {
+    if (!alive.expired() && timer == timer_) write();
+  });
+}
+
+void SettingsController::write() {
+  if (!draft_ || edit_ == sent_) return;
+  sent_ = edit_;
+  ++timer_;  // a waiting write is this one
+  ports_.training.save({settings::to_settings_record(*draft_, ports_.record_time())},
+                       [this, alive = std::weak_ptr<bool>(alive_), edit = edit_](shared::Result<void> result) {
+                         if (!alive.expired()) on_written(edit, result);
+                       });
+}
+
+// A change made since the write was sent has its own write coming: this answer then says nothing.
+void SettingsController::on_written(uint32_t edit, const shared::Result<void>& result) {
+  if (edit != edit_) return;
+  if (!result && result.error() == shared::Error::busy) {  // a set being logged
+    sent_ = 0;
+    post_write();
+    return;
+  }
+  draft_.reset();
+  has_failed_ = !result;
+  refresh();
+}
+
+void SettingsController::set_theme(int32_t index) {
+  const settings::Theme theme = index == 1 ? settings::Theme::light : settings::Theme::dark;
+  if (!settings::write_theme(ports_.store, theme) && ports_.log) ports_.log("settings: theme not saved");
+  ui_kit::set_appearance(theme == settings::Theme::light ? ui_kit::Appearance::light : ui_kit::Appearance::dark);
+  // Not inside the segment's own event: it goes with its screen.
+  ports_.scheduler.post_job([this, alive = std::weak_ptr<bool>(alive_)] {
+    if (alive.expired() || content_ == nullptr) return;
+    keep_scroll();
+    if (hooks_.rebuild) hooks_.rebuild();
+    restore_scroll();
+  });
+}
+
+void SettingsController::open_about() {
+  ports_.scheduler.post_job([this, alive = std::weak_ptr<bool>(alive_)] {
+    if (alive.expired() || content_ == nullptr) return;
+    keep_scroll();
+    if (hooks_.open_about) hooks_.open_about();
+  });
+}
+
+}  // namespace app::ui
