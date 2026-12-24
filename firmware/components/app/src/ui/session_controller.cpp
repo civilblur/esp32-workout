@@ -8,9 +8,11 @@
 
 #include "history/model/home_summary.h"
 #include "routines/model/routine.h"
+#include "session/model/dumbbell_load.h"
 #include "session/model/rest_timer.h"
 #include "session/model/session_rules.h"
 #include "session/ui/session_screen.h"
+#include "ui_kit/widgets.h"
 
 namespace app::ui {
 namespace {
@@ -186,9 +188,8 @@ session::ui::SessionView SessionController::make_view(const Now& now) {
   view.on_log = bind([](SessionController& self) { self.log_set(); });
   view.on_undo = bind([](SessionController& self) { self.undo(); });
   view.on_add_minute = bind([](SessionController& self) { self.add_minute(); });
-  // The how-to layer and the dumbbell view are not built yet: the taps are only logged.
-  view.on_how_to = bind([](SessionController& self) { self.log("app: session how to"); });
-  view.on_dumbbell = bind([](SessionController& self) { self.log("app: session dumbbell"); });
+  view.on_how_to = bind([](SessionController& self) { self.open_how_to(); });
+  view.on_dumbbell = bind([](SessionController& self) { self.open_dumbbell(); });
   return view;
 }
 
@@ -310,6 +311,63 @@ void SessionController::add_minute() {
     log("app: the longer rest was not saved");
   }
   update();
+}
+
+void SessionController::open_how_to() {
+  const Now now = read();
+  if (screen_ == nullptr || now.items.empty()) return;
+  session::ui::open_how_to_layer(screen_, *now.items[static_cast<size_t>(find_selected(now))].exercise);
+  // Timed outside the tap's event: what a picture costs to draw on the board.
+  ports_.scheduler.post_delayed_job(0, [this, alive = std::weak_ptr<bool>(alive_)] {
+    if (alive.expired() || screen_ == nullptr) return;
+    log("app: how to drawn in " + std::to_string(ui_kit::measure_redraw_ms(screen_)) + " ms");
+  });
+}
+
+void SessionController::open_dumbbell() {
+  const Now now = read();
+  if (screen_ == nullptr || now.items.empty()) return;
+  const Item& item = now.items[static_cast<size_t>(find_selected(now))];
+  const journal::RecordId exercise_id = item.exercise->id;
+  const history::TrainingState& state = ports_.training.get_state();
+  const session::Handle* handle = find_handle(*item.exercise);
+  std::optional<session::DumbbellPlan> plan;
+  if (handle != nullptr) {
+    plan = session::plan_dumbbell(get_values(now, item).weight_g, *handle, state.chips, item.exercise->dumbbell_count);
+  }
+  if (!plan) {
+    session::ui::open_dumbbell_layer(screen_, session::ui::make_no_handle_view(), {});
+    return;
+  }
+  const session::ui::DumbbellView view =
+      session::ui::make_dumbbell_view(*plan, *handle, item.exercise->dumbbell_count);
+  session::ui::open_dumbbell_layer(screen_, view,
+                                   [this, alive = std::weak_ptr<bool>(alive_), exercise_id, weight_g = view.use_g] {
+                                     if (!alive.expired()) use_weight(exercise_id, weight_g);
+                                   });
+}
+
+// The exercise's handle, else the default one, else any.
+const session::Handle* SessionController::find_handle(const exercises::Exercise& exercise) const {
+  const session::Handle* found = nullptr;
+  for (const session::Handle& handle : ports_.training.get_state().handles) {
+    if (handle.is_hidden) continue;
+    if (exercise.handle_id == handle.id) return &handle;
+    if (found == nullptr || (handle.is_default && !found->is_default)) found = &handle;
+  }
+  return found;
+}
+
+void SessionController::use_weight(const journal::RecordId& exercise_id, int32_t weight_g) {
+  const Now now = read();
+  for (const Item& item : now.items) {
+    if (item.exercise->id != exercise_id) continue;
+    Values values = get_values(now, item);
+    values.weight_g = weight_g;
+    values_[exercise_id] = values;
+    update();
+    return;
+  }
 }
 
 void SessionController::fail(shared::Error error) {

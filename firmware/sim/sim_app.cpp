@@ -59,7 +59,7 @@ std::vector<std::string> last_log;  // kept after stop_sim_app, for a check that
 // The journal as the device had it before this start: written by a writable journal of its own.
 void write_demo_journal(demo::MemoryJournalFiles& files, const AppStart& start, int64_t now_ms) {
   const bool has_history = start.history == AppStart::History::demo;
-  if (!has_history && !start.running_minutes_ago) return;
+  if (!has_history && !start.running_minutes_ago && start.extra_records.empty()) return;
   journal::Journal journal{files, false};
   journal::InlineJournalWriter writer{journal, SimMainLoop::get()};
   history::TrainingStore store{writer};
@@ -69,6 +69,9 @@ void write_demo_journal(demo::MemoryJournalFiles& files, const AppStart& start, 
   if (has_history) demo::fill_demo_history(journal, store, now_ms, start.last_session_days_ago);
   if (start.running_minutes_ago) {
     demo::start_demo_session(journal, store, now_ms, *start.running_minutes_ago, kRunningSetCount);
+  }
+  if (!start.extra_records.empty() && !journal.append(start.extra_records, journal::AppendKind::edit)) {
+    set_sim_scenario_failed("sim app: the extra records were not written");
   }
 }
 

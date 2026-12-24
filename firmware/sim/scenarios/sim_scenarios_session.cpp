@@ -6,12 +6,22 @@
 //   session.double_tap  two taps on LOG log one set
 //   session.full        a full journal: the refusal, the form's values kept
 //   session.long_name   a name of two lines during a rest (Routine A · A2)
+//   session.dumbbell        WEIGHT: the dumbbell layer for 8 kg; USE puts 7.25 in the form
+//   session.dumbbell_short  too few 0.5 kg chips
+//   session.dumbbell_heavy      39 kg: a side longer than the sleeve
+//   session.dumbbell_no_handle  too few handles
+//   session.howto           the how-to button: the picture and the note; × closes
+//   session.howto_no_picture  an exercise without a picture: its muscle icon
 #include <string>
 #include <vector>
 
 #include "app/find_label.h"
+#include "exercises/model/exercise_record.h"
+#include "exercises/model/seed_exercises.h"
 #include "history/service/training_store.h"
+#include "session/model/session_record.h"
 #include "lvgl.h"
+#include "src/widgets/span/lv_span_private.h"
 #include "sim_app.h"
 #include "sim_display.h"
 #include "sim_finger.h"
@@ -85,6 +95,13 @@ size_t count_sets() {
 void open_session(const AppStart& start) {
   start_sim_app(start);
   tap(start.running_minutes_ago ? "Back to session" : "Open B1");
+}
+
+// The form's weight figure.
+bool is_weight(const std::string& value) {
+  // The stepper's value is a text_line: its first span is the figure.
+  lv_span_t* span = lv_spangroup_get_child(get_child(get_top(), {2, 2, 1, 0}), 0);
+  return span != nullptr && value == span->txt;
 }
 
 // The accent pixels along the rest's line.
@@ -272,6 +289,108 @@ void open_long_name() {
   check_state("session long name");
 }
 
+// A version of a seed record newer than the seed.
+journal::Record make_newer(const journal::RecordId& id, journal::RecordKind kind, std::string data) {
+  journal::Record record;
+  record.id = id;
+  record.kind = kind;
+  record.changed_at_ms = 1;
+  record.data = std::move(data);
+  return record;
+}
+
+// The shoulder press's form at 8 kg (the demo history puts it at 9).
+void open_shoulder_press_at_8(const AppStart& start) {
+  open_session(start);
+  tap("Shoulder press");
+  lv_obj_t* less = get_child(get_top(), {2, 2, 0});
+  for (int32_t i = 0; i < 8 && !is_weight("8"); ++i) {
+    lv_obj_send_event(less, LV_EVENT_SHORT_CLICKED, nullptr);
+    settle();
+  }
+  expect(is_weight("8"), "the weight did not reach 8 kg");
+}
+
+void open_dumbbell() {
+  open_shoulder_press_at_8({});
+  tap("Weight");
+  expect_text("Dumbbell load");
+  expect_text("Each side 3.5 kg: 2.5 + 0.5 + 0.5");
+  expect_text("Lighter");
+  tap("Use 7.25 kg");
+  expect_no_text("Dumbbell load");
+  expect(is_weight("7.25"), "USE did not set the weight");
+  // The shot: the layer for 8 kg again.
+  lv_obj_t* more = get_child(get_top(), {2, 2, 2});
+  for (int32_t i = 0; i < 3; ++i) lv_obj_send_event(more, LV_EVENT_SHORT_CLICKED, nullptr);
+  settle();
+  expect(is_weight("8"), "the weight is not back at 8 kg");
+  tap("Weight");
+}
+
+void open_dumbbell_short() {
+  session::WeightChip chip = session::make_seed_chips().at(1);
+  chip.count = 6;
+  open_shoulder_press_at_8({.extra_records = {make_newer(chip.id, journal::RecordKind::weight_chip,
+                                                         session::encode_weight_chip_data(chip))}});
+  tap("Weight");
+  expect_text("Short of 0.5 kg chips: need 8, you own 6");
+  expect_text("Nearest you can load");
+  expect_text("Use 7.25 kg");
+}
+
+// Far past what the chips make: a side too long for every weight to be named.
+void open_dumbbell_heavy() {
+  open_session({});
+  tap("Shoulder press");
+  lv_obj_t* more = get_child(get_top(), {2, 2, 2});
+  for (int32_t i = 0; i < 120; ++i) lv_obj_send_event(more, LV_EVENT_SHORT_CLICKED, nullptr);  // 39 kg
+  settle();
+  tap("Weight");
+  expect_text("Nearest you can load");
+}
+
+void open_dumbbell_no_handle() {
+  session::Handle handle = session::make_seed_handles().at(0);
+  handle.count = 1;
+  open_session({.extra_records = {make_newer(handle.id, journal::RecordKind::handle,
+                                             session::encode_handle_data(handle))}});
+  tap("Shoulder press");
+  tap("Weight");
+  expect_text("Add your handles and weight chips in Settings");
+}
+
+// The shoulder press's note and picture as given.
+AppStart with_shoulder_press(const std::string& note, bool has_picture) {
+  exercises::Exercise press;
+  for (const exercises::Exercise& seed : exercises::make_seed_exercises()) {
+    if (seed.name == "Shoulder press") press = seed;
+  }
+  press.note = note;
+  if (!has_picture) press.picture.clear();
+  return {.extra_records = {make_newer(press.id, journal::RecordKind::exercise,
+                                       exercises::encode_exercise_data(press))}};
+}
+
+void open_how_to() {
+  const std::string note = "Elbows under the wrists. Press straight up, 2 s down.";
+  open_session(with_shoulder_press(note, true));
+  tap("Shoulder press");
+  tap(ui_kit::kIconHowTo);
+  expect_text("How to");
+  tap(ui_kit::kIconClose);
+  expect_no_text("How to");
+  tap(ui_kit::kIconHowTo);
+  expect_text(note);
+}
+
+void open_how_to_no_picture() {
+  open_session(with_shoulder_press("", false));
+  tap("Shoulder press");
+  tap(ui_kit::kIconHowTo);
+  expect_text("No note yet");
+}
+
 }  // namespace
 
 void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
@@ -282,6 +401,12 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.double_tap", open_double_tap);
   add_sim_scenario(scenarios, "session.full", open_full);
   add_sim_scenario(scenarios, "session.long_name", open_long_name);
+  add_sim_scenario(scenarios, "session.dumbbell", open_dumbbell);
+  add_sim_scenario(scenarios, "session.dumbbell_short", open_dumbbell_short);
+  add_sim_scenario(scenarios, "session.dumbbell_heavy", open_dumbbell_heavy);
+  add_sim_scenario(scenarios, "session.dumbbell_no_handle", open_dumbbell_no_handle);
+  add_sim_scenario(scenarios, "session.howto", open_how_to);
+  add_sim_scenario(scenarios, "session.howto_no_picture", open_how_to_no_picture);
 }
 
 }  // namespace sim

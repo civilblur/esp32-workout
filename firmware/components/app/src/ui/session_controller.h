@@ -71,6 +71,10 @@ class SessionController {
   void log_set();
   void undo();
   void add_minute();
+  void open_how_to();
+  void open_dumbbell();
+  const session::Handle* find_handle(const exercises::Exercise& exercise) const;
+  void use_weight(const journal::RecordId& exercise_id, int32_t weight_g);
   void fail(shared::Error error);
   void log(std::string_view line) const;
 

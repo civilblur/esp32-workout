@@ -30,4 +30,18 @@ struct HeatMapSpec {
 // One progress mark (a set of an exercise): logged, the one up next, or still to do.
 enum class MarkTone { done, next, open };
 
+// One weight chip on a side of the dumbbell drawing.
+struct DumbbellChip {
+  int32_t weight_g = 0;
+  std::string label;
+  bool is_missing = false;  // not enough of them are owned: dashed, in warn
+};
+
+// One dumbbell from the side (GLOSSARY "Dumbbell view").
+struct DumbbellSpec {
+  int32_t handle_g = 0;
+  std::string handle_label;        // under the grip
+  std::vector<DumbbellChip> side;  // one side, nearest the grip first; the other side mirrors it
+};
+
 }  // namespace ui_kit

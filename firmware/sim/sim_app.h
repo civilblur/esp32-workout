@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "journal/model/record.h"
 #include "network/model/network_list.h"
 #include "sim_memory_kv_store.h"
 
@@ -39,6 +40,8 @@ struct AppStart {
   bool is_journal_unavailable = false;              // the journal can't be read
   bool is_journal_failing = false;                  // every write fails
   std::optional<int32_t> last_session_days_ago = {};  // the newest demo session moved to that many days before today
+  // Written after the demo history: newer versions of seed records.
+  std::vector<journal::Record> extra_records = {};
 };
 
 // Starts the app on the demo sources, Thursday 24 December 2026, 09:41 Stockholm time.

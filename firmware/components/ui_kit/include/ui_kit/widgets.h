@@ -441,4 +441,16 @@ lv_obj_t* make_vector_drawing(lv_obj_t* parent, const VectorDrawing& drawing, in
 // board: the simulator's headless tick does not move while it draws). Call it with the LVGL lock held.
 uint32_t measure_redraw_ms(lv_obj_t* obj);
 
+// ---- The dumbbell and how-to layers' parts ----
+
+// A box with a 1 px outline around its content (a column, as large as it): separator, or warn for Tone::warn.
+// is_padded: 8 px above and below, 12 px at the sides.
+lv_obj_t* make_outline_box(lv_obj_t* parent, Tone tone, bool is_padded);
+// The long arrow between two readouts, 24 x 48.
+lv_obj_t* make_flow_arrow(lv_obj_t* parent);
+// One dumbbell from the side (Dumbbell.dc.html), 405 x 116: the handle, and each side's chips as boxes, higher and
+// wider the heavier, with their weights under them. A missing chip is dashed in warn. A side too long for the sleeve
+// is drawn narrower, with fewer weights named.
+lv_obj_t* make_dumbbell_drawing(lv_obj_t* parent, const DumbbellSpec& spec);
+
 }  // namespace ui_kit
