@@ -39,6 +39,12 @@ via limiter eviction accepted; permission hardening stops at 0700/0600 + umask +
 
 ## Carry into plan 3c (screens)
 
+Full routing of plan 3b's open minors (3c / plan 4 / plan 5 / tools), each with file:line:
+`docs/superpowers/plans/2026-12-24-firmware-domain-final-review.md` ("Triage"); per-task reviews are git-ignored.
+Still open from plan 3a: the open network's "Joining…" row is kept by index (wrong row after a re-scan); no multibyte
+UTF-8 case in the `is_wpa_password` tests. Variant tags are inert while LOG is busy but don't turn grey (needs a ui_kit
+segmented disabled style).
+
 From plan 3b's reviews (paths under `firmware/components/`):
 
 - Journal open time with real data is unmeasured; it does not yield inside one month's file (`journal/src/service/journal.cpp:76`).
