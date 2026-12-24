@@ -39,6 +39,13 @@ TEST_CASE("reminder.no_heads_up_without_a_day_for_it") {
   CHECK(get_reminder(days_ago(3), kToday, make_settings(3, 0)).notice == Notice::reminder);
 }
 
+TEST_CASE("reminder.a_clock_behind_the_last_day_reads_as_today") {
+  const auto view = get_reminder(days_ago(-2), kToday, make_settings(3, 1));
+  CHECK(view.notice == Notice::none);
+  CHECK(view.days_since == 0);
+  CHECK(view.days_left == 3);
+}
+
 TEST_CASE("reminder.no_history") {
   const auto view = get_reminder(std::nullopt, kToday, make_settings(3, 1));
   CHECK(view.notice == Notice::none);

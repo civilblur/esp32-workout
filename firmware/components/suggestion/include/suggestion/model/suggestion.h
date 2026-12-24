@@ -16,14 +16,15 @@ enum class Reason {
   rested,
   not_done_yet,  // the routine has no counted session
   core_due,      // picked over an equally rested routine for its core
+  none,          // nothing to say: no rested group with a day count (HOME shows no reason line)
 };
 
 struct Suggestion {
   journal::RecordId routine_id;
   int32_t variant_index = -1;  // -1: the routine has no variants
   Reason reason = Reason::next_in_rotation;
-  // Reason::rested only: the two groups rested longest, the longest first, and the smaller of their whole days. A group
-  // never trained is not named, so there may be one or none (then rested_days is 0).
+  // Reason::rested only: the one or two groups rested longest, the longest first, and the smaller of their calendar days
+  // since the session that last trained them. A group never trained is not named.
   std::vector<exercises::MuscleGroup> rested_groups{};
   int32_t rested_days = 0;
 };

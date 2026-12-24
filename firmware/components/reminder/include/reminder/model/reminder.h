@@ -12,7 +12,7 @@ enum class Notice { none, heads_up, reminder };
 
 struct ReminderView {
   Notice notice = Notice::none;
-  int32_t days_since = 0;  // since the last training day
+  int32_t days_since = 0;  // since the last training day; never negative
   int32_t days_left = 0;   // until the reminder day; 0 or less once it is here
 };
 

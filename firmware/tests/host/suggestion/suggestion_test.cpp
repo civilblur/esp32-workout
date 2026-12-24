@@ -4,6 +4,7 @@
 
 #include <vector>
 
+#include "history/model/home_summary.h"
 #include "history_test_support.h"
 
 using exercises::MuscleGroup;
@@ -120,11 +121,12 @@ TEST_CASE("suggestion.not_done_yet") {
 TEST_CASE("suggestion.rested_from_48_hours_and_two_groups_longest_first") {
   auto state = make_bare_state();
   const auto three = add_routine(state, {MuscleGroup::back, MuscleGroup::biceps, MuscleGroup::traps});
-  const auto done = add_session(state, kNow - 100 * kHour, three);
   const auto& entries = state.routines[0].entries;
-  add_set(state, done, entries[0].exercise_id, kNow - 48 * kHour);
-  add_set(state, done, entries[1].exercise_id, kNow - 100 * kHour);
-  add_set(state, done, entries[2].exercise_id, kNow - 72 * kHour);
+  const int64_t ages[] = {48, 100, 72};  // back, biceps, traps
+  for (size_t i = 0; i < 3; ++i) {
+    const int64_t at = kNow - ages[i] * kHour;
+    add_set(state, add_session(state, at, three), entries[i].exercise_id, at);
+  }
   auto next = suggest_next(state, kNow);
   CHECK(next->rested_groups == std::vector<MuscleGroup>{MuscleGroup::biceps, MuscleGroup::traps});
   CHECK(next->rested_days == 3);
@@ -176,6 +178,65 @@ TEST_CASE("suggestion.hidden_exercises_are_not_part_of_a_routine") {
   CHECK(suggest_next(state, kNow)->reason == Reason::next_in_rotation);
   state.exercises[1].is_hidden = true;
   CHECK(suggest_next(state, kNow)->reason == Reason::next_in_rotation_add_core);
+}
+
+TEST_CASE("suggestion.rested_days_are_calendar_days_as_on_home") {
+  auto state = make_bare_state();
+  const auto press = add_routine(state, {MuscleGroup::chest});
+  add_done(state, press, -1, make_december_ms(21, 20));  // Monday evening
+  const int64_t now = make_december_ms(24, 7);           // Thursday morning
+  CHECK(suggest_next(state, now)->rested_days == 3);
+  CHECK(history::make_home_summary(state, {now, false}).days_since_last == 3);
+}
+
+TEST_CASE("suggestion.rested_days_count_from_the_sessions_day") {
+  auto state = make_bare_state();
+  const auto press = add_routine(state, {MuscleGroup::chest});
+  const auto late = add_session(state, make_december_ms(20, 23, 30), press);
+  add_set(state, late, state.routines[0].entries[0].exercise_id, make_december_ms(21, 0, 40));
+  CHECK(suggest_next(state, make_december_ms(24, 7))->rested_days == 4);
+}
+
+TEST_CASE("suggestion.no_reason_when_nothing_is_rested") {
+  auto state = make_bare_state();
+  const auto press = add_routine(state, {MuscleGroup::chest});
+  const auto row = add_routine(state, {MuscleGroup::back});
+  add_done(state, row, -1, kNow - 30 * kHour);
+  add_done(state, press, -1, kNow - 20 * kHour);
+  const auto next = suggest_next(state, kNow);
+  REQUIRE(next.has_value());
+  CHECK(next->routine_id == row);
+  CHECK(next->reason == Reason::none);
+  CHECK(next->rested_groups.empty());
+  CHECK(next->rested_days == 0);
+}
+
+TEST_CASE("suggestion.no_reason_when_the_rested_groups_have_no_days") {
+  auto state = make_bare_state();
+  const auto press = add_routine(state, {MuscleGroup::chest, MuscleGroup::traps});
+  const auto done = add_session(state, kNow - kHour, press);
+  add_set(state, done, state.routines[0].entries[0].exercise_id, kNow - kHour);  // traps never
+  const auto next = suggest_next(state, kNow);
+  CHECK(next->reason == Reason::none);
+  CHECK(next->rested_days == 0);
+}
+
+TEST_CASE("suggestion.a_hidden_exercises_sets_still_count") {
+  auto state = make_bare_state();
+  const auto press = add_routine(state, {MuscleGroup::chest});
+  const auto core = add_routine(state, {MuscleGroup::core});
+  state.rotation.routine_ids = {press};
+  add_done(state, core, -1, make_december_ms(21));
+  add_done(state, core, -1, make_december_ms(23, 13));
+  state.exercises[1].is_hidden = true;  // the core exercise, deleted since
+  CHECK(suggest_next(state, kNow)->reason == Reason::next_in_rotation);
+  // Its muscle group is still tired, too.
+  state.rotation.routine_ids.clear();
+  const auto other_core = add_routine(state, {MuscleGroup::core});
+  state.routines[0].is_hidden = true;  // press
+  state.routines[1].is_hidden = true;  // core
+  add_done(state, other_core, -1, make_december_ms(19));
+  CHECK(suggest_next(state, kNow)->reason == Reason::none);
 }
 
 TEST_CASE("suggestion.no_visible_routine") {

@@ -16,8 +16,7 @@ namespace {
 using exercises::MuscleGroup;
 using routines::Routine;
 
-constexpr int64_t kDayMs = 86'400'000;
-constexpr int64_t kRestedMs = 2 * kDayMs;  // GLOSSARY "Rested"
+constexpr int64_t kRestedMs = 2 * 86'400'000;  // GLOSSARY "Rested"
 constexpr int32_t kCorePerWeek = 2;        // GLOSSARY "Core due"
 
 struct DoneSession {
@@ -25,10 +24,17 @@ struct DoneSession {
   int64_t last_set_ms = 0;
 };
 
+// The newest counted set of a muscle group as a primary one.
+struct GroupLast {
+  int64_t set_ms = 0;
+  int32_t day = 0;  // its session's day number
+};
+
 // What the counted sets say.
 struct Past {
+  calendar::Date today;
   std::map<journal::RecordId, DoneSession> sessions;  // counted ones with a counted set
-  std::array<std::optional<int64_t>, exercises::kMuscleGroupCount> group_last_ms;  // as a primary group
+  std::array<std::optional<GroupLast>, exercises::kMuscleGroupCount> group_last;
   bool is_core_due = false;
 
   // The routine's newest session; nullptr when it has none.
@@ -48,10 +54,10 @@ Past read_past(const history::TrainingState& state, int64_t now_ms) {
     if (history::is_session_counted(state, session)) counted.emplace(session.id, &session);
   }
 
-  const calendar::Date today = local_time::to_stockholm(now_ms / 1000).date;
-  const int32_t monday = history::get_week_start(today);
-  std::set<journal::RecordId> core_sessions;  // this week's
   Past past;
+  past.today = local_time::to_stockholm(now_ms / 1000).date;
+  const int32_t monday = history::get_week_start(past.today);
+  std::set<journal::RecordId> core_sessions;  // this week's
   for (const session::LoggedSet& set : state.sets) {
     const auto found = counted.find(set.session_id);
     if (set.is_hidden || found == counted.end()) continue;
@@ -61,10 +67,10 @@ Past read_past(const history::TrainingState& state, int64_t now_ms) {
 
     const exercises::Exercise* exercise = state.find_exercise(set.exercise_id);
     if (exercise == nullptr) continue;
-    auto& last = past.group_last_ms[static_cast<size_t>(exercise->primary)];
-    last = std::max(last.value_or(set.logged_at_ms), set.logged_at_ms);
-    if (exercise->primary == MuscleGroup::core &&
-        calendar::to_day_number(session::get_session_day(*done.session)) >= monday) {
+    const int32_t day = calendar::to_day_number(session::get_session_day(*done.session));
+    auto& last = past.group_last[static_cast<size_t>(exercise->primary)];
+    if (!last || set.logged_at_ms > last->set_ms) last = GroupLast{set.logged_at_ms, day};
+    if (exercise->primary == MuscleGroup::core && day >= monday) {
       core_sessions.insert(set.session_id);
     }
   }
@@ -125,8 +131,8 @@ const Routine* find_next_in_rotation(const history::TrainingState& state, const 
 }
 
 bool is_rested(const Past& past, MuscleGroup group, int64_t now_ms) {
-  const auto& last = past.group_last_ms[static_cast<size_t>(group)];
-  return !last || now_ms - *last >= kRestedMs;
+  const auto& last = past.group_last[static_cast<size_t>(group)];
+  return !last || now_ms - last->set_ms >= kRestedMs;
 }
 
 int32_t count_rested(const Past& past, const Candidate& candidate, int64_t now_ms) {
@@ -140,16 +146,21 @@ bool is_done_longer_ago(const Candidate& a, const Candidate& b) {
   return a.last == nullptr || a.last->last_set_ms < b.last->last_set_ms;
 }
 
+// Reason::rested with the groups it names, or Reason::none when the routine has no rested group with a day count.
 void set_rested_reason(const Past& past, const Candidate& pick, int64_t now_ms, Suggestion& suggestion) {
-  suggestion.reason = Reason::rested;
-  const auto get_last = [&](MuscleGroup group) { return *past.group_last_ms[static_cast<size_t>(group)]; };
+  const auto get_last = [&](MuscleGroup group) { return *past.group_last[static_cast<size_t>(group)]; };
   std::vector<MuscleGroup> groups;
   for (const MuscleGroup group : pick.groups) {
-    if (past.group_last_ms[static_cast<size_t>(group)] && is_rested(past, group, now_ms)) groups.push_back(group);
+    if (past.group_last[static_cast<size_t>(group)] && is_rested(past, group, now_ms)) groups.push_back(group);
   }
-  std::ranges::stable_sort(groups, {}, get_last);
+  if (groups.empty()) {
+    suggestion.reason = Reason::none;
+    return;
+  }
+  std::ranges::stable_sort(groups, {}, [&](MuscleGroup group) { return get_last(group).set_ms; });
   if (groups.size() > 2) groups.resize(2);
-  if (!groups.empty()) suggestion.rested_days = static_cast<int32_t>((now_ms - get_last(groups.back())) / kDayMs);
+  suggestion.reason = Reason::rested;
+  suggestion.rested_days = history::count_days_since(get_last(groups.back()).day, past.today);
   suggestion.rested_groups = std::move(groups);
 }
 

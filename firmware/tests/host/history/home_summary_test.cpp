@@ -47,6 +47,15 @@ TEST_CASE("home_summary.week_count_and_days_since_last") {
   CHECK(make_home_summary(state, at(make_december_ms(23))).days_since_last == 0);
 }
 
+TEST_CASE("home_summary.today_is_the_local_day") {
+  auto state = make_seed_state();
+  add_set(state, add_session(state, make_december_ms(23)), state.exercises.front().id, make_december_ms(23));
+  // 00:30 in Stockholm is still the 23rd in UTC.
+  const auto summary = make_home_summary(state, at(make_december_ms(24, 0, 30)));
+  CHECK(summary.today == kToday);
+  CHECK(summary.days_since_last == 1);
+}
+
 TEST_CASE("home_summary.running_until_the_gap") {
   auto state = make_seed_state();
   const auto& routine = state.routines.front();

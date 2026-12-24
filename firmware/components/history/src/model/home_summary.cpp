@@ -43,7 +43,7 @@ HomeSummary make_home_summary(const TrainingState& state, journal::RecordTime no
   const int32_t monday = get_week_start(summary.today);
   summary.this_week_count = static_cast<int32_t>(
       std::ranges::count_if(days, [&](int32_t day) { return day >= monday && day <= today; }));
-  if (!days.empty()) summary.days_since_last = std::max<int32_t>(0, today - days.back());
+  if (!days.empty()) summary.days_since_last = count_days_since(days.back(), summary.today);
   summary.heat_map = make_heat_map(days, summary.today, summary.weekly_target);
   summary.running = make_running_summary(state, now.unix_ms);
   return summary;

@@ -14,4 +14,7 @@ std::vector<int32_t> get_training_days(const TrainingState& state);
 // The day number of the Monday of the date's week.
 int32_t get_week_start(const calendar::Date& date);
 
+// Calendar days from the day number to today, as HOME says "days ago". 0 for a day after today (a clock set back).
+int32_t count_days_since(int32_t day_number, const calendar::Date& today);
+
 }  // namespace history
