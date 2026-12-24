@@ -1,0 +1,70 @@
+#pragma once
+// Helpers shared by the UI kit's widgets; not part of the kit's interface.
+#include <functional>
+#include <string>
+#include <string_view>
+
+#include "lvgl.h"
+#include "ui_kit/layout_tags.h"
+#include "ui_kit/roles.h"
+#include "ui_kit/tokens.h"
+
+namespace ui_kit::internal {
+
+inline constexpr lv_opa_t kSecondaryOnColorOpa = LV_OPA_70;  // a secondary line on a coloured background
+
+// An object with no theme style: transparent, not clickable, not scrollable, sized to its content.
+lv_obj_t* make_box(lv_obj_t* parent);
+
+// The text cursor's width; a field's text area is padded by it at the left, so the cursor at the start of the text
+// (an empty field) is drawn inside the text area and not cut off.
+inline constexpr int32_t kCursorPx = kSpace2;
+
+// The one-line text area of a text, search or password field, flex-grown in the field's row: Role::body text, the
+// cursor a kCursorPx accent bar that blinks while the text area is focused (LV_STATE_FOCUSED). Focus is the
+// keyboard's to give (attach_keyboard), never a tap's: LVGL's own click focus is off.
+lv_obj_t* make_field_textarea(lv_obj_t* field, std::string_view text);
+
+// The colour behind obj: its nearest filled ancestor's (the card on the tab, the grouped list on a setup page, the
+// screen on the big countdown, an "on" chip). The T mark's letter is cut out in it.
+lv_color_t get_backdrop_color(lv_obj_t* obj);
+
+// Calls handler for every event of code on obj; the handler is freed when obj is deleted.
+void on_event(lv_obj_t* obj, lv_event_code_t code, std::function<void(lv_event_t*)> handler);
+
+// Makes obj clickable and calls on_tap when it is clicked. Does nothing when on_tap is empty.
+void set_on_tap(lv_obj_t* obj, std::function<void()> on_tap);
+
+// A label of one line in role and tone, cut as text_cut cuts (the one "…") when it does not fit its width (width
+// 100 % of the parent). Not kSlTextFlag: the simulator's text check fails copy text it cuts.
+lv_obj_t* make_line_label(lv_obj_t* parent, std::string_view text, Role role, Tone tone = Tone::normal);
+
+// Makes label a cut label (text_cut's cut): LV_LABEL_LONG_CLIP, its text kept whole and shown on one line, fitted to
+// the label's width on each size change (ui_kit/text_fit.h).
+void attach_cut(lv_obj_t* label);
+// Undoes attach_cut: the label shows its whole text (on one line) and is never cut (a label sized to its text).
+void remove_cut(lv_obj_t* label);
+// A cut label's whole text (it shows that text fitted), or nullptr for any other label.
+std::string* get_cut_text(lv_obj_t* label);
+// Sets a cut label's whole text (whole: get_cut_text's) and shows it fitted to the label's width.
+void set_cut_text(lv_obj_t* label, std::string* whole, std::string_view text);
+
+// An icon in a font of its own size (the tab bar's 26 px icons): a label box_px square.
+lv_obj_t* make_sized_icon(lv_obj_t* parent, const char* glyph, const lv_font_t* font, int32_t box_px, lv_color_t color);
+
+// Recolours a make_bilingual_label: the primary line, and the secondary line (with its opacity). Tones: the colour of
+// the label's role in that tone.
+void set_bilingual_colors(lv_obj_t* text, lv_color_t primary, lv_color_t secondary,
+                          lv_opa_t secondary_opa = LV_OPA_COVER);
+void set_bilingual_tones(lv_obj_t* text, Tone primary, Tone secondary, lv_opa_t secondary_opa = LV_OPA_COVER);
+
+// Sizes a make_bilingual_label (and its lines) to its text instead of the parent's width; never cut (remove_cut).
+void fit_bilingual_to_text(lv_obj_t* text);
+
+// iOS chevron drawn as a polyline: points left (back) or right (disclosure). height in px, stroke width in px.
+lv_obj_t* make_chevron(lv_obj_t* parent, bool points_left, int32_t height, int32_t stroke, lv_color_t color);
+
+// Draws a separator line along the top of obj, starting inset px from its left edge.
+void add_top_separator(lv_obj_t* obj, int32_t inset);
+
+}  // namespace ui_kit::internal

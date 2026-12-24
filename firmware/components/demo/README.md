@@ -1,5 +1,5 @@
 # demo
 
-Fake providers for the simulator and tests.
+Fake providers for the simulator and tests: demo Wi-Fi radio, demo system time, memory KV store.
 
-Not built yet. Plan: `docs/superpowers/specs/2026-12-24-workout-app-design.md` → "Firmware slices".
+Copied from esp32-commute-simple (Task 2, firmware base). Host tests: `tests/host/demo/`.

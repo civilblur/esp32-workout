@@ -1,5 +1,5 @@
 # shared
 
-Errors (`Result<T>`), main loop, NVS store, HTTP client, backoff. To copy from esp32-commute-simple.
+Errors (`Result<T>`), main loop, NVS store, HTTP client, JSON, backoff, store guard.
 
-Not built yet. Plan: `docs/superpowers/specs/2026-12-24-workout-app-design.md` → "Firmware slices".
+Copied from esp32-commute-simple (Task 2, firmware base). Host tests: `tests/host/shared/`.

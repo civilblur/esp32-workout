@@ -1,5 +1,5 @@
 # ui_kit
 
-Widgets, fonts, colours, the dark and light themes (`docs/DESIGN-LANGUAGE.md`).
+Widgets, fonts, colours, the dark and light themes (`docs/DESIGN-LANGUAGE.md`). Whole and unchanged from the commute project; later tasks drop what the workout app does not use.
 
-Not built yet. Plan: `docs/superpowers/specs/2026-12-24-workout-app-design.md` → "Firmware slices".
+Copied from esp32-commute-simple (Task 2, firmware base). Host tests: `tests/host/ui_kit/`.

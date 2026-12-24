@@ -1,0 +1,29 @@
+#pragma once
+
+#include <expected>
+#include <string_view>
+
+namespace shared {
+
+// The cause of a failure. Errors turn into words only at the edge (ui/ screens), from the copy table.
+enum class Error {
+  input_invalid,
+  not_found,
+  storage_failed,
+  network_unreachable,
+  tls_rejected,
+  remote_rejected,
+  rate_limited,
+  protocol_invalid,
+  too_large,
+  unsupported,
+  newer_format,
+};
+
+template <class T>
+using Result = std::expected<T, Error>;
+
+// The enum value's name, e.g. "input_invalid". For logs, never for UI text.
+std::string_view to_error_name(Error error);
+
+}  // namespace shared

@@ -1,5 +1,5 @@
 # local_time
 
-SNTP and time zone.
+SNTP, `ClockService` and the Stockholm time rule. Needs `calendar` for the date type.
 
-Not built yet. Plan: `docs/superpowers/specs/2026-12-24-workout-app-design.md` → "Firmware slices".
+Copied from esp32-commute-simple (Task 2, firmware base). Host tests: `tests/host/local_time/`.

@@ -1,0 +1,188 @@
+#include <doctest/doctest.h>
+
+#include "calendar/date.h"
+#include "fakes/fake_clock.h"
+#include "fakes/fake_scheduler.h"
+#include "fakes/fake_system_time.h"
+#include "fakes/memory_kv_store.h"
+#include "local_time/service/clock_service.h"
+
+using namespace local_time;
+
+namespace {
+int64_t utc(int y, int m, int d, int h, int min) {
+  return static_cast<int64_t>(calendar::to_day_number({y, m, d})) * 86400 + h * 3600 + min * 60;
+}
+
+struct Rig {
+  FakeClock clock;
+  FakeScheduler scheduler;
+  MemoryKvStore store;
+  FakeSystemTime system_time;
+  ClockService service{clock, scheduler, store, system_time};
+  int32_t known_count = 0;
+  Rig() {
+    system_time.clock = &clock;
+    service.on_time_known = [this] { ++known_count; };
+  }
+};
+}  // namespace
+
+TEST_CASE("server time sets an unknown clock, then only when 2 s off") {
+  Rig rig;
+  rig.service.start();
+  CHECK_FALSE(rig.service.is_known());
+  const int64_t t = utc(2026, 12, 5, 16, 0);
+  rig.service.apply_server_time(t, 200);
+  REQUIRE(rig.system_time.set_unix_ms_calls.size() == 1);
+  CHECK(rig.system_time.set_unix_ms_calls[0] == t * 1000 + 100 + 500);
+  CHECK(rig.service.is_known());
+  CHECK(rig.known_count == 1);
+  CHECK(rig.service.get_last_date() == calendar::Date{2026, 12, 5});
+
+  // clock shows t (taken as t + 0.5 s); estimate for server time t + k is t + k + 0.5 s
+  rig.service.apply_server_time(t + 1, 0);  // 1 s off
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
+  rig.service.apply_server_time(t + 2, 0);  // 2 s off
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
+  CHECK(rig.known_count == 1);
+}
+
+TEST_CASE("a synced clock stays put for a reply's header wait") {
+  // HttpResponse::round_trip_ms is the header wait only (the device's client starts it after connect and TLS): a slow
+  // 1.5 s wait puts the estimate 0.75 s late, under the 2 s rule, so an SNTP-set clock is not moved.
+  Rig rig;
+  const int64_t t = utc(2026, 12, 5, 16, 0);
+  rig.clock.unix_s = t;
+  rig.service.start();
+  REQUIRE(rig.service.is_known());
+  rig.service.apply_server_time(t, 1500);
+  CHECK(rig.system_time.set_unix_ms_calls.empty());
+}
+
+TEST_CASE("a server date before 2025 is ignored") {
+  Rig rig;
+  rig.service.start();
+  rig.service.apply_server_time(0, 0);
+  CHECK_FALSE(rig.service.is_known());
+  CHECK(rig.system_time.set_unix_ms_calls.empty());
+}
+
+TEST_CASE("a server date from 2100 on is ignored") {
+  Rig rig;
+  rig.service.start();
+  rig.service.apply_server_time(utc(2100, 1, 1, 0, 0), 0);
+  CHECK_FALSE(rig.service.is_known());
+  CHECK(rig.system_time.set_unix_ms_calls.empty());
+}
+
+TEST_CASE("an SNTP-synced clock is never moved by a date header until SNTP has been silent for 3 hours") {
+  Rig rig;
+  rig.service.start();
+  rig.service.set_link_up(true);
+  const int64_t t = utc(2026, 12, 5, 16, 0);
+  rig.clock.unix_s = t;
+  rig.system_time.on_synced();
+  rig.scheduler.run_due();
+  REQUIRE(rig.service.is_known());
+  rig.service.apply_server_time(t - 60, 0);  // a cached reply, a minute old
+  rig.service.apply_server_time(t + 60, 0);
+  CHECK(rig.system_time.set_unix_ms_calls.empty());
+
+  // SNTP's hourly polls keep the clock trusted (their callback comes from the round that already ended)
+  rig.clock.advance_s(2 * 3600);
+  rig.system_time.on_synced();
+  rig.scheduler.run_due();
+  rig.clock.advance_s(2 * 3600);
+  rig.service.apply_server_time(rig.clock.unix_s - 60, 0);
+  CHECK(rig.system_time.set_unix_ms_calls.empty());
+
+  // no sync for 3 hours: the header may correct the clock again
+  rig.clock.advance_s(3600);
+  rig.service.apply_server_time(rig.clock.unix_s + 10, 0);
+  REQUIRE(rig.system_time.set_unix_ms_calls.size() == 1);
+}
+
+TEST_CASE("a clock the system set but SNTP never synced takes a date header 2 s off") {
+  Rig rig;
+  const int64_t t = utc(2026, 12, 5, 16, 0);
+  rig.clock.unix_s = t;
+  rig.service.start();
+  REQUIRE(rig.service.is_known());
+  rig.service.apply_server_time(t + 30, 0);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
+}
+
+TEST_CASE("a clock the system already set is known at start") {
+  Rig rig;
+  rig.clock.unix_s = utc(2026, 12, 5, 16, 0);
+  rig.service.start();
+  CHECK(rig.service.is_known());
+  CHECK(rig.known_count == 1);
+}
+
+TEST_CASE("no SNTP answer in 30 s moves to the next server; both failed: date fallback due") {
+  Rig rig;
+  rig.service.start();
+  rig.service.set_link_up(true);
+  REQUIRE(rig.system_time.started_servers.size() == 1);
+  CHECK(rig.system_time.started_servers[0] == "ntp.netnod.se");
+  rig.scheduler.advance_ms(29999);
+  CHECK(rig.system_time.started_servers.size() == 1);
+  CHECK_FALSE(rig.service.is_date_fallback_due());
+  rig.scheduler.advance_ms(1);
+  REQUIRE(rig.system_time.started_servers.size() == 2);
+  CHECK(rig.system_time.started_servers[1] == "pool.ntp.org");
+  CHECK_FALSE(rig.service.is_date_fallback_due());
+  rig.scheduler.advance_ms(30000);
+  CHECK(rig.service.is_date_fallback_due());
+  CHECK_FALSE(rig.system_time.is_sntp_running);
+  // back to the first server after an hour
+  rig.scheduler.advance_ms(3600000);
+  CHECK(rig.system_time.started_servers.size() == 3);
+  CHECK(rig.system_time.started_servers[2] == "ntp.netnod.se");
+}
+
+TEST_CASE("an SNTP answer makes the time known and cancels the timeout") {
+  Rig rig;
+  rig.service.start();
+  rig.service.set_link_up(true);
+  rig.clock.unix_s = utc(2026, 12, 5, 16, 0);
+  rig.system_time.on_synced();
+  rig.scheduler.run_due();
+  CHECK(rig.service.is_known());
+  CHECK(rig.known_count == 1);
+  rig.scheduler.advance_ms(60000);
+  CHECK(rig.system_time.started_servers.size() == 1);
+  CHECK_FALSE(rig.service.is_date_fallback_due());
+}
+
+TEST_CASE("link down stops SNTP and the date fallback needs the link") {
+  Rig rig;
+  rig.service.start();
+  rig.service.set_link_up(true);
+  rig.scheduler.advance_ms(60000);
+  REQUIRE(rig.service.is_date_fallback_due());
+  rig.service.set_link_up(false);
+  CHECK_FALSE(rig.service.is_date_fallback_due());
+  rig.scheduler.advance_ms(7200000);
+  CHECK(rig.system_time.started_servers.size() == 2);
+}
+
+TEST_CASE("last date is loaded and written at most once a day") {
+  Rig rig;
+  rig.store.write_string("last_date", "20261204");
+  const size_t before = rig.store.get_write_count();
+  rig.service.start();
+  CHECK(rig.service.get_last_date() == calendar::Date{2026, 12, 4});
+  CHECK(rig.store.get_write_count() == before);
+  rig.service.apply_server_time(utc(2026, 12, 5, 16, 0), 0);
+  CHECK(rig.store.get_write_count() == before + 1);
+  rig.scheduler.advance_ms(3 * 3600 * 1000);  // hourly checks the same day
+  rig.clock.advance_s(3 * 3600);
+  CHECK(rig.store.get_write_count() == before + 1);
+  rig.clock.advance_s(24 * 3600);
+  rig.scheduler.advance_ms(3600 * 1000);
+  CHECK(rig.store.get_write_count() == before + 2);
+  CHECK(rig.service.get_last_date() == calendar::Date{2026, 12, 6});
+}

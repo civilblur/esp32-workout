@@ -1,0 +1,46 @@
+#pragma once
+// A made-up Wi-Fi radio behind network::WifiRadio, for the simulator and host tests. It sees three networks: "Hemma"
+// (3 bars, locked, password demo1234), "Grannen" (1 bar, open) and "Kontoret" (a login network the device cannot
+// join). Answers go through scheduler.post_job, like the hardware's.
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <string_view>
+
+#include "network/port/wifi_radio.h"
+#include "shared/port/scheduler.h"
+
+namespace demo {
+
+inline constexpr std::string_view kDemoWifiPassword = "demo1234";
+
+class DemoWifiRadio final : public network::WifiRadio {
+ public:
+  explicit DemoWifiRadio(shared::Scheduler& scheduler);
+
+  void start_scan() override;
+  void start_join(const network::WifiCredentials& credentials) override;
+  void stop_join() override;
+  void stop_radio() override;
+  void start_radio() override;
+  void set_hostname(std::string_view hostname) override { hostname_ = std::string{hostname}; }
+
+  // The router off (or out of range): joins fail, and a link that is up drops (WifiDisconnected) at once.
+  void set_router_down(bool is_down);
+
+  bool is_powered() const { return is_powered_; }
+  const std::string& get_hostname() const { return hostname_; }
+
+ private:
+  void answer_later(std::function<void()> answer, bool is_join);
+
+  shared::Scheduler& scheduler_;
+  bool is_powered_ = true;
+  bool is_router_down_ = false;
+  bool is_connected_ = false;
+  uint32_t join_generation_ = 0;   // bumped when the link is left or a join replaced: join answers on their way drop
+  uint32_t power_generation_ = 0;  // bumped at power down: every answer on its way drops, scans included
+  std::string hostname_;
+};
+
+}  // namespace demo

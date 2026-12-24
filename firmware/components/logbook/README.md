@@ -1,5 +1,5 @@
 # logbook
 
-The event log (diagnostics, not training data).
+The event log, log ring and crash tail (diagnostics, not training data). Counts failed fetches (`note_fetch_failure`).
 
-Not built yet. Plan: `docs/superpowers/specs/2026-12-24-workout-app-design.md` → "Firmware slices".
+Copied from esp32-commute-simple (Task 2, firmware base). Host tests: `tests/host/logbook/`.
