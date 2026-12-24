@@ -1,9 +1,8 @@
-//! Seed data: the owner's exercises, Routines A and B, the rotation and the settings (R17, R18).
+//! Seed data: the owner's exercises, Routines A and B, the rotation, the settings and the dumbbell equipment (R17, R18).
 
 use crate::error::StoreError;
 use crate::protocol::Record;
-use crate::store::records::apply_records_in;
-use crate::store::{meta_get, meta_set};
+use crate::store::records::apply_records;
 use rusqlite::Connection;
 use serde::Deserialize;
 
@@ -21,15 +20,10 @@ pub fn seed_records() -> Vec<Record> {
         .records
 }
 
-/// Enters the seed once per database: the records and `meta.seeded` commit together.
-/// Returns true when it seeded now.
-pub fn ensure_seeded(c: &mut Connection, now_ms: i64) -> Result<bool, StoreError> {
-    let tx = c.transaction()?;
-    if meta_get(&tx, "seeded")?.is_some() {
-        return Ok(false);
-    }
-    apply_records_in(&tx, &seed_records(), now_ms)?;
-    meta_set(&tx, "seeded", "1")?;
-    tx.commit()?;
-    Ok(true)
+/// Applies the seed on every start, so records added to it later reach old databases. A seed version has time 0 and
+/// the seed writer, so a stored edit or hide always wins and an unchanged record is a tie: nothing comes back and no
+/// change number moves. Returns how many records were new.
+pub fn ensure_seeded(c: &mut Connection, now_ms: i64) -> Result<usize, StoreError> {
+    let (stored, _) = apply_records(c, &seed_records(), now_ms)?;
+    Ok(stored)
 }

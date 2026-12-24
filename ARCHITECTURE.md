@@ -39,7 +39,7 @@ The general rules the firmware follows (feature slices, layers, purity, one main
 | `config` | The environment variables and the paths under the data dir |
 | `protocol`, `conflict` | Wire types and their validation; the one comparison rule |
 | `store/` | SQLite: `records`, `accounts`, `devices`, `ha_options`, `backup` (daily copy, private directories) |
-| `seed` | Enters `protocol/seed.json` once per database |
+| `seed` | Applies `protocol/seed.json` on every start (an edit or hide wins) |
 | `auth`, `pairing`, `ids`, `clock` | Password and token hashing, the login limiter, pairing codes, random ids, the time source |
 | `api/` | HTTP handlers and the router; `extract` gives rejections the API's error shape |
 | `stats/` | The data points behind the graphs |

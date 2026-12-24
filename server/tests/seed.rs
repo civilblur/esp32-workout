@@ -3,8 +3,8 @@ use common::*;
 use serde_json::{Value, json};
 use workoutd::ids::{SEED_WRITER, seed_id};
 use workoutd::seed::{ensure_seeded, seed_records};
-use workoutd::store::Store;
 use workoutd::store::records::*;
+use workoutd::store::{Store, meta_set};
 
 const EXERCISES: [(&str, &str); 15] = [
     ("front-squats", "3dc2b587efdd71d81810a42c910d4fd0"),
@@ -204,33 +204,64 @@ fn routines_match_the_owner_notes() {
     assert_eq!(find(SETTINGS).data["weekly_target"], 2);
 }
 
-#[test]
-fn seeding_happens_once_and_never_resurrects() {
-    let dir = temp_dir();
-    let path = dir.join("w.db");
-    let bench = ex("bench-press");
+/// An edit of the seeded exercise `bench-press` by writer `W_A`.
+fn bench_edit(name: &str, hidden: bool) -> workoutd::protocol::Record {
+    let mut r = rec(
+        "exercise",
+        &ex("bench-press"),
+        T0,
+        W_A,
+        1,
+        json!({"name": name}),
+    );
+    r.hidden = hidden;
+    r
+}
+
+/// Seeds a file database, applies `edit`, reopens it and seeds again: what the next start does.
+fn reseed_after(edit: workoutd::protocol::Record) -> workoutd::protocol::PulledRecord {
+    let path = temp_dir().join("w.db");
     {
         let s = Store::open(&path).unwrap();
         let mut c = s.lock();
-        assert!(ensure_seeded(&mut c, T0).unwrap());
-        assert_eq!(count(&c).unwrap(), 22);
-        let mut hidden = rec(
-            "exercise",
-            &bench,
-            T0,
-            W_A,
-            1,
-            json!({"name": "Bench press"}),
-        );
-        hidden.hidden = true;
-        let (stored, _) = apply_records(&mut c, &[hidden], T0).unwrap();
-        assert_eq!(stored, 1);
+        assert_eq!(ensure_seeded(&mut c, T0).unwrap(), 22);
+        assert_eq!(apply_records(&mut c, &[edit], T0).unwrap(), (1, 0));
     }
     let s = Store::open(&path).unwrap();
     let mut c = s.lock();
-    assert!(!ensure_seeded(&mut c, T0 + 1).unwrap());
-    assert!(get(&c, &bench).unwrap().unwrap().record.hidden);
+    let before = max_change_no(&c).unwrap();
+    assert_eq!(ensure_seeded(&mut c, T0 + 1).unwrap(), 0);
+    assert_eq!(max_change_no(&c).unwrap(), before);
     assert_eq!(count(&c).unwrap(), 22);
+    get(&c, &ex("bench-press")).unwrap().unwrap()
+}
+
+#[test]
+fn reseeding_keeps_an_edit() {
+    let kept = reseed_after(bench_edit("Bench", false));
+    assert_eq!(kept.record.data, json!({"name": "Bench"}));
+    assert_eq!(kept.record.writer, W_A);
+}
+
+#[test]
+fn reseeding_resurrects_nothing() {
+    assert!(reseed_after(bench_edit("Bench press", true)).record.hidden);
+}
+
+#[test]
+fn a_new_seed_record_reaches_a_seeded_database() {
+    let s = Store::open_in_memory().unwrap();
+    let mut c = s.lock();
+    // A database an earlier server seeded, before the equipment records existed.
+    let older: Vec<_> = seed_records()
+        .into_iter()
+        .filter(|r| r.kind != "handle" && r.kind != "weight_chip")
+        .collect();
+    apply_records(&mut c, &older, T0).unwrap();
+    meta_set(&c, "seeded", "1").unwrap();
+    assert_eq!(ensure_seeded(&mut c, T0 + 1).unwrap(), 3);
+    assert_eq!(count(&c).unwrap(), 22);
+    assert!(get(&c, HANDLE).unwrap().is_some());
 }
 
 #[tokio::test]

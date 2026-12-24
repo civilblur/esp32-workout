@@ -108,15 +108,17 @@ version that writer wrote. `change_no` is bumped only when a stored column reall
 
 ## Seed data (R17, R18)
 
-`seed.json` is `{"records":[…]}`: 22 records, the single source for the server and the firmware: 15 `exercise`
-(slug = its picture key), `routine` `routine-a` and `routine-b`, `rotation` `main`, `settings` `main`, `handle` `default` ("Dumbbell handle",
-1250 g, two, the default), `weight_chip` `2500` (2.5 kg × 4) and `500` (0.5 kg × 8). An id is the
-first 32 hex characters of SHA-256 of `sibyl-seed/<kind>/<slug>`; `writer` is `SEED_WRITER` (32 zeros),
-`changed_at_ms` 0, `approx` false, `hidden` false, no `seq`. The server enters it once per database
-(`meta.seeded = "1"`) and never again, so a hidden or edited seed record stays so. A device stores seed records as
-pulled records, never in its outbox, so any real edit (later time) wins. Exercises have `weight_g` 0 (the first set
-fixes the carried weight), `rest_s` 90 and `sets` × `reps` from the mockups; routines are type `full_body` with one
-`{"variant_block":true}` item (Routine A at the end, Routine B after the shoulder press).
+`seed.json` is `{"records":[…]}`: 22 records, the single source for the server and the firmware: 15 `exercise` (slug
+= its picture key), `routine` `routine-a` and `routine-b`, `rotation` `main`, `settings` `main`, `handle` `default`
+("Dumbbell handle", 1250 g, two, the default), `weight_chip` `2500` (2.5 kg × 4) and `500` (0.5 kg × 8). An id is
+the first 32 hex characters of SHA-256 of `sibyl-seed/<kind>/<slug>`; `writer` is `SEED_WRITER` (32 zeros),
+`changed_at_ms` 0, `approx` false, `hidden` false, no `seq`. The server applies it on every start, by the conflict
+rule: a seed version (time 0, the seed writer) loses to any edit or hide, so nothing comes back, and a record added
+to the seed later reaches an existing database. A changed seed record under the same id does **not** reach a
+database that already holds it (a full tie). A device stores seed records as pulled records, never in its outbox, so
+any real edit (later time) wins. Exercises have `weight_g` 0 (the first set fixes the carried weight), `rest_s` 90
+and `sets` × `reps` from the mockups; routines are type `full_body` with one `{"variant_block":true}` item (Routine
+A at the end, Routine B after the shoulder press).
 
 ## Endpoints
 
