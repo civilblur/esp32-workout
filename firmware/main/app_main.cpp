@@ -33,6 +33,8 @@
 #include "esp_random.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "history/service/load_training.h"
 #include "journal/adapter/journal_partition.h"
 #include "journal/adapter/littlefs_journal_files.h"
@@ -351,6 +353,10 @@ extern "C" void app_main() {
   auto* journal = new journal::Journal(*journal_files, is_stores_read_only);
   device = new Device(crash_start.is_safe_start, is_stores_read_only, *journal);
   open_training(*device, mount, new_writer_id, journal_started_us);
+  // What the journal and the training store cost: this task's least free stack so far (bytes) and the memory left.
+  ESP_LOGI(kLogTag, "app_main: stack %u of %u B never used", static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)),
+           static_cast<unsigned>(CONFIG_ESP_MAIN_TASK_STACK_SIZE));
+  log_memory("training loaded", false);
   device->loop.start();
   device->loop.post_job([start_mode, is_safe_start = crash_start.is_safe_start] {
     app::start_serial_dispatch({.scheduler = device->loop,
