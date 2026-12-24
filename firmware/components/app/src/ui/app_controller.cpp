@@ -1,0 +1,178 @@
+// AppController: setup, then the tab frame. See app_controller.h.
+#include "app_controller.h"
+
+#include <utility>
+
+#include "app/model/start_plan.h"
+#include "app/ui/safe_start_view.h"
+#include "app_shell/frame.h"
+#include "copy/time_text.h"
+#include "local_time/model/stockholm_time.h"
+#include "setup_controller.h"
+
+namespace app::ui {
+namespace {
+
+constexpr uint32_t kClockTickMs = 60'000;
+
+shared::LinkState to_link_state(const network::WifiLink& link) {
+  switch (link.status) {
+    case network::WifiStatus::connected: return shared::LinkState::up;
+    case network::WifiStatus::joining: return shared::LinkState::joining;
+    default: return shared::LinkState::lost;
+  }
+}
+
+const char* to_tab_name(app_shell::AppTab tab) {
+  switch (tab) {
+    case app_shell::AppTab::home: return "home";
+    case app_shell::AppTab::routines: return "routines";
+    case app_shell::AppTab::stats: return "stats";
+    case app_shell::AppTab::music: return "music";
+    case app_shell::AppTab::settings: return "settings";
+  }
+  return "?";
+}
+
+}  // namespace
+
+AppController::AppController(const AppPorts& ports) : ports_(ports) {}
+
+AppController::~AppController() {
+  *alive_ = false;
+  setup_.reset();  // gives the network's callbacks back
+  ports_.network.on_link_changed = {};
+  ports_.clock.on_time_known = {};
+  ports_.clock.on_clock_set = {};
+  if (screen_ != nullptr) lv_obj_delete_async(screen_);
+}
+
+void AppController::log(std::string_view line) const {
+  if (ports_.log) ports_.log(line);
+}
+
+void AppController::start() {
+  if (should_start_wifi(ports_.start_mode)) {
+    start_normal();
+  } else {
+    start_safe();
+  }
+}
+
+void AppController::start_safe() {
+  const StartPlan plan = make_start_plan({.is_safe_start = true, .has_setup = true});
+  log("app: safe start");
+  const std::function<void()> restart = ports_.restart;
+  open_safe_start({{copy::Language::en, std::nullopt}}, [restart] {
+    if (restart) restart();
+  });
+  adopt_screen();
+  // Tries again after kSafeStartRetryMs (a tap on "Start again" restarts at once).
+  if (plan.retry_after_ms > 0 && restart) {
+    ports_.scheduler.post_delayed_job(static_cast<uint32_t>(plan.retry_after_ms), [alive = std::weak_ptr<bool>(alive_), restart] {
+      if (!alive.expired()) restart();
+    });
+  }
+}
+
+void AppController::start_normal() {
+  const std::weak_ptr<bool> alive = alive_;
+  ports_.network.on_link_changed = [this, alive](const network::WifiLink& link) {
+    if (!alive.expired()) apply_link(link);
+  };
+  ports_.clock.on_clock_set = [this, alive](local_time::ClockSetBy by) {
+    if (alive.expired()) return;
+    const std::string_view source = by == local_time::ClockSetBy::sntp          ? "sntp"
+                                    : by == local_time::ClockSetBy::date_header ? "date header"
+                                                                                : "system";
+    ports_.event_log.note_clock_set(source);
+    log("clock: synced (" + std::string(source) + ")");
+  };
+  ports_.clock.on_time_known = [this, alive] {
+    if (!alive.expired()) refresh_clock();
+  };
+  ports_.clock.start();
+  ports_.network.start();
+
+  SetupController::Hooks hooks;
+  hooks.adopt_screen = [this, alive] {
+    if (!alive.expired()) adopt_screen();
+  };
+  hooks.on_done = [this, alive] {
+    // Not inside the setup controller's own callback: it is freed from the main loop.
+    ports_.scheduler.post_job([this, alive] {
+      if (!alive.expired()) open_home_after_setup();
+    });
+  };
+  hooks.log = [this, alive](std::string_view line) {
+    if (!alive.expired()) log(line);
+  };
+  setup_ = std::make_unique<SetupController>(ports_.network, ports_.clock, ports_.scheduler, std::move(hooks));
+  setup_->start();
+}
+
+void AppController::open_home_after_setup() {
+  if (!setup_) return;
+  setup_.reset();
+  log("app: home");
+  show_tab(app_shell::AppTab::home);
+  post_clock_tick();
+}
+
+void AppController::show_tab(app_shell::AppTab tab) {
+  tab_ = tab;
+  app_shell::FrameView view;
+  view.clock_text = get_clock_text();
+  view.selected_tab = tab;
+  const std::weak_ptr<bool> alive = alive_;
+  view.on_tab = [this, alive](app_shell::AppTab picked) {
+    if (alive.expired() || picked == tab_) return;
+    log(std::string("app: tab ") + to_tab_name(picked));
+    show_tab(picked);
+  };
+  content_ = app_shell::make_frame(view);  // an empty content area: the tab's own screens come with their features
+  lv_screen_load(lv_obj_get_screen(content_));
+  adopt_screen();
+}
+
+void AppController::adopt_screen() {
+  lv_obj_t* active = lv_screen_active();
+  if (active == screen_) return;
+  lv_obj_t* old = std::exchange(screen_, active);
+  if (old != nullptr) lv_obj_delete_async(old);
+  if (lv_obj_get_screen(content_ != nullptr ? content_ : active) != active) content_ = nullptr;
+}
+
+void AppController::apply_link(const network::WifiLink& link) {
+  const shared::LinkState state = to_link_state(link);
+  log(std::string("link: ") + (state == shared::LinkState::up ? "up" : state == shared::LinkState::joining ? "joining" : "lost"));
+  ports_.event_log.note_link(state);
+  ports_.clock.set_link_up(state == shared::LinkState::up);
+}
+
+std::string AppController::get_clock_text() const {
+  if (!ports_.clock.is_known()) return {};
+  return copy::to_clock_text(local_time::to_stockholm(ports_.wall_clock.get_unix_s()).minute_of_day);
+}
+
+// The clock line, in place when the frame is up; a frame built without a clock is built again.
+void AppController::refresh_clock() {
+  if (content_ == nullptr || setup_) return;
+  app_shell::FrameView view;
+  view.clock_text = get_clock_text();
+  view.selected_tab = tab_;
+  if (!app_shell::update_frame(content_, view)) show_tab(tab_);
+}
+
+// Each minute, at the minute: the clock line changes.
+void AppController::post_clock_tick() {
+  const int64_t second = ports_.wall_clock.get_unix_s() % 60;
+  const uint32_t wait_ms = ports_.clock.is_known() ? static_cast<uint32_t>((60 - second) * 1000) : kClockTickMs;
+  ports_.scheduler.post_delayed_job(wait_ms, [this, alive = std::weak_ptr<bool>(alive_)] {
+    if (alive.expired()) return;
+    refresh_clock();
+    post_clock_tick();
+  });
+}
+
+}  // namespace app::ui

@@ -5,16 +5,12 @@
 #   firmware/tools/sim.sh shots            build, then write build/sim-shots/<scenario>.png for every scenario and
 #                                 build/sim-shots/index.html; then the layout system's checks (tools/check_roles.py,
 #                                 tools/check_layout.py on build/sim-shots/layout.json) and the contact sheets
-#                                 (tools/contact_sheet.py: contact-art.png …); exit 1 if any of it fails
+#                                 (tools/contact_sheet.py); exit 1 if any of it fails
 #   firmware/tools/sim.sh walk <name>      build, then run that walk headless: a finger taps, types and drags; fails at the first
 #                                 text it can't find or log line that doesn't come (setup.typing.sv, setup.wheels.sv);
 #                                 a walk's shots go to build/sim-walks/<name>/ (app.first_run.sv)
-#   firmware/tools/sim.sh web              build the browser version (Emscripten) to build/sim-web/index.html + sibyl_sim.js;
-#                                 open index.html straight from disk, no server needed
-#   firmware/tools/sim.sh shot <scenario>...   build, then write only these (a * matches any text, e.g. 'departures.*')
+#   firmware/tools/sim.sh shot <scenario>...   build, then write only these (a * matches any text, e.g. 'setup*')
 # Environment:
-#   SIM_BILINGUAL=1   also the two-language variants (<state>.sv+zh_hk, .zh_hk+sv); by default only sv, zh_hk and en
-#                     (owner decision 2026-12-03: one language at a time first)
 #   SIM_LIGHT=1       the light appearance, written to build/sim-shots-light/ (its own index)
 #   SIM_INDEX_UI_KIT=1  list the UI kit's gallery (ui_kit.*, developer screens) in index.html too; its PNGs are
 #                     always written
@@ -28,7 +24,7 @@ sim_binary="$build_dir/sibyl_sim"
 job_count="$(sysctl -n hw.ncpu 2>/dev/null || nproc)"
 
 show_usage() {
-  echo "usage: firmware/tools/sim.sh run [scenario] | list | shots | shot <scenario>... | walk <name> | web" >&2
+  echo "usage: firmware/tools/sim.sh run [scenario] | list | shots | shot <scenario>... | walk <name>" >&2
 }
 
 make_sim() {
@@ -38,28 +34,9 @@ make_sim() {
   cmake --build "$build_dir" --parallel "$job_count"
 }
 
-make_web() {
-  local web_dir="$repo_root/build/sim-web"
-  command -v emcc >/dev/null && command -v emcmake >/dev/null || { echo "sim.sh: emcc not found (brew install emscripten)" >&2; return 1; }
-  local want_emcc have_emcc
-  want_emcc="$(sed -n 's/^# toolchain-emcc \([^ ]*\) .*/\1/p' "$repo_root/tools/deps.txt")"
-  have_emcc="$(emcc --version | head -1 | sed -n 's/.* \([0-9][^ ]*\)$/\1/p')"
-  if [[ -z "$want_emcc" || "$have_emcc" != "$want_emcc" ]]; then
-    echo "sim.sh: emcc is '$have_emcc', tools/deps.txt pins '$want_emcc'; install that version or update the pin" >&2
-    return 1
-  fi
-  "$repo_root/tools/fetch_deps.sh" lvgl stb cjson
-  emcmake cmake -S "$repo_root/sim" -B "$web_dir" -DCMAKE_BUILD_TYPE=Release \
-    -DFETCHCONTENT_BASE_DIR="$repo_root/build/fetchcontent-web" -DPINNED_DEPS_DIR="$repo_root/build/deps" >/dev/null
-  cmake --build "$web_dir" --parallel "$job_count"
-  echo "sim.sh: $web_dir/index.html"
-  ls -l "$web_dir/index.html" "$web_dir/sibyl_sim.js"
-}
-
-# build/sim-shots/index.html: a section per area (text before the first dot), a row per state, the language
-# variants side by side captioned with the language, a filter per language. sim.* (the smoke test, the app's checks) is left out, and so is the UI
-# kit's gallery (ui_kit.*) unless SIM_INDEX_UI_KIT=1: it is for developers, not for the owner. The layout proofs
-# (states named width_*, e.g. home.width_120) are hidden until the "width proofs" filter is ticked.
+# build/sim-shots/index.html: a section per area (text before the first dot), a row per state. The smoke test is left
+# out, and so is the UI kit's gallery (ui_kit.*) unless SIM_INDEX_UI_KIT=1: it is for developers, not for the owner.
+# The layout proofs (states named width_*, e.g. home.width_120) are hidden until the "width proofs" filter is ticked.
 write_shot_index() {
   local index_path="$shots_dir/index.html" built_at name
   built_at="$(date '+%Y-%m-%d %H:%M:%S')"
@@ -89,25 +66,14 @@ write_shot_index() {
 </head>
 <body>
 <h1>SIBYL SYSTEM OS screens &middot; built $built_at</h1>
-<p>Contact sheets:
-<a href="contact-art.png">artwork (every picture, both sizes)</a></p>
 <div class="filters">
-  <label><input type="checkbox" data-lang="sv" checked> sv</label>
-  <label><input type="checkbox" data-lang="zh_hk" checked> zh_hk</label>
-  <label><input type="checkbox" data-lang="en" checked> en</label>
 HTML
-    if [[ "${SIM_BILINGUAL:-}" == "1" ]]; then
-      cat <<'HTML'
-  <label><input type="checkbox" data-lang="sv+zh_hk" checked> sv+zh_hk</label>
-  <label><input type="checkbox" data-lang="zh_hk+sv" checked> zh_hk+sv</label>
-HTML
-    fi
     cat <<'HTML'
   <label><input type="checkbox" data-proofs> width proofs (width_*)</label>
 </div>
 HTML
     for name in $("$sim_binary" --list); do
-      [[ "$name" == sim.* ]] && continue  # sim.smoke and the app's checks (sim.app_*): no screens to look at
+      [[ "$name" == smoke ]] && continue  # the harness check: no screen to look at
       [[ "$name" == ui_kit.* && "${SIM_INDEX_UI_KIT:-}" != "1" ]] && continue
       if [[ -e "$shots_dir/$name.png" ]]; then echo "$name"; else echo "FAILED $name"; fi
     done | awk '
@@ -247,9 +213,6 @@ case "$command" in
     rm -rf "build/sim-walks/$2"
     mkdir -p "build/sim-walks/$2"
     exec "$sim_binary" --headless --scenario "$2" --walk
-    ;;
-  web)
-    make_web
     ;;
   shot)
     shift

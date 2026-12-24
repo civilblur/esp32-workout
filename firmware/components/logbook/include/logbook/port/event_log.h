@@ -23,4 +23,13 @@ class EventLog {
   virtual void note_setting(std::string_view name_space, std::string_view key, SettingChange change) = 0;
 };
 
+// An event log that keeps nothing: where none runs (the simulator; a board without the `log` partition).
+class NullEventLog final : public EventLog {
+ public:
+  void note_link(shared::LinkState) override {}
+  void note_fetch_failure(shared::Error) override {}
+  void note_clock_set(std::string_view) override {}
+  void note_setting(std::string_view, std::string_view, SettingChange) override {}
+};
+
 }  // namespace logbook
