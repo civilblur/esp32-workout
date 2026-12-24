@@ -1,4 +1,5 @@
 pub mod accounts;
+pub mod backup;
 pub mod devices;
 pub mod ha_options;
 pub mod records;

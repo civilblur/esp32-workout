@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Run the built image and walk the whole API once: setup, pair, push, pull, stats, restart, backup, user.
+# Uses only its own container and volume. Prints status lines only, never a token, cookie or pairing code (R48).
+set -euo pipefail
+server="$(cd "$(dirname "$0")/.." && pwd)"
+fixtures="$server/../protocol/fixtures"
+
+name=workoutd-smoke
+volume=workoutd-smoke-data
+base=http://127.0.0.1:18787
+tmp=$(mktemp -d)
+
+cleanup() {
+  status=$?
+  # The setup token comes from the environment here, so the server's log holds no secret.
+  [ "$status" -eq 0 ] || docker logs --tail 30 "$name" 2>&1 || true
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  docker volume rm "$volume" >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+fail() {
+  echo "SMOKE FAILED: $*" >&2
+  exit 1
+}
+
+expect() { # <what> <got> <want>
+  [ "$2" = "$3" ] || fail "$1: got '$2', want '$3'"
+  echo "ok: $1 = $3"
+}
+
+wait_health() {
+  for _ in $(seq 1 40); do
+    if curl -fsS --max-time 2 "$base/api/v1/health" >/dev/null 2>&1; then
+      echo "ok: health"
+      return
+    fi
+    sleep 0.5
+  done
+  fail "no health within 20 s"
+}
+
+api() { # <curl args…>; fails on any non-2xx reply
+  curl -fsS --max-time 10 "$@"
+}
+
+# Leftovers of a killed earlier run.
+docker rm -f "$name" >/dev/null 2>&1 || true
+docker volume rm "$volume" >/dev/null 2>&1 || true
+docker volume create "$volume" >/dev/null
+
+# A throwaway setup token, handed over through the environment so it is on no command line and in no log.
+WORKOUTD_SETUP_TOKEN=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+export WORKOUTD_SETUP_TOKEN
+docker run -d --name "$name" --pull=never -p 127.0.0.1:18787:8787 -v "$volume:/data" \
+  -e WORKOUTD_SETUP_TOKEN sibyl-workoutd:local >/dev/null
+wait_health
+
+# Request bodies and credentials travel by stdin and 0600 files, not by arguments.
+umask 077
+user=$(jq -n '{username: "smoke", password: "secret1", setup_token: env.WORKOUTD_SETUP_TOKEN}' |
+  api -c "$tmp/cookies" -H 'content-type: application/json' --data-binary @- "$base/api/v1/setup" |
+  jq -r .username)
+expect "setup user" "$user" smoke
+
+code=$(api -b "$tmp/cookies" -X POST "$base/api/v1/pairing-codes" | jq -r .code)
+CODE="$code" jq -n '{code: env.CODE, name: "smoke device"}' |
+  api -H 'content-type: application/json' --data-binary @- "$base/api/v1/pair" >"$tmp/pair.json"
+printf 'authorization: Bearer %s\n' "$(jq -er .token "$tmp/pair.json")" >"$tmp/device-header"
+echo "ok: paired"
+
+acked=$(api -H @"$tmp/device-header" -H 'content-type: application/json' \
+  --data-binary @"$fixtures/push-request.json" "$base/api/v1/sync" | jq -r .acked_seq)
+expect "push acked_seq" "$acked" 3
+
+pulled() {
+  api -H @"$tmp/device-header" "$base/api/v1/changes?since=0" | jq -r '.records | length'
+}
+expect "pulled records" "$(pulled)" 22
+
+count=$(api -b "$tmp/cookies" "$base/api/v1/stats/training-days?range=4w&today=2026-12-24" |
+  jq -r '.weeks[] | select(.start == "2026-12-21") | .count')
+expect "training days in the week of 12-21" "$count" 1
+
+docker restart "$name" >/dev/null
+wait_health
+expect "pulled records after restart" "$(pulled)" 22
+
+docker exec "$name" sh -c 'ls /data/backup/workout-*.db' >/dev/null || fail "no backup in /data/backup"
+echo "ok: backup exists"
+expect "server uid" "$(docker exec "$name" stat -c %u /proc/1)" 10001
+
+echo "SMOKE OK"

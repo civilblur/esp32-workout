@@ -1,6 +1,7 @@
 pub mod api;
 pub mod auth;
 pub mod clock;
+pub mod config;
 pub mod conflict;
 pub mod error;
 pub mod ids;

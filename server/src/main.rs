@@ -1,21 +1,79 @@
+use std::error::Error;
+use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
+use tokio::signal::unix::{SignalKind, signal};
 use workoutd::api::{AppState, router};
-use workoutd::clock::SystemClock;
+use workoutd::clock::{Clock, SystemClock};
+use workoutd::config::Config;
+use workoutd::error::StoreError;
+use workoutd::seed::ensure_seeded;
+use workoutd::stats::days::Day;
 use workoutd::store::Store;
+use workoutd::store::backup::{backup_once, prune};
+
+const BACKUP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+const BACKUPS_KEPT: usize = 7;
 
 #[tokio::main]
-async fn main() {
-    let store = Store::open_in_memory().expect("open store");
-    let state = AppState::new(store, Arc::new(SystemClock));
+async fn main() -> Result<(), Box<dyn Error>> {
+    let config = Config::from_env()?;
+    std::fs::create_dir_all(&config.data_dir)?;
+    let store = Store::open(&config.db_path())?;
+    let clock = Arc::new(SystemClock);
+    ensure_seeded(&mut store.lock(), clock.now_ms())?;
+
+    let state = AppState::new(store, clock);
     if state.setup_token_generated
         && let Some(t) = state.setup_token.lock().unwrap().as_ref()
     {
         // The one secret ever logged: the owner reads it from `docker logs` to create the first account.
         eprintln!("setup token: {t}");
     }
-    let app = router(state);
-    let addr = "127.0.0.1:8787";
-    let listener = tokio::net::TcpListener::bind(addr).await.expect("bind");
-    eprintln!("workoutd listening on {addr}");
-    axum::serve(listener, app).await.expect("serve");
+
+    // Both handlers are in place before the first request, so a stop right after start is still graceful. As PID 1 in
+    // the container, SIGTERM would otherwise be ignored.
+    let mut terminate = signal(SignalKind::terminate())?;
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    let listener = tokio::net::TcpListener::bind(config.listen).await?;
+    eprintln!(
+        "workoutd {} listening on {}, data {}",
+        env!("CARGO_PKG_VERSION"),
+        config.listen,
+        config.data_dir.display()
+    );
+    tokio::spawn(backup_daily(state.clone(), config.clone()));
+    axum::serve(listener, router(state))
+        .with_graceful_shutdown(async move {
+            tokio::select! {
+                _ = terminate.recv() => {}
+                _ = interrupt.recv() => {}
+            }
+        })
+        .await?;
+    Ok(())
+}
+
+/// One backup now and one every 24 h. A failure is logged and the server keeps running.
+async fn backup_daily(state: AppState, config: Config) {
+    let mut ticks = tokio::time::interval(BACKUP_EVERY);
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        ticks.tick().await;
+        let (store, dir) = (state.store.clone(), config.backup_dir());
+        let day = Day::from_ms_utc(state.clock.now_ms()).to_string();
+        let done = tokio::task::spawn_blocking(move || backup(&store, &dir, &day)).await;
+        match done {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => eprintln!("backup failed: {e}"),
+            Err(e) => eprintln!("backup failed: {e}"),
+        }
+    }
+}
+
+fn backup(store: &Store, dir: &Path, day: &str) -> Result<(), StoreError> {
+    let path = backup_once(&store.lock(), dir, day)?;
+    eprintln!("backup written: {}", path.display());
+    prune(dir, BACKUPS_KEPT).map_err(StoreError::Io)?;
+    Ok(())
 }

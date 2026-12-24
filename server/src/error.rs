@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 pub enum StoreError {
     Sqlite(rusqlite::Error),
     Migration(String),
+    Io(std::io::Error),
 }
 
 impl From<rusqlite::Error> for StoreError {
@@ -20,6 +21,7 @@ impl std::fmt::Display for StoreError {
         match self {
             StoreError::Sqlite(e) => write!(f, "sqlite: {e}"),
             StoreError::Migration(m) => write!(f, "migration: {m}"),
+            StoreError::Io(e) => write!(f, "io: {e}"),
         }
     }
 }

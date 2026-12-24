@@ -1,0 +1,100 @@
+mod common;
+
+use common::*;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use workoutd::config::Config;
+use workoutd::seed::{ensure_seeded, seed_records};
+use workoutd::store::Store;
+use workoutd::store::backup::{backup_once, prune};
+use workoutd::store::records::{apply_records, count, get};
+
+fn config(vars: &[(&str, &str)]) -> Result<Config, String> {
+    let m: HashMap<&str, &str> = vars.iter().copied().collect();
+    Config::from_vars(|k| m.get(k).map(|v| v.to_string()))
+}
+
+#[test]
+fn config_defaults_and_overrides() {
+    let c = config(&[]).unwrap();
+    assert_eq!(c.data_dir, PathBuf::from("/data"));
+    assert_eq!(c.listen.to_string(), "0.0.0.0:8787");
+    assert_eq!(c.db_path(), PathBuf::from("/data/workout.db"));
+    assert_eq!(c.backup_dir(), PathBuf::from("/data/backup"));
+
+    let c = config(&[
+        ("WORKOUT_DATA_DIR", "/tmp/w"),
+        ("WORKOUT_LISTEN", "127.0.0.1:9000"),
+    ])
+    .unwrap();
+    assert_eq!(c.db_path(), PathBuf::from("/tmp/w/workout.db"));
+    assert_eq!(c.listen.to_string(), "127.0.0.1:9000");
+
+    assert!(config(&[("WORKOUT_LISTEN", "nonsense")]).is_err());
+}
+
+#[test]
+fn backup_is_a_readable_copy() {
+    let dir = temp_dir();
+    let backups = dir.join("backup"); // not there yet: backup_once makes it
+    let store = Store::open(&dir.join("workout.db")).unwrap();
+    ensure_seeded(&mut store.lock(), T0).unwrap();
+
+    let path = backup_once(&store.lock(), &backups, "2026-12-24").unwrap();
+    assert_eq!(path, backups.join("workout-2026-12-24.db"));
+    let copy = Store::open(&path).unwrap();
+    assert_eq!(count(&copy.lock()).unwrap(), 19);
+    drop(copy);
+
+    let mut hidden = seed_records().remove(0);
+    hidden.hidden = true;
+    hidden.changed_at_ms = T0;
+    hidden.writer = W_DEV.to_string();
+    apply_records(&mut store.lock(), std::slice::from_ref(&hidden), T0).unwrap();
+    std::fs::write(backups.join("workout-2026-12-24.db.tmp"), b"stale").unwrap();
+
+    backup_once(&store.lock(), &backups, "2026-12-24").unwrap();
+    let copy = Store::open(&path).unwrap();
+    assert!(
+        get(&copy.lock(), &hidden.id)
+            .unwrap()
+            .unwrap()
+            .record
+            .hidden
+    );
+    drop(copy);
+    assert!(
+        std::fs::read_dir(&backups).unwrap().all(|e| !e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".tmp"))
+    );
+}
+
+#[test]
+fn prune_keeps_the_newest_seven() {
+    let dir = temp_dir();
+    let others = [
+        "notes.txt",
+        "workout-2026-12-01.db-wal",
+        "workout-2026-12-02.db.tmp",
+    ];
+    for day in 16..=24 {
+        std::fs::write(dir.join(format!("workout-2026-12-{day}.db")), b"x").unwrap();
+    }
+    for name in others {
+        std::fs::write(dir.join(name), b"x").unwrap();
+    }
+
+    assert_eq!(prune(&dir, 7).unwrap(), 2);
+
+    assert!(!dir.join("workout-2026-12-16.db").exists());
+    assert!(!dir.join("workout-2026-12-17.db").exists());
+    for day in 18..=24 {
+        assert!(dir.join(format!("workout-2026-12-{day}.db")).exists());
+    }
+    for name in others {
+        assert!(dir.join(name).exists(), "{name}");
+    }
+}

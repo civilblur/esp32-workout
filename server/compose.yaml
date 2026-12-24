@@ -1,0 +1,15 @@
+# Build the image with tools/docker-build.sh (network off), not `compose build`.
+services:
+  workoutd:
+    image: sibyl-workoutd:local
+    pull_policy: never
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    ports: ["8787:8787"]
+    volumes:
+      - workout-data:/data
+    restart: unless-stopped
+
+volumes:
+  workout-data:

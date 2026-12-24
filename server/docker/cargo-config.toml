@@ -1,0 +1,6 @@
+# Image only (R2): the build takes every crate from vendor/ (tools/vendor.sh), never from the network.
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "vendor"
