@@ -99,8 +99,6 @@ void SetupController::enter_step() {
       }
       break;
     case SetupStep::wifi_password:
-      is_password_keyboard_shown_ = true;  // shows when the screen opens
-      break;
     case SetupStep::joining: {
       // The join gets kJoinTimeoutMs from here; then the flow says the network can't be used.
       const uint32_t generation = ++join_generation_;
@@ -136,7 +134,7 @@ void SetupController::open_wifi_list() {
       is_5ghz_help_shown_ = false;
       open_wifi_list();
     });
-    setup::open_wifi_unusable(help, back_to_list, back_to_list);
+    setup::open_wifi_unusable(help, back_to_list, {});
     if (hooks_.adopt_screen) hooks_.adopt_screen();
     return;
   }
@@ -148,7 +146,9 @@ void SetupController::open_wifi_list() {
   }
   view.is_scanning = is_scanning_;
   view.is_empty_scan = has_scanned_ && networks_.empty();
-  view.is_joining = state_.step == SetupStep::joining;
+  const bool is_joining = state_.step == SetupStep::joining;
+  view.is_joining = is_joining && !joining_row_;  // a saved network at boot: the header's spinner, no row
+  if (is_joining) view.joining_row = joining_row_;
   setup::open_wifi_list(
       view, {}, [this, alive = std::weak_ptr<bool>(alive_)](size_t row) {
         if (!alive.expired()) choose_network(row);
@@ -167,7 +167,9 @@ void SetupController::choose_network(size_t row) {
   is_password_shown_ = false;
   password_error_.reset();
   is_joining_with_password_ = false;
+  joining_row_.reset();
   const bool is_locked = chosen_network_.is_secured;
+  if (!is_locked) joining_row_ = row;  // shown before apply() draws the joining list
   apply(NetworkPicked{is_locked});
   if (!is_locked && state_.step == SetupStep::joining) network_.start_join({chosen_network_.ssid, ""});
 }
@@ -179,11 +181,8 @@ void SetupController::open_wifi_password() {
   view.is_shown = is_password_shown_;
   view.is_joining = state_.step == SetupStep::joining;
   view.error = password_error_;
-  view.is_keyboard_shown = is_password_keyboard_shown_;
+  view.is_password_ready = network::is_wpa_password;
   const std::weak_ptr<bool> alive = alive_;
-  view.on_keyboard_shown = [this, alive](bool is_shown) {
-    if (!alive.expired()) is_password_keyboard_shown_ = is_shown;
-  };
   setup::open_wifi_password(
       view, guard([this] { apply(Back{}); }),
       [this, alive](const std::string& password) {
@@ -201,13 +200,10 @@ void SetupController::open_wifi_password() {
 void SetupController::start_join(const std::string& password) {
   if (state_.step != SetupStep::wifi_password) return;
   password_ = password;
+  // The JOIN key is ready only for a WPA password, so an invalid one never gets here; if it does, nothing is tried.
+  if (!network::is_wpa_password(password)) return;
   const auto credentials = network::make_wifi_credentials(chosen_network_.ssid, password);
-  if (!credentials || password.empty()) {
-    // Not a password a network takes (WPA: 8–63 letters, or 64 hex digits): said under the field, nothing is tried.
-    password_error_ = copy::CopyId::wifi_wrong_password;
-    is_password_keyboard_shown_ = true;  // to type it again
-    return open_wifi_password();
-  }
+  if (!credentials) return;
   password_error_.reset();
   is_joining_with_password_ = true;
   apply(PasswordEntered{});  // shows the page again with the spinner
@@ -224,7 +220,21 @@ void SetupController::on_scan_done(std::vector<network::AccessPoint> networks) {
 // Only the join the user started ends here (an auto-join of a saved network reports through the link).
 void SetupController::on_join_done(network::JoinResult result) {
   if (state_.step != SetupStep::joining) return;
+  // The router refused the typed password: the page comes back with the text kept and this line until the next JOIN.
+  if (result == network::JoinResult::wrong_password && state_.is_password_join &&
+      !state_.is_saved_network_at_boot) {
+    password_error_ = copy::CopyId::wifi_wrong_password;
+  }
   apply(JoinDone{result});
+}
+
+void SetupController::try_again() {
+  if (state_.step != SetupStep::wifi_unusable) return;
+  apply(TryAgain{});
+  if (state_.step != SetupStep::joining) return;
+  const auto credentials =
+      network::make_wifi_credentials(chosen_network_.ssid, state_.is_password_join ? password_ : std::string{});
+  if (credentials) network_.start_join(*credentials);
 }
 
 void SetupController::on_link_changed(const network::WifiLink& link) {
@@ -235,8 +245,7 @@ void SetupController::on_link_changed(const network::WifiLink& link) {
 void SetupController::open_wifi_unusable() {
   setup::WifiUnusableView view{.language = get_mode(), .problem = setup::WifiProblem::cant_join};
   view.network_name = chosen_network_.ssid;
-  is_joining_with_password_ = false;
-  setup::open_wifi_unusable(view, guard([this] { apply(Back{}); }), guard([this] { apply(Back{}); }));
+  setup::open_wifi_unusable(view, guard([this] { apply(Back{}); }), guard([this] { try_again(); }));
   if (hooks_.adopt_screen) hooks_.adopt_screen();
 }
 

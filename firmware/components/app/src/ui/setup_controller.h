@@ -50,6 +50,7 @@ class SetupController {
   void on_join_done(network::JoinResult result);
   void on_link_changed(const network::WifiLink& link);
   void choose_network(size_t row);
+  void try_again();
   void start_join(const std::string& password);
   std::function<void()> guard(std::function<void()> action);
   copy::LanguageMode get_mode() const { return {copy::Language::en, std::nullopt}; }
@@ -68,11 +69,11 @@ class SetupController {
   std::vector<size_t> listed_;  // list row → networks_ index
   network::AccessPoint chosen_network_{};
   bool is_joining_with_password_ = false;  // the join the user typed a password for (its page keeps the spinner)
+  std::optional<size_t> joining_row_;      // the list row an open network was picked from, while it joins
   bool is_5ghz_help_shown_ = false;        // "Don't see your network?": the page's own sub-state, no flow step
   std::string password_;
   bool is_password_shown_ = false;
-  bool is_password_keyboard_shown_ = true;
-  std::optional<copy::CopyId> password_error_;  // a password no network takes (WPA: 8–63 letters, 64 hex digits)
+  std::optional<copy::CopyId> password_error_;  // the router refused the typed password
   uint32_t join_generation_ = 0;  // one join timeout per visit of `joining`
 };
 

@@ -9,7 +9,7 @@ namespace setup {
 using copy::CopyId;
 
 void open_wifi_unusable(const WifiUnusableView& view, std::function<void()> on_back,
-                        std::function<void()> on_choose_network) {
+                        std::function<void()> on_try_again) {
   const bool is_5ghz = view.problem == WifiProblem::only_5ghz;
   const ui_kit::Page page = parts::make_setup_page({}, view.language, std::move(on_back), true);
   lv_obj_t* block = ui_kit::stack(page.column, ui_kit::Gap::in_group);
@@ -35,8 +35,9 @@ void open_wifi_unusable(const WifiUnusableView& view, std::function<void()> on_b
     lv_obj_set_style_text_align(fix, LV_TEXT_ALIGN_CENTER, 0);
   }
 
-  parts::add_main_button(page, ui_kit::to_bilingual(CopyId::choose_network, view.language),
-                         std::move(on_choose_network));
+  if (on_try_again) {
+    parts::add_main_button(page, ui_kit::to_bilingual(CopyId::try_again, view.language), std::move(on_try_again));
+  }
   lv_screen_load(page.screen);
 }
 

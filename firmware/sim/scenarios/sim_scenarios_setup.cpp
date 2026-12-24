@@ -69,7 +69,7 @@ void open_unusable() {
   advance_sim_app(app::kJoinTimeoutMs + 2'000);  // the join fails (or runs out its 20 s)
   lv_obj_update_layout(lv_screen_active());
   if (!expect_text(word(CopyId::wifi_cant_join_detail), "the unusable page") ||
-      !expect_text(word(CopyId::choose_network), "the unusable page")) {
+      !expect_text(word(CopyId::try_again), "the unusable page")) {
     return;
   }
   check_page_layout("setup unusable layout");

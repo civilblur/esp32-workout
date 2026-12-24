@@ -33,6 +33,8 @@ void open_wifi_password(const WifiPasswordView& view, std::function<void()> on_b
     ui_kit::icon(problem, ui_kit::kIconError, ui_kit::Role::label, ui_kit::Tone::label);
     ui_kit::text(problem, ui_kit::Role::label, parts::get_primary(*view.error, view.language), ui_kit::Tone::label);
   }
+  const std::function<bool(std::string_view)> is_ready =
+      view.is_password_ready ? view.is_password_ready : [](std::string_view text) { return !text.empty(); };
   lv_obj_t* field = ui_kit::make_password_field(
       section, view.typed, ui_kit::to_bilingual(CopyId::show_password, view.language),
       ui_kit::to_bilingual(CopyId::hide_password, view.language), view.is_shown, std::move(on_show));
@@ -54,26 +56,31 @@ void open_wifi_password(const WifiPasswordView& view, std::function<void()> on_b
     // Dimmed and inert while there is no password, as the keyboard's "Anslut".
     lv_obj_t* button = ui_kit::make_button(column, ui_kit::to_bilingual(CopyId::join, view.language),
                                            ui_kit::ButtonStyle::filled, join);
-    if (view.typed.empty()) ui_kit::set_button_enabled(button, false);
+    if (!is_ready(view.typed)) ui_kit::set_button_enabled(button, false);
+    struct Readiness {
+      lv_obj_t* button;
+      std::function<bool(std::string_view)> is_ready;
+    };
+    auto* readiness = new Readiness{button, is_ready};
     lv_obj_add_event_cb(
         textarea,
         [](lv_event_t* e) {
-          auto* join_button = static_cast<lv_obj_t*>(lv_event_get_user_data(e));
-          const bool has_text = *lv_textarea_get_text(lv_event_get_current_target_obj(e)) != '\0';
-          if (has_text != lv_obj_has_flag(join_button, LV_OBJ_FLAG_CLICKABLE)) {
-            ui_kit::set_button_enabled(join_button, has_text);
-          }
+          auto* r = static_cast<Readiness*>(lv_event_get_user_data(e));
+          const bool is_ok = r->is_ready(lv_textarea_get_text(lv_event_get_current_target_obj(e)));
+          if (is_ok != lv_obj_has_flag(r->button, LV_OBJ_FLAG_CLICKABLE)) ui_kit::set_button_enabled(r->button, is_ok);
         },
-        LV_EVENT_VALUE_CHANGED, button);
+        LV_EVENT_VALUE_CHANGED, readiness);
+    lv_obj_add_event_cb(
+        textarea, [](lv_event_t* e) { delete static_cast<Readiness*>(lv_event_get_user_data(e)); }, LV_EVENT_DELETE,
+        readiness);
   }
 
   ui_kit::ReturnKey join_key{parts::get_primary(CopyId::join, view.language), join,
-                              [](std::string_view text) { return !text.empty(); }};  // as before: no join with no password
+                              is_ready};
   lv_obj_t* keyboard = ui_kit::make_keyboard(screen, ui_kit::KeyboardMode::full, std::move(join_key), std::move(on_typed));
   if (view.is_joining) lv_obj_remove_flag(keyboard, LV_OBJ_FLAG_CLICKABLE);  // the password is being tried: keys ignored
   ui_kit::set_keyboard_page(keyboard, view.page);
-  ui_kit::attach_keyboard(keyboard, field, textarea, view.is_keyboard_shown && !view.is_joining,
-                          view.on_keyboard_shown);
+  ui_kit::attach_keyboard(keyboard, field, textarea, !view.is_joining);
   ui_kit::hide_keyboard_on_scroll(keyboard, column);
   lv_screen_load(screen);
 }

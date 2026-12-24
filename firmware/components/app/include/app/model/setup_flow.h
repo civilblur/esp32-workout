@@ -4,12 +4,14 @@
 //
 //   boot_with_network → joining → done            (a saved network: HOME at once, joined or not)
 //   boot_without_network → wifi_list → (wifi_password → joining | joining for an open network)
-//   joining → done (connected) | wifi_unusable (wrong password, failed or no answer in kJoinTimeoutMs, for a network
-//   the owner picked)
+//   joining → done (connected)
+//           | wifi_password (the router refused the password the owner typed: the page returns with the error)
+//           | wifi_unusable (failed or no answer in kJoinTimeoutMs; an open network's refusal too)
 //   a saved network at boot: a failed join, a wrong password or no answer also ends in done (HOME); the network
 //   keeps retrying in the background, and the list shows only when no network is saved
 //   any step but done: link_connected → done   (the link came up late, e.g. a router booting slowly)
 //   wifi_unusable, wifi_password: back → wifi_list
+//   wifi_unusable: try again → joining (a password join stays one)
 //
 // Nothing waits for the clock: joined Wi-Fi with no internet (the clock not synced) is `done` all the same.
 // An event a step doesn't take changes nothing (a late join answer after the timeout, a back while joining).
@@ -27,6 +29,7 @@ struct SetupState {
   SetupStep step = SetupStep::wifi_list;
   bool is_clock_synced = false;  // kept for the controller; no step waits for it
   bool is_saved_network_at_boot = false;  // BootWithNetwork was seen: a failed join then ends in done, not the list
+  bool is_password_join = false;  // the join in progress uses the password the owner typed (a refusal returns to it)
 };
 
 struct BootWithoutNetwork {};
@@ -35,6 +38,7 @@ struct NetworkPicked {
   bool is_locked = true;
 };
 struct PasswordEntered {};
+struct TryAgain {};
 struct JoinDone {
   network::JoinResult result = network::JoinResult::failed;
 };
@@ -42,8 +46,8 @@ struct JoinTimedOut {};
 struct LinkConnected {};  // the network reports a connected link (also after the timeout: a slow router)
 struct Back {};
 
-using SetupEvent = std::variant<BootWithoutNetwork, BootWithNetwork, NetworkPicked, PasswordEntered, JoinDone,
-                                JoinTimedOut, LinkConnected, Back>;
+using SetupEvent = std::variant<BootWithoutNetwork, BootWithNetwork, NetworkPicked, PasswordEntered, TryAgain,
+                                JoinDone, JoinTimedOut, LinkConnected, Back>;
 
 // How long `joining` may last: the controller posts JoinTimedOut when it lasts that long.
 inline constexpr std::uint32_t kJoinTimeoutMs = 20000;

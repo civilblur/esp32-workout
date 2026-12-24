@@ -27,15 +27,28 @@ SetupState next_setup_state(SetupState state, const SetupEvent& event) {
             state.is_saved_network_at_boot = true;
           },
           [&](const NetworkPicked& picked) {
-            if (step == SetupStep::wifi_list) state.step = picked.is_locked ? SetupStep::wifi_password : SetupStep::joining;
+            if (step != SetupStep::wifi_list) return;
+            state.step = picked.is_locked ? SetupStep::wifi_password : SetupStep::joining;
+            state.is_password_join = false;
           },
           [&](const PasswordEntered&) {
-            if (step == SetupStep::wifi_password) state.step = SetupStep::joining;
+            if (step != SetupStep::wifi_password) return;
+            state.step = SetupStep::joining;
+            state.is_password_join = true;
+          },
+          [&](const TryAgain&) {
+            if (step == SetupStep::wifi_unusable) state.step = SetupStep::joining;
           },
           [&](const JoinDone& done) {
             if (step != SetupStep::joining) return;
             const bool is_done = done.result == network::JoinResult::connected || state.is_saved_network_at_boot;
-            state.step = is_done ? SetupStep::done : SetupStep::wifi_unusable;
+            if (is_done) {
+              state.step = SetupStep::done;
+            } else if (done.result == network::JoinResult::wrong_password && state.is_password_join) {
+              state.step = SetupStep::wifi_password;
+            } else {
+              state.step = SetupStep::wifi_unusable;
+            }
           },
           [&](const JoinTimedOut&) {
             if (step != SetupStep::joining) return;

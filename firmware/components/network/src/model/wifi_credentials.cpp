@@ -5,12 +5,15 @@
 
 namespace network {
 
-shared::Result<WifiCredentials> make_wifi_credentials(std::string_view ssid, std::string_view password) {
-  const bool is_ssid_valid = !ssid.empty() && ssid.size() <= kMaxSsidBytes;
+bool is_wpa_password(std::string_view password) {
   const bool is_hex_key = password.size() == kMaxPasswordBytes &&
                           std::ranges::all_of(password, [](char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; });
-  const bool is_password_valid = password.empty() || (password.size() >= 8 && password.size() <= 63) || is_hex_key;
-  if (!is_ssid_valid || !is_password_valid) {
+  return (password.size() >= 8 && password.size() <= 63) || is_hex_key;
+}
+
+shared::Result<WifiCredentials> make_wifi_credentials(std::string_view ssid, std::string_view password) {
+  const bool is_ssid_valid = !ssid.empty() && ssid.size() <= kMaxSsidBytes;
+  if (!is_ssid_valid || !(password.empty() || is_wpa_password(password))) {
     return std::unexpected(shared::Error::input_invalid);
   }
   return WifiCredentials{std::string{ssid}, std::string{password}};

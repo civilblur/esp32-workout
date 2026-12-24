@@ -18,6 +18,9 @@ struct WifiCredentials {
   bool operator==(const WifiCredentials&) const = default;
 };
 
+// A WPA password as the radio takes it: 8–63 bytes, or exactly 64 hex digits (bytes, not characters).
+bool is_wpa_password(std::string_view password);
+
 // ssid 1–32 bytes; password empty (open) or 8–63 bytes or exactly 64 hex chars; else input_invalid.
 shared::Result<WifiCredentials> make_wifi_credentials(std::string_view ssid, std::string_view password);
 

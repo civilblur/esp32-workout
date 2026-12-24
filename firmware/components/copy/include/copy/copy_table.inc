@@ -37,8 +37,8 @@ COPY(wifi_joining, "Ansluter…", "正在加入…", "Joining…")
 COPY(wifi_wrong_password, "Felaktigt lösenord", "密碼不正確", "Incorrect password")
 // The can't-join page's title: {0} the network.
 COPY(wifi_cant_join, "Kan inte ansluta till {0}", "無法連接「{0}」", "Can't join {0}")
-// A join that ended in a wrong password, no answer or no time left (the page's title is wifi_cant_join).
-COPY(wifi_cant_join_detail, "Check the password and that the router is on, then try again.", "Check the password and that the router is on, then try again.", "Check the password and that the router is on, then try again.")
+// A join that failed or got no answer (a refused password has its own error line) (the page's title is wifi_cant_join).
+COPY(wifi_cant_join_detail, "Check that the router is on and in range, then try again.", "Check that the router is on and in range, then try again.", "Check that the router is on and in range, then try again.")
 // The same title when no network name is known.
 COPY(wifi_cant_join_unnamed, "Can't join the network", "Can't join the network", "Can't join the network")
 COPY(wifi_none_found, "Inga nätverk hittades", "找不到網絡", "No networks found")
@@ -46,7 +46,7 @@ COPY(safe_start, "Skärmen startade om flera gånger", "螢幕多次重新啟動
 COPY(safe_start_detail, "Dina inställningar är sparade.", "你的設定已保存。", "Your settings are saved.")
 COPY(ok, "OK", "確定", "OK")
 COPY(safe_start_retry, "Starta igen", "重新啟動", "Start again")
-COPY(choose_network, "Välj nätverk", "選擇網絡", "Choose network")
+COPY(try_again, "Try again", "Try again", "Try again")
 COPY(minutes_unit, "min", "分鐘", "min")
 COPY(commutes, "Resvägar", "上班路線", "Commutes")
 COPY(lines, "Linjer", "路線", "Lines")

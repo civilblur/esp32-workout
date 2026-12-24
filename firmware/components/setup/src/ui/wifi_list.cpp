@@ -23,7 +23,7 @@ void open_wifi_list(const WifiListView& view, std::function<void()> on_back, std
   lv_obj_t* header = ui_kit::make_section_header(header_row, ui_kit::to_bilingual(CopyId::wifi_choose, view.language));
   lv_obj_set_flex_grow(header, 1);
   lv_obj_set_width(header, 0);
-  if (view.is_scanning || view.is_joining) ui_kit::make_spinner(header_row, ui_kit::SpinnerSize::small);
+  if (view.is_scanning || view.is_joining || view.joining_row) ui_kit::make_spinner(header_row, ui_kit::SpinnerSize::small);
 
   // A scan that has heard nothing yet: the setup lists' "nothing here" message where the list would be (the spinner
   // goes on while it looks); "Ser du inte ditt nätverk?" stays.

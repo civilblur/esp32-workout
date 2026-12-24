@@ -100,14 +100,53 @@ TEST_CASE("a saved network at boot that fails, is refused or gets no answer goes
   }
 }
 
-TEST_CASE("the owner-picked path still ends on the unusable page after a boot without a network") {
-  const std::array<app::SetupEvent, 3> endings{app::JoinDone{JoinResult::wrong_password},
-                                               app::JoinDone{JoinResult::failed}, app::JoinTimedOut{}};
-  for (const app::SetupEvent& ending : endings) {
-    SetupState state = app::next_setup_state(SetupState{}, app::BootWithoutNetwork{});
-    state = app::next_setup_state(state, app::NetworkPicked{true});
-    state = app::next_setup_state(state, app::PasswordEntered{});
-    REQUIRE(state.step == SetupStep::joining);
-    CHECK(app::next_setup_state(state, ending).step == SetupStep::wifi_unusable);
+namespace {
+
+SetupState joining_after_password() {
+  SetupState state = app::next_setup_state(SetupState{}, app::BootWithoutNetwork{});
+  state = app::next_setup_state(state, app::NetworkPicked{true});
+  state = app::next_setup_state(state, app::PasswordEntered{});
+  REQUIRE(state.step == SetupStep::joining);
+  return state;
+}
+
+}  // namespace
+
+TEST_CASE("a refused password returns to the password page") {
+  CHECK(app::next_setup_state(joining_after_password(), app::JoinDone{JoinResult::wrong_password}).step ==
+        SetupStep::wifi_password);
+}
+
+TEST_CASE("a failed or timed-out password join shows the can't-join page") {
+  for (const app::SetupEvent& ending : std::array<app::SetupEvent, 2>{app::JoinDone{JoinResult::failed}, app::JoinTimedOut{}}) {
+    CHECK(app::next_setup_state(joining_after_password(), ending).step == SetupStep::wifi_unusable);
   }
+}
+
+TEST_CASE("an open network's refusal shows the can't-join page") {
+  SetupState state = app::next_setup_state(SetupState{}, app::BootWithoutNetwork{});
+  state = app::next_setup_state(state, app::NetworkPicked{false});
+  REQUIRE(state.step == SetupStep::joining);
+  CHECK(app::next_setup_state(state, app::JoinDone{JoinResult::wrong_password}).step == SetupStep::wifi_unusable);
+}
+
+TEST_CASE("TRY AGAIN joins again; elsewhere it changes nothing") {
+  CHECK(app::next_setup_state(step(SetupStep::wifi_unusable), app::TryAgain{}).step == SetupStep::joining);
+  for (SetupStep s : {SetupStep::wifi_list, SetupStep::wifi_password, SetupStep::joining, SetupStep::done}) {
+    CHECK(app::next_setup_state(step(s), app::TryAgain{}).step == s);
+  }
+}
+
+TEST_CASE("TRY AGAIN after a refused password join keeps it a password join") {
+  SetupState state = app::next_setup_state(joining_after_password(), app::JoinDone{JoinResult::failed});
+  state = app::next_setup_state(state, app::TryAgain{});
+  REQUIRE(state.step == SetupStep::joining);
+  CHECK(app::next_setup_state(state, app::JoinDone{JoinResult::wrong_password}).step == SetupStep::wifi_password);
+}
+
+TEST_CASE("an open network picked after a password join is not a password join") {
+  SetupState state = joining_after_password();
+  state.step = SetupStep::wifi_list;
+  state = app::next_setup_state(state, app::NetworkPicked{false});
+  CHECK(app::next_setup_state(state, app::JoinDone{JoinResult::wrong_password}).step == SetupStep::wifi_unusable);
 }

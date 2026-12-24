@@ -8,6 +8,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "copy/copy.h"
@@ -31,8 +32,10 @@ struct WifiListView {
   bool is_scanning = false;           // a small spinner after the header while looking
   bool is_empty_scan = false;         // the scan has heard nothing so far: "No networks found" under the header
                                       // (is_scanning keeps its spinner)
-  // A join is on its way (an open network tapped, or a saved network joining at start): the header's spinner shows.
+  // A saved network is joining at start (no row to mark): the header's spinner shows.
   bool is_joining = false;
+  // The row of the open network tapped, while it joins.
+  std::optional<size_t> joining_row = std::nullopt;
 };
 // on_not_listed: the "Don't see your network?" row (opens wifi_unusable for a 5 GHz network).
 void open_wifi_list(const WifiListView& view, std::function<void()> on_back, std::function<void(size_t)> on_choose,
@@ -50,14 +53,11 @@ struct WifiPasswordView {
                             // the error is not shown then
   // What went wrong with the last try, under the field: wifi_wrong_password or wifi_couldnt_join. None: nothing.
   std::optional<copy::CopyId> error = std::nullopt;
-  // The keyboard (its return key "Join", as the button) shows when the screen opens; the user hides it ("Join", a tap
-  // outside the field) and a tap on the field brings it back. A screen built again keeps is_keyboard_shown;
-  // on_keyboard_shown gets each change the user makes.
-  bool is_keyboard_shown = true;
-  std::function<void(bool is_shown)> on_keyboard_shown = {};
+  // Whether a typed password is one the return key ("Join") may send: the controller passes a WPA length rule.
+  std::function<bool(std::string_view)> is_password_ready = {};
 };
-// on_join gets the password as typed ("Join", the button or the keyboard's return key: both dimmed and inert while the
-// field is empty); on_show whether the text is shown now; on_typed the whole password after each key.
+// on_join gets the password as typed ("Join", the button or the keyboard's return key: both dimmed and inert until
+// is_password_ready says yes); on_show whether the text is shown now; on_typed the whole password after each key.
 void open_wifi_password(const WifiPasswordView& view, std::function<void()> on_back,
                         std::function<void(const std::string& password)> on_join,
                         std::function<void(bool)> on_show = {}, std::function<void(const std::string&)> on_typed = {});
@@ -74,7 +74,8 @@ struct WifiUnusableView {
   WifiProblem problem = WifiProblem::only_5ghz;
   std::string network_name;  // cant_join: the network tapped
 };
+// on_try_again: the page's button; empty for the 5 GHz page (it has no join to repeat).
 void open_wifi_unusable(const WifiUnusableView& view, std::function<void()> on_back,
-                        std::function<void()> on_choose_network);
+                        std::function<void()> on_try_again);
 
 }  // namespace setup
