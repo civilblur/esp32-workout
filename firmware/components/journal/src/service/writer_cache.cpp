@@ -7,7 +7,9 @@ namespace journal {
 JournalValues read_journal_values(const Journal& journal) {
   return {.status = journal.get_status(),
           .last_seq = journal.get_last_seq(),
-          .newest_change_ms = journal.get_newest_change_ms()};
+          .newest_change_ms = journal.get_newest_change_ms(),
+          .writer = journal.get_writer(),
+          .marks = journal.get_sync_marks()};
 }
 
 void WriterCache::finish_later(shared::Scheduler& main_loop, std::optional<JournalValues> values,
@@ -17,6 +19,15 @@ void WriterCache::finish_later(shared::Scheduler& main_loop, std::optional<Journ
     if (values) values_ = *values;
     --pending_count_;
     on_done(std::move(result));
+  });
+}
+
+void WriterCache::finish_job_later(shared::Scheduler& main_loop, std::optional<JournalValues> values,
+                                   std::function<void()> deliver) {
+  main_loop.post_job([this, values = std::move(values), deliver = std::move(deliver)] {
+    if (values) values_ = *values;
+    --job_count_;
+    deliver();
   });
 }
 

@@ -9,7 +9,8 @@ flash, and nothing deletes it before the server has it (REQUIREMENTS P1, Y3).
   4 MB `journal` partition (LittleFS at `/journal`). A line is the protocol's record envelope as JSON, plus a CRC-32.
 - At each start the seeds, then every journal record, are replayed into the training store (`history::load_training`).
   The newest version of a record wins (R9).
-- Appends run on the `journal` task; the answer comes back as a main-loop job, and only an ok changes the state.
+- Appends run on the `journal` task; the answer comes back as a main-loop job, and only an ok changes the state. Sync's
+  jobs (outbox read, mark write) share that queue; only appends count in `is_busy`, so LOG never waits for them.
 
 ## Files
 
