@@ -86,7 +86,10 @@ fn sessions_of(h: &History, id: &str) -> Vec<SessionTop> {
                 first_logged_ms: sets.iter().map(|s| s.logged_at_ms).min().unwrap_or(0),
                 session_id: sid.to_string(),
                 top: (top.weight_g, top.reps, top.logged_at_ms),
-                volume_g: sets.iter().map(|s| s.weight_g * s.reps * n).sum(),
+                // Weights and reps are whatever a device sent: saturate, never wrap.
+                volume_g: sets.iter().fold(0i64, |sum, s| {
+                    sum.saturating_add(s.weight_g.saturating_mul(s.reps).saturating_mul(n))
+                }),
                 best: false,
             }
         })
@@ -157,7 +160,7 @@ pub fn exercise_series(h: &History, id: &str, range: Range, today: Day) -> Optio
                 volume_g: 0,
                 best: false,
             });
-            p.volume_g += s.volume_g;
+            p.volume_g = p.volume_g.saturating_add(s.volume_g);
             p.best |= s.best;
         }
         months

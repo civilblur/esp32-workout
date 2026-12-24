@@ -539,3 +539,24 @@ async fn range_all_is_capped_at_520_weeks() {
         assert_eq!(r.json["weeks"].as_array().unwrap().len(), 520, "{p}");
     }
 }
+
+#[tokio::test]
+async fn huge_values_saturate_the_volume() {
+    let app = TestApp::new();
+    let auth = authed(&app).await;
+    // Product overflow within one set, then sum overflow over two sets.
+    app.log_session("2026-12-21", &[(&bench(), i64::MAX / 2, 3)]);
+    app.log_session(
+        "2026-12-23",
+        &[(&bench(), i64::MAX, 1), (&bench(), i64::MAX, 1)],
+    );
+    let r = get(
+        &app,
+        &auth,
+        &format!("/api/v1/stats/exercises/{}?range=4w&{TODAY}", bench()),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json["points"][0]["volume_g"], i64::MAX);
+    assert_eq!(r.json["points"][1]["volume_g"], i64::MAX);
+}
