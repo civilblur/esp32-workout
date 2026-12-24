@@ -105,10 +105,11 @@ bool is_pixel(int32_t x, int32_t y, lv_color_t want) {
 
 // The palette is the run's (SIM_LIGHT=1: light): the content's background and the status bar's line.
 void check_palette() {
-  expect(is_pixel(240, 200, ui_kit::kColorBackground), "(240, 200) is not the background");
+  // Right of HOME's heat map.
+  expect(is_pixel(400, 200, ui_kit::kColorBackground), "(400, 200) is not the background");
   expect(is_pixel(240, 31, ui_kit::kColorSeparator), "(240, 31) is not the separator");
   if (ui_kit::get_appearance() == ui_kit::Appearance::light) {
-    expect(is_pixel(240, 200, lv_color_hex(0xFFFFFF)), "(240, 200) is not #FFFFFF in light");
+    expect(is_pixel(400, 200, lv_color_hex(0xFFFFFF)), "(400, 200) is not #FFFFFF in light");
     expect(is_pixel(240, 31, lv_color_hex(0x80CEDF)), "(240, 31) is not #80CEDF in light");
   }
 }

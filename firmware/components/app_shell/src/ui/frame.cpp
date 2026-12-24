@@ -2,7 +2,8 @@
 //
 // Object tree (the getters below rely on it):
 //   screen ─┬─ status bar ─┬─ clock (empty while the clock is not set)
-//           │              └─ status word
+//           │              ├─ status word
+//           │              └─ session pill (only once one was shown)
 //           ├─ content
 //           └─ tab bar
 #include "app_shell/frame.h"
@@ -41,6 +42,7 @@ lv_obj_t* make_frame(const FrameView& view) {
   lv_obj_t* bar = ui_kit::make_status_line(screen);
   ui_kit::set_status_clock(bar, view.clock_text);
   ui_kit::set_status_word(bar, copy::get_copy(copy::CopyId::status_not_paired, copy::Language::en));  // until sync (plan 4)
+  ui_kit::set_status_pill(bar, view.running_text, view.on_running);
 
   // The content: Inset::screen at the sides, under_header below the status bar, under_bar above the tab bar.
   lv_obj_t* content = ui_kit::stack(screen, ui_kit::Gap::between_cards);
@@ -80,7 +82,9 @@ std::string get_frame_key(const FrameView& view) { return std::to_string(static_
 
 bool update_frame(lv_obj_t* content, const FrameView& view) {
   lv_obj_t* bar = lv_obj_get_child(lv_obj_get_parent(content), 0);
-  return ui_kit::set_status_clock(bar, view.clock_text);
+  if (!ui_kit::set_status_clock(bar, view.clock_text)) return false;
+  ui_kit::set_status_pill(bar, view.running_text, view.on_running);
+  return true;
 }
 
 }  // namespace app_shell

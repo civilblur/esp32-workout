@@ -13,7 +13,8 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Boot version | The boot heading's `VX.Y.Z`, bumped by every flash (slices changed: X; source files: Y; else Z) by `tools/boot_version.py`, copied from esp32-music-display. | |
 | Exercise note | A short free text on an exercise (cues, setup), shown on demand in the session form. | Session |
 | Exercise picture | The movement drawn as a pictogram: start pose faint, end pose solid, the weight in the accent; or an uploaded image (web app). | Muscle icon |
-| Top set | The heaviest set of an exercise in one session, with its reps (60 kg × 8). Stats plot one top set per session. | Carried weight |
+| Top set | The heaviest set of an exercise in one session, with its reps (60 kg × 8). Stats plot one top set per session. | Session pill | The status bar's `● ROUTINE B · B1`, shown on every tab while a session runs; a tap goes back to it. | Status word |
+| Carried weight |
 | Sets per muscle group | Stats measure for muscle groups: logged sets per week where the group is the primary one ("MAIN" on screen); sets where it is secondary show lighter ("HELPING") and are not counted. | Volume |
 | Stats | The device tab and web page with graphs (was "History" in early mockups). Range: 4W, 12W, 1Y, ALL (web also 6M). | Session log |
 | Synergistic pair | Muscle groups that work together and are trained together: chest + triceps (push), back + biceps (pull). From the owner's notes. | Antagonistic pair |

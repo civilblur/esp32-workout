@@ -68,7 +68,7 @@ Built so far (firmware base):
 | `exercises` | Exercises, muscle groups and pairs, the `exercise` record, kg text |
 | `routines` | Routines, variants, rotation and their records |
 | `session` | Sessions, logged sets, handles and weight chips and their records |
-| `history` | Training settings (the `settings` record), training days, the heat map, the home summary |
+| `history` | Training settings (the `settings` record), training days, the heat map, the home summary, the HOME screen |
 | `suggestion` | The next routine and its reason |
 | `reminder` | Reminder and heads-up |
 | `board` | Panel, touch, backlight, crash count in RTC memory, serial reader (device only) |

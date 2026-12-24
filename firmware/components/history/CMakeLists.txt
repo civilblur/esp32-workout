@@ -7,4 +7,4 @@ file(GLOB_RECURSE sources "${CMAKE_CURRENT_LIST_DIR}/src/*.cpp")
 idf_component_register(
   SRCS ${sources}
   INCLUDE_DIRS "include"
-  REQUIRES shared json journal exercises routines session calendar local_time)
+  REQUIRES shared json journal exercises routines session calendar local_time ui_kit lvgl)

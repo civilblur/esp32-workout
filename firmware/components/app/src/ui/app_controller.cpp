@@ -8,6 +8,7 @@
 #include "app_shell/frame.h"
 #include "boot_screen.h"
 #include "copy/time_text.h"
+#include "home_controller.h"
 #include "local_time/model/stockholm_time.h"
 #include "setup_controller.h"
 
@@ -42,6 +43,7 @@ AppController::AppController(const AppPorts& ports) : ports_(ports) {}
 AppController::~AppController() {
   *alive_ = false;
   setup_.reset();  // gives the network's callbacks back
+  home_.reset();   // gives the store's callback back
   ports_.network.on_link_changed = {};
   ports_.clock.on_time_known = {};
   ports_.clock.on_clock_set = {};
@@ -116,22 +118,38 @@ void AppController::open_home_after_setup() {
   if (!setup_) return;
   setup_.reset();
   log("app: home");
+  const std::weak_ptr<bool> alive = alive_;
+  home_ = std::make_unique<HomeController>(ports_, HomeController::Hooks{.on_pill_changed = [this, alive] {
+                                             if (!alive.expired()) refresh_frame();
+                                           }});
   show_tab(app_shell::AppTab::home);
   post_clock_tick();
 }
 
-void AppController::show_tab(app_shell::AppTab tab) {
-  tab_ = tab;
+app_shell::FrameView AppController::make_frame_view() {
   app_shell::FrameView view;
   view.clock_text = get_clock_text();
-  view.selected_tab = tab;
+  view.selected_tab = tab_;
   const std::weak_ptr<bool> alive = alive_;
   view.on_tab = [this, alive](app_shell::AppTab picked) {
     if (alive.expired() || picked == tab_) return;
     log(std::string("app: tab ") + to_tab_name(picked));
     show_tab(picked);
   };
-  content_ = app_shell::make_frame(view);  // an empty content area: the tab's own screens come with their features
+  if (home_) view.running_text = home_->get_pill_text();
+  view.on_running = [this, alive] {
+    if (!alive.expired() && home_) home_->open_running_session();
+  };
+  return view;
+}
+
+void AppController::show_tab(app_shell::AppTab tab) {
+  tab_ = tab;
+  content_ = nullptr;
+  home_->show(nullptr);  // the old content goes with its screen; the pill's words are read for the new frame
+  content_ = app_shell::make_frame(make_frame_view());
+  // The other tabs' content areas are empty: their screens come with their features.
+  if (tab == app_shell::AppTab::home) home_->show(content_);
   lv_screen_load(lv_obj_get_screen(content_));
   adopt_screen();
 }
@@ -142,7 +160,10 @@ void AppController::adopt_screen() {
   if (active == screen_) return;
   lv_obj_t* old = std::exchange(screen_, active);
   if (old != nullptr) lv_obj_delete_async(old);
-  if (lv_obj_get_screen(content_ != nullptr ? content_ : active) != active) content_ = nullptr;
+  if (lv_obj_get_screen(content_ != nullptr ? content_ : active) != active) {
+    content_ = nullptr;
+    if (home_) home_->show(nullptr);
+  }
 }
 
 void AppController::apply_link(const network::WifiLink& link) {
@@ -157,13 +178,17 @@ std::string AppController::get_clock_text() const {
   return copy::to_clock_text(local_time::to_stockholm(ports_.wall_clock.get_unix_s()).minute_of_day);
 }
 
-// The clock line, in place when the frame is up; a frame built without a clock is built again.
+// The status bar in place when the frame is up; a frame built without it is built again.
+void AppController::refresh_frame() {
+  if (content_ == nullptr || setup_) return;
+  if (!app_shell::update_frame(content_, make_frame_view())) show_tab(tab_);
+}
+
+// The clock is set or a minute on: the clock line, and what HOME reads from the time.
 void AppController::refresh_clock() {
   if (content_ == nullptr || setup_) return;
-  app_shell::FrameView view;
-  view.clock_text = get_clock_text();
-  view.selected_tab = tab_;
-  if (!app_shell::update_frame(content_, view)) show_tab(tab_);
+  refresh_frame();
+  if (home_) home_->refresh();
 }
 
 // Each minute, at the minute: the clock line changes.

@@ -11,5 +11,7 @@ Built so far:
 - `service/training_store.h`: the state on the main loop and every write. The state changes only after the journal
   confirmed the write; one write at a time (`busy`).
 - `service/load_training.h`: the seeds and the journal into the training store, once at the start.
+- `ui/home_view.h`, `ui/home_screen.h`: the HOME screen and its OTHER ROUTINE layer (the words come from
+  `app/ui/home_view_copy.h`).
 
 Host tests: `tests/host/history/`.

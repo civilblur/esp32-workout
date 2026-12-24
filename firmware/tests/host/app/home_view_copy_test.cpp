@@ -1,0 +1,145 @@
+#include <algorithm>
+
+#include "app/ui/home_view_copy.h"
+#include "doctest/doctest.h"
+#include "history_test_support.h"
+#include "suggestion/model/suggestion.h"
+
+using namespace test_support;
+using app::ui::make_home_view;
+
+namespace {
+
+constexpr int64_t kMinuteMs = 60'000;
+
+journal::JournalStatus make_status(journal::JournalState state = journal::JournalState::ok, int64_t used = 0) {
+  return {state, used, 1024 * 1024};
+}
+
+history::ui::HomeView build(const history::TrainingState& state, int64_t now_ms,
+                            const journal::JournalStatus& status = make_status(),
+                            const reminder::ReminderView& reminder = {}) {
+  return make_home_view(history::make_home_summary(state, {now_ms, false}), suggestion::suggest_next(state, now_ms),
+                        reminder, status, state);
+}
+
+}  // namespace
+
+TEST_CASE("home_view: the week and the last session") {
+  history::TrainingState state = make_seed_state();
+  const auto routine = state.routines.front().id;
+  add_done(state, routine, 0, make_december_ms(22));
+  const auto view = build(state, make_december_ms(24));
+  CHECK(view.week_value == "1");
+  CHECK(view.week_unit == "/ 2");
+  CHECK(view.has_last);
+  CHECK(view.last_value == "2");
+  CHECK(view.last_unit == "days ago");
+  CHECK(build(state, make_december_ms(23)).last_unit == "day ago");
+
+  const auto today = build(state, make_december_ms(22, 13));
+  CHECK(today.last_value == "TODAY");
+  CHECK(today.last_unit.empty());
+}
+
+TEST_CASE("home_view: no session yet") {
+  const auto view = build(make_seed_state(), make_december_ms(24));
+  CHECK_FALSE(view.has_last);
+  CHECK(view.last_value == "None yet");
+  CHECK(view.week_value == "0");
+  REQUIRE(view.card);
+  CHECK(view.card->label == "Next");
+  CHECK(view.card->detail == "Next in rotation");
+  CHECK(view.card->has_other);
+}
+
+TEST_CASE("home_view: the notice by priority") {
+  const history::TrainingState state = make_seed_state();
+  const int64_t now = make_december_ms(24);
+  const reminder::ReminderView due{reminder::Notice::reminder, 4, -1};
+  const int64_t total = 1024 * 1024;
+  using journal::JournalState;
+  const auto text = [&](const journal::JournalStatus& status, const reminder::ReminderView& reminder) {
+    const auto view = build(state, now, status, reminder);
+    return view.notice ? view.notice->label + ": " + view.notice->text : std::string();
+  };
+
+  CHECK(text(make_status(JournalState::unavailable, total), due) ==
+        "Storage: Can't read the log. Nothing was erased");
+  CHECK(text(make_status(JournalState::read_only, total), due) ==
+        "Storage: Newer log version. Nothing is saved");
+  CHECK(text(make_status(JournalState::ok, total - journal::kSetReserveBytes + 1), due) ==
+        "Storage: Log full. New sets can't be saved");
+  CHECK(text(make_status(JournalState::ok, total * 80 / 100 + 1), due) == "Storage: The training log is 80 % full");
+  CHECK(text(make_status(), due) == "Reminder: 4 days without training");
+  CHECK(text(make_status(), {reminder::Notice::heads_up, 2, 1}) == "Heads-up: Train by tomorrow");
+  CHECK(text(make_status(), {reminder::Notice::heads_up, 2, 3}) == "Heads-up: Train within 3 days");
+  CHECK(text(make_status(), {}).empty());
+}
+
+TEST_CASE("home_view: a journal that can't be written disables the action") {
+  const history::TrainingState state = make_seed_state();
+  const int64_t now = make_december_ms(24);
+  CHECK(build(state, now).card->is_action_enabled);
+  CHECK_FALSE(build(state, now, make_status(journal::JournalState::unavailable)).card->is_action_enabled);
+  CHECK_FALSE(build(state, now, make_status(journal::JournalState::read_only)).card->is_action_enabled);
+}
+
+TEST_CASE("home_view: the next routine") {
+  const history::TrainingState state = make_seed_state();
+  const auto view = build(state, make_december_ms(24));
+  const routines::Routine& routine = state.routines.front();
+  REQUIRE(view.card);
+  CHECK(view.card->routine_name == routine.name);
+  CHECK(view.card->variant_tag == routines::get_variant_tag(routine, 0));
+  CHECK(view.card->action == "Open " + view.card->variant_tag);
+  CHECK_FALSE(view.card->primary.empty());
+  for (const auto group : view.card->secondary) {
+    CHECK(std::ranges::find(view.card->primary, group) == view.card->primary.end());
+  }
+}
+
+TEST_CASE("home_view: the running session") {
+  history::TrainingState state = make_seed_state();
+  const auto& routine = state.routines[1];
+  const int64_t now = make_december_ms(24);
+  const auto session = add_session(state, now - 20 * kMinuteMs, routine.id, 0);
+  for (int i = 0; i < 4; ++i) {
+    add_set(state, session, routine.entries.front().exercise_id, now - 12 * kMinuteMs - i);
+  }
+  const auto view = build(state, now);
+  REQUIRE(view.card);
+  CHECK(view.card->label == "In progress");
+  CHECK(view.card->detail == "4 sets logged · 12 min ago");
+  CHECK(view.card->action == "Back to session");
+  CHECK_FALSE(view.card->has_other);
+  CHECK(app::ui::make_pill_text(history::make_home_summary(state, {now, false}), state) ==
+        routine.name + " · " + routines::get_variant_tag(routine, 0));
+
+  state.sets.resize(1);
+  CHECK(build(state, now).card->detail == "1 set logged · 12 min ago");
+}
+
+TEST_CASE("home_view: no routines") {
+  history::TrainingState state = make_seed_state();
+  state.routines.clear();
+  const auto view = build(state, make_december_ms(24));
+  REQUIRE(view.card);
+  CHECK(view.card->detail == "No routines yet");
+  CHECK(view.card->action.empty());
+  CHECK_FALSE(view.card->has_other);
+  CHECK(app::ui::make_pill_text(history::make_home_summary(state, {make_december_ms(24), false}), state).empty());
+}
+
+TEST_CASE("home_view: the reason line") {
+  history::TrainingState state = make_seed_state();
+  state.routines.clear();
+  state.rotation = {};
+  const auto chest = add_routine(state, {exercises::MuscleGroup::chest, exercises::MuscleGroup::core});
+  add_done(state, chest, -1, make_december_ms(19));
+  CHECK(build(state, make_december_ms(24)).card->detail == "Chest and abs / core rested 5 days");
+  // Trained an hour ago by another, older-ranked session: nothing rested, so no reason.
+  const int64_t now = make_december_ms(24);
+  add_done(state, chest, -1, now - 3 * 60 * kMinuteMs);
+  CHECK(build(state, now).card->detail.empty());
+}

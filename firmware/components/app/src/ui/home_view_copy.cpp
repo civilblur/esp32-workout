@@ -1,0 +1,216 @@
+// make_home_view, make_pill_text: see app/ui/home_view_copy.h.
+#include "app/ui/home_view_copy.h"
+
+#include <algorithm>
+#include <array>
+#include <initializer_list>
+#include <string_view>
+
+#include "copy/copy.h"
+#include "routines/model/routine.h"
+#include "ui_kit/text_case.h"
+
+namespace app::ui {
+namespace {
+
+using copy::CopyId;
+using exercises::MuscleGroup;
+
+constexpr std::array<CopyId, 12> kMonths{CopyId::month_1, CopyId::month_2,  CopyId::month_3,  CopyId::month_4,
+                                         CopyId::month_5, CopyId::month_6,  CopyId::month_7,  CopyId::month_8,
+                                         CopyId::month_9, CopyId::month_10, CopyId::month_11, CopyId::month_12};
+
+std::string get_word(CopyId id) { return std::string(copy::get_copy(id, copy::Language::en)); }
+
+std::string format_word(CopyId id, std::initializer_list<std::string> values) {
+  std::vector<std::string_view> views(values.begin(), values.end());
+  return copy::format_copy(id, copy::Language::en, views);
+}
+
+CopyId get_group_copy(MuscleGroup group) {
+  switch (group) {
+    case MuscleGroup::chest: return CopyId::group_chest;
+    case MuscleGroup::back: return CopyId::group_back;
+    case MuscleGroup::shoulders: return CopyId::group_shoulders;
+    case MuscleGroup::biceps: return CopyId::group_biceps;
+    case MuscleGroup::triceps: return CopyId::group_triceps;
+    case MuscleGroup::forearms: return CopyId::group_forearms;
+    case MuscleGroup::core: return CopyId::group_core;
+    case MuscleGroup::quads: return CopyId::group_quads;
+    case MuscleGroup::hamstrings: return CopyId::group_hamstrings;
+    case MuscleGroup::glutes: return CopyId::group_glutes;
+    case MuscleGroup::calves: return CopyId::group_calves;
+    case MuscleGroup::traps: return CopyId::group_traps;
+  }
+  return CopyId::group_chest;
+}
+
+// A group's name inside a sentence ("Back and biceps").
+std::string to_lower(std::string words) {
+  std::ranges::transform(words, words.begin(),
+                         [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
+  return words;
+}
+
+// Empty for Reason::none: no reason line.
+std::string make_reason(const suggestion::Suggestion& suggestion) {
+  switch (suggestion.reason) {
+    case suggestion::Reason::next_in_rotation: return get_word(CopyId::reason_rotation);
+    case suggestion::Reason::next_in_rotation_add_core: return get_word(CopyId::reason_rotation_core);
+    case suggestion::Reason::not_done_yet: return get_word(CopyId::reason_new);
+    case suggestion::Reason::core_due: return get_word(CopyId::reason_core);
+    case suggestion::Reason::rested: {
+      const auto& groups = suggestion.rested_groups;
+      if (groups.empty()) break;
+      const std::string days = std::to_string(suggestion.rested_days);
+      const std::string first = get_word(get_group_copy(groups.front()));
+      if (groups.size() == 1) return format_word(CopyId::reason_rested, {first, days});
+      return format_word(CopyId::reason_rested_two, {first, to_lower(get_word(get_group_copy(groups[1]))), days});
+    }
+    case suggestion::Reason::none: break;
+  }
+  return {};
+}
+
+ui_kit::HeatMapSpec make_heat_spec(const std::vector<history::HeatMonth>& months) {
+  ui_kit::HeatMapSpec spec;
+  spec.row_labels = {get_word(CopyId::day_mon), "", get_word(CopyId::day_wed), "", get_word(CopyId::day_fri), "", ""};
+  for (const history::HeatMonth& month : months) {
+    ui_kit::HeatGroup group{.label = get_word(kMonths[static_cast<size_t>(month.month - 1)]), .columns = {}};
+    for (const history::HeatWeek& week : month.weeks) {
+      ui_kit::HeatColumn column{.cells = {}, .is_fulfilled = week.is_fulfilled};
+      for (size_t day = 0; day < week.days.size(); ++day) {
+        switch (week.days[day]) {
+          case history::DayMark::empty: column.cells[day] = ui_kit::HeatCell::empty; break;
+          case history::DayMark::trained: column.cells[day] = ui_kit::HeatCell::past; break;
+          case history::DayMark::trained_this_week: column.cells[day] = ui_kit::HeatCell::current; break;
+          case history::DayMark::future: column.cells[day] = ui_kit::HeatCell::future; break;
+        }
+      }
+      group.columns.push_back(column);
+    }
+    spec.groups.push_back(std::move(group));
+  }
+  return spec;
+}
+
+history::ui::HomeNotice make_storage_notice(CopyId id) { return {get_word(CopyId::storage), get_word(id)}; }
+
+// One warning: a storage problem first, else the reminder or its heads-up.
+std::optional<history::ui::HomeNotice> make_notice(const journal::JournalStatus& journal,
+                                                   const reminder::ReminderView& reminder) {
+  if (journal.state == journal::JournalState::unavailable) return make_storage_notice(CopyId::storage_unreadable);
+  if (journal.state == journal::JournalState::read_only) return make_storage_notice(CopyId::storage_read_only);
+  if (journal.total_bytes > 0) {
+    if (journal.total_bytes - journal.used_bytes < journal::kSetReserveBytes) {
+      return make_storage_notice(CopyId::storage_full);
+    }
+    const int64_t percent = journal.used_bytes * 100 / journal.total_bytes;
+    if (percent >= journal::kWarnUsedPercent) {
+      return history::ui::HomeNotice{get_word(CopyId::storage),
+                                     format_word(CopyId::storage_used, {std::to_string(percent)})};
+    }
+  }
+  switch (reminder.notice) {
+    case reminder::Notice::reminder:
+      return history::ui::HomeNotice{get_word(CopyId::reminder),
+                                     format_word(CopyId::reminder_days, {std::to_string(reminder.days_since)})};
+    case reminder::Notice::heads_up:
+      return history::ui::HomeNotice{
+          get_word(CopyId::heads_up),
+          reminder.days_left <= 1 ? get_word(CopyId::heads_up_tomorrow)
+                                  : format_word(CopyId::heads_up_days, {std::to_string(reminder.days_left)})};
+    case reminder::Notice::none: break;
+  }
+  return std::nullopt;
+}
+
+// The routine's name, the variant's tag and the muscle groups of that session.
+void set_routine(history::ui::HomeCard& card, const history::TrainingState& state, const routines::Routine& routine,
+                 int32_t variant_index) {
+  card.routine_name = routine.name;
+  card.variant_tag = routines::get_variant_tag(routine, variant_index);
+  const auto add = [](std::vector<MuscleGroup>& groups, MuscleGroup group) {
+    if (std::ranges::find(groups, group) == groups.end()) groups.push_back(group);
+  };
+  std::vector<MuscleGroup> secondary;
+  for (const routines::SessionItem& item : routines::get_session_items(routine, variant_index)) {
+    const exercises::Exercise* exercise = state.find_exercise(item.entry.exercise_id);
+    if (exercise == nullptr || exercise->is_hidden) continue;
+    add(card.primary, exercise->primary);
+    for (const MuscleGroup group : exercise->secondary) add(secondary, group);
+  }
+  for (const MuscleGroup group : secondary) {
+    if (std::ranges::find(card.primary, group) == card.primary.end()) card.secondary.push_back(group);
+  }
+}
+
+history::ui::HomeCard make_running_card(const history::RunningSummary& running, const history::TrainingState& state) {
+  history::ui::HomeCard card;
+  card.label = get_word(CopyId::in_progress);
+  const routines::Routine* routine = running.routine_id ? state.find_routine(*running.routine_id) : nullptr;
+  if (routine != nullptr) set_routine(card, state, *routine, running.variant_index);
+  const std::string minutes = std::to_string(running.minutes_since_last_set);
+  card.detail = running.set_count == 1
+                    ? format_word(CopyId::running_detail_one, {minutes})
+                    : format_word(CopyId::running_detail, {std::to_string(running.set_count), minutes});
+  card.action = get_word(CopyId::back_to_session);
+  return card;
+}
+
+history::ui::HomeCard make_next_card(const std::optional<suggestion::Suggestion>& suggestion,
+                                     const history::TrainingState& state) {
+  history::ui::HomeCard card;
+  card.label = get_word(CopyId::next);
+  const routines::Routine* routine = suggestion ? state.find_routine(suggestion->routine_id) : nullptr;
+  if (routine == nullptr) {
+    card.detail = get_word(CopyId::no_routines);
+    return card;
+  }
+  set_routine(card, state, *routine, suggestion->variant_index);
+  card.detail = make_reason(*suggestion);
+  card.action = card.variant_tag.empty() ? get_word(CopyId::open)
+                                         : format_word(CopyId::open_variant, {card.variant_tag});
+  card.has_other = true;
+  return card;
+}
+
+}  // namespace
+
+history::ui::HomeView make_home_view(const history::HomeSummary& summary,
+                                     const std::optional<suggestion::Suggestion>& suggestion,
+                                     const reminder::ReminderView& reminder, const journal::JournalStatus& journal,
+                                     const history::TrainingState& state) {
+  history::ui::HomeView view;
+  view.week_label = get_word(CopyId::this_week);
+  view.week_value = std::to_string(summary.this_week_count);
+  view.week_unit = "/ " + std::to_string(summary.weekly_target);
+  view.last_label = get_word(CopyId::last_session);
+  view.has_last = summary.days_since_last.has_value();
+  if (!view.has_last) {
+    view.last_value = get_word(CopyId::none_yet);
+  } else if (*summary.days_since_last == 0) {
+    // The readout font has capitals only.
+    view.last_value = ui_kit::to_upper_latin1(get_word(CopyId::today));
+  } else {
+    view.last_value = std::to_string(*summary.days_since_last);
+    view.last_unit = get_word(*summary.days_since_last == 1 ? CopyId::unit_day_ago : CopyId::unit_days_ago);
+  }
+  view.notice = make_notice(journal, reminder);
+  view.heat_map = make_heat_spec(summary.heat_map);
+  view.card = summary.running ? make_running_card(*summary.running, state) : make_next_card(suggestion, state);
+  view.card->is_action_enabled = journal.state == journal::JournalState::ok;
+  view.other_label = get_word(CopyId::other_routine);
+  return view;
+}
+
+std::string make_pill_text(const history::HomeSummary& summary, const history::TrainingState& state) {
+  if (!summary.running) return {};
+  const auto& routine_id = summary.running->routine_id;
+  const routines::Routine* routine = routine_id ? state.find_routine(*routine_id) : nullptr;
+  if (routine == nullptr) return get_word(CopyId::back_to_session);
+  const std::string tag = routines::get_variant_tag(*routine, summary.running->variant_index);
+  return tag.empty() ? routine->name : routine->name + " · " + tag;
+}
+
+}  // namespace app::ui

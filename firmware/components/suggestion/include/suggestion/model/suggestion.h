@@ -29,6 +29,9 @@ struct Suggestion {
   int32_t rested_days = 0;
 };
 
+// The variant the routine would be done with next: the one after its last session's; -1 without variants.
+int32_t get_next_variant(const history::TrainingState& state, const routines::Routine& routine);
+
 // None when no routine is visible.
 std::optional<Suggestion> suggest_next(const history::TrainingState& state, int64_t now_ms);
 

@@ -76,11 +76,16 @@ lv_obj_t* make_nav_bar(lv_obj_t* parent, const BilingualText& title, std::functi
 
 // The tabs' status bar: 32 px tall with a 1 px separator line under it (inside the 32), Inset::screen at the sides, a
 // row with the clock (child 0, Role::label in the label tone, empty while there is no clock) at the left and the status
-// word (child 1, dim, empty unless set) at the right; always these two children.
+// word (child 1, dim, empty unless set) at the right. The clock and the status word are children 0 and 1; the pill,
+// when made (set_status_pill), child 2.
 lv_obj_t* make_status_line(lv_obj_t* parent);
 // Set the clock / the status word of a make_status_line bar. False when the bar is not one.
 bool set_status_clock(lv_obj_t* status_line, std::string_view text);
 bool set_status_word(lv_obj_t* status_line, std::string_view text);
+// The session pill (GLOSSARY) in the middle of a make_status_line bar: an 8 px accent square and text (Role::label in
+// the accent; the user's own words, cut when too long), tapped over 44 px tall. Made on the first call with a text;
+// later calls set the words and on_tap in place; empty text hides it.
+void set_status_pill(lv_obj_t* status_line, std::string_view text, std::function<void()> on_tap);
 // One tab of the tab bar. icon may be nullptr: glyph then picks a Material Symbols icon (ui_kit/icons.h: home is
 // kIconHome, routines kIconRoutines, stats kIconStats, music kIconMusic, settings kIconSettings; none: text only).
 enum class TabGlyph { none, home, routines, stats, music, settings };

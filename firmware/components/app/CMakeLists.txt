@@ -9,4 +9,5 @@ file(GLOB_RECURSE sources "${CMAKE_CURRENT_LIST_DIR}/src/*.cpp" "${CMAKE_CURRENT
 idf_component_register(
   SRCS ${sources}
   INCLUDE_DIRS "include"
-  REQUIRES app_shell calendar copy history journal local_time logbook network setup shared ui_kit lvgl)
+  REQUIRES app_shell calendar copy history journal local_time logbook network setup shared ui_kit lvgl
+           exercises routines session suggestion reminder)

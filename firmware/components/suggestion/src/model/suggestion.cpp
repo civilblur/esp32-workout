@@ -199,6 +199,11 @@ Suggestion suggest_most_rested(const history::TrainingState& state, const Past& 
 
 }  // namespace
 
+int32_t get_next_variant(const history::TrainingState& state, const routines::Routine& routine) {
+  // Only the sessions are read, which no time changes.
+  return make_candidate(state, read_past(state, 0), routine).variant_index;
+}
+
 std::optional<Suggestion> suggest_next(const history::TrainingState& state, int64_t now_ms) {
   std::vector<const Routine*> visible;
   for (const Routine& routine : state.routines) {
