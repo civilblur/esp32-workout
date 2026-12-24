@@ -1,13 +1,13 @@
 //! Pairing codes and device tokens (R23, R25, R26, R38).
 
 use super::AppState;
-use super::extract::JsonBody;
+use super::extract::{JsonBody, PathParam};
 use crate::auth::{AccountAuth, DeviceAuth};
 use crate::error::ApiError;
 use crate::ids::{random_hex, sha256_hex};
 use crate::store::devices;
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
@@ -76,7 +76,7 @@ pub async fn list(
 pub async fn revoke(
     _auth: AccountAuth,
     State(state): State<AppState>,
-    Path(id): Path<i64>,
+    PathParam(id): PathParam<i64>,
 ) -> Result<StatusCode, ApiError> {
     if devices::revoke(&state.store.lock(), id, state.clock.now_ms())? {
         Ok(StatusCode::NO_CONTENT)

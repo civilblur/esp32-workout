@@ -132,10 +132,11 @@ async fn a_new_code_replaces_the_old() {
     let app = TestApp::new();
     let cookie = app.account_cookie().await;
     let c1 = code(&app, &cookie).await;
-    let c2 = code(&app, &cookie).await;
-    if c1 != c2 {
-        assert_eq!(pair(&app, &c1, "x").await.status, 401);
+    let mut c2 = code(&app, &cookie).await;
+    while c2 == c1 {
+        c2 = code(&app, &cookie).await;
     }
+    assert_eq!(pair(&app, &c1, "x").await.status, 401);
     assert_eq!(pair(&app, &c2, "x").await.status, 201);
 }
 
@@ -247,4 +248,15 @@ async fn bearer_edge_cases() {
         .call("GET", "/api/v1/device", None, &Auth::Cookie(cookie))
         .await;
     assert_eq!(r.status, 401);
+}
+
+#[tokio::test]
+async fn bad_device_id_in_path_is_a_json_404() {
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let r = app
+        .call("DELETE", "/api/v1/devices/abc", None, &Auth::Cookie(cookie))
+        .await;
+    assert_eq!(r.status, 404);
+    assert_eq!(r.json["error"], "not_found");
 }
