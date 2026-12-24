@@ -62,7 +62,7 @@ Updated 2026-12-24 09:25. Mode: **attended** (owner reviewing mockups live, one 
   russian-twists, reverse-raises (close to lateral raises at a glance).
 - Mockups complete; owner said "proceed" (10:15) → writing-plans started. Split: one plan per subsystem; plan 1 =
   firmware base (copy from esp32-commute-simple, untangle commute couplings; an Explore agent is mapping it).
-  Plan WRITTEN: docs/superpowers/plans/2026-12-24-firmware-base.md (+ copy map …-firmware-base-copy-map.md); Opus 5.6 review DONE (5 blockers + 20, all folded in; plan rewritten 10:45). Host-test archives copied to firmware/build/deps (hash OK). Waiting: owner answer on per-task commits on branch firmware-base (the device queue needs a commit; plan has a gate before Task 7). Execution: unattended, subagent-driven (my pick). Owner: when the plan is written, have a
+  Plan WRITTEN: docs/superpowers/plans/2026-12-24-firmware-base.md (+ copy map …-firmware-base-copy-map.md); Opus 5.6 review DONE (5 blockers + 20, all folded in; plan rewritten 10:45). Host-test archives copied to firmware/build/deps (hash OK). EXECUTING UNATTENDED (owner 10:50 "stop asking"): branch firmware-base, base commit 2049928; superpowers:subagent-driven-development; ledger .superpowers/sdd/2026-12-24-firmware-base/progress.md (read it first after a compact). No .git/ROLE (not orchestrator). Owner: when the plan is written, have a
   reviewer on **Opus 5.6** (Agent model "opus") review it; that model only for the review.
 - NEXT: draw the remaining 12 exercise pictures into ExercisePicture (sideways moves from the feet: lateral raises,
   reverse raises); web RoutineEditor phone has no exercise detail view yet.
@@ -99,3 +99,5 @@ Updated 2026-12-24 09:25. Mode: **attended** (owner reviewing mockups live, one 
 Answer the owner's next mockup note (UX first, then UI; check in Orca before sending). After the owner approves
 the mockups and the design spec: `superpowers:writing-plans`, then the firmware base copied from
 esp32-commute-simple and flashed on `/dev/cu.usbserial-16`.
+
+- **Firmware base on the board (2026-12-24 14:00):** flashed `/dev/cu.usbserial-16` (direct, owner allowed; boot version 1.0.0, app 61% free). Boot log: no crash (`crashes in a row 0`), `saved Wi-Fi: NVS network/wifi: none`, Wi-Fi driver up (`SIBYL-2CA0`), `setup step wifi_list`, 6 networks scanned, no join tried. **Owner step: pick the home network and type the password on the board**, then check the log shows the connected line, the clock line and the frame. (The log also showed `setup step wifi_password` at 7 s: a touch on the board, not us.) The queue's flash job failed on a worktree ESP-IDF path; fixed in its own commit.

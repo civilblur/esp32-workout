@@ -107,6 +107,7 @@ Copied (read only) from the sibling repos and adapted, or new:
 | `ui_kit` | Widgets, fonts, colours, the dark/light themes | esp32-commute-simple, restyled |
 | `copy` | The copy table: every word on a screen | esp32-commute-simple |
 | `network` | Wi-Fi | esp32-commute-simple |
+| `calendar` | Date helpers (`Date`, day arithmetic); the lunar and festival code is not copied | esp32-commute-simple |
 | `local_time` | SNTP, time zone | esp32-commute-simple |
 | `logbook` | The event log (diagnostics) | esp32-commute-simple |
 | `home_assistant` | Login flow, tokens, WebSocket, entity watch, actions, mDNS, entity picker | esp32-music-display |

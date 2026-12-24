@@ -14,6 +14,9 @@ build, flash or run anything there.
 | --- | --- |
 | `docs/foundations/` | esp32-commute-simple (project-only parts already stripped there). esp32-music-display has a newer set with project-only blocks; compare when a rule seems missing. |
 | `docs/HARDWARE.md`, `docs/references/` | esp32-commute-simple |
+| `firmware/components/{shared,ui_kit,copy,calendar,local_time,logbook,network,board,setup}`, `firmware/tools/`, `firmware/sim/`, `firmware/tests/host/`, partition table | esp32-commute-simple (adapted: `WORKOUT_` Kconfig prefix, SIBYL look, commute parts removed; `calendar` is the `Date` helpers only) |
+| `firmware/tools/boot_version.py` and its use in `device.sh` | esp32-music-display (adapted to `SIBYL SYSTEM OS`) |
+| `firmware/components/{app,app_shell}` | new, built on the commute `app` pattern (start plan, serial commands) |
 
 ## What to skip
 

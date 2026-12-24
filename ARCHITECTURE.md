@@ -34,3 +34,21 @@ The general rules the firmware follows (feature slices, layers, purity, one main
 
 Each `firmware/components/<slice>/README.md` says what the slice is; the table with sources is in the design spec,
 "Firmware slices".
+
+Built so far (firmware base):
+
+| Component | What |
+| --- | --- |
+| `shared` | `Result<T>`, main loop, NVS store, HTTP client, backoff |
+| `ui_kit` | Widgets, fonts, colours, the dark/light themes, the boot heading |
+| `copy` | The copy table (`COPY(id, sv, zh_hk, en)`, `copy::get_copy`) |
+| `calendar` | `Date` and day helpers (`calendar/date.h`) that `local_time` needs |
+| `local_time` | SNTP, time zone |
+| `logbook` | The event log (diagnostics) |
+| `network` | Wi-Fi, saved networks |
+| `board` | Panel, touch, backlight, crash count in RTC memory, serial reader (device only) |
+| `app_shell` | The status bar, content area and five-tab bar (home, routines, stats, music, settings) |
+| `setup` | First-run Wi-Fi setup screens |
+| `app` | Start plan (crash count, safe start), page stack, serial commands; `app::start_app` |
+
+Other folders under `firmware/components/` (`exercises`, `history`, `journal`, …) are placeholders for later plans.

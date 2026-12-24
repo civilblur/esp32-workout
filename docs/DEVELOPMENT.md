@@ -1,7 +1,7 @@
 # Development
 
 How to build, test and flash the firmware (`firmware/`, ESP-IDF project `sibyl_os`). Run every command from the repo
-root. The tools come from esp32-commute-simple; where they differ, this page is right.
+root. The tools come from esp32-commute-simple; where they differ from that project's docs, this page is right (this repo's tools win).
 
 ## The port rule
 
@@ -48,6 +48,24 @@ test queue (`~/.claude/skills/caw-orchestrator/scripts/test-queue`, jobs and log
 Commit first: uncommitted changes are not included. The port is checked before queueing. `build` and `flash` print a
 short summary; the full log's path is on the last line. Heavy and exclusive runs from every repo go through the queue.
 
+## Flash and read the boot log
+
+```
+firmware/tools/queue-device.sh flash        # builds HEAD, flashes /dev/cu.usbserial-16
+firmware/tools/queue-device.sh monitor 60   # resets the board, prints 60 s of its log
+```
+
+Small runs (flash, monitor) may go direct from the main checkout: `ESPPORT=/dev/cu.usbserial-16
+firmware/tools/device.sh flash` and `… monitor 60` (device.sh still takes the port lock; owner, 2026-12-24). Heavy runs
+go through the queue. Never call `idf.py` or esptool against the port.
+
+The serial log shows, in order: the logbook lines, `app: reset reason: …, crashes in a row N`, the board lines
+(`board: display 480 x 480 ready`), `app: saved Wi-Fi: NVS network/wifi: none` (or `… N network(s)`, never a name),
+the network driver line (`hostname SIBYL-xxxx`), then either `app: setup step wifi_list` (no saved network: the owner
+picks the network and types the password on the board) or the join lines, the "connected" line and the clock line, and
+`app: app started`. The heading `SIBYL SYSTEM OS V<x.y.z>` is drawn on the screen (boot screen); it is not a serial
+line. The log never carries a network name or password.
+
 ## Boot version
 
 `firmware/tools/boot_version.py` (from esp32-music-display) works out the version shown at boot. `device.sh build` writes
@@ -64,7 +82,7 @@ bash firmware/tools/tests/serial_port_test.sh
 bash firmware/tools/tests/boot_version_test.sh
 bash firmware/tools/tests/tools/check_purity_test.sh
 python3 -I firmware/tools/tests/tools/device_run_test.py
-python3 -I firmware/tools/tests/tools/log_dump_test.py <image>   # the image the host tests write (logbook)
+python3 -I firmware/tools/tests/tools/log_dump_test.py <image>   # needs the logbook host image: run firmware/tools/test-host.sh first, it writes build/logbook_dump_image.bin and runs this test
 ```
 
 ## Flash layout
