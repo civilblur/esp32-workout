@@ -87,6 +87,14 @@ the join lines (`network: connected, address …`, `app: link: up`), `app: setup
 saved network that does not join, setup also ends in `done` after 20 s and the app shows HOME; the network keeps
 retrying in the background. The log never carries a network name or password.
 
+## Muscle map and exercise pictures
+
+`node firmware/tools/make_pictures.mjs` (Node, no packages) runs the drawing code of
+`docs/mockups/project/MuscleIcon.dc.html` and `ExercisePicture.dc.html` and writes
+`firmware/components/exercises/src/model/muscle_map.inc` and `exercise_pictures.inc`. Run it only when one of those
+mockups changes, and commit the `.inc` files. It fails on a colour it can't map or a path command it doesn't know. The
+muscle group colours are not generated (`exercises/model/muscle_colours.h`).
+
 ## Boot version
 
 `firmware/tools/boot_version.py` (from esp32-music-display) works out the version shown at boot. `device.sh build`

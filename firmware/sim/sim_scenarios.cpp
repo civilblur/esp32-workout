@@ -14,6 +14,7 @@ namespace sim {
 // Adding an area: one declaration and one call below.
 void add_sim_scenarios_app(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_app_states(std::vector<SimScenario>& scenarios);
+void add_sim_scenarios_exercises(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_setup(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_smoke(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_start_up(std::vector<SimScenario>& scenarios);
@@ -44,6 +45,7 @@ std::span<const SimScenario> get_sim_scenarios() {
     std::vector<SimScenario> all;
     add_sim_scenarios_smoke(all);
     add_sim_scenarios_ui_kit(all);
+    add_sim_scenarios_exercises(all);
     add_sim_scenarios_start_up(all);
     add_sim_scenarios_app_states(all);
     add_sim_scenarios_setup(all);
