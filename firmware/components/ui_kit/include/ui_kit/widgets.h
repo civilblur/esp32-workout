@@ -140,10 +140,9 @@ struct ClockBar {
 ClockBar make_clock_bar(lv_obj_t* parent, std::string_view clock_text, const BilingualText& back_label,
                         std::function<void()> on_back);
 
-// One tab of the tab bar. icon may be nullptr: glyph then picks a Material Symbols icon (ui_kit/icons.h: train is
-// kIconTrainFront, the unframed train front, the commute tab (owner 2026-12-10); clock is kIconClock, the Tidtabell
-// tab; gear is settings; none: text only).
-enum class TabGlyph { none, train, clock, gear };
+// One tab of the tab bar. icon may be nullptr: glyph then picks a Material Symbols icon (ui_kit/icons.h: home is
+// kIconHome, routines kIconRoutines, stats kIconStats, music kIconMusic, settings kIconSettings; none: text only).
+enum class TabGlyph { none, home, routines, stats, music, settings };
 struct TabItem {
   BilingualText label;
   const lv_image_dsc_t* icon = nullptr;

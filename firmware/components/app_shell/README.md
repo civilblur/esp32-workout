@@ -1,5 +1,4 @@
 # app_shell
 
-The screen frame shared by the screens.
-
-Not built yet. Plan: `docs/superpowers/specs/2026-12-24-workout-app-design.md` → "Firmware slices".
+The screen frame shared by the screens: status bar, content area and the five-tab bar (home, routines, stats,
+music, settings). `model/app_tabs` is the pure tab list; `ui/frame` builds the screen.

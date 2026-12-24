@@ -3,4 +3,4 @@
 idf_component_register(
   SRCS "app_main.cpp"
   INCLUDE_DIRS "."
-  REQUIRES shared copy calendar local_time logbook network demo ui_kit board app)
+  REQUIRES shared copy calendar local_time logbook network demo ui_kit board app app_shell)

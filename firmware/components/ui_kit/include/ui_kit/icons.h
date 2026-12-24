@@ -35,7 +35,12 @@ inline constexpr const char* kIconClock = "\uEFD6";         // schedule: the clo
 inline constexpr const char* kIconEventBusy = "\uE615";     // event_busy: no departures for days
 inline constexpr const char* kIconDayOff = "\uE16B";        // weekend: a day off
 inline constexpr const char* kIconPause = "\uE1A2";         // pause_circle: paused
-// The tab bar.
+// The tab bar's five tabs (app_shell/model/app_tabs.h).
+inline constexpr const char* kIconHome = "\uE9B2";         // home: the HOME tab
+inline constexpr const char* kIconRoutines = "\uE241";     // format_list_bulleted: the ROUTINES tab
+inline constexpr const char* kIconStats = "\uE26B";        // bar_chart: the STATS tab
+inline constexpr const char* kIconMusic = "\uE405";        // music_note: the MUSIC tab
+inline constexpr const char* kIconSettings = "\uE429";     // tune: the SETTINGS tab (the same glyph as kIconVehicleTypes)
 inline constexpr const char* kIconTransit = "\uF36B";       // bus_railway: a stop whose vehicle type is not known (the stop search)
 // The Resväg tab, the settings row "Resvägar" and the Resväg empty state: the plain train front, unframed (owner
 // 2026-12-10: the framed `subway` shrinks the vehicle; the icon must read clearly). The same glyph as

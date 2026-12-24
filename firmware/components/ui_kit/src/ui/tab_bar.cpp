@@ -10,7 +10,26 @@ namespace {
 
 constexpr int32_t kTabIconPx = 26;  // the tab bar's icon box: icon 26 + label 22, centred in the 56 px bar
 
-// The tab's icon: an image when given, else the glyph's Material Symbols icon (the train front, the clock, settings).
+// The glyph's Material Symbols icon, nullptr for none.
+const char* get_tab_glyph_icon(TabGlyph glyph) {
+  switch (glyph) {
+    case TabGlyph::none:
+      return nullptr;
+    case TabGlyph::home:
+      return kIconHome;
+    case TabGlyph::routines:
+      return kIconRoutines;
+    case TabGlyph::stats:
+      return kIconStats;
+    case TabGlyph::music:
+      return kIconMusic;
+    case TabGlyph::settings:
+      return kIconSettings;
+  }
+  return nullptr;
+}
+
+// The tab's icon: an image when given, else the glyph's Material Symbols icon.
 void make_tab_icon(lv_obj_t* parent, const TabItem& item, lv_color_t color) {
   if (item.icon != nullptr) {
     lv_obj_t* image = lv_image_create(parent);
@@ -19,19 +38,8 @@ void make_tab_icon(lv_obj_t* parent, const TabItem& item, lv_color_t color) {
     lv_obj_set_style_image_recolor_opa(image, LV_OPA_COVER, 0);
     return;
   }
-  switch (item.glyph) {
-    case TabGlyph::none:
-      return;
-    case TabGlyph::train:  // one vehicle, the train front, unframed (owner 2026-12-10: the framed metro shrank it)
-      internal::make_sized_icon(parent, kIconTrainFront, &font_icon_tab, kTabIconPx, color);
-      return;
-    case TabGlyph::clock:
-      internal::make_sized_icon(parent, kIconClock, &font_icon_tab, kTabIconPx, color);
-      return;
-    case TabGlyph::gear:
-      internal::make_sized_icon(parent, kIconGear, &font_icon_tab, kTabIconPx, color);
-      return;
-  }
+  const char* glyph = get_tab_glyph_icon(item.glyph);
+  if (glyph != nullptr) internal::make_sized_icon(parent, glyph, &font_icon_tab, kTabIconPx, color);
 }
 
 }  // namespace
