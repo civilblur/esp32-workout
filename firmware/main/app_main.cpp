@@ -38,6 +38,7 @@
 #include "shared/adapter/main_loop.h"
 #include "shared/adapter/nvs_kv_store.h"
 #include "shared/adapter/system_clock.h"
+#include "ui_kit/ui/boot_screen.h"
 
 // No eFuses: these configs burn eFuses at build, flash or first boot, which can't be undone.
 #if defined(CONFIG_NVS_ENCRYPTION) || defined(CONFIG_SECURE_BOOT) || defined(CONFIG_SECURE_FLASH_ENC_ENABLED) || \
@@ -245,6 +246,7 @@ extern "C" void app_main() {
   // First: the crash count, then the logs (the boot record carries the count).
   const board::CrashStart crash_start = board::read_crash_start();
   logbook::start_logbook(crash_start.crashes_in_a_row);
+  ESP_LOGI(kLogTag, "%s", ui_kit::boot_heading_text().c_str());
   ESP_LOGI(kLogTag, "reset reason: %s, crashes in a row %d", to_reset_text(esp_reset_reason()),
            static_cast<int>(crash_start.crashes_in_a_row));
   if (crash_start.is_safe_start) {
