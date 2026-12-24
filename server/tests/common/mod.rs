@@ -33,8 +33,11 @@ pub struct Resp {
 }
 
 impl TestApp {
+    /// A fresh in-memory server with the seed data entered, as on a first start.
     pub fn new() -> TestApp {
-        TestApp::unseeded()
+        let app = TestApp::unseeded();
+        workoutd::seed::ensure_seeded(&mut app.state.store.lock(), T0).unwrap();
+        app
     }
 
     pub fn unseeded() -> TestApp {

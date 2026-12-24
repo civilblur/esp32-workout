@@ -141,15 +141,25 @@ pub fn apply_records(
     now_ms: i64,
 ) -> Result<(usize, usize), StoreError> {
     let tx = c.transaction()?;
+    let out = apply_records_in(&tx, records, now_ms)?;
+    tx.commit()?;
+    Ok(out)
+}
+
+/// `apply_records` inside the caller's transaction, so other writes can commit with it.
+pub fn apply_records_in(
+    tx: &Transaction,
+    records: &[Record],
+    now_ms: i64,
+) -> Result<(usize, usize), StoreError> {
     let (mut stored, mut kept) = (0, 0);
     for r in records {
-        if apply_one(&tx, r, now_ms)? {
+        if apply_one(tx, r, now_ms)? {
             stored += 1;
         } else {
             kept += 1;
         }
     }
-    tx.commit()?;
     Ok((stored, kept))
 }
 

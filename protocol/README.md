@@ -88,6 +88,17 @@ can warn about its clock. A batch may carry several versions of one record id; t
 it), or `since` when none; `more` says rows beyond this page exist. `exclude_writer` drops rows whose current
 version that writer wrote. `change_no` is bumped only when a stored column really changes (R13).
 
+## Seed data (R17, R18)
+
+`seed.json` is `{"records":[…]}`: 19 records, the single source for the server and the firmware: 15 `exercise`
+(slug = its picture key), `routine` `routine-a` and `routine-b`, `rotation` `main`, `settings` `main`. An id is the
+first 32 hex characters of SHA-256 of `sibyl-seed/<kind>/<slug>`; `writer` is `SEED_WRITER` (32 zeros),
+`changed_at_ms` 0, `approx` false, `hidden` false, no `seq`. The server enters it once per database
+(`meta.seeded = "1"`) and never again, so a hidden or edited seed record stays so. A device stores seed records as
+pulled records, never in its outbox, so any real edit (later time) wins. Exercises have `weight_g` 0 (the first set
+fixes the carried weight), `rest_s` 90 and `sets` × `reps` from the mockups; routines are type `full_body` with one
+`{"variant_block":true}` item (Routine A at the end, Routine B after the shoulder press).
+
 ## Endpoints
 
 | Endpoint | Auth | Request → reply |
