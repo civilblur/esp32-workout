@@ -51,6 +51,12 @@ tasks; this split ends 3b with the screens the owner trains with on the board �
   working mode).
 - Commands: `firmware/tools/test-host.sh`, `firmware/tools/sim.sh shots`, `SIM_LIGHT=1 firmware/tools/sim.sh shots`
   (each "0 failed"), `firmware/tools/device.sh build`. The board only in Task 12.
+- **No test may reach a real serial port or the real `esptool.py`.** A test of a device script runs on a fake
+  `WORKOUT_ESP_DIR` install and a `PATH` with no real tool in it, with `ESPPORT` unset, and stops before any port
+  action if `command -v esptool.py` resolves outside its temp folder (Task 2, `device_sh_test.sh`).
+- **Component REQUIRES:** a task that adds an include of another component updates that component's `REQUIRES` in the
+  same task and runs `firmware/tools/device.sh build` before its commit (the host tests and the sim glob every source
+  and would hide a missing one).
 - **Never lose a logged set (P1, Y3):** nothing deletes or rewrites a journal line except cutting a torn tail (bytes
   after the last complete line of a file, never shown as saved) and cutting back the bytes of an append that returned
   an error (Task 1); a screen shows a set as logged only after the journal's append returned ok (written and
@@ -137,7 +143,8 @@ tasks; this split ends 3b with the screens the owner trains with on the board �
   `components/journal/src/model/{record,record_line}.cpp`, `src/service/{journal,inline_journal_writer}.cpp`;
   `components/journal/CMakeLists.txt` (as `app`'s: glob `src/*`, `REQUIRES shared json`), replace
   `components/journal/README.md`
-- Create: `components/demo/include/demo/memory_journal_files.h`, `components/demo/src/service/memory_journal_files.cpp`
+- Create: `components/demo/include/demo/memory_journal_files.h`, `components/demo/src/service/memory_journal_files.cpp`;
+  `components/demo/CMakeLists.txt` (`REQUIRES … journal`)
 - Modify: `components/shared/include/shared/model/error.h` + `src/model/error.cpp` (new errors `storage_full`, `busy`),
   `docs/GLOSSARY.md`, `tests/host/CMakeLists.txt` (`target_compile_definitions(host_tests PRIVATE
   PROTOCOL_DIR="${repo_root}/../protocol")`, so tests read `protocol/` files)
@@ -177,7 +184,8 @@ tasks; this split ends 3b with the screens the owner trains with on the board �
     on_record); Result<std::vector<Record>> append(std::vector<Record> records, AppendKind);
     RecordId make_record_id(); JournalStatus get_status() const; WriterId get_writer() const; uint64_t
     get_last_seq() const; uint64_t get_acked_seq() const; int32_t get_skipped_line_count() const; int64_t
-    get_newest_change_s() const; };`
+    get_newest_change_ms() const; };` (the newest replayed or appended `changed_at_ms`, in
+    milliseconds; 0 when empty)
     - Files: `meta.json` = `{"v":1,"writer":"<hex>","ack":0}`, written with `replace_file`; month files
       `YYYY-MM.jl` (UTC month of the append's first record's `changed_at_ms`), read in name order; any other name
       (`meta.json.tmp`, a stray file) is not a month file and is left alone.
@@ -210,7 +218,8 @@ tasks; this split ends 3b with the screens the owner trains with on the board �
 - `shared::Error` gains `storage_full` (the journal has no room) and `busy` (a write is in flight); `to_error_name`.
 - GLOSSARY: "Writer id" (the random id a journal gets when it is created; the first 8 bytes of every record id it
   makes), "Sequence number", "Torn tail" (bytes after a file's last complete line, left by a power cut; never shown
-  as saved, cut at the next start), "Seed record" (a record of `protocol/seed.json`, with a fixed id, writer 32 zeros and `changed_at_ms` 0, never written
+  as saved, cut at the next start), the "Record" row's id wording (the device's ids are the writer prefix plus a
+  counter, not random per record), "Seed record" (a record of `protocol/seed.json`, with a fixed id, writer 32 zeros and `changed_at_ms` 0, never written
   to the journal; any real version beats it).
 
 Ruling: the on-flash line is the protocol's record envelope (JSON) plus a CRC-32, one line per version — why:
@@ -226,6 +235,14 @@ were never confirmed.
 Ruling: the journal drops nothing in 3b; "drop the oldest acknowledged month when nearly full" comes with plan 4,
 where an acknowledged number first exists — why: until sync every record is unacknowledged, so the rule can never
 fire — cost if wrong: none for ~10 years of logging (4 MB, ~200 B a set).
+
+Ruling (preflight F4): `components/demo` REQUIRES `journal` from this task, and the task ends with a device build —
+why: demo gets a journal header here and every component with a CMakeLists builds, so Task 2's build would fail —
+cost if wrong: none.
+Ruling (preflight F6): the journal offers `get_newest_change_ms()`, not seconds — why: the floor of Task 4 and every
+record time are milliseconds — cost if wrong: approximate times land before existing records.
+Ruling (preflight F20): the GLOSSARY "Record" row stops saying an id is random 128-bit — why: the ids made here are a
+prefix plus a counter — cost if wrong: none.
 
 - [ ] **Step 1: Write the failing tests.** `record_line_test.cpp`: `round_trip` (every kind, hidden, approximate, seq
   0 and 2^40, data with `"` and `é`) decodes equal; `unknown_kind_is_other_and_round_trips` (`trigger`);
@@ -247,7 +264,7 @@ fire — cost if wrong: none for ~10 years of logging (4 MB, ~200 B a set).
   `inline_writer_is_busy_until_its_job_runs` (with `FakeScheduler`).
 - [ ] **Step 2: Run** `firmware/tools/test-host.sh` → FAIL (missing headers).
 - [ ] **Step 3: Implement** as in Interfaces; GLOSSARY rows.
-- [ ] **Step 4: Run** `firmware/tools/test-host.sh` → pass.
+- [ ] **Step 4: Run** `firmware/tools/test-host.sh` → pass; `firmware/tools/device.sh build` → ok.
 - [ ] **Step 5: Commit** `feat: the journal's records and month files`.
 
 ### Task 2: The journal on the device
@@ -261,7 +278,7 @@ fire — cost if wrong: none for ~10 years of logging (4 MB, ~200 B a set).
   `joltwallet__littlefs`; like `logbook`'s file it returns early when not `ESP_PLATFORM`: the host tests and the sim
   glob `src/model` and `src/service` themselves and never compile `src/adapter`), `main/app_main.cpp`,
   `main/CMakeLists.txt`, `dependencies.lock`, `tools/device.sh`
-  (`restore`, new `journal-init`), `tools/tests/device_sh_test.sh`, `docs/DEVELOPMENT.md`
+  (`restore`, new `journal-init`), `tools/tests/device_sh_test.sh` (rewritten set-up, the rule below), `docs/DEVELOPMENT.md`
 
 **Interfaces:**
 - Consumes: Task 1's `Journal`, `JournalFiles`, `JournalWriter`.
@@ -269,23 +286,28 @@ fire — cost if wrong: none for ~10 years of logging (4 MB, ~200 B a set).
   - `enum class MountAction { use, format_blank, leave_untouched };
     MountAction decide_mount(bool did_mount, bool are_first_blocks_blank)` (pure): mounted → `use`; not mounted and
     blocks 0 and 1 all `0xFF` → `format_blank`; otherwise `leave_untouched`.
-  - `journal::JournalMount mount_journal()` (`struct JournalMount { JournalState state; std::string reason; }`):
+  - `journal::JournalMount mount_journal(bool may_format)` (`struct JournalMount { JournalState state; std::string reason; }`):
     `esp_vfs_littlefs_register` at `/journal`, partition label `journal`, `format_if_mount_failed = false`; on a
     failed mount reads the first 8 KB with `esp_partition_read`, follows `decide_mount` (`esp_littlefs_format`, then
-    mount again); `leave_untouched` → `unavailable`, logged once with the reason.
+    mount again); `leave_untouched` → `unavailable`, logged once with the reason. With `may_format` false (a safe start)
+    `format_blank` is treated as `leave_untouched`: nothing is written.
   - `class LittlefsJournalFiles final : public JournalFiles` over `/journal` with POSIX calls: `append_and_sync` =
     `fopen("ab")`, `fwrite`, `fflush`, `fsync`, `fclose`, each checked; `replace_file` = write `<name>.tmp`, fsync,
     `rename` (LittleFS renames atomically); free/total from `esp_littlefs_info`.
   - `class WorkerJournalWriter final : public JournalWriter { WorkerJournalWriter(Journal&, shared::Scheduler&
     main_loop); }`: one FreeRTOS task ("journal", 8 KB stack in internal RAM, priority 1 below the main loop) and a
     queue of 8; `append` posts the job, the task runs `Journal::append`, `on_done` is posted to the main loop; the
-    status is cached on the main loop from each result.
+    status is cached on the main loop from each result. `void refresh_status()` reads `Journal::get_status()` into the
+    cache; it is called after the journal is opened, while no job is queued (the writer is built before the open, so
+    its first cache says `unavailable`).
   - The writer id of a new journal: 16 bytes from `esp_fill_random` between `bootloader_random_enable()` and
-    `bootloader_random_disable()` (`bootloader_random.h`; `main/CMakeLists.txt` REQUIRES `bootloader_support`), made
-    in `app_main` before `new Device` (the Wi-Fi radio).
-  - `app_main`: after NVS and before `new Device`: `mount_journal()`, `Journal` (read-only in a safe start), `open`
+    `bootloader_random_disable()` (`bootloader_random.h`; `main/CMakeLists.txt` REQUIRES `bootloader_support`), drawn
+    in `app_main` before `new Device` (the Wi-Fi radio) and kept; `make_writer_id` only returns those bytes, whenever
+    the journal asks.
+  - `app_main`: after NVS and before `new Device`: `mount_journal(!is_safe_start)`, `Journal` (read-only in a safe start), `open`
     once (counting records), log one line `journal: <state>, <n> records, <skipped> skipped, writer <first 8 hex>,
-    <ms> ms`, keep the `Journal` and a `WorkerJournalWriter` in `Device` (Task 6 hands them to the app). Task 6
+    <ms> ms`, keep the `Journal` and a `WorkerJournalWriter` in `Device` (Task 6 hands them to the app), and call
+    `refresh_status()` once the journal is open. Task 6
     replaces this `open` with `history::load_training` (which opens the journal and fills the store in one pass):
     the journal is opened exactly once per start.
   - `tools/device.sh restore <file>`: writes the backup with the `journal` partition's range left out (two
@@ -305,8 +327,33 @@ Ruling: pin `joltwallet/littlefs` exactly, as `components/board/idf_component.ym
 `"^1"`, build once, then write the resolved version as `==<x.y.z>` from `dependencies.lock` and commit both (the
 registry was unreachable while planning; it answers now) — cost if wrong: none, the lock pins it.
 
+**Rule (Global-Constraint level): `device_sh_test.sh` must be unable to reach a real serial port or the real
+`esptool.py`.** Its set-up, before any `device.sh` call (the existing ones too):
+- a fake install in its temp folder: `WORKOUT_ESP_DIR=$tmp/esp`, with `$tmp/esp/esp-idf/export.sh` that only does
+  `export PATH="$tmp/bin:$PATH"`, and `$tmp/esp/esp-idf/tools/cmake/version.cmake` with the three
+  `set(IDF_VERSION_MAJOR|MINOR|PATCH n)` lines of the pinned release (read from `tools/deps.txt`);
+- a fake `$tmp/bin/esptool.py` (executable), and `export PATH="$tmp/bin:/usr/bin:/bin"`;
+- `unset ESPPORT IDF_PATH IDF_TOOLS_PATH IDF_PYTHON_ENV_PATH`; `WORKOUT_DEV_DIR` and `DEVICE_LOCK_DIR` stay in `$tmp`;
+- the guard: `found="$(bash -c '. "$1" >/dev/null; command -v esptool.py' _ "$tmp/esp/esp-idf/export.sh")"`; unless
+  `$found` is `$tmp/bin/esptool.py`, the test exits 1 before running `device.sh`.
+Do not run any `restore <file>` or `journal-init` case until this set-up and guard are in place, Step 2 included.
+
+Ruling (preflight F1): the test runs on the fake install above — why: `export.sh` puts the real `esptool.py` in front
+of any fake on `PATH`, and `read_serial_port` still returns `/dev/cu.usbserial-16` under `WORKOUT_DEV_DIR`, so the old
+set-up would have written the test file over the board's whole flash — cost if wrong: the board's flash and journal are
+overwritten.
+Ruling (preflight F5): the worker writer's cached status is refreshed after the journal opens — why: cached at
+construction it says `unavailable`, HOME disables the action and no append ever corrects it — cost if wrong: logging is
+dead on the board.
+Ruling (preflight F7): the writer id's bytes are drawn before `new Device` and handed out later — why: the bootloader
+RNG must be off before the radio starts, and Task 6 opens the journal after `Device` exists — cost if wrong: the RNG
+switched on with the radio up on a new board.
+Ruling (preflight F20): a safe start never formats — why: a safe start keeps every store read-only — cost if wrong: a
+blank partition is formatted one start later.
+
 - [ ] **Step 1: Write the failing tests:** `mount_rule_test.cpp` (the three cases of `decide_mount`);
-  `device_sh_test.sh`: a fake `esptool.py` first on `PATH` that records its arguments; `restore <file>` (a file of
+  `device_sh_test.sh` (set up as the rule below says; the fake `esptool.py` records its arguments, and each case
+  checks that the record file was written or, for a refusal, that it holds no write or erase); `restore <file>` (a file of
   16 MB) calls `write_flash` twice and no range overlaps `0xb00000`–`0xefffff`; `restore --include-journal <file>`
   writes from 0; `journal-init` with a fake `read_flash` result holding `littlefs` at byte 8 refuses (exit 1, no
   `erase_region`), with all `0xFF` calls `erase_region 0xb00000 0x400000`.
@@ -327,6 +374,8 @@ registry was unreachable while planning; it answers now) — cost if wrong: none
   `CMakeLists.txt`; `tools/make_seed_records.py`, `components/journal/include/journal/model/seed_records.inc`
   (generated), `components/journal/include/journal/model/seed_records.h`, `src/model/seed_records.cpp`,
   `protocol/fixtures/records/{weight_chip,handle}.json`
+- Each new `CMakeLists.txt` `REQUIRES` the components its sources include (`shared json journal`, and the slices below
+  it; `session` also `calendar local_time`)
 - Modify: the four slices' `README.md`, `docs/GLOSSARY.md`, `protocol/README.md` (only if plan 2 left them out: the
   `weight_chip` and `handle` data fields, the settings fields this plan adds, the device's extra exercise field
   `handle_id`; never a change to a field plan 2 defined)
@@ -449,13 +498,18 @@ SessionSet mockup lists B1 at the end — cost if wrong: one function, `get_sess
 Ruling: calf raises use dumbbells and Russian twists are bodyweight, as seed.json has them (open owner question) —
 cost if wrong: one seed field, editable.
 
+Ruling (preflight F9): the unknown-key tests inject `x_extra` — why: no fixture has a key its codec doesn't know, so
+the old check passed with `other_keys` dropped — cost if wrong: none.
+Ruling (preflight F18): seed ids are compared as literals — why: the host tests have no SHA-256, and
+`make_seed_records.py` already checks every id against `seed_id` — cost if wrong: none.
+
 - [ ] **Step 1: Write the failing tests:** `seed_records_test` (every seed.json record decodes — 15 exercises, 2
-  routines, a rotation, settings, a handle, two weight chips; ids unique; ids recomputed in the test with
-  `seed_id(kind, slug)` for `exercise/<picture>`, `routine/routine-a`, `routine/routine-b`, `rotation/main`,
-  `settings/main` — e.g. `exercise/front-squats` == `3dc2b587efdd71d81810a42c910d4fd0`; writer 32 zeros, time 0,
+  routines, a rotation, settings, a handle, two weight chips; ids unique; the ids of
+  `exercise/front-squats` == `3dc2b587efdd71d81810a42c910d4fd0`, `routine/routine-a`, `routine/routine-b`,
+  `rotation/main` and `settings/main` compared as literals copied from `seed.json`; writer 32 zeros, time 0,
   `seq` 0); each codec round-trips every seed of its
-  kind and every `protocol/fixtures/records/*.json` of its kind (decode → encode → decode equal; keys unknown to the
-  codec, e.g. a fixture's extra key, come back); `decode_set` without `session_id` → `protocol_invalid`; a session's
+  kind and every `protocol/fixtures/records/*.json` of its kind (decode → encode → decode equal; each codec test also adds
+  `"x_extra":1` to the data before decoding and checks the re-encoded data still holds it); `decode_set` without `session_id` → `protocol_invalid`; a session's
   `variant` 1 ↔ `variant_index` 0, null ↔ −1; Routine A's block at the end (`variant_position == 4`), Routine B's at
   2; `to_kg_text` cases above; `make_short_name("Shoulder press") == "SHOUL"`; pairs (`is_synergistic(chest,
   triceps)`, not `(chest, back)`; `is_antagonistic(biceps, triceps)`); `parse_group_key("core")`, `"abs"` → nullopt;
@@ -618,9 +672,10 @@ versions across runs.
        variants; reason `next_in_rotation`, or `next_in_rotation_add_core` when core is due and the pick's items
        train no `core` as primary.
     2. Else each visible routine (main + next variant): count its primary groups trained ≥ 48 h ago or never; most
-       wins; ties → the routine done longest ago (never first). Reason `not_done_yet` when its groups were never
-       trained, `core_due` when it was picked for core (3), else `rested` with the two groups rested longest and the
-       smaller of their whole days.
+       wins; ties → the routine done longest ago (never first). Reason `not_done_yet` when the routine has no counted
+       session, `core_due` when it was picked for core (3), else `rested` with the two groups rested longest and the
+       smaller of their whole days (a group never trained has no days and is not named; only one dated group → that
+       one alone).
     3. Core is due when fewer than 2 sessions this week had a counted `core`-primary set; without a rotation, a tie in
        (2) goes to a routine with core.
     None when no routine is visible.
@@ -635,13 +690,18 @@ Home mockup draws none) — cost if wrong: one flag ignored by the widget.
 Ruling: "this week" and every day sum use the sessions' `day` and the record time's date for today, so an unset clock shows the approximate day — cost
 if wrong: wrong dots until the clock syncs; nothing is written wrong.
 
+Ruling (preflight F8): `not_done_yet` is about the routine (no counted session), and never-trained groups are left
+out of a `rested` reason — why: the old test expected `rested` for groups never trained, and those have no day count —
+cost if wrong: one reason line on the card.
+
 - [ ] **Step 1: Write the failing tests.** `training_days_test`: two sessions one day → one day; a session with only
   hidden sets → none; a hidden session with no later set → none (R22); `past_midnight` (started 23:30 Sunday, sets to 00:40 Monday → Sunday). `heat_map_test`: today
   Thursday 2026-12-24 → 16 weeks, last week's Friday–Sunday `future`, today `trained_this_week` when trained, a week
   with 2 days and target 2 fulfilled, months grouped by Monday (the week of Monday 30 Nov is November).
   `home_summary_test`: `this_week_count`, `days_since_last` 0/2/none, `running` set while within the gap and gone at
   the gap. `suggestion_test`: seeds + no history → Routine A, variant 0, `next_in_rotation`; after A1 → B1; after A1,
-  B1 → A2; rotation emptied + B trained yesterday → A (`rested`, its groups); core due → `next_in_rotation_add_core`
+  B1 → A2; rotation emptied, A trained 5 days ago and B yesterday → A (`rested`,
+  `rested_days` 5); core due → `next_in_rotation_add_core`
   when the pick has no core exercise; no visible routine → none. `reminder_test`: X 3, lead 1: days 2 → heads-up (left 1), 3 →
   reminder, 0 → none; X 1 → never a heads-up; no history → none.
 - [ ] **Step 2: Run** `firmware/tools/test-host.sh` → FAIL.
@@ -666,12 +726,14 @@ if wrong: wrong dots until the clock syncs; nothing is written wrong.
 - Produces:
   - `shared::ReadOnlyKvStore final : public KvStore` (wraps one; reads pass, every write and erase `unsupported`).
   - `shared::Result<void> history::load_training(journal::Journal&, TrainingStore&, const std::function<
-    journal::WriterId()>& make_writer_id)`: `load_seeds`, `Journal::open` applying each record, `finish_load`. It
+    journal::WriterId()>& make_writer_id)`: `load_seeds`, `Journal::open` applying each record, `finish_load`. `make_writer_id` in
+    `app_main` returns the bytes drawn before `new Device` (Task 2); after it `app_main` calls the writer's
+    `refresh_status()`, before the app starts. It
     replaces Task 2's `open` in `app_main` (the journal is opened once; the boot log line stays, now after
     `load_training`).
   - `AppPorts` gains `history::TrainingStore& training;` and `std::function<journal::RecordTime()> record_time;`
     (main builds it from `clock.is_known()`, `wall_clock.get_unix_s() * 1000`, `get_uptime_ms()` and the floor, which
-    it computes once after `load_training` and captures by value, Task 4). `AppController` keeps
+    it computes at its first call, after `clock.start()` has loaded the last date, and keeps for the run, Task 4). `AppController` keeps
     them for the HOME and session controllers (Tasks 9, 10).
   - Safe start (`make_start_plan` → `is_stores_read_only`): `app_main` wraps every NVS store in `ReadOnlyKvStore` and
     opens the `Journal` read-only. The 30 min retry stays as is.
@@ -683,16 +745,28 @@ if wrong: wrong dots until the clock syncs; nothing is written wrong.
     minutes_ago, int32_t set_count)`: a running Routine B · B1 session.
   - `sim::AppStart` gains `enum class History { none, demo } history = History::demo;`, `std::optional<int32_t>
     running_minutes_ago` (a running session with 4 sets), `bool is_journal_full`, `bool is_journal_unavailable`,
-    `bool is_journal_failing` (`MemoryJournalFiles` capacity, `set_unreadable` before `open`, `set_failing`).
-    `start_sim_app` builds `MemoryJournalFiles`, `Journal`, `InlineJournalWriter`, `TrainingStore` and fills them.
+    `bool is_journal_failing` (`MemoryJournalFiles` capacity, `set_unreadable` before `open`, `set_failing`),
+    `std::optional<int32_t> last_session_days_ago` (the newest demo session moved to that many days before today;
+    without it the history ends Monday 21 Dec, 3 days ago, so `home` shows the reminder).
+    `start_sim_app` builds `MemoryJournalFiles`, `Journal`, `InlineJournalWriter`, `TrainingStore` and fills them. In a
+    safe start it wraps its stores in `ReadOnlyKvStore` as `app_main` does.
 - GLOSSARY: "Training store" (the device's in-memory view of the journal: the newest version of every record, by
   kind; every change goes through the journal first).
+
+Ruling (preflight F3): the sim can set how long ago the last demo session was — why: `home.reminder` needs 2 days
+and the demo history ends 3 days back — cost if wrong: scenario-only code.
+Ruling (preflight F6): the floor is computed at `record_time`'s first call — why: `ClockService` loads the last date in
+`clock.start()`, which runs inside `start_app`, after `load_training` — cost if wrong: approximate times land on the
+build floor although a later date was known.
+Ruling (preflight F10): the sim wraps its stores in a safe start and the scenario checks a refused write — why: the
+wrapping is in `app_main`, which the sim doesn't run, and an empty `restart` writes nothing either way — cost if wrong:
+`app_main`'s own wrapping is still checked by review only.
 
 - [ ] **Step 1: Write the failing tests:** `read_only_kv_store_test` (reads pass, writes `unsupported`, inner store
   unchanged); `load_training_test` (seeds + journal records → state; a read-only journal still loads);
   `demo_training_test` (16 weeks → 29 training days, the rotation order A1, B1, A2, B2, nothing hidden). Sim
-  (`app_states`): in the safe start, `get_sim_radio()` saw no scan and no join, and a tap on `safe_start_retry` writes
-  nothing to the memory stores.
+  (`app_states`): in the safe start, `get_sim_radio()` saw no scan and no join, a write through the store handed to
+  `AppPorts` returns `unsupported`, and after a tap on `safe_start_retry` the memory stores are unchanged.
 - [ ] **Step 2: Run** host tests and `firmware/tools/sim.sh shot app_states` → FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** host tests, `sim.sh shots` (both modes) → pass; `device.sh build` → ok.
@@ -712,10 +786,13 @@ if wrong: wrong dots until the clock syncs; nothing is written wrong.
 - Produces (`namespace ui_kit`, all from tokens, light and dark):
   - `Size` gains `control` 44 (−/+, ↑↓, the how-to and close glyph targets), `stepper_value` 64,
     `stepper_value_wide` 76, `session_list` 184, `session_bar` 48, `layer_header` 56, `split_chevron` 56,
-    `log_button` 56. A `control` button is drawn 44 × 44 (DESIGN-LANGUAGE's 44 px grid) and takes touches over 48 × 48
+    `log_button` 56, `figure_card` 38 (HOME's muscle icon), `figure_row` 24 (a session row's), `picture` 232 (the how-to
+    picture). A `control` button is drawn 44 × 44 (DESIGN-LANGUAGE's 44 px grid) and takes touches over 48 × 48
     (`lv_obj_set_ext_click_area` 2); `widgets.h`'s kMinTouchPx sentence names this exception.
   - `make_nav_bar` gains a last parameter `Size bar_size = Size::bar` (the session screen's 48 px bar passes
     `Size::session_bar`; everything else unchanged).
+  - `make_segmented` gains a last parameter `bool is_content_width = false`: the control is as wide as its segments'
+    words (for the session bar's variant tags).
   - **The filled button's pressed look** (3a left pressed = normal fill): pressed `filled` = `kColorAccent` fill with
     `kColorBackground` words and icon; `plain` and `destructive` stay `accent_fill` when pressed.
   - `lv_obj_t* make_cut_frame(lv_obj_t* parent)`: a box with a 1 px `separator` outline whose top-right corner is cut
@@ -767,6 +844,11 @@ Ruling: `control` buttons are 44 px drawn, 48 px to touch — why: the mockups' 
 extended click area gives both, and neighbours are ≥ 8 px apart so the areas don't overlap — cost if wrong: a 4 px
 wider grid.
 
+Ruling (preflight F15): `make_segmented` gets a content-width option — why: it is `LV_PCT(100)` wide, and the session
+bar pins it at the right end — cost if wrong: cosmetics.
+Ruling (preflight F16): the muscle figure and picture sizes are `ui_kit::Size` entries — why: Global Constraints, every
+new size is one — cost if wrong: none.
+
 - [ ] **Step 1: Failing sim checks** in `sim_scenarios_ui_kit.cpp`, new scenarios `ui_kit.layer` (a layer with 8
   rows over a list), `ui_kit.confirm`, `ui_kit.session_parts` (two steppers, a split button with its menu open,
   progress marks and line, a 16-week heat map): the layer frame's `x1 == 12`, `x2 == 467`, `y1 == 12`, `y2 == 467`;
@@ -792,7 +874,8 @@ wider grid.
   `components/exercises/include/exercises/model/muscle_colours.h`, `src/model/muscle_colours.cpp`,
   `components/exercises/include/exercises/ui/muscle_icon.h`, `src/ui/{muscle_icon,exercise_picture_view}.cpp`
 - Modify: `components/ui_kit/include/ui_kit/widgets.h` (`make_vector_drawing`), `sim/scenarios/` new
-  `sim_scenarios_exercises.cpp`, `docs/DEVELOPMENT.md` (the generator)
+  `sim_scenarios_exercises.cpp` (registered in
+  `sim/sim_scenarios.cpp`), `components/exercises/CMakeLists.txt` (`REQUIRES … ui_kit lvgl`), `docs/DEVELOPMENT.md` (the generator)
 - Test: `tests/host/exercises/{muscle_map_test,exercise_picture_test,muscle_colours_test}.cpp`
 
 **Interfaces:**
@@ -834,8 +917,11 @@ Ruling: pictures and icons are vector data generated from the mockups' own drawi
 bitmaps — why: one table serves dark and light and any size, ~10 KB instead of ~3 MB of images — cost if wrong:
 pre-rendered A8 masks per picture, generated by the same tool.
 
+Ruling (preflight F11): the expected back colour is `0xFB9760` — why: `#FF6F1F` mixed 30 % toward `#F2F5F7` by
+DESIGN-LANGUAGE's rule and the mockup's `mix` — cost if wrong: none.
+
 - [ ] **Step 1: Failing tests:** `muscle_colours_test` (chest dark `0xFF6F1F`, back dark = 30 % toward `#F2F5F7`
-  = `0xFF9A69` — compute in the test with the same rounding as the mockup's `mix`; light shoulders `0x0066E6`);
+  = `0xFB9760` — compute in the test with the same rounding as the mockup's `mix`; light shoulders `0x0066E6`);
   `muscle_map_test` (front shows chest, core (the mockup's abs), biceps, quads, shoulders, forearms, traps strip, head, hips, calves;
   every triangle's indices in range; `automatic` with primary `back` is the back view); `exercise_picture_test`
   (all 15 keys present, `"unknown"` → nullopt, every point inside 0..1200, every shape's spans in range).
@@ -843,7 +929,7 @@ pre-rendered A8 masks per picture, generated by the same tool.
 - [ ] **Step 3: Implement**; run `node firmware/tools/make_pictures.mjs` (repo root); add scenarios `exercises.icons` (the
   MuscleIcons sheet's figures: each group alone, front and back, at 24 and 38 px) and `exercises.pictures` (all 15 at
   120 px, 3 × 5).
-- [ ] **Step 4: Run** host tests, `sim.sh shots`, `SIM_LIGHT=1 … shots` → 0 failed; look at both shots next to
+- [ ] **Step 4: Run** host tests, `sim.sh shots`, `SIM_LIGHT=1 … shots` → 0 failed; `firmware/tools/device.sh build` → ok; look at both shots next to
   `MuscleIcons.dc.html` and `ExercisePictures.dc.html` (markup values): same poses, dashed start, accent end pose,
   weight target, group colours.
 - [ ] **Step 5: Commit** `feat: muscle icons and exercise pictures drawn from the mockups`.
@@ -858,7 +944,9 @@ pre-rendered A8 masks per picture, generated by the same tool.
 - Modify: `components/app_shell/include/app_shell/frame.h`, `app_shell/src/ui/frame.cpp`,
   `components/ui_kit/include/ui_kit/widgets.h` + `src/ui/nav_bar.cpp` (`set_status_pill`),
   `components/app/src/ui/app_controller.{h,cpp}`, `components/copy/include/copy/copy_table.inc`,
-  `tests/host/copy/copy_test.cpp`, `docs/GLOSSARY.md`
+  `tests/host/copy/copy_test.cpp`, `docs/GLOSSARY.md`, `sim/sim_scenarios.cpp` (registers the new scenarios),
+  `components/history/CMakeLists.txt` (`REQUIRES … exercises ui_kit lvgl`), `components/app/CMakeLists.txt`
+  (`REQUIRES … history suggestion reminder exercises journal`)
 - Test: `tests/host/app/home_view_copy_test.cpp`
 
 **Interfaces:**
@@ -873,7 +961,8 @@ pre-rendered A8 masks per picture, generated by the same tool.
     card; std::function<void()> on_action; std::function<void()> on_other; };`
   - `HomeView make_home_view(const HomeSummary&, const std::optional<suggestion::Suggestion>&, const
     reminder::ReminderView&, const journal::JournalStatus&, const history::TrainingState&)` (`app::ui`, no LVGL):
-    week `"1"` / `"/ 2"`; last `"2"` / `days ago` (`"1"` / `day ago`; 0 → `"TODAY"` with no unit; none →
+    week `"1"` / `"/ 2"`; last `"2"` / `days ago` (`"1"` / `day ago`; 0 → `"TODAY"` with no unit (the `today` copy row upper-cased by the builder: `Role::readout` is not upper-cased
+    and `font_readout` has no lower case); none →
     `has_last` false); notice by priority: journal unavailable > read-only (`storage_read_only`) > full (free below
     the set reserve) > ≥ 80 % used > reminder > heads-up; card: running → `in_progress`, detail `running_detail`, action `back_to_session`, no other;
     else `next`, the reason, action `open_variant` with the tag (no variant: `open`), `has_other` true; no
@@ -923,22 +1012,32 @@ Ruling: the heads-up text says when to train ("Train by tomorrow"), not the week
 week" mixes the reminder with the target) — cost if wrong: one copy row.
 Ruling: storage warnings take the heads-up's place (one warn slot, priority as above) — cost if wrong: a second line.
 
+Ruling (preflight F2): the builder upper-cases `today` — why: the readout font has only `A`–`Z`, and
+`check_glyphs.py` doesn't catch a copy row shown in it — cost if wrong: missing-glyph boxes on HOME.
+Ruling (preflight F4): the history and app REQUIRES and a device build belong to this task — why: see Global
+Constraints — cost if wrong: the breakage shows only at Task 12.
+Ruling (preflight F12): the deleted copy rows are checked by the build and a grep, not by `copy_test` — why: a deleted
+enum value can't be named in a test — cost if wrong: none.
+Ruling (preflight F19): notice scenarios check the tab layout; if a long storage warning pushes the card under the tab
+bar, shorten that copy row — why: about 16 px are spare — cost if wrong: a copy edit.
+
 - [ ] **Step 1: Failing tests:** `home_view_copy_test` (week `"1"`/`"/ 2"`; last 0 → `TODAY`; notice priority with
   a full journal and a due reminder → the storage notice; running card texts `4 sets logged · 12 min ago`, action
   `Back to session`, no other; `Open B1`; no routines). Sim scenarios (`sim_scenarios_home.cpp`, each in both
-  modes): `home` (demo history: the readouts' labels' `x1 == 20`, the heat map has 16 columns and its first square's
+  modes; every scenario with a notice also runs `check_tab_layout`): `home` (demo history: the readouts' labels' `x1 == 20`, the heat map has 16 columns and its first square's
   `x1` ≥ 44, the card's right edge `x2 == 459`, OPEN B1 and OTHER ROUTINE visible, nothing under the tab bar);
   `home.running` (`running_minutes_ago` 12: the pill shows `ROUTINE B · B1` centred in the status bar, the card says
   IN PROGRESS; `advance_sim_app` to 2 h after the last set → the pill is gone and the card says NEXT, no tap);
-  `home.reminder` (history ending 2 days ago: HEADS-UP in `warn`); `home.empty` (`History::none`: `None yet`, the
+  `home.reminder` (`last_session_days_ago` 2: HEADS-UP in `warn`); `home.empty` (`History::none`: `None yet`, the
   heat map all empty, card Routine A · A1 `Next in rotation`); `home.no_clock` (`is_clock_set = false`, no link: HOME
   shows at once, this week counted from the approximate day); `home.journal_full`, `home.journal_unavailable` (the
-  warn line, the action disabled for unavailable); `copy_test`: none of the 12 deleted ids remains; `home.other_routine` (tap OTHER ROUTINE: a layer with Routine A,
+  warn line, the action disabled for unavailable); `home.other_routine` (tap OTHER ROUTINE: a layer with Routine A,
   Routine B; × closes); tapping the pill on the STATS tab opens the session screen once Task 10 exists (add the check
   there).
 - [ ] **Step 2: Run** host tests and `firmware/tools/sim.sh shot home home.running` → FAIL.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** host tests, `sim.sh shots`, `SIM_LIGHT=1 … shots` → 0 failed; look at `home*.png` next to
+- [ ] **Step 4: Run** host tests, `sim.sh shots`, `SIM_LIGHT=1 … shots` → 0 failed; `firmware/tools/device.sh build`
+  → ok; grep for the 12 deleted copy ids → none; look at `home*.png` next to
   `Home.dc.html`, `HomeRunning.dc.html`, `LightHome.dc.html`.
 - [ ] **Step 5: Commit** `feat: HOME with the heat map, the next routine and the running session`.
 
@@ -948,12 +1047,13 @@ Ruling: storage warnings take the heads-up's place (one warn slot, priority as a
 - Create: `components/session/include/session/ui/{session_view,session_screen}.h` (the view header pure),
   `components/session/src/ui/{session_screen,session_view_copy}.cpp`, `components/app/src/ui/session_controller.{h,cpp}`,
   `sim/scenarios/sim_scenarios_session.cpp`
-- Modify: `components/session/CMakeLists.txt`, `components/app/src/ui/{app_controller,home_controller}.cpp`,
+- Modify: `components/session/CMakeLists.txt` (`REQUIRES … exercises routines ui_kit copy lvgl`), `components/app/CMakeLists.txt`
+  (`REQUIRES … session`), `sim/sim_scenarios.cpp` (registers the new scenarios), `components/app/src/ui/{app_controller,home_controller}.cpp`,
   `components/copy/include/copy/copy_table.inc`, `components/copy/include/copy/time_text.h` +
   `src/model/time_text.cpp` (`to_duration_text`; the 3a carry-over: remove the unused lunar and pause-date helpers
   `to_lunar_date_text`, `to_lunar_month_text`, `to_lunar_day_text`, `to_pause_date_text` and their tests),
   `tools/make_fonts.sh` (`+` in `font_readout`'s range), `components/ui_kit/include/ui_kit/icons.h` (`fitness_center`
-  for WEIGHT's dumbbell glyph, `help` for the how-to button), the regenerated fonts (`font_readout.c` and the three
+  for WEIGHT's dumbbell glyph, `description` for the how-to button, `undo` for the menu's item), the regenerated fonts (`font_readout.c` and the three
   icon fonts), `docs/GLOSSARY.md`
 - Test: `tests/host/session/session_view_copy_test.cpp`, `tests/host/copy/time_text_test.cpp`
 
@@ -993,7 +1093,7 @@ Ruling: storage warnings take the heads-up's place (one warn slot, priority as a
     `log_set` (button inert while `is_writing()` and for `kLogHoldOffMs` = 1000 after an ok `on_done`, so a double
     tap logs one set; ok → the next set's prefill, the rest starts; `storage_full` →
     error `log_full`; other failures → `log_failed`; the form keeps its values); the menu → `open_menu` with one item
-    `UNDO SET n` + `8 kg × 10` (disabled when the shown exercise has no set in this session) → `hide_set`; the
+    (icon `undo`) `UNDO SET n` + `8 kg × 10` (disabled when the shown exercise has no set in this session) → `hide_set`; the
     variant switch → `set_session_variant` when a session runs, else only the view; −/+ weight step
     `kWeightStepG` = 250 (0 to 500 kg), reps step 1 (0 to 100), a long press repeats; ‹ HOME → the HOME tab (the
     session keeps running); the 1 s tick only while the rest block shows; `+1 MIN` adds 60 s and writes
@@ -1019,6 +1119,11 @@ apart and would log set 2; nobody logs two real sets within a second — cost if
 Ruling: the weight steps by 250 g — why: the mockups show 8.25 and 52.5 kg, and 250 g is the smallest chip load the
 dumbbell layer makes — cost if wrong: more taps for a big change (the long press repeats); one constant.
 
+Ruling (preflight F4): the session and app REQUIRES and a device build belong to this task — why: see Global
+Constraints — cost if wrong: the breakage shows only at Task 12.
+Ruling (preflight F14): the how-to glyph is `description` and the undo item has `undo` — why: the SessionSet mockup
+draws a note sheet and an undo arrow, and the mockup wins — cost if wrong: two glyphs.
+
 - [ ] **Step 1: Failing tests:** `time_text_test` (`to_duration_text` cases); `session_view_copy_test` (Routine B ·
   B1 with 3 deadlift sets and 1 shoulder press set: rows in Task 3's order, deadlifts complete, shoulder press
   selected with marks done/next/open, `SET 2 OF 3`, `LOG SET 2`, undo `UNDO SET 1` / `8 kg × 10`; after 3 of 3 →
@@ -1033,9 +1138,9 @@ dumbbell layer makes — cost if wrong: more taps for a big change (the long pre
   (select Dumbbell shrugs on A2 during rest: the title is two lines, nothing overlaps, split button `y2 ≤ 423`);
   `home.running` gains: the pill on the STATS tab opens this screen; ‹ HOME → HOME with the pill.
 - [ ] **Step 2: Run** host tests and `firmware/tools/sim.sh shot session session.rest` → FAIL.
-- [ ] **Step 3: Implement**; add `+` to `font_readout` in `make_fonts.sh`, the two icons to `icons.h`, and run it
+- [ ] **Step 3: Implement**; add `+` to `font_readout` in `make_fonts.sh`, the three icons to `icons.h`, and run it
   (`font_readout.c` and the icon fonts change; no other font).
-- [ ] **Step 4: Run** host tests, `sim.sh shots`, `SIM_LIGHT=1 … shots` → 0 failed; look at every `session*.png`
+- [ ] **Step 4: Run** host tests, `sim.sh shots`, `SIM_LIGHT=1 … shots` → 0 failed; `firmware/tools/device.sh build` → ok; look at every `session*.png`
   next to `SessionSet.dc.html`, `RestTimer.dc.html`, `SessionMenu.dc.html`, `LightSessionSet.dc.html`,
   `LightRestTimer.dc.html`.
 - [ ] **Step 5: Commit** `feat: the session screen: list, form, split log button, rest timer`.
@@ -1048,7 +1153,9 @@ dumbbell layer makes — cost if wrong: more taps for a big change (the long pre
   dumbbell_view_copy}.cpp`, `components/session/include/session/ui/dumbbell_view.h` (pure)
 - Modify: `components/ui_kit/include/ui_kit/{widgets,widget_specs}.h`, `components/session/include/session/ui/
   session_screen.h` (`open_dumbbell_layer`, `open_how_to_layer`), `components/app/src/ui/session_controller.cpp`,
-  `components/copy/include/copy/copy_table.inc`, `sim/scenarios/sim_scenarios_session.cpp`
+  `components/copy/include/copy/copy_table.inc`, `sim/scenarios/sim_scenarios_session.cpp`,
+  `sim/sim_app.{h,cpp}` (`AppStart` gains `std::vector<journal::Record> extra_records`, saved into the store after
+  the demo history; newer versions of seed records), `components/session/CMakeLists.txt` (only if a new include needs it)
 - Test: `tests/host/session/{dumbbell_load_test,dumbbell_view_copy_test}.cpp`
 
 **Interfaces:**
@@ -1092,20 +1199,27 @@ Ruling: the logged weight stays what the form shows; the layer's USE button is t
 Ruling: the how-to note uses `item` (20/26): the mockup's 18/26 is not on the device type scale and a new font costs
 ~20 KB — cost if wrong: one font.
 
+Ruling (preflight F3): the two special states come from `AppStart.extra_records` — why: no task provided a short chip
+set or an exercise without a picture — cost if wrong: scenario-only code.
+Ruling (preflight F4): this task ends with a device build too — why: see Global Constraints — cost if wrong: the
+breakage shows only at Task 12.
+Ruling (preflight F13): the scenario steps down to 8 kg — why: the demo history's prefill is 9 kg — cost if wrong:
+none.
+
 - [ ] **Step 1: Failing tests:** `dumbbell_load_test` with the seeds (handle 1.25 kg × 2, chips 2.5 × 4, 0.5 × 8),
   2 dumbbells: entered 8 kg (side target 3.375) → ideal 8.25, side `{2500, 500, 500}`, no shortage, other 7.25
   lighter `{2500, 500}`; chips 0.5 × 6 → shortage `{500, 8, 6}`, other 7.25 (the nearest the owned chips make);
   entered 7.75 → a tie between 7.25 and 8.25 goes to 7.25; entered 1 kg → the handle alone, side empty; one handle
   owned → nullopt. `dumbbell_view_copy_test`: `Each side 3.5 kg: 2.5 + 0.5 + 0.5`, `Use 7.25 kg`, the shortage
   text. Sim:
-  `session.dumbbell` (select Shoulder press, set the form's weight to 8 kg with + (the seeds' weight is 0 and the demo
-  history's differs), tap WEIGHT: the layer, the drawing is 6 chips mirrored, USE 7.25 KG → the
-  form shows 7.25); `session.dumbbell_short` (a demo chip set with 0.5 × 6: the warn box, NEAREST YOU CAN LOAD
+  `session.dumbbell` (select Shoulder press, set the form's weight to 8 kg with − (the demo history puts Shoulder press at
+  9 kg; step from the shown value), tap WEIGHT: the layer, the drawing is 6 chips mirrored, USE 7.25 KG → the
+  form shows 7.25); `session.dumbbell_short` (`extra_records`: the 0.5 kg chip with `count` 6: the warn box, NEAREST YOU CAN LOAD
   `filled`); `session.howto` (tap the how-to button: the 232 px picture at the frame's left, the note beside it, ×
-  closes); `session.howto_no_picture` (a demo exercise without a picture: the muscle icon in its place).
+  closes); `session.howto_no_picture` (`extra_records`: Shoulder press with `picture` null: the muscle icon in its place).
 - [ ] **Step 2: Run** → FAIL.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** host tests, `sim.sh shots`, `SIM_LIGHT=1 … shots` → 0 failed; look at the shots next to
+- [ ] **Step 4: Run** host tests, `sim.sh shots`, `SIM_LIGHT=1 … shots` → 0 failed; `firmware/tools/device.sh build` → ok; look at the shots next to
   `Dumbbell.dc.html`, `LightDumbbell.dc.html`, `SessionHowTo.dc.html`.
 - [ ] **Step 5: Commit** `feat: the dumbbell layer and the how-to layer`.
 
