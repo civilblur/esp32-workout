@@ -1,0 +1,60 @@
+#pragma once
+
+#include <array>
+#include <compare>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace journal {
+
+// 128 bits, written as 32 lower-case hex characters.
+struct RecordId {
+  std::array<uint8_t, 16> bytes{};
+
+  auto operator<=>(const RecordId&) const = default;
+  std::string to_hex() const;
+  static std::optional<RecordId> parse_hex(std::string_view hex);  // exactly 32 of 0-9 a-f
+};
+
+using WriterId = RecordId;
+
+enum class RecordKind { exercise, routine, rotation, settings, weight_chip, handle, session, set, other };
+
+std::string_view to_kind_name(RecordKind kind);
+RecordKind parse_kind_name(std::string_view name);  // a name this firmware doesn't know is `other`
+
+// One version of one record: the protocol's envelope (protocol/README.md "The record envelope").
+struct Record {
+  RecordId id;
+  RecordKind kind = RecordKind::other;
+  std::string kind_name;  // the kind as written; for `other` it is what keeps the line unchanged
+  int64_t changed_at_ms = 0;
+  bool is_approx = false;
+  WriterId writer;
+  uint64_t seq = 0;  // 0: none (seed and pulled records)
+  bool is_hidden = false;
+  std::string data = "{}";  // a JSON object
+};
+
+// The conflict rule (R9): does version `a` replace version `b`? A full tie keeps `b`.
+bool is_newer(const Record& a, const Record& b);
+
+// What an append is for: a logged set may use more of a nearly full journal than an edit.
+enum class AppendKind { set, edit };
+
+// The free space an append must leave behind.
+inline constexpr int64_t kSetReserveBytes = 16 * 1024;
+inline constexpr int64_t kEditReserveBytes = 64 * 1024;
+inline constexpr int32_t kWarnUsedPercent = 80;
+
+enum class JournalState { ok, read_only, unavailable };
+
+struct JournalStatus {
+  JournalState state = JournalState::unavailable;
+  int64_t used_bytes = 0;
+  int64_t total_bytes = 0;
+};
+
+}  // namespace journal

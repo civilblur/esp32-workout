@@ -55,12 +55,14 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Pairing code | The 6 digits the web app shows for 10 minutes; typed on the device, traded once for a device token. | |
 | Device token | The device's secret for the sync API; the server keeps only its hash; revoked from the web app. | |
 | Web session | The 30-day login cookie `sibyl_session`. | |
-| Record | One entry in the journal: an id (random 128-bit), a kind, its data, its change time (maybe flagged approximate), its writer id and its journal sequence number. The later change time wins. | |
+| Record | One entry in the journal: an id (128 bits; the device's ids are its writer id's first 8 bytes and a counter, not random per record), a kind, its data, its change time (maybe flagged approximate), its writer id and its journal sequence number. The later change time wins. | |
 | Outbox | The journal's records the server hasn't confirmed yet (sequence number above the acknowledged one). Never deleted; only acknowledged months may be dropped when the journal fills. | |
 | Sync | One exchange with the server: the device sends its outbox, the server stores it and confirms up to a sequence number. | |
 | Server | The Docker container on the home network that stores everything and serves the graphs page. | Home Assistant |
-| Writer id | The 128-bit id of one journal or of the server. In a change-time tie, the higher writer id wins. | Device id |
+| Writer id | The 128-bit id of one journal or of the server: a journal's is random, made when the journal is created, and its first 8 bytes start every record id it makes. In a change-time tie, the higher writer id wins. | Device id |
 | Sequence number | A writer's own counter, one per record version it writes; it only goes up. | Server change number |
+| Torn tail | The bytes after a journal file's last complete line, left by a power cut; never shown as saved, cut at the next start. | |
+| Seed record | A record of `protocol/seed.json`: a fixed id, writer 32 zeros and `changed_at_ms` 0, never written to the journal; any real version beats it. | |
 | Acknowledged sequence number | `acked_seq`: the highest sequence number the server has handled. | |
 | Batch | The records one `POST /api/v1/sync` carries, at most 100, stored all or nothing. | |
 | Server change number | `change_no`: the server's counter, bumped when a stored record really changes; what a pull asks "since". | Sequence number |

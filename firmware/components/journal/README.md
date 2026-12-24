@@ -2,4 +2,11 @@
 
 The durable record store on the device (LittleFS): never loses a logged set.
 
-Not built yet. Plan: `docs/superpowers/specs/2026-12-24-workout-app-design.md` → "Firmware slices".
+- `model/record.h`: a record (the protocol's envelope, `protocol/README.md`), the conflict rule (R9), the reserves.
+- `model/record_line.h`: the line on flash: the envelope as JSON, a space, its CRC-32.
+- `service/journal.h`: `meta.json` (writer id, acknowledged number) and one append-only file per UTC month
+  (`YYYY-MM.jl`). The only bytes it ever cuts are a torn tail and those of a failed append.
+- `port/journal_files.h`: the folder (tests and simulator: `demo::MemoryJournalFiles`).
+- `port/journal_writer.h`, `service/inline_journal_writer.h`: how the app appends; `on_done` runs as a main-loop job.
+
+Host tests: `tests/host/journal/`.

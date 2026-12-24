@@ -18,6 +18,8 @@ enum class Error {
   too_large,
   unsupported,
   newer_format,
+  storage_full,  // the journal has no room
+  busy,          // a write is in flight
 };
 
 template <class T>

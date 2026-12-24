@@ -15,6 +15,8 @@ std::string_view to_error_name(Error error) {
     case Error::too_large: return "too_large";
     case Error::unsupported: return "unsupported";
     case Error::newer_format: return "newer_format";
+    case Error::storage_full: return "storage_full";
+    case Error::busy: return "busy";
   }
   return "unknown";
 }
