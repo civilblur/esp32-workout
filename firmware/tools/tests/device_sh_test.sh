@@ -21,7 +21,7 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 unset IDF_PATH IDF_TOOLS_PATH IDF_PYTHON_ENV_PATH ESPBAUD
 export WORKOUT_ESP_DIR="$tmp/esp"
 mkdir -p "$tmp/bin" "$tmp/esp/esp-idf/tools/cmake"
-printf 'export PATH="%s:$PATH"\n' "$tmp/bin" > "$tmp/esp/esp-idf/export.sh"
+printf 'export PATH="%s:$PATH"\ntouch "%s"\n' "$tmp/bin" "$tmp/export-sourced" > "$tmp/esp/esp-idf/export.sh"
 want_idf="$(sed -n 's/^# toolchain-esp-idf \([^ ]*\).*/\1/p' "$tools_dir/deps.txt")"
 IFS=. read -r idf_major idf_minor idf_patch <<<"$want_idf"
 printf 'set(IDF_VERSION_MAJOR %s)\nset(IDF_VERSION_MINOR %s)\nset(IDF_VERSION_PATCH %s)\n' \
@@ -50,6 +50,12 @@ export PATH="$tmp/bin:/usr/bin:/bin" FAKE_ESPTOOL_RECORD="$tmp/esptool.args"
 # The guard, before device.sh runs at all.
 found="$(bash -c '. "$1" >/dev/null; command -v esptool.py' _ "$tmp/esp/esp-idf/export.sh")"
 [[ "$found" == "$tmp/bin/esptool.py" ]] || fail "esptool.py resolves to '$found', outside the test's folder; nothing was run"
+
+# The guard above checks the fake export.sh; this checks that it is the one device.sh sources, on a call that cannot
+# write (restore without a file).
+rm -f "$tmp/export-sourced"
+bash "$tools_dir/device.sh" restore >/dev/null 2>&1
+[[ -f "$tmp/export-sourced" ]] || fail "device.sh did not source the test's export.sh; no case was run"
 
 # The re-exec under the lock reaches the action from the repo root, from firmware/ and from another folder.
 git_root="$(git -C "$repo_root" rev-parse --show-toplevel)"

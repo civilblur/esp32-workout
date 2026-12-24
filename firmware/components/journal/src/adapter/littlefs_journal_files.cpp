@@ -9,6 +9,8 @@
 #include <cstdio>
 
 #include "esp_littlefs.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "journal/adapter/journal_partition.h"
 
 namespace journal {
@@ -62,7 +64,11 @@ shared::Result<std::vector<std::string>> LittlefsJournalFiles::list_files() cons
   return names;
 }
 
+// Yields first. The open reads every month file on app_main (core 0), and flash reads and parsing never block: a long
+// journal would keep core 0's idle task off past the task watchdog's 15 s, which panics. Here the yield holds whoever
+// reads the records, and no more than one month is read and parsed between two.
 shared::Result<std::string> LittlefsJournalFiles::read_file(std::string_view name) const {
+  vTaskDelay(1);
   std::FILE* file = std::fopen(to_path(name).c_str(), "rb");
   if (file == nullptr) return make_errno_failure();
   std::string text;

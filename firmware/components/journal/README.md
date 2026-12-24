@@ -14,6 +14,8 @@ The durable record store on the device (LittleFS): never loses a logged set.
 
 - `model/mount_rule.h`: only a blank partition is ever formatted.
 - `adapter/` (device only): `journal_partition.h` (mounts LittleFS at `/journal`), `littlefs_journal_files.h`,
-  `worker_journal_writer.h` (appends on the `journal` task; the status is cached on the main loop).
+  `worker_journal_writer.h` (appends on the `journal` task).
+- `service/writer_cache.h`: the main loop's copy of the status, last sequence number and newest change time. With a
+  writer, the app reads these from the writer, never from the `Journal`.
 
 Host tests: `tests/host/journal/`.

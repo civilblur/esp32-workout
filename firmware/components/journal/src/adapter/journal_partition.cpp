@@ -35,6 +35,9 @@ esp_err_t register_journal() {
   return esp_vfs_littlefs_register(&config);
 }
 
+// For the log: the way out when the partition holds no journal.
+constexpr const char* kRecoveryHint = "; if it holds no journal: `device.sh journal-init` (docs/DEVELOPMENT.md)";
+
 JournalMount make_unavailable(std::string reason) {
   ESP_LOGE(kLogTag, "unavailable: %s", reason.c_str());
   return {.state = JournalState::unavailable, .reason = std::move(reason)};
@@ -48,15 +51,17 @@ JournalMount mount_journal(bool may_format) {
   const MountAction action = decide_mount(did_mount, !did_mount && are_first_blocks_blank());
   if (action == MountAction::use) return {.state = JournalState::ok, .reason = {}};
   const std::string cause = std::string("mount failed (") + esp_err_to_name(mounted) + ")";
-  if (action == MountAction::leave_untouched) return make_unavailable(cause + ", the partition is left as it is");
+  if (action == MountAction::leave_untouched) {
+    return make_unavailable(cause + ", the partition is left as it is" + kRecoveryHint);
+  }
   if (!may_format) return make_unavailable(cause + ", a blank partition is not formatted in a safe start");
 
   ESP_LOGI(kLogTag, "formatting the blank partition");
   if (const esp_err_t formatted = esp_littlefs_format(kJournalPartitionLabel); formatted != ESP_OK) {
-    return make_unavailable(std::string("format failed (") + esp_err_to_name(formatted) + ")");
+    return make_unavailable(std::string("format failed (") + esp_err_to_name(formatted) + ")" + kRecoveryHint);
   }
   if (const esp_err_t again = register_journal(); again != ESP_OK) {
-    return make_unavailable(std::string("mount after format failed (") + esp_err_to_name(again) + ")");
+    return make_unavailable(std::string("mount after format failed (") + esp_err_to_name(again) + ")" + kRecoveryHint);
   }
   return {.state = JournalState::ok, .reason = {}};
 }

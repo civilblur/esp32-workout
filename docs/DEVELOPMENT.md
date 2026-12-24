@@ -121,6 +121,9 @@ partition that holds other data is left untouched and the journal is unavailable
 
 - **`journal-init`, once per board** (a new board, or one that held other data there): it reads the first 8 KB and
   erases the partition only when they hold no LittleFS. It refuses on a journal.
+- **Recovery:** the boot log says `journal: unavailable` when the partition will not mount; run `journal-init`. If it
+  refuses (a first format cut by a power loss), run `device.sh backup`, then the owner erases the partition by hand
+  (`esptool.py --chip esp32s3 --port /dev/cu.usbserial-16 erase_region 0xb00000 0x400000`): all it held is lost.
 - **Restore guard:** `restore` leaves the partition as it is, so sets logged after the backup are not lost.
   `restore --include-journal` overwrites them with the backup's.
 - The boot log has one line: `app: journal: <ok|read only|unavailable>, <n> records, <n> skipped, writer <8 hex>,

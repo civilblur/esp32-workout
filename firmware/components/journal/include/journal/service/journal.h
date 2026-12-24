@@ -16,6 +16,10 @@ namespace journal {
 
 // The durable record store: `meta.json` and one append-only file of record lines per month (`YYYY-MM.jl`). It never
 // deletes or rewrites a line it has confirmed; it only cuts a torn tail and the bytes of a failed append.
+//
+// Not thread-safe. Once a WorkerJournalWriter exists, its task writes what append changes, and the main loop never calls
+// Journal's getters: it uses the writer's cached values (JournalWriter). Only the start reads them, before any append,
+// and open is called only while none is queued. make_record_id is safe: it shares nothing with append.
 class Journal {
  public:
   Journal(JournalFiles& files, bool is_read_only);

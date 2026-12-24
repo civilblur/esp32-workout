@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include "esp_log.h"
@@ -30,15 +31,15 @@ WorkerJournalWriter::WorkerJournalWriter(Journal& journal, shared::Scheduler& ma
 
 void WorkerJournalWriter::append(std::vector<Record> records, AppendKind kind,
                                  std::function<void(shared::Result<std::vector<Record>>)> on_done) {
-  ++pending_count_;
+  cache_.begin_append();
   if (queue_ == nullptr) {
-    finish_later(std::move(on_done), std::unexpected(shared::Error::storage_failed), status_);
+    cache_.finish_later(main_loop_, std::nullopt, std::move(on_done), std::unexpected(shared::Error::storage_failed));
     return;
   }
   auto pending = std::make_unique<PendingAppend>(PendingAppend{std::move(records), kind, std::move(on_done)});
   PendingAppend* item = pending.get();
   if (xQueueSend(queue_, &item, 0) != pdTRUE) {
-    finish_later(std::move(pending->on_done), std::unexpected(shared::Error::busy), status_);
+    cache_.finish_later(main_loop_, std::nullopt, std::move(pending->on_done), std::unexpected(shared::Error::busy));
     return;
   }
   pending.release();  // the task's now
@@ -52,18 +53,9 @@ void WorkerJournalWriter::run_appends() {
     if (xQueueReceive(queue_, &item, portMAX_DELAY) != pdTRUE) continue;
     const std::unique_ptr<PendingAppend> pending(item);
     auto result = journal_.append(std::move(pending->records), pending->kind);
-    // The status is read here, on the only task that changes it, and cached on the main loop by the job.
-    finish_later(std::move(pending->on_done), std::move(result), journal_.get_status());
+    // The values are read here, on the only task that changes them, and cached on the main loop by the job.
+    cache_.finish_later(main_loop_, read_journal_values(journal_), std::move(pending->on_done), std::move(result));
   }
-}
-
-void WorkerJournalWriter::finish_later(std::function<void(shared::Result<std::vector<Record>>)> on_done,
-                                       shared::Result<std::vector<Record>> result, JournalStatus status) {
-  main_loop_.post_job([this, status, on_done = std::move(on_done), result = std::move(result)]() mutable {
-    status_ = status;
-    --pending_count_;
-    on_done(std::move(result));
-  });
 }
 
 }  // namespace journal

@@ -9,6 +9,7 @@
 #include "fakes/fake_scheduler.h"
 #include "journal/model/record_line.h"
 #include "journal/service/inline_journal_writer.h"
+#include "journal/service/writer_cache.h"
 
 using demo::MemoryJournalFiles;
 using journal::AppendKind;
@@ -460,4 +461,52 @@ TEST_CASE("journal.inline_writer_is_busy_until_its_job_runs") {
   CHECK(done == 1);
   CHECK_FALSE(writer.is_busy());
   CHECK(writer.get_status().state == JournalState::ok);
+}
+
+TEST_CASE("journal.writer_values_change_only_when_the_job_runs") {
+  MemoryJournalFiles files;
+  Journal journal{files, false};
+  FakeScheduler scheduler;
+  journal::InlineJournalWriter writer{journal, scheduler};
+  CHECK(writer.get_status().state == JournalState::unavailable);
+  REQUIRE(open(journal).result.has_value());
+  CHECK(writer.get_status().state == JournalState::ok);
+  CHECK(writer.get_last_seq() == 0);
+
+  Record record = make_set(journal, 1);
+  record.id = writer.make_record_id();
+  const int64_t used_before = writer.get_status().used_bytes;
+  writer.append({record}, AppendKind::set, [&](shared::Result<std::vector<Record>>) {
+    CHECK(writer.get_last_seq() == 1);  // already the new values in on_done
+  });
+  CHECK(writer.get_last_seq() == 0);
+  CHECK(writer.get_newest_change_ms() == 0);
+  CHECK(writer.get_status().used_bytes == used_before);
+  scheduler.run_due();
+  CHECK(writer.get_last_seq() == 1);
+  CHECK(writer.get_newest_change_ms() == record.changed_at_ms);
+  CHECK(writer.get_status().used_bytes > used_before);
+}
+
+TEST_CASE("journal.writer_cache_keeps_newer_values_over_a_refused_append") {
+  FakeScheduler scheduler;
+  journal::WriterCache cache;
+  CHECK(cache.get().status.state == JournalState::unavailable);
+  const auto ignore = [](shared::Result<std::vector<Record>>) {};
+  cache.begin_append();
+  cache.begin_append();
+  // The first append's result, then a second one that never reached the journal.
+  journal::JournalValues written;
+  written.status.state = JournalState::ok;
+  written.last_seq = 4;
+  written.newest_change_ms = 9;
+  cache.finish_later(scheduler, written, ignore, std::vector<Record>{});
+  cache.finish_later(scheduler, std::nullopt, ignore, std::unexpected(shared::Error::busy));
+  CHECK(cache.get().last_seq == 0);
+  CHECK(cache.is_busy());
+  scheduler.run_due();
+  CHECK(cache.get().last_seq == 4);
+  CHECK(cache.get().newest_change_ms == 9);
+  CHECK(cache.get().status.state == JournalState::ok);
+  CHECK_FALSE(cache.is_busy());
 }
