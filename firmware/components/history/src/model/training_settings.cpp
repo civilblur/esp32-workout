@@ -1,0 +1,38 @@
+#include "history/model/training_settings.h"
+
+#include "journal/model/record_data.h"
+#include "journal/model/seed_records.h"
+
+namespace history {
+
+std::string encode_settings_data(const TrainingSettings& settings) {
+  journal::DataWriter data;
+  data.add_int("weekly_target", settings.weekly_target);
+  data.add_int("remind_after_days", settings.remind_after_days);
+  data.add_int("heads_up_days", settings.heads_up_days);
+  data.add_int("session_gap_min", settings.session_gap_min);
+  return data.finish(settings.other_keys);
+}
+
+shared::Result<TrainingSettings> decode_settings(const journal::Record& record) {
+  auto data = journal::DataReader::open(record, journal::RecordKind::settings);
+  if (!data) return std::unexpected(data.error());
+
+  const auto weekly_target = data->take_int("weekly_target");
+  if (!weekly_target) return std::unexpected(shared::Error::protocol_invalid);
+
+  TrainingSettings settings;
+  settings.weekly_target = *weekly_target;
+  settings.remind_after_days = data->take_int("remind_after_days").value_or(settings.remind_after_days);
+  settings.heads_up_days = data->take_int("heads_up_days").value_or(settings.heads_up_days);
+  settings.session_gap_min = data->take_int("session_gap_min").value_or(settings.session_gap_min);
+  settings.other_keys = data->take_rest();
+  return settings;
+}
+
+TrainingSettings make_seed_settings() {
+  auto seeds = journal::decode_seed_records(journal::RecordKind::settings, decode_settings);
+  return seeds.empty() ? TrainingSettings{} : std::move(seeds.front());
+}
+
+}  // namespace history

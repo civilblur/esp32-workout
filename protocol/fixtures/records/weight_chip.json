@@ -1,0 +1,13 @@
+{
+  "id": "3c000000000000000000000000000001",
+  "kind": "weight_chip",
+  "changed_at_ms": 1797800000000,
+  "approx": false,
+  "writer": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+  "seq": 1,
+  "hidden": false,
+  "data": {
+    "weight_g": 1000,
+    "count": 4
+  }
+}

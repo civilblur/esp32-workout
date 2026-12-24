@@ -4,6 +4,9 @@ The durable record store on the device (LittleFS): never loses a logged set.
 
 - `model/record.h`: a record (the protocol's envelope, `protocol/README.md`), the conflict rule (R9), the reserves.
 - `model/record_line.h`: the line on flash: the envelope as JSON, a space, its CRC-32.
+- `model/record_data.h`: what the slices' codecs share; a data key a codec doesn't know is kept and written back.
+- `model/seed_records.h`: the records of `protocol/seed.json`, built in. `seed_records.inc` is generated: after a change
+  to `seed.json` run `python3 -I firmware/tools/make_seed_records.py` from the repo root (the host tests fail until then).
 - `service/journal.h`: `meta.json` (writer id, acknowledged number) and one append-only file per UTC month
   (`YYYY-MM.jl`). The only bytes it ever cuts are a torn tail and those of a failed append.
 - `port/journal_files.h`: the folder (tests and simulator: `demo::MemoryJournalFiles`).

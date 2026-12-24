@@ -26,10 +26,10 @@ Fields the server reads are in bold; others pass through untouched.
 
 | Kind | `data` fields |
 | --- | --- |
-| `exercise` | **`name`**, `short`, **`primary`** (muscle group key), **`secondary`** (keys), **`equipment`** (`dumbbell`, `barbell`, `bodyweight`, `machine`), **`dumbbells`** (optional positive integer, R45), `weight_g`, `sets`, `reps`, `rest_s`, `note`, `picture` (built-in slug or null) |
+| `exercise` | **`name`**, `short`, **`primary`** (muscle group key), **`secondary`** (keys), **`equipment`** (`dumbbell`, `barbell`, `bodyweight`, `machine`), **`dumbbells`** (optional positive integer, R45), `weight_g`, `sets`, `reps`, `rest_s`, `note`, `picture` (built-in slug or null), `handle_id` (a `handle`'s id or null; written by the device) |
 | `routine` | `name`, `short`, `type`, `note`, `items` (`{"exercise_id","sets","reps","rest_s"}` or `{"variant_block":true}`), `variants` (list of item lists; names are `short` + 1-based number) |
 | `rotation` | `routine_ids` (in order) |
-| `settings` | **`weekly_target`** (plan 3b adds the rest) |
+| `settings` | **`weekly_target`**, `remind_after_days`, `heads_up_days`, `session_gap_min` |
 | `session` | `routine_id` (or null), `variant` (1-based or null), `started_at_ms`, **`day`** (`YYYY-MM-DD`, the writer's local date when it started) |
 | `set` | **`session_id`**, **`exercise_id`**, `set_no` (1-based), **`weight_g`**, **`reps`**, **`logged_at_ms`** |
 | `weight_chip` | `weight_g`, `count` (how many the owner has) |

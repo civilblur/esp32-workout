@@ -1,0 +1,30 @@
+#include "history/model/training_settings.h"
+
+#include <doctest/doctest.h>
+
+#include "record_test_support.h"
+
+using test_support::read_fixture;
+using test_support::with_data;
+
+TEST_CASE("training_settings.round_trips_fixture_and_seed") {
+  test_support::check_round_trip(journal::RecordKind::settings, history::decode_settings, history::encode_settings_data);
+}
+
+TEST_CASE("training_settings.seed_and_defaults") {
+  const auto seed = history::make_seed_settings();
+  CHECK(seed.weekly_target == 2);
+  CHECK(seed.remind_after_days == 3);
+  CHECK(seed.heads_up_days == 1);
+  CHECK(seed.session_gap_min == 120);
+  CHECK(history::encode_settings_data(seed) ==
+        R"({"weekly_target":2,"remind_after_days":3,"heads_up_days":1,"session_gap_min":120})");
+}
+
+TEST_CASE("training_settings.weekly_target_is_required") {
+  for (const char* data : {"{}", R"({"weekly_target":"2"})"}) {
+    const auto settings = history::decode_settings(with_data(read_fixture("settings"), data));
+    REQUIRE_FALSE(settings.has_value());
+    CHECK(settings.error() == shared::Error::protocol_invalid);
+  }
+}

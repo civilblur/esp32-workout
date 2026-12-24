@@ -1,0 +1,15 @@
+{
+  "id": "4a000000000000000000000000000001",
+  "kind": "handle",
+  "changed_at_ms": 1797800000000,
+  "approx": false,
+  "writer": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+  "seq": 1,
+  "hidden": false,
+  "data": {
+    "name": "Short handle",
+    "weight_g": 1500,
+    "count": 2,
+    "is_default": false
+  }
+}

@@ -1,0 +1,28 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+#include "journal/model/record.h"
+#include "shared/model/error.h"
+
+namespace history {
+
+// GLOSSARY "Training settings": the `settings` record.
+struct TrainingSettings {
+  int32_t weekly_target = 2;
+  int32_t remind_after_days = 3;
+  int32_t heads_up_days = 1;
+  int32_t session_gap_min = 120;
+  std::string other_keys = "{}";
+
+  bool operator==(const TrainingSettings&) const = default;
+};
+
+std::string encode_settings_data(const TrainingSettings& settings);
+// protocol_invalid for another kind, or without weekly_target.
+shared::Result<TrainingSettings> decode_settings(const journal::Record& record);
+
+TrainingSettings make_seed_settings();  // the seed's weekly target, the rest at these defaults
+
+}  // namespace history

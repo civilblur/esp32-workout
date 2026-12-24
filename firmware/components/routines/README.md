@@ -2,4 +2,8 @@
 
 Routines, routine types, variants, rotation.
 
-Not built yet. Plan: `docs/superpowers/specs/2026-12-24-workout-app-design.md` → "Firmware slices".
+- `model/routine.h`: a routine, its variant block, the list of one session; the rotation.
+- `model/routine_record.h`: the `routine` and `rotation` records' data.
+- `model/seed_routines.h`: Routine A, Routine B and the rotation of `protocol/seed.json`.
+
+Host tests: `tests/host/routines/`.

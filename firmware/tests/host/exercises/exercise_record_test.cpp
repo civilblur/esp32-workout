@@ -1,0 +1,120 @@
+#include "exercises/model/exercise_record.h"
+
+#include <doctest/doctest.h>
+
+#include <string>
+
+#include "exercises/model/seed_exercises.h"
+#include "record_test_support.h"
+
+using exercises::Equipment;
+using exercises::Exercise;
+using exercises::MuscleGroup;
+using test_support::read_fixture;
+using test_support::with_data;
+
+TEST_CASE("exercise_record.round_trips_fixture_and_seeds") {
+  test_support::check_round_trip(journal::RecordKind::exercise, exercises::decode_exercise,
+                                 exercises::encode_exercise_data);
+}
+
+TEST_CASE("exercise_record.fixture_fields") {
+  const auto exercise = exercises::decode_exercise(read_fixture("exercise"));
+  REQUIRE(exercise.has_value());
+  CHECK(exercise->id.to_hex() == "5c016a58ce1d999617508ed35b900bf6");
+  CHECK(exercise->name == "Dumbbell shoulder press");
+  CHECK(exercise->short_name == "Press");
+  CHECK(exercise->primary == MuscleGroup::shoulders);
+  CHECK(exercise->secondary == std::vector<MuscleGroup>{MuscleGroup::triceps, MuscleGroup::chest});
+  CHECK(exercise->equipment == Equipment::dumbbell);
+  CHECK(exercise->dumbbell_count == 2);
+  CHECK(exercise->weight_g == 12000);
+  CHECK(exercise->sets == 3);
+  CHECK(exercise->reps == 10);
+  CHECK(exercise->rest_s == 90);
+  CHECK(exercise->picture == "shoulder_press");
+  CHECK_FALSE(exercise->handle_id.has_value());
+  CHECK_FALSE(exercise->is_hidden);
+}
+
+TEST_CASE("exercise_record.defaults_and_the_keys_written") {
+  auto record = with_data(read_fixture("exercise"), R"({"name":"Push-ups","primary":"chest","equipment":"bodyweight"})");
+  record.is_hidden = true;
+  const auto exercise = exercises::decode_exercise(record);
+  REQUIRE(exercise.has_value());
+  CHECK(exercise->is_hidden);
+  CHECK(exercise->secondary.empty());
+  CHECK(exercise->dumbbell_count == 1);
+  CHECK(exercise->sets == 3);
+  CHECK(exercise->reps == 10);
+  CHECK(exercise->rest_s == 90);
+  CHECK(exercise->weight_g == 0);
+  CHECK(exercises::encode_exercise_data(*exercise) ==
+        R"({"name":"Push-ups","short":null,"primary":"chest","secondary":[],"equipment":"bodyweight","dumbbells":1,)"
+        R"("weight_g":0,"sets":3,"reps":10,"rest_s":90,"note":"","picture":null,"handle_id":null})");
+}
+
+TEST_CASE("exercise_record.a_dumbbell_count_that_is_no_positive_integer_takes_the_default") {
+  for (const char* count : {"0", "-1", "1.5", "\"2\"", "null"}) {
+    const auto exercise = exercises::decode_exercise(with_data(
+        read_fixture("exercise"),
+        std::string(R"({"name":"x","primary":"chest","equipment":"dumbbell","dumbbells":)") + count + "}"));
+    REQUIRE(exercise.has_value());
+    CHECK(exercise->dumbbell_count == 2);
+  }
+}
+
+TEST_CASE("exercise_record.handle_id") {
+  auto exercise = exercises::decode_exercise(read_fixture("exercise"));
+  REQUIRE(exercise.has_value());
+  exercise->handle_id = journal::RecordId::parse_hex("fa55a31ece0774cfa4bb0b35f2e83728");
+  const auto data = exercises::encode_exercise_data(*exercise);
+  CHECK(data.find(R"("handle_id":"fa55a31ece0774cfa4bb0b35f2e83728")") != std::string::npos);
+  const auto again = exercises::decode_exercise(with_data(read_fixture("exercise"), data));
+  REQUIRE(again.has_value());
+  CHECK(again->handle_id == exercise->handle_id);
+}
+
+TEST_CASE("exercise_record.a_required_field_missing_or_wrong_is_invalid") {
+  for (const char* data : {
+           R"({"primary":"chest","equipment":"barbell"})",
+           R"({"name":1,"primary":"chest","equipment":"barbell"})",
+           R"({"name":"x","equipment":"barbell"})",
+           R"({"name":"x","primary":"abs","equipment":"barbell"})",
+           R"({"name":"x","primary":"chest"})",
+           R"({"name":"x","primary":"chest","equipment":"cable"})",
+           R"({"name":"x","primary":"chest","equipment":"barbell","secondary":"back"})",
+           R"({"name":"x","primary":"chest","equipment":"barbell","secondary":["abs"]})",
+           "[]", "not json"}) {
+    CAPTURE(data);
+    const auto exercise = exercises::decode_exercise(with_data(read_fixture("exercise"), data));
+    REQUIRE_FALSE(exercise.has_value());
+    CHECK(exercise.error() == shared::Error::protocol_invalid);
+  }
+  CHECK_FALSE(exercises::decode_exercise(read_fixture("set")).has_value());  // another kind's record
+}
+
+TEST_CASE("exercise_record.seeds") {
+  const auto seeds = exercises::make_seed_exercises();
+  REQUIRE(seeds.size() == 15);
+  CHECK(seeds.front().name == "Front squats");
+  CHECK(seeds.front().equipment == Equipment::barbell);
+  CHECK(seeds.front().short_name.empty());
+  CHECK(seeds.front().picture == "front-squats");
+}
+
+TEST_CASE("exercise_record.short_name") {
+  CHECK(exercises::make_short_name("Shoulder press") == "SHOUL");
+  CHECK(exercises::make_short_name("Sit-ups") == "SIT-U");
+  CHECK(exercises::make_short_name("  Dip") == "DIP");
+  CHECK(exercises::make_short_name("Ab wheel") == "AB");
+  CHECK(exercises::make_short_name("Ärmhävningar") == "ÄRMHÄ");  // five letters, not five bytes
+  CHECK(exercises::make_short_name("").empty());
+}
+
+TEST_CASE("exercise_record.default_dumbbell_count") {
+  CHECK(exercises::get_default_dumbbell_count(Equipment::dumbbell) == 2);
+  CHECK(exercises::get_default_dumbbell_count(Equipment::barbell) == 1);
+  CHECK(exercises::get_default_dumbbell_count(Equipment::bodyweight) == 1);
+  CHECK(exercises::get_default_dumbbell_count(Equipment::machine) == 1);
+}

@@ -206,5 +206,5 @@ TEST_CASE("journal.protocol_fixtures_decode") {
     CHECK(decoded->kind_name == entry.path().stem().string());
     ++count;
   }
-  CHECK(count == 6);
+  CHECK(count == 8);
 }

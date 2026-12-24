@@ -21,6 +21,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Routine | A named collection of exercises in an order, each with its target weight, sets and reps. Not tied to a day. Has a routine type. | Rotation, Session |
 | Routine type | A category for routines: full body, push, pull, legs, upper, lower, or one the user adds. | Muscle group |
 | Variant | A rotating block of extra exercises inside a routine (the owner's A1 / A2): a routine with variants uses the next one each time it is done. | Routine |
+| Variant block | The place in a routine's list where the chosen variant's exercises go; the device shows it as one row "Variant". | Variant |
 | Rotation | An optional order of routines (A → B → A …) the suggestion follows first. | Routine |
 | Session | One time you did a routine (or a free set of exercises): when it started, which routine and variant, and the sets you logged. The first logged set starts it and 2 h without a logged set ends it; there is no start or finish button. "Haven't worked out in X days" counts days since the last session. | Exercise |
 | Set | One logged set within a session: exercise, weight, reps, and when. | |
@@ -37,6 +38,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Suggestion | The routine (and variant) the device proposes next, with a one-line reason. | Reminder |
 | Weekly target | How many training days a week you aim for (default 2; adjustable). Owner's words: "2 full body workouts a week", then "two lighted dots for each week". | |
 | Training day | A day (local midnight to midnight) on which a session with at least one logged set **started** (a session past midnight counts for its start day), of any routine. What the heat map, the weekly target and the reminder count. | Session |
+| Training settings | The weekly target, remind after, heads-up and session gap. They are records, so the web app edits them too. | Settings (the tab) |
 | Reminder | The notice that it has been X days since the last session. | Heads-up |
 | Heads-up | The earlier notice that the reminder day is near (default 1 day before X). | Reminder |
 | Weight chip | One removable plate for a dumbbell handle (owner's word), defined by you: its weight and how many you own. | |
