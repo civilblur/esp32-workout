@@ -132,14 +132,14 @@ size_t get_char_length(std::string_view text) {
 // "123", changes what the next letters find).
 void type_next(std::string rest, size_t typed_count) {
   if (rest.empty()) {
-    log_answer(SerialCommandKind::type, std::to_string(typed_count) + " letters typed");
+    log_answer(SerialCommandKind::type, "letters typed");
     return;
   }
   const std::string letter = rest.substr(0, get_char_length(rest));
   const std::optional<lv_point_t> key = find_key_centre(letter);
   if (!key) {
     // The letter is not logged: the text may be a password.
-    log_answer(SerialCommandKind::type, "no key for letter " + std::to_string(typed_count + 1) + " on the keyboard shown");
+    log_answer(SerialCommandKind::type, "no key for a letter on the keyboard shown");
     return;
   }
   start_tap(*key, [rest = rest.substr(letter.size()), typed_count] {
@@ -198,11 +198,11 @@ void run_serial_command(const SerialCommand& command) {
     case SerialCommandKind::tap_text: {
       const std::optional<lv_point_t> centre = find_label_centre(command.text);
       if (!centre) {
-        log_answer(kind, command.text + " not shown");
+        log_answer(kind, "label not shown");
         return;
       }
-      start_tap(*centre, [kind, text = command.text, point = *centre] {
-        log_answer(kind, text + " tapped at " + to_point_text(point));
+      start_tap(*centre, [kind, point = *centre] {
+        log_answer(kind, "label tapped at " + to_point_text(point));  // never the label's text: it may be a network name
       });
       return;
     }
