@@ -73,3 +73,19 @@ TEST_CASE("step names for the device log") {
   CHECK(app::to_step_name(SetupStep::joining) == "joining");
   CHECK(app::to_step_name(SetupStep::done) == "done");
 }
+
+TEST_CASE("a link that comes up late (after the timeout, on the list or the password page) ends setup") {
+  for (SetupStep s : {SetupStep::wifi_list, SetupStep::wifi_password, SetupStep::wifi_unusable, SetupStep::joining}) {
+    for (bool synced : {false, true}) {
+      const SetupState state = app::next_setup_state(step(s, synced), app::LinkConnected{});
+      CHECK(state.step == SetupStep::done);
+      CHECK(state.is_clock_synced == synced);
+    }
+  }
+}
+
+TEST_CASE("a timed-out join, then the link connects: done") {
+  SetupState state = app::next_setup_state(step(SetupStep::joining), app::JoinTimedOut{});
+  CHECK(state.step == SetupStep::wifi_unusable);
+  CHECK(app::next_setup_state(state, app::LinkConnected{}).step == SetupStep::done);
+}

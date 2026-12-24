@@ -5,6 +5,7 @@
 //   boot_with_network → joining → done            (a saved network: joined, or the clock not synced: HOME at once)
 //   boot_without_network → wifi_list → (wifi_password → joining | joining for an open network)
 //   joining → done (connected) | wifi_unusable (wrong password, failed or no answer in kJoinTimeoutMs)
+//   any step but done: link_connected → done   (the link came up late, e.g. a router booting slowly)
 //   wifi_unusable, wifi_password: back → wifi_list
 //
 // Nothing waits for the clock: joined Wi-Fi with no internet (the clock not synced) is `done` all the same.
@@ -34,10 +35,11 @@ struct JoinDone {
   network::JoinResult result = network::JoinResult::failed;
 };
 struct JoinTimedOut {};
+struct LinkConnected {};  // the network reports a connected link (also after the timeout: a slow router)
 struct Back {};
 
 using SetupEvent = std::variant<BootWithoutNetwork, BootWithNetwork, NetworkPicked, PasswordEntered, JoinDone,
-                                JoinTimedOut, Back>;
+                                JoinTimedOut, LinkConnected, Back>;
 
 // How long `joining` may last: the controller posts JoinTimedOut when it lasts that long.
 inline constexpr std::uint32_t kJoinTimeoutMs = 20000;

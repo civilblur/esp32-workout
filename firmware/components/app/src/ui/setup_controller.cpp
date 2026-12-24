@@ -61,6 +61,9 @@ void SetupController::start() {
   };
   state_.is_clock_synced = clock_.is_known();
   if (network_.has_credentials()) {
+    // The saved network being joined (newest first), for the page that may follow; shown, never logged.
+    const std::vector<std::string> saved = network_.get_saved_ssids();
+    if (!saved.empty()) chosen_network_.ssid = saved.front();
     apply(BootWithNetwork{});  // joining: shown, 20 s at most
     if (state_.step == SetupStep::joining && network_.get_link().status == network::WifiStatus::connected) {
       apply(JoinDone{network::JoinResult::connected});  // already on its network
@@ -225,10 +228,8 @@ void SetupController::on_join_done(network::JoinResult result) {
 }
 
 void SetupController::on_link_changed(const network::WifiLink& link) {
-  // A saved network joined by auto-join at the start: `joining` ends the moment the link is up.
-  if (state_.step == SetupStep::joining && link.status == network::WifiStatus::connected) {
-    apply(JoinDone{network::JoinResult::connected});
-  }
+  // Connected in any step (auto-join of a saved network, or a slow router coming up after the timeout): setup is done.
+  if (link.status == network::WifiStatus::connected) apply(LinkConnected{});
 }
 
 void SetupController::open_wifi_unusable() {

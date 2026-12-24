@@ -37,6 +37,9 @@ SetupState next_setup_state(SetupState state, const SetupEvent& event) {
           [&](const JoinTimedOut&) {
             if (step == SetupStep::joining) state.step = SetupStep::wifi_unusable;
           },
+          [&](const LinkConnected&) {
+            if (step != SetupStep::done) state.step = SetupStep::done;
+          },
           [&](const Back&) {
             if (step == SetupStep::wifi_password || step == SetupStep::wifi_unusable) state.step = SetupStep::wifi_list;
           }},

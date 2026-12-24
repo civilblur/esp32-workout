@@ -19,7 +19,8 @@ void open_wifi_unusable(const WifiUnusableView& view, std::function<void()> on_b
   const bool is_cant_join = view.problem == WifiProblem::cant_join;
   const ui_kit::BilingualText title =
       is_5ghz ? ui_kit::to_bilingual(CopyId::wifi_not_listed, view.language)
-              : parts::to_bilingual(CopyId::wifi_cant_join, view.language, view.network_name);
+              : (view.network_name.empty() ? ui_kit::to_bilingual(CopyId::wifi_cant_join_unnamed, view.language)
+                                           : parts::to_bilingual(CopyId::wifi_cant_join, view.language, view.network_name));
   const CopyId detail_id =
       is_5ghz ? CopyId::wifi_5ghz_detail : (is_cant_join ? CopyId::wifi_cant_join_detail : CopyId::wifi_enterprise_detail);
   // The page's subject as a picture above its title.
