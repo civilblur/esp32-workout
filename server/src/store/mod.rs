@@ -1,3 +1,5 @@
+pub mod records;
+
 use crate::error::StoreError;
 use crate::ids::random_hex;
 use rusqlite::{Connection, OptionalExtension};

@@ -120,3 +120,42 @@ pub fn fixture(name: &str) -> Value {
         .unwrap_or_else(|e| panic!("fixture {name}: {e}"));
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("fixture {name}: {e}"))
 }
+
+pub const W_A: &str = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
+pub const W_B: &str = "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2";
+pub const W_DEV: &str = "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1";
+
+pub fn rec(
+    kind: &str,
+    id: &str,
+    changed_at_ms: i64,
+    writer: &str,
+    seq: i64,
+    data: Value,
+) -> workoutd::protocol::Record {
+    workoutd::protocol::Record {
+        id: id.to_string(),
+        kind: kind.to_string(),
+        changed_at_ms,
+        approx: false,
+        writer: writer.to_string(),
+        seq: Some(seq),
+        hidden: false,
+        data,
+    }
+}
+
+pub fn batch(
+    writer: &str,
+    records: Vec<workoutd::protocol::Record>,
+) -> workoutd::protocol::PushRequest {
+    workoutd::protocol::PushRequest {
+        writer: writer.to_string(),
+        sent_at_ms: T0,
+        records,
+    }
+}
+
+pub fn hex_id(n: u32) -> String {
+    format!("{n:032x}")
+}
