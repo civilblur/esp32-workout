@@ -6,9 +6,9 @@ namespace app {
 
 StartPlan make_start_plan(const StartInput& input) {
   if (input.is_safe_start) {
-    return {.is_stores_read_only = true, .opens_safe_start = true, .opens_setup = false, .retry_after_ms = kSafeStartRetryMs};
+    return {.is_stores_read_only = true, .opens_safe_start = true, .retry_after_ms = kSafeStartRetryMs};
   }
-  return {.is_stores_read_only = false, .opens_safe_start = false, .opens_setup = !input.has_setup, .retry_after_ms = 0};
+  return {.is_stores_read_only = false, .opens_safe_start = false, .retry_after_ms = 0};
 }
 
 namespace {

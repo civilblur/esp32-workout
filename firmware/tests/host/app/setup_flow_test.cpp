@@ -89,3 +89,25 @@ TEST_CASE("a timed-out join, then the link connects: done") {
   CHECK(state.step == SetupStep::wifi_unusable);
   CHECK(app::next_setup_state(state, app::LinkConnected{}).step == SetupStep::done);
 }
+
+TEST_CASE("a saved network at boot that fails, is refused or gets no answer goes to done (HOME), never to the list") {
+  const std::array<app::SetupEvent, 3> endings{app::JoinDone{JoinResult::wrong_password},
+                                               app::JoinDone{JoinResult::failed}, app::JoinTimedOut{}};
+  for (const app::SetupEvent& ending : endings) {
+    SetupState state = app::next_setup_state(SetupState{}, app::BootWithNetwork{});
+    REQUIRE(state.step == SetupStep::joining);
+    CHECK(app::next_setup_state(state, ending).step == SetupStep::done);
+  }
+}
+
+TEST_CASE("the owner-picked path still ends on the unusable page after a boot without a network") {
+  const std::array<app::SetupEvent, 3> endings{app::JoinDone{JoinResult::wrong_password},
+                                               app::JoinDone{JoinResult::failed}, app::JoinTimedOut{}};
+  for (const app::SetupEvent& ending : endings) {
+    SetupState state = app::next_setup_state(SetupState{}, app::BootWithoutNetwork{});
+    state = app::next_setup_state(state, app::NetworkPicked{true});
+    state = app::next_setup_state(state, app::PasswordEntered{});
+    REQUIRE(state.step == SetupStep::joining);
+    CHECK(app::next_setup_state(state, ending).step == SetupStep::wifi_unusable);
+  }
+}

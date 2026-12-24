@@ -2,9 +2,12 @@
 // The first-run setup's order (REQUIREMENTS H4; Wi-Fi only): pure, so every path through it is host-tested.
 // next_setup_state moves one step; the screens and the network are SetupController's (app/src/ui).
 //
-//   boot_with_network → joining → done            (a saved network: joined, or the clock not synced: HOME at once)
+//   boot_with_network → joining → done            (a saved network: HOME at once, joined or not)
 //   boot_without_network → wifi_list → (wifi_password → joining | joining for an open network)
-//   joining → done (connected) | wifi_unusable (wrong password, failed or no answer in kJoinTimeoutMs)
+//   joining → done (connected) | wifi_unusable (wrong password, failed or no answer in kJoinTimeoutMs, for a network
+//   the owner picked)
+//   a saved network at boot: a failed join, a wrong password or no answer also ends in done (HOME); the network
+//   keeps retrying in the background, and the list shows only when no network is saved
 //   any step but done: link_connected → done   (the link came up late, e.g. a router booting slowly)
 //   wifi_unusable, wifi_password: back → wifi_list
 //
@@ -23,6 +26,7 @@ enum class SetupStep { wifi_list, wifi_password, wifi_unusable, joining, done };
 struct SetupState {
   SetupStep step = SetupStep::wifi_list;
   bool is_clock_synced = false;  // kept for the controller; no step waits for it
+  bool is_saved_network_at_boot = false;  // BootWithNetwork was seen: a failed join then ends in done, not the list
 };
 
 struct BootWithoutNetwork {};

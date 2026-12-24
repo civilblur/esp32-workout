@@ -3,22 +3,15 @@
 #include "app/model/start_plan.h"
 
 TEST_CASE("safe start: every store read-only, the safe-start screen, retry after 30 min") {
-  auto p = app::make_start_plan({true, true});
+  auto p = app::make_start_plan({true});
   CHECK(p.is_stores_read_only);
   CHECK(p.opens_safe_start);
   CHECK(p.retry_after_ms == 30 * 60 * 1000);
 }
 
-TEST_CASE("a normal start without setup opens setup, stores writable") {
-  auto p = app::make_start_plan({false, false});
+TEST_CASE("a normal start: stores writable, no safe-start screen, no retry") {
+  auto p = app::make_start_plan({false});
   CHECK_FALSE(p.is_stores_read_only);
-  CHECK(p.opens_setup);
-  CHECK_FALSE(p.opens_safe_start);
-}
-
-TEST_CASE("a normal start after setup opens the start tab") {
-  auto p = app::make_start_plan({false, true});
-  CHECK_FALSE(p.opens_setup);
   CHECK_FALSE(p.opens_safe_start);
   CHECK(p.retry_after_ms == 0);
 }

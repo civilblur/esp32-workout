@@ -1,20 +1,18 @@
 #pragma once
 // How the app starts (design "Crashes and watchdogs", "First-run setup"): a safe start after 3 crashes in a row opens
-// one screen with every store read-only and tries again after 30 min; otherwise setup when it never finished, else the
-// start tab. start_app follows this plan.
+// one screen with every store read-only and tries again after 30 min; otherwise the setup flow (app/model/setup_flow.h:
+// the Wi-Fi list only when no network is saved), then the start tab. start_app follows this plan.
 #include <cstdint>
 
 namespace app {
 
 struct StartInput {
   bool is_safe_start;
-  bool has_setup;  // app/setup is "1"
 };
 
 struct StartPlan {
   bool is_stores_read_only;
   bool opens_safe_start;
-  bool opens_setup;
   int64_t retry_after_ms;  // safe start: restart after this long without a tap; 0 otherwise
 };
 

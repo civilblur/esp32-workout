@@ -60,7 +60,7 @@ void AppController::start() {
 }
 
 void AppController::start_safe() {
-  const StartPlan plan = make_start_plan({.is_safe_start = true, .has_setup = true});
+  const StartPlan plan = make_start_plan({.is_safe_start = true});
   log("app: safe start");
   const std::function<void()> restart = ports_.restart;
   open_safe_start({{copy::Language::en, std::nullopt}}, [restart] {

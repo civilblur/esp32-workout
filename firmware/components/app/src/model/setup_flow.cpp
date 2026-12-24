@@ -22,7 +22,9 @@ SetupState next_setup_state(SetupState state, const SetupEvent& event) {
             if (step == SetupStep::wifi_list) state.step = SetupStep::wifi_list;
           },
           [&](const BootWithNetwork&) {
-            if (step == SetupStep::wifi_list) state.step = SetupStep::joining;
+            if (step != SetupStep::wifi_list) return;
+            state.step = SetupStep::joining;
+            state.is_saved_network_at_boot = true;
           },
           [&](const NetworkPicked& picked) {
             if (step == SetupStep::wifi_list) state.step = picked.is_locked ? SetupStep::wifi_password : SetupStep::joining;
@@ -32,10 +34,12 @@ SetupState next_setup_state(SetupState state, const SetupEvent& event) {
           },
           [&](const JoinDone& done) {
             if (step != SetupStep::joining) return;
-            state.step = done.result == network::JoinResult::connected ? SetupStep::done : SetupStep::wifi_unusable;
+            const bool is_done = done.result == network::JoinResult::connected || state.is_saved_network_at_boot;
+            state.step = is_done ? SetupStep::done : SetupStep::wifi_unusable;
           },
           [&](const JoinTimedOut&) {
-            if (step == SetupStep::joining) state.step = SetupStep::wifi_unusable;
+            if (step != SetupStep::joining) return;
+            state.step = state.is_saved_network_at_boot ? SetupStep::done : SetupStep::wifi_unusable;
           },
           [&](const LinkConnected&) {
             if (step != SetupStep::done) state.step = SetupStep::done;
