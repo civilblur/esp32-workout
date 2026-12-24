@@ -12,13 +12,13 @@ constexpr std::string_view kThemeKey = "theme";
 constexpr std::string_view kDark = "dark";
 constexpr std::string_view kLight = "light";
 
+}  // namespace
+
 int32_t step_within(int32_t value, int32_t delta, StepLimits limits) {
   if (delta > 0) return value >= limits.max ? value : std::min(value + delta, limits.max);
   if (delta < 0) return value <= limits.min ? value : std::max(value + delta, limits.min);
   return value;
 }
-
-}  // namespace
 
 StepLimits get_weekly_target_limits() { return {1, 7}; }
 StepLimits get_remind_after_limits() { return {2, 14}; }

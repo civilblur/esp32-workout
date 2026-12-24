@@ -204,6 +204,8 @@ int32_t size(Size size) {
       return kSpace24;
     case Size::picture:
       return kPicturePx;
+    case Size::note_field:
+      return 86;
   }
   return 0;
 }

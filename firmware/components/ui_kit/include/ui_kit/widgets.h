@@ -182,6 +182,7 @@ enum class ButtonStyle {
   filled,       // the screen's one main action: accent outline, accent_fill, accent_text
   plain,        // a secondary action: separator outline, label-coloured words, no fill
   destructive,  // an action that deletes: warn outline and words, no fill
+  quiet,        // a rare action that asks first: separator outline, dim words, no fill
 };
 
 // Takes a bar's item out of the line's flow and pins it in the middle of the bar or at its right end, so it stays put
@@ -197,6 +198,12 @@ void set_button_enabled(lv_obj_t* button, bool is_enabled);
 // before the words (Gap::icon_text), in their colour, centred with them.
 lv_obj_t* make_button(lv_obj_t* parent, const BilingualText& text, ButtonStyle style, std::function<void()> on_tap,
                       const char* icon = nullptr);
+
+// An editor page's "Unsaved changes" (dim) and SAVE (filled, as wide as its word), pinned at the right end of the
+// page's header. It starts clean: no words and SAVE disabled, until update_save_group says there are changes.
+lv_obj_t* make_save_group(lv_obj_t* header, std::string_view unsaved_words, std::string_view save_words,
+                          std::function<void()> on_save);
+void update_save_group(lv_obj_t* group, bool is_dirty);
 
 // A segmented control: a 1 px outline, full width, one equal segment per item; the selected one is accent_fill with
 // accent_text words, the others secondary_label. on_change gets the index of a newly selected segment. icons (may be
@@ -319,6 +326,22 @@ bool is_return_key_enabled(lv_obj_t* keyboard);
 // Shows or hides the keyboard (and focuses or unfocuses its text area); on_shown gets a change.
 void set_keyboard_shown(lv_obj_t* keyboard, bool is_shown);
 bool is_keyboard_shown(lv_obj_t* keyboard);
+
+// What open_text_entry_page asks for.
+struct TextEntrySpec {
+  std::string label;  // above the field
+  std::string text;   // what the field starts with; the user's own, shown as given
+  size_t max_bytes = 0;
+  bool allows_empty = false;  // the return key is ready for an empty text
+  bool is_multi_line = false;  // three lines (Size::note_field)
+  std::string return_word;
+  std::function<void(std::string)> on_done;  // from the main loop's next pass, never inside the key's event
+  std::function<void()> on_back;
+};
+// The page for typing a text (DESIGN-LANGUAGE "Edit"), loaded: ‹ BACK, the label, the field and the keyboard pinned at
+// the bottom. The return key is enabled while the text is 1 to max_bytes bytes (from 0 with allows_empty). Returns the
+// screen; its first child is the status bar.
+lv_obj_t* open_text_entry_page(const TextEntrySpec& spec);
 
 // ---- Frames and layers (DESIGN-LANGUAGE "Close or back") ----
 

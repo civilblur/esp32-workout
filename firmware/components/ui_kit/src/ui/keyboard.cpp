@@ -8,6 +8,7 @@
 // (5). Keys are outlines: 52 px, 4 px gaps, 8 px at the sides and the bottom, none on top (228 px in all).
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -87,7 +88,8 @@ struct KeyboardState {
   bool is_enabled = true;          // false: no key responds, the return key draws disabled
   bool is_pinned = false;          // pin_keyboard: shown for the screen's life
   std::vector<const char*> map;    // the page's keys with the return key's word: LVGL keeps the pointer, not a copy
-  std::vector<lv_obj_t*> watched;  // objects carrying this keyboard's handlers (its field, text area, scrollers)
+  // The keyboard itself, nullptr once deleted: what its handlers on other objects (field, text area, scrollers) read.
+  std::shared_ptr<lv_obj_t*> self;
 };
 
 KeyboardState* get_state(lv_obj_t* keyboard) { return static_cast<KeyboardState*>(lv_obj_get_user_data(keyboard)); }
@@ -298,39 +300,37 @@ void hook_input_devices() {
   }
 }
 
-// The handlers a keyboard puts on other objects (user data: the keyboard).
-void on_text_area_changed(lv_event_t* e) { refresh_return_key(static_cast<lv_obj_t*>(lv_event_get_user_data(e))); }
+// The handlers a keyboard puts on other objects. They are never removed: a keyboard is deleted from any event, one of
+// those objects' own too, where LVGL allows no removal. They go with their object, and do nothing once the keyboard is
+// gone.
+void on_text_area_changed(lv_obj_t* keyboard, lv_obj_t*) { refresh_return_key(keyboard); }
 
-void on_field_tapped(lv_event_t* e) { set_keyboard_shown(static_cast<lv_obj_t*>(lv_event_get_user_data(e)), true); }
+void on_field_tapped(lv_obj_t* keyboard, lv_obj_t*) { set_keyboard_shown(keyboard, true); }
 
-void on_scroll_begin(lv_event_t* e) { set_keyboard_shown(static_cast<lv_obj_t*>(lv_event_get_user_data(e)), false); }
+void on_scroll_begin(lv_obj_t* keyboard, lv_obj_t*) { set_keyboard_shown(keyboard, false); }
 
-void on_watched_deleted(lv_event_t* e) {
-  KeyboardState* state = get_state(static_cast<lv_obj_t*>(lv_event_get_user_data(e)));
-  lv_obj_t* obj = lv_event_get_current_target_obj(e);
-  std::erase(state->watched, obj);
+void on_watched_deleted(lv_obj_t* keyboard, lv_obj_t* obj) {
+  KeyboardState* state = get_state(keyboard);
   if (state->textarea == obj) state->textarea = nullptr;
   if (state->field == obj) state->field = nullptr;
 }
 
-constexpr lv_event_cb_t kWatchCallbacks[] = {on_text_area_changed, on_field_tapped, on_scroll_begin, on_watched_deleted};
-
-// Calls cb on obj's code events with the keyboard as user data, until the keyboard or obj is deleted.
-void watch(lv_obj_t* keyboard, lv_obj_t* obj, lv_event_cb_t cb, lv_event_code_t code) {
-  KeyboardState* state = get_state(keyboard);
-  if (std::ranges::find(state->watched, obj) == state->watched.end()) {
-    state->watched.push_back(obj);
-    lv_obj_add_event_cb(obj, on_watched_deleted, LV_EVENT_DELETE, keyboard);
-  }
-  lv_obj_add_event_cb(obj, cb, code, keyboard);
+// Calls handler(keyboard, obj) on obj's code events while the keyboard lives.
+void watch(lv_obj_t* keyboard, lv_obj_t* obj, void (*handler)(lv_obj_t*, lv_obj_t*), lv_event_code_t code) {
+  const std::shared_ptr<lv_obj_t*> self = get_state(keyboard)->self;
+  const auto add = [self, obj](void (*then)(lv_obj_t*, lv_obj_t*), lv_event_code_t on) {
+    internal::on_event(obj, on, [self, obj, then](lv_event_t*) {
+      if (*self != nullptr) then(*self, obj);
+    });
+  };
+  add(handler, code);
+  add(on_watched_deleted, LV_EVENT_DELETE);
 }
 
 void on_keyboard_deleted(lv_event_t* e) {
   lv_obj_t* keyboard = lv_event_get_current_target_obj(e);
   auto* state = static_cast<KeyboardState*>(lv_event_get_user_data(e));
-  for (lv_obj_t* obj : state->watched) {
-    for (const lv_event_cb_t cb : kWatchCallbacks) lv_obj_remove_event_cb_with_user_data(obj, cb, keyboard);
-  }
+  *state->self = nullptr;
   std::erase(get_attached_keyboards(), keyboard);
   // LVGL still reads the map after LV_EVENT_DELETE (an input device's reset refreshes the pressed matrix): a static
   // one from here on, before this keyboard's own goes.
@@ -372,6 +372,7 @@ lv_obj_t* make_keyboard(lv_obj_t* parent, KeyboardMode mode, ReturnKey return_ke
 
   auto* state = new KeyboardState{};
   state->mode = mode;
+  state->self = std::make_shared<lv_obj_t*>(keyboard);
   state->return_key = std::move(return_key);
   state->on_text_changed = std::move(on_text_changed);
   state->on_page_changed = std::move(on_page_changed);

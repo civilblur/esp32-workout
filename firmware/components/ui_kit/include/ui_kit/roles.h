@@ -75,6 +75,7 @@ enum class Size {
   figure_card,   // 38: the muscle figure on HOME's card
   figure_row,    // 24: the muscle figure in a session row
   picture,       // 232: the how-to picture
+  note_field,    // 86: a three-line text field
 };
 
 int32_t gap(Gap gap);

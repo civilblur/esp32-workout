@@ -871,6 +871,16 @@ void add_sim_scenarios_ui_kit(std::vector<SimScenario>& scenarios) {
                    [] { open_full_keyboard_screen({copy::Language::en, std::nullopt}, ui_kit::KeyboardPage::digits); });
   add_sim_scenario(scenarios, "ui_kit.keyboard_symbols",
                    [] { open_full_keyboard_screen({copy::Language::en, std::nullopt}, ui_kit::KeyboardPage::symbols); });
+  add_sim_scenario(scenarios, "ui_kit.text_entry_note", [] {
+    ui_kit::TextEntrySpec note;
+    note.label = "Note";
+    note.text = "Elbows close to the body, lower slowly and stop just above the chest before pressing up again.";
+    note.max_bytes = 200;
+    note.allows_empty = true;
+    note.is_multi_line = true;
+    note.return_word = "Done";
+    ui_kit::open_text_entry_page(note);
+  });
   add_variant(scenarios, "ui_kit.tab_bar", open_tab_bar_screen);
   add_sim_scenario(scenarios, "ui_kit.layer", open_layer_screen);
   add_sim_scenario(scenarios, "ui_kit.confirm", open_confirm_screen);

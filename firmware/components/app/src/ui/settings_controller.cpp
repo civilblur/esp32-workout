@@ -85,13 +85,21 @@ settings::ui::SettingsView SettingsController::make_view() {
           break;
         case RowId::about:
           row.on_tap = [this, alive] {
-            if (!alive.expired()) open_about();
+            if (!alive.expired()) open_page(hooks_.open_about);
           };
           break;
         case RowId::weight_chips:
+          row.on_tap = [this, alive] {
+            if (!alive.expired()) open_page(hooks_.open_chips);
+          };
+          break;
         case RowId::handles:
+          row.on_tap = [this, alive] {
+            if (!alive.expired()) open_page(hooks_.open_handles);
+          };
+          break;
         case RowId::wifi:
-          break;  // their pages come with plan 3c Tasks 2 and 3
+          break;  // its page comes with plan 3c Task 3
       }
     }
   }
@@ -153,11 +161,12 @@ void SettingsController::set_theme(int32_t index) {
   });
 }
 
-void SettingsController::open_about() {
-  ports_.scheduler.post_job([this, alive = std::weak_ptr<bool>(alive_)] {
+// Another page in the tab's place, not inside the row's own event. A second tap finds the tab gone.
+void SettingsController::open_page(std::function<void()> open) {
+  ports_.scheduler.post_job([this, alive = std::weak_ptr<bool>(alive_), open = std::move(open)] {
     if (alive.expired() || content_ == nullptr) return;
     keep_scroll();
-    if (hooks_.open_about) hooks_.open_about();
+    if (open) open();
   });
 }
 

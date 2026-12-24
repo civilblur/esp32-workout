@@ -7,4 +7,4 @@ file(GLOB_RECURSE sources "${CMAKE_CURRENT_LIST_DIR}/src/*.cpp")
 idf_component_register(
   SRCS ${sources}
   INCLUDE_DIRS "include"
-  REQUIRES shared journal history copy ui_kit lvgl)
+  REQUIRES shared journal history session exercises copy ui_kit lvgl)

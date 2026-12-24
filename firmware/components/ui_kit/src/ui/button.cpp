@@ -1,4 +1,4 @@
-// make_button: filled, plain or destructive.
+// make_button: filled, plain, destructive or quiet.
 #include "ui_kit/icons.h"
 #include "ui_kit/widgets.h"
 #include "widget_internal.h"
@@ -20,6 +20,7 @@ ButtonLook get_look(ButtonStyle style, bool is_enabled) {
     case ButtonStyle::filled: return {kColorAccent, kColorAccentText, kColorAccentFill, true};
     case ButtonStyle::plain: return {kColorSeparator, kColorLabel, kColorBackground, false};
     case ButtonStyle::destructive: return {kColorWarn, kColorWarn, kColorBackground, false};
+    case ButtonStyle::quiet: return {kColorSeparator, kColorSecondaryLabel, kColorBackground, false};
   }
   return {kColorSeparator, kColorLabel, kColorBackground, false};
 }
@@ -66,7 +67,8 @@ lv_obj_t* make_button(lv_obj_t* parent, const BilingualText& text, ButtonStyle s
   if (icon != nullptr) {
     // The icon and the words side by side, centred as one.
     holder = line(button, Gap::icon_text);
-    ui_kit::icon(holder, icon, Role::button);
+    // Centred in its own box, so it shares its middle with the words; apply_look gives it their colour.
+    internal::make_medium_icon(holder, icon, kColorLabel);
   }
   lv_obj_t* label = make_bilingual_label(holder, text, Role::button);
   if (icon != nullptr) internal::fit_bilingual_to_text(label);

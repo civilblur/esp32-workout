@@ -9,6 +9,7 @@
 #include "boot_screen.h"
 #include "copy/copy.h"
 #include "copy/time_text.h"
+#include "equipment_controller.h"
 #include "home_controller.h"
 #include "local_time/model/stockholm_time.h"
 #include "session_controller.h"
@@ -51,6 +52,7 @@ AppController::~AppController() {
   session_.reset();
   home_.reset();   // gives the store's callback back
   settings_.reset();
+  equipment_.reset();
   ports_.network.on_link_changed = {};
   ports_.clock.on_time_known = {};
   ports_.clock.on_clock_set = {};
@@ -143,6 +145,14 @@ void AppController::open_home_after_setup() {
                                         .open_about =
                                             [this, alive] {
                                               if (!alive.expired()) open_about();
+                                            },
+                                        .open_chips =
+                                            [this, alive] {
+                                              if (!alive.expired()) open_equipment(false);
+                                            },
+                                        .open_handles =
+                                            [this, alive] {
+                                              if (!alive.expired()) open_equipment(true);
                                             }});
   show_tab(app_shell::AppTab::home);
   post_clock_tick();
@@ -170,24 +180,45 @@ void AppController::open_about() {
     if (alive.expired()) return;
     // Not inside the back button's own event: it goes with its screen.
     ports_.scheduler.post_job([this, alive] {
-      if (!alive.expired()) close_about();
+      if (!alive.expired()) close_to_settings();
     });
   });
   adopt_screen();  // the frame goes
-  about_bar_ = lv_obj_get_child(page.screen, 0);
-  set_about_status();
+  page_bar_ = lv_obj_get_child(page.screen, 0);
+  set_page_status();
 }
 
-void AppController::close_about() {
-  if (about_bar_ == nullptr) return;  // a second tap on back
+void AppController::open_equipment(bool is_handles) {
+  const std::weak_ptr<bool> alive = alive_;
+  EquipmentController::Hooks hooks;
+  hooks.on_page = [this, alive](lv_obj_t* status_bar) {
+    if (alive.expired()) return;
+    adopt_screen();  // the frame goes, or the page before
+    page_bar_ = status_bar;
+    set_page_status();
+  };
+  hooks.on_close = [this, alive] {
+    if (!alive.expired()) close_to_settings();
+  };
+  equipment_ = std::make_unique<EquipmentController>(ports_, std::move(hooks));
+  if (is_handles) {
+    equipment_->open_handles();
+  } else {
+    equipment_->open_chips();
+  }
+}
+
+void AppController::close_to_settings() {
+  if (page_bar_ == nullptr) return;  // a second tap on back
+  equipment_.reset();
   show_tab(app_shell::AppTab::settings);
   settings_->restore_scroll();
 }
 
-void AppController::set_about_status() {
-  if (about_bar_ == nullptr) return;
-  ui_kit::set_status_clock(about_bar_, get_clock_text());
-  ui_kit::set_status_word(about_bar_, copy::get_copy(copy::CopyId::status_not_paired, copy::Language::en));
+void AppController::set_page_status() {
+  if (page_bar_ == nullptr) return;
+  ui_kit::set_status_clock(page_bar_, get_clock_text());
+  ui_kit::set_status_word(page_bar_, copy::get_copy(copy::CopyId::status_not_paired, copy::Language::en));
 }
 
 app_shell::FrameView AppController::make_frame_view() {
@@ -210,7 +241,7 @@ app_shell::FrameView AppController::make_frame_view() {
 void AppController::show_tab(app_shell::AppTab tab) {
   tab_ = tab;
   content_ = nullptr;
-  about_bar_ = nullptr;
+  page_bar_ = nullptr;
   home_->show(nullptr);  // the old content goes with its screen; the pill's words are read for the new frame
   settings_->show(nullptr);
   content_ = app_shell::make_frame(make_frame_view());
@@ -255,7 +286,7 @@ void AppController::refresh_frame() {
 
 // The clock is set or a minute on: the clock line, and what HOME reads from the time.
 void AppController::refresh_clock() {
-  set_about_status();
+  set_page_status();
   if (content_ == nullptr || setup_) return;
   refresh_frame();
   if (home_) home_->refresh();

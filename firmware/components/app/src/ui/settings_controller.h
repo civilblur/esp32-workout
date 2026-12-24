@@ -19,6 +19,8 @@ class SettingsController {
   struct Hooks {
     std::function<void()> rebuild;     // the tab's screen again (another theme)
     std::function<void()> open_about;  // the About page takes the tab's place
+    std::function<void()> open_chips = {};    // so does Weight chips
+    std::function<void()> open_handles = {};  // and Handles
   };
 
   SettingsController(const AppPorts& ports, Hooks hooks);
@@ -29,7 +31,7 @@ class SettingsController {
   // SETTINGS' content area on show (empty), or nullptr for another tab or screen: an unwritten change is written then.
   void show(lv_obj_t* content);
   void refresh();  // the view in place
-  // Puts the list back where it was when it was last left for a rebuild or the About page.
+  // Puts the list back where it was when it was last left for a rebuild or another page.
   void restore_scroll();
 
  private:
@@ -40,7 +42,7 @@ class SettingsController {
   void write();
   void on_written(uint32_t edit, const shared::Result<void>& result);
   void set_theme(int32_t index);
-  void open_about();
+  void open_page(std::function<void()> open);
   void keep_scroll();
 
   AppPorts ports_;
