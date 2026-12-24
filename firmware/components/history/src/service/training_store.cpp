@@ -181,8 +181,11 @@ void TrainingStore::set_session_variant(const journal::RecordId& session_id, int
   // A deleted session that a later set brought back is written as not hidden: hidden with this newer time, it would
   // drop those sets again (R22).
   const bool is_hidden = !is_session_counted(state_, session);
-  save({make_record(session_id, journal::RecordKind::session, now, is_hidden, session::encode_session_data(session))},
-       std::move(on_done));
+  // The set's reserve, not an edit's: the switch goes with the logging, as the undo does.
+  write({make_record(session_id, journal::RecordKind::session, now, is_hidden, session::encode_session_data(session))},
+        journal::AppendKind::set, [on_done = std::move(on_done)](shared::Result<std::vector<journal::Record>> written) {
+          on_done(written.transform([](const auto&) {}));
+        });
 }
 
 void TrainingStore::save(std::vector<journal::Record> records, Done on_done) {

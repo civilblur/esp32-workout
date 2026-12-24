@@ -22,7 +22,9 @@ and `load_training.h`, `firmware/tools/device.sh journal-init`. Host tests: `tes
 - The partition is formatted only when its first two 4 KB blocks are blank. Otherwise it is left as it is and the
   journal is unavailable.
 - A safe start opens it read-only. `erase-user-data` never touches it.
-- A full journal refuses new sets (a reserve is kept for edits). HOME warns from 80 % used on.
+- A full journal refuses edits first (they must leave `kEditReserveBytes`, 64 KiB, free) and logged sets, undo and
+  the variant switch last (`kSetReserveBytes`, 16 KiB); nothing is deleted. HOME warns from `kWarnUsedPercent` (80 %)
+  used on.
 - The boot log: `app: journal: <ok|read only|unavailable>, <n> records, <n> skipped, writer <8 hex>, <n> ms`. Measured
   on the board with an empty journal: 112–115 ms, `app_main` with at least 5,020 of 8,192 B of stack never used.
 - Recovery and restore: [DEVELOPMENT.md](../DEVELOPMENT.md), "The journal partition".

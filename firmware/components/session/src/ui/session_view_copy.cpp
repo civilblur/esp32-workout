@@ -35,6 +35,7 @@ SessionView make_session_view(const SessionModelInput& input) {
   view.home_label = get_word(CopyId::tab_home);
   view.variant_tags = input.variant_tags;
   view.variant_index = input.variant_index;
+  view.can_switch_variant = !input.is_busy;
   for (size_t index = 0; index < input.items.size(); ++index) {
     const SessionItemInput& item = input.items[index];
     const bool is_selected = static_cast<int32_t>(index) == input.selected;
@@ -69,7 +70,7 @@ SessionView make_session_view(const SessionModelInput& input) {
   form.can_less_reps = input.reps > 0;
   form.can_more_reps = input.reps < kMaxReps;
   form.is_log_enabled = !input.is_busy;
-  form.can_undo = input.undo.has_value();
+  form.can_undo = input.undo.has_value() && !input.is_busy;
   form.undo_label = format_word(CopyId::undo_set, {std::to_string(input.undo ? input.undo->set_number : 1)});
   if (input.undo) {
     form.undo_detail = format_word(CopyId::set_detail, {exercises::to_kg_text(input.undo->weight_g),

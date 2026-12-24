@@ -228,6 +228,8 @@ void SessionController::select(int32_t index) {
 }
 
 void SessionController::set_variant(int32_t variant_index) {
+  // The write in flight carries the variant it was tapped with: the screen stays on it.
+  if (ports_.training.is_writing() || is_holding_off_) return update();
   const Now now = read();
   const int32_t previous = variant_index_;
   variant_index_ = variant_index;

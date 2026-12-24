@@ -253,6 +253,21 @@ TEST_CASE("training_store.full_journal_refuses_the_set") {
   CHECK(device.store.get_state().sessions.empty());
 }
 
+// The switch is written with the set's reserve: whoever can still log a set can still switch.
+TEST_CASE("training_store.nearly_full_journal_takes_the_variant_switch") {
+  MemoryJournalFiles files;
+  Device device{files};
+  device.log({kNow, false});
+  files.set_capacity(journal::kEditReserveBytes);  // less than an edit must leave, more than a set must
+  std::optional<shared::Result<void>> answer;
+  device.store.set_session_variant(device.store.get_state().sessions[0].id, 1, {kNow, false},
+                                   [&](shared::Result<void> result) { answer = result; });
+  device.scheduler.run_due();
+  REQUIRE(answer.has_value());
+  CHECK(answer->has_value());
+  CHECK(device.store.get_state().sessions[0].variant_index == 1);
+}
+
 TEST_CASE("training_store.log_without_clock") {
   MemoryJournalFiles files;
   {
@@ -341,8 +356,13 @@ TEST_CASE("training_store.variant_switch_keeps_a_revived_session_counted") {
   const auto& state = device.store.get_state();
   REQUIRE(history::is_session_counted(state, state.sessions[0]));
 
-  device.store.set_session_variant(session.id, 1, {kNow + kMinute, false}, [](shared::Result<void>) {});
+  std::optional<shared::Result<void>> answer;
+  device.store.set_session_variant(session.id, 1, {kNow + kMinute, false},
+                                   [&](shared::Result<void> result) { answer = result; });
   device.scheduler.run_due();
+  REQUIRE(answer.has_value());
+  CHECK(answer->has_value());
+  CHECK(state.sessions[0].variant_index == 1);
   CHECK(history::is_session_counted(state, state.sessions[0]));
   CHECK(history::is_set_counted(state, state.sets[0]));
 }

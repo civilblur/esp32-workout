@@ -71,6 +71,7 @@ TEST_CASE("session_view: the form of the selected exercise") {
   CHECK(view.form.has_dumbbell);
   CHECK(view.form.log_label == "Log set 2");
   CHECK(view.form.is_log_enabled);
+  CHECK(view.can_switch_variant);
   CHECK(view.form.can_undo);
   CHECK(view.form.undo_label == "Undo set 1");
   CHECK(view.form.undo_detail == "8 kg × 10");
@@ -92,6 +93,13 @@ TEST_CASE("session_view: after the last set, one more") {
   CHECK(view.rows[1].marks == std::vector<MarkTone>(4, MarkTone::done));
 }
 
+// A write in flight: the set UNDO names may not be the last one any more.
+TEST_CASE("session_view: a write in flight disables UNDO") {
+  Input given;
+  given.input.is_busy = true;
+  CHECK_FALSE(make_session_view(given.input).form.can_undo);
+}
+
 TEST_CASE("session_view: nothing to undo, a write in flight, an error, the ends of the steppers") {
   Input given;
   given.input.undo.reset();
@@ -103,6 +111,7 @@ TEST_CASE("session_view: nothing to undo, a write in flight, an error, the ends 
   CHECK_FALSE(view.form.can_undo);
   CHECK(view.form.undo_detail.empty());
   CHECK_FALSE(view.form.is_log_enabled);
+  CHECK_FALSE(view.can_switch_variant);
   CHECK(view.form.error == "Not saved: the training log is full");
   CHECK_FALSE(view.form.can_less_weight);
   CHECK_FALSE(view.form.can_less_reps);

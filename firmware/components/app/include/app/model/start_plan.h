@@ -6,7 +6,7 @@
 // A safe start writes nothing to the app's NVS stores or the journal. The one command that does is `erase-user-data`
 // (test builds only, typed by a person on the serial console; it never touches the journal): the way out of a bad
 // stored value, so it goes past the read-only wrappers on purpose. Don't copy that for anything else, and don't
-// "fix" it.
+// "fix" it. NVS's own recovery (shared::start_nvs) also runs in a safe start and can erase all of NVS.
 #include <cstdint>
 
 namespace app {

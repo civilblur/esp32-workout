@@ -119,6 +119,19 @@ void build_variants(const std::shared_ptr<ScreenState>& state) {
   ui_kit::place_in_bar(state->variants, ui_kit::BarPlace::end);
 }
 
+// The tags take no tap while LOG takes none.
+void update_variants(ScreenState& state) {
+  if (state.variants == nullptr) return;
+  for (uint32_t index = 0; index < lv_obj_get_child_count(state.variants); ++index) {
+    lv_obj_t* segment = lv_obj_get_child(state.variants, static_cast<int32_t>(index));
+    if (state.view.can_switch_variant) {
+      lv_obj_remove_state(segment, LV_STATE_DISABLED);
+    } else {
+      lv_obj_add_state(segment, LV_STATE_DISABLED);
+    }
+  }
+}
+
 // The rows share the list's height, between 48 and 56 px; more than fit are 56 and the list scrolls.
 void build_rows(const std::shared_ptr<ScreenState>& state) {
   lv_obj_t* list = state->panes.list;
@@ -304,6 +317,7 @@ void show(const std::shared_ptr<ScreenState>& state) {
   if (state->view.variant_tags != state->shown_tags || state->view.variant_index != state->shown_variant) {
     build_variants(state);
   }
+  update_variants(*state);
   std::string key = make_rows_key(state->view);
   if (key != state->rows_key || state->view.rows.size() != state->rows.size()) {
     state->rows_key = std::move(key);

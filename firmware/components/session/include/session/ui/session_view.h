@@ -64,6 +64,7 @@ struct SessionView {
   SessionRest rest;
   std::vector<std::string> variant_tags;  // empty: the routine has no variants
   int32_t variant_index = -1;
+  bool can_switch_variant = true;  // false while LOG is disabled: the write in flight carries the variant
   std::function<void(int32_t)> on_row, on_variant;
   std::function<void()> on_home, on_less_weight, on_more_weight, on_less_reps, on_more_reps, on_log, on_menu, on_undo,
       on_add_minute, on_how_to, on_dumbbell;

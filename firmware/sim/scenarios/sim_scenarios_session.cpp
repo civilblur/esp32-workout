@@ -4,6 +4,7 @@
 //   session.rest_over   past the rest: the time over it, no +1 MIN
 //   session.menu        the split button's menu and UNDO
 //   session.double_tap  two taps on LOG log one set
+//   session.busy_variant  a variant tap while the first LOG is being written changes nothing
 //   session.full        a full journal: the refusal, the form's values kept
 //   session.ended       2 h after the last set the screen starts again
 //   session.long_name   a name of two lines during a rest (Routine A · A2)
@@ -257,6 +258,35 @@ void open_double_tap() {
   expect_no_text("Set 4 of 3");
 }
 
+// The session record is written with the variant of the tap on LOG: a tag tapped before the answer must not move the
+// screen off it.
+void open_busy_variant() {
+  open_session({});
+  const size_t before = count_sets();
+  lv_obj_t* variants = lv_obj_get_child(lv_obj_get_child(get_page(), 0), -1);
+  lv_obj_send_event(lv_obj_get_child(get_split(), 0), LV_EVENT_CLICKED, nullptr);
+  expect(lv_obj_has_state(lv_obj_get_child(variants, 1), LV_STATE_DISABLED), "B2 takes taps while LOG is written");
+  // Sent past the disabled state: the controller refuses it too.
+  lv_obj_send_event(lv_obj_get_child(variants, 1), LV_EVENT_CLICKED, nullptr);
+  settle();
+  expect(count_sets() == before + 1, "the set was not logged");
+  const history::TrainingState& state = get_sim_training()->get_state();
+  const session::Session* session = state.find_session(state.sets.back().session_id);
+  expect(session != nullptr && session->variant_index == 0, "the session record is not on B1");
+  expect_text("Skull crushers");
+  expect_no_text("Decline press");
+  variants = lv_obj_get_child(lv_obj_get_child(get_page(), 0), -1);
+  expect(lv_obj_has_state(lv_obj_get_child(variants, 0), LV_STATE_CHECKED), "B1 is not picked");
+  // After the hold-off the tags work again, and the record follows.
+  advance_sim_app(1'000);
+  settle();
+  tap("B2");
+  expect_text("Decline press");
+  session = state.find_session(state.sets.back().session_id);
+  expect(session != nullptr && session->variant_index == 1, "the session record did not follow to B2");
+  check_state("session busy variant");
+}
+
 // A refused set keeps what the form was set to, not the prefill, also after another row was looked at.
 void open_full() {
   open_session({.is_journal_full = true});
@@ -447,6 +477,7 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.rest_over", open_rest_over);
   add_sim_scenario(scenarios, "session.menu", open_menu_and_undo);
   add_sim_scenario(scenarios, "session.double_tap", open_double_tap);
+  add_sim_scenario(scenarios, "session.busy_variant", open_busy_variant);
   add_sim_scenario(scenarios, "session.full", open_full);
   add_sim_scenario(scenarios, "session.ended", open_ended);
   add_sim_scenario(scenarios, "session.long_name", open_long_name);
