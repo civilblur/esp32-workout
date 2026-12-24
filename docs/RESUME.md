@@ -11,12 +11,23 @@ reviewed; small flash/monitor on `/dev/cu.usbserial-16` may go direct).
 - **Plan 3a, firmware look: DONE, on main and pushed** (3b3c7e5..6e3fac2): SIBYL palette dark+light, Saira type scale,
   outline widgets, mockup keyboard, 32 px status bar + 56 px tab bar, setup pages; reviewed per task + final opus review
   + one fix wave. The board runs it (V1.2.0: boots, joins, HOME). 👉 Owner: look at the board vs the mockups.
-- **Plan 2, server core** — worktree `/Users/caw/git/esp32-workout-server`, branch `server-core`; ledger
-  `/Users/caw/git/esp32-workout-server/.superpowers/sdd/2026-12-24-server-core/progress.md` (read it first). Tasks 1–8
-  complete and reviewed; Task 9 (config, backups, Docker, smoke) in progress; then final review, merge, push.
+- **Plan 2, server core: DONE, on main and pushed** (merge 572aa84): `workoutd` (axum, SQLite), protocol + fixtures,
+  seed.json (22 records, re-applied on every start), accounts/setup token/login limiter, pairing, sync, stats (520-week
+  cap), backups, offline Docker image (~6 MB) + smoke test; 86 tests. Reviewed per task + final opus review + one fix
+  wave. Not deployed yet (owner: `docker compose up` in `server/`, see server/README.md).
 - **Next: plan 3b** (`docs/superpowers/plans/2026-12-24-firmware-domain.md`, 12 tasks), then 3c
   (`…-firmware-screens.md`, 11 tasks). 3b reads the server's `protocol/seed.json` once plan 2 is on main. 3b Task 12
   needs a one-time `device.sh journal-init` (old art data in the journal region).
+
+## Carry into plan 4 (firmware sync) / plan 5 (web app), from plan 2's reviews
+
+Full list with file:line: `docs/superpowers/plans/2026-12-24-server-core-final-review.md` (each item says "Route: plan
+4/5"). The ones plan 4 must decide: a `db_id` in `/sync` and `/changes` so a device notices a restored backup and
+resends (I-4); any paired device may push under another device's writer id (bind device → writer?); a bad record
+blocks the outbox (422 `invalid_record` with `index`: skip or park it); monthly series can reach 121 points (size for
+it); a changed seed record under the same id never reaches an existing DB; `is_better` can overflow on
+`logged_at_ms` = i64::MIN. Rulings in force: plain HTTP on the LAN (remote via Tailscale); the username-existence tell
+via limiter eviction accepted; permission hardening stops at 0700/0600 + umask + exact names + no symlinks.
 
 ## Carry into plan 3b / 3c (from plan 3a's reviews)
 
