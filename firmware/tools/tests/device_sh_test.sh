@@ -36,4 +36,13 @@ for bad in /dev/cu.usbserial-110 /dev/cu.usbmodem1323201; do
   python3 -I "$tools_dir/serial_log.py" "$bad" 1 >/dev/null 2>&1 && fail "serial_log.py accepted $bad"
 done
 
+# From a linked worktree (a queue job's), with GIT_DIR=/nonexistent exported as device.sh does before its lock
+# re-exec, the shared build folder is still the main checkout's firmware/build.
+wt="$tmp/linked-worktree"
+git -C "$git_root" worktree add --detach "$wt" HEAD >/dev/null 2>&1 || fail "could not add a linked worktree"
+trap 'git -C "$git_root" worktree remove --force "$wt" >/dev/null 2>&1; rm -rf "$tmp"' EXIT
+want="$(cd "$(git -C "$git_root" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)/firmware/build"
+got="$(repo_root="$wt/firmware" GIT_DIR=/nonexistent bash -c 'source "$1"; echo "$shared_build_dir"' _ "$tools_dir/shared_build_dir.sh")"
+[[ "$got" == "$want" ]] || fail "linked worktree: shared build dir is $got, not $want"
+
 echo "device_sh_test ok"
