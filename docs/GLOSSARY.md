@@ -51,6 +51,12 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Outbox | The journal's records the server hasn't confirmed yet (sequence number above the acknowledged one). Never deleted; only acknowledged months may be dropped when the journal fills. | |
 | Sync | One exchange with the server: the device sends its outbox, the server stores it and confirms up to a sequence number. | |
 | Server | The Docker container on the home network that stores everything and serves the graphs page. | Home Assistant |
+| Writer id | The 128-bit id of one journal or of the server. In a change-time tie, the higher writer id wins. | Device id |
+| Sequence number | A writer's own counter, one per record version it writes; it only goes up. | Server change number |
+| Acknowledged sequence number | `acked_seq`: the highest sequence number the server has handled. | |
+| Batch | The records one `POST /api/v1/sync` carries, at most 100, stored all or nothing. | |
+| Server change number | `change_no`: the server's counter, bumped when a stored record really changes; what a pull asks "since". | Sequence number |
+| Hidden flag | A record's delete: the record is kept, hidden from lists, and decided by change time like any edit. | |
 | Event log | The device's own diagnostic log in its log partition (as in the sibling projects). Not training data. | Journal |
 
 ## Screen and Home Assistant

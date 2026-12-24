@@ -1,0 +1,17 @@
+{
+  "id": "5e000000000000000000000000000001",
+  "kind": "set",
+  "changed_at_ms": 1797872520000,
+  "approx": false,
+  "writer": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+  "seq": 2,
+  "hidden": false,
+  "data": {
+    "session_id": "51000000000000000000000000000001",
+    "exercise_id": "5c016a58ce1d999617508ed35b900bf6",
+    "set_no": 1,
+    "weight_g": 60000,
+    "reps": 8,
+    "logged_at_ms": 1797872520000
+  }
+}

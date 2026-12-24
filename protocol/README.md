@@ -1,5 +1,124 @@
 # protocol
 
-The sync API between the device and the server: the contract (design spec → "Sync") and JSON fixtures in
-`fixtures/`. The firmware's host tests and the server's tests both read the same fixtures, so the two sides can't
-drift apart. Not written yet.
+The sync API between the device (and the web app) and the server `workoutd`. The contract is written here; the
+JSON fixtures in `fixtures/` are read by the server's tests (`server/tests/protocol_fixtures.rs`) and by the
+firmware's host tests, so the two sides can't drift apart. Design: `docs/superpowers/specs/2026-12-24-workout-app-design.md`
+("Sync"). Rulings R5–R14 are from `docs/superpowers/plans/2026-12-24-server-core.md`.
+
+## Conventions
+
+JSON field names are `snake_case`. Times are integer milliseconds since the Unix epoch, UTC, named `*_ms`. Weights
+are integer grams, named `*_g` (R6). Ids and writer ids are 32 lowercase hex characters (128 bits).
+
+## The record envelope (R5)
+
+```json
+{"id":"…","kind":"set","changed_at_ms":1797872520000,"approx":false,"writer":"d1d1…","seq":2,"hidden":false,"data":{…}}
+```
+
+All fields are required on push. `seq` is present on push and absent on pull; a pulled record adds `change_no`.
+`hidden` is a record's delete: records are never removed (R7). The server stores `data` as opaque JSON and validates
+only the envelope; unknown kinds are stored (R8).
+
+## Kinds and data fields
+
+Fields the server reads are in bold; others pass through untouched.
+
+| Kind | `data` fields |
+| --- | --- |
+| `exercise` | **`name`**, `short`, **`primary`** (muscle group key), **`secondary`** (keys), **`equipment`** (`dumbbell`, `barbell`, `bodyweight`, `machine`), **`dumbbells`** (optional positive integer, R45), `weight_g`, `sets`, `reps`, `rest_s`, `note`, `picture` (built-in slug or null) |
+| `routine` | `name`, `short`, `type`, `note`, `items` (`{"exercise_id","sets","reps","rest_s"}` or `{"variant_block":true}`), `variants` (list of item lists; names are `short` + 1-based number) |
+| `rotation` | `routine_ids` (in order) |
+| `settings` | **`weekly_target`** (plan 3b adds the rest) |
+| `session` | `routine_id` (or null), `variant` (1-based or null), `started_at_ms`, **`day`** (`YYYY-MM-DD`, the writer's local date when it started) |
+| `set` | **`session_id`**, **`exercise_id`**, `set_no` (1-based), **`weight_g`**, **`reps`**, **`logged_at_ms`** |
+| `weight_chip`, `handle`, `trigger` | reserved names, defined by plan 3b |
+
+Muscle group keys: `chest back shoulders biceps triceps forearms core quads hamstrings glutes calves traps`.
+
+## The conflict rule (R9)
+
+When two versions of one record meet, in order: the later `changed_at_ms` wins; on equal time an exact time beats an
+approximate one (`approx` false beats true); on equal approximation the higher `writer` (string compare of the
+lowercase hex, equal to numeric) wins; if all three are equal the stored version is kept.
+`fixtures/conflicts.json` lists eight cases: every implementation of the rule must pass it.
+
+## Writer rules
+
+- A new journal gets a new writer id (random, 128 bits). The server has its own writer id too (R16).
+- A writer's `seq` is its own counter, one per record version it writes, and only goes up.
+- Per record, `changed_at_ms` strictly increases per writer: a second edit in the same millisecond is bumped to
+  `previous + 1` (R9).
+- Seed records and pulled records are never pushed (R17).
+- `00000000000000000000000000000000` (`SEED_WRITER`) is reserved: a push with it is refused.
+
+## Push: batch limits, ack, skew (R10–R12)
+
+`POST /api/v1/sync` with `{"writer","sent_at_ms","records":[…]}`. A batch is 1–100 records (the device should send
+≤ 50), the body ≤ 1 MiB, each `data` a JSON object ≤ 16 KiB serialized, every record's `writer` equals the batch's,
+`seq` > 0 and strictly increasing. It is validated whole, then stored all or nothing in one transaction. Checks run
+in this order and the first fault is returned: record count, batch writer, then each record by index (`id`, `kind`,
+`changed_at_ms`, `writer`, `seq`, seq order, `data`).
+
+More than 100 records or a body over 1 MiB → 413 `batch_too_large`. Any other fault → 422 with the `code` below and,
+for a record fault, its `index`:
+
+| code | meaning |
+| --- | --- |
+| `empty_batch` | no records |
+| `bad_writer` | batch writer is not an id, or is the seed writer |
+| `bad_id` | record id is not 32 lowercase hex |
+| `bad_kind` | kind is not `^[a-z_]{1,32}$` |
+| `bad_time` | `changed_at_ms` < 0 |
+| `writer_mismatch` | record writer differs from the batch's |
+| `bad_seq` | `seq` missing or ≤ 0 |
+| `seq_order` | `seq` not strictly increasing |
+| `bad_data` | `data` is not an object |
+| `data_too_large` | `data` over 16 KiB |
+
+Reply: `{"acked_seq","stored","kept","future","server_time_ms"}`. `acked_seq` is the batch's highest `seq` (every
+record is handled: stored, or lost the comparison and counted in `kept`). It is sent only after the commit. `future`
+counts records with `changed_at_ms` > server now + 300000 (5 min); the server never rewrites a time, so the device
+can warn about its clock. A batch may carry several versions of one record id; they apply in batch order (R50).
+
+## Pull (R14)
+
+`GET /api/v1/changes?since=N&limit=L&exclude_writer=W` → `{"records":[…+change_no],"next","more"}`. `limit` is 1–500
+(default 200); rows are ordered by `change_no`; `next` is the last scanned `change_no` (excluded rows still advance
+it), or `since` when none; `more` says rows beyond this page exist. `exclude_writer` drops rows whose current
+version that writer wrote. `change_no` is bumped only when a stored column really changes (R13).
+
+## Endpoints
+
+| Endpoint | Auth | Request → reply |
+| --- | --- | --- |
+| `GET /api/v1/health` | none | → `{"ok":true,"name":"SIBYL SYSTEM OS","version":"0.1.0"}` |
+| `GET /api/v1/setup` | none | → `{"needs_setup":bool}` |
+| `POST /api/v1/setup` | none, only while no account | `{"username","password"}` → 201 `{"username"}` + cookie; else 409 `already_set_up` |
+| `POST /api/v1/login` / `logout` | none / web | `{"username","password"}` → 200 `{"username"}` + cookie / 204 + expired cookie |
+| `GET /api/v1/me` | web | → `{"username"}` |
+| `GET`, `POST /api/v1/accounts` | web | → `{"accounts":["guest","owner"]}` / `{"username","password"}` → 201 `{"username"}` |
+| `POST /api/v1/pairing-codes` | web | → 201 `{"code":"042917","expires_at_ms"}` |
+| `POST /api/v1/pair` | none | `{"code","name"}` → 201 `{"token","device_id"}`; wrong → 401 `bad_code` |
+| `GET /api/v1/device` | device | → `{"device_id","name"}` (the device checks it is still paired) |
+| `GET /api/v1/devices`, `DELETE /api/v1/devices/{id}` | web | → `{"devices":[{"id","name","created_at_ms","last_seen_ms","revoked"}]}` / 204 |
+| `POST /api/v1/sync` | device | `{"writer","sent_at_ms","records":[…]}` → `{"acked_seq","stored","kept","future","server_time_ms"}` |
+| `GET /api/v1/changes?since&limit&exclude_writer` | either | → `{"records":[…+change_no],"next","more"}` |
+| `PUT`, `GET /api/v1/ha-options` | device / either | JSON object ≤ 256 KiB → 204 / → `{"options":{…},"updated_at_ms"}` (`{"options":null,"updated_at_ms":null}` before the first PUT) |
+| `GET /api/v1/stats/training-days?range&today` | either | see plan 2, Task 8 |
+| `GET /api/v1/stats/muscle-groups?range&today` | either | see plan 2, Task 8 |
+| `GET /api/v1/stats/exercises?range&today`, `…/exercises/{id}?range&today` | either | see plan 2, Task 8 |
+
+Device auth is `Authorization: Bearer <64 hex>`; web auth is the cookie `sibyl_session` (R23).
+
+Status codes: 400 bad query (`bad_query`, `bad_json`, or the parameter's own code), 401 `unauthorized` (missing,
+unknown, expired or revoked credential, or the wrong kind), 404 `not_found`, 409 conflict, 413 `batch_too_large`
+(`/sync`) or `too_large` (other bodies), 415 `not_json`, 422 invalid body, 429 `rate_limited`, 500 `internal`. Every
+error body is `{"error":"<code>","detail":"<text>"}` plus `"index"` for a bad record (R28); see
+`fixtures/error-invalid-record.json`.
+
+## Fixtures
+
+`fixtures/records/*.json` (one valid record per kind), `push-request`, `push-response`, `changes-response`,
+`pair-request`, `pair-response`, `error-invalid-record`, `ha-options` (an example only), and `conflicts.json`.
+All use writer `d1d1…d1` (16 × `d1`); the pair token is an obvious fake.

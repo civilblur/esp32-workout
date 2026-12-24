@@ -1,0 +1,7 @@
+{
+  "acked_seq": 3,
+  "stored": 3,
+  "kept": 0,
+  "future": 0,
+  "server_time_ms": 1798106400000
+}
