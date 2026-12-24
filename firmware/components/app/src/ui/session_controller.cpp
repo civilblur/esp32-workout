@@ -1,0 +1,320 @@
+// SessionController: see session_controller.h.
+#include "session_controller.h"
+
+#include <algorithm>
+#include <charconv>
+#include <string_view>
+#include <utility>
+
+#include "history/model/home_summary.h"
+#include "routines/model/routine.h"
+#include "session/model/rest_timer.h"
+#include "session/model/session_rules.h"
+#include "session/ui/session_screen.h"
+
+namespace app::ui {
+namespace {
+
+constexpr std::string_view kRestExtraKey = "rest_extra";  // "<set id> <seconds>"
+constexpr uint32_t kRestTickMs = 1000;
+
+}  // namespace
+
+SessionController::SessionController(const AppPorts& ports, const journal::RecordId& routine_id, int32_t variant_index,
+                                     Hooks hooks)
+    : ports_(ports), routine_id_(routine_id), variant_index_(variant_index), hooks_(std::move(hooks)) {
+  // A rest made longer before a restart.
+  const auto stored = ports_.store.read_string(kRestExtraKey);
+  if (!stored) return;
+  const size_t space = stored->find(' ');
+  if (space == std::string::npos) return;
+  const auto id = journal::RecordId::parse_hex(stored->substr(0, space));
+  int32_t seconds = 0;
+  const char* end = stored->data() + stored->size();
+  if (id && std::from_chars(stored->data() + space + 1, end, seconds).ptr == end && seconds > 0) {
+    extra_set_id_ = *id;
+    extra_s_ = seconds;
+  }
+}
+
+SessionController::~SessionController() { *alive_ = false; }
+
+void SessionController::log(std::string_view line) const {
+  if (ports_.log) ports_.log(line);
+}
+
+bool SessionController::open() {
+  const Now now = read();
+  if (now.items.empty()) return false;
+  // The first exercise with sets left.
+  const auto open_item = std::ranges::find_if(now.items, [](const Item& item) { return item.done < item.entry.sets; });
+  selected_ = (open_item != now.items.end() ? *open_item : now.items.front()).exercise->id;
+  screen_ = session::ui::open_session_screen(make_view(now));
+  lv_obj_add_event_cb(
+      screen_,
+      [](lv_event_t* event) {
+        auto* held = static_cast<std::pair<std::weak_ptr<bool>, SessionController*>*>(lv_event_get_user_data(event));
+        if (!held->first.expired()) held->second->screen_ = nullptr;
+        delete held;
+      },
+      LV_EVENT_DELETE, new std::pair<std::weak_ptr<bool>, SessionController*>(alive_, this));
+  update();  // posts the tick
+  return true;
+}
+
+SessionController::Now SessionController::read() const {
+  Now now;
+  now.time = ports_.record_time();
+  const history::TrainingState& state = ports_.training.get_state();
+  now.routine = state.find_routine(routine_id_);
+  if (now.routine == nullptr) return now;
+  const history::HomeSummary summary = history::make_home_summary(state, now.time);
+  if (summary.running && summary.running->routine_id == routine_id_) {
+    now.session_id = summary.running->session_id;
+    now.session_ends_at_ms = summary.running->ends_at_ms;
+  }
+  for (const routines::SessionItem& item : routines::get_session_items(*now.routine, variant_index_)) {
+    const exercises::Exercise* exercise = state.find_exercise(item.entry.exercise_id);
+    if (exercise == nullptr) continue;
+    const int32_t done =
+        now.session_id ? session::count_sets_done(state.sets, *now.session_id, exercise->id) : 0;
+    now.items.push_back({exercise, item.entry, item.is_variant, done});
+  }
+  if (now.session_id) {
+    // The sets are in the order they were logged.
+    for (const session::LoggedSet& set : state.sets) {
+      if (set.session_id == *now.session_id && !set.is_hidden) now.last = &set;
+    }
+  }
+  return now;
+}
+
+int32_t SessionController::find_selected(const Now& now) const {
+  for (size_t index = 0; index < now.items.size(); ++index) {
+    if (selected_ == now.items[index].exercise->id) return static_cast<int32_t>(index);
+  }
+  for (size_t index = 0; index < now.items.size(); ++index) {
+    if (now.items[index].done < now.items[index].entry.sets) return static_cast<int32_t>(index);
+  }
+  return 0;
+}
+
+SessionController::Values SessionController::get_values(const Now& now, const Item& item) const {
+  const auto kept = values_.find(item.exercise->id);
+  if (kept != values_.end()) return kept->second;
+  const history::TrainingState& state = ports_.training.get_state();
+  const session::SetPrefill prefill =
+      session::get_prefill(state.sessions, state.sets, *item.exercise, &item.entry, now.session_id, item.done + 1);
+  return {prefill.weight_g, prefill.reps};
+}
+
+const session::LoggedSet* SessionController::find_last_of(const Now& now, const journal::RecordId& exercise_id) const {
+  if (!now.session_id) return nullptr;
+  const session::LoggedSet* last = nullptr;
+  for (const session::LoggedSet& set : ports_.training.get_state().sets) {
+    if (set.session_id == *now.session_id && set.exercise_id == exercise_id && !set.is_hidden) last = &set;
+  }
+  return last;
+}
+
+// The rest of the last set's exercise: the routine's, whichever variant it is of.
+int32_t SessionController::get_rest_s(const Now& now) const {
+  const journal::RecordId& id = now.last->exercise_id;
+  for (const Item& item : now.items) {
+    if (item.exercise->id == id) return item.entry.rest_s;
+  }
+  for (const auto& variant : now.routine->variants) {
+    for (const routines::RoutineEntry& entry : variant) {
+      if (entry.exercise_id == id) return entry.rest_s;
+    }
+  }
+  const exercises::Exercise* exercise = ports_.training.get_state().find_exercise(id);
+  return exercise != nullptr ? exercise->rest_s : 0;
+}
+
+session::ui::SessionView SessionController::make_view(const Now& now) {
+  session::ui::SessionModelInput input;
+  input.selected = find_selected(now);
+  for (const Item& item : now.items) {
+    input.items.push_back({.exercise = item.exercise,
+                           .tag = item.is_variant ? routines::get_variant_tag(*now.routine, variant_index_) : "",
+                           .done = item.done,
+                           .target = item.entry.sets});
+  }
+  if (!now.items.empty()) {
+    const Item& item = now.items[static_cast<size_t>(input.selected)];
+    selected_ = item.exercise->id;
+    const Values values = get_values(now, item);
+    input.weight_g = values.weight_g;
+    input.reps = values.reps;
+    if (const session::LoggedSet* last = find_last_of(now, item.exercise->id)) {
+      input.undo = {.set_number = last->set_number, .weight_g = last->weight_g, .reps = last->reps};
+    }
+  }
+  if (now.last != nullptr) {
+    const int32_t extra = extra_set_id_ == now.last->id ? extra_s_ : 0;
+    input.rest = session::get_rest(now.last->logged_at_ms, get_rest_s(now), extra, now.time.unix_ms);
+  }
+  input.error = error_;
+  input.is_busy = ports_.training.is_writing() || is_holding_off_;
+  for (size_t index = 0; index < now.routine->variants.size(); ++index) {
+    input.variant_tags.push_back(routines::get_variant_tag(*now.routine, static_cast<int32_t>(index)));
+  }
+  input.variant_index = variant_index_;
+
+  session::ui::SessionView view = session::ui::make_session_view(input);
+  // Every callback is read by the screen as it is tapped; one that outlives the controller does nothing.
+  const std::weak_ptr<bool> alive = alive_;
+  const auto bind = [this, alive](auto call) {
+    return [this, alive, call] {
+      if (!alive.expired()) call(*this);
+    };
+  };
+  view.on_row = [this, alive](int32_t index) {
+    if (!alive.expired()) select(index);
+  };
+  view.on_variant = [this, alive](int32_t index) {
+    if (!alive.expired()) set_variant(index);
+  };
+  view.on_home = [alive, on_home = hooks_.on_home] {
+    if (!alive.expired() && on_home) on_home();
+  };
+  view.on_less_weight = bind([](SessionController& self) { self.step(-1, 0); });
+  view.on_more_weight = bind([](SessionController& self) { self.step(1, 0); });
+  view.on_less_reps = bind([](SessionController& self) { self.step(0, -1); });
+  view.on_more_reps = bind([](SessionController& self) { self.step(0, 1); });
+  view.on_log = bind([](SessionController& self) { self.log_set(); });
+  view.on_undo = bind([](SessionController& self) { self.undo(); });
+  view.on_add_minute = bind([](SessionController& self) { self.add_minute(); });
+  // The how-to layer and the dumbbell view are not built yet: the taps are only logged.
+  view.on_how_to = bind([](SessionController& self) { self.log("app: session how to"); });
+  view.on_dumbbell = bind([](SessionController& self) { self.log("app: session dumbbell"); });
+  return view;
+}
+
+void SessionController::update() {
+  if (screen_ == nullptr) return;
+  const Now now = read();
+  if (now.routine == nullptr) return;
+  const session::ui::SessionView view = make_view(now);
+  session::ui::update_session_screen(screen_, view);
+  post_tick(now, view.rest.is_shown);
+}
+
+// Every second while the rest shows; else once, when the running session ends.
+void SessionController::post_tick(const Now& now, bool has_rest) {
+  const uint32_t tick = ++tick_;
+  int64_t wait_ms = 0;
+  if (has_rest) {
+    wait_ms = kRestTickMs;
+  } else if (now.session_id) {
+    wait_ms = std::max<int64_t>(now.session_ends_at_ms - now.time.unix_ms, kRestTickMs);
+  } else {
+    return;
+  }
+  ports_.scheduler.post_delayed_job(static_cast<uint32_t>(wait_ms), [this, alive = std::weak_ptr<bool>(alive_), tick] {
+    if (!alive.expired() && tick == tick_) update();
+  });
+}
+
+void SessionController::select(int32_t index) {
+  const Now now = read();
+  if (index < 0 || static_cast<size_t>(index) >= now.items.size()) return;
+  selected_ = now.items[static_cast<size_t>(index)].exercise->id;
+  error_.reset();
+  update();
+}
+
+void SessionController::set_variant(int32_t variant_index) {
+  const Now now = read();
+  variant_index_ = variant_index;
+  error_.reset();
+  if (now.session_id) {
+    ports_.training.set_session_variant(
+        *now.session_id, variant_index, now.time,
+        [this, alive = std::weak_ptr<bool>(alive_)](shared::Result<void> written) {
+          if (alive.expired()) return;
+          if (!written) return fail(written.error());
+          update();
+        });
+  }
+  update();
+}
+
+void SessionController::step(int32_t weight_steps, int32_t rep_steps) {
+  const Now now = read();
+  if (now.items.empty()) return;
+  const Item& item = now.items[static_cast<size_t>(find_selected(now))];
+  Values values = get_values(now, item);
+  values.weight_g = std::clamp<int32_t>(values.weight_g + weight_steps * kWeightStepG, 0, session::ui::kMaxWeightG);
+  values.reps = std::clamp<int32_t>(values.reps + rep_steps, 0, session::ui::kMaxReps);
+  values_[item.exercise->id] = values;
+  update();
+}
+
+void SessionController::log_set() {
+  if (ports_.training.is_writing() || is_holding_off_) return;
+  const Now now = read();
+  if (now.items.empty()) return;
+  const Item& item = now.items[static_cast<size_t>(find_selected(now))];
+  const Values values = get_values(now, item);
+  const journal::RecordId exercise_id = item.exercise->id;
+  values_[exercise_id] = values;  // the form keeps them if the write fails
+  error_.reset();
+  ports_.training.log_set(
+      {.routine_id = routine_id_,
+       .variant_index = variant_index_,
+       .exercise_id = exercise_id,
+       .weight_g = values.weight_g,
+       .reps = values.reps},
+      now.time, [this, alive = std::weak_ptr<bool>(alive_), exercise_id](shared::Result<session::LoggedSet> written) {
+        if (alive.expired()) return;
+        if (!written) return fail(written.error());
+        values_.erase(exercise_id);  // the next set starts at its own prefill
+        is_holding_off_ = true;
+        ports_.scheduler.post_delayed_job(kLogHoldOffMs, [this, alive] {
+          if (alive.expired()) return;
+          is_holding_off_ = false;
+          update();
+        });
+        update();
+      });
+  update();  // LOG is inert while the write is in flight
+}
+
+void SessionController::undo() {
+  const Now now = read();
+  if (now.items.empty()) return;
+  const journal::RecordId exercise_id = now.items[static_cast<size_t>(find_selected(now))].exercise->id;
+  const session::LoggedSet* last = find_last_of(now, exercise_id);
+  if (last == nullptr) return;
+  error_.reset();
+  ports_.training.hide_set(last->id, now.time,
+                           [this, alive = std::weak_ptr<bool>(alive_), exercise_id](shared::Result<void> written) {
+                             if (alive.expired()) return;
+                             if (!written) return fail(written.error());
+                             values_.erase(exercise_id);
+                             update();
+                           });
+  update();
+}
+
+void SessionController::add_minute() {
+  const Now now = read();
+  if (now.last == nullptr) return;
+  if (extra_set_id_ != now.last->id) extra_s_ = 0;
+  extra_set_id_ = now.last->id;
+  extra_s_ += session::kRestStepS;
+  // A store that can't be written loses the minute only at a restart.
+  if (!ports_.store.write_string(kRestExtraKey, now.last->id.to_hex() + " " + std::to_string(extra_s_))) {
+    log("app: the longer rest was not saved");
+  }
+  update();
+}
+
+void SessionController::fail(shared::Error error) {
+  error_ = error == shared::Error::storage_full ? copy::CopyId::log_full : copy::CopyId::log_failed;
+  update();
+}
+
+}  // namespace app::ui

@@ -348,7 +348,8 @@ void open_confirm(lv_obj_t* screen, std::string_view text, std::string_view acti
 // ---- Steppers and the split button ----
 
 // - value unit +: two Size::control outlined buttons with the value between them (value_role, the unit in Role::body,
-// quiet) in a Size::stepper_value column, Gap 8 apart (is_wide: stepper_value_wide, 4 apart). A tap calls on_less or
+// quiet) in a Size::stepper_value column, Gap 8 apart (is_wide: stepper_value_wide, 4 apart); a value too long for
+// the column and the space beside it takes a smaller role. A tap calls on_less or
 // on_more once; a long press calls it at once and again every 150 ms. A button that can't is grey and takes no tap.
 // The stepper is 48 tall with 2 px at its sides, around its buttons' touch areas: two steppers Gap::tight apart are
 // the mockup's 52 px rows, and the drawn buttons end 2 px inside the stepper's edges.
@@ -384,6 +385,28 @@ struct MenuItem {
 // while its menu is open takes the menu with it, without on_closed. While open the anchor has one more child (hidden, of no
 // size), so it may be opened from the anchor's own tap.
 void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<void()> on_closed);
+
+// A button that is only a glyph (ui_kit/icons.h), quiet, no outline: Size::control square, touched over 48.
+lv_obj_t* make_glyph_button(lv_obj_t* parent, const char* glyph, std::function<void()> on_tap);
+// A field's name beside a stepper (Role::label), 48 px tall, as wide as given; with on_tap it is a button, and glyph
+// (may be nullptr) is a 16 px icon after the words, saying so. Without on_tap: plain words at the same place.
+lv_obj_t* make_label_button(lv_obj_t* parent, std::string_view words, const char* glyph, std::function<void()> on_tap);
+
+// ---- The session screen's two panes ----
+
+// A list Size::session_list wide with a 1 px line at its right, scrolling when its rows are taller than it, and beside
+// it a column (a stack, Gap::paragraph) for the form. Fills its parent.
+struct SidePanes {
+  lv_obj_t* root;
+  lv_obj_t* list;
+  lv_obj_t* main;
+};
+SidePanes make_side_panes(lv_obj_t* parent);
+// A row of the list, height_px tall: a flex row (items centred, 8 apart) for the caller to fill. Pressed:
+// accent_fill.
+lv_obj_t* add_side_row(lv_obj_t* list, int32_t height_px, std::function<void()> on_tap);
+// Selected: accent_fill and a 2 px accent mark at the left.
+void set_side_row_selected(lv_obj_t* row, bool is_selected);
 
 // ---- Heat map and progress ----
 

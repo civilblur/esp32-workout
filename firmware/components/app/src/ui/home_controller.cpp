@@ -153,12 +153,15 @@ void HomeController::open_running_session() {
   }
 }
 
-// The session screen comes with Task 10; until then the request is only logged.
 void HomeController::open_session(const journal::RecordId& routine_id, int32_t variant_index) {
   const routines::Routine* routine = ports_.training.get_state().find_routine(routine_id);
-  if (routine == nullptr || !ports_.log) return;
-  const std::string tag = routines::get_variant_tag(*routine, variant_index);
-  ports_.log("app: open session " + routine->short_name + (tag.empty() ? "" : " " + tag));
+  if (routine == nullptr) return;
+  if (ports_.log) {
+    const std::string tag = routines::get_variant_tag(*routine, variant_index);
+    ports_.log("app: open session " + routine->short_name + (tag.empty() ? "" : " " + tag));
+  }
+  // Last: the session screen takes HOME's place.
+  if (hooks_.open_session) hooks_.open_session(routine_id, variant_index);
 }
 
 }  // namespace app::ui

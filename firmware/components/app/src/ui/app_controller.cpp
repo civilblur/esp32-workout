@@ -10,6 +10,7 @@
 #include "copy/time_text.h"
 #include "home_controller.h"
 #include "local_time/model/stockholm_time.h"
+#include "session_controller.h"
 #include "setup_controller.h"
 
 namespace app::ui {
@@ -43,6 +44,7 @@ AppController::AppController(const AppPorts& ports) : ports_(ports) {}
 AppController::~AppController() {
   *alive_ = false;
   setup_.reset();  // gives the network's callbacks back
+  session_.reset();
   home_.reset();   // gives the store's callback back
   ports_.network.on_link_changed = {};
   ports_.clock.on_time_known = {};
@@ -119,11 +121,33 @@ void AppController::open_home_after_setup() {
   setup_.reset();
   log("app: home");
   const std::weak_ptr<bool> alive = alive_;
-  home_ = std::make_unique<HomeController>(ports_, HomeController::Hooks{.on_pill_changed = [this, alive] {
-                                             if (!alive.expired()) refresh_frame();
-                                           }});
+  home_ = std::make_unique<HomeController>(
+      ports_, HomeController::Hooks{.on_pill_changed =
+                                        [this, alive] {
+                                          if (!alive.expired()) refresh_frame();
+                                        },
+                                    .open_session =
+                                        [this, alive](const journal::RecordId& routine_id, int32_t variant_index) {
+                                          if (!alive.expired()) open_session(routine_id, variant_index);
+                                        }});
   show_tab(app_shell::AppTab::home);
   post_clock_tick();
+}
+
+void AppController::open_session(const journal::RecordId& routine_id, int32_t variant_index) {
+  const std::weak_ptr<bool> alive = alive_;
+  auto session = std::make_unique<SessionController>(ports_, routine_id, variant_index,
+                                                     SessionController::Hooks{.on_home = [this, alive] {
+                                                       if (!alive.expired()) close_session();
+                                                     }});
+  if (!session->open()) return;
+  session_ = std::move(session);
+  adopt_screen();  // the frame goes, and HOME with it
+}
+
+void AppController::close_session() {
+  session_.reset();
+  show_tab(app_shell::AppTab::home);
 }
 
 app_shell::FrameView AppController::make_frame_view() {

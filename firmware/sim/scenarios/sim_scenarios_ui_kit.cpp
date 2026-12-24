@@ -822,6 +822,23 @@ void check_menu_lifetimes(lv_obj_t* screen, lv_obj_t* column) {
   expect_gone(cover, "its screen was deleted");
   expect_px(closed, 0, "on_closed's calls after the screen went");
 
+  // on_closed deletes the screen at once (the row and its callbacks with it): the row's on_tap still runs, once.
+  static lv_obj_t* doomed = nullptr;
+  doomed = ui_kit::make_screen();
+  lv_screen_load(doomed);
+  make_anchor(doomed);
+  tapped = 0;
+  cover = open(
+      [screen] {
+        lv_screen_load(screen);
+        lv_obj_delete(doomed);
+      },
+      [] { ++tapped; });
+  // Sent, not tapped: the menu of a button at a screen's top is above the screen.
+  lv_obj_send_event(get_child(get_child(cover, 0), 0), LV_EVENT_CLICKED, nullptr);
+  expect_gone(cover, "on_closed deleted the screen");
+  expect_px(tapped, 1, "the calls of a row whose on_closed deleted the screen");
+
   // Opened from the anchor's own tap (the anchor is handling an event while the menu takes hold of it).
   static lv_obj_t* cover_of_own_tap = nullptr;
   anchor = ui_kit::make_button(column, plain("More"), ui_kit::ButtonStyle::plain,

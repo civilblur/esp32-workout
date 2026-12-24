@@ -1,0 +1,287 @@
+// The session screen (session/ui/session_screen.h) in the real app on the demo journal, opened from HOME:
+//   session             Routine B · B1 from OPEN B1: the list, the form, the variant tags; B2 and back
+//   session.rest        one set logged: the rest counts down, +1 MIN makes it longer and HOME and back keeps that
+//   session.rest_over   past the rest: the time over it, no +1 MIN
+//   session.menu        the split button's menu and UNDO
+//   session.double_tap  two taps on LOG log one set
+//   session.full        a full journal: the refusal, the form's values kept
+//   session.long_name   a name of two lines during a rest (Routine A · A2)
+#include <string>
+#include <vector>
+
+#include "app/find_label.h"
+#include "history/service/training_store.h"
+#include "lvgl.h"
+#include "sim_app.h"
+#include "sim_display.h"
+#include "sim_finger.h"
+#include "sim_layout_check.h"
+#include "sim_scenarios.h"
+#include "sim_text_check.h"
+#include "ui_kit/icons.h"
+#include "ui_kit/tokens.h"
+
+namespace sim {
+namespace {
+
+bool is_shown(std::string_view text) { return app::find_label_centre(text).has_value(); }
+
+void expect(bool is_ok, const std::string& what) {
+  if (!is_ok) set_sim_scenario_failed("session: " + what);
+}
+
+void expect_text(std::string_view text) { expect(is_shown(text), "no '" + std::string(text) + "'"); }
+void expect_no_text(std::string_view text) { expect(!is_shown(text), "'" + std::string(text) + "' shows"); }
+
+lv_obj_t* get_child(lv_obj_t* obj, std::initializer_list<int32_t> path) {
+  for (const int32_t index : path) obj = lv_obj_get_child(obj, index);
+  return obj;
+}
+
+// The screen is one page: the bar, the body with its two panes, the media bar.
+lv_obj_t* get_page() { return lv_obj_get_child(lv_screen_active(), 0); }
+lv_obj_t* get_list() { return get_child(get_page(), {1, 0, 0}); }
+lv_obj_t* get_form() { return get_child(get_page(), {1, 0, 1}); }
+lv_obj_t* get_top() { return lv_obj_get_child(get_form(), 0); }
+lv_obj_t* get_foot() { return lv_obj_get_child(get_form(), 1); }
+lv_obj_t* get_title() { return get_child(get_top(), {0}); }
+lv_obj_t* get_rest_time() { return get_child(get_foot(), {0, 0, 0}); }
+lv_obj_t* get_rest_line() { return get_child(get_foot(), {0, 1}); }
+lv_obj_t* get_error() { return get_child(get_foot(), {1}); }
+lv_obj_t* get_split() { return get_child(get_foot(), {2}); }
+
+lv_area_t get_area(lv_obj_t* obj) {
+  lv_area_t area;
+  lv_obj_get_coords(obj, &area);
+  return area;
+}
+
+void settle() {
+  advance_sim_app(20);
+  lv_obj_update_layout(lv_screen_active());
+}
+
+// The text and layout checks of a state the run passes through (the last one gets them anyway).
+void check_state(const char* what) {
+  lv_obj_update_layout(lv_screen_active());
+  if (!has_sim_failure()) check_text_layout(what);
+  if (!has_sim_failure()) check_layout_system(what);
+  const lv_area_t split = get_area(get_split());
+  expect(split.y2 <= 423, std::string(what) + ": the split button ends at y " + std::to_string(split.y2));
+}
+
+bool tap(std::string_view text) {
+  if (!tap_sim_text(text)) return false;
+  settle();
+  return true;
+}
+
+size_t count_sets() {
+  size_t count = 0;
+  for (const session::LoggedSet& set : get_sim_training()->get_state().sets) count += set.is_hidden ? 0 : 1;
+  return count;
+}
+
+void open_session(const AppStart& start) {
+  start_sim_app(start);
+  tap(start.running_minutes_ago ? "Back to session" : "Open B1");
+}
+
+// The accent pixels along the rest's line.
+int32_t measure_rest_line() {
+  lv_refr_now(nullptr);
+  const lv_area_t line = get_area(get_rest_line());
+  const auto accent = lv_color_to_u16(ui_kit::kColorAccent);
+  int32_t count = 0;
+  for (int32_t x = line.x1; x <= line.x2; ++x) {
+    const auto pixel = read_sim_pixel(x, line.y1 + 1);
+    if (pixel && lv_color_to_u16(lv_color_hex(*pixel)) == accent) ++count;
+  }
+  return count;
+}
+
+void open_first() {
+  open_session({});
+  expect_text("HOME");
+  expect_no_text("09:41");  // no status bar
+  expect_text("Set 1 of 3");
+  expect_text("Log set 1");
+  const lv_area_t list = get_area(get_list());
+  expect(lv_area_get_width(&list) == 184, "the list is " + std::to_string(lv_area_get_width(&list)) + " px wide");
+  expect(lv_obj_get_child_count(get_list()) == 7, "the list has not 7 rows");
+  const lv_area_t last = get_area(lv_obj_get_child(get_list(), -1));
+  expect(last.y2 <= list.y2, "the last row ends at y " + std::to_string(last.y2));
+  // One column of - and one of +.
+  for (const int32_t button : {0, 2}) {
+    const lv_area_t weight = get_area(get_child(get_top(), {2, 2, button}));
+    const lv_area_t reps = get_area(get_child(get_top(), {3, 1, button}));
+    expect(weight.x1 == reps.x1 && weight.x2 == reps.x2, "the steppers' buttons don't line up");
+  }
+  check_state("session opened");
+  // No session runs: the variant only changes what the list shows.
+  tap("B2");
+  expect_text("Decline press");
+  expect_no_text("Skull crushers");
+  tap("B1");
+  expect_text("Skull crushers");
+  // A row picks its exercise.
+  tap("Deadlifts");
+  expect(std::string(lv_label_get_text(get_title())) == "DEADLIFTS", "the form is not the tapped row's");
+  tap("Shoulder press");
+  // A long figure fits between the buttons.
+  tap("Deadlifts");
+  lv_obj_t* more = get_child(get_top(), {2, 2, 2});
+  for (int32_t i = 0; i < 39; ++i) lv_obj_send_event(more, LV_EVENT_SHORT_CLICKED, nullptr);
+  settle();
+  check_state("session long weight");
+  const lv_area_t figure = get_area(get_child(get_top(), {2, 2, 1, 0}));
+  const lv_area_t column = get_area(get_child(get_top(), {2, 2, 1}));
+  expect(figure.x1 >= column.x1 - 6 && figure.x2 <= column.x2 + 6, "a long weight reaches a button");
+  tap("Shoulder press");
+}
+
+void open_rest() {
+  open_session({});
+  const size_t before = count_sets();
+  tap("Log set 1");
+  expect(count_sets() == before + 1, "the set was not logged");
+  advance_sim_app(1'000);
+  settle();
+  expect_text("Set 2 of 3");
+  expect_text("Log set 2");
+  expect_text("1:29");
+  check_state("session rest");
+  const int32_t early = measure_rest_line();
+  advance_sim_app(30'000);
+  settle();
+  expect_text("0:59");
+  expect(measure_rest_line() > early + 50, "the rest's line did not grow");
+  tap("+1 min");
+  expect_text("1:59");
+  // HOME and back: the longer rest is kept.
+  tap("HOME");
+  expect_text("Back to session");
+  tap("Back to session");
+  expect_text("1:59");
+}
+
+void open_rest_over() {
+  open_session({});
+  tap("Log set 1");
+  advance_sim_app(98'000);
+  settle();
+  expect_text("+0:08");
+  expect_no_text("+1 min");
+  const lv_color_t color = lv_obj_get_style_text_color(get_rest_time(), LV_PART_MAIN);
+  expect(lv_color_eq(color, ui_kit::kColorAccentText), "the time over the rest is not in the accent");
+  check_state("session rest over");
+}
+
+void open_menu_and_undo() {
+  open_session({});
+  const size_t before = count_sets();
+  tap("Log set 1");
+  advance_sim_app(1'000);
+  settle();
+  tap(ui_kit::kIconExpandLess);
+  expect_text("Undo set 1");
+  tap("Undo set 1");
+  expect(count_sets() == before, "the set was not undone");
+  expect_text("Set 1 of 3");
+  expect_no_text("+1 min");
+  expect_no_text("Undo set 1");
+  check_state("session undone");
+  // The shot: the menu over the rest.
+  tap("Log set 1");
+  advance_sim_app(1'000);
+  settle();
+  tap(ui_kit::kIconExpandLess);
+  expect_text("Undo set 1");
+}
+
+// The centre of the split button's main part.
+std::array<int32_t, 2> get_log_point() {
+  const lv_area_t area = get_area(get_split());
+  return {area.x1 + 60, (area.y1 + area.y2) / 2};
+}
+
+void open_double_tap() {
+  open_session({});
+  const size_t before = count_sets();
+  lv_obj_t* main_part = lv_obj_get_child(get_split(), 0);
+  // Twice before the write is done.
+  lv_obj_send_event(main_part, LV_EVENT_CLICKED, nullptr);
+  lv_obj_send_event(main_part, LV_EVENT_CLICKED, nullptr);
+  settle();
+  expect(count_sets() == before + 1, "two taps in one frame logged " + std::to_string(count_sets() - before));
+  expect_text("Set 2 of 3");
+  advance_sim_app(1'000);
+  settle();
+  // A finger's double tap: two taps 200 ms apart.
+  SimStep once;
+  once.tap_at = get_log_point();
+  once.wait_ms = 0;
+  const SimStep twice[] = {once, once};
+  run_sim_walk(twice);
+  settle();
+  expect(count_sets() == before + 2, "a double tap logged " + std::to_string(count_sets() - before - 1));
+  expect_text("Set 3 of 3");
+  advance_sim_app(1'000);
+  settle();
+  run_sim_walk(std::span<const SimStep>(&once, 1));
+  settle();
+  expect(count_sets() == before + 3, "a tap a second later did not log");
+  // Three of three done: one more can be.
+  expect_text("Log set 4");
+}
+
+void open_full() {
+  open_session({.is_journal_full = true});
+  const size_t before = count_sets();
+  tap("Log set 1");
+  expect_text("Not saved: the training log is full");
+  expect(count_sets() == before, "a full journal took a set");
+  expect_text("Log set 1");
+  expect(lv_obj_get_child_count(get_child(get_top(), {2, 2, 1})) > 0, "no weight beside the refusal");
+  expect(lv_color_eq(lv_obj_get_style_text_color(get_error(), LV_PART_MAIN), ui_kit::kColorWarn),
+         "the refusal is not in warn");
+  check_state("session full");
+  // The tightest form: a name of two lines, the rest and the refusal.
+  open_session({.running_minutes_ago = 1, .is_journal_full = true});
+  // Its row's name is cut in the list, so the row is tapped by its place.
+  lv_obj_send_event(lv_obj_get_child(get_list(), 5), LV_EVENT_CLICKED, nullptr);
+  settle();
+  expect(lv_obj_get_height(get_title()) == 64, "the long name is not two lines");
+  tap("Log set 1");
+  expect_text("Not saved: the training log is full");
+  expect(lv_obj_get_height(get_title()) == 32, "the title keeps two lines beside the rest and the refusal");
+  check_state("session full while resting");
+}
+
+void open_long_name() {
+  start_sim_app({});
+  tap("Other routine");
+  tap("Routine A");
+  tap("A2");
+  tap("Log set 1");
+  advance_sim_app(1'000);
+  settle();
+  tap("Dumbbell shrugs");
+  expect(lv_obj_get_height(get_title()) == 64, "the long name is not two lines");
+  expect(is_shown("+1 min"), "no rest under the long name");
+  check_state("session long name");
+}
+
+}  // namespace
+
+void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
+  add_sim_scenario(scenarios, "session", open_first);
+  add_sim_scenario(scenarios, "session.rest", open_rest);
+  add_sim_scenario(scenarios, "session.rest_over", open_rest_over);
+  add_sim_scenario(scenarios, "session.menu", open_menu_and_undo);
+  add_sim_scenario(scenarios, "session.double_tap", open_double_tap);
+  add_sim_scenario(scenarios, "session.full", open_full);
+  add_sim_scenario(scenarios, "session.long_name", open_long_name);
+}
+
+}  // namespace sim

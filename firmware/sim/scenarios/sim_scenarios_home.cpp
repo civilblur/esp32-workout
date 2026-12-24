@@ -1,6 +1,7 @@
 // HOME (history/ui/home_screen.h) in the real app on the demo journal (Thursday 24 December, 09:41):
 //   home                      the readouts, the heat map and the next routine's card
-//   home.running              a session 12 min old: the pill and IN PROGRESS; 2 h after its last set both are gone
+//   home.running              a session 12 min old: the pill and IN PROGRESS, both opening the session screen and
+//                             HOME coming back; 2 h after its last set both are gone
 //   home.reminder             the heads-up, two days after the last session
 //   home.empty                no session yet
 //   home.no_clock             the clock not set and no link: HOME at once, from the approximate day
@@ -137,14 +138,24 @@ void open_running() {
   lv_point_t below{240, 36};
   expect(lv_indev_search_obj(lv_screen_active(), &below) == lv_obj_get_child(bar, 2), "no touch under the pill");
 
-  if (!tap_sim_text("Routine B · B1")) return;
-  if (!tap_sim_text("Back to session")) return;
+  // The pill and the button open the session screen; ‹ HOME comes back, the session still running.
+  const std::string home = std::string(copy::get_copy(copy::CopyId::tab_home, copy::Language::en));
+  const auto open_and_return = [&home](std::string_view word) {
+    if (!tap_sim_text(word)) return false;
+    advance_sim_app(100);
+    expect_text("Set 2 of 3");
+    if (!tap_sim_text(home)) return false;
+    advance_sim_app(100);
+    expect_text("Back to session");
+    expect_text("Routine B · B1");
+    return true;
+  };
+  if (!open_and_return("Routine B · B1")) return;
+  if (!open_and_return("Back to session")) return;
   // Every tab has the pill.
   if (!tap_sim_text(copy::get_copy(copy::CopyId::tab_stats, copy::Language::en))) return;
   advance_sim_app(100);
-  if (!tap_sim_text("Routine B · B1")) return;
-  if (!tap_sim_text(copy::get_copy(copy::CopyId::tab_home, copy::Language::en))) return;
-  advance_sim_app(100);
+  if (!open_and_return("Routine B · B1")) return;
   // The session ends 2 h after its last set: no tap, the pill goes and the card says NEXT.
   advance_sim_app(108 * kMinuteMs);
   lv_obj_update_layout(lv_screen_active());
@@ -223,6 +234,9 @@ void open_other_routine() {
   bool is_opened = false;
   for (const std::string& line : get_sim_app_log()) is_opened = is_opened || line.starts_with("app: open session A A");
   expect(is_opened, "a tap on Routine A did not ask for its session");
+  expect_text("Front squats");
+  if (!tap_sim_text("HOME")) return;
+  advance_sim_app(100);
   if (!tap_sim_text("Other routine")) return;  // the shot
   advance_sim_app(100);
 }

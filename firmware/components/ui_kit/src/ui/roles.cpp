@@ -216,6 +216,26 @@ int32_t text_width(Role role, std::string_view text) {
   return lv_text_get_width(shown.data(), static_cast<uint32_t>(shown.size()), style.font, style.letter_space);
 }
 
+std::string fit_lines(Role role, std::string_view text, int32_t width_px, int32_t max_lines) {
+  const RoleStyle style = get_style(role);
+  const auto fits = [&](std::string_view candidate) {
+    const std::string shown = internal::shown_text(role, candidate);
+    lv_point_t box{};
+    lv_text_get_size(&box, shown.c_str(), style.font, style.letter_space, 0, width_px, LV_TEXT_FLAG_NONE);
+    return box.y <= max_lines * style.line_box;
+  };
+  if (fits(text)) return std::string(text);
+  std::string start(text);
+  while (!start.empty()) {
+    // One UTF-8 character less.
+    while (!start.empty() && (static_cast<unsigned char>(start.back()) & 0xC0) == 0x80) start.pop_back();
+    if (!start.empty()) start.pop_back();
+    while (!start.empty() && (start.back() == ' ' || start.back() == '\n')) start.pop_back();
+    if (fits(start + "…")) break;
+  }
+  return start + "…";
+}
+
 lv_color_t text_color(Role role, Tone tone) {
   switch (tone) {
     case Tone::normal:

@@ -1,0 +1,92 @@
+#pragma once
+// The session screen (internal to the app slice): builds its view from the training store, writes the sets and keeps
+// the rest timer going. Runs on the main loop.
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "app/app.h"
+#include "copy/copy.h"
+#include "journal/model/record.h"
+#include "lvgl.h"
+#include "session/ui/session_view.h"
+
+namespace app::ui {
+
+inline constexpr int32_t kWeightStepG = 250;
+// After a saved set LOG stays inert this long: a finger's double tap must log one set.
+inline constexpr uint32_t kLogHoldOffMs = 1000;
+
+class SessionController {
+ public:
+  struct Hooks {
+    std::function<void()> on_home;  // ‹ HOME; may free the controller
+  };
+
+  SessionController(const AppPorts& ports, const journal::RecordId& routine_id, int32_t variant_index, Hooks hooks);
+  ~SessionController();
+  SessionController(const SessionController&) = delete;
+  SessionController& operator=(const SessionController&) = delete;
+
+  // Builds and loads the screen; the caller owns it. False when the routine has no exercise to show.
+  bool open();
+
+ private:
+  struct Values {
+    int32_t weight_g = 0;
+    int32_t reps = 0;
+  };
+  // One exercise of the list as the store has it now.
+  struct Item {
+    const exercises::Exercise* exercise;
+    routines::RoutineEntry entry;
+    bool is_variant;
+    int32_t done;
+  };
+  struct Now {
+    journal::RecordTime time;
+    const routines::Routine* routine = nullptr;
+    std::optional<journal::RecordId> session_id;  // the running session of this routine
+    int64_t session_ends_at_ms = 0;
+    std::vector<Item> items;
+    const session::LoggedSet* last = nullptr;  // the session's
+  };
+
+  Now read() const;
+  int32_t find_selected(const Now& now) const;
+  Values get_values(const Now& now, const Item& item) const;
+  const session::LoggedSet* find_last_of(const Now& now, const journal::RecordId& exercise_id) const;
+  int32_t get_rest_s(const Now& now) const;
+  session::ui::SessionView make_view(const Now& now);
+  void update();
+  void post_tick(const Now& now, bool has_rest);
+
+  void select(int32_t index);
+  void set_variant(int32_t variant_index);
+  void step(int32_t weight_steps, int32_t rep_steps);
+  void log_set();
+  void undo();
+  void add_minute();
+  void fail(shared::Error error);
+  void log(std::string_view line) const;
+
+  AppPorts ports_;
+  journal::RecordId routine_id_;
+  int32_t variant_index_;
+  Hooks hooks_;
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+  lv_obj_t* screen_ = nullptr;  // until it is deleted
+  std::optional<journal::RecordId> selected_;  // the exercise
+  std::map<journal::RecordId, Values> values_;  // what the form was set to, per exercise, until logged
+  std::optional<copy::CopyId> error_;
+  bool is_holding_off_ = false;
+  std::optional<journal::RecordId> extra_set_id_;  // the set whose rest +1 MIN made longer
+  int32_t extra_s_ = 0;
+  uint32_t tick_ = 0;  // the newest posted tick; older ones do nothing
+};
+
+}  // namespace app::ui

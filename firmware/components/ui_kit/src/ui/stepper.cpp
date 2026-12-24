@@ -21,6 +21,8 @@ struct Stepper {
   std::array<lv_obj_t*, 2> buttons{};
   std::string unit;
   Role value_role = Role::title;
+  Role shown_role = Role::title;  // the value's on show (get_value_role)
+  int32_t value_room = 0;         // what the value and its unit may take
   lv_timer_t* repeat = nullptr;  // runs while a button is held past its long press
   std::function<void()> step;    // the held button's
 
@@ -30,9 +32,36 @@ struct Stepper {
   }
 };
 
+constexpr int32_t kValueClearPx = kSpace2;  // at least this between the value and a button
+
+std::string get_unit_text(const Stepper& stepper) { return stepper.unit.empty() ? std::string() : " " + stepper.unit; }
+
+// The stepper's own role; for a figure too long to stand between the buttons ("52.75 kg") the next smaller one that
+// fits.
+Role get_value_role(const Stepper& stepper, std::string_view value) {
+  const int32_t room = stepper.value_room - text_width(Role::body, get_unit_text(stepper));
+  Role role = stepper.value_role;
+  for (const Role smaller : {Role::item, Role::body}) {
+    if (text_width(role, value) <= room) break;
+    role = smaller;
+  }
+  return role;
+}
+
 std::array<TextPart, 2> get_value_parts(const Stepper& stepper, std::string_view value) {
-  return {TextPart{std::string(value)},
-          TextPart{stepper.unit.empty() ? std::string() : " " + stepper.unit, Tone::quiet, Role::body}};
+  return {TextPart{std::string(value)}, TextPart{get_unit_text(stepper), Tone::quiet, Role::body}};
+}
+
+void set_value(Stepper& stepper, lv_obj_t* column, std::string_view value) {
+  const Role role = get_value_role(stepper, value);
+  const std::array<TextPart, 2> parts = get_value_parts(stepper, value);
+  if (stepper.value != nullptr && role == stepper.shown_role) {
+    update_text_line(stepper.value, parts);
+    return;
+  }
+  if (stepper.value != nullptr) lv_obj_delete(stepper.value);
+  stepper.shown_role = role;
+  stepper.value = text_line(column, role, parts);
 }
 
 void on_repeat(lv_timer_t* timer) {
@@ -98,19 +127,27 @@ lv_obj_t* make_stepper(lv_obj_t* parent, const StepperSpec& spec) {
   lv_obj_set_style_pad_hor(row, get_touch_extra(), 0);
   lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_column(row, spec.is_wide ? kSpace4 : kSpace8, 0);
+  const int32_t beside = spec.is_wide ? kSpace4 : kSpace8;
+  lv_obj_set_style_pad_column(row, beside, 0);
   tags::tag(row, tags::Kind::widget).is_whole = true;  // gaps are to its edges, the touch area's
   lv_obj_set_user_data(row, stepper.get());  // update_stepper's; the delete handler below owns it
   internal::on_event(row, LV_EVENT_DELETE, [stepper](lv_event_t*) { stepper->stop(); });
 
   stepper->buttons[0] = make_step_button(row, kIconRemove, stepper, spec.on_less);
   lv_obj_t* column = internal::make_box(row);
-  lv_obj_set_size(column, size(spec.is_wide ? Size::stepper_value_wide : Size::stepper_value), size(Size::control));
+  const int32_t width = size(spec.is_wide ? Size::stepper_value_wide : Size::stepper_value);
+  lv_obj_set_size(column, width, size(Size::control));
   lv_obj_set_flex_flow(column, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(column, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   tags::tag(column, tags::Kind::widget);
-  const std::array<TextPart, 2> parts = get_value_parts(*stepper, spec.value);
-  stepper->value = text_line(column, spec.value_role, parts);
+  // A long figure may use the space beside the column, as the mockup's "8.25 kg" does.
+  const int32_t over = beside - kValueClearPx;
+  stepper->value_room = width + 2 * over;
+  lv_obj_add_flag(column, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+  internal::on_event(column, LV_EVENT_REFR_EXT_DRAW_SIZE,
+                     [over](lv_event_t* e) { lv_event_set_ext_draw_size(e, over); });
+  lv_obj_refresh_ext_draw_size(column);
+  set_value(*stepper, column, spec.value);
   stepper->buttons[1] = make_step_button(row, kIconAdd, stepper, spec.on_more);
 
   set_step_enabled(*stepper, stepper->buttons[0], spec.can_less);
@@ -120,8 +157,7 @@ lv_obj_t* make_stepper(lv_obj_t* parent, const StepperSpec& spec) {
 
 void update_stepper(lv_obj_t* row, std::string_view value, bool can_less, bool can_more) {
   auto& stepper = *static_cast<Stepper*>(lv_obj_get_user_data(row));
-  const std::array<TextPart, 2> parts = get_value_parts(stepper, value);
-  update_text_line(stepper.value, parts);
+  set_value(stepper, lv_obj_get_parent(stepper.value), value);
   set_step_enabled(stepper, stepper.buttons[0], can_less);
   set_step_enabled(stepper, stepper.buttons[1], can_more);
 }

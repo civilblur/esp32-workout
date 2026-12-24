@@ -1,0 +1,103 @@
+// The session screen's parts: the glyph and label buttons and the two panes with their list rows.
+#include <utility>
+
+#include "ui_kit/fonts.h"
+#include "ui_kit/widgets.h"
+#include "widget_internal.h"
+
+namespace ui_kit {
+namespace {
+
+constexpr int32_t kSmallIconPx = 16;  // font_icon_small's box
+constexpr int32_t kRowMarkPx = 2;
+constexpr int32_t kRowPadLeft = kSpace8 + kSpace2;  // inside the mark
+constexpr int32_t kRowPadRight = kSpace12;
+
+void add_press_fill(lv_obj_t* obj) {
+  lv_obj_set_style_bg_color(obj, kColorAccentFill, LV_STATE_PRESSED);
+  lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_STATE_PRESSED);
+}
+
+}  // namespace
+
+lv_obj_t* make_glyph_button(lv_obj_t* parent, const char* glyph, std::function<void()> on_tap) {
+  lv_obj_t* button = internal::make_box(parent);
+  lv_obj_set_size(button, size(Size::control), size(Size::control));
+  lv_obj_set_ext_click_area(button, (size(Size::touch) - size(Size::control)) / 2);
+  add_press_fill(button);
+  lv_obj_set_flex_flow(button, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(button, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  tags::tag(button, tags::Kind::widget).is_centred = true;
+  internal::make_medium_icon(button, glyph, kColorSecondaryLabel);
+  internal::set_on_tap(button, std::move(on_tap));
+  return button;
+}
+
+lv_obj_t* make_label_button(lv_obj_t* parent, std::string_view words, const char* glyph, std::function<void()> on_tap) {
+  lv_obj_t* button = internal::make_box(parent);
+  lv_obj_set_height(button, size(Size::touch));
+  lv_obj_set_flex_flow(button, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(button, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(button, kSpace8, 0);
+  tags::tag(button, tags::Kind::widget);
+  text(button, Role::label, words);
+  if (on_tap && glyph != nullptr) {
+    lv_obj_t* mark = internal::make_sized_icon(button, glyph, &font_icon_small, kSmallIconPx, kColorSecondaryLabel);
+    lv_obj_set_style_pad_top(mark, (kSmallIconPx - font_icon_small.line_height) / 2, 0);
+  }
+  if (on_tap) add_press_fill(button);
+  internal::set_on_tap(button, std::move(on_tap));
+  return button;
+}
+
+SidePanes make_side_panes(lv_obj_t* parent) {
+  static const int32_t columns[] = {size(Size::session_list), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+  static const int32_t rows[] = {LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+  SidePanes panes{};
+  panes.root = internal::make_box(parent);
+  lv_obj_set_size(panes.root, LV_PCT(100), LV_PCT(100));
+  // A grid, not a flex row: two panes, not a line of items to set on one baseline.
+  lv_obj_set_layout(panes.root, LV_LAYOUT_GRID);
+  lv_obj_set_grid_dsc_array(panes.root, columns, rows);
+  tags::tag(panes.root, tags::Kind::widget);
+
+  panes.list = internal::make_box(panes.root);
+  lv_obj_set_grid_cell(panes.list, LV_GRID_ALIGN_STRETCH, 0, 1, LV_GRID_ALIGN_STRETCH, 0, 1);
+  lv_obj_set_style_border_side(panes.list, LV_BORDER_SIDE_RIGHT, 0);
+  lv_obj_set_style_border_width(panes.list, kSeparatorPx, 0);
+  lv_obj_set_style_border_color(panes.list, kColorSeparator, 0);
+  lv_obj_set_flex_flow(panes.list, LV_FLEX_FLOW_COLUMN);
+  lv_obj_add_flag(panes.list, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(panes.list, LV_DIR_VER);
+  tags::tag(panes.list, tags::Kind::widget);
+
+  panes.main = stack(panes.root, Gap::paragraph);
+  lv_obj_set_grid_cell(panes.main, LV_GRID_ALIGN_STRETCH, 1, 1, LV_GRID_ALIGN_STRETCH, 0, 1);
+  return panes;
+}
+
+lv_obj_t* add_side_row(lv_obj_t* list, int32_t height_px, std::function<void()> on_tap) {
+  lv_obj_t* row = internal::make_box(list);
+  lv_obj_set_size(row, LV_PCT(100), height_px);
+  lv_obj_set_style_pad_left(row, kRowPadLeft, 0);
+  lv_obj_set_style_pad_right(row, kRowPadRight, 0);
+  lv_obj_set_style_pad_column(row, kSpace8, 0);
+  lv_obj_set_style_border_side(row, LV_BORDER_SIDE_LEFT, 0);
+  lv_obj_set_style_border_width(row, kRowMarkPx, 0);
+  lv_obj_set_style_border_color(row, kColorAccent, 0);
+  lv_obj_set_style_bg_color(row, kColorAccentFill, 0);
+  add_press_fill(row);
+  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  tags::tag(row, tags::Kind::widget);
+  set_side_row_selected(row, false);
+  internal::set_on_tap(row, std::move(on_tap));
+  return row;
+}
+
+void set_side_row_selected(lv_obj_t* row, bool is_selected) {
+  lv_obj_set_style_border_opa(row, is_selected ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+  lv_obj_set_style_bg_opa(row, is_selected ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+}
+
+}  // namespace ui_kit

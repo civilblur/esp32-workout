@@ -13,8 +13,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Boot version | The boot heading's `VX.Y.Z`, bumped by every flash (slices changed: X; source files: Y; else Z) by `tools/boot_version.py`, copied from esp32-music-display. | |
 | Exercise note | A short free text on an exercise (cues, setup), shown on demand in the session form. | Session |
 | Exercise picture | The movement drawn as a pictogram: start pose faint, end pose solid, the weight in the accent; or an uploaded image (web app). | Muscle icon |
-| Top set | The heaviest set of an exercise in one session, with its reps (60 kg × 8). Stats plot one top set per session. | Session pill | The status bar's `● ROUTINE B · B1`, shown on every tab while a session runs; a tap goes back to it. | Status word |
-| Carried weight |
+| Top set | The heaviest set of an exercise in one session, with its reps (60 kg × 8). Stats plot one top set per session. | Carried weight |
 | Sets per muscle group | Stats measure for muscle groups: logged sets per week where the group is the primary one ("MAIN" on screen); sets where it is secondary show lighter ("HELPING") and are not counted. | Volume |
 | Stats | The device tab and web page with graphs (was "History" in early mockups). Range: 4W, 12W, 1Y, ALL (web also 6M). | Session log |
 | Synergistic pair | Muscle groups that work together and are trained together: chest + triceps (push), back + biceps (pull). From the owner's notes. | Antagonistic pair |
@@ -51,6 +50,8 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Weight chip | One removable plate for a dumbbell handle (owner's word), defined by you: its weight and how many you own. | |
 | Handle | The dumbbell bar the chips slide onto, defined by you like the chips: name, weight, how many you own; one is the default. Its weight counts in the exercise weight. | |
 | Dumbbell view | The drawing, on tap of a dumbbell exercise's weight, of one dumbbell with the weight chips to load on each side. The weight is per dumbbell. | |
+| Session screen | The screen for logging sets: the session's exercise list with one shared form beside it, for the selected exercise. | Session |
+| Session pill | The status bar's `● ROUTINE B · B1`, shown on every tab while a session runs; a tap goes back to it. | Status word |
 | Layer | A box over the screen, one of three kinds (DESIGN-LANGUAGE "Close or back"): a look or quick choice (a frame with × as its only exit), an edit page (a full page with ‹ BACK and a button that says its effect), a confirm box (CANCEL and the named action). | Menu |
 | Split button | A button in two parts: the main action, and a chevron that opens a menu of the rarer actions for the same thing. | |
 | Web app | The server's web page: the full interface for editing and graphs. The device is the simplified one. | Server |

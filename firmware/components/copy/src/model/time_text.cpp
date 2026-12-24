@@ -14,10 +14,6 @@ namespace {
 constexpr std::string_view kSvWeekdays[7] = {"måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag", "söndag"};
 constexpr std::string_view kSvMonths[12] = {"januari", "februari", "mars",      "april",   "maj",      "juni",
                                             "juli",    "augusti",  "september", "oktober", "november", "december"};
-// Lower case, as Swedish writes a date inside a sentence ("t.o.m. fre 11 dec", the Paus row).
-constexpr std::string_view kSvPauseWeekdays[7] = {"mån", "tis", "ons", "tor", "fre", "lör", "sön"};
-constexpr std::string_view kSvPauseMonths[12] = {"jan", "feb", "mar", "apr", "maj", "jun",
-                                                 "jul", "aug", "sep", "okt", "nov", "dec"};
 // Capitalised (owner 2026-12-07): "Mån, 7 Dec". Not Swedish style, but it reads better.
 constexpr std::string_view kSvShortWeekdays[7] = {"Mån", "Tis", "Ons", "Tor", "Fre", "Lör", "Sön"};
 constexpr std::string_view kSvShortMonths[12] = {"Jan", "Feb", "Mar", "Apr", "Maj", "Jun",
@@ -30,7 +26,6 @@ constexpr std::string_view kEnShortWeekdays[7] = {"Mon", "Tue", "Wed", "Thu", "F
 constexpr std::string_view kEnShortMonths[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                                  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 constexpr std::string_view kZhShortWeekdays[7] = {"週一", "週二", "週三", "週四", "週五", "週六", "週日"};
-constexpr std::string_view kChineseDigits[11] = {"", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"};
 constexpr std::string_view kZhWeekdays[7] = {"星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"};
 
 std::string two_digits(int32_t value) {
@@ -44,6 +39,11 @@ std::string two_digits(int32_t value) {
 std::string to_clock_text(int32_t minute_of_day) {
   const int32_t minute = std::clamp<int32_t>(minute_of_day, 0, 1439);
   return two_digits(minute / 60) + ":" + two_digits(minute % 60);
+}
+
+std::string to_duration_text(int32_t seconds) {
+  const int32_t whole = std::max<int32_t>(seconds, 0);
+  return std::to_string(whole / 60) + ":" + two_digits(whole % 60);
 }
 
 std::string to_short_weekday_text(int32_t weekday_mon0, Language language) {
@@ -79,13 +79,6 @@ std::string to_short_date_text(int32_t month, int32_t day, int32_t weekday_mon0,
   return std::to_string(month_index + 1) + "月" + std::to_string(day) + "日 " + std::string(kZhShortWeekdays[weekday]);
 }
 
-std::string to_pause_date_text(int32_t month, int32_t day, int32_t weekday_mon0, Language language) {
-  if (language != Language::sv) return to_short_date_text(month, day, weekday_mon0, language);
-  const auto weekday = static_cast<std::size_t>(std::clamp<int32_t>(weekday_mon0, 0, 6));
-  const auto month_index = static_cast<std::size_t>(std::clamp<int32_t>(month, 1, 12) - 1);
-  return std::string(kSvPauseWeekdays[weekday]) + " " + std::to_string(day) + " " + std::string(kSvPauseMonths[month_index]);
-}
-
 std::string to_status_date_text(int32_t year, int32_t month, int32_t day, int32_t weekday_mon0, Language language) {
   if (copy::is_latin(language)) return to_short_date_text(month, day, weekday_mon0, language);
   return to_date_text(year, month, day, weekday_mon0, language);
@@ -95,32 +88,6 @@ std::string to_weekday_text(int32_t weekday_mon0, Language language) {
   const auto weekday = static_cast<std::size_t>(std::clamp<int32_t>(weekday_mon0, 0, 6));
   if (language == Language::en) return std::string(kEnWeekdays[weekday]);
   return std::string(language == Language::sv ? kSvWeekdays[weekday] : kZhWeekdays[weekday]);
-}
-
-std::string to_lunar_month_text(int32_t lunar_month, bool is_leap) {
-  const auto month = static_cast<std::size_t>(std::clamp<int32_t>(lunar_month, 1, 12));
-  std::string out = is_leap ? "閏" : "";
-  if (month == 1) {
-    out += "正";
-  } else if (month <= 10) {
-    out += kChineseDigits[month];
-  } else {
-    out += std::string(kChineseDigits[10]) + std::string(kChineseDigits[month - 10]);
-  }
-  return out + "月";
-}
-
-std::string to_lunar_day_text(int32_t lunar_day) {
-  const auto day = static_cast<std::size_t>(std::clamp<int32_t>(lunar_day, 1, 30));
-  if (day <= 10) return std::string("初") + std::string(kChineseDigits[day]);
-  if (day < 20) return std::string(kChineseDigits[10]) + std::string(kChineseDigits[day - 10]);
-  if (day == 20) return "二十";
-  if (day < 30) return std::string("廿") + std::string(kChineseDigits[day - 20]);
-  return "三十";
-}
-
-std::string to_lunar_date_text(int32_t lunar_month, int32_t lunar_day, bool is_leap) {
-  return to_lunar_month_text(lunar_month, is_leap) + to_lunar_day_text(lunar_day);
 }
 
 std::string to_month_text(int32_t month, Language language) {

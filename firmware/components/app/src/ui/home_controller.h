@@ -19,6 +19,8 @@ class HomeController {
  public:
   struct Hooks {
     std::function<void()> on_pill_changed;  // the status bar's pill has other words
+    // HOME, the pill or OTHER ROUTINE asks for the session screen.
+    std::function<void(const journal::RecordId& routine_id, int32_t variant_index)> open_session;
   };
 
   // Takes the store's on_changed until destroyed. The clock service must be started (record_time).

@@ -27,6 +27,10 @@ inline constexpr const char* kIconAdd = "\uE145";          // add: add one to a 
 inline constexpr const char* kIconRemove = "\uE15B";       // remove: a stepper's minus
 inline constexpr const char* kIconExpandLess = "\uE5CE";   // expand_less: the split button's closed menu
 inline constexpr const char* kIconExpandMore = "\uE5CF";   // expand_more: the same, open
+// The session screen.
+inline constexpr const char* kIconDumbbell = "\uEB43";     // fitness_center: WEIGHT's dumbbell
+inline constexpr const char* kIconHowTo = "\uE873";        // description: the how-to button
+inline constexpr const char* kIconUndo = "\uE166";         // undo: the menu's UNDO
 // The keyboard's keys.
 inline constexpr const char* kIconShift = "\uE5F2";        // shift: the shift key
 inline constexpr const char* kIconBackspace = "\uE14A";    // backspace: the delete key

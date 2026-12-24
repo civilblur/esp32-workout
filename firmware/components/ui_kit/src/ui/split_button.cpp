@@ -156,9 +156,11 @@ void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<
   // Over the whole screen, the anchor too: a tap anywhere but a row only closes the menu.
   lv_obj_t* cover = internal::make_cover(screen);
   auto closed = std::make_shared<std::function<void()>>(std::move(on_closed));
+  // Copies before the calls: on_closed may delete the screen at once, and the handlers holding these with it.
   const auto close = [cover, closed] {
     internal::delete_later(cover);
-    if (*closed) (*closed)();
+    const std::function<void()> call = *closed;
+    if (call) call();
   };
   internal::set_on_tap(cover, close);
   // An anchor deleted under its menu (a rebuilt screen, a row's tap) takes the menu with it. Either may be deleted
@@ -193,8 +195,9 @@ void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<
       continue;
     }
     internal::set_on_tap(row, [close, on_tap = item.on_tap] {
+      const std::function<void()> call = on_tap;
       close();
-      if (on_tap) on_tap();
+      if (call) call();
     });
   }
 }
