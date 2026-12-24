@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(os.environ.get("PURITY_ROOT") or Path(__file__).resolve().parent.parent)
 PURE_DIRS = ("model", "port", "service")
-FEATURE_SLICES = set("calendar copy local_time network".split())
+FEATURE_SLICES = set("calendar copy local_time network setup".split())
 FORBIDDEN = re.compile(r'^(esp_.*|freertos/.*|(.*/)?FreeRTOS\.h|(.*/)?lvgl\.h|sdkconfig\.h|nvs.*|driver/.*|soc/.*|hal/.*|lwip/.*)$')
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
 

@@ -1,0 +1,58 @@
+#include "app/model/setup_flow.h"
+
+#include <variant>
+
+namespace app {
+namespace {
+
+template <class... Fs>
+struct Overloaded : Fs... {
+  using Fs::operator()...;
+};
+template <class... Fs>
+Overloaded(Fs...) -> Overloaded<Fs...>;
+
+}  // namespace
+
+SetupState next_setup_state(SetupState state, const SetupEvent& event) {
+  const SetupStep step = state.step;
+  std::visit(
+      Overloaded{
+          [&](const BootWithoutNetwork&) {
+            if (step == SetupStep::wifi_list) state.step = SetupStep::wifi_list;
+          },
+          [&](const BootWithNetwork&) {
+            if (step == SetupStep::wifi_list) state.step = SetupStep::joining;
+          },
+          [&](const NetworkPicked& picked) {
+            if (step == SetupStep::wifi_list) state.step = picked.is_locked ? SetupStep::wifi_password : SetupStep::joining;
+          },
+          [&](const PasswordEntered&) {
+            if (step == SetupStep::wifi_password) state.step = SetupStep::joining;
+          },
+          [&](const JoinDone& done) {
+            if (step != SetupStep::joining) return;
+            state.step = done.result == network::JoinResult::connected ? SetupStep::done : SetupStep::wifi_unusable;
+          },
+          [&](const JoinTimedOut&) {
+            if (step == SetupStep::joining) state.step = SetupStep::wifi_unusable;
+          },
+          [&](const Back&) {
+            if (step == SetupStep::wifi_password || step == SetupStep::wifi_unusable) state.step = SetupStep::wifi_list;
+          }},
+      event);
+  return state;
+}
+
+std::string_view to_step_name(SetupStep step) {
+  switch (step) {
+    case SetupStep::wifi_list: return "wifi_list";
+    case SetupStep::wifi_password: return "wifi_password";
+    case SetupStep::wifi_unusable: return "wifi_unusable";
+    case SetupStep::joining: return "joining";
+    case SetupStep::done: return "done";
+  }
+  return "wifi_list";
+}
+
+}  // namespace app

@@ -178,6 +178,8 @@ COPY(wifi_wrong_password, "Felaktigt lösenord", "密碼不正確", "Incorrect p
 COPY(wifi_couldnt_join, "Kunde inte ansluta", "無法加入", "Couldn't join")
 // The enterprise network's title, before any try: {0} the network.
 COPY(wifi_cant_join, "Kan inte ansluta till {0}", "無法連接「{0}」", "Can't join {0}")
+// A join that ended in a wrong password, no answer or no time left (the page's title is wifi_cant_join).
+COPY(wifi_cant_join_detail, "Check the password and that the router is on, then try again.", "Check the password and that the router is on, then try again.", "Check the password and that the router is on, then try again.")
 COPY(wifi_none_found, "Inga nätverk hittades", "找不到網絡", "No networks found")
 COPY(wifi_enterprise_detail, "Nätverket kräver användarnamn och lösenord, som skärmen inte kan använda.", "此網絡需要用戶名稱及密碼，螢幕無法使用。", "This network needs a username and password, which the screen can't use.")
 COPY(stops_not_found, "Inga hållplatser hittades", "找不到車站", "No stops found")
