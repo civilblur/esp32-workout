@@ -10,15 +10,30 @@ use workoutd::error::StoreError;
 use workoutd::seed::ensure_seeded;
 use workoutd::stats::days::Day;
 use workoutd::store::Store;
-use workoutd::store::backup::{backup_once, prune};
+use workoutd::store::backup::{backup_once, private_dir, prune};
 
 const BACKUP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 const BACKUPS_KEPT: usize = 7;
 
+#[cfg(target_os = "macos")]
+type Mode = u16;
+#[cfg(not(target_os = "macos"))]
+type Mode = u32;
+
+unsafe extern "C" {
+    /// POSIX `umask(2)`; declared here because std has no call for it. It only sets a process value and cannot fail.
+    safe fn umask(mask: Mode) -> Mode;
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
+    // Every file the server makes (database, journal, backups) is for its own user only.
+    umask(0o077);
     let config = Config::from_env()?;
-    std::fs::create_dir_all(&config.data_dir)?;
+    // A mounted directory owned by someone else cannot be tightened; the files in it are still private.
+    if let Err(e) = private_dir(&config.data_dir) {
+        eprintln!("cannot make {} private: {e}", config.data_dir.display());
+    }
     let store = Store::open(&config.db_path())?;
     let clock = Arc::new(SystemClock);
     ensure_seeded(&mut store.lock(), clock.now_ms())?;

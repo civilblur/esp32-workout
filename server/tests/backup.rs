@@ -98,3 +98,23 @@ fn prune_keeps_the_newest_seven() {
         assert!(dir.join(name).exists(), "{name}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn backups_are_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let dir = temp_dir();
+    let store = Store::open(&dir.join("workout.db")).unwrap();
+
+    let new = dir.join("new");
+    let path = backup_once(&store.lock(), &new, "2026-12-24").unwrap();
+    assert_eq!((mode(&new), mode(&path)), (0o700, 0o600));
+
+    // A directory that is already there and open to others is tightened.
+    let old = dir.join("old");
+    std::fs::create_dir(&old).unwrap();
+    std::fs::set_permissions(&old, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = backup_once(&store.lock(), &old, "2026-12-24").unwrap();
+    assert_eq!((mode(&old), mode(&path)), (0o700, 0o600));
+}

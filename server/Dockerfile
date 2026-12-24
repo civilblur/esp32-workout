@@ -7,7 +7,7 @@ COPY server/docker/cargo-config.toml /src/server/.cargo/config.toml
 RUN cargo build --release --offline --locked
 
 FROM alpine:3
-RUN adduser -D -H -u 10001 workout && mkdir /data && chown workout /data
+RUN adduser -D -H -u 10001 workout && mkdir /data && chown workout /data && chmod 700 /data
 COPY --from=build /src/server/target/release/workoutd /usr/local/bin/workoutd
 USER workout
 ENV WORKOUT_DATA_DIR=/data WORKOUT_LISTEN=0.0.0.0:8787
