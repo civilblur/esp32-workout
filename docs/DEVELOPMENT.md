@@ -39,7 +39,20 @@ temp `/dev` (`WORKOUT_DEV_DIR`).
 | `firmware/tools/device.sh backup` / `restore <absolute file>` | reads or writes the whole 16 MB flash |
 | `firmware/tools/device.sh run <steps…>` | one serial session of steps (`firmware/tools/device_run.py`) |
 | `firmware/tools/test-host.sh` | host tests with sanitizers, then the tool checks (needs `firmware/tests/host`) |
-| `firmware/tools/sim.sh shots` | simulator screenshots (needs `firmware/sim`) |
+| `firmware/tools/sim.sh shots` | simulator screenshots (needs `firmware/sim`); `SIM_LIGHT=1` writes the light appearance to `build/sim-shots-light/` |
+
+Setup scenarios (`sim.sh list`): `setup`, `setup.long_name`, `setup.non_latin`, `setup.joining`, `setup.password`,
+`setup.password.joining`, `setup.password.wrong` (a refused password returns to its page, TRY AGAIN),
+`setup.unusable`, `setup.unusable.retry`, `setup.5ghz`, `setup.5ghz.back`, `setup.offline`. Shoot them with
+`firmware/tools/sim.sh shot 'setup*'` (dark) and `SIM_LIGHT=1 firmware/tools/sim.sh shot 'setup*'` (light).
+
+## Fonts
+
+The text fonts are Saira (variable font), instanced at wdth 100 and wght 300/400/500 with fontTools. Digits are frozen
+to the tabular figures by `firmware/tools/freeze_tnum.py`; each font gets its role's line box from
+`firmware/tools/fix_font_metrics.py`. `firmware/tools/make_fonts.sh` runs the whole chain (sources pinned in
+`font_deps.txt`, downloaded to `firmware/build/fonts/`); `check_glyphs.py` checks the glyphs. Icon fonts are Material
+Symbols Rounded, outline.
 
 Port actions hold the port's lock (`firmware/tools/device_lock.py`), so two jobs never use the board at once.
 

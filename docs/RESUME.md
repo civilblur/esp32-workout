@@ -3,37 +3,32 @@
 Updated 2026-12-24 ~14:50. Mode: **unattended** (owner 10:50 "stop asking and run unattended"; owner is
 occasionally present and talking).
 
-## Where we are
+## Where we are (PAUSED for a session switch, owner ~2026-12-24 evening)
 
-- **Plan 1, firmware base: DONE, on `main` and pushed** (origin github.com/civilblur/esp32-workout; owner 14:55
-  "just push"): 2049928..4e0c367.
-  Seven tasks + final whole-branch review (opus) + one fix wave, all reviewed clean. Ledger (git-ignored, every
-  verdict, deferred minor and ruling): `.superpowers/sdd/2026-12-24-firmware-base/progress.md`.
-- On the board (`/dev/cu.usbserial-16`, flashed direct — owner allowed bypassing the queue for small flashes):
-  boot screen + log `SIBYL SYSTEM OS V1.1.0`, joins the owner's saved home network, opens HOME (empty five-tab frame,
-  S's look), clock syncs by SNTP, no crashes, no network name in the log.
-- Host tests 238/238, sim 18 scenarios (`firmware/tools/sim.sh shots` → `firmware/build/sim-shots/`).
-- The board still looks like esp32-commute-simple (copied ui_kit: blue accent, its fonts). Owner noticed (14:2x):
-  "this looks nothing like the mockups". Told them: the mockup screens and the restyle are plan 3.
+Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH"; merge to main + push when a plan is done and
+reviewed; small flash/monitor on `/dev/cu.usbserial-16` may go direct). Owner asked to pause at a clean point to switch
+sessions; no new work started after that.
 
-## Next step
+Executed with superpowers:subagent-driven-development; each lane has a ledger (git-ignored) — **read it first**:
+- **Plan 3a, firmware look** — `docs/superpowers/plans/2026-12-24-firmware-look.md`, branch `firmware-look` in this
+  checkout; ledger `.superpowers/sdd/2026-12-24-firmware-look/progress.md`. Tasks 1–8 complete and reviewed; Task 9
+  (setup pages) committed 3639d93, review was running; Task 10 (flash + docs) was running at the pause (see ledger
+  tail). Remaining: finish T9 review (+fixes), T10, final whole-branch review (opus), one fix wave, merge to main, push.
+- **Plan 2, server core** — `docs/superpowers/plans/2026-12-24-server-core.md`, worktree
+  `/Users/caw/git/esp32-workout-server`, branch `server-core`; ledger
+  `/Users/caw/git/esp32-workout-server/.superpowers/sdd/2026-12-24-server-core/progress.md`. Tasks 1–6 complete;
+  Task 7 (sync API) committed 8c87bb4, opus review was running; Task 8 (stats) implementer was running. Open: Task 5
+  fix round 2 (login limiter eviction — see ledger), Task 9 (config, backup, Docker, smoke test; docker build is a
+  heavy run, offline), final review, merge, push. One server implementer at a time in the worktree (ruling).
+- **Plans 3b / 3c** (firmware domain + screens) written and committed on firmware-look; 3b's seed ids aligned to the
+  server's `protocol/seed.json` (ruling in the plan). Start after 3a merges. 3b Task 12 needs a one-time
+  `device.sh journal-init` (old art data in the journal region).
+- The board runs plan 1's firmware (V1.1.x) unless Task 10 flashed the new look (ledger says).
 
-- Plan 2 (server) EXECUTING in /Users/caw/git/esp32-workout-server (branch server-core; ledger there .superpowers/sdd/2026-12-24-server-core/progress.md).
-  Plans 3b `…-firmware-domain.md` (12 tasks) + 3c `…-firmware-screens.md` (11 tasks) written, untracked in the main
-  checkout; 3b runs after 3a merges.
-- PARALLEL (owner ~16:35 "do you not benefit from 2 more workers?"): plan 2 server being written (→ worktree
-  /Users/caw/git/esp32-workout-server, branch server-core), plan 3b being written (…-firmware-domain.md).
-- EXECUTING plan 3a (branch firmware-look from 3b3c7e5; 10 tasks; ledger .superpowers/sdd/2026-12-24-firmware-look/progress.md — read it first after a compact/restart).
-- Before (~15:40): plan 3a written; UX review (19) + Opus code review (4 blocker/16 important/14 minor:
-  `…-firmware-look-review.md`) being folded in by an Opus agent (changelog `…-firmware-look-revision.md`). Then execute.
-- Earlier (14:58): writing **plan 3a, firmware look** (`docs/superpowers/plans/2026-12-24-firmware-look.md`): restyle ui_kit +
-  frame + setup pages to the mockups, and the dead-code cleanup. A research agent is writing
-  `docs/superpowers/plans/2026-12-24-firmware-look-map.md`. Then execute it unattended (subagent-driven), merge to main, push.
-  Plan 3b (domain + screens) after.
-1. Write **plan 3 (firmware domain) before plan 2 (server)** — proposed to the owner, no objection yet: first task =
-   restyle ui_kit to `docs/DESIGN-LANGUAGE.md` (cyan accent #5FD4E6, fonts, spacing, cut corners) + the cleanups
-   below; then the mockup screens (HOME dashboard/heat map, ROUTINES, session/set logging with the local journal,
-   STATS, MUSIC, SETTINGS incl. a Wi-Fi page). Then plan 2 (server + protocol), plan 4 (sync + pairing), 5 (web), 6 (HA).
+## Owner look (plan 3a)
+
+Owner look: the board's frame (status bar, header, tab bar) and setup pages vs the mockups; the refused-password and
+TRY AGAIN paths. Flashed 0f58f91 on `/dev/cu.usbserial-16` (2026-12-24): boots, joins the saved network, `app: home`.
 
 ## Handover items for the owner (decided provisionally)
 
