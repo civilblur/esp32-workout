@@ -410,9 +410,9 @@ registry was unreachable while planning; it answers now) — cost if wrong: none
     reverse-raises skull-crushers`. The script fails when seed.json lacks one of them or holds a record whose id is not
     `seed_id(kind, slug)`.
   - **The equipment seeds are seed.json's too:** plan 2 adds the default handle and the two weight chips to
-    `seed.json` (slugs `handle/default`, `chip/2.5`, `chip/0.5`, kinds as the Contract names them — `handle` and the
-    weight chip kind, `weight_chip` in the README; the ids are whatever `seed_id(kind, slug)` the server computed). The
-    script takes them like every other record; it fails (and the task stops and reports) when `seed.json` holds no
+    `seed.json` (kind/slug `handle/default`, `weight_chip/2.5`, `weight_chip/0.5`; ids `fa55a31e…`, `4b6aae04…`,
+    `42854161…` as the server computed them). `seed.json` holds 22 records; the device seeds exactly those 22 and
+    appends nothing of its own (an extra built-in would duplicate a record). The script takes them like every other record; it fails (and the task stops and reports) when `seed.json` holds no
     `handle` record or fewer than two weight chip records — never invent them on the device. The values expected
     (the Dumbbell mockup's): "Dumbbell handle" 1250 g × 2, default; chips 2500 g × 4 and 500 g × 8; where seed.json
     differs, seed.json wins and the tests below take its values.
@@ -435,7 +435,7 @@ can't drift — cost if wrong: none for the device.
 Ruling (controller, after plan 2's final review): the record format is the server Contract's exactly
 (`protocol/README.md` is the source of truth: `changed_at_ms` and every other time in ms, `approx`, the Contract's
 kind names, its data keys, `day` on every session) and the default handle and chips come from `protocol/seed.json`
-(plan 2 adds `handle/default`, `chip/2.5`, `chip/0.5` and re-applies the seed on every start) — why: one format and
+(plan 2 adds `handle/default`, `weight_chip/2.5`, `weight_chip/0.5` and re-applies the seed on every start) — why: one format and
 one seed on both sides, or seed records duplicate and stats drop sessions — cost if wrong: a re-encode of the journal
 before plan 4; none while 3b only reads seed.json.
 Ruling: the domain structs keep 0-based `variant_index` and `entries` + `variant_position`; only the codecs speak the
