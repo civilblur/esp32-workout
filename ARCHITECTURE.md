@@ -30,6 +30,24 @@ The general rules the firmware follows (feature slices, layers, purity, one main
 | `docs/references/` | Datasheets: ESP32-S3, ST7701S, the board's specification, pins and dimensions |
 | `docs/foundations/` | The general rules for any ESP32-S3 touchscreen project (copied) |
 
+## Server modules
+
+`server/src/` (crate `workoutd`; `main.rs`: config, open, seed, daily backup, serve until SIGTERM or Ctrl-C).
+
+| Module | What |
+| --- | --- |
+| `config` | The environment variables and the paths under the data dir |
+| `protocol`, `conflict` | Wire types and their validation; the one comparison rule |
+| `store/` | SQLite: `records`, `accounts`, `devices`, `ha_options`, `backup` (daily copy, private directories) |
+| `seed` | Enters `protocol/seed.json` once per database |
+| `auth`, `pairing`, `ids`, `clock` | Password and token hashing, the login limiter, pairing codes, random ids, the time source |
+| `api/` | HTTP handlers and the router; `extract` gives rejections the API's error shape |
+| `stats/` | The data points behind the graphs |
+| `error` | Store and API errors |
+
+`protocol/`: `README.md` (the contract), `seed.json` (the seed data for both sides), `fixtures/` (example requests,
+replies and records, `conflicts.json`), read by the server's tests and later by the firmware's host tests.
+
 ## Firmware components
 
 Each `firmware/components/<slice>/README.md` says what the slice is; the table with sources is in the design spec,

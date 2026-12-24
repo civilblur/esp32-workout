@@ -1,20 +1,68 @@
 # server
 
-The sync server and graphs page: one Docker container on the home network. Plan 2 in progress: crate, store and health exist.
+The sync server `workoutd` and graphs page: one Docker container on the home network. Built: store, seed data,
+accounts, pairing, sync API, stats data points, a placeholder page, daily backups. The web app is plan 5.
 
-Rust (owner, 2026-12-24): axum, serde, rusqlite (SQLite bundled); the web app in React + TypeScript (owner, 2026-12-24), embedded in the
-binary. Design spec → "Server".
+Rust (owner, 2026-12-24): axum, serde, rusqlite (SQLite bundled); the web app in React + TypeScript (owner,
+2026-12-24), embedded in the binary. Design spec → "Server". API contract: `protocol/README.md`.
 
 | Folder | What |
 | --- | --- |
-| `src/` | The `workoutd` crate: `main.rs` (entry) |
-| `src/api/` | HTTP handlers: `POST /api/v1/sync`, `GET /api/v1/changes`, the stats endpoints |
-| `src/store/` | SQLite access |
-| `src/stats/` | The queries behind the graphs |
+| `src/` | The `workoutd` crate (modules: `ARCHITECTURE.md`, "Server modules") |
 | `migrations/` | SQL schema migrations |
-| `web/` | The web app (React + TypeScript, Vite; built with the `new-component-framework` skill) |
+| `tests/` | `cargo test` integration tests |
+| `tools/` | `vendor.sh`, `docker-build.sh`, `smoke.sh` |
+| `docker/` | The cargo config used inside the image build |
+| `web/` | The web app (React + TypeScript, Vite; built with the `new-component-framework` skill), plan 5 |
 
-`Dockerfile` and `compose.yaml` come in Task 9.
+## Run
+
+From the repo root:
+
+```
+server/tools/vendor.sh
+server/tools/docker-build.sh          # builds sibyl-workoutd:local with the network off; never `compose build`
+docker compose -f server/compose.yaml up -d
+```
+
+The container `workoutd` listens on port 8787 and restarts unless stopped. It runs as uid 10001.
+
+Plain HTTP on the LAN by design (the board can't do TLS here); for remote use go through Tailscale, which encrypts the
+link.
+
+| Env var | Default | What |
+| --- | --- | --- |
+| `WORKOUT_DATA_DIR` | `/data` | Database and backups (compose volume `workout-data`) |
+| `WORKOUT_LISTEN` | `0.0.0.0:8787` | Address and port |
+| `WORKOUTD_SETUP_TOKEN` | made at start | The one-time setup token, at least 16 characters (a shorter one is ignored) |
+
+## Data and backups
+
+`<data>/workout.db` (SQLite, WAL). On start and every 24 h the server copies it to
+`<data>/backup/workout-YYYY-MM-DD.db` (UTC date) and keeps the 7 newest. A failed backup is logged and the server keeps
+running. Directories are 0700 and files 0600. The backups are in the same volume as the database: copy them elsewhere
+to survive a lost disk.
+
+## First account
+
+Until the web app's setup page exists (plan 5), use curl. The server prints `setup token: …` once per start while no
+account exists (`docker compose -f server/compose.yaml logs workoutd`).
+
+```
+curl -c cookies.txt -H 'content-type: application/json' \
+  -d '{"username":"<name>","password":"<password>","setup_token":"<token>"}' http://<server>:8787/api/v1/setup
+```
+
+## Pairing a device
+
+A logged-in user asks for a code (6 digits, 10 minutes, single use); the device sends it and gets its token.
+
+```
+curl -b cookies.txt -X POST http://<server>:8787/api/v1/pairing-codes      # {"code":"…","expires_at_ms":…}
+```
+
+The device then calls `POST /api/v1/pair` with `{"code","name"}`. List and revoke devices with `GET /api/v1/devices` and
+`DELETE /api/v1/devices/{id}`.
 
 ## Test
 
@@ -22,8 +70,13 @@ binary. Design spec → "Server".
 cd server
 cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
+cargo fmt --check
 ```
 
 Host builds use the normal cargo registry with `--locked` (R2): `vendor/` is not needed. `tools/vendor.sh` makes the
 git-ignored `vendor/` for the offline Docker build (R1); rerun it after adding a dependency. The toolchain is the
 Homebrew `rustc`/`cargo` 1.100.1 with `rust-version = "1.100"`, no `rust-toolchain.toml` (R3).
+
+`server/tools/smoke.sh` runs the built image as `workoutd-smoke` on `127.0.0.1:18787` with its own volume, walks setup,
+pairing, sync, stats, a restart and the backup, then removes both (needs curl and jq). Run it through the shared test
+queue (`docs/DEVELOPMENT.md`, "Server").
