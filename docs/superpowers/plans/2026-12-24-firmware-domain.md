@@ -316,9 +316,12 @@ from `dependencies.lock` (the registry was unreachable while planning) — cost 
     `protocol/fixtures/seed-ids.json`: id = the first 32 hex characters of SHA-256 of `sibyl-seed/<kind>/<slug>`
     (plan 2's R17, `seed_id(kind, slug)`; e.g. `seed_id("exercise", "front-squats") ==
     "3dc2b587efdd71d81810a42c910d4fd0"`), writer 32 zeros, `changed_at_ms` 0; kinds/slugs `exercise/<picture key>`,
-    `routine/a`, `routine/b`, `rotation/default`, `settings/default`, `handle/default`, `chip/2.5`, `chip/0.5`.
-    If `protocol/seed.json` (plan 2) exists, it is the single source: read names, slugs and ids from it and assert
-    they match.
+    `routine/a`, `routine/b`, `rotation/default`, `settings/default`, `handle/default`, `chip/2.5`, `chip/0.5` — CORRECTED by the controller after plan 2 Task 4: the slugs are `routine/routine-a`,
+    `routine/routine-b`, `rotation/main`, `settings/main` (plan 2's ids), exercises `exercise/<picture key>`.
+    `protocol/seed.json` (plan 2, on main once plan 2 merges) is the single source: generate `seed_ids.inc` and the
+    seed records from it, and where this plan's seed table below differs (equipment: barbell for front squats,
+    bench press and deadlifts, bodyweight for Russian twists; names "Standing calf raises", "Dumbbell reverse
+    raises"; group key `core` not `abs`; weight_g 0 and no dumbbell count in the seed), seed.json wins.
     Ruling (controller, 2026-12-24): plan 2's seed-id rule wins over this plan's first draft (`sibyl-seed:<key>`) —
     why: the server plan was reviewed and lands first, and one rule on both sides is what keeps seed records from
     duplicating — cost if wrong: none if both sides use `seed_id`; check the kinds/slugs against protocol/seed.json.

@@ -18,7 +18,13 @@ occasionally present and talking).
 
 ## Next step
 
-- NOW (~15:40): plan 3a written; UX review (19) + Opus code review (4 blocker/16 important/14 minor:
+- Plan 2 (server) EXECUTING in /Users/caw/git/esp32-workout-server (branch server-core; ledger there .superpowers/sdd/2026-12-24-server-core/progress.md).
+  Plans 3b `…-firmware-domain.md` (12 tasks) + 3c `…-firmware-screens.md` (11 tasks) written, untracked in the main
+  checkout; 3b runs after 3a merges.
+- PARALLEL (owner ~16:35 "do you not benefit from 2 more workers?"): plan 2 server being written (→ worktree
+  /Users/caw/git/esp32-workout-server, branch server-core), plan 3b being written (…-firmware-domain.md).
+- EXECUTING plan 3a (branch firmware-look from 3b3c7e5; 10 tasks; ledger .superpowers/sdd/2026-12-24-firmware-look/progress.md — read it first after a compact/restart).
+- Before (~15:40): plan 3a written; UX review (19) + Opus code review (4 blocker/16 important/14 minor:
   `…-firmware-look-review.md`) being folded in by an Opus agent (changelog `…-firmware-look-revision.md`). Then execute.
 - Earlier (14:58): writing **plan 3a, firmware look** (`docs/superpowers/plans/2026-12-24-firmware-look.md`): restyle ui_kit +
   frame + setup pages to the mockups, and the dead-code cleanup. A research agent is writing
@@ -28,6 +34,12 @@ occasionally present and talking).
    restyle ui_kit to `docs/DESIGN-LANGUAGE.md` (cyan accent #5FD4E6, fonts, spacing, cut corners) + the cleanups
    below; then the mockup screens (HOME dashboard/heat map, ROUTINES, session/set logging with the local journal,
    STATS, MUSIC, SETTINGS incl. a Wi-Fi page). Then plan 2 (server + protocol), plan 4 (sync + pairing), 5 (web), 6 (HA).
+
+## Handover items for the owner (decided provisionally)
+
+- Seed equipment: front squats, bench press, deadlifts seeded as **barbell**, Russian twists bodyweight, shrugs and
+  reverse raises dumbbell (from OWNER-ROUTINE's names). Confirm; editable on device/web (E16).
+- Keyboard without å ä ö (Keyboard mockup). Calf raises with or without dumbbells.
 
 ## Carry into plan 3 (from the firmware-base reviews)
 
