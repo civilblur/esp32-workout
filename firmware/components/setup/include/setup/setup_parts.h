@@ -34,16 +34,6 @@ void add_description(lv_obj_t* row, copy::CopyId id, const copy::LanguageMode& m
 
 // make_page with "‹ Back" (or no back button when on_back is empty).
 ui_kit::Page make_setup_page(const ui_kit::BilingualText& title, const copy::LanguageMode& mode,
-                             std::function<void()> on_back, bool has_footer);
-
-// A centred line or two under the nav bar saying what the screen asks (Role::body).
-lv_obj_t* make_prompt(lv_obj_t* column, const ui_kit::BilingualText& text);
-
-// The filled button in the page's footer.
-lv_obj_t* add_main_button(const ui_kit::Page& page, const ui_kit::BilingualText& text, std::function<void()> on_tap);
-
-// The middle of a screen: an icon (ui_kit/icons.h, may be nullptr) and one line (the primary language), centred in the
-// room the column has left. Returns the block.
-lv_obj_t* make_message_state(lv_obj_t* parent, const char* icon, const ui_kit::BilingualText& text);
+                             std::function<void()> on_back);
 
 }  // namespace setup::parts

@@ -59,6 +59,7 @@ void start_sim_app(const AppStart& start) {
   run.time = std::make_unique<demo::DemoSystemTime>(start_s, loop, loop, start.is_clock_set);
   run.radio = std::make_unique<demo::DemoWifiRadio>(loop);
   run.radio->set_router_down(!start.has_wifi);
+  for (const network::AccessPoint& extra : start.extra_networks) run.radio->add_network(extra);
   run.network_service = std::make_unique<network::NetworkService>(*run.radio, run.network, loop);
   run.clock_service = std::make_unique<local_time::ClockService>(*run.time, loop, run.clock, *run.time);
   app::show_boot_screen();  // as app_main does once the panel is up

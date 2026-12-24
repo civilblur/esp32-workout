@@ -1,11 +1,12 @@
 #pragma once
 // A made-up Wi-Fi radio behind network::WifiRadio, for the simulator and host tests. It sees three networks: "Hemma"
 // (3 bars, locked, password demo1234), "Grannen" (1 bar, open) and "Kontoret" (a login network the device cannot
-// join). Answers go through scheduler.post_job, like the hardware's.
+// join), then whatever add_network added. Answers go through scheduler.post_job, like the hardware's.
 #include <cstdint>
 #include <functional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "network/port/wifi_radio.h"
 #include "shared/port/scheduler.h"
@@ -28,6 +29,10 @@ class DemoWifiRadio final : public network::WifiRadio {
   // The router off (or out of range): joins fail, and a link that is up drops (WifiDisconnected) at once.
   void set_router_down(bool is_down);
 
+  // A network more than the three, heard by every scan after it (the simulator's long and non-Latin names). A locked
+  // one joins with kDemoWifiPassword and refuses another password; an open one joins.
+  void add_network(network::AccessPoint network) { extra_networks_.push_back(std::move(network)); }
+
   bool is_powered() const { return is_powered_; }
   const std::string& get_hostname() const { return hostname_; }
 
@@ -41,6 +46,7 @@ class DemoWifiRadio final : public network::WifiRadio {
   uint32_t join_generation_ = 0;   // bumped when the link is left or a join replaced: join answers on their way drop
   uint32_t power_generation_ = 0;  // bumped at power down: every answer on its way drops, scans included
   std::string hostname_;
+  std::vector<network::AccessPoint> extra_networks_;
 };
 
 }  // namespace demo

@@ -420,6 +420,12 @@ void pin_keyboard(lv_obj_t* keyboard, lv_obj_t* textarea) {
 
 void set_keyboard_enabled(lv_obj_t* keyboard, bool is_enabled) {
   get_state(keyboard)->is_enabled = is_enabled;
+  // Not clickable while disabled: a tap on a key must not even show the pressed fill.
+  if (is_enabled) {
+    lv_obj_add_flag(keyboard, LV_OBJ_FLAG_CLICKABLE);
+  } else {
+    lv_obj_remove_flag(keyboard, LV_OBJ_FLAG_CLICKABLE);
+  }
   refresh_return_key(keyboard);
   lv_obj_invalidate(keyboard);
 }

@@ -3,8 +3,6 @@
 #include <array>
 #include <string_view>
 
-#include "ui_kit/icons.h"
-
 namespace setup {
 
 namespace parts {
@@ -46,34 +44,9 @@ std::string get_primary(CopyId id, const copy::LanguageMode& mode, const std::st
 }
 
 ui_kit::Page make_setup_page(const ui_kit::BilingualText& title, const copy::LanguageMode& mode,
-                             std::function<void()> on_back, bool has_footer) {
+                             std::function<void()> on_back) {
   const ui_kit::BilingualText back_label = on_back ? ui_kit::to_bilingual(CopyId::back, mode) : ui_kit::BilingualText{};
-  return ui_kit::make_page(title, std::move(on_back), back_label, has_footer);
-}
-
-lv_obj_t* make_prompt(lv_obj_t* column, const ui_kit::BilingualText& text) {
-  lv_obj_t* prompt = ui_kit::make_paragraph(column, text, ui_kit::Role::body, ui_kit::Tone::quiet);
-  lv_obj_set_style_text_align(prompt, LV_TEXT_ALIGN_CENTER, 0);
-  return prompt;
-}
-
-lv_obj_t* add_main_button(const ui_kit::Page& page, const ui_kit::BilingualText& text, std::function<void()> on_tap) {
-  return ui_kit::make_button(page.footer, text, ui_kit::ButtonStyle::filled, std::move(on_tap));
-}
-
-static lv_obj_t* make_state_block(lv_obj_t* parent) {
-  lv_obj_t* block = ui_kit::stack(parent, ui_kit::Gap::in_group);
-  lv_obj_set_flex_grow(block, 1);
-  lv_obj_set_flex_align(block, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  return block;
-}
-
-lv_obj_t* make_message_state(lv_obj_t* parent, const char* icon, const ui_kit::BilingualText& text) {
-  lv_obj_t* block = make_state_block(parent);
-  lv_obj_t* line = ui_kit::line(block, ui_kit::Gap::icon_text);
-  if (icon != nullptr) ui_kit::icon(line, icon, ui_kit::Role::title, ui_kit::Tone::quiet);
-  ui_kit::text(line, ui_kit::Role::title, text.primary, ui_kit::Tone::quiet);  // one language at a time
-  return block;
+  return ui_kit::make_page(title, std::move(on_back), back_label);
 }
 
 }  // namespace parts

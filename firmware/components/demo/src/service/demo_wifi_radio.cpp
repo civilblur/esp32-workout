@@ -35,23 +35,32 @@ void DemoWifiRadio::answer_later(std::function<void()> answer, bool is_join) {
 void DemoWifiRadio::start_scan() {
   if (!is_powered_) return;
   answer_later([this] {
-    if (on_scan_done) on_scan_done(get_demo_networks());
+    std::vector<AccessPoint> heard = get_demo_networks();
+    heard.insert(heard.end(), extra_networks_.begin(), extra_networks_.end());
+    if (on_scan_done) on_scan_done(std::move(heard));
   }, false);
 }
 
 void DemoWifiRadio::start_join(const network::WifiCredentials& credentials) {
   if (!is_powered_) return;
   ++join_generation_;  // a join in flight is replaced
-  const bool is_hemma = credentials.ssid == "Hemma";
-  const bool is_open_network = credentials.ssid == "Grannen";
-  const bool is_connected = !is_router_down_ && (is_open_network || (is_hemma && credentials.password == kDemoWifiPassword));
-  answer_later([this, is_connected, is_hemma] {
+  std::vector<AccessPoint> known = get_demo_networks();
+  known.insert(known.end(), extra_networks_.begin(), extra_networks_.end());
+  const AccessPoint* found = nullptr;
+  for (const AccessPoint& network : known) {
+    if (network.ssid == credentials.ssid) found = &network;
+  }
+  const bool is_usable = found != nullptr && found->usability == Usability::usable;
+  const bool is_locked_usable = is_usable && found->is_secured;
+  const bool is_connected =
+      !is_router_down_ && is_usable && (!found->is_secured || credentials.password == kDemoWifiPassword);
+  answer_later([this, is_connected, is_locked_usable] {
     is_connected_ = is_connected;
     if (!on_wifi_event) return;
     if (is_connected) {
       on_wifi_event(network::WifiConnected{});
     } else {
-      const bool is_wrong_password = is_hemma && !is_router_down_;
+      const bool is_wrong_password = is_locked_usable && !is_router_down_  /* a locked network refuses a wrong password, as Hemma */;
       on_wifi_event(network::WifiDisconnected{is_wrong_password ? network::DisconnectReason::auth_failed
                                                                 : network::DisconnectReason::other});
     }

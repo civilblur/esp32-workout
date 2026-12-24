@@ -39,17 +39,17 @@ uint32_t count_screens_made();
 // above and below.
 lv_obj_t* make_scroll_column(lv_obj_t* parent);
 
-// A screen without a tab bar (setup, settings): the nav bar at the top, a scroll column filling the middle and, when
-// has_footer, a footer at the bottom for the screen's one main button (make_button into it), which never scrolls away.
-// While the column has more below its bottom edge (a list longer than the screen), a hairline tops the footer, as
-// iOS's toolbar edge: the list visibly goes on under it and stops above the button when scrolled to its end.
+// A screen without a tab bar (setup): the status bar (no clock, no status word), the page header (make_nav_bar) and a
+// scroll column filling the rest, Gap::under_header below the header. Nothing is pinned at the bottom but what the
+// caller adds to the screen (the keyboard).
 struct Page {
   lv_obj_t* screen;  // not loaded: lv_screen_load(page.screen)
   lv_obj_t* column;  // make_scroll_column
-  lv_obj_t* footer;  // nullptr without a footer
+  lv_obj_t* header;  // make_nav_bar
 };
-Page make_page(const BilingualText& title, std::function<void()> on_back, const BilingualText& back_label,
-               bool has_footer);
+Page make_page(const BilingualText& title, std::function<void()> on_back, const BilingualText& back_label);
+// Marks the title of a make_nav_bar header as the user's own text (a network's name): it may end in "…".
+void set_header_title_sl_text(lv_obj_t* header);
 
 // Text that wraps over several lines: the primary language in role, the secondary below it in caption, both in tone.
 // Full width; set a text_align style on it to centre the lines.

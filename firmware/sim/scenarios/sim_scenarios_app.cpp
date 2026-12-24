@@ -95,6 +95,24 @@ void check_update_in_place() {
   expect(app::find_label_centre("09:42").has_value(), "update_frame did not change the clock");
 }
 
+// Whether the panel draws `want` at (x, y), compared in its 5-6-5 bits.
+bool is_pixel(int32_t x, int32_t y, lv_color_t want) {
+  const auto pixel = read_sim_pixel(x, y);
+  if (!pixel) return false;
+  const uint32_t red = (*pixel >> 16) & 0xFF, green = (*pixel >> 8) & 0xFF, blue = *pixel & 0xFF;
+  return static_cast<uint16_t>(((red >> 3) << 11) | ((green >> 2) << 5) | (blue >> 3)) == lv_color_to_u16(want);
+}
+
+// The palette is the run's (SIM_LIGHT=1: light): the content's background and the status bar's line.
+void check_palette() {
+  expect(is_pixel(240, 200, ui_kit::kColorBackground), "(240, 200) is not the background");
+  expect(is_pixel(240, 31, ui_kit::kColorSeparator), "(240, 31) is not the separator");
+  if (ui_kit::get_appearance() == ui_kit::Appearance::light) {
+    expect(is_pixel(240, 200, lv_color_hex(0xFFFFFF)), "(240, 200) is not #FFFFFF in light");
+    expect(is_pixel(240, 31, lv_color_hex(0x80CEDF)), "(240, 31) is not #80CEDF in light");
+  }
+}
+
 void open_app() {
   start_sim_app({});
   advance_sim_app(1'000);
@@ -102,6 +120,7 @@ void open_app() {
   if (!app::find_label_centre("09:41")) set_sim_scenario_failed("app: the status bar shows no clock 09:41");
   check_tab_layout("home layout");
   check_frame_look();
+  check_palette();
   check_update_in_place();
   check_app_tabs();
 }

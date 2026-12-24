@@ -6,6 +6,8 @@
 #include <string_view>
 #include <vector>
 
+#include "network/model/network_list.h"
+
 namespace demo {
 class DemoWifiRadio;
 }
@@ -22,6 +24,7 @@ struct AppStart {
   bool is_clock_set = true;       // the clock kept its time (else SNTP sets it 2 s after the link comes up)
   bool is_safe_start = false;
   bool stops_at_boot_screen = false;  // returns with the boot screen up, before start_app (the start_up scenario)
+  std::vector<network::AccessPoint> extra_networks = {};  // heard after the demo's three (DemoWifiRadio::add_network)
 };
 
 // Starts the app on the demo sources, Thursday 24 December 2026, 09:41 Stockholm time.

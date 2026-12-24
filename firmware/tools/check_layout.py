@@ -21,7 +21,7 @@ REPO = Path(__file__).resolve().parent.parent
 TOPS_ONLY = set()  # keys that compare their line tops only
 
 # Keys whose height is one fixed number from the layout tokens (Gap::*, Inset::*, the type roles' line boxes).
-FIXED = {}
+FIXED = {"row_trailing": 22}  # a list row's trailing text ("Joining…"): the body role's line box
 # Keys with no one height: a minimum.
 AT_LEAST = {}
 # Keys whose records are square.

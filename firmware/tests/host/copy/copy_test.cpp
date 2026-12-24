@@ -65,7 +65,6 @@ TEST_CASE("cancelled is not iOS's cancel") {
 TEST_CASE("format_copy fills values") {
   std::array<std::string_view, 1> v{"07:39"};
   CHECK(format_copy(CopyId::leave_at, Language::sv, v) == "Gå 07:39");
-  CHECK(format_copy(CopyId::wifi_cant_join, Language::en, v) == "Can't join 07:39");
 }
 TEST_CASE("a placeholder with no value stays as written") {
   CHECK(format_copy(CopyId::leave_at, Language::sv, {}) == "Gå {0}");

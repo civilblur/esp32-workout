@@ -100,7 +100,10 @@ void set_sim_scenario_failed(std::string_view reason) {
 
 bool has_sim_failure() { return has_failure; }
 
-bool write_screen_png(const std::filesystem::path& png_path) {
+namespace {
+
+// The active screen as the device draws it, 8-bit RGB, the top and sys layers over it. False when it could not.
+bool render_screen(std::vector<uint8_t>& rgb, uint32_t& width_px, uint32_t& height_px) {
   lv_obj_t* screen = lv_screen_active();
   if (screen == nullptr) return false;
   show_cursors_on(screen);
@@ -108,9 +111,9 @@ bool write_screen_png(const std::filesystem::path& png_path) {
   lv_draw_buf_t* snapshot = lv_snapshot_take(screen, LV_COLOR_FORMAT_RGB565);
   if (snapshot == nullptr) return false;
 
-  const uint32_t width_px = snapshot->header.w;
-  const uint32_t height_px = snapshot->header.h;
-  std::vector<uint8_t> rgb(static_cast<std::size_t>(width_px) * height_px * 3);
+  width_px = snapshot->header.w;
+  height_px = snapshot->header.h;
+  rgb.assign(static_cast<std::size_t>(width_px) * height_px * 3, 0);
   for (uint32_t y = 0; y < height_px; ++y) {
     const auto* row =
         reinterpret_cast<const uint16_t*>(snapshot->data + static_cast<std::size_t>(y) * snapshot->header.stride);
@@ -135,6 +138,24 @@ bool write_screen_png(const std::filesystem::path& png_path) {
     }
     lv_draw_buf_destroy(layer_snapshot);
   }
+  return true;
+}
+
+}  // namespace
+
+std::optional<uint32_t> read_sim_pixel(int32_t x, int32_t y) {
+  std::vector<uint8_t> rgb;
+  uint32_t width_px = 0, height_px = 0;
+  if (!render_screen(rgb, width_px, height_px)) return std::nullopt;
+  if (x < 0 || y < 0 || x >= static_cast<int32_t>(width_px) || y >= static_cast<int32_t>(height_px)) return std::nullopt;
+  const uint8_t* at = &rgb[(static_cast<std::size_t>(y) * width_px + static_cast<std::size_t>(x)) * 3];
+  return (static_cast<uint32_t>(at[0]) << 16) | (static_cast<uint32_t>(at[1]) << 8) | at[2];
+}
+
+bool write_screen_png(const std::filesystem::path& png_path) {
+  std::vector<uint8_t> rgb;
+  uint32_t width_px = 0, height_px = 0;
+  if (!render_screen(rgb, width_px, height_px)) return false;
 
   std::error_code create_error;
   if (png_path.has_parent_path()) std::filesystem::create_directories(png_path.parent_path(), create_error);

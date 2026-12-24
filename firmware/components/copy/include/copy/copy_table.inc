@@ -35,11 +35,9 @@ COPY(wifi_5ghz_detail, "Skärmen kan bara använda 2,4 GHz-nätverk. Ett nätver
 COPY(wifi_5ghz_fix, "Slå på 2,4 GHz i routern, eller be någon om hjälp.", "請在路由器開啟 2.4 GHz，或找人幫忙。", "Turn on 2.4 GHz in the router, or ask someone for help.")
 COPY(wifi_joining, "Ansluter…", "正在加入…", "Joining…")
 COPY(wifi_wrong_password, "Felaktigt lösenord", "密碼不正確", "Incorrect password")
-// The can't-join page's title: {0} the network.
-COPY(wifi_cant_join, "Kan inte ansluta till {0}", "無法連接「{0}」", "Can't join {0}")
-// A join that failed or got no answer (a refused password has its own error line) (the page's title is wifi_cant_join).
+// A join that failed or got no answer (a refused password has its own error line); the page's title is wifi_cant_join_unnamed.
 COPY(wifi_cant_join_detail, "Check that the router is on and in range, then try again.", "Check that the router is on and in range, then try again.", "Check that the router is on and in range, then try again.")
-// The same title when no network name is known.
+// The can't-join page's title (the network's name is the header's title).
 COPY(wifi_cant_join_unnamed, "Can't join the network", "Can't join the network", "Can't join the network")
 COPY(wifi_none_found, "Inga nätverk hittades", "找不到網絡", "No networks found")
 COPY(safe_start, "Skärmen startade om flera gånger", "螢幕多次重新啟動", "The screen restarted several times")

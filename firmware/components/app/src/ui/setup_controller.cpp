@@ -81,6 +81,9 @@ void SetupController::apply(const SetupEvent& event) {
   if (state_.step == before) return;
   enter_step();
   if (state_.step == SetupStep::done) {
+    // The password has done its job: overwritten, then gone from memory.
+    std::fill(password_.begin(), password_.end(), '\0');
+    password_.clear();
     if (hooks_.on_done) hooks_.on_done();
     return;
   }
@@ -99,6 +102,7 @@ void SetupController::enter_step() {
       }
       break;
     case SetupStep::wifi_password:
+      break;  // typing: no join yet, so no timeout
     case SetupStep::joining: {
       // The join gets kJoinTimeoutMs from here; then the flow says the network can't be used.
       const uint32_t generation = ++join_generation_;
