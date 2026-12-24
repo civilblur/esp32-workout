@@ -26,8 +26,15 @@ Inspiration only: no logos, names or art from the show.
 | Primary text | white `#F2F5F7` | black `#0A0A0A` |
 | Accent | cyan `#5FD4E6` | the same cyan hue (191°) at full saturation, darkened only as far as contrast needs: marks `#009DBF` (3.2:1), text `#00809C` (4.6:1). Owner 2026-12-24: keep it close to the dark accent, and vivid: small elements must not look grey. |
 | Lines, dividers | cyan at 30 % | `#009DBF` at 50 % |
-| Dim text | 55 % white | 55 % black |
-| Warning (reminder) | soft amber `#E6B35F` | amber `#B7791F` |
+| Dim text | 62 % white, opaque `#9A9EA2` | 62 % black, opaque `#676767` |
+| Warning (reminder, refusal) | soft amber `#E6B35F` | amber `#9A6417` |
+| accent_text | cyan `#5FD4E6` | `#00809C` |
+| accent_fill | cyan at 12 %, opaque `#15282F` | `#E0F3F7` |
+| off (scroll thumb, tracks, disabled marks) | `#3E4248` | `#C9C9C9` |
+
+Opaque values: the panel has no alpha, so every blend is precomputed on the background. Lines are `#244B54` (dark) and
+`#80CEDF` (light). No red, green or blue: an error uses the warning colour. No shadows, no gradients, radius 0.
+Pressed (button, row, key, tab): `accent_fill`.
 
 Hex values are a first proposal; contrast is checked on the board (the panel shows colours differently from a Mac).
 
@@ -213,8 +220,11 @@ has `‹ HOME`; leaving never ends the session (it ends 2 h after the last logge
     a row picks it and closes. No tap outside: the 12 px strip round the frame is not a real target. A layer covers
     the status and session bars, so its × is its only exit.
   - **Edit** (keyboard for the Wi-Fi password or server token, number entry): a full page with `‹ BACK` and a button
-    that says its effect (`CONNECT`, `SAVE`). No ×, so typed input is never thrown away by accident.
+    that says its effect (`JOIN`, `SAVE`). No ×, so typed input is never thrown away by accident.
   - **Confirm** (end session, unpair, reset): a small box with `CANCEL` and the action named (`UNPAIR`). No ×.
+- **Header rule.** A page with a title has the Pairing header: a `‹` chevron in a 48 px target, then the title in
+  `item`. A page without a title has the Keyboard header: `‹ BACK`, no title. The first-run Wi-Fi list has no back:
+  its title starts at x = 20.
 - **Menus** (the split log button's menu): small, opened from a button, they leave the page visible; tapping outside
   or the button again closes them.
 - **Split button**: the main part does the main action (`LOG SET 3`); the narrow part (chevron) opens a menu of the

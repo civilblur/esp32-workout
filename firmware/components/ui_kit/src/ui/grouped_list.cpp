@@ -64,12 +64,11 @@ lv_obj_t* make_row(lv_obj_t* list, const BilingualText& title) {
   return row;
 }
 
-// The knob's edge on a light background: a hairline in the separator colour all round (kKnobEdgeOpa; none in dark).
+// The knob's edge: a hairline in the separator colour all round (the knob is the background colour).
 // All round, not a shadow below, so the knob's middle stays the control's middle.
 void set_knob_edge(lv_obj_t* control) {
   lv_obj_set_style_border_width(control, kSeparatorPx, LV_PART_KNOB);
   lv_obj_set_style_border_color(control, kColorSeparator, LV_PART_KNOB);
-  lv_obj_set_style_border_opa(control, kKnobEdgeOpa, LV_PART_KNOB);
 }
 
 lv_obj_t* make_switch(lv_obj_t* row, bool is_on) {
@@ -83,7 +82,7 @@ lv_obj_t* make_switch(lv_obj_t* row, bool is_on) {
   lv_obj_set_style_bg_opa(toggle, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(toggle, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
   const lv_style_selector_t indicator_on = static_cast<lv_style_selector_t>(LV_PART_INDICATOR) | LV_STATE_CHECKED;
-  lv_obj_set_style_bg_color(toggle, kColorGreen, indicator_on);
+  lv_obj_set_style_bg_color(toggle, kColorAccent, indicator_on);
   lv_obj_set_style_bg_opa(toggle, LV_OPA_COVER, indicator_on);
   lv_obj_set_style_radius(toggle, LV_RADIUS_CIRCLE, LV_PART_KNOB);
   lv_obj_set_style_bg_color(toggle, kColorOnFill, LV_PART_KNOB);
@@ -151,7 +150,6 @@ lv_obj_t* make_grouped_list(lv_obj_t* parent) {
   lv_obj_set_style_bg_opa(list, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(list, kRadius, 0);
   lv_obj_set_style_clip_corner(list, true, 0);
-  set_card_shadow(list);
   return list;
 }
 
@@ -224,12 +222,12 @@ constexpr int32_t kCentreMarkOverhangPx = kSpace4;  // above and below the track
 
 lv_color_t get_end_color(SliderEnd end) {
   switch (end) {
-    case SliderEnd::warm: return kColorWarm;
-    case SliderEnd::cool: return kColorCool;
-    case SliderEnd::tint_green: return kColorTintGreen;
-    case SliderEnd::tint_magenta: return kColorTintMagenta;
+    case SliderEnd::warm: return kColorWarn;
+    case SliderEnd::cool: return kColorAccent;
+    case SliderEnd::tint_green: return kColorAccent;
+    case SliderEnd::tint_magenta: return kColorWarn;
   }
-  return kColorWarm;
+  return kColorWarn;
 }
 
 // A small colour dot at a slider's end.

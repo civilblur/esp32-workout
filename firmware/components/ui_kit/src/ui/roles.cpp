@@ -125,6 +125,8 @@ int32_t gap(Gap gap) {
       return 0;
     case Gap::tight:
       return kSpace4;
+    case Gap::under_header:
+      return kSpace12;
     case Gap::in_line:
     case Gap::icon_text:
     case Gap::in_group:
@@ -144,7 +146,7 @@ int32_t gap(Gap gap) {
 int32_t inset(Inset inset) {
   switch (inset) {
     case Inset::screen:
-      return kSpace16;
+      return kMargin;
     case Inset::card:
       break;
   }
@@ -159,7 +161,7 @@ int32_t size(Size size) {
     case Size::row_two_line:
       return kBilingualRowHeight;
     case Size::status_bar:
-      return kSpace32 + kSpace8;
+      return kSpace32;
     case Size::touch:
       return kMinTouchPx;
     case Size::radius:
@@ -188,7 +190,7 @@ lv_color_t text_color(Role role, Tone tone) {
         case RoleColor::secondary:
           return kColorSecondaryLabel;
         case RoleColor::accent:
-          return kColorAccent;
+          return kColorAccentText;
       }
       return kColorLabel;
     case Tone::quiet:
@@ -196,7 +198,9 @@ lv_color_t text_color(Role role, Tone tone) {
     case Tone::label:
       return kColorLabel;
     case Tone::accent:
-      return kColorAccent;
+      return kColorAccentText;
+    case Tone::warn:
+      return kColorWarn;
   }
   return kColorLabel;
 }
@@ -381,49 +385,6 @@ void set_edges(lv_obj_t* obj, Gap top, Gap bottom) {
   lv_obj_set_style_pad_top(obj, gap(top), 0);
   lv_obj_set_style_pad_bottom(obj, gap(bottom), 0);
 }
-
-// How far a card's shadow reaches past the card: LVGL's own sum (lv_obj_calculate_ext_draw_size), half the blur plus
-// one, plus the offset.
-static void reach_card_shadow(lv_event_t* e) {
-  lv_event_set_ext_draw_size(e, kCardShadowBlurPx / 2 + 1 + kCardShadowOfsYPx);
-}
-
-static bool has_shadow_reach(lv_obj_t* obj) {
-  for (uint32_t i = 0; i < lv_obj_get_event_count(obj); ++i) {
-    if (lv_event_dsc_get_cb(lv_obj_get_event_dsc(obj, i)) == reach_card_shadow) return true;
-  }
-  return false;
-}
-
-// LVGL 9.2 draws a child only inside its parent, or inside the parent's ext draw size with LV_OBJ_FLAG_OVERFLOW_VISIBLE
-// (lv_obj_redraw). A stack as tall as its cards cut the last card's shadow off at its bottom edge (orchestrator
-// 2026-12-13, the notice sheet). So the stacks that hug the card, up to the first box with a height of its own (a
-// page's content, a scrolling list, the screen) or a card, let the shadow through; that box keeps clipping (nothing
-// shows past it, under a tab bar), and its insets leave the shadow room.
-static void let_shadow_through(lv_obj_t* box) {
-  for (lv_obj_t* obj = lv_obj_get_parent(box); obj != nullptr; obj = lv_obj_get_parent(obj)) {
-    const bool hugs_content = lv_obj_get_style_height(obj, LV_PART_MAIN) == LV_SIZE_CONTENT &&
-                              lv_obj_get_style_flex_grow(obj, LV_PART_MAIN) == 0;  // a grown box has its own height
-    if (!hugs_content || lv_obj_has_flag(obj, LV_OBJ_FLAG_SCROLLABLE) || lv_obj_get_parent(obj) == nullptr) {
-      break;
-    }
-    if (has_shadow_reach(obj)) continue;
-    lv_obj_add_flag(obj, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
-    lv_obj_add_event_cb(obj, reach_card_shadow, LV_EVENT_REFR_EXT_DRAW_SIZE, nullptr);
-    lv_obj_refresh_ext_draw_size(obj);
-  }
-}
-
-void set_card_shadow(lv_obj_t* box) {
-  if (kCardShadowOpa == LV_OPA_TRANSP) return;  // dark: no shadow at all (nothing for LVGL to draw)
-  lv_obj_set_style_shadow_color(box, lv_color_black(), 0);
-  lv_obj_set_style_shadow_opa(box, kCardShadowOpa, 0);
-  lv_obj_set_style_shadow_width(box, kCardShadowBlurPx, 0);
-  lv_obj_set_style_shadow_offset_y(box, kCardShadowOfsYPx, 0);
-  let_shadow_through(box);
-}
-
-
 
 lv_obj_t* separator(lv_obj_t* parent) {
   lv_obj_t* line_obj = internal::make_box(parent);

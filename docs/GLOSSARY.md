@@ -63,3 +63,11 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Reference max | The light brightness (e.g. 70 %) treated as "full": at or above it, the screen is at its full brightness. | Screen brightness |
 | Light follow | The setting that makes the screen brightness follow the reference light. | Auto-dim |
 | Screen timeout, auto-dim, sleep schedule, presence | As defined in esp32-music-display (`docs/features/screen_schedule.md` there). | |
+
+## Device screens
+
+| Term | Meaning | Not to be confused with |
+| --- | --- | --- |
+| Status bar | The 32 px strip at the top of a tab page, with a 1 px line under it: the time on the left, the status word on the right. | Header |
+| Header | The 56 px bar at the top of a page, with a 1 px line under it. Two kinds: the Pairing header (a `‹` chevron in a 48 px target, then the title) for a page with a title; the Keyboard header (`‹ BACK`, no title) for a page without one. | Status bar |
+| Status word | The status bar's right-hand word. `NOT PAIRED` until plan 4. | Sync state |

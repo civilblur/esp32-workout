@@ -20,7 +20,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 EXEMPT_DIRS = [REPO / "components/ui_kit/src/ui"]
 EXEMPT_FILES = {REPO / "components/ui_kit/include/ui_kit" / name
-                for name in ("tokens.h", "type_tokens.h", "fonts.h", "roles.h", "layout_tags.h")}
+                for name in ("tokens.h", "palette.h", "type_tokens.h", "fonts.h", "roles.h", "layout_tags.h")}
 
 BANNED = [
     (re.compile(r"\bkType[A-Z]\w*"), "a type token: name a type role (ui_kit::Role)"),

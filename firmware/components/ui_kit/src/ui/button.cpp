@@ -49,8 +49,8 @@ lv_obj_t* make_button(lv_obj_t* parent, const BilingualText& text, ButtonStyle s
       lv_obj_set_style_bg_color(button, kColorGroupedBackground, 0);
       lv_obj_set_style_bg_opa(button, LV_OPA_COVER, 0);
       lv_obj_set_style_bg_color(button, kColorPressed, LV_STATE_PRESSED);
-      internal::set_bilingual_colors(label, kColorRed, kColorSecondaryLabel);
-      if (glyph != nullptr) lv_obj_set_style_text_color(glyph, kColorRed, 0);
+      internal::set_bilingual_colors(label, kColorWarn, kColorSecondaryLabel);
+      if (glyph != nullptr) lv_obj_set_style_text_color(glyph, kColorWarn, 0);
       break;
   }
   internal::set_on_tap(button, std::move(on_tap));

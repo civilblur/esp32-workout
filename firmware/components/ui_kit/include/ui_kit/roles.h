@@ -33,7 +33,8 @@ enum class Tone {
   normal,
   quiet,   // the secondary label colour on a line whose role is label-coloured
   label,   // the label colour on a line whose role is secondary
-  accent,  // blue: links, plain buttons, the selected tab
+  accent,  // accent_text: links, plain buttons, the selected tab
+  warn,    // warn: a heads-up or a refusal
 };
 
 // The spacing roles (8 px grid).
@@ -49,9 +50,10 @@ enum class Gap {
   between_sections,  // 32: the default between a page's sections (grouped lists, a section header): twice
                      // between_cards (owner 2026-12-08; every page, owner 2026-12-10)
   under_bar,       // 8: a bar and the content beside it
+  under_header,    // 12: a header to the first label; a title to its body; a divider's sides
 };
 
-// screen 16, card 20 (a list's sides).
+// screen 20 (kMargin), card 20 (a list's sides).
 enum class Inset { screen, card };
 
 // Fixed sizes.
@@ -59,9 +61,9 @@ enum class Size {
   row,           // 56: a one-line list row, a button
   row_two_line,  // 72
   bar,           // 56: nav bar, tab bar
-  status_bar,    // 40
+  status_bar,    // 32: the line inside it
   touch,         // 48: the smallest thing a finger must hit
-  radius,        // 12
+  radius,        // 0
   icon,          // 24: an icon beside a body line (roles.h icon), its box
   icon_large,    // 48: an icon on its own (an empty state, a setup screen's picture)
 };
@@ -130,10 +132,6 @@ void set_inset_sides(lv_obj_t* obj, Inset inset);
 // Padding at a bar's edge: under_bar at the top and the bottom of a column between bars.
 void set_edges(lv_obj_t* obj, Gap top, Gap bottom);
 
-// A list's soft elevation shadow (owner 2026-12-13): light mode only, kCardShadowOpa black, kCardShadowBlurPx soft,
-// kCardShadowOfsYPx down; nothing in dark. The grouped lists set it. The boxes between the list and its scrolling
-// column (or the screen) let the shadow draw past their edges, so no stack cuts it off.
-void set_card_shadow(lv_obj_t* box);
 // A 1 px separator line, full width.
 lv_obj_t* separator(lv_obj_t* parent);
 

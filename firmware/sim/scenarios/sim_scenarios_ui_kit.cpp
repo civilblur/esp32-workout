@@ -68,15 +68,11 @@ void open_colors_screen(LanguageMode) {
     lv_color_t color;
   };
   const Swatch swatches[] = {
-      {"Background", ui_kit::kColorBackground},       {"GroupedBackground", ui_kit::kColorGroupedBackground},
-      {"Separator", ui_kit::kColorSeparator},         {"Label", ui_kit::kColorLabel},
-      {"SecondaryLabel", ui_kit::kColorSecondaryLabel}, {"TertiaryLabel", ui_kit::kColorTertiaryLabel},
-      {"Accent", ui_kit::kColorAccent},               {"Green", ui_kit::kColorGreen},
-      {"Red", ui_kit::kColorRed},                     {"Orange", ui_kit::kColorOrange},
-      {"Yellow", ui_kit::kColorYellow},               {"Pressed", ui_kit::kColorPressed},
-      {"Fill", ui_kit::kColorFill},                   {"SelectedFill", ui_kit::kColorSelectedFill},
-      {"Chevron", ui_kit::kColorChevron},             {"Keyboard", ui_kit::kColorKeyboard},
-      {"Key", ui_kit::kColorKey},                     {"KeySpecial", ui_kit::kColorKeySpecial},
+      {"Background", ui_kit::kColorBackground},       {"Label", ui_kit::kColorLabel},
+      {"SecondaryLabel", ui_kit::kColorSecondaryLabel}, {"Separator", ui_kit::kColorSeparator},
+      {"Accent", ui_kit::kColorAccent},               {"AccentText", ui_kit::kColorAccentText},
+      {"AccentFill", ui_kit::kColorAccentFill},       {"Warn", ui_kit::kColorWarn},
+      {"Off", ui_kit::kColorOff},
   };
   lv_obj_t* screen = ui_kit::make_screen();
   lv_obj_t* grid = ui_kit::wrap(ui_kit::make_scroll_column(screen), ui_kit::Gap::in_line);

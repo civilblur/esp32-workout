@@ -57,6 +57,7 @@ const char* get_gap_name(Gap gap) {
     case Gap::between_groups: return "between_groups";
     case Gap::between_sections: return "between_sections";
     case Gap::under_bar: return "under_bar";
+    case Gap::under_header: return "under_header";
   }
   return "?";
 }
