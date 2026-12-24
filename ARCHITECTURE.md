@@ -68,10 +68,12 @@ Built so far (firmware base):
 | `exercises` | Exercises, muscle groups and pairs, the `exercise` record, kg text |
 | `routines` | Routines, variants, rotation and their records |
 | `session` | Sessions, logged sets, handles and weight chips and their records |
-| `history` | Training settings (the `settings` record) |
+| `history` | Training settings (the `settings` record), training days, the heat map, the home summary |
+| `suggestion` | The next routine and its reason |
+| `reminder` | Reminder and heads-up |
 | `board` | Panel, touch, backlight, crash count in RTC memory, serial reader (device only) |
 | `app_shell` | The status bar, content area and five-tab bar (home, routines, stats, music, settings) |
 | `setup` | First-run Wi-Fi setup screens |
 | `app` | Start plan (crash count, safe start), page stack, serial commands; `app::start_app` |
 
-Other folders under `firmware/components/` (`reminder`, `suggestion`, `sync`, …) are placeholders for later plans.
+Other folders under `firmware/components/` (`sync`, …) are placeholders for later plans.

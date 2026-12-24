@@ -1,0 +1,33 @@
+#include "history/model/training_days.h"
+
+#include <algorithm>
+
+#include "session/model/session_rules.h"
+
+namespace history {
+
+std::vector<int32_t> get_training_days(const TrainingState& state) {
+  std::vector<journal::RecordId> with_sets;  // sessions with a visible set
+  for (const session::LoggedSet& set : state.sets) {
+    if (!set.is_hidden) with_sets.push_back(set.session_id);
+  }
+  std::ranges::sort(with_sets);
+
+  std::vector<int32_t> days;
+  for (const session::Session& session : state.sessions) {
+    // A visible set of a counted session is a counted set.
+    if (std::ranges::binary_search(with_sets, session.id) && is_session_counted(state, session)) {
+      days.push_back(calendar::to_day_number(session::get_session_day(session)));
+    }
+  }
+  std::ranges::sort(days);
+  const auto repeats = std::ranges::unique(days);
+  days.erase(repeats.begin(), repeats.end());
+  return days;
+}
+
+int32_t get_week_start(const calendar::Date& date) {
+  return calendar::to_day_number(date) - calendar::get_weekday_mon0(date);
+}
+
+}  // namespace history

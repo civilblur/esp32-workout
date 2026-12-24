@@ -39,6 +39,8 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Trigger button | A button that runs a Home Assistant script, scene, automation or button you pick (from esp32-music-display). | |
 | Workout music | The trigger button tied to your Home Assistant script for the Plex workout playlist. | Media player |
 | Suggestion | The routine (and variant) the device proposes next, with a one-line reason. | Reminder |
+| Rested | A muscle group not trained as a main group for 48 hours or more (or never). Without a rotation, the routine with the most rested groups is suggested. | |
+| Core due | Fewer than 2 sessions this week had a set with abs/core as its main group. | |
 | Weekly target | How many training days a week you aim for (default 2; adjustable). Owner's words: "2 full body workouts a week", then "two lighted dots for each week". | |
 | Training day | A day (local midnight to midnight) on which a session with at least one logged set **started** (a session past midnight counts for its start day), of any routine. What the heat map, the weekly target and the reminder count. | Session |
 | Training settings | The weekly target, remind after, heads-up and session gap. They are records, so the web app edits them too. | Settings (the tab) |

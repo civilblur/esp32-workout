@@ -1,5 +1,7 @@
 # suggestion
 
-The next routine (and variant) and its reason.
+The next routine (and variant) and its reason: the rotation's next one, else the most rested routine; core due.
 
-Not built yet. Plan: `docs/superpowers/specs/2026-12-24-workout-app-design.md` → "Firmware slices".
+- `model/suggestion.h`: `suggest_next` (GLOSSARY "Suggestion", "Rested", "Core due").
+
+Host tests: `tests/host/suggestion/`.

@@ -1,5 +1,7 @@
 # reminder
 
-Days since the last session; reminder and heads-up.
+Days since the last training day; reminder and heads-up.
 
-Not built yet. Plan: `docs/superpowers/specs/2026-12-24-workout-app-design.md` → "Firmware slices".
+- `model/reminder.h`: `get_reminder`.
+
+Host tests: `tests/host/reminder/`.
