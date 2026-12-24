@@ -65,7 +65,7 @@ NET_STEPS = ("watch-net", "refresh", "qr-url", "http-get", "http-post")
 FAILED_ANSWERS = ("not shown", "no key", "not saved", "no app running", "not a network", "not erased", "the clock is not",
                   "not in this build", "no such day", "already running")
 SHOWN_KEYS = ("serial:", "app: wifi:", "network:", "saved Wi-Fi", "app started", "safe start", "reset reason",
-              "setup step", "crash", "Guru", "abort()", "slow job", " E (", "app: memory", "health",
+              "setup step", "app: boot:", "crash", "Guru", "abort()", "slow job", " E (", "app: memory", "health",
               "before the display started", "log-dump:", "app: clock:",
               "http:", "sntp:", "app: start-up:")
 DUMP_END = "log-dump: end"  # logbook::print_log_dump's last line

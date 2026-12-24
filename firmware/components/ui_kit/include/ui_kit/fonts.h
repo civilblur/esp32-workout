@@ -11,6 +11,8 @@
 //   font_item      20 px  400  line box 26
 //   font_title     28 px  300  line box 32
 //   font_readout   44 px  300  line box 44  (0-9 : . / − % and A-Z only)
+//   font_numeral   96 px  300  line box 96  (0-9 and "-" only: the boot screen's coefficient)
+// font_tag: Noto Sans JP 400, 12 px, line box 16, only the copy table's Japanese tags (tools/make_fonts.sh).
 // Icon fonts: Material Symbols Rounded (outline, weight 300), only the icons of ui_kit/icons.h.
 //   font_icon        22 px  the keyboard's shift and delete keys
 //   font_icon_tab    20 px  the tab bar, the header's chevron
@@ -27,6 +29,8 @@ extern const lv_font_t font_body;
 extern const lv_font_t font_item;
 extern const lv_font_t font_title;
 extern const lv_font_t font_readout;
+extern const lv_font_t font_numeral;
+extern const lv_font_t font_tag;
 extern const lv_font_t font_icon;
 extern const lv_font_t font_icon_tab;
 extern const lv_font_t font_icon_small;

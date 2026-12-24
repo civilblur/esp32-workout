@@ -74,7 +74,7 @@ Built so far (firmware base, look and domain; features: `docs/features/`):
 | `board` | Panel, touch, backlight, crash count in RTC memory, serial reader (device only) |
 | `app_shell` | The status bar, content area and five-tab bar (home, routines, stats, music, settings) |
 | `setup` | First-run Wi-Fi setup screens |
-| `app` | Start plan (crash count, safe start), page stack, serial commands, record times, the setup, HOME and session controllers; `app::start_app` |
+| `app` | Start plan (crash count, safe start), the boot sequence (the boot screen, the Wi-Fi join on it, the training coefficient), page stack, serial commands, record times, the setup, HOME and session controllers; `app::start_app` |
 | `demo` | Fakes for the simulator and tests: radio, time, stores, journal files, the demo history |
 
 Other folders under `firmware/components/` (`sync`, …) are placeholders for later plans.

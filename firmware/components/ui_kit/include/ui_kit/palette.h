@@ -43,6 +43,19 @@ inline constexpr PaletteRgb kLightRgb{
     .off = 0xC9C9C9,
 };
 
+// The boot screen's own colours (Boot.dc.html "COLOUR BY STATE"; GLOSSARY "Boot screen"): a background darker than
+// bg so the glow reads, and the three state colours, which only the rings, the number, the verdict and the current boot
+// line take (labels and lines keep the palette above). The safe start's red-magenta is the one red: nowhere else.
+struct BootRgb {
+  uint32_t background;
+  uint32_t clear;    // cyan: scanning, and a coefficient under 100
+  uint32_t clouded;  // amber: from 100 (CLOUDING, CLOUDED)
+  uint32_t safe;     // red-magenta: the safe start only
+};
+inline constexpr BootRgb kBootDarkRgb{.background = 0x060A0F, .clear = 0x5FD4E6, .clouded = 0xE6B35F, .safe = 0xFF4F7B};
+// Light: the light palette's accent text and warn, and a red-magenta dark enough for 4.5:1 on white.
+inline constexpr BootRgb kBootLightRgb{.background = 0xFFFFFF, .clear = 0x00809C, .clouded = 0x9A6417, .safe = 0xC8104A};
+
 // The muscle group hues (DESIGN-LANGUAGE "Muscle group colours"): each is a front-view group's colour and, mixed
 // toward the label colour, its back-view partner's (exercises/model/muscle_colours.h).
 struct HueRgb {

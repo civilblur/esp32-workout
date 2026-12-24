@@ -1,17 +1,20 @@
 #pragma once
-// The running app (internal to the app slice): the first-run setup until its flow is done, then the five-tab frame with
+// The running app (internal to the app slice): the boot screen's sequence (BootController: the Wi-Fi join, the clock,
+// the verdict), then the first-run setup when no network is saved, until its flow is done, then the five-tab frame with
 // HOME selected (HomeController fills it; the other tabs are empty content areas); a tap on a tab selects it. The
-// session screen (SessionController) takes the frame's place until ‹ HOME. In a safe start: the one safe-start screen
-// and nothing else (no Wi-Fi, no setup). Everything runs on the main loop (the LVGL lock held on the device).
+// session screen (SessionController) takes the frame's place until ‹ HOME. In a safe start: the boot screen's safe
+// state and nothing else (no Wi-Fi, no setup). Everything runs on the main loop (the LVGL lock held on the device).
 #include <memory>
 #include <string>
 
 #include "app/app.h"
+#include "app/model/boot_sequence.h"
 #include "app_shell/frame.h"
 #include "lvgl.h"
 
 namespace app::ui {
 
+class BootController;
 class HomeController;
 class SessionController;
 class SetupController;
@@ -28,7 +31,9 @@ class AppController {
  private:
   void start_safe();
   void start_normal();
-  void open_home_after_setup();
+  void finish_boot(BootExit exit);
+  void start_setup();
+  void open_home();
   void show_tab(app_shell::AppTab tab);
   void open_session(const journal::RecordId& routine_id, int32_t variant_index);
   void close_session();  // back to HOME; the session keeps running
@@ -43,6 +48,7 @@ class AppController {
 
   AppPorts ports_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+  std::unique_ptr<BootController> boot_;  // while the boot screen runs its sequence
   std::unique_ptr<SetupController> setup_;
   std::unique_ptr<HomeController> home_;  // once the frame is up
   std::unique_ptr<SessionController> session_;  // while its screen is up

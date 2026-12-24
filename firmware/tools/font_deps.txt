@@ -1,8 +1,10 @@
 # Pinned font sources for tools/make_fonts.sh: name url sha256.
 # Downloaded into build/fonts/ (git-ignored). Saira (OFL, Google Fonts): the variable font (wght 100-900, wdth 50-125);
 # make_fonts.sh makes static instances.
+# Noto Sans JP Regular (OFL, Google Fonts, the same commit): the Japanese tags (font_tag).
 # Material Symbols Rounded (Apache 2.0): the variable TTF and its codepoints list from google/material-design-icons
 # (variablefont/) at a fixed commit; make_fonts.sh cuts out the icons of ui_kit/icons.h and fixes the axes.
 MaterialSymbolsRounded.ttf https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/variablefont/MaterialSymbolsRounded%5BFILL,GRAD,opsz,wght%5D.ttf 7e74e36533ccee12c2b81e75bfcf3ccf123d3bb7e7e46d65d94445f23db0c97c
 MaterialSymbolsRounded.codepoints https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/variablefont/MaterialSymbolsRounded%5BFILL,GRAD,opsz,wght%5D.codepoints a7404d9e5a1b63f496cf05ace45d386075886b5a7f123fba9f29527cb6006fde
 Saira-VariableFont.ttf https://raw.githubusercontent.com/google/fonts/3cfea32a77637ada0e209f10d9f91e7ff9d2a32f/ofl/saira/Saira%5Bwdth,wght%5D.ttf 9d050fc5a01c85f74c4257c207d50b55d1e40c37308c642f974a2c5003231dde
+NotoSansJP-Regular.otf https://raw.githubusercontent.com/google/fonts/3cfea32a77637ada0e209f10d9f91e7ff9d2a32f/ofl/notosansjp/NotoSansJP-Regular.otf a134311616ec89a45682312bcde81f3d61fc84191e20d1098c6764218e103cc5

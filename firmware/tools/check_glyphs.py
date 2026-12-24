@@ -3,8 +3,9 @@
 
 Reads components/ui_kit/src/ui/fonts/*.c (what LVGL actually gets, after tools/fix_font_cmaps.py): for each text font,
 every character of the copy table's en column (the screen shows English only) and of the dates the copy component
-makes must be in the font; each icon font every icon of components/ui_kit/include/ui_kit/icons.h. Exit 1 and one line
-per missing character ("font_body: U+00E9 é missing") otherwise.
+makes must be in the font, but for the Japanese tags (U+3000 on), which must be in font_tag; font_numeral has its digits and
+"-", tabular; each icon font every icon of components/ui_kit/include/ui_kit/icons.h. Exit 1 and one line per missing
+character ("font_body: U+00E9 é missing") otherwise.
 
 Usage: python3 tools/check_glyphs.py        (run from anywhere; tools/make_fonts.sh runs it last)
 """
@@ -24,6 +25,12 @@ LATIN_EXTRA = "\u2013\u2014\u00b7\u2022\u2192\u2190\u2212\u2026\u2039\u203a\u00d
 # The readout draws numbers only: digits, the characters of a time or a quantity, and the letters of its units.
 READOUT_CHARS = sorted(set(map(ord, "0123456789:./\u2212% ABCDEFGHIJKLMNOPQRSTUVWXYZ")))
 ICON_FONTS = ["font_icon", "font_icon_tab", "font_icon_small"]
+# The boot screen's coefficient (Role::numeral): digits and "-" only.
+NUMERAL_FONT = "font_numeral"
+NUMERAL_CHARS = sorted(set(map(ord, "0123456789-")))
+# The Japanese tags (Role::tag): the copy table's characters from U+3000 on, which no text font draws.
+TAG_FONT = "font_tag"
+TAG_START = 0x3000
 
 CMAP_BLOCK = re.compile(r"static const lv_font_fmt_txt_cmap_t cmaps\[\] =\s*\{(.*?)\n\};", re.S)
 CMAP_ENTRY = re.compile(r"\{\s*\.range_start = (\d+), \.range_length = (\d+), \.glyph_id_start = (\d+),(.*?)\.type = (\w+)\s*\}", re.S)
@@ -113,8 +120,10 @@ def get_chain_chars(name: str, cache: dict[str, tuple[set[int], str | None]]) ->
 
 
 def main() -> int:
-    wanted = sorted({ord(ch) for ch in read_en_text(str(COPY_TABLE)) + read_generated_text() + LATIN_EXTRA
-                     + "".join(map(chr, range(0x20, 0x7F)))})
+    en_text = read_en_text(str(COPY_TABLE))
+    tag_wanted = sorted({ord(ch) for ch in en_text if ord(ch) >= TAG_START})
+    wanted = sorted({ord(ch) for ch in en_text + read_generated_text() + LATIN_EXTRA + "".join(map(chr, range(0x20, 0x7F)))
+                     if ord(ch) < TAG_START})
     cache: dict[str, tuple[set[int], str | None]] = {}
     missing_count = 0
     for font in TEXT_FONTS:
@@ -123,7 +132,13 @@ def main() -> int:
             if code not in have:
                 print(f"{font}: U+{code:04X} {chr(code)} missing")
                 missing_count += 1
-    for font in TEXT_FONTS:
+    for font, codes in ((TAG_FONT, tag_wanted), (NUMERAL_FONT, NUMERAL_CHARS)):
+        have = get_chain_chars(font, cache)
+        for code in codes:
+            if code not in have:
+                print(f"{font}: U+{code:04X} {chr(code)} missing")
+                missing_count += 1
+    for font in TEXT_FONTS + [NUMERAL_FONT]:
         for line in check_digit_widths(font):
             print(line)
             missing_count += 1
@@ -136,8 +151,8 @@ def main() -> int:
     if missing_count:
         print(f"check_glyphs: {missing_count} missing", file=sys.stderr)
         return 1
-    print(f"check_glyphs: ok ({len(wanted)} characters, {len(TEXT_FONTS)} text fonts, {len(ICON_FONTS)} icon fonts with "
-          f"{len(read_icons())} icons)")
+    print(f"check_glyphs: ok ({len(wanted)} characters, {len(TEXT_FONTS)} text fonts, {len(tag_wanted)} tag characters, "
+          f"the numeral, {len(ICON_FONTS)} icon fonts with {len(read_icons())} icons)")
     return 0
 
 

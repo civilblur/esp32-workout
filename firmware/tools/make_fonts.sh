@@ -6,6 +6,9 @@
 #   placeholder). Each font gets its role's line box (tools/fix_font_metrics.py):
 #     font_label    12 px 500  box 16      font_button  15 px 500  box 20      font_body     16 px 400  box 22
 #     font_item     20 px 400  box 26      font_title   28 px 300  box 32      font_readout  44 px 300  box 44
+#     font_numeral  96 px 300  box 96 (the boot screen's coefficient: 0-9 and "-" only)
+#   font_tag (12 px, box 16): the Japanese tags beside a label (DESIGN-LANGUAGE "Bilingual labels"), Noto Sans JP 400,
+#   only the CJK characters of the copy table's en column (a small fixed set).
 #   Icon fonts (font_icon 22, font_icon_tab 20, font_icon_small 16): only the icons of ui_kit/icons.h
 #   (tools/icon_chars.py), cut out of the Material Symbols Rounded variable font and fixed at FILL 0, wght 300,
 #   GRAD 0, opsz 20 (outline) with fontTools (python3 -m pip install fonttools) before lv_font_conv.
@@ -83,6 +86,12 @@ make_text_font font_body 16 400 22
 make_text_font font_item 20 400 26
 make_text_font font_title 28 300 32
 make_text_font font_readout 44 300 44 "${readout_ranges[@]}"
+make_text_font font_numeral 96 300 96 -r 0x20,0x2D,0x30-0x39
+
+# The Japanese tags: every character of the copy table's en column from U+3000 on (tools/copy_chars.py).
+tag_codes="$(python3 -c 'import sys; sys.path.insert(0, "tools"); from copy_chars import read_tag_codes; print(read_tag_codes("components/copy/include/copy/copy_table.inc"))')"
+make_font font_tag 12 NotoSansJP-Regular.otf "" -r "$tag_codes"
+python3 tools/fix_font_metrics.py "$out_dir/font_tag.c" 16
 
 # The icons (ui_kit/icons.h, type tokens kTypeIcon*): a static instance of the variable font with only those glyphs.
 icon_codes="$(python3 tools/icon_chars.py "$font_dir/MaterialSymbolsRounded.codepoints")"
