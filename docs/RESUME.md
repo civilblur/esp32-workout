@@ -26,7 +26,9 @@ Full list with file:line: `docs/superpowers/plans/2026-12-24-server-core-final-r
 resends (I-4); any paired device may push under another device's writer id (bind device → writer?); a bad record
 blocks the outbox (422 `invalid_record` with `index`: skip or park it); monthly series can reach 121 points (size for
 it); a changed seed record under the same id never reaches an existing DB; `is_better` can overflow on
-`logged_at_ms` = i64::MIN. Rulings in force: plain HTTP on the LAN (remote via Tailscale); the username-existence tell
+`logged_at_ms` = i64::MIN. From plan 3b Task 1's review: after a restart a record id can be handed out again when its line was damaged
+(the id counter comes only from replayed records, `journal.cpp:139`); once records are pushed this could overwrite one
+on the server — persist the largest acked id counter in `meta.json` with the ack. Rulings in force: plain HTTP on the LAN (remote via Tailscale); the username-existence tell
 via limiter eviction accepted; permission hardening stops at 0700/0600 + umask + exact names + no symlinks.
 
 ## Carry into plan 3b / 3c (from plan 3a's reviews)
