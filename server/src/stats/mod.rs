@@ -13,6 +13,9 @@ pub use history::History;
 pub use muscle_groups::{MuscleGroups, muscle_groups};
 pub use training_days::{TrainingDays, training_days};
 
+/// The most weeks `all` covers (10 years), so a bad date in a record or query can't make a huge reply.
+const MAX_WEEKS: i32 = 520;
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Range {
     W4,
@@ -53,7 +56,9 @@ impl Range {
             Range::M6 => 26,
             Range::Y1 => 52,
             Range::All => {
-                return first_training_day.map_or(this_week, |d| d.week_start().min(this_week));
+                let oldest = this_week.plus(-7 * (MAX_WEEKS - 1));
+                return first_training_day
+                    .map_or(this_week, |d| d.week_start().clamp(oldest, this_week));
             }
         };
         this_week.plus(-7 * (weeks - 1))

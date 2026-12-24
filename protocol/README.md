@@ -123,7 +123,7 @@ fixes the carried weight), `rest_s` 90 and `sets` × `reps` from the mockups; ro
 ### Stats replies
 
 Query for all four: `range` = `4w`, `12w` (default), `6m` (26 weeks), `1y` (52 weeks) or `all` (from the week of the
-first training day); unknown → 400 `bad_range`. `today` = `YYYY-MM-DD` (default: the server's UTC date); bad → 400
+first training day, at most 520 weeks ending with the current week; older sessions are outside the range); unknown → 400 `bad_range`. `today` = `YYYY-MM-DD` (default: the server's UTC date); bad → 400
 `bad_today`. Weeks start on Monday and the range ends with the current week; days are the writer's local dates.
 A set counts when it is not hidden, its `weight_g` and `reps` are integers and its session and exercise exist;
 a hidden session counts again if one of its sets changed after it (R22).

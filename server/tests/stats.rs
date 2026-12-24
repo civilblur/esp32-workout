@@ -499,3 +499,43 @@ async fn sets_without_session_or_exercise_are_skipped() {
     .await;
     assert_eq!(r.json["sessions"], 0);
 }
+
+#[tokio::test]
+async fn range_all_is_capped_at_520_weeks() {
+    let app = TestApp::new();
+    let auth = authed(&app).await;
+    app.log_session("0001-01-01", &[(&bench(), 40000, 8)]);
+    app.log_session("1970-01-01", &[(&bench(), 45000, 8)]);
+    app.log_session("2026-12-21", &[(&bench(), 60000, 8)]);
+    let monday = Day::parse("2026-12-21").unwrap();
+    let first = monday.plus(-7 * 519).to_string();
+    for p in ["training-days", "muscle-groups"] {
+        let r = get(&app, &auth, &format!("/api/v1/stats/{p}?range=all&{TODAY}")).await;
+        assert_eq!(r.status, 200, "{}", r.json["error"]);
+        let weeks = r.json["weeks"].as_array().unwrap();
+        assert_eq!(weeks.len(), 520, "{p}");
+        assert_eq!(weeks[0]["start"], first.as_str(), "{p}");
+        assert_eq!(weeks[519]["start"], "2026-12-21", "{p}");
+    }
+    // Sessions before the cap are outside the range.
+    let r = get(
+        &app,
+        &auth,
+        &format!("/api/v1/stats/exercises/{}?range=all&{TODAY}", bench()),
+    )
+    .await;
+    assert_eq!(r.json["sessions"], 1);
+    assert_eq!(r.json["points"].as_array().unwrap().len(), 1);
+
+    // A far `today` is bounded by the same cap.
+    for p in ["training-days", "muscle-groups"] {
+        let r = get(
+            &app,
+            &auth,
+            &format!("/api/v1/stats/{p}?range=all&today=9999-12-31"),
+        )
+        .await;
+        assert_eq!(r.status, 200, "{}", r.json["error"]);
+        assert_eq!(r.json["weeks"].as_array().unwrap().len(), 520, "{p}");
+    }
+}
