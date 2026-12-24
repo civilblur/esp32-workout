@@ -1,5 +1,6 @@
 # app
 
-Wiring of screens, models and services.
-
-Not built yet. Plan: `docs/superpowers/specs/2026-12-24-workout-app-design.md` → "Firmware slices".
+The thin app core: `model/start_plan` (crash count, safe start, `should_start_wifi`), `model/page_stack`,
+`model/serial_command` (tap, drag, tap-text, type, wifi-join, memory, log-dump; erase-user-data and crash in test
+builds), `serial_dispatch`, `find_label`, the safe start screen. `app::start_app` is declared in `app.h`; Task 6 defines
+it. Never requires `board` (board requires app): what it needs from the board comes in as function objects.

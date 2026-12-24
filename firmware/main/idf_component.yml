@@ -1,11 +1,4 @@
-## Registry components for the firmware, pinned exactly; the board's own are listed here too until components/board's
-## idf_component.yml is copied (Task 3). Build once after a change (firmware/tools/queue-device.sh build) and commit
-## dependencies.lock.
+## Registry components of main itself: none. The board's are in components/board/idf_component.yml, pinned exactly;
+## build once after a change (firmware/tools/queue-device.sh build) and commit dependencies.lock.
 dependencies:
   idf: ">=5.5.1,<5.6.0"
-  espressif/esp_lcd_st7701: "==2.0.3"
-  espressif/esp_lcd_panel_io_additions: "==1.0.1~1"  # 3-wire SPI that sends the ST7701S init sequence
-  espressif/esp_lcd_touch: "==1.2.1"
-  espressif/esp_lcd_touch_gt911: "==1.2.1"
-  espressif/esp_lvgl_port: "==2.9.0"
-  lvgl/lvgl: "==9.2.2"  # the simulator's pin too (tools/deps.txt)
