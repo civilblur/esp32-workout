@@ -8,6 +8,7 @@
 #include "demo/memory_journal_files.h"
 #include "fakes/fake_scheduler.h"
 #include "journal/model/record_line.h"
+#include "journal/model/sync_marks.h"
 #include "journal/service/inline_journal_writer.h"
 #include "journal/service/writer_cache.h"
 
@@ -18,6 +19,7 @@ using journal::JournalState;
 using journal::Record;
 using journal::RecordId;
 using journal::RecordKind;
+using journal::SyncMarks;
 using journal::WriterId;
 
 namespace {
@@ -61,6 +63,37 @@ std::vector<std::string> data_of(const std::vector<Record>& records) {
   return data;
 }
 
+constexpr int64_t kNovember = 1795000000000;  // 2026-11-18 UTC
+constexpr int64_t kOctober = 1792000000000;   // 2026-10-14 UTC
+const char* const kDbId = "db0000000000000000000000000000d1";
+
+std::vector<uint64_t> seqs_of(const shared::Result<std::vector<Record>>& records) {
+  REQUIRE(records.has_value());
+  std::vector<uint64_t> seqs;
+  for (const Record& record : *records) seqs.push_back(record.seq);
+  return seqs;
+}
+
+// Changes one byte of the month file's line with this set number.
+void damage_line(MemoryJournalFiles& files, std::string_view name, int number) {
+  std::string text = read_file(files, name);
+  const size_t at = text.find(R"("set_no":)" + std::to_string(number) + "}");
+  REQUIRE(at != std::string::npos);
+  text[at + 1] ^= 1;
+  REQUIRE(files.replace_file(name, text).has_value());
+}
+
+// A record as the server sends it: another writer, no sequence number.
+Record make_pulled(int64_t changed_at_ms = kTime) {
+  Record record;
+  record.id = RecordId::parse_hex("aa000000000000000000000000000001").value();
+  record.kind = RecordKind::set;
+  record.changed_at_ms = changed_at_ms;
+  record.writer = RecordId::parse_hex("e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5").value();
+  record.data = R"({"set_no":9})";
+  return record;
+}
+
 std::vector<std::string> sets(std::initializer_list<int> numbers) {
   std::vector<std::string> data;
   for (const int number : numbers) data.push_back(R"({"set_no":)" + std::to_string(number) + "}");
@@ -76,7 +109,8 @@ TEST_CASE("journal.new_journal_writes_meta") {
   const Opened opened = open(journal);
   REQUIRE(opened.result.has_value());
   CHECK(opened.records.empty());
-  CHECK(read_file(files, "meta.json") == R"({"v":1,"writer":"d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1","ack":0})");
+  CHECK(read_file(files, "meta.json") ==
+        R"({"v":1,"writer":"d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1","ack":0,"db":"","since":0,"ids":0})");
   CHECK(journal.get_status().state == JournalState::ok);
   CHECK(journal.get_status().total_bytes > 0);
   CHECK(journal.get_writer() == make_writer());
@@ -417,7 +451,8 @@ TEST_CASE("journal.missing_meta_takes_newest_writer") {
   CHECK(journal.get_last_seq() == 3);
   CHECK(journal.get_acked_seq() == 0);
   CHECK(journal.make_record_id().to_hex() == "bbbbbbbbbbbbbbbb0000000000000005");
-  CHECK(read_file(files, "meta.json") == R"({"v":1,"writer":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","ack":0})");
+  CHECK(read_file(files, "meta.json") ==
+        R"({"v":1,"writer":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","ack":0,"db":"","since":0,"ids":4})");
 }
 
 TEST_CASE("journal.record_ids_continue_after_reopen") {
@@ -523,4 +558,227 @@ TEST_CASE("journal.one_usage_read_per_append") {
   // The status still counts the appended bytes.
   CHECK(journal.get_status().used_bytes == files.get_usage()->total_bytes - files.get_usage()->free_bytes);
   CHECK(journal.get_status().total_bytes == 4 * 1024 * 1024);
+}
+
+TEST_CASE("journal.sync_marks_round_trip") {
+  MemoryJournalFiles files;
+  const SyncMarks marks{2, kDbId, 25};
+  {
+    Journal journal{files, false};
+    REQUIRE(open(journal).result.has_value());
+    CHECK(journal.get_sync_marks() == SyncMarks{});
+    for (int number = 1; number <= 3; ++number) REQUIRE(append_set(journal, number));
+    REQUIRE(journal.write_sync_marks(marks).has_value());
+    CHECK(journal.get_sync_marks() == marks);
+    CHECK(journal.get_acked_seq() == 2);
+  }
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  CHECK(journal.get_sync_marks() == marks);
+  CHECK(journal.get_last_seq() == 3);
+  const std::string meta = read_file(files, "meta.json");
+  CHECK(meta.find(R"("db":"db0000000000000000000000000000d1")") != std::string::npos);
+  CHECK(meta.find(R"("since":25)") != std::string::npos);
+  CHECK(meta.find(R"("ids":3)") != std::string::npos);
+}
+
+TEST_CASE("journal.marks_refuse_an_ack_past_the_last_seq") {
+  MemoryJournalFiles files;
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  for (int number = 1; number <= 3; ++number) REQUIRE(append_set(journal, number));
+  const std::string meta = read_file(files, "meta.json");
+  for (const SyncMarks& marks : {SyncMarks{4, kDbId, 0}, SyncMarks{1, kDbId, -1}, SyncMarks{1, "XYZ", 0},
+                                 SyncMarks{1, std::string(65, 'a'), 0}}) {
+    const auto refused = journal.write_sync_marks(marks);
+    REQUIRE_FALSE(refused.has_value());
+    CHECK(refused.error() == shared::Error::input_invalid);
+  }
+  CHECK(read_file(files, "meta.json") == meta);
+  CHECK(journal.get_sync_marks() == SyncMarks{});
+}
+
+TEST_CASE("journal.failed_marks_write_keeps_the_old_marks") {
+  MemoryJournalFiles files;
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  REQUIRE(append_set(journal, 1));
+  files.set_failing(true);
+  const auto failed = journal.write_sync_marks({1, kDbId, 5});
+  REQUIRE_FALSE(failed.has_value());
+  CHECK(failed.error() == shared::Error::storage_failed);
+  CHECK(journal.get_sync_marks() == SyncMarks{});
+}
+
+TEST_CASE("journal.marks_on_a_read_only_journal_are_unsupported") {
+  MemoryJournalFiles files;
+  Journal journal{files, true};
+  REQUIRE(open(journal).result.has_value());
+  const auto refused = journal.write_sync_marks({0, kDbId, 1});
+  REQUIRE_FALSE(refused.has_value());
+  CHECK(refused.error() == shared::Error::unsupported);
+  CHECK(files.list_files().value().empty());
+}
+
+TEST_CASE("journal.meta_from_plan_3b_reads_as_no_server") {
+  MemoryJournalFiles files;
+  REQUIRE(files.replace_file("meta.json", R"({"v":1,"writer":"d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1","ack":0})"));
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  CHECK(journal.get_sync_marks() == SyncMarks{0, "", 0});
+  CHECK(journal.get_status().state == JournalState::ok);
+}
+
+TEST_CASE("journal.bad_db_id_reads_as_empty") {
+  MemoryJournalFiles files;
+  REQUIRE(files.replace_file("meta.json",
+                             R"({"v":1,"writer":"d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1","ack":0,"db":"XYZ","since":-3})"));
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  CHECK(journal.get_sync_marks() == SyncMarks{0, "", 0});
+}
+
+TEST_CASE("journal.id_counter_survives_a_damaged_last_line") {
+  MemoryJournalFiles files;
+  {
+    Journal journal{files, false};
+    REQUIRE(open(journal).result.has_value());
+    for (int number = 1; number <= 3; ++number) REQUIRE(append_set(journal, number));
+    REQUIRE(journal.write_sync_marks({0, kDbId, 0}).has_value());
+  }
+  damage_line(files, kMonth, 3);
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  CHECK(journal.get_skipped_line_count() == 1);
+  CHECK(journal.make_record_id().to_hex() == "d1d1d1d1d1d1d1d10000000000000004");
+}
+
+TEST_CASE("journal.next_seq_after_a_failed_append") {
+  MemoryJournalFiles files;
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  REQUIRE(append_set(journal, 1));
+  files.set_failing_after(10);
+  CHECK_FALSE(append_set(journal, 2));
+  const auto written = journal.append({make_set(journal, 3)}, AppendKind::set);
+  REQUIRE(written.has_value());
+  CHECK(written->front().seq == 2);
+}
+
+TEST_CASE("journal.outbox_is_own_records_in_seq_order") {
+  MemoryJournalFiles files;
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  REQUIRE(append_set(journal, 1));
+  REQUIRE(journal.append({make_set(journal, 2, kNovember)}, AppendKind::set).has_value());
+  REQUIRE(append_set(journal, 3));
+  REQUIRE(read_file(files, "2026-11.jl") != "<missing>");
+  Journal again{files, false};
+  REQUIRE(open(again).result.has_value());
+  for (const Journal* each : {&journal, &again}) {
+    CHECK(seqs_of(each->read_outbox(0, 50)) == std::vector<uint64_t>{1, 2, 3});
+    CHECK(seqs_of(each->read_outbox(1, 1)) == std::vector<uint64_t>{2});
+    CHECK(seqs_of(each->read_outbox(3, 50)).empty());
+    CHECK(seqs_of(each->read_outbox(0, 0)).empty());
+  }
+}
+
+TEST_CASE("journal.outbox_skips_a_damaged_line") {
+  MemoryJournalFiles files;
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  for (int number = 1; number <= 3; ++number) REQUIRE(append_set(journal, number));
+  damage_line(files, kMonth, 2);
+  CHECK(seqs_of(journal.read_outbox(0, 50)) == std::vector<uint64_t>{1, 3});
+}
+
+TEST_CASE("journal.outbox_fails_on_an_unreadable_file") {
+  MemoryJournalFiles files;
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  REQUIRE(journal.append({make_set(journal, 1, kNovember)}, AppendKind::set).has_value());
+  REQUIRE(append_set(journal, 2));
+  files.set_unreadable(true);
+  const auto outbox = journal.read_outbox(0, 50);
+  REQUIRE_FALSE(outbox.has_value());
+  CHECK(outbox.error() == shared::Error::storage_failed);
+}
+
+TEST_CASE("journal.outbox_of_an_unavailable_journal_is_unsupported") {
+  MemoryJournalFiles files;
+  files.set_unreadable(true);
+  Journal journal{files, false};
+  REQUIRE_FALSE(open(journal).result.has_value());
+  CHECK(journal.read_outbox(0, 50).error() == shared::Error::unsupported);
+}
+
+TEST_CASE("journal.outbox_reads_only_the_files_it_needs") {
+  MemoryJournalFiles files;
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  int number = 0;
+  for (const int64_t month : {kOctober, kNovember, kTime}) {
+    for (int i = 0; i < 10; ++i) {
+      ++number;
+      REQUIRE(journal.append({make_set(journal, number, month)}, AppendKind::set).has_value());
+    }
+  }
+  const int32_t before = files.get_read_count();
+  CHECK(seqs_of(journal.read_outbox(20, 5)) == std::vector<uint64_t>{21, 22, 23, 24, 25});
+  CHECK(files.get_read_count() == before + 1);
+  // A full batch from the first month leaves the later ones unread.
+  CHECK(seqs_of(journal.read_outbox(0, 5)) == std::vector<uint64_t>{1, 2, 3, 4, 5});
+  CHECK(files.get_read_count() == before + 2);
+}
+
+TEST_CASE("journal.pulled_records_leave_the_time_floor") {
+  constexpr int64_t kNextYear = kTime + 365LL * 24 * 3600 * 1000;
+  MemoryJournalFiles files;
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  REQUIRE(append_set(journal, 1));
+  REQUIRE(journal.append({make_pulled(kNextYear)}, AppendKind::pulled).has_value());
+  CHECK(journal.get_newest_change_ms() == kTime + 1);
+  Journal again{files, false};
+  CHECK(open(again).records.size() == 2);
+  CHECK(again.get_newest_change_ms() == kTime + 1);
+}
+
+TEST_CASE("journal.pulled_append_keeps_writer_and_no_seq") {
+  MemoryJournalFiles files;
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  REQUIRE(append_set(journal, 1));
+  const std::string before = read_file(files, kMonth);
+  const Record pulled = make_pulled();
+  const auto written = journal.append({pulled}, AppendKind::pulled);
+  REQUIRE(written.has_value());
+  CHECK(written->front().writer == pulled.writer);
+  CHECK(written->front().seq == 0);
+  const std::string line = read_file(files, kMonth).substr(before.size());
+  CHECK(line.find(R"("writer":"e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5")") != std::string::npos);
+  CHECK(line.find(R"("seq")") == std::string::npos);
+  CHECK(journal.get_last_seq() == 1);
+  CHECK(seqs_of(journal.read_outbox(0, 50)) == std::vector<uint64_t>{1});
+
+  Journal again{files, false};
+  const Opened opened = open(again);
+  REQUIRE(opened.records.size() == 2);
+  CHECK(opened.records.back().writer == pulled.writer);
+  CHECK(opened.records.back().seq == 0);
+  CHECK(again.get_writer() == make_writer());
+  CHECK(again.get_last_seq() == 1);
+
+  Record numbered = make_pulled();
+  numbered.seq = 5;
+  const auto refused = again.append({numbered}, AppendKind::pulled);
+  REQUIRE_FALSE(refused.has_value());
+  CHECK(refused.error() == shared::Error::input_invalid);
+
+  files.set_capacity(40 * 1024);  // above the set reserve, below the edit reserve
+  const std::string full = read_file(files, kMonth);
+  const auto no_room = again.append({make_pulled()}, AppendKind::pulled);
+  REQUIRE_FALSE(no_room.has_value());
+  CHECK(no_room.error() == shared::Error::storage_full);
+  CHECK(read_file(files, kMonth) == full);
 }

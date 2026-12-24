@@ -29,6 +29,7 @@ class MemoryJournalFiles final : public journal::JournalFiles {
   void set_unreadable(bool is_unreadable) { is_unreadable_ = is_unreadable; }  // list_files and read_file fail
   void cut_file(std::string_view name, size_t size);  // a power cut: keeps the first `size` bytes
   int32_t get_usage_read_count() const { return usage_read_count_; }
+  int32_t get_read_count() const { return read_count_; }  // read_file calls on month files so far
 
  private:
   int64_t get_used_bytes() const;
@@ -37,6 +38,7 @@ class MemoryJournalFiles final : public journal::JournalFiles {
   int64_t capacity_ = 4 * 1024 * 1024;  // the journal partition
   mutable int32_t usage_read_count_ = 0;
   std::optional<size_t> failing_after_;
+  mutable int32_t read_count_ = 0;
   bool is_failing_ = false;
   bool is_truncate_failing_ = false;
   bool is_unreadable_ = false;

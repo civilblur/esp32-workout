@@ -12,8 +12,11 @@ namespace journal {
 // CRC-32 (IEEE, as zlib.crc32).
 uint32_t crc32(std::string_view bytes);
 
-// The journal's line on flash: the record envelope as one JSON object (`seq` left out when 0), a space, the CRC-32 of
-// the JSON bytes as 8 lower-case hex characters, "\n". `data` is written as it is.
+// The record envelope as one JSON object (`seq` left out when 0). `data` is written as it is.
+std::string encode_record_json(const Record& record);
+
+// The journal's line on flash: encode_record_json, a space, the CRC-32 of the JSON bytes as 8 lower-case hex
+// characters, "\n".
 std::string encode_record_line(const Record& record);
 
 // A line without its "\n". protocol_invalid on a bad CRC or a bad envelope (decode_record_json).

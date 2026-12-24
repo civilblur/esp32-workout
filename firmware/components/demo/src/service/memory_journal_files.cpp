@@ -17,6 +17,7 @@ shared::Result<std::vector<std::string>> MemoryJournalFiles::list_files() const 
 }
 
 shared::Result<std::string> MemoryJournalFiles::read_file(std::string_view name) const {
+  if (name.ends_with(".jl")) ++read_count_;
   if (is_unreadable_) return failed();
   const auto found = files_.find(name);
   if (found == files_.end()) return std::unexpected(shared::Error::not_found);

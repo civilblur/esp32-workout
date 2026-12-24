@@ -46,8 +46,9 @@ Record make_own_record(const RecordId& id, RecordKind kind, RecordTime now, bool
 // The conflict rule (R9): does version `a` replace version `b`? A full tie keeps `b`.
 bool is_newer(const Record& a, const Record& b);
 
-// What an append is for: a logged set may use more of a nearly full journal than an edit.
-enum class AppendKind { set, edit };
+// What an append is for: a logged set may use more of a nearly full journal than an edit. `pulled` is another writer's
+// records from the server: they keep their writer, have no seq and use the edit reserve.
+enum class AppendKind { set, edit, pulled };
 
 // The free space an append must leave behind.
 inline constexpr int64_t kSetReserveBytes = 16 * 1024;

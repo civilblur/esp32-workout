@@ -56,7 +56,7 @@ uint32_t crc32(std::string_view bytes) {
   return ~crc;
 }
 
-std::string encode_record_line(const Record& record) {
+std::string encode_record_json(const Record& record) {
   const std::string_view kind_name =
       record.kind == RecordKind::other ? std::string_view{record.kind_name} : to_kind_name(record.kind);
   std::string line = R"({"id":")" + record.id.to_hex() + R"(","kind":)" + to_json_string(kind_name);
@@ -68,6 +68,11 @@ std::string encode_record_line(const Record& record) {
   line += R"(,"hidden":)";
   line += record.is_hidden ? "true" : "false";
   line += R"(,"data":)" + record.data + '}';
+  return line;
+}
+
+std::string encode_record_line(const Record& record) {
+  std::string line = encode_record_json(record);
   const uint32_t crc = crc32(line);
   line += ' ';
   line += to_crc_text(crc);

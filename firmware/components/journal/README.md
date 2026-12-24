@@ -8,8 +8,10 @@ The durable record store on the device (LittleFS): never loses a logged set.
 - `model/record_data.h`: what the slices' codecs share; a data key a codec doesn't know is kept and written back.
 - `model/seed_records.h`: the records of `protocol/seed.json`, built in. `seed_records.inc` is generated: after a change
   to `seed.json` run `python3 -I firmware/tools/make_seed_records.py` from the repo root (the host tests fail until then).
-- `service/journal.h`: `meta.json` (writer id, acknowledged number) and one append-only file per UTC month
-  (`YYYY-MM.jl`). The only bytes it ever cuts are a torn tail and those of a failed append.
+- `model/sync_marks.h`: what sync keeps in the journal (acknowledged number, database id, pull cursor).
+- `service/journal.h`: `meta.json` (writer id, sync marks, record-id counter) and one append-only file per UTC month
+  (`YYYY-MM.jl`). The only bytes it ever cuts are a torn tail and those of a failed append. `read_outbox` reads the
+  records the server hasn't confirmed.
 - `port/journal_files.h`: the folder (tests and simulator: `demo::MemoryJournalFiles`).
 - `port/journal_writer.h`, `service/inline_journal_writer.h`: how the app appends; `on_done` runs as a main-loop job.
 

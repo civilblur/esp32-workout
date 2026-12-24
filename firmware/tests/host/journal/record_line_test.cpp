@@ -208,3 +208,15 @@ TEST_CASE("journal.protocol_fixtures_decode") {
   }
   CHECK(count == 8);
 }
+
+TEST_CASE("record_line.json_is_the_line_without_crc") {
+  const Record record = make_record(RecordKind::set);
+  const std::string line = journal::encode_record_line(record);
+  const std::string json = journal::encode_record_json(record);
+  CHECK(line.size() == json.size() + 10);  // a space, 8 of CRC, the newline
+  CHECK(line.substr(0, json.size()) == json);
+  CHECK(json.back() == '}');
+  const auto decoded = journal::decode_record_json(json);
+  REQUIRE(decoded.has_value());
+  check_equal(*decoded, record);
+}

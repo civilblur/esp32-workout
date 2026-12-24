@@ -31,6 +31,28 @@ and `load_training.h`, `firmware/tools/device.sh journal-init`. Host tests: `tes
   on the board with an empty journal: 112–115 ms, `app_main` with at least 5,020 of 8,192 B of stack never used.
 - Recovery and restore: [DEVELOPMENT.md](../DEVELOPMENT.md), "The journal partition".
 
+## Sync marks
+
+`meta.json` is `{"v":1,"writer":…,"ack":…,"db":…,"since":…,"ids":…}`, replaced whole at each write. The sync writes the
+[sync marks](../GLOSSARY.md) through `write_sync_marks`; the journal fills in the rest.
+
+| Key | Meaning |
+| --- | --- |
+| `ack` | the acknowledged sequence number: the server has every own record up to it |
+| `db` | the server's database id; empty: no server seen |
+| `since` | the pull cursor |
+| `ids` | the record-id counter at this write, so an id already sent is not made again when its line is damaged |
+
+A missing or bad `db`, `since` or `ids` reads as empty or 0, so an older `meta.json` opens as "no server seen".
+
+- The outbox (`read_outbox`) is this journal's own records above a sequence number, oldest first. A month file that
+  can't be read fails the whole read, so the ack never passes records that were not sent.
+- Pulled records (`AppendKind::pulled`) keep their writer, have no sequence number, use the edit reserve and leave the
+  time floor for approximate times alone.
+- Known limit, two flash faults in a row: if an append fails and cutting its bytes off fails too, the journal turns
+  read-only, and the next start reads those bytes as records. A set logged again after that is then there twice, and
+  sync does not remove one: two identical sets in a row are normal training, so undo one by hand.
+
 ## Sim scenarios
 
 `home.journal_full`, `home.journal_unavailable`, `session.full`, `app_states` (a safe start writes nothing). The
