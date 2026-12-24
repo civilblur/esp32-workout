@@ -11,19 +11,19 @@ sessions; no new work started after that.
 
 Executed with superpowers:subagent-driven-development; each lane has a ledger (git-ignored) — **read it first**:
 - **Plan 3a, firmware look** — `docs/superpowers/plans/2026-12-24-firmware-look.md`, branch `firmware-look` in this
-  checkout; ledger `.superpowers/sdd/2026-12-24-firmware-look/progress.md`. Tasks 1–8 complete and reviewed; Task 9
-  (setup pages) committed 3639d93, review was running; Task 10 (flash + docs) was running at the pause (see ledger
-  tail). Remaining: finish T9 review (+fixes), T10, final whole-branch review (opus), one fix wave, merge to main, push.
+  checkout; ledger `.superpowers/sdd/2026-12-24-firmware-look/progress.md`. Tasks 1–8 complete and reviewed; Tasks 1–9
+  reviewed; Task 10 done (flashed: the board now shows the new look, V1.2.0, joins, HOME) but its task review is not run.
+  Remaining: T10 review, final whole-branch review (opus), one fix wave, merge to main, push.
 - **Plan 2, server core** — `docs/superpowers/plans/2026-12-24-server-core.md`, worktree
   `/Users/caw/git/esp32-workout-server`, branch `server-core`; ledger
-  `/Users/caw/git/esp32-workout-server/.superpowers/sdd/2026-12-24-server-core/progress.md`. Tasks 1–6 complete;
-  Task 7 (sync API) committed 8c87bb4, opus review was running; Task 8 (stats) implementer was running. Open: Task 5
+  `/Users/caw/git/esp32-workout-server/.superpowers/sdd/2026-12-24-server-core/progress.md`. Tasks 1–7 complete
+  and reviewed; Task 8 (stats) committed 55ea0c0, review not run. Open: Task 8 review, Task 5
   fix round 2 (login limiter eviction — see ledger), Task 9 (config, backup, Docker, smoke test; docker build is a
   heavy run, offline), final review, merge, push. One server implementer at a time in the worktree (ruling).
 - **Plans 3b / 3c** (firmware domain + screens) written and committed on firmware-look; 3b's seed ids aligned to the
   server's `protocol/seed.json` (ruling in the plan). Start after 3a merges. 3b Task 12 needs a one-time
   `device.sh journal-init` (old art data in the journal region).
-- The board runs plan 1's firmware (V1.1.x) unless Task 10 flashed the new look (ledger says).
+- The board runs the new look (V1.2.0, commit 0f58f91). 👉 Owner: look at the board's frame and setup pages vs the mockups.
 
 ## Owner look (plan 3a)
 
