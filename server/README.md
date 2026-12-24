@@ -45,6 +45,32 @@ start if one cannot be. A directory it cannot chmod is accepted only when it bel
 nobody else can write into it. The backups are in the same volume as the database: copy them elsewhere
 to survive a lost disk.
 
+## Restore
+
+A backup is a whole database. From the repo root, with the date of the copy you want:
+
+```
+docker compose -f server/compose.yaml stop workoutd
+docker compose -f server/compose.yaml run --rm --no-deps --entrypoint sh workoutd -c \
+  'ls /data/backup'                                             # the copies there are
+docker compose -f server/compose.yaml run --rm --no-deps --entrypoint sh workoutd -c \
+  'umask 077 && rm -f /data/workout.db-wal /data/workout.db-shm /data/workout.db-journal &&
+   cp /data/backup/workout-YYYY-MM-DD.db /data/workout.db'
+docker compose -f server/compose.yaml start workoutd
+```
+
+This overwrites the current database. To keep it, first copy it out with
+`docker compose -f server/compose.yaml cp workoutd:/data ./data-before-restore`, after the `stop`. Remove the
+`-wal` file as above: left behind, it would be replayed over the restored copy.
+
+**After a restore the devices need a resync.** The restored server's change numbers are older than the devices' pull
+cursors, so they can miss new changes without noticing, and they don't send again what the server acknowledged after
+the backup was made. Nothing is deleted from a device's journal by this, but there is no resync yet: plan 4 adds a
+`db_id` to the `/sync` and `/changes` replies so a device notices a restored server and sends its journal again.
+
+Also check accounts and devices: whatever changed after the backup is undone, so a device revoked since then is
+accepted again (revoke it again) and one paired since then has to be paired again.
+
 ## First account
 
 Until the web app's setup page exists (plan 5), use curl. The server prints `setup token: …` once per start while no
