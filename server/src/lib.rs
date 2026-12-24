@@ -1,4 +1,5 @@
 pub mod api;
+pub mod auth;
 pub mod clock;
 pub mod conflict;
 pub mod error;

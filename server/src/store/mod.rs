@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod records;
 
 use crate::error::StoreError;

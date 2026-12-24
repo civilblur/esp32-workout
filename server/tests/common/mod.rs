@@ -47,6 +47,20 @@ impl TestApp {
         TestApp { state, clock }
     }
 
+    /// Sets up `owner` / `secret1` and returns the `sibyl_session=…` pair.
+    pub async fn account_cookie(&self) -> String {
+        let r = self
+            .call(
+                "POST",
+                "/api/v1/setup",
+                Some(serde_json::json!({"username": "owner", "password": "secret1"})),
+                &Auth::None,
+            )
+            .await;
+        assert_eq!(r.status, 201, "{}", r.text);
+        cookie_pair(&r.headers)
+    }
+
     pub async fn call(&self, method: &str, path: &str, body: Option<Value>, auth: &Auth) -> Resp {
         match body {
             Some(v) => {
@@ -78,6 +92,9 @@ impl TestApp {
         match auth {
             Auth::None => {}
             Auth::Bearer(t) => req = req.header("authorization", format!("Bearer {t}")),
+            Auth::Cookie(t) if t.starts_with("sibyl_session=") => {
+                req = req.header("cookie", t.as_str())
+            }
             Auth::Cookie(t) => req = req.header("cookie", format!("sibyl_session={t}")),
         }
         let resp = router(self.state.clone())
@@ -161,4 +178,10 @@ pub fn batch(
 
 pub fn hex_id(n: u32) -> String {
     format!("{n:032x}")
+}
+
+/// The `sibyl_session=…` pair of a Set-Cookie header.
+pub fn cookie_pair(headers: &HeaderMap) -> String {
+    let c = headers["set-cookie"].to_str().unwrap();
+    c.split(';').next().unwrap().to_string()
 }

@@ -1,0 +1,86 @@
+//! Accounts and web sessions (R23–R25). Only hashes are stored: of passwords (PHC) and of session tokens.
+
+use crate::error::StoreError;
+use rusqlite::{Connection, OptionalExtension, params};
+
+pub fn count(c: &Connection) -> Result<i64, StoreError> {
+    Ok(c.query_row("SELECT COUNT(*) FROM accounts", [], |r| r.get(0))?)
+}
+
+/// `Ok(None)` when the (already lowercased) name is taken.
+pub fn create(
+    c: &Connection,
+    username: &str,
+    password_hash: &str,
+    now_ms: i64,
+) -> Result<Option<i64>, StoreError> {
+    let n = c.execute(
+        "INSERT OR IGNORE INTO accounts (username, password_hash, created_at_ms) VALUES (?1, ?2, ?3)",
+        params![username, password_hash, now_ms],
+    )?;
+    Ok(if n == 0 {
+        None
+    } else {
+        Some(c.last_insert_rowid())
+    })
+}
+
+/// The account id and its password hash.
+pub fn find(c: &Connection, username: &str) -> Result<Option<(i64, String)>, StoreError> {
+    Ok(c.query_row(
+        "SELECT id, password_hash FROM accounts WHERE username = ?1",
+        [username],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+    .optional()?)
+}
+
+pub fn list(c: &Connection) -> Result<Vec<String>, StoreError> {
+    let mut st = c.prepare("SELECT username FROM accounts ORDER BY username")?;
+    let rows = st.query_map([], |r| r.get(0))?;
+    Ok(rows.collect::<Result<Vec<String>, _>>()?)
+}
+
+pub fn create_session(
+    c: &Connection,
+    account_id: i64,
+    token_hash: &str,
+    expires_at_ms: i64,
+) -> Result<(), StoreError> {
+    c.execute(
+        "INSERT INTO web_sessions (token_hash, account_id, expires_at_ms) VALUES (?1, ?2, ?3)",
+        params![token_hash, account_id, expires_at_ms],
+    )?;
+    Ok(())
+}
+
+/// The account id and user name of a live (unexpired) session.
+pub fn session_account(
+    c: &Connection,
+    token_hash: &str,
+    now_ms: i64,
+) -> Result<Option<(i64, String)>, StoreError> {
+    Ok(c.query_row(
+        "SELECT a.id, a.username FROM web_sessions s JOIN accounts a ON a.id = s.account_id \
+             WHERE s.token_hash = ?1 AND s.expires_at_ms > ?2",
+        params![token_hash, now_ms],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+    .optional()?)
+}
+
+pub fn delete_session(c: &Connection, token_hash: &str) -> Result<(), StoreError> {
+    c.execute(
+        "DELETE FROM web_sessions WHERE token_hash = ?1",
+        [token_hash],
+    )?;
+    Ok(())
+}
+
+pub fn purge_expired_sessions(c: &Connection, now_ms: i64) -> Result<(), StoreError> {
+    c.execute(
+        "DELETE FROM web_sessions WHERE expires_at_ms <= ?1",
+        [now_ms],
+    )?;
+    Ok(())
+}
