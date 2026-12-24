@@ -46,8 +46,8 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 
 | Term | Meaning | Not to be confused with |
 | --- | --- | --- |
-| Journal | The device's durable record store on its flash: every exercise, routine, session and set, as records with ids. | Seed data | The owner's exercises, Routines A and B, the rotation and the settings, with fixed ids in `protocol/seed.json`, created by the server on its first start and by the device on its first start; editable like any record. | |
-| Event log |
+| Journal | The device's durable record store on its flash: every exercise, routine, session and set, as records with ids. | Event log |
+| Seed data | The owner's exercises, Routines A and B, the rotation and the settings, with fixed ids in `protocol/seed.json`, created by the server on its first start and by the device on its first start; editable like any record. | |
 | Record | One entry in the journal: an id (random 128-bit), a kind, its data, its change time (maybe flagged approximate), its writer id and its journal sequence number. The later change time wins. | |
 | Outbox | The journal's records the server hasn't confirmed yet (sequence number above the acknowledged one). Never deleted; only acknowledged months may be dropped when the journal fills. | |
 | Sync | One exchange with the server: the device sends its outbox, the server stores it and confirms up to a sequence number. | |
