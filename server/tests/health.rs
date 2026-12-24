@@ -1,0 +1,53 @@
+mod common;
+use common::{Auth, TestApp};
+use serde_json::json;
+
+#[tokio::test]
+async fn health_names_the_server() {
+    let r = TestApp::new()
+        .call("GET", "/api/v1/health", None, &Auth::None)
+        .await;
+    assert_eq!(r.status, 200);
+    assert_eq!(
+        r.json,
+        json!({"ok": true, "name": "SIBYL SYSTEM OS", "version": env!("CARGO_PKG_VERSION")})
+    );
+}
+
+#[tokio::test]
+async fn root_and_unknown_pages_serve_the_placeholder() {
+    let app = TestApp::new();
+    for p in ["/", "/stats", "/a/b"] {
+        let r = app.call("GET", p, None, &Auth::None).await;
+        assert_eq!(r.status, 200, "{p}");
+        assert!(
+            r.headers["content-type"]
+                .to_str()
+                .unwrap()
+                .starts_with("text/html")
+        );
+        assert!(r.text.contains("SIBYL SYSTEM OS"));
+    }
+}
+
+#[tokio::test]
+async fn unknown_api_path_is_json_404() {
+    let app = TestApp::new();
+    let r = app.call("GET", "/api/v1/nope", None, &Auth::None).await;
+    assert_eq!(
+        (r.status, r.json["error"].as_str()),
+        (404, Some("not_found"))
+    );
+}
+
+#[tokio::test]
+async fn non_get_on_a_page_path_is_json_404() {
+    let app = TestApp::new();
+    let r = app
+        .call("POST", "/stats", Some(json!({})), &Auth::None)
+        .await;
+    assert_eq!(
+        (r.status, r.json["error"].as_str()),
+        (404, Some("not_found"))
+    );
+}

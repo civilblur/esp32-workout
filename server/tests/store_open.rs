@@ -1,0 +1,56 @@
+mod common;
+use common::temp_dir;
+use workoutd::error::StoreError;
+use workoutd::ids::{SEED_WRITER, is_id, seed_id};
+use workoutd::store::{Store, schema_version, server_writer};
+
+#[test]
+fn fresh_database_is_migrated_with_wal() {
+    let s = Store::open(&temp_dir().join("w.db")).unwrap();
+    let c = s.lock();
+    assert_eq!(schema_version(&c).unwrap(), 1);
+    let jm: String = c
+        .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(jm, "wal");
+    let sy: i64 = c.query_row("PRAGMA synchronous", [], |r| r.get(0)).unwrap();
+    assert_eq!(sy, 2);
+    let fk: i64 = c
+        .query_row("PRAGMA foreign_keys", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(fk, 1);
+}
+
+#[test]
+fn reopen_keeps_server_writer_and_version() {
+    let p = temp_dir().join("w.db");
+    let w1 = {
+        let s = Store::open(&p).unwrap();
+        let c = s.lock();
+        server_writer(&c).unwrap()
+    };
+    let s = Store::open(&p).unwrap();
+    let c = s.lock();
+    assert_eq!(server_writer(&c).unwrap(), w1);
+    assert!(is_id(&w1));
+    assert_ne!(w1, SEED_WRITER);
+    assert_eq!(schema_version(&c).unwrap(), 1);
+}
+
+#[test]
+fn newer_database_is_refused() {
+    let p = temp_dir().join("w.db");
+    {
+        let s = Store::open(&p).unwrap();
+        s.lock().execute_batch("PRAGMA user_version = 2").unwrap();
+    }
+    assert!(matches!(Store::open(&p), Err(StoreError::Migration(_))));
+}
+
+#[test]
+fn seed_id_rule() {
+    assert_eq!(
+        seed_id("exercise", "front-squats"),
+        "3dc2b587efdd71d81810a42c910d4fd0"
+    );
+}

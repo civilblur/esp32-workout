@@ -1,0 +1,114 @@
+#![allow(dead_code)]
+use axum::body::Body;
+use axum::http::{HeaderMap, Request};
+use http_body_util::BodyExt;
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use tower::ServiceExt;
+use workoutd::api::{AppState, router};
+use workoutd::clock::FixedClock;
+use workoutd::store::Store;
+
+/// 2026-12-24T10:00:00Z, a Thursday.
+pub const T0: i64 = 1_798_106_400_000;
+
+pub struct TestApp {
+    pub state: AppState,
+    pub clock: Arc<FixedClock>,
+}
+
+pub enum Auth {
+    None,
+    Bearer(String),
+    Cookie(String),
+}
+
+pub struct Resp {
+    pub status: u16,
+    pub json: Value,
+    pub text: String,
+    pub headers: HeaderMap,
+}
+
+impl TestApp {
+    pub fn new() -> TestApp {
+        TestApp::unseeded()
+    }
+
+    pub fn unseeded() -> TestApp {
+        let clock = Arc::new(FixedClock::new(T0));
+        let store = Store::open_in_memory().unwrap();
+        let state = AppState::new(store, clock.clone());
+        TestApp { state, clock }
+    }
+
+    pub async fn call(&self, method: &str, path: &str, body: Option<Value>, auth: &Auth) -> Resp {
+        match body {
+            Some(v) => {
+                self.call_raw(
+                    method,
+                    path,
+                    "application/json",
+                    serde_json::to_vec(&v).unwrap(),
+                    auth,
+                )
+                .await
+            }
+            None => self.call_raw(method, path, "", Vec::new(), auth).await,
+        }
+    }
+
+    pub async fn call_raw(
+        &self,
+        method: &str,
+        path: &str,
+        content_type: &str,
+        body: Vec<u8>,
+        auth: &Auth,
+    ) -> Resp {
+        let mut req = Request::builder().method(method).uri(path);
+        if !content_type.is_empty() {
+            req = req.header("content-type", content_type);
+        }
+        match auth {
+            Auth::None => {}
+            Auth::Bearer(t) => req = req.header("authorization", format!("Bearer {t}")),
+            Auth::Cookie(t) => req = req.header("cookie", format!("sibyl_session={t}")),
+        }
+        let resp = router(self.state.clone())
+            .oneshot(req.body(Body::from(body)).unwrap())
+            .await
+            .unwrap();
+        let status = resp.status().as_u16();
+        let headers = resp.headers().clone();
+        let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let json = serde_json::from_str(&text).unwrap_or(Value::Null);
+        Resp {
+            status,
+            json,
+            text,
+            headers,
+        }
+    }
+}
+
+impl Default for TestApp {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+pub fn temp_dir() -> PathBuf {
+    static N: AtomicU64 = AtomicU64::new(0);
+    let p = std::env::temp_dir().join(format!(
+        "workoutd-test-{}-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::SeqCst),
+        workoutd::ids::random_hex(4)
+    ));
+    std::fs::create_dir_all(&p).unwrap();
+    p
+}
