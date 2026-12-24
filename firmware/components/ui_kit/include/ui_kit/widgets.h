@@ -1,11 +1,12 @@
 #pragma once
-// The UI kit's widgets: every part of a screen, built from tokens.h, looking and behaving like iOS in dark mode.
+// The UI kit's widgets: every part of a screen, built from tokens.h. The look is SIBYL: outlines and 1 px lines on the
+// background, radius 0 (only the switch and the slider are still round), no cards or shadows; pressed is accent_fill.
 //
 // Every text argument is a BilingualText already chosen for the language mode (to_bilingual); an empty secondary
-// gives one line. The secondary line sits below the primary one, one font step smaller, in kColorSecondaryLabel
-// (REQUIREMENTS I3). Callbacks are kept by the widget and freed with it; an empty callback means "not tappable".
-// Everything a finger must hit is at least kMinTouchPx in both directions, except the keyboard's keys (see
-// make_keyboard).
+// gives one line. The secondary line sits below the primary one in Role::label (I3). Role::label, button and title are
+// shown upper case (ui_kit/text_case.h), so the user's own text (a network's name) goes only where the role is item or
+// body. Callbacks are kept by the widget and freed with it; an empty callback means "not tappable". Everything a
+// finger must hit is at least kMinTouchPx in both directions, except the keyboard's keys (see make_keyboard).
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -30,7 +31,7 @@ namespace ui_kit {
 inline constexpr lv_obj_flag_t kSlTextFlag = LV_OBJ_FLAG_USER_1;
 // Set by make_grouped_list on the list: the text check lines its rows' titles and values up.
 inline constexpr lv_obj_flag_t kGroupedListFlag = LV_OBJ_FLAG_USER_2;
-// A new black screen (not loaded) that does not scroll.
+// A new screen (not loaded) filled with the background colour; it does not scroll.
 lv_obj_t* make_screen();
 // How many make_screen has made since the start (the simulator's in-place check: an update builds none).
 uint32_t count_screens_made();
@@ -51,20 +52,21 @@ Page make_page(const BilingualText& title, std::function<void()> on_back, const 
 // Marks the title of a make_nav_bar header as the user's own text (a network's name): it may end in "…".
 void set_header_title_sl_text(lv_obj_t* header);
 
-// Text that wraps over several lines: the primary language in role, the secondary below it in caption, both in tone.
+// Text that wraps over several lines: the primary language in role and tone, the secondary below it in Role::label.
 // Full width; set a text_align style on it to centre the lines.
 lv_obj_t* make_paragraph(lv_obj_t* parent, const BilingualText& text, Role role, Tone tone = Tone::normal);
 
-// Primary text in role; the secondary below it in caption, secondary colour. Full width of the parent by default (set
+// Primary text in role and tone; the secondary below it in Role::label. Full width of the parent by default (set
 // a flex grow or a width to change that); each line is one line and ends in "…" when too long. Set a text_align style
 // on it to centre both lines.
 lv_obj_t* make_bilingual_label(lv_obj_t* parent, const BilingualText& text, Role role, Tone tone = Tone::normal);
 
 // ---- Bars ----
 
-// The page header: 56 px with a 1 px separator line under it. With on_back: a 48 x 48 back target (the chevron) at the
-// left (padding 8) and the title (Role::item, one line, "…" when too long) from x 60. Without a title, the back is the
-// chevron and back_label (Role::button) in one 48 px tall button. Without on_back the title starts at x 20.
+// The page header: 56 px with a 1 px separator line under it (inside the 56). The title is shown as given (Role::item,
+// one line, "…" when too long), so it may be a network's name (set_header_title_sl_text). With on_back and a title: a
+// 48 x 48 back target (the chevron) at the left (padding 8) and the title from x 60. With on_back and no title: the
+// chevron and back_label (Role::button) in one 48 px tall target. Without on_back the title starts at x 20.
 lv_obj_t* make_nav_bar(lv_obj_t* parent, const BilingualText& title, std::function<void()> on_back,
                        const BilingualText& back_label = {});
 
@@ -85,22 +87,22 @@ struct TabItem {
   TabGlyph glyph = TabGlyph::none;
 };
 
-// iOS tab bar for the bottom of the screen (REQUIREMENTS E4), Size::bar tall: equal-width tabs, the icon (26) above
-// the label (caption), centred,
-// the selected tab in kColorAccent, the others in kColorSecondaryLabel, a hairline on top.
-// A TabItem with an empty on_tap is not clickable.
+// The tab bar for the bottom of the screen (E4), Size::bar tall: equal-width tabs, the 20 px icon above the label
+// (Role::label), centred. The selected tab is accent_text under a 2 px accent top edge, the others secondary_label
+// under a 1 px separator one; a pressed tab is accent_fill. A TabItem with an empty on_tap is not clickable.
 lv_obj_t* make_tab_bar(lv_obj_t* parent, std::span<const TabItem> items, int32_t selected);
 
 // ---- Lists ----
 
-// A section header above a grouped list: caption text in kColorSecondaryLabel, inset like the rows.
+// A section header above a grouped list: Role::label, from the rows' left edge.
 lv_obj_t* make_section_header(lv_obj_t* parent, const BilingualText& text);
 
-// iOS inset grouped list: rounded kColorGroupedBackground, full width; fill it with add_*_row.
+// A grouped list: rows as one ruled block, full width, a 1 px separator line under every row and over the first; no
+// fill, no radius. Fill it with add_*_row.
 lv_obj_t* make_grouped_list(lv_obj_t* parent);
 
-// A row: the title at the left, value (kColorSecondaryLabel, may be empty) and a chevron at the right. Tappable
-// (darkens while pressed) when on_tap is set. Rows after the first get an inset separator line.
+// A row, Size::row tall (Size::row_two_line with two lines): the title at the left (Role::item), value (Role::body,
+// secondary_label, may be empty) and a chevron at the right. Tappable (accent_fill while pressed) when on_tap is set.
 lv_obj_t* add_list_row(lv_obj_t* list, const BilingualText& title, std::string_view value, bool has_chevron,
                        std::function<void()> on_tap);
 // A row that takes no tap (false) or taps again (true); it looks the same either way.
@@ -108,45 +110,30 @@ void set_row_enabled(lv_obj_t* row, bool is_enabled);
 // Replaces the right end of an add_list_row row (its value and chevron) with text in Role::body, dim; empty text
 // brings the value and chevron back.
 void set_row_trailing_text(lv_obj_t* row, std::string_view text);
-// The list rows' disclosure chevron on its own, at the end of a line that opens more (the weather card's warning).
+// The list rows' disclosure chevron on its own, at the end of a line that opens more.
 lv_obj_t* make_disclosure(lv_obj_t* parent);
 
-// A row with an iOS switch at the right. Tapping anywhere on the row flips it and calls on_change with the new state.
+// A row with a switch at the right. Tapping anywhere on the row flips it and calls on_change with the new state.
 lv_obj_t* add_switch_row(lv_obj_t* list, const BilingualText& title, bool is_on, std::function<void(bool)> on_change);
 
 // Whether the switch of a row from add_switch_row is on.
 bool is_switch_row_on(lv_obj_t* row);
-// Lets a row from add_switch_row be tapped, or not: a row that can't is dimmed (iOS's disabled switch) and keeps its
-// state (a favourite's last line on).
+// Lets a row from add_switch_row be tapped, or not: a row that can't has its switch dimmed and keeps its state.
 void set_switch_row_enabled(lv_obj_t* row, bool is_enabled);
 
-// iOS one-of-several choice: a row with a checkmark (kColorAccent) at the right when is_checked, value before it.
+// One-of-several choice: a row with a check mark (accent_text) at the right when is_checked, value before it.
 lv_obj_t* add_check_row(lv_obj_t* list, const BilingualText& title, std::string_view value, bool is_checked,
                         std::function<void()> on_tap);
 
-// A row holding a slider over its full width (brightness), the value min..max; on_change gets the new value. With
-// low_icon and high_icon (ui_kit/icons.h), those icons sit at the slider's ends in kColorSecondaryLabel, as iOS's
-// brightness slider has them instead of a header.
+// A row holding a slider over its full width (brightness), the value min..max; on_change gets the new value,
+// on_release the value the finger leaves it at. With low_icon and high_icon (ui_kit/icons.h), those icons sit at the
+// slider's ends in secondary_label.
 lv_obj_t* add_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t max, std::function<void(int32_t)> on_change,
                          const char* low_icon = nullptr, const char* high_icon = nullptr,
                          std::function<void(int32_t)> on_release = {});
 
-// The colour a slider's end dot shows.
-enum class SliderEnd { warm, cool, tint_green, tint_magenta };
-
-// A slider row (as add_slider_row) with a small colour dot at each end, no words: the dot at the left is low_end's, the
-// one at the right high_end's. The track has no fill (a fill from the left would read as "more of the left colour").
-// mark_value: a notch at that value, above and below the track (the recommended value of warmth and tint); nullopt:
-// none. on_release gets the value the finger leaves the slider at, once (the one write to the store, as
-// add_slider_row's). is_inert: dimmed and no touch (the colour temperature while Night Shift is Av).
-lv_obj_t* add_colour_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t max,
-                                std::function<void(int32_t)> on_change, SliderEnd low_end, SliderEnd high_end,
-                                std::optional<int32_t> mark_value, std::function<void(int32_t)> on_release = {},
-                                bool is_inert = false);
-
-// Puts an icon (ui_kit/icons.h) before the title of a row made by add_*_row, iOS Settings style, in a 32 px column
-// (the icon centred), Gap::icon_text before the title: give every row of the list one, so the titles keep one left
-// edge; the separators then start at the title.
+// Puts an icon (ui_kit/icons.h) before the title of a row made by add_*_row, in a 32 px column (the icon centred),
+// Gap::icon_text before the title: give every row of the list one, so the titles keep one left edge.
 lv_obj_t* add_row_icon(lv_obj_t* row, const char* icon, Tone tone = Tone::accent);
 
 // Marks the title of a row made by add_*_row as the user's own text (a network's
@@ -154,79 +141,75 @@ lv_obj_t* add_row_icon(lv_obj_t* row, const char* icon, Tone tone = Tone::accent
 void set_row_title_sl_text(lv_obj_t* row);
 
 // A value at the right of a row made by add_list_row (with an empty value), built by the caller: an empty flex row
-// (items centred, Gap::tight apart, at most half the row), before the chevron. Fill it with icon, make_line_badge or
-// text (Role::body for words and times, as add_list_row's value).
+// (items centred, Gap::tight apart, at most half the row), before the chevron. Fill it with icon or text (Role::body
+// for words and times, as add_list_row's value).
 lv_obj_t* add_row_value(lv_obj_t* row);
 
-// Replaces the title of a row made by add_*_row with mixed-colour lines (make_text_line), e.g. "Byt till ● 4 vid
-// Gullmarsplan": primary in Role::item, secondary (may be empty) below it in Role::label.
+// Replaces the title of a row made by add_*_row with mixed-tone lines (text_line): primary in Role::item, secondary
+// (may be empty) below it in Role::label.
 void set_row_title_parts(lv_obj_t* row, std::span<const TextPart> primary, std::span<const TextPart> secondary);
 
 // Replaces the title of a row made by add_*_row with an empty column (it grows, as the title did) for the caller to
-// fill: e.g. a trip strip over a commute's name, or "› ● 4 Gullmarsplan". The row then takes the column's height plus
-// 12 px above and below, at least Size::row.
+// fill. The row then takes the column's height plus 12 px above and below, at least Size::row.
 lv_obj_t* replace_row_title(lv_obj_t* row);
 
 // A row whose title column (replace_row_title) holds several lines: its icon (add_row_icon) beside the column's first
-// line instead of centred on the row (a stop's row, as tall as its lines' badges need). Call after both are added.
+// line instead of centred on the row. Call after both are added.
 void set_row_icon_beside_first_line(lv_obj_t* row);
 
-// A plain-language line under a row's title saying what the option does for the person ("Skärmen blir mörkare när
-// ingen rör den"): Role::label, wrapped, never cut. The row grows to fit it (at least Size::row_two_line, the title
-// and description centred on the row). Primary language only. Empty: nothing.
+// A plain-language line under a row's title saying what the option does for the person: Role::label (so upper case),
+// wrapped, never cut. The row grows to fit it (at least Size::row_two_line, the title and description centred on the
+// row). Primary language only. Empty: nothing.
 void set_row_description(lv_obj_t* row, std::string_view description);
 
-// iOS list footer below a grouped list: caption text in kColorSecondaryLabel, wrapped, inset like the rows.
+// A list footer below a grouped list: Role::label, wrapped, inset Inset::card at the sides.
 lv_obj_t* make_section_footer(lv_obj_t* parent, const BilingualText& text);
 
 // ---- Controls ----
 
+// Every button is a 1 px outline with Role::button words; pressed: accent_fill.
 enum class ButtonStyle {
-  filled,       // the screen's one main action: white on kColorAccent
-  plain,        // a secondary action: kColorAccent text, no background
-  destructive,  // an action that deletes: kColorRed text on kColorGroupedBackground
+  filled,       // the screen's one main action: accent outline, accent_fill, accent_text
+  plain,        // a secondary action: separator outline, label-coloured words, no fill
+  destructive,  // an action that deletes: warn outline and words, no fill
 };
 
-// A plain button for a bar (the status bar's "Redigera", GLOSSARY "Edit button"): its words in the accent colour,
-// Size::status_bar tall, as wide as the words with Gap::in_line at each side; its touch area reaches Size::touch below
-// it, so its parent must reach that far (the status bar holds the under_bar gap).
-lv_obj_t* make_bar_button(lv_obj_t* parent, std::string_view text, std::function<void()> on_tap);
-// Takes a bar's item out of the line's flow and pins it, as the nav bar's title and back button: in the middle of the
-// bar (the status bar's clock) or at its end (the edit button); either stays put whatever the other items' widths.
+// Takes a bar's item out of the line's flow and pins it in the middle of the bar or at its right end, so it stays put
+// whatever the other items' widths.
 enum class BarPlace { middle, end };
 void place_in_bar(lv_obj_t* obj, BarPlace place);
 
-// Turns a plain button without an icon grey and untappable (is_enabled false), or back (true): "Använd rekommenderad"
-// while the sliders already stand at the recommended values. A filled button without an icon keeps a grey fill
-// (kColorFill) with tertiary words while disabled: setup's "Fortsätt" on the line choice while no line is on.
+// Turns a button grey and untappable (is_enabled false: off outline, secondary_label words, no fill, in every style),
+// or back (true).
 void set_button_enabled(lv_obj_t* button, bool is_enabled);
 
-// A full-width button, Size::row tall (Size::row_two_line with two lines). Set a width to make it narrower.
-// icon (ui_kit/icons.h, may be nullptr): an icon before the words (Gap::icon_text), in their colour, centred with them
-// (kIconAdd on the "Lägg till …" buttons).
+// A full-width button, 48 px tall. Set a width to make it narrower. icon (ui_kit/icons.h, may be nullptr): an icon
+// before the words (Gap::icon_text), in their colour, centred with them.
 lv_obj_t* make_button(lv_obj_t* parent, const BilingualText& text, ButtonStyle style, std::function<void()> on_tap,
                       const char* icon = nullptr);
 
-// iOS segmented control: full width, one equal segment per item, the selected one raised. on_change gets the index
-// of a newly selected segment. icons (may be empty, or one per item, nullptr for none): an icon before
-// the item's words, centred with them.
+// A segmented control: a 1 px outline, full width, one equal segment per item; the selected one is accent_fill with
+// accent_text words, the others secondary_label. on_change gets the index of a newly selected segment. icons (may be
+// empty, or one per item, nullptr for none): an icon before the item's words, centred with them.
 lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items, int32_t selected,
                          std::function<void(int32_t)> on_change, std::span<const char* const> icons = {});
 
-// iOS wheel of whole minutes 0..max_minutes, showing numbers only (the screen labels the unit). Five rows tall.
+// The wheels below: rows in the title font, the middle one (label colour, on an accent_fill band) selected, the others
+// secondary_label.
+// A wheel of whole minutes 0..max_minutes, showing numbers only (the screen labels the unit). Five rows tall.
 // on_change gets the minutes each time the wheel settles on a new row.
 lv_obj_t* make_minute_picker(lv_obj_t* parent, int32_t minutes, int32_t max_minutes,
                              std::function<void(int32_t)> on_change = {});
 int32_t get_minute_picker_value(lv_obj_t* picker);
 
-// iOS 24-hour time wheels: hours 00–23 and minutes 00–59 (every minute a row, never rounded),
+// 24-hour time wheels: hours 00–23 and minutes 00–59 (every minute a row, never rounded),
 // visible_rows tall (odd; 3 where something must fit under them).
 // on_change gets the minute of the day each time either wheel settles on a new row.
 lv_obj_t* make_time_picker(lv_obj_t* parent, int32_t minute_of_day, uint32_t visible_rows = 5,
                            std::function<void(int32_t)> on_change = {});
 int32_t get_time_picker_minute_of_day(lv_obj_t* picker);
 
-// iOS wheel of given texts (e.g. dates), width_px wide (wider when a text needs it), five rows tall like the other
+// A wheel of given texts (e.g. dates), width_px wide (wider when a text needs it), five rows tall like the other
 // pickers.
 // on_change gets the selected index each time the wheel settles on a new row.
 lv_obj_t* make_option_picker(lv_obj_t* parent, std::span<const std::string> options, int32_t selected,
@@ -238,21 +221,21 @@ struct WheelColumn {
   int32_t selected = 0;
 };
 
-// iOS date-style wheels side by side behind one selection band (a birthday's day, month and year), each as wide as
-// its widest text, centred as a group; visible_rows tall (odd: the selection in the middle).
+// Wheels side by side behind one selection band (a date's day, month and year), each as wide as its widest text plus
+// Inset::screen at each side, centred as a group; visible_rows tall (odd: the selection in the middle).
 // on_change gets the index of a wheel the person turned.
 lv_obj_t* make_wheels(lv_obj_t* parent, std::span<const WheelColumn> columns, uint32_t visible_rows = 5,
                       std::function<void(int32_t column)> on_change = {});
 int32_t get_wheel_selected(lv_obj_t* wheels, int32_t column);
-// Turns a wheel to selected (animated, as iOS moves a day wheel off 31 April); on_change is not called.
+// Turns a wheel to selected (animated); on_change is not called.
 void set_wheel_selected(lv_obj_t* wheels, int32_t column, int32_t selected);
 
 // ---- Text entry ----
 
-// iOS text field: the typed text on one line in Role::item, the placeholder (both lines) while empty, on
-// kColorGroupedBackground. Size::touch tall, taller when the placeholder has two lines. With on_tap, the field is a
-// button that opens the typing screen (its text area then takes no touches); without it, attach_keyboard to the field
-// and its get_text_field_textarea.
+// A text field: a 1 px outline (separator; accent while focused), 48 px tall, the typed text on one line in
+// Role::item, the placeholder in secondary_label while empty. With on_tap, the field is a button that opens the typing
+// screen (its text area then takes no touches); without it, attach_keyboard to the field and its
+// get_text_field_textarea.
 lv_obj_t* make_text_field(lv_obj_t* parent, std::string_view text, const BilingualText& placeholder,
                           std::function<void()> on_tap = {});
 lv_obj_t* get_text_field_textarea(lv_obj_t* field);
@@ -261,9 +244,10 @@ lv_obj_t* get_text_field_textarea(lv_obj_t* field);
 // separator / accent outline back.
 void set_field_error(lv_obj_t* field, bool has_error);
 
-// A text field for a password: the typed text as dots (as text when is_shown), no placeholder (the label above the field
-// says what it is), and at the right end, inside the field, the words show_label / hide_label (text only, no outline) in
-// a 48 px touch area that show or hide the text. Same height as the text field.
+// A text field for a password, outlined as make_text_field's: the typed text as dots (as text when is_shown), no
+// placeholder (the label above the field says what it is), and at the right end, inside the field, the words
+// show_label / hide_label (text only, no outline) in a 48 px touch area that show or hide the text. Same height as the
+// text field.
 lv_obj_t* make_password_field(lv_obj_t* parent, std::string_view text,
                               const BilingualText& show_label, const BilingualText& hide_label, bool is_shown,
                               std::function<void(bool is_shown)> on_show = {});
@@ -302,12 +286,12 @@ void set_keyboard_textarea(lv_obj_t* keyboard, lv_obj_t* textarea);
 // Shows a page.
 void set_keyboard_page(lv_obj_t* keyboard, KeyboardPage page);
 
-// Connects the keyboard to a field (make_password_field, make_text_field) and its text area, iOS's
-// way. While the keyboard shows, the text area is focused (its cursor blinks, on at once, also when empty); hidden,
-// it is not, and the keyboard takes no room (a flex column's list gets the full height back). A tap on the field shows
-// the keyboard; the return key, a tap anywhere outside the field and the keyboard, or a scroll of a
-// hide_keyboard_on_scroll scroller hides it. is_shown: how it starts. on_shown gets each change made after that, so a
-// screen built again keeps the user's choice: give it back as is_shown.
+// Connects the keyboard to a field (make_password_field, make_text_field) and its text area. While the keyboard shows,
+// the text area is focused (its cursor blinks, on at once, also when empty); hidden, it is not, and the keyboard takes
+// no room (a flex column's list gets the full height back). A tap on the field shows the keyboard; the return key, a
+// tap anywhere outside the field and the keyboard, or a scroll of a hide_keyboard_on_scroll scroller hides it.
+// is_shown: how it starts. on_shown gets each change made after that, so a screen built again keeps the user's choice:
+// give it back as is_shown.
 void attach_keyboard(lv_obj_t* keyboard, lv_obj_t* field, lv_obj_t* textarea, bool is_shown,
                      std::function<void(bool is_shown)> on_shown = {});
 // A scroll of scroller (the results, the page's column) hides the keyboard.
@@ -323,12 +307,12 @@ bool is_return_key_enabled(lv_obj_t* keyboard);
 void set_keyboard_shown(lv_obj_t* keyboard, bool is_shown);
 bool is_keyboard_shown(lv_obj_t* keyboard);
 
-// A spinner (GLOSSARY): a fixed arc turning at one steady rate; small beside a header, large on its own.
+// A spinner (GLOSSARY): a fixed 2 px accent arc turning at one steady rate. Both sizes are 16 px now.
 enum class SpinnerSize { small, large };
 lv_obj_t* make_spinner(lv_obj_t* parent, SpinnerSize spinner_size);
 
-// The Wi-Fi list's row end, as iOS draws it: a padlock when the network has a password, and the signal fan (bars of
-// 3 lit, the rest dimmed).
+// The Wi-Fi list's row end, drawn: a padlock (secondary_label) when the network has a password, and the signal fan (a
+// dot and two arcs; bars of the 3 parts in the label colour, the rest in off).
 void add_wifi_row_icons(lv_obj_t* row, bool is_locked, int32_t bars);
 
 }  // namespace ui_kit

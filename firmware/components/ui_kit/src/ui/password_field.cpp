@@ -1,4 +1,4 @@
-// make_password_field: the typed text as dots, the placeholder while empty, a "Visa" button at the right.
+// make_password_field: the typed text as dots, the SHOW / HIDE words at the right.
 #include <string>
 
 #include "ui_kit/fonts.h"

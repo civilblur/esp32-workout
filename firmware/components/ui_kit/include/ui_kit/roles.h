@@ -39,12 +39,12 @@ enum class Tone {
 // The spacing roles (8 px grid).
 enum class Gap {
   paragraph,       // 0: lines of one text
-  tight,           // 4: named pairs (walk figure + minutes, dot + number, a header and its block)
-  in_line,         // 8: parts of one line (strip parts, the time and its bar)
+  tight,           // 4: named pairs (a dot and its number, a header and its block)
+  in_line,         // 8: parts of one line
   icon_text,       // 8: an icon before words
-  in_group,        // 8: lines and items inside one card or group
-  columns,         // 16: a card's left column and its value slot
-  between_cards,   // 16: cards, grouped lists, the notice card and the first card
+  in_group,        // 8: lines and items inside one group
+  columns,         // 16: a left column and its value slot
+  between_cards,   // 16: grouped lists and a page's blocks
   between_groups,  // 24: a heading and the block under it
   between_sections,  // 32: the default between a page's sections (grouped lists, a section header): twice
                      // between_cards (owner 2026-12-08; every page, owner 2026-12-10)
@@ -52,7 +52,7 @@ enum class Gap {
   under_header,    // 12: a header to the first label; a title to its body; a divider's sides
 };
 
-// screen 20 (kMargin), card 20 (a list's sides).
+// screen 20 (kMargin), card 20 (the sides of a list's footer and slider row).
 enum class Inset { screen, card };
 
 // Fixed sizes.
@@ -94,8 +94,8 @@ bool is_cut(lv_obj_t* label);
 void set_text(lv_obj_t* label, std::string_view text);
 void set_tone(lv_obj_t* label, Tone tone);
 
-// One part of a mixed line: its words, its tone, and its own role when it differs from the line's (the lunar date in
-// caption after the zh_hk date); parts share one baseline.
+// One part of a mixed line: its words, its tone, and its own role when it differs from the line's (a small unit after
+// a figure); parts share one baseline.
 struct TextPart {
   std::string text;
   Tone tone = Tone::normal;

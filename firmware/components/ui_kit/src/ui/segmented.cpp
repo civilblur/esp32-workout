@@ -1,4 +1,4 @@
-// make_segmented: iOS segmented control.
+// make_segmented: the segmented control.
 #include <memory>
 
 #include "ui_kit/icons.h"

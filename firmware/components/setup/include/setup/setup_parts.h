@@ -22,9 +22,6 @@ std::vector<copy::Language> get_languages(const copy::LanguageMode& mode);
 // Text that is the same in every language (a network's name): one line.
 inline ui_kit::BilingualText as_is(std::string text) { return {std::move(text), {}}; }
 
-// The copy row with one value filled in, in each shown language.
-ui_kit::BilingualText to_bilingual(copy::CopyId id, const copy::LanguageMode& mode, const std::string& value);
-
 // The words of a copy row in the primary language only (a row's value at the right is one language).
 std::string get_primary(copy::CopyId id, const copy::LanguageMode& mode);
 std::string get_primary(copy::CopyId id, const copy::LanguageMode& mode, const std::string& value);

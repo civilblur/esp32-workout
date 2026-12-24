@@ -1,4 +1,4 @@
-# demo: made-up departures behind transit::TransitSource, for the simulator, host tests and the demo build.
+# demo: fake providers (Wi-Fi radio, system time, memory KV store) for the simulator and host tests.
 if(NOT ESP_PLATFORM)
   return()
 endif()

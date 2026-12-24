@@ -329,7 +329,6 @@ struct SpaceKey {
   bool is_page_found = false;
   lv_area_t page_area{};  // the bottom row's first key: the page key
   int32_t last_row_y2 = -1;
-  int32_t key_count = 0;
   bool are_keys_52 = true;
 };
 
@@ -343,7 +342,6 @@ void record_keys(lv_event_t* e) {
   auto* key = static_cast<SpaceKey*>(lv_event_get_user_data(e));
   lv_area_t area;
   lv_draw_task_get_area(task, &area);
-  ++key->key_count;
   if (lv_area_get_height(&area) != 52) key->are_keys_52 = false;
   key->last_row_y2 = std::max(key->last_row_y2, area.y2);
   const std::string_view shown = text;

@@ -22,7 +22,7 @@ struct FanLook {
   int32_t arc_step;  // the radius added per arc
 };
 
-// iOS's Wi-Fi fan: a dot and two arcs over it, the parts past bars dimmed, centred in the object's box.
+// The Wi-Fi fan: a dot and two arcs over it, the parts past bars dimmed, centred in the object's box.
 void draw_fan_parts(lv_event_t* e, int32_t bars, const FanLook& look) {
   lv_obj_t* icon_obj = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
   lv_area_t area;
@@ -57,7 +57,7 @@ void draw_fan(lv_event_t* e) {
   draw_fan_parts(e, bars, {kColorLabel, kColorOff, kListFanArcStep});
 }
 
-// A padlock: a rounded body and a shackle over it, centred in the icon's height like the fan beside it.
+// A padlock: a square body and a shackle over it, centred in the icon's height like the fan beside it.
 void draw_lock(lv_event_t* e) {
   lv_obj_t* icon_obj = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
   lv_area_t area;

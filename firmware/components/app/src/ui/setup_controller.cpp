@@ -81,7 +81,8 @@ void SetupController::apply(const SetupEvent& event) {
   if (state_.step == before) return;
   enter_step();
   if (state_.step == SetupStep::done) {
-    // The password has done its job: overwritten, then gone from memory.
+    // The password has done its job: password_, this controller's copy, is overwritten and emptied. Other copies are
+    // not wiped here (the password page's text area, the credentials the network service keeps to rejoin).
     std::fill(password_.begin(), password_.end(), '\0');
     password_.clear();
     if (hooks_.on_done) hooks_.on_done();
@@ -125,7 +126,7 @@ void SetupController::show() {
     case SetupStep::wifi_password: return open_wifi_password();
     case SetupStep::wifi_unusable: return open_wifi_unusable();
     case SetupStep::joining:
-      // A password was typed: its page keeps the spinner; an open or saved network: the list's header does.
+      // A password was typed: its page shows "Joining…"; an open or saved network: the list shows the join.
       return is_joining_with_password_ ? open_wifi_password() : open_wifi_list();
     case SetupStep::done: return;
   }
@@ -151,7 +152,7 @@ void SetupController::open_wifi_list() {
   view.is_scanning = is_scanning_;
   view.is_empty_scan = has_scanned_ && networks_.empty();
   const bool is_joining = state_.step == SetupStep::joining;
-  view.is_joining = is_joining && !joining_row_;  // a saved network at boot: the header's spinner, no row
+  view.is_joining = is_joining && !joining_row_;  // a saved network at boot: the list's spinner, no row
   if (is_joining) view.joining_row = joining_row_;
   setup::open_wifi_list(
       view, {}, [this, alive = std::weak_ptr<bool>(alive_)](size_t row) {

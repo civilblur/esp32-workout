@@ -25,11 +25,6 @@ std::vector<Language> get_languages(const copy::LanguageMode& mode) {
   return languages;
 }
 
-ui_kit::BilingualText to_bilingual(CopyId id, const copy::LanguageMode& mode, const std::string& value) {
-  const std::array<std::string_view, 1> values{value};
-  return ui_kit::to_bilingual(id, mode, values);
-}
-
 void add_description(lv_obj_t* row, CopyId id, const copy::LanguageMode& mode) {
   ui_kit::set_row_description(row, copy::get_copy(id, mode.primary));
 }

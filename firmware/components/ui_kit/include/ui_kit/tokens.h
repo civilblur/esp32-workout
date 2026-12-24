@@ -7,7 +7,7 @@
 //   kColorLabel, kColorSecondaryLabel  on kColorBackground, kColorPressed
 //   kColorAccentText                   on kColorBackground, kColorAccentFill
 //   kColorWarn (as text)               on kColorBackground
-//   kColorOff                          only for disabled marks and chevrons, never for text that must be read
+//   kColorOff                          only disabled marks, tracks and the scroll thumb, never text that must be read
 #include <cstdint>
 
 #include "lvgl.h"
@@ -65,8 +65,8 @@ inline void set_appearance(Appearance appearance) {
   active_palette = appearance == Appearance::dark ? kDarkPalette : kLightPalette;
 }
 
-// The palette's colours by their token names. References: they follow set_appearance. The names that came from the iOS
-// look stay as aliases of the nine colours, so a widget says what it is (a card, a key) and the palette says how it
+// The palette's colours by their token names. References: they follow set_appearance. Older names stay as
+// aliases of the nine colours, so a widget says what it is (a card, a key) and the palette says how it
 // looks; every card, key and field fill is the background, a pressed or selected fill is accent_fill.
 inline const lv_color_t& kColorBackground = active_palette.background;
 inline const lv_color_t& kColorGroupedBackground = active_palette.background;
@@ -87,7 +87,7 @@ inline const lv_color_t& kColorKeyboard = active_palette.background;
 inline const lv_color_t& kColorKey = active_palette.background;
 inline const lv_color_t& kColorKeySpecial = active_palette.accent_fill;
 inline const lv_color_t& kColorKeyLabel = active_palette.label;
-// The text on an accent fill (a filled button): the background colour, dark on cyan.
+// The background colour on an accent ground: a switch's and a slider's knob.
 inline const lv_color_t& kColorOnFill = active_palette.background;
 
 // The spacing scale, in pixels: every margin, padding, gap and row height in screen code is one of these (or a name
@@ -102,7 +102,7 @@ inline constexpr int32_t kSpace32 = 32;
 inline constexpr int32_t kSpace48 = 48;
 inline constexpr int32_t kSpace64 = 64;
 
-// The text cursor's blink, on and off (iOS's rate).
+// The text cursor's blink, on and off.
 inline constexpr uint32_t kCursorBlinkMs = 500;
 
 inline constexpr int32_t kGap = kSpace8;                         // between items in a row or column
@@ -111,7 +111,7 @@ inline constexpr int32_t kMinTouchPx = kSpace48;                 // the smallest
 // scroll limit). 16 px, about 2.4 mm on the 4" panel: above a fingertip's jitter and roll on the GT911 (LVGL's 10 px
 // let a tap start a scroll), still short enough that a short flick scrolls at once; esp32-music-display's tap slop.
 inline constexpr int32_t kTapSlopPx = kSpace16;
-inline constexpr int32_t kRowHeight = kSpace48 + kSpace8;        // 56: a list row, button or bar with one line
+inline constexpr int32_t kRowHeight = kSpace48 + kSpace8;        // 56: a list row or bar with one line
 inline constexpr int32_t kBilingualRowHeight = kSpace64 + kSpace8;  // 72: the same with a second line below
 inline constexpr int32_t kSeparatorPx = 1;
 

@@ -1,4 +1,4 @@
-// make_tab_bar: equal tabs at the bottom, the icon (ui_kit/icons.h) above the label as on the iPhone, the selected one
+// make_tab_bar: equal tabs at the bottom, the icon (ui_kit/icons.h) above the label, the selected one
 // in the accent colour.
 #include "ui_kit/fonts.h"
 #include "ui_kit/icons.h"

@@ -31,7 +31,7 @@ KeyboardPage to_shown_page(KeyboardMode mode, KeyboardPage page);
 std::span<const char* const> get_keyboard_keys(KeyboardMode mode, KeyboardPage page);
 
 // The page after a tap on key on page: a page key opens its page, shift turns the capitals on or off, a key typed on
-// the capitals goes back to lower (shift lasts one key, as on iOS; not the space or delete); any other key keeps it.
+// the capitals goes back to lower (shift lasts one key; not the space or delete); any other key keeps it.
 KeyboardPage get_page_after_key(KeyboardMode mode, KeyboardPage page, std::string_view key);
 
 }  // namespace ui_kit

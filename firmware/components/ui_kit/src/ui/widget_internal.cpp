@@ -9,13 +9,6 @@
 
 namespace ui_kit::internal {
 
-lv_color_t get_backdrop_color(lv_obj_t* obj) {
-  for (lv_obj_t* at = obj; at != nullptr; at = lv_obj_get_parent(at)) {
-    if (lv_obj_get_style_bg_opa(at, LV_PART_MAIN) == LV_OPA_COVER) return lv_obj_get_style_bg_color(at, LV_PART_MAIN);
-  }
-  return kColorBackground;
-}
-
 lv_obj_t* make_field_textarea(lv_obj_t* field, std::string_view text) {
   lv_obj_t* textarea = lv_textarea_create(field);
   lv_obj_remove_style_all(textarea);
@@ -129,20 +122,6 @@ lv_obj_t* make_chevron(lv_obj_t* parent, bool points_left, int32_t px, lv_color_
   // The glyph's line is shorter than its box: centre it in the box, so it shares its centre with the words beside it.
   lv_obj_set_style_pad_top(chevron, (px - font->line_height) / 2, 0);
   return chevron;
-}
-
-void add_top_separator(lv_obj_t* obj, int32_t inset) {
-  on_event(obj, LV_EVENT_DRAW_POST, [inset](lv_event_t* e) {
-    lv_obj_t* target = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
-    lv_area_t coords;
-    lv_obj_get_coords(target, &coords);
-    lv_draw_rect_dsc_t dsc;
-    lv_draw_rect_dsc_init(&dsc);
-    dsc.bg_color = kColorSeparator;
-    dsc.bg_opa = LV_OPA_COVER;
-    const lv_area_t line{coords.x1 + inset, coords.y1, coords.x2, coords.y1 + kSeparatorPx - 1};
-    lv_draw_rect(lv_event_get_layer(e), &dsc, &line);
-  });
 }
 
 }  // namespace ui_kit::internal

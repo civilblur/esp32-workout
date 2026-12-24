@@ -6,8 +6,10 @@
 //     every stack and line, the visible gaps between neighbours of one spacing role (texts from their capitals'
 //     top to their descent, icons, bars and boxes by their drawn box) are equal on the screen within 1 px, for the same
 //     kinds of neighbour.
-//  3. The keyboard's space bar is exactly in the middle of the keyboard (owner 2026-12-03), within 1 px.
-//  4. Sizes per layout: every object with a layout key ("card_row", "tab_bar" …) is recorded in the file
+//  3. The keyboard (mockup Keyboard.dc.html): the space bar starts 4 px after the page key and is 10/18 of the row's
+//     key room wide (within 2 px); the keyboard is 228 px tall and ends at y 479; every key is 52 px tall; the last key
+//     row ends at y 471.
+//  4. Sizes per layout: every object with a layout key ("section_header", "row_icon" …) is recorded in the file
 //     named by SIM_LAYOUT_JSON (one JSON object per line; tools/check_layout.py compares them within a family).
 //  5. Centred labels: in every object tagged centred (a tab, a segment, a button), each row of ink (a text line, an
 //     icon, or an icon and its words side by side) has its centre on the object's centre across, within 1 px.

@@ -73,25 +73,6 @@ void place_in_bar(lv_obj_t* obj, BarPlace place) {
   lv_obj_align(obj, place == BarPlace::middle ? LV_ALIGN_CENTER : LV_ALIGN_RIGHT_MID, 0, 0);
 }
 
-lv_obj_t* make_bar_button(lv_obj_t* parent, std::string_view text, std::function<void()> on_tap) {
-  lv_obj_t* button = internal::make_box(parent);
-  lv_obj_set_size(button, LV_SIZE_CONTENT, size(Size::status_bar));
-  lv_obj_set_style_radius(button, kRadius, 0);
-  lv_obj_set_style_pad_hor(button, gap(Gap::in_line), 0);
-  lv_obj_set_style_pad_ver(button, 0, 0);
-  tags::tag(button, tags::Kind::widget);
-  lv_obj_set_flex_flow(button, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_flex_align(button, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_bg_color(button, kColorPressed, LV_STATE_PRESSED);
-  lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_STATE_PRESSED);
-  ui_kit::text(button, Role::button, text, Tone::accent);
-  // The bar's line is shorter than a finger: the touch area reaches Size::touch below it, into the bar's own gap to the
-  // content (the parent must hold it: LVGL hit-tests a child only inside its parent).
-  lv_obj_set_ext_click_area(button, size(Size::touch) - size(Size::status_bar));
-  internal::set_on_tap(button, std::move(on_tap));
-  return button;
-}
-
 void set_button_enabled(lv_obj_t* button, bool is_enabled) {
   const auto style = static_cast<ButtonStyle>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(button)));
   apply_look(button, get_look(style, is_enabled));  // disabled: the off outline and dim words, in every style

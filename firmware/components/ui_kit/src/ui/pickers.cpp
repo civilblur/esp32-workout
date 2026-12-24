@@ -1,4 +1,4 @@
-// make_minute_picker, make_time_picker, make_option_picker, make_wheels: iOS wheels with one selection band behind the middle row.
+// make_minute_picker, make_time_picker, make_option_picker, make_wheels: wheels with one selection band behind the middle row.
 #include <algorithm>
 #include <cstdio>
 #include <string>

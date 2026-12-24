@@ -16,7 +16,7 @@ constexpr int32_t kSwitchHeight = 38;
 constexpr int32_t kSwitchKnobInset = 3;
 constexpr int32_t kSliderTrackPx = 6;
 constexpr int32_t kSliderKnobPx = 28;
-constexpr int32_t kIconColumnPx = kSpace32;  // a row's icon, centred in a column this wide (iOS Settings)
+constexpr int32_t kIconColumnPx = kSpace32;  // a row's icon, centred in a column this wide
 constexpr int32_t kRowTextPadPx = kSpace12;  // above and below a row's text when it is taller than one line
 constexpr const char* kIconColumnKey = "row_icon";
 constexpr const char* kSectionHeaderKey = "section_header";
@@ -242,63 +242,17 @@ lv_obj_t* add_check_row(lv_obj_t* list, const BilingualText& title, std::string_
 
 namespace {
 
-constexpr int32_t kEndDotPx = kSpace16;
-constexpr int32_t kCentreMarkWidthPx = kSliderTrackPx / 2;
-constexpr int32_t kCentreMarkOverhangPx = kSpace4;  // above and below the track
-
-lv_color_t get_end_color(SliderEnd end) {
-  switch (end) {
-    case SliderEnd::warm: return kColorWarn;
-    case SliderEnd::cool: return kColorAccent;
-    case SliderEnd::tint_green: return kColorAccent;
-    case SliderEnd::tint_magenta: return kColorWarn;
-  }
-  return kColorWarn;
-}
-
-// A small colour dot at a slider's end.
-void make_end_dot(lv_obj_t* row, SliderEnd end) {
-  lv_obj_t* dot = internal::make_box(row);
-  lv_obj_set_size(dot, kEndDotPx, kEndDotPx);
-  lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_color(dot, get_end_color(end), 0);
-  lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
-  tags::tag(dot, tags::Kind::widget);
-}
-
-// A notch at a value of the slider, drawn before the track so only what sticks out above and below it shows.
-void add_value_mark(lv_obj_t* slider, int32_t value, int32_t min, int32_t max) {
-  internal::on_event(slider, LV_EVENT_REFR_EXT_DRAW_SIZE,
-                     [](lv_event_t* e) { lv_event_set_ext_draw_size(e, kCentreMarkOverhangPx); });
-  internal::on_event(slider, LV_EVENT_DRAW_MAIN_BEGIN, [value, min, max](lv_event_t* e) {
-    lv_obj_t* target = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
-    lv_area_t coords;
-    lv_obj_get_coords(target, &coords);
-    const int32_t middle = coords.x1 + (coords.x2 - coords.x1) * (value - min) / (max - min);
-    lv_draw_rect_dsc_t dsc;
-    lv_draw_rect_dsc_init(&dsc);
-    dsc.bg_color = kColorSecondaryLabel;
-    dsc.bg_opa = LV_OPA_COVER;
-    const lv_area_t mark{middle - kCentreMarkWidthPx / 2, coords.y1 - kCentreMarkOverhangPx,
-                         middle - kCentreMarkWidthPx / 2 + kCentreMarkWidthPx - 1, coords.y2 + kCentreMarkOverhangPx};
-    lv_draw_rect(lv_event_get_layer(e), &dsc, &mark);
-  });
-}
-
 lv_obj_t* make_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t max,
                           std::function<void(int32_t)> on_change, const char* low_icon, const char* high_icon,
-                          const SliderEnd* low_end, const SliderEnd* high_end, std::optional<int32_t> mark_value,
-                          std::function<void(int32_t)> on_release = {}, bool is_inert = false) {
+                          std::function<void(int32_t)> on_release) {
   lv_obj_t* row = make_row(list, {});
   lv_obj_delete(lv_obj_get_child(row, 0));  // no title
-  const bool has_ends = low_end != nullptr && high_end != nullptr;
-  const bool has_icons = (low_icon != nullptr && high_icon != nullptr) || has_ends;
+  const bool has_icons = low_icon != nullptr && high_icon != nullptr;
   // Without icons the knob's half keeps it inside the row's margin; with them the icons keep a gap's distance.
   lv_obj_set_style_pad_hor(row, has_icons ? inset(Inset::card) : inset(Inset::card) + kSliderKnobPx / 2, 0);
   lv_obj_set_style_pad_column(row, gap(Gap::icon_text) + kSliderKnobPx / 2, 0);
   tags::tag(row, tags::Kind::widget);
-  if (has_ends) make_end_dot(row, *low_end);
-  else if (has_icons) icon(row, low_icon, Role::body, Tone::quiet);
+  if (has_icons) icon(row, low_icon, Role::body, Tone::quiet);
   lv_obj_t* slider = lv_slider_create(row);
   lv_obj_remove_style_all(slider);
   lv_obj_set_flex_grow(slider, 1);
@@ -316,8 +270,6 @@ lv_obj_t* make_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t ma
   set_knob_edge(slider);
   lv_obj_set_style_pad_all(slider, (kSliderKnobPx - kSliderTrackPx) / 2, LV_PART_KNOB);
   lv_obj_set_ext_click_area(slider, kMinTouchPx / 2);
-  if (mark_value) add_value_mark(slider, *mark_value, min, max);
-  if (has_ends) lv_obj_set_style_bg_opa(slider, LV_OPA_TRANSP, LV_PART_INDICATOR);  // no fill on a colour bar
   lv_slider_set_range(slider, min, max);
   lv_slider_set_value(slider, value, LV_ANIM_OFF);
   if (on_change) {
@@ -330,13 +282,7 @@ lv_obj_t* make_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t ma
       on_release(lv_slider_get_value(slider));
     });
   }
-  if (has_ends) make_end_dot(row, *high_end);
-  else if (has_icons) icon(row, high_icon, Role::body, Tone::quiet);
-  if (is_inert) {
-    lv_obj_add_state(slider, LV_STATE_DISABLED);
-    lv_obj_remove_flag(slider, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_opa(row, LV_OPA_40, 0);
-  }
+  if (has_icons) icon(row, high_icon, Role::body, Tone::quiet);
   return row;
 }
 
@@ -345,16 +291,7 @@ lv_obj_t* make_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t ma
 lv_obj_t* add_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t max,
                          std::function<void(int32_t)> on_change, const char* low_icon, const char* high_icon,
                          std::function<void(int32_t)> on_release) {
-  return make_slider_row(list, value, min, max, std::move(on_change), low_icon, high_icon, nullptr, nullptr, std::nullopt,
-                         std::move(on_release));
-}
-
-lv_obj_t* add_colour_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t max,
-                                std::function<void(int32_t)> on_change, SliderEnd low_end, SliderEnd high_end,
-                                std::optional<int32_t> mark_value, std::function<void(int32_t)> on_release,
-                                bool is_inert) {
-  return make_slider_row(list, value, min, max, std::move(on_change), nullptr, nullptr, &low_end, &high_end,
-                         mark_value, std::move(on_release), is_inert);
+  return make_slider_row(list, value, min, max, std::move(on_change), low_icon, high_icon, std::move(on_release));
 }
 
 lv_obj_t* add_row_icon(lv_obj_t* row, const char* glyph, Tone tone) {

@@ -20,7 +20,7 @@ inline constexpr const char* kIconChevronRight = "\uE5CC"; // chevron_right: a l
 inline constexpr const char* kIconClose = "\uE5CD";        // close
 inline constexpr const char* kIconWifi = "\uE63E";         // wifi
 inline constexpr const char* kIconWifiOff = "\uE648";      // wifi_off: no Wi-Fi
-inline constexpr const char* kIconError = "\uF8B6";        // error: something did not work (a wrong password, a join that failed, the safe start)
+inline constexpr const char* kIconError = "\uF8B6";        // error: something did not work
 inline constexpr const char* kIconCheck = "\uE668";        // check: it worked (setup done, Wi-Fi connected)
 inline constexpr const char* kIconAdd = "\uE145";          // add: add one to a list
 // The keyboard's keys.

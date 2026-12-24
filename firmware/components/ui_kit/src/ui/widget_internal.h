@@ -29,10 +29,6 @@ lv_obj_t* make_field_textarea(lv_obj_t* field, std::string_view text);
 // focused, separator otherwise, warn after set_field_error). Call it on the field once its text area exists.
 void style_field(lv_obj_t* field, lv_obj_t* textarea);
 
-// The colour behind obj: its nearest filled ancestor's (the card on the tab, the grouped list on a setup page, the
-// screen on the big countdown, an "on" chip). The T mark's letter is cut out in it.
-lv_color_t get_backdrop_color(lv_obj_t* obj);
-
 // Calls handler for every event of code on obj; the handler is freed when obj is deleted.
 void on_event(lv_obj_t* obj, lv_event_code_t code, std::function<void(lv_event_t*)> handler);
 
@@ -74,8 +70,5 @@ void fit_bilingual_to_text(lv_obj_t* text);
 // The outline chevron glyph (kIconChevronLeft back, kIconChevronRight disclosure), a px square: font_icon_tab from
 // 20 px, font_icon_small below.
 lv_obj_t* make_chevron(lv_obj_t* parent, bool points_left, int32_t px, lv_color_t color);
-
-// Draws a separator line along the top of obj, starting inset px from its left edge.
-void add_top_separator(lv_obj_t* obj, int32_t inset);
 
 }  // namespace ui_kit::internal

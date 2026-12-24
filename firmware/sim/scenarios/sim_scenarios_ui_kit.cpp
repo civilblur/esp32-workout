@@ -165,13 +165,9 @@ void check_header(lv_obj_t* screen) {
   lv_area_t bar_area, title_area;
   lv_obj_get_coords(bar, &bar_area);
   expect(lv_area_get_height(&bar_area) == 56, "the header is not 56 px tall");
-  // The title is the label that is not the back's: the last label in the bar.
-  lv_obj_t* title = nullptr;
-  for (uint32_t index = 0; index < lv_obj_get_child_count(bar); ++index) {
-    lv_obj_t* child = lv_obj_get_child(bar, static_cast<int32_t>(index));
-    if (!lv_obj_has_flag(child, LV_OBJ_FLAG_FLOATING) && lv_obj_check_type(child, &lv_label_class)) title = child;
-  }
-  if (title == nullptr && lv_obj_get_child_count(bar) > 0) title = lv_obj_get_child(lv_obj_get_child(bar, 1), 0);
+  // The title is the bar's second child (after the back target), a make_bilingual_label: its first line.
+  lv_obj_t* title =
+      lv_obj_get_child_count(bar) > 1 ? lv_obj_get_child(lv_obj_get_child(bar, 1), 0) : nullptr;
   expect(title != nullptr, "the header has no title label");
   if (title == nullptr) return;
   lv_obj_get_coords(title, &title_area);
