@@ -17,7 +17,7 @@ constexpr int32_t kRowSpacePx = kSpace12;
 constexpr int32_t kWheelWidth = 88;
 constexpr int32_t kMinutesPerHour = 60;
 constexpr int32_t kHoursPerDay = 24;
-const lv_font_t* const kWheelFont = &font_title2;  // a wheel's rows: the heading size
+const lv_font_t* const kWheelFont = &font_title;  // a wheel's rows: the heading size
 
 // The picker: a band the height of one row, centred, behind the wheels added to it (wheels_width wide in all).
 lv_obj_t* make_picker_frame(lv_obj_t* parent, int32_t wheels_width) {

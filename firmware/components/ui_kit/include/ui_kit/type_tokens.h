@@ -2,22 +2,23 @@
 // Type tokens: the only way a screen picks how text looks. Each is a font (size and weight), a line height and a
 // letter spacing. Screens pass &kType*; no screen names a font.
 //
-// The text scale is iOS's default text styles (Dynamic Type "Large") times one factor, 1.2, for this 4" 480 px
-// screen read from 0.5–3 m (body 17 pt → 20 px); size and line height scaled alike and rounded to whole px. Weights
-// as iOS: Regular for body and footnote, Semibold for headline and titles.
+// The SIBYL type scale (Saira, wdth 100; docs/superpowers/plans/2026-12-24-firmware-look.md, Global Constraints):
 //
-//   token                 iOS style    font                  size  line height  weight
-//   kTypeFootnote         Footnote     font_footnote         16    22           Regular
-//   kTypeBody             Body         font_body             20    26           Regular
-//   kTypeHeadline         Headline     font_headline         20    26           Semibold
-//   kTypeTitle2           Title 2      font_title2           26    34           Semibold
-//   kTypeIcon             (icon)       font_icon             24    24           Material Symbols, filled
-//   kTypeIconTab          (icon)       font_icon_tab         26    26           Material Symbols, filled
-//   kTypeIconLarge        (icon)       font_icon_large       48    46           Material Symbols, filled
+//   token                 font            px   line box  weight  tracking
+//   kTypeLabel            font_label      12   16        500     +2
+//   kTypeButton           font_button     15   20        500     +2
+//   kTypeBody             font_body       16   22        400     0
+//   kTypeItem             font_item       20   26        400     0
+//   kTypeTitle            font_title      28   32        300     +1
+//   kTypeReadout          font_readout    44   44        300     0     (tabular)
+//   kTypeIcon             font_icon       22   22        Material Symbols, outline
+//   kTypeIconTab          font_icon_tab   20   20        Material Symbols, outline
+//   kTypeIconSmall        font_icon_small 16   16        Material Symbols, outline
 //
-// The icon tokens draw the glyphs of ui_kit/icons.h (make_icon): kTypeIcon beside body and headline text,
-// kTypeIconTab in the tab bar, kTypeIconLarge for a large symbol on its own (an empty state). An icon's line box is
-// its glyphs' box, so a flex row that centres its items centres the icon on the text beside it.
+// The icon tokens draw the glyphs of ui_kit/icons.h (make_icon): kTypeIcon on the keyboard's keys, kTypeIconTab in
+// the tab bar and the header, kTypeIconSmall in list rows. An icon's line box is its glyphs' box, so a flex row that
+// centres its items centres the icon on the text beside it. The upper-casing of label, button and title is the
+// role's (ui_kit/roles.h).
 //
 // The fonts are 4 bpp anti-aliased: any pixel size renders cleanly, so the sizes follow the scale, not the pixel grid.
 #include <cstdint>
@@ -34,13 +35,15 @@ struct TypeStyle {
   const TypeStyle* smaller;     // the style one step down (a secondary language's line under this one)
 };
 
-inline constexpr TypeStyle kTypeFootnote{&font_footnote, 22, 0, &kTypeFootnote};
-inline constexpr TypeStyle kTypeBody{&font_body, 26, 0, &kTypeFootnote};
-inline constexpr TypeStyle kTypeHeadline{&font_headline, 26, 0, &kTypeFootnote};
-inline constexpr TypeStyle kTypeTitle2{&font_title2, 34, 0, &kTypeBody};
-inline constexpr TypeStyle kTypeIcon{&font_icon, 24, 0, &kTypeIcon};
-inline constexpr TypeStyle kTypeIconTab{&font_icon_tab, 26, 0, &kTypeIcon};
-inline constexpr TypeStyle kTypeIconLarge{&font_icon_large, 46, 0, &kTypeIconTab};
+inline constexpr TypeStyle kTypeLabel{&font_label, 16, 2, &kTypeLabel};
+inline constexpr TypeStyle kTypeButton{&font_button, 20, 2, &kTypeLabel};
+inline constexpr TypeStyle kTypeBody{&font_body, 22, 0, &kTypeLabel};
+inline constexpr TypeStyle kTypeItem{&font_item, 26, 0, &kTypeBody};
+inline constexpr TypeStyle kTypeTitle{&font_title, 32, 1, &kTypeItem};
+inline constexpr TypeStyle kTypeReadout{&font_readout, 44, 0, &kTypeTitle};
+inline constexpr TypeStyle kTypeIcon{&font_icon, 22, 0, &kTypeIcon};
+inline constexpr TypeStyle kTypeIconTab{&font_icon_tab, 20, 0, &kTypeIcon};
+inline constexpr TypeStyle kTypeIconSmall{&font_icon_small, 16, 0, &kTypeIconTab};
 
 // Sets an object's text to the style: font, letter spacing, and the space between wrapped lines that gives the
 // style's line height.

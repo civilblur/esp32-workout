@@ -19,9 +19,11 @@ from icon_chars import read_icons  # noqa: E402
 REPO = Path(__file__).resolve().parent.parent
 FONT_DIR = REPO / "components/ui_kit/src/ui/fonts"
 COPY_TABLE = REPO / "components/copy/include/copy/copy_table.inc"
-TEXT_FONTS = ["font_footnote", "font_body", "font_headline", "font_title2"]
-LATIN_EXTRA = "\u2013\u2014\u00b7\u2022\u25cf\u2192\u2190\u2212\u2026\u21e7\u232b\u2713\u2605\u2606\u201d"  # the text fonts promise these too
-ICON_FONTS = ["font_icon", "font_icon_tab", "font_icon_large"]
+TEXT_FONTS = ["font_label", "font_button", "font_body", "font_item", "font_title", "font_readout"]
+LATIN_EXTRA = "\u2013\u2014\u00b7\u2022\u2192\u2190\u2212\u2026\u2039\u203a\u00d7\u00b0\u2019\u201c\u201d"  # the text fonts promise these too
+# The readout draws numbers only: digits, the characters of a time or a quantity, and the letters of its units.
+READOUT_CHARS = sorted(set(map(ord, "0123456789:./\u2212% ABCDEFGHIJKLMNOPQRSTUVWXYZ")))
+ICON_FONTS = ["font_icon", "font_icon_tab", "font_icon_small"]
 
 CMAP_BLOCK = re.compile(r"static const lv_font_fmt_txt_cmap_t cmaps\[\] =\s*\{(.*?)\n\};", re.S)
 CMAP_ENTRY = re.compile(r"\{\s*\.range_start = (\d+), \.range_length = (\d+), \.glyph_id_start = (\d+),(.*?)\.type = (\w+)\s*\}", re.S)
@@ -61,6 +63,42 @@ def read_font_chars(path: Path) -> tuple[set[int], str | None]:
     return chars, fallback.group(1) if fallback else None
 
 
+GLYPH_DSC = re.compile(r"static const lv_font_fmt_txt_glyph_dsc_t glyph_dsc\[\] = \{(.*?)\n\};", re.S)
+ADV_W = re.compile(r"\.adv_w = (\d+)")
+
+
+def read_digit_advances(path: Path) -> dict[str, int]:
+    """The advance width (1/16 px) of each of '0'..'9' in a generated font, by glyph id through its cmaps."""
+    text = path.read_text(encoding="utf-8")
+    unicode_lists = {m.group(1): read_numbers(m.group(2)) for m in UNICODE_LIST.finditer(text)}
+    advances = [int(value) for value in ADV_W.findall(GLYPH_DSC.search(text).group(1))]
+    block = CMAP_BLOCK.search(text)
+    result: dict[str, int] = {}
+    for match in CMAP_ENTRY.finditer(block.group(1)):
+        start, length, glyph_start, body, kind = (int(match.group(1)), int(match.group(2)), int(match.group(3)),
+                                                  match.group(4), match.group(5))
+        list_name = re.search(r"\.unicode_list = \w+_(\d+),", body)
+        for digit in "0123456789":
+            code = ord(digit)
+            if kind == "LV_FONT_FMT_TXT_CMAP_FORMAT0_TINY" and start <= code < start + length:
+                result[digit] = advances[glyph_start + code - start]
+            elif kind.startswith("LV_FONT_FMT_TXT_CMAP_SPARSE") and list_name:
+                members = unicode_lists[list_name.group(1)]
+                if code - start in members:
+                    result[digit] = advances[glyph_start + members.index(code - start)]
+    return result
+
+
+def check_digit_widths(font: str) -> list[str]:
+    """Every digit of a text font has one advance width (tabular figures: a number's digits line up in a column)."""
+    advances = read_digit_advances(FONT_DIR / f"{font}.c")
+    if set(advances) != set("0123456789"):
+        return [f"{font}: digits {sorted(set('0123456789') - set(advances))} missing"]
+    if len(set(advances.values())) != 1:
+        return [f"{font}: digits are not tabular: " + " ".join(f"{d}={advances[d]}" for d in sorted(advances))]
+    return []
+
+
 def get_chain_chars(name: str, cache: dict[str, tuple[set[int], str | None]]) -> set[int]:
     chars: set[int] = set()
     while name:
@@ -81,10 +119,14 @@ def main() -> int:
     missing_count = 0
     for font in TEXT_FONTS:
         have = get_chain_chars(font, cache)
-        for code in wanted:
+        for code in READOUT_CHARS if font == "font_readout" else wanted:
             if code not in have:
                 print(f"{font}: U+{code:04X} {chr(code)} missing")
                 missing_count += 1
+    for font in TEXT_FONTS:
+        for line in check_digit_widths(font):
+            print(line)
+            missing_count += 1
     for font in ICON_FONTS:
         have = get_chain_chars(font, cache)
         for code, name in read_icons():

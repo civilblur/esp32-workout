@@ -7,7 +7,6 @@
 #include <string>
 #include <vector>
 
-#include "ui_kit/fonts.h"
 #include "ui_kit/widgets.h"
 #include "widget_internal.h"
 
@@ -31,19 +30,6 @@ std::string cut_to_width(const std::string& text, Role type, int32_t max_width) 
   return text.substr(0, end);
 }
 
-const lv_font_t* get_font(Role role) {
-  switch (role) {
-    case Role::title:
-      return &font_headline;
-    case Role::heading:
-      return &font_title2;
-    case Role::caption:
-      return &font_footnote;
-    default:
-      return &font_body;
-  }
-}
-
 struct StoredLine {
   std::vector<TextPart> parts;
   Role type;  // the line's role, for parts without their own
@@ -56,8 +42,8 @@ void add_span(lv_obj_t* line, const StoredLine& stored, const TextPart& part, co
   const Role role = part.role.value_or(stored.type);
   lv_style_set_text_color(style, text_color(role, part.tone));
   if (part.role) {
-    lv_style_set_text_font(style, get_font(*part.role));
-    lv_style_set_text_letter_space(style, 0);
+    lv_style_set_text_font(style, internal::get_role_font(*part.role));
+    lv_style_set_text_letter_space(style, internal::get_role_letter_space(*part.role));
   }
   if (part.is_struck) lv_style_set_text_decor(style, LV_TEXT_DECOR_STRIKETHROUGH);
 }
@@ -104,23 +90,18 @@ lv_obj_t* text_line(lv_obj_t* parent, Role role, std::span<const TextPart> parts
   lv_obj_t* line = lv_spangroup_create(parent);
   lv_obj_remove_style_all(line);
   lv_obj_remove_flag(line, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
-  lv_obj_set_style_text_font(line, get_font(role), 0);
-  lv_obj_set_style_text_letter_space(line, 0, 0);
+  lv_obj_set_style_text_font(line, internal::get_role_font(role), 0);
+  lv_obj_set_style_text_letter_space(line, internal::get_role_letter_space(role), 0);
   lv_obj_set_style_text_color(line, text_color(role, Tone::normal), 0);
   lv_spangroup_set_mode(line, width == TextLineWidth::fill ? LV_SPAN_MODE_FIXED : LV_SPAN_MODE_EXPAND);
   lv_spangroup_set_max_lines(line, 1);
-  // The line box of the tallest role in it, the tallest font's line centred in it; the parts share its baseline.
+  // The line box of the tallest role in it (a font's line height is its role's box); the parts share its baseline.
   Role tallest = role;
   for (const TextPart& part : parts) {
     if (part.role && line_box(*part.role) > line_box(tallest)) tallest = *part.role;
   }
-  int32_t font_height = lv_font_get_line_height(get_font(role));
-  for (const TextPart& part : parts) {
-    if (part.role) font_height = std::max(font_height, lv_font_get_line_height(get_font(*part.role)));
-  }
-  const int32_t pad_top = std::max<int32_t>(0, (line_box(tallest) - font_height) / 2);
-  lv_obj_set_style_pad_top(line, pad_top, 0);
-  lv_obj_set_style_pad_bottom(line, std::max<int32_t>(0, line_box(tallest) - font_height - pad_top), 0);
+  lv_obj_set_style_pad_top(line, 0, 0);
+  lv_obj_set_style_pad_bottom(line, 0, 0);
   lv_obj_set_height(line, line_box(tallest));
   if (width == TextLineWidth::fill) lv_obj_set_width(line, LV_PCT(100));
   tags::tag(line, tags::Kind::text).role = tallest;

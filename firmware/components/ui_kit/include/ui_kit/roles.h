@@ -16,15 +16,15 @@
 
 namespace ui_kit {
 
-// The type roles in 4 sizes (16, 20, 26 px).
+// The type roles (the SIBYL scale, Saira: font px / line box).
 enum class Role {
-  title,      // nav bar title: Headline 20/26 SemiBold
-  heading,    // a screen's one message: Title 2 26/34 SemiBold
-  date_line,  // the status bar's date and time: Body 20/26
-  body,       // a list row's title, paragraphs, fields: Body 20/26
-  quiet,      // a row's value: Body 20/26, secondary
-  caption,    // headers and footers, tab labels: Footnote 16/22
-  button,     // buttons and the back label: Body 20/26
+  title,      // nav bar title: item 20/26
+  heading,    // a screen's one message: title 28/32, 300, +1 tracking
+  date_line,  // the status bar's date and time: label 12/16, 500, +2
+  body,       // a list row's title, paragraphs, fields: item 20/26
+  quiet,      // a row's value: body 16/22, secondary
+  caption,    // headers and footers, tab labels: label 12/16, 500, +2, secondary
+  button,     // buttons and the back label: button 15/20, 500, +2
 };
 
 // A text's colour, by meaning. normal is the role's own colour (label, or secondary for quiet, caption and
@@ -65,13 +65,12 @@ enum class Size {
   touch,         // 48: the smallest thing a finger must hit
   radius,        // 0
   icon,          // 24: an icon beside a body line (roles.h icon), its box
-  icon_large,    // 48: an icon on its own (an empty state, a setup screen's picture)
 };
 
 int32_t gap(Gap gap);
 int32_t inset(Inset inset);
 int32_t size(Size size);
-// The role's line box: 22, 26, 34, 50 or 108 px.
+// The role's line box: 16, 20, 22, 26 or 32 px.
 int32_t line_box(Role role);
 // How wide text is in the role's font (letter spacing included), for the rare decision a screen makes on width.
 int32_t text_width(Role role, std::string_view text);
@@ -113,8 +112,6 @@ lv_obj_t* text_line(lv_obj_t* parent, Role role, std::span<const TextPart> parts
 
 // An icon (ui_kit/icons.h) beside a text of role: 24 px in a 24 px box, in the role's colour or the tone's.
 lv_obj_t* icon(lv_obj_t* parent, const char* glyph, Role beside, Tone tone = Tone::normal);
-// An icon on its own (an empty state, a setup screen's picture): 48 px.
-lv_obj_t* icon_large(lv_obj_t* parent, const char* glyph, Tone tone = Tone::normal);
 
 // ---- Containers ----
 

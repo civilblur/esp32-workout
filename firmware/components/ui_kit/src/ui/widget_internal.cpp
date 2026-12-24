@@ -20,7 +20,7 @@ lv_obj_t* make_field_textarea(lv_obj_t* field, std::string_view text) {
   lv_obj_remove_style_all(textarea);
   lv_textarea_set_one_line(textarea, true);
   lv_obj_set_flex_grow(textarea, 1);
-  lv_obj_set_style_text_font(textarea, &font_body, 0);
+  lv_obj_set_style_text_font(textarea, &font_item, 0);
   lv_obj_set_style_text_color(textarea, kColorLabel, 0);
   // LVGL draws the cursor's left border kCursorPx left of the letter it stands before: at the start of the text that
   // is outside the text area, where it was cut off (an empty field showed no cursor). The padding keeps it inside.

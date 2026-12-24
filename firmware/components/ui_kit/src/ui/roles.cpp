@@ -18,8 +18,8 @@
 namespace ui_kit {
 namespace {
 
-// iOS Dynamic Type "Large" × 1.2 (spec section 1). The line box is the role's line height; LVGL gives a label its
-// font's own height, so a label gets the difference as padding, half above and half below.
+// The SIBYL type scale (plan 3a, Global Constraints). The font's own line height is the role's line box
+// (tools/fix_font_metrics.py), so a label needs no padding or leading.
 struct RoleStyle {
   const lv_font_t* font;
   int32_t line_box;
@@ -31,18 +31,19 @@ enum class RoleColor { label, secondary, accent };
 RoleStyle get_style(Role role) {
   switch (role) {
     case Role::title:
-      return {&font_headline, 26, 0};
-    case Role::heading:
-      return {&font_title2, 34, 0};
-    case Role::date_line:
     case Role::body:
+      return {&font_item, 26, 0};
     case Role::quiet:
-    case Role::button:
-      return {&font_body, 26, 0};
+      return {&font_body, 22, 0};
     case Role::caption:
-      return {&font_footnote, 22, 0};
+    case Role::date_line:
+      return {&font_label, 16, 2};
+    case Role::button:
+      return {&font_button, 20, 2};
+    case Role::heading:
+      return {&font_title, 32, 1};
   }
-  return {&font_body, 26, 0};
+  return {&font_item, 26, 0};
 }
 
 RoleColor get_role_color(Role role) {
@@ -57,27 +58,20 @@ RoleColor get_role_color(Role role) {
   }
 }
 
-constexpr int32_t kIconPx = 24;  // an icon beside a 20 px role
+constexpr int32_t kIconPx = 24;  // an icon beside a role: its box
 
 std::unordered_map<const lv_obj_t*, tags::Tag>& get_registry() {
   static std::unordered_map<const lv_obj_t*, tags::Tag> registry;
   return registry;
 }
 
-int32_t get_font_height(Role role) { return lv_font_get_line_height(get_style(role).font); }
-
-// The padding that centres the font's own line in the role's line box.
-int32_t get_pad_top(Role role) { return std::max<int32_t>(0, (line_box(role) - get_font_height(role)) / 2); }
-
 void apply_role(lv_obj_t* label, Role role, Tone tone) {
   const RoleStyle style = get_style(role);
-  const int32_t font_height = lv_font_get_line_height(style.font);
-  const int32_t leading = std::max<int32_t>(0, style.line_box - font_height);
   lv_obj_set_style_text_font(label, style.font, 0);
   lv_obj_set_style_text_letter_space(label, style.letter_space, 0);
-  lv_obj_set_style_text_line_space(label, leading, 0);
-  lv_obj_set_style_pad_top(label, get_pad_top(role), 0);
-  lv_obj_set_style_pad_bottom(label, leading - get_pad_top(role), 0);
+  lv_obj_set_style_text_line_space(label, 0, 0);
+  lv_obj_set_style_pad_top(label, 0, 0);
+  lv_obj_set_style_pad_bottom(label, 0, 0);
   lv_obj_set_style_text_color(label, text_color(role, tone), 0);
   // No role sets an alignment of its own, so a text takes its parent's: a widget that centres its label box (a tab, a
   // segment, a button) centres its lines (owner 2026-12-09: the tab bar's and the segmented control's labels showed
@@ -96,6 +90,9 @@ lv_obj_t* make_label(lv_obj_t* parent, Role role, std::string_view text, Tone to
 }
 
 }  // namespace
+
+const lv_font_t* internal::get_role_font(Role role) { return get_style(role).font; }
+int32_t internal::get_role_letter_space(Role role) { return get_style(role).letter_space; }
 
 namespace tags {
 
@@ -168,8 +165,6 @@ int32_t size(Size size) {
       return kRadius;
     case Size::icon:
       return kIconPx;
-    case Size::icon_large:
-      return kSpace48;
   }
   return 0;
 }
@@ -314,17 +309,6 @@ lv_obj_t* icon(lv_obj_t* parent, const char* glyph, Role beside, Tone tone) {
   tags::Tag& tag = tags::tag(label, tags::Kind::icon);
   tag.icon_px = kIconPx;
   tag.role = beside;
-  return label;
-}
-
-lv_obj_t* icon_large(lv_obj_t* parent, const char* glyph, Tone tone) {
-  lv_obj_t* label = lv_label_create(parent);
-  lv_label_set_text_static(label, glyph);
-  lv_obj_set_style_text_font(label, &font_icon_large, 0);
-  lv_obj_set_style_text_color(label, text_color(Role::quiet, tone), 0);
-  lv_obj_set_size(label, size(Size::icon_large), size(Size::icon_large));
-  tags::Tag& tag = tags::tag(label, tags::Kind::icon);
-  tag.icon_px = size(Size::icon_large);
   return label;
 }
 

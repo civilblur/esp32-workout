@@ -35,6 +35,10 @@ void on_event(lv_obj_t* obj, lv_event_code_t code, std::function<void(lv_event_t
 // Makes obj clickable and calls on_tap when it is clicked. Does nothing when on_tap is empty.
 void set_on_tap(lv_obj_t* obj, std::function<void()> on_tap);
 
+// The font and the letter spacing (px) of a role: what a text in the role is drawn with.
+const lv_font_t* get_role_font(Role role);
+int32_t get_role_letter_space(Role role);
+
 // A label of one line in role and tone, cut as text_cut cuts (the one "…") when it does not fit its width (width
 // 100 % of the parent). Not kSlTextFlag: the simulator's text check fails copy text it cuts.
 lv_obj_t* make_line_label(lv_obj_t* parent, std::string_view text, Role role, Tone tone = Tone::normal);
@@ -49,7 +53,7 @@ std::string* get_cut_text(lv_obj_t* label);
 // Sets a cut label's whole text (whole: get_cut_text's) and shows it fitted to the label's width.
 void set_cut_text(lv_obj_t* label, std::string* whole, std::string_view text);
 
-// An icon in a font of its own size (the tab bar's 26 px icons): a label box_px square.
+// An icon in a font of its own size (the tab bar's 20 px icons): a label box_px square.
 lv_obj_t* make_sized_icon(lv_obj_t* parent, const char* glyph, const lv_font_t* font, int32_t box_px, lv_color_t color);
 
 // Recolours a make_bilingual_label: the primary line, and the secondary line (with its opacity). Tones: the colour of

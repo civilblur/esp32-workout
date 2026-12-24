@@ -20,7 +20,7 @@ lv_obj_t* make_screen() {
   lv_obj_set_style_bg_color(screen, kColorBackground, 0);
   lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
   lv_obj_set_style_text_color(screen, kColorLabel, 0);
-  lv_obj_set_style_text_font(screen, &font_body, 0);
+  lv_obj_set_style_text_font(screen, &font_item, 0);
   lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
   return screen;
 }

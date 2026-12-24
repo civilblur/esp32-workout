@@ -21,8 +21,6 @@ void open_wifi_unusable(const WifiUnusableView& view, std::function<void()> on_b
               : (view.network_name.empty() ? ui_kit::to_bilingual(CopyId::wifi_cant_join_unnamed, view.language)
                                            : parts::to_bilingual(CopyId::wifi_cant_join, view.language, view.network_name));
   const CopyId detail_id = is_5ghz ? CopyId::wifi_5ghz_detail : CopyId::wifi_cant_join_detail;
-  // The page's subject as a picture above its title.
-  ui_kit::icon_large(block, ui_kit::kIconWifiOff);
   lv_obj_t* heading = ui_kit::make_paragraph(block, title, ui_kit::Role::heading);
   lv_obj_set_style_text_align(heading, LV_TEXT_ALIGN_CENTER, 0);
 

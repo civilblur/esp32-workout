@@ -177,7 +177,7 @@ void handle_key(lv_obj_t* keyboard) {
   report_text(state);
 }
 
-// A word key (the page keys "123", "#+=", "ABC" and the return key) in font_body, one size smaller than the letters,
+// A word key (the page keys "123", "#+=", "ABC" and the return key) in font_body, smaller than the letters,
 // as iOS draws its word keys, centred on the key.
 void use_word_font(lv_draw_task_t* task, lv_draw_label_dsc_t* label) {
   label->font = &font_body;
@@ -331,7 +331,7 @@ lv_obj_t* make_keyboard(lv_obj_t* parent, KeyboardMode mode, ReturnKey return_ke
   lv_obj_set_style_bg_color(keyboard, lv_color_lighten(kColorKey, kPressedLighten),
                             static_cast<lv_style_selector_t>(LV_PART_ITEMS) | LV_STATE_PRESSED);
   lv_obj_set_style_radius(keyboard, kKeyRadius, LV_PART_ITEMS);
-  lv_obj_set_style_text_font(keyboard, &font_title2, LV_PART_ITEMS);
+  lv_obj_set_style_text_font(keyboard, &font_item, LV_PART_ITEMS);
   tags::tag(keyboard, tags::Kind::widget);
   lv_obj_set_style_text_color(keyboard, kColorKeyLabel, LV_PART_ITEMS);
   lv_obj_add_flag(keyboard, LV_OBJ_FLAG_SEND_DRAW_TASK_EVENTS);

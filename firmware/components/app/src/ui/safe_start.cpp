@@ -17,7 +17,6 @@ void open_safe_start(const SafeStartView& view, std::function<void()> on_retry) 
   lv_obj_set_flex_align(column, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   ui_kit::set_inset_sides(column, ui_kit::Inset::card);
 
-  ui_kit::icon_large(column, ui_kit::kIconError, ui_kit::Tone::quiet);
   lv_obj_t* message = ui_kit::make_paragraph(column, ui_kit::to_bilingual(copy::CopyId::safe_start, view.language),
                                              ui_kit::Role::heading);
   lv_obj_set_style_text_align(message, LV_TEXT_ALIGN_CENTER, 0);
