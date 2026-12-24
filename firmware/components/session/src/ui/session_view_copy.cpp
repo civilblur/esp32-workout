@@ -52,7 +52,9 @@ SessionView make_session_view(const SessionModelInput& input) {
     const SessionItemInput& item = input.items[static_cast<size_t>(input.selected)];
     const std::string next = std::to_string(item.done + 1);
     form.title = item.exercise->name;
-    form.set_label = format_word(CopyId::set_of, {next, std::to_string(item.target)});
+    // Past the planned sets there is no "of".
+    form.set_label = item.done < item.target ? format_word(CopyId::set_of, {next, std::to_string(item.target)})
+                                             : format_word(CopyId::set_extra, {next});
     form.marks = view.rows[static_cast<size_t>(input.selected)].marks;
     form.has_dumbbell = item.exercise->equipment == exercises::Equipment::dumbbell;
     form.log_label = format_word(CopyId::log_set, {next});

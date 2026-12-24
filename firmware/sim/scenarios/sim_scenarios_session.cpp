@@ -5,6 +5,7 @@
 //   session.menu        the split button's menu and UNDO
 //   session.double_tap  two taps on LOG log one set
 //   session.full        a full journal: the refusal, the form's values kept
+//   session.ended       2 h after the last set the screen starts again
 //   session.long_name   a name of two lines during a rest (Routine A · A2)
 //   session.dumbbell        WEIGHT: the dumbbell layer for 8 kg; USE puts 7.25 in the form
 //   session.dumbbell_short  too few 0.5 kg chips
@@ -97,12 +98,14 @@ void open_session(const AppStart& start) {
   tap(start.running_minutes_ago ? "Back to session" : "Open B1");
 }
 
-// The form's weight figure.
-bool is_weight(const std::string& value) {
-  // The stepper's value is a text_line: its first span is the figure.
-  lv_span_t* span = lv_spangroup_get_child(get_child(get_top(), {2, 2, 1, 0}), 0);
-  return span != nullptr && value == span->txt;
+// The form's figures: each stepper's value is a text_line whose first span is the figure.
+std::string read_figure(std::initializer_list<int32_t> path) {
+  lv_span_t* span = lv_spangroup_get_child(get_child(get_top(), path), 0);
+  return span != nullptr ? span->txt : "";
 }
+std::string read_weight() { return read_figure({2, 2, 1, 0}); }
+std::string read_reps() { return read_figure({3, 1, 1, 0}); }
+bool is_weight(const std::string& value) { return read_weight() == value; }
 
 // The accent pixels along the rest's line.
 int32_t measure_rest_line() {
@@ -250,21 +253,48 @@ void open_double_tap() {
   expect(count_sets() == before + 3, "a tap a second later did not log");
   // Three of three done: one more can be.
   expect_text("Log set 4");
+  expect_text("Set 4");
+  expect_no_text("Set 4 of 3");
 }
 
+// A refused set keeps what the form was set to, not the prefill, also after another row was looked at.
 void open_full() {
   open_session({.is_journal_full = true});
   const size_t before = count_sets();
+  const std::string prefill_weight = read_weight();
+  const std::string prefill_reps = read_reps();
+  lv_obj_send_event(get_child(get_top(), {2, 2, 2}), LV_EVENT_SHORT_CLICKED, nullptr);
+  lv_obj_send_event(get_child(get_top(), {3, 1, 2}), LV_EVENT_SHORT_CLICKED, nullptr);
+  settle();
+  const std::string weight = read_weight();
+  const std::string reps = read_reps();
+  expect(weight != prefill_weight && reps != prefill_reps, "the steppers did not step");
+  const auto expect_kept = [&](const std::string& when) {
+    expect(read_weight() == weight && read_reps() == reps,
+           when + " the form shows " + read_weight() + " x " + read_reps() + ", not " + weight + " x " + reps);
+  };
   tap("Log set 1");
   expect_text("Not saved: the training log is full");
   expect(count_sets() == before, "a full journal took a set");
   expect_text("Log set 1");
-  expect(lv_obj_get_child_count(get_child(get_top(), {2, 2, 1})) > 0, "no weight beside the refusal");
+  expect_kept("after the refusal");
   expect(lv_color_eq(lv_obj_get_style_text_color(get_error(), LV_PART_MAIN), ui_kit::kColorWarn),
          "the refusal is not in warn");
   check_state("session full");
-  // The tightest form: a name of two lines, the rest and the refusal.
+  lv_obj_send_event(lv_obj_get_child(get_list(), 1), LV_EVENT_CLICKED, nullptr);
+  settle();
+  lv_obj_send_event(lv_obj_get_child(get_list(), 0), LV_EVENT_CLICKED, nullptr);
+  settle();
+  expect_kept("back on the row");
+  // A running session on a full journal: the variant can't be written, so the screen stays on the session's.
   open_session({.running_minutes_ago = 1, .is_journal_full = true});
+  tap("B2");
+  expect_text("Not saved: the training log is full");
+  expect_text("Skull crushers");
+  expect_no_text("Decline press");
+  lv_obj_t* variants = lv_obj_get_child(lv_obj_get_child(get_page(), 0), -1);
+  expect(lv_obj_has_state(lv_obj_get_child(variants, 0), LV_STATE_CHECKED), "B1 is not picked after a refused B2");
+  // The tightest form: a name of two lines, the rest and the refusal.
   // Its row's name is cut in the list, so the row is tapped by its place.
   lv_obj_send_event(lv_obj_get_child(get_list(), 5), LV_EVENT_CLICKED, nullptr);
   settle();
@@ -273,6 +303,24 @@ void open_full() {
   expect_text("Not saved: the training log is full");
   expect(lv_obj_get_height(get_title()) == 32, "the title keeps two lines beside the rest and the refusal");
   check_state("session full while resting");
+}
+
+// Two hours after its last set the session is over, on the screen too: no tap, the counts start again.
+void open_ended() {
+  open_session({});
+  tap("Log set 1");
+  advance_sim_app(1'000);
+  settle();
+  expect_text("Set 2 of 3");
+  advance_sim_app(2 * 60 * 60 * 1'000 - 60'000);
+  settle();
+  expect_text("Set 2 of 3");
+  expect_no_text("+1 min");
+  advance_sim_app(120'000);
+  settle();
+  expect_text("Set 1 of 3");
+  expect_text("Log set 1");
+  check_state("session ended");
 }
 
 void open_long_name() {
@@ -400,6 +448,7 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.menu", open_menu_and_undo);
   add_sim_scenario(scenarios, "session.double_tap", open_double_tap);
   add_sim_scenario(scenarios, "session.full", open_full);
+  add_sim_scenario(scenarios, "session.ended", open_ended);
   add_sim_scenario(scenarios, "session.long_name", open_long_name);
   add_sim_scenario(scenarios, "session.dumbbell", open_dumbbell);
   add_sim_scenario(scenarios, "session.dumbbell_short", open_dumbbell_short);

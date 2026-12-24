@@ -386,6 +386,8 @@ struct MenuItem {
 // size), so it may be opened from the anchor's own tap.
 void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<void()> on_closed);
 
+// A plain button as wide as its words, Size::control tall, touched over 48: one beside a figure (+1 MIN).
+lv_obj_t* make_compact_button(lv_obj_t* parent, std::string_view words, std::function<void()> on_tap);
 // A button that is only a glyph (ui_kit/icons.h), quiet, no outline: Size::control square, touched over 48.
 lv_obj_t* make_glyph_button(lv_obj_t* parent, const char* glyph, std::function<void()> on_tap);
 // A field's name beside a stepper (Role::label), 48 px tall, as wide as given; with on_tap it is a button, and glyph

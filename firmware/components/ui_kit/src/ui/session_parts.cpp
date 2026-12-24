@@ -20,6 +20,14 @@ void add_press_fill(lv_obj_t* obj) {
 
 }  // namespace
 
+lv_obj_t* make_compact_button(lv_obj_t* parent, std::string_view words, std::function<void()> on_tap) {
+  lv_obj_t* button = make_button(parent, {std::string(words), {}}, ButtonStyle::plain, std::move(on_tap));
+  const int32_t sides = 2 * (gap(Gap::columns) + lv_obj_get_style_border_width(button, LV_PART_MAIN));
+  lv_obj_set_size(button, text_width(Role::button, words) + sides, size(Size::control));
+  lv_obj_set_ext_click_area(button, (size(Size::touch) - size(Size::control)) / 2);
+  return button;
+}
+
 lv_obj_t* make_glyph_button(lv_obj_t* parent, const char* glyph, std::function<void()> on_tap) {
   lv_obj_t* button = internal::make_box(parent);
   lv_obj_set_size(button, size(Size::control), size(Size::control));

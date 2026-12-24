@@ -30,6 +30,7 @@ struct ScreenState {
   lv_obj_t* bar = nullptr;
   lv_obj_t* variants = nullptr;
   std::vector<std::string> shown_tags;
+  int32_t shown_variant = -1;  // the segment the tags show as picked
   ui_kit::SidePanes panes{};
   std::vector<RowParts> rows;
   std::string rows_key;
@@ -52,6 +53,14 @@ struct ScreenState {
 
 using Action = std::function<void()> SessionView::*;
 
+void set_shown(lv_obj_t* obj, bool is_shown) {
+  if (is_shown) {
+    lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
 // A widget's callback: the view's of now. A copy is called, as the call may change the view or delete the screen.
 std::function<void()> forward(const std::shared_ptr<ScreenState>& state, Action action) {
   return [weak = std::weak_ptr<ScreenState>(state), action] {
@@ -72,14 +81,6 @@ std::function<void(int32_t)> forward_index(const std::shared_ptr<ScreenState>& s
   };
 }
 
-void set_shown(lv_obj_t* obj, bool is_shown) {
-  if (is_shown) {
-    lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
-  } else {
-    lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
-  }
-}
-
 // What a row is made of; its looks (selection, marks, tones) change in place.
 std::string make_rows_key(const SessionView& view) {
   std::string key;
@@ -95,9 +96,13 @@ std::string make_rows_key(const SessionView& view) {
 
 void build_variants(const std::shared_ptr<ScreenState>& state) {
   // Later, not at once: a variant's own tap may be what asked for this.
-  if (state->variants != nullptr) lv_obj_delete_async(state->variants);
+  if (state->variants != nullptr) {
+    set_shown(state->variants, false);
+    lv_obj_delete_async(state->variants);
+  }
   state->variants = nullptr;
   state->shown_tags = state->view.variant_tags;
+  state->shown_variant = state->view.variant_index;
   if (state->shown_tags.empty()) return;
   std::vector<ui_kit::BilingualText> items;
   for (const std::string& tag : state->shown_tags) items.push_back({tag, {}});
@@ -106,6 +111,7 @@ void build_variants(const std::shared_ptr<ScreenState>& state) {
       [weak = std::weak_ptr<ScreenState>(state)](int32_t index) {
         const std::shared_ptr<ScreenState> held = weak.lock();
         if (!held) return;
+        held->shown_variant = index;
         const std::function<void(int32_t)> call = held->view.on_variant;
         if (call) call(index);
       },
@@ -244,13 +250,8 @@ void build_form(const std::shared_ptr<ScreenState>& state) {
   lv_obj_set_height(readout, ui_kit::line_box(Role::readout));
   state->rest_time = ui_kit::text(readout, Role::readout, state->view.rest.time);
   grow_in_row(state->rest_time);
-  const std::string& minute = state->view.rest.add_minute_label;
-  state->add_minute = ui_kit::make_button(readout, {minute, {}}, ui_kit::ButtonStyle::plain,
-                                          forward(state, &SessionView::on_add_minute));
-  const int32_t sides =
-      2 * (ui_kit::gap(Gap::columns) + lv_obj_get_style_border_width(state->add_minute, LV_PART_MAIN));
-  lv_obj_set_size(state->add_minute, ui_kit::text_width(Role::button, minute) + sides, ui_kit::size(Size::control));
-  lv_obj_set_ext_click_area(state->add_minute, (ui_kit::size(Size::touch) - ui_kit::size(Size::control)) / 2);
+  state->add_minute = ui_kit::make_compact_button(readout, state->view.rest.add_minute_label,
+                                                  forward(state, &SessionView::on_add_minute));
   state->rest_line = ui_kit::make_progress_line(state->rest);
 
   state->error = ui_kit::paragraph(foot, Role::body, "", Tone::warn);
@@ -299,7 +300,10 @@ void update_form(ScreenState& state) {
 }
 
 void show(const std::shared_ptr<ScreenState>& state) {
-  if (state->view.variant_tags != state->shown_tags) build_variants(state);
+  // The tags again also when the view is back on another variant than the one tapped (a refused switch).
+  if (state->view.variant_tags != state->shown_tags || state->view.variant_index != state->shown_variant) {
+    build_variants(state);
+  }
   std::string key = make_rows_key(state->view);
   if (key != state->rows_key || state->view.rows.size() != state->rows.size()) {
     state->rows_key = std::move(key);

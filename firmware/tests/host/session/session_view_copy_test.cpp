@@ -79,10 +79,12 @@ TEST_CASE("session_view: the form of the selected exercise") {
 
 TEST_CASE("session_view: after the last set, one more") {
   Input given;
+  given.input.items[1].done = 2;
+  CHECK(make_session_view(given.input).form.set_label == "Set 3 of 3");
   given.input.items[1].done = 3;
   auto view = make_session_view(given.input);
   CHECK(view.form.log_label == "Log set 4");
-  CHECK(view.form.set_label == "Set 4 of 3");
+  CHECK(view.form.set_label == "Set 4");
   CHECK(view.rows[1].is_complete);
   CHECK(view.rows[1].marks.size() == 3);
   given.input.items[1].done = 4;

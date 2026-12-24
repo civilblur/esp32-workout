@@ -108,6 +108,7 @@ COPY(group_calves, "Calves", "Calves", "Calves")
 COPY(group_traps, "Traps", "Traps", "Traps")
 // The session screen.
 COPY(set_of, "Set {0} of {1}", "Set {0} of {1}", "Set {0} of {1}")
+COPY(set_extra, "Set {0}", "Set {0}", "Set {0}")
 COPY(weight, "Weight", "Weight", "Weight")
 COPY(reps, "Reps", "Reps", "Reps")
 COPY(unit_kg, "kg", "kg", "kg")

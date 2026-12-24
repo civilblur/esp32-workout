@@ -186,6 +186,7 @@ session::ui::SessionView SessionController::make_view(const Now& now) {
   view.on_less_reps = bind([](SessionController& self) { self.step(0, -1); });
   view.on_more_reps = bind([](SessionController& self) { self.step(0, 1); });
   view.on_log = bind([](SessionController& self) { self.log_set(); });
+  view.on_menu = bind([](SessionController& self) { self.update(); });  // the menu reads the set of now
   view.on_undo = bind([](SessionController& self) { self.undo(); });
   view.on_add_minute = bind([](SessionController& self) { self.add_minute(); });
   view.on_how_to = bind([](SessionController& self) { self.open_how_to(); });
@@ -228,14 +229,18 @@ void SessionController::select(int32_t index) {
 
 void SessionController::set_variant(int32_t variant_index) {
   const Now now = read();
+  const int32_t previous = variant_index_;
   variant_index_ = variant_index;
   error_.reset();
   if (now.session_id) {
     ports_.training.set_session_variant(
         *now.session_id, variant_index, now.time,
-        [this, alive = std::weak_ptr<bool>(alive_)](shared::Result<void> written) {
+        [this, alive = std::weak_ptr<bool>(alive_), previous](shared::Result<void> written) {
           if (alive.expired()) return;
-          if (!written) return fail(written.error());
+          if (!written) {
+            variant_index_ = previous;  // the screen says what the session's record says
+            return fail(written.error());
+          }
           update();
         });
   }
@@ -371,6 +376,8 @@ void SessionController::use_weight(const journal::RecordId& exercise_id, int32_t
 }
 
 void SessionController::fail(shared::Error error) {
+  // A tap while another write is in flight: nothing was refused for good, so nothing is said.
+  if (error == shared::Error::busy) return update();
   error_ = error == shared::Error::storage_full ? copy::CopyId::log_full : copy::CopyId::log_failed;
   update();
 }
