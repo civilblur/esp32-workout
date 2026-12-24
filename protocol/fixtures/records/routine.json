@@ -1,0 +1,36 @@
+{
+  "id": "1a09f4c29bea4781fd72169b600ea0cd",
+  "kind": "routine",
+  "changed_at_ms": 1797800000000,
+  "approx": false,
+  "writer": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+  "seq": 1,
+  "hidden": false,
+  "data": {
+    "name": "Routine A",
+    "short": "A",
+    "type": "strength",
+    "note": "",
+    "items": [
+      {
+        "exercise_id": "5c016a58ce1d999617508ed35b900bf6",
+        "sets": 3,
+        "reps": 10,
+        "rest_s": 90
+      },
+      {
+        "variant_block": true
+      }
+    ],
+    "variants": [
+      [
+        {
+          "exercise_id": "5c016a58ce1d999617508ed35b900bf6",
+          "sets": 3,
+          "reps": 8,
+          "rest_s": 90
+        }
+      ]
+    ]
+  }
+}

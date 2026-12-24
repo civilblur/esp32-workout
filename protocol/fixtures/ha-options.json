@@ -1,0 +1,11 @@
+{
+  "media_players": [
+    {
+      "entity_id": "media_player.living_room",
+      "name": "Living room"
+    }
+  ],
+  "notify_actions": [
+    "notify.mobile_app_phone"
+  ]
+}

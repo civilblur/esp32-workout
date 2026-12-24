@@ -1,0 +1,14 @@
+{
+  "id": "3a0000000000000000000000000000a1",
+  "kind": "rotation",
+  "changed_at_ms": 1797800000000,
+  "approx": false,
+  "writer": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+  "seq": 1,
+  "hidden": false,
+  "data": {
+    "routine_ids": [
+      "1a09f4c29bea4781fd72169b600ea0cd"
+    ]
+  }
+}

@@ -1,17 +1,110 @@
 # server
 
-The sync server and graphs page: one Docker container on the home network. Not built yet.
+The sync server `workoutd` and graphs page: one Docker container on the home network. Built: store, seed data,
+accounts, pairing, sync API, stats data points, a placeholder page, daily backups. The web app is plan 5.
 
-Rust (owner, 2026-12-24): axum, serde, rusqlite (SQLite bundled); the web app in React + TypeScript (owner, 2026-12-24), embedded in the
-binary. Design spec → "Server".
+Rust (owner, 2026-12-24): axum, serde, rusqlite (SQLite bundled); the web app in React + TypeScript (owner,
+2026-12-24), embedded in the binary. Design spec → "Server". API contract: `protocol/README.md`.
 
 | Folder | What |
 | --- | --- |
-| `src/` | The `workoutd` crate: `main.rs` (entry) |
-| `src/api/` | HTTP handlers: `POST /api/v1/sync`, `GET /api/v1/changes`, the stats endpoints |
-| `src/store/` | SQLite access |
-| `src/stats/` | The queries behind the graphs |
+| `src/` | The `workoutd` crate (modules: `ARCHITECTURE.md`, "Server modules") |
 | `migrations/` | SQL schema migrations |
-| `web/` | The web app (React + TypeScript, Vite; built with the `new-component-framework` skill) |
+| `tests/` | `cargo test` integration tests |
+| `tools/` | `vendor.sh`, `docker-build.sh`, `smoke.sh` |
+| `docker/` | The cargo config used inside the image build |
+| `web/` | The web app (React + TypeScript, Vite; built with the `new-component-framework` skill), plan 5 |
 
-`Cargo.toml`, `Dockerfile` and `compose.yaml` come with the first code.
+## Run
+
+From the repo root:
+
+```
+server/tools/vendor.sh
+server/tools/docker-build.sh          # builds sibyl-workoutd:local with the network off; never `compose build`
+docker compose -f server/compose.yaml up -d
+```
+
+The container `server-workoutd-1` (service `workoutd`) listens on port 8787 and restarts unless stopped. It runs as uid 10001.
+
+Plain HTTP on the LAN by design (the board can't do TLS here); for remote use go through Tailscale, which encrypts the
+link.
+
+| Env var | Default | What |
+| --- | --- | --- |
+| `WORKOUT_DATA_DIR` | `/data` | Database and backups (compose volume `workout-data`) |
+| `WORKOUT_LISTEN` | `0.0.0.0:8787` | Address and port |
+| `WORKOUTD_SETUP_TOKEN` | made at start | The one-time setup token, at least 16 characters (a shorter one is ignored); compose passes it through from your shell |
+
+## Data and backups
+
+`<data>/workout.db` (SQLite, WAL). On start and every 24 h the server copies it to
+`<data>/backup/workout-YYYY-MM-DD.db` (UTC date) and keeps the 7 newest. A failed backup is logged and the server keeps
+running. Directories are 0700 and files 0600; files already there are tightened at start, and the server refuses to
+start if one cannot be. A directory it cannot chmod is accepted only when it belongs to the server's user or root and
+nobody else can write into it. The backups are in the same volume as the database: copy them elsewhere
+to survive a lost disk.
+
+## Restore
+
+A backup is a whole database. From the repo root, with the date of the copy you want:
+
+```
+docker compose -f server/compose.yaml stop workoutd
+docker compose -f server/compose.yaml run --rm --no-deps --entrypoint sh workoutd -c \
+  'ls /data/backup'                                             # the copies there are
+docker compose -f server/compose.yaml run --rm --no-deps --entrypoint sh workoutd -c \
+  'umask 077 && rm -f /data/workout.db-wal /data/workout.db-shm /data/workout.db-journal &&
+   cp /data/backup/workout-YYYY-MM-DD.db /data/workout.db'
+docker compose -f server/compose.yaml start workoutd
+```
+
+This overwrites the current database. To keep it, first copy it out with
+`docker compose -f server/compose.yaml cp workoutd:/data ./data-before-restore`, after the `stop`. Remove the
+`-wal` file as above: left behind, it would be replayed over the restored copy.
+
+**After a restore the devices need a resync.** The restored server's change numbers are older than the devices' pull
+cursors, so they can miss new changes without noticing, and they don't send again what the server acknowledged after
+the backup was made. Nothing is deleted from a device's journal by this, but there is no resync yet: plan 4 adds a
+`db_id` to the `/sync` and `/changes` replies so a device notices a restored server and sends its journal again.
+
+Also check accounts and devices: whatever changed after the backup is undone, so a device revoked since then is
+accepted again (revoke it again) and one paired since then has to be paired again.
+
+## First account
+
+Until the web app's setup page exists (plan 5), use curl. The server prints `setup token: …` once per start while no
+account exists (`docker compose -f server/compose.yaml logs workoutd`).
+
+```
+curl -c cookies.txt -H 'content-type: application/json' \
+  -d '{"username":"<name>","password":"<password>","setup_token":"<token>"}' http://<server>:8787/api/v1/setup
+```
+
+## Pairing a device
+
+A logged-in user asks for a code (6 digits, 10 minutes, single use); the device sends it and gets its token.
+
+```
+curl -b cookies.txt -X POST http://<server>:8787/api/v1/pairing-codes      # {"code":"…","expires_at_ms":…}
+```
+
+The device then calls `POST /api/v1/pair` with `{"code","name"}`. List and revoke devices with `GET /api/v1/devices` and
+`DELETE /api/v1/devices/{id}`.
+
+## Test
+
+```
+cd server
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
+cargo fmt --check
+```
+
+Host builds use the normal cargo registry with `--locked` (R2): `vendor/` is not needed. `tools/vendor.sh` makes the
+git-ignored `vendor/` for the offline Docker build (R1); rerun it after adding a dependency. The toolchain is the
+Homebrew `rustc`/`cargo` 1.100.1 with `rust-version = "1.100"`, no `rust-toolchain.toml` (R3).
+
+`server/tools/smoke.sh` runs the built image as `workoutd-smoke` on `127.0.0.1:18787` with its own volume, walks setup,
+pairing, sync, stats, a restart and the backup, then removes both (needs curl and jq). Run it through the shared test
+queue (`docs/DEVELOPMENT.md`, "Server").

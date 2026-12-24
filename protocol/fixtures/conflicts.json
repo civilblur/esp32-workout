@@ -1,0 +1,114 @@
+[
+  {
+    "name": "later time wins",
+    "stored": {
+      "changed_at_ms": 1000,
+      "approx": false,
+      "writer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "incoming": {
+      "changed_at_ms": 1001,
+      "approx": false,
+      "writer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "incoming_wins": true
+  },
+  {
+    "name": "earlier time loses",
+    "stored": {
+      "changed_at_ms": 1000,
+      "approx": false,
+      "writer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "incoming": {
+      "changed_at_ms": 999,
+      "approx": false,
+      "writer": "ffffffffffffffffffffffffffffffff"
+    },
+    "incoming_wins": false
+  },
+  {
+    "name": "later approximate still wins",
+    "stored": {
+      "changed_at_ms": 1000,
+      "approx": false,
+      "writer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "incoming": {
+      "changed_at_ms": 2000,
+      "approx": true,
+      "writer": "00000000000000000000000000000001"
+    },
+    "incoming_wins": true
+  },
+  {
+    "name": "tie: exact beats approximate",
+    "stored": {
+      "changed_at_ms": 1000,
+      "approx": true,
+      "writer": "ffffffffffffffffffffffffffffffff"
+    },
+    "incoming": {
+      "changed_at_ms": 1000,
+      "approx": false,
+      "writer": "00000000000000000000000000000001"
+    },
+    "incoming_wins": true
+  },
+  {
+    "name": "tie: approximate loses to exact",
+    "stored": {
+      "changed_at_ms": 1000,
+      "approx": false,
+      "writer": "00000000000000000000000000000001"
+    },
+    "incoming": {
+      "changed_at_ms": 1000,
+      "approx": true,
+      "writer": "ffffffffffffffffffffffffffffffff"
+    },
+    "incoming_wins": false
+  },
+  {
+    "name": "tie: higher writer wins",
+    "stored": {
+      "changed_at_ms": 1000,
+      "approx": false,
+      "writer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "incoming": {
+      "changed_at_ms": 1000,
+      "approx": false,
+      "writer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "incoming_wins": true
+  },
+  {
+    "name": "tie: lower writer loses",
+    "stored": {
+      "changed_at_ms": 1000,
+      "approx": false,
+      "writer": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "incoming": {
+      "changed_at_ms": 1000,
+      "approx": false,
+      "writer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "incoming_wins": false
+  },
+  {
+    "name": "full tie keeps stored",
+    "stored": {
+      "changed_at_ms": 1000,
+      "approx": false,
+      "writer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "incoming": {
+      "changed_at_ms": 1000,
+      "approx": false,
+      "writer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "incoming_wins": false
+  }
+]

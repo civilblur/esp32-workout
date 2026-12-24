@@ -1,0 +1,15 @@
+{
+  "id": "51000000000000000000000000000001",
+  "kind": "session",
+  "changed_at_ms": 1797872400000,
+  "approx": false,
+  "writer": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+  "seq": 1,
+  "hidden": false,
+  "data": {
+    "routine_id": "1a09f4c29bea4781fd72169b600ea0cd",
+    "variant": 1,
+    "started_at_ms": 1797872400000,
+    "day": "2026-12-21"
+  }
+}

@@ -1,0 +1,6 @@
+*
+!server
+!protocol
+server/target
+server/data
+server/web/node_modules

@@ -1,0 +1,99 @@
+use crate::auth::LoginLimiter;
+use crate::clock::Clock;
+use crate::pairing::Pairing;
+use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES};
+use crate::store::Store;
+use axum::Router;
+use axum::extract::DefaultBodyLimit;
+use axum::routing::{delete, get, post};
+use std::sync::{Arc, Mutex};
+
+pub mod accounts;
+pub mod extract;
+pub mod health;
+pub mod pairing;
+pub mod stats;
+pub mod sync;
+pub mod web;
+
+#[derive(Clone)]
+pub struct AppState {
+    pub store: Arc<Store>,
+    pub clock: Arc<dyn Clock>,
+    pub login_limiter: Arc<LoginLimiter>,
+    pub pairing: Arc<Pairing>,
+    /// The one-time token `POST /setup` demands while no account exists; `None` once one does.
+    pub setup_token: Arc<Mutex<Option<String>>>,
+    /// True when the server made the token itself (so `main` prints it once); false when it came from the environment.
+    pub setup_token_generated: bool,
+}
+
+/// Room for a user name, a password and a token; nothing on a credential route is bigger.
+const CREDENTIALS_LIMIT: usize = 4096;
+
+impl AppState {
+    pub fn new(store: Store, clock: Arc<dyn Clock>) -> AppState {
+        crate::auth::dummy_hash();
+        let needs_setup = crate::store::accounts::count(&store.lock()).map(|n| n == 0);
+        let (token, generated) = match needs_setup {
+            Ok(false) => (None, false),
+            _ => match std::env::var("WORKOUTD_SETUP_TOKEN") {
+                Ok(t) if t.len() >= 16 => (Some(t), false),
+                _ => (Some(crate::ids::random_hex(16)), true),
+            },
+        };
+        AppState {
+            setup_token: Arc::new(Mutex::new(token)),
+            setup_token_generated: generated,
+            store: Arc::new(store),
+            clock,
+            login_limiter: Arc::new(LoginLimiter::new()),
+            pairing: Arc::new(Pairing::new()),
+        }
+    }
+}
+
+pub fn router(state: AppState) -> Router {
+    Router::new()
+        .route("/api/v1/health", get(health::health))
+        .route(
+            "/api/v1/setup",
+            get(accounts::setup_status)
+                .post(accounts::setup)
+                .layer(DefaultBodyLimit::max(CREDENTIALS_LIMIT)),
+        )
+        .route(
+            "/api/v1/login",
+            post(accounts::login).layer(DefaultBodyLimit::max(CREDENTIALS_LIMIT)),
+        )
+        .route("/api/v1/logout", post(accounts::logout))
+        .route("/api/v1/me", get(accounts::me))
+        .route(
+            "/api/v1/accounts",
+            get(accounts::list)
+                .post(accounts::create)
+                .layer(DefaultBodyLimit::max(CREDENTIALS_LIMIT)),
+        )
+        .route("/api/v1/pairing-codes", post(pairing::issue_code))
+        .route("/api/v1/pair", post(pairing::pair))
+        .route("/api/v1/device", get(pairing::device))
+        .route("/api/v1/devices", get(pairing::list))
+        .route("/api/v1/devices/{id}", delete(pairing::revoke))
+        .route(
+            "/api/v1/sync",
+            post(sync::push).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
+        )
+        .route("/api/v1/changes", get(sync::changes))
+        .route(
+            "/api/v1/ha-options",
+            get(sync::get_ha_options)
+                .put(sync::put_ha_options)
+                .layer(DefaultBodyLimit::max(MAX_HA_OPTIONS_BYTES)),
+        )
+        .route("/api/v1/stats/training-days", get(stats::training_days))
+        .route("/api/v1/stats/muscle-groups", get(stats::muscle_groups))
+        .route("/api/v1/stats/exercises", get(stats::exercises))
+        .route("/api/v1/stats/exercises/{id}", get(stats::exercise))
+        .fallback(web::fallback)
+        .with_state(state)
+}

@@ -25,7 +25,10 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Session | One time you did a routine (or a free set of exercises): when it started, which routine and variant, and the sets you logged. The first logged set starts it and 2 h without a logged set ends it; there is no start or finish button. "Haven't worked out in X days" counts days since the last session. | Exercise |
 | Set | One logged set within a session: exercise, weight, reps, and when. | |
 | Carried weight | The weight an exercise starts at: what you last logged for it, in any routine. The exercise's own weight is used only before its first session. | |
-| Volume | Weight × reps summed, per exercise or muscle group; what the graphs show per week. | |
+| Volume | Weight × reps summed; a dumbbell exercise counts every dumbbell (8 kg × 10 with two dumbbells = 160 kg). | |
+| Range | The period a stats view covers: 4W, 12W, 6M, 1Y, ALL; weeks start Monday and end with the current week. | Routine |
+| New best | A session whose top set is heavier than every earlier session's top set of that exercise; the first session is not one. | |
+| Bucket | How a per-exercise series groups its points: per session, or per calendar month past 100 points. | Batch |
 | Rest timer | The countdown that starts by itself when a set is logged; its length is set per exercise. | |
 | Heat map | The home screen when not training: one dot per day, lit if you trained that day, columns of weeks; a week with the target's number of lit dots is fulfilled. Binary, no shades. | Graph |
 | Fulfilled week | A week with at least as many training days as the weekly target. | |
@@ -47,10 +50,21 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Term | Meaning | Not to be confused with |
 | --- | --- | --- |
 | Journal | The device's durable record store on its flash: every exercise, routine, session and set, as records with ids. | Event log |
+| Seed data | The owner's exercises, Routines A and B, the rotation, the settings, the default dumbbell handle and the two weight chips, with fixed ids in `protocol/seed.json`, applied by the server on every start (an edit or hide wins) and by the device on its first start; editable like any record. | |
+| Account | A web app login: user name and password; all accounts see the same data. | Device |
+| Pairing code | The 6 digits the web app shows for 10 minutes; typed on the device, traded once for a device token. | |
+| Device token | The device's secret for the sync API; the server keeps only its hash; revoked from the web app. | |
+| Web session | The 30-day login cookie `sibyl_session`. | |
 | Record | One entry in the journal: an id (random 128-bit), a kind, its data, its change time (maybe flagged approximate), its writer id and its journal sequence number. The later change time wins. | |
 | Outbox | The journal's records the server hasn't confirmed yet (sequence number above the acknowledged one). Never deleted; only acknowledged months may be dropped when the journal fills. | |
 | Sync | One exchange with the server: the device sends its outbox, the server stores it and confirms up to a sequence number. | |
 | Server | The Docker container on the home network that stores everything and serves the graphs page. | Home Assistant |
+| Writer id | The 128-bit id of one journal or of the server. In a change-time tie, the higher writer id wins. | Device id |
+| Sequence number | A writer's own counter, one per record version it writes; it only goes up. | Server change number |
+| Acknowledged sequence number | `acked_seq`: the highest sequence number the server has handled. | |
+| Batch | The records one `POST /api/v1/sync` carries, at most 100, stored all or nothing. | |
+| Server change number | `change_no`: the server's counter, bumped when a stored record really changes; what a pull asks "since". | Sequence number |
+| Hidden flag | A record's delete: the record is kept, hidden from lists, and decided by change time like any edit. | |
 | Event log | The device's own diagnostic log in its log partition (as in the sibling projects). Not training data. | Journal |
 
 ## Screen and Home Assistant

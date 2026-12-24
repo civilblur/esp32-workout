@@ -1,0 +1,274 @@
+#![allow(dead_code)]
+use axum::body::Body;
+use axum::http::{HeaderMap, Request};
+use http_body_util::BodyExt;
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use tower::ServiceExt;
+use workoutd::api::{AppState, router};
+use workoutd::clock::FixedClock;
+use workoutd::store::Store;
+
+/// 2026-12-24T10:00:00Z, a Thursday.
+pub const T0: i64 = 1_798_106_400_000;
+
+pub struct TestApp {
+    pub state: AppState,
+    pub clock: Arc<FixedClock>,
+    /// Last `seq` handed out by `log_session`; `changed_at_ms` = T0 + seq.
+    pub seq: AtomicI64,
+}
+
+pub enum Auth {
+    None,
+    Bearer(String),
+    Cookie(String),
+}
+
+pub struct Resp {
+    pub status: u16,
+    pub json: Value,
+    pub text: String,
+    pub headers: HeaderMap,
+}
+
+impl TestApp {
+    /// A fresh in-memory server with the seed data entered, as on a first start.
+    pub fn new() -> TestApp {
+        let app = TestApp::unseeded();
+        workoutd::seed::ensure_seeded(&mut app.state.store.lock(), T0).unwrap();
+        app
+    }
+
+    pub fn unseeded() -> TestApp {
+        let clock = Arc::new(FixedClock::new(T0));
+        let store = Store::open_in_memory().unwrap();
+        let state = AppState::new(store, clock.clone());
+        TestApp {
+            state,
+            clock,
+            seq: AtomicI64::new(0),
+        }
+    }
+
+    /// Logs one session on `day` with the given sets `(exercise id, weight_g, reps)` as writer `W_DEV`,
+    /// straight into the store (no HTTP, no token). Returns the session id.
+    pub fn log_session(&self, day: &str, sets: &[(&str, i64, i64)]) -> String {
+        let session_id = workoutd::ids::random_hex(16);
+        let mut records = Vec::new();
+        let next = || {
+            let n = self.seq.fetch_add(1, Ordering::SeqCst) + 1;
+            (n, T0 + n)
+        };
+        let (n, at) = next();
+        records.push(rec(
+            "session",
+            &session_id,
+            at,
+            W_DEV,
+            n,
+            serde_json::json!({"routine_id": null, "variant": null, "started_at_ms": T0, "day": day}),
+        ));
+        for (i, (exercise, weight_g, reps)) in sets.iter().enumerate() {
+            let (n, at) = next();
+            records.push(rec(
+                "set",
+                &workoutd::ids::random_hex(16),
+                at,
+                W_DEV,
+                n,
+                serde_json::json!({"session_id": session_id, "exercise_id": exercise,
+                    "set_no": i + 1, "weight_g": weight_g, "reps": reps, "logged_at_ms": at}),
+            ));
+        }
+        workoutd::store::records::apply_batch(
+            &mut self.state.store.lock(),
+            &batch(W_DEV, records),
+            T0,
+        )
+        .unwrap();
+        session_id
+    }
+
+    /// The one-time setup token of a server with no account yet.
+    pub fn setup_token(&self) -> String {
+        self.state
+            .setup_token
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("server has a setup token")
+    }
+
+    /// Sets up `owner` / `secret1` and returns the `sibyl_session=…` pair.
+    pub async fn account_cookie(&self) -> String {
+        let r = self
+            .call(
+                "POST",
+                "/api/v1/setup",
+                Some(
+                    serde_json::json!({"username": "owner", "password": "secret1",
+                    "setup_token": self.setup_token()}),
+                ),
+                &Auth::None,
+            )
+            .await;
+        assert_eq!(r.status, 201, "{}", r.text);
+        cookie_pair(&r.headers)
+    }
+
+    /// A web login makes a pairing code, which `/pair` trades for a device token.
+    pub async fn device_token(&self, name: &str) -> String {
+        let cookie = self.account_cookie().await;
+        self.pair_with_cookie(&cookie, name).await
+    }
+
+    pub async fn pair_with_cookie(&self, cookie: &str, name: &str) -> String {
+        let r = self
+            .call(
+                "POST",
+                "/api/v1/pairing-codes",
+                None,
+                &Auth::Cookie(cookie.to_string()),
+            )
+            .await;
+        assert_eq!(r.status, 201, "{}", r.text);
+        let code = r.json["code"].as_str().unwrap().to_string();
+        let r = self
+            .call(
+                "POST",
+                "/api/v1/pair",
+                Some(serde_json::json!({"code": code, "name": name})),
+                &Auth::None,
+            )
+            .await;
+        assert_eq!(r.status, 201, "{}", r.text);
+        r.json["token"].as_str().unwrap().to_string()
+    }
+
+    pub async fn call(&self, method: &str, path: &str, body: Option<Value>, auth: &Auth) -> Resp {
+        match body {
+            Some(v) => {
+                self.call_raw(
+                    method,
+                    path,
+                    "application/json",
+                    serde_json::to_vec(&v).unwrap(),
+                    auth,
+                )
+                .await
+            }
+            None => self.call_raw(method, path, "", Vec::new(), auth).await,
+        }
+    }
+
+    pub async fn call_raw(
+        &self,
+        method: &str,
+        path: &str,
+        content_type: &str,
+        body: Vec<u8>,
+        auth: &Auth,
+    ) -> Resp {
+        let mut req = Request::builder().method(method).uri(path);
+        if !content_type.is_empty() {
+            req = req.header("content-type", content_type);
+        }
+        match auth {
+            Auth::None => {}
+            Auth::Bearer(t) => req = req.header("authorization", format!("Bearer {t}")),
+            Auth::Cookie(t) if t.starts_with("sibyl_session=") => {
+                req = req.header("cookie", t.as_str())
+            }
+            Auth::Cookie(t) => req = req.header("cookie", format!("sibyl_session={t}")),
+        }
+        let resp = router(self.state.clone())
+            .oneshot(req.body(Body::from(body)).unwrap())
+            .await
+            .unwrap();
+        let status = resp.status().as_u16();
+        let headers = resp.headers().clone();
+        let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let json = serde_json::from_str(&text).unwrap_or(Value::Null);
+        Resp {
+            status,
+            json,
+            text,
+            headers,
+        }
+    }
+}
+
+impl Default for TestApp {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+pub fn temp_dir() -> PathBuf {
+    static N: AtomicU64 = AtomicU64::new(0);
+    let p = std::env::temp_dir().join(format!(
+        "workoutd-test-{}-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::SeqCst),
+        workoutd::ids::random_hex(4)
+    ));
+    std::fs::create_dir_all(&p).unwrap();
+    p
+}
+
+/// A fixture from `protocol/fixtures/`; `name` is relative to that folder (`"records/set.json"`).
+pub fn fixture(name: &str) -> Value {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../protocol/fixtures/");
+    let text = std::fs::read_to_string(format!("{path}{name}"))
+        .unwrap_or_else(|e| panic!("fixture {name}: {e}"));
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("fixture {name}: {e}"))
+}
+
+pub const W_A: &str = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
+pub const W_B: &str = "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2";
+pub const W_DEV: &str = "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1";
+
+pub fn rec(
+    kind: &str,
+    id: &str,
+    changed_at_ms: i64,
+    writer: &str,
+    seq: i64,
+    data: Value,
+) -> workoutd::protocol::Record {
+    workoutd::protocol::Record {
+        id: id.to_string(),
+        kind: kind.to_string(),
+        changed_at_ms,
+        approx: false,
+        writer: writer.to_string(),
+        seq: Some(seq),
+        hidden: false,
+        data,
+    }
+}
+
+pub fn batch(
+    writer: &str,
+    records: Vec<workoutd::protocol::Record>,
+) -> workoutd::protocol::PushRequest {
+    workoutd::protocol::PushRequest {
+        writer: writer.to_string(),
+        sent_at_ms: T0,
+        records,
+    }
+}
+
+pub fn hex_id(n: u32) -> String {
+    format!("{n:032x}")
+}
+
+/// The `sibyl_session=…` pair of a Set-Cookie header.
+pub fn cookie_pair(headers: &HeaderMap) -> String {
+    let c = headers["set-cookie"].to_str().unwrap();
+    c.split(';').next().unwrap().to_string()
+}

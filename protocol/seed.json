@@ -1,0 +1,580 @@
+{
+ "records": [
+  {
+   "id": "3dc2b587efdd71d81810a42c910d4fd0",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Front squats",
+    "short": null,
+    "primary": "quads",
+    "secondary": [
+     "glutes",
+     "core"
+    ],
+    "equipment": "barbell",
+    "weight_g": 0,
+    "sets": 3,
+    "reps": 8,
+    "rest_s": 90,
+    "note": "",
+    "picture": "front-squats"
+   }
+  },
+  {
+   "id": "5c016a58ce1d999617508ed35b900bf6",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Bench press",
+    "short": null,
+    "primary": "chest",
+    "secondary": [
+     "triceps",
+     "shoulders"
+    ],
+    "equipment": "barbell",
+    "weight_g": 0,
+    "sets": 3,
+    "reps": 10,
+    "rest_s": 90,
+    "note": "",
+    "picture": "bench-press"
+   }
+  },
+  {
+   "id": "1371fd0d84a7c91a54f3972893e88e57",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Bent-over rows",
+    "short": null,
+    "primary": "back",
+    "secondary": [
+     "biceps",
+     "traps"
+    ],
+    "equipment": "dumbbell",
+    "weight_g": 0,
+    "sets": 3,
+    "reps": 10,
+    "rest_s": 90,
+    "note": "",
+    "picture": "bent-over-rows"
+   }
+  },
+  {
+   "id": "49e268f12242c80274f4e7106a45c33b",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Standing calf raises",
+    "short": null,
+    "primary": "calves",
+    "secondary": [],
+    "equipment": "dumbbell",
+    "weight_g": 0,
+    "sets": 3,
+    "reps": 15,
+    "rest_s": 90,
+    "note": "",
+    "picture": "calf-raises"
+   }
+  },
+  {
+   "id": "f85a5714fb28f81b36e8d89512ce4fb2",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Biceps curls",
+    "short": null,
+    "primary": "biceps",
+    "secondary": [
+     "forearms"
+    ],
+    "equipment": "dumbbell",
+    "weight_g": 0,
+    "sets": 3,
+    "reps": 10,
+    "rest_s": 90,
+    "note": "",
+    "picture": "biceps-curls"
+   }
+  },
+  {
+   "id": "86fe1096c274e8ad1cdeb6abccac9a5e",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Lateral raises",
+    "short": null,
+    "primary": "shoulders",
+    "secondary": [
+     "traps"
+    ],
+    "equipment": "dumbbell",
+    "weight_g": 0,
+    "sets": 3,
+    "reps": 12,
+    "rest_s": 90,
+    "note": "",
+    "picture": "lateral-raises"
+   }
+  },
+  {
+   "id": "2857d3625818dc8a9d0f65143fe96a03",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Sit-ups",
+    "short": null,
+    "primary": "core",
+    "secondary": [],
+    "equipment": "bodyweight",
+    "weight_g": 0,
+    "sets": 3,
+    "reps": 15,
+    "rest_s": 90,
+    "note": "",
+    "picture": "sit-ups"
+   }
+  },
+  {
+   "id": "61d200e4085fe9c6063e6270c0f99a9f",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Dumbbell shrugs",
+    "short": null,
+    "primary": "traps",
+    "secondary": [
+     "forearms"
+    ],
+    "equipment": "dumbbell",
+    "weight_g": 0,
+    "sets": 3,
+    "reps": 12,
+    "rest_s": 90,
+    "note": "",
+    "picture": "shrugs"
+   }
+  },
+  {
+   "id": "31b6e9817a326156cdd5d508dbb82ff5",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Decline fly",
+    "short": null,
+    "primary": "chest",
+    "secondary": [
+     "shoulders"
+    ],
+    "equipment": "dumbbell",
+    "weight_g": 0,
+    "sets": 3,
+    "reps": 12,
+    "rest_s": 90,
+    "note": "",
+    "picture": "decline-fly"
+   }
+  },
+  {
+   "id": "ce68dd0c262217333f28c5beb9fc3c3e",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Russian twists",
+    "short": null,
+    "primary": "core",
+    "secondary": [],
+    "equipment": "bodyweight",
+    "weight_g": 0,
+    "sets": 3,
+    "reps": 20,
+    "rest_s": 90,
+    "note": "",
+    "picture": "russian-twists"
+   }
+  },
+  {
+   "id": "7f6db4d370618c2a31f406ace3ceb0b4",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Deadlifts",
+    "short": null,
+    "primary": "back",
+    "secondary": [
+     "hamstrings",
+     "glutes",
+     "traps"
+    ],
+    "equipment": "barbell",
+    "weight_g": 0,
+    "sets": 3,
+    "reps": 8,
+    "rest_s": 90,
+    "note": "",
+    "picture": "deadlifts"
+   }
+  },
+  {
+   "id": "e75c82f3c33f217157114e9adbcd6c45",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Shoulder press",
+    "short": null,
+    "primary": "shoulders",
+    "secondary": [
+     "triceps"
+    ],
+    "equipment": "dumbbell",
+    "weight_g": 0,
+    "sets": 3,
+    "reps": 10,
+    "rest_s": 90,
+    "note": "",
+    "picture": "shoulder-press"
+   }
+  },
+  {
+   "id": "0cb82e176f1962bf8738af278916ae50",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Decline press",
+    "short": null,
+    "primary": "chest",
+    "secondary": [
+     "triceps",
+     "shoulders"
+    ],
+    "equipment": "dumbbell",
+    "weight_g": 0,
+    "sets": 3,
+    "reps": 10,
+    "rest_s": 90,
+    "note": "",
+    "picture": "decline-press"
+   }
+  },
+  {
+   "id": "afaec42cabf74af1ee1dab56054f608e",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Dumbbell reverse raises",
+    "short": null,
+    "primary": "shoulders",
+    "secondary": [
+     "traps"
+    ],
+    "equipment": "dumbbell",
+    "weight_g": 0,
+    "sets": 3,
+    "reps": 12,
+    "rest_s": 90,
+    "note": "",
+    "picture": "reverse-raises"
+   }
+  },
+  {
+   "id": "3c4f3e0f8bfe72f5c6bfe113f0676abb",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Skull crushers",
+    "short": null,
+    "primary": "triceps",
+    "secondary": [],
+    "equipment": "dumbbell",
+    "weight_g": 0,
+    "sets": 3,
+    "reps": 10,
+    "rest_s": 90,
+    "note": "",
+    "picture": "skull-crushers"
+   }
+  },
+  {
+   "id": "1a09f4c29bea4781fd72169b600ea0cd",
+   "kind": "routine",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Routine A",
+    "short": "A",
+    "type": "full_body",
+    "note": "Squat + horizontal push/pull",
+    "items": [
+     {
+      "exercise_id": "3dc2b587efdd71d81810a42c910d4fd0",
+      "sets": 3,
+      "reps": 8,
+      "rest_s": 90
+     },
+     {
+      "exercise_id": "5c016a58ce1d999617508ed35b900bf6",
+      "sets": 3,
+      "reps": 10,
+      "rest_s": 90
+     },
+     {
+      "exercise_id": "1371fd0d84a7c91a54f3972893e88e57",
+      "sets": 3,
+      "reps": 10,
+      "rest_s": 90
+     },
+     {
+      "exercise_id": "49e268f12242c80274f4e7106a45c33b",
+      "sets": 3,
+      "reps": 15,
+      "rest_s": 90
+     },
+     {
+      "variant_block": true
+     }
+    ],
+    "variants": [
+     [
+      {
+       "exercise_id": "f85a5714fb28f81b36e8d89512ce4fb2",
+       "sets": 3,
+       "reps": 10,
+       "rest_s": 90
+      },
+      {
+       "exercise_id": "86fe1096c274e8ad1cdeb6abccac9a5e",
+       "sets": 3,
+       "reps": 12,
+       "rest_s": 90
+      },
+      {
+       "exercise_id": "2857d3625818dc8a9d0f65143fe96a03",
+       "sets": 3,
+       "reps": 15,
+       "rest_s": 90
+      }
+     ],
+     [
+      {
+       "exercise_id": "61d200e4085fe9c6063e6270c0f99a9f",
+       "sets": 3,
+       "reps": 12,
+       "rest_s": 90
+      },
+      {
+       "exercise_id": "31b6e9817a326156cdd5d508dbb82ff5",
+       "sets": 3,
+       "reps": 12,
+       "rest_s": 90
+      },
+      {
+       "exercise_id": "ce68dd0c262217333f28c5beb9fc3c3e",
+       "sets": 3,
+       "reps": 20,
+       "rest_s": 90
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "6d2f1c399b65dab6321179a97a869753",
+   "kind": "routine",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Routine B",
+    "short": "B",
+    "type": "full_body",
+    "note": "Deadlift + shoulder push/pull",
+    "items": [
+     {
+      "exercise_id": "7f6db4d370618c2a31f406ace3ceb0b4",
+      "sets": 3,
+      "reps": 8,
+      "rest_s": 90
+     },
+     {
+      "exercise_id": "e75c82f3c33f217157114e9adbcd6c45",
+      "sets": 3,
+      "reps": 10,
+      "rest_s": 90
+     },
+     {
+      "variant_block": true
+     },
+     {
+      "exercise_id": "afaec42cabf74af1ee1dab56054f608e",
+      "sets": 3,
+      "reps": 12,
+      "rest_s": 90
+     },
+     {
+      "exercise_id": "49e268f12242c80274f4e7106a45c33b",
+      "sets": 3,
+      "reps": 15,
+      "rest_s": 90
+     }
+    ],
+    "variants": [
+     [
+      {
+       "exercise_id": "3c4f3e0f8bfe72f5c6bfe113f0676abb",
+       "sets": 3,
+       "reps": 10,
+       "rest_s": 90
+      },
+      {
+       "exercise_id": "f85a5714fb28f81b36e8d89512ce4fb2",
+       "sets": 3,
+       "reps": 10,
+       "rest_s": 90
+      },
+      {
+       "exercise_id": "ce68dd0c262217333f28c5beb9fc3c3e",
+       "sets": 3,
+       "reps": 20,
+       "rest_s": 90
+      }
+     ],
+     [
+      {
+       "exercise_id": "0cb82e176f1962bf8738af278916ae50",
+       "sets": 3,
+       "reps": 10,
+       "rest_s": 90
+      },
+      {
+       "exercise_id": "1371fd0d84a7c91a54f3972893e88e57",
+       "sets": 3,
+       "reps": 10,
+       "rest_s": 90
+      },
+      {
+       "exercise_id": "2857d3625818dc8a9d0f65143fe96a03",
+       "sets": 3,
+       "reps": 15,
+       "rest_s": 90
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "74d6a05d3fc075f17322ad6a1afd22e9",
+   "kind": "rotation",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "routine_ids": [
+     "1a09f4c29bea4781fd72169b600ea0cd",
+     "6d2f1c399b65dab6321179a97a869753"
+    ]
+   }
+  },
+  {
+   "id": "e4e53ab7f7349569bc7546f9eccb9f85",
+   "kind": "settings",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "weekly_target": 2
+   }
+  },
+  {
+   "id": "fa55a31ece0774cfa4bb0b35f2e83728",
+   "kind": "handle",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "name": "Dumbbell handle",
+    "weight_g": 1250,
+    "count": 2,
+    "is_default": true
+   }
+  },
+  {
+   "id": "4b6aae042a530bc5ea1185759cfcd939",
+   "kind": "weight_chip",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "weight_g": 2500,
+    "count": 4
+   }
+  },
+  {
+   "id": "428541612856651d83fe18dc85905c1a",
+   "kind": "weight_chip",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "weight_g": 500,
+    "count": 8
+   }
+  }
+ ]
+}

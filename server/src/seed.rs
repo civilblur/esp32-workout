@@ -1,0 +1,29 @@
+//! Seed data: the owner's exercises, Routines A and B, the rotation, the settings and the dumbbell equipment (R17, R18).
+
+use crate::error::StoreError;
+use crate::protocol::Record;
+use crate::store::records::apply_records;
+use rusqlite::Connection;
+use serde::Deserialize;
+
+pub const SEED_JSON: &str = include_str!("../../protocol/seed.json");
+
+#[derive(Deserialize)]
+struct SeedFile {
+    records: Vec<Record>,
+}
+
+/// The records of `protocol/seed.json`. The file is compiled in; a malformed one is a build bug.
+pub fn seed_records() -> Vec<Record> {
+    serde_json::from_str::<SeedFile>(SEED_JSON)
+        .expect("protocol/seed.json is valid")
+        .records
+}
+
+/// Applies the seed on every start, so records added to it later reach old databases. A seed version has time 0 and
+/// the seed writer, so a stored edit or hide always wins and an unchanged record is a tie: nothing comes back and no
+/// change number moves. Returns how many records were new.
+pub fn ensure_seeded(c: &mut Connection, now_ms: i64) -> Result<usize, StoreError> {
+    let (stored, _) = apply_records(c, &seed_records(), now_ms)?;
+    Ok(stored)
+}

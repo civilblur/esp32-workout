@@ -109,3 +109,26 @@ python3 -I firmware/tools/tests/tools/log_dump_test.py <image>
 
 `firmware/partitions.csv`: nvs, otadata, phy_init, two 5 MB app slots, coredump, `art` (0.75 MB), `journal` (4 MB
 LittleFS, the logged sets waiting for the server) and `log` (1 MB event log at `0xf00000`).
+
+## Server
+
+`server/` (crate `workoutd`; running it: `server/README.md`). Host toolchain: Homebrew `rustc`/`cargo` 1.100.1. Docker
+is Colima; its network is flaky, so the image builds offline from local `rust:1-alpine` and `alpine:3`.
+
+| Command | What it does |
+| --- | --- |
+| `cargo test --locked` (in `server/`) | the server's tests |
+| `cargo clippy --locked --all-targets -- -D warnings` and `cargo fmt --check` (in `server/`) | lint and format |
+| `server/tools/vendor.sh` | vendors the crates into `server/vendor/` (git-ignored); rerun after adding a dependency |
+| `server/tools/docker-build.sh` | builds `sibyl-workoutd:local` with `--network=none`, prints its size |
+| `server/tools/smoke.sh` | runs the image and walks the API; ends with `SMOKE OK` |
+| `WORKOUT_DATA_DIR=$(mktemp -d) WORKOUT_LISTEN=127.0.0.1:18788 cargo run --locked` (in `server/`) | runs it on the Mac |
+
+The Docker build and the smoke test are heavy runs; they go through the shared test queue (commit first):
+
+```
+Q=~/.claude/skills/caw-orchestrator/scripts/test-queue
+id=$($Q enqueue --repo <this checkout> --commit HEAD --label server-smoke \
+  --setup "server/tools/vendor.sh" --cmd "server/tools/docker-build.sh && server/tools/smoke.sh")
+$Q wait "$id" --tail 40
+```

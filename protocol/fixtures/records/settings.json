@@ -1,0 +1,12 @@
+{
+  "id": "e4e53ab7000000000000000000000001",
+  "kind": "settings",
+  "changed_at_ms": 1797800000000,
+  "approx": false,
+  "writer": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+  "seq": 1,
+  "hidden": false,
+  "data": {
+    "weekly_target": 2
+  }
+}
