@@ -124,3 +124,18 @@ TEST_CASE("a record's text is cut at a whole character and its control character
   CHECK(logbook::read_record(bytes).record.text == "a b c");
   CHECK(logbook::to_crc32(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>("123456789"), 9)) == 0xCBF43926u);
 }
+
+TEST_CASE("the log ring never keeps a debug line of a tag that prints request headers") {
+  std::array<LogLine, 8> slots{};
+  logbook::LogRing ring{slots};
+  ring.apply_log_text(1, "D (5) HTTP_CLIENT: Write header[3]: Authorization: Bearer t\r\n\n");
+  ring.apply_log_text(1, "\x1b[0;37mV (5) HTTP_AUTH: Digest u r p\x1b[0m\n");
+  ring.apply_log_part(1, 7, "D (6) transport_ws: Authorization: Basic t\n");
+  // A line the hook cut before its line end waits as a piece, then is flushed by the writer's next line.
+  ring.apply_log_part(2, 7, "D (7) HTTP_CLIENT: Write header[3]: POST /api HTTP/1.1\r\nAuthorization: Bea");
+  ring.apply_log_part(2, 7, "I (8) HTTP_CLIENT: kept\n");
+  ring.apply_log_part(3, 7, "D (9) wifi: kept too\n");
+  REQUIRE(ring.get_line_end() == 2);
+  CHECK(get_text(ring, 0) == "HTTP_CLIENT: kept");
+  CHECK(get_text(ring, 1) == "wifi: kept too");
+}

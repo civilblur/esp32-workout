@@ -21,8 +21,8 @@ struct HttpRequest {
   HttpPriority priority = HttpPriority::background;
   std::function<bool()> is_wanted;  // empty: always; a queued request whose is_wanted() is false is dropped unsent
   // A streamed body: each chunk as it arrives, to append what it keeps of it to `body` (the response's body). is_first:
-  // the first chunk of an attempt (a retried request starts again: reset any state). Runs on the HTTP worker. Empty:
-  // the whole body is kept.
+  // the first chunk of an attempt (a retried request starts again: reset any state). Every status's body is streamed,
+  // an error body too. Runs on the HTTP worker. Empty: the whole body is kept.
   std::function<void(std::string_view chunk, bool is_first, std::string& body)> on_chunk;
   size_t max_raw_bytes = 0;  // with on_chunk: the raw stream over this is too_large (0: no cap)
   HttpMethod method = HttpMethod::get;

@@ -125,7 +125,7 @@ TEST_CASE("fakes.http_request_keeps_method_body_and_token") {
   FakeHttpClient http;
   int32_t status = 0;
   std::string body;
-  http.send_request({.url = "u", .method = shared::HttpMethod::post, .body = R"({"a":1})", .bearer_token = "t"},
+  http.send_request({.url = "u", .max_bytes = 64, .method = shared::HttpMethod::post, .body = R"({"a":1})", .bearer_token = "t"},
                     [&](shared::Result<shared::HttpResponse> r) {
                       status = r->status_code;
                       body = r->body;

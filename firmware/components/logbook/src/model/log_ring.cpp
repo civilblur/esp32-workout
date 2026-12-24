@@ -3,6 +3,8 @@
 
 #include <algorithm>
 
+#include "shared/model/secret_log_tags.h"
+
 namespace logbook {
 namespace {
 
@@ -28,6 +30,18 @@ size_t skip_leading_escapes(std::string_view text) {
 }
 
 bool is_continuation_byte(char byte) { return (static_cast<unsigned char>(byte) & 0xC0) == 0x80; }
+
+// A debug or verbose line of a tag in shared::kSecretLogTags: it may hold the bearer token.
+bool is_secret_line(std::string_view raw_text) {
+  const LogLevel level = to_log_level(raw_text);
+  if (level != LogLevel::debug && level != LogLevel::verbose) return false;
+  const size_t close_index = raw_text.find(") ");
+  if (close_index == std::string_view::npos) return false;
+  const std::string_view tagged = raw_text.substr(close_index + 2);
+  return std::ranges::any_of(shared::kSecretLogTags, [tagged](std::string_view tag) {
+    return tagged.starts_with(tag) && tagged.substr(tag.size()).starts_with(':');
+  });
+}
 
 }  // namespace
 
@@ -57,7 +71,7 @@ char to_log_level_letter(LogLevel level) {
 }
 
 void LogRing::apply_log_text(uint32_t uptime_s, std::string_view raw_text) {
-  if (slots_.empty()) return;
+  if (slots_.empty() || is_secret_line(raw_text)) return;
   size_t index = skip_leading_escapes(raw_text);
   const LogLevel level = to_log_level(raw_text);
   if (level != LogLevel::none) {

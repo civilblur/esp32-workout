@@ -39,7 +39,8 @@ class LogRing final {
  public:
   explicit LogRing(std::span<LogLine> slots) : slots_(slots) {}
 
-  // Keeps one raw log line (as ESP-IDF formats it: `I (12345) wifi: connected\n`). An empty line is skipped.
+  // Keeps one raw log line (as ESP-IDF formats it: `I (12345) wifi: connected\n`). An empty line is skipped, and so is a
+  // debug or verbose line of a tag in shared::kSecretLogTags (it may hold the bearer token).
   void apply_log_text(uint32_t uptime_s, std::string_view raw_text);
 
   // One piece of log output as one vprintf call wrote it, by the writing task (writer_id). Most calls are a whole
