@@ -56,17 +56,32 @@ lowercase hex, equal to numeric) wins; if all three are equal the stored version
 
 `POST /api/v1/sync` with `{"writer","sent_at_ms","records":[…]}`. A batch is 1–100 records (the device should send
 ≤ 50), the body ≤ 1 MiB, each `data` a JSON object ≤ 16 KiB serialized, every record's `writer` equals the batch's,
-`seq` > 0 and strictly increasing. It is validated whole, then stored all or nothing in one transaction. Checks run
-in this order and the first fault is returned: record count, batch writer, then each record by index (`id`, `kind`,
-`changed_at_ms`, `writer`, `seq`, seq order, `data`).
+`seq` > 0 and strictly increasing. It is validated whole, then stored all or nothing in one transaction.
 
-More than 100 records or a body over 1 MiB → 413 `batch_too_large`. Any other fault → 422 with the `code` below and,
-for a record fault, its `index`:
+Checks run in this order and the first fault is returned:
 
-| code | meaning |
+1. the device token (401 `unauthorized`);
+2. the body: over 1 MiB → 413 `batch_too_large`; not sent as JSON → 415 `not_json`; not JSON (400) or not the shape
+   above, such as a missing field or a wrong type (422) → `bad_json`;
+3. record count;
+4. the batch writer is an id and not the seed writer;
+5. each record by index: `id`, `kind`, `changed_at_ms`, `writer`, `seq`, seq order, `data`;
+6. the batch writer is not the server's own writer. This one comes after the records, so a batch with that writer and
+   a bad record gets the record fault.
+
+A **batch fault** (steps 3, 4 and 6) is `{"error":"<code>","detail":"<text>"}`:
+
+| `error` | status | meaning |
+| --- | --- | --- |
+| `batch_too_large` | 413 | more than 100 records |
+| `empty_batch` | 422 | no records |
+| `bad_writer` | 422 | batch writer is not an id, or is the seed writer or the server's own writer (R43) |
+
+A **record fault** (step 5) is always 422 `{"error":"invalid_record","detail":"<code>","index":N}` (`index` from 0):
+match on `error` = `invalid_record`, and read the code from `detail`.
+
+| code in `detail` | meaning |
 | --- | --- |
-| `empty_batch` | no records |
-| `bad_writer` | batch writer is not an id, or is the seed writer or the server's own writer (R43) |
 | `bad_id` | record id is not 32 lowercase hex |
 | `bad_kind` | kind is not `^[a-z_]{1,32}$` |
 | `bad_time` | `changed_at_ms` < 0 |
@@ -86,7 +101,8 @@ can warn about its clock. A batch may carry several versions of one record id; t
 `GET /api/v1/changes?since=N&limit=L&exclude_writer=W` → `{"records":[…+change_no],"next","more"}`. `limit` is 1–500
 (default 200); rows are ordered by `change_no`; `next` is the last scanned `change_no` (excluded rows still advance
 it), or `since` when none; `more` says rows beyond this page exist. `exclude_writer` drops rows whose current
-version that writer wrote. `change_no` is bumped only when a stored column really changes (R13).
+version that writer wrote. `change_no` is bumped only when a stored column really changes (R13). Faults: 400 `bad_query` (a number that isn't one), then `bad_since`
+(`since` < 0), `bad_limit` (outside 1–500), `bad_writer` (`exclude_writer` is not an id).
 
 ## Seed data (R17, R18)
 
@@ -101,24 +117,56 @@ fixes the carried weight), `rest_s` 90 and `sets` × `reps` from the mockups; ro
 
 ## Endpoints
 
-| Endpoint | Auth | Request → reply |
+| Endpoint | Auth | Request → reply | Errors (besides those under "Errors") |
+| --- | --- | --- | --- |
+| `GET /api/v1/health` | none | → `{"ok":true,"name":"SIBYL SYSTEM OS","version":"0.1.0"}` | |
+| `GET /api/v1/setup` | none | → `{"needs_setup":bool}` | |
+| `POST /api/v1/setup` | none | `{"username","password","setup_token"}` → 201 `{"username"}` + cookie | in this order: 409 `already_set_up`; 401 `bad_setup_token` (missing or wrong); 422 `bad_username`, `bad_password` |
+| `POST /api/v1/login` | none | `{"username","password"}` → 200 `{"username"}` + cookie | 429 `rate_limited`; 401 `bad_login` |
+| `POST /api/v1/logout` | none | → 204 + expired cookie, with or without a session | |
+| `GET /api/v1/me` | web | → `{"username"}` | |
+| `GET /api/v1/accounts` | web | → `{"accounts":["guest","owner"]}` | |
+| `POST /api/v1/accounts` | web | `{"username","password"}` → 201 `{"username"}` | 422 `bad_username`, `bad_password`; 409 `username_taken` |
+| `POST /api/v1/pairing-codes` | web | → 201 `{"code":"042917","expires_at_ms"}` | |
+| `POST /api/v1/pair` | none | `{"code","name"}` → 201 `{"token","device_id"}` | in this order: 422 `bad_name` (not 1–64 characters; the code is not tried); 401 `bad_code` (wrong, expired, used or none; the 5th wrong one voids the code) |
+| `GET /api/v1/device` | device | → `{"device_id","name"}` (the device checks it is still paired) | |
+| `GET /api/v1/devices` | web | → `{"devices":[{"id","name","created_at_ms","last_seen_ms","revoked"}]}` | |
+| `DELETE /api/v1/devices/{id}` | web | → 204 (also when already revoked) | 404 `not_found` |
+| `POST /api/v1/sync` | device | `{"writer","sent_at_ms","records":[…]}` → `{"acked_seq","stored","kept","future","server_time_ms"}` | see "Push" |
+| `GET /api/v1/changes?since&limit&exclude_writer` | either | → `{"records":[…+change_no],"next","more"}` | 400 `bad_since`, `bad_limit`, `bad_writer`; see "Pull" |
+| `PUT /api/v1/ha-options` | device | a JSON object, body ≤ 256 KiB → 204 | 413 `too_large`; 422 `bad_options` (JSON, but not an object) |
+| `GET /api/v1/ha-options` | either | → `{"options":{…},"updated_at_ms"}` (`{"options":null,"updated_at_ms":null}` before the first PUT) | |
+| `GET /api/v1/stats/training-days?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
+| `GET /api/v1/stats/muscle-groups?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
+| `GET /api/v1/stats/exercises?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
+| `GET /api/v1/stats/exercises/{id}?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today`; 404 `not_found` |
+
+Device auth is `Authorization: Bearer <64 hex>`; web auth is the cookie `sibyl_session` (R23, 30 days). On an
+"either" route a request with an `Authorization` header is judged as a device only, never by its cookie.
+
+The setup token: the server prints it at each start while no account exists (`setup token: …`), or takes env
+`WORKOUTD_SETUP_TOKEN` (at least 16 characters); it is void once an account exists.
+
+### Errors
+
+Every error body is `{"error":"<code>","detail":"<text>"}` (R28), plus `"index"` for a record fault (see "Push" and
+`fixtures/error-invalid-record.json`). `detail` is text for people, except in a record fault, where it is the code.
+Auth is checked before the query and the body.
+
+| Status | `error` | When |
 | --- | --- | --- |
-| `GET /api/v1/health` | none | → `{"ok":true,"name":"SIBYL SYSTEM OS","version":"0.1.0"}` |
-| `GET /api/v1/setup` | none | → `{"needs_setup":bool}` |
-| `POST /api/v1/setup` | none, only while no account; the one-time setup token | `{"username","password","setup_token"}` → 201 `{"username"}` + cookie; 409 `already_set_up` (checked first); 401 `bad_setup_token` (missing or wrong). The server prints the token once at start-up (`setup token: …`) or takes env `WORKOUTD_SETUP_TOKEN`; it is void once an account exists |
-| `POST /api/v1/login` / `logout` | none / web | `{"username","password"}` → 200 `{"username"}` + cookie / 204 + expired cookie; login: 401 `bad_login`, 429 `rate_limited` |
-| `GET /api/v1/me` | web | → `{"username"}` |
-| `GET`, `POST /api/v1/accounts` | web | → `{"accounts":["guest","owner"]}` / `{"username","password"}` → 201 `{"username"}` |
-| `POST /api/v1/pairing-codes` | web | → 201 `{"code":"042917","expires_at_ms"}` |
-| `POST /api/v1/pair` | none | `{"code","name"}` → 201 `{"token","device_id"}`; wrong → 401 `bad_code` |
-| `GET /api/v1/device` | device | → `{"device_id","name"}` (the device checks it is still paired) |
-| `GET /api/v1/devices`, `DELETE /api/v1/devices/{id}` | web | → `{"devices":[{"id","name","created_at_ms","last_seen_ms","revoked"}]}` / 204 |
-| `POST /api/v1/sync` | device | `{"writer","sent_at_ms","records":[…]}` → `{"acked_seq","stored","kept","future","server_time_ms"}` |
-| `GET /api/v1/changes?since&limit&exclude_writer` | either | → `{"records":[…+change_no],"next","more"}` |
-| `PUT`, `GET /api/v1/ha-options` | device / either | JSON object ≤ 256 KiB → 204 / → `{"options":{…},"updated_at_ms"}` (`{"options":null,"updated_at_ms":null}` before the first PUT) |
-| `GET /api/v1/stats/training-days?range&today` | either | see "Stats replies" |
-| `GET /api/v1/stats/muscle-groups?range&today` | either | see "Stats replies" |
-| `GET /api/v1/stats/exercises?range&today`, `…/exercises/{id}?range&today` | either | see "Stats replies" |
+| 401 | `unauthorized` | credential missing, unknown, expired or revoked, or the wrong kind |
+| 400 | `bad_query` | the query string doesn't parse (such as `since=abc`) |
+| 400 | `bad_json` | the body is not JSON |
+| 422 | `bad_json` | the body is JSON of the wrong shape (a missing field, a wrong type) |
+| 415 | `not_json` | a body route without a JSON `Content-Type` |
+| 413 | `too_large` | body over the route's limit: 4 KiB for `POST` `/setup`, `/login`, `/accounts`; 256 KiB for `PUT /ha-options`; 2 MiB for `/pair` |
+| 413 | `batch_too_large` | `/sync` only: body over 1 MiB or more than 100 records |
+| 404 | `not_found` | unknown `/api` path, a non-`GET` of any other path, or no such thing |
+| 500 | `internal` | the server failed; safe to retry a `/sync` batch |
+
+One exception to the body shape: a known path with the wrong method answers 405 with an empty body. A `GET` outside
+`/api` serves the web page.
 
 ### Stats replies
 
@@ -140,16 +188,6 @@ a hidden session counts again if one of its sets changed after it (R22).
   `best` = heavier than every earlier session's top set (the first is not one). More than 100 sessions in the range →
   `bucket` `month`: one point per calendar month (`day` = its first day, top set of the month, summed volume, `best`
   if any session in it was). Unknown exercise → 404 `not_found`.
-
-The `POST` bodies of `/setup`, `/login` and `/accounts` are at most 4 KiB; a bigger one is 413 `too_large`.
-
-Device auth is `Authorization: Bearer <64 hex>`; web auth is the cookie `sibyl_session` (R23).
-
-Status codes: 400 bad query (`bad_query`, `bad_json`, or the parameter's own code), 401 `unauthorized` (missing,
-unknown, expired or revoked credential, or the wrong kind), 404 `not_found`, 409 conflict, 413 `batch_too_large`
-(`/sync`) or `too_large` (other bodies), 415 `not_json`, 422 invalid body, 429 `rate_limited`, 500 `internal`. Every
-error body is `{"error":"<code>","detail":"<text>"}` plus `"index"` for a bad record (R28); see
-`fixtures/error-invalid-record.json`.
 
 ## Fixtures
 
