@@ -63,10 +63,10 @@ This overwrites the current database. To keep it, first copy it out with
 `docker compose -f server/compose.yaml cp workoutd:/data ./data-before-restore`, after the `stop`. Remove the
 `-wal` file as above: left behind, it would be replayed over the restored copy.
 
-**After a restore the devices need a resync.** The restored server's change numbers are older than the devices' pull
-cursors, so they can miss new changes without noticing, and they don't send again what the server acknowledged after
-the backup was made. Nothing is deleted from a device's journal by this, but there is no resync yet: plan 4 adds a
-`db_id` to the `/sync` and `/changes` replies so a device notices a restored server and sends its journal again.
+Devices notice a restored copy by its `db_id` and send their journals again by themselves: a backup copy holds no
+`db_id`, so the server makes a new one when it opens it. A copy you made by hand (`data-before-restore`) keeps the old
+one: before copying it back in, run `sqlite3 data-before-restore/workout.db "DELETE FROM meta WHERE key = 'db_id'"` on
+the Mac (macOS ships `sqlite3`).
 
 Also check accounts and devices: whatever changed after the backup is undone, so a device revoked since then is
 accepted again (revoke it again) and one paired since then has to be paired again.

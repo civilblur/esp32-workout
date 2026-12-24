@@ -98,12 +98,34 @@ async fn server_writer_is_reserved() {
 async fn push_fixture_then_pull_it_back() {
     let app = TestApp::new();
     let token = app.device_token("dev").await;
+    // The fixtures' database id.
+    let db = fixture("push-response.json")["db_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    workoutd::store::meta_set(&app.state.store.lock(), "db_id", &db).unwrap();
     let r = push(&app, &token, &fixture_push()).await;
     assert_eq!(r.status, 200, "{}", r.text);
     assert_eq!(r.json, fixture("push-response.json"));
     let r = pull(&app, &Auth::Bearer(token), 22, None).await;
     assert_eq!(r.status, 200, "{}", r.text);
     assert_eq!(r.json, fixture("changes-response.json"));
+}
+
+#[tokio::test]
+async fn sync_and_changes_replies_carry_the_db_id() {
+    let app = TestApp::new();
+    let token = app.device_token("dev").await;
+    let r = push(&app, &token, &fixture_push()).await;
+    assert_eq!(r.status, 200);
+    let db = r.json["db_id"].as_str().unwrap().to_string();
+    assert_eq!(db.len(), 32);
+    assert!(
+        db.chars()
+            .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+    );
+    let p = pull(&app, &Auth::Bearer(token), 0, None).await;
+    assert_eq!(p.json["db_id"], db.as_str());
 }
 
 #[tokio::test]

@@ -560,3 +560,87 @@ async fn huge_values_saturate_the_volume() {
     assert_eq!(r.json["points"][0]["volume_g"], i64::MAX);
     assert_eq!(r.json["points"][1]["volume_g"], i64::MAX);
 }
+
+#[tokio::test]
+async fn min_logged_at_does_not_overflow() {
+    let app = TestApp::new();
+    let auth = authed(&app).await;
+    let session = hex_id(500);
+    let set = |n: u32, seq: i64, logged_at_ms: i64| {
+        rec(
+            "set",
+            &hex_id(n),
+            T0 + seq,
+            W_DEV,
+            seq,
+            json!({"session_id": session, "exercise_id": bench(), "set_no": seq - 1,
+                "weight_g": 60000, "reps": 8, "logged_at_ms": logged_at_ms}),
+        )
+    };
+    apply(
+        &app,
+        vec![
+            rec(
+                "session",
+                &session,
+                T0 + 1,
+                W_DEV,
+                1,
+                json!({"routine_id": null, "variant": null, "started_at_ms": T0, "day": "2026-12-21"}),
+            ),
+            set(501, 2, i64::MIN),
+            set(502, 3, 0),
+        ],
+    );
+    let r = get(
+        &app,
+        &auth,
+        &format!("/api/v1/stats/exercises/{}?range=all&{TODAY}", bench()),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json["points"][0]["weight_g"], 60000);
+
+    // More than 100 sessions: the month bucket orders the same top sets.
+    for i in 0..101 {
+        app.log_session(
+            &Day::parse("2026-08-01").unwrap().plus(i).to_string(),
+            &[(&bench(), 50000, 8)],
+        );
+    }
+    let r = get(
+        &app,
+        &auth,
+        &format!("/api/v1/stats/exercises/{}?range=all&{TODAY}", bench()),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json["bucket"], "month");
+}
+
+#[tokio::test]
+async fn month_bucket_reaches_121_points() {
+    let app = TestApp::new();
+    let auth = authed(&app).await;
+    let mut monday = Day::parse("2016-06-06").unwrap();
+    let last = Day::parse("2027-01-11").unwrap();
+    while monday <= last {
+        app.log_session(&monday.to_string(), &[(&bench(), 60000, 8)]);
+        monday = monday.plus(7);
+    }
+    let r = get(
+        &app,
+        &auth,
+        &format!(
+            "/api/v1/stats/exercises/{}?range=all&today=2027-01-17",
+            bench()
+        ),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json["bucket"], "month");
+    let pts = r.json["points"].as_array().unwrap();
+    assert_eq!(pts.len(), 121);
+    assert_eq!(pts[0]["day"], "2017-01-01");
+    assert_eq!(pts[120]["day"], "2027-01-01");
+}

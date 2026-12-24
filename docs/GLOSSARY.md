@@ -80,6 +80,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Acknowledged sequence number | `acked_seq`: the highest sequence number the server has handled. | |
 | Batch | The records one `POST /api/v1/sync` carries, at most 100, stored all or nothing. | |
 | Server change number | `change_no`: the server's counter, bumped when a stored record really changes; what a pull asks "since". | Sequence number |
+| Database id | `db_id`: the random id of a server's database, made new whenever the server opens a restored backup copy; a device that meets another one sends its journal again and pulls from 0. | Writer id |
 | Hidden flag | A record's delete: the record is kept, hidden from lists, and decided by change time like any edit. | |
 | Event log | The device's own diagnostic log in its log partition (as in the sibling projects). Not training data. | Journal |
 

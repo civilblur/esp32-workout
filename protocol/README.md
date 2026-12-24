@@ -20,6 +20,9 @@ All fields are required on push. `seq` is present on push and absent on pull; a 
 `hidden` is a record's delete: records are never removed (R7). The server stores `data` as opaque JSON and validates
 only the envelope; unknown kinds are stored (R8).
 
+`data` nests at most 16 levels (the device parses a pull page with cJSON's nesting limit of 32, the page's own levels
+included; plan 5's web app keeps to it).
+
 ## Kinds and data fields
 
 Fields the server reads are in bold; others pass through untouched.
@@ -52,6 +55,8 @@ lowercase hex, equal to numeric) wins; if all three are equal the stored version
 - Per record, `changed_at_ms` strictly increases per writer: a second edit in the same millisecond is bumped to
   `previous + 1` (R9).
 - Seed records and pulled records are never pushed (R17).
+- No device is bound to a writer id: a token may push any writer's records (one owner on a LAN; R9 decides every
+  version).
 - `00000000000000000000000000000000` (`SEED_WRITER`) is reserved: a push with it is refused.
 
 ## Push: batch limits, ack, skew (R10–R12)
@@ -93,18 +98,27 @@ match on `error` = `invalid_record`, and read the code from `detail`.
 | `bad_data` | `data` is not an object |
 | `data_too_large` | `data` over 16 KiB |
 
-Reply: `{"acked_seq","stored","kept","future","server_time_ms"}`. `acked_seq` is the batch's highest `seq` (every
-record is handled: stored, or lost the comparison and counted in `kept`). It is sent only after the commit. `future`
-counts records with `changed_at_ms` > server now + 300000 (5 min); the server never rewrites a time, so the device
+A device meeting a record fault: at index 0 it skips that record, keeps it in its journal and counts it as refused;
+at index i > 0 it sends records `[0, i)` alone first.
+
+Reply: `{"acked_seq","stored","kept","future","server_time_ms","db_id"}`. `acked_seq` is the batch's highest `seq`
+(every record is handled: stored, or lost the comparison and counted in `kept`). It is sent only after the commit.
+`future` counts records with `changed_at_ms` > server now + 300000 (5 min); the server never rewrites a time, so the device
 can warn about its clock. A batch may carry several versions of one record id; they apply in batch order (R50).
 
 ## Pull (R14)
 
-`GET /api/v1/changes?since=N&limit=L&exclude_writer=W` → `{"records":[…+change_no],"next","more"}`. `limit` is 1–500
+`GET /api/v1/changes?since=N&limit=L&exclude_writer=W` → `{"records":[…+change_no],"next","more","db_id"}`. `limit` is 1–500
 (default 200); rows are ordered by `change_no`; `next` is the last scanned `change_no` (excluded rows still advance
 it), or `since` when none; `more` says rows beyond this page exist. `exclude_writer` drops rows whose current
 version that writer wrote. `change_no` is bumped only when a stored column really changes (R13). Faults: 400 `bad_query` (a number that isn't one), then `bad_since`
 (`since` < 0), `bad_limit` (outside 1–500), `bad_writer` (`exclude_writer` is not an id).
+
+## Database id
+
+`db_id`, in both the `/sync` and the `/changes` reply, is the database's random id (32 hex); every backup copy gets a
+new one. A device that sees another id than the one it synced with sets its ack and its pull cursor to 0, sends its
+whole journal again and pulls from 0. An empty or missing `db_id` (a server before plan 4) changes nothing.
 
 ## Seed data (R17, R18)
 
@@ -115,7 +129,8 @@ the first 32 hex characters of SHA-256 of `sibyl-seed/<kind>/<slug>`; `writer` i
 `changed_at_ms` 0, `approx` false, `hidden` false, no `seq`. The server applies it on every start, by the conflict
 rule: a seed version (time 0, the seed writer) loses to any edit or hide, so nothing comes back, and a record added
 to the seed later reaches an existing database. A changed seed record under the same id does **not** reach a
-database that already holds it (a full tie). A device stores seed records as pulled records, never in its outbox, so
+database that already holds it (a full tie). So never change a seed record in place: add a new slug and hide the old
+record by a real edit. A device stores seed records as pulled records, never in its outbox, so
 any real edit (later time) wins. Exercises have `weight_g` 0 (the first set fixes the carried weight), `rest_s` 90
 and `sets` × `reps` from the mockups; routines are type `full_body` with one `{"variant_block":true}` item (Routine
 A at the end, Routine B after the shoulder press).
@@ -137,8 +152,8 @@ A at the end, Routine B after the shoulder press).
 | `GET /api/v1/device` | device | → `{"device_id","name"}` (the device checks it is still paired) | |
 | `GET /api/v1/devices` | web | → `{"devices":[{"id","name","created_at_ms","last_seen_ms","revoked"}]}` | |
 | `DELETE /api/v1/devices/{id}` | web | → 204 (also when already revoked) | 404 `not_found` |
-| `POST /api/v1/sync` | device | `{"writer","sent_at_ms","records":[…]}` → `{"acked_seq","stored","kept","future","server_time_ms"}` | see "Push" |
-| `GET /api/v1/changes?since&limit&exclude_writer` | either | → `{"records":[…+change_no],"next","more"}` | 400 `bad_since`, `bad_limit`, `bad_writer`; see "Pull" |
+| `POST /api/v1/sync` | device | `{"writer","sent_at_ms","records":[…]}` → `{"acked_seq","stored","kept","future","server_time_ms","db_id"}` | see "Push" |
+| `GET /api/v1/changes?since&limit&exclude_writer` | either | → `{"records":[…+change_no],"next","more","db_id"}` | 400 `bad_since`, `bad_limit`, `bad_writer`; see "Pull" |
 | `PUT /api/v1/ha-options` | device | a JSON object, body ≤ 256 KiB → 204 | 413 `too_large`; 422 `bad_options` (JSON, but not an object) |
 | `GET /api/v1/ha-options` | either | → `{"options":{…},"updated_at_ms"}` (`{"options":null,"updated_at_ms":null}` before the first PUT) | |
 | `GET /api/v1/stats/training-days?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
@@ -192,7 +207,7 @@ a hidden session counts again if one of its sets changed after it (R22).
   A session's top set is the heaviest, then most reps, then earliest; `volume_g` = Σ `weight_g` × `reps` × dumbbells (R45);
   `best` = heavier than every earlier session's top set (the first is not one). More than 100 sessions in the range →
   `bucket` `month`: one point per calendar month (`day` = its first day, top set of the month, summed volume, `best`
-  if any session in it was). Unknown exercise → 404 `not_found`.
+  if any session in it was). `bucket` `month` has at most 121 points. Unknown exercise → 404 `not_found`.
 
 ## Fixtures
 

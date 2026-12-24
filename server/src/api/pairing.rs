@@ -41,6 +41,7 @@ pub async fn pair(
         ));
     }
     let now = state.clock.now_ms();
+    // Fail closed: a wrong code counts before anything else; the 5th voids the code (plan 2's ruling, kept by plan 4).
     if !state.pairing.redeem(&req.code, now) {
         return Err(ApiError::new(
             StatusCode::UNAUTHORIZED,
