@@ -25,7 +25,7 @@ server/tools/docker-build.sh          # builds sibyl-workoutd:local with the net
 docker compose -f server/compose.yaml up -d
 ```
 
-The container `workoutd` listens on port 8787 and restarts unless stopped. It runs as uid 10001.
+The container `server-workoutd-1` (service `workoutd`) listens on port 8787 and restarts unless stopped. It runs as uid 10001.
 
 Plain HTTP on the LAN by design (the board can't do TLS here); for remote use go through Tailscale, which encrypts the
 link.
@@ -34,7 +34,7 @@ link.
 | --- | --- | --- |
 | `WORKOUT_DATA_DIR` | `/data` | Database and backups (compose volume `workout-data`) |
 | `WORKOUT_LISTEN` | `0.0.0.0:8787` | Address and port |
-| `WORKOUTD_SETUP_TOKEN` | made at start | The one-time setup token, at least 16 characters (a shorter one is ignored) |
+| `WORKOUTD_SETUP_TOKEN` | made at start | The one-time setup token, at least 16 characters (a shorter one is ignored); compose passes it through from your shell |
 
 ## Data and backups
 

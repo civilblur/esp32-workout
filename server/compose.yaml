@@ -7,6 +7,9 @@ services:
       context: ..
       dockerfile: server/Dockerfile
     ports: ["8787:8787"]
+    environment:
+      # Optional: passed through only when set in the shell that runs compose.
+      - WORKOUTD_SETUP_TOKEN
     volumes:
       - workout-data:/data
     restart: unless-stopped
