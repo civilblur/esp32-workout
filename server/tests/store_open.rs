@@ -2,7 +2,7 @@ mod common;
 use common::temp_dir;
 use workoutd::error::StoreError;
 use workoutd::ids::{SEED_WRITER, is_id, seed_id};
-use workoutd::store::{Store, schema_version, server_writer};
+use workoutd::store::{Store, db_id, meta_get, schema_version, server_writer};
 
 #[test]
 fn fresh_database_is_migrated_with_wal() {
@@ -35,6 +35,22 @@ fn reopen_keeps_server_writer_and_version() {
     assert!(is_id(&w1));
     assert_ne!(w1, SEED_WRITER);
     assert_eq!(schema_version(&c).unwrap(), 1);
+}
+
+#[test]
+fn db_id_survives_a_restart() {
+    let p = temp_dir().join("w.db");
+    let first = {
+        let s = Store::open(&p).unwrap();
+        let c = s.lock();
+        // Made by `open` itself, not by the first reader.
+        let made = meta_get(&c, "db_id").unwrap().expect("made at open");
+        assert_eq!(db_id(&c).unwrap(), made);
+        made
+    };
+    assert!(is_id(&first));
+    let s = Store::open(&p).unwrap();
+    assert_eq!(db_id(&s.lock()).unwrap(), first);
 }
 
 #[test]
