@@ -121,3 +121,45 @@ TEST_CASE("routines_view: no rotation, no tags") {
   CHECK(view.next_tag_index == -1);
   CHECK(view.rows.size() == 2);
 }
+
+TEST_CASE("routines_view: an empty type is left out of the detail") {
+  history::TrainingState state = make_seed_state();
+  state.routines[0].type.clear();
+  CHECK(find_row(build(state), "Routine A")->detail == "variants A1, A2");
+  state.routines[0].variants.clear();
+  CHECK(find_row(build(state), "Routine A")->detail == "no variants");
+}
+
+TEST_CASE("routines_view: without variants or a short name the row says Next alone, the rotation the name") {
+  history::TrainingState state = make_seed_state();
+  const auto arms = add_routine(state, {exercises::MuscleGroup::biceps});
+  state.routines.back().name = "Arms quick";
+  state.rotation.routine_ids = {arms};
+  const auto view = build(state);
+  CHECK(view.rotation_tags == std::vector<std::string>{"Arms quick"});
+  CHECK(view.next_tag_index == 0);
+  CHECK(find_row(view, "Arms quick")->next_tag == "Next");
+
+  state.routines.back().short_name = "C";
+  CHECK(find_row(build(state), "Arms quick")->next_tag == "Next: C");
+}
+
+TEST_CASE("routines_view: a row's muscles are the entries' and every variant's, hidden exercises left out") {
+  using exercises::MuscleGroup;
+  history::TrainingState state = make_seed_state();
+  const auto id = add_routine(state, {MuscleGroup::chest, MuscleGroup::calves});
+  const auto in_first = add_exercise(state, MuscleGroup::biceps);
+  const auto in_second = add_exercise(state, MuscleGroup::core);
+  state.exercises[state.exercises.size() - 2].secondary = {MuscleGroup::chest, MuscleGroup::forearms};
+  routines::Routine& routine = state.routines.back();
+  routine.name = "Mixed";
+  routine.variant_position = 2;
+  routine.variants = {{{.exercise_id = in_first}}, {{.exercise_id = in_second}}};
+  for (exercises::Exercise& exercise : state.exercises) {
+    if (exercise.id == routine.entries[1].exercise_id) exercise.is_hidden = true;  // the calves one
+  }
+  REQUIRE(state.find_routine(id) != nullptr);
+  const RoutineRow row = *find_row(build(state), "Mixed");
+  CHECK(row.primary == std::vector{MuscleGroup::chest, MuscleGroup::biceps, MuscleGroup::core});
+  CHECK(row.secondary == std::vector{MuscleGroup::forearms});
+}

@@ -73,15 +73,23 @@ std::string get_type_words(const std::string& type) {
   return type;
 }
 
+// A format whose {0} is the type, without the type's place and its separator when the routine has none.
+std::string format_after_type(CopyId id, const std::string& type, const std::string& tags) {
+  std::string words = format_word(id, {type, tags});
+  constexpr std::string_view kSeparator = " · ";
+  if (type.empty() && words.starts_with(kSeparator)) words.erase(0, kSeparator.size());
+  return words;
+}
+
 std::string make_detail(const Routine& routine) {
   const std::string type = get_type_words(routine.type);
-  if (routine.variants.empty()) return format_word(CopyId::no_variants, {type});
+  if (routine.variants.empty()) return format_after_type(CopyId::no_variants, type, {});
   std::string tags;
   for (size_t index = 0; index < routine.variants.size(); ++index) {
     if (index > 0) tags += ", ";
     tags += routines::get_variant_tag(routine, static_cast<int32_t>(index));
   }
-  return format_word(CopyId::variants_list, {type, tags});
+  return format_after_type(CopyId::variants_list, type, tags);
 }
 
 std::string make_last_done(const history::TrainingState& state, const Routine& routine, const calendar::Date& today) {
@@ -144,7 +152,10 @@ routines::ui::RoutinesView make_routines_view(const history::TrainingState& stat
     row.id = routine->id;
     row.name = routine->name;
     if (suggestion && suggestion->routine_id == routine->id) {
-      row.next_tag = format_word(CopyId::next_tag, {get_tag(*routine, suggestion->variant_index)});
+      // Without a variant or a short name the tag would be the name beside it: "Next" alone.
+      const bool is_named = suggestion->variant_index < 0 && routine->short_name.empty();
+      row.next_tag = is_named ? get_word(CopyId::next)
+                              : format_word(CopyId::next_tag, {get_tag(*routine, suggestion->variant_index)});
     }
     row.detail = make_detail(*routine);
     row.last_done = make_last_done(state, *routine, today);

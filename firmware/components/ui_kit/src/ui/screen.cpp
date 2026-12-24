@@ -27,7 +27,9 @@ lv_obj_t* make_screen() {
 
 lv_obj_t* make_scroll_column(lv_obj_t* parent) {
   lv_obj_t* column = stack(parent, Gap::between_cards);
-  lv_obj_add_flag(column, LV_OBJ_FLAG_SCROLLABLE);
+  // Clickable so a finger scrolls it from anywhere: LVGL looks for what to scroll from the object pressed, and a row
+  // that takes no tap is never that.
+  lv_obj_add_flag(column, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
   lv_obj_set_scroll_dir(column, LV_DIR_VER);
   // The thumb shows whenever the column is taller than the screen: 2 px in `off`, 8 px from the screen's right edge
   // (x 470..471).

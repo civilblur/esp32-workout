@@ -2,6 +2,9 @@
 //   routines                 the rotation, Routine A and B with when each was last done, ADD ROUTINE
 //   routines.empty_rotation  no rotation: the rows alone
 //   routines.next_day        a day on with the tab open: the days are counted again
+//   routines.many            five routines: a finger drags the list to the last one, and a rebuild keeps it there
+#include <array>
+#include <cstdint>
 #include <string>
 
 #include "app/find_label.h"
@@ -11,6 +14,7 @@
 #include "routines/model/seed_routines.h"
 #include "sim_app.h"
 #include "sim_display.h"
+#include "sim_finger.h"
 #include "sim_layout_check.h"
 #include "sim_scenarios.h"
 #include "sim_tab_check.h"
@@ -110,12 +114,73 @@ void open_next_day() {
   check_tab("routines.next_day");
 }
 
+void drag(int32_t x0, int32_t y0, int32_t x1, int32_t y1) {
+  SimStep step;
+  step.drag = std::array<int32_t, 4>{x0, y0, x1, y1};
+  step.wait_ms = 1000;  // the throw comes to rest
+  run_sim_walk(std::span<const SimStep>(&step, 1));
+  lv_obj_update_layout(lv_screen_active());
+}
+
+// Three more routines, out of the rotation.
+std::vector<journal::Record> make_more_routines() {
+  std::vector<journal::Record> records;
+  routines::Routine routine = routines::make_seed_routines().front();
+  for (const char* name : {"Routine C", "Routine D", "Routine E"}) {
+    journal::Record record;
+    record.id.bytes.fill(static_cast<uint8_t>(name[8]));
+    record.kind = journal::RecordKind::routine;
+    record.changed_at_ms = 1;
+    routine.name = name;
+    record.data = routines::encode_routine_data(routine);
+    records.push_back(std::move(record));
+  }
+  return records;
+}
+
+void open_many() {
+  start_sim_finger();
+  open_tab({.extra_records = make_more_routines()});
+  expect(lv_obj_get_child_count(get_rows()) == 5, "not five rows");
+  lv_obj_t* last = lv_obj_get_child(get_rows(), -1);
+  expect(get_area(last).y2 > get_area(get_list()).y2, "five rows fit without scrolling");
+
+  // A finger on the rotation, not on a row, scrolls too.
+  drag(240, 70, 240, 45);
+  expect(lv_obj_get_scroll_y(get_list()) > 0, "a drag on the rotation did not scroll");
+  if (has_sim_failure()) return;
+  lv_obj_scroll_to_y(get_list(), 0, LV_ANIM_OFF);
+  drag(240, 330, 240, 60);
+  drag(240, 330, 240, 60);
+
+  const lv_area_t row = get_area(last);
+  expect(row.y1 >= get_area(get_list()).y1 && row.y2 <= get_area(get_list()).y2,
+         "the drag did not bring the last row into the list");
+  expect(row.y2 < get_area(get_add_button()).y1, "the last row is not above ADD ROUTINE");
+  if (has_sim_failure()) return;  // a tap where the row should be would land on the tab bar
+  lv_point_t centre{(row.x1 + row.x2) / 2, (row.y1 + row.y2) / 2};
+  expect(lv_indev_search_obj(lv_screen_active(), &centre) == get_list(), "something covers the last row");
+  const int32_t scroll = lv_obj_get_scroll_y(get_list());
+  SimStep tap;  // the rows take no tap until there is an editor: nothing moves
+  tap.tap_at = {{centre.x, centre.y}};
+  run_sim_walk(std::span<const SimStep>(&tap, 1));
+  expect(lv_obj_get_scroll_y(get_list()) == scroll, "a tap moved the list");
+  check_tab("routines.many");
+
+  // A new day builds the tab again, where it was.
+  advance_sim_app(24 * 60 * 60 * 1000);
+  settle();
+  expect_text("4 days ago · A1");
+  expect(lv_obj_get_scroll_y(get_list()) == scroll, "the rebuild lost the scroll");
+}
+
 }  // namespace
 
 void add_sim_scenarios_routines(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "routines", open_routines);
   add_sim_scenario(scenarios, "routines.empty_rotation", open_empty_rotation);
   add_sim_scenario(scenarios, "routines.next_day", open_next_day);
+  add_sim_scenario(scenarios, "routines.many", open_many);
 }
 
 }  // namespace sim
