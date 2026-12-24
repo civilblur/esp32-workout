@@ -5,7 +5,8 @@ occasionally present and talking).
 
 ## Where we are
 
-- **Plan 1, firmware base: DONE on branch `firmware-base`** (not merged to main, not pushed): 2049928..47ce0bb.
+- **Plan 1, firmware base: DONE, on `main` and pushed** (origin github.com/civilblur/esp32-workout; owner 14:55
+  "just push"): 2049928..4e0c367.
   Seven tasks + final whole-branch review (opus) + one fix wave, all reviewed clean. Ledger (git-ignored, every
   verdict, deferred minor and ruling): `.superpowers/sdd/2026-12-24-firmware-base/progress.md`.
 - On the board (`/dev/cu.usbserial-16`, flashed direct — owner allowed bypassing the queue for small flashes):
@@ -17,8 +18,7 @@ occasionally present and talking).
 
 ## Next step
 
-1. 👉 Owner decides: merge `firmware-base` into main (never pushed).
-2. Write **plan 3 (firmware domain) before plan 2 (server)** — proposed to the owner, no objection yet: first task =
+1. Write **plan 3 (firmware domain) before plan 2 (server)** — proposed to the owner, no objection yet: first task =
    restyle ui_kit to `docs/DESIGN-LANGUAGE.md` (cyan accent #5FD4E6, fonts, spacing, cut corners) + the cleanups
    below; then the mockup screens (HOME dashboard/heat map, ROUTINES, session/set logging with the local journal,
    STATS, MUSIC, SETTINGS incl. a Wi-Fi page). Then plan 2 (server + protocol), plan 4 (sync + pairing), 5 (web), 6 (HA).

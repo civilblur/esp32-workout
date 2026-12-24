@@ -44,3 +44,12 @@ Things the owner has said that every agent working here should know.
 
 Owner picked the **wireframe** style (grid, corner brackets, cyan wireframe with a tapered torso, hexagon head and
 diamond joints, dashed start pose, the weight as a white target). Not the plain style, not the segmented one.
+
+## Working mode (owner, 2026-12-24)
+
+- "STOP ASKING UNNECESSARY QUESTIONS, GO UNATTENDED JUST PSH": when a plan is done and reviewed, merge it into
+  `main` and push to `origin` (github.com/civilblur/esp32-workout) without asking. Don't ask questions a sensible
+  default answers; decide, log the ruling, keep going.
+- "you can bypass the queue since your flash is very lighweight": small flash/monitor runs on
+  `/dev/cu.usbserial-16` may run `firmware/tools/device.sh` directly; heavy runs still go through the test queue.
+- The board must look like the mockups: the owner judges progress on the board itself.
