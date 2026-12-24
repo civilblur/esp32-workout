@@ -1,11 +1,11 @@
-// make_keyboard: iOS-style Swedish keyboard on a button matrix, with its own key handling; attach_keyboard: the field
-// it types into, and when it shows (GLOSSARY "Return key").
+// make_keyboard: the mockup keyboard (docs/mockups/project/Keyboard.dc.html) on a button matrix, with its own key
+// handling; attach_keyboard / pin_keyboard: the field it types into, and when it shows (GLOSSARY "Return key").
 //
 // The pages' keys and which page a key opens are pure text (ui_kit/keyboard_keys.h); here each key gets its width.
-// Key widths are in units (1 to 15): a letter key is 2 units, so every letter row (11 keys = 22 units) lines up.
-// Hidden keys pad the shorter rows so their letters sit under the row above. Keys act on release (CLICK_TRIG), so a finger
-// sliding off a key types nothing. The bottom row is the page key, the space bar and the return key, the page key and
-// the return key of one width, so the space bar stays in the middle.
+// Key widths are in units (1 to 15): a letter key is 2 units, so every letter row (10 keys = 20 units) lines up.
+// Hidden keys pad the middle letter row so its letters sit under the row above. Keys act on release (CLICK_TRIG), so
+// a finger sliding off a key types nothing. The bottom row is the page key (3), the space bar (10) and the return key
+// (5). Keys are outlines: 52 px, 4 px gaps, 8 px at the sides and the bottom, none on top (228 px in all).
 #include <algorithm>
 #include <cstdint>
 #include <optional>
@@ -17,7 +17,9 @@
 
 #include "src/draw/lv_draw_private.h"                          // a draw task's area: the return key's smaller word
 #include "src/widgets/buttonmatrix/lv_buttonmatrix_private.h"  // the keys' areas, for get_keyboard_key_centre
+#include "copy/copy.h"
 #include "ui_kit/fonts.h"
+#include "ui_kit/icons.h"
 #include "ui_kit/text_case.h"
 #include "ui_kit/widgets.h"
 #include "widget_internal.h"
@@ -26,22 +28,19 @@ namespace ui_kit {
 namespace {
 
 constexpr int32_t kKeyRows = 4;
-constexpr int32_t kKeyHeight = kSpace48 + kSpace2;  // 50
-constexpr int32_t kRowGap = kSpace8;
-// The rows of keys, kRowGap between them and above and below them.
-constexpr int32_t kKeyboardHeight = kKeyRows * kKeyHeight + (kKeyRows - 1) * kRowGap + 2 * kRowGap;
+constexpr int32_t kKeyHeight = 52;
+constexpr int32_t kRowGap = kSpace4;
 constexpr int32_t kColumnGap = kSpace4;
-constexpr int32_t kPadHor = kSpace4;
-constexpr int32_t kKeyRadius = 6;
-constexpr uint8_t kPressedLighten = LV_OPA_30;
-constexpr uint8_t kReturnPressedDarken = LV_OPA_20;
-constexpr lv_opa_t kReturnDisabledOpa = LV_OPA_40;  // the dimmed word of a return key with nothing to do
+constexpr int32_t kPadSide = kSpace8;  // left, right and bottom; the top has none
+// The rows of keys, kRowGap between them, kPadSide below them: 228.
+constexpr int32_t kKeyboardHeight = kKeyRows * kKeyHeight + (kKeyRows - 1) * kRowGap + kPadSide;
+constexpr int32_t kWordTracking = 2;  // px: the word keys' letter spacing (the button role's)
 
 using Ctrl = lv_buttonmatrix_ctrl_t;
 constexpr Ctrl kTrig = LV_BUTTONMATRIX_CTRL_CLICK_TRIG;
 constexpr Ctrl kOnce = static_cast<Ctrl>(LV_BUTTONMATRIX_CTRL_CLICK_TRIG | LV_BUTTONMATRIX_CTRL_NO_REPEAT);
-constexpr Ctrl kSpecial = LV_BUTTONMATRIX_CTRL_CUSTOM_1;    // drawn in kColorKeySpecial
-constexpr Ctrl kReturnFlag = LV_BUTTONMATRIX_CTRL_CUSTOM_2;  // the return key: drawn in kColorAccent
+constexpr Ctrl kSpecial = LV_BUTTONMATRIX_CTRL_CUSTOM_1;    // drawn as a word or icon key (page, shift, delete, space)
+constexpr Ctrl kReturnFlag = LV_BUTTONMATRIX_CTRL_CUSTOM_2;  // the return key: the primary style
 constexpr Ctrl kHidden = LV_BUTTONMATRIX_CTRL_HIDDEN;
 
 constexpr Ctrl width(int units, Ctrl flags) { return static_cast<Ctrl>(units | flags); }
@@ -49,23 +48,20 @@ constexpr Ctrl kLetter = width(2, kOnce);
 constexpr Ctrl kGapKey = width(1, kHidden);
 constexpr Ctrl kShiftKey = width(3, static_cast<Ctrl>(kOnce | kSpecial));
 constexpr Ctrl kBackspaceKey = width(3, static_cast<Ctrl>(kTrig | kSpecial));  // repeats while held
-constexpr Ctrl kPageKey = width(4, static_cast<Ctrl>(kOnce | kSpecial));
-// The space bar on every page: 14 units between the page key (4) and the return key of the same width (4), so it sits
-// exactly in the middle (owner 2026-12-03; the simulator checks it).
-constexpr Ctrl kSpaceKey = width(14, kOnce);
-constexpr Ctrl kReturnKey = width(4, static_cast<Ctrl>(kOnce | kReturnFlag));
+constexpr Ctrl kPageKey = width(3, static_cast<Ctrl>(kOnce | kSpecial));
+constexpr Ctrl kSpaceKey = width(10, static_cast<Ctrl>(kOnce | kSpecial));
+constexpr Ctrl kReturnKey = width(5, static_cast<Ctrl>(kOnce | kReturnFlag));
 
 // Each page's key widths, in the order of its keys (get_keyboard_keys).
 const Ctrl kLetterPageCtrl[] = {
-    kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter,
-    kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter,
-    kShiftKey, kGapKey, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kGapKey, kBackspaceKey,
+    kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter,
+    kGapKey, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kGapKey,
+    kShiftKey, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kBackspaceKey,
     kPageKey, kSpaceKey, kReturnKey};
-constexpr Ctrl kWideKey = width(3, kOnce);
 const Ctrl kSignPageCtrl[] = {
     kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter,
     kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter,
-    kPageKey, kGapKey, kWideKey, kWideKey, kWideKey, kWideKey, kWideKey, kGapKey, kBackspaceKey,
+    kPageKey, kLetter, kLetter, kLetter, kLetter, kLetter, kBackspaceKey,
     kPageKey, kSpaceKey, kReturnKey};
 std::span<const Ctrl> get_key_widths(KeyboardMode mode, KeyboardPage page) {
   switch (to_shown_page(mode, page)) {
@@ -87,6 +83,9 @@ struct KeyboardState {
   lv_obj_t* field = nullptr;  // attach_keyboard's: a tap in it shows the keyboard, a tap outside it hides it
   std::function<void(bool)> on_shown;
   std::string return_shown;        // the return key's word upper case, which the map points at
+  std::string space_shown;         // the space key's word (copy key_space) upper case, drawn over its " "
+  bool is_enabled = true;          // false: no key responds, the return key draws disabled
+  bool is_pinned = false;          // pin_keyboard: shown for the screen's life
   std::vector<const char*> map;    // the page's keys with the return key's word: LVGL keeps the pointer, not a copy
   std::vector<lv_obj_t*> watched;  // objects carrying this keyboard's handlers (its field, text area, scrollers)
 };
@@ -108,7 +107,9 @@ std::optional<uint32_t> find_return_key(lv_obj_t* keyboard) {
 }
 
 bool is_return_enabled(const KeyboardState* state) {
-  return !state->return_key.needs_text || (state->textarea != nullptr && *lv_textarea_get_text(state->textarea) != '\0');
+  if (!state->is_enabled) return false;
+  if (!state->return_key.is_ready) return true;
+  return state->textarea != nullptr && state->return_key.is_ready(lv_textarea_get_text(state->textarea));
 }
 
 // The return key dimmed and inert (a disabled button of the matrix) while it has nothing to do.
@@ -136,6 +137,7 @@ void show_page(lv_obj_t* keyboard, KeyboardPage page, bool is_reported = false) 
             })) == widths.size());
   state->map.assign(keys.begin(), keys.end());
   state->return_shown = to_upper_latin1(state->return_key.word);
+  state->space_shown = to_upper_latin1(copy::get_copy(copy::CopyId::key_space, copy::Language::en));
   for (const char*& key : state->map) {
     if (std::string_view(key) == kKeyReturn) key = state->return_shown.c_str();
   }
@@ -154,7 +156,7 @@ void press_return(lv_obj_t* keyboard) {
   KeyboardState* state = get_state(keyboard);
   if (!is_return_enabled(state)) return;
   const std::function<void()> on_return = state->return_key.on_return;
-  set_keyboard_shown(keyboard, false);
+  if (!state->is_pinned) set_keyboard_shown(keyboard, false);
   if (on_return) on_return();
 }
 
@@ -162,6 +164,7 @@ bool is_page_key(std::string_view key) { return key == kKeyToDigits || key == kK
 
 void handle_key(lv_obj_t* keyboard) {
   KeyboardState* state = get_state(keyboard);
+  if (!state->is_enabled) return;
   const uint32_t key_index = lv_buttonmatrix_get_selected_button(keyboard);
   if (key_index == LV_BUTTONMATRIX_BUTTON_NONE) return;
   if (lv_buttonmatrix_has_button_ctrl(keyboard, key_index, kReturnFlag)) return press_return(keyboard);
@@ -180,11 +183,8 @@ void handle_key(lv_obj_t* keyboard) {
   report_text(state);
 }
 
-// A word key (the page keys "123", "#+=", "ABC" and the return key) in font_body, smaller than the letters,
-// as iOS draws its word keys, centred on the key.
-void use_word_font(lv_draw_task_t* task, lv_draw_label_dsc_t* label) {
-  label->font = &font_body;
-  // The matrix centred the word's area for the letters' font: centre it again for this one.
+// Centres the label's text (as it is now: font, spacing) on the key, which the matrix did for the old font.
+void recentre_label(lv_draw_task_t* task, lv_draw_label_dsc_t* label) {
   lv_point_t size;
   lv_text_get_size(&size, label->text, label->font, label->letter_space, label->line_space, LV_COORD_MAX, label->flag);
   const int32_t centre_x = (task->area.x1 + task->area.x2) / 2;
@@ -196,45 +196,69 @@ void use_word_font(lv_draw_task_t* task, lv_draw_label_dsc_t* label) {
   task->_real_area = task->area;
 }
 
-// The return key as iOS draws it: kColorAccent with a white word in the word keys' font; dimmed while it has nothing
-// to do.
-void draw_return_key(lv_draw_task_t* task, bool is_enabled, bool is_pressed) {
-  if (lv_draw_fill_dsc_t* fill = lv_draw_task_get_fill_dsc(task)) {
-    fill->color = !is_enabled  ? kColorKeySpecial
-                  : is_pressed ? lv_color_darken(kColorAccent, kReturnPressedDarken)
-                               : kColorAccent;
-  }
-  lv_draw_label_dsc_t* label = lv_draw_task_get_label_dsc(task);
-  if (label == nullptr || label->text == nullptr) return;
-  label->color = is_enabled ? kColorOnFill : kColorKeyLabel;
-  if (!is_enabled) label->opa = kReturnDisabledOpa;
-  use_word_font(task, label);
+// A word key (123, #+=, ABC, the return key, the space key's word) in font_button, tracking 2.
+void use_word_font(lv_draw_task_t* task, lv_draw_label_dsc_t* label) {
+  label->font = &font_button;
+  label->letter_space = kWordTracking;
+  recentre_label(task, label);
 }
 
-// Special keys in kColorKeySpecial; the shift key white with a dark arrow while the upper page shows; the return key.
+// An icon key (shift, delete): the outline glyph in font_icon.
+void use_icon(lv_draw_task_t* task, lv_draw_label_dsc_t* label, const char* glyph) {
+  label->text = glyph;
+  label->text_local = 0;
+  label->font = &font_icon;
+  label->letter_space = 0;
+  recentre_label(task, label);
+}
+
+// The primary style: a 1 px accent outline, accent_fill, accent_text. enabled = false: an off outline, dim text.
+void draw_primary(lv_draw_task_t* task, bool is_enabled, bool has_active_look) {
+  const lv_color_t outline = is_enabled ? kColorAccent : kColorOff;
+  if (lv_draw_fill_dsc_t* fill = lv_draw_task_get_fill_dsc(task)) {
+    fill->color = has_active_look ? kColorAccentFill : kColorKey;
+  }
+  if (lv_draw_border_dsc_t* border = lv_draw_task_get_border_dsc(task)) border->color = outline;
+  if (lv_draw_label_dsc_t* label = lv_draw_task_get_label_dsc(task)) {
+    label->color = is_enabled ? kColorAccentText : kColorSecondaryLabel;
+  }
+}
+
+// The return key (the primary style; disabled: off outline, dim word) and the word and icon keys (page, shift, delete,
+// space); shift is primary while the capitals show; a pressed key is accent_fill (the style's own).
 void draw_key(lv_event_t* e) {
   lv_obj_t* keyboard = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
   lv_draw_task_t* task = lv_event_get_draw_task(e);
   const auto* base = static_cast<lv_draw_dsc_base_t*>(lv_draw_task_get_draw_dsc(task));
   if (base->part != LV_PART_ITEMS) return;
   const auto key_index = static_cast<uint32_t>(base->id1);
-  const bool is_pressed = lv_buttonmatrix_get_selected_button(keyboard) == key_index &&
-                          lv_obj_has_state(keyboard, LV_STATE_PRESSED);
+  const KeyboardState* state = get_state(keyboard);
   if (lv_buttonmatrix_has_button_ctrl(keyboard, key_index, kReturnFlag)) {
-    return draw_return_key(task, !lv_buttonmatrix_has_button_ctrl(keyboard, key_index, LV_BUTTONMATRIX_CTRL_DISABLED),
-                           is_pressed);
+    const bool is_enabled = !lv_buttonmatrix_has_button_ctrl(keyboard, key_index, LV_BUTTONMATRIX_CTRL_DISABLED);
+    draw_primary(task, is_enabled, is_enabled);
+    if (lv_draw_label_dsc_t* label = lv_draw_task_get_label_dsc(task)) {
+      if (label->text != nullptr) use_word_font(task, label);
+    }
+    return;
   }
   if (!lv_buttonmatrix_has_button_ctrl(keyboard, key_index, kSpecial)) return;
   const char* key_text = lv_buttonmatrix_get_button_text(keyboard, key_index);
-  const bool is_active_shift = key_text != nullptr && std::string_view(key_text) == kKeyShift &&
-                               get_state(keyboard)->page == KeyboardPage::upper;
-  if (lv_draw_fill_dsc_t* fill = lv_draw_task_get_fill_dsc(task)) {
-    const lv_color_t color = is_active_shift ? kColorKey : kColorKeySpecial;
-    fill->color = is_pressed ? lv_color_lighten(color, kPressedLighten) : color;
-  }
-  if (lv_draw_label_dsc_t* label = lv_draw_task_get_label_dsc(task)) {
-    if (is_active_shift) label->color = kColorKeyLabel;
-    if (key_text != nullptr && is_page_key(key_text) && label->text != nullptr) use_word_font(task, label);
+  if (key_text == nullptr) return;
+  const std::string_view key = key_text;
+  if (key == kKeyShift && state->page == KeyboardPage::upper) draw_primary(task, true, true);
+  lv_draw_label_dsc_t* label = lv_draw_task_get_label_dsc(task);
+  if (label == nullptr || label->text == nullptr) return;
+  if (key == kKeyShift) {
+    use_icon(task, label, kIconShift);
+  } else if (key == kKeyBackspace) {
+    use_icon(task, label, kIconBackspace);
+  } else if (key == kKeySpace) {
+    label->text = state->space_shown.c_str();
+    label->text_local = 0;
+    label->color = kColorSecondaryLabel;
+    use_word_font(task, label);
+  } else if (is_page_key(key)) {
+    use_word_font(task, label);
   }
 }
 
@@ -325,18 +349,24 @@ lv_obj_t* make_keyboard(lv_obj_t* parent, KeyboardMode mode, ReturnKey return_ke
   lv_obj_set_size(keyboard, LV_PCT(100), kKeyboardHeight);
   lv_obj_set_style_bg_color(keyboard, kColorKeyboard, 0);
   lv_obj_set_style_bg_opa(keyboard, LV_OPA_COVER, 0);
-  lv_obj_set_style_pad_ver(keyboard, kRowGap, 0);
-  lv_obj_set_style_pad_hor(keyboard, kPadHor, 0);
+  lv_obj_set_style_pad_top(keyboard, 0, 0);
+  lv_obj_set_style_pad_bottom(keyboard, kPadSide, 0);
+  lv_obj_set_style_pad_left(keyboard, kPadSide, 0);
+  lv_obj_set_style_pad_right(keyboard, kPadSide, 0);
   lv_obj_set_style_pad_row(keyboard, kRowGap, 0);
   lv_obj_set_style_pad_column(keyboard, kColumnGap, 0);
+  // A key: a 1 px separator outline on the background (no visible fill), radius 0; pressed: accent_fill.
   lv_obj_set_style_bg_color(keyboard, kColorKey, LV_PART_ITEMS);
   lv_obj_set_style_bg_opa(keyboard, LV_OPA_COVER, LV_PART_ITEMS);
-  lv_obj_set_style_bg_color(keyboard, lv_color_lighten(kColorKey, kPressedLighten),
-                            static_cast<lv_style_selector_t>(LV_PART_ITEMS) | LV_STATE_PRESSED);
-  lv_obj_set_style_radius(keyboard, kKeyRadius, LV_PART_ITEMS);
+  lv_obj_set_style_bg_color(keyboard, kColorAccentFill, static_cast<lv_style_selector_t>(LV_PART_ITEMS) | LV_STATE_PRESSED);
+  lv_obj_set_style_border_width(keyboard, 1, LV_PART_ITEMS);
+  lv_obj_set_style_border_color(keyboard, kColorSeparator, LV_PART_ITEMS);
+  lv_obj_set_style_border_opa(keyboard, LV_OPA_COVER, LV_PART_ITEMS);
+  lv_obj_set_style_radius(keyboard, 0, LV_PART_ITEMS);
+  lv_obj_set_style_shadow_width(keyboard, 0, LV_PART_ITEMS);
   lv_obj_set_style_text_font(keyboard, &font_item, LV_PART_ITEMS);
   tags::tag(keyboard, tags::Kind::widget);
-  lv_obj_set_style_text_color(keyboard, kColorKeyLabel, LV_PART_ITEMS);
+  lv_obj_set_style_text_color(keyboard, kColorLabel, LV_PART_ITEMS);
   lv_obj_add_flag(keyboard, LV_OBJ_FLAG_SEND_DRAW_TASK_EVENTS);
   lv_obj_remove_flag(keyboard, LV_OBJ_FLAG_CLICK_FOCUSABLE);  // typing must not take focus from the text area
 
@@ -380,6 +410,23 @@ void attach_keyboard(lv_obj_t* keyboard, lv_obj_t* field, lv_obj_t* textarea, bo
 
 void hide_keyboard_on_scroll(lv_obj_t* keyboard, lv_obj_t* scroller) {
   watch(keyboard, scroller, on_scroll_begin, LV_EVENT_SCROLL_BEGIN);
+}
+
+void pin_keyboard(lv_obj_t* keyboard, lv_obj_t* textarea) {
+  get_state(keyboard)->is_pinned = true;
+  set_keyboard_textarea(keyboard, textarea);
+  set_keyboard_shown(keyboard, true);
+}
+
+void set_keyboard_enabled(lv_obj_t* keyboard, bool is_enabled) {
+  get_state(keyboard)->is_enabled = is_enabled;
+  refresh_return_key(keyboard);
+  lv_obj_invalidate(keyboard);
+}
+
+bool is_return_key_enabled(lv_obj_t* keyboard) {
+  const std::optional<uint32_t> index = find_return_key(keyboard);
+  return index && !lv_buttonmatrix_has_button_ctrl(keyboard, *index, LV_BUTTONMATRIX_CTRL_DISABLED);
 }
 
 void set_keyboard_shown(lv_obj_t* keyboard, bool is_shown) {

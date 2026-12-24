@@ -18,6 +18,8 @@ COPY(back, "Tillbaka", "返回", "Back")
 // The page under Allmänt with "Börja om" (GLOSSARY "Reset page"), as iOS's "Överför eller återställ".
 COPY(reset, "Återställ", "重設", "Reset")
 COPY(done, "Klar", "完成", "Done")
+// The keyboard's space key: its word (the key itself types a space).
+COPY(key_space, "Space", "Space", "Space")
 COPY(appearance, "Utseende", "外觀", "Appearance")
 COPY(setup_wifi_title, "Wi-Fi", "Wi-Fi", "Wi-Fi")
 COPY(birthday, "Födelsedag", "生日", "Birthday")

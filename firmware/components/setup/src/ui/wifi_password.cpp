@@ -67,7 +67,8 @@ void open_wifi_password(const WifiPasswordView& view, std::function<void()> on_b
         LV_EVENT_VALUE_CHANGED, button);
   }
 
-  ui_kit::ReturnKey join_key{parts::get_primary(CopyId::join, view.language), join, true};
+  ui_kit::ReturnKey join_key{parts::get_primary(CopyId::join, view.language), join,
+                              [](std::string_view text) { return !text.empty(); }};  // as before: no join with no password
   lv_obj_t* keyboard = ui_kit::make_keyboard(screen, ui_kit::KeyboardMode::full, std::move(join_key), std::move(on_typed));
   if (view.is_joining) lv_obj_remove_flag(keyboard, LV_OBJ_FLAG_CLICKABLE);  // the password is being tried: keys ignored
   ui_kit::set_keyboard_page(keyboard, view.page);

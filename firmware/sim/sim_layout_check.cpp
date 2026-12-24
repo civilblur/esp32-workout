@@ -313,7 +313,7 @@ bool check_gaps(std::string_view scenario, lv_obj_t* root) {
   return true;
 }
 
-// ---- 3. The space bar ----
+// ---- 3. The keyboard ----
 
 lv_obj_t* find_keyboard(lv_obj_t* obj) {
   if (lv_obj_check_type(obj, &lv_buttonmatrix_class) && !lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return obj;
@@ -326,38 +326,68 @@ lv_obj_t* find_keyboard(lv_obj_t* obj) {
 struct SpaceKey {
   bool is_found = false;
   lv_area_t area{};
+  bool is_page_found = false;
+  lv_area_t page_area{};  // the bottom row's first key: the page key
+  int32_t last_row_y2 = -1;
+  int32_t key_count = 0;
+  bool are_keys_52 = true;
 };
 
-void record_space_key(lv_event_t* e) {
+void record_keys(lv_event_t* e) {
   lv_obj_t* keyboard = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
   lv_draw_task_t* task = lv_event_get_draw_task(e);
   const auto* base = static_cast<lv_draw_dsc_base_t*>(lv_draw_task_get_draw_dsc(task));
   if (base->part != LV_PART_ITEMS || lv_draw_task_get_type(task) != LV_DRAW_TASK_TYPE_FILL) return;
   const char* text = lv_buttonmatrix_get_button_text(keyboard, static_cast<uint32_t>(base->id1));
-  if (text == nullptr || std::string_view(text) != " ") return;
+  if (text == nullptr) return;
   auto* key = static_cast<SpaceKey*>(lv_event_get_user_data(e));
-  key->is_found = true;
-  lv_draw_task_get_area(task, &key->area);
+  lv_area_t area;
+  lv_draw_task_get_area(task, &area);
+  ++key->key_count;
+  if (lv_area_get_height(&area) != 52) key->are_keys_52 = false;
+  key->last_row_y2 = std::max(key->last_row_y2, area.y2);
+  const std::string_view shown = text;
+  if (shown == " ") {
+    key->is_found = true;
+    key->area = area;
+  } else if (shown == "123" || shown == "ABC") {
+    key->is_page_found = true;
+    key->page_area = area;
+  }
 }
 
+// The keyboard (mockup Keyboard.dc.html): the space key starts 4 px after the page key and is 10/18 of the row's keys'
+// room wide; the keyboard is 228 px tall on the screen's bottom, its keys 52 px, the last key row ends 8 px above it.
 bool check_space_bar(std::string_view scenario, lv_obj_t* root) {
   lv_obj_t* keyboard = find_keyboard(root);
   if (keyboard == nullptr) return true;
   SpaceKey key;
   lv_obj_add_flag(keyboard, LV_OBJ_FLAG_SEND_DRAW_TASK_EVENTS);
-  lv_obj_add_event_cb(keyboard, record_space_key, LV_EVENT_DRAW_TASK_ADDED, &key);
+  lv_obj_add_event_cb(keyboard, record_keys, LV_EVENT_DRAW_TASK_ADDED, &key);
   lv_obj_invalidate(keyboard);
   lv_refr_now(nullptr);
-  lv_obj_remove_event_cb_with_user_data(keyboard, record_space_key, &key);
+  lv_obj_remove_event_cb_with_user_data(keyboard, record_keys, &key);
   if (!key.is_found) return fail(scenario, "the keyboard has no space bar");
+  if (!key.is_page_found) return fail(scenario, "the keyboard has no page key");
   lv_area_t area;
   lv_obj_get_coords(keyboard, &area);
-  const int32_t keyboard_middle2 = area.x1 + area.x2;
-  const int32_t key_middle2 = key.area.x1 + key.area.x2;
-  if (std::abs(keyboard_middle2 - key_middle2) > 2 * kTolerancePx) {
-    return fail(scenario, "the space bar at x " + std::to_string(key.area.x1) + ".." + std::to_string(key.area.x2) +
-                              " is not in the middle of the keyboard at x " + std::to_string(area.x1) + ".." +
-                              std::to_string(area.x2));
+  if (key.area.x1 != key.page_area.x2 + 1 + 4) {
+    return fail(scenario, "the space bar starts at x " + std::to_string(key.area.x1) + ", not 4 px after the page key (x " +
+                              std::to_string(key.page_area.x2) + ")");
+  }
+  const int32_t expected_width = (lv_area_get_width(&area) - 16 - 8) * 10 / 18;
+  const int32_t width = lv_area_get_width(&key.area);
+  if (std::abs(width - expected_width) > 2) {
+    return fail(scenario, "the space bar is " + std::to_string(width) + " px wide, not 10/18 of the row (" +
+                              std::to_string(expected_width) + " px)");
+  }
+  if (lv_area_get_height(&area) != 228) {
+    return fail(scenario, "the keyboard is " + std::to_string(lv_area_get_height(&area)) + " px tall, not 228");
+  }
+  if (area.y2 != 479) return fail(scenario, "the keyboard ends at y " + std::to_string(area.y2) + ", not 479");
+  if (!key.are_keys_52) return fail(scenario, "a key is not 52 px tall");
+  if (key.last_row_y2 != 471) {
+    return fail(scenario, "the last key row ends at y " + std::to_string(key.last_row_y2) + ", not 471");
   }
   return true;
 }

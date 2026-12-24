@@ -270,19 +270,21 @@ lv_obj_t* make_password_field(lv_obj_t* parent, std::string_view text,
 // The password field's text area (as get_text_field_textarea).
 lv_obj_t* get_password_field_textarea(lv_obj_t* field);
 
-// The keyboard's return key (GLOSSARY "Return key"): the field's action, at iOS's place (the bottom right, after the
-// space bar), in kColorAccent with a white word one size smaller than the letters. word: the action in the primary
-// language, from the copy table ("Sök", "Anslut", "Klar"). A tap hides the keyboard, then calls on_return.
+// The keyboard's return key (GLOSSARY "Return key"): the field's action, at the bottom right after the space bar, in
+// the primary style (accent outline, accent_fill, accent_text). word: the action from the copy table, shown upper
+// case. A tap hides the keyboard (not a pinned one), then calls on_return. is_ready: the key is enabled when this is
+// empty or returns true for the text area's text (checked again after every change); disabled it is drawn with an
+// off outline and dim word, and does nothing.
 struct ReturnKey {
   std::string word;
   std::function<void()> on_return;
-  bool needs_text = false;  // dimmed and inert while the text area is empty ("Anslut" with no password)
+  std::function<bool(std::string_view text)> is_ready = {};
 };
 
-// iOS-style Swedish keyboard, full width, at the bottom of the parent. Keys are 50 px tall; 11 letter columns on
-// 480 px leave each key about 40 px wide, below kMinTouchPx (as on any phone keyboard). The bottom row: the page key
-// ("123", on a digits or symbols page "ABC"), the space bar in the middle, the return key. Word keys (123, #+=, ABC,
-// the return key) are drawn one size smaller than the letters, in font_body. The pages: keyboard_keys.h.
+// The mockup keyboard, full width, at the bottom of the parent: 228 px tall, outlined keys 52 px tall with 4 px gaps
+// and 8 px at the sides and below. The bottom row: the page key ("123", on a digits or symbols page "ABC"), the space
+// bar, the return key. Word keys (123, #+=, ABC, the space word, the return key) are upper case in the button font;
+// shift and delete are outline icons. The pages: keyboard_keys.h.
 // on_text_changed gets the text area's whole text after each key that changed it; on_page_changed the page after each
 // change of page (shift, 123, #+=, ABC).
 lv_obj_t* make_keyboard(lv_obj_t* parent, KeyboardMode mode, ReturnKey return_key,
@@ -309,6 +311,13 @@ void attach_keyboard(lv_obj_t* keyboard, lv_obj_t* field, lv_obj_t* textarea, bo
                      std::function<void(bool is_shown)> on_shown = {});
 // A scroll of scroller (the results, the page's column) hides the keyboard.
 void hide_keyboard_on_scroll(lv_obj_t* keyboard, lv_obj_t* scroller);
+// Shows the keyboard for the screen's life with the text area focused: the return key, a tap outside and a scroll
+// never hide it (no attach_keyboard / hide_keyboard_on_scroll for it).
+void pin_keyboard(lv_obj_t* keyboard, lv_obj_t* textarea);
+// false: no key responds and the return key is drawn disabled (a join being tried); true: normal again.
+void set_keyboard_enabled(lv_obj_t* keyboard, bool is_enabled);
+// Whether the return key responds now (the sim's check).
+bool is_return_key_enabled(lv_obj_t* keyboard);
 // Shows or hides the keyboard (and focuses or unfocuses its text area); on_shown gets a change.
 void set_keyboard_shown(lv_obj_t* keyboard, bool is_shown);
 bool is_keyboard_shown(lv_obj_t* keyboard);

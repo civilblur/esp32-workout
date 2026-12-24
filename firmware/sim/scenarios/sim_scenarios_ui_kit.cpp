@@ -3,7 +3,7 @@
 //   ui_kit.colors            every colour token
 //   ui_kit.lists             nav bar with back, grouped lists with chevron, value and switch rows
 //   ui_kit.controls          segmented control, minute and time pickers, switch, the three button styles
-//   ui_kit.keyboard_full     a name field ("Anna") and the full keyboard, shift on; keyboard_digits and
+//   ui_kit.keyboard_letters  a name field ("Anna") and the full keyboard, letters; keyboard_upper: shift on; keyboard_digits and
 //                            keyboard_symbols its other pages (the field empty)
 //   ui_kit.tab_bar           the app's five tabs, each selected in turn
 #include <array>
@@ -252,7 +252,7 @@ lv_obj_t* make_typing_screen(LanguageMode mode, std::string_view typed, ui_kit::
   lv_obj_set_flex_grow(column, 1);
   lv_obj_t* field = ui_kit::make_text_field(column, typed, to_bilingual(CopyId::name, mode));
   lv_obj_t* textarea = ui_kit::get_text_field_textarea(field);
-  ui_kit::ReturnKey return_key{std::string(copy::get_copy(CopyId::done, mode.primary)), [] {}, false};
+  ui_kit::ReturnKey return_key{std::string(copy::get_copy(CopyId::done, mode.primary)), [] {}};
   lv_obj_t* keyboard = ui_kit::make_keyboard(screen, ui_kit::KeyboardMode::full, std::move(return_key));
   ui_kit::set_keyboard_page(keyboard, page);
   ui_kit::attach_keyboard(keyboard, field, textarea, true);
@@ -260,7 +260,7 @@ lv_obj_t* make_typing_screen(LanguageMode mode, std::string_view typed, ui_kit::
 }
 
 void open_full_keyboard_screen(LanguageMode mode, ui_kit::KeyboardPage page) {
-  lv_screen_load(make_typing_screen(mode, page == ui_kit::KeyboardPage::upper ? "Anna" : "", page));
+  lv_screen_load(make_typing_screen(mode, page == ui_kit::KeyboardPage::digits || page == ui_kit::KeyboardPage::symbols ? "" : "Anna", page));
 }
 
 void open_tab_bar_screen(LanguageMode) {
@@ -291,7 +291,9 @@ void add_sim_scenarios_ui_kit(std::vector<SimScenario>& scenarios) {
   add_variant(scenarios, "ui_kit.colors", open_colors_screen);
   add_variant(scenarios, "ui_kit.lists", open_lists_screen);
   add_variant(scenarios, "ui_kit.controls", open_controls_screen);
-  add_sim_scenario(scenarios, "ui_kit.keyboard_full",
+  add_sim_scenario(scenarios, "ui_kit.keyboard_letters",
+                   [] { open_full_keyboard_screen({copy::Language::en, std::nullopt}, ui_kit::KeyboardPage::lower); });
+  add_sim_scenario(scenarios, "ui_kit.keyboard_upper",
                    [] { open_full_keyboard_screen({copy::Language::en, std::nullopt}, ui_kit::KeyboardPage::upper); });
   add_sim_scenario(scenarios, "ui_kit.keyboard_digits",
                    [] { open_full_keyboard_screen({copy::Language::en, std::nullopt}, ui_kit::KeyboardPage::digits); });
