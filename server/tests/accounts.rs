@@ -432,25 +432,25 @@ async fn impossible_names_never_touch_the_limiter() {
 fn limiter_map_is_capped_and_keeps_the_newest() {
     let l = LoginLimiter::new();
     for i in 0..3000 {
-        assert!(l.try_begin(&format!("u{i}"), 1000 + i));
+        assert!(l.try_begin(&format!("u{i}"), false, 1000 + i));
     }
     assert!(l.len() <= 1024, "{}", l.len());
     // the newest name is still tracked: 4 more tries fill it up to 5
     for _ in 0..4 {
-        assert!(l.try_begin("u2999", 5000));
+        assert!(l.try_begin("u2999", false, 5000));
     }
-    assert!(!l.try_begin("u2999", 5000));
+    assert!(!l.try_begin("u2999", false, 5000));
 }
 
 #[test]
 fn limiter_release_and_success_free_slots() {
     let l = LoginLimiter::new();
     for _ in 0..5 {
-        assert!(l.try_begin("a", 10));
+        assert!(l.try_begin("a", true, 10));
     }
-    assert!(!l.try_begin("a", 11));
+    assert!(!l.try_begin("a", true, 11));
     l.release("a", 10);
-    assert!(l.try_begin("a", 12));
+    assert!(l.try_begin("a", true, 12));
     l.succeeded("a");
     assert_eq!(l.len(), 0);
 }
@@ -485,4 +485,34 @@ async fn credential_bodies_are_small() {
 async fn the_dummy_hash_is_ready_at_startup() {
     let _app = TestApp::new();
     assert!(workoutd::auth::dummy_ready());
+}
+
+#[tokio::test]
+async fn unknown_names_never_evict_an_accounts_lockout() {
+    let app = TestApp::new();
+    app.account_cookie().await;
+    let login = async |name: &str, password: &str| {
+        app.call("POST", "/api/v1/login", creds(name, password), &Auth::None)
+            .await
+    };
+    for _ in 0..5 {
+        assert_eq!(login("owner", "wrong1").await.status, 401);
+    }
+    app.clock.advance(1); // the account's entry is now the oldest one
+    for i in 0..1100 {
+        assert_eq!(login(&format!("u{i}"), "wrong1").await.status, 401);
+    }
+    let known = login("owner", "secret1").await;
+    assert_eq!(
+        (known.status, known.json["error"].as_str()),
+        (429, Some("rate_limited"))
+    );
+    // an unknown name is refused with the very same answer
+    for _ in 0..5 {
+        assert_eq!(login("nobody", "wrong1").await.status, 401);
+    }
+    let unknown = login("nobody", "wrong1").await;
+    assert_eq!((unknown.status, unknown.text), (known.status, known.text));
+    app.clock.advance(900_001);
+    assert_eq!(login("owner", "secret1").await.status, 200);
 }

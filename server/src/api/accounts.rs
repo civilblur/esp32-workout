@@ -154,25 +154,18 @@ pub async fn login(
         return Err(bad_login());
     }
     let now = state.clock.now_ms();
+    let found = {
+        let conn = state.store.lock();
+        accounts::purge_expired_sessions(&conn, now).and_then(|_| accounts::find(&conn, &name))
+    }?;
     // The attempt is recorded before the password is checked: concurrent guesses cannot exceed the limit.
-    if !state.login_limiter.try_begin(&name, now) {
+    if !state.login_limiter.try_begin(&name, found.is_some(), now) {
         return Err(ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
             "rate_limited",
             "too many failed logins, try again later",
         ));
     }
-    let found = {
-        let conn = state.store.lock();
-        accounts::purge_expired_sessions(&conn, now).and_then(|_| accounts::find(&conn, &name))
-    };
-    let found = match found {
-        Ok(f) => f,
-        Err(e) => {
-            state.login_limiter.release(&name, now);
-            return Err(e.into());
-        }
-    };
     // Hash outside the store lock; an unknown name verifies against a dummy so timing matches (R39).
     let (account, phc) = match found {
         Some((id, phc)) => (Some(id), phc),

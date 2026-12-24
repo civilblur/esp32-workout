@@ -102,22 +102,31 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
 }
 
 /// At most 5 login attempts per lowercased user name in a sliding 15 minutes (R25, R49). An attempt is
-/// recorded before its password is verified, so concurrent guesses cannot exceed the limit.
+/// recorded before its password is verified, so concurrent guesses cannot exceed the limit. Names of existing
+/// accounts are kept apart from the rest and never dropped, so made-up names cannot reset an account's lockout.
 #[derive(Default)]
 pub struct LoginLimiter {
-    attempts: Mutex<HashMap<String, Vec<i64>>>,
+    names: Mutex<Names>,
 }
 
-/// The most user names the limiter remembers; the least recently tried are dropped first.
-const MAX_TRACKED: usize = 1024;
+#[derive(Default)]
+struct Names {
+    /// Existing accounts: bounded by their number.
+    accounts: HashMap<String, Vec<i64>>,
+    /// Names no account has: capped.
+    unknown: HashMap<String, Vec<i64>>,
+}
+
+/// The most unknown user names the limiter remembers; the least recently tried are dropped first.
+const MAX_UNKNOWN: usize = 1024;
 
 impl LoginLimiter {
     pub fn new() -> LoginLimiter {
         LoginLimiter::default()
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Vec<i64>>> {
-        self.attempts.lock().unwrap_or_else(|e| e.into_inner())
+    fn lock(&self) -> std::sync::MutexGuard<'_, Names> {
+        self.names.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn prune(map: &mut HashMap<String, Vec<i64>>, now_ms: i64) {
@@ -128,48 +137,66 @@ impl LoginLimiter {
     }
 
     /// Refuses (false) when the name already has 5 attempts in the window; otherwise records this one.
-    pub fn try_begin(&self, user: &str, now_ms: i64) -> bool {
-        let mut m = self.lock();
-        Self::prune(&mut m, now_ms);
-        if let Some(v) = m.get_mut(user) {
+    /// `is_account` says whether an account has this name.
+    pub fn try_begin(&self, user: &str, is_account: bool, now_ms: i64) -> bool {
+        let mut guard = self.lock();
+        let n = &mut *guard;
+        Self::prune(&mut n.accounts, now_ms);
+        Self::prune(&mut n.unknown, now_ms);
+        let map = if is_account {
+            // Attempts made before the account existed still count.
+            if let Some(v) = n.unknown.remove(user) {
+                n.accounts.entry(user.to_string()).or_default().extend(v);
+            }
+            &mut n.accounts
+        } else {
+            &mut n.unknown
+        };
+        if let Some(v) = map.get_mut(user) {
             if v.len() >= MAX_FAILURES {
                 return false;
             }
             v.push(now_ms);
             return true;
         }
-        if m.len() >= MAX_TRACKED {
-            let oldest = m
+        if !is_account && map.len() >= MAX_UNKNOWN {
+            let oldest = map
                 .iter()
                 .min_by_key(|(_, v)| v.last().copied().unwrap_or(i64::MIN))
                 .map(|(k, _)| k.clone());
             if let Some(k) = oldest {
-                m.remove(&k);
+                map.remove(&k);
             }
         }
-        m.insert(user.to_string(), vec![now_ms]);
+        map.insert(user.to_string(), vec![now_ms]);
         true
     }
 
     /// Gives back the attempt `try_begin` recorded at `now_ms` (an internal error, not a wrong guess).
     pub fn release(&self, user: &str, now_ms: i64) {
-        let mut m = self.lock();
-        if let Some(v) = m.get_mut(user) {
-            if let Some(i) = v.iter().rposition(|t| *t == now_ms) {
-                v.remove(i);
-            }
-            if v.is_empty() {
-                m.remove(user);
+        let mut guard = self.lock();
+        let n = &mut *guard;
+        for map in [&mut n.accounts, &mut n.unknown] {
+            if let Some(v) = map.get_mut(user) {
+                if let Some(i) = v.iter().rposition(|t| *t == now_ms) {
+                    v.remove(i);
+                }
+                if v.is_empty() {
+                    map.remove(user);
+                }
             }
         }
     }
 
     pub fn succeeded(&self, user: &str) {
-        self.lock().remove(user);
+        let mut n = self.lock();
+        n.accounts.remove(user);
+        n.unknown.remove(user);
     }
 
     pub fn len(&self) -> usize {
-        self.lock().len()
+        let n = self.lock();
+        n.accounts.len() + n.unknown.len()
     }
 
     pub fn is_empty(&self) -> bool {

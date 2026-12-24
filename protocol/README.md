@@ -106,7 +106,7 @@ fixes the carried weight), `rest_s` 90 and `sets` × `reps` from the mockups; ro
 | `GET /api/v1/health` | none | → `{"ok":true,"name":"SIBYL SYSTEM OS","version":"0.1.0"}` |
 | `GET /api/v1/setup` | none | → `{"needs_setup":bool}` |
 | `POST /api/v1/setup` | none, only while no account; the one-time setup token | `{"username","password","setup_token"}` → 201 `{"username"}` + cookie; 409 `already_set_up` (checked first); 401 `bad_setup_token` (missing or wrong). The server prints the token once at start-up (`setup token: …`) or takes env `WORKOUTD_SETUP_TOKEN`; it is void once an account exists |
-| `POST /api/v1/login` / `logout` | none / web | `{"username","password"}` → 200 `{"username"}` + cookie / 204 + expired cookie |
+| `POST /api/v1/login` / `logout` | none / web | `{"username","password"}` → 200 `{"username"}` + cookie / 204 + expired cookie; login: 401 `bad_login`, 429 `rate_limited` |
 | `GET /api/v1/me` | web | → `{"username"}` |
 | `GET`, `POST /api/v1/accounts` | web | → `{"accounts":["guest","owner"]}` / `{"username","password"}` → 201 `{"username"}` |
 | `POST /api/v1/pairing-codes` | web | → 201 `{"code":"042917","expires_at_ms"}` |
@@ -140,6 +140,8 @@ a hidden session counts again if one of its sets changed after it (R22).
   `best` = heavier than every earlier session's top set (the first is not one). More than 100 sessions in the range →
   `bucket` `month`: one point per calendar month (`day` = its first day, top set of the month, summed volume, `best`
   if any session in it was). Unknown exercise → 404 `not_found`.
+
+The `POST` bodies of `/setup`, `/login` and `/accounts` are at most 4 KiB; a bigger one is 413 `too_large`.
 
 Device auth is `Authorization: Bearer <64 hex>`; web auth is the cookie `sibyl_session` (R23).
 
