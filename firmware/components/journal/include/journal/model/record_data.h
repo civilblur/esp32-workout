@@ -10,6 +10,9 @@
 
 namespace journal {
 
+// The node's number when it is a whole one within +-2^53, the one rule every codec reads numbers by.
+std::optional<int64_t> to_whole(const cJSON& node);
+
 // A record's data, read key by key. Whatever was never taken is returned by take_rest(), so a key this firmware doesn't
 // know survives a device edit. Every take_* removes the key and gives nothing when it is absent or of the wrong type.
 class DataReader {

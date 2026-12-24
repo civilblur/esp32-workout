@@ -32,8 +32,12 @@ std::optional<std::vector<MuscleGroup>> parse_groups(const cJSON* list) {
 
 shared::Json make_group_list(const std::vector<MuscleGroup>& groups) {
   shared::Json list{cJSON_CreateArray()};
+  if (!list) return nullptr;
   for (const MuscleGroup group : groups) {
-    cJSON_AddItemToArray(list.get(), cJSON_CreateString(std::string(to_group_key(group)).c_str()));
+    shared::Json item{cJSON_CreateString(std::string(to_group_key(group)).c_str())};
+    // Null when memory runs out, never a shorter list: DataWriter::add then refuses the whole record.
+    if (!item || !cJSON_AddItemToArray(list.get(), item.get())) return nullptr;
+    static_cast<void>(item.release());  // the list owns it now
   }
   return list;
 }

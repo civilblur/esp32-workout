@@ -118,3 +118,9 @@ TEST_CASE("exercise_record.default_dumbbell_count") {
   CHECK(exercises::get_default_dumbbell_count(Equipment::bodyweight) == 1);
   CHECK(exercises::get_default_dumbbell_count(Equipment::machine) == 1);
 }
+
+TEST_CASE("exercise_record.a_failed_allocation_gives_an_empty_encode") {
+  auto exercise = exercises::decode_exercise(read_fixture("exercise"));
+  REQUIRE(exercise.has_value());
+  test_support::check_no_partial_encode([&] { return exercises::encode_exercise_data(*exercise); });
+}

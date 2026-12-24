@@ -2,11 +2,13 @@
 // What the codec tests share: the seed records and protocol/fixtures/records of one kind.
 #include <doctest/doctest.h>
 
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <string>
 #include <vector>
 
+#include "cJSON.h"
 #include "journal/model/record_line.h"
 #include "journal/model/seed_records.h"
 
@@ -63,6 +65,35 @@ void check_round_trip(journal::RecordKind kind, Decode decode, Encode encode) {
 inline journal::Record with_data(journal::Record record, std::string data) {
   record.data = std::move(data);
   return record;
+}
+
+
+inline int allocation_count = 0;
+inline int failing_allocation = 0;
+
+inline void* allocate_or_fail(size_t size) {
+  return ++allocation_count == failing_allocation ? nullptr : std::malloc(size);
+}
+
+// Whichever one cJSON allocation fails, `encode` gives an empty text, never a shorter one.
+template <class Encode>
+void check_no_partial_encode(Encode encode) {
+  const std::string whole = encode();
+  REQUIRE_FALSE(whole.empty());
+  cJSON_Hooks hooks{allocate_or_fail, std::free};
+  for (int n = 1;; ++n) {
+    allocation_count = 0;
+    failing_allocation = n;
+    cJSON_InitHooks(&hooks);
+    const std::string data = encode();
+    cJSON_InitHooks(nullptr);
+    CAPTURE(n);
+    if (allocation_count < n) {  // every allocation has had its turn
+      CHECK(data == whole);
+      break;
+    }
+    CHECK(data.empty());
+  }
 }
 
 }  // namespace test_support

@@ -23,6 +23,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Variant | A rotating block of extra exercises inside a routine (the owner's A1 / A2): a routine with variants uses the next one each time it is done. | Routine |
 | Variant block | The place in a routine's list where the chosen variant's exercises go; the device shows it as one row "Variant". | Variant |
 | Rotation | An optional order of routines (A → B → A …) the suggestion follows first. | Routine |
+| Draft | An editor's unsaved copy of a routine and the exercises it changed; written on SAVE only. | Record |
 | Session | One time you did a routine (or a free set of exercises): when it started, which routine and variant, and the sets you logged. The first logged set starts it and 2 h without a logged set ends it; there is no start or finish button. "Haven't worked out in X days" counts days since the last session. | Exercise |
 | Set | One logged set within a session: exercise, weight, reps, and when. | |
 | Counted | A set or session that stats, days and rules see: a session counts when it is not deleted, or a set of it changed after the delete; a set counts when it is not deleted and its session counts. | Set, Session |

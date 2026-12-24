@@ -11,6 +11,13 @@ constexpr double kMaxWhole = 9007199254740992.0;  // 2^53: a JSON number is a do
 
 }  // namespace
 
+std::optional<int64_t> to_whole(const cJSON& node) {
+  if (!cJSON_IsNumber(&node)) return std::nullopt;
+  const double value = node.valuedouble;
+  if (!(std::fabs(value) <= kMaxWhole) || std::floor(value) != value) return std::nullopt;
+  return static_cast<int64_t>(value);
+}
+
 shared::Result<DataReader> DataReader::open(const Record& record, RecordKind kind) {
   auto json = shared::parse_json(record.data);
   if (record.kind != kind || !json || !cJSON_IsObject(json->get())) {
@@ -36,10 +43,7 @@ std::optional<std::string> DataReader::take_string(const char* key) {
 
 std::optional<int64_t> DataReader::take_whole(const char* key) {
   const auto item = take(key);
-  if (!cJSON_IsNumber(item.get())) return std::nullopt;
-  const double value = item->valuedouble;
-  if (!(std::fabs(value) <= kMaxWhole) || std::floor(value) != value) return std::nullopt;
-  return static_cast<int64_t>(value);
+  return item ? to_whole(*item) : std::nullopt;
 }
 
 std::optional<int32_t> DataReader::take_int(const char* key) {

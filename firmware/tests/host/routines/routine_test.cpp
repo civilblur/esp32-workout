@@ -110,3 +110,38 @@ TEST_CASE("routine.seeds") {
   const auto rotation = routines::make_seed_rotation();
   CHECK(rotation.routine_ids == std::vector<journal::RecordId>{a.id, b.id});
 }
+
+TEST_CASE("routine.an_item_number_that_is_no_whole_number_in_range_is_invalid") {
+  for (const char* number : {"2.5", "-1", "1000001", "1e30"}) {
+    for (const char* key : {"sets", "reps", "rest_s"}) {
+      const std::string item = std::string(R"({"exercise_id":"5c016a58ce1d999617508ed35b900bf6",")") + key + "\":" +
+                               number + "}";
+      for (const std::string& data : {R"({"items":[)" + item + "]}", R"({"variants":[[)" + item + "]]}"}) {
+        CAPTURE(data);
+        const auto routine = routines::decode_routine(with_data(read_fixture("routine"), data));
+        REQUIRE_FALSE(routine.has_value());
+        CHECK(routine.error() == shared::Error::protocol_invalid);
+      }
+    }
+  }
+}
+
+TEST_CASE("routine.an_item_number_of_the_wrong_type_takes_the_default") {
+  const Routine routine = decode(R"({"items":[{"exercise_id":"5c016a58ce1d999617508ed35b900bf6","sets":"4"}]})");
+  REQUIRE(routine.entries.size() == 1);
+  CHECK(routine.entries[0].sets == 3);
+}
+
+TEST_CASE("routine.a_failed_allocation_gives_an_empty_encode") {
+  const Routine routine = routines::make_seed_routines().front();
+  test_support::check_no_partial_encode([&] { return routines::encode_routine_data(routine); });
+  const auto rotation = routines::make_seed_rotation();
+  test_support::check_no_partial_encode([&] { return routines::encode_rotation_data(rotation); });
+}
+
+TEST_CASE("routine.the_rotation_keeps_its_records_id") {
+  const auto record = read_fixture("rotation");
+  const auto rotation = routines::decode_rotation(record);
+  REQUIRE(rotation.has_value());
+  CHECK(rotation->id == record.id);
+}

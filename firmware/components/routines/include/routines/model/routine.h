@@ -34,6 +34,7 @@ struct Routine {
 };
 
 struct Rotation {
+  journal::RecordId id;  // the one rotation record's (the seed's rotation/main)
   std::vector<journal::RecordId> routine_ids;
   std::string other_keys = "{}";
 

@@ -10,35 +10,52 @@ namespace {
 
 constexpr const char* kVariantBlock = "variant_block";
 
-// An item without an exercise is no entry.
-std::optional<RoutineEntry> parse_entry(const cJSON* item) {
+// A number of an item: the fallback when the key is absent or no number, nothing when it is no whole number in range.
+std::optional<int32_t> parse_number(const cJSON* item, const char* key, int32_t fallback) {
+  const cJSON* node = cJSON_GetObjectItemCaseSensitive(item, key);
+  if (!cJSON_IsNumber(node)) return fallback;
+  const auto value = journal::to_whole(*node);
+  if (!value || *value < 0 || *value > 1'000'000) return std::nullopt;
+  return static_cast<int32_t>(*value);
+}
+
+// Adds the item's entry to `entries`; one without an exercise is no entry. False for a number that is refused.
+bool parse_entry(const cJSON* item, std::vector<RoutineEntry>& entries) {
   const auto hex = shared::get_json_string(item, "exercise_id");
   const auto id = hex ? journal::RecordId::parse_hex(*hex) : std::nullopt;
-  if (!id) return std::nullopt;
+  if (!id) return true;
   RoutineEntry entry{.exercise_id = *id};
-  const auto read = [item](const char* key, int32_t fallback) {
-    const auto value = shared::get_json_number(item, key);
-    return value && *value >= 0 && *value <= 1'000'000 ? static_cast<int32_t>(*value) : fallback;
-  };
-  entry.sets = read("sets", entry.sets);
-  entry.reps = read("reps", entry.reps);
-  entry.rest_s = read("rest_s", entry.rest_s);
-  return entry;
+  const auto sets = parse_number(item, "sets", entry.sets);
+  const auto reps = parse_number(item, "reps", entry.reps);
+  const auto rest_s = parse_number(item, "rest_s", entry.rest_s);
+  if (!sets || !reps || !rest_s) return false;
+  entry.sets = *sets;
+  entry.reps = *reps;
+  entry.rest_s = *rest_s;
+  entries.push_back(entry);
+  return true;
+}
+
+// The builders give null when memory runs out, never a shorter list: DataWriter::add then refuses the whole record.
+bool append(const shared::Json& list, shared::Json item) {
+  if (!list || !item || !cJSON_AddItemToArray(list.get(), item.get())) return false;
+  static_cast<void>(item.release());  // the list owns it now
+  return true;
 }
 
 shared::Json make_entry(const RoutineEntry& entry) {
   shared::Json item{cJSON_CreateObject()};
-  cJSON_AddStringToObject(item.get(), "exercise_id", entry.exercise_id.to_hex().c_str());
-  cJSON_AddNumberToObject(item.get(), "sets", entry.sets);
-  cJSON_AddNumberToObject(item.get(), "reps", entry.reps);
-  cJSON_AddNumberToObject(item.get(), "rest_s", entry.rest_s);
-  return item;
+  const bool is_complete = item &&
+                           cJSON_AddStringToObject(item.get(), "exercise_id", entry.exercise_id.to_hex().c_str()) &&
+                           cJSON_AddNumberToObject(item.get(), "sets", entry.sets) &&
+                           cJSON_AddNumberToObject(item.get(), "reps", entry.reps) &&
+                           cJSON_AddNumberToObject(item.get(), "rest_s", entry.rest_s);
+  return is_complete ? std::move(item) : nullptr;
 }
 
 shared::Json make_block() {
   shared::Json item{cJSON_CreateObject()};
-  cJSON_AddTrueToObject(item.get(), kVariantBlock);
-  return item;
+  return item && cJSON_AddTrueToObject(item.get(), kVariantBlock) ? std::move(item) : nullptr;
 }
 
 // The block is written only when there are variants to put in it.
@@ -50,8 +67,8 @@ shared::Json make_items(const Routine& routine) {
     block_at = routine.variant_position < 0 ? size : std::min(routine.variant_position, size);
   }
   for (int32_t i = 0; i <= size; ++i) {
-    if (i == block_at) cJSON_AddItemToArray(items.get(), make_block().release());
-    if (i < size) cJSON_AddItemToArray(items.get(), make_entry(routine.entries[static_cast<size_t>(i)]).release());
+    if (i == block_at && !append(items, make_block())) return nullptr;
+    if (i < size && !append(items, make_entry(routine.entries[static_cast<size_t>(i)]))) return nullptr;
   }
   return items;
 }
@@ -59,9 +76,11 @@ shared::Json make_items(const Routine& routine) {
 shared::Json make_variants(const Routine& routine) {
   shared::Json variants{cJSON_CreateArray()};
   for (const auto& entries : routine.variants) {
-    cJSON* list = cJSON_CreateArray();
-    for (const RoutineEntry& entry : entries) cJSON_AddItemToArray(list, make_entry(entry).release());
-    cJSON_AddItemToArray(variants.get(), list);
+    shared::Json list{cJSON_CreateArray()};
+    for (const RoutineEntry& entry : entries) {
+      if (!append(list, make_entry(entry))) return nullptr;
+    }
+    if (!append(variants, std::move(list))) return nullptr;
   }
   return variants;
 }
@@ -94,6 +113,7 @@ shared::Result<Routine> decode_routine(const journal::Record& record) {
   routine.type = data->take_string("type").value_or("");
   routine.note = data->take_string("note").value_or("");
 
+  bool is_valid = true;
   const auto variants = data->take("variants");
   const cJSON* list = nullptr;
   const cJSON* variants_array = as_array(variants);
@@ -101,7 +121,7 @@ shared::Result<Routine> decode_routine(const journal::Record& record) {
     std::vector<RoutineEntry>& entries = routine.variants.emplace_back();  // kept even if empty: variants are numbered
     const cJSON* item = nullptr;
     cJSON_ArrayForEach(item, list) {
-      if (const auto entry = parse_entry(item)) entries.push_back(*entry);
+      is_valid = parse_entry(item, entries) && is_valid;
     }
   }
 
@@ -111,10 +131,11 @@ shared::Result<Routine> decode_routine(const journal::Record& record) {
   cJSON_ArrayForEach(item, items_array) {
     if (shared::get_json_bool(item, kVariantBlock).value_or(false)) {
       if (routine.variant_position < 0) routine.variant_position = static_cast<int32_t>(routine.entries.size());
-    } else if (const auto entry = parse_entry(item)) {
-      routine.entries.push_back(*entry);
+    } else {
+      is_valid = parse_entry(item, routine.entries) && is_valid;
     }
   }
+  if (!is_valid) return std::unexpected(shared::Error::protocol_invalid);
   if (routine.variants.empty()) {
     routine.variant_position = -1;
   } else if (routine.variant_position < 0) {
@@ -128,7 +149,10 @@ shared::Result<Routine> decode_routine(const journal::Record& record) {
 std::string encode_rotation_data(const Rotation& rotation) {
   shared::Json ids{cJSON_CreateArray()};
   for (const journal::RecordId& id : rotation.routine_ids) {
-    cJSON_AddItemToArray(ids.get(), cJSON_CreateString(id.to_hex().c_str()));
+    if (!append(ids, shared::Json{cJSON_CreateString(id.to_hex().c_str())})) {
+      ids.reset();
+      break;
+    }
   }
   journal::DataWriter data;
   data.add("routine_ids", std::move(ids));
@@ -140,6 +164,7 @@ shared::Result<Rotation> decode_rotation(const journal::Record& record) {
   if (!data) return std::unexpected(data.error());
 
   Rotation rotation;
+  rotation.id = record.id;
   const auto ids = data->take("routine_ids");
   const cJSON* item = nullptr;
   const cJSON* ids_array = as_array(ids);
