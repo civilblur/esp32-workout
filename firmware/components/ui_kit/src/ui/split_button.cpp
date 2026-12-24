@@ -83,6 +83,8 @@ lv_obj_t* make_menu_row(lv_obj_t* menu, const MenuItem& item) {
   return row;
 }
 
+void delete_cover(lv_event_t* e) { internal::delete_later(static_cast<lv_obj_t*>(lv_event_get_user_data(e))); }
+
 }  // namespace
 
 lv_obj_t* make_split_button(lv_obj_t* parent, std::string_view words, std::function<void()> on_main,
@@ -112,8 +114,8 @@ lv_obj_t* make_split_button(lv_obj_t* parent, std::string_view words, std::funct
   lv_obj_set_width(menu_part, size(Size::split_chevron));
   split->chevron = internal::make_medium_icon(menu_part, kIconExpandLess, kColorAccentText);
 
-  internal::set_on_tap(main_part, std::move(on_main));
-  internal::set_on_tap(menu_part, std::move(on_menu));
+  internal::set_on_enabled_tap(main_part, std::move(on_main));
+  internal::set_on_enabled_tap(menu_part, std::move(on_menu));
   Split* state = split.get();  // lives as long as the button, so as its parts
   internal::on_pressed_change(main_part, [state](bool is_pressed) {
     lv_obj_set_style_text_color(state->words, state->get_color(is_pressed), 0);
@@ -145,6 +147,12 @@ void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<
     if (*closed) (*closed)();
   };
   internal::set_on_tap(cover, close);
+  // An anchor deleted under its menu (a rebuilt screen) takes the menu with it; the cover going first lets go of the
+  // anchor.
+  lv_obj_add_event_cb(anchor, delete_cover, LV_EVENT_DELETE, cover);
+  internal::on_event(cover, LV_EVENT_DELETE, [cover, anchor](lv_event_t*) {
+    lv_obj_remove_event_cb_with_user_data(anchor, delete_cover, cover);
+  });
 
   lv_obj_t* menu = internal::make_box(cover);
   const auto height = static_cast<int32_t>(items.size()) * size(Size::row) + 2 * kSeparatorPx;

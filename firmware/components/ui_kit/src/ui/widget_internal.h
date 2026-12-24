@@ -76,6 +76,10 @@ void fit_bilingual_to_text(lv_obj_t* text);
 // 20 px, font_icon_small below.
 lv_obj_t* make_chevron(lv_obj_t* parent, bool points_left, int32_t px, lv_color_t color);
 
+// set_on_tap for a control that can be disabled: nothing happens when it was disabled under the finger (LVGL still
+// sends CLICKED on the release).
+void set_on_enabled_tap(lv_obj_t* obj, std::function<void()> on_tap);
+
 // Calls on_change(true) when a finger goes down on obj and on_change(false) when it lifts or leaves: for the children's
 // colours, which don't follow their parent's pressed state.
 void on_pressed_change(lv_obj_t* obj, std::function<void(bool is_pressed)> on_change);

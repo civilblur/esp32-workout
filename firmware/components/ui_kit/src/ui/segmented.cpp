@@ -8,6 +8,7 @@
 namespace ui_kit {
 namespace {
 constexpr int32_t kSegmentHeight = 42;
+constexpr int32_t kSegmentTouchExtraPx = (kMinTouchPx - kSegmentHeight) / 2;
 constexpr int32_t kSegmentMinWidth = 64;
 constexpr int32_t kSegmentPadHor = kSpace12;
 
@@ -36,6 +37,14 @@ lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items,
   lv_obj_set_style_border_color(track, kColorSeparator, 0);
   lv_obj_set_style_pad_all(track, 0, 0);
   lv_obj_set_flex_flow(track, LV_FLEX_FLOW_ROW);
+  // Content-width segments are touched over kMinTouchPx, beyond the track: LVGL looks for them there only when the
+  // track overflows and draws that far (and only inside the track's parent: the session bar, 48 px).
+  if (is_content_width) {
+    lv_obj_add_flag(track, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    internal::on_event(track, LV_EVENT_REFR_EXT_DRAW_SIZE,
+                       [](lv_event_t* e) { lv_event_set_ext_draw_size(e, kSegmentTouchExtraPx); });
+    lv_obj_refresh_ext_draw_size(track);
+  }
 
   auto shared_on_change = std::make_shared<std::function<void(int32_t)>>(std::move(on_change));
   for (size_t index = 0; index < items.size(); ++index) {
@@ -43,14 +52,15 @@ lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items,
     lv_obj_set_height(segment, kSegmentHeight);
     if (is_content_width) {
       lv_obj_set_style_min_width(segment, kMinTouchPx, 0);
-      // An optical nudge: a tabular "1" (the variants' "B1") has its room at the right, so the words look left of
-      // the middle in a segment this narrow.
+      lv_obj_set_ext_click_area(segment, kSegmentTouchExtraPx);
     } else {
       lv_obj_set_flex_grow(segment, 1);
       lv_obj_set_style_min_width(segment, kSegmentMinWidth, 0);
     }
     lv_obj_set_style_radius(segment, kRadius, 0);
     lv_obj_set_style_pad_hor(segment, kSegmentPadHor, 0);
+    // An optical nudge: a tabular "1" (the variants' "B1") has its room at the right, so the words look left of the
+    // middle in a segment this narrow.
     if (is_content_width) lv_obj_set_style_pad_left(segment, kSegmentPadHor + kSpace2, 0);
     lv_obj_set_flex_flow(segment, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(segment, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);

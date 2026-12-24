@@ -12,7 +12,9 @@ namespace ui_kit {
 namespace {
 
 constexpr uint32_t kRepeatMs = 150;
-constexpr int32_t kTouchExtraPx = (kMinTouchPx - 44) / 2;  // a 44 px button is touched over 48
+// A Size::control button is touched over kMinTouchPx: this much beyond each of its edges. LVGL looks for a child only
+// inside its parent, so the stepper is kMinTouchPx tall and has this much at its sides.
+int32_t get_touch_extra() { return (kMinTouchPx - size(Size::control)) / 2; }
 
 struct Stepper {
   lv_obj_t* value = nullptr;  // the text_line
@@ -43,7 +45,7 @@ lv_obj_t* make_step_button(lv_obj_t* parent, const char* glyph, const std::share
                            std::function<void()> on_step) {
   lv_obj_t* button = internal::make_box(parent);
   lv_obj_set_size(button, size(Size::control), size(Size::control));
-  lv_obj_set_ext_click_area(button, kTouchExtraPx);
+  lv_obj_set_ext_click_area(button, get_touch_extra());
   lv_obj_set_style_border_width(button, kSeparatorPx, 0);
   lv_obj_set_style_bg_color(button, kColorAccentFill, LV_STATE_PRESSED);
   lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_STATE_PRESSED);
@@ -55,7 +57,9 @@ lv_obj_t* make_step_button(lv_obj_t* parent, const char* glyph, const std::share
 
   if (!on_step) return button;
   // Not set_on_tap: the release of a long press must not step once more.
-  internal::on_event(button, LV_EVENT_SHORT_CLICKED, [on_step](lv_event_t*) { on_step(); });
+  internal::on_event(button, LV_EVENT_SHORT_CLICKED, [button, on_step](lv_event_t*) {
+    if (lv_obj_has_flag(button, LV_OBJ_FLAG_CLICKABLE)) on_step();  // not one disabled under the finger
+  });
   internal::on_event(button, LV_EVENT_LONG_PRESSED, [stepper, on_step](lv_event_t*) {
     stepper->stop();
     stepper->step = on_step;
@@ -90,10 +94,12 @@ lv_obj_t* make_stepper(lv_obj_t* parent, const StepperSpec& spec) {
   stepper->value_role = spec.value_role;
 
   lv_obj_t* row = internal::make_box(parent);
+  lv_obj_set_height(row, kMinTouchPx);
+  lv_obj_set_style_pad_hor(row, get_touch_extra(), 0);
   lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_column(row, spec.is_wide ? kSpace4 : kSpace8, 0);
-  tags::tag(row, tags::Kind::widget);
+  tags::tag(row, tags::Kind::widget).is_whole = true;  // gaps are to its edges, the touch area's
   lv_obj_set_user_data(row, stepper.get());  // update_stepper's; the delete handler below owns it
   internal::on_event(row, LV_EVENT_DELETE, [stepper](lv_event_t*) { stepper->stop(); });
 

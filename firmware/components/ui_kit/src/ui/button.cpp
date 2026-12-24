@@ -73,7 +73,7 @@ lv_obj_t* make_button(lv_obj_t* parent, const BilingualText& text, ButtonStyle s
   lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
 
   apply_look(button, get_look(style, true));
-  internal::set_on_tap(button, std::move(on_tap));
+  internal::set_on_enabled_tap(button, std::move(on_tap));
   internal::on_pressed_change(button, [button](bool is_pressed) { show_pressed(button, is_pressed); });
   return button;
 }

@@ -1,4 +1,5 @@
 // open_layer and open_confirm (DESIGN-LANGUAGE "Close or back"): a cut frame over a dimmed screen.
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -25,6 +26,8 @@ lv_obj_t* make_backdrop(lv_obj_t* screen) {
 
 Layer open_layer(lv_obj_t* screen, std::string_view title, std::function<void()> on_close) {
   lv_obj_t* root = make_backdrop(screen);
+  auto is_alive = std::make_shared<bool>(true);
+  internal::on_event(root, LV_EVENT_DELETE, [is_alive](lv_event_t*) { *is_alive = false; });
   lv_obj_set_style_pad_all(root, kLayerMargin, 0);
   lv_obj_t* frame = make_cut_frame(root);
   lv_obj_set_height(frame, LV_PCT(100));
@@ -66,12 +69,13 @@ Layer open_layer(lv_obj_t* screen, std::string_view title, std::function<void()>
   lv_obj_set_flex_grow(body, 1);
   lv_obj_set_style_pad_hor(body, kSpace16, 0);
   lv_obj_set_style_pad_ver(body, kSpace12, 0);
-  return {root, body};
+  return {root, body, is_alive};
 }
 
 void close_layer(Layer& layer) {
-  // Gone already when its close glyph was tapped.
-  if (layer.root != nullptr && lv_obj_is_valid(layer.root)) internal::delete_later(layer.root);
+  // Not alive: gone already (its close glyph, its screen), and root may be another object's address by now. Closed
+  // but not yet deleted, delete_later does nothing.
+  if (layer.is_alive != nullptr && *layer.is_alive) internal::delete_later(layer.root);
   layer = {nullptr, nullptr};
 }
 

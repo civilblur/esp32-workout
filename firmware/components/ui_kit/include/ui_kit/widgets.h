@@ -195,7 +195,8 @@ lv_obj_t* make_button(lv_obj_t* parent, const BilingualText& text, ButtonStyle s
 // A segmented control: a 1 px outline, full width, one equal segment per item; the selected one is accent_fill with
 // accent_text words, the others secondary_label. on_change gets the index of a newly selected segment. icons (may be
 // empty, or one per item, nullptr for none): an icon before the item's words, centred with them. is_content_width:
-// instead of the full width, each segment is as wide as its words (at least kMinTouchPx): the session bar's variants.
+// instead of the full width, each segment is as wide as its words (at least kMinTouchPx) and touched over 48 px tall,
+// where its parent is that tall: the session bar's variants.
 lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items, int32_t selected,
                          std::function<void(int32_t)> on_change, std::span<const char* const> icons = {},
                          bool is_content_width = false);
@@ -326,10 +327,11 @@ lv_obj_t* make_cut_frame(lv_obj_t* parent);
 struct Layer {
   lv_obj_t* root;
   lv_obj_t* body;
+  std::shared_ptr<const bool> is_alive = {};  // false once the layer's object is deleted: close_layer's guard
 };
 Layer open_layer(lv_obj_t* screen, std::string_view title, std::function<void()> on_close);
 // Closes a layer from code (a row picked in it, also from that row's own tap) without on_close; nothing when it is
-// closed already. The object goes on the next pass of the main loop.
+// closed already (by its close glyph, or with its screen). The object goes on the next pass of the main loop.
 void close_layer(Layer& layer);
 
 // A confirm box (GLOSSARY "Layer"): a small cut frame in the middle with text (Role::body), CANCEL and the named
@@ -342,6 +344,8 @@ void open_confirm(lv_obj_t* screen, std::string_view text, std::string_view acti
 // - value unit +: two Size::control outlined buttons with the value between them (value_role, the unit in Role::body,
 // quiet) in a Size::stepper_value column, Gap 8 apart (is_wide: stepper_value_wide, 4 apart). A tap calls on_less or
 // on_more once; a long press calls it at once and again every 150 ms. A button that can't is grey and takes no tap.
+// The stepper is 48 tall with 2 px at its sides, around its buttons' touch areas: two steppers Gap::tight apart are
+// the mockup's 52 px rows, and the drawn buttons end 2 px inside the stepper's edges.
 struct StepperSpec {
   std::string value;
   std::string unit;
@@ -370,7 +374,8 @@ struct MenuItem {
   std::function<void()> on_tap;
 };
 // A menu above anchor (8 px), as wide as it, Size::row rows in a separator outline; the page stays visible. A row's
-// tap, a tap outside the menu and a tap on the anchor close it: on_closed, then the row's on_tap.
+// tap, a tap outside the menu and a tap on the anchor close it: on_closed, then the row's on_tap. An anchor deleted
+// while its menu is open takes the menu with it, without on_closed.
 void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<void()> on_closed);
 
 // ---- Heat map and progress ----

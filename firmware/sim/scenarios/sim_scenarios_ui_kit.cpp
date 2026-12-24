@@ -8,7 +8,8 @@
 //   ui_kit.tab_bar           the app's five tabs, each selected in turn
 //   ui_kit.layer             a layer with 8 rows over a list
 //   ui_kit.confirm           the confirm box
-//   ui_kit.session_parts     the session's bar, heat map, progress marks and line, steppers, split button and its menu
+//   ui_kit.session_parts     the session's bar, heat map, progress marks and line, steppers and split button
+//   ui_kit.set_menu          the same with the split button's menu open
 #include <array>
 #include <cstdio>
 #include <string>
@@ -18,9 +19,7 @@
 #include "copy/copy.h"
 #include "lvgl.h"
 #include "sim_display.h"
-#include "sim_layout_check.h"
 #include "sim_scenarios.h"
-#include "sim_text_check.h"
 #include "ui_kit/tokens.h"
 #include "ui_kit/icons.h"
 #include "ui_kit/widgets.h"
@@ -410,9 +409,21 @@ void open_layer_screen() {
   expect_px(closed, 1, "on_close's calls");
 
   ui_kit::Layer again = open();
+  lv_obj_t* second = again.root;
   ui_kit::close_layer(again);
   expect(again.root == nullptr && again.body == nullptr, "close_layer kept its pointers");
-  open();
+  use_finger(SimStep{});  // a pass of the main loop: it is deleted
+  expect(!lv_obj_is_valid(second), "close_layer left the layer");
+
+  // A handle of a layer its close glyph closed stays closed, whatever is made at the same address since.
+  ui_kit::Layer stale = open();
+  tap_at(439, 40);
+  ui_kit::Layer newer = open();
+  lv_obj_t* newer_root = newer.root;
+  ui_kit::close_layer(stale);
+  use_finger(SimStep{});
+  expect(lv_obj_is_valid(newer_root) && !lv_obj_has_flag(newer_root, LV_OBJ_FLAG_HIDDEN),
+         "closing a closed layer's handle closed a newer layer");
 }
 
 void open_confirm_screen() {
@@ -443,6 +454,15 @@ void open_confirm_screen() {
   ui_kit::set_button_enabled(action, true);  // the screen updates under a held finger
   expect_colour(lv_obj_get_style_text_color(get_child(get_child(action, 0), 0), LV_PART_MAIN),
                 ui_kit::kColorBackground, "a held filled button's words after an update");
+  ui_kit::set_button_enabled(action, false);
+  expect_colour(lv_obj_get_style_border_color(action, LV_PART_MAIN), ui_kit::kColorOff,
+                "a button disabled under the finger");
+  expect_colour(lv_obj_get_style_text_color(get_child(get_child(action, 0), 0), LV_PART_MAIN),
+                ui_kit::kColorSecondaryLabel, "a disabled held button's words");
+  release();
+  expect(lv_obj_is_valid(root) && actions == 0, "a button disabled under the finger still acted");
+  ui_kit::set_button_enabled(action, true);
+  hold(action);
   release();
   expect(!lv_obj_is_valid(root), "the action left the box open");
   expect_px(actions, 1, "on_action's calls");
@@ -498,8 +518,15 @@ void check_heat_map(lv_obj_t* screen, lv_obj_t* map) {
   expect_px(lv_area_get_height(&area), 120, "the heat map's height");
   expect_px(lv_area_get_width(&area), 312, "the heat map's width");
   const bool is_dark = ui_kit::get_appearance() == ui_kit::Appearance::dark;
-  const auto blend = [](int32_t percent) {
-    return lv_color_mix(ui_kit::kColorLabel, ui_kit::kColorBackground, static_cast<uint8_t>(percent * 255 / 100));
+  // In light the blends are greys, and must stay grey on the panel: RGB565's six green bits to match its five red.
+  const auto blend = [is_dark](int32_t percent) {
+    lv_color_t color =
+        lv_color_mix(ui_kit::kColorLabel, ui_kit::kColorBackground, static_cast<uint8_t>(percent * 255 / 100));
+    if (!is_dark) {
+      const int32_t green = ((color.red >> 3) * 63 + 15) / 31;
+      color.green = static_cast<uint8_t>((green << 2) | (green >> 4));
+    }
+    return color;
   };
   const lv_color_t past = blend(is_dark ? 50 : 78);
   const lv_color_t empty = blend(is_dark ? 12 : 8);
@@ -511,6 +538,10 @@ void check_heat_map(lv_obj_t* screen, lv_obj_t* map) {
   expect_pixel(screen, x + 10, y, ui_kit::kColorBackground, "right of a square");
   expect_pixel(screen, x, y + 10, ui_kit::kColorBackground, "under a square");
   expect_pixel(screen, x, y + 14, empty, "an empty day");
+  if (!is_dark) {
+    const lv_color_t shown = pixel_at(screen, x, y + 14);
+    expect(std::abs(shown.red - shown.green) <= 2, "an empty day is tinted: " + to_hex(shown));
+  }
   expect_pixel(screen, x + 14, y + 14, past, "the next week's Tuesday");
   // The second month's first week starts 24 px after the first month's last column (x + 3 * 14 + 10).
   const int32_t second = x + 3 * 14 + 10 + 24;
@@ -527,6 +558,8 @@ void check_heat_map(lv_obj_t* screen, lv_obj_t* map) {
   expect_pixel(screen, last, y + 3 * 14, ui_kit::kColorBackground, "a future day");
 }
 
+lv_obj_t* session_split = nullptr;
+
 void open_session_parts_screen() {
   using ui_kit::MarkTone;
   static int32_t more = 0;
@@ -539,7 +572,8 @@ void open_session_parts_screen() {
   lv_obj_t* bar = ui_kit::make_nav_bar(screen, {}, [] {}, to_bilingual(CopyId::tab_home, {copy::Language::en, {}}),
                                        ui_kit::Size::session_bar);
   const std::array<BilingualText, 2> variants{plain("B1"), plain("B2")};
-  lv_obj_t* tags = ui_kit::make_segmented(bar, variants, 0, {}, {}, true);
+  static int32_t variant = 0;
+  lv_obj_t* tags = ui_kit::make_segmented(bar, variants, 0, [](int32_t index) { variant = index; }, {}, true);
   ui_kit::place_in_bar(tags, ui_kit::BarPlace::end);
 
   lv_obj_t* column = ui_kit::make_scroll_column(screen);
@@ -560,30 +594,28 @@ void open_session_parts_screen() {
     lv_obj_set_flex_grow(words, 1);
     return ui_kit::make_stepper(row, spec);
   };
-  lv_obj_t* form = ui_kit::stack(column, ui_kit::Gap::in_group);
-  lv_obj_t* weight = make_row_stepper(form, "Weight", {.value = "8", .unit = "kg", .on_less = [] {},
+  lv_obj_t* form = ui_kit::stack(column, ui_kit::Gap::tight);
+  static int32_t less = 0;
+  lv_obj_t* weight = make_row_stepper(form, "Weight", {.value = "8", .unit = "kg", .on_less = [] { ++less; },
                                                        .on_more = [] { ++more; }});
   lv_obj_t* reps = make_row_stepper(form, "Reps", {.value = "10", .unit = "", .on_less = [] {}, .on_more = [] {}});
 
-  static lv_obj_t* split = nullptr;
+  lv_obj_t*& split = session_split;
   static const auto open_set_menu = [] {
     ++menus;
     const std::array<ui_kit::MenuItem, 2> items{
         ui_kit::MenuItem{.text = "Undo set 1", .detail = "8 kg × 10", .icon = ui_kit::kIconRemove,
                          .on_tap = [] { ++undos; }},
         ui_kit::MenuItem{.text = "Undo set 2", .detail = "", .is_enabled = false, .on_tap = [] { ++undos; }}};
-    ui_kit::update_split_button(split, "Log set 2", true, true);
-    ui_kit::open_menu(split, items, [] {
+    ui_kit::update_split_button(session_split, "Log set 2", true, true);
+    ui_kit::open_menu(session_split, items, [] {
       ++closes;
-      ui_kit::update_split_button(split, "Log set 2", true, false);
+      ui_kit::update_split_button(session_split, "Log set 2", true, false);
     });
   };
   split = ui_kit::make_split_button(column, "Log set 2", [] { ++mains; }, [] { open_set_menu(); });
   lv_screen_load(screen);
   ui_kit::settle_layout(screen);
-  // The closed screen: the run's own checks see only the open menu over it.
-  check_text_layout("ui_kit.session_parts");
-  check_layout_system("ui_kit.session_parts");
 
   const lv_area_t bar_area = get_area(bar);
   const lv_area_t tags_area = get_area(tags);
@@ -593,6 +625,14 @@ void open_session_parts_screen() {
          "content-width tags are " + std::to_string(lv_area_get_width(&tags_area)) + " px wide");
 
   check_heat_map(screen, map);
+
+  // The variants' segments are 42 px tall and touched over 48.
+  const lv_area_t second = get_area(get_child(tags, 1));
+  tap_at(second.x1 + 8, second.y2 + 3);
+  expect_px(variant, 1, "the variant after a tap 3 px under the second");
+  const lv_area_t first = get_area(get_child(tags, 0));
+  tap_at(first.x1 + 8, first.y1 - 2);
+  expect_px(variant, 0, "the variant after a tap 2 px over the first");
 
   const lv_area_t large_area = get_area(large);
   const lv_area_t small_area = get_area(small);
@@ -632,13 +672,31 @@ void open_session_parts_screen() {
   use_finger(long_press);
   expect(more - 1 >= 5 && more - 1 <= 7, "a long press stepped " + std::to_string(more - 1) + " times, not about 6");
   const int32_t after = more;
-  lv_timer_handler();
   tap_at(4, 470);
   expect_px(more, after, "steps after the release");
   ui_kit::update_stepper(weight, "8", true, false);
   tap_centre(plus);
   expect_px(more, after, "steps of a + that can't");
+  expect_colour(lv_obj_get_style_border_color(plus, LV_PART_MAIN), ui_kit::kColorOff, "a disabled stepper's outline");
+  expect_colour(lv_obj_get_style_text_color(get_child(plus, 0), LV_PART_MAIN), ui_kit::kColorOff,
+                "a disabled stepper's glyph");
   ui_kit::update_stepper(weight, "8", true, true);
+
+  // A 44 px button takes touches over 48 x 48: the four corners of that area, on the - and the +.
+  for (const int32_t index : {0, 2}) {
+    const lv_area_t drawn = get_area(get_child(weight, index));
+    int32_t& count = index == 0 ? less : more;
+    const std::array<std::array<int32_t, 2>, 4> corners{{{drawn.x1 - 2, drawn.y1 - 2},
+                                                         {drawn.x2 + 2, drawn.y1 - 2},
+                                                         {drawn.x1 - 2, drawn.y2 + 2},
+                                                         {drawn.x2 + 2, drawn.y2 + 2}}};
+    for (const auto& corner : corners) {
+      const int32_t before = count;
+      tap_at(corner[0], corner[1]);
+      expect_px(count - before, 1, "steps from a tap at (" + std::to_string(corner[0]) + ", " +
+                                       std::to_string(corner[1]) + ")");
+    }
+  }
 
   lv_obj_t* main_part = get_child(split, 0);
   lv_obj_t* chevron = get_last_child(split);
@@ -688,8 +746,26 @@ void open_session_parts_screen() {
   ui_kit::update_split_button(split, "Log set 2", false, false);
   tap_centre(main_part);
   expect_px(mains, 1, "on_main's calls on a disabled button");
+  expect_colour(lv_obj_get_style_border_color(split, LV_PART_MAIN), ui_kit::kColorOff, "a disabled split's outline");
+  expect_colour(lv_obj_get_style_text_color(get_child(main_part, 0), LV_PART_MAIN), ui_kit::kColorSecondaryLabel,
+                "a disabled split's words");
   ui_kit::update_split_button(split, "Log set 2", true, false);
-  tap_centre(chevron);
+
+  // The menu goes with its anchor, without on_closed (which may hold the button).
+  lv_obj_t* other = ui_kit::make_split_button(column, "Log set 3", [] {}, [] {});
+  lv_obj_update_layout(screen);
+  const std::array<ui_kit::MenuItem, 1> items{ui_kit::MenuItem{.text = "Undo set 1", .detail = "", .on_tap = [] {}}};
+  ui_kit::open_menu(other, items, [] { ++closes; });
+  catcher = get_last_child(screen);
+  lv_obj_delete(other);
+  use_finger(SimStep{});
+  expect(!lv_obj_is_valid(catcher), "the menu outlived its anchor");
+  expect_px(closes, 3, "on_closed's calls after the anchor went");
+}
+
+void open_set_menu_screen() {
+  open_session_parts_screen();
+  tap_centre(get_last_child(session_split));
 }
 
 }  // namespace
@@ -711,6 +787,7 @@ void add_sim_scenarios_ui_kit(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "ui_kit.layer", open_layer_screen);
   add_sim_scenario(scenarios, "ui_kit.confirm", open_confirm_screen);
   add_sim_scenario(scenarios, "ui_kit.session_parts", open_session_parts_screen);
+  add_sim_scenario(scenarios, "ui_kit.set_menu", open_set_menu_screen);
 }
 
 }  // namespace sim

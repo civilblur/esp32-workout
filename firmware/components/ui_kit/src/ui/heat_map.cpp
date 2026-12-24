@@ -20,9 +20,15 @@ constexpr int32_t kMarkGapPx = kSpace4;        // a week's last square to its li
 constexpr int32_t kMarkPx = kSpace2;
 constexpr int32_t kHeightPx = kGridTopPx + kGridPx + kMarkGapPx + kMarkPx;
 
-// The text colour at percent on the background, precomputed: the panel has no alpha.
+// The text colour at percent on the background, precomputed: the panel has no alpha. In light both are greys, and the
+// blend stays grey on the panel: RGB565's six green bits are matched to its five red (cut off, 8 % looked pink).
 lv_color_t blend(int32_t percent) {
-  return lv_color_mix(kColorLabel, kColorBackground, static_cast<uint8_t>(percent * LV_OPA_COVER / 100));
+  lv_color_t color = lv_color_mix(kColorLabel, kColorBackground, static_cast<uint8_t>(percent * LV_OPA_COVER / 100));
+  if (get_appearance() == Appearance::light) {
+    const int32_t green = ((color.red >> 3) * 63 + 15) / 31;
+    color.green = static_cast<uint8_t>((green << 2) | (green >> 4));
+  }
+  return color;
 }
 
 // Where each group starts, from the object's left edge.

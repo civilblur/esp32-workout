@@ -72,6 +72,13 @@ void set_on_tap(lv_obj_t* obj, std::function<void()> on_tap) {
   on_event(obj, LV_EVENT_CLICKED, [on_tap = std::move(on_tap)](lv_event_t*) { on_tap(); });
 }
 
+void set_on_enabled_tap(lv_obj_t* obj, std::function<void()> on_tap) {
+  if (!on_tap) return;
+  set_on_tap(obj, [obj, on_tap = std::move(on_tap)] {
+    if (lv_obj_has_flag(obj, LV_OBJ_FLAG_CLICKABLE)) on_tap();
+  });
+}
+
 void on_pressed_change(lv_obj_t* obj, std::function<void(bool)> on_change) {
   auto shared = std::make_shared<std::function<void(bool)>>(std::move(on_change));
   on_event(obj, LV_EVENT_PRESSED, [shared](lv_event_t*) { (*shared)(true); });
