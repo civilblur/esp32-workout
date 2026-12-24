@@ -110,7 +110,7 @@ version that writer wrote. `change_no` is bumped only when a stored column reall
 
 `seed.json` is `{"records":[…]}`: 22 records, the single source for the server and the firmware: 15 `exercise` (slug
 = its picture key), `routine` `routine-a` and `routine-b`, `rotation` `main`, `settings` `main`, `handle` `default`
-("Dumbbell handle", 1250 g, two, the default), `weight_chip` `2500` (2.5 kg × 4) and `500` (0.5 kg × 8). An id is
+("Dumbbell handle", 1250 g, two, the default), `weight_chip` `2.5` (2.5 kg × 4) and `0.5` (0.5 kg × 8). An id is
 the first 32 hex characters of SHA-256 of `sibyl-seed/<kind>/<slug>`; `writer` is `SEED_WRITER` (32 zeros),
 `changed_at_ms` 0, `approx` false, `hidden` false, no `seq`. The server applies it on every start, by the conflict
 rule: a seed version (time 0, the seed writer) loses to any edit or hide, so nothing comes back, and a record added
