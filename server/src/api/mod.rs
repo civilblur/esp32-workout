@@ -3,8 +3,9 @@ use crate::clock::Clock;
 use crate::pairing::Pairing;
 use crate::store::Store;
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{delete, get, post};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 pub mod accounts;
 pub mod extract;
@@ -18,11 +19,29 @@ pub struct AppState {
     pub clock: Arc<dyn Clock>,
     pub login_limiter: Arc<LoginLimiter>,
     pub pairing: Arc<Pairing>,
+    /// The one-time token `POST /setup` demands while no account exists; `None` once one does.
+    pub setup_token: Arc<Mutex<Option<String>>>,
+    /// True when the server made the token itself (so `main` prints it once); false when it came from the environment.
+    pub setup_token_generated: bool,
 }
+
+/// Room for a user name, a password and a token; nothing on a credential route is bigger.
+const CREDENTIALS_LIMIT: usize = 4096;
 
 impl AppState {
     pub fn new(store: Store, clock: Arc<dyn Clock>) -> AppState {
+        crate::auth::dummy_hash();
+        let needs_setup = crate::store::accounts::count(&store.lock()).map(|n| n == 0);
+        let (token, generated) = match needs_setup {
+            Ok(false) => (None, false),
+            _ => match std::env::var("WORKOUTD_SETUP_TOKEN") {
+                Ok(t) if t.len() >= 16 => (Some(t), false),
+                _ => (Some(crate::ids::random_hex(16)), true),
+            },
+        };
         AppState {
+            setup_token: Arc::new(Mutex::new(token)),
+            setup_token_generated: generated,
             store: Arc::new(store),
             clock,
             login_limiter: Arc::new(LoginLimiter::new()),
@@ -36,14 +55,21 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/health", get(health::health))
         .route(
             "/api/v1/setup",
-            get(accounts::setup_status).post(accounts::setup),
+            get(accounts::setup_status)
+                .post(accounts::setup)
+                .layer(DefaultBodyLimit::max(CREDENTIALS_LIMIT)),
         )
-        .route("/api/v1/login", post(accounts::login))
+        .route(
+            "/api/v1/login",
+            post(accounts::login).layer(DefaultBodyLimit::max(CREDENTIALS_LIMIT)),
+        )
         .route("/api/v1/logout", post(accounts::logout))
         .route("/api/v1/me", get(accounts::me))
         .route(
             "/api/v1/accounts",
-            get(accounts::list).post(accounts::create),
+            get(accounts::list)
+                .post(accounts::create)
+                .layer(DefaultBodyLimit::max(CREDENTIALS_LIMIT)),
         )
         .route("/api/v1/pairing-codes", post(pairing::issue_code))
         .route("/api/v1/pair", post(pairing::pair))

@@ -3,8 +3,8 @@
 use super::AppState;
 use super::extract::JsonBody;
 use crate::auth::{
-    AccountAuth, SESSION_COOKIE, SESSION_MS, cleared_cookie, cookie_value, dummy_hash,
-    hash_password, session_cookie, verify_password,
+    AccountAuth, SESSION_COOKIE, SESSION_MS, cleared_cookie, constant_time_eq, cookie_value,
+    dummy_hash, hash_password, session_cookie, verify_password,
 };
 use crate::error::ApiError;
 use crate::ids::{random_hex, sha256_hex};
@@ -29,12 +29,7 @@ fn unprocessable(code: &'static str, detail: &str) -> ApiError {
 /// Lowercases the name, then checks name and password (R24); returns the lowercased name.
 fn check_credentials(c: &Credentials) -> Result<String, ApiError> {
     let name = c.username.to_lowercase();
-    let n = name.chars().count();
-    if !(1..=32).contains(&n)
-        || !name
-            .chars()
-            .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || "_.-".contains(ch))
-    {
+    if !name_is_possible(&name) {
         return Err(unprocessable(
             "bad_username",
             "user name: 1-32 characters of a-z, 0-9, _, . or -",
@@ -80,14 +75,40 @@ fn already_set_up() -> ApiError {
     )
 }
 
+#[derive(Deserialize)]
+pub struct SetupBody {
+    pub username: String,
+    pub password: String,
+    #[serde(default)]
+    pub setup_token: Option<String>,
+}
+
 pub async fn setup(
     State(state): State<AppState>,
-    JsonBody(c): JsonBody<Credentials>,
+    JsonBody(b): JsonBody<SetupBody>,
 ) -> Result<Response, ApiError> {
-    let name = check_credentials(&c)?;
+    // Order: already set up (409), then the setup token (401), then the credentials (422).
     if accounts::count(&state.store.lock())? > 0 {
         return Err(already_set_up());
     }
+    let given = b.setup_token.unwrap_or_default();
+    let token_ok = {
+        let t = state.setup_token.lock().unwrap_or_else(|e| e.into_inner());
+        t.as_deref()
+            .is_some_and(|want| constant_time_eq(want, &given))
+    };
+    if !token_ok {
+        return Err(ApiError::new(
+            StatusCode::UNAUTHORIZED,
+            "bad_setup_token",
+            "the setup token is missing or wrong (see the server's start-up log)",
+        ));
+    }
+    let c = Credentials {
+        username: b.username,
+        password: b.password,
+    };
+    let name = check_credentials(&c)?;
     let phc = hash_password(&c.password);
     // The check and the insert share one lock: two racing first visits cannot both win.
     let id = {
@@ -97,6 +118,7 @@ pub async fn setup(
         }
         accounts::create(&conn, &name, &phc, state.clock.now_ms())?.ok_or_else(already_set_up)?
     };
+    *state.setup_token.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let cookie = open_session(&state, id)?;
     Ok(with_cookie(
         StatusCode::CREATED,
@@ -113,13 +135,27 @@ fn bad_login() -> ApiError {
     )
 }
 
+/// R24's user-name shape; a name that fails it cannot exist.
+fn name_is_possible(name: &str) -> bool {
+    (1..=32).contains(&name.chars().count())
+        && name
+            .chars()
+            .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || "_.-".contains(ch))
+}
+
 pub async fn login(
     State(state): State<AppState>,
     JsonBody(c): JsonBody<Credentials>,
 ) -> Result<Response, ApiError> {
     let name = c.username.to_lowercase();
+    if !name_is_possible(&name) {
+        // Same time and answer as a wrong password; nothing reaches the limiter.
+        verify_password(&c.password, dummy_hash());
+        return Err(bad_login());
+    }
     let now = state.clock.now_ms();
-    if state.login_limiter.blocked(&name, now) {
+    // The attempt is recorded before the password is checked: concurrent guesses cannot exceed the limit.
+    if !state.login_limiter.try_begin(&name, now) {
         return Err(ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
             "rate_limited",
@@ -128,8 +164,14 @@ pub async fn login(
     }
     let found = {
         let conn = state.store.lock();
-        accounts::purge_expired_sessions(&conn, now)?;
-        accounts::find(&conn, &name)?
+        accounts::purge_expired_sessions(&conn, now).and_then(|_| accounts::find(&conn, &name))
+    };
+    let found = match found {
+        Ok(f) => f,
+        Err(e) => {
+            state.login_limiter.release(&name, now);
+            return Err(e.into());
+        }
     };
     // Hash outside the store lock; an unknown name verifies against a dummy so timing matches (R39).
     let (account, phc) = match found {
@@ -138,11 +180,16 @@ pub async fn login(
     };
     let ok = verify_password(&c.password, &phc);
     let Some(id) = account.filter(|_| ok) else {
-        state.login_limiter.failed(&name, now);
         return Err(bad_login());
     };
+    let cookie = match open_session(&state, id) {
+        Ok(c) => c,
+        Err(e) => {
+            state.login_limiter.release(&name, now);
+            return Err(e);
+        }
+    };
     state.login_limiter.succeeded(&name);
-    let cookie = open_session(&state, id)?;
     Ok(with_cookie(
         StatusCode::OK,
         cookie,

@@ -16,7 +16,7 @@ async fn first_visit_sets_up_the_first_account() {
         .call(
             "POST",
             "/api/v1/setup",
-            creds("Owner", "secret1"),
+            Some(json!({"username": "Owner", "password": "secret1", "setup_token": app.setup_token()})),
             &Auth::None,
         )
         .await;
@@ -302,4 +302,187 @@ async fn a_device_token_is_not_a_web_login() {
         .call("GET", "/api/v1/me", None, &Auth::Bearer(token))
         .await;
     assert_eq!(r.status, 401);
+}
+
+use std::sync::Arc;
+use workoutd::auth::LoginLimiter;
+
+#[tokio::test]
+async fn setup_needs_the_setup_token() {
+    let app = TestApp::new();
+    let good = app.setup_token();
+    assert!(
+        good.len() >= 32 && good.bytes().all(|b| b.is_ascii_hexdigit()),
+        "{}",
+        good.len()
+    );
+    for body in [
+        json!({"username": "owner", "password": "secret1"}),
+        json!({"username": "owner", "password": "secret1", "setup_token": "wrong"}),
+        json!({"username": "owner", "password": "secret1", "setup_token": good.to_uppercase()}),
+    ] {
+        let r = app
+            .call("POST", "/api/v1/setup", Some(body), &Auth::None)
+            .await;
+        assert_eq!(
+            (r.status, r.json["error"].as_str()),
+            (401, Some("bad_setup_token")),
+            "{}",
+            r.text
+        );
+        assert!(!r.text.contains(&good));
+    }
+    let r = app.call("GET", "/api/v1/setup", None, &Auth::None).await;
+    assert_eq!(r.json, json!({"needs_setup": true}));
+    let r = app
+        .call(
+            "POST",
+            "/api/v1/setup",
+            Some(json!({"username": "owner", "password": "secret1", "setup_token": good})),
+            &Auth::None,
+        )
+        .await;
+    assert_eq!(r.status, 201);
+    // the token is void once an account exists
+    let r = app
+        .call(
+            "POST",
+            "/api/v1/setup",
+            Some(json!({"username": "x", "password": "secret1", "setup_token": good})),
+            &Auth::None,
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.json["error"].as_str()),
+        (409, Some("already_set_up"))
+    );
+    assert!(app.state.setup_token.lock().unwrap().is_none());
+}
+
+#[tokio::test]
+async fn setup_checks_existence_before_the_body() {
+    let app = TestApp::new();
+    app.account_cookie().await;
+    let r = app
+        .call("POST", "/api/v1/setup", creds("a b", "1"), &Auth::None)
+        .await;
+    assert_eq!(
+        (r.status, r.json["error"].as_str()),
+        (409, Some("already_set_up"))
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_wrong_guesses_get_five_tries() {
+    let app = Arc::new(TestApp::new());
+    app.account_cookie().await;
+    let mut tasks = Vec::new();
+    for _ in 0..10 {
+        let app = app.clone();
+        tasks.push(tokio::spawn(async move {
+            app.call(
+                "POST",
+                "/api/v1/login",
+                creds("owner", "wrong1"),
+                &Auth::None,
+            )
+            .await
+            .status
+        }));
+    }
+    let mut codes = Vec::new();
+    for t in tasks {
+        codes.push(t.await.unwrap());
+    }
+    assert_eq!(codes.iter().filter(|c| **c == 401).count(), 5, "{codes:?}");
+    assert_eq!(codes.iter().filter(|c| **c == 429).count(), 5, "{codes:?}");
+}
+
+#[tokio::test]
+async fn impossible_names_never_touch_the_limiter() {
+    let app = TestApp::new();
+    app.account_cookie().await;
+    for i in 0..8 {
+        let r = app
+            .call(
+                "POST",
+                "/api/v1/login",
+                creds(&format!("not a name {i}"), "secret1"),
+                &Auth::None,
+            )
+            .await;
+        assert_eq!(
+            (r.status, r.json["error"].as_str()),
+            (401, Some("bad_login"))
+        );
+    }
+    let r = app
+        .call(
+            "POST",
+            "/api/v1/login",
+            creds(&"n".repeat(500), "secret1"),
+            &Auth::None,
+        )
+        .await;
+    assert_eq!(r.status, 401);
+    assert_eq!(app.state.login_limiter.len(), 0);
+}
+
+#[test]
+fn limiter_map_is_capped_and_keeps_the_newest() {
+    let l = LoginLimiter::new();
+    for i in 0..3000 {
+        assert!(l.try_begin(&format!("u{i}"), 1000 + i));
+    }
+    assert!(l.len() <= 1024, "{}", l.len());
+    // the newest name is still tracked: 4 more tries fill it up to 5
+    for _ in 0..4 {
+        assert!(l.try_begin("u2999", 5000));
+    }
+    assert!(!l.try_begin("u2999", 5000));
+}
+
+#[test]
+fn limiter_release_and_success_free_slots() {
+    let l = LoginLimiter::new();
+    for _ in 0..5 {
+        assert!(l.try_begin("a", 10));
+    }
+    assert!(!l.try_begin("a", 11));
+    l.release("a", 10);
+    assert!(l.try_begin("a", 12));
+    l.succeeded("a");
+    assert_eq!(l.len(), 0);
+}
+
+#[tokio::test]
+async fn credential_bodies_are_small() {
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let big = "x".repeat(5000);
+    for (path, auth) in [
+        ("/api/v1/login", Auth::None),
+        ("/api/v1/setup", Auth::None),
+        ("/api/v1/accounts", Auth::Cookie(cookie.clone())),
+    ] {
+        let r = app
+            .call(
+                "POST",
+                path,
+                Some(json!({"username": "a", "password": big})),
+                &auth,
+            )
+            .await;
+        assert_eq!(
+            (r.status, r.json["error"].as_str()),
+            (413, Some("too_large")),
+            "{path}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_dummy_hash_is_ready_at_startup() {
+    let _app = TestApp::new();
+    assert!(workoutd::auth::dummy_ready());
 }

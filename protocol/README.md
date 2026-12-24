@@ -66,7 +66,7 @@ for a record fault, its `index`:
 | code | meaning |
 | --- | --- |
 | `empty_batch` | no records |
-| `bad_writer` | batch writer is not an id, or is the seed writer |
+| `bad_writer` | batch writer is not an id, or is the seed writer or the server's own writer (R43) |
 | `bad_id` | record id is not 32 lowercase hex |
 | `bad_kind` | kind is not `^[a-z_]{1,32}$` |
 | `bad_time` | `changed_at_ms` < 0 |
@@ -105,7 +105,7 @@ fixes the carried weight), `rest_s` 90 and `sets` × `reps` from the mockups; ro
 | --- | --- | --- |
 | `GET /api/v1/health` | none | → `{"ok":true,"name":"SIBYL SYSTEM OS","version":"0.1.0"}` |
 | `GET /api/v1/setup` | none | → `{"needs_setup":bool}` |
-| `POST /api/v1/setup` | none, only while no account | `{"username","password"}` → 201 `{"username"}` + cookie; else 409 `already_set_up` |
+| `POST /api/v1/setup` | none, only while no account; the one-time setup token | `{"username","password","setup_token"}` → 201 `{"username"}` + cookie; 409 `already_set_up` (checked first); 401 `bad_setup_token` (missing or wrong). The server prints the token once at start-up (`setup token: …`) or takes env `WORKOUTD_SETUP_TOKEN`; it is void once an account exists |
 | `POST /api/v1/login` / `logout` | none / web | `{"username","password"}` → 200 `{"username"}` + cookie / 204 + expired cookie |
 | `GET /api/v1/me` | web | → `{"username"}` |
 | `GET`, `POST /api/v1/accounts` | web | → `{"accounts":["guest","owner"]}` / `{"username","password"}` → 201 `{"username"}` |

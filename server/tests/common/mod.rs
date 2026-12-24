@@ -47,13 +47,26 @@ impl TestApp {
         TestApp { state, clock }
     }
 
+    /// The one-time setup token of a server with no account yet.
+    pub fn setup_token(&self) -> String {
+        self.state
+            .setup_token
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("server has a setup token")
+    }
+
     /// Sets up `owner` / `secret1` and returns the `sibyl_session=…` pair.
     pub async fn account_cookie(&self) -> String {
         let r = self
             .call(
                 "POST",
                 "/api/v1/setup",
-                Some(serde_json::json!({"username": "owner", "password": "secret1"})),
+                Some(
+                    serde_json::json!({"username": "owner", "password": "secret1",
+                    "setup_token": self.setup_token()}),
+                ),
                 &Auth::None,
             )
             .await;

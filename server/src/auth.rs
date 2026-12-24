@@ -49,10 +49,16 @@ pub fn verify_password(pw: &str, phc: &str) -> bool {
     }
 }
 
+static DUMMY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
 /// A hash nobody knows the password of: an unknown user name costs the same time as a wrong password (R39).
 pub fn dummy_hash() -> &'static str {
-    static DUMMY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     DUMMY.get_or_init(|| hash_password(&crate::ids::random_hex(16)))
+}
+
+/// True once the dummy hash exists (it is made when the server state is built, not on the first unknown login).
+pub fn dummy_ready() -> bool {
+    DUMMY.get().is_some()
 }
 
 pub fn session_cookie(token: &str) -> String {
@@ -95,15 +101,23 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
         .strip_prefix("Bearer ")
 }
 
-/// At most 5 failed logins per lowercased user name in a sliding 15 minutes (R25, R49).
+/// At most 5 login attempts per lowercased user name in a sliding 15 minutes (R25, R49). An attempt is
+/// recorded before its password is verified, so concurrent guesses cannot exceed the limit.
 #[derive(Default)]
 pub struct LoginLimiter {
-    failures: Mutex<HashMap<String, Vec<i64>>>,
+    attempts: Mutex<HashMap<String, Vec<i64>>>,
 }
+
+/// The most user names the limiter remembers; the least recently tried are dropped first.
+const MAX_TRACKED: usize = 1024;
 
 impl LoginLimiter {
     pub fn new() -> LoginLimiter {
         LoginLimiter::default()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Vec<i64>>> {
+        self.attempts.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn prune(map: &mut HashMap<String, Vec<i64>>, now_ms: i64) {
@@ -113,21 +127,53 @@ impl LoginLimiter {
         });
     }
 
-    pub fn blocked(&self, user: &str, now_ms: i64) -> bool {
-        let mut m = self.failures.lock().unwrap_or_else(|e| e.into_inner());
+    /// Refuses (false) when the name already has 5 attempts in the window; otherwise records this one.
+    pub fn try_begin(&self, user: &str, now_ms: i64) -> bool {
+        let mut m = self.lock();
         Self::prune(&mut m, now_ms);
-        m.get(user).is_some_and(|v| v.len() >= MAX_FAILURES)
+        if let Some(v) = m.get_mut(user) {
+            if v.len() >= MAX_FAILURES {
+                return false;
+            }
+            v.push(now_ms);
+            return true;
+        }
+        if m.len() >= MAX_TRACKED {
+            let oldest = m
+                .iter()
+                .min_by_key(|(_, v)| v.last().copied().unwrap_or(i64::MIN))
+                .map(|(k, _)| k.clone());
+            if let Some(k) = oldest {
+                m.remove(&k);
+            }
+        }
+        m.insert(user.to_string(), vec![now_ms]);
+        true
     }
 
-    pub fn failed(&self, user: &str, now_ms: i64) {
-        let mut m = self.failures.lock().unwrap_or_else(|e| e.into_inner());
-        Self::prune(&mut m, now_ms);
-        m.entry(user.to_string()).or_default().push(now_ms);
+    /// Gives back the attempt `try_begin` recorded at `now_ms` (an internal error, not a wrong guess).
+    pub fn release(&self, user: &str, now_ms: i64) {
+        let mut m = self.lock();
+        if let Some(v) = m.get_mut(user) {
+            if let Some(i) = v.iter().rposition(|t| *t == now_ms) {
+                v.remove(i);
+            }
+            if v.is_empty() {
+                m.remove(user);
+            }
+        }
     }
 
     pub fn succeeded(&self, user: &str) {
-        let mut m = self.failures.lock().unwrap_or_else(|e| e.into_inner());
-        m.remove(user);
+        self.lock().remove(user);
+    }
+
+    pub fn len(&self) -> usize {
+        self.lock().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 }
 
@@ -199,4 +245,13 @@ impl FromRequestParts<AppState> for AnyAuth {
             account_from(parts, state).map(AnyAuth::Account)
         }
     }
+}
+
+/// Equal-length-first, then a constant-time fold (R40).
+pub fn constant_time_eq(a: &str, b: &str) -> bool {
+    a.len() == b.len()
+        && a.bytes()
+            .zip(b.bytes())
+            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+            == 0
 }
