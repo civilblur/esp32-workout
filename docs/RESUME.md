@@ -13,8 +13,11 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   seed.json (22 records, re-applied on every start), accounts/setup token/login limiter, pairing, sync, stats (520-week
   cap), backups, offline Docker image (~6 MB) + smoke test; 86 tests. Reviewed per task + final opus review + one fix
   wave. Not deployed yet (owner: `docker compose up` in `server/`, see server/README.md).
-- **Plan 3b, firmware domain: DONE** on branch `firmware-domain` (12 tasks, final review, one fix wave), on the board
-  (V2.0.2, before the fix wave: empty journal `ok` in ~115 ms, joins, HOME). `journal-init` is done on this board.
+- **Plan 3b, firmware domain: DONE, on main and pushed** (b19d2c2; 12 tasks, final review, one fix wave). On the board
+  as V2.0.3: power-on boot, 0 crashes, empty journal `ok` in 114 ms, joins, HOME, clock synced.
+- **Next: the Sibyl boot screen** (owner's ask: Psycho-Pass look, Wi-Fi join folded into it). Mockup on the Design
+  canvas https://claude.ai/artifact/1AhV9mc49XRd9wKwUDYcow (source `docs/mockups/project/Boot.dc.html`, uncommitted
+  until the owner approves). Then plan 3c. `journal-init` is done on this board.
   Next: merge to main and push; then the SIBYL boot screen's own plan and plan 3c (`…-firmware-screens.md`, 11 tasks).
 
 ## 👉 Owner: look at the board
