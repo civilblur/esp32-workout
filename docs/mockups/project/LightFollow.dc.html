@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device: light follow</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="height: 32px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; border-bottom: 1px solid {{c.line}}">
+    <span style="font-variant-numeric: tabular-nums; color: {{c.fg}}">07:42</span>
+    <span>SYNCED</span>
+  </div>
+
+  <div style="flex-grow: 1; min-height: 0; display: flex; flex-direction: column">
+
+    <div style="height: 48px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px 0 8px; display: flex; align-items: center; gap: 4px">
+      <button type="button" aria-label="Back to settings" style="width: 48px; height: 48px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
+      <span style="flex-grow: 1; font-size: 28px; font-weight: 300; line-height: 32px; letter-spacing: 0.04em">LIGHT FOLLOW</span>
+      <label style="position: relative; height: 48px; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; cursor: pointer">
+        <span>ON</span>
+        <input type="checkbox" checked="checked" aria-label="Light follow" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
+        <span style="position: relative; display: block; flex-shrink: 0; width: 44px; height: 24px; box-sizing: border-box; border: 1px solid {{c.fg}}"><span style="position: absolute; top: 3px; left: 23px; width: 16px; height: 16px; background: {{c.fg}}"></span></span>
+      </label>
+    </div>
+
+    <div style="margin: 0 20px; border-top: 1px solid {{c.line}}; display: flex; flex-direction: column">
+
+      <button type="button" style="width: 100%; height: 56px; box-sizing: border-box; padding: 0; display: flex; align-items: center; gap: 16px; background: none; border: none; border-bottom: 1px solid {{c.line}}; color: {{c.fg}}; text-align: left">
+        <span style="flex-grow: 1; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">REFERENCE LIGHT</span>
+          <span style="font-size: 16px; font-weight: 400; line-height: 22px">Living room lights</span>
+        </span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+      </button>
+
+      <div style="position: relative; height: 64px; box-sizing: border-box; padding: 8px 0; display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid {{c.line}}">
+        <label for="refmax" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">REFERENCE MAX</label>
+        <div style="height: 28px; display: flex; align-items: center; gap: 16px">
+          <div style="position: relative; flex-grow: 1; height: 28px">
+            <div style="position: absolute; left: 0; right: 0; top: 13px; height: 2px; background: {{c.off}}"></div>
+            <div style="position: absolute; left: 0; top: 13px; height: 2px; width: 70%; background: {{c.fg}}"></div>
+            <div style="position: absolute; left: calc(70% - 2px); top: 4px; width: 4px; height: 20px; background: {{c.fg}}"></div>
+          </div>
+          <span style="width: 48px; flex-shrink: 0; text-align: right; font-size: 16px; font-weight: 400; line-height: 22px; font-variant-numeric: tabular-nums">70<span style="font-size: 16px; font-weight: 400; color: {{c.dim}}"> %</span></span>
+        </div>
+        <input id="refmax" type="range" min="1" max="100" value="70" style="position: absolute; left: 0; right: 64px; top: 0; bottom: 0; width: calc(100% - 64px); height: 100%; margin: 0; opacity: 0; cursor: pointer">
+      </div>
+
+      <div style="height: 64px; box-sizing: border-box; padding: 8px 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; border-bottom: 1px solid {{c.line}}">
+        <button type="button" style="height: 48px; box-sizing: border-box; padding: 0 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; text-align: left; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px">
+          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">SCREEN FLOOR</span>
+          <span style="font-size: 16px; font-weight: 400; line-height: 22px; font-variant-numeric: tabular-nums">15 %</span>
+        </button>
+        <button type="button" style="height: 48px; box-sizing: border-box; padding: 0 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; text-align: left; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px">
+          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">SCREEN CEILING</span>
+          <span style="font-size: 16px; font-weight: 400; line-height: 22px; font-variant-numeric: tabular-nums">100 %</span>
+        </button>
+      </div>
+
+      <label style="position: relative; height: 56px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid {{c.line}}; cursor: pointer">
+        <span style="flex-grow: 1; font-size: 16px; font-weight: 400; line-height: 22px">Screen off when the light is off</span>
+        <input type="checkbox" checked="checked" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
+        <span style="position: relative; display: block; flex-shrink: 0; width: 44px; height: 24px; box-sizing: border-box; border: 1px solid {{c.fg}}"><span style="position: absolute; top: 3px; left: 23px; width: 16px; height: 16px; background: {{c.fg}}"></span></span>
+      </label>
+    </div>
+
+    <div style="margin: 12px 20px 0; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+      <div style="background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); box-sizing: border-box; padding: 12px 16px; display: flex; align-items: flex-end; gap: 16px">
+        <div style="flex-shrink: 0; display: flex; align-items: flex-end; gap: 8px">
+          <span style="display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">LIGHT</span>
+            <span style="font-size: 44px; font-weight: 300; line-height: 44px; font-variant-numeric: tabular-nums">35<span style="font-size: 16px; font-weight: 400; color: {{c.dim}}"> %</span></span>
+          </span>
+          <span style="font-size: 16px; font-weight: 400; line-height: 22px; color: {{c.dim}}">→</span>
+          <span style="display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">SCREEN</span>
+            <span style="font-size: 44px; font-weight: 300; line-height: 44px; font-variant-numeric: tabular-nums; color: {{c.accentText}}">58<span style="font-size: 16px; font-weight: 400; color: {{c.dim}}"> %</span></span>
+          </span>
+        </div>
+        <svg width="220" height="64" viewBox="0 0 220 64" style="display: block; flex-shrink: 0" aria-label="Screen brightness rises from the 15 percent floor to the 100 percent ceiling as the light goes from 0 to the 70 percent reference max, then stays at 100 percent">
+          <path d="M36.5 4V44M36 44.5H216" stroke="{{c.off}}" stroke-width="1" fill="none"></path>
+          <path d="M162.5 4V44" stroke="{{c.dim}}" stroke-width="1" stroke-dasharray="2 4" fill="none"></path>
+          <path d="M99.5 44V24M36 24.5H99" stroke="{{c.dim}}" stroke-width="1" stroke-dasharray="2 4" fill="none"></path>
+          <path d="M36 44L162 4H216" stroke="{{c.fg}}" stroke-width="1" fill="none"></path>
+          <path d="M95.5 24a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" fill="{{mark}}"></path>
+          <g font-family="Saira, sans-serif" font-size="12" font-weight="500" fill="{{c.dim}}" letter-spacing="1.7">
+            <text x="30" y="12" text-anchor="end">100</text>
+            <text x="30" y="48" text-anchor="end">15</text>
+            <text x="36" y="62" text-anchor="middle">0</text>
+            <text x="162" y="62" text-anchor="middle">MAX 70</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <nav style="height: 56px; flex-shrink: 0; box-sizing: border-box; border-top: 1px solid {{c.line}}; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
+      <button type="button" style="background: none; border: none; border-top: 2px solid {{t.mark}}; margin-top: -1px; color: {{t.color}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{t.icon}}"></path></svg>
+        <span>{{t.label}}</span>
+      </button>
+    </sc-for>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'dark') === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    const theme = dark ? 'dark' : 'light';
+    // Marks use the accent in both modes (light: #009DBF, 3.2:1 on white).
+    const mark = c.accent;
+    // Chart: x = light 0-100 % over 36..216 px (1.8 px per %); y = screen floor 15 % (y 44) to ceiling 100 % (y 4).
+    // Light 35 %, reference max 70 %: 35 / 70 = 0.5 -> 15 + 0.5 x 85 = 57.5 -> 58 %; point at x 99, y 24.
+
+    const icons = {
+      HOME: 'M4 11l8-7 8 7v9h-5v-6h-6v6H4z',
+      ROUTINES: 'M5 6h14M5 12h14M5 18h9',
+      STATS: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+      MUSIC: 'M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+      SETTINGS: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'
+    };
+    const active = 4;
+    const tabs = Object.keys(icons).map((label, i) => ({ label, icon: icons[label], color: i === active ? c.accentText : c.dim, mark: i === active ? c.accent : 'transparent' }));
+    return { c, theme, mark, tabs };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+# Glossary
+
+One meaning per term. Use these in docs, code and conversation; add a term here before using it anywhere else.
+"Owner's word" records what the owner calls something when it differs from the term.
+
+## Training
+
+| Term | Meaning | Not to be confused with |
+| --- | --- | --- |
+| Exercise | One movement you define: name, muscle groups, equipment, and default weight, sets and reps (bench press, front squat). Owner's word: "workout" (as in "define workouts"). The code says `exercise` so it never clashes with "worked out" meaning a session. | Session |
+| Muscle group | A body area an exercise trains (chest, back, shoulders, biceps, triceps, forearms, abs/core, quads, hamstrings, glutes, calves, traps). An exercise has one primary group and any number of secondary ones. | |
+| SIBYL SYSTEM OS | The app's internal name (owner), shown on the boot heading and in Settings → ABOUT with its version `V1.2.3`, bumped by every flash as NERV OS does (OWNER-NOTES). | |
+| Boot version | The boot heading's `VX.Y.Z`, bumped by every flash (slices changed: X; source files: Y; else Z) by `tools/boot_version.py`, copied from esp32-music-display. | |
+| Exercise note | A short free text on an exercise (cues, setup), shown on demand in the session form. | Session |
+| Exercise picture | The movement drawn as a pictogram: start pose faint, end pose solid, the weight in the accent; or an uploaded image (web app). | Muscle icon |
+| Top set | The heaviest set of an exercise in one session, with its reps (60 kg × 8). Stats plot one top set per session. | Carried weight |
+| Sets per muscle group | Stats measure for muscle groups: logged sets per week where the group is the primary one ("MAIN" on screen); sets where it is secondary show lighter ("HELPING") and are not counted. | Volume |
+| Stats | The device tab and web page with graphs (was "History" in early mockups). Range: 4W, 12W, 1Y, ALL (web also 6M). | Session log |
+| Synergistic pair | Muscle groups that work together and are trained together: chest + triceps (push), back + biceps (pull). From the owner's notes. | Antagonistic pair |
+| Antagonistic pair | Muscle groups with opposing actions, trained together so one recovers while the other works: chest + back (push vs pull), biceps + triceps (flexion vs extension). From the owner's notes. | Synergistic pair |
+| Routine | A named collection of exercises in an order, each with its target weight, sets and reps. Not tied to a day. Has a routine type. | Rotation, Session |
+| Routine type | A category for routines: full body, push, pull, legs, upper, lower, or one the user adds. | Muscle group |
+| Variant | A rotating block of extra exercises inside a routine (the owner's A1 / A2): a routine with variants uses the next one each time it is done. | Routine |
+| Rotation | An optional order of routines (A → B → A …) the suggestion follows first. | Routine |
+| Session | One time you did a routine (or a free set of exercises): when it started, which routine and variant, and the sets you logged. The first logged set starts it and 2 h without a logged set ends it; there is no start or finish button. "Haven't worked out in X days" counts days since the last session. | Exercise |
+| Set | One logged set within a session: exercise, weight, reps, and when. | |
+| Carried weight | The weight an exercise starts at: what you last logged for it, in any routine. The exercise's own weight is used only before its first session. | |
+| Volume | Weight × reps summed, per exercise or muscle group; what the graphs show per week. | |
+| Rest timer | The countdown that starts by itself when a set is logged; its length is set per exercise. | |
+| Heat map | The home screen when not training: one dot per day, lit if you trained that day, columns of weeks; a week with the target's number of lit dots is fulfilled. Binary, no shades. | Graph |
+| Fulfilled week | A week with at least as many training days as the weekly target. | |
+| Trigger button | A button that runs a Home Assistant script, scene, automation or button you pick (from esp32-music-display). | |
+| Workout music | The trigger button tied to your Home Assistant script for the Plex workout playlist. | Media player |
+| Suggestion | The routine (and variant) the device proposes next, with a one-line reason. | Reminder |
+| Weekly target | How many training days a week you aim for (default 2; adjustable). Owner's words: "2 full body workouts a week", then "two lighted dots for each week". | |
+| Training day | A day (local midnight to midnight) on which a session with at least one logged set **started** (a session past midnight counts for its start day), of any routine. What the heat map, the weekly target and the reminder count. | Session |
+| Reminder | The notice that it has been X days since the last session. | Heads-up |
+| Heads-up | The earlier notice that the reminder day is near (default 1 day before X). | Reminder |
+| Weight chip | One removable plate for a dumbbell handle (owner's word), defined by you: its weight and how many you own. | |
+| Handle | The dumbbell bar the chips slide onto, defined by you like the chips: name, weight, how many you own; one is the default. Its weight counts in the exercise weight. | |
+| Dumbbell view | The drawing, on tap of a dumbbell exercise's weight, of one dumbbell with the weight chips to load on each side. The weight is per dumbbell. | |
+| Web app | The server's web page: the full interface for editing and graphs. The device is the simplified one. | Server |
+| Graph points | The numbers behind a graph, computed by the server; the device draws them. | |
+
+## Data and sync
+
+| Term | Meaning | Not to be confused with |
+| --- | --- | --- |
+| Journal | The device's durable record store on its flash: every exercise, routine, session and set, as records with ids. | Event log |
+| Record | One entry in the journal: an id (random 128-bit), a kind, its data, its change time (maybe flagged approximate), its writer id and its journal sequence number. The later change time wins. | |
+| Outbox | The journal's records the server hasn't confirmed yet (sequence number above the acknowledged one). Never deleted; only acknowledged months may be dropped when the journal fills. | |
+| Sync | One exchange with the server: the device sends its outbox, the server stores it and confirms up to a sequence number. | |
+| Server | The Docker container on the home network that stores everything and serves the graphs page. | Home Assistant |
+| Event log | The device's own diagnostic log in its log partition (as in the sibling projects). Not training data. | Journal |
+
+## Screen and Home Assistant
+
+| Term | Meaning | Not to be confused with |
+| --- | --- | --- |
+| Home Assistant | The owner's home automation server. Written out in full on screens. | Server |
+| Media player | A Home Assistant `media_player` entity the music controls drive. | |
+| Reference light | The light or light group entity the screen brightness follows. | |
+| Reference max | The light brightness (e.g. 70 %) treated as "full": at or above it, the screen is at its full brightness. | Screen brightness |
+| Light follow | The setting that makes the screen brightness follow the reference light. | Auto-dim |
+| Screen timeout, auto-dim, sleep schedule, presence | As defined in esp32-music-display (`docs/features/screen_schedule.md` there). | |

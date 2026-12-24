@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Exercise picture (component)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}</style></helmet>
+<svg width="{{size}}" height="{{size}}" viewBox="0 0 120 120" role="img" aria-label="{{aria}}" style="display: block; background: {{c.bg}}">
+  <sc-for list="{{layers}}" as="L" hint-placeholder-count="14">
+    <path d="{{L.d}}" fill="{{L.fill}}" stroke="{{L.stroke}}" stroke-width="{{L.w}}" stroke-dasharray="{{L.dash}}" stroke-linecap="{{L.cap}}" stroke-linejoin="{{L.join}}"></path>
+  </sc-for>
+</svg>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"exercise":{"editor":"enum","options":["deadlifts","shoulder-press","biceps-curls","decline-fly","front-squats","bench-press","bent-over-rows","calf-raises","lateral-raises","sit-ups","shrugs","russian-twists","decline-press","reverse-raises","skull-crushers"],"default":"shoulder-press"},"size":{"editor":"int","default":168,"min":48,"max":320},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":168,"height":168}}'>
+class Component extends DCLogic {
+  renderVals() {
+    // The picked style (owner, 2026-12-24): wireframe. Side view; sideways moves from the feet end.
+    // Same drawing as the ExercisePictures board.
+    const dark = (this.props.theme ?? 'dark') === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentFill: 'rgba(95,212,230,0.16)', grid: 'rgba(95,212,230,0.1)', ghost: 'rgba(242,245,247,0.55)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentFill: 'rgba(0,157,191,0.14)', grid: 'rgba(0,157,191,0.12)', ghost: 'rgba(10,10,10,0.5)' };
+    const stand = { head: [55, 27], sh: [56, 40], hip: [54, 70], knee: [56, 91], ank: [54, 112] };
+    const pose = (base, arm) => Object.assign({}, base, arm);
+    const list = [
+      ['Deadlifts', 'Deadlift: from bent over with the weights at the shins to standing tall',
+        { head: [81, 53], sh: [72, 60], hip: [44, 74], knee: [60, 90], ank: [54, 112], elb: [72, 76], wr: [72, 91] },
+        pose(stand, { elb: [56, 56], wr: [56, 71] })],
+      ['Shoulder press', 'Shoulder press: from the weights at the shoulders to the arms straight up',
+        pose(stand, { elb: [63, 54], wr: [69, 41] }),
+        pose(stand, { elb: [63, 25], wr: [68, 11] })],
+      ['Biceps curls', 'Biceps curl: from the arms down to the weights at the shoulders, elbows still',
+        pose(stand, { elb: [57, 56], wr: [58, 71] }),
+        pose(stand, { elb: [57, 56], wr: [70, 46] })]
+    ];
+
+    const r1 = (v) => Math.round(v * 10) / 10;
+    const seg = (a, b) => 'M' + r1(a[0]) + ' ' + r1(a[1]) + 'L' + r1(b[0]) + ' ' + r1(b[1]);
+    const P = (pts) => 'M' + pts.map((q) => r1(q[0]) + ' ' + r1(q[1])).join('L') + 'Z';
+    const circ = (x, y, r) => 'M' + r1(x - r) + ' ' + r1(y) + 'a' + r + ' ' + r + ' 0 1 0 ' + (2 * r) + ' 0a' + r + ' ' + r + ' 0 1 0 ' + (-2 * r) + ' 0';
+    const hex = (x, y, r) => P([0, 60, 120, 180, 240, 300].map((a) => [x + r * Math.cos(a * Math.PI / 180), y + r * Math.sin(a * Math.PI / 180)]));
+    // a tapered plate from a to b, wa wide at a, wb at b, pulled back by gap at both ends
+    const plate = (a, b, wa, wb, gap) => {
+      const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
+      const A = [a[0] + ux * gap, a[1] + uy * gap], B = [b[0] - ux * gap, b[1] - uy * gap];
+      return P([[A[0] + nx * wa / 2, A[1] + ny * wa / 2], [B[0] + nx * wb / 2, B[1] + ny * wb / 2], [B[0] - nx * wb / 2, B[1] - ny * wb / 2], [A[0] - nx * wa / 2, A[1] - ny * wa / 2]]);
+    };
+    const L = (d, o) => Object.assign({ d, fill: 'none', stroke: 'none', w: '0', dash: 'none', cap: 'butt', join: 'miter' }, o);
+    const sticks = (p) => ({
+      thick: seg(p.sh, p.hip),
+      limb: [seg(p.sh, p.elb), seg(p.elb, p.wr), seg(p.hip, p.knee), seg(p.knee, p.ank), seg(p.ank, [p.ank[0] + 9, p.ank[1]])].join('')
+    });
+    const wpos = (p) => [p.wr[0], p.wr[1] + 3];
+    const arcOf = (a, b) => {
+      const sx = a.wr[0] + 7, sy = a.wr[1] + 3, ex = b.wr[0] + 7, ey = b.wr[1] + 3;
+      const cx = Math.max(a.wr[0], b.wr[0]) + 14, cy = (a.wr[1] + b.wr[1]) / 2;
+      const dx = ex - cx, dy = ey - cy, n = Math.hypot(dx, dy), ux = dx / n, uy = dy / n;
+      return {
+        arc: 'M' + sx + ' ' + sy + 'Q' + cx + ' ' + cy + ' ' + ex + ' ' + ey,
+        arrow: 'M' + r1(ex - ux * 4 - uy * 3) + ' ' + r1(ey - uy * 4 + ux * 3) + 'L' + ex + ' ' + ey + 'L' + r1(ex - ux * 4 + uy * 3) + ' ' + r1(ey - uy * 4 - ux * 3)
+      };
+    };
+    const corners = 'M4 14V4H14M106 4H116V14M116 106V116H106M14 116H4V106';
+
+    // B · WIREFRAME (second sample): grid, corner brackets, thin accent wireframe, diamond joints, dashed start, target weight.
+    const diamond = (q) => P([[q[0], q[1] - 2.5], [q[0] + 2.5, q[1]], [q[0], q[1] + 2.5], [q[0] - 2.5, q[1]]]);
+    let grid = '';
+    for (let v = 10; v < 120; v += 10) grid += 'M' + v + ' 8V112M8 ' + v + 'H112';
+    let ticks = '';
+    for (let v = 12; v <= 108; v += 8) ticks += 'M' + v + ' 113V' + (v % 24 === 12 ? 117 : 115);
+    const wire = (a, b) => {
+      const g = sticks(a), s = sticks(b), m = arcOf(a, b), wa = wpos(a), wb = wpos(b);
+      const torso = (p) => plate(p.sh, p.hip, 12, 8, 0);
+      const cross = 'M' + (wb[0] - 10) + ' ' + wb[1] + 'H' + (wb[0] - 7) + 'M' + (wb[0] + 7) + ' ' + wb[1] + 'H' + (wb[0] + 10) + 'M' + wb[0] + ' ' + (wb[1] - 10) + 'V' + (wb[1] - 7) + 'M' + wb[0] + ' ' + (wb[1] + 7) + 'V' + (wb[1] + 10);
+      const ghost = { stroke: c.ghost, w: '1.5', dash: '3 2' };
+      return [
+        L(grid, { stroke: c.grid, w: '0.5' }),
+        L(corners, { stroke: c.accent, w: '1.5' }),
+        L('M12 113H108', { stroke: c.line, w: '1' }),
+        L(ticks, { stroke: c.line, w: '1' }),
+        L(g.limb, ghost), L(torso(a), ghost), L(hex(a.head[0], a.head[1], 7), ghost), L(circ(wa[0], wa[1], 6), ghost),
+        L(m.arc, { stroke: c.accent, w: '1', dash: '1 3', cap: 'round' }),
+        L(m.arrow, { stroke: c.accent, w: '1.5' }),
+        L(torso(b), { fill: c.accentFill, stroke: c.accent, w: '1.5' }),
+        L(s.limb, { stroke: c.accent, w: '2.5', cap: 'square' }),
+        L(hex(b.head[0], b.head[1], 7), { fill: c.accentFill, stroke: c.accent, w: '1.5' }),
+        L([b.sh, b.elb, b.hip, b.knee, b.ank].map(diamond).join(''), { fill: c.bg, stroke: c.accent, w: '1.2' }),
+        L(cross, { stroke: c.fg, w: '1' }),
+        L(circ(wb[0], wb[1], 6), { fill: c.bg, stroke: c.fg, w: '2' }),
+        L(circ(wb[0], wb[1], 1.5), { fill: c.fg })
+      ];
+    };
+
+    // Sideways moves (flies, lateral raises, reverse raises) swing across the body, toward a side-view camera, so
+    // they are drawn from the feet end instead: the whole swing shows. Same wireframe rules.
+    const ghostW = { stroke: c.ghost, w: '1.5', dash: '3 2' };
+    const frame = [
+      L(grid, { stroke: c.grid, w: '0.5' }),
+      L(corners, { stroke: c.accent, w: '1.5' }),
+      L('M12 113H108', { stroke: c.line, w: '1' }),
+      L(ticks, { stroke: c.line, w: '1' })
+    ];
+    const target = (w) => [
+      L('M' + (w[0] - 10) + ' ' + w[1] + 'H' + (w[0] - 7) + 'M' + (w[0] + 7) + ' ' + w[1] + 'H' + (w[0] + 10) + 'M' + w[0] + ' ' + (w[1] - 10) + 'V' + (w[1] - 7) + 'M' + w[0] + ' ' + (w[1] + 7) + 'V' + (w[1] + 10), { stroke: c.fg, w: '1' }),
+      L(circ(w[0], w[1], 6), { fill: c.bg, stroke: c.fg, w: '2' }),
+      L(circ(w[0], w[1], 1.5), { fill: c.fg })
+    ];
+    const arcArrow = (s0, ctl, e) => {
+      const dx = e[0] - ctl[0], dy = e[1] - ctl[1], n = Math.hypot(dx, dy), ux = dx / n, uy = dy / n;
+      return [
+        L('M' + s0[0] + ' ' + s0[1] + 'Q' + ctl[0] + ' ' + ctl[1] + ' ' + e[0] + ' ' + e[1], { stroke: c.accent, w: '1', dash: '1 3', cap: 'round' }),
+        L('M' + r1(e[0] - ux * 4 - uy * 3) + ' ' + r1(e[1] - uy * 4 + ux * 3) + 'L' + e[0] + ' ' + e[1] + 'L' + r1(e[0] - ux * 4 + uy * 3) + ' ' + r1(e[1] - uy * 4 - ux * 3), { stroke: c.accent, w: '1.5' })
+      ];
+    };
+    // From the feet: torso end-on on the bench, both arms; start wide and low, end together above the chest.
+    const flyEnd = () => {
+      const shL = [46, 74], shR = [74, 74];
+      const a = { L: { elb: [30, 79], wr: [17, 85] }, R: { elb: [90, 79], wr: [103, 85] } };
+      const b = { L: { elb: [49, 58], wr: [55, 45] }, R: { elb: [71, 58], wr: [65, 45] } };
+      const arms = (q) => seg(shL, q.L.elb) + seg(q.L.elb, q.L.wr) + seg(shR, q.R.elb) + seg(q.R.elb, q.R.wr);
+      return [
+        ...frame,
+        L(P([[44, 87], [76, 87], [76, 93], [44, 93]]), { stroke: c.line, w: '1' }),
+        L('M49 93V113M71 93V113', { stroke: c.line, w: '1' }),
+        L(arms(a), ghostW),
+        L(circ(17, 88, 6), ghostW), L(circ(103, 88, 6), ghostW),
+        ...arcArrow([17, 81], [16, 44], [51, 41]),
+        ...arcArrow([103, 81], [104, 44], [69, 41]),
+        L(hex(60, 64, 7), { fill: c.accentFill, stroke: c.accent, w: '1.5' }),
+        L(P([[43, 86], [77, 86], [75, 73], [45, 73]]), { fill: c.accentFill, stroke: c.accent, w: '1.5' }),
+        L(arms(b), { stroke: c.accent, w: '2.5', cap: 'square' }),
+        L([shL, shR, b.L.elb, b.R.elb].map(diamond).join(''), { fill: c.bg, stroke: c.accent, w: '1.2' }),
+        ...target([54, 41]), ...target([66, 41])
+      ];
+    };
+    // From the side, for comparison: the decline shows, but the arms swing toward the camera and the start pose
+    // collapses onto the shoulder.
+    const flySide = () => {
+      const base = { head: [23, 84], sh: [34, 81], hip: [70, 72], knee: [86, 58], ank: [97, 78] };
+      const a = Object.assign({}, base, { elb: [35, 84], wr: [36, 88] });
+      const b = Object.assign({}, base, { elb: [36, 66], wr: [37, 52] });
+      const torso = (p) => plate(p.sh, p.hip, 12, 8, 0);
+      const limbs = (p) => [seg(p.sh, p.elb), seg(p.elb, p.wr), seg(p.hip, p.knee), seg(p.knee, p.ank)].join('');
+      return [
+        ...frame,
+        L('M18 92L96 78', { stroke: c.line, w: '1' }),
+        L('M26 91V113M88 80V113', { stroke: c.line, w: '1' }),
+        L(circ(98, 84, 3), { stroke: c.line, w: '1' }),
+        L(limbs(a), ghostW), L(circ(a.wr[0], a.wr[1] + 3, 6), ghostW),
+        ...arcArrow([43, 89], [48, 70], [43, 55]),
+        L(torso(b), { fill: c.accentFill, stroke: c.accent, w: '1.5' }),
+        L(limbs(b), { stroke: c.accent, w: '2.5', cap: 'square' }),
+        L(hex(b.head[0], b.head[1], 7), { fill: c.accentFill, stroke: c.accent, w: '1.5' }),
+        L([b.sh, b.elb, b.hip, b.knee, b.ank].map(diamond).join(''), { fill: c.bg, stroke: c.accent, w: '1.2' }),
+        ...target([b.wr[0], b.wr[1] + 3])
+      ];
+    };
+    // ---- Generic builders for the other exercises (same wireframe rules as wire / flyEnd) ----
+    const solid = { fill: c.accentFill, stroke: c.accent, w: '1.5' };
+    const limbW = { stroke: c.accent, w: '2.5', cap: 'square' };
+    const jointW = { fill: c.bg, stroke: c.accent, w: '1.2' };
+    // the dotted arc with its arrowhead, from just right of the start weight to just right of the end weight (as arcOf)
+    const arcAuto = (wa, wb) => arcArrow([wa[0] + 7, wa[1]], [Math.max(wa[0], wb[0]) + 14, (wa[1] + wb[1]) / 2], [wb[0] + 7, wb[1]]);
+    // Side view. p.toe: where the foot points (default flat, forward); toe: null draws no foot.
+    // o.wa / o.wb: start / end weight (default the wrist + 3; null = bodyweight, no weight drawn).
+    // o.arc: [start, control, end] of the movement arc (default arcAuto). o.under: the bench, drawn first.
+    const side = (a, b, o) => {
+      o = o || {};
+      const limbs = (p) => [seg(p.sh, p.elb), seg(p.elb, p.wr), seg(p.hip, p.knee), seg(p.knee, p.ank),
+        p.toe === null ? '' : seg(p.ank, p.toe || [p.ank[0] + 9, p.ank[1]])].join('');
+      const torso = (p) => plate(p.sh, p.hip, 12, 8, 0);
+      const wa = o.wa === undefined ? wpos(a) : o.wa, wb = o.wb === undefined ? wpos(b) : o.wb;
+      return [
+        ...frame, ...(o.under || []),
+        L(limbs(a), ghostW), L(torso(a), ghostW), L(hex(a.head[0], a.head[1], 7), ghostW),
+        ...(wa ? [L(circ(wa[0], wa[1], 6), ghostW)] : []),
+        ...(o.arc ? arcArrow(...o.arc) : arcAuto(wa, wb)),
+        L(torso(b), solid), L(limbs(b), limbW), L(hex(b.head[0], b.head[1], 7), solid),
+        L([b.sh, b.elb, b.hip, b.knee, b.ank].map(diamond).join(''), jointW),
+        ...(wb ? target(wb) : [])
+      ];
+    };
+    // Front view (or from the feet end): both arms, both legs. A pose: head, shL/shR, hipL/hipR, kneeL/kneeR,
+    // ankL/ankR, L/R {elb, wr}; torso: the outline (default a taper from the shoulders to the hips).
+    // o.wa / o.wb: lists of weights; o.arcs: list of [start, control, end].
+    const front = (a, b, o) => {
+      const torso = (p) => P(p.torso || [[p.shL[0] - 2, p.shL[1] - 2], [p.shR[0] + 2, p.shR[1] - 2], [p.hipR[0] + 1, p.hipR[1] + 1], [p.hipL[0] - 1, p.hipL[1] + 1]]);
+      const arms = (p) => seg(p.shL, p.L.elb) + seg(p.L.elb, p.L.wr) + seg(p.shR, p.R.elb) + seg(p.R.elb, p.R.wr);
+      const feet = (p) => p.footless ? '' : seg(p.ankL, [p.ankL[0] - 5, p.ankL[1]]) + seg(p.ankR, [p.ankR[0] + 5, p.ankR[1]]);
+      const legs = (p) => seg(p.hipL, p.kneeL) + seg(p.kneeL, p.ankL) + seg(p.hipR, p.kneeR) + seg(p.kneeR, p.ankR) + feet(p);
+      return [
+        ...frame, ...(o.under || []),
+        L(arms(a) + legs(a), ghostW), L(torso(a), ghostW), L(hex(a.head[0], a.head[1], 7), ghostW),
+        ...o.wa.map((w) => L(circ(w[0], w[1], 6), ghostW)),
+        ...o.arcs.flatMap((s) => arcArrow(...s)),
+        L(torso(b), solid), L(arms(b) + legs(b), limbW), L(hex(b.head[0], b.head[1], 7), solid),
+        L([b.shL, b.shR, b.L.elb, b.R.elb, b.kneeL, b.kneeR].map(diamond).join(''), jointW),
+        ...o.wb.flatMap(target)
+      ];
+    };
+    const mirror = (q) => [120 - q[0], q[1]];
+    // a symmetric front pose from its left half: arm {elb, wr}
+    const sym = (base, arm) => Object.assign({}, base, { L: arm, R: { elb: mirror(arm.elb), wr: mirror(arm.wr) } });
+
+    // Benches (side view): flat, and decline (head end low)
+    const flatBench = [L('M14 97H80', { stroke: c.line, w: '1' }), L('M20 97V113M74 97V113', { stroke: c.line, w: '1' })];
+    const declineBench = [L('M16 98L84 80', { stroke: c.line, w: '1' }), L('M24 96V113M78 82V113', { stroke: c.line, w: '1' }), L(circ(98, 90, 3), { stroke: c.line, w: '1' })];
+    // lying on the flat bench, feet on the floor
+    const flatLie = { head: [23, 91], sh: [36, 91], hip: [66, 91], knee: [86, 91], ank: [88, 112] };
+    // lying on the decline bench, shins hooked under the roller
+    // seated on the floor, leaning back, knees up, from the front
+    const seatF = { head: [60, 67], shL: [50, 80], shR: [70, 80], hipL: [54, 106], hipR: [66, 106], kneeL: [47, 95], kneeR: [73, 95], ankL: [44, 111], ankR: [76, 111] };
+    const declLie = { head: [28, 87], sh: [41, 84], hip: [70, 76], knee: [88, 66], ank: [95, 86], toe: null };
+    // bent over at the hips, back near flat, knees soft (side view)
+    const bentS = { head: [77, 47], sh: [66, 54], hip: [38, 70], knee: [51, 90], ank: [48, 112] };
+    // standing, from the front
+    const standF = { head: [60, 27], shL: [48, 40], shR: [72, 40], hipL: [53, 70], hipR: [67, 70], kneeL: [52, 91], kneeR: [68, 91], ankL: [51, 112], ankR: [69, 112] };
+    // bent over (torso toward the viewer, foreshortened), knees soft, from the front
+    const bentF = { head: [60, 61], shL: [48, 60], shR: [72, 60], hipL: [53, 74], hipR: [67, 74], kneeL: [51, 93], kneeR: [69, 93], ankL: [52, 112], ankR: [68, 112],
+      torso: [[46, 58], [74, 58], [68, 75], [52, 75]] };
+
+    const extra = {
+      'front-squats': ['Front squat: weights held at the shoulders, from standing tall down into a deep squat', () => side(
+        pose(stand, { elb: [72, 42], wr: [73, 28] }),
+        { head: [55, 50], sh: [52, 63], hip: [46, 92], knee: [66, 95], ank: [54, 112], elb: [68, 65], wr: [69, 51] },
+        { wa: [73, 31], wb: [69, 54] })],
+      'bench-press': ['Bench press, lying on a flat bench: from the weights at the chest to the arms straight up', () => side(
+        pose(flatLie, { elb: [40, 106], wr: [42, 91] }),
+        pose(flatLie, { elb: [37, 75], wr: [38, 60] }),
+        { under: flatBench, wa: [42, 85], wb: [38, 57] })],
+      'bent-over-rows': ['Bent-over row: bent over with the arms hanging, pulling the weights up to the hips', () => side(
+        pose(bentS, { elb: [66, 70], wr: [66, 85] }),
+        pose(bentS, { elb: [52, 51], wr: [58, 65] }),
+        { arc: [[73, 88], [76, 74], [66, 68]] })],
+      'calf-raises': ['Standing calf raise: from the feet flat to up on the toes, heels lifted', () => side(
+        pose(stand, { elb: [56, 56], wr: [56, 71] }),
+        { head: [55, 20], sh: [56, 33], hip: [54, 63], knee: [56, 84], ank: [56, 105], toe: [63, 112], elb: [56, 49], wr: [56, 64] },
+        { arc: [[47, 111], [39, 107], [48, 101]] })],
+      'lateral-raises': ['Lateral raise, seen from the front: from the arms down at the sides to the arms out at shoulder height', () => front(
+        sym(standF, { elb: [46, 56], wr: [45, 71] }),
+        sym(standF, { elb: [32, 41], wr: [17, 43] }),
+        { wa: [[45, 74], mirror([45, 74])], wb: [[17, 46], mirror([17, 46])],
+          arcs: [[[38, 78], [16, 76], [14, 56]], [mirror([38, 78]), mirror([16, 76]), mirror([14, 56])]] })],
+      'sit-ups': ['Sit-up, lying on the floor with the knees bent: from lying flat to the torso curled up', () => side(
+        { head: [19, 106], sh: [32, 106], hip: [62, 106], knee: [78, 92], ank: [92, 110], toe: [100, 112], elb: [46, 100], wr: [33, 98] },
+        { head: [47, 66], sh: [52, 78], hip: [62, 106], knee: [78, 92], ank: [92, 110], toe: [100, 112], elb: [62, 89], wr: [60, 76] },
+        { wa: null, wb: null, arc: [[20, 96], [22, 66], [37, 63]] })],
+      'shrugs': ['Shrug, seen from the front: weights hanging at the sides, from the shoulders down to the shoulders pulled up to the ears', () => front(
+        sym(standF, { elb: [46, 56], wr: [45, 71] }),
+        sym(Object.assign({}, standF, { shL: [48, 33], shR: [72, 33], torso: [[45, 31], [75, 31], [68, 71], [52, 71]] }), { elb: [46, 49], wr: [45, 64] }),
+        { wa: [[45, 74], mirror([45, 74])], wb: [[45, 67], mirror([45, 67])],
+          arcs: [[[39, 42], [35, 38], [39, 33]], [mirror([39, 42]), mirror([35, 38]), mirror([39, 33])]] })],
+      'russian-twists': ['Russian twist, seen from the front: seated, knees bent, moving one weight from one side to the other', () => front(
+        Object.assign({}, seatF, { L: { elb: mirror([80, 85]), wr: mirror([86, 89]) }, R: { elb: mirror([66, 88]), wr: mirror([83, 90]) } }),
+        Object.assign({}, seatF, { L: { elb: [66, 88], wr: [83, 90] }, R: { elb: [80, 85], wr: [86, 89] } }),
+        { wa: [mirror([89, 88])], wb: [[89, 88]], arcs: [[[36, 97], [60, 110], [83, 97]]] })],
+      'decline-press': ['Decline press, lying on a decline bench, head low: from the weights at the chest to the arms straight up', () => side(
+        pose(declLie, { elb: [43, 99], wr: [46, 85] }),
+        pose(declLie, { elb: [42, 68], wr: [43, 53] }),
+        { under: declineBench, wa: [46, 81], wb: [43, 50] })],
+      'reverse-raises': ['Reverse raise, seen from the front: bent over, from the arms hanging down to the arms out to the sides', () => front(
+        sym(bentF, { elb: [46, 76], wr: [44, 91] }),
+        sym(bentF, { elb: [33, 58], wr: [18, 57] }),
+        { wa: [[44, 94], mirror([44, 94])], wb: [[18, 60], mirror([18, 60])],
+          arcs: [[[37, 98], [14, 96], [14, 71]], [mirror([37, 98]), mirror([14, 96]), mirror([14, 71])]] })],
+      'skull-crushers': ['Skull crusher, lying on a flat bench: elbows still, from the weights behind the head to the arms straight up', () => side(
+        pose(flatLie, { elb: [33, 76], wr: [19, 78] }),
+        pose(flatLie, { elb: [33, 76], wr: [32, 61] }),
+        { under: flatBench, wa: [19, 78], wb: [32, 58], arc: [[12, 71], [12, 53], [22, 52]] })]
+    };
+
+    const key = this.props.exercise ?? 'shoulder-press';
+    const idx = { 'deadlifts': 0, 'shoulder-press': 1, 'biceps-curls': 2 }[key];
+    let layers, aria;
+    if (extra[key]) { aria = extra[key][0]; layers = extra[key][1](); }
+    else if (idx === undefined) { layers = flyEnd(); aria = 'Decline fly seen from the feet: from the arms wide and low to the weights together above the chest'; }
+    else { const [, a1, a, b] = list[idx]; layers = wire(a, b); aria = a1; }
+    return { c, layers, aria, size: this.props.size ?? 168 };
+  }
+}
+</script>
+</body>
+</html>

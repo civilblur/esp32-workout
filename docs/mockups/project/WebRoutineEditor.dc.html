@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web: routine editor</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button,input,select{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<sc-if value="{{wide}}" hint-placeholder-val="{{ true }}">
+<div style="min-height: 100vh; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; font-size: 15px; display: flex; flex-wrap: wrap">
+
+  <aside style="flex: 1 1 13rem; box-sizing: border-box; border-right: 1px solid {{c.line}}; padding: 24px 16px; display: flex; flex-direction: column; gap: 24px">
+    <div style="display: flex; align-items: center; gap: 12px; padding: 0 12px; min-height: 32px">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M0.5 0.5h12l5 5v12h-17z"></path><path d="M5 9h8"></path></svg>
+      <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em">SIBYL SYSTEM OS</span>
+    </div>
+    <nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 4px">
+      <sc-for list="{{menu}}" as="m" hint-placeholder-count="5">
+        <a href="#" aria-current="{{m.current}}" style="flex: 1 1 6.5rem; box-sizing: border-box; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-left: 2px solid {{m.mark}}; background: {{m.bg}}; color: {{m.color}}; text-decoration: none; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{m.icon}}"></path></svg>
+          <span>{{m.label}}</span>
+        </a>
+      </sc-for>
+    </nav>
+    <div style="margin-top: auto; display: flex; flex-direction: column; gap: 16px; padding: 0 12px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">DEVICE</span>
+        <span>Workout display</span>
+        <span style="color: {{c.dim}}; font-variant-numeric: tabular-nums">Synced 07:30</span>
+      </div>
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid {{c.line}}; padding-top: 4px">
+        <span>alex</span>
+        <button type="button" style="min-height: 44px; padding: 0 8px; border: none; background: none; color: {{c.dim}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">LOG OUT</button>
+      </div>
+    </div>
+  </aside>
+
+  <main style="flex: 999 1 0; min-width: 60%; box-sizing: border-box; padding: 24px 32px 32px">
+    <div style="max-width: 76rem; margin: 0 auto; display: flex; flex-direction: column; gap: 32px">
+
+      <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 24px; padding-bottom: 16px; border-bottom: 1px solid {{c.line}}">
+        <div style="display: flex; align-items: flex-end; gap: 16px">
+          <dc-import name="MuscleIcon" primary="back,shoulders" secondary="hamstrings,glutes,traps,triceps,biceps,abs,calves" view="both" size="48" theme="{{theme}}" hint-size="58px,48px"></dc-import>
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <a href="#" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}; text-decoration: none">ROUTINES /</a>
+            <h1 style="margin: 0; font-size: 32px; font-weight: 300; letter-spacing: 0.04em; line-height: 1.1">ROUTINE B</h1>
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 16px">
+          <span role="status" style="color: {{c.dim}}">Unsaved changes</span>
+          <button type="button" aria-label="Save Routine B" style="min-height: 44px; box-sizing: border-box; padding: 0 24px; border: 1px solid {{c.accent}}; background: {{c.accentFade}}; color: {{c.accentText}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">SAVE</button>
+        </div>
+      </header>
+
+      <div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px">
+
+        <div style="flex: 999 1 34rem; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+
+          <div style="display: flex; flex-wrap: wrap; gap: 16px 24px">
+            <div style="flex: 2 1 14rem; display: flex; flex-direction: column; gap: 4px">
+              <label for="r-name" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">NAME</label>
+              <input id="r-name" type="text" value="Routine B" style="height: 44px; box-sizing: border-box; padding: 0 12px; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px">
+            </div>
+            <div style="flex: 0 0 7rem; display: flex; flex-direction: column; gap: 4px">
+              <label for="r-short" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">SHORT NAME</label>
+              <input id="r-short" type="text" value="B" maxlength="2" style="height: 44px; box-sizing: border-box; padding: 0 12px; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px">
+            </div>
+            <div style="flex: 1 1 11rem; display: flex; flex-direction: column; gap: 4px">
+              <label for="r-type" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">TYPE</label>
+              <div style="position: relative">
+                <select id="r-type" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 32px 0 12px; appearance: none; -webkit-appearance: none; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px">
+                  <option>Full body</option>
+                  <option>Push</option>
+                  <option>Pull</option>
+                  <option>Legs</option>
+                  <option>Upper</option>
+                  <option>Lower</option>
+                </select>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+              </div>
+            </div>
+          </div>
+
+          <section aria-labelledby="h-ex" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px 24px 24px">
+              <div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; padding-right: 16px">
+                <h2 id="h-ex" style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">EXERCISES IN SESSION ORDER</h2>
+              </div>
+
+              <div style="overflow-x: auto">
+                <div style="min-width: 32rem">
+                  <div aria-hidden="true" style="display: grid; grid-template-columns: {{cols}}; align-items: end; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid {{c.line}}; border-left: 2px solid transparent; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">
+                    <span></span><span></span><span>EXERCISE · MUSCLES</span><span>SETS × REPS</span><span>REST</span><span></span>
+                  </div>
+
+                  <sc-for list="{{before}}" as="e" hint-placeholder-count="2">
+                    <div style="display: grid; grid-template-columns: {{cols}}; align-items: center; gap: 8px; min-height: 64px; padding: 8px 0; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; border-left: 2px solid {{e.mark}}">
+                      <button type="button" aria-label="{{e.moveLabel}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.dim}}; cursor: grab; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.4"></circle><circle cx="15" cy="6" r="1.4"></circle><circle cx="9" cy="12" r="1.4"></circle><circle cx="15" cy="12" r="1.4"></circle><circle cx="9" cy="18" r="1.4"></circle><circle cx="15" cy="18" r="1.4"></circle></svg></button>
+                      <dc-import name="MuscleIcon" primary="{{e.pri}}" secondary="{{e.sec}}" size="40" theme="{{theme}}" hint-size="22px,40px"></dc-import>
+                      <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+                        <div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 18px">{{e.name}}</span></div>
+                        <span><span>{{e.priLabel}}</span><span style="color: {{c.dim}}">{{e.secLabel}}</span></span>
+                      </div>
+                      <div style="display: flex; align-items: center; gap: 8px">
+                        <input type="text" inputmode="numeric" value="{{e.sets}}" aria-label="{{e.setsLabel}}" style="width: 48px; height: 44px; box-sizing: border-box; text-align: center; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px; font-variant-numeric: tabular-nums">
+                        <span style="color: {{c.dim}}">×</span>
+                        <input type="text" inputmode="numeric" value="{{e.reps}}" aria-label="{{e.repsLabel}}" style="width: 48px; height: 44px; box-sizing: border-box; text-align: center; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px; font-variant-numeric: tabular-nums">
+                      </div>
+                      <div style="display: flex; align-items: center; gap: 8px">
+                        <input type="text" inputmode="numeric" value="{{e.rest}}" aria-label="{{e.restLabel}}" style="width: 56px; height: 44px; box-sizing: border-box; text-align: center; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px; font-variant-numeric: tabular-nums">
+                        <span style="color: {{c.dim}}">s</span>
+                      </div>
+                      <button type="button" aria-label="{{e.removeLabel}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"></path></svg></button>
+                    </div>
+                  </sc-for>
+
+                  <div style="border-bottom: 1px solid {{c.line}}; border-left: 2px solid transparent">
+                    <div style="display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 64px; padding: 8px 0; box-sizing: border-box">
+                      <button type="button" aria-label="Move the variant block" style="width: 44px; height: 44px; border: none; background: none; color: {{c.dim}}; cursor: grab; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.4"></circle><circle cx="15" cy="6" r="1.4"></circle><circle cx="9" cy="12" r="1.4"></circle><circle cx="15" cy="12" r="1.4"></circle><circle cx="9" cy="18" r="1.4"></circle><circle cx="15" cy="18" r="1.4"></circle></svg></button>
+                      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px">
+                        <span style="font-size: 18px">Variant</span>
+                        <div role="tablist" aria-label="Variants of Routine B" style="display: flex; align-items: stretch; border: 1px solid {{c.line}}">
+                          <sc-for list="{{tabs}}" as="t" hint-placeholder-count="2">
+                            <button type="button" role="tab" aria-selected="{{t.selected}}" style="min-width: 56px; height: 44px; padding: 0 12px; border: none; border-right: 1px solid {{c.line}}; border-bottom: 2px solid {{t.mark}}; background: {{t.bg}}; color: {{t.color}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{t.label}}</button>
+                          </sc-for>
+                          <button type="button" aria-label="Add variant B3" style="width: 44px; height: 44px; border: none; border-bottom: 2px solid transparent; background: none; color: {{c.dim}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg></button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div role="tabpanel" aria-label="{{panelLabel}}" style="margin: 0 0 16px 48px; border-left: 1px solid {{c.line}}; padding-left: 12px">
+                      <sc-for list="{{variantRows}}" as="e" hint-placeholder-count="3">
+                        <div style="display: grid; grid-template-columns: {{cols}}; align-items: center; gap: 8px; min-height: 64px; padding: 8px 0; box-sizing: border-box; border-bottom: 1px dashed {{c.line}}; border-left: 2px solid {{e.mark}}">
+                      <button type="button" aria-label="{{e.moveLabel}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.dim}}; cursor: grab; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.4"></circle><circle cx="15" cy="6" r="1.4"></circle><circle cx="9" cy="12" r="1.4"></circle><circle cx="15" cy="12" r="1.4"></circle><circle cx="9" cy="18" r="1.4"></circle><circle cx="15" cy="18" r="1.4"></circle></svg></button>
+                      <dc-import name="MuscleIcon" primary="{{e.pri}}" secondary="{{e.sec}}" size="40" theme="{{theme}}" hint-size="22px,40px"></dc-import>
+                      <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+                        <div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 18px">{{e.name}}</span><span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; padding: 0 4px; border: 1px solid {{c.line}}; color: {{c.dim}}">{{e.tag}}</span></div>
+                        <span><span>{{e.priLabel}}</span><span style="color: {{c.dim}}">{{e.secLabel}}</span></span>
+                      </div>
+                      <div style="display: flex; align-items: center; gap: 8px">
+                        <input type="text" inputmode="numeric" value="{{e.sets}}" aria-label="{{e.setsLabel}}" style="width: 48px; height: 44px; box-sizing: border-box; text-align: center; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px; font-variant-numeric: tabular-nums">
+                        <span style="color: {{c.dim}}">×</span>
+                        <input type="text" inputmode="numeric" value="{{e.reps}}" aria-label="{{e.repsLabel}}" style="width: 48px; height: 44px; box-sizing: border-box; text-align: center; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px; font-variant-numeric: tabular-nums">
+                      </div>
+                      <div style="display: flex; align-items: center; gap: 8px">
+                        <input type="text" inputmode="numeric" value="{{e.rest}}" aria-label="{{e.restLabel}}" style="width: 56px; height: 44px; box-sizing: border-box; text-align: center; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px; font-variant-numeric: tabular-nums">
+                        <span style="color: {{c.dim}}">s</span>
+                      </div>
+                      <button type="button" aria-label="{{e.removeLabel}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"></path></svg></button>
+                    </div>
+                      </sc-for>
+                      <button type="button" style="margin-top: 8px; min-height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border: none; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>{{addToVariant}}</button>
+                    </div>
+                  </div>
+
+                  <sc-for list="{{after}}" as="e" hint-placeholder-count="2">
+                    <div style="display: grid; grid-template-columns: {{cols}}; align-items: center; gap: 8px; min-height: 64px; padding: 8px 0; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; border-left: 2px solid {{e.mark}}">
+                      <button type="button" aria-label="{{e.moveLabel}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.dim}}; cursor: grab; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.4"></circle><circle cx="15" cy="6" r="1.4"></circle><circle cx="9" cy="12" r="1.4"></circle><circle cx="15" cy="12" r="1.4"></circle><circle cx="9" cy="18" r="1.4"></circle><circle cx="15" cy="18" r="1.4"></circle></svg></button>
+                      <dc-import name="MuscleIcon" primary="{{e.pri}}" secondary="{{e.sec}}" size="40" theme="{{theme}}" hint-size="22px,40px"></dc-import>
+                      <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+                        <div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 18px">{{e.name}}</span></div>
+                        <span><span>{{e.priLabel}}</span><span style="color: {{c.dim}}">{{e.secLabel}}</span></span>
+                      </div>
+                      <div style="display: flex; align-items: center; gap: 8px">
+                        <input type="text" inputmode="numeric" value="{{e.sets}}" aria-label="{{e.setsLabel}}" style="width: 48px; height: 44px; box-sizing: border-box; text-align: center; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px; font-variant-numeric: tabular-nums">
+                        <span style="color: {{c.dim}}">×</span>
+                        <input type="text" inputmode="numeric" value="{{e.reps}}" aria-label="{{e.repsLabel}}" style="width: 48px; height: 44px; box-sizing: border-box; text-align: center; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px; font-variant-numeric: tabular-nums">
+                      </div>
+                      <div style="display: flex; align-items: center; gap: 8px">
+                        <input type="text" inputmode="numeric" value="{{e.rest}}" aria-label="{{e.restLabel}}" style="width: 56px; height: 44px; box-sizing: border-box; text-align: center; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px; font-variant-numeric: tabular-nums">
+                        <span style="color: {{c.dim}}">s</span>
+                      </div>
+                      <button type="button" aria-label="{{e.removeLabel}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"></path></svg></button>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+
+              <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px">
+                <button type="button" style="min-height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>ADD EXERCISE</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div style="flex: 1 1 20rem; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+
+          <section aria-labelledby="h-detail" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px 24px 24px">
+              <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-right: 16px">
+                <div style="display: flex; flex-direction: column; gap: 4px">
+                  <h2 id="h-detail" style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">SELECTED EXERCISE</h2>
+                  <span style="font-size: 18px">Shoulder press</span>
+                  <span style="color: {{c.dim}}">Changes apply in every routine</span>
+                </div>
+                <dc-import name="MuscleIcon" primary="shoulders" secondary="triceps" view="both" size="72" theme="{{theme}}" hint-size="86px,72px"></dc-import>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <label for="d-primary" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">PRIMARY GROUP</label>
+                <div style="position: relative">
+                  <select id="d-primary" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 32px 0 12px; appearance: none; -webkit-appearance: none; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px">
+                    <sc-for list="{{groupOptions}}" as="g" hint-placeholder-count="12">
+                      <option>{{g}}</option>
+                    </sc-for>
+                  </select>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+                </div>
+              </div>
+              <div role="group" aria-labelledby="l-secondary" style="display: flex; flex-direction: column; gap: 4px">
+                <span id="l-secondary" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">SECONDARY GROUPS</span>
+                <div style="display: flex; flex-wrap: wrap; gap: 4px">
+                  <sc-for list="{{secondaryChips}}" as="g" hint-placeholder-count="11">
+                    <button type="button" aria-pressed="{{g.pressed}}" style="min-height: 44px; padding: 0 12px; border: 1px solid {{g.border}}; background: {{g.bg}}; color: {{g.color}}; font-size: 15px">{{g.label}}</button>
+                  </sc-for>
+                </div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <label for="d-equipment" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">EQUIPMENT</label>
+                <div style="position: relative">
+                  <select id="d-equipment" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 32px 0 12px; appearance: none; -webkit-appearance: none; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px">
+                    <option>Dumbbell, default handle</option>
+                    <option>Dumbbell, EZ bar</option>
+                    <option>Barbell</option>
+                    <option>Bodyweight</option>
+                    <option>Machine</option>
+                  </select>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+                </div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <label for="d-note" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">NOTE</label>
+                <textarea id="d-note" rows="3" style="width: 100%; box-sizing: border-box; padding: 10px 12px; resize: vertical; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font: inherit; font-size: 15px; line-height: 22px">Elbows under the wrists. Press straight up, 2 s down.</textarea>
+              </div>
+              <div role="group" aria-labelledby="l-picture" style="display: flex; flex-direction: column; gap: 4px">
+                <span id="l-picture" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">PICTURE</span>
+                <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px">
+                  <div style="border: 1px solid {{c.line}}; line-height: 0"><dc-import name="ExercisePicture" exercise="shoulder-press" size="120" theme="{{theme}}" hint-size="120px,120px"></dc-import></div>
+                  <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px">
+                    <span style="color: {{c.dim}}">Built-in</span>
+                    <button type="button" aria-label="Upload your own picture for shoulder press" style="min-height: 44px; padding: 0 16px; white-space: nowrap; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path></svg>UPLOAD IMAGE</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section aria-labelledby="h-rot" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px 24px 24px">
+              <h2 id="h-rot" style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">ROTATION</h2>
+              <ol aria-label="Rotation order" style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px">
+                <sc-for list="{{rotation}}" as="r" hint-placeholder-count="4">
+                  <li style="display: flex; align-items: flex-start; gap: 8px">
+                    <div style="display: flex; flex-direction: column; align-items: center; gap: 4px">
+                      <span style="min-width: 44px; height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 1px solid {{r.border}}; background: {{r.bg}}; color: {{r.color}}; font-size: 18px">{{r.label}}</span>
+                      <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.accentText}}">{{r.note}}</span>
+                    </div>
+                    <span aria-hidden="true" style="height: 44px; display: flex; align-items: center; color: {{c.dim}}">{{r.arrow}}</span>
+                  </li>
+                </sc-for>
+              </ol>
+              <button type="button" style="align-self: flex-start; min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">EDIT ROTATION</button>
+            </div>
+          </section>
+
+          <button type="button" style="align-self: flex-start; min-height: 44px; padding: 0 8px; border: none; background: none; color: {{c.dim}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">DELETE ROUTINE</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+</sc-if>
+
+<sc-if value="{{phone}}" hint-placeholder-val="{{ false }}">
+<div style="min-height: 100vh; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; font-size: 15px; display: flex; flex-direction: column">
+
+  <header style="position: sticky; top: 0; z-index: 1; height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 16px 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: {{c.bg}}; border-bottom: 1px solid {{c.line}}">
+    <a href="#" aria-label="Back to routines" style="min-height: 44px; padding: 0 8px 0 4px; display: flex; align-items: center; gap: 4px; color: {{c.fg}}; text-decoration: none; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>ROUTINES</a>
+    <button type="button" aria-label="Save Routine B" style="min-height: 44px; box-sizing: border-box; padding: 0 24px; border: 1px solid {{c.accent}}; background: {{c.accentFade}}; color: {{c.accentText}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">SAVE</button>
+  </header>
+
+  <main style="flex: 1 0 auto; box-sizing: border-box; padding: 16px 16px 32px; display: flex; flex-direction: column; gap: 24px">
+
+    <div style="height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 16px">
+      <h1 style="margin: 0; min-width: 0; font-size: 32px; font-weight: 300; line-height: 36px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">ROUTINE B</h1>
+      <dc-import name="MuscleIcon" primary="back,shoulders" secondary="hamstrings,glutes,traps,triceps,biceps,abs,calves" view="both" size="48" theme="{{theme}}" hint-size="58px,48px"></dc-import>
+    </div>
+
+    <section aria-labelledby="p-routine" style="display: flex; flex-direction: column">
+      <h2 id="p-routine" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">ROUTINE</h2>
+      <div style="margin-top: 4px; border-top: 1px solid {{c.line}}">
+        <sc-for list="{{pInfo}}" as="r" hint-placeholder-count="3">
+          <button type="button" aria-label="{{r.aria}}" style="width: 100%; min-height: 56px; box-sizing: border-box; padding: 0; border: none; border-bottom: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 12px; text-align: left; font-size: 15px; line-height: 20px">
+            <span style="flex: 1 1 auto; min-width: 0; white-space: nowrap">{{r.label}}</span>
+            <span style="flex-shrink: 0; color: {{c.dim}}; white-space: nowrap">{{r.value}}</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
+          </button>
+        </sc-for>
+      </div>
+    </section>
+
+    <section aria-labelledby="p-ex" style="display: flex; flex-direction: column">
+      <div style="height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px">
+        <h2 id="p-ex" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">EXERCISES</h2>
+        <button type="button" aria-pressed="{{reorderBtn.pressed}}" style="min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{reorderBtn.border}}; background: {{reorderBtn.bg}}; color: {{reorderBtn.color}}; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4"></path></svg>REORDER</button>
+      </div>
+      <div style="border-top: 1px solid {{c.line}}">
+        <sc-for list="{{pMain}}" as="r" hint-placeholder-count="5">
+          <sc-if value="{{r.tap}}" hint-placeholder-val="{{ true }}">
+            <button type="button" aria-label="{{r.aria}}" style="width: 100%; min-height: 64px; box-sizing: border-box; padding: 8px 0; border: none; border-bottom: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 12px; text-align: left">
+              <dc-import name="MuscleIcon" primary="{{r.pri}}" secondary="{{r.sec}}" size="40" theme="{{theme}}" hint-size="22px,40px"></dc-import>
+              <span style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+                <span style="font-size: 18px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.name}}</span>
+                <span style="font-size: 15px; line-height: 20px; color: {{c.dim}}; font-variant-numeric: tabular-nums">{{r.plan}}</span>
+              </span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
+            </button>
+          </sc-if>
+          <sc-if value="{{r.still}}" hint-placeholder-val="{{ false }}">
+            <div style="min-height: 64px; box-sizing: border-box; padding: 8px 0; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M3 12h6M9 12l5-6h7M9 12l5 6h7"></path></svg>
+              <span style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+                <span style="font-size: 18px; line-height: 24px">{{r.name}}</span>
+                <span style="font-size: 15px; line-height: 20px; color: {{c.dim}}">{{r.plan}}</span>
+              </span>
+            </div>
+          </sc-if>
+          <sc-if value="{{r.move}}" hint-placeholder-val="{{ false }}">
+            <div style="min-height: 64px; box-sizing: border-box; padding: 8px 0; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px">
+              <sc-if value="{{r.icon}}" hint-placeholder-val="{{ true }}">
+                <dc-import name="MuscleIcon" primary="{{r.pri}}" secondary="{{r.sec}}" size="40" theme="{{theme}}" hint-size="22px,40px"></dc-import>
+              </sc-if>
+              <sc-if value="{{r.isVar}}" hint-placeholder-val="{{ false }}">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M3 12h6M9 12l5-6h7M9 12l5 6h7"></path></svg>
+              </sc-if>
+              <span style="flex: 1 1 auto; min-width: 0; font-size: 18px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{r.nameColor}}">{{r.name}}</span>
+              <div style="flex-shrink: 0; display: flex; gap: 4px">
+                <button type="button" aria-label="{{r.upAria}}" aria-disabled="{{r.upOff}}" style="width: 44px; height: 44px; border: 1px solid {{r.upBorder}}; background: none; color: {{r.upColor}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
+                <button type="button" aria-label="{{r.downAria}}" aria-disabled="{{r.downOff}}" style="width: 44px; height: 44px; border: 1px solid {{r.downBorder}}; background: none; color: {{r.downColor}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button>
+              </div>
+            </div>
+          </sc-if>
+        </sc-for>
+      </div>
+      <button type="button" aria-label="Add an exercise to Routine B" style="margin-top: 12px; align-self: flex-start; min-height: 44px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>ADD EXERCISE</button>
+    </section>
+
+    <section aria-labelledby="p-var" style="display: flex; flex-direction: column">
+      <h2 id="p-var" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">VARIANTS</h2>
+      <div style="margin-top: 4px; border-top: 1px solid {{c.line}}">
+        <sc-for list="{{pBlocks}}" as="b" hint-placeholder-count="2">
+          <div role="group" aria-label="{{b.aria}}">
+            <div style="min-height: 56px; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px">
+              <span style="font-size: 18px; line-height: 24px; font-variant-numeric: tabular-nums">{{b.tag}}</span>
+              <sc-if value="{{b.next}}" hint-placeholder-val="{{ true }}">
+                <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.accentText}}">NEXT</span>
+              </sc-if>
+              <button type="button" aria-label="{{b.addAria}}" style="margin-left: auto; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>{{b.add}}</button>
+            </div>
+            <sc-for list="{{b.rows}}" as="r" hint-placeholder-count="3">
+              <sc-if value="{{r.tap}}" hint-placeholder-val="{{ true }}">
+                <button type="button" aria-label="{{r.aria}}" style="width: 100%; min-height: 64px; box-sizing: border-box; padding: 8px 0; border: none; border-bottom: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 12px; text-align: left">
+                  <dc-import name="MuscleIcon" primary="{{r.pri}}" secondary="{{r.sec}}" size="40" theme="{{theme}}" hint-size="22px,40px"></dc-import>
+                  <span style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+                    <span style="font-size: 18px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.name}}</span>
+                    <span style="font-size: 15px; line-height: 20px; color: {{c.dim}}; font-variant-numeric: tabular-nums">{{r.plan}}</span>
+                  </span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
+                </button>
+              </sc-if>
+              <sc-if value="{{r.move}}" hint-placeholder-val="{{ false }}">
+                <div style="min-height: 64px; box-sizing: border-box; padding: 8px 0; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px">
+                  <dc-import name="MuscleIcon" primary="{{r.pri}}" secondary="{{r.sec}}" size="40" theme="{{theme}}" hint-size="22px,40px"></dc-import>
+                  <span style="flex: 1 1 auto; min-width: 0; font-size: 18px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{r.nameColor}}">{{r.name}}</span>
+                  <div style="flex-shrink: 0; display: flex; gap: 4px">
+                    <button type="button" aria-label="{{r.upAria}}" aria-disabled="{{r.upOff}}" style="width: 44px; height: 44px; border: 1px solid {{r.upBorder}}; background: none; color: {{r.upColor}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
+                    <button type="button" aria-label="{{r.downAria}}" aria-disabled="{{r.downOff}}" style="width: 44px; height: 44px; border: 1px solid {{r.downBorder}}; background: none; color: {{r.downColor}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button>
+                  </div>
+                </div>
+              </sc-if>
+            </sc-for>
+          </div>
+        </sc-for>
+      </div>
+      <button type="button" aria-label="Add variant B3" style="margin-top: 12px; align-self: flex-start; min-height: 44px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>ADD VARIANT</button>
+    </section>
+
+    <section aria-labelledby="p-rot" style="display: flex; flex-direction: column">
+      <h2 id="p-rot" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">ROTATION</h2>
+      <ol aria-label="Rotation order" style="list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px">
+        <sc-for list="{{rotation}}" as="r" hint-placeholder-count="4">
+          <li style="display: flex; align-items: flex-start; gap: 8px">
+            <div style="display: flex; flex-direction: column; align-items: center; gap: 4px">
+              <span style="min-width: 44px; height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 1px solid {{r.border}}; background: {{r.bg}}; color: {{r.color}}; font-size: 18px">{{r.label}}</span>
+              <span style="height: 16px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.accentText}}">{{r.note}}</span>
+            </div>
+            <span aria-hidden="true" style="height: 44px; display: flex; align-items: center; color: {{c.dim}}">{{r.arrow}}</span>
+          </li>
+        </sc-for>
+      </ol>
+      <button type="button" style="margin-top: 12px; align-self: flex-start; min-height: 44px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">EDIT ROTATION</button>
+    </section>
+
+    <button type="button" aria-label="Delete Routine B. Asks first" style="align-self: flex-start; min-height: 44px; padding: 0; border: none; background: none; color: {{c.dim}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">DELETE ROUTINE</button>
+  </main>
+
+  <nav aria-label="Main" style="position: sticky; bottom: 0; z-index: 1; height: 64px; flex-shrink: 0; box-sizing: border-box; border-top: 1px solid {{c.line}}; background: {{c.bg}}; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
+    <sc-for list="{{tabbar}}" as="t" hint-placeholder-count="5">
+      <a href="#" aria-current="{{t.current}}" style="min-width: 0; border-top: 2px solid {{t.mark}}; margin-top: -1px; color: {{t.color}}; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.06em; white-space: nowrap">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{t.icon}}"></path></svg>
+        <span>{{t.label}}</span>
+      </a>
+    </sc-for>
+  </nav>
+</div>
+</sc-if>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"variant":{"editor":"enum","options":["B1","B2"],"default":"B1"},"reorder":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":1380}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark';
+    const dark = theme === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    c.accentFade = dark ? 'linear-gradient(135deg, rgba(95,212,230,0.32) 0px, rgba(95,212,230,0.24) 24px, rgba(95,212,230,0.16) 64px, rgba(95,212,230,0.10) 120px, rgba(95,212,230,0.06) 200px, rgba(95,212,230,0.06) 100%)' : 'linear-gradient(135deg, rgba(0,157,191,0.32) 0px, rgba(0,157,191,0.24) 24px, rgba(0,157,191,0.16) 64px, rgba(0,157,191,0.10) 120px, rgba(0,157,191,0.06) 200px, rgba(0,157,191,0.06) 100%)';
+
+    const icons = {
+      DASHBOARD: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+      STATS: 'M2 18l6-6 4 4 9-9M15 7h6v6',
+      ROUTINES: 'M5 6h14M5 12h14M5 18h9',
+      EXERCISES: 'M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12',
+      EQUIPMENT: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z',
+      SETTINGS: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'
+    };
+    const here = 'ROUTINES';
+    const menu = Object.keys(icons).map(label => ({
+      label, icon: icons[label],
+      color: label === here ? c.accentText : c.dim,
+      mark: label === here ? c.accent : 'transparent',
+      bg: label === here ? c.accentFill : 'transparent',
+      current: label === here ? 'page' : 'false'
+    }));
+
+    const names = { chest: 'Chest', back: 'Back', shoulders: 'Shoulders', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms', abs: 'Abs/core', quads: 'Quads', hamstrings: 'Hamstrings', glutes: 'Glutes', calves: 'Calves', traps: 'Traps' };
+    const selected = 'Shoulder press';
+    const row = (tag, name, pri, sec, sets, reps, rest) => ({
+      tag, name, pri, sec: sec.join(','),
+      priLabel: names[pri],
+      secLabel: sec.length ? ' + ' + sec.map(g => names[g].toLowerCase()).join(', ') : '',
+      sets: String(sets), reps: String(reps), rest: String(rest),
+      mark: name === selected ? c.accent : 'transparent',
+      moveLabel: 'Move ' + name, removeLabel: 'Remove ' + name,
+      setsLabel: name + ' sets', repsLabel: name + ' reps', restLabel: name + ' rest in seconds'
+    });
+    const before = [
+      row('', 'Deadlift', 'back', ['hamstrings', 'glutes', 'traps'], 3, 8, 120),
+      row('', 'Shoulder press', 'shoulders', ['triceps'], 3, 10, 90)
+    ];
+    const after = [
+      row('', 'Reverse raises', 'shoulders', ['traps'], 3, 12, 60),
+      row('', 'Calf raises', 'calves', [], 3, 15, 60)
+    ];
+    const v = this.props.variant ?? 'B1';
+    const variants = {
+      B1: [
+        row('B1', 'Skull crushers', 'triceps', [], 3, 10, 60),
+        row('B1', 'Biceps curls', 'biceps', ['forearms'], 3, 10, 60),
+        row('B1', 'Russian twists', 'abs', [], 3, 20, 45)
+      ],
+      B2: [
+        row('B2', 'Decline press', 'chest', ['triceps'], 3, 10, 90),
+        row('B2', 'Bent-over rows', 'back', ['biceps'], 3, 10, 90),
+        row('B2', 'Sit-ups', 'abs', [], 3, 15, 45)
+      ]
+    };
+    const tabs = ['B1', 'B2'].map(label => ({
+      label,
+      selected: label === v ? 'true' : 'false',
+      mark: label === v ? c.accent : 'transparent',
+      bg: label === v ? c.accentFill : 'transparent',
+      color: label === v ? c.fg : c.dim
+    }));
+
+    // the selected exercise's muscle groups (shoulder press)
+    const groupOptions = ['shoulders'].concat(Object.keys(names).filter(k => k !== 'shoulders')).map(k => names[k]);
+    const secondaryChips = Object.keys(names).filter(k => k !== 'shoulders').map(k => {
+      const on = k === 'triceps';
+      return { label: names[k], pressed: on ? 'true' : 'false', border: on ? c.fg : c.line, bg: on ? c.off : 'transparent', color: on ? c.fg : c.dim };
+    });
+
+    const rotation = ['A1', 'B1', 'A2', 'B2'].map((label, i) => {
+      const next = label === 'B1';
+      return {
+        label, note: next ? 'NEXT' : '',
+        border: next ? c.accent : c.line,
+        bg: next ? c.accentFill : 'transparent',
+        color: next ? c.accentText : c.fg,
+        arrow: i < 3 ? '→' : '↺'
+      };
+    });
+
+    // Phone (RESPONSIVE.md): one column of rows like the device editor. Touch has no drag, so order changes in
+    // REORDER mode with move up / move down (R7). Both variant blocks show; the variant tweak is for wide only.
+    const viewport = this.props.viewport === 'phone' ? 'phone' : 'wide';
+    const order = viewport === 'phone' && (this.props.reorder === true || this.props.reorder === 'true');
+    const tabIcons = {
+      HOME: icons.DASHBOARD, STATS: icons.STATS, ROUTINES: icons.ROUTINES, EXERCISES: icons.EXERCISES,
+      MORE: 'M3.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M17.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0'
+    };
+    const tabbar = Object.keys(tabIcons).map(label => ({
+      label, icon: tabIcons[label],
+      color: label === here ? c.accentText : c.dim,
+      mark: label === here ? c.accent : 'transparent',
+      current: label === here ? 'page' : 'false'
+    }));
+    const pInfo = [
+      { label: 'Name', value: 'Routine B', aria: 'Change the name, now Routine B' },
+      { label: 'Short name', value: 'B', aria: 'Change the short name, now B' },
+      { label: 'Type', value: 'Full body', aria: 'Change the type, now full body' }
+    ];
+    // The row last moved keeps its name in the accent, so the eye can follow it after it jumps (as on the device).
+    const moved = 'Reverse raises';
+    const pRow = (item, i, n) => {
+      const isVar = !!item.variant;
+      const name = isVar ? 'Variant' : item.name;
+      const first = i === 0, last = i === n - 1;
+      return {
+        tap: !order && !isVar, still: !order && isVar, move: order,
+        icon: !isVar, isVar,
+        name, pri: isVar ? '' : item.pri, sec: isVar ? '' : item.sec,
+        plan: isVar ? 'B1 or B2, one per session' : item.sets + ' × ' + item.reps + ' · rest ' + item.rest + ' s',
+        aria: isVar ? '' : name + ', ' + item.sets + ' sets of ' + item.reps + ', rest ' + item.rest + ' seconds. Edit',
+        nameColor: name === moved ? c.accentText : c.fg,
+        upAria: isVar ? 'Move the variant block up' : 'Move ' + name + ' up',
+        downAria: isVar ? 'Move the variant block down' : 'Move ' + name + ' down',
+        upOff: first ? 'true' : 'false', downOff: last ? 'true' : 'false',
+        upColor: first ? c.off : c.fg, downColor: last ? c.off : c.fg,
+        upBorder: first ? c.off : (name === moved ? c.accent : c.line),
+        downBorder: last ? c.off : (name === moved ? c.accent : c.line)
+      };
+    };
+    const mainList = before.concat([{ variant: true }], after);
+    const pMain = mainList.map((it, i) => pRow(it, i, mainList.length));
+    const pBlocks = ['B1', 'B2'].map(tag => ({
+      tag, next: tag === 'B1',
+      add: 'ADD TO ' + tag, addAria: 'Add an exercise to variant ' + tag,
+      aria: 'Variant ' + tag,
+      rows: variants[tag].map((it, i, a) => pRow(it, i, a.length))
+    }));
+    const reorderBtn = order
+      ? { pressed: 'true', border: c.accent, bg: c.accentFill, color: c.accentText }
+      : { pressed: 'false', border: c.line, bg: 'none', color: c.fg };
+
+    return {
+      c, theme, menu, before, after, tabs, rotation, groupOptions, secondaryChips,
+      wide: viewport === 'wide', phone: viewport === 'phone',
+      tabbar, pInfo, pMain, pBlocks, reorderBtn,
+      variantRows: variants[v],
+      panelLabel: 'Exercises in ' + v,
+      addToVariant: 'ADD EXERCISE TO ' + v,
+      cols: '44px 22px minmax(9rem, 1fr) 120px 84px 44px'
+    };
+  }
+}
+</script>
+</body>
+</html>

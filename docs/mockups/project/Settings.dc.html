@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device: settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="height: 32px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; border-bottom: 1px solid {{c.line}}">
+    <span style="font-variant-numeric: tabular-nums; color: {{c.fg}}">07:42</span>
+    <span>SYNCED</span>
+  </div>
+
+  <div style="flex-grow: 1; min-height: 0; position: relative; overflow: hidden">
+    <div style="transform: translateY({{scroll.y}}px); box-sizing: border-box; padding: 12px 20px 24px; display: flex; flex-direction: column; gap: 20px">
+      <sc-for list="{{sections}}" as="sec" hint-placeholder-count="5">
+        <section style="display: flex; flex-direction: column">
+          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">{{sec.label}}</span>
+          <div style="margin-top: 4px; border-top: 1px solid {{c.line}}">
+            <sc-for list="{{sec.rows}}" as="r" hint-placeholder-count="3">
+              <div style="height: 56px; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px">
+                <span style="flex-grow: 1; min-width: 0; font-size: 16px; line-height: 20px; white-space: nowrap">{{r.label}}</span>
+                <sc-if value="{{r.link}}" hint-placeholder-val="{{ true }}">
+                  <button type="button" aria-label="{{r.aria}}" style="margin-right: -8px; height: 54px; min-width: 0; padding: 0 8px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 20px">
+                    <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums">{{r.value}}</span>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
+                  </button>
+                </sc-if>
+                <sc-if value="{{r.step}}" hint-placeholder-val="{{ false }}">
+                  <div style="display: grid; grid-template-columns: 44px 76px 44px; align-items: center; column-gap: 4px">
+                    <button type="button" aria-label="{{r.less}}" style="width: 44px; height: 44px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+                    <span style="text-align: center; font-size: 16px; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap">{{r.value}}</span>
+                    <button type="button" aria-label="{{r.more}}" style="width: 44px; height: 44px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+                  </div>
+                </sc-if>
+                <sc-if value="{{r.seg}}" hint-placeholder-val="{{ false }}">
+                  <div role="radiogroup" aria-label="{{r.label}}" style="display: flex; border: 1px solid {{c.line}}">
+                    <sc-for list="{{r.options}}" as="o" hint-placeholder-count="2">
+                      <button type="button" role="radio" aria-checked="{{o.on}}" style="height: 42px; min-width: 64px; padding: 0 12px; border: none; background: {{o.bg}}; color: {{o.color}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">{{o.text}}</button>
+                    </sc-for>
+                  </div>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+      </sc-for>
+    </div>
+    <div style="position: absolute; right: 8px; top: {{scroll.thumbTop}}px; width: 2px; height: {{scroll.thumbH}}px; background: {{c.off}}" aria-hidden="true"></div>
+  </div>
+
+  <nav style="height: 56px; flex-shrink: 0; box-sizing: border-box; border-top: 1px solid {{c.line}}; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
+      <button type="button" style="background: none; border: none; border-top: 2px solid {{t.mark}}; margin-top: -1px; color: {{t.color}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{t.icon}}"></path></svg>
+        <span>{{t.label}}</span>
+      </button>
+    </sc-for>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"scroll":{"editor":"enum","options":["top","bottom"],"default":"top"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'dark') === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    const theme = dark ? 'dark' : 'light';
+    // Marks use the accent in both modes (light: #009DBF, 3.2:1 on white).
+    const mark = c.accent;
+    const link = (label, value, aria) => ({ label, value, aria: aria || ('Change ' + label.toLowerCase() + ', now ' + value), link: true, step: false, seg: false });
+    const step = (label, value, less, more) => ({ label, value, less, more, link: false, step: true, seg: false });
+    const seg = (label, opts, on) => ({ label, link: false, step: false, seg: true,
+      options: opts.map((t) => ({ text: t, on: t === on ? 'true' : 'false', bg: t === on ? c.accentFill : 'none', color: t === on ? c.accentText : c.dim })) });
+    const sections = [
+      { label: 'TRAINING', rows: [
+        step('Weekly target', '2 days', 'One day fewer', 'One day more'),
+        step('Remind after', '3 days', 'Remind a day sooner', 'Remind a day later'),
+        step('Heads-up', '1 day', 'Heads-up a day later', 'Heads-up a day sooner') ] },
+      { label: 'EQUIPMENT', rows: [
+        link('Weight chips', '16 chips'),
+        link('Handles', '2 handles') ] },
+      { label: 'SCREEN', rows: [
+        link('Brightness', 'Follows light'),
+        step('Dim after', '2 min', 'Dim a minute sooner', 'Dim a minute later'),
+        link('Sleep', '23:00–06:30'),
+        link('Wake on presence', 'Living room'),
+        seg('Theme', ['DARK', 'LIGHT'], dark ? 'DARK' : 'LIGHT') ] },
+      { label: 'HOME ASSISTANT', rows: [
+        link('Notify', 'Phone'),
+        link('Music player', 'Living room speaker'),
+        link('Trigger buttons', '2 buttons') ] },
+      { label: 'CONNECTIONS', rows: [
+        link('Wi-Fi', 'Home'),
+        link('Home Assistant', 'homeassistant.local'),
+        link('Server', 'Synced 07:30') ] },
+      { label: 'SYSTEM', rows: [
+        link('About', 'V1.0.0', 'About SIBYL SYSTEM OS, version 1.0.0') ] }
+    ];
+    // 12 top + 6 sections × (16 label + 4 + 1 line) + 17 rows × 56 + 5 gaps × 20 + 24 bottom.
+    const visible = 392;
+    const total = 12 + 6 * 21 + 17 * 56 + 5 * 20 + 24;
+    const atBottom = (this.props.scroll ?? 'top') === 'bottom';
+    const thumbH = Math.round(visible / total * visible);
+    const scroll = { y: atBottom ? visible - total : 0, thumbH, thumbTop: atBottom ? visible - thumbH : 0 };
+
+    const icons = {
+      HOME: 'M4 11l8-7 8 7v9h-5v-6h-6v6H4z',
+      ROUTINES: 'M5 6h14M5 12h14M5 18h9',
+      STATS: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+      MUSIC: 'M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+      SETTINGS: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'
+    };
+    const active = 4;
+    const tabs = Object.keys(icons).map((label, i) => ({ label, icon: icons[label], color: i === active ? c.accentText : c.dim, mark: i === active ? c.accent : 'transparent' }));
+    return { c, theme, mark, tabs, scroll, sections };
+  }
+}
+</script>
+</body>
+</html>

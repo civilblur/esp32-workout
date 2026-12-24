@@ -1,0 +1,937 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web: stats</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button,input,select{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<sc-if value="{{wide}}" hint-placeholder-val="{{ true }}">
+<div style="min-height: 100vh; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; font-size: 15px; display: flex; flex-wrap: wrap">
+
+  <aside style="flex: 1 1 13rem; box-sizing: border-box; border-right: 1px solid {{c.line}}; padding: 24px 16px; display: flex; flex-direction: column; gap: 24px">
+    <div style="display: flex; align-items: center; gap: 12px; padding: 0 12px; min-height: 32px">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M0.5 0.5h12l5 5v12h-17z"></path><path d="M5 9h8"></path></svg>
+      <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em">WORKOUT</span>
+    </div>
+    <nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 4px">
+      <sc-for list="{{menu}}" as="m" hint-placeholder-count="6">
+        <a href="#" aria-current="{{m.current}}" style="flex: 1 1 6.5rem; box-sizing: border-box; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-left: 2px solid {{m.mark}}; background: {{m.bg}}; color: {{m.color}}; text-decoration: none; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{m.icon}}"></path></svg>
+          <span>{{m.label}}</span>
+        </a>
+      </sc-for>
+    </nav>
+    <div style="margin-top: auto; display: flex; flex-direction: column; gap: 16px; padding: 0 12px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">DEVICE</span>
+        <span>Workout display</span>
+        <span style="color: {{c.dim}}; font-variant-numeric: tabular-nums">Synced 07:30</span>
+      </div>
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid {{c.line}}; padding-top: 4px">
+        <span>alex</span>
+        <button type="button" style="min-height: 44px; padding: 0 8px; border: none; background: none; color: {{c.dim}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">LOG OUT</button>
+      </div>
+    </div>
+  </aside>
+
+  <main style="flex: 999 1 0; min-width: 60%; box-sizing: border-box; padding: 24px 32px 32px">
+    <div style="max-width: 76rem; margin: 0 auto; display: flex; flex-direction: column; gap: 32px">
+
+      <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; padding-bottom: 16px; border-bottom: 1px solid {{c.line}}">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <h1 style="margin: 0; font-size: 32px; font-weight: 300; letter-spacing: 0.04em; line-height: 1.1">STATS</h1>
+          <span style="color: {{c.dim}}; font-variant-numeric: tabular-nums">28 Sep to 23 Dec 2026</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <span id="l-range" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">RANGE</span>
+          <div role="radiogroup" aria-labelledby="l-range" style="display: flex; flex-wrap: wrap; border: 1px solid {{c.line}}">
+            <sc-for list="{{ranges}}" as="r" hint-placeholder-count="5">
+              <button type="button" role="radio" aria-checked="{{r.on}}" style="height: 44px; min-width: 56px; padding: 0 12px; border: none; background: {{r.bg}}; color: {{r.color}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{r.text}}</button>
+            </sc-for>
+          </div>
+        </div>
+      </header>
+
+      <!-- EXERCISES -->
+      <section aria-labelledby="h-ex" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px 24px 24px">
+          <div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; padding-right: 16px">
+            <h2 id="h-ex" style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">EXERCISES</h2>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">
+              <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid {{c.fg}}"></span>TOP SET</span>
+              <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{c.fg}}"></span>NEW BEST</span>
+              <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{c.accent}}"></span>THIS WEEK</span>
+            </div>
+          </div>
+
+          <sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; border-bottom: 1px solid {{c.line}}">
+              <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px">
+                <h3 style="margin: 0; font-size: 18px; font-weight: 400; line-height: 24px">Deadlifts</h3>
+                <div style="display: flex; align-items: center; gap: 8px">
+                  <div role="radiogroup" aria-label="Metric for deadlifts" style="display: flex; border: 1px solid {{c.line}}">
+                    <sc-for list="{{exMetric}}" as="o" hint-placeholder-count="2">
+                      <button type="button" role="radio" aria-checked="{{o.on}}" style="height: 44px; min-width: 64px; padding: 0 12px; border: none; background: {{o.bg}}; color: {{o.color}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{o.text}}</button>
+                    </sc-for>
+                  </div>
+                  <button type="button" aria-label="Close the large deadlifts chart" style="width: 44px; height: 44px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+                </div>
+              </div>
+              <div style="display: flex; flex-wrap: wrap; gap: 16px 32px">
+                <div style="display: flex; flex-direction: column; gap: 4px">
+                  <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">LATEST TOP SET</span>
+                  <span style="font-size: 40px; font-weight: 300; line-height: 1.2; font-variant-numeric: tabular-nums">60<span style="font-size: 15px; font-weight: 400; color: {{c.dim}}"> KG × </span>8</span>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px">
+                  <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">CHANGE</span>
+                  <span style="font-size: 40px; font-weight: 300; line-height: 1.2; font-variant-numeric: tabular-nums">+7.5<span style="font-size: 15px; font-weight: 400; color: {{c.dim}}"> KG</span></span>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px">
+                  <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">SESSIONS</span>
+                  <span style="font-size: 40px; font-weight: 300; line-height: 1.2; font-variant-numeric: tabular-nums">{{dl.count}}</span>
+                </div>
+              </div>
+              <div role="img" aria-label="Deadlifts, top set per session from 28 September to 23 December: 52.5 kg × 8 to 60 kg × 8; new bests on 12 October, 5 November and 2 December; no session in the week of 9 November." style="display: flex; flex-direction: column; gap: 8px; padding-left: 32px">
+                <span style="margin-left: -32px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">KG</span>
+                <div style="position: relative; height: 240px; border-bottom: 1px solid {{c.line}}">
+                  <sc-for list="{{dl.ticks}}" as="t" hint-placeholder-count="3">
+                    <div style="position: absolute; left: 0; right: 0; bottom: {{t.pct}}%; border-top: 1px dashed {{c.off}}">
+                      <span style="position: absolute; left: -32px; top: -9px; width: 24px; text-align: right; font-size: 12px; font-weight: 500; color: {{c.dim}}; font-variant-numeric: tabular-nums">{{t.label}}</span>
+                    </div>
+                  </sc-for>
+                  <sc-for list="{{monthTicks}}" as="m" hint-placeholder-count="3">
+                    <div style="position: absolute; top: 0; bottom: 0; left: {{m.x}}%; border-left: 1px dashed {{c.off}}"></div>
+                  </sc-for>
+                  <div style="position: absolute; top: 0; bottom: 0; left: {{dl.tip.x}}%; border-left: 1px solid {{c.dim}}"></div>
+                  <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible">
+                    <defs><linearGradient id="dl-area-w" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"><stop offset="0" stop-color="{{c.accent}}" stop-opacity="0.2"></stop><stop offset="1" stop-color="{{c.accent}}" stop-opacity="0"></stop></linearGradient></defs><polygon points="{{dl.area}}" fill="url(#dl-area-w)"></polygon>
+                    <polyline points="{{dl.line}}" fill="none" stroke="{{c.dim}}" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>
+                  </svg>
+                  <sc-for list="{{dl.points}}" as="p" hint-placeholder-count="11">
+                    <div style="position: absolute; left: {{p.x}}%; bottom: {{p.y}}%; width: {{p.size}}px; height: {{p.size}}px; margin: 0 0 {{p.off}}px {{p.off}}px; box-sizing: border-box; border-radius: 50%; background: {{p.fill}}; border: 2px solid {{p.stroke}}"></div>
+                    <span style="position: absolute; left: {{p.x}}%; bottom: calc({{p.y}}% + 12px); transform: translateX(-50%); font-size: 12px; font-weight: 500; color: {{c.dim}}; font-variant-numeric: tabular-nums; white-space: nowrap">×{{p.reps}}</span>
+                  </sc-for>
+                  <div style="position: absolute; left: calc({{dl.tip.x}}% + 16px); top: calc({{dl.tip.top}}% + 16px); min-width: 10rem; box-sizing: border-box; padding: 8px 12px; background: {{c.bg}}; border: 1px solid {{c.fg}}; display: flex; flex-direction: column; gap: 4px; pointer-events: none">
+                    <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">FRI 20 NOV</span>
+                    <span style="font-size: 18px; line-height: 24px; font-variant-numeric: tabular-nums">57.5<span style="font-size: 15px; color: {{c.dim}}"> KG × </span>7</span>
+                    <span style="color: {{c.dim}}">Routine B, variant B2</span>
+                  </div>
+                </div>
+                <div style="position: relative; height: 16px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">
+                  <sc-for list="{{monthTicks}}" as="m" hint-placeholder-count="3">
+                    <span style="position: absolute; left: {{m.x}}%; padding-left: 4px; line-height: 16px">{{m.label}}</span>
+                  </sc-for>
+                </div>
+              </div>
+            </div>
+          </sc-if>
+
+          <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 16px">
+            <sc-for list="{{cards}}" as="e" hint-placeholder-count="15">
+              <button type="button" aria-pressed="{{e.pressed}}" style="display: flex; padding: 1px; border: none; background: {{e.edge}}; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); text-align: left; color: {{c.fg}}; font-size: 15px">
+                <span style="flex: 1; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 12px 16px">
+                  <span style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-right: 8px">
+                    <span style="font-size: 18px; line-height: 24px">{{e.name}}</span>
+                    <span style="flex-shrink: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">{{e.unit}}</span>
+                  </span>
+                  <span style="display: flex; gap: 16px">
+                    <span style="flex: 1.3 1 0; display: flex; flex-direction: column; gap: 4px">
+                      <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">TOP SET</span>
+                      <span style="font-size: 18px; line-height: 24px; font-variant-numeric: tabular-nums; white-space: nowrap">{{e.big}}<span style="font-size: 15px; color: {{c.dim}}">{{e.mid}}</span>{{e.reps}}</span>
+                    </span>
+                    <span style="flex: 1 1 0; display: flex; flex-direction: column; gap: 4px">
+                      <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">CHANGE</span>
+                      <span style="font-size: 18px; line-height: 24px; font-variant-numeric: tabular-nums; white-space: nowrap">{{e.change}}<span style="font-size: 15px; color: {{c.dim}}">{{e.changeUnit}}</span></span>
+                    </span>
+                    <span style="flex: 1 1 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-end">
+                      <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">SESSIONS</span>
+                      <span style="font-size: 18px; line-height: 24px; font-variant-numeric: tabular-nums">{{e.count}}</span>
+                    </span>
+                  </span>
+                  <span aria-hidden="true" style="position: relative; display: block; height: 48px; margin-top: 4px; border-bottom: 1px solid {{c.line}}">
+                    <sc-for list="{{monthTicks}}" as="m" hint-placeholder-count="3">
+                      <span style="position: absolute; top: 0; bottom: 0; left: {{m.x}}%; border-left: 1px dashed {{c.off}}"></span>
+                    </sc-for>
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible">
+                      <defs><linearGradient id="{{e.gid}}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"><stop offset="0" stop-color="{{c.accent}}" stop-opacity="0.2"></stop><stop offset="1" stop-color="{{c.accent}}" stop-opacity="0"></stop></linearGradient></defs><polygon points="{{e.area}}" fill="{{e.fillUrl}}"></polygon>
+                    <polyline points="{{e.line}}" fill="none" stroke="{{c.dim}}" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>
+                    </svg>
+                    <sc-for list="{{e.points}}" as="p" hint-placeholder-count="11">
+                      <span style="position: absolute; left: {{p.x}}%; bottom: {{p.y}}%; width: 8px; height: 8px; margin: 0 0 -4px -4px; box-sizing: border-box; border-radius: 50%; background: {{p.fill}}; border: 1.5px solid {{p.stroke}}"></span>
+                    </sc-for>
+                  </span>
+                  <span aria-hidden="true" style="position: relative; display: block; height: 16px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">
+                    <sc-for list="{{monthTicks}}" as="m" hint-placeholder-count="3">
+                      <span style="position: absolute; left: {{m.x}}%; padding-left: 4px; line-height: 16px">{{m.label}}</span>
+                    </sc-for>
+                  </span>
+                </span>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+      </section>
+
+      <!-- MUSCLE GROUPS -->
+      <section aria-labelledby="h-mg" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px 24px 24px">
+          <div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 24px; padding-right: 16px">
+            <div style="display: flex; flex-direction: column; gap: 12px">
+              <h2 id="h-mg" style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">MUSCLE GROUPS</h2>
+              <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">
+                <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; background: {{c.fg}}"></span>MAIN SETS</span>
+                <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; background: {{c.help}}"></span>HELPING SETS, NOT COUNTED</span>
+              </div>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 4px; width: 12rem">
+              <label for="mg-metric" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">METRIC</label>
+              <div style="position: relative">
+                <select id="mg-metric" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 32px 0 12px; appearance: none; -webkit-appearance: none; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px">
+                  <option selected>Sets</option>
+                  <option>Volume</option>
+                </select>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+              </div>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 28px 96px minmax(0, 1fr) 48px 48px; align-items: center; column-gap: 12px; row-gap: 8px; padding-bottom: 16px; border-bottom: 1px solid {{c.line}}">
+            <span></span>
+            <span></span>
+            <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">SETS PER WEEK</span>
+            <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}; text-align: right">W51</span>
+            <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}; text-align: right">AVG</span>
+            <span></span>
+            <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em">ALL GROUPS</span>
+            <div style="height: 32px; display: flex; align-items: flex-end; border-bottom: 1px solid {{c.line}}">
+              <sc-for list="{{total.bars}}" as="b" hint-placeholder-count="12">
+                <div style="flex: 1; height: 100%; display: flex; justify-content: center; align-items: flex-end; background: {{b.band}}"><div style="width: 12px; height: {{b.prim}}%; background: {{barFill}}"></div></div>
+              </sc-for>
+            </div>
+            <span style="text-align: right; font-size: 18px; font-variant-numeric: tabular-nums">{{total.last}}</span>
+            <span style="text-align: right; font-size: 18px; font-variant-numeric: tabular-nums; color: {{c.dim}}">{{total.avg}}</span>
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(26rem, 1fr)); gap: 16px 32px">
+            <sc-for list="{{muscleCols}}" as="col" hint-placeholder-count="2">
+              <div style="display: grid; grid-template-columns: 28px 96px minmax(0, 1fr) 48px 48px; align-items: center; column-gap: 12px; row-gap: 8px">
+                <span></span>
+                <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">GROUP</span>
+                <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">SETS PER WEEK</span>
+                <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}; text-align: right">W51</span>
+                <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}; text-align: right">AVG</span>
+                <sc-for list="{{col.rows}}" as="g" hint-placeholder-count="6">
+                  <dc-import name="MuscleIcon" primary="{{g.key}}" secondary="" size="28" theme="{{theme}}" hint-size="16px,28px"></dc-import>
+                  <span>{{g.label}}</span>
+                  <div role="img" aria-label="{{g.aria}}" style="height: 32px; display: flex; align-items: flex-end; border-bottom: 1px solid {{c.line}}">
+                    <sc-for list="{{g.bars}}" as="b" hint-placeholder-count="12">
+                      <div style="flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; background: {{b.band}}">
+                        <div style="width: 6px; height: {{b.sec}}%; background: {{g.help}}"></div>
+                        <div style="width: 6px; height: {{b.prim}}%; background: {{g.main}}"></div>
+                      </div>
+                    </sc-for>
+                  </div>
+                  <span style="text-align: right; font-size: 18px; font-variant-numeric: tabular-nums">{{g.last}}</span>
+                  <span style="text-align: right; font-size: 18px; font-variant-numeric: tabular-nums; color: {{c.dim}}">{{g.avg}}</span>
+                </sc-for>
+                <span></span>
+                <span></span>
+                <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}; font-variant-numeric: tabular-nums">
+                  <span>W40</span>
+                  <span>W51</span>
+                </div>
+                <span></span>
+                <span></span>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </section>
+
+      <!-- CONSISTENCY -->
+      <section aria-labelledby="h-cons" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px 24px 24px">
+          <div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; padding-right: 16px">
+            <h2 id="h-cons" style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">CONSISTENCY</h2>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">
+              <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; background: {{past}}"></span>TRAINED</span>
+              <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; background: {{c.accent}}"></span>THIS WEEK</span>
+            </div>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px 32px">
+            <div style="overflow-x: auto; max-width: 100%">
+              <div style="display: flex; gap: 8px">
+                <div aria-hidden="true" style="width: 24px; flex-shrink: 0; padding-top: 20px; display: flex; flex-direction: column; gap: 4px">
+                  <sc-for list="{{rowLabels}}" as="r" hint-placeholder-count="7">
+                    <div style="height: 12px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 12px; color: {{c.dim}}">{{r}}</div>
+                  </sc-for>
+                </div>
+                <div role="img" aria-label="Training days from 28 September to 23 December by month, Monday first: 9 of 12 weeks fulfilled, no training in the week of 9 November." style="display: flex; gap: 24px">
+                  <sc-for list="{{months}}" as="m" hint-placeholder-count="4">
+                    <div style="display: flex; flex-direction: column; gap: 4px">
+                      <div aria-hidden="true" style="height: 16px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}; white-space: nowrap">{{m.label}}</div>
+                      <div style="display: flex; gap: 4px">
+                        <sc-for list="{{m.weeks}}" as="col" hint-placeholder-count="4">
+                          <div style="display: flex; flex-direction: column; gap: 4px">
+                            <sc-for list="{{col.cells}}" as="d" hint-placeholder-count="7">
+                              <div style="width: 12px; height: 12px; background: {{d.fill}}"></div>
+                            </sc-for>
+                          </div>
+                        </sc-for>
+                      </div>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 24px 32px">
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">FULFILLED WEEKS</span>
+                <span style="font-size: 40px; font-weight: 300; line-height: 1.2; font-variant-numeric: tabular-nums">{{fulfilled}}<span style="font-size: 15px; font-weight: 400; color: {{c.dim}}"> OF {{completeWeeks}}</span></span>
+                <span style="color: {{c.dim}}">Target 2 days a week</span>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">TRAINING DAYS</span>
+                <span style="font-size: 40px; font-weight: 300; line-height: 1.2; font-variant-numeric: tabular-nums">{{trainingDays}}</span>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">SESSIONS</span>
+                <span style="font-size: 40px; font-weight: 300; line-height: 1.2; font-variant-numeric: tabular-nums">{{sessionCount}}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SESSIONS -->
+      <section aria-labelledby="h-log" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px 24px 24px">
+          <h2 id="h-log" style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">SESSIONS</h2>
+          <div style="overflow-x: auto">
+            <table style="width: 100%; min-width: 40rem; border-collapse: collapse; font-variant-numeric: tabular-nums">
+              <thead>
+                <tr style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}; text-align: left">
+                  <th scope="col" style="font-weight: 500; padding: 0 12px 8px 0">DATE</th>
+                  <th scope="col" style="font-weight: 500; padding: 0 12px 8px">ROUTINE</th>
+                  <th scope="col" style="font-weight: 500; padding: 0 12px 8px">VARIANT</th>
+                  <th scope="col" style="font-weight: 500; padding: 0 12px 8px; text-align: right">SETS</th>
+                  <th scope="col" style="font-weight: 500; padding: 0 12px 8px; text-align: right">DURATION</th>
+                  <th scope="col" style="font-weight: 500; padding: 0 0 8px 12px; text-align: right"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Action</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <sc-for list="{{log}}" as="s" hint-placeholder-count="9">
+                  <tr style="border-top: 1px solid {{c.line}}; color: {{s.color}}">
+                    <td style="height: 48px; padding: 0 12px 0 0; white-space: nowrap">
+                      <span style="display: flex; align-items: center; gap: 12px">{{s.date}}<sc-if value="{{s.hidden}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; padding: 0 8px; border: 1px solid {{c.off}}">HIDDEN</span></sc-if></span>
+                    </td>
+                    <td style="padding: 0 12px">{{s.routine}}</td>
+                    <td style="padding: 0 12px">{{s.variant}}</td>
+                    <td style="padding: 0 12px; text-align: right">{{s.sets}}</td>
+                    <td style="padding: 0 12px; text-align: right; white-space: nowrap">{{s.duration}}</td>
+                    <td style="padding: 0 0 0 12px; text-align: right">
+                      <button type="button" aria-label="{{s.aria}}" style="min-height: 44px; padding: 0 12px; border: none; background: none; color: {{c.dim}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{s.action}}</button>
+                    </td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </div>
+          <div>
+            <button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">SHOW {{moreCount}} MORE</button>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+</div>
+</sc-if>
+<sc-if value="{{phone}}" hint-placeholder-val="{{ false }}">
+<div style="min-height: 100vh; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; font-size: 15px; display: flex; flex-direction: column">
+
+  <header style="position: sticky; top: 0; z-index: 2; height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 16px; display: flex; align-items: center; background: {{c.bg}}; border-bottom: 1px solid {{c.line}}">
+    <h1 style="margin: 0; font-size: 20px; font-weight: 400; letter-spacing: 0.04em; line-height: 24px">STATS</h1>
+  </header>
+
+  <main style="flex-grow: 1; box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 24px">
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div role="radiogroup" aria-label="Range" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid {{c.line}}">
+        <sc-for list="{{ranges}}" as="r" hint-placeholder-count="5">
+          <button type="button" role="radio" aria-checked="{{r.on}}" style="height: 44px; padding: 0; border: none; background: {{r.bg}}; color: {{r.color}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{r.text}}</button>
+        </sc-for>
+      </div>
+      <span style="line-height: 20px; color: {{c.dim}}; font-variant-numeric: tabular-nums">28 Sep to 23 Dec 2026</span>
+    </div>
+
+    <!-- EXERCISES (phone) -->
+    <section aria-labelledby="hp-ex" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px">
+        <div style="display: flex; flex-direction: column; gap: 8px; padding-right: 16px">
+          <h2 id="hp-ex" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">EXERCISES</h2>
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">
+            <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid {{c.fg}}"></span>TOP SET</span>
+            <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{c.fg}}"></span>NEW BEST</span>
+            <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{c.accent}}"></span>THIS WEEK</span>
+          </div>
+        </div>
+
+        <sc-if value="{{expanded}}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; border-bottom: 1px solid {{c.line}}">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+              <h3 style="margin: 0; font-size: 18px; font-weight: 400; line-height: 24px">Deadlifts</h3>
+              <button type="button" aria-label="Close the large deadlifts chart" style="width: 44px; height: 44px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+            </div>
+            <div role="radiogroup" aria-label="Metric for deadlifts" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid {{c.line}}">
+              <sc-for list="{{exMetric}}" as="o" hint-placeholder-count="2">
+                <button type="button" role="radio" aria-checked="{{o.on}}" style="height: 44px; padding: 0 12px; border: none; background: {{o.bg}}; color: {{o.color}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{o.text}}</button>
+              </sc-for>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">LATEST TOP SET</span>
+                <span style="font-size: 40px; font-weight: 300; line-height: 48px; font-variant-numeric: tabular-nums; white-space: nowrap">60<span style="font-size: 15px; font-weight: 400; color: {{c.dim}}"> KG × </span>8</span>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">CHANGE</span>
+                <span style="font-size: 40px; font-weight: 300; line-height: 48px; font-variant-numeric: tabular-nums; white-space: nowrap">+7.5<span style="font-size: 15px; font-weight: 400; color: {{c.dim}}"> KG</span></span>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">SESSIONS</span>
+                <span style="font-size: 40px; font-weight: 300; line-height: 48px; font-variant-numeric: tabular-nums">{{dl.count}}</span>
+              </div>
+            </div>
+            <div role="img" aria-label="Deadlifts, top set per session from 28 September to 23 December: 52.5 kg × 8 to 60 kg × 8; new bests on 12 October, 5 November and 2 December; no session in the week of 9 November. Tap a point for its details." style="display: flex; flex-direction: column; gap: 8px; padding-left: 32px">
+              <span style="margin-left: -32px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">KG</span>
+              <div style="position: relative; height: 240px; border-bottom: 1px solid {{c.line}}">
+                <sc-for list="{{dl.ticks}}" as="t" hint-placeholder-count="3">
+                  <div style="position: absolute; left: 0; right: 0; bottom: {{t.pct}}%; border-top: 1px dashed {{c.off}}">
+                    <span style="position: absolute; left: -32px; top: -9px; width: 24px; text-align: right; font-size: 12px; font-weight: 500; color: {{c.dim}}; font-variant-numeric: tabular-nums">{{t.label}}</span>
+                  </div>
+                </sc-for>
+                <sc-for list="{{monthTicks}}" as="m" hint-placeholder-count="3">
+                  <div style="position: absolute; top: 0; bottom: 0; left: {{m.x}}%; border-left: 1px dashed {{c.off}}"></div>
+                </sc-for>
+                <div style="position: absolute; top: 0; bottom: 0; left: {{dl.tip.x}}%; border-left: 1px solid {{c.dim}}"></div>
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible">
+                  <defs><linearGradient id="dl-area-p" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"><stop offset="0" stop-color="{{c.accent}}" stop-opacity="0.2"></stop><stop offset="1" stop-color="{{c.accent}}" stop-opacity="0"></stop></linearGradient></defs><polygon points="{{dl.area}}" fill="url(#dl-area-p)"></polygon>
+                  <polyline points="{{dl.line}}" fill="none" stroke="{{c.dim}}" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>
+                </svg>
+                <sc-for list="{{dl.points}}" as="p" hint-placeholder-count="11">
+                  <div style="position: absolute; left: {{p.x}}%; bottom: {{p.y}}%; width: {{p.size}}px; height: {{p.size}}px; margin: 0 0 {{p.off}}px {{p.off}}px; box-sizing: border-box; border-radius: 50%; background: {{p.fill}}; border: 2px solid {{p.stroke}}"></div>
+                </sc-for>
+              </div>
+              <div style="position: relative; height: 16px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">
+                <sc-for list="{{monthTicks}}" as="m" hint-placeholder-count="3">
+                  <span style="position: absolute; left: {{m.x}}%; padding-left: 4px; line-height: 16px">{{m.label}}</span>
+                </sc-for>
+              </div>
+            </div>
+            <div role="status" style="box-sizing: border-box; padding: 8px 12px; border: 1px solid {{c.fg}}; display: flex; flex-direction: column; gap: 4px">
+              <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">FRI 20 NOV</span>
+              <span style="font-size: 18px; line-height: 24px; font-variant-numeric: tabular-nums">57.5<span style="font-size: 15px; color: {{c.dim}}"> KG × </span>7</span>
+              <span style="line-height: 20px; color: {{c.dim}}">Routine B, variant B2</span>
+            </div>
+          </div>
+        </sc-if>
+
+        <div style="display: flex; flex-direction: column; gap: 16px">
+          <sc-for list="{{cards}}" as="e" hint-placeholder-count="15">
+            <button type="button" aria-pressed="{{e.pressed}}" style="display: flex; padding: 1px; border: none; background: {{e.edge}}; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); text-align: left; color: {{c.fg}}; font-size: 15px">
+              <span style="flex: 1; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 12px 16px">
+                <span style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-right: 8px">
+                  <span style="font-size: 18px; line-height: 24px">{{e.name}}</span>
+                  <span style="flex-shrink: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">{{e.unit}}</span>
+                </span>
+                <span style="display: flex; gap: 16px">
+                  <span style="flex: 1.3 1 0; display: flex; flex-direction: column; gap: 4px">
+                    <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">TOP SET</span>
+                    <span style="font-size: 18px; line-height: 24px; font-variant-numeric: tabular-nums; white-space: nowrap">{{e.big}}<span style="font-size: 15px; color: {{c.dim}}">{{e.mid}}</span>{{e.reps}}</span>
+                  </span>
+                  <span style="flex: 1 1 0; display: flex; flex-direction: column; gap: 4px">
+                    <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">CHANGE</span>
+                    <span style="font-size: 18px; line-height: 24px; font-variant-numeric: tabular-nums; white-space: nowrap">{{e.change}}<span style="font-size: 15px; color: {{c.dim}}">{{e.changeUnit}}</span></span>
+                  </span>
+                  <span style="flex: 1 1 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-end">
+                    <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">SESSIONS</span>
+                    <span style="font-size: 18px; line-height: 24px; font-variant-numeric: tabular-nums">{{e.count}}</span>
+                  </span>
+                </span>
+                <span aria-hidden="true" style="position: relative; display: block; height: 48px; margin-top: 4px; border-bottom: 1px solid {{c.line}}">
+                  <sc-for list="{{monthTicks}}" as="m" hint-placeholder-count="3">
+                    <span style="position: absolute; top: 0; bottom: 0; left: {{m.x}}%; border-left: 1px dashed {{c.off}}"></span>
+                  </sc-for>
+                  <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible">
+                    <defs><linearGradient id="{{e.gid}}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"><stop offset="0" stop-color="{{c.accent}}" stop-opacity="0.2"></stop><stop offset="1" stop-color="{{c.accent}}" stop-opacity="0"></stop></linearGradient></defs><polygon points="{{e.area}}" fill="{{e.fillUrl}}"></polygon>
+                    <polyline points="{{e.line}}" fill="none" stroke="{{c.dim}}" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>
+                  </svg>
+                  <sc-for list="{{e.points}}" as="p" hint-placeholder-count="11">
+                    <span style="position: absolute; left: {{p.x}}%; bottom: {{p.y}}%; width: 8px; height: 8px; margin: 0 0 -4px -4px; box-sizing: border-box; border-radius: 50%; background: {{p.fill}}; border: 1.5px solid {{p.stroke}}"></span>
+                  </sc-for>
+                </span>
+                <span aria-hidden="true" style="position: relative; display: block; height: 16px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">
+                  <sc-for list="{{monthTicks}}" as="m" hint-placeholder-count="3">
+                    <span style="position: absolute; left: {{m.x}}%; padding-left: 4px; line-height: 16px">{{m.label}}</span>
+                  </sc-for>
+                </span>
+              </span>
+            </button>
+          </sc-for>
+        </div>
+      </div>
+    </section>
+
+    <!-- MUSCLE GROUPS (phone) -->
+    <section aria-labelledby="hp-mg" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px">
+        <div style="display: flex; flex-direction: column; gap: 12px; padding-right: 16px">
+          <h2 id="hp-mg" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">MUSCLE GROUPS</h2>
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">
+            <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; background: {{c.fg}}"></span>MAIN SETS</span>
+            <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; background: {{c.help}}"></span>HELPING SETS, NOT COUNTED</span>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <label for="mgp-metric" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">METRIC</label>
+          <div style="position: relative">
+            <select id="mgp-metric" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 32px 0 12px; appearance: none; -webkit-appearance: none; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px">
+              <option selected>Sets</option>
+              <option>Volume</option>
+            </select>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 28px 88px minmax(0, 1fr) 32px 40px; align-items: center; column-gap: 8px; row-gap: 8px; padding-bottom: 16px; border-bottom: 1px solid {{c.line}}">
+          <span style="grid-column: 1 / 4; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">SETS PER WEEK</span>
+          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; text-align: right">W51</span>
+          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; text-align: right">AVG</span>
+          <span></span>
+          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em">ALL GROUPS</span>
+          <div style="height: 32px; display: flex; align-items: flex-end; border-bottom: 1px solid {{c.line}}">
+            <sc-for list="{{total.bars}}" as="b" hint-placeholder-count="12">
+              <div style="flex: 1; height: 100%; display: flex; justify-content: center; align-items: flex-end; background: {{b.band}}"><div style="width: 6px; height: {{b.prim}}%; background: {{barFill}}"></div></div>
+            </sc-for>
+          </div>
+          <span style="text-align: right; font-size: 18px; font-variant-numeric: tabular-nums">{{total.last}}</span>
+          <span style="text-align: right; font-size: 18px; font-variant-numeric: tabular-nums; color: {{c.dim}}">{{total.avg}}</span>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 28px 88px minmax(0, 1fr) 32px 40px; align-items: center; column-gap: 8px; row-gap: 8px">
+          <span style="grid-column: 1 / 4; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">GROUP</span>
+          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; text-align: right">W51</span>
+          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; text-align: right">AVG</span>
+          <sc-for list="{{muscleRows}}" as="g" hint-placeholder-count="12">
+            <dc-import name="MuscleIcon" primary="{{g.key}}" secondary="" size="28" theme="{{theme}}" hint-size="16px,28px"></dc-import>
+            <span>{{g.label}}</span>
+            <div role="img" aria-label="{{g.aria}}" style="height: 32px; display: flex; align-items: flex-end; border-bottom: 1px solid {{c.line}}">
+              <sc-for list="{{g.bars}}" as="b" hint-placeholder-count="12">
+                <div style="flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; background: {{b.band}}">
+                  <div style="width: 6px; height: {{b.sec}}%; background: {{g.help}}"></div>
+                  <div style="width: 6px; height: {{b.prim}}%; background: {{g.main}}"></div>
+                </div>
+              </sc-for>
+            </div>
+            <span style="text-align: right; font-size: 18px; font-variant-numeric: tabular-nums">{{g.last}}</span>
+            <span style="text-align: right; font-size: 18px; font-variant-numeric: tabular-nums; color: {{c.dim}}">{{g.avg}}</span>
+          </sc-for>
+          <span></span>
+          <span></span>
+          <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; font-variant-numeric: tabular-nums">
+            <span>W40</span>
+            <span>W51</span>
+          </div>
+          <span></span>
+          <span></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONSISTENCY (phone) -->
+    <section aria-labelledby="hp-cons" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px">
+        <div style="display: flex; flex-direction: column; gap: 8px; padding-right: 16px">
+          <h2 id="hp-cons" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">CONSISTENCY</h2>
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">
+            <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; background: {{past}}"></span>TRAINED</span>
+            <span style="display: flex; align-items: center; gap: 8px"><span style="width: 8px; height: 8px; background: {{c.accent}}"></span>THIS WEEK</span>
+          </div>
+        </div>
+        <div style="overflow-x: auto; max-width: 100%">
+          <div style="display: flex; gap: 8px">
+            <div aria-hidden="true" style="width: 24px; flex-shrink: 0; padding-top: 20px; display: flex; flex-direction: column; gap: 4px">
+              <sc-for list="{{rowLabels}}" as="r" hint-placeholder-count="7">
+                <div style="height: 12px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 12px; color: {{c.dim}}">{{r}}</div>
+              </sc-for>
+            </div>
+            <div role="img" aria-label="Training days from 28 September to 23 December by month, Monday first: 9 of 12 weeks fulfilled, no training in the week of 9 November." style="display: flex; gap: 24px">
+              <sc-for list="{{months}}" as="m" hint-placeholder-count="4">
+                <div style="display: flex; flex-direction: column; gap: 4px">
+                  <div aria-hidden="true" style="height: 16px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}; white-space: nowrap">{{m.label}}</div>
+                  <div style="display: flex; gap: 4px">
+                    <sc-for list="{{m.weeks}}" as="col" hint-placeholder-count="4">
+                      <div style="display: flex; flex-direction: column; gap: 4px">
+                        <sc-for list="{{col.cells}}" as="d" hint-placeholder-count="7">
+                          <div style="width: 12px; height: 12px; background: {{d.fill}}"></div>
+                        </sc-for>
+                      </div>
+                    </sc-for>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">FULFILLED WEEKS</span>
+            <span style="font-size: 40px; font-weight: 300; line-height: 48px; font-variant-numeric: tabular-nums">{{fulfilled}}<span style="font-size: 15px; font-weight: 400; color: {{c.dim}}"> OF {{completeWeeks}}</span></span>
+            <span style="line-height: 20px; color: {{c.dim}}">Target 2 days a week</span>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">TRAINING DAYS</span>
+            <span style="font-size: 40px; font-weight: 300; line-height: 48px; font-variant-numeric: tabular-nums">{{trainingDays}}</span>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">SESSIONS</span>
+            <span style="font-size: 40px; font-weight: 300; line-height: 48px; font-variant-numeric: tabular-nums">{{sessionCount}}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SESSIONS (phone) -->
+    <section aria-labelledby="hp-log" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px">
+        <h2 id="hp-log" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">SESSIONS</h2>
+        <ul style="margin: 0; padding: 0; list-style: none; border-bottom: 1px solid {{c.line}}; font-variant-numeric: tabular-nums">
+          <sc-for list="{{log}}" as="s" hint-placeholder-count="9">
+            <li style="border-top: 1px solid {{c.line}}; padding: 12px 0; display: flex; align-items: center; gap: 12px; color: {{s.color}}">
+              <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+                <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px">
+                  <span style="font-size: 18px; line-height: 24px; white-space: nowrap">{{s.date}}</span>
+                  <span style="line-height: 20px; color: {{c.dim}}; white-space: nowrap">{{s.routine}} · {{s.variant}}</span>
+                </div>
+                <div style="display: flex; align-items: flex-end; gap: 24px">
+                  <div style="display: flex; flex-direction: column; gap: 4px">
+                    <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">SETS</span>
+                    <span style="line-height: 20px">{{s.sets}}</span>
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 4px">
+                    <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">DURATION</span>
+                    <span style="line-height: 20px; white-space: nowrap">{{s.duration}}</span>
+                  </div>
+                  <sc-if value="{{s.hidden}}" hint-placeholder-val="{{ false }}">
+                    <span style="font-size: 12px; font-weight: 500; line-height: 18px; letter-spacing: 0.14em; padding: 0 8px; border: 1px solid {{c.off}}">HIDDEN</span>
+                  </sc-if>
+                </div>
+              </div>
+              <button type="button" aria-label="{{s.aria}}" style="flex-shrink: 0; height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{s.action}}</button>
+            </li>
+          </sc-for>
+        </ul>
+        <button type="button" style="height: 44px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">SHOW {{moreCount}} MORE</button>
+      </div>
+    </section>
+
+  </main>
+
+  <nav aria-label="Main" style="position: sticky; bottom: 0; z-index: 2; height: 64px; flex-shrink: 0; box-sizing: border-box; background: {{c.bg}}; border-top: 1px solid {{c.line}}; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
+      <a href="#" aria-current="{{t.current}}" style="min-width: 0; margin-top: -1px; border-top: 2px solid {{t.mark}}; color: {{t.color}}; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.04em; white-space: nowrap">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{t.icon}}"></path></svg>
+        <span>{{t.label}}</span>
+      </a>
+    </sc-for>
+  </nav>
+</div>
+</sc-if>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"expanded":{"editor":"boolean","default":true},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"$preview":{"width":1280,"height":2800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark';
+    const dark = theme === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    const expanded = this.props.expanded ?? true;
+    // viewport: wide = side menu (page >= 900 px); phone = top bar + bottom tab bar (page < 600 px)
+    const phone = (this.props.viewport ?? 'wide') === 'phone';
+    const wide = !phone;
+
+    // side menu (STATS added after DASHBOARD)
+    const icons = {
+      DASHBOARD: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+      STATS: 'M2 18l6-6 4 4 9-9M15 7h6v6',
+      ROUTINES: 'M5 6h14M5 12h14M5 18h9',
+      EXERCISES: 'M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12',
+      EQUIPMENT: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z',
+      SETTINGS: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'
+    };
+    const here = 'STATS';
+    const menu = Object.keys(icons).map(label => ({
+      label, icon: icons[label],
+      color: label === here ? c.accentText : c.dim,
+      mark: label === here ? c.accent : 'transparent',
+      bg: label === here ? c.accentFill : 'transparent',
+      current: label === here ? 'page' : 'false'
+    }));
+
+    // phone bottom tab bar: same icons as the side menu; EQUIPMENT and SETTINGS live under MORE
+    const tabIcons = {
+      HOME: icons.DASHBOARD, STATS: icons.STATS, ROUTINES: icons.ROUTINES, EXERCISES: icons.EXERCISES,
+      MORE: 'M4 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0zM10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0zM17 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z'
+    };
+    const tabs = Object.keys(tabIcons).map(label => ({
+      label, icon: tabIcons[label],
+      color: label === here ? c.accentText : c.dim,
+      mark: label === here ? c.accent : 'transparent',
+      current: label === here ? 'page' : 'false'
+    }));
+
+    // web only (DESIGN-LANGUAGE "Gradients"): accent fill as a light gradient, 16 % top to 6 % bottom;
+    // main-set bars fade slightly toward their base
+    const accentGrad = dark
+      ? 'linear-gradient(135deg, rgba(95,212,230,0.32) 0px, rgba(95,212,230,0.24) 24px, rgba(95,212,230,0.16) 64px, rgba(95,212,230,0.10) 120px, rgba(95,212,230,0.06) 200px, rgba(95,212,230,0.06) 100%)'
+      : 'linear-gradient(135deg, rgba(0,157,191,0.32) 0px, rgba(0,157,191,0.24) 24px, rgba(0,157,191,0.16) 64px, rgba(0,157,191,0.10) 120px, rgba(0,157,191,0.06) 200px, rgba(0,157,191,0.06) 100%)';
+    const barFill = dark
+      ? 'linear-gradient(180deg, #F2F5F7, rgba(242,245,247,0.7))'
+      : 'linear-gradient(180deg, #0A0A0A, rgba(10,10,10,0.7))';
+
+    // segmented controls: selected = accent fill, as Settings' DARK | LIGHT
+    const seg = (opts, on) => opts.map(t => ({ text: t, on: t === on ? 'true' : 'false', bg: t === on ? accentGrad : 'transparent', color: t === on ? c.accentText : c.dim }));
+    const ranges = seg(['4W', '12W', '6M', '1Y', 'ALL'], '12W');
+    const exMetric = seg(['TOP SET', 'VOLUME'], 'TOP SET');
+
+    // Range 12W = the 12 complete weeks W40–W51 (Mon 28 Sep to Sun 20 Dec) plus this week so far (W52, today Wed 23 Dec).
+    const DAY = 864e5;
+    const start = Date.UTC(2026, 8, 28);
+    const end = Date.UTC(2026, 11, 28);
+    const thisMonday = Date.UTC(2026, 11, 21);
+    const xOf = t => (t - start) / (end - start) * 100;
+    const pattern = [[0, 3], [1, 4], [0, 3], [3], [1, 5], [0, 3], [], [1, 4], [0, 2, 4], [2, 5], [1], [0, 3], [0]];
+    const cur = pattern.length - 1;
+    const today = 2;
+
+    // sessions in date order; rotation A1 → B1 → A2 → B2, ending with A1 on Mon 21 Dec (next up: B1)
+    const cycle = ['B2', 'A1', 'B1', 'A2'];
+    const sessions = [];
+    pattern.forEach((days, w) => days.forEach(d => sessions.push({ t: start + (w * 7 + d) * DAY, week: w })));
+    sessions.forEach((s, i) => { s.variant = cycle[i % 4]; });
+
+    // exercises in routine order (A, then B; shared exercises at their first place)
+    const plan = {
+      A1: ['squat', 'bench', 'rows', 'calves', 'curls', 'lateral', 'situps'],
+      A2: ['squat', 'bench', 'rows', 'calves', 'shrugs', 'fly', 'twists'],
+      B1: ['deadlift', 'press', 'reverse', 'calves', 'skull', 'curls', 'twists'],
+      B2: ['deadlift', 'press', 'decline', 'rows', 'situps', 'reverse', 'calves']
+    };
+    // Thu 22 Oct (B1) was cut short: skull crushers and Russian twists skipped
+    const skips = { [Date.UTC(2026, 9, 22)]: ['skull', 'twists'] };
+    const ex = {
+      squat:    { name: 'Front squats', unit: 'KG', prim: 'quads', sec: ['glutes', 'hamstrings'], gen: [45, 50, 2.5, 8] },
+      bench:    { name: 'Bench press', unit: 'KG', prim: 'chest', sec: ['triceps', 'shoulders'], gen: [50, 55, 2.5, 8] },
+      rows:     { name: 'Bent-over rows', unit: 'KG', prim: 'back', sec: ['biceps', 'forearms'], gen: [20, 22, 1, 10] },
+      calves:   { name: 'Standing calf raises', unit: 'KG EACH', prim: 'calves', sec: [], gen: [14, 16, 1, 12] },
+      curls:    { name: 'Biceps curls', unit: 'KG EACH', prim: 'biceps', sec: ['forearms'], gen: [7, 8, 1, 10] },
+      lateral:  { name: 'Lateral raises', unit: 'KG EACH', prim: 'shoulders', sec: ['traps'], gen: [4, 5, 1, 12] },
+      situps:   { name: 'Sit-ups', unit: 'REPS', prim: 'abs', sec: [], reps: [15, 20] },
+      shrugs:   { name: 'Dumbbell shrugs', unit: 'KG EACH', prim: 'traps', sec: ['forearms'], gen: [14, 16, 2, 12] },
+      fly:      { name: 'Decline fly', unit: 'KG EACH', prim: 'chest', sec: ['shoulders'], gen: [6, 7, 1, 10] },
+      twists:   { name: 'Russian twists', unit: 'KG', prim: 'abs', sec: [], gen: [4, 5, 1, 20] },
+      deadlift: { name: 'Deadlifts', unit: 'KG', prim: 'back', sec: ['hamstrings', 'glutes', 'traps', 'forearms'],
+                  list: [[52.5, 8], [52.5, 8], [55, 6], [55, 7], [55, 8], [57.5, 6], [57.5, 7], [57.5, 8], [60, 6], [60, 7], [60, 8]] },
+      press:    { name: 'Shoulder press', unit: 'KG EACH', prim: 'shoulders', sec: ['triceps'], gen: [7, 8, 1, 10] },
+      decline:  { name: 'Decline press', unit: 'KG EACH', prim: 'chest', sec: ['triceps', 'shoulders'], gen: [10, 12, 1, 10] },
+      reverse:  { name: 'Dumbbell reverse raises', unit: 'KG EACH', prim: 'shoulders', sec: ['back', 'traps'], gen: [3, 4, 1, 12] },
+      skull:    { name: 'Skull crushers', unit: 'KG', prim: 'triceps', sec: [], gen: [12, 14, 1, 10] }
+    };
+    const order = ['squat', 'bench', 'rows', 'calves', 'curls', 'lateral', 'situps', 'shrugs', 'fly', 'twists', 'deadlift', 'press', 'decline', 'reverse', 'skull'];
+    const SETS = 3;
+
+    // which sessions each exercise was in
+    const done = s => plan[s.variant].filter(k => !(skips[s.t] || []).includes(k));
+    order.forEach(k => { ex[k].when = sessions.filter(s => done(s).includes(k)).map(s => s.t); });
+
+    // top set per session: weight steps up, reps climb back to the target at each new weight
+    const gen = (n, [from, to, step, top]) => {
+      const levels = Math.round((to - from) / step) + 1;
+      const out = []; let prev = -1; let p = 0;
+      for (let i = 0; i < n; i++) {
+        const level = Math.min(levels - 1, Math.floor(i * levels / n));
+        p = level === prev ? p + 1 : 0; prev = level;
+        out.push([Math.round((from + level * step) * 100) / 100, level === 0 ? top : Math.min(top, top - 2 + p)]);
+      }
+      return out;
+    };
+    order.forEach(k => {
+      const e = ex[k]; const n = e.when.length;
+      if (e.list) e.top = e.list;
+      else if (e.reps) e.top = Array.from({ length: n }, (_, i) => [null, e.reps[0] + Math.floor(i * (e.reps[1] - e.reps[0] + 1) / n)]);
+      else e.top = gen(n, e.gen);
+      e.val = e.top.map(([w, r]) => (w === null ? r : w));
+    });
+
+    // a new best: heavier than every earlier top set in the range (bodyweight: more reps)
+    const bests = vals => { let m = -Infinity; return vals.map((v, i) => { const b = i > 0 && v > m; m = Math.max(m, v); return b; }); };
+    const ptStyle = (t, best) => t >= thisMonday
+      ? { fill: c.accent, stroke: c.accent }
+      : best ? { fill: c.fg, stroke: c.fg } : { fill: c.bg, stroke: c.fg };
+    const num = v => String(Math.round(v * 100) / 100);
+
+    const cards = order.map(k => {
+      const e = ex[k];
+      const lo0 = Math.min(...e.val); const hi0 = Math.max(...e.val);
+      const pad = (hi0 - lo0) * 0.2 || 1;
+      const lo = lo0 - pad; const hi = hi0 + pad;
+      const yOf = v => (v - lo) / (hi - lo) * 100;
+      const isBest = bests(e.val);
+      const points = e.val.map((v, i) => Object.assign({ x: xOf(e.when[i]).toFixed(2), y: yOf(v).toFixed(2) }, ptStyle(e.when[i], isBest[i])));
+      const line = e.val.map((v, i) => xOf(e.when[i]).toFixed(2) + ',' + (100 - yOf(v)).toFixed(2)).join(' ');
+      // area under the line, down to the chart's base
+      const area = xOf(e.when[0]).toFixed(2) + ',100 ' + line + ' ' + xOf(e.when[e.when.length - 1]).toFixed(2) + ',100';
+      const [lw, lr] = e.top[e.top.length - 1];
+      const bw = lw === null;
+      const diff = e.val[e.val.length - 1] - e.val[0];
+      const selected = expanded && k === 'deadlift';
+      return {
+        name: e.name, unit: e.unit,
+        big: bw ? String(lr) : num(lw),
+        mid: bw ? ' REPS' : ' KG × ',
+        reps: bw ? '' : String(lr),
+        change: (diff >= 0 ? '+' : '−') + num(Math.abs(diff)),
+        changeUnit: bw ? ' REPS' : ' KG',
+        count: String(e.when.length),
+        points, line, area, gid: 'area-' + k, fillUrl: 'url(#area-' + k + ')',
+        pressed: selected ? 'true' : 'false',
+        edge: selected ? c.fg : c.line
+      };
+    });
+
+    // month starts on the shared date axis
+    const monthTicks = [[Date.UTC(2026, 9, 1), 'OCT'], [Date.UTC(2026, 10, 1), 'NOV'], [Date.UTC(2026, 11, 1), 'DEC']]
+      .map(([t, label]) => ({ x: xOf(t).toFixed(2), label }));
+
+    // the large deadlifts chart: 50–62.5 kg, reps over each point, hovered point = Fri 20 Nov
+    const D = ex.deadlift;
+    const dy = v => (v - 50) / 12.5 * 100;
+    const dBest = bests(D.val);
+    const hoverT = Date.UTC(2026, 10, 20);
+    const dlPoints = D.top.map(([w, r], i) => {
+      const hov = D.when[i] === hoverT;
+      const size = hov ? 14 : 10;
+      return Object.assign({ x: xOf(D.when[i]).toFixed(2), y: dy(w).toFixed(2), reps: String(r), size, off: -size / 2 }, ptStyle(D.when[i], dBest[i]));
+    });
+    const hi = D.when.indexOf(hoverT);
+    const dlLine = D.top.map(([w], i) => xOf(D.when[i]).toFixed(2) + ',' + (100 - dy(w)).toFixed(2)).join(' ');
+    const dl = {
+      area: xOf(D.when[0]).toFixed(2) + ',100 ' + dlLine + ' ' + xOf(D.when[D.when.length - 1]).toFixed(2) + ',100',
+      count: String(D.when.length),
+      points: dlPoints,
+      line: D.top.map(([w], i) => xOf(D.when[i]).toFixed(2) + ',' + (100 - dy(w)).toFixed(2)).join(' '),
+      ticks: [50, 55, 60].map(v => ({ pct: dy(v).toFixed(2), label: String(v) })),
+      tip: { x: xOf(D.when[hi]).toFixed(2), top: (100 - dy(D.top[hi][0])).toFixed(2) }
+    };
+
+    // sets per muscle group per complete week (W40–W51): main = primary (counted), helping = secondary (lighter, not counted)
+    const groupKeys = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms', 'abs', 'quads', 'hamstrings', 'glutes', 'calves', 'traps'];
+    const groupNames = { chest: 'Chest', back: 'Back', shoulders: 'Shoulders', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms', abs: 'Abs/core', quads: 'Quads', hamstrings: 'Hamstrings', glutes: 'Glutes', calves: 'Calves', traps: 'Traps' };
+    const weeksN = cur; // 12 complete weeks; this week is left out of the bars and the average
+    const prim = {}; const sec = {};
+    groupKeys.forEach(g => { prim[g] = Array(weeksN).fill(0); sec[g] = Array(weeksN).fill(0); });
+    sessions.filter(s => s.week < weeksN).forEach(s => done(s).forEach(k => {
+      prim[ex[k].prim][s.week] += SETS;
+      ex[k].sec.forEach(g => { sec[g][s.week] += SETS; });
+    }));
+    const lastW = weeksN - 1;
+    const band = dark ? 'rgba(242,245,247,0.08)' : 'rgba(10,10,10,0.06)';
+    const maxG = Math.max(...groupKeys.map(g => Math.max(...prim[g].map((v, i) => v + sec[g][i]))));
+    const avg = a => (a.reduce((x, y) => x + y, 0) / a.length).toFixed(1);
+    // Muscle group colours (DESIGN-LANGUAGE "Muscle group colours"), same as MuscleIcon; main bars top-down, helping at 35 %.
+    const hue = dark ? { blue: '#3d9bff', orange: '#ff6f1f', violet: '#a58cff', yellow: '#ffbf1a', magenta: '#ff4d9a', green: '#26d158' }
+                     : { blue: '#0066e6', orange: '#e85500', violet: '#5b2ee6', yellow: '#c98500', magenta: '#c8006a', green: '#00a832' };
+    const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const mix = (a, b, t) => '#' + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
+    const alpha = (h, a) => 'rgba(' + rgb(h).join(',') + ',' + a + ')';
+    const step2 = (h) => dark ? mix(h, '#F2F5F7', 0.3) : mix(h, '#0A0A0A', 0.3);
+    const groupColour = { chest: hue.orange, back: step2(hue.orange), shoulders: hue.blue, traps: step2(hue.blue),
+      biceps: hue.magenta, triceps: step2(hue.magenta), forearms: hue.yellow, calves: step2(hue.yellow),
+      abs: hue.violet, glutes: step2(hue.violet), quads: hue.green, hamstrings: step2(hue.green) };
+    c.help = alpha(dark ? '#F2F5F7' : '#0A0A0A', 0.5);
+    const rows = groupKeys.map(g => ({
+      key: g, label: groupNames[g],
+      main: 'linear-gradient(180deg, ' + groupColour[g] + ', ' + alpha(groupColour[g], 0.7) + ')', help: alpha(groupColour[g], 0.5),
+      last: String(prim[g][lastW]), avg: avg(prim[g]),
+      aria: groupNames[g] + ': ' + prim[g][lastW] + ' main sets in week 51, average ' + avg(prim[g]) + ' a week',
+      bars: prim[g].map((v, i) => ({ prim: (v / maxG * 100).toFixed(1), sec: (sec[g][i] / maxG * 100).toFixed(1), band: i === lastW ? band : 'transparent' }))
+    }));
+    const muscleCols = [{ rows: rows.slice(0, 6) }, { rows: rows.slice(6) }];
+    const muscleRows = rows;
+    const totals = Array.from({ length: weeksN }, (_, w) => groupKeys.reduce((t, g) => t + prim[g][w], 0));
+    const maxT = Math.max(...totals);
+    const total = {
+      last: String(totals[lastW]), avg: avg(totals),
+      bars: totals.map((v, i) => ({ prim: (v / maxT * 100).toFixed(1), band: i === lastW ? band : 'transparent' }))
+    };
+
+    // heat map: squares by day, weeks grouped by the month their Monday falls in, Monday first
+    const faint = dark ? 'rgba(242,245,247,0.12)' : 'rgba(10,10,10,0.08)';
+    const past = dark ? 'rgba(242,245,247,0.5)' : 'rgba(10,10,10,0.78)';
+    const cols = pattern.map((days, wi) => {
+      const current = wi === cur;
+      const cells = [];
+      for (let d = 0; d < 7; d++) {
+        const lit = days.includes(d);
+        const future = current && d > today;
+        cells.push({ fill: lit ? (current ? c.accent : past) : (future ? 'transparent' : faint) });
+      }
+      return { cells };
+    });
+    let mStart = 0;
+    const months = [['SEP', 1], ['OCT', 4], ['NOV', 5], ['DEC', 3]].map(([label, n]) => { const weeks = cols.slice(mStart, mStart + n); mStart += n; return { label, weeks }; });
+    const rowLabels = ['M', '', 'W', '', 'F', '', ''];
+    const fulfilled = String(pattern.slice(0, cur).filter(d => d.length >= 2).length);
+    const completeWeeks = String(cur);
+    const trainingDays = String(pattern.reduce((n, d) => n + d.length, 0));
+    const sessionCount = String(sessions.length);
+
+    // session log, newest first; Thu 10 Dec is a 2-set session started by mistake and hidden (not in any stat)
+    const wd = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+    const mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const fmtDate = t => { const d = new Date(t); const w = wd[d.getUTCDay()]; return w[0] + w.slice(1).toLowerCase() + ' ' + d.getUTCDate() + ' ' + mo[d.getUTCMonth()]; };
+    const mins = [52, 47, 55, 49, 58, 44, 51, 53, 46, 50, 57];
+    const entries = sessions.map((s, i) => ({ t: s.t, variant: s.variant, sets: done(s).length * SETS, min: mins[i % mins.length], hidden: false }));
+    entries.push({ t: Date.UTC(2026, 11, 10), variant: 'A2', sets: 2, min: 4, hidden: true });
+    entries.sort((a, b) => b.t - a.t);
+    const shown = 8;
+    const visible = entries.filter(e => !e.hidden);
+    const cutoff = visible[shown - 1].t;
+    const log = entries.filter(e => e.t >= cutoff).map(e => ({
+      date: fmtDate(e.t), hidden: e.hidden,
+      routine: 'Routine ' + e.variant[0], variant: e.variant,
+      sets: String(e.sets), duration: e.min + ' min',
+      color: e.hidden ? c.dim : c.fg,
+      action: e.hidden ? 'UNHIDE' : 'HIDE',
+      aria: (e.hidden ? 'Unhide' : 'Hide') + ' the session of ' + fmtDate(e.t)
+    }));
+    const moreCount = String(visible.length - shown);
+
+    return { c, theme, expanded, wide, phone, tabs, muscleRows, barFill, menu, ranges, exMetric, cards, monthTicks, dl, muscleCols, total, past, months, rowLabels, fulfilled, completeWeeks, trainingDays, sessionCount, log, moreCount };
+  }
+}
+</script>
+</body>
+</html>

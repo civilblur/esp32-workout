@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Exercise pictures</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 960px; box-sizing: border-box; padding: 24px; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; display: flex; flex-direction: column; gap: 16px">
+  <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">WIREFRAME · SIDE VIEW, SIDEWAYS MOVES FROM THE FRONT OR THE FEET END · COMPONENT ExercisePicture</span>
+  <div style="display: grid; grid-template-columns: repeat(5, 168px); gap: 16px 18px">
+    <sc-for list="{{pics}}" as="p" hint-placeholder-count="15">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="border: 1px solid {{c.line}}; line-height: 0"><dc-import name="ExercisePicture" exercise="{{p.key}}" size="166" theme="{{theme}}" hint-size="166px,166px"></dc-import></div>
+        <span style="font-size: 15px; line-height: 20px">{{p.name}}</span>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":960,"height":700}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark';
+    const c = theme === 'dark'
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)' };
+    // The owner's exercises (docs/OWNER-ROUTINE.md), routine order.
+    const pics = [
+      ['front-squats', 'Front squats'], ['bench-press', 'Bench press'], ['bent-over-rows', 'Bent-over rows'], ['calf-raises', 'Standing calf raises'], ['biceps-curls', 'Biceps curls'],
+      ['lateral-raises', 'Lateral raises'], ['sit-ups', 'Sit-ups'], ['shrugs', 'Dumbbell shrugs'], ['decline-fly', 'Decline fly'], ['russian-twists', 'Russian twists'],
+      ['deadlifts', 'Deadlifts'], ['shoulder-press', 'Shoulder press'], ['decline-press', 'Decline press'], ['reverse-raises', 'Reverse raises'], ['skull-crushers', 'Skull crushers']
+    ].map(([key, name]) => ({ key, name }));
+    return { c, theme, pics };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device: edit routine</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="position: relative; width: 480px; height: 480px; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="height: 32px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; border-bottom: 1px solid {{c.line}}">
+    <span style="font-variant-numeric: tabular-nums; color: {{c.fg}}">07:42</span>
+    <span>SYNCED</span>
+  </div>
+
+  <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px 0 8px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid {{c.line}}">
+    <button type="button" aria-label="Back to routines" style="height: 48px; padding: 0 8px 0 4px; background: none; border: none; color: {{c.fg}}; display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>ROUTINES</button>
+    <button type="button" aria-label="Save Routine B" style="height: 48px; box-sizing: border-box; padding: 0 24px; border: 1px solid {{c.accent}}; background: {{c.accentFill}}; color: {{c.accentText}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">SAVE</button>
+  </div>
+
+  <div style="flex-grow: 1; min-height: 0; position: relative; overflow: hidden">
+    <div style="transform: translateY({{scroll.y}}px); box-sizing: border-box; padding: 12px 20px 24px; display: flex; flex-direction: column; gap: 24px">
+
+      <section style="display: flex; flex-direction: column">
+        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">ROUTINE</span>
+        <div style="margin-top: 4px; border-top: 1px solid {{c.line}}">
+          <sc-for list="{{info}}" as="r" hint-placeholder-count="2">
+            <button type="button" aria-label="{{r.aria}}" style="width: 100%; height: 56px; box-sizing: border-box; padding: 0; border: none; border-bottom: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 12px; text-align: left">
+              <span style="flex-grow: 1; min-width: 0; font-size: 16px; line-height: 20px; white-space: nowrap">{{r.label}}</span>
+              <span style="flex-shrink: 0; font-size: 16px; line-height: 20px; color: {{c.dim}}; white-space: nowrap">{{r.value}}</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
+            </button>
+          </sc-for>
+        </div>
+      </section>
+
+      <section style="display: flex; flex-direction: column">
+        <div style="height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px">
+          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">EXERCISES</span>
+          <button type="button" aria-pressed="{{reorder.pressed}}" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{reorder.border}}; background: {{reorder.bg}}; color: {{reorder.color}}; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4"></path></svg>REORDER</button>
+        </div>
+        <div style="border-top: 1px solid {{c.line}}">
+          <sc-for list="{{main}}" as="r" hint-placeholder-count="5">
+            <sc-if value="{{r.tap}}" hint-placeholder-val="{{ true }}">
+              <button type="button" aria-label="{{r.aria}}" style="width: 100%; height: 56px; box-sizing: border-box; padding: 0; border: none; border-bottom: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 12px; text-align: left">
+                <dc-import name="MuscleIcon" primary="{{r.pri}}" secondary="{{r.sec}}" size="40" theme="{{theme}}" hint-size="24px,24px"></dc-import>
+                <span style="flex-grow: 1; min-width: 0; font-size: 20px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.name}}</span>
+                <span style="flex-shrink: 0; font-size: 16px; line-height: 20px; color: {{c.dim}}; font-variant-numeric: tabular-nums; white-space: nowrap">{{r.value}}</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
+              </button>
+            </sc-if>
+            <sc-if value="{{r.still}}" hint-placeholder-val="{{ false }}">
+              <div style="height: 56px; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M3 12h6M9 12l5-6h7M9 12l5 6h7"></path></svg>
+                <span style="flex-grow: 1; min-width: 0; font-size: 20px; line-height: 26px; white-space: nowrap">{{r.name}}</span>
+                <span style="flex-shrink: 0; font-size: 16px; line-height: 20px; color: {{c.dim}}; white-space: nowrap">{{r.value}}</span>
+                <span aria-hidden="true" style="width: 16px; flex-shrink: 0"></span>
+              </div>
+            </sc-if>
+            <sc-if value="{{r.move}}" hint-placeholder-val="{{ false }}">
+              <div style="height: 56px; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px">
+                <sc-if value="{{r.icon}}" hint-placeholder-val="{{ true }}">
+                  <dc-import name="MuscleIcon" primary="{{r.pri}}" secondary="{{r.sec}}" size="40" theme="{{theme}}" hint-size="24px,24px"></dc-import>
+                </sc-if>
+                <sc-if value="{{r.isVar}}" hint-placeholder-val="{{ false }}">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M3 12h6M9 12l5-6h7M9 12l5 6h7"></path></svg>
+                </sc-if>
+                <span style="flex-grow: 1; min-width: 0; font-size: 20px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{r.nameColor}}">{{r.name}}</span>
+                <div style="flex-shrink: 0; display: flex; gap: 4px">
+                  <button type="button" aria-label="{{r.upAria}}" aria-disabled="{{r.upOff}}" style="width: 44px; height: 44px; border: 1px solid {{r.upBorder}}; background: none; color: {{r.upColor}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
+                  <button type="button" aria-label="{{r.downAria}}" aria-disabled="{{r.downOff}}" style="width: 44px; height: 44px; border: 1px solid {{r.downBorder}}; background: none; color: {{r.downColor}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button>
+                </div>
+              </div>
+            </sc-if>
+          </sc-for>
+        </div>
+        <button type="button" aria-label="Add an exercise to Routine B" style="margin-top: 12px; align-self: flex-start; height: 48px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>ADD EXERCISE</button>
+      </section>
+
+      <section style="display: flex; flex-direction: column">
+        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">VARIANTS</span>
+        <div style="margin-top: 4px; border-top: 1px solid {{c.line}}">
+          <sc-for list="{{blocks}}" as="b" hint-placeholder-count="2">
+            <div role="group" aria-label="{{b.aria}}">
+              <div style="height: 56px; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px">
+                <span style="font-size: 20px; line-height: 26px; font-variant-numeric: tabular-nums">{{b.tag}}</span>
+                <sc-if value="{{b.next}}" hint-placeholder-val="{{ true }}">
+                  <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.accentText}}">NEXT</span>
+                </sc-if>
+                <button type="button" aria-label="{{b.addAria}}" style="margin-left: auto; height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>{{b.add}}</button>
+              </div>
+              <sc-for list="{{b.rows}}" as="r" hint-placeholder-count="3">
+                <sc-if value="{{r.tap}}" hint-placeholder-val="{{ true }}">
+                  <button type="button" aria-label="{{r.aria}}" style="width: 100%; height: 56px; box-sizing: border-box; padding: 0; border: none; border-bottom: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 12px; text-align: left">
+                    <dc-import name="MuscleIcon" primary="{{r.pri}}" secondary="{{r.sec}}" size="40" theme="{{theme}}" hint-size="24px,24px"></dc-import>
+                    <span style="flex-grow: 1; min-width: 0; font-size: 20px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.name}}</span>
+                    <span style="flex-shrink: 0; font-size: 16px; line-height: 20px; color: {{c.dim}}; font-variant-numeric: tabular-nums; white-space: nowrap">{{r.value}}</span>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
+                  </button>
+                </sc-if>
+                <sc-if value="{{r.move}}" hint-placeholder-val="{{ false }}">
+                  <div style="height: 56px; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px">
+                    <dc-import name="MuscleIcon" primary="{{r.pri}}" secondary="{{r.sec}}" size="40" theme="{{theme}}" hint-size="24px,24px"></dc-import>
+                    <span style="flex-grow: 1; min-width: 0; font-size: 20px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{r.nameColor}}">{{r.name}}</span>
+                    <div style="flex-shrink: 0; display: flex; gap: 4px">
+                      <button type="button" aria-label="{{r.upAria}}" aria-disabled="{{r.upOff}}" style="width: 44px; height: 44px; border: 1px solid {{r.upBorder}}; background: none; color: {{r.upColor}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
+                      <button type="button" aria-label="{{r.downAria}}" aria-disabled="{{r.downOff}}" style="width: 44px; height: 44px; border: 1px solid {{r.downBorder}}; background: none; color: {{r.downColor}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button>
+                    </div>
+                  </div>
+                </sc-if>
+              </sc-for>
+            </div>
+          </sc-for>
+        </div>
+        <button type="button" aria-label="Add variant B3" style="margin-top: 12px; align-self: flex-start; height: 48px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>ADD VARIANT</button>
+      </section>
+
+      <button type="button" aria-label="Delete Routine B. Asks first" style="align-self: flex-start; height: 48px; padding: 0; border: none; background: none; color: {{c.dim}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">DELETE ROUTINE</button>
+    </div>
+    <div style="position: absolute; right: 8px; top: {{scroll.thumbTop}}px; width: 2px; height: {{scroll.thumbH}}px; background: {{c.off}}" aria-hidden="true"></div>
+  </div>
+  <sc-if value="{{adding}}" hint-placeholder-val="{{ false }}">
+  <div role="dialog" aria-label="Add an exercise to Routine B" style="position: absolute; z-index: 5; left: 12px; top: 12px; right: 12px; bottom: 12px; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); display: flex">
+  <div style="flex-grow: 1; min-height: 0; background: {{c.bg}}; color: {{c.fg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); display: flex; flex-direction: column">
+    <div style="height: 56px; flex-shrink: 0; display: flex; align-items: center; border-bottom: 1px solid {{c.line}}">
+      <span style="flex-grow: 1; min-width: 0; padding-left: 16px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em; line-height: 20px">ADD EXERCISE</span>
+      <button type="button" aria-label="Close, add nothing" style="width: 56px; height: 56px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+    </div>
+    <div role="list" style="flex-grow: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column">
+      <button type="button" role="listitem" aria-label="New exercise: type its name, then set it up" style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 16px; border: none; border-bottom: 1px solid {{c.line}}; background: none; color: {{c.accentText}}; display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>NEW EXERCISE</button>
+      <sc-for list="{{addList}}" as="x" hint-placeholder-count="6">
+        <button type="button" role="listitem" aria-label="{{x.aria}}" style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 16px; border: none; border-bottom: 1px solid {{c.line}}; background: none; color: {{x.color}}; display: flex; align-items: center; gap: 12px; text-align: left">
+          <dc-import name="MuscleIcon" primary="{{x.pri}}" secondary="{{x.sec}}" size="36" theme="{{theme}}" hint-size="20px,36px"></dc-import>
+          <span style="flex-grow: 1; min-width: 0; font-size: 16px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{x.name}}</span>
+          <span style="flex-shrink: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}">{{x.tag}}</span>
+        </button>
+      </sc-for>
+    </div>
+  </div>
+  </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["top","bottom","order","add"],"default":"top"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'dark') === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    const theme = dark ? 'dark' : 'light';
+    const state = this.props.state ?? 'top';
+    // REORDER mode: rows lose their edit tap and show move up / move down instead.
+    const order = state === 'order';
+
+    const info = [
+      { label: 'Name', value: 'Routine B', aria: 'Change the name, now Routine B' },
+      { label: 'Type', value: 'Full body', aria: 'Change the type, now full body' }
+    ];
+
+    // The row last moved keeps its name in the accent, so the eye can follow it after it jumps.
+    const moved = 'Reverse raises';
+    const row = (item, i, n) => {
+      const isVar = !!item.variant;
+      const name = isVar ? 'Variant' : item.name;
+      const first = i === 0, last = i === n - 1;
+      return {
+        tap: !order && !isVar, still: !order && isVar, move: order,
+        icon: !isVar, isVar,
+        name, pri: item.pri || '', sec: item.sec || '',
+        value: isVar ? 'B1 or B2' : item.sets + ' × ' + item.reps,
+        aria: isVar ? 'Variant block: B1 or B2 comes here' : name + ', ' + item.sets + ' sets of ' + item.reps + '. Edit',
+        nameColor: name === moved ? c.accentText : c.fg,
+        upAria: isVar ? 'Move the variant block up' : 'Move ' + name + ' up',
+        downAria: isVar ? 'Move the variant block down' : 'Move ' + name + ' down',
+        upOff: first ? 'true' : 'false', downOff: last ? 'true' : 'false',
+        upColor: first ? c.off : c.fg, downColor: last ? c.off : c.fg,
+        upBorder: first ? c.off : (name === moved ? c.accent : c.line),
+        downBorder: last ? c.off : (name === moved ? c.accent : c.line)
+      };
+    };
+    const ex = (name, pri, sec, sets, reps) => ({ name, pri, sec, sets, reps });
+    const mainList = [
+      ex('Deadlifts', 'back,hamstrings', 'glutes,traps', 3, 8),
+      ex('Shoulder press', 'shoulders', 'triceps', 3, 10),
+      { variant: true },
+      ex('Reverse raises', 'shoulders', 'traps', 3, 12),
+      ex('Calf raises', 'calves', '', 3, 15)
+    ];
+    const main = mainList.map((it, i) => row(it, i, mainList.length));
+
+    const variantLists = {
+      B1: [ex('Skull crushers', 'triceps', '', 3, 10), ex('Biceps curls', 'biceps', 'forearms', 3, 10), ex('Russian twists', 'abs', '', 3, 20)],
+      B2: [ex('Decline press', 'chest', 'triceps', 3, 10), ex('Bent-over rows', 'back', 'biceps', 3, 10), ex('Sit-ups', 'abs', '', 3, 15)]
+    };
+    const blocks = ['B1', 'B2'].map((tag) => ({
+      tag, next: tag === 'B1',
+      add: 'ADD TO ' + tag, addAria: 'Add an exercise to variant ' + tag,
+      aria: 'Variant ' + tag,
+      rows: variantLists[tag].map((it, i, a) => row(it, i, a.length))
+    }));
+
+    const reorder = order
+      ? { pressed: 'true', border: c.accent, bg: c.accentFill, color: c.accentText }
+      : { pressed: 'false', border: c.line, bg: 'none', color: c.fg };
+
+    // Heights: 12 top + ROUTINE (16 label + 4 + 1 + 2 × 56 = 133)
+    // + EXERCISES (44 header + 1 + 5 × 56 + 12 + 48 = 385)
+    // + VARIANTS (16 + 4 + 1 + 2 × (56 + 3 × 56) + 12 + 48 = 529) + DELETE 48 + 3 gaps × 24 + 24 bottom = 1203.
+    const visible = 480 - 32 - 56;
+    const total = 12 + 133 + 385 + 529 + 48 + 3 * 24 + 24;
+    const thumbH = Math.round(visible / total * visible);
+    // order: the EXERCISES header sits 4 px under the top bar, so all five rows and ADD EXERCISE show.
+    const y = state === 'bottom' ? visible - total : order ? -165 : 0;
+    const scroll = { y, thumbH, thumbTop: Math.round(-y / (total - visible) * (visible - thumbH)) };
+
+    // add: ADD EXERCISE tapped: a quick choice layer (one tap adds and closes, × adds nothing); NEW EXERCISE first,
+    // then every exercise A–Z; those already in this routine are marked IN B and dimmed (adding one twice is allowed).
+    const adding = (this.props.state ?? 'top') === 'add';
+    const inB = ['Deadlifts', 'Shoulder press', 'Reverse raises', 'Standing calf raises'];
+    const addList = [
+      ['Bench press', 'chest', 'triceps,shoulders'], ['Bent-over rows', 'back', 'biceps,traps'], ['Biceps curls', 'biceps', 'forearms'],
+      ['Deadlifts', 'back', 'hamstrings,glutes,traps'], ['Decline fly', 'chest', 'shoulders'], ['Decline press', 'chest', 'triceps,shoulders'],
+      ['Dumbbell shrugs', 'traps', 'forearms']
+    ].map(([name, pri, sec]) => ({ name, pri, sec, tag: inB.includes(name) ? 'IN B' : '', color: inB.includes(name) ? c.dim : c.fg, aria: 'Add ' + name + (inB.includes(name) ? ', already in Routine B' : '') }));
+    return { c, theme, info, main, blocks, reorder, scroll, adding, addList };
+  }
+}
+</script>
+</body>
+</html>

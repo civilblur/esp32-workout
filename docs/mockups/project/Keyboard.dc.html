@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device: type a name</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="height: 32px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; border-bottom: 1px solid {{c.line}}">
+    <span style="font-variant-numeric: tabular-nums; color: {{c.fg}}">07:42</span>
+    <span>SYNCED</span>
+  </div>
+
+  <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px 0 8px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid {{c.line}}">
+    <button type="button" aria-label="Back without changing the name" style="height: 48px; padding: 0 8px 0 4px; background: none; border: none; color: {{c.fg}}; display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>BACK</button>
+  </div>
+
+  <div style="flex-shrink: 0; box-sizing: border-box; padding: 12px 20px 0; display: flex; flex-direction: column; gap: 4px">
+    <span id="field-label" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">ROUTINE NAME</span>
+    <div role="textbox" aria-labelledby="field-label" aria-readonly="false" style="height: 48px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{c.accent}}; display: flex; align-items: center">
+      <span style="font-size: 20px; line-height: 26px; white-space: pre">Routine B</span>
+      <span aria-hidden="true" style="width: 2px; height: 24px; margin-left: 1px; background: {{c.accent}}"></span>
+    </div>
+  </div>
+
+  <div role="group" aria-label="Keyboard" style="margin-top: auto; flex-shrink: 0; box-sizing: border-box; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 4px">
+    <sc-for list="{{rows}}" as="row" hint-placeholder-count="5">
+      <div style="display: grid; grid-template-columns: {{row.cols}}; gap: 4px; padding: 0 {{row.pad}}px">
+        <sc-for list="{{row.keys}}" as="k" hint-placeholder-count="10">
+          <sc-if value="{{k.toggle}}" hint-placeholder-val="{{ false }}">
+            <button type="button" aria-label="{{k.aria}}" aria-pressed="{{k.pressed}}" style="height: 52px; min-width: 0; box-sizing: border-box; padding: 0; border: 1px solid {{k.border}}; background: {{k.bg}}; color: {{k.color}}; display: flex; align-items: center; justify-content: center; font-size: {{k.size}}px; font-weight: {{k.weight}}; letter-spacing: {{k.track}}; line-height: 20px">
+              <sc-if value="{{k.text}}" hint-placeholder-val="{{ true }}"><span>{{k.label}}</span></sc-if>
+              <sc-if value="{{k.icon}}" hint-placeholder-val="{{ false }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="{{k.path}}"></path></svg></sc-if>
+            </button>
+          </sc-if>
+          <sc-if value="{{k.plain}}" hint-placeholder-val="{{ true }}">
+            <button type="button" aria-label="{{k.aria}}" style="height: 52px; min-width: 0; box-sizing: border-box; padding: 0; border: 1px solid {{k.border}}; background: {{k.bg}}; color: {{k.color}}; display: flex; align-items: center; justify-content: center; font-size: {{k.size}}px; font-weight: {{k.weight}}; letter-spacing: {{k.track}}; line-height: 20px">
+              <sc-if value="{{k.text}}" hint-placeholder-val="{{ true }}"><span>{{k.label}}</span></sc-if>
+              <sc-if value="{{k.icon}}" hint-placeholder-val="{{ false }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="{{k.path}}"></path></svg></sc-if>
+            </button>
+          </sc-if>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"page":{"editor":"enum","options":["lower","upper","digits","symbols"],"default":"lower"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'dark') === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    const page = this.props.page ?? 'lower';
+    const shift = page === 'upper';
+
+    // iOS layout, as esp32-commute-simple's keyboard (ui_kit keyboard_keys): letters 10 / 9 / shift 7 delete /
+    // page key, space, return key. Shift lasts one letter. "123" opens iOS's digits page, "#+=" its symbols, "ABC" back.
+    const letter = (ch) => {
+      const t = shift ? ch.toUpperCase() : ch;
+      return { label: t, aria: t, text: true, icon: false, path: '', pressed: 'false', border: c.line, bg: 'none', color: c.fg, size: 20, weight: 400, track: '0', toggle: false, plain: true };
+    };
+    const glyph = (ch, aria) => Object.assign(letter(ch), { label: ch, aria: aria || ch });
+    const word = (t, aria, accent) => ({ label: t, aria, text: true, icon: false, path: '', pressed: 'false',
+      border: accent ? c.accent : c.line, bg: accent ? c.accentFill : 'none', color: accent ? c.accentText : c.fg,
+      size: 15, weight: 500, track: '0.12em', toggle: false, plain: true });
+    const iconKey = (path, aria, on) => ({
+      label: '', aria, text: false, icon: true, path,
+      pressed: on ? 'true' : 'false',
+      border: on ? c.accent : c.line, bg: on ? c.accentFill : 'none', color: on ? c.accentText : c.fg,
+      size: 20, weight: 400, track: '0',
+      toggle: aria === 'Shift', plain: aria !== 'Shift'
+    });
+    const del = iconKey('M9 6h11v12H9l-6-6zM12 9l6 6M18 9l-6 6', 'Delete the last character', false);
+    const space = Object.assign(word('SPACE', 'Space', false), { color: c.dim });
+    const done = word('DONE', 'Use this name', true);
+    const letters = page === 'lower' || page === 'upper';
+    const digitsRow2 = ['-', '/', ':', ';', '(', ')', '$', '&', '@', '"'];
+    const symbolsRow1 = ['[', ']', '{', '}', '#', '%', '^', '*', '+', '='];
+    const symbolsRow2 = ['_', '\\', '|', '~', '<', '>', '£', '¥', '§', '•'];
+    const punct = ['.', ',', '?', '!', "'"];
+    const rows = letters ? [
+      { cols: 'repeat(10, minmax(0, 1fr))', pad: 0, keys: 'qwertyuiop'.split('').map(letter) },
+      { cols: 'repeat(9, minmax(0, 1fr))', pad: 24, keys: 'asdfghjkl'.split('').map(letter) },
+      { cols: '1.5fr repeat(7, minmax(0, 1fr)) 1.5fr', pad: 0, keys: [iconKey('M12 4l8 8h-4v8H8v-8H4z', 'Shift', shift)].concat('zxcvbnm'.split('').map(letter), [del]) },
+      { cols: '1.5fr 5fr 2.5fr', pad: 0, keys: [word('123', 'Digits and symbols', false), space, done] }
+    ] : [
+      { cols: 'repeat(10, minmax(0, 1fr))', pad: 0, keys: (page === 'digits' ? '1234567890'.split('') : symbolsRow1).map((k) => glyph(k)) },
+      { cols: 'repeat(10, minmax(0, 1fr))', pad: 0, keys: (page === 'digits' ? digitsRow2 : symbolsRow2).map((k) => glyph(k)) },
+      { cols: '1.5fr repeat(5, minmax(0, 1fr)) 1.5fr', pad: 0, keys: [word(page === 'digits' ? '#+=' : '123', page === 'digits' ? 'More symbols' : 'Digits', false)].concat(punct.map((k) => glyph(k)), [del]) },
+      { cols: '1.5fr 5fr 2.5fr', pad: 0, keys: [word('ABC', 'Letters', false), space, done] }
+    ];
+    // Heights: status 32 + top bar 56 + field 80; keys 4 × 52 + 3 × 4 = 220 + 8 bottom; the rest stays free above the keys.
+    return { c, rows };
+  }
+}
+</script>
+</body>
+</html>

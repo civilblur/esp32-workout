@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device: home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="height: 32px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; border-bottom: 1px solid {{c.line}}">
+    <span style="font-variant-numeric: tabular-nums; color: {{c.fg}}">07:42</span>
+    <sc-if value="{{running}}" hint-placeholder-val="{{ false }}">
+      <button type="button" aria-label="Back to the running session, Routine B, B1" style="margin: -6px 0; height: 44px; padding: 0 12px; background: none; border: none; color: {{c.accentText}}; display: flex; align-items: center; gap: 8px; font-family: inherit; font-size: 12px; font-weight: 500; letter-spacing: 0.14em"><span style="width: 8px; height: 8px; border-radius: 4px; background: {{c.accent}}"></span>ROUTINE B · B1</button>
+    </sc-if>
+    <span>SYNCED</span>
+  </div>
+
+  <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 12px 20px 8px; display: flex; flex-direction: column">
+
+    <div style="display: flex; gap: 32px; align-items: flex-start">
+      <div style="flex-shrink: 0; display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">THIS WEEK</span>
+        <span style="font-size: 44px; font-weight: 300; line-height: 44px; font-variant-numeric: tabular-nums; color: {{c.accentText}}">1<span style="font-size: 16px; font-weight: 400; color: {{c.dim}}"> / 2</span></span>
+      </div>
+      <div style="flex-shrink: 0; display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">LAST SESSION</span>
+        <span style="font-size: 44px; font-weight: 300; line-height: 44px; font-variant-numeric: tabular-nums">2<span style="font-size: 16px; font-weight: 400; color: {{c.dim}}"> DAYS AGO</span></span>
+      </div>
+      <sc-if value="{{reminder}}" hint-placeholder-val="{{ false }}">
+        <div style="min-width: 0; display: flex; flex-direction: column; gap: 4px; color: {{c.warn}}">
+          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em">HEADS-UP</span>
+          <span style="font-size: 16px; font-weight: 400; line-height: 22px">Train by tomorrow to keep 2 this week</span>
+        </div>
+      </sc-if>
+    </div>
+
+    <div style="margin-top: 8px; display: flex; gap: 8px">
+      <div aria-hidden="true" style="width: 24px; flex-shrink: 0; padding-top: 20px; display: flex; flex-direction: column">
+        <sc-for list="{{rowLabels}}" as="r" hint-placeholder-count="7">
+          <div style="height: 14px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 14px; color: {{c.dim}}">{{r}}</div>
+        </sc-for>
+      </div>
+      <div role="img" aria-label="Training days, last 16 weeks by month, Monday first." style="flex-grow: 1; min-width: 0; display: flex; gap: 24px">
+        <sc-for list="{{months}}" as="m" hint-placeholder-count="4">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div aria-hidden="true" style="height: 16px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}">{{m.label}}</div>
+            <div style="display: flex; gap: 4px">
+              <sc-for list="{{m.weeks}}" as="col" hint-placeholder-count="4">
+                <div style="display: flex; flex-direction: column; gap: 4px">
+                  <sc-for list="{{col.cells}}" as="d" hint-placeholder-count="7">
+                    <div style="width: 10px; height: 10px; background: {{d.fill}}"></div>
+                  </sc-for>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+
+    <div style="margin-top: 12px; flex-grow: 1; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); display: flex">
+      <div style="flex-grow: 1; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); box-sizing: border-box; padding: 12px 16px; display: flex; flex-direction: column">
+        <div style="display: flex; gap: 16px; align-items: flex-start">
+          <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">{{card.label}}</span>
+            <span style="font-size: 28px; font-weight: 300; line-height: 32px; letter-spacing: 0.04em">ROUTINE B <span style="color: {{c.accentText}}">B1</span></span>
+            <span style="font-size: 16px; font-weight: 400; line-height: 22px; color: {{c.dim}}">{{card.sub}}</span>
+          </div>
+          <dc-import name="MuscleIcon" primary="back,hamstrings,shoulders" secondary="glutes,calves,traps" view="both" size="64" theme="{{theme}}" active="{{ true }}" hint-size="77px,64px"></dc-import>
+        </div>
+        <div style="margin-top: auto; padding-top: 8px; display: flex; gap: 8px; justify-content: flex-end">
+          <sc-if value="{{card.other}}" hint-placeholder-val="{{ true }}">
+            <button type="button" style="height: 48px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">OTHER ROUTINE</button>
+          </sc-if>
+          <button type="button" style="height: 48px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{c.accent}}; background: {{c.accentFill}}; color: {{c.accentText}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">{{card.action}}</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <nav style="height: 56px; flex-shrink: 0; box-sizing: border-box; border-top: 1px solid {{c.line}}; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
+      <button type="button" style="background: none; border: none; border-top: 2px solid {{t.mark}}; margin-top: -1px; color: {{t.color}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{t.icon}}"></path></svg>
+        <span>{{t.label}}</span>
+      </button>
+    </sc-for>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"session":{"editor":"boolean","default":false},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"reminder":{"editor":"boolean","default":false},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'dark') === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    const theme = dark ? 'dark' : 'light';
+    // Marks use the accent in both modes (light: #009DBF, 3.2:1 on white).
+    const mark = c.accent;
+    // Last 16 weeks, Monday first; the last column is this week (today = Wednesday).
+    const pattern = ['0,3','1,4','0,3','3','1,5','0,3','1,4','0,2,4','2,5','','1,4','0,3','1,5','0,3','1,4','0'];
+    const today = 2;
+    const faint = dark ? 'rgba(242,245,247,0.12)' : 'rgba(10,10,10,0.08)';
+    // Past training days: softer than full text colour, still clearly apart from the empty squares.
+    const past = dark ? 'rgba(242,245,247,0.5)' : 'rgba(10,10,10,0.78)';
+    const cols = pattern.map((p, wi) => {
+      const days = p === '' ? [] : p.split(',').map(Number);
+      const current = wi === pattern.length - 1;
+      const cells = [];
+      for (let d = 0; d < 7; d++) {
+        const lit = days.includes(d);
+        const future = current && d > today;
+        cells.push({ fill: lit ? (current ? mark : past) : (future ? 'transparent' : faint) });
+      }
+      return { cells };
+    });
+    // Weeks grouped by the month their Monday falls in.
+    let start = 0;
+    const months = [['SEP', 4], ['OCT', 4], ['NOV', 5], ['DEC', 3]].map(([label, n]) => { const weeks = cols.slice(start, start + n); start += n; return { label, weeks }; });
+    const rowLabels = ['M', '', 'W', '', 'F', '', ''];
+
+    const icons = {
+      HOME: 'M4 11l8-7 8 7v9h-5v-6h-6v6H4z',
+      ROUTINES: 'M5 6h14M5 12h14M5 18h9',
+      STATS: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+      MUSIC: 'M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+      SETTINGS: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'
+    };
+    const active = 0;
+    const tabs = Object.keys(icons).map((label, i) => ({ label, icon: icons[label], color: i === active ? c.accentText : c.dim, mark: i === active ? c.accent : 'transparent' }));
+    const running = this.props.session ?? false;
+    const card = running
+      ? { label: 'IN PROGRESS', sub: '4 sets logged · 12 min ago', other: false, action: 'BACK TO SESSION' }
+      : { label: 'NEXT', sub: 'Next in rotation', other: true, action: 'OPEN B1' };
+    return { card, running, c, theme, mark, tabs, months, rowLabels, reminder: this.props.reminder ?? false };
+  }
+}
+</script>
+</body>
+</html>

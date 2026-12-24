@@ -1,0 +1,223 @@
+# Design language
+
+Owner, 2026-12-24: simple, elegant sci-fi, with the vibe of the devices and computers in the anime *Psycho-Pass*: a
+near-future Japan look, but far calmer in colour than esp32-music-display's NERV style. Dark and light mode.
+Inspiration only: no logos, names or art from the show.
+
+## What Psycho-Pass's interfaces look like (the reference)
+
+- **Holographic panels:** flat, translucent rectangles floating over the scene, thin 1 px outlines, corners cut at
+  45°, small bracket marks at the corners instead of full borders.
+- **Cool, low-saturation palette:** cyan / aqua and pale blue on dark navy or near-black; white text; colour is used
+  sparingly, as a signal, never as decoration.
+- **Readouts:** big thin numbers (the Dominator's "crime coefficient" readout style), small uppercase labels above
+  them, monospaced digits, units small and dim.
+- **Bilingual labels:** a tiny Japanese or katakana tag beside an English label (e.g. `ROUTINE ルーティン`), as on the
+  show's office screens and scanners.
+- **Scales and hues:** the "hue check" bar, a smooth gradient scale with a marker, for a value within a range.
+- **Data density, calm motion:** many small readouts in a grid, thin dividers, slow fades and line-draw-in
+  animations; no flashing, no glitch effects.
+
+## Our rules
+
+| Element | Dark mode | Light mode (owner) |
+| --- | --- | --- |
+| Background | near-black navy `#0B1016` | white `#FFFFFF` |
+| Primary text | white `#F2F5F7` | black `#0A0A0A` |
+| Accent | cyan `#5FD4E6` | the same cyan hue (191°) at full saturation, darkened only as far as contrast needs: marks `#009DBF` (3.2:1), text `#00809C` (4.6:1). Owner 2026-12-24: keep it close to the dark accent, and vivid: small elements must not look grey. |
+| Lines, dividers | cyan at 30 % | `#009DBF` at 50 % |
+| Dim text | 55 % white | 55 % black |
+| Warning (reminder) | soft amber `#E6B35F` | amber `#B7791F` |
+
+Hex values are a first proposal; contrast is checked on the board (the panel shows colours differently from a Mac).
+
+- Primary colours are black and white; the accent marks only what matters now (the suggestion, the active set, the
+  sync state).
+- Thin outlines (1–2 px), cut corners, corner brackets; filled panels only at low opacity.
+- One display font, thin and geometric, with tabular digits for numbers; Unifont as fallback (as in the sibling
+  projects). Japanese tags are a small fixed set of glyphs pre-rendered, not a full CJK font.
+- Big numbers for what you read from across the room: days since the last session, the current set's weight and reps.
+- Motion: fades and line draws, 150–300 ms; nothing loops while idle (saves redraws, see
+  `docs/foundations/rendering.md`).
+
+## Home screen sketch (first proposal; superseded by the heat map home in the design spec, "Home screen: heat map")
+
+```
+┌──────────────────────────────────────┐
+│ 12:40                   ◦ SYNCED  ☾  │
+│                                      │
+│  NEXT  次                            │
+│  ╱ ROUTINE B · B1                    │
+│    Deadlift + shoulder push/pull     │
+│    back, legs rested 3 days          │
+│                          [ START ▸ ] │
+│ ──────────────────────────────────── │
+│  WEEK 週        LAST 前回            │
+│  ◔ 1 / 2        2 DAYS               │
+│ ──────────────────────────────────── │
+│  ◀◀   ▶❚❚   ▶▶     media player     │
+└──────────────────────────────────────┘
+```
+
+## Type scale and spacing (owner review, 2026-12-24)
+
+The owner: the font and colours are fine; the sizes, the spacing and how text is put together were not. The first
+mockups used 16 sizes from 9 to 96 px. From now on only these:
+
+### Device (480 × 480)
+
+| Style | Size / weight | Case, tracking | For |
+| --- | --- | --- | --- |
+| `label` | 12 px / 500 | UPPERCASE, 0.14em, `c.dim` | Section labels and the label above a value. Never below 12 px. |
+| `body` | 16 px / 400 | Sentence case, 0 | Details, reasons, list sublines |
+| `item` | 20 px / 400 | Sentence case, 0 | List row titles, exercise names in lists |
+| `button` | 15 px / 500 | UPPERCASE, 0.12em | Button text; buttons 48 px tall |
+| `title` | 28 px / 300 | UPPERCASE, 0.04em | One per screen: the routine or exercise name |
+| `readout` | 44 px / 300 | Tabular digits | Key numbers (this week, last session, reps) |
+| `hero` | 96 px / 300 | Tabular digits | The one number a screen exists for (the set's weight, the rest countdown). At most one per screen. |
+
+Units sit on the number's baseline in `body` size, `c.dim` (`8 KG`, `2 DAYS AGO`).
+
+### Web app
+
+`label` 12, `body` 15, `item` 18, `button` 14, `title` 32, `readout` 40, `hero` 72; same weights and cases.
+
+### Spacing
+
+- Spacing steps only: 4, 8, 12, 16, 24, 32 px.
+- Device screen margin 20 px left and right; every text block starts on that 20 px line (one left edge per column).
+- Label → its value: 4 px. Between groups: 16 px. Between sections: 24 px or a 1 px divider with 12 px each side.
+- List rows at least 56 px tall, text vertically centred; numbers in a row right-aligned on the right margin.
+- Status bar 32 px; nav or session bar 56 px; that leaves 392 px for content.
+
+### Putting text together
+
+- A value always has its label **above** it, left-aligned with it; never label and value side by side in one line
+  of the same size.
+- One line says one thing. No `·`-chains of three or more facts; split them into label/value pairs or drop one.
+- Hierarchy reads top-down: title → hero/readout → body → label-level details.
+- Numbers in a column share a right edge and tabular digits.
+
+### Cut corners
+
+Drawn as two layers so the diagonal has its line: an outer box filled with the line colour and clipped
+(`clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)`), and an inner box 1 px inset, filled
+with the background and clipped the same way (corner 15 px). Never `border` + `clip-path` (that cuts the line).
+
+## Muscle group icons (owner, 2026-12-24)
+
+A body map in the same thin-line style: an angular figure, front or back view (40 × 72 units). The exercise's
+primary group is filled solid in its group colour (below), secondary groups in the same colour at 50 % with a solid
+outline, the rest outlined. One exercise: the view that holds its primary group. A routine: front and back side
+by side. Mockup component: `docs/mockups/project/MuscleIcon.dc.html`; sheet: `MuscleIcons.dc.html`.
+
+## Muscle group colours (owner, 2026-12-24: "set a different color for the chest, back, etc")
+
+Each muscle group has its own colour, the same in the body map, the Stats rows and the web charts. Six hues, checked
+with the dataviz validator (adjacent pairs pass for colour-blind readers in both modes, in this order); each hue serves
+a front-view group and its back-view partner, which takes the hue's second step.
+
+| Hue | Front view (step 1) | Back view (step 2) | Dark | Light |
+|---|---|---|---|---|
+| Blue | Shoulders | Traps | `#3D9BFF` | `#0066E6` |
+| Orange | Chest | Back | `#FF6F1F` | `#E85500` |
+| Violet | Abs / core | Glutes | `#A58CFF` | `#5B2EE6` |
+| Yellow | Forearms | Calves | `#FFBF1A` | `#C98500` |
+| Magenta | Biceps | Triceps | `#FF4D9A` | `#C8006A` |
+| Green | Quads | Hamstrings | `#26D158` | `#00A832` |
+
+- Harsh on purpose (owner): the colours sit in small areas (6 px bars, 28 px icons), so they are full-strength
+  hues, brighter than the validator's even-weight band in dark mode; light mode passes every check, all ≥ 3:1 on white.
+- Step 2: the hue mixed 30 % toward `#F2F5F7` (dark) or `#0A0A0A` (light).
+- Main sets: the solid colour (web charts may run it top-down to 70 %). Helping sets: the colour at 50 %; in the body
+  map a helping group is filled at 50 % with a solid outline.
+- Text stays in the text colours, never the group colour; the group name always sits beside its bar, so colour is
+  never the only label . Legends (MAIN / HELPING) stay neutral.
+- The accent cyan is never a group colour: it stays "this week / selected".
+- Device: no alpha blending is needed on the panel; the 50 % steps are precomputed RGB565 colours.
+
+## Exercise pictures (owner, 2026-12-24: picked the wireframe style, approved the feet-end view)
+
+- One skeleton for every exercise, 120 × 120 units, floor at 113. Frame: a faint grid (10 units), accent corner
+  brackets, a floor line with ticks.
+- Start pose: dashed (`3 2`), the text colour at 55 %. End pose: the accent: a tapered torso outline with a faint fill,
+  2.5-unit limbs, a hexagon head, diamond joints. Motion: a dotted accent arc with an arrowhead.
+- The weight is a target in the text colour (ring, centre dot, crosshair ticks); its start position a dashed ring.
+- Side view (facing right) for moves that go up, down or forward. **Sideways moves** (flies, lateral raises, reverse
+  raises, Russian twists) and shrugs are drawn **from the front or the feet end**, so the movement shows; the side
+  view hides it.
+- Sizes: 232 px in the device's HOW TO layer, 120 px in the web editor and the web session layer.
+- Where it shows: the session's HOW TO layer (the note button next to the set count opens it: picture + note; a look
+  layer, × only exit). Where it's set: the web routine editor's SELECTED EXERCISE (built-in, or UPLOAD IMAGE); the
+  device can't upload, so its exercise editor only has the Note row (keyboard).
+- Mockups: `ExercisePicture.dc.html` (component), board `ExercisePictures.dc.html`.
+
+## A running session (owner, 2026-12-24)
+
+While a session runs, the status bar on every screen shows a tappable `● ROUTINE B · B1` in the accent colour that
+returns to the session, and the home card reads `IN PROGRESS` with `BACK TO SESSION`. The session screen's top bar
+has `‹ HOME`; leaving never ends the session (it ends 2 h after the last logged set).
+
+## Settings rows (owner, 2026-12-24: tiles were "forced to focus on aesthetic instead of function")
+
+- Settings are one list, read top to bottom: setting name left (body 16), current value right. No tiles.
+- A small number or a two-way choice changes in the row: `− 2 days +` on the 44 px button grid, or a segmented
+  `DARK | LIGHT`. Anything that needs a list or a page ends with `›` and opens it.
+- No hint lines that only point elsewhere ("Full editor in the web app": owner, bloat).
+- Rare actions (pairing a device: once or twice ever) never get a permanent panel: a list of what exists plus one
+  button that opens the action in a layer when needed (owner, 2026-12-24).
+
+## Media controls (owner picked, 2026-12-24)
+
+- Music screen: previous and next are bare glyphs; play/pause is a round button inside a ring of ticks, and the lit
+  ticks are the track position (02:14 left, 04:03 right).
+- Small places (the session media bar): no ticks, too detailed at that size; a plain 2 px stroke round play/pause
+  shows the track position instead.
+
+## Keyboard (owner, 2026-12-24)
+
+- iOS layout, as esp32-commute-simple's keyboard: letters 10 / 9 / ⇧ 7 ⌫, bottom row `123`, space, return key named
+  for the field's action (`DONE`); `123` and `#+=` pages as iOS; shift lasts one letter. No separate done button.
+- Copy is a plain sentence, never a menu path ("Find it in the web app under Settings").
+
+## Saving edits (owner, 2026-12-24)
+
+- Edits save with a `SAVE` button everywhere (device, web wide, web phone); no autosave. Until saved, the page says
+  "Unsaved changes" next to `SAVE`. One save point per page (the routine, not each exercise).
+
+## Gradients (owner, 2026-12-24)
+
+- **Device: no gradients**, ever (limited resolution and colours on the 480×480 panel: they band).
+- **Web app only:** charts and stats may use a light gradient: an area under a line fading from the accent at about
+  20 % to transparent; a bar fading slightly toward its base. Elements that already use the accent in transparency
+  (accent fill: selected segment, primary button, selected row) may use a light gradient of that fill, **angled**:
+  a smooth 45° fade from the top-left corner, measured in pixels so it looks the same on every size:
+  `linear-gradient(135deg, A 0.32 at 0px, 0.24 at 24px, 0.16 at 64px, 0.10 at 120px, 0.06 at 200px and after)`.
+  A percentage fade spreads over the whole width and reads as horizontal; a hard two-tone band is not a fade
+  (owner, twice). Never top-down.
+  Charts may stay top-down. Never on text, lines, the heat map's squares or anything that carries a state.
+
+## Heat map (owner, 2026-12-24)
+
+- One design everywhere, device and web: squares 10–12 px, 4 px gaps, 24 px between months, M/W/F row labels,
+  two states (past training day: 50 % white dark, 78 % black light; empty: faint), this week in the accent, future
+  blank. Never scale the squares up to fill space (owner: "looks really ugly scaled up"): more room shows more weeks.
+
+## Close or back (owner asked, 2026-12-24)
+
+- **‹ Back** leaves a page for the page it was opened from, in a chain of pages (Settings → Light follow). Top left.
+- **Layers** (owner asked to check every case, 2026-12-24). Three kinds, chosen by what closing would lose:
+  - **Look or quick choice** (dumbbell load, variant or handle picker, Home Assistant entity list): one frame for all,
+    12 px from every screen edge, so the × is always at the same spot. A fixed 56 px header bar: title left, × right
+    in a 56×56 square (glyph only, no box, clear of the cut corner). Only the area under the header scrolls. Tapping
+    a row picks it and closes. No tap outside: the 12 px strip round the frame is not a real target. A layer covers
+    the status and session bars, so its × is its only exit.
+  - **Edit** (keyboard for the Wi-Fi password or server token, number entry): a full page with `‹ BACK` and a button
+    that says its effect (`CONNECT`, `SAVE`). No ×, so typed input is never thrown away by accident.
+  - **Confirm** (end session, unpair, reset): a small box with `CANCEL` and the action named (`UNPAIR`). No ×.
+- **Menus** (the split log button's menu): small, opened from a button, they leave the page visible; tapping outside
+  or the button again closes them.
+- **Split button**: the main part does the main action (`LOG SET 3`); the narrow part (chevron) opens a menu of the
+  rarer actions for the same thing (undo the last set). Rare actions stay one tap away without taking room.
+- **‹ HOME** in a session is the way out of the session screen to home; the session keeps running.
+- Controls in a row share one grid, so their buttons line up (weight and reps: label, 44 px, 64 px, 44 px).

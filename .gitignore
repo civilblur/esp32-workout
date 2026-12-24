@@ -1,0 +1,15 @@
+.DS_Store
+.superpowers/
+__pycache__/
+.env
+# firmware (ESP-IDF): generated config and downloads
+firmware/build/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/managed_components/
+# server
+server/data/
+server/web/node_modules/
+server/web/dist/
+# server (Rust)
+server/target/

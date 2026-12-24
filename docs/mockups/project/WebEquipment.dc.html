@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web: equipment</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button,input,select{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<sc-if value="{{wide}}" hint-placeholder-val="{{ true }}">
+<div style="min-height: 100vh; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; font-size: 15px; display: flex; flex-wrap: wrap">
+
+  <aside style="flex: 1 1 13rem; box-sizing: border-box; border-right: 1px solid {{c.line}}; padding: 24px 16px; display: flex; flex-direction: column; gap: 24px">
+    <div style="display: flex; align-items: center; gap: 12px; padding: 0 12px; min-height: 32px">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M0.5 0.5h12l5 5v12h-17z"></path><path d="M5 9h8"></path></svg>
+      <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em">WORKOUT</span>
+    </div>
+    <nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 4px">
+      <sc-for list="{{menu}}" as="m" hint-placeholder-count="5">
+        <a href="#" aria-current="{{m.current}}" style="flex: 1 1 6.5rem; box-sizing: border-box; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-left: 2px solid {{m.mark}}; background: {{m.bg}}; color: {{m.color}}; text-decoration: none; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{m.icon}}"></path></svg>
+          <span>{{m.label}}</span>
+        </a>
+      </sc-for>
+    </nav>
+    <div style="margin-top: auto; display: flex; flex-direction: column; gap: 16px; padding: 0 12px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">DEVICE</span>
+        <span>Workout display</span>
+        <span style="color: {{c.dim}}; font-variant-numeric: tabular-nums">Synced 07:30</span>
+      </div>
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid {{c.line}}; padding-top: 4px">
+        <span>alex</span>
+        <button type="button" style="min-height: 44px; padding: 0 8px; border: none; background: none; color: {{c.dim}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">LOG OUT</button>
+      </div>
+    </div>
+  </aside>
+
+  <main style="flex: 999 1 0; min-width: 60%; box-sizing: border-box; padding: 24px 32px 32px">
+    <div style="max-width: 76rem; margin: 0 auto; display: flex; flex-direction: column; gap: 32px">
+
+      <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 24px; padding-bottom: 16px; border-bottom: 1px solid {{c.line}}">
+        <h1 style="margin: 0; font-size: 32px; font-weight: 300; letter-spacing: 0.04em; line-height: 1.1">EQUIPMENT</h1>
+        <div style="display: flex; align-items: center; gap: 16px">
+          <span role="status" style="color: {{c.dim}}">Unsaved changes</span>
+          <button type="button" style="min-height: 44px; box-sizing: border-box; padding: 0 24px; border: 1px solid {{c.accent}}; background: {{c.accentFade}}; color: {{c.accentText}}; font-family: inherit; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">SAVE</button>
+        </div>
+      </header>
+
+      <div style="display: flex; flex-wrap: wrap; align-items: stretch; gap: 24px">
+
+        <section aria-labelledby="h-chips" style="flex: 1 1 21.5rem; min-width: 0; display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px 24px 24px">
+            <h2 id="h-chips" style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">WEIGHT CHIPS</h2>
+            <div style="overflow-x: auto">
+              <div style="min-width: 18.5rem">
+                <div style="display: grid; grid-template-columns: 96px 136px 44px; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid {{c.line}}; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">
+                  <span style="text-align: right">WEIGHT</span><span>OWNED</span><span></span>
+                </div>
+                <sc-for list="{{chips}}" as="k" hint-placeholder-count="3">
+                  <div style="display: grid; grid-template-columns: 96px 136px 44px; justify-content: space-between; align-items: center; gap: 8px; min-height: 64px; border-bottom: 1px solid {{c.line}}">
+                    <span style="text-align: right; font-size: 18px; font-variant-numeric: tabular-nums">{{k.w}}<span style="font-size: 15px; color: {{c.dim}}"> KG</span></span>
+                    <div style="display: flex; align-items: center; justify-content: space-between; border: 1px solid {{c.line}}">
+                      <button type="button" aria-label="{{k.less}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+                      <span style="font-size: 18px; font-variant-numeric: tabular-nums">{{k.n}}</span>
+                      <button type="button" aria-label="{{k.more}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button>
+                    </div>
+                    <button type="button" aria-label="{{k.remove}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"></path></svg></button>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+            <button type="button" style="align-self: flex-start; margin-top: auto; min-height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>ADD CHIP</button>
+          </div>
+        </section>
+
+        <section aria-labelledby="h-handles" style="flex: 1.8 1 33rem; min-width: 0; display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px 24px 24px">
+            <h2 id="h-handles" style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">HANDLES</h2>
+            <div style="overflow-x: auto">
+              <div style="min-width: 30rem">
+                <div style="display: grid; grid-template-columns: minmax(7rem, 1fr) 80px 136px 72px 44px; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid {{c.line}}; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">
+                  <span>NAME</span><span style="text-align: right">WEIGHT</span><span>OWNED</span><span>DEFAULT</span><span></span>
+                </div>
+                <sc-for list="{{handles}}" as="h" hint-placeholder-count="2">
+                  <div style="display: grid; grid-template-columns: minmax(7rem, 1fr) 80px 136px 72px 44px; align-items: center; gap: 8px; min-height: 64px; border-bottom: 1px solid {{c.line}}">
+                    <span style="font-size: 18px">{{h.name}}</span>
+                    <span style="text-align: right; font-size: 18px; font-variant-numeric: tabular-nums">{{h.w}}<span style="font-size: 15px; color: {{c.dim}}"> KG</span></span>
+                    <div style="display: flex; align-items: center; justify-content: space-between; border: 1px solid {{c.line}}">
+                      <button type="button" aria-label="{{h.less}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+                      <span style="font-size: 18px; font-variant-numeric: tabular-nums">{{h.n}}</span>
+                      <button type="button" aria-label="{{h.more}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button>
+                    </div>
+                    <button type="button" role="radio" aria-checked="{{h.checked}}" aria-label="{{h.defaultLabel}}" style="width: 44px; height: 44px; border: none; background: none; display: flex; align-items: center; justify-content: center"><span style="width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 1px solid {{h.ring}}; display: flex; align-items: center; justify-content: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{h.dot}}"></span></span></button>
+                    <button type="button" aria-label="{{h.remove}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"></path></svg></button>
+                  </div>
+                </sc-for>
+              </div>
+            </div>
+            <button type="button" style="align-self: flex-start; margin-top: auto; min-height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>ADD HANDLE</button>
+          </div>
+        </section>
+      </div>
+
+      <section aria-labelledby="h-calc" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 24px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px 24px 24px">
+          <h2 id="h-calc" style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">LOAD A DUMBBELL</h2>
+
+          <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 24px 32px">
+            <div style="flex: 1 1 16rem; display: flex; flex-direction: column; gap: 16px">
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <span id="l-weight" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">WEIGHT</span>
+                <div role="group" aria-labelledby="l-weight" style="display: flex; align-items: center; justify-content: space-between; border: 1px solid {{c.line}}">
+                  <button type="button" aria-label="Lighter by 0.25 kg" style="width: 56px; height: 56px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+                  <span style="font-size: 40px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums">8<span style="font-size: 15px; font-weight: 400; color: {{c.dim}}"> KG</span></span>
+                  <button type="button" aria-label="Heavier by 0.25 kg" style="width: 56px; height: 56px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button>
+                </div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <label for="calc-handle" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">HANDLE</label>
+                <div style="position: relative">
+                  <select id="calc-handle" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 32px 0 12px; appearance: none; -webkit-appearance: none; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px">
+                    <option>Dumbbell handle, 1.25 kg</option>
+                    <option>EZ bar, 4.5 kg</option>
+                  </select>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+                </div>
+              </div>
+            </div>
+
+            <div style="flex: 2.4 1 22rem; min-width: 0; border-left: 1px solid {{c.line}}; padding: 4px 0 4px 24px">
+              <svg viewBox="0 0 520 196" width="100%" role="img" aria-label="One dumbbell: a 1.25 kg handle with 2.5, 0.5 and 0.5 kg chips on each side, heaviest nearest the grip" style="display: block; max-height: 18rem; font-family: Saira, sans-serif">
+                <text x="163" y="20" text-anchor="middle" font-size="12" font-weight="500" letter-spacing="1.7" fill="{{c.dim}}">3.5 KG</text>
+                <text x="357" y="20" text-anchor="middle" font-size="12" font-weight="500" letter-spacing="1.7" fill="{{c.dim}}">3.5 KG</text>
+                <path d="M137 32v-4h52v4M331 32v-4h52v4" fill="none" stroke="{{c.line}}" stroke-width="1"></path>
+                <rect x="112" y="96" width="296" height="8" fill="none" stroke="{{c.fg}}" stroke-width="1"></rect>
+                <rect x="200" y="93" width="120" height="14" fill="{{c.bg}}" stroke="{{c.fg}}" stroke-width="1"></rect>
+                <path d="M215 93v14M230 93v14M245 93v14M260 93v14M275 93v14M290 93v14M305 93v14" stroke="{{c.off}}" stroke-width="1"></path>
+                <rect x="192" y="84" width="8" height="32" fill="{{c.bg}}" stroke="{{c.fg}}" stroke-width="1"></rect>
+                <rect x="320" y="84" width="8" height="32" fill="{{c.bg}}" stroke="{{c.fg}}" stroke-width="1"></rect>
+                <sc-for list="{{plates}}" as="p" hint-placeholder-count="6">
+                  <rect x="{{p.x}}" y="{{p.y}}" width="{{p.w}}" height="{{p.h}}" fill="{{c.accentFill}}" stroke="{{c.accentText}}" stroke-width="1"></rect>
+                  <text x="{{p.cx}}" y="186" text-anchor="middle" font-size="12" font-weight="500" fill="{{c.fg}}" style="font-variant-numeric: tabular-nums">{{p.label}}</text>
+                </sc-for>
+                <text x="260" y="132" text-anchor="middle" font-size="12" font-weight="500" letter-spacing="1.7" fill="{{c.dim}}">HANDLE</text>
+              </svg>
+            </div>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 16px; padding-top: 16px; border-top: 1px solid {{c.line}}">
+            <span style="font-size: 18px; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: {{c.accentText}}">8.25 KG LOADED · 3.5 EACH SIDE: 2.5 + 0.5 + 0.5</span>
+            <div style="display: flex; flex-wrap: wrap; gap: 16px 32px">
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">NEXT LIGHTER</span>
+                <span style="font-variant-numeric: tabular-nums">7.25 kg <span style="color: {{c.dim}}">(3.0 each side: 2.5 + 0.5)</span></span>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">FOR 2 DUMBBELLS</span>
+                <span style="font-variant-numeric: tabular-nums">2 handles, 4 × 2.5 kg, 8 × 0.5 kg</span>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">YOU OWN</span>
+                <span style="display: flex; align-items: center; gap: 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"></path></svg>Enough</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+</sc-if>
+<sc-if value="{{phone}}" hint-placeholder-val="{{ false }}">
+<div style="min-height: 100vh; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; font-size: 15px; display: flex; flex-direction: column">
+
+  <header style="position: sticky; top: 0; z-index: 2; height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 16px 0 4px; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; background: {{c.bg}}; border-bottom: 1px solid {{c.line}}">
+    <a href="#" style="justify-self: start; height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 4px; color: {{c.dim}}; text-decoration: none; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>MORE</a>
+    <h1 style="margin: 0; font-size: 20px; font-weight: 400; letter-spacing: 0.04em; line-height: 24px">EQUIPMENT</h1>
+    <span style="justify-self: end"><button type="button" style="min-height: 44px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{c.accent}}; background: {{c.accentFade}}; color: {{c.accentText}}; font-family: inherit; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">SAVE</button></span>
+  </header>
+
+  <main style="flex-grow: 1; box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 24px">
+
+    <section aria-labelledby="hp-chips" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px">
+        <h2 id="hp-chips" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">WEIGHT CHIPS</h2>
+        <div>
+          <div style="display: grid; grid-template-columns: minmax(0, 1fr) 138px 44px; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid {{c.line}}; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">
+            <span>WEIGHT</span><span>OWNED</span><span></span>
+          </div>
+          <sc-for list="{{chips}}" as="k" hint-placeholder-count="3">
+            <div style="display: grid; grid-template-columns: minmax(0, 1fr) 138px 44px; align-items: center; gap: 12px; min-height: 64px; border-bottom: 1px solid {{c.line}}">
+              <span style="font-size: 18px; line-height: 24px; font-variant-numeric: tabular-nums">{{k.w}}<span style="font-size: 15px; color: {{c.dim}}"> KG</span></span>
+              <div role="group" aria-label="{{k.owned}}" style="display: flex; align-items: center; justify-content: space-between; border: 1px solid {{c.line}}">
+                <button type="button" aria-label="{{k.less}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+                <span style="font-size: 18px; font-variant-numeric: tabular-nums">{{k.n}}</span>
+                <button type="button" aria-label="{{k.more}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button>
+              </div>
+              <button type="button" aria-label="{{k.remove}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"></path></svg></button>
+            </div>
+          </sc-for>
+        </div>
+        <button type="button" style="align-self: flex-start; height: 44px; box-sizing: border-box; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>ADD CHIP</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="hp-handles" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px">
+        <h2 id="hp-handles" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">HANDLES</h2>
+        <ul style="margin: 0; padding: 0; list-style: none; border-bottom: 1px solid {{c.line}}">
+          <sc-for list="{{handles}}" as="h" hint-placeholder-count="2">
+            <li style="border-top: 1px solid {{c.line}}; padding: 12px 0; display: flex; flex-direction: column; gap: 4px">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+                <span style="font-size: 18px; line-height: 24px">{{h.name}}</span>
+                <button type="button" aria-label="{{h.remove}}" style="width: 44px; height: 44px; flex-shrink: 0; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"></path></svg></button>
+              </div>
+              <div style="display: grid; grid-template-columns: minmax(0, 1fr) 138px 72px; align-items: end; gap: 12px">
+                <div style="display: flex; flex-direction: column; gap: 4px">
+                  <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">WEIGHT</span>
+                  <span style="font-size: 18px; line-height: 46px; font-variant-numeric: tabular-nums; white-space: nowrap">{{h.w}}<span style="font-size: 15px; color: {{c.dim}}"> KG</span></span>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px">
+                  <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">OWNED</span>
+                  <div role="group" aria-label="{{h.owned}}" style="display: flex; align-items: center; justify-content: space-between; border: 1px solid {{c.line}}">
+                    <button type="button" aria-label="{{h.less}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+                    <span style="font-size: 18px; font-variant-numeric: tabular-nums">{{h.n}}</span>
+                    <button type="button" aria-label="{{h.more}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button>
+                  </div>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px">
+                  <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">DEFAULT</span>
+                  <button type="button" role="radio" aria-checked="{{h.checked}}" aria-label="{{h.defaultLabel}}" style="width: 44px; height: 46px; padding: 0; border: none; background: none; display: flex; align-items: center; justify-content: flex-start"><span style="width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 1px solid {{h.ring}}; display: flex; align-items: center; justify-content: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{h.dot}}"></span></span></button>
+                </div>
+              </div>
+            </li>
+          </sc-for>
+        </ul>
+        <button type="button" style="align-self: flex-start; height: 44px; box-sizing: border-box; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>ADD HANDLE</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="hp-calc" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 24px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px">
+        <h2 id="hp-calc" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">LOAD A DUMBBELL</h2>
+
+        <div style="display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <span id="lp-weight" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">WEIGHT</span>
+            <div role="group" aria-labelledby="lp-weight" style="display: flex; align-items: center; justify-content: space-between; border: 1px solid {{c.line}}">
+              <button type="button" aria-label="Lighter by 0.25 kg" style="width: 56px; height: 56px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+              <span style="font-size: 40px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums">8<span style="font-size: 15px; font-weight: 400; color: {{c.dim}}"> KG</span></span>
+              <button type="button" aria-label="Heavier by 0.25 kg" style="width: 56px; height: 56px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button>
+            </div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <label for="calcp-handle" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">HANDLE</label>
+            <div style="position: relative">
+              <select id="calcp-handle" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 32px 0 12px; appearance: none; -webkit-appearance: none; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px">
+                <option>Dumbbell handle, 1.25 kg</option>
+                <option>EZ bar, 4.5 kg</option>
+              </select>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+            </div>
+          </div>
+        </div>
+
+        <svg viewBox="100 0 320 196" width="100%" role="img" aria-label="One dumbbell: a 1.25 kg handle with 2.5, 0.5 and 0.5 kg chips on each side, heaviest nearest the grip" style="display: block; font-family: Saira, sans-serif">
+          <text x="163" y="20" text-anchor="middle" font-size="12" font-weight="500" letter-spacing="1.7" fill="{{c.dim}}">3.5 KG</text>
+          <text x="357" y="20" text-anchor="middle" font-size="12" font-weight="500" letter-spacing="1.7" fill="{{c.dim}}">3.5 KG</text>
+          <path d="M137 32v-4h52v4M331 32v-4h52v4" fill="none" stroke="{{c.line}}" stroke-width="1"></path>
+          <rect x="112" y="96" width="296" height="8" fill="none" stroke="{{c.fg}}" stroke-width="1"></rect>
+          <rect x="200" y="93" width="120" height="14" fill="{{c.bg}}" stroke="{{c.fg}}" stroke-width="1"></rect>
+          <path d="M215 93v14M230 93v14M245 93v14M260 93v14M275 93v14M290 93v14M305 93v14" stroke="{{c.off}}" stroke-width="1"></path>
+          <rect x="192" y="84" width="8" height="32" fill="{{c.bg}}" stroke="{{c.fg}}" stroke-width="1"></rect>
+          <rect x="320" y="84" width="8" height="32" fill="{{c.bg}}" stroke="{{c.fg}}" stroke-width="1"></rect>
+          <sc-for list="{{plates}}" as="p" hint-placeholder-count="6">
+            <rect x="{{p.x}}" y="{{p.y}}" width="{{p.w}}" height="{{p.h}}" fill="{{c.accentFill}}" stroke="{{c.accentText}}" stroke-width="1"></rect>
+            <text x="{{p.cx}}" y="186" text-anchor="middle" font-size="12" font-weight="500" fill="{{c.fg}}" style="font-variant-numeric: tabular-nums">{{p.label}}</text>
+          </sc-for>
+          <text x="260" y="132" text-anchor="middle" font-size="12" font-weight="500" letter-spacing="1.7" fill="{{c.dim}}">HANDLE</text>
+        </svg>
+
+        <div style="display: flex; flex-direction: column; gap: 16px; padding-top: 16px; border-top: 1px solid {{c.line}}">
+          <span style="font-size: 18px; line-height: 24px; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: {{c.accentText}}">8.25 KG LOADED · 3.5 EACH SIDE: 2.5 + 0.5 + 0.5</span>
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">NEXT LIGHTER</span>
+            <span style="line-height: 20px; font-variant-numeric: tabular-nums">7.25 kg <span style="color: {{c.dim}}">(3.0 each side: 2.5 + 0.5)</span></span>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">FOR 2 DUMBBELLS</span>
+            <span style="line-height: 20px; font-variant-numeric: tabular-nums">2 handles, 4 × 2.5 kg, 8 × 0.5 kg</span>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">YOU OWN</span>
+            <span style="display: flex; align-items: center; gap: 8px; line-height: 20px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"></path></svg>Enough</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav aria-label="Main" style="position: sticky; bottom: 0; z-index: 2; height: 64px; flex-shrink: 0; box-sizing: border-box; background: {{c.bg}}; border-top: 1px solid {{c.line}}; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
+      <a href="#" aria-current="{{t.current}}" style="min-width: 0; margin-top: -1px; border-top: 2px solid {{t.mark}}; color: {{t.color}}; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.04em; white-space: nowrap">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{t.icon}}"></path></svg>
+        <span>{{t.label}}</span>
+      </a>
+    </sc-for>
+  </nav>
+</div>
+</sc-if>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"$preview":{"width":1280,"height":1060}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'dark') === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    c.accentFade = dark ? 'linear-gradient(135deg, rgba(95,212,230,0.32) 0px, rgba(95,212,230,0.24) 24px, rgba(95,212,230,0.16) 64px, rgba(95,212,230,0.10) 120px, rgba(95,212,230,0.06) 200px, rgba(95,212,230,0.06) 100%)' : 'linear-gradient(135deg, rgba(0,157,191,0.32) 0px, rgba(0,157,191,0.24) 24px, rgba(0,157,191,0.16) 64px, rgba(0,157,191,0.10) 120px, rgba(0,157,191,0.06) 200px, rgba(0,157,191,0.06) 100%)';
+
+    const icons = {
+      DASHBOARD: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+      STATS: 'M2 18l6-6 4 4 9-9M15 7h6v6',
+      ROUTINES: 'M5 6h14M5 12h14M5 18h9',
+      EXERCISES: 'M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12',
+      EQUIPMENT: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z',
+      SETTINGS: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'
+    };
+    const here = 'EQUIPMENT';
+    const menu = Object.keys(icons).map(label => ({
+      label, icon: icons[label],
+      color: label === here ? c.accentText : c.dim,
+      mark: label === here ? c.accent : 'transparent',
+      bg: label === here ? c.accentFill : 'transparent',
+      current: label === here ? 'page' : 'false'
+    }));
+
+    // viewport: wide = side menu (page >= 900 px); phone = top bar + bottom tab bar (page < 600 px).
+    // On phone EQUIPMENT lives under MORE, so MORE is the current tab.
+    const phone = (this.props.viewport ?? 'wide') === 'phone';
+    const wide = !phone;
+    const tabIcons = {
+      HOME: icons.DASHBOARD, STATS: icons.STATS, ROUTINES: icons.ROUTINES, EXERCISES: icons.EXERCISES,
+      MORE: 'M4 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0zM10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0zM17 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z'
+    };
+    const tabs = Object.keys(tabIcons).map(label => ({
+      label, icon: tabIcons[label],
+      color: label === 'MORE' ? c.accentText : c.dim,
+      mark: label === 'MORE' ? c.accent : 'transparent',
+      current: label === 'MORE' ? 'true' : 'false'
+    }));
+
+    const chips = [['2.5', 4], ['1.25', 4], ['0.5', 8]].map(([w, n]) => ({
+      w, n: String(n), owned: w + ' kg chips owned',
+      less: 'One fewer ' + w + ' kg chip', more: 'One more ' + w + ' kg chip', remove: 'Remove the ' + w + ' kg chip'
+    }));
+    const handles = [['Dumbbell handle', '1.25', 2, true], ['EZ bar', '4.5', 1, false]].map(([name, w, n, def]) => ({
+      name, w, n: String(n), owned: name + ', number owned',
+      checked: def ? 'true' : 'false',
+      ring: def ? c.accentText : c.dim,
+      dot: def ? c.accentText : 'transparent',
+      defaultLabel: def ? name + ' is the default' : 'Make ' + name + ' the default',
+      less: 'One fewer ' + name, more: 'One more ' + name, remove: 'Remove ' + name
+    }));
+
+    // one side, from the grip outward; mirrored on the other side. Height grows with chip weight.
+    const side = [{ kg: 2.5, w: 16, h: 120 }, { kg: 0.5, w: 10, h: 64 }, { kg: 0.5, w: 10, h: 64 }];
+    const plates = [];
+    let left = 189, right = 331;
+    side.forEach(p => {
+      const lx = left - p.w, rx = right;
+      const y = 100 - p.h / 2;
+      plates.push({ x: lx, y, w: p.w, h: p.h, cx: lx + p.w / 2, label: String(p.kg) });
+      plates.push({ x: rx, y, w: p.w, h: p.h, cx: rx + p.w / 2, label: String(p.kg) });
+      left = lx - 8; right = rx + p.w + 8;
+    });
+
+    return { c, wide, phone, tabs, menu, chips, handles, plates };
+  }
+}
+</script>
+</body>
+</html>

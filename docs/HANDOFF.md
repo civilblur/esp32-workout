@@ -1,0 +1,24 @@
+# Handoff from the sibling projects (2026-12-24)
+
+Both sibling projects run on the same board model (Guition ESP32-4848S040). Read only: copy from them, never write,
+build, flash or run anything there.
+
+| Project | Path | What to take |
+| --- | --- | --- |
+| esp32-music-display ("NERV OS") | `/Users/caw/git/esp32-music-display` | Home Assistant (`components/home_assistant`, `docs/features/home_assistant.md`), auto sleep / auto dim / presence (`components/screen_schedule`, `docs/features/screen_schedule.md`), media player control (`components/player`, `components/trigger`) |
+| esp32-commute-simple | `/Users/caw/git/esp32-commute-simple` | Repo structure, board bring-up, `shared`, `ui_kit`, `network`, `local_time`, `logbook`, `copy`, `settings`, `setup`, the simulator, host tests, `tools/` (`device.sh`, `sim.sh`, `test-host.sh`), partition table |
+
+## Copied so far
+
+| Path | From |
+| --- | --- |
+| `docs/foundations/` | esp32-commute-simple (project-only parts already stripped there). esp32-music-display has a newer set with project-only blocks; compare when a rule seems missing. |
+| `docs/HARDWARE.md`, `docs/references/` | esp32-commute-simple |
+
+## What to skip
+
+- SL, Trafiklab, weather, calendar, favourites, commute (esp32-commute-simple); Plex, CalDAV/TODO, alert, pattern lock,
+  device stats (esp32-music-display), unless the owner asks for them.
+- The NERV look: this project uses `docs/DESIGN-LANGUAGE.md`.
+
+- To copy (owner, 2026-12-24): esp32-music-display `tools/boot_version.py` and its use in `tools/device.sh` (boot version bump per flash), adapted to SIBYL SYSTEM OS; its boot heading and ABOUT screen as the pattern.

@@ -1,0 +1,510 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Dumbbell.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Dumbbell view",
+      "w": 480,
+      "x": 1680,
+      "y": 260
+    },
+    "ExerciseEdit.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Edit exercise in routine",
+      "w": 480,
+      "x": 560,
+      "y": 3880
+    },
+    "ExercisePicture.dc.html": {
+      "h": 168,
+      "page": "device",
+      "title": "Exercise picture (component)",
+      "w": 168,
+      "x": 1240,
+      "y": 2840
+    },
+    "ExercisePictures.dc.html": {
+      "h": 700,
+      "page": "device",
+      "title": "Exercise pictures (all 15)",
+      "w": 960,
+      "x": 1680,
+      "y": 3880
+    },
+    "Home.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Home",
+      "w": 480,
+      "x": 0,
+      "y": 260
+    },
+    "HomeRunning.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Home · session running",
+      "w": 480,
+      "x": 2240,
+      "y": 260
+    },
+    "Keyboard.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Keyboard (names only)",
+      "w": 480,
+      "x": 1120,
+      "y": 3880
+    },
+    "LightDumbbell.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Dumbbell view · light",
+      "w": 480,
+      "x": 1680,
+      "y": 1980
+    },
+    "LightFollow.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Light follow",
+      "w": 480,
+      "x": 2240,
+      "y": 1120
+    },
+    "LightHome.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Home · light",
+      "w": 480,
+      "x": 0,
+      "y": 1980
+    },
+    "LightRestTimer.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Rest timer · light",
+      "w": 480,
+      "x": 1120,
+      "y": 1980
+    },
+    "LightRoutines.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Routines · light",
+      "w": 480,
+      "x": 2240,
+      "y": 1980
+    },
+    "LightSessionSet.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Log a set · light",
+      "w": 480,
+      "x": 560,
+      "y": 1980
+    },
+    "LightSettings.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Settings · light",
+      "w": 480,
+      "x": 2800,
+      "y": 1980
+    },
+    "MuscleIcon.dc.html": {
+      "h": 80,
+      "page": "device",
+      "title": "Icon component",
+      "w": 120,
+      "x": 1040,
+      "y": 2840
+    },
+    "MuscleIcons.dc.html": {
+      "h": 680,
+      "page": "device",
+      "title": "Muscle group icons",
+      "w": 960,
+      "x": 0,
+      "y": 2840
+    },
+    "Music.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Music and triggers",
+      "w": 480,
+      "x": 1120,
+      "y": 1120
+    },
+    "Pairing.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Pair with the server",
+      "w": 480,
+      "x": 2800,
+      "y": 1120
+    },
+    "RestTimer.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Session: resting",
+      "w": 480,
+      "x": 1120,
+      "y": 260
+    },
+    "RoutineEdit.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Edit routine",
+      "w": 480,
+      "x": 0,
+      "y": 3880
+    },
+    "RoutineEditAdd.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Edit routine · add exercise",
+      "w": 480,
+      "x": 2720,
+      "y": 3880
+    },
+    "Routines.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Routines",
+      "w": 480,
+      "x": 0,
+      "y": 1120
+    },
+    "SessionHowTo.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Session · how to (picture + note)",
+      "w": 480,
+      "x": 3360,
+      "y": 260
+    },
+    "SessionMenu.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Session: set menu",
+      "w": 480,
+      "x": 2800,
+      "y": 260
+    },
+    "SessionSet.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Session: log a set",
+      "w": 480,
+      "x": 560,
+      "y": 260
+    },
+    "Settings.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Settings",
+      "w": 480,
+      "x": 1680,
+      "y": 1120
+    },
+    "Stats.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Stats",
+      "w": 480,
+      "x": 560,
+      "y": 1120
+    },
+    "WebDashboard.dc.html": {
+      "expand": "fill",
+      "h": 600,
+      "page": "web",
+      "title": "Dashboard",
+      "w": 1280,
+      "x": 1360,
+      "y": 260
+    },
+    "WebDashboardPhone.dc.html": {
+      "h": 750,
+      "page": "web",
+      "title": "Dashboard · phone",
+      "w": 390,
+      "x": 5490,
+      "y": 260
+    },
+    "WebEquipment.dc.html": {
+      "expand": "fill",
+      "h": 1060,
+      "page": "web",
+      "title": "Equipment",
+      "w": 1280,
+      "x": 0,
+      "y": 1560
+    },
+    "WebEquipmentPhone.dc.html": {
+      "h": 1710,
+      "page": "web",
+      "title": "Equipment · phone",
+      "w": 390,
+      "x": 5020,
+      "y": 260
+    },
+    "WebExercises.dc.html": {
+      "expand": "fill",
+      "h": 1300,
+      "page": "web",
+      "title": "Exercises",
+      "w": 1280,
+      "x": 0,
+      "y": 3640
+    },
+    "WebExercisesEditPhone.dc.html": {
+      "h": 1110,
+      "page": "web",
+      "title": "Edit exercise · phone",
+      "w": 390,
+      "x": 8780,
+      "y": 260
+    },
+    "WebExercisesPhone.dc.html": {
+      "h": 1270,
+      "page": "web",
+      "title": "Exercises · phone",
+      "w": 390,
+      "x": 8310,
+      "y": 260
+    },
+    "WebLogin.dc.html": {
+      "expand": "fill",
+      "h": 800,
+      "page": "web",
+      "title": "Log in",
+      "w": 1280,
+      "x": 0,
+      "y": 260
+    },
+    "WebLoginPhone.dc.html": {
+      "h": 844,
+      "page": "web",
+      "title": "Log in · phone",
+      "w": 390,
+      "x": 5960,
+      "y": 260
+    },
+    "WebRoutineEditor.dc.html": {
+      "expand": "fill",
+      "h": 1380,
+      "page": "web",
+      "title": "Routine editor",
+      "w": 1280,
+      "x": 2720,
+      "y": 260
+    },
+    "WebRoutineEditorPhone.dc.html": {
+      "h": 1830,
+      "page": "web",
+      "title": "Routine editor · phone",
+      "w": 390,
+      "x": 4550,
+      "y": 260
+    },
+    "WebSession.dc.html": {
+      "expand": "fill",
+      "h": 760,
+      "page": "web",
+      "title": "Session (web, away from home)",
+      "w": 1280,
+      "x": 0,
+      "y": 2760
+    },
+    "WebSessionOverPhone.dc.html": {
+      "h": 844,
+      "page": "web",
+      "title": "Rest over · phone (alarm plays)",
+      "w": 390,
+      "x": 7840,
+      "y": 260
+    },
+    "WebSessionPhone.dc.html": {
+      "h": 844,
+      "page": "web",
+      "title": "Session · phone",
+      "w": 390,
+      "x": 6900,
+      "y": 260
+    },
+    "WebSessionRest.dc.html": {
+      "expand": "fill",
+      "h": 760,
+      "page": "web",
+      "title": "Rest timer (web)",
+      "w": 1280,
+      "x": 1360,
+      "y": 2760
+    },
+    "WebSessionRestPhone.dc.html": {
+      "h": 844,
+      "page": "web",
+      "title": "Rest timer · phone",
+      "w": 390,
+      "x": 7370,
+      "y": 260
+    },
+    "WebSettings.dc.html": {
+      "expand": "fill",
+      "h": 1020,
+      "page": "web",
+      "title": "Settings",
+      "w": 1280,
+      "x": 1360,
+      "y": 1560
+    },
+    "WebSettingsPhone.dc.html": {
+      "h": 2040,
+      "page": "web",
+      "title": "Settings · phone",
+      "w": 390,
+      "x": 6430,
+      "y": 260
+    },
+    "WebStats.dc.html": {
+      "expand": "fill",
+      "h": 2800,
+      "page": "web",
+      "title": "Stats",
+      "w": 1280,
+      "x": 2720,
+      "y": 1760
+    },
+    "WebStatsPhone.dc.html": {
+      "h": 6430,
+      "page": "web",
+      "title": "Stats · phone",
+      "w": 390,
+      "x": 4080,
+      "y": 260
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-12-24T07:00:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "page": "device",
+    "view": "canvas"
+  },
+  "notes": {
+    "t1": {
+      "kind": "title1",
+      "maxW": 2720,
+      "page": "device",
+      "text": "Device · home and session",
+      "x": 0,
+      "y": 0
+    },
+    "t2": {
+      "kind": "title1",
+      "maxW": 3280,
+      "page": "device",
+      "text": "Device · routines, stats, music, settings",
+      "x": 0,
+      "y": 860
+    },
+    "t3": {
+      "kind": "title1",
+      "maxW": 3280,
+      "page": "device",
+      "text": "Device · light mode",
+      "x": 0,
+      "y": 1720
+    },
+    "t4": {
+      "kind": "title1",
+      "maxW": 1160,
+      "page": "device",
+      "text": "Muscle group icons",
+      "x": 0,
+      "y": 2580
+    },
+    "t5": {
+      "kind": "title1",
+      "maxW": 1600,
+      "page": "device",
+      "text": "Device · editing",
+      "x": 0,
+      "y": 3620
+    },
+    "w1": {
+      "kind": "title1",
+      "maxW": 4000,
+      "page": "web",
+      "text": "Web app",
+      "x": 0,
+      "y": 0
+    }
+  },
+  "order": [
+    "Home.dc.html",
+    "SessionSet.dc.html",
+    "RestTimer.dc.html",
+    "Dumbbell.dc.html",
+    "HomeRunning.dc.html",
+    "Routines.dc.html",
+    "Stats.dc.html",
+    "Music.dc.html",
+    "Settings.dc.html",
+    "LightFollow.dc.html",
+    "Pairing.dc.html",
+    "LightHome.dc.html",
+    "LightSessionSet.dc.html",
+    "LightRestTimer.dc.html",
+    "LightDumbbell.dc.html",
+    "LightRoutines.dc.html",
+    "LightSettings.dc.html",
+    "MuscleIcons.dc.html",
+    "MuscleIcon.dc.html",
+    "WebLogin.dc.html",
+    "WebDashboard.dc.html",
+    "WebRoutineEditor.dc.html",
+    "WebEquipment.dc.html",
+    "WebSettings.dc.html",
+    "SessionMenu.dc.html",
+    "RoutineEdit.dc.html",
+    "ExerciseEdit.dc.html",
+    "Keyboard.dc.html",
+    "WebStats.dc.html",
+    "WebStatsPhone.dc.html",
+    "WebRoutineEditorPhone.dc.html",
+    "WebEquipmentPhone.dc.html",
+    "ExercisePictures.dc.html",
+    "WebDashboardPhone.dc.html",
+    "WebLoginPhone.dc.html",
+    "WebSettingsPhone.dc.html",
+    "WebSession.dc.html",
+    "WebSessionPhone.dc.html",
+    "WebSessionRest.dc.html",
+    "WebSessionRestPhone.dc.html",
+    "WebSessionOverPhone.dc.html",
+    "ExercisePicture.dc.html",
+    "SessionHowTo.dc.html",
+    "WebExercises.dc.html",
+    "WebExercisesPhone.dc.html",
+    "WebExercisesEditPhone.dc.html",
+    "RoutineEditAdd.dc.html"
+  ],
+  "pages": [
+    {
+      "id": "device",
+      "name": "Device"
+    },
+    {
+      "id": "web",
+      "name": "Web app"
+    }
+  ],
+  "title": "Workout display mockups"
+}

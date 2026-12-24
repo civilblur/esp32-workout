@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device: pair with server</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="height: 32px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; border-bottom: 1px solid {{c.line}}">
+    <span style="font-variant-numeric: tabular-nums; color: {{c.fg}}">07:42</span>
+    <span>NOT PAIRED</span>
+  </div>
+
+  <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; padding: 0 20px 0 8px; gap: 4px">
+    <button type="button" aria-label="Back to settings" style="width: 48px; height: 48px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
+    <span style="flex-grow: 1; font-size: 20px; line-height: 24px">Pair with the server</span>
+    <sc-if value="{{noServer}}" hint-placeholder-val="{{ false }}">
+      <button type="button" style="height: 44px; padding: 0 12px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">SET ADDRESS</button>
+    </sc-if>
+  </div>
+
+  <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 16px 20px; display: flex; flex-direction: column">
+    <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">PAIRING CODE</span>
+    <div role="group" aria-label="{{codeAria}}" style="margin-top: 8px; display: flex; gap: 8px">
+      <sc-for list="{{boxes}}" as="b" hint-placeholder-count="6">
+        <div style="flex: 1 1 0; height: 52px; margin-left: {{b.gap}}px; box-sizing: border-box; border: 1px solid {{b.border}}; display: flex; align-items: center; justify-content: center; position: relative; font-size: 28px; font-weight: 300; line-height: 32px; font-variant-numeric: tabular-nums">
+          <span>{{b.digit}}</span>
+          <sc-if value="{{b.caret}}" hint-placeholder-val="{{ false }}">
+            <span style="position: absolute; left: 50%; top: 14px; width: 1px; height: 24px; background: {{c.accent}}"></span>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+    <span role="status" style="margin-top: 8px; height: 24px; font-size: 16px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{msg.color}}">{{msg.text}}</span>
+
+    <div style="margin-top: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+        <button type="button" style="height: 48px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 28px; font-weight: 300; line-height: 32px; font-variant-numeric: tabular-nums">1</button>
+        <button type="button" style="height: 48px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 28px; font-weight: 300; line-height: 32px; font-variant-numeric: tabular-nums">2</button>
+        <button type="button" style="height: 48px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 28px; font-weight: 300; line-height: 32px; font-variant-numeric: tabular-nums">3</button>
+        <button type="button" style="height: 48px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 28px; font-weight: 300; line-height: 32px; font-variant-numeric: tabular-nums">4</button>
+        <button type="button" style="height: 48px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 28px; font-weight: 300; line-height: 32px; font-variant-numeric: tabular-nums">5</button>
+        <button type="button" style="height: 48px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 28px; font-weight: 300; line-height: 32px; font-variant-numeric: tabular-nums">6</button>
+        <button type="button" style="height: 48px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 28px; font-weight: 300; line-height: 32px; font-variant-numeric: tabular-nums">7</button>
+        <button type="button" style="height: 48px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 28px; font-weight: 300; line-height: 32px; font-variant-numeric: tabular-nums">8</button>
+        <button type="button" style="height: 48px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 28px; font-weight: 300; line-height: 32px; font-variant-numeric: tabular-nums">9</button>
+        <div></div>
+        <button type="button" style="height: 48px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 28px; font-weight: 300; line-height: 32px">0</button>
+        <button type="button" aria-label="Delete last digit" style="height: 48px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 6h11v12H9l-6-6zM12 9l6 6M18 9l-6 6"></path></svg></button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["typing","wrong","noserver"],"default":"typing"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'dark') === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    const theme = dark ? 'dark' : 'light';
+    const state = this.props.state ?? 'typing';
+    // Same page for every number entry: header, field, one status line, keypad. Pairs on the 6th digit, no button.
+    const entered = state === 'wrong' ? ['4', '1', '7', '2', '0', '9'] : ['4', '1', '7'];
+    const boxes = [0, 1, 2, 3, 4, 5].map((i) => ({
+      digit: entered[i] ?? '',
+      caret: state !== 'wrong' && i === entered.length,
+      border: state === 'wrong' ? c.warn : (i === entered.length ? c.accent : (i < entered.length ? c.dim : c.line)),
+      gap: i === 3 ? 8 : 0
+    }));
+    const msg = {
+      typing: { text: 'Find it in the web app under Settings', color: c.dim },
+      wrong: { text: 'Wrong code. Get a new one in the web app', color: c.warn },
+      noserver: { text: 'Server not found on this network', color: c.warn }
+    }[state];
+    return { c, theme, boxes, msg, noServer: state === 'noserver', codeAria: 'Pairing code, ' + entered.length + ' of 6 digits entered' };
+  }
+}
+</script>
+</body>
+</html>
