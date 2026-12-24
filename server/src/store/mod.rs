@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod devices;
+pub mod ha_options;
 pub mod records;
 
 use crate::error::StoreError;

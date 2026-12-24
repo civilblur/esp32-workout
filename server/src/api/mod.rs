@@ -1,6 +1,7 @@
 use crate::auth::LoginLimiter;
 use crate::clock::Clock;
 use crate::pairing::Pairing;
+use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES};
 use crate::store::Store;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
@@ -11,6 +12,7 @@ pub mod accounts;
 pub mod extract;
 pub mod health;
 pub mod pairing;
+pub mod sync;
 pub mod web;
 
 #[derive(Clone)]
@@ -76,6 +78,17 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/device", get(pairing::device))
         .route("/api/v1/devices", get(pairing::list))
         .route("/api/v1/devices/{id}", delete(pairing::revoke))
+        .route(
+            "/api/v1/sync",
+            post(sync::push).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
+        )
+        .route("/api/v1/changes", get(sync::changes))
+        .route(
+            "/api/v1/ha-options",
+            get(sync::get_ha_options)
+                .put(sync::put_ha_options)
+                .layer(DefaultBodyLimit::max(MAX_HA_OPTIONS_BYTES)),
+        )
         .fallback(web::fallback)
         .with_state(state)
 }
