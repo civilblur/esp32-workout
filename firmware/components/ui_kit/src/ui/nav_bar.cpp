@@ -12,7 +12,6 @@ namespace {
 
 constexpr int32_t kSideWidth = 124;  // room kept at each side of the title for the back button
 constexpr int32_t kChevronHeight = 20;
-constexpr int32_t kChevronStroke = 3;
 constexpr int32_t kBackPadLeft = kSpace8;  // the chevron's ink starts at Inset::screen
 
 lv_obj_t* make_back_button(lv_obj_t* bar, const BilingualText& label, std::function<void()> on_back) {
@@ -29,7 +28,7 @@ lv_obj_t* make_back_button(lv_obj_t* bar, const BilingualText& label, std::funct
   tag.gap = Gap::tight;
   tag.is_column = false;
   lv_obj_set_style_opa(back, LV_OPA_40, LV_STATE_PRESSED);
-  internal::make_chevron(back, true, kChevronHeight, kChevronStroke, kColorAccent);
+  internal::make_chevron(back, true, kChevronHeight, kColorAccent);
   if (!label.primary.empty()) {
     lv_obj_t* text = make_bilingual_label(back, label, Role::button);
     internal::fit_bilingual_to_text(text);

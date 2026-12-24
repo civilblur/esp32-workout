@@ -51,10 +51,10 @@ void draw_fan_parts(lv_event_t* e, int32_t bars, const FanLook& look) {
   }
 }
 
-// The Wi-Fi list's fan: bars (the event's user data) lit in the label colour.
+// The Wi-Fi list's fan: bars (the event's user data) lit in the label colour, the rest in off.
 void draw_fan(lv_event_t* e) {
   const auto bars = static_cast<int32_t>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
-  draw_fan_parts(e, bars, {kColorLabel, kColorTertiaryLabel, kListFanArcStep});
+  draw_fan_parts(e, bars, {kColorLabel, kColorOff, kListFanArcStep});
 }
 
 // A padlock: a rounded body and a shackle over it, centred in the icon's height like the fan beside it.
@@ -67,9 +67,9 @@ void draw_lock(lv_event_t* e) {
   const lv_area_t body{area.x1, area.y2 - lift - kLockBodyHeight + 1, area.x1 + kLockWidth - 1, area.y2 - lift};
   lv_draw_rect_dsc_t rect;
   lv_draw_rect_dsc_init(&rect);
-  rect.bg_color = kColorLabel;
+  rect.bg_color = kColorSecondaryLabel;
   rect.bg_opa = LV_OPA_COVER;
-  rect.radius = 2;
+  rect.radius = 0;
   lv_draw_rect(lv_event_get_layer(e), &rect, &body);
   lv_draw_arc_dsc_t arc;
   lv_draw_arc_dsc_init(&arc);
@@ -78,7 +78,7 @@ void draw_lock(lv_event_t* e) {
   arc.width = 2;
   arc.start_angle = 180;
   arc.end_angle = 360;
-  arc.color = kColorLabel;
+  arc.color = kColorSecondaryLabel;
   lv_draw_arc(lv_event_get_layer(e), &arc);
 }
 

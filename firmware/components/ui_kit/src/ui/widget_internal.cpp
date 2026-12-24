@@ -4,6 +4,7 @@
 #include <string>
 
 #include "ui_kit/fonts.h"
+#include "ui_kit/icons.h"
 #include "ui_kit/tokens.h"
 
 namespace ui_kit::internal {
@@ -27,6 +28,9 @@ lv_obj_t* make_field_textarea(lv_obj_t* field, std::string_view text) {
   lv_obj_set_style_pad_left(textarea, kCursorPx, 0);
   lv_obj_set_style_border_side(textarea, LV_BORDER_SIDE_LEFT, LV_PART_CURSOR);
   lv_obj_set_style_border_width(textarea, kCursorPx, LV_PART_CURSOR);
+  // The caret is 2 x 24 px: the letter's box is the font's line (26 px), the padding trims 1 px at each end.
+  lv_obj_set_style_pad_top(textarea, -(kCursorPx + kSpace2 / 2), LV_PART_CURSOR);
+  lv_obj_set_style_pad_bottom(textarea, -(kCursorPx + kSpace2 / 2), LV_PART_CURSOR);
   lv_obj_set_style_border_color(textarea, kColorAccent, LV_PART_CURSOR);
   lv_obj_set_style_anim_duration(textarea, kCursorBlinkMs, LV_PART_CURSOR);
   lv_obj_set_style_opa(textarea, LV_OPA_TRANSP, LV_PART_CURSOR);
@@ -35,6 +39,18 @@ lv_obj_t* make_field_textarea(lv_obj_t* field, std::string_view text) {
   lv_obj_remove_flag(textarea, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_CLICK_FOCUSABLE | LV_OBJ_FLAG_SCROLL_ON_FOCUS));
   lv_textarea_set_text(textarea, std::string(text).c_str());
   return textarea;
+}
+
+void style_field(lv_obj_t* field, lv_obj_t* textarea) {
+  lv_obj_set_height(field, kButtonHeight);
+  lv_obj_set_style_radius(field, kRadius, 0);
+  lv_obj_set_style_border_width(field, kSeparatorPx, 0);
+  lv_obj_set_style_border_color(field, kColorSeparator, 0);
+  lv_obj_set_style_border_color(field, kColorAccent, LV_STATE_FOCUSED);
+  lv_obj_set_style_pad_hor(field, kSpace12, 0);
+  lv_obj_set_style_pad_ver(field, 0, 0);
+  on_event(textarea, LV_EVENT_FOCUSED, [field](lv_event_t*) { lv_obj_add_state(field, LV_STATE_FOCUSED); });
+  on_event(textarea, LV_EVENT_DEFOCUSED, [field](lv_event_t*) { lv_obj_remove_state(field, LV_STATE_FOCUSED); });
 }
 
 lv_obj_t* make_box(lv_obj_t* parent) {
@@ -106,28 +122,13 @@ void fit_bilingual_to_text(lv_obj_t* text) {
   }
 }
 
-lv_obj_t* make_chevron(lv_obj_t* parent, bool points_left, int32_t height, int32_t stroke, lv_color_t color) {
-  const int32_t half = height / 2;
-  const int32_t depth = half;  // iOS chevrons are a right angle
-  const int32_t inset = stroke / 2 + 1;
-  auto* points = new std::array<lv_point_precise_t, 3>{};
-  const int32_t tip_x = points_left ? inset : depth + inset;
-  const int32_t open_x = points_left ? depth + inset : inset;
-  (*points)[0] = {open_x, inset};
-  (*points)[1] = {tip_x, inset + half};
-  (*points)[2] = {open_x, inset + 2 * half};
-  lv_obj_t* line = lv_line_create(parent);
-  lv_line_set_points_mutable(line, points->data(), points->size());
-  lv_obj_set_style_line_width(line, stroke, 0);
-  lv_obj_set_style_line_color(line, color, 0);
-  lv_obj_set_style_line_rounded(line, true, 0);
-  constexpr int32_t kLastPointPx = 1;  // a point at x (or y) needs x + 1 px of box to be drawn
-  lv_obj_set_size(line, depth + 2 * inset + kLastPointPx, 2 * half + 2 * inset + kLastPointPx);
-  tags::tag(line, tags::Kind::icon).icon_px = 2 * half + 2 * inset + kLastPointPx;
-  lv_obj_add_event_cb(
-      line, [](lv_event_t* e) { delete static_cast<std::array<lv_point_precise_t, 3>*>(lv_event_get_user_data(e)); },
-      LV_EVENT_DELETE, points);
-  return line;
+lv_obj_t* make_chevron(lv_obj_t* parent, bool points_left, int32_t px, lv_color_t color) {
+  // A glyph of the outline icon font: 16 px in a list row, 20 px in the header.
+  const lv_font_t* font = px >= 20 ? &font_icon_tab : &font_icon_small;
+  lv_obj_t* chevron = make_sized_icon(parent, points_left ? kIconChevronLeft : kIconChevronRight, font, px, color);
+  // The glyph's line is shorter than its box: centre it in the box, so it shares its centre with the words beside it.
+  lv_obj_set_style_pad_top(chevron, (px - font->line_height) / 2, 0);
+  return chevron;
 }
 
 void add_top_separator(lv_obj_t* obj, int32_t inset) {

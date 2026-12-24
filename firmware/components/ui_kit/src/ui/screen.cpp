@@ -29,7 +29,14 @@ lv_obj_t* make_scroll_column(lv_obj_t* parent) {
   lv_obj_t* column = stack(parent, Gap::between_cards);
   lv_obj_add_flag(column, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(column, LV_DIR_VER);
-  lv_obj_set_scrollbar_mode(column, LV_SCROLLBAR_MODE_OFF);
+  // The thumb shows whenever the column is taller than the screen: 2 px in `off`, 8 px from the screen's right edge
+  // (x 470..471).
+  lv_obj_set_scrollbar_mode(column, LV_SCROLLBAR_MODE_AUTO);
+  lv_obj_set_style_width(column, kSpace2, LV_PART_SCROLLBAR);
+  lv_obj_set_style_pad_right(column, kSpace8, LV_PART_SCROLLBAR);
+  lv_obj_set_style_bg_color(column, kColorOff, LV_PART_SCROLLBAR);
+  lv_obj_set_style_bg_opa(column, LV_OPA_COVER, LV_PART_SCROLLBAR);
+  lv_obj_set_style_radius(column, 0, LV_PART_SCROLLBAR);
   lv_obj_set_size(column, LV_PCT(100), LV_PCT(100));
   set_inset_sides(column, Inset::screen);
   set_edges(column, Gap::under_bar, Gap::under_bar);

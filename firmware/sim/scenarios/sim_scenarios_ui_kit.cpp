@@ -54,6 +54,42 @@ void open_type_screen(LanguageMode mode) {
   lv_screen_load(screen);
 }
 
+// ---- Checks on a built screen (the outline widgets, plan 3a task 5) ----
+
+std::string to_hex(lv_color_t color) {
+  char text[8];
+  std::snprintf(text, sizeof text, "#%02X%02X%02X", color.red, color.green, color.blue);
+  return text;
+}
+
+// The colour the screen draws at (x, y), as the panel's RGB565 keeps it.
+lv_color_t pixel_at(lv_obj_t* screen, int32_t x, int32_t y) {
+  lv_draw_buf_t* snapshot = lv_snapshot_take(screen, LV_COLOR_FORMAT_RGB565);
+  lv_color_t result{};
+  if (snapshot != nullptr) {
+    const auto* row = reinterpret_cast<const uint16_t*>(snapshot->data + static_cast<size_t>(y) * snapshot->header.stride);
+    const uint16_t pixel = row[x];
+    result = lv_color_make(static_cast<uint8_t>(((pixel >> 11) & 0x1F) * 255 / 31),
+                           static_cast<uint8_t>(((pixel >> 5) & 0x3F) * 255 / 63),
+                           static_cast<uint8_t>((pixel & 0x1F) * 255 / 31));
+    lv_draw_buf_destroy(snapshot);
+  }
+  return result;
+}
+
+// Both colours as RGB565 keeps them.
+bool is_same_on_panel(lv_color_t a, lv_color_t b) {
+  return (a.red >> 3) == (b.red >> 3) && (a.green >> 2) == (b.green >> 2) && (a.blue >> 3) == (b.blue >> 3);
+}
+
+void expect(bool is_ok, const std::string& what) {
+  if (!is_ok) set_sim_scenario_failed("ui_kit: " + what);
+}
+
+void expect_colour(lv_color_t actual, lv_color_t wanted, const std::string& what) {
+  expect(lv_color_eq(actual, wanted), what + " is " + to_hex(actual) + ", not " + to_hex(wanted));
+}
+
 // A full-width row for side-by-side content.
 lv_obj_t* make_row(lv_obj_t* parent) {
   lv_obj_t* row = ui_kit::line(parent, ui_kit::Gap::in_line);
@@ -98,6 +134,30 @@ void open_colors_screen(LanguageMode) {
   lv_screen_load(screen);
 }
 
+// A row has no side inset: its title starts at x 20 and its chevron ends at x 459; a 1 px separator line under it
+// spans x 20..459; the list has no card fill, radius or clip.
+void check_list_row(lv_obj_t* screen, lv_obj_t* list, lv_obj_t* row) {
+  lv_obj_update_layout(screen);
+  lv_area_t title_area, chevron_area, row_area;
+  lv_obj_get_coords(lv_obj_get_child(lv_obj_get_child(row, 0), 0), &title_area);
+  lv_obj_get_coords(lv_obj_get_child(row, static_cast<int32_t>(lv_obj_get_child_count(row)) - 1), &chevron_area);
+  lv_obj_get_coords(row, &row_area);
+  expect(title_area.x1 == 20, "a list row's title starts at x " + std::to_string(title_area.x1) + ", not 20");
+  expect(chevron_area.x2 == 459, "a list row's chevron ends at x " + std::to_string(chevron_area.x2) + ", not 459");
+  expect(lv_obj_get_style_radius(list, LV_PART_MAIN) == 0 && !lv_obj_get_style_clip_corner(list, LV_PART_MAIN) &&
+             lv_obj_get_style_bg_opa(list, LV_PART_MAIN) == LV_OPA_TRANSP,
+         "the grouped list is a card (fill, radius or clip)");
+  expect(row_area.y2 - row_area.y1 + 1 >= 56, "a list row is under 56 px");
+  for (const int32_t x : {20, 100, 459}) {
+    expect(is_same_on_panel(pixel_at(screen, x, row_area.y2), ui_kit::kColorSeparator),
+           "the line under a row at x " + std::to_string(x) + " is " + to_hex(pixel_at(screen, x, row_area.y2)) +
+               ", not the separator");
+  }
+  expect(is_same_on_panel(pixel_at(screen, 19, row_area.y2), ui_kit::kColorBackground) &&
+             is_same_on_panel(pixel_at(screen, 460, row_area.y2), ui_kit::kColorBackground),
+         "the line under a row sticks out of x 20..459");
+}
+
 void open_lists_screen(LanguageMode mode) {
   lv_obj_t* screen = ui_kit::make_screen();
   lv_obj_set_flex_flow(screen, LV_FLEX_FLOW_COLUMN);
@@ -107,13 +167,43 @@ void open_lists_screen(LanguageMode mode) {
 
   lv_obj_t* schedule = ui_kit::make_grouped_list(column);
   ui_kit::add_list_row(schedule, plain("Weekly plan"), "", true, [] {});
-  ui_kit::add_list_row(schedule, plain("Rest time"), "90 s", true, [] {});
+  lv_obj_t* rest_row = ui_kit::add_list_row(schedule, plain("Rest time"), "90 s", true, [] {});
 
   ui_kit::make_section_header(column, plain("Display"));
   lv_obj_t* display = ui_kit::make_grouped_list(column);
   ui_kit::add_switch_row(display, plain("Auto dim"), true, {});
   ui_kit::add_switch_row(display, plain("Night shift"), false, {});
   lv_screen_load(screen);
+  check_list_row(screen, schedule, rest_row);
+}
+
+// The three button styles and a disabled primary one, a refused field and the scroll column's thumb.
+void check_controls(lv_obj_t* screen, lv_obj_t* column, lv_obj_t* primary, lv_obj_t* disabled, lv_obj_t* refused) {
+  lv_obj_update_layout(screen);
+  expect(lv_obj_get_height(primary) == 48, "a primary button is " + std::to_string(lv_obj_get_height(primary)) +
+                                                " px tall, not 48");
+  expect(lv_obj_get_style_border_width(primary, LV_PART_MAIN) == 1, "a primary button's outline is not 1 px");
+  expect_colour(lv_obj_get_style_border_color(primary, LV_PART_MAIN), ui_kit::kColorAccent,
+                "a primary button's outline");
+  expect_colour(lv_obj_get_style_bg_color(primary, LV_PART_MAIN), ui_kit::kColorAccentFill,
+                "a primary button's fill");
+  expect(lv_obj_get_style_radius(primary, LV_PART_MAIN) == 0, "a primary button has a radius");
+  // The disabled primary button (the carried finding): its words are the dim colour and not the colour behind them.
+  lv_obj_t* words = lv_obj_get_child(lv_obj_get_child(disabled, 0), 0);
+  const lv_color_t text = lv_obj_get_style_text_color(words, LV_PART_MAIN);
+  expect_colour(text, ui_kit::kColorSecondaryLabel, "a disabled primary button's text");
+  expect(!lv_color_eq(text, lv_obj_get_style_bg_color(disabled, LV_PART_MAIN)),
+         "a disabled primary button's text has its fill's colour");
+  expect(!lv_color_eq(text, ui_kit::kColorOff), "a disabled primary button's text has the outline's colour");
+  expect_colour(lv_obj_get_style_border_color(disabled, LV_PART_MAIN), ui_kit::kColorOff,
+                "a disabled primary button's outline");
+  expect(!lv_obj_has_flag(disabled, LV_OBJ_FLAG_CLICKABLE), "a disabled button is clickable");
+  expect_colour(lv_obj_get_style_border_color(refused, LV_PART_MAIN), ui_kit::kColorWarn, "a refused field's outline");
+  expect(lv_obj_get_style_border_width(refused, LV_PART_MAIN) == 1, "a field's outline is not 1 px");
+  expect(lv_obj_get_height(refused) == 48, "a field is not 48 px tall");
+  expect(lv_obj_get_style_width(column, LV_PART_SCROLLBAR) == 2, "the scroll thumb is not 2 px wide");
+  expect(lv_obj_get_style_pad_right(column, LV_PART_SCROLLBAR) == 8, "the scroll thumb is not 8 px from the edge");
+  expect(lv_obj_get_scrollbar_mode(column) == LV_SCROLLBAR_MODE_AUTO, "the scroll column's scrollbar is not AUTO");
 }
 
 void open_controls_screen(LanguageMode mode) {
@@ -130,7 +220,11 @@ void open_controls_screen(LanguageMode mode) {
   lv_obj_t* switches = ui_kit::make_grouped_list(column);
   ui_kit::add_switch_row(switches, plain("Auto dim"), true, {});
 
+  lv_obj_t* field = ui_kit::make_text_field(column, "Anna", plain("Name"));
+  ui_kit::set_field_error(field, true);
+
   lv_obj_t* buttons = make_row(column);
+  lv_obj_t* primary = nullptr;
   const struct {
     CopyId id;
     ui_kit::ButtonStyle style;
@@ -140,8 +234,12 @@ void open_controls_screen(LanguageMode mode) {
   for (const auto& kind : kinds) {
     lv_obj_t* button = ui_kit::make_button(buttons, to_bilingual(kind.id, mode), kind.style, [] {});
     lv_obj_set_flex_grow(button, 1);
+    if (primary == nullptr) primary = button;
   }
+  lv_obj_t* disabled = ui_kit::make_button(column, plain("Join"), ui_kit::ButtonStyle::filled, [] {});
+  ui_kit::set_button_enabled(disabled, false);
   lv_screen_load(screen);
+  check_controls(screen, column, primary, disabled, field);
 }
 
 // A field at the top with typed text, then the keyboard at the bottom of the screen, attached to the field (which

@@ -6,8 +6,9 @@
 namespace ui_kit {
 namespace {
 
-constexpr int32_t kSpinnerSmallPx = 18;
-constexpr int32_t kSpinnerLargePx = 56;
+constexpr int32_t kSpinnerSmallPx = 16;
+constexpr int32_t kSpinnerLargePx = 16;  // one size: 16 px (the large one is no longer drawn)
+constexpr int32_t kSpinnerArcPx = 2;
 constexpr uint32_t kSpinnerTurnMs = 1000;
 constexpr int32_t kSpinnerArcDeg = 90;  // the arc that turns, on its track
 
@@ -43,13 +44,12 @@ lv_obj_t* make_spinner(lv_obj_t* parent, SpinnerSize spinner_size) {
   lv_anim_set_duration(&turn, kSpinnerTurnMs);
   lv_anim_set_repeat_count(&turn, LV_ANIM_REPEAT_INFINITE);
   lv_anim_start(&turn);  // LVGL deletes it with the spinner
-  const int32_t stroke = spinner_size == SpinnerSize::small ? 3 : 5;
-  lv_obj_set_style_arc_width(spinner, stroke, 0);
-  lv_obj_set_style_arc_color(spinner, kColorFill, 0);
-  lv_obj_set_style_arc_rounded(spinner, true, 0);
-  lv_obj_set_style_arc_width(spinner, stroke, LV_PART_INDICATOR);
-  lv_obj_set_style_arc_color(spinner, kColorSecondaryLabel, LV_PART_INDICATOR);
-  lv_obj_set_style_arc_rounded(spinner, true, LV_PART_INDICATOR);
+  // An arc of 2 px in the accent colour, no track.
+  lv_obj_set_style_arc_opa(spinner, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_arc_width(spinner, kSpinnerArcPx, 0);
+  lv_obj_set_style_arc_width(spinner, kSpinnerArcPx, LV_PART_INDICATOR);
+  lv_obj_set_style_arc_color(spinner, kColorAccent, LV_PART_INDICATOR);
+  lv_obj_set_style_arc_rounded(spinner, false, LV_PART_INDICATOR);
   tags::tag(spinner, tags::Kind::icon).icon_px = size_px;
   return spinner;
 }

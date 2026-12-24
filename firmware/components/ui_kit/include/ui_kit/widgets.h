@@ -102,6 +102,11 @@ lv_obj_t* make_grouped_list(lv_obj_t* parent);
 // (darkens while pressed) when on_tap is set. Rows after the first get an inset separator line.
 lv_obj_t* add_list_row(lv_obj_t* list, const BilingualText& title, std::string_view value, bool has_chevron,
                        std::function<void()> on_tap);
+// A row that takes no tap (false) or taps again (true); it looks the same either way.
+void set_row_enabled(lv_obj_t* row, bool is_enabled);
+// Replaces the right end of an add_list_row row (its value and chevron) with text in Role::body, dim; empty text
+// brings the value and chevron back.
+void set_row_trailing_text(lv_obj_t* row, std::string_view text);
 // The list rows' disclosure chevron on its own, at the end of a line that opens more (the weather card's warning).
 lv_obj_t* make_disclosure(lv_obj_t* parent);
 
@@ -251,9 +256,14 @@ lv_obj_t* make_text_field(lv_obj_t* parent, std::string_view text, const Bilingu
                           std::function<void()> on_tap = {});
 lv_obj_t* get_text_field_textarea(lv_obj_t* field);
 
-// iOS text field for a password: the typed text as dots (as text when is_shown), the placeholder while empty, and at
-// the right a plain button with show_label ("Visa") that shows or hides the text. Same height as the text field.
-lv_obj_t* make_password_field(lv_obj_t* parent, std::string_view text, const BilingualText& placeholder,
+// Marks a text or password field refused (a wrong password): its outline is warn, focused or not; false puts the
+// separator / accent outline back.
+void set_field_error(lv_obj_t* field, bool has_error);
+
+// A text field for a password: the typed text as dots (as text when is_shown), no placeholder (the label above the field
+// says what it is), and at the right end, inside the field, the words show_label / hide_label (text only, no outline) in
+// a 48 px touch area that show or hide the text. Same height as the text field.
+lv_obj_t* make_password_field(lv_obj_t* parent, std::string_view text,
                               const BilingualText& show_label, const BilingualText& hide_label, bool is_shown,
                               std::function<void(bool is_shown)> on_show = {});
 

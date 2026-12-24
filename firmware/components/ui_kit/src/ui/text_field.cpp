@@ -8,9 +8,6 @@
 namespace ui_kit {
 namespace {
 
-constexpr int32_t kBilingualHeight = kSpace64;
-constexpr int32_t kPadHor = kSpace12;
-
 // Children of the field, in this order.
 enum FieldChild : int32_t { kTextarea, kPlaceholder };
 
@@ -29,16 +26,15 @@ void show_placeholder_when_empty(lv_obj_t* field) {
 lv_obj_t* make_text_field(lv_obj_t* parent, std::string_view text, const BilingualText& placeholder,
                           std::function<void()> on_tap) {
   lv_obj_t* field = internal::make_box(parent);
-  lv_obj_set_size(field, LV_PCT(100), placeholder.secondary.empty() ? size(Size::touch) : kBilingualHeight);
-  lv_obj_set_style_bg_color(field, kColorGroupedBackground, 0);
+  lv_obj_set_width(field, LV_PCT(100));
+  lv_obj_set_style_bg_color(field, kColorBackground, 0);
   lv_obj_set_style_bg_opa(field, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(field, kRadius, 0);
   tags::tag(field, tags::Kind::widget);
-  lv_obj_set_style_pad_hor(field, kPadHor, 0);
   lv_obj_set_flex_flow(field, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(field, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
   lv_obj_t* textarea = internal::make_field_textarea(field, text);
+  internal::style_field(field, textarea);
 
   lv_obj_t* hint = make_bilingual_label(field, placeholder, Role::item, Tone::quiet);
   lv_obj_add_flag(hint, LV_OBJ_FLAG_FLOATING);
@@ -50,12 +46,17 @@ lv_obj_t* make_text_field(lv_obj_t* parent, std::string_view text, const Bilingu
   internal::on_event(textarea, LV_EVENT_VALUE_CHANGED, [field](lv_event_t*) { show_placeholder_when_empty(field); });
   if (on_tap) {
     lv_obj_remove_flag(textarea, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_bg_color(field, kColorPressed, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_color(field, kColorAccentFill, LV_STATE_PRESSED);
     internal::set_on_tap(field, std::move(on_tap));
   }
   return field;
 }
 
 lv_obj_t* get_text_field_textarea(lv_obj_t* field) { return lv_obj_get_child(field, kTextarea); }
+
+void set_field_error(lv_obj_t* field, bool has_error) {
+  lv_obj_set_style_border_color(field, has_error ? kColorWarn : kColorSeparator, 0);
+  lv_obj_set_style_border_color(field, has_error ? kColorWarn : kColorAccent, LV_STATE_FOCUSED);
+}
 
 }  // namespace ui_kit

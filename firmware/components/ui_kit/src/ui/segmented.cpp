@@ -7,35 +7,47 @@
 
 namespace ui_kit {
 namespace {
-constexpr int32_t kTrackInset = kSpace4;
-constexpr int32_t kBilingualHeight = kSpace64;  // a segment with a second language line
+constexpr int32_t kSegmentHeight = 42;
+constexpr int32_t kSegmentMinWidth = 64;
+constexpr int32_t kSegmentPadHor = kSpace12;
+
+// The words of a segment (and its icon): accent_text when selected, secondary_label otherwise.
+void set_segment_look(lv_obj_t* segment, bool is_selected) {
+  const lv_color_t color = is_selected ? kColorAccentText : kColorSecondaryLabel;
+  lv_obj_t* first = lv_obj_get_child(segment, 0);
+  const tags::Tag* tag = tags::get_tag(first);
+  if (tag != nullptr && !tag->is_column) {  // an icon line
+    lv_obj_set_style_text_color(lv_obj_get_child(first, 0), color, 0);
+    internal::set_bilingual_colors(lv_obj_get_child(first, 1), color, color);
+  } else {
+    internal::set_bilingual_colors(first, color, color);
+  }
+}
 }  // namespace
 
 lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items, int32_t selected,
                          std::function<void(int32_t)> on_change, std::span<const char* const> icons) {
-  bool is_bilingual = false;
-  for (const BilingualText& item : items) is_bilingual = is_bilingual || !item.secondary.empty();
-
   lv_obj_t* track = internal::make_box(parent);
-  lv_obj_set_size(track, LV_PCT(100), is_bilingual ? kBilingualHeight : size(Size::touch) + 2 * kTrackInset);
+  lv_obj_set_size(track, LV_PCT(100), LV_SIZE_CONTENT);
   tags::tag(track, tags::Kind::widget);
-  lv_obj_set_style_bg_color(track, kColorPressed, 0);
-  lv_obj_set_style_bg_opa(track, LV_OPA_COVER, 0);
   lv_obj_set_style_radius(track, kRadius, 0);
-  lv_obj_set_style_pad_all(track, kTrackInset, 0);
+  lv_obj_set_style_border_width(track, kSeparatorPx, 0);  // a 1 px outline, no fill
+  lv_obj_set_style_border_color(track, kColorSeparator, 0);
+  lv_obj_set_style_pad_all(track, 0, 0);
   lv_obj_set_flex_flow(track, LV_FLEX_FLOW_ROW);
 
   auto shared_on_change = std::make_shared<std::function<void(int32_t)>>(std::move(on_change));
   for (size_t index = 0; index < items.size(); ++index) {
     lv_obj_t* segment = internal::make_box(track);
-    lv_obj_set_height(segment, LV_PCT(100));
+    lv_obj_set_height(segment, kSegmentHeight);
     lv_obj_set_flex_grow(segment, 1);
-    lv_obj_set_style_radius(segment, kRadius - kTrackInset, 0);
-    lv_obj_set_style_pad_hor(segment, kTrackInset, 0);
+    lv_obj_set_style_min_width(segment, kSegmentMinWidth, 0);
+    lv_obj_set_style_radius(segment, kRadius, 0);
+    lv_obj_set_style_pad_hor(segment, kSegmentPadHor, 0);
     lv_obj_set_flex_flow(segment, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(segment, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     tags::tag(segment, tags::Kind::widget).is_centred = true;  // its words centred (owner 2026-12-09)
-    lv_obj_set_style_bg_color(segment, kColorSelectedFill, LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(segment, kColorAccentFill, LV_STATE_CHECKED);
     lv_obj_set_style_bg_opa(segment, LV_OPA_COVER, LV_STATE_CHECKED);
     if (static_cast<int32_t>(index) == selected) lv_obj_add_state(segment, LV_STATE_CHECKED);
 
@@ -44,19 +56,22 @@ lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items,
     if (icon != nullptr) {
       // The icon and the words side by side, centred as one in the segment.
       holder = line(segment, Gap::icon_text);
-      ui_kit::icon(holder, icon, Role::item);
+      ui_kit::icon(holder, icon, Role::button);
     }
-    lv_obj_t* label = make_bilingual_label(holder, items[index], Role::item);
+    lv_obj_t* label = make_bilingual_label(holder, items[index], Role::button);
     if (icon != nullptr) internal::fit_bilingual_to_text(label);
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-    internal::set_bilingual_colors(label, kColorLabel, kColorLabel, internal::kSecondaryOnColorOpa);
+    set_segment_look(segment, static_cast<int32_t>(index) == selected);
 
     internal::set_on_tap(segment, [segment, track, shared_on_change] {
       if (lv_obj_has_state(segment, LV_STATE_CHECKED)) return;
       for (uint32_t other = 0; other < lv_obj_get_child_count(track); ++other) {
-        lv_obj_remove_state(lv_obj_get_child(track, static_cast<int32_t>(other)), LV_STATE_CHECKED);
+        lv_obj_t* other_segment = lv_obj_get_child(track, static_cast<int32_t>(other));
+        lv_obj_remove_state(other_segment, LV_STATE_CHECKED);
+        set_segment_look(other_segment, false);
       }
       lv_obj_add_state(segment, LV_STATE_CHECKED);
+      set_segment_look(segment, true);
       if (*shared_on_change) (*shared_on_change)(lv_obj_get_index(segment));
     });
   }

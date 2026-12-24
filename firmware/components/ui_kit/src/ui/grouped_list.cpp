@@ -11,7 +11,6 @@ namespace ui_kit {
 namespace {
 
 constexpr int32_t kChevronHeight = 16;
-constexpr int32_t kChevronStroke = 3;
 constexpr int32_t kSwitchWidth = 64;
 constexpr int32_t kSwitchHeight = 38;
 constexpr int32_t kSwitchKnobInset = 3;
@@ -21,43 +20,40 @@ constexpr int32_t kIconColumnPx = kSpace32;  // a row's icon, centred in a colum
 constexpr int32_t kRowTextPadPx = kSpace12;  // above and below a row's text when it is taller than one line
 constexpr const char* kIconColumnKey = "row_icon";
 constexpr const char* kSectionHeaderKey = "section_header";
+constexpr const char* kTrailingKey = "row_trailing";
 
-// The separator at a row's top runs from the row's text (after the icon column, if any) to its right edge.
-void add_row_separator(lv_obj_t* row) {
-  internal::on_event(row, LV_EVENT_DRAW_POST, [](lv_event_t* e) {
+// The row's lines, over its full width (the list's x 20..459, no inset): one under it and, on the list's first row,
+// one over it, so the group is a ruled block.
+void add_row_separator(lv_obj_t* row, bool is_first) {
+  internal::on_event(row, LV_EVENT_DRAW_POST, [is_first](lv_event_t* e) {
     lv_obj_t* target = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
-    lv_obj_t* first = lv_obj_get_child(target, 0);
-    const tags::Tag* tag = first != nullptr ? tags::get_tag(first) : nullptr;
-    if (tag != nullptr && tag->layout_key == kIconColumnKey) first = lv_obj_get_child(target, 1);
     lv_area_t coords;
     lv_obj_get_coords(target, &coords);
-    int32_t start = coords.x1 + inset(Inset::card);
-    if (first != nullptr) {
-      lv_area_t first_area;
-      lv_obj_get_coords(first, &first_area);
-      start = first_area.x1;
-    }
     lv_draw_rect_dsc_t dsc;
     lv_draw_rect_dsc_init(&dsc);
     dsc.bg_color = kColorSeparator;
     dsc.bg_opa = LV_OPA_COVER;
-    const lv_area_t line{start, coords.y1, coords.x2, coords.y1 + kSeparatorPx - 1};
-    lv_draw_rect(lv_event_get_layer(e), &dsc, &line);
+    const lv_area_t under{coords.x1, coords.y2 - kSeparatorPx + 1, coords.x2, coords.y2};
+    lv_draw_rect(lv_event_get_layer(e), &dsc, &under);
+    if (is_first) {
+      const lv_area_t over{coords.x1, coords.y1, coords.x2, coords.y1 + kSeparatorPx - 1};
+      lv_draw_rect(lv_event_get_layer(e), &dsc, &over);
+    }
   });
 }
 
 // A row of the list: a fixed height for one or two lines (a min height would leave flex centring the children in
-// their own content height, so they sat at the top of the row), the inset separator when it is not the first row.
+// their own content height, so they sat at the top of the row), no side inset and a line under it.
 // The title block and everything at the right are centred on the row's middle.
 lv_obj_t* make_row(lv_obj_t* list, const BilingualText& title) {
   const bool is_first = lv_obj_get_child_count(list) == 0;
   lv_obj_t* row = line(list, Gap::icon_text);
   lv_obj_set_size(row, LV_PCT(100), title.secondary.empty() ? size(Size::row) : size(Size::row_two_line));
-  set_inset_sides(row, Inset::card);
+  lv_obj_set_style_pad_hor(row, 0, 0);  // the title starts at the row's left edge, the glyphs end at its right
   lv_obj_set_style_pad_ver(row, 0, 0);  // centred on the row's middle (tools/check_row_centres.py measures it)
   lv_obj_set_style_bg_color(row, kColorPressed, LV_STATE_PRESSED);
   lv_obj_set_style_bg_opa(row, LV_OPA_COVER, LV_STATE_PRESSED);
-  if (!is_first) add_row_separator(row);
+  add_row_separator(row, is_first);
 
   lv_obj_t* text = make_bilingual_label(row, title, Role::item);
   lv_obj_set_flex_grow(text, 1);
@@ -114,7 +110,6 @@ lv_obj_t* get_previous(lv_obj_t* obj) {
 
 lv_obj_t* make_section_header(lv_obj_t* parent, const BilingualText& text) {
   lv_obj_t* header = make_bilingual_label(parent, text, Role::label);
-  set_inset_sides(header, Inset::card);
   if (lv_obj_get_index(header) > 0) {
     set_gap_before(header, Gap::between_sections);
   } else {
@@ -146,15 +141,11 @@ lv_obj_t* make_grouped_list(lv_obj_t* parent) {
   if (is_section(previous)) set_gap_before(list, Gap::between_sections);
   mark_section(list);
   lv_obj_add_flag(list, kGroupedListFlag);
-  lv_obj_set_style_bg_color(list, kColorGroupedBackground, 0);
-  lv_obj_set_style_bg_opa(list, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(list, kRadius, 0);
-  lv_obj_set_style_clip_corner(list, true, 0);
-  return list;
+  return list;  // no card: no fill, radius, clip or shadow; the rows draw the lines
 }
 
 lv_obj_t* make_disclosure(lv_obj_t* parent) {
-  return internal::make_chevron(parent, false, kChevronHeight, kChevronStroke, kColorChevron);
+  return internal::make_chevron(parent, false, kChevronHeight, kColorSecondaryLabel);
 }
 
 lv_obj_t* add_list_row(lv_obj_t* list, const BilingualText& title, std::string_view value, bool has_chevron,
@@ -166,7 +157,7 @@ lv_obj_t* add_list_row(lv_obj_t* list, const BilingualText& title, std::string_v
     lv_obj_set_width(value_label, text_width(Role::body, value) + 1);
     lv_obj_set_style_max_width(value_label, LV_PCT(50), 0);
   }
-  if (has_chevron) internal::make_chevron(row, false, kChevronHeight, kChevronStroke, kColorChevron);
+  if (has_chevron) internal::make_chevron(row, false, kChevronHeight, kColorSecondaryLabel);
   internal::set_on_tap(row, std::move(on_tap));
   return row;
 }
@@ -204,6 +195,41 @@ void set_switch_row_enabled(lv_obj_t* row, bool is_enabled) {
     lv_obj_t* child = lv_obj_get_child(row, static_cast<int32_t>(index));
     if (lv_obj_check_type(child, &lv_switch_class)) lv_obj_set_style_opa(child, is_enabled ? LV_OPA_COVER : LV_OPA_40, 0);
   }
+}
+
+void set_row_enabled(lv_obj_t* row, bool is_enabled) {
+  if (is_enabled == lv_obj_has_flag(row, LV_OBJ_FLAG_CLICKABLE)) return;
+  if (is_enabled) {
+    lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+  } else {
+    lv_obj_remove_flag(row, LV_OBJ_FLAG_CLICKABLE);
+  }
+  tags::tag(row, tags::get_tag(row)->kind).is_whole = !is_enabled;  // as set_switch_row_enabled: still a row to the check
+}
+
+void set_row_trailing_text(lv_obj_t* row, std::string_view text) {
+  lv_obj_t* trailing = nullptr;
+  int32_t title_index = -1;
+  const int32_t count = static_cast<int32_t>(lv_obj_get_child_count(row));
+  for (int32_t index = 0; index < count; ++index) {
+    lv_obj_t* child = lv_obj_get_child(row, index);
+    const tags::Tag* tag = tags::get_tag(child);
+    if (tag != nullptr && tag->layout_key == kTrailingKey) trailing = child;
+    else if (title_index < 0 && lv_obj_get_style_flex_grow(child, LV_PART_MAIN) == 1) title_index = index;
+  }
+  if (title_index < 0) return;
+  if (trailing != nullptr) lv_obj_delete(trailing);
+  // The right glyphs and the value are hidden while the text shows, and back when it is empty.
+  for (int32_t index = title_index + 1; index < static_cast<int32_t>(lv_obj_get_child_count(row)); ++index) {
+    lv_obj_t* child = lv_obj_get_child(row, index);
+    if (text.empty()) lv_obj_remove_flag(child, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(child, LV_OBJ_FLAG_HIDDEN);
+  }
+  if (text.empty()) return;
+  lv_obj_t* label = internal::make_line_label(row, text, Role::body, Tone::quiet);
+  lv_obj_set_width(label, text_width(Role::body, text) + 1);
+  lv_obj_set_style_max_width(label, LV_PCT(50), 0);
+  set_layout_key(label, kTrailingKey);
 }
 
 lv_obj_t* add_check_row(lv_obj_t* list, const BilingualText& title, std::string_view value, bool is_checked,

@@ -25,6 +25,10 @@ inline constexpr int32_t kCursorPx = kSpace2;
 // keyboard's to give (attach_keyboard), never a tap's: LVGL's own click focus is off.
 lv_obj_t* make_field_textarea(lv_obj_t* field, std::string_view text);
 
+// The outline of a text or password field (48 px tall, padding 0 12, a 1 px outline: accent while the text area is
+// focused, separator otherwise, warn after set_field_error). Call it on the field once its text area exists.
+void style_field(lv_obj_t* field, lv_obj_t* textarea);
+
 // The colour behind obj: its nearest filled ancestor's (the card on the tab, the grouped list on a setup page, the
 // screen on the big countdown, an "on" chip). The T mark's letter is cut out in it.
 lv_color_t get_backdrop_color(lv_obj_t* obj);
@@ -67,8 +71,9 @@ void set_bilingual_tones(lv_obj_t* text, Tone primary, Tone secondary, lv_opa_t 
 // Sizes a make_bilingual_label (and its lines) to its text instead of the parent's width; never cut (remove_cut).
 void fit_bilingual_to_text(lv_obj_t* text);
 
-// iOS chevron drawn as a polyline: points left (back) or right (disclosure). height in px, stroke width in px.
-lv_obj_t* make_chevron(lv_obj_t* parent, bool points_left, int32_t height, int32_t stroke, lv_color_t color);
+// The outline chevron glyph (kIconChevronLeft back, kIconChevronRight disclosure), a px square: font_icon_tab from
+// 20 px, font_icon_small below.
+lv_obj_t* make_chevron(lv_obj_t* parent, bool points_left, int32_t px, lv_color_t color);
 
 // Draws a separator line along the top of obj, starting inset px from its left edge.
 void add_top_separator(lv_obj_t* obj, int32_t inset);

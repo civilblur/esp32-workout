@@ -34,8 +34,7 @@ void open_wifi_password(const WifiPasswordView& view, std::function<void()> on_b
     ui_kit::text(problem, ui_kit::Role::label, parts::get_primary(*view.error, view.language), ui_kit::Tone::label);
   }
   lv_obj_t* field = ui_kit::make_password_field(
-      section, view.typed, ui_kit::to_bilingual(CopyId::password, view.language),
-      ui_kit::to_bilingual(CopyId::show_password, view.language),
+      section, view.typed, ui_kit::to_bilingual(CopyId::show_password, view.language),
       ui_kit::to_bilingual(CopyId::hide_password, view.language), view.is_shown, std::move(on_show));
   lv_obj_t* textarea = ui_kit::get_password_field_textarea(field);
   // "Anslut", the button and the keyboard's return key alike: the password as typed.
