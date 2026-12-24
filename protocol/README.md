@@ -116,9 +116,30 @@ fixes the carried weight), `rest_s` 90 and `sets` × `reps` from the mockups; ro
 | `POST /api/v1/sync` | device | `{"writer","sent_at_ms","records":[…]}` → `{"acked_seq","stored","kept","future","server_time_ms"}` |
 | `GET /api/v1/changes?since&limit&exclude_writer` | either | → `{"records":[…+change_no],"next","more"}` |
 | `PUT`, `GET /api/v1/ha-options` | device / either | JSON object ≤ 256 KiB → 204 / → `{"options":{…},"updated_at_ms"}` (`{"options":null,"updated_at_ms":null}` before the first PUT) |
-| `GET /api/v1/stats/training-days?range&today` | either | see plan 2, Task 8 |
-| `GET /api/v1/stats/muscle-groups?range&today` | either | see plan 2, Task 8 |
-| `GET /api/v1/stats/exercises?range&today`, `…/exercises/{id}?range&today` | either | see plan 2, Task 8 |
+| `GET /api/v1/stats/training-days?range&today` | either | see "Stats replies" |
+| `GET /api/v1/stats/muscle-groups?range&today` | either | see "Stats replies" |
+| `GET /api/v1/stats/exercises?range&today`, `…/exercises/{id}?range&today` | either | see "Stats replies" |
+
+### Stats replies
+
+Query for all four: `range` = `4w`, `12w` (default), `6m` (26 weeks), `1y` (52 weeks) or `all` (from the week of the
+first training day); unknown → 400 `bad_range`. `today` = `YYYY-MM-DD` (default: the server's UTC date); bad → 400
+`bad_today`. Weeks start on Monday and the range ends with the current week; days are the writer's local dates.
+A set counts when it is not hidden, its `weight_g` and `reps` are integers and its session and exercise exist;
+a hidden session counts again if one of its sets changed after it (R22).
+
+- `training-days`: `{"range":"12w","target":2,"weeks":[{"start":"2026-10-05","count":0,"fulfilled":false,"days":[]}]}`;
+  one entry per week, oldest first, `count` = distinct training days, `fulfilled` = `count >= target`.
+- `muscle-groups`: `{"range","weeks":[{"start","groups":{"chest":{"main":3,"helping":0}}}]}`; only non-zero groups,
+  only the 12 group keys; `main` counts sets whose exercise's `primary` is the group, `helping` those where it is `secondary`.
+- `exercises`: `{"range","exercises":[{"exercise_id","name","sessions":6,"last":{"day","weight_g","reps"}}]}` sorted by
+  name; `last` is the top set of the latest session in the range, `null` when none. Hidden exercises appear only with
+  sessions in the range.
+- `exercises/{id}`: `{"exercise_id","name","range","sessions","bucket":"session"|"month","points":[{"day","weight_g","reps","volume_g","best"}]}`.
+  A session's top set is the heaviest, then most reps, then earliest; `volume_g` = Σ `weight_g` × `reps` × dumbbells (R45);
+  `best` = heavier than every earlier session's top set (the first is not one). More than 100 sessions in the range →
+  `bucket` `month`: one point per calendar month (`day` = its first day, top set of the month, summed volume, `best`
+  if any session in it was). Unknown exercise → 404 `not_found`.
 
 Device auth is `Authorization: Bearer <64 hex>`; web auth is the cookie `sibyl_session` (R23).
 

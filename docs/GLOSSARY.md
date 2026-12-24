@@ -25,7 +25,10 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Session | One time you did a routine (or a free set of exercises): when it started, which routine and variant, and the sets you logged. The first logged set starts it and 2 h without a logged set ends it; there is no start or finish button. "Haven't worked out in X days" counts days since the last session. | Exercise |
 | Set | One logged set within a session: exercise, weight, reps, and when. | |
 | Carried weight | The weight an exercise starts at: what you last logged for it, in any routine. The exercise's own weight is used only before its first session. | |
-| Volume | Weight × reps summed, per exercise or muscle group; what the graphs show per week. | |
+| Volume | Weight × reps summed; a dumbbell exercise counts every dumbbell (8 kg × 10 with two dumbbells = 160 kg). | |
+| Range | The period a stats view covers: 4W, 12W, 6M, 1Y, ALL; weeks start Monday and end with the current week. | Routine |
+| New best | A session whose top set is heavier than every earlier session's top set of that exercise; the first session is not one. | |
+| Bucket | How a per-exercise series groups its points: per session, or per calendar month past 100 points. | Batch |
 | Rest timer | The countdown that starts by itself when a set is logged; its length is set per exercise. | |
 | Heat map | The home screen when not training: one dot per day, lit if you trained that day, columns of weeks; a week with the target's number of lit dots is fulfilled. Binary, no shades. | Graph |
 | Fulfilled week | A week with at least as many training days as the weekly target. | |

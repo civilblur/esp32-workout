@@ -12,6 +12,7 @@ pub mod accounts;
 pub mod extract;
 pub mod health;
 pub mod pairing;
+pub mod stats;
 pub mod sync;
 pub mod web;
 
@@ -89,6 +90,10 @@ pub fn router(state: AppState) -> Router {
                 .put(sync::put_ha_options)
                 .layer(DefaultBodyLimit::max(MAX_HA_OPTIONS_BYTES)),
         )
+        .route("/api/v1/stats/training-days", get(stats::training_days))
+        .route("/api/v1/stats/muscle-groups", get(stats::muscle_groups))
+        .route("/api/v1/stats/exercises", get(stats::exercises))
+        .route("/api/v1/stats/exercises/{id}", get(stats::exercise))
         .fallback(web::fallback)
         .with_state(state)
 }

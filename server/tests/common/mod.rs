@@ -5,7 +5,7 @@ use http_body_util::BodyExt;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use tower::ServiceExt;
 use workoutd::api::{AppState, router};
 use workoutd::clock::FixedClock;
@@ -17,6 +17,8 @@ pub const T0: i64 = 1_798_106_400_000;
 pub struct TestApp {
     pub state: AppState,
     pub clock: Arc<FixedClock>,
+    /// Last `seq` handed out by `log_session`; `changed_at_ms` = T0 + seq.
+    pub seq: AtomicI64,
 }
 
 pub enum Auth {
@@ -44,7 +46,50 @@ impl TestApp {
         let clock = Arc::new(FixedClock::new(T0));
         let store = Store::open_in_memory().unwrap();
         let state = AppState::new(store, clock.clone());
-        TestApp { state, clock }
+        TestApp {
+            state,
+            clock,
+            seq: AtomicI64::new(0),
+        }
+    }
+
+    /// Logs one session on `day` with the given sets `(exercise id, weight_g, reps)` as writer `W_DEV`,
+    /// straight into the store (no HTTP, no token). Returns the session id.
+    pub fn log_session(&self, day: &str, sets: &[(&str, i64, i64)]) -> String {
+        let session_id = workoutd::ids::random_hex(16);
+        let mut records = Vec::new();
+        let next = || {
+            let n = self.seq.fetch_add(1, Ordering::SeqCst) + 1;
+            (n, T0 + n)
+        };
+        let (n, at) = next();
+        records.push(rec(
+            "session",
+            &session_id,
+            at,
+            W_DEV,
+            n,
+            serde_json::json!({"routine_id": null, "variant": null, "started_at_ms": T0, "day": day}),
+        ));
+        for (i, (exercise, weight_g, reps)) in sets.iter().enumerate() {
+            let (n, at) = next();
+            records.push(rec(
+                "set",
+                &workoutd::ids::random_hex(16),
+                at,
+                W_DEV,
+                n,
+                serde_json::json!({"session_id": session_id, "exercise_id": exercise,
+                    "set_no": i + 1, "weight_g": weight_g, "reps": reps, "logged_at_ms": at}),
+            ));
+        }
+        workoutd::store::records::apply_batch(
+            &mut self.state.store.lock(),
+            &batch(W_DEV, records),
+            T0,
+        )
+        .unwrap();
+        session_id
     }
 
     /// The one-time setup token of a server with no account yet.
