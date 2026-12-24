@@ -71,11 +71,11 @@ bool set_status_word(lv_obj_t* status_line, std::string_view text) {
 }
 
 lv_obj_t* make_nav_bar(lv_obj_t* parent, const BilingualText& title, std::function<void()> on_back,
-                       const BilingualText& back_label) {
+                       const BilingualText& back_label, Size bar_size) {
   const bool has_back = static_cast<bool>(on_back);
   const bool has_title = !title.primary.empty();
   lv_obj_t* bar = internal::make_box(parent);
-  lv_obj_set_size(bar, LV_PCT(100), size(Size::bar));
+  lv_obj_set_size(bar, LV_PCT(100), size(bar_size));
   add_bottom_line(bar);
   lv_obj_set_style_pad_left(bar, has_back ? kBackPadLeft : inset(Inset::screen), 0);
   lv_obj_set_style_pad_right(bar, inset(Inset::screen), 0);

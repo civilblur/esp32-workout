@@ -13,6 +13,7 @@
 #include "sim_display.h"
 #include "src/misc/lv_text_private.h"
 #include "src/widgets/span/lv_span_private.h"
+#include "ui_kit/fonts.h"
 #include "ui_kit/layout_tags.h"
 #include "ui_kit/roles.h"
 #include "ui_kit/text_case.h"
@@ -559,12 +560,27 @@ std::string get_shown_text(lv_obj_t* obj) {
   return text;
 }
 
+// The parts of a line that must be upper case: all but those in a role of their own that shows text as given (a
+// stepper's "kg" in Role::body after a title-role figure).
+std::string get_upper_case_text(lv_obj_t* obj) {
+  if (!lv_obj_check_type(obj, &lv_spangroup_class)) return get_shown_text(obj);
+  std::string text;
+  for (uint32_t index = 0; index < lv_spangroup_get_span_count(obj); ++index) {
+    lv_span_t* span = lv_spangroup_get_child(obj, static_cast<int32_t>(index));
+    lv_style_value_t font{};
+    const bool has_own = lv_style_get_prop(lv_span_get_style(span), LV_STYLE_TEXT_FONT, &font) == LV_STYLE_RES_FOUND;
+    if (has_own && (font.ptr == &font_body || font.ptr == &font_item || font.ptr == &font_readout)) continue;
+    if (span->txt != nullptr) text += span->txt;
+  }
+  return text;
+}
+
 bool check_upper_case(std::string_view scenario, lv_obj_t* obj) {
   if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return true;
   const Tag* tag = ui_kit::tags::get_tag(obj);
   if (tag != nullptr && tag->kind == Kind::text && is_text(obj) &&
       (tag->role == Role::label || tag->role == Role::button || tag->role == Role::title)) {
-    const std::string text = get_shown_text(obj);
+    const std::string text = get_upper_case_text(obj);
     if (text != ui_kit::to_upper_latin1(text)) {
       return fail(scenario, describe(obj) + " (" + get_role_name(tag->role) + ") is not upper case");
     }

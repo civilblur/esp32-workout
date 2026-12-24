@@ -116,6 +116,7 @@ bool run_sim_walk(std::span<const SimStep> steps) {
       if (!centre) return fail(where + "no visible text '" + step.tap_text + "' to tap");
       tap(*centre);
     }
+    if (step.tap_at) tap({(*step.tap_at)[0], (*step.tap_at)[1]});
     if (!step.tap_key.empty()) {
       const auto centre = app::find_key_centre(step.tap_key);
       if (!centre) return fail(where + "no key '" + step.tap_key + "' to tap");

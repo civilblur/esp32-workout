@@ -23,6 +23,10 @@ inline constexpr const char* kIconWifiOff = "\uE648";      // wifi_off: no Wi-Fi
 inline constexpr const char* kIconError = "\uF8B6";        // error: something did not work
 inline constexpr const char* kIconCheck = "\uE668";        // check: it worked (setup done, Wi-Fi connected)
 inline constexpr const char* kIconAdd = "\uE145";          // add: add one to a list
+// Steppers, the split button.
+inline constexpr const char* kIconRemove = "\uE15B";       // remove: a stepper's minus
+inline constexpr const char* kIconExpandLess = "\uE5CE";   // expand_less: the split button's closed menu
+inline constexpr const char* kIconExpandMore = "\uE5CF";   // expand_more: the same, open
 // The keyboard's keys.
 inline constexpr const char* kIconShift = "\uE5F2";        // shift: the shift key
 inline constexpr const char* kIconBackspace = "\uE14A";    // backspace: the delete key

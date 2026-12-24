@@ -58,3 +58,6 @@ COPY(tab_stats, "STATS", "STATS", "STATS")
 COPY(tab_music, "MUSIC", "MUSIC", "MUSIC")
 COPY(tab_settings, "SETTINGS", "SETTINGS", "SETTINGS")
 COPY(boot_heading, "SIBYL SYSTEM OS", "SIBYL SYSTEM OS", "SIBYL SYSTEM OS")
+// Layers and the confirm box (GLOSSARY "Layer").
+COPY(cancel, "Cancel", "Cancel", "Cancel")
+COPY(close, "Close", "Close", "Close")

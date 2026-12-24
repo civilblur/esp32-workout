@@ -26,9 +26,10 @@ void set_segment_look(lv_obj_t* segment, bool is_selected) {
 }  // namespace
 
 lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items, int32_t selected,
-                         std::function<void(int32_t)> on_change, std::span<const char* const> icons) {
+                         std::function<void(int32_t)> on_change, std::span<const char* const> icons,
+                         bool is_content_width) {
   lv_obj_t* track = internal::make_box(parent);
-  lv_obj_set_size(track, LV_PCT(100), LV_SIZE_CONTENT);
+  lv_obj_set_size(track, is_content_width ? LV_SIZE_CONTENT : LV_PCT(100), LV_SIZE_CONTENT);
   tags::tag(track, tags::Kind::widget);
   lv_obj_set_style_radius(track, kRadius, 0);
   lv_obj_set_style_border_width(track, kSeparatorPx, 0);  // a 1 px outline, no fill
@@ -40,10 +41,17 @@ lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items,
   for (size_t index = 0; index < items.size(); ++index) {
     lv_obj_t* segment = internal::make_box(track);
     lv_obj_set_height(segment, kSegmentHeight);
-    lv_obj_set_flex_grow(segment, 1);
-    lv_obj_set_style_min_width(segment, kSegmentMinWidth, 0);
+    if (is_content_width) {
+      lv_obj_set_style_min_width(segment, kMinTouchPx, 0);
+      // An optical nudge: a tabular "1" (the variants' "B1") has its room at the right, so the words look left of
+      // the middle in a segment this narrow.
+    } else {
+      lv_obj_set_flex_grow(segment, 1);
+      lv_obj_set_style_min_width(segment, kSegmentMinWidth, 0);
+    }
     lv_obj_set_style_radius(segment, kRadius, 0);
     lv_obj_set_style_pad_hor(segment, kSegmentPadHor, 0);
+    if (is_content_width) lv_obj_set_style_pad_left(segment, kSegmentPadHor + kSpace2, 0);
     lv_obj_set_flex_flow(segment, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(segment, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     tags::tag(segment, tags::Kind::widget).is_centred = true;  // its words centred (owner 2026-12-09)
@@ -59,7 +67,7 @@ lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items,
       ui_kit::icon(holder, icon, Role::button);
     }
     lv_obj_t* label = make_bilingual_label(holder, items[index], Role::button);
-    if (icon != nullptr) internal::fit_bilingual_to_text(label);
+    if (icon != nullptr || is_content_width) internal::fit_bilingual_to_text(label);
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
     set_segment_look(segment, static_cast<int32_t>(index) == selected);
 

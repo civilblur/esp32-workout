@@ -59,6 +59,10 @@ RoleColor get_role_color(Role role) {
 }
 
 constexpr int32_t kIconPx = 24;  // an icon beside a role: its box
+constexpr int32_t kControlPx = 44;       // the mockups' button grid
+constexpr int32_t kSessionListPx = 184;  // SessionSet.dc.html
+constexpr int32_t kFigureCardPx = 38;
+constexpr int32_t kPicturePx = 232;      // DESIGN-LANGUAGE "Exercise pictures"
 
 std::unordered_map<const lv_obj_t*, tags::Tag>& get_registry() {
   static std::unordered_map<const lv_obj_t*, tags::Tag> registry;
@@ -180,6 +184,26 @@ int32_t size(Size size) {
       return kRadius;
     case Size::icon:
       return kIconPx;
+    case Size::control:
+      return kControlPx;
+    case Size::stepper_value:
+      return kSpace64;
+    case Size::stepper_value_wide:
+      return kSpace64 + kSpace12;
+    case Size::session_list:
+      return kSessionListPx;
+    case Size::session_bar:
+      return kSpace48;
+    case Size::layer_header:
+    case Size::split_chevron:
+    case Size::log_button:
+      return kRowHeight;
+    case Size::figure_card:
+      return kFigureCardPx;
+    case Size::figure_row:
+      return kSpace24;
+    case Size::picture:
+      return kPicturePx;
   }
   return 0;
 }

@@ -64,6 +64,17 @@ enum class Size {
   touch,         // 48: the smallest thing a finger must hit
   radius,        // 0
   icon,          // 24: an icon beside a body line (roles.h icon), its box
+  control,       // 44: - and +, up and down, the how-to and other glyph targets (touched over 48)
+  stepper_value,       // 64: the value between a stepper's buttons
+  stepper_value_wide,  // 76: the same, wide
+  session_list,  // 184: the session screen's exercise list
+  session_bar,   // 48: the session screen's bar
+  layer_header,  // 56: a layer's header, and its close target
+  split_chevron, // 56: a split button's menu part
+  log_button,    // 56: the split button
+  figure_card,   // 38: the muscle figure on HOME's card
+  figure_row,    // 24: the muscle figure in a session row
+  picture,       // 232: the how-to picture
 };
 
 int32_t gap(Gap gap);

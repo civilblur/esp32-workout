@@ -58,6 +58,11 @@ void set_cut_text(lv_obj_t* label, std::string* whole, std::string_view text);
 // An icon in a font of its own size (the tab bar's 20 px icons): a label box_px square.
 lv_obj_t* make_sized_icon(lv_obj_t* parent, const char* glyph, const lv_font_t* font, int32_t box_px, lv_color_t color);
 
+// An icon of the 20 px icon font (font_icon_tab) in a 20 px box, its glyph centred in the box (the font's line is
+// shorter than the box), so it shares its centre with what stands beside it.
+inline constexpr int32_t kMediumIconPx = 20;
+lv_obj_t* make_medium_icon(lv_obj_t* parent, const char* glyph, lv_color_t color);
+
 // Recolours a make_bilingual_label: the primary line, and the secondary line (with its opacity). Tones: the colour of
 // the label's role in that tone.
 void set_bilingual_colors(lv_obj_t* text, lv_color_t primary, lv_color_t secondary,
@@ -70,5 +75,16 @@ void fit_bilingual_to_text(lv_obj_t* text);
 // The outline chevron glyph (kIconChevronLeft back, kIconChevronRight disclosure), a px square: font_icon_tab from
 // 20 px, font_icon_small below.
 lv_obj_t* make_chevron(lv_obj_t* parent, bool points_left, int32_t px, lv_color_t color);
+
+// Calls on_change(true) when a finger goes down on obj and on_change(false) when it lifts or leaves: for the children's
+// colours, which don't follow their parent's pressed state.
+void on_pressed_change(lv_obj_t* obj, std::function<void(bool is_pressed)> on_change);
+
+// Hides obj now and deletes it on the main loop's next pass, so it may be called from the tap of one of obj's own
+// children; nothing more happens if obj is deleted first.
+void delete_later(lv_obj_t* obj);
+
+// A full-screen box floating over the screen that takes every tap, so nothing under it gets one.
+lv_obj_t* make_cover(lv_obj_t* screen);
 
 }  // namespace ui_kit::internal

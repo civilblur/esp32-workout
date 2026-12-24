@@ -6,7 +6,8 @@
 // gives one line. The secondary line sits below the primary one in Role::label (I3). Role::label, button and title are
 // shown upper case (ui_kit/text_case.h), so the user's own text (a network's name) goes only where the role is item or
 // body. Callbacks are kept by the widget and freed with it; an empty callback means "not tappable". Everything a
-// finger must hit is at least kMinTouchPx in both directions, except the keyboard's keys (see make_keyboard).
+// finger must hit is at least kMinTouchPx in both directions, except the keyboard's keys (see make_keyboard); a
+// Size::control button (a stepper's - and +) is drawn 44 x 44 and takes touches over 48 x 48.
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -21,6 +22,7 @@
 #include "ui_kit/keyboard_keys.h"  // KeyboardMode, KeyboardPage
 #include "ui_kit/roles.h"
 #include "ui_kit/tokens.h"
+#include "ui_kit/widget_specs.h"
 
 namespace ui_kit {
 
@@ -67,8 +69,9 @@ lv_obj_t* make_bilingual_label(lv_obj_t* parent, const BilingualText& text, Role
 // one line, "…" when too long), so it may be a network's name (set_header_title_sl_text). With on_back and a title: a
 // 48 x 48 back target (the chevron) at the left (padding 8) and the title from x 60. With on_back and no title: the
 // chevron and back_label (Role::button) in one 48 px tall target. Without on_back the title starts at x 20.
+// bar_size: Size::bar, or Size::session_bar for the session screen's 48 px one (the line inside it too).
 lv_obj_t* make_nav_bar(lv_obj_t* parent, const BilingualText& title, std::function<void()> on_back,
-                       const BilingualText& back_label = {});
+                       const BilingualText& back_label = {}, Size bar_size = Size::bar);
 
 // The tabs' status bar: 32 px tall with a 1 px separator line under it (inside the 32), Inset::screen at the sides, a
 // row with the clock (child 0, Role::label in the label tone, empty while there is no clock) at the left and the status
@@ -167,7 +170,8 @@ lv_obj_t* make_section_footer(lv_obj_t* parent, const BilingualText& text);
 
 // ---- Controls ----
 
-// Every button is a 1 px outline with Role::button words; pressed: accent_fill.
+// Every button is a 1 px outline with Role::button words; pressed: accent_fill, except a filled button (already that
+// colour), which turns into an accent ground with background-coloured words and icon.
 enum class ButtonStyle {
   filled,       // the screen's one main action: accent outline, accent_fill, accent_text
   plain,        // a secondary action: separator outline, label-coloured words, no fill
@@ -190,9 +194,11 @@ lv_obj_t* make_button(lv_obj_t* parent, const BilingualText& text, ButtonStyle s
 
 // A segmented control: a 1 px outline, full width, one equal segment per item; the selected one is accent_fill with
 // accent_text words, the others secondary_label. on_change gets the index of a newly selected segment. icons (may be
-// empty, or one per item, nullptr for none): an icon before the item's words, centred with them.
+// empty, or one per item, nullptr for none): an icon before the item's words, centred with them. is_content_width:
+// instead of the full width, each segment is as wide as its words (at least kMinTouchPx): the session bar's variants.
 lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items, int32_t selected,
-                         std::function<void(int32_t)> on_change, std::span<const char* const> icons = {});
+                         std::function<void(int32_t)> on_change, std::span<const char* const> icons = {},
+                         bool is_content_width = false);
 
 // The wheels below: rows in the title font, the middle one (label colour, on an accent_fill band) selected, the others
 // secondary_label.
@@ -306,6 +312,81 @@ bool is_return_key_enabled(lv_obj_t* keyboard);
 // Shows or hides the keyboard (and focuses or unfocuses its text area); on_shown gets a change.
 void set_keyboard_shown(lv_obj_t* keyboard, bool is_shown);
 bool is_keyboard_shown(lv_obj_t* keyboard);
+
+// ---- Frames and layers (DESIGN-LANGUAGE "Close or back") ----
+
+// A box with a 1 px separator outline whose top-right corner is cut at 45 degrees over 16 px (the corner filled with
+// the background). A column (Gap::in_group) of its children inside a padding of 12 / 16; full width, as tall as them.
+lv_obj_t* make_cut_frame(lv_obj_t* parent);
+
+// A layer (GLOSSARY "Layer", a look or a quick choice) over the whole screen: a backdrop that eats taps, a cut frame
+// 12 px from every edge, a 56 px header (title in Role::button, the close glyph in a 56 x 56 target) with a line under
+// it, and body, a scroll column under that. The close glyph is the only way out: it closes the layer, then calls
+// on_close.
+struct Layer {
+  lv_obj_t* root;
+  lv_obj_t* body;
+};
+Layer open_layer(lv_obj_t* screen, std::string_view title, std::function<void()> on_close);
+// Closes a layer from code (a row picked in it, also from that row's own tap) without on_close; nothing when it is
+// closed already. The object goes on the next pass of the main loop.
+void close_layer(Layer& layer);
+
+// A confirm box (GLOSSARY "Layer"): a small cut frame in the middle with text (Role::body), CANCEL and the named
+// action side by side; no close glyph. Either button closes it, then calls its callback.
+void open_confirm(lv_obj_t* screen, std::string_view text, std::string_view action, ButtonStyle action_style,
+                  std::function<void()> on_action, std::function<void()> on_cancel = {});
+
+// ---- Steppers and the split button ----
+
+// - value unit +: two Size::control outlined buttons with the value between them (value_role, the unit in Role::body,
+// quiet) in a Size::stepper_value column, Gap 8 apart (is_wide: stepper_value_wide, 4 apart). A tap calls on_less or
+// on_more once; a long press calls it at once and again every 150 ms. A button that can't is grey and takes no tap.
+struct StepperSpec {
+  std::string value;
+  std::string unit;
+  bool can_less = true;
+  bool can_more = true;
+  std::function<void()> on_less;
+  std::function<void()> on_more;
+  bool is_wide = false;
+  Role value_role = Role::title;
+};
+lv_obj_t* make_stepper(lv_obj_t* parent, const StepperSpec& spec);
+void update_stepper(lv_obj_t* stepper, std::string_view value, bool can_less, bool can_more);
+
+// The split button (GLOSSARY): a filled button Size::log_button tall, the main action's words and, after a divider, a
+// chevron part (Size::split_chevron wide) that opens the menu of rarer actions.
+lv_obj_t* make_split_button(lv_obj_t* parent, std::string_view text, std::function<void()> on_main,
+                            std::function<void()> on_menu);
+// is_enabled false: the whole button grey, neither part tappable. is_menu_open: the chevron points down.
+void update_split_button(lv_obj_t* split_button, std::string_view text, bool is_enabled, bool is_menu_open);
+
+struct MenuItem {
+  std::string text;    // Role::button
+  std::string detail;  // at the right, Role::body, dim
+  const char* icon = nullptr;
+  bool is_enabled = true;
+  std::function<void()> on_tap;
+};
+// A menu above anchor (8 px), as wide as it, Size::row rows in a separator outline; the page stays visible. A row's
+// tap, a tap outside the menu and a tap on the anchor close it: on_closed, then the row's on_tap.
+void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<void()> on_closed);
+
+// ---- Heat map and progress ----
+
+// The heat map (DESIGN-LANGUAGE "Heat map"): 10 px squares 4 px apart, 24 px between months, the row labels at the
+// left, the month labels above; an accent line 4 px under a fulfilled week. As large as its spec.
+lv_obj_t* make_heat_map(lv_obj_t* parent, const HeatMapSpec& spec);
+
+// One mark per tone in a row: 14 x 3 px, 3 apart; large: 20 x 4, 4 apart. done: the text colour; next: accent;
+// open: off.
+lv_obj_t* make_progress_marks(lv_obj_t* parent, std::span<const MarkTone> tones, bool is_large);
+void update_progress_marks(lv_obj_t* marks, std::span<const MarkTone> tones);
+
+// A 3 px full-width track (off) filled from the left (accent) to permille of it.
+lv_obj_t* make_progress_line(lv_obj_t* parent);
+void set_progress_line(lv_obj_t* progress_line, int32_t permille);
 
 // A spinner (GLOSSARY): a fixed 2 px accent arc turning at one steady rate. Both sizes are 16 px now.
 enum class SpinnerSize { small, large };

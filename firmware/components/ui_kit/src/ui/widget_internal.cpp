@@ -1,6 +1,7 @@
 #include "widget_internal.h"
 
 #include <array>
+#include <memory>
 #include <string>
 
 #include "ui_kit/fonts.h"
@@ -71,6 +72,37 @@ void set_on_tap(lv_obj_t* obj, std::function<void()> on_tap) {
   on_event(obj, LV_EVENT_CLICKED, [on_tap = std::move(on_tap)](lv_event_t*) { on_tap(); });
 }
 
+void on_pressed_change(lv_obj_t* obj, std::function<void(bool)> on_change) {
+  auto shared = std::make_shared<std::function<void(bool)>>(std::move(on_change));
+  on_event(obj, LV_EVENT_PRESSED, [shared](lv_event_t*) { (*shared)(true); });
+  on_event(obj, LV_EVENT_RELEASED, [shared](lv_event_t*) { (*shared)(false); });
+  on_event(obj, LV_EVENT_PRESS_LOST, [shared](lv_event_t*) { (*shared)(false); });
+}
+
+namespace {
+
+void delete_hidden(void* obj) { lv_obj_delete(static_cast<lv_obj_t*>(obj)); }
+
+}  // namespace
+
+void delete_later(lv_obj_t* obj) {
+  if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return;  // already on its way
+  lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+  lv_async_call(delete_hidden, obj);
+  lv_obj_add_event_cb(
+      obj, [](lv_event_t* e) { lv_async_call_cancel(delete_hidden, lv_event_get_current_target(e)); }, LV_EVENT_DELETE,
+      nullptr);
+}
+
+lv_obj_t* make_cover(lv_obj_t* screen) {
+  lv_obj_t* cover = make_box(screen);
+  lv_obj_add_flag(cover, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_CLICKABLE));
+  lv_obj_set_size(cover, LV_PCT(100), LV_PCT(100));
+  lv_obj_set_align(cover, LV_ALIGN_TOP_LEFT);
+  tags::tag(cover, tags::Kind::widget);
+  return cover;
+}
+
 lv_obj_t* make_line_label(lv_obj_t* parent, std::string_view text, Role role, Tone tone) {
   lv_obj_t* label = ui_kit::text(parent, role, text, tone);
   attach_cut(label);  // the one cut, as text_cut's (never LVGL's "...")
@@ -88,6 +120,12 @@ lv_obj_t* make_sized_icon(lv_obj_t* parent, const char* glyph, const lv_font_t* 
   lv_obj_set_size(label, box_px, box_px);
   tags::Tag& tag = tags::tag(label, tags::Kind::icon);
   tag.icon_px = box_px;
+  return label;
+}
+
+lv_obj_t* make_medium_icon(lv_obj_t* parent, const char* glyph, lv_color_t color) {
+  lv_obj_t* label = make_sized_icon(parent, glyph, &font_icon_tab, kMediumIconPx, color);
+  lv_obj_set_style_pad_top(label, (kMediumIconPx - font_icon_tab.line_height) / 2, 0);
   return label;
 }
 

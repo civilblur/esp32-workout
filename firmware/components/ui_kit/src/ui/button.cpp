@@ -35,6 +35,15 @@ void apply_look(lv_obj_t* button, const ButtonLook& look) {
   internal::set_bilingual_colors(has_icon ? lv_obj_get_child(first, 1) : first, look.words, look.words);
 }
 
+// The finger is on the button: a filled one turns into an accent ground with background words (its own fill is
+// already accent_fill, the other styles' pressed colour). Lifted: its look again, enabled or not by now.
+void show_pressed(lv_obj_t* button, bool is_pressed) {
+  const auto style = static_cast<ButtonStyle>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(button)));
+  ButtonLook look = get_look(style, lv_obj_has_flag(button, LV_OBJ_FLAG_CLICKABLE));
+  if (is_pressed && style == ButtonStyle::filled) look.words = kColorBackground;
+  apply_look(button, look);
+}
+
 }  // namespace
 
 lv_obj_t* make_button(lv_obj_t* parent, const BilingualText& text, ButtonStyle style, std::function<void()> on_tap,
@@ -49,7 +58,7 @@ lv_obj_t* make_button(lv_obj_t* parent, const BilingualText& text, ButtonStyle s
   tags::tag(button, tags::Kind::widget).is_centred = true;
   lv_obj_set_flex_flow(button, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(button, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_bg_color(button, kColorAccentFill, LV_STATE_PRESSED);
+  lv_obj_set_style_bg_color(button, style == ButtonStyle::filled ? kColorAccent : kColorAccentFill, LV_STATE_PRESSED);
   lv_obj_set_style_bg_opa(button, LV_OPA_COVER, LV_STATE_PRESSED);
   lv_obj_set_user_data(button, reinterpret_cast<void*>(static_cast<intptr_t>(style)));  // set_button_enabled's
 
@@ -65,6 +74,7 @@ lv_obj_t* make_button(lv_obj_t* parent, const BilingualText& text, ButtonStyle s
 
   apply_look(button, get_look(style, true));
   internal::set_on_tap(button, std::move(on_tap));
+  internal::on_pressed_change(button, [button](bool is_pressed) { show_pressed(button, is_pressed); });
   return button;
 }
 
@@ -78,8 +88,10 @@ void set_button_enabled(lv_obj_t* button, bool is_enabled) {
   apply_look(button, get_look(style, is_enabled));  // disabled: the off outline and dim words, in every style
   if (is_enabled) {
     lv_obj_add_flag(button, LV_OBJ_FLAG_CLICKABLE);
+    if (lv_obj_has_state(button, LV_STATE_PRESSED)) show_pressed(button, true);  // held: stays so
   } else {
     lv_obj_remove_flag(button, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_state(button, LV_STATE_PRESSED);  // disabled under the finger
   }
 }
 

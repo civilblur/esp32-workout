@@ -20,6 +20,7 @@ struct SimStep {
   std::string tap_text;
   std::string tap_key;
   std::string type_text;
+  std::optional<std::array<int32_t, 2>> tap_at;  // a tap at this point (a short one, unlike a drag that stays put)
   std::optional<std::array<int32_t, 4>> drag;  // x0 y0 x1 y1
   std::string drag_text;  // with drag: it starts on this visible text's centre instead and moves by (x1, y1)
   bool is_long_press = false;  // the drag holds still kLongPressMs first (a long press lifts a row, Task 9d)

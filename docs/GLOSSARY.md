@@ -50,6 +50,8 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Weight chip | One removable plate for a dumbbell handle (owner's word), defined by you: its weight and how many you own. | |
 | Handle | The dumbbell bar the chips slide onto, defined by you like the chips: name, weight, how many you own; one is the default. Its weight counts in the exercise weight. | |
 | Dumbbell view | The drawing, on tap of a dumbbell exercise's weight, of one dumbbell with the weight chips to load on each side. The weight is per dumbbell. | |
+| Layer | A box over the screen, one of three kinds (DESIGN-LANGUAGE "Close or back"): a look or quick choice (a frame with × as its only exit), an edit page (a full page with ‹ BACK and a button that says its effect), a confirm box (CANCEL and the named action). | Menu |
+| Split button | A button in two parts: the main action, and a chevron that opens a menu of the rarer actions for the same thing. | |
 | Web app | The server's web page: the full interface for editing and graphs. The device is the simplified one. | Server |
 | Graph points | The numbers behind a graph, computed by the server; the device draws them. | |
 
