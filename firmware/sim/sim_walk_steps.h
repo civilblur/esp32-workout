@@ -17,11 +17,6 @@ class WalkSteps {
   WalkSteps(std::string walk, copy::Language language)
       : dir_("build/sim-walks/" + std::move(walk) + "/"), language_(language) {}
   std::string word(copy::CopyId id) const { return std::string(copy::get_copy(id, language_)); }
-  // A stop's row title in the stop search (GLOSSARY "Stop"): "Skarpnäck · Tunnelbana".
-  // A stop's row title: "Slussen · T-bana" (the subway's short word, as the chips).
-  std::string stop(const std::string& name, copy::CopyId mode) const {
-    return name + " · " + word(mode == copy::CopyId::vehicle_subway ? copy::CopyId::vehicle_subway_short : mode);
-  }
   WalkSteps& tap(std::string text, std::string shot = {}, uint32_t wait_ms = 400) {
     steps_.push_back({.tap_text = std::move(text), .wait_ms = wait_ms, .shot = to_shot(shot)});
     return *this;

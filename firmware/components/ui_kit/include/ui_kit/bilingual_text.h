@@ -12,7 +12,7 @@ namespace ui_kit {
 
 struct BilingualText {
   std::string primary;
-  std::string secondary;  // empty in one-language mode, and for SL text (never translated)
+  std::string secondary;  // empty in one-language mode, and for text that is not ours (a network's name)
 };
 
 // The copy table's words for id in the mode's languages.

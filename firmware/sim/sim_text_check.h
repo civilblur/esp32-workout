@@ -13,9 +13,6 @@ namespace sim {
 //     ui_kit::kSlTextFlag. A wrapped line never starts with closing punctuation ("。", "，", "）"…).
 //  3. Alignment: texts side by side share their vertical centre or their baseline (±1 px); a list's row titles share
 //     their left edge and its values before a chevron share their right edge (±1 px).
-//  4. Deliberate layout: a row marked ui_kit::kTopAlignedFlag (a card's left column and its countdown) starts all its
-//     columns at one top edge, the top of what each shows (±1 px), instead of rule 3's centres; every text in a
-//     countdown slot (ui_kit::kCountdownSlotFlag) is centred on the slot (±1 px).
 void check_text_layout(std::string_view scenario_name);
 
 }  // namespace sim

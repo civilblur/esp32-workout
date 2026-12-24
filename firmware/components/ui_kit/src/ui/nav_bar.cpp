@@ -40,15 +40,6 @@ lv_obj_t* make_back_button(lv_obj_t* bar, const BilingualText& label, std::funct
 
 }  // namespace
 
-lv_obj_t* make_back_link(lv_obj_t* parent, const BilingualText& label, std::function<void()> on_back) {
-  lv_obj_t* back = make_back_button(parent, label, std::move(on_back));
-  lv_obj_remove_flag(back, LV_OBJ_FLAG_FLOATING);  // in the row's flow
-  lv_obj_set_height(back, size(Size::touch));
-  lv_obj_set_style_pad_left(back, 0, 0);  // the row's own inset puts the chevron's ink at Inset::screen
-  lv_obj_set_width(back, LV_SIZE_CONTENT);
-  return back;
-}
-
 lv_obj_t* make_status_line(lv_obj_t* parent) {
   lv_obj_t* bar = line(parent, Gap::in_line);
   lv_obj_set_size(bar, LV_PCT(100), size(Size::status_bar) + gap(Gap::under_bar));
@@ -62,18 +53,6 @@ lv_obj_t* add_status_clock(lv_obj_t* status_line, std::string_view clock_text) {
   lv_obj_t* clock = text_line(status_line, Role::date_line, parts);
   place_in_bar(clock, BarPlace::middle);
   return clock;
-}
-
-ClockBar make_clock_bar(lv_obj_t* parent, std::string_view clock_text, const BilingualText& back_label,
-                        std::function<void()> on_back) {
-  ClockBar clock_bar;
-  clock_bar.bar = make_status_line(parent);
-  lv_obj_t* back = make_back_link(clock_bar.bar, back_label, std::move(on_back));
-  // The status line is shorter than a finger: the touch area reaches Size::touch, as the status bar's own button.
-  lv_obj_set_height(back, size(Size::status_bar));
-  lv_obj_set_ext_click_area(back, size(Size::touch) - size(Size::status_bar));
-  if (!clock_text.empty()) clock_bar.clock = add_status_clock(clock_bar.bar, clock_text);
-  return clock_bar;
 }
 
 lv_obj_t* make_nav_bar(lv_obj_t* parent, const BilingualText& title, std::function<void()> on_back,

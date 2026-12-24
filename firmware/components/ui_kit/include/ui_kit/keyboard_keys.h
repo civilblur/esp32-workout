@@ -7,9 +7,6 @@
 namespace ui_kit {
 
 enum class KeyboardMode {
-  // The search keyboard: a–ö with å ä ö and no shift (searches ignore case); its "123" and "#+=" pages are the full
-  // keyboard's, iOS's as they are (owner 2026-12-12). For the stop and place searches (C11).
-  search,
   full,  // shift, a digits page and a symbols page: for Wi-Fi passwords and names
 };
 enum class KeyboardPage { lower, upper, digits, symbols };
@@ -26,7 +23,7 @@ inline constexpr std::string_view kKeyHidden = "\x01";
 // The return key's place: each keyboard puts its own word there.
 inline constexpr std::string_view kKeyReturn = "\x02";
 
-// The page a keyboard of this mode shows for page: the search keyboard has no upper page (lower).
+// The page a keyboard of this mode shows for page (every page of the full keyboard).
 KeyboardPage to_shown_page(KeyboardMode mode, KeyboardPage page);
 
 // The shown page's keys as LVGL's button matrix map: "\n" between the rows, "" at the end; kKeyHidden pads a row,

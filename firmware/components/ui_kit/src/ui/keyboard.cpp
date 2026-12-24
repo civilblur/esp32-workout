@@ -55,12 +55,6 @@ constexpr Ctrl kSpaceKey = width(14, kOnce);
 constexpr Ctrl kReturnKey = width(4, static_cast<Ctrl>(kOnce | kReturnFlag));
 
 // Each page's key widths, in the order of its keys (get_keyboard_keys).
-// The search keyboard's letters: no shift, the page key "123" at the bottom left.
-const Ctrl kSearchLettersCtrl[] = {
-    kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter,
-    kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter,
-    width(4, kHidden), kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kGapKey, kBackspaceKey,
-    kPageKey, kSpaceKey, kReturnKey};
 const Ctrl kLetterPageCtrl[] = {
     kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter,
     kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter, kLetter,
@@ -75,17 +69,15 @@ const Ctrl kSignPageCtrl[] = {
 std::span<const Ctrl> get_key_widths(KeyboardMode mode, KeyboardPage page) {
   switch (to_shown_page(mode, page)) {
     case KeyboardPage::lower:
-      if (mode == KeyboardMode::search) return kSearchLettersCtrl;
-      return kLetterPageCtrl;
     case KeyboardPage::upper: return kLetterPageCtrl;
     case KeyboardPage::digits:
     case KeyboardPage::symbols: return kSignPageCtrl;
   }
-  return kSearchLettersCtrl;
+  return kLetterPageCtrl;
 }
 
 struct KeyboardState {
-  KeyboardMode mode = KeyboardMode::search;
+  KeyboardMode mode = KeyboardMode::full;
   ReturnKey return_key;
   std::function<void(const std::string&)> on_text_changed;
   std::function<void(KeyboardPage)> on_page_changed;
@@ -315,7 +307,7 @@ void on_keyboard_deleted(lv_event_t* e) {
   std::erase(get_attached_keyboards(), keyboard);
   // LVGL still reads the map after LV_EVENT_DELETE (an input device's reset refreshes the pressed matrix): a static
   // one from here on, before this keyboard's own goes.
-  lv_buttonmatrix_set_map(keyboard, get_keyboard_keys(KeyboardMode::search, KeyboardPage::lower).data());
+  lv_buttonmatrix_set_map(keyboard, get_keyboard_keys(KeyboardMode::full, KeyboardPage::lower).data());
   lv_obj_set_user_data(keyboard, nullptr);  // nothing reads the state once it is gone
   delete state;
 }

@@ -31,18 +31,12 @@ struct WifiListView {
   bool is_scanning = false;           // a small spinner after the header while looking
   bool is_empty_scan = false;         // the scan has heard nothing so far: "No networks found" under the header
                                       // (is_scanning keeps its spinner)
-  // The network the screen is on, on top in a list of its own with the `check` icon before its name; none: no such row.
-  std::optional<WifiNetwork> joined = std::nullopt;
   // A join is on its way (an open network tapped, or a saved network joining at start): the header's spinner shows.
   bool is_joining = false;
-  // An open network that could not be joined: "Can't join {0}" with the error icon above the list.
-  std::optional<std::string> failed_network = std::nullopt;
 };
-// on_not_listed: the "Don't see your network?" row (opens wifi_unusable for a 5 GHz network). on_joined: a tap on the
-// joined network. on_continue: the filled "Continue" at the bottom while a network is joined.
+// on_not_listed: the "Don't see your network?" row (opens wifi_unusable for a 5 GHz network).
 void open_wifi_list(const WifiListView& view, std::function<void()> on_back, std::function<void(size_t)> on_choose,
-                    std::function<void()> on_not_listed, std::function<void()> on_joined = {},
-                    std::function<void()> on_continue = {});
+                    std::function<void()> on_not_listed);
 
 // ---- wifi_password (F4: full keyboard, show password) ----
 
@@ -72,14 +66,13 @@ void open_wifi_password(const WifiPasswordView& view, std::function<void()> on_b
 
 enum class WifiProblem {
   only_5ghz,               // not in the list at all: the board only hears 2.4 GHz
-  needs_enterprise_login,  // in the list, but needs a username and password (an enterprise network)
   cant_join,               // a join that ended in a wrong password, no answer or no time left
 };
 
 struct WifiUnusableView {
   copy::LanguageMode language;
   WifiProblem problem = WifiProblem::only_5ghz;
-  std::string network_name;  // needs_enterprise_login, cant_join: the network tapped
+  std::string network_name;  // cant_join: the network tapped
 };
 void open_wifi_unusable(const WifiUnusableView& view, std::function<void()> on_back,
                         std::function<void()> on_choose_network);

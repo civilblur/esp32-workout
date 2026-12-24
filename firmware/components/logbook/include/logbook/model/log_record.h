@@ -32,7 +32,7 @@ enum class LogKind : uint8_t {
   wifi_up = 4,
   wifi_lost = 5,
   fetch_failures = 6,  // an hour's count
-  clock_set = 7,    // SNTP, SL's date header, or already set at the start
+  clock_set = 7,    // SNTP, a server's date header, or already set at the start
   setting = 8,      // which key changed, never its value
   daily = 9,        // counters, lowest internal RAM and PSRAM, uptime
   restart = 10,     // a software restart

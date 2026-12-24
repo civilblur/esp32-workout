@@ -163,7 +163,7 @@ lv_obj_t* add_list_row(lv_obj_t* list, const BilingualText& title, std::string_v
                        std::function<void()> on_tap) {
   lv_obj_t* row = make_row(list, title);
   if (!value.empty()) {
-    // Its own width up to half the row; a longer value (SL text) ends in "…".
+    // Its own width up to half the row; a longer value ends in "…".
     lv_obj_t* value_label = internal::make_line_label(row, value, Role::quiet);
     lv_obj_set_width(value_label, text_width(Role::quiet, value) + 1);
     lv_obj_set_style_max_width(value_label, LV_PCT(50), 0);
@@ -214,24 +214,6 @@ lv_obj_t* add_check_row(lv_obj_t* list, const BilingualText& title, std::string_
   lv_obj_t* check = icon(row, kIconCheck, Role::body, Tone::accent);
   if (!is_checked) lv_obj_set_style_text_opa(check, LV_OPA_TRANSP, 0);  // keeps the titles lined up
   return row;
-}
-
-lv_obj_t* add_select_row(lv_obj_t* list, const BilingualText& title, bool is_selected, std::function<void()> on_tap) {
-  lv_obj_t* row = add_list_row(list, title, "", false, std::move(on_tap));
-  add_row_icon(row, is_selected ? kIconSelected : kIconSelect, is_selected ? Tone::accent : Tone::quiet);
-  return row;
-}
-
-void set_select_row_enabled(lv_obj_t* row, bool is_enabled) {
-  if (is_enabled) {
-    lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
-  } else {
-    lv_obj_remove_flag(row, LV_OBJ_FLAG_CLICKABLE);
-  }
-  // Still a row of the list to the layout check (it measures the rows a list stacks, and an inert row draws no box).
-  tags::tag(row, tags::get_tag(row)->kind).is_whole = !is_enabled;
-  // Only its circle dims (as a disabled switch): the row's words and pictures keep their ink, still read to decide.
-  if (lv_obj_t* circle = lv_obj_get_child(row, 0)) lv_obj_set_style_opa(circle, is_enabled ? LV_OPA_COVER : LV_OPA_40, 0);
 }
 
 namespace {
@@ -349,11 +331,6 @@ lv_obj_t* add_colour_slider_row(lv_obj_t* list, int32_t value, int32_t min, int3
                                 bool is_inert) {
   return make_slider_row(list, value, min, max, std::move(on_change), nullptr, nullptr, &low_end, &high_end,
                          mark_value, std::move(on_release), is_inert);
-}
-
-void add_row_line_chip(lv_obj_t* row, lv_color_t chip_color, std::string_view number) {
-  lv_obj_t* chip = make_line_chip(row, chip_color, number);
-  lv_obj_move_to_index(chip, 0);
 }
 
 lv_obj_t* add_row_icon(lv_obj_t* row, const char* glyph, Tone tone) {

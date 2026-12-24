@@ -1,5 +1,5 @@
 # ui_kit
 
-Widgets, fonts, colours, the dark and light themes (`docs/DESIGN-LANGUAGE.md`). Whole and unchanged from the commute project; later tasks drop what the workout app does not use.
+Widgets, fonts, colours, the dark and light themes (`docs/DESIGN-LANGUAGE.md`). The commute-only parts (rings, countdown blocks, line chips, art, QR code, search keyboard, the Chinese fonts) were removed in plan 3a, task 1; the look is restyled in the tasks after it.
 
 Copied from esp32-commute-simple (Task 2, firmware base). Host tests: `tests/host/ui_kit/`.

@@ -1,5 +1,5 @@
 #pragma once
-// The device's wall clock (the system time, set by SNTP or SL's date header) and its uptime (esp_timer). Device only;
+// The device's wall clock (the system time, set by SNTP or a server's date header) and its uptime (esp_timer). Device only;
 // copied from esp32-music-display's shared/adapter/system_clock.cpp without its local time (local_time computes
 // Stockholm's own; the device never sets TZ).
 #include <cstdint>

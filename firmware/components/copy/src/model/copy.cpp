@@ -66,31 +66,4 @@ std::string get_words(CopyId id, Language language) {
   return std::string(split.before) + " … " + std::string(split.after);
 }
 
-std::string to_possessive(std::string_view name, Language language) {
-  std::string out(name);
-  if (out.empty() || language == Language::zh_hk) return out;
-  if (language == Language::en) return out + "'s";
-  const char last = out.back();
-  if (last == 's' || last == 'S' || last == 'x' || last == 'X' || last == 'z' || last == 'Z') return out;
-  return out + "s";
-}
-
-std::string format_birthday_line(bool is_own, std::span<const std::string> names, Language language,
-                                 std::string_view own_name) {
-  if (is_own && !own_name.empty()) {
-    const std::array<std::string_view, 1> values{own_name};
-    return format_copy(CopyId::happy_birthday_named, language, values);
-  }
-  if (is_own) return std::string(get_copy(CopyId::happy_birthday, language));
-  if (names.empty()) return {};
-  const std::string first = to_possessive(names[0], language);
-  if (names.size() == 1) {
-    const std::array<std::string_view, 1> values{first};
-    return format_copy(CopyId::birthday_of, language, values);
-  }
-  // Two on one day: the names only (owner ruling 2026-12-03); the cake art says it is a birthday.
-  const std::array<std::string_view, 2> values{names[0], names[1]};
-  return format_copy(CopyId::names_of_two, language, values);
-}
-
 }  // namespace copy

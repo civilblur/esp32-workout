@@ -3,7 +3,6 @@
 //   ui_kit.colors            every colour token
 //   ui_kit.lists             nav bar with back, grouped lists with chevron, value and switch rows
 //   ui_kit.controls          segmented control, minute and time pickers, switch, the three button styles
-//   ui_kit.keyboard_letters  a search field with "tekn" and the search keyboard
 //   ui_kit.keyboard_full     a name field ("Anna") and the full keyboard, shift on; keyboard_digits and
 //                            keyboard_symbols its other pages (the field empty)
 //   ui_kit.tab_bar           the app's five tabs, each selected in turn
@@ -38,8 +37,8 @@ void add_variant(std::vector<SimScenario>& scenarios, std::string_view name, voi
   add_sim_scenario(scenarios, name, [open] { open({copy::Language::en, std::nullopt}); });
 }
 
-// Every type role: the primary language's sample (the secondary's in two-language mode on body), SL's Swedish station
-// name beside the smaller ones, then the value roles.
+// Every type role: the primary language's sample (the secondary's in two-language mode on body), an exercise name
+// beside the smaller ones.
 void open_type_screen(LanguageMode mode) {
   using ui_kit::Role;
   const std::string station = "Bench press";
@@ -50,10 +49,8 @@ void open_type_screen(LanguageMode mode) {
   ui_kit::set_inset(column, ui_kit::Inset::screen);
   ui_kit::text(column, Role::caption, primary + " – " + station);
   ui_kit::text(column, Role::body, (secondary.empty() ? primary : secondary) + " – " + station);
-  ui_kit::text(column, Role::trip_strip, primary + " – " + station);
+  ui_kit::text(column, Role::title, primary + " – " + station);
   ui_kit::text(column, Role::heading, primary);
-  ui_kit::text(column, Role::big_countdown_value, "−10");
-  ui_kit::text(column, Role::big_value, "−1:0");
   lv_screen_load(screen);
 }
 
@@ -80,8 +77,6 @@ void open_colors_screen(LanguageMode) {
       {"Fill", ui_kit::kColorFill},                   {"SelectedFill", ui_kit::kColorSelectedFill},
       {"Chevron", ui_kit::kColorChevron},             {"Keyboard", ui_kit::kColorKeyboard},
       {"Key", ui_kit::kColorKey},                     {"KeySpecial", ui_kit::kColorKeySpecial},
-      {"LineGreen", ui_kit::kLineGreen},              {"LineRed", ui_kit::kLineRed},
-      {"LineBlue", ui_kit::kLineBlue},                {"LineBusBlue/Red", ui_kit::kLineBusBlue},
   };
   lv_obj_t* screen = ui_kit::make_screen();
   lv_obj_t* grid = ui_kit::wrap(ui_kit::make_scroll_column(screen), ui_kit::Gap::in_line);
@@ -145,7 +140,7 @@ void open_controls_screen(LanguageMode mode) {
     ui_kit::ButtonStyle style;
   } kinds[] = {{CopyId::done, ui_kit::ButtonStyle::filled},
                {CopyId::back, ui_kit::ButtonStyle::plain},
-               {CopyId::continue_button, ui_kit::ButtonStyle::destructive}};
+               {CopyId::reset, ui_kit::ButtonStyle::destructive}};
   for (const auto& kind : kinds) {
     lv_obj_t* button = ui_kit::make_button(buttons, to_bilingual(kind.id, mode), kind.style, [] {});
     lv_obj_set_flex_grow(button, 1);
@@ -154,42 +149,24 @@ void open_controls_screen(LanguageMode mode) {
 }
 
 // A field at the top with typed text, then the keyboard at the bottom of the screen, attached to the field (which
-// focuses it: the cursor). The search keyboard types into a search field, its return key "Sök"; the full keyboard
-// into a text field (a name), its return key "Klar".
-lv_obj_t* make_typing_screen(LanguageMode mode, std::string_view typed, lv_obj_t** column_out,
-                             ui_kit::KeyboardMode keyboard_mode, ui_kit::KeyboardPage page) {
+// focuses it: the cursor): a text field (a name), the return key "Klar".
+lv_obj_t* make_typing_screen(LanguageMode mode, std::string_view typed, ui_kit::KeyboardPage page) {
   lv_obj_t* screen = ui_kit::make_screen();
   lv_obj_set_flex_flow(screen, LV_FLEX_FLOW_COLUMN);
   lv_obj_t* column = ui_kit::make_scroll_column(screen);
   lv_obj_set_height(column, 0);
   lv_obj_set_flex_grow(column, 1);
-  const bool is_search = keyboard_mode == ui_kit::KeyboardMode::search;
-  lv_obj_t* field = is_search ? ui_kit::make_search_field(column, typed, to_bilingual(CopyId::search, mode))
-                               : ui_kit::make_text_field(column, typed, to_bilingual(CopyId::name, mode));
-  lv_obj_t* textarea =
-      is_search ? ui_kit::get_search_field_textarea(field) : ui_kit::get_text_field_textarea(field);
-  if (column_out != nullptr) *column_out = column;
-  ui_kit::ReturnKey return_key{std::string(copy::get_copy(is_search ? CopyId::search : CopyId::done, mode.primary)),
-                               [] {}, is_search};
-  lv_obj_t* keyboard = ui_kit::make_keyboard(screen, keyboard_mode, std::move(return_key));
+  lv_obj_t* field = ui_kit::make_text_field(column, typed, to_bilingual(CopyId::name, mode));
+  lv_obj_t* textarea = ui_kit::get_text_field_textarea(field);
+  ui_kit::ReturnKey return_key{std::string(copy::get_copy(CopyId::done, mode.primary)), [] {}, false};
+  lv_obj_t* keyboard = ui_kit::make_keyboard(screen, ui_kit::KeyboardMode::full, std::move(return_key));
   ui_kit::set_keyboard_page(keyboard, page);
   ui_kit::attach_keyboard(keyboard, field, textarea, true);
   return screen;
 }
 
-void open_keyboard_letters_screen(LanguageMode mode) {
-  lv_obj_t* column = nullptr;
-  lv_obj_t* screen =
-      make_typing_screen(mode, "tekn", &column, ui_kit::KeyboardMode::search, ui_kit::KeyboardPage::lower);
-  lv_obj_t* results = ui_kit::make_grouped_list(column);
-  ui_kit::add_list_row(results, plain("Technique drills"), "", true, [] {});
-  ui_kit::add_list_row(results, plain("Technique, squat"), "", true, [] {});
-  lv_screen_load(screen);
-}
-
 void open_full_keyboard_screen(LanguageMode mode, ui_kit::KeyboardPage page) {
-  lv_screen_load(make_typing_screen(mode, page == ui_kit::KeyboardPage::upper ? "Anna" : "", nullptr,
-                                    ui_kit::KeyboardMode::full, page));
+  lv_screen_load(make_typing_screen(mode, page == ui_kit::KeyboardPage::upper ? "Anna" : "", page));
 }
 
 void open_tab_bar_screen(LanguageMode) {
@@ -220,7 +197,6 @@ void add_sim_scenarios_ui_kit(std::vector<SimScenario>& scenarios) {
   add_variant(scenarios, "ui_kit.colors", open_colors_screen);
   add_variant(scenarios, "ui_kit.lists", open_lists_screen);
   add_variant(scenarios, "ui_kit.controls", open_controls_screen);
-  add_variant(scenarios, "ui_kit.keyboard_letters", open_keyboard_letters_screen);
   add_sim_scenario(scenarios, "ui_kit.keyboard_full",
                    [] { open_full_keyboard_screen({copy::Language::en, std::nullopt}, ui_kit::KeyboardPage::upper); });
   add_sim_scenario(scenarios, "ui_kit.keyboard_digits",

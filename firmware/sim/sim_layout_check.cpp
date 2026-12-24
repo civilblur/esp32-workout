@@ -40,18 +40,7 @@ const char* get_role_name(Role role) {
     case Role::body: return "body";
     case Role::quiet: return "quiet";
     case Role::caption: return "caption";
-    case Role::trip_strip: return "trip_strip";
-    case Role::countdown_word: return "countdown_word";
-    case Role::big_value: return "big_value";
-    case Role::compact_value: return "compact_value";
-    case Role::big_countdown_value: return "big_countdown_value";
-    case Role::row_value: return "row_value";
-    case Role::row_word: return "row_word";
-    case Role::ring_word: return "ring_word";
-    case Role::ring_text: return "ring_text";
-    case Role::ring_state: return "ring_state";
     case Role::button: return "button";
-    case Role::reading: return "reading";
   }
   return "?";
 }
@@ -271,7 +260,7 @@ struct GapSample {
 void collect_gaps(lv_obj_t* obj, std::map<std::string, std::vector<GapSample>>* gaps) {
   if (!is_shown(obj) || is_text(obj) || is_opaque_widget(obj)) return;
   const Tag* tag = ui_kit::tags::get_tag(obj);
-  const bool is_spaced = tag != nullptr && (tag->kind == Kind::container || tag->kind == Kind::card) && tag->gap &&
+  const bool is_spaced = tag != nullptr && tag->kind == Kind::container && tag->gap &&
                          lv_obj_get_style_layout(obj, LV_PART_MAIN) == LV_LAYOUT_FLEX;
   const lv_flex_align_t main_place = lv_obj_get_style_flex_main_place(obj, LV_PART_MAIN);
   const bool is_spread = main_place == LV_FLEX_ALIGN_SPACE_BETWEEN || main_place == LV_FLEX_ALIGN_SPACE_AROUND ||
@@ -299,29 +288,6 @@ void collect_gaps(lv_obj_t* obj, std::map<std::string, std::vector<GapSample>>* 
       previous = visible;
     }
   }
-  // A card's text starts at one distance from its top and left edge in every card.
-  if (tag != nullptr && tag->kind == Kind::card) {
-    lv_area_t card_area;
-    lv_obj_get_coords(obj, &card_area);
-    std::optional<Visible> inside;
-    for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
-      const std::optional<Visible> child = get_visible(lv_obj_get_child(obj, static_cast<int32_t>(index)));
-      if (!child) continue;
-      if (!inside) {
-        inside = child;
-      } else {
-        if (child->area.y1 < inside->area.y1) inside->top_kind = child->top_kind;
-        if (child->area.x1 < inside->area.x1) inside->left_kind = child->left_kind;
-        inside->area.y1 = std::min(inside->area.y1, child->area.y1);
-        inside->area.x1 = std::min(inside->area.x1, child->area.x1);
-      }
-    }
-    if (inside) {
-      const std::string top = "card inset top → ";
-      (*gaps)[top + inside->top_kind].push_back({inside->area.y1 - card_area.y1, to_text(card_area)});
-      (*gaps)["card inset left → " + inside->left_kind].push_back({inside->area.x1 - card_area.x1, to_text(card_area)});
-    }
-  }
   for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
     collect_gaps(lv_obj_get_child(obj, static_cast<int32_t>(index)), gaps);
   }
@@ -346,52 +312,7 @@ bool check_gaps(std::string_view scenario, lv_obj_t* root) {
   return true;
 }
 
-// ---- 3. H1 ----
-
-void collect_text_tags(lv_obj_t* obj, std::vector<std::pair<lv_obj_t*, Role>>* texts) {
-  if (!is_shown(obj)) return;
-  const Tag* tag = ui_kit::tags::get_tag(obj);
-  if (is_text(obj)) {
-    if (tag != nullptr && tag->kind == Kind::text) texts->emplace_back(obj, tag->role);
-    return;
-  }
-  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
-    collect_text_tags(lv_obj_get_child(obj, static_cast<int32_t>(index)), texts);
-  }
-}
-
-bool is_value_role(Role role) {
-  return role == Role::big_value || role == Role::compact_value || role == Role::big_countdown_value ||
-         role == Role::row_value || role == Role::row_word || role == Role::ring_word || role == Role::ring_text || role == Role::ring_state;
-}
-
-// A value: a value role, or a value text ("Gå nu", "1h") in a value box in the number's place (GLOSSARY "Value text").
-bool is_value(lv_obj_t* obj, Role role) {
-  if (is_value_role(role)) return true;
-  const Tag* parent = ui_kit::tags::get_tag(lv_obj_get_parent(obj));
-  return parent != nullptr && parent->kind == Kind::value_box;
-}
-
-bool check_h1(std::string_view scenario, lv_obj_t* root) {
-  std::vector<std::pair<lv_obj_t*, Role>> texts;
-  collect_text_tags(root, &texts);
-  int32_t value_box = 0;
-  for (const auto& [obj, role] : texts) {
-    if (is_value_role(role)) value_box = std::max(value_box, ui_kit::line_box(role));
-  }
-  if (value_box == 0) return true;
-  for (const auto& [obj, role] : texts) {
-    if (is_value(obj, role)) continue;
-    if (ui_kit::line_box(role) >= value_box) {
-      return fail(scenario, "H1: " + describe(obj) + " (" + get_role_name(role) + ", " +
-                                std::to_string(ui_kit::line_box(role)) + " px) is as tall as the value (" +
-                                std::to_string(value_box) + " px)");
-    }
-  }
-  return true;
-}
-
-// ---- 4. The space bar ----
+// ---- 3. The space bar ----
 
 lv_obj_t* find_keyboard(lv_obj_t* obj) {
   if (lv_obj_check_type(obj, &lv_buttonmatrix_class) && !lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return obj;
@@ -442,16 +363,6 @@ bool check_space_bar(std::string_view scenario, lv_obj_t* root) {
 
 // ---- 5. Sizes per layout ----
 
-lv_obj_t* find_tagged(lv_obj_t* obj, bool (*is_match)(const Tag&)) {
-  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
-    lv_obj_t* child = lv_obj_get_child(obj, static_cast<int32_t>(index));
-    const Tag* tag = ui_kit::tags::get_tag(child);
-    if (tag != nullptr && is_match(*tag)) return child;
-    if (lv_obj_t* found = find_tagged(child, is_match)) return found;
-  }
-  return nullptr;
-}
-
 bool is_internal_key(const std::string& key) {
   return key == "row_icon" || key == "section_header" || key == "badge_dot";
 }
@@ -477,22 +388,6 @@ void record_layouts(std::string_view scenario, lv_obj_t* root) {
     const Tag& tag = *ui_kit::tags::get_tag(obj);
     lv_area_t area;
     lv_obj_get_coords(obj, &area);
-    std::string tops;
-    if (lv_obj_t* lines = find_tagged(obj, [](const Tag& t) { return t.is_lines; })) {
-      for (uint32_t index = 0; index < lv_obj_get_child_count(lines); ++index) {
-        lv_obj_t* line = lv_obj_get_child(lines, static_cast<int32_t>(index));
-        if (!is_shown(line) && lv_obj_get_height(line) == 0) continue;
-        lv_area_t line_area;
-        lv_obj_get_coords(line, &line_area);
-        tops += (tops.empty() ? "" : ", ") + std::to_string(line_area.y1 - area.y1);
-      }
-    }
-    int32_t value_top = -1;
-    if (lv_obj_t* value = find_tagged(obj, [](const Tag& t) { return t.kind == Kind::value_box; })) {
-      lv_area_t value_area;
-      lv_obj_get_coords(value, &value_area);
-      value_top = value_area.y1 - area.y1;
-    }
     // The top of the next item laid out under it in its parent (-1: none), so check_layout.py measures the real gap
     // under the event band rather than assuming one.
     int32_t next_top = -1;
@@ -513,11 +408,11 @@ void record_layouts(std::string_view scenario, lv_obj_t* root) {
     }
     std::fprintf(file,
                  "{\"scenario\": \"%.*s\", \"layout\": \"%s\", \"index\": %d, \"x\": %d, \"y\": %d, \"width\": %d, "
-                 "\"height\": %d, \"line_tops\": [%s], \"value_top\": %d, \"next_top\": %d}\n",
+                 "\"height\": %d, \"line_tops\": [], \"value_top\": -1, \"next_top\": %d}\n",
                  static_cast<int>(scenario.size()), scenario.data(), tag.layout_key.c_str(),
                  static_cast<int>(counts[tag.layout_key]++), static_cast<int>(area.x1), static_cast<int>(area.y1),
-                 static_cast<int>(lv_area_get_width(&area)), static_cast<int>(lv_area_get_height(&area)), tops.c_str(),
-                 static_cast<int>(value_top), static_cast<int>(next_top));
+                 static_cast<int>(lv_area_get_width(&area)), static_cast<int>(lv_area_get_height(&area)),
+                 static_cast<int>(next_top));
   }
   std::fclose(file);
 }
@@ -623,92 +518,6 @@ bool check_centred(std::string_view scenario, lv_obj_t* obj) {
   return true;
 }
 
-// ---- 7. The ring's lines clear its inner edge (owner 2026-12-09: "Imorgon 20:37" nearly touched it) ----
-
-bool is_ring_key(const std::string& key) { return key == "ring" || key == "ring_two_lines" || key == "ring_3"; }
-
-// The farthest inked pixel from the ring's centre inside its stroke's inner edge (inner), in a snapshot of the ring
-// object and its children on a transparent image: measured on the pixels, so a digit's rounded corner counts as
-// drawn, not as its box. at: where it is on the screen.
-struct RingInk {
-  double farthest = 0;
-  lv_point_t at{};
-};
-
-std::optional<RingInk> measure_ring_ink(lv_obj_t* ring, double inner) {
-  lv_draw_buf_t* image = lv_snapshot_take(ring, LV_COLOR_FORMAT_ARGB8888);
-  if (image == nullptr) return std::nullopt;
-  const int32_t width = static_cast<int32_t>(image->header.w);
-  const int32_t height = static_cast<int32_t>(image->header.h);
-  const double cx = width / 2.0;
-  const double cy = height / 2.0;
-  constexpr double kEdgeBlendPx = 1.5;  // the stroke's antialiased inner edge
-  constexpr uint8_t kInkAlpha = 48;
-  lv_area_t area;
-  lv_obj_get_coords(ring, &area);
-  RingInk ink;
-  for (int32_t y = 0; y < height; ++y) {
-    const auto* row = reinterpret_cast<const lv_color32_t*>(image->data + static_cast<size_t>(y) * image->header.stride);
-    for (int32_t x = 0; x < width; ++x) {
-      if (row[x].alpha < kInkAlpha) continue;
-      const double distance = std::hypot(x + 0.5 - cx, y + 0.5 - cy);
-      if (distance >= inner - kEdgeBlendPx || distance <= ink.farthest) continue;
-      ink.farthest = distance;
-      ink.at = {area.x1 + x, area.y1 + y};
-    }
-  }
-  lv_draw_buf_destroy(image);
-  return ink;
-}
-
-// Hides obj's children from a snapshot without moving anything (opacity, not the hidden flag, which changes the layout);
-// restore with the opacities it returns.
-std::vector<lv_opa_t> set_children_clear(lv_obj_t* obj, const std::vector<lv_opa_t>* restore) {
-  std::vector<lv_opa_t> was;
-  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
-    lv_obj_t* child = lv_obj_get_child(obj, static_cast<int32_t>(index));
-    was.push_back(lv_obj_get_style_opa(child, LV_PART_MAIN));
-    lv_obj_set_style_opa(child, restore != nullptr ? (*restore)[index] : static_cast<lv_opa_t>(LV_OPA_TRANSP), 0);
-  }
-  return was;
-}
-
-bool check_ring_ink(std::string_view scenario, lv_obj_t* ring, double inner, Gap margin, const char* what) {
-  const std::optional<RingInk> ink = measure_ring_ink(ring, inner);
-  if (!ink) return fail(scenario, "the ring: no memory for its snapshot");
-  const double allowed = inner - ui_kit::gap(margin);
-  if (std::getenv("SIM_RING_DEBUG") != nullptr) {
-    std::fprintf(stderr, "ring %.*s %s: ink reaches %.1f px of %.1f\n", static_cast<int>(scenario.size()),
-                 scenario.data(), what, ink->farthest, allowed);
-  }
-  if (ink->farthest <= allowed) return true;
-  return fail(scenario, std::string("the ring: ") + what + " at x " + std::to_string(ink->at.x) + ", y " +
-                            std::to_string(ink->at.y) + " reaches " + std::to_string(ink->farthest) +
-                            " px from its centre, past " + std::to_string(allowed) + " (the stroke's inner edge less " +
-                            get_gap_name(margin) + ")");
-}
-
-// Every line in the ring ("Gå om", "min", what changed, the planned day and time) stays Gap::columns inside the
-// stroke's inner edge, the value (the digits, "Gå nu", a long countdown) Gap::in_group: two snapshots, the first
-// with the value hidden.
-bool check_ring_clearance(std::string_view scenario, lv_obj_t* obj) {
-  if (!is_shown(obj)) return true;
-  const Tag* tag = ui_kit::tags::get_tag(obj);
-  if (tag != nullptr && is_ring_key(tag->layout_key)) {
-    const double inner = lv_obj_get_width(obj) / 2.0 - ui_kit::size(ui_kit::Size::ring_stroke);
-    lv_obj_t* value = find_tagged(obj, [](const Tag& t) { return t.kind == Kind::value_box; });
-    std::vector<lv_opa_t> was;
-    if (value != nullptr) was = set_children_clear(value, nullptr);
-    const bool are_lines_clear = check_ring_ink(scenario, obj, inner, Gap::columns, "a line");
-    if (value != nullptr) set_children_clear(value, &was);
-    return are_lines_clear && check_ring_ink(scenario, obj, inner, Gap::in_group, "the value");
-  }
-  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
-    if (!check_ring_clearance(scenario, lv_obj_get_child(obj, static_cast<int32_t>(index)))) return false;
-  }
-  return true;
-}
-
 // The open alert when there is one (a full-screen floating box over the page), else the screen.
 lv_obj_t* get_top_root(lv_obj_t* screen) {
   for (int32_t index = static_cast<int32_t>(lv_obj_get_child_count(screen)) - 1; index >= 0; --index) {
@@ -729,11 +538,8 @@ void check_layout_system(std::string_view scenario_name) {
   if (!check_line_boxes(scenario_name, root)) return;
   if (!check_tagged_containers(scenario_name, root)) return;
   if (!check_gaps(scenario_name, root)) return;
-  if (!check_h1(scenario_name, root)) return;
   if (!check_space_bar(scenario_name, root)) return;
-  if (!check_centred(scenario_name, root)) return;
-  // Every line inside a ring keeps clear of its inner edge.
-  check_ring_clearance(scenario_name, root);
+  check_centred(scenario_name, root);
 }
 
 }  // namespace sim

@@ -34,44 +34,13 @@ std::string cut_to_width(const std::string& text, Role type, int32_t max_width) 
 const lv_font_t* get_font(Role role) {
   switch (role) {
     case Role::title:
-    case Role::trip_strip:
       return &font_headline;
     case Role::heading:
-    case Role::compact_value:
       return &font_title2;
     case Role::caption:
       return &font_footnote;
-    case Role::big_value:
-      return &font_countdown;
-    case Role::big_countdown_value:
-      return &font_countdown_large;
-    case Role::row_value:
-      return &font_countdown_row;
-    case Role::row_word:
-      return &font_row_word;
-    case Role::ring_word:
-      return &font_ring_word;
-    case Role::ring_text:
-      return &font_ring_text;
-    case Role::ring_state:
-      return &font_ring_state;
     default:
       return &font_body;
-  }
-}
-
-// The role's letter spacing (roles.cpp): the countdown digits are tracked tighter, and text_width measures them so.
-int32_t get_letter_space(Role role) {
-  switch (role) {
-    case Role::big_value:
-    case Role::row_value:
-    case Role::row_word:
-      return -2;
-    case Role::big_countdown_value:
-    case Role::ring_word:
-      return -4;
-    default:
-      return 0;
   }
 }
 
@@ -88,7 +57,7 @@ void add_span(lv_obj_t* line, const StoredLine& stored, const TextPart& part, co
   lv_style_set_text_color(style, text_color(role, part.tone));
   if (part.role) {
     lv_style_set_text_font(style, get_font(*part.role));
-    lv_style_set_text_letter_space(style, get_letter_space(*part.role));
+    lv_style_set_text_letter_space(style, 0);
   }
   if (part.is_struck) lv_style_set_text_decor(style, LV_TEXT_DECOR_STRIKETHROUGH);
 }
@@ -136,7 +105,7 @@ lv_obj_t* text_line(lv_obj_t* parent, Role role, std::span<const TextPart> parts
   lv_obj_remove_style_all(line);
   lv_obj_remove_flag(line, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
   lv_obj_set_style_text_font(line, get_font(role), 0);
-  lv_obj_set_style_text_letter_space(line, get_letter_space(role), 0);
+  lv_obj_set_style_text_letter_space(line, 0, 0);
   lv_obj_set_style_text_color(line, text_color(role, Tone::normal), 0);
   lv_spangroup_set_mode(line, width == TextLineWidth::fill ? LV_SPAN_MODE_FIXED : LV_SPAN_MODE_EXPAND);
   lv_spangroup_set_max_lines(line, 1);

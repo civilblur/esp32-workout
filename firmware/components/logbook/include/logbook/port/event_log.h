@@ -17,7 +17,7 @@ class EventLog {
   virtual void note_link(shared::LinkState link) = 0;
   // One failed fetch (a request to a server): counted, and one record an hour says how many.
   virtual void note_fetch_failure(shared::Error error) = 0;
-  // The clock was set: "sntp", "date header" (SL's reply) or "system" (already set at the start).
+  // The clock was set: "sntp", "date header" (a server's reply) or "system" (already set at the start).
   virtual void note_clock_set(std::string_view source) = 0;
   // A stored setting changed: which namespace and key, never the value (so never a Wi-Fi password).
   virtual void note_setting(std::string_view name_space, std::string_view key, SettingChange change) = 0;

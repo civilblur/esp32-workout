@@ -40,17 +40,4 @@ SplitCopy split_copy(CopyId id, Language language);
 // "Gå om … min" (words on both sides keep the value's place). Without {0}: the whole text.
 std::string get_words(CopyId id, Language language);
 
-// A person's name in the possessive, for {0} in birthday_of: Swedish adds "s" ("Annas"), except
-// after s, x or z ("Jonas", "Max"); English adds "'s" ("Anna's", "James's"); Chinese keeps the name as it is
-// ("Anna 生日").
-std::string to_possessive(std::string_view name, Language language);
-
-// The date line's birthday words (REQUIREMENTS BD7): the user's own birthday wins ("Grattis på födelsedagen!", no one else
-// named); else the others in the list's order, two at most ("Annas födelsedag", "Annas och Eriks födelsedag": the
-// two on one day: the names only, "Anna och Erik" / "Anna 和 Erik", the cake art saying it is a birthday; a third is
-// left out). Empty when nobody has a birthday. The user's own with a name (own_name, owner 2026-12-10): "Grattis på
-// födelsedagen, Mei!" / "Mei，生日快樂！".
-std::string format_birthday_line(bool is_own, std::span<const std::string> names, Language language,
-                                 std::string_view own_name = {});
-
 }  // namespace copy

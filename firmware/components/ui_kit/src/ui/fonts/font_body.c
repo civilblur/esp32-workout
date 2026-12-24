@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 20 px
  * Bpp: 4
- * Opts: --bpp 4 --size 20 --format lvgl --no-compress --font build/fonts/Inter-Regular.ttf -r 0x20-0x7E -r 0xA0-0x17F -r 0x2013,0x2014,0xB7,0x2022,0x25CF,0x2192,0x2190,0x2212,0x2026,0x21E7,0x232B,0x2713,0x2605,0x2606,0x201D --lv-include lvgl.h --lv-font-name font_body --lv-fallback font_zh_body -o components/ui_kit/src/ui/fonts/font_body.c
+ * Opts: --bpp 4 --size 20 --format lvgl --no-compress --font build/fonts/Inter-Regular.ttf -r 0x20-0x7E -r 0xA0-0x17F -r 0x2013,0x2014,0xB7,0x2022,0x25CF,0x2192,0x2190,0x2212,0x2026,0x21E7,0x232B,0x2713,0x2605,0x2606,0x201D --lv-include lvgl.h --lv-font-name font_body -o components/ui_kit/src/ui/fonts/font_body.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE
@@ -4923,7 +4923,6 @@ static lv_font_fmt_txt_dsc_t font_dsc = {
 #endif
 };
 
-extern const lv_font_t font_zh_body;
 
 
 /*-----------------
@@ -4949,7 +4948,7 @@ lv_font_t font_body = {
 #endif
     .dsc = &font_dsc,          /*The custom font data. Will be accessed by `get_glyph_bitmap/dsc` */
 #if LV_VERSION_CHECK(8, 2, 0) || LVGL_VERSION_MAJOR >= 9
-    .fallback = &font_zh_body,
+    .fallback = NULL,
 #endif
     .user_data = NULL,
 };

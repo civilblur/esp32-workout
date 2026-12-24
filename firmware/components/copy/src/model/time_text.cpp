@@ -46,29 +46,6 @@ std::string to_clock_text(int32_t minute_of_day) {
   return two_digits(minute / 60) + ":" + two_digits(minute % 60);
 }
 
-CountdownParts to_countdown_parts(int32_t minutes, Language language) {
-  constexpr int32_t kDayMin = 24 * 60;
-  const auto part = [language](CopyId id, int32_t value) {
-    const std::string number = std::to_string(value);
-    const std::array<std::string_view, 1> values{number};
-    return format_copy(id, language, values);
-  };
-  // A zero part is left out (owner 2026-12-09: "1d 0h doesn't make sense"): "1d", "2h".
-  const auto small = [&part](CopyId id, int32_t value) { return value == 0 ? std::string() : part(id, value); };
-  if (minutes >= kDayMin) {
-    return {part(CopyId::duration_days_part, minutes / kDayMin), small(CopyId::duration_hours_part, minutes % kDayMin / 60)};
-  }
-  const int32_t whole = std::max<int32_t>(minutes, 0);
-  return {part(CopyId::duration_hours_part, whole / 60), small(CopyId::duration_minutes_part, whole % 60)};
-}
-
-std::string to_countdown_text(int32_t minutes, Language language) {
-  if (minutes < 0) return "\u2212" + std::to_string(-static_cast<int64_t>(minutes));
-  if (!is_long_countdown(minutes)) return std::to_string(minutes);
-  const CountdownParts parts = to_countdown_parts(minutes, language);
-  return parts.small.empty() ? parts.large : parts.large + " " + parts.small;
-}
-
 std::string to_short_weekday_text(int32_t weekday_mon0, Language language) {
   const auto weekday = static_cast<size_t>(std::clamp<int32_t>(weekday_mon0, 0, 6));
   if (language == Language::en) return std::string(kEnShortWeekdays[weekday]);

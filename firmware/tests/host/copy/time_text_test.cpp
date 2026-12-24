@@ -67,53 +67,9 @@ TEST_CASE("short dates where space is tight: the status bar, the pause line") {
 }
 
 
-// A12 (owner 2026-12-09): minutes under an hour, "2h 15min" to a day, "4d 7h" from a day, nothing smaller, rounded down.
-TEST_CASE("countdown text: minutes, hours and minutes, days and hours") {
-  using copy::Language;
-  CHECK(copy::to_countdown_text(0, Language::sv) == "0");
-  CHECK(copy::to_countdown_text(59, Language::sv) == "59");
-  CHECK(copy::to_countdown_text(60, Language::sv) == "1h");  // a zero part is left out (owner 2026-12-09)
-  CHECK(copy::to_countdown_text(135, Language::sv) == "2h 15min");
-  CHECK(copy::to_countdown_text(24 * 60 - 1, Language::sv) == "23h 59min");
-  CHECK(copy::to_countdown_text(24 * 60, Language::sv) == "1d");
-  CHECK(copy::to_countdown_text(4 * 24 * 60 + 7 * 60 + 59, Language::sv) == "4d 7h");  // nothing smaller
-  CHECK(copy::to_countdown_text(135, Language::zh_hk) == "2 小時 15 分鐘");  // spaced as "7 分鐘" (UX review)
-  CHECK(copy::to_countdown_text(4 * 24 * 60 + 7 * 60, Language::zh_hk) == "4 日 7 小時");
-  const copy::CountdownParts hours = copy::to_countdown_parts(75, Language::sv);
-  CHECK(hours.large == "1h");
-  CHECK(hours.small == "15min");
-  const copy::CountdownParts days = copy::to_countdown_parts(4 * 24 * 60 + 7 * 60 + 30, Language::zh_hk);
-  CHECK(days.large == "4 日");
-  CHECK(days.small == "7 小時");
-  CHECK(copy::to_short_weekday_text(5, Language::sv) == "Lör");
-  CHECK(copy::to_short_weekday_text(5, Language::zh_hk) == "週六");
-  CHECK(copy::to_countdown_text(-3, Language::sv) == "−3");  // past: never long, the minus sign
-  CHECK(copy::is_long_countdown(60));
-  CHECK_FALSE(copy::is_long_countdown(59));
-}
-
-// A12 (owner 2026-12-09: "1d 0h doesn't make sense"): a zero part is left out; flooring stays.
-TEST_CASE("long countdowns: no zero part") {
-  using copy::Language;
-  CHECK(copy::to_countdown_text(59, Language::sv) == "59");
-  CHECK(copy::to_countdown_text(60, Language::sv) == "1h");
-  CHECK(copy::to_countdown_text(61, Language::sv) == "1h 1min");
-  CHECK(copy::to_countdown_text(2 * 60, Language::sv) == "2h");
-  CHECK(copy::to_countdown_text(2 * 60 + 59, Language::sv) == "2h 59min");
-  CHECK(copy::to_countdown_text(24 * 60 - 1, Language::sv) == "23h 59min");
-  CHECK(copy::to_countdown_text(24 * 60, Language::sv) == "1d");
-  CHECK(copy::to_countdown_text(24 * 60 + 59, Language::sv) == "1d");  // the minutes are below a day's parts
-  CHECK(copy::to_countdown_text(25 * 60, Language::sv) == "1d 1h");
-  CHECK(copy::to_countdown_text(2 * 24 * 60 + 30, Language::sv) == "2d");
-  CHECK(copy::to_countdown_text(2 * 60, Language::zh_hk) == "2 小時");
-  CHECK(copy::to_countdown_text(24 * 60, Language::zh_hk) == "1 日");
-  CHECK(copy::to_countdown_text(25 * 60, Language::zh_hk) == "1 日 1 小時");
-  const copy::CountdownParts day = copy::to_countdown_parts(24 * 60 + 10, Language::sv);
-  CHECK(day.large == "1d");
-  CHECK(day.small.empty());
-  const copy::CountdownParts hours = copy::to_countdown_parts(2 * 60, Language::zh_hk);
-  CHECK(hours.large == "2 小時");
-  CHECK(hours.small.empty());
+TEST_CASE("short weekday text") {
+  CHECK(copy::to_short_weekday_text(5, copy::Language::sv) == "Lör");
+  CHECK(copy::to_short_weekday_text(5, copy::Language::zh_hk) == "週六");
 }
 
 TEST_CASE("English dates, American (owner 2026-12-15): the weekday, a comma, the month first") {
@@ -127,10 +83,4 @@ TEST_CASE("English dates, American (owner 2026-12-15): the weekday, a comma, the
   CHECK(to_day_month_text(9, 26, Language::en) == "September 26");
   CHECK(to_day_number_text(26, Language::en) == "26");
   CHECK(to_year_text(1990, Language::en) == "1990");
-}
-
-TEST_CASE("English long countdowns: \"1h 14min\", \"1d 21h\"") {
-  CHECK(to_countdown_text(74, Language::en) == "1h 14min");
-  CHECK(to_countdown_text(24 * 60 + 21 * 60, Language::en) == "1d 21h");
-  CHECK(to_countdown_text(13, Language::en) == "13");
 }

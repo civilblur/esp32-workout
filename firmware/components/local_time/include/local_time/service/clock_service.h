@@ -17,7 +17,7 @@ namespace local_time {
 
 inline constexpr std::array<std::string_view, 2> kTimeServers{"ntp.netnod.se", "pool.ntp.org"};
 
-// Who set the clock: already set at the start, an SNTP server, or SL's date header.
+// Who set the clock: already set at the start, an SNTP server, or a server's date header.
 enum class ClockSetBy { system, sntp, date_header };
 
 class ClockService {

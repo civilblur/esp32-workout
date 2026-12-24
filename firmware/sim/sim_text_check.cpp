@@ -383,79 +383,9 @@ bool check_list_edges(std::string_view scenario, lv_obj_t* column, const std::ve
   return true;
 }
 
-// The top of what obj shows: the highest top edge of its visible leaves (a label, a bar, a dot), so padding or a
-// shift inside a column counts.
-bool get_shown_top(lv_obj_t* obj, int32_t* top) {
-  if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return false;
-  const uint32_t count = lv_obj_get_child_count(obj);
-  if (count == 0 || is_text(obj)) {
-    lv_area_t area;
-    lv_obj_get_coords(obj, &area);
-    *top = area.y1;
-    return true;
-  }
-  bool has_any = false;
-  for (uint32_t index = 0; index < count; ++index) {
-    int32_t child_top = 0;
-    if (get_shown_top(lv_obj_get_child(obj, static_cast<int32_t>(index)), &child_top)) {
-      *top = has_any ? std::min(*top, child_top) : child_top;
-      has_any = true;
-    }
-  }
-  return has_any;
-}
-
-// Rule 4a: the columns of a top-aligned row (ui_kit::kTopAlignedFlag) start at one top edge (±1 px).
-bool check_top_aligned(std::string_view scenario, lv_obj_t* row) {
-  bool has_first = false;
-  int32_t first_top = 0;
-  for (uint32_t index = 0; index < lv_obj_get_child_count(row); ++index) {
-    lv_obj_t* child = lv_obj_get_child(row, static_cast<int32_t>(index));
-    if (lv_obj_has_flag(child, LV_OBJ_FLAG_FLOATING)) continue;
-    int32_t top = 0;
-    if (!get_shown_top(child, &top)) continue;
-    if (!has_first) {
-      first_top = top;
-      has_first = true;
-    } else if (std::abs(top - first_top) > kAlignTolerancePx) {
-      return fail(scenario, "top-aligned columns start at y " + std::to_string(first_top) + " and y " +
-                                std::to_string(top) + " (" + std::to_string(top - first_top) + " px apart)");
-    }
-  }
-  return true;
-}
-
-// Rule 4b: every text in a countdown's slot (ui_kit::kCountdownSlotFlag: the words above the digits, the digits, the
-// unit under them) is
-// centred on the slot (±1 px), so the digits stay put when the number changes and the unit sits under them.
-bool check_slot_centres(std::string_view scenario, lv_obj_t* slot, const std::vector<Text>& texts) {
-  lv_area_t area;
-  lv_obj_get_coords(slot, &area);
-  const int32_t slot_centre2 = area.x1 + area.x2;  // doubled
-  for (const Text& text : texts) {
-    bool is_inside = false;
-    for (lv_obj_t* at = text.obj; at != nullptr && !is_inside; at = lv_obj_get_parent(at)) is_inside = at == slot;
-    if (!is_inside) continue;
-    const int32_t text_centre2 = text.box.x1 + text.box.x2;
-    if (std::abs(text_centre2 - slot_centre2) > 2 * kAlignTolerancePx) {
-      return fail(scenario, describe(text.obj) + " is " + std::to_string((text_centre2 - slot_centre2) / 2.0) +
-                                " px off its countdown slot's centre (slot x " + std::to_string(area.x1) + ".." +
-                                std::to_string(area.x2) + ", text x " + std::to_string(text.box.x1) + ".." +
-                                std::to_string(text.box.x2) + ")");
-    }
-  }
-  return true;
-}
-
 bool check_alignment(std::string_view scenario, lv_obj_t* obj, const std::vector<Text>& texts) {
   if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN) || is_skipped_subtree(obj) || is_text(obj)) return true;
-  // A top-aligned row lines its columns up by their tops (rule 4a), not by their centres or baselines (rule 3a).
-  if (lv_obj_has_flag(obj, ui_kit::kTopAlignedFlag)) {
-    if (!check_top_aligned(scenario, obj)) return false;
-  } else if (is_flex(obj, LV_FLEX_FLOW_ROW) && !check_row_alignment(scenario, obj, texts)) {
-    return false;
-  }
-  if (lv_obj_has_flag(obj, ui_kit::kCountdownSlotFlag) && !check_slot_centres(scenario, obj, texts)) return false;
+  if (is_flex(obj, LV_FLEX_FLOW_ROW) && !check_row_alignment(scenario, obj, texts)) return false;
   if (lv_obj_has_flag(obj, ui_kit::kGroupedListFlag) && !check_list_edges(scenario, obj, texts)) return false;
   for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
     if (!check_alignment(scenario, lv_obj_get_child(obj, static_cast<int32_t>(index)), texts)) return false;
@@ -480,7 +410,7 @@ bool is_inside(lv_obj_t* obj, lv_obj_t* ancestor) {
   return false;
 }
 
-// The opaque floating layers over a list (a pinned section header, ui_kit::make_sticky_headers): visible, FLOATING,
+// The opaque floating layers over a list (a pinned header): visible, FLOATING,
 // a covering background.
 void collect_layers(lv_obj_t* obj, std::vector<lv_obj_t*>* layers) {
   if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return;

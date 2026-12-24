@@ -9,22 +9,6 @@ namespace copy {
 // "07:42", 24-hour in every language (A17). Clamp policy (no asserts): minute_of_day is clamped to 0..1439.
 std::string to_clock_text(int32_t minute_of_day);
 
-// A leave countdown's minutes as the screen writes them (REQUIREMENTS A12, owner 2026-12-09): under 60 the number
-// alone ("13": the unit is the value block's or the row's own words); from 60 hours and minutes ("2h 15min",
-// "2 小時 15 分鐘"); from 24 h days and hours ("4d 7h", "4 日 7 小時"), nothing smaller; a zero part left out ("1d", "2h"). Whole units, rounded down. A
-// negative count (past the leave time) is never long: the number alone, with U+2212.
-std::string to_countdown_text(int32_t minutes, Language language);
-// Whether to_countdown_text writes minutes in hours or days (no unit of its own to add).
-inline bool is_long_countdown(int32_t minutes) { return minutes >= 60; }
-// A long countdown's two parts, larger first: {"2h", "15min"}, {"4d", "7h"}, {"2 小時", "15 分鐘"}; a zero part is
-// left out, small empty: {"1d", ""}, {"2h", ""} (owner 2026-12-09). to_countdown_text joins them with a space.
-// minutes must be long (is_long_countdown).
-struct CountdownParts {
-  std::string large;
-  std::string small;
-};
-CountdownParts to_countdown_parts(int32_t minutes, Language language);
-
 // The short weekday, as the status bar's date writes it: "Lör", "週六". weekday_mon0 is clamped to 0..6.
 std::string to_short_weekday_text(int32_t weekday_mon0, Language language);
 

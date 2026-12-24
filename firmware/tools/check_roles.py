@@ -11,9 +11,6 @@ Banned outside those (a comment line is skipped):
   than a literal 0, and a literal number other than 0 in a size, width or height setter (LV_PCT, LV_SIZE_CONTENT,
   ui_kit::size and measured values are fine).
 
-Retired pictures, banned everywhere in components/** and sim/** (ui_kit too; a comment line is skipped):
-  kIconSubway and its glyph \uE56F, the tunnel (owner 2026-12-13: the metro is always the T mark, ui_kit::kIconMetro).
-
 Usage: python3 tools/check_roles.py   (exit 1 and one line per hit; tools/test-host.sh and tools/sim.sh shots run it)
 """
 import re
@@ -43,9 +40,6 @@ BANNED = [
     (re.compile(r"lv_obj_set_style_(min_|max_)?(width|height)\([^;]*?\b(?<![\w.])(?!0\b)\d+\b"),
      "a pixel size: use ui_kit::size, LV_PCT, LV_SIZE_CONTENT or a measured value"),
 ]
-RETIRED = [
-    (re.compile(r"\bkIconSubway\b|\\uE56F"), "the tunnel glyph is retired: the metro is the T mark (ui_kit::kIconMetro)"),
-]
 # A size setter's literal is fine inside LV_PCT(...).
 PCT = re.compile(r"LV_PCT\(\s*\d+\s*\)")
 
@@ -73,9 +67,6 @@ def main() -> int:
         if path.suffix not in (".cpp", ".h") or "/fonts/" in str(path) or is_exempt(path):
             continue
         hits += check_file(path)
-    for path in sorted([*(REPO / "components").rglob("*"), *(REPO / "sim").rglob("*")]):
-        if path.suffix in (".cpp", ".h") and "/fonts/" not in str(path):
-            hits += check_file(path, RETIRED)
     for hit in hits:
         print(hit)
     print(f"check_roles: {'ok' if not hits else str(len(hits)) + ' raw token or pixel uses'}")
