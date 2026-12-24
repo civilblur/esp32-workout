@@ -2,17 +2,18 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <utility>
 #include <vector>
 
+#include "ui_kit/triangle_rows.h"
 #include "ui_kit/widgets.h"
 #include "widget_internal.h"
 
 namespace ui_kit {
 namespace {
 
-constexpr float kGhostShare = 0.55f;
-constexpr float kGridShare = 0.10f;
+// The mockup's shares of the text colour (ghost) and the accent (grid) on the background, dark and light.
+float get_ghost_share() { return get_appearance() == Appearance::dark ? 0.55f : 0.50f; }
+float get_grid_share() { return get_appearance() == Appearance::dark ? 0.10f : 0.12f; }
 
 lv_color_t mix_colors(lv_color_t over, lv_color_t under, float share) {
   return lv_color_mix(over, under, static_cast<uint8_t>(std::lround(share * 255)));
@@ -25,7 +26,7 @@ lv_color_t get_ink_color(Ink ink, uint32_t rgb) {
     case Ink::text:
       return kColorLabel;
     case Ink::ghost:
-      return mix_colors(kColorLabel, kColorBackground, kGhostShare);
+      return mix_colors(kColorLabel, kColorBackground, get_ghost_share());
     case Ink::line:
       return kColorSeparator;
     case Ink::accent:
@@ -33,7 +34,7 @@ lv_color_t get_ink_color(Ink ink, uint32_t rgb) {
     case Ink::accent_fill:
       return kColorAccentFill;
     case Ink::grid:
-      return mix_colors(kColorAccent, kColorBackground, kGridShare);
+      return mix_colors(kColorAccent, kColorBackground, get_grid_share());
     case Ink::rgb:
     case Ink::none:
       break;
@@ -52,11 +53,6 @@ struct Paint {
   }
 };
 
-struct Point {
-  float x;
-  float y;
-};
-
 // The stroke of one shape: solid segments, or the dashes cut out of them (LVGL dashes only level and upright lines).
 class Stroke {
  public:
@@ -71,7 +67,7 @@ class Stroke {
 
   // One segment of the outline, in pixels; the dash pattern runs on from the segment before. joins: this segment's
   // ends meet another one, so a thick line is rounded there to close the notch.
-  void add(Point from, Point to, bool joins_from, bool joins_to) {
+  void add(PixelPoint from, PixelPoint to, bool joins_from, bool joins_to) {
     const bool is_thick = line_.width > 2;
     if (on_ <= 0) {
       draw(from, to, is_round_ || (joins_from && is_thick), is_round_ || (joins_to && is_thick));
@@ -79,7 +75,7 @@ class Stroke {
     }
     const float length = std::hypot(to.x - from.x, to.y - from.y);
     if (length <= 0) return;
-    const Point unit{(to.x - from.x) / length, (to.y - from.y) / length};
+    const PixelPoint unit{(to.x - from.x) / length, (to.y - from.y) / length};
     float at = 0;
     while (at < length) {
       const float step = std::min(left_, length - at);
@@ -97,7 +93,13 @@ class Stroke {
   }
 
  private:
-  void draw(Point from, Point to, bool round_from, bool round_to) {
+  void draw(PixelPoint from, PixelPoint to, bool round_from, bool round_to) {
+    const lv_area_t& clip = layer_->_clip_area;
+    const auto reach = static_cast<float>(line_.width);
+    if (std::max(from.x, to.x) + reach < clip.x1 || std::min(from.x, to.x) - reach > clip.x2 ||
+        std::max(from.y, to.y) + reach < clip.y1 || std::min(from.y, to.y) - reach > clip.y2) {
+      return;
+    }
     line_.p1 = {static_cast<lv_value_precise_t>(std::lround(from.x)), static_cast<lv_value_precise_t>(std::lround(from.y))};
     line_.p2 = {static_cast<lv_value_precise_t>(std::lround(to.x)), static_cast<lv_value_precise_t>(std::lround(to.y))};
     line_.round_start = round_from;
@@ -124,41 +126,31 @@ void fill_triangles(lv_layer_t* layer, lv_color_t color, std::span<const VectorP
   fill.bg_color = color;
   fill.bg_opa = LV_OPA_COVER;
 
-  std::vector<std::array<Point, 3>> corners;
+  std::vector<PixelTriangle> corners;
   corners.reserve(triangles.size());
   float top = std::numeric_limits<float>::max();
   float bottom = std::numeric_limits<float>::lowest();
   for (const auto& triangle : triangles) {
     corners.push_back({to_px(points[triangle[0]]), to_px(points[triangle[1]]), to_px(points[triangle[2]])});
-    for (const Point corner : corners.back()) {
+    for (const PixelPoint corner : corners.back()) {
       top = std::min(top, corner.y);
       bottom = std::max(bottom, corner.y);
     }
   }
-  std::vector<std::pair<int32_t, int32_t>> spans;  // first and last column, per triangle that crosses the row
-  for (int32_t y = static_cast<int32_t>(std::floor(top)); y < static_cast<int32_t>(std::ceil(bottom)); ++y) {
-    const float middle = y + 0.5f;
+  if (corners.empty()) return;
+  // Only the rows being drawn now.
+  const int32_t first_row = std::max(static_cast<int32_t>(std::floor(top)), layer->_clip_area.y1);
+  const int32_t end_row = std::min(static_cast<int32_t>(std::ceil(bottom)), layer->_clip_area.y2 + 1);
+  std::vector<RowSpan> spans;  // one per triangle that crosses the row
+  for (int32_t y = first_row; y < end_row; ++y) {
     spans.clear();
-    for (const auto& triangle : corners) {
-      float left = std::numeric_limits<float>::max();
-      float right = std::numeric_limits<float>::lowest();
-      for (size_t i = 0; i < triangle.size(); ++i) {
-        const Point a = triangle[i];
-        const Point b = triangle[(i + 1) % triangle.size()];
-        if ((a.y <= middle) == (b.y <= middle)) continue;
-        const float x = a.x + (b.x - a.x) * (middle - a.y) / (b.y - a.y);
-        left = std::min(left, x);
-        right = std::max(right, x);
-      }
-      // The columns whose middles lie inside.
-      const auto first = static_cast<int32_t>(std::ceil(left - 0.5f));
-      const auto last = static_cast<int32_t>(std::ceil(right - 0.5f)) - 1;
-      if (left <= right && first <= last) spans.emplace_back(first, last);
+    for (const PixelTriangle& triangle : corners) {
+      if (const auto span = get_row_span(triangle, y + 0.5f)) spans.push_back(*span);
     }
-    std::ranges::sort(spans);
+    std::ranges::sort(spans, {}, &RowSpan::first);
     for (size_t i = 0; i < spans.size();) {
       auto [first, last] = spans[i];
-      for (++i; i < spans.size() && spans[i].first <= last + 1; ++i) last = std::max(last, spans[i].second);
+      for (++i; i < spans.size() && spans[i].first <= last + 1; ++i) last = std::max(last, spans[i].last);
       const lv_area_t row{first, y, last, y};
       lv_draw_rect(layer, &fill, &row);
     }
@@ -171,7 +163,7 @@ void draw_drawing(lv_obj_t* object, lv_layer_t* layer, const Paint& paint) {
   const VectorDrawing& drawing = paint.drawing;
   const float scale = static_cast<float>(paint.size_px) / drawing.view_units;
   const auto to_px = [&](VectorPoint point) {
-    return Point{area.x1 + point.x10 / 10.0f * scale, area.y1 + point.y10 / 10.0f * scale};
+    return PixelPoint{area.x1 + point.x10 / 10.0f * scale, area.y1 + point.y10 / 10.0f * scale};
   };
   for (const VectorShape& shape : drawing.shapes) {
     const auto points = drawing.points.subspan(shape.first_point, shape.point_count);
@@ -202,6 +194,14 @@ lv_obj_t* make_vector_drawing(lv_obj_t* parent, const VectorDrawing& drawing, in
     draw_drawing(object, lv_event_get_layer(event), paint);
   });
   return object;
+}
+
+uint32_t measure_redraw_ms(lv_obj_t* obj) {
+  lv_refr_now(nullptr);  // whatever else is waiting is not counted
+  lv_obj_invalidate(obj);
+  const uint32_t start = lv_tick_get();
+  lv_refr_now(nullptr);
+  return lv_tick_elaps(start);
 }
 
 }  // namespace ui_kit

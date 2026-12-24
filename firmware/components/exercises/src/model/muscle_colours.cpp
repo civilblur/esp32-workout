@@ -7,40 +7,29 @@
 namespace exercises {
 namespace {
 
-// The front group of the hue a group wears.
-struct Hue {
-  uint32_t dark;
-  uint32_t light;
-};
-constexpr Hue kBlue{0x3D9BFF, 0x0066E6};
-constexpr Hue kOrange{0xFF6F1F, 0xE85500};
-constexpr Hue kViolet{0xA58CFF, 0x5B2EE6};
-constexpr Hue kYellow{0xFFBF1A, 0xC98500};
-constexpr Hue kMagenta{0xFF4D9A, 0xC8006A};
-constexpr Hue kGreen{0x26D158, 0x00A832};
-
-constexpr Hue get_hue(MuscleGroup group) {
+// The hue a group wears.
+constexpr ui_kit::HueRgb get_hue(MuscleGroup group) {
   switch (group) {
     case MuscleGroup::shoulders:
     case MuscleGroup::traps:
-      return kBlue;
+      return ui_kit::kHueBlue;
     case MuscleGroup::chest:
     case MuscleGroup::back:
-      return kOrange;
+      return ui_kit::kHueOrange;
     case MuscleGroup::core:
     case MuscleGroup::glutes:
-      return kViolet;
+      return ui_kit::kHueViolet;
     case MuscleGroup::forearms:
     case MuscleGroup::calves:
-      return kYellow;
+      return ui_kit::kHueYellow;
     case MuscleGroup::biceps:
     case MuscleGroup::triceps:
-      return kMagenta;
+      return ui_kit::kHueMagenta;
     case MuscleGroup::quads:
     case MuscleGroup::hamstrings:
-      return kGreen;
+      return ui_kit::kHueGreen;
   }
-  return kBlue;
+  return ui_kit::kHueBlue;
 }
 
 }  // namespace
@@ -56,7 +45,7 @@ uint32_t mix_rgb(uint32_t from, uint32_t to, double t) {
 }
 
 uint32_t get_group_rgb(MuscleGroup group, bool is_light) {
-  const Hue hue = get_hue(group);
+  const ui_kit::HueRgb hue = get_hue(group);
   const uint32_t rgb = is_light ? hue.light : hue.dark;
   if (is_front_view(group)) return rgb;
   return mix_rgb(rgb, (is_light ? ui_kit::kLightRgb : ui_kit::kDarkRgb).label, 0.3);

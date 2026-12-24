@@ -403,11 +403,14 @@ lv_obj_t* make_spinner(lv_obj_t* parent, SpinnerSize spinner_size);
 // dot and two arcs; bars of the 3 parts in the label colour, the rest in off).
 void add_wifi_row_icons(lv_obj_t* row, bool is_locked, int32_t bars);
 
-
 // ---- Drawings ----
 
 // A vector drawing (the exercise pictures, the muscle map), size_px tall and view_width / view_units as wide, in the
 // palette of the time it is made; it takes no touches. The drawing's spans must outlive the object.
 lv_obj_t* make_vector_drawing(lv_obj_t* parent, const VectorDrawing& drawing, int32_t size_px);
+
+// Redraws obj's area now and returns how long it took, in ms of LVGL's tick (rendering and flush; for timing on the
+// board: the simulator's headless tick does not move while it draws). Call it with the LVGL lock held.
+uint32_t measure_redraw_ms(lv_obj_t* obj);
 
 }  // namespace ui_kit

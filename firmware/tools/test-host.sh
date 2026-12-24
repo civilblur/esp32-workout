@@ -23,3 +23,4 @@ python3 -I "$repo_root/tools/tests/tools/log_dump_test.py" "$build_dir/logbook_d
 python3 -I "$repo_root/tools/summarize_log.py" check  # the boot summary on its own sample lines
 python3 -I "$repo_root/tools/tests/tools/device_run_test.py"  # device runs on a fake port: the Wi-Fi skips, the .env lookup
 python3 -I "$repo_root/tools/tests/tools/make_seed_records_test.py"  # the seed generator refuses a bad seed.json
+python3 -I "$repo_root/tools/tests/tools/check_roles_test.py"  # the raw-token check catches a raw colour

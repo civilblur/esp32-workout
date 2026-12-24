@@ -6,6 +6,7 @@ components/** this fails on direct type-token, font, pixel and hand-placement us
 widgets live: components/ui_kit/src/ui/** (roles.cpp and the widget internals) and ui_kit's token headers.
 
 Banned outside those (a comment line is skipped):
+  a colour as a six-digit hex number, lv_color_hex(3) or lv_color_make,
   kType…, kSpace<n>, kGap, kMargin, kRowHeight, kBilingualRowHeight, set_type(, font_…, the text font, line and letter
   spacing setters, translate_x/y, lv_obj_set_pos/x/y/align, lv_obj_align(_to), lv_obj_center, a padding or margin other
   than a literal 0, and a literal number other than 0 in a size, width or height setter (LV_PCT, LV_SIZE_CONTENT,
@@ -23,6 +24,8 @@ EXEMPT_FILES = {REPO / "components/ui_kit/include/ui_kit" / name
                 for name in ("tokens.h", "palette.h", "type_tokens.h", "fonts.h", "roles.h", "layout_tags.h")}
 
 BANNED = [
+    (re.compile(r"\b0[xX][0-9A-Fa-f]{6}\b|\blv_color_(hex3?|make)\("),
+     "a raw colour: name it in ui_kit/palette.h"),
     (re.compile(r"\bkType[A-Z]\w*"), "a type token: name a type role (ui_kit::Role)"),
     (re.compile(r"\bkSpace\d+"), "a spacing token: name a spacing role (ui_kit::Gap, Inset)"),
     (re.compile(r"\bk(Gap|Margin|RowHeight|BilingualRowHeight)\b"), "a spacing token: name a spacing role"),

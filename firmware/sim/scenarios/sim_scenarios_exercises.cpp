@@ -75,7 +75,7 @@ void open_pictures_screen() {
       "lateral-raises", "sit-ups",     "shrugs",         "decline-fly",    "russian-twists",
       "deadlifts",      "shoulder-press", "decline-press", "reverse-raises", "skull-crushers"};
   lv_obj_t* screen = ui_kit::make_screen();
-  // Three across, five rows: the screen is scrolled by hand, so the shot holds the first four (picture_rows the rest).
+  // Three across, five rows: the screen is scrolled by hand, so the shot holds the first four (pictures_end the rest).
   lv_obj_t* grid = make_centred(ui_kit::make_scroll_column(screen), ui_kit::Gap::in_line);
   for (const std::string_view key : keys) exercises::make_exercise_picture(grid, with_picture(key), 120);
   lv_screen_load(screen);

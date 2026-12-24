@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <string_view>
 
 #include <doctest/doctest.h>
@@ -37,6 +38,29 @@ TEST_CASE("exercise_picture.every_key_has_a_drawing_within_its_view") {
       for (size_t i = 0; i < shape.triangle_count; ++i) {
         for (const uint16_t corner : picture->triangles[shape.first_triangle + i]) REQUIRE(corner < shape.point_count);
       }
+    }
+  }
+}
+
+TEST_CASE("exercise_picture.the_triangles_cover_each_filled_outline") {
+  for (const std::string_view key : kKeys) {
+    CAPTURE(key);
+    const auto picture = exercises::get_exercise_picture(key);
+    REQUIRE(picture.has_value());
+    for (const ui_kit::VectorShape& shape : picture->shapes) {
+      if (shape.fill == Ink::none) continue;
+      const auto points = picture->points.subspan(shape.first_point, shape.point_count);
+      // Twice the signed area of a corner triple, exact in integers.
+      const auto cross = [](ui_kit::VectorPoint a, ui_kit::VectorPoint b, ui_kit::VectorPoint c) {
+        return int64_t{b.x10 - a.x10} * (c.y10 - a.y10) - int64_t{b.y10 - a.y10} * (c.x10 - a.x10);
+      };
+      int64_t outline = 0;
+      for (size_t i = 1; i + 1 < points.size(); ++i) outline += cross(points[0], points[i], points[i + 1]);
+      int64_t covered = 0;
+      for (const auto& corners : picture->triangles.subspan(shape.first_triangle, shape.triangle_count)) {
+        covered += std::abs(cross(points[corners[0]], points[corners[1]], points[corners[2]]));
+      }
+      CHECK(covered == std::abs(outline));
     }
   }
 }

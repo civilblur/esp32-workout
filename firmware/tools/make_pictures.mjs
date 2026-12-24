@@ -123,6 +123,17 @@ function flattenPath(d) {
   });
 }
 
+// A square cap is half the line's width more at each end; the device draws butt ends, so the path gets longer.
+function squareEnds(points, by) {
+  const stretch = (end, next) => {
+    const length = Math.hypot(end[0] - next[0], end[1] - next[1]);
+    return end.map((v, k) => Math.round(v + ((v - next[k]) * by) / length));
+  };
+  const [first, last] = [stretch(points[0], points[1]), stretch(points.at(-1), points.at(-2))];
+  points[0] = first;
+  points[points.length - 1] = last;
+}
+
 // ---- Triangles ----
 
 const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
@@ -231,6 +242,7 @@ function makePictures() {
       const width = Math.round(Number(layer.w) * 10);
       const [on, off] = layer.dash === 'none' ? [0, 0] : layer.dash.split(' ').map((v) => Math.round(Number(v) * 10));
       for (const path of flattenPath(layer.d)) {
+        if (layer.cap === 'square' && !path.isClosed) squareEnds(path.points, width / 2);
         const own = fill === 'none' ? [] : triangulate(path.points);
         const filled = own.length ? fill : 'none';
         if (filled === 'none' && stroke === 'none') continue;

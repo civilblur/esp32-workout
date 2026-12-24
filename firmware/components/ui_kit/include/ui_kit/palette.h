@@ -43,6 +43,19 @@ inline constexpr PaletteRgb kLightRgb{
     .off = 0xC9C9C9,
 };
 
+// The muscle group hues (DESIGN-LANGUAGE "Muscle group colours"): each is a front-view group's colour and, mixed
+// toward the label colour, its back-view partner's (exercises/model/muscle_colours.h).
+struct HueRgb {
+  uint32_t dark;
+  uint32_t light;
+};
+inline constexpr HueRgb kHueBlue{0x3D9BFF, 0x0066E6};
+inline constexpr HueRgb kHueOrange{0xFF6F1F, 0xE85500};
+inline constexpr HueRgb kHueViolet{0xA58CFF, 0x5B2EE6};
+inline constexpr HueRgb kHueYellow{0xFFBF1A, 0xC98500};
+inline constexpr HueRgb kHueMagenta{0xFF4D9A, 0xC8006A};
+inline constexpr HueRgb kHueGreen{0x26D158, 0x00A832};
+
 // Metrics, in pixels.
 inline constexpr int32_t kMargin = 20;       // screen edge to content
 inline constexpr int32_t kRadius = 0;        // radius 0 everywhere
