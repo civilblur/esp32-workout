@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use workoutd::config::Config;
 use workoutd::seed::{ensure_seeded, seed_records};
 use workoutd::store::Store;
-use workoutd::store::backup::{backup_once, prune};
+use workoutd::store::backup::{backup_once, private_files, prune};
 use workoutd::store::records::{apply_records, count, get};
 
 fn config(vars: &[(&str, &str)]) -> Result<Config, String> {
@@ -154,4 +154,25 @@ fn start_up_tightens_existing_files() {
 
     assert!(listening);
     assert_eq!(modes, (0o600, 0o600));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlink_named_like_a_backup_is_skipped() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let dir = temp_dir();
+    let backups = dir.join("backup");
+    std::fs::create_dir(&backups).unwrap();
+    let outside = dir.join("someone-elses-file");
+    let other = backups.join("workout-notes"); // not a name the server makes
+    for p in [&outside, &other] {
+        std::fs::write(p, b"x").unwrap();
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    std::os::unix::fs::symlink(&outside, backups.join("workout-2026-12-02.db")).unwrap();
+
+    private_files(&dir.join("workout.db"), &backups).unwrap();
+
+    assert_eq!((mode(&outside), mode(&other)), (0o644, 0o644));
 }

@@ -25,6 +25,40 @@ pub fn private_dir(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// `private_dir`, or, when that fails, accepts a directory nobody else can write into: owned by the server's user or
+/// root, with no group or other write bit (a mount the server may not chmod).
+pub fn private_or_safe_dir(dir: &Path) -> Result<(), String> {
+    let Err(e) = private_dir(dir) else {
+        return Ok(());
+    };
+    if only_owner_writes(dir) {
+        eprintln!("cannot make {} private: {e}", dir.display());
+        return Ok(());
+    }
+    Err(format!(
+        "cannot make {} private: {e} (it must be a directory owned by the server's user or root, \
+         not writable by group or others)",
+        dir.display()
+    ))
+}
+
+#[cfg(unix)]
+fn only_owner_writes(dir: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    unsafe extern "C" {
+        /// POSIX `geteuid(2)`; declared here because std has no call for it. It cannot fail.
+        safe fn geteuid() -> u32;
+    }
+    std::fs::metadata(dir).is_ok_and(|m| {
+        m.is_dir() && (m.uid() == geteuid() || m.uid() == 0) && m.mode() & 0o022 == 0
+    })
+}
+
+#[cfg(not(unix))]
+fn only_owner_writes(_dir: &Path) -> bool {
+    false
+}
+
 /// Makes the database (with its `-wal`, `-shm` and `-journal`) and every backup that is already there 0600. An error
 /// means one of them may be readable by others: the server must not start. A missing file is fine.
 pub fn private_files(db: &Path, backups: &Path) -> Result<(), String> {
@@ -39,7 +73,8 @@ pub fn private_files(db: &Path, backups: &Path) -> Result<(), String> {
         Ok(entries) => {
             for entry in entries {
                 let entry = entry.map_err(unreadable)?;
-                if entry.file_name().to_string_lossy().starts_with("workout-") {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if is_backup_name(name.strip_suffix(".tmp").unwrap_or(&name)) {
                     files.push(entry.path());
                 }
             }
@@ -54,13 +89,13 @@ pub fn private_files(db: &Path, backups: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// 0600 unless group and others already have nothing.
+/// 0600 unless group and others already have nothing. Only a regular file is touched: a symlink is never followed.
 fn private_file(file: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        match std::fs::metadata(file) {
-            Ok(m) if m.permissions().mode() & 0o077 != 0 => {
+        match std::fs::symlink_metadata(file) {
+            Ok(m) if m.is_file() && m.permissions().mode() & 0o077 != 0 => {
                 std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600))?
             }
             Ok(_) => {}
@@ -77,13 +112,7 @@ fn private_file(file: &Path) -> std::io::Result<()> {
 /// crash never leaves half a backup under the real name.
 pub fn backup_once(c: &Connection, dir: &Path, day: &str) -> Result<PathBuf, StoreError> {
     let io = |e: std::io::Error| StoreError::Io(e);
-    // A mounted directory owned by someone else cannot be tightened; the copy below is private on its own.
-    if let Err(e) = private_dir(dir) {
-        if !dir.is_dir() {
-            return Err(io(e));
-        }
-        eprintln!("cannot make {} private: {e}", dir.display());
-    }
+    private_or_safe_dir(dir).map_err(|e| io(std::io::Error::other(e)))?;
     let path = dir.join(format!("workout-{day}.db"));
     let tmp = dir.join(format!("workout-{day}.db.tmp"));
     // VACUUM INTO refuses an existing file.
