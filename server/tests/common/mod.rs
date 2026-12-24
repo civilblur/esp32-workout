@@ -61,6 +61,35 @@ impl TestApp {
         cookie_pair(&r.headers)
     }
 
+    /// A web login makes a pairing code, which `/pair` trades for a device token.
+    pub async fn device_token(&self, name: &str) -> String {
+        let cookie = self.account_cookie().await;
+        self.pair_with_cookie(&cookie, name).await
+    }
+
+    pub async fn pair_with_cookie(&self, cookie: &str, name: &str) -> String {
+        let r = self
+            .call(
+                "POST",
+                "/api/v1/pairing-codes",
+                None,
+                &Auth::Cookie(cookie.to_string()),
+            )
+            .await;
+        assert_eq!(r.status, 201, "{}", r.text);
+        let code = r.json["code"].as_str().unwrap().to_string();
+        let r = self
+            .call(
+                "POST",
+                "/api/v1/pair",
+                Some(serde_json::json!({"code": code, "name": name})),
+                &Auth::None,
+            )
+            .await;
+        assert_eq!(r.status, 201, "{}", r.text);
+        r.json["token"].as_str().unwrap().to_string()
+    }
+
     pub async fn call(&self, method: &str, path: &str, body: Option<Value>, auth: &Auth) -> Resp {
         match body {
             Some(v) => {

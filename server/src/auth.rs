@@ -1,16 +1,15 @@
 //! Passwords, cookies, the login limiter and the auth extractors (R23–R25, R39, R40, R49).
 
 use crate::api::AppState;
-use crate::error::{ApiError, StoreError};
+use crate::error::ApiError;
 use crate::ids::sha256_hex;
-use crate::store::accounts;
+use crate::store::{accounts, devices};
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::{Algorithm, Argon2, Params, Version};
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, header};
 use rand::RngCore;
-use rusqlite::{OptionalExtension, params};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -171,20 +170,8 @@ fn device_from(parts: &Parts, state: &AppState) -> Result<DeviceAuth, ApiError> 
     let hash = sha256_hex(token);
     let now = state.clock.now_ms();
     let conn = state.store.lock();
-    let id: Option<i64> = conn
-        .query_row(
-            "SELECT id FROM devices WHERE token_hash = ?1 AND revoked_at_ms IS NULL",
-            [&hash],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(StoreError::from)?;
-    let device_id = id.ok_or_else(ApiError::unauthorized)?;
-    conn.execute(
-        "UPDATE devices SET last_seen_ms = ?1 WHERE id = ?2",
-        params![now, device_id],
-    )
-    .map_err(StoreError::from)?;
+    let device_id = devices::by_token(&conn, &hash)?.ok_or_else(ApiError::unauthorized)?;
+    devices::touch(&conn, device_id, now)?;
     Ok(DeviceAuth { device_id })
 }
 
