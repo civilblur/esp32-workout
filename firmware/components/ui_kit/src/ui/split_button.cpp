@@ -72,9 +72,7 @@ lv_obj_t* make_menu_row(lv_obj_t* menu, const MenuItem& item) {
   tags::tag(row, tags::Kind::widget);
   const Tone tone = item.is_enabled ? Tone::label : Tone::quiet;
   if (item.icon != nullptr) {
-    lv_obj_t* glyph = icon(row, item.icon, Role::button, tone);
-    // The glyph's line is shorter than its box: centre it, so it shares its centre with the words beside it.
-    lv_obj_set_style_pad_top(glyph, (size(Size::icon) - font_icon.line_height) / 2, 0);
+    icon(row, item.icon, Role::button, tone);
   }
   lv_obj_t* words = internal::make_line_label(row, item.text, Role::button, tone);
   lv_obj_set_width(words, 0);

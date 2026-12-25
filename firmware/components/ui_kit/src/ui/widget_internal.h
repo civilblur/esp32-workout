@@ -58,8 +58,8 @@ void set_cut_text(lv_obj_t* label, std::string* whole, std::string_view text);
 // An icon in a font of its own size (the tab bar's 20 px icons): a label box_px square.
 lv_obj_t* make_sized_icon(lv_obj_t* parent, const char* glyph, const lv_font_t* font, int32_t box_px, lv_color_t color);
 
-// A layer's body: a grouped list that starts it stands flush under the header, whose line is the list's top line
-// (RoutineEditAdd.dc.html).
+// A layer's body: a grouped list that starts it stands flush under the header, whose line is the list's top line, and
+// spans the frame, its rows inset inside (RoutineEditAdd.dc.html).
 inline constexpr lv_obj_flag_t kLayerBodyFlag = LV_OBJ_FLAG_USER_3;
 
 // An icon of the 20 px icon font (font_icon_tab) in a 20 px box, the font's line, so it shares its centre with what

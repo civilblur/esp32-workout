@@ -396,6 +396,12 @@ void open_layer_screen() {
   const lv_area_t first_row = get_area(get_child(get_child(layer.body, 0), 0));
   expect_px(first_row.y1, 68, "the first row's y1");
   expect_pixel(screen, 200, first_row.y1, ui_kit::kColorBackground, "a second line under the header");
+  // The row's line and pressed fill span the frame; its words stand 16 px inside, under the header's title.
+  expect_px(first_row.x1, 12, "the layer row's x1");
+  expect_px(first_row.x2, 467, "the layer row's x2");
+  expect_pixel(screen, 14, first_row.y2, ui_kit::kColorSeparator, "the row's line at the frame's left");
+  expect_pixel(screen, 465, first_row.y2, ui_kit::kColorSeparator, "the row's line at the frame's right");
+  expect_px(get_area(get_child(get_child(get_child(layer.body, 0), 0), 0)).x1, 28, "the row title's x1");
   expect_pixel(screen, 200, 12, ui_kit::kColorSeparator, "the frame's top line");
   expect_pixel(screen, 12, 200, ui_kit::kColorSeparator, "the frame's left line");
   expect_pixel(screen, 466, 13, ui_kit::kColorBackground, "the cut corner");

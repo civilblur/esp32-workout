@@ -197,16 +197,25 @@ bool is_drawn_box(lv_obj_t* obj) {
          lv_obj_get_style_border_width(obj, LV_PART_MAIN) > 0 || is_opaque_widget(obj);
 }
 
-// The first text or drawn box under obj that reaches into bar; nullptr: none.
-lv_obj_t* find_under_bar(lv_obj_t* obj, const lv_area_t& bar) {
+// Whether obj is a grouped list's row as wide as the scroll column (a layer's list, flush in its frame): its line and
+// fill run under the bar as the mockups draw them; what is in it still has to stand clear.
+bool is_full_width_row(lv_obj_t* obj, const lv_area_t& column) {
+  lv_area_t area;
+  lv_obj_get_coords(obj, &area);
+  return lv_obj_has_flag(lv_obj_get_parent(obj), ui_kit::kGroupedListFlag) && area.x1 <= column.x1 &&
+         area.x2 >= column.x2;
+}
+
+// The first text or drawn box under obj that reaches into bar (the thumb's track in column); nullptr: none.
+lv_obj_t* find_under_bar(lv_obj_t* obj, const lv_area_t& bar, const lv_area_t& column) {
   for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
     lv_obj_t* child = lv_obj_get_child(obj, static_cast<int32_t>(index));
     if (!is_shown(child)) continue;
     lv_area_t area;
     lv_obj_get_coords(child, &area);
-    const bool is_drawn = is_text(child) || is_drawn_box(child);
+    const bool is_drawn = is_text(child) || (is_drawn_box(child) && !is_full_width_row(child, column));
     if (is_drawn && area.x1 <= bar.x2 && area.x2 >= bar.x1 && area.y1 <= bar.y2 && area.y2 >= bar.y1) return child;
-    if (lv_obj_t* found = find_under_bar(child, bar)) return found;
+    if (lv_obj_t* found = find_under_bar(child, bar, column)) return found;
   }
   return nullptr;
 }
@@ -223,7 +232,7 @@ bool check_scrollbars(std::string_view scenario, lv_obj_t* obj) {
       lv_obj_get_coords(obj, &column);
       down.y1 = column.y1;
       down.y2 = column.y2;
-      if (lv_obj_t* under = find_under_bar(obj, down)) {
+      if (lv_obj_t* under = find_under_bar(obj, down, column)) {
         lv_area_t area;
         lv_obj_get_coords(under, &area);
         std::fprintf(stderr, "%.*s: something at x %d..%d, y %d..%d is under the scrollbar at x %d\n",

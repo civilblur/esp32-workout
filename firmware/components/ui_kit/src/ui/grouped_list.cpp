@@ -55,7 +55,8 @@ lv_obj_t* make_row(lv_obj_t* list, const BilingualText& title) {
   const bool is_first = lv_obj_get_child_count(list) == 0 && !is_layer_list(list);
   lv_obj_t* row = line(list, Gap::icon_text);
   lv_obj_set_size(row, LV_PCT(100), title.secondary.empty() ? size(Size::row) : size(Size::row_two_line));
-  lv_obj_set_style_pad_hor(row, 0, 0);  // the title starts at the row's left edge, the glyphs end at its right
+  // The title starts at the row's left edge, the glyphs end at its right; a layer's row spans the frame, inset inside.
+  lv_obj_set_style_pad_hor(row, is_layer_list(list) ? kSpace16 : 0, 0);
   lv_obj_set_style_pad_ver(row, 0, 0);  // centred on the row's middle (tools/check_row_centres.py measures it)
   lv_obj_set_style_bg_color(row, kColorPressed, LV_STATE_PRESSED);
   lv_obj_set_style_bg_opa(row, LV_OPA_COVER, LV_STATE_PRESSED);
@@ -147,7 +148,10 @@ lv_obj_t* make_grouped_list(lv_obj_t* parent) {
   if (is_section(previous)) set_gap_before(list, Gap::between_sections);
   mark_section(list);
   lv_obj_add_flag(list, kGroupedListFlag);
-  if (is_layer_list(list)) set_edges(parent, Gap::paragraph, Gap::paragraph);
+  if (is_layer_list(list)) {  // flush in the frame: the rows inset their own words (make_row)
+    set_edges(parent, Gap::paragraph, Gap::paragraph);
+    lv_obj_set_style_pad_hor(parent, 0, 0);
+  }
   return list;  // no card: no fill, radius, clip or shadow; the rows draw the lines
 }
 
