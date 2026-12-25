@@ -220,7 +220,8 @@ eviction accepted; permission hardening stops at 0700/0600 + umask + exact names
 ## Next plans
 
 - Plan 5b, web session: the session page, rest timer and alarm, wake lock, a local outbox, set corrections,
-  picture upload (plan 5's "Not in this plan").
+  picture upload (plan 5's "Not in this plan"). When it ships, the board's HOME storage notice (copy `storage_used`,
+  `storage_full`, `storage_unreadable`) may send the owner to the web app to log sets; until then it does not.
 - Plan 6, Home Assistant (below).
 
 ## Carry into plan 6 (Home Assistant), from plan 3c Task 10's review

@@ -107,7 +107,7 @@ history::ui::HomeNotice make_storage_notice(CopyId id) { return {get_word(CopyId
 // warning colour) or its heads-up.
 std::optional<history::ui::HomeNotice> make_notice(const journal::JournalStatus& journal,
                                                    const reminder::ReminderView& reminder) {
-  if (journal.state == journal::JournalState::unavailable) return make_storage_notice(CopyId::home_storage_unreadable);
+  if (journal.state == journal::JournalState::unavailable) return make_storage_notice(CopyId::storage_unreadable);
   if (journal.state == journal::JournalState::read_only) return make_storage_notice(CopyId::home_storage_read_only);
   if (journal.total_bytes > 0) {
     if (journal.total_bytes - journal.used_bytes < journal::kSetReserveBytes) {

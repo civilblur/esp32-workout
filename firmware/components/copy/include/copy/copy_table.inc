@@ -97,12 +97,12 @@ COPY(reminder_today, "Train today", "Train today", "Train today")
 COPY(reminder_days, "{0} days without training", "{0} days without training", "{0} days without training")
 COPY(reminder_days_one, "1 day without training", "1 day without training", "1 day without training")
 COPY(storage, "Storage", "Storage", "Storage")
-// HOME's storage notice says what to do: the web app logs sets while the device can't (REQUIREMENTS Y11).
-COPY(storage_used, "Log {0} % full. Use the web app when full", "Log {0} % full. Use the web app when full", "Log {0} % full. Use the web app when full")
-COPY(storage_full, "Log full. Log new sets in the web app", "Log full. Log new sets in the web app", "Log full. Log new sets in the web app")
+// HOME's storage notice says what holds today: nothing is deleted and a sync frees no room (docs/features/journal.md).
+// It names no web app until the web logs sets (plan 5b, docs/RESUME.md).
+COPY(storage_used, "Log {0} % full. Sets stop when full", "Log {0} % full. Sets stop when full", "Log {0} % full. Sets stop when full")
+COPY(storage_full, "Log full. New sets can't be saved", "Log full. New sets can't be saved", "Log full. New sets can't be saved")
 COPY(storage_unreadable, "Can't read the log. Nothing was erased", "Can't read the log. Nothing was erased", "Can't read the log. Nothing was erased")
 COPY(storage_read_only, "Newer log version. Nothing is saved", "Newer log version. Nothing is saved", "Newer log version. Nothing is saved")
-COPY(home_storage_unreadable, "Can't read the log. Use the web app", "Can't read the log. Use the web app", "Can't read the log. Use the web app")
 COPY(home_storage_read_only, "Newer log. Update the firmware", "Newer log. Update the firmware", "Newer log. Update the firmware")
 COPY(next, "Next", "Next", "Next")
 COPY(in_progress, "In progress", "In progress", "In progress")

@@ -21,8 +21,10 @@ heat map (as many weeks as reach the right margin), and the split bar with the n
 - A routine without a visible exercise is never suggested, listed under OTHER ROUTINE or shown in the rotation line.
 - One notice at most, under LAST SESSION: a storage problem first, else the reminder or its heads-up. A due reminder
   also turns LAST SESSION's figure warn; its notice says what to do (REMINDER / "Train today"), not the days again.
-  A storage notice says what to do too: log sets in the web app when the log is full or can't be read (it logs them
-  while the device can't, REQUIREMENTS Y11), update the firmware for a newer log.
+  A storage notice says what holds today: the log's fill from 80 % ("Sets stop when full"), a full log ("New sets
+  can't be saved"), one that can't be read ("Nothing was erased"), and for a newer log what to do ("Update the
+  firmware"). Nothing frees room on the device: nothing is deleted and a sync frees none (journal.md). It names no web
+  app until the web logs sets (plan 5b; REQUIREMENTS Y11 is the requirement, not yet built).
 
 ## Files
 
