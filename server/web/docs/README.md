@@ -79,7 +79,8 @@ the app works offline from the third load, and again only after one more online 
 
 `npm test` runs in Node (jsdom), where motion is off unless a test turns it on (`setPrefersMotion`). `npm run e2e`
 builds the app and `workoutd` and walks it in headless Chromium with Playwright (pinned at `@playwright/test` 1.66.1;
-once: `npx playwright install chromium`), at 1280 × 900 and 390 × 844. The walk runs with reduced motion, so its
-frames are the end state; `e2e/motion.spec.ts` runs after it, with motion on, and checks that the motion ends there. It starts its own servers on `127.0.0.1:18790` and `:18791` with temporary data folders, never the real
-server's port 8787 or its Docker volume. Screenshots land in `test-results/screens/<size>/`. What only a layout
-engine can tell (cut-off text, gaps) is checked there.
+once: `npx playwright install chromium`), at 1280 × 900 and 390 × 844. The walk runs with reduced motion, so its frames
+are the end state; `e2e/motion.spec.ts` runs after it, with motion on, and checks that the motion ends there. It starts
+its own servers on `127.0.0.1:18790` and `:18791` with temporary data folders, never the real server's port 8787 or its
+Docker volume. Screenshots land in `test-results/screens/<size>/`. What only a layout engine can tell (cut-off text,
+gaps) is checked there.

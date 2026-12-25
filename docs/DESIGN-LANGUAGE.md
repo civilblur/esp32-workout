@@ -279,9 +279,10 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
 - **Tokens, one source** (`server/web/src/ds/tokens/source.ts`): durations `short` 150 ms, `medium` 300 ms, `long`
   600 ms (the scan line only); delays `stagger` 40 ms (between a page's sections), `wave` 6 ms (between a chart's
   columns); easings `enter` (slows into place), `exit` (speeds away), `move` (from one place to another).
-- **Page entry**, once per navigation: the sections come in one after another (fade and a rise of 8 px, `medium`,
-  40 ms apart, at most 8 steps), and the header's line draws in from the left. A section that appears later (data
-  that comes after the entrance) comes at once.
+- **Page entry**, once per navigation: the sections come in one after another (fade and a rise of 8 px, `medium`, 40 ms
+  apart, at most 8 steps), and the header's line draws in from the left. A section that appears while they come in (data
+  that comes soon) plays its whole entrance: the entrance lasts until it has. One that appears after it (data that comes
+  late) comes at once, though its lines, figures and charts still draw in as they appear. Nothing is cut off halfway.
 - **Lines**: dividers and the cut cards' and layers' lines draw in from the left when they appear, after their
   section's stagger.
 - **Numbers**: the stats' consistency figures count up from 0 once, when they first show (`medium`); a later value
@@ -292,15 +293,16 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
   uncovered with it (its edge stays at the line's head), and each point shows as the line reaches it. Bars grow from
   the baseline in a quick wave, the heat map's squares fill in one, oldest first, top to bottom. A chart starts a
   short step (`short`) into its section's fade, so its draw is seen. The grid and the axes stand still.
-- **Interaction**: a hovered or focused menu item, row or link draws a 1 px accent line along its bottom edge from
-  the left (`short`), but not the current page's item (it leads nowhere new); the focus ring settles onto its control
-  from a little further out; a button gives a little (to 97 %) while pressed. The side menu's and the tab bar's
-  current mark is one marker that slides to the item opened (`medium`, `move`): in the side menu the whole mark, its
-  fill and its line; the item's text turns accent as the marker arrives, so no frame shows two current items.
-- **Layers**: only the scrim fades in (`short`); the box is opaque from the first frame and grows into place (from
-  97 %, `medium`), so no frame shows the box's words over the page's. A layer that fills the screen (phone) is there
-  at once and its body comes in as a page's section does, and closing it goes at once. Closing, the box is gone at once and only the scrim fades
-  out (`short`, a closed copy over the page), so the page takes input at once.
+- **Interaction**: a hovered or focused menu item, row or link draws a 1 px accent line along its bottom edge from the
+  left (`short`), but not the current page's item (it leads nowhere new); the focus ring settles onto its control from a
+  little further out; a button gives a little (to 97 %) while pressed. The side menu's and the tab bar's current mark is
+  one marker that slides to the item opened (`medium`, `move`): in the side menu the whole mark, its fill and its line;
+  the item's text turns accent as the marker arrives, so no frame shows two current items. On a resize (a window, a
+  rotation) it moves with the items at once.
+- **Layers**: only the scrim fades in (`short`); the box is opaque from the first frame and grows into place (from 97 %,
+  `medium`), so no frame shows the box's words over the page's. Closing, the box is gone at once and only the scrim
+  fades out (`short`, a closed copy of the dialog over the page), so the page takes input at once. A layer that fills
+  the screen (phone) is there at once, its body comes in as a page's section does, and it goes at once.
 - **Scan line** (the one named exception in length): on the app's first load, one thin accent line runs once down the
   content, 600 ms, and is gone for good. No grid backdrop: the page's only gradients are those above ("Gradients"),
   and the charts have grids of their own.

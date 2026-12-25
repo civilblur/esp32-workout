@@ -189,10 +189,11 @@ and `body`, `header`, `title` (a row's and a card's regions).
 **State layer:** the class `sb-state-layer` (hover, pressed and focus of a control); `sb-state-line` adds the hover
 line (a 1 px accent line along a hovered or focused control's bottom edge).
 
-**Motion:** `entering` (`data-entering`: a part's entrance runs), `leaving` (`data-leaving`: the closed copy of a
-layer, its scrim fading out), `countUp` (a readout's whole number counts up from 0 when it first shows). Parts: `marker` (the
-menu's sliding current mark), `scan` (the one-shot scan line), `count` and `figure` (a counting readout's counter and
-its figure), `value` (a chart's value label).
+**Motion:** `entering` (`data-entering`: a part's entrance runs), `leaving` (`data-leaving`: a closed layer's copy, its
+scrim fading out), `instant` (`data-instant`: the menu marker placed by a resize, which moves at once), `countUp` (a
+readout's whole number counts up from 0 when it first shows). Parts: `marker` (the menu's sliding current mark), `scan`
+(the one-shot scan line), `count` and `figure` (a counting readout's counter and its figure), `value` (a chart's value
+label).
 
 **Mixin props:** `p` (padding) and `m` (margin), followed by nothing (all), `x` or `y` (axis), `t`, `b`, `s` or `e`
 (side: top, bottom, start, end); `wrap` (children go to more lines), `grow` (takes the free space), `gap`, `width`,

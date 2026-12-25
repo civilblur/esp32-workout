@@ -100,9 +100,9 @@ The app has a manifest and a service worker (`/sw.js`), which is registered only
 
 ## Motion
 
-Calm machine precision (DESIGN-LANGUAGE "Motion (web app)"): a page's sections come in one after another, lines draw
-in, THIS WEEK and the stats' figures count up once, charts draw and the heat map fills in a wave, menus mark the item
-opened with a sliding marker, and layers fade in and out. Each motion plays once when its part appears; nothing loops
+Calm machine precision (DESIGN-LANGUAGE "Motion (web app)"): a page's sections come in one after another, lines draw in,
+the stats' consistency figures count up once, charts draw and the heat map fills in a wave, menus mark the item opened
+with a sliding marker, and a layer's scrim fades in and out. Each motion plays once when its part appears; nothing loops
 or moves the layout, and with reduced motion nothing moves. How: `server/web/docs/motion.md`.
 
 ## Not here yet
