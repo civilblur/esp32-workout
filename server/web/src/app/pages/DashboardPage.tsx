@@ -114,6 +114,7 @@ function ThisWeek({ reply, today }: { reply: TrainingDaysReply | null; today: st
       value={String(count)}
       unit={words.ofTarget(target)}
       tone="accent"
+      countUp
       description={count < target ? words.moreDays(target - count) : words.targetMet}
     />
   );
@@ -212,7 +213,7 @@ function NextBar({ width }: { width: SbWidth }) {
         // A running session whose routine is gone: what it did, nothing to open.
         <div className={box}>{text(content.label, content.detail, null)}</div>
       ) : (
-        <a href={href} onClick={(event) => openInApp(href, event)} className={`sb-state-layer ${box}`}>
+        <a href={href} onClick={(event) => openInApp(href, event)} className={`sb-state-layer sb-state-line ${box}`}>
           {text(
             content.label,
             content.detail,
