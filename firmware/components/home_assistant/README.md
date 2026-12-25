@@ -12,6 +12,11 @@ Date header's time (`model/http_date.h`) and the media player mapping (`model/me
 Ports: `port/http_client.h`, `port/ha_connection.h`, `port/ha_discovery.h` (the WebSocket port is `shared/port/ws_client.h`);
 their host fakes: `tests/host/fakes/fake_ha_*.h`, `fake_ws_client.h`.
 
-Not built yet: `HaService` (login, connection, watches, actions), the device adapters, the pages. The login error words
+Service: `service/ha_service.h` (`HaService`): login, two-factor, the session and its token refresh, the WebSocket
+with its backoff, entity watches (one `subscribe_entities`, sent again after each reconnect; states in the quiet window
+are `is_resent`), actions, `fetch_resource` / `post_resource`, LOG OUT with the refresh token's revocation, and the
+outgoing allowlist (`shared/service/outgoing_gate.h`: Home Assistant's URL, a login in progress, the server address).
+
+Not built yet: the device adapters, the pages. The login error words
 (`make_login_error_text`) are still the source's English text, not copy rows; no screen shows them yet. Spec:
 `docs/superpowers/specs/2026-12-25-home-assistant-design.md` → "6a".

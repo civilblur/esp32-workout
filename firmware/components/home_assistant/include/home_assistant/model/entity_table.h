@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/include/home_assistant/model/entity_table.h at a4cb6b61; changed: nothing
+// Copied from esp32-music-display components/home_assistant/include/home_assistant/model/entity_table.h at a4cb6b61; changed: is_resent (HaService's quiet window)
 #pragma once
 
 #include <functional>
@@ -22,6 +22,9 @@ struct EntityState {
   std::pmr::string entity_id;
   std::pmr::string state;
   std::pmr::map<std::pmr::string, std::pmr::string, std::less<>> attributes;  // looked up by string_view
+  // Sent again (GLOSSARY): the subscription a (re)connect sends brought it, within HaService's quiet window; not a
+  // change from outside. Set only on the copy a watcher gets, never in the table.
+  bool is_resent = false;
 };
 
 // The attribute's text, or "" when absent.

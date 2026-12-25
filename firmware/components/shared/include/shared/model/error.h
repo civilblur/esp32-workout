@@ -21,6 +21,7 @@ enum class Error {
   newer_format,
   storage_full,  // the journal has no room
   busy,          // a write is in flight
+  outgoing_refused,  // a destination not on the outgoing allowlist (shared/service/outgoing_gate.h): never sent
 };
 
 template <class T>

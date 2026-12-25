@@ -1,4 +1,4 @@
-// Copied from esp32-music-display tests/host/home_assistant/ha_service_login_test.cpp at a4cb6b61; changed: this repo's fakes, no pattern lock or `session` migration; 401, one refresh at a time, 403 page and log tests added
+// Copied from esp32-music-display tests/host/home_assistant/ha_service_login_test.cpp at a4cb6b61; changed: this repo's fakes, no pattern lock or `session` migration; 401, one refresh at a time, 403 page and log tests added; status connecting during the boot refresh
 #include "home_assistant/service/ha_service.h"
 
 #include <doctest/doctest.h>
@@ -140,6 +140,7 @@ TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a reply to an older login is 
 TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: refreshes a stale token before connecting") {
   write_session(1030);
   service.start();
+  CHECK(service.get_status() == HaStatus::connecting);  // not logged_out while the boot refresh runs
   CHECK(http.pending[0].request.url.ends_with("/auth/token"));
   CHECK(http.pending[0].request.body.starts_with("grant_type=refresh_token"));
   CHECK(ws.start_count == 0);
