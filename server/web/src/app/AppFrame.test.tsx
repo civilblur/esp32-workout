@@ -116,6 +116,8 @@ test('a menu click routes in the app and puts the page back at the top', async (
   top = 200;
   act(() => navigate('/stats?range=1y'));
   expect(top).toBe(200);
+  // The stats page's reads land.
+  await act(async () => {});
 });
 
 test('phone tabs: five of them, and MORE holds equipment and settings', async () => {

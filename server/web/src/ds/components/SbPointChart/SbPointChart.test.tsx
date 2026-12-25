@@ -214,3 +214,19 @@ test('long values get room left of the plot', () => {
   const baseline = document.querySelector('[data-part="baseline"]')!;
   expect(Number(baseline.getAttribute('x1'))).toBeGreaterThan(40);
 });
+
+test('valueText and dayText are read in place of the value, its label and the date', () => {
+  const [first, ...others] = points;
+  const own = { ...first!, valueText: '52.5 KG × 8', dayText: 'OCT 2026', detail: 'Routine A' };
+  render(<SbPointChart {...props} points={[own, ...others]} />);
+  const point = screen.getByRole('img', { name: 'OCT 2026, 52.5 KG × 8, Routine A' });
+  fireEvent.focus(point);
+  const tooltip = screen.getByRole('tooltip');
+  expect(within(tooltip).getByText('52.5 KG × 8')).toBeInTheDocument();
+  expect(within(tooltip).getByText('OCT 2026')).toBeInTheDocument();
+  expect(within(tooltip).queryByText('×8')).toBeNull();
+  const row = within(screen.getByRole('table')).getAllByRole('row')[1]!;
+  expect(row).toHaveTextContent('OCT 202652.5 KG × 8Routine A');
+  // The label over the point stays.
+  expect(document.querySelector('svg')).toHaveTextContent('×8');
+});

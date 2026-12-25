@@ -19,6 +19,11 @@ export interface SbChartPoint {
   value: number;
   /** The small text over the point (`×8`). @default undefined */
   valueLabel?: string;
+  /** The page's own reading of the point (`57.5 KG × 7`), in place of the value, unit and `valueLabel` in the tooltip,
+   * name and table. @default undefined */
+  valueText?: string;
+  /** The same for the date (`OCT 2026`, where a point stands for a month). @default undefined */
+  dayText?: string;
   /** A new best: filled. @default false */
   marked?: boolean;
   /** This week: in the accent. @default false */
@@ -77,7 +82,8 @@ type ChartMessages = ReturnType<typeof useSbMessages>['chart'];
 
 /** What is said about a point besides its day and value. */
 const pointNotes = (point: SbChartPoint, messages: ChartMessages): string[] =>
-  [point.valueLabel, point.marked && messages.newBest, point.current && messages.thisWeek, point.detail].filter(
+  // A `valueText` says what the label would.
+  [point.valueText === undefined && point.valueLabel, point.marked && messages.newBest, point.current && messages.thisWeek, point.detail].filter(
     (note): note is string => Boolean(note),
   );
 
@@ -133,12 +139,13 @@ export function SbPointChart({
     lastLabelAt = xs[i]!;
   }
 
-  const valueText = (point: SbChartPoint) => `${yFormat(point.value)} ${unit}`;
+  const valueText = (point: SbChartPoint) => point.valueText ?? `${yFormat(point.value)} ${unit}`;
+  const dayText = (point: SbChartPoint) => point.dayText ?? formatDay(point.day, messages.months);
   const rows = useMemo(
     () =>
       points.map((point) => [
-        formatDay(point.day, messages.months),
-        `${yFormat(point.value)} ${unit}`,
+        point.dayText ?? formatDay(point.day, messages.months),
+        point.valueText ?? `${yFormat(point.value)} ${unit}`,
         pointNotes(point, messages).join(', '),
       ]),
     [points, unit, yFormat, messages],
@@ -266,7 +273,7 @@ export function SbPointChart({
                       role: selectable ? 'button' : 'img',
                       'aria-pressed': selectable ? i === selected : undefined,
                       'aria-label': [
-                        formatDay(point.day, messages.months),
+                        dayText(point),
                         valueText(point),
                         ...pointNotes(point, messages),
                       ].join(', '),
@@ -300,7 +307,7 @@ export function SbPointChart({
           x={xs[active]!}
           y={lg ? yOf(shown.value) + 16 : base + AXIS}
           chartWidth={width}
-          title={formatWeekday(shown.day, first.slice(0, 4) !== last.slice(0, 4), messages)}
+          title={shown.dayText ?? formatWeekday(shown.day, first.slice(0, 4) !== last.slice(0, 4), messages)}
           value={valueText(shown)}
           notes={pointNotes(shown, messages)}
         />

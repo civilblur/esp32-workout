@@ -13,6 +13,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { RoutineEditorPage } from './pages/routines/RoutineEditorPage';
 import { RoutinesPage } from './pages/routines/RoutinesPage';
+import { StatsPage } from './pages/stats/StatsPage';
 import { hrefOf, leave, openInApp, redirect, useRoute, type Route } from './router';
 import { LoadFailed, ServerBanner } from './ServerBanner';
 import { useDeviceStatus, type DeviceStatus } from './useDeviceStatus';
@@ -167,6 +168,8 @@ function Page({ route, username, device, version, onLogOut }: PageProps) {
   switch (route.name) {
     case 'dashboard':
       return <DashboardPage />;
+    case 'stats':
+      return <StatsPage range={route.range} />;
     // One element for both, so the list and its search stay while rows are opened.
     case 'exercises':
     case 'exercise':
@@ -184,12 +187,9 @@ function Page({ route, username, device, version, onLogOut }: PageProps) {
     case 'settings':
       return <SettingsPage username={username} />;
     default: {
-      const title = copy.nav[sectionOf(route) as Section];
-      return (
-        <SbPage key={route.name} title={title}>
-          {null}
-        </SbPage>
-      );
+      // Every route has its page; this only catches a route added without one.
+      const missing: never = route;
+      return missing;
     }
   }
 }
