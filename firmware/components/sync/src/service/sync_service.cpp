@@ -101,6 +101,8 @@ void SyncService::sync_now() {
   begin_cycle();
 }
 
+// Token first: a failed erase changes nothing. A failed `server` write after it leaves the device unpaired at the old
+// address (fails closed: an old token never goes with a new address).
 shared::Result<void> SyncService::set_server_address(const ServerAddress& address) {
   if (address_ == address) return {};
   if (const auto erased = ports_.store.erase_key(kTokenKey); !erased) return erased;
@@ -215,6 +217,8 @@ void SyncService::check_outbox() {
   if (status_.waiting_count > 0 && !is_cycle_running_ && !is_backing_off_) sync_now();
 }
 
+// The cycle relies on the journal writer and the store answering every job (their contract): a job that never
+// answered would leave is_cycle_running_ set and sync stopped for the run.
 void SyncService::begin_cycle() {
   cancel_schedule();
   is_backing_off_ = false;
@@ -265,7 +269,7 @@ void SyncService::on_outbox(shared::Result<std::vector<journal::Record>> read) {
       return;
     }
     log("sync: outbox not read: " + to_text(read.error()));  // nothing moves: the same records go next time
-    end_cycle(SyncState::offline, to_text(read.error()));
+    end_cycle(SyncState::offline);  // a local fault: not "unreachable"
     return;
   }
   if (read->empty()) {
@@ -415,7 +419,8 @@ void SyncService::on_chunk_stored(const shared::Result<int32_t>& stored) {
       post_in_cycle(kBusyRetryMs, [this] { store_chunk(); });
       return;
     case ChunkStep::retry:
-      end_cycle(SyncState::offline, to_text(stored.error()));
+      log("sync: pulled records not stored: " + to_text(stored.error()));
+      end_cycle(SyncState::offline);  // a local fault: not "unreachable"
       return;
     case ChunkStep::journal_full:
       log("sync: journal full: pulled records not stored");
@@ -505,7 +510,9 @@ void SyncService::end_cycle(SyncState state, std::string_view code) {
     case SyncState::offline: {
       ++failure_count_;
       const uint32_t delay_ms = get_retry_delay_ms(failure_count_);
-      log("sync: unreachable (" + std::string(code) + "), next in " + std::to_string(delay_ms / 1000) + " s");
+      const std::string next = "next in " + std::to_string(delay_ms / 1000) + " s";
+      // code: an error name, our own word or a server code judge_* checked (a-z 0-9 _); empty: a local fault.
+      log(code.empty() ? "sync: " + next : "sync: unreachable (" + std::string(code) + "), " + next);
       schedule_cycle(delay_ms, true);
       break;
     }

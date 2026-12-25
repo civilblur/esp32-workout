@@ -66,7 +66,9 @@ struct PushJudgement {
   uint64_t acked_seq = 0;
   std::string db_id;  // acked: the reply's, or known_db_id when the reply has none; db_changed: the reply's
   size_t first_count = 0;
-  std::string code;  // for the log: an error code, "short_ack", "bad_reply", "status <n>"
+  // For the log: an error code, "short_ack", "bad_reply", "status <n>". A server's code is kept only when it is 1 to 32
+  // of a-z 0-9 _; any other is "unknown_code" (log lines go to flash: no newline or long text from a server).
+  std::string code;
 };
 
 PushJudgement judge_push(const shared::Result<shared::HttpResponse>& reply, std::string_view known_db_id,
@@ -86,7 +88,7 @@ struct PullJudgement {
   PullVerdict verdict = PullVerdict::retry;
   ChangesPage page;
   std::string db_id;  // as PushJudgement's
-  std::string code;
+  std::string code;   // as PushJudgement's
 };
 
 PullJudgement judge_pull(const shared::Result<shared::HttpResponse>& reply, std::string_view known_db_id,

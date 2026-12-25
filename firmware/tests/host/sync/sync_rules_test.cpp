@@ -418,3 +418,33 @@ TEST_CASE("sync_rules.a_pulled_id_with_this_devices_prefix_above_its_counter_is_
   REQUIRE(chunks.get_skipped_ids().size() == 1);
   CHECK(chunks.get_skipped_ids().front() == page[6].id);
 }
+
+TEST_CASE("sync_rules.server_codes_are_checked_before_they_reach_a_log") {
+  const auto push_code = [](int32_t status, const std::string& body) {
+    return server_sync::judge_push(make_reply(status, body), kDbA, 5, 5).code;
+  };
+  const auto fault = [](const std::string& code, int32_t index) {
+    return R"({"error":"invalid_record","detail":")" + code + R"(","index":)" + std::to_string(index) + "}";
+  };
+  // A good code passes.
+  CHECK(push_code(422, fault("bad_data", 0)) == "bad_data");
+  CHECK(push_code(422, R"({"error":"bad_writer","detail":"writer is not a usable id"})") == "bad_writer");
+  CHECK(push_code(503, R"({"error":"internal","detail":"x"})") == "internal");
+  CHECK(push_code(422, fault(std::string(32, 'a'), 0)) == std::string(32, 'a'));
+  // A newline, too long, upper case, a space: unknown_code.
+  CHECK(push_code(422, fault("bad\\ndata", 0)) == "unknown_code");
+  CHECK(push_code(422, fault(std::string(200, 'a'), 0)) == "unknown_code");
+  CHECK(push_code(422, fault(std::string(33, 'a'), 2)) == "unknown_code");
+  CHECK(push_code(422, fault("Bad_Data", 0)) == "unknown_code");
+  CHECK(push_code(400, R"({"error":"bad json","detail":""})") == "unknown_code");
+  CHECK(push_code(400, R"({"error":"","detail":""})") == "unknown_code");
+  CHECK(push_code(500, R"({"error":"x\r\ninjected"})") == "unknown_code");
+  // No error body: the status.
+  CHECK(push_code(502, "<html>bad gateway</html>") == "status 502");
+  CHECK(push_code(500, "") == "status 500");
+  // The pull's codes go the same way.
+  CHECK(server_sync::judge_pull(make_reply(400, R"({"error":"BAD_SINCE"})"), kDbA, 0).code == "unknown_code");
+  CHECK(server_sync::judge_pull(make_reply(400, R"({"error":"bad_since"})"), kDbA, 0).code == "bad_since");
+  // A fault code that isn't one still leaves the verdict to the index.
+  CHECK(server_sync::judge_push(make_reply(422, fault("Bad\\nX", 0)), kDbA, 5, 5).verdict == PushVerdict::skip_first);
+}

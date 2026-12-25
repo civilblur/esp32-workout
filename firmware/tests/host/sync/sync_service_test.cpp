@@ -269,8 +269,10 @@ TEST_CASE("sync.second_pull_writes_nothing") {
   rig.sync_now();
   const auto sizes = rig.get_month_sizes();
   REQUIRE_FALSE(sizes.empty());
-  rig.add_web(1, 3);  // the same versions again: the server keeps the stored ones
+  // The same server again under a new database id: the whole history comes a second time, the 3 included.
+  rig.server.restore(rig.server.take_snapshot());
   rig.sync_now();
+  CHECK(rig.has_log("sync: pulled 25, stored 0, cursor 25"));
   CHECK(rig.get_month_sizes() == sizes);
 }
 
@@ -648,4 +650,66 @@ TEST_CASE("sync.late_pair_reply_is_dropped") {
   CHECK(results.size() == 1);
   CHECK_FALSE(rig.store.read_string("token").has_value());
   CHECK(rig.service->get_status().state == SyncState::not_paired);
+}
+
+TEST_CASE("sync.server_codes_are_checked_before_they_are_logged") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  rig.log_set();
+  rig.server.fail_next(1, 503);  // "internal": a good code
+  rig.advance(30'000);
+  CHECK(rig.has_log("sync: unreachable (internal), next in 30 s"));
+  CHECK(rig.service->get_status().state == SyncState::offline);
+  for (const std::string& line : rig.log_lines) {
+    CHECK(line.find('\n') == std::string::npos);
+    CHECK(line.find('\r') == std::string::npos);
+  }
+}
+
+TEST_CASE("sync.failed_marks_write_before_a_push_still_pushes") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  const auto set = rig.log_set();
+  rig.files.set_failing(true);  // the marks can't be written: the sets still leave the failing flash
+  rig.advance(30'000);
+  CHECK(rig.http.count("POST /api/v1/sync") == 1);
+  CHECK(rig.is_on_server(set.id));
+  CHECK(rig.has_log("sync: marks not saved: storage_failed"));
+  CHECK(rig.service->get_status().waiting_count == 0);
+  CHECK(rig.get_marks().acked_seq == 0);  // on flash: the old marks
+  rig.files.set_failing(false);
+}
+
+TEST_CASE("sync.unreadable_outbox_is_not_called_unreachable") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  rig.log_set();
+  rig.files.set_unreadable(true);
+  rig.advance(30'000);
+  CHECK(rig.has_log("sync: outbox not read: storage_failed"));
+  CHECK_FALSE(rig.has_log("sync: unreachable"));
+  CHECK(rig.service->get_status().state == SyncState::offline);
+  rig.files.set_unreadable(false);
+}
+
+TEST_CASE("sync.web_hide_of_a_logged_set_is_pulled") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  const auto logged = rig.log_set();
+  rig.sync_now();
+  REQUIRE(rig.is_on_server(logged.id));
+  // The web app deletes the set: the device's id (its prefix, a counter it made), hidden, a later time.
+  session::LoggedSet hidden = logged;
+  hidden.is_hidden = true;
+  rig.server.add_web_record({.id = logged.id,
+                             .kind = journal::RecordKind::set,
+                             .changed_at_ms = rig.get_now_ms() + 1'000,
+                             .is_hidden = true,
+                             .data = session::encode_set_data(hidden)});
+  rig.sync_now();
+  const auto* set = find_set(rig, logged.id);
+  REQUIRE(set != nullptr);
+  CHECK(set->is_hidden);
+  CHECK_FALSE(rig.has_log("not stored"));
+  CHECK(rig.get_marks().pull_cursor == rig.server.get_last_change_no());
 }

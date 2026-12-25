@@ -43,7 +43,8 @@ lost or stored twice: the server applies R9 to every version, and the device mov
 
 `meta.json`'s acknowledged sequence number, database id and pull cursor (GLOSSARY "Sync marks"), written together
 after each change, and before a push whose records came after the last marks write (so the record-id counter is on
-flash before ids leave: `must_write_marks_before_push`). A failed write is logged and the marks stay in memory for the
+flash before ids leave: `must_write_marks_before_push`). When that write fails the push still goes: the records leave
+a flash that is failing to write (as a read-only journal still pushes). A failed write is logged and the marks stay in memory for the
 run: the next start sends the same batch again, which the server keeps (`kept`) without a change.
 
 ## Rulings
@@ -68,8 +69,11 @@ run: the next start sends the same batch again, which the server keeps (`kept`) 
 `sync: server database changed: sending everything again`, `sync: pulled <n>, stored <m>, cursor <next>`,
 `sync: pulled record <id> not stored`, `sync: <n> pulled records not read`,
 `sync: journal full: pulled records not stored`, `sync: marks not saved: <error>`,
-`sync: unreachable (<error or status>), next in <s> s`, `sync: token refused: not paired`, `sync: refused (<code>)`.
-No line holds a token, a pairing code, an `Authorization` header or a record's data.
+`sync: unreachable (<error or status>), next in <s> s`, `sync: next in <s> s` (after a local fault: the outbox or
+`sync: pulled records not stored: <error>`), `sync: token refused: not paired`, `sync: refused (<code>)`.
+No line holds a token, a pairing code, an `Authorization` header or a record's data. A code from the server is logged
+only when it is 1 to 32 of `a-z 0-9 _`, else as `unknown_code` (the logbook keeps lines on flash: a server's newline or
+long text must not forge or flood it); with no error body it is `status <n>`.
 
 ## Files
 

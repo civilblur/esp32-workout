@@ -12,10 +12,20 @@ bool is_success(int32_t status) { return status >= 200 && status < 300; }
 
 bool is_retryable(int32_t status) { return status == 429 || status >= 500; }
 
+constexpr size_t kMaxCodeLength = 32;
+
+// A code from the server as the log may hold it: 1 to 32 of a-z 0-9 _, else unknown_code. Log lines go to flash (the
+// logbook); a server's newline or long text must never forge or flood them.
+std::string to_log_code(std::string_view code) {
+  const auto is_code_char = [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; };
+  const bool is_code = !code.empty() && code.size() <= kMaxCodeLength && std::ranges::all_of(code, is_code_char);
+  return is_code ? std::string(code) : std::string("unknown_code");
+}
+
 // The error code of a body, or "status <n>" when it has none.
 std::string get_error_code(const shared::HttpResponse& response) {
   const auto error = parse_api_error(response.body);
-  if (error) return error->error;
+  if (error) return to_log_code(error->error);
   return "status " + std::to_string(response.status_code);
 }
 
@@ -60,13 +70,13 @@ PushJudgement judge_push_success(const shared::HttpResponse& response, std::stri
 }
 
 PushJudgement judge_push_record_fault(const ApiErrorBody& error, size_t batch_size) {
-  if (error.index && *error.index == 0) return make_push(PushVerdict::skip_first, error.detail);
+  if (error.index && *error.index == 0) return make_push(PushVerdict::skip_first, to_log_code(error.detail));
   if (error.index && *error.index > 0 && static_cast<size_t>(*error.index) < batch_size) {
-    PushJudgement judgement = make_push(PushVerdict::resend_first, error.detail);
+    PushJudgement judgement = make_push(PushVerdict::resend_first, to_log_code(error.detail));
     judgement.first_count = static_cast<size_t>(*error.index);
     return judgement;
   }
-  return make_push(PushVerdict::refused, error.error);
+  return make_push(PushVerdict::refused, to_log_code(error.error));
 }
 
 PullJudgement judge_pull_success(const shared::HttpResponse& response, std::string_view known_db_id, int64_t since) {
