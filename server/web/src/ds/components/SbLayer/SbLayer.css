@@ -42,4 +42,53 @@
     width: 56px;
     height: 56px;
   }
+
+  /* A panel at an edge: full height, opaque, a 1 px line on its inner edge; `end` is a list's editor (the layer's
+     width, at most the window less the rail), `start` the menu rail's menu (the side menu's width). */
+  dialog[data-component="SbLayer"][open][data-side] {
+    padding: 0;
+  }
+
+  dialog[data-component="SbLayer"][data-side="end"] {
+    align-items: flex-end;
+  }
+
+  dialog[data-component="SbLayer"][data-side="start"] {
+    align-items: flex-start;
+  }
+
+  [data-component="SbLayer"][data-side] > [data-component="SbSurface"] {
+    flex: 1;
+  }
+
+  [data-component="SbLayer"][data-side="end"] > [data-component="SbSurface"] {
+    /* approved-override: the rail's 64 px stays in sight beside the panel */
+    max-width: min(var(--sb-width-panel), calc(100% - 64px));
+    /* approved-override: a hairline's 1 px */
+    border-inline-start: 1px solid rgb(var(--sb-color-outline));
+  }
+
+  [data-component="SbLayer"][data-side="start"] > [data-component="SbSurface"] {
+    /* approved-override: the side menu's 220 px */
+    max-width: 220px;
+    /* approved-override: a hairline's 1 px */
+    border-inline-end: 1px solid rgb(var(--sb-color-outline));
+  }
+}
+
+/* Motion: a panel comes in from its own edge (a short shift, opaque), its scrim fading as every layer's does. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.sb-modal[open][data-side] > * {
+      animation-name: sb-panel-in;
+    }
+
+    dialog.sb-modal[open][data-side="end"] > * {
+      --sb-layer-shift: var(--sb-space-md);
+    }
+
+    dialog.sb-modal[open][data-side="start"] > * {
+      --sb-layer-shift: calc(-1 * var(--sb-space-md));
+    }
+  }
 }

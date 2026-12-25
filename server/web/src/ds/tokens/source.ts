@@ -117,7 +117,7 @@ export const textSteps: Record<SbTextSize, number> = {
 export const spaceSteps: Record<SpaceStep, number> = { '2xs': 4, xs: 8, sm: 12, md: 16, lg: 24, xl: 32 };
 
 /** The widest a page and a layer grow (RESPONSIVE.md). */
-const widthSteps = { page: '1200px', layer: '26rem' };
+const widthSteps = { page: '1200px', layer: '26rem', panel: '28rem' };
 
 /**
  * ms. One motion's length (DESIGN-LANGUAGE "Motion": 150–300 ms); `long` is the one-shot scan line's alone, the

@@ -147,3 +147,18 @@ test('with motion a closed layer fades out as a copy: the focus is back and the 
   expect(document.querySelector('dialog')).toBeNull();
   vi.useRealTimers();
 });
+
+test('a panel at an edge closes on a press on the scrim beside it, not on one inside it', async () => {
+  const onClose = vi.fn();
+  render(
+    <SbLayer open side="end" title="Shoulder press" onClose={onClose}>
+      <p>inside</p>
+    </SbLayer>,
+  );
+  const dialog = screen.getByRole('dialog', { name: 'Shoulder press' });
+  expect(dialog).toHaveAttribute('data-side', 'end');
+  await userEvent.click(screen.getByText('inside'));
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(dialog);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});

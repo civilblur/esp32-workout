@@ -87,6 +87,13 @@
   }
 }
 
+/* A panel at an edge comes in from it (`--sb-layer-shift`: toward the edge it is on). */
+@keyframes sb-panel-in {
+  from {
+    transform: translateX(var(--sb-layer-shift, 0));
+  }
+}
+
 /* A readout's figure counts from 0 to its value (`--sb-readout-count`'s value), shown by the counter while the figure
    itself is clear: it keeps the figure's width, so nothing beside it moves. */
 @keyframes sb-count {
