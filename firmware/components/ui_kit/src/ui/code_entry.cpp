@@ -1,6 +1,8 @@
-// make_code_boxes, make_number_pad: typing a code of digits (Pairing.dc.html). Nothing here logs a digit: the code is a
+// make_code_boxes, make_number_pad, get_number_pad_key_centre: typing a code of digits (Pairing.dc.html). Nothing here logs a digit: the code is a
 // secret.
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "ui_kit/fonts.h"
@@ -14,6 +16,7 @@ namespace {
 
 constexpr int32_t kCaretHeightPx = kSpace24;
 constexpr int32_t kPadColumns = 3;
+constexpr char kPadMark = 0;  // a pad's user data points here: get_number_pad_key_centre knows it by that
 
 lv_color_t get_outline(CodeBoxState state) {
   switch (state) {
@@ -103,6 +106,7 @@ void update_code_boxes(lv_obj_t* boxes, const CodeBoxesSpec& spec) {
 
 lv_obj_t* make_number_pad(lv_obj_t* parent, std::function<void(char digit)> on_digit, std::function<void()> on_delete) {
   lv_obj_t* pad = stack(parent, Gap::in_line);
+  lv_obj_set_user_data(pad, const_cast<char*>(&kPadMark));
   lv_obj_t* row = nullptr;
   const auto add_row = [&] {
     row = line(pad, Gap::in_line);
@@ -127,6 +131,27 @@ lv_obj_t* make_number_pad(lv_obj_t* parent, std::function<void(char digit)> on_d
   // The glyph's line is shorter than its box: centre it, so it shares its centre with the digits.
   lv_obj_set_style_pad_top(erase, (size(Size::icon) - font_icon.line_height) / 2, 0);
   return pad;
+}
+
+std::optional<lv_point_t> get_number_pad_key_centre(lv_obj_t* obj, std::string_view key) {
+  if (obj == nullptr || lv_obj_get_user_data(obj) != &kPadMark || key.size() != 1 || key[0] < '0' || key[0] > '9') {
+    return std::nullopt;
+  }
+  for (uint32_t row_index = 0; row_index < lv_obj_get_child_count(obj); ++row_index) {
+    lv_obj_t* row = lv_obj_get_child(obj, static_cast<int32_t>(row_index));
+    for (uint32_t column = 0; column < lv_obj_get_child_count(row); ++column) {
+      lv_obj_t* cell = lv_obj_get_child(row, static_cast<int32_t>(column));
+      lv_obj_t* digit = lv_obj_get_child(cell, 0);  // the empty cell has none; delete's is an icon, never a digit
+      if (digit == nullptr || !lv_obj_check_type(digit, &lv_label_class) ||
+          std::string_view(lv_label_get_text(digit)) != key) {
+        continue;
+      }
+      lv_area_t area;
+      lv_obj_get_coords(cell, &area);
+      return lv_point_t{(area.x1 + area.x2) / 2, (area.y1 + area.y2) / 2};
+    }
+  }
+  return std::nullopt;
 }
 
 void set_number_pad_enabled(lv_obj_t* pad, bool is_enabled) {

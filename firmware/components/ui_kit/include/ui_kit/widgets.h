@@ -387,6 +387,9 @@ void update_code_boxes(lv_obj_t* boxes, const CodeBoxesSpec& spec);
 lv_obj_t* make_number_pad(lv_obj_t* parent, std::function<void(char digit)> on_digit, std::function<void()> on_delete);
 // false: every key is drawn off and dim and takes no tap; true: normal again. May be called from a key's own tap.
 void set_number_pad_enabled(lv_obj_t* pad, bool is_enabled);
+// The centre of obj's digit key showing key ("0" to "9"); none when obj is no make_number_pad pad or has no such key.
+// For the simulator's finger and the device's serial `type` (app::find_key_centre).
+std::optional<lv_point_t> get_number_pad_key_centre(lv_obj_t* obj, std::string_view key);
 
 // ---- Frames and layers (DESIGN-LANGUAGE "Close or back") ----
 

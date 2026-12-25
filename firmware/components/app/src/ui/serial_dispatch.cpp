@@ -128,8 +128,8 @@ size_t get_char_length(std::string_view text) {
   return length < text.size() ? length : text.size();
 }
 
-// `type`: one key tap per letter on the keyboard as it shows when that letter comes (a page key tapped before, e.g.
-// "123", changes what the next letters find).
+// `type`: one key tap per letter on the keyboard or number pad as it shows when that letter comes (a page key tapped
+// before, e.g. "123", changes what the next letters find).
 void type_next(std::string rest, size_t typed_count) {
   if (rest.empty()) {
     log_answer(SerialCommandKind::type, "letters typed");
@@ -139,7 +139,7 @@ void type_next(std::string rest, size_t typed_count) {
   const std::optional<lv_point_t> key = find_key_centre(letter);
   if (!key) {
     // The letter is not logged: the text may be a password.
-    log_answer(SerialCommandKind::type, "no key for a letter on the keyboard shown");
+    log_answer(SerialCommandKind::type, "no key for a letter on the keyboard or number pad shown");
     return;
   }
   start_tap(*key, [rest = rest.substr(letter.size()), typed_count] {
