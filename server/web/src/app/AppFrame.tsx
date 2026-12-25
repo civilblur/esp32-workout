@@ -11,6 +11,7 @@ import { ExercisesPage } from './pages/exercises/ExercisesPage';
 import { DeviceSummary, MorePage } from './pages/MorePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
+import { StatsPage } from './pages/stats/StatsPage';
 import { hrefOf, leave, openInApp, redirect, useRoute, type Route } from './router';
 import { LoadFailed, ServerBanner } from './ServerBanner';
 import { useDeviceStatus, type DeviceStatus } from './useDeviceStatus';
@@ -164,6 +165,8 @@ function Page({ route, device, version, onLogOut }: PageProps) {
   switch (route.name) {
     case 'dashboard':
       return <DashboardPage />;
+    case 'stats':
+      return <StatsPage range={route.range} />;
     // One element for both, so the list and its search stay while rows are opened.
     case 'exercises':
     case 'exercise':

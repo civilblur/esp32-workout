@@ -1,0 +1,195 @@
+/**
+ * The stats (`WebStats.dc.html`): one range for the page, then the exercises. The numbers come from the server's stats,
+ * the routines behind them from the replica.
+ */
+import { useEffect, useState } from 'react';
+
+import type { StatsRange } from '../../../api/types';
+import { SbBox, SbCard, SbPage, SbSegmented, SbText, useSbWidth } from '../../../ds';
+import { addDays, localDay, weekStart } from '../../../model/days';
+import { useReplica } from '../../../model/ReplicaProvider';
+import { useApi, useNow } from '../../context';
+import { copy } from '../../copy';
+import { hrefOf, navigate } from '../../router';
+import { OfflineNotice, useServerOffline } from '../../ServerBanner';
+import { cardId, ExerciseCards } from './ExerciseCards';
+import { ExerciseDetail, type ExerciseStats } from './ExerciseDetail';
+import { exerciseCard, exerciseOrder, rangeLabel } from './statsModel';
+
+const words = copy.stats;
+const ranges = Object.entries(words.ranges).map(([value, label]) => ({ value: value as StatsRange, label }));
+
+interface Stats {
+  range: StatsRange;
+  today: string;
+  /** The Monday the range begins with. */
+  firstWeek: string;
+  exercises: ExerciseStats[];
+}
+
+/**
+ * Asked again with each new range and each exchange of the replica. Until the new answer is in, and after a failed
+ * read, what was shown stays.
+ */
+function useStats(range: StatsRange) {
+  const api = useApi();
+  const now = useNow();
+  const replica = useReplica();
+  const [state, setState] = useState<{ stats: Stats | null; failed: boolean }>({ stats: null, failed: false });
+
+  useEffect(() => {
+    let asked = 0;
+    const read = async (): Promise<Stats> => {
+      const query = { range, today: localDay(now()) };
+      const [days, list] = await Promise.all([api.trainingDays(query), api.exerciseList(query)]);
+      const series = await Promise.all(
+        list.exercises
+          .filter((entry) => entry.sessions > 0)
+          .map((entry) => api.exerciseSeries(entry.exercise_id, query)),
+      );
+      const snapshot = replica.snapshot();
+      const exercises = exerciseOrder(snapshot, series).flatMap((one) => {
+        const equipment = snapshot.exercises.find((held) => held.id === one.exercise_id)?.equipment ?? null;
+        const card = exerciseCard(one, equipment);
+        return card ? [{ series: one, card }] : [];
+      });
+      return { range, today: query.today, firstWeek: days.weeks[0]?.start ?? weekStart(query.today), exercises };
+    };
+    const ask = () => {
+      const turn = ++asked;
+      void read().then(
+        (stats) => {
+          if (turn === asked) setState({ stats, failed: false });
+        },
+        () => {
+          if (turn === asked) setState((held) => ({ stats: held.stats, failed: true }));
+        },
+      );
+    };
+    ask();
+    const stop = replica.subscribeExchanges(ask);
+    return () => {
+      // No answer lands after this.
+      asked = Infinity;
+      stop();
+    };
+  }, [api, now, replica, range]);
+
+  return state;
+}
+
+function Legend() {
+  const dot = 'size-2 rounded-full border-[1.5px]';
+  const entries = [
+    [words.topSet, `${dot} border-sb-on-surface`],
+    [words.newBest, `${dot} border-sb-on-surface bg-sb-on-surface`],
+    [words.thisWeek, `${dot} border-sb-accent bg-sb-accent`],
+  ] as const;
+  return (
+    <SbBox direction="row" gap="md" align="center" wrap>
+      {entries.map(([text, mark]) => (
+        <SbBox as="span" key={text} direction="row" gap="xs" align="center">
+          <span aria-hidden="true" className={mark} />
+          <SbText variant="label" tone="description">
+            {text}
+          </SbText>
+        </SbBox>
+      ))}
+    </SbBox>
+  );
+}
+
+interface ExercisesProps {
+  stats: Stats;
+  openId: string | null;
+  onOpen: (exerciseId: string | null) => void;
+}
+
+function Exercises({ stats, openId, onOpen }: ExercisesProps) {
+  const { exercises, firstWeek, today } = stats;
+  const last = addDays(weekStart(today), 6);
+  // A month's point stands on the month's first day, which may be before the range.
+  const first = exercises.reduce((day, { series }) => {
+    const from = series.points[0]!.day;
+    return from < day ? from : day;
+  }, firstWeek);
+  const open = exercises.find((entry) => entry.series.exercise_id === openId);
+
+  const close = () => {
+    onOpen(null);
+    document.getElementById(cardId(openId!))?.focus();
+  };
+
+  return (
+    <SbCard title={words.exercises} action={<Legend />}>
+      {open && (
+        <ExerciseDetail key={openId} stats={open} first={first} last={last} today={today} onClose={close} />
+      )}
+      {exercises.length === 0 ? (
+        <SbText variant="body" tone="description">
+          {words.noSessions}
+        </SbText>
+      ) : (
+        <ExerciseCards
+          stats={exercises}
+          openId={openId}
+          first={first}
+          last={last}
+          today={today}
+          onPress={(id) => onOpen(id === openId ? null : id)}
+        />
+      )}
+    </SbCard>
+  );
+}
+
+export function StatsPage({ range }: { range: StatsRange }) {
+  const width = useSbWidth();
+  const offline = useServerOffline();
+  const replica = useReplica();
+  const { stats, failed } = useStats(range);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const wide = width === 'wide';
+  const dates = stats ? rangeLabel(stats.range, stats.today, stats.firstWeek) : undefined;
+
+  const rangeSwitch = (
+    <SbSegmented
+      label={words.range}
+      value={range}
+      onValueChange={(next) => navigate(hrefOf({ name: 'stats', range: next }))}
+      options={ranges}
+      width={wide ? 'auto' : 'full'}
+    />
+  );
+
+  return (
+    <SbPage
+      title={words.title}
+      description={dates}
+      actions={
+        wide && (
+          <SbBox direction="column" gap="2xs">
+            <SbText variant="label" tone="description" aria-hidden="true">
+              {words.range}
+            </SbText>
+            {rangeSwitch}
+          </SbBox>
+        )
+      }
+    >
+      {!wide && (
+        <SbBox direction="column" gap="xs">
+          {rangeSwitch}
+          {dates && (
+            <SbText variant="body" tone="description" className="tabular-nums">
+              {dates}
+            </SbText>
+          )}
+        </SbBox>
+      )}
+      {stats && <Exercises stats={stats} openId={openId} onOpen={setOpenId} />}
+      {/* A server that is gone has the banner; this is for the stats failing on their own. */}
+      {failed && !offline && <OfflineNotice onRetry={() => void replica.refresh().catch(() => {})} />}
+    </SbPage>
+  );
+}
