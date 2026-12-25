@@ -25,6 +25,7 @@ struct Exercise {
   int32_t reps = 10;
   int32_t rest_s = 90;
   std::string note;
+  std::string how;  // GLOSSARY "Exercise how-to": one step per line; the device shows it, never edits it
   std::optional<journal::RecordId> handle_id;
   int32_t dumbbell_count = 2;
   std::string picture;  // a built-in picture key; empty: none
