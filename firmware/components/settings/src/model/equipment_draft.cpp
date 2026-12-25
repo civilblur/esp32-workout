@@ -10,12 +10,12 @@ namespace settings {
 namespace {
 
 using session::Handle;
-using session::WeightChip;
+using session::WeightPlate;
 
 constexpr int32_t kNewHandleWeightG = 1250;  // as the seed's handle
 constexpr int32_t kNewHandleCount = 2;
 
-bool is_heavier(const WeightChip& a, const WeightChip& b) { return a.weight_g > b.weight_g; }
+bool is_heavier(const WeightPlate& a, const WeightPlate& b) { return a.weight_g > b.weight_g; }
 
 template <class T>
 const T* find_by_id(const std::vector<T>& values, const journal::RecordId& id) {
@@ -40,57 +40,58 @@ const Handle* find_heaviest_other(const history::TrainingState& state, const jou
 
 }  // namespace
 
-StepLimits get_chip_count_limits() { return {0, 40}; }
-StepLimits get_chip_weight_limits() { return {kWeightStepG, 25'000}; }
+StepLimits get_plate_count_limits() { return {0, 40}; }
+StepLimits get_plate_weight_limits() { return {kWeightStepG, 25'000}; }
 StepLimits get_handle_weight_limits() { return {0, 10'000}; }
 StepLimits get_handle_count_limits() { return {1, 10}; }
 
-ChipsDraft start_chips(const history::TrainingState& state) {
-  ChipsDraft draft;
-  for (const WeightChip& chip : state.chips) (chip.is_hidden ? draft.hidden : draft.chips).push_back(chip);
-  std::ranges::stable_sort(draft.chips, is_heavier);
+PlatesDraft start_plates(const history::TrainingState& state) {
+  PlatesDraft draft;
+  for (const WeightPlate& plate : state.plates) (plate.is_hidden ? draft.hidden : draft.plates).push_back(plate);
+  std::ranges::stable_sort(draft.plates, is_heavier);
   return draft;
 }
 
-void set_chip_count(ChipsDraft& draft, size_t index, int32_t count) {
-  if (index >= draft.chips.size()) return;
-  const StepLimits limits = get_chip_count_limits();
+void set_plate_count(PlatesDraft& draft, size_t index, int32_t count) {
+  if (index >= draft.plates.size()) return;
+  const StepLimits limits = get_plate_count_limits();
   const int32_t clamped = std::clamp(count, limits.min, limits.max);
-  if (clamped == draft.chips[index].count) return;
-  draft.chips[index].count = clamped;
+  if (clamped == draft.plates[index].count) return;
+  draft.plates[index].count = clamped;
   draft.is_dirty = true;
 }
 
-void add_chip(ChipsDraft& draft, int32_t weight_g, const std::function<journal::RecordId()>& make_id) {
-  const auto row = std::ranges::find(draft.chips, weight_g, &WeightChip::weight_g);
-  if (row != draft.chips.end()) {
-    set_chip_count(draft, static_cast<size_t>(row - draft.chips.begin()), row->count + 1);
+void add_plate(PlatesDraft& draft, int32_t weight_g, const std::function<journal::RecordId()>& make_id) {
+  const auto row = std::ranges::find(draft.plates, weight_g, &WeightPlate::weight_g);
+  if (row != draft.plates.end()) {
+    set_plate_count(draft, static_cast<size_t>(row - draft.plates.begin()), row->count + 1);
     return;
   }
-  WeightChip chip;
-  const auto deleted = std::ranges::find(draft.hidden, weight_g, &WeightChip::weight_g);
+  WeightPlate plate;
+  const auto deleted = std::ranges::find(draft.hidden, weight_g, &WeightPlate::weight_g);
   if (deleted != draft.hidden.end()) {
-    chip = *deleted;
-    chip.is_hidden = false;
+    plate = *deleted;
+    plate.is_hidden = false;
     draft.hidden.erase(deleted);
   } else {
-    chip.id = make_id();
-    chip.weight_g = weight_g;
+    plate.id = make_id();
+    plate.weight_g = weight_g;
   }
-  chip.count = 1;
-  draft.chips.insert(std::upper_bound(draft.chips.begin(), draft.chips.end(), chip, is_heavier), std::move(chip));
+  plate.count = 1;
+  draft.plates.insert(std::upper_bound(draft.plates.begin(), draft.plates.end(), plate, is_heavier), std::move(plate));
   draft.is_dirty = true;
 }
 
-std::vector<journal::Record> to_chip_records(const ChipsDraft& draft, const history::TrainingState& state,
+std::vector<journal::Record> to_plate_records(const PlatesDraft& draft, const history::TrainingState& state,
                                              journal::RecordTime now) {
   std::vector<journal::Record> records;
-  for (WeightChip chip : draft.chips) {
-    chip.is_hidden = chip.count == 0;
-    const WeightChip* kept = find_by_id(state.chips, chip.id);
-    if (kept == nullptr ? chip.is_hidden : (kept->count == chip.count && kept->is_hidden == chip.is_hidden)) continue;
-    records.push_back(journal::make_own_record(chip.id, journal::RecordKind::weight_chip, now, chip.is_hidden,
-                                               session::encode_weight_chip_data(chip)));
+  for (WeightPlate plate : draft.plates) {
+    plate.is_hidden = plate.count == 0;
+    const WeightPlate* kept = find_by_id(state.plates, plate.id);
+    const bool is_same = kept != nullptr && kept->count == plate.count && kept->is_hidden == plate.is_hidden;
+    if (kept == nullptr ? plate.is_hidden : is_same) continue;
+    records.push_back(journal::make_own_record(plate.id, journal::RecordKind::weight_plate, now, plate.is_hidden,
+                                               session::encode_weight_plate_data(plate)));
   }
   return records;
 }

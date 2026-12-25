@@ -1,10 +1,10 @@
 # settings
 
-The SETTINGS tab (Settings.dc.html), its About page and the equipment pages (Weight chips, Handles, one handle).
+The SETTINGS tab (Settings.dc.html), its About page and the equipment pages (Weight plates, Handles, one handle).
 
 - `model/settings_rules.h`: the steppers' limits, the `settings` record a change writes, and the theme (NVS `app` /
   `theme`).
-- `model/equipment_draft.h`: the chips and the handle while they are edited, and the records SAVE writes (a chip at
+- `model/equipment_draft.h`: the plates and the handle while they are edited, and the records SAVE writes (a plate at
   count 0 is hidden, one record per weight; one default handle).
 - `ui/equipment_view.h`, `ui/equipment_pages.h`: those pages as plain data and as widgets.
 - `ui/settings_view.h`: the tab as plain data (`make_settings_view`, host-tested).

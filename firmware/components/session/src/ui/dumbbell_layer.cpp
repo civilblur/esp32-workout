@@ -44,7 +44,7 @@ void add_readout(lv_obj_t* row, const std::string& label, const std::string& val
   ui_kit::text_line(add_field(row, label), Role::readout, parts);
 }
 
-// ENTERED → LOADED, the chips of a side, the drawing, the handle and the count.
+// ENTERED → LOADED, the plates of a side, the drawing, the handle and the count.
 void build_load(lv_obj_t* top, const DumbbellView& view) {
   lv_obj_t* readouts = ui_kit::line(top, Gap::columns);
   lv_obj_set_flex_align(readouts, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);

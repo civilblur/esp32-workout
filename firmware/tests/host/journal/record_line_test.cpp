@@ -72,13 +72,13 @@ TEST_CASE("journal.kind_names") {
        {"exercise", "routine", "rotation", "settings", "weight_chip", "handle", "session", "set"}) {
     CHECK(journal::to_kind_name(journal::parse_kind_name(name)) == name);
   }
-  CHECK(journal::parse_kind_name("chip") == RecordKind::other);
+  CHECK(journal::parse_kind_name("plate") == RecordKind::other);
   CHECK(journal::parse_kind_name("trigger") == RecordKind::other);
 }
 
 TEST_CASE("journal.round_trip") {
   for (const RecordKind kind :
-       {RecordKind::exercise, RecordKind::routine, RecordKind::rotation, RecordKind::settings, RecordKind::weight_chip,
+       {RecordKind::exercise, RecordKind::routine, RecordKind::rotation, RecordKind::settings, RecordKind::weight_plate,
         RecordKind::handle, RecordKind::session, RecordKind::set}) {
     for (const uint64_t seq : {uint64_t{0}, uint64_t{1} << 40}) {
       for (const bool flag : {false, true}) {

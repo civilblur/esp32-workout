@@ -410,7 +410,7 @@ void SessionController::open_dumbbell() {
   const session::Handle* handle = find_handle(*item.exercise);
   std::optional<session::DumbbellPlan> plan;
   if (handle != nullptr) {
-    plan = session::plan_dumbbell(get_values(now, item).weight_g, *handle, state.chips, item.exercise->dumbbell_count);
+    plan = session::plan_dumbbell(get_values(now, item).weight_g, *handle, state.plates, item.exercise->dumbbell_count);
   }
   if (!plan) {
     session::ui::open_dumbbell_layer(screen_, session::ui::make_no_handle_view(), {});

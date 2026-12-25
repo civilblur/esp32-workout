@@ -13,24 +13,24 @@ namespace {
 constexpr int32_t kStepG = 250;
 constexpr int32_t kAnyNumber = std::numeric_limits<int32_t>::max();
 
-struct ChipType {
+struct PlateType {
   int32_t steps = 0;  // its weight in kStepG
   int32_t owned = 0;
 };
 
-// How many chips of each type make one side, heaviest type first.
+// How many plates of each type make one side, heaviest type first.
 struct Side {
-  int32_t chips = 0;
+  int32_t plates = 0;
   std::vector<int32_t> per_type;
 };
 
-// Fewer chips; with as many, the heavier ones.
+// Fewer plates; with as many, the heavier ones.
 bool is_better(const Side& a, const Side& b) {
-  return a.chips != b.chips ? a.chips < b.chips : a.per_type > b.per_type;
+  return a.plates != b.plates ? a.plates < b.plates : a.per_type > b.per_type;
 }
 
-// The best side for every sum up to max_steps (none: the chips can't make it), limits[i] chips of types[i] at most.
-std::vector<std::optional<Side>> make_sides(const std::vector<ChipType>& types, const std::vector<int32_t>& limits,
+// The best side for every sum up to max_steps (none: the plates can't make it), limits[i] plates of types[i] at most.
+std::vector<std::optional<Side>> make_sides(const std::vector<PlateType>& types, const std::vector<int32_t>& limits,
                                             int32_t max_steps) {
   std::vector<std::optional<Side>> sides(static_cast<size_t>(max_steps) + 1);
   sides[0] = Side{0, std::vector<int32_t>(types.size(), 0)};
@@ -42,7 +42,7 @@ std::vector<std::optional<Side>> make_sides(const std::vector<ChipType>& types, 
         const std::optional<Side>& rest = sides[static_cast<size_t>(sum - n * steps)];
         if (!rest) continue;
         Side with = *rest;
-        with.chips += n;
+        with.plates += n;
         with.per_type[type] = n;
         std::optional<Side>& best = sides[static_cast<size_t>(sum)];
         if (!best || is_better(with, *best)) best = std::move(with);
@@ -52,17 +52,17 @@ std::vector<std::optional<Side>> make_sides(const std::vector<ChipType>& types, 
   return sides;
 }
 
-DumbbellLoad make_load(int32_t handle_g, const std::vector<ChipType>& types, const Side& side, int32_t steps) {
-  DumbbellLoad load{.loaded_g = handle_g + 2 * steps * kStepG, .side_chips_g = {}};
+DumbbellLoad make_load(int32_t handle_g, const std::vector<PlateType>& types, const Side& side, int32_t steps) {
+  DumbbellLoad load{.loaded_g = handle_g + 2 * steps * kStepG, .side_plates_g = {}};
   for (size_t type = 0; type < types.size(); ++type) {
-    load.side_chips_g.insert(load.side_chips_g.end(), static_cast<size_t>(side.per_type[type]),
+    load.side_plates_g.insert(load.side_plates_g.end(), static_cast<size_t>(side.per_type[type]),
                              types[type].steps * kStepG);
   }
   return load;
 }
 
 // The load nearest entered_g among those `is_wanted` accepts; a tie: the lighter.
-std::optional<DumbbellLoad> find_nearest(int32_t entered_g, int32_t handle_g, const std::vector<ChipType>& types,
+std::optional<DumbbellLoad> find_nearest(int32_t entered_g, int32_t handle_g, const std::vector<PlateType>& types,
                                          const std::vector<std::optional<Side>>& sides,
                                          const std::function<bool(int32_t)>& is_wanted) {
   std::optional<DumbbellLoad> nearest;
@@ -79,17 +79,17 @@ std::optional<DumbbellLoad> find_nearest(int32_t entered_g, int32_t handle_g, co
 
 }  // namespace
 
-std::optional<DumbbellPlan> plan_dumbbell(int32_t entered_g, const Handle& handle, std::span<const WeightChip> chips,
+std::optional<DumbbellPlan> plan_dumbbell(int32_t entered_g, const Handle& handle, std::span<const WeightPlate> plates,
                                           int32_t dumbbells) {
   dumbbells = std::max<int32_t>(dumbbells, 1);
   if (handle.count < dumbbells) return std::nullopt;
 
   std::map<int32_t, int32_t, std::greater<>> owned;  // steps -> count, heaviest first
-  for (const WeightChip& chip : chips) {
-    if (chip.is_hidden || chip.weight_g <= 0 || chip.weight_g % kStepG != 0) continue;
-    owned[chip.weight_g / kStepG] += std::max<int32_t>(chip.count, 0);
+  for (const WeightPlate& plate : plates) {
+    if (plate.is_hidden || plate.weight_g <= 0 || plate.weight_g % kStepG != 0) continue;
+    owned[plate.weight_g / kStepG] += std::max<int32_t>(plate.count, 0);
   }
-  std::vector<ChipType> types;
+  std::vector<PlateType> types;
   std::vector<int32_t> any, per_dumbbell_side;
   for (const auto& [steps, count] : owned) {
     types.push_back({steps, count});
@@ -97,7 +97,7 @@ std::optional<DumbbellPlan> plan_dumbbell(int32_t entered_g, const Handle& handl
     per_dumbbell_side.push_back(count / (2 * dumbbells));
   }
 
-  // The first sum past the entered weight is within one heaviest chip of it, with owned chips as with any number.
+  // The first sum past the entered weight is within one heaviest plate of it, with owned plates as with any number.
   const int32_t target = std::max<int32_t>(entered_g - handle.weight_g, 0) / (2 * kStepG);
   const int32_t max_steps = types.empty() ? 0 : target + 1 + types.front().steps;
 
@@ -106,14 +106,14 @@ std::optional<DumbbellPlan> plan_dumbbell(int32_t entered_g, const Handle& handl
   // The handle alone is always makeable, so there is a nearest load.
   plan.ideal = *find_nearest(entered_g, handle.weight_g, types, make_sides(types, any, max_steps), every);
   const auto sides = make_sides(types, per_dumbbell_side, max_steps);
-  // The owned chips may make the same load with smaller ones: then that is the load, and nothing is short (E7).
+  // The owned plates may make the same load with smaller ones: then that is the load, and nothing is short (E7).
   const int32_t ideal_steps = (plan.ideal.loaded_g - handle.weight_g) / (2 * kStepG);
   if (const std::optional<Side>& owned_side = sides[static_cast<size_t>(ideal_steps)]) {
     plan.ideal = make_load(handle.weight_g, types, *owned_side, ideal_steps);
   }
-  for (const ChipType& type : types) {
+  for (const PlateType& type : types) {
     const int32_t per_side = static_cast<int32_t>(
-        std::ranges::count(plan.ideal.side_chips_g, type.steps * kStepG));
+        std::ranges::count(plan.ideal.side_plates_g, type.steps * kStepG));
     const int32_t needed = 2 * dumbbells * per_side;
     if (needed > type.owned) plan.shortages.push_back({type.steps * kStepG, needed, type.owned});
   }

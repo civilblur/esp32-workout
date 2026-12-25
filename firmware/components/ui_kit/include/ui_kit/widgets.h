@@ -610,8 +610,8 @@ void update_volume_bar(lv_obj_t* bar, int32_t pct, bool is_enabled);
 lv_obj_t* make_outline_box(lv_obj_t* parent, Tone tone, bool is_padded);
 // The long arrow between two readouts, 24 x 48.
 lv_obj_t* make_flow_arrow(lv_obj_t* parent);
-// One dumbbell from the side (Dumbbell.dc.html), 405 x 116: the handle, and each side's chips as boxes, higher and
-// wider the heavier, with their weights under them. A missing chip is dashed in warn. A side too long for the sleeve
+// One dumbbell from the side (Dumbbell.dc.html), 405 x 116: the handle, and each side's plates as boxes, higher and
+// wider the heavier, with their weights under them. A missing plate is dashed in warn. A side too long for the sleeve
 // is drawn narrower, with fewer weights named.
 lv_obj_t* make_dumbbell_drawing(lv_obj_t* parent, const DumbbellSpec& spec);
 

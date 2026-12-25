@@ -19,7 +19,7 @@ class SettingsController {
   struct Hooks {
     std::function<void()> rebuild;     // the tab's screen again (another theme)
     std::function<void()> open_about;  // the About page takes the tab's place
-    std::function<void()> open_chips = {};    // so does Weight chips
+    std::function<void()> open_plates = {};    // so does Weight plates
     std::function<void()> open_handles = {};  // and Handles
     std::function<void()> open_wifi = {};     // and Wi-Fi
     std::function<void()> open_server = {};   // and Server

@@ -3,7 +3,7 @@
 SEED_RECORD("<the record's JSON, C-escaped>") per record, in its order, nothing added or changed.
 
 Fails (exit 1, nothing written) when seed.json lacks an exercise with one of the 15 picture keys, a handle or two
-weight chips, or holds a record whose id is not seed_id(kind, slug) (protocol/README.md "Seed data").
+weight plates, or holds a record whose id is not seed_id(kind, slug) (protocol/README.md "Seed data").
 
 Usage: python3 -I firmware/tools/make_seed_records.py        (from the repo root)
 """

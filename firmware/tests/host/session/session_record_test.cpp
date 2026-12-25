@@ -33,8 +33,8 @@ TEST_CASE("session_record.round_trips") {
   test_support::check_round_trip(journal::RecordKind::session, session::decode_session, session::encode_session_data);
   test_support::check_round_trip(journal::RecordKind::set, session::decode_set, session::encode_set_data);
   // protocol/fixtures has these two beside the seeds
-  test_support::check_round_trip(journal::RecordKind::weight_chip, session::decode_weight_chip,
-                                 session::encode_weight_chip_data);
+  test_support::check_round_trip(journal::RecordKind::weight_plate, session::decode_weight_plate,
+                                 session::encode_weight_plate_data);
   test_support::check_round_trip(journal::RecordKind::handle, session::decode_handle, session::encode_handle_data);
 }
 
@@ -108,10 +108,10 @@ TEST_CASE("session_record.seed_equipment") {
   CHECK(handles[0].weight_g == 1250);
   CHECK(handles[0].count == 2);
   CHECK(handles[0].is_default);
-  const auto chips = session::make_seed_chips();
-  REQUIRE(chips.size() == 2);
-  CHECK(chips[0].weight_g == 2500);
-  CHECK(chips[0].count == 4);
-  CHECK(chips[1].weight_g == 500);
-  CHECK(chips[1].count == 8);
+  const auto plates = session::make_seed_plates();
+  REQUIRE(plates.size() == 2);
+  CHECK(plates[0].weight_g == 2500);
+  CHECK(plates[0].count == 4);
+  CHECK(plates[1].weight_g == 500);
+  CHECK(plates[1].count == 8);
 }

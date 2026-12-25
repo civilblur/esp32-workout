@@ -5,12 +5,12 @@
 using namespace settings;
 using namespace settings::ui;
 
-TEST_CASE("equipment_view.chips") {
-  ChipsDraft draft;
-  draft.chips = {{.weight_g = 2500, .count = 40}, {.weight_g = 500, .count = 0}};
-  const EquipmentView view = make_chips_view(draft);
-  CHECK(view.title == "Weight chips");
-  CHECK(view.action == "Add chip");
+TEST_CASE("equipment_view.plates") {
+  PlatesDraft draft;
+  draft.plates = {{.weight_g = 2500, .count = 40}, {.weight_g = 500, .count = 0}};
+  const EquipmentView view = make_plates_view(draft);
+  CHECK(view.title == "Weight plates");
+  CHECK(view.action == "Add plate");
   CHECK(view.save == "Save");
   CHECK(view.unsaved == "Unsaved changes");
   CHECK_FALSE(view.is_dirty);
@@ -63,12 +63,12 @@ TEST_CASE("equipment_view.handle") {
   CHECK(view.action.empty());
 }
 
-TEST_CASE("equipment_view.add_chip") {
-  const AddChipView view = make_add_chip_view(250);
-  CHECK(view.title == "Add chip");
+TEST_CASE("equipment_view.add_plate") {
+  const AddPlateView view = make_add_plate_view(250);
+  CHECK(view.title == "Add plate");
   CHECK(view.weight == "0.25 kg");
   CHECK(view.add == "Add");
   CHECK_FALSE(view.can_less);
   CHECK(view.can_more);
-  CHECK_FALSE(make_add_chip_view(25'000).can_more);
+  CHECK_FALSE(make_add_plate_view(25'000).can_more);
 }
