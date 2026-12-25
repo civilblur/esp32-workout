@@ -29,5 +29,5 @@ The SETTINGS tab, Weight chips, Handles, the Wi-Fi page and About. Terms: GLOSSA
 
 ## Sim scenarios
 
-`settings`, `settings.bottom`, `settings.theme_persists`, `settings.about`, `settings.target`, `settings.target_full`,
+`settings`, `settings.bottom`, `settings.theme_persists`, `settings.about`, `settings.target`, `settings.target_full`, `settings.target_read_only`, `settings.chips.read_only`,
 `settings.chips*`, `settings.handles`, `settings.handle*`, `settings.wifi*`.

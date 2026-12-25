@@ -33,5 +33,5 @@ The ROUTINES tab, the routine editor and the exercise editor. Terms: GLOSSARY "D
 ## Sim scenarios
 
 `routines`, `routines.empty_rotation`, `routines.next_day`, `routines.many`, `routine_edit` and `routine_edit.*`
-(`bottom`, `order`, `add`, `type`, `discard`, `save`, `save_failed`, `new`, `delete`), `exercise_edit` and
+(`bottom`, `order`, `add`, `type`, `discard`, `save`, `save_failed`, `read_only`, `new`, `delete`), `exercise_edit` and
 `exercise_edit.*` (`bottom`, `primary`, `equipment`, `note`, `delete`, `new`, `long_names`).

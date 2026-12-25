@@ -33,7 +33,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Record time | The time a record gets: the clock's when it is set, else an approximate one (the newest time known at the start plus uptime). | Session |
 | Carried weight | The weight an exercise starts at: what you last logged for it, in any routine. The exercise's own weight is used only before its first session. | |
 | Volume | Weight × reps summed; a dumbbell exercise counts every dumbbell (8 kg × 10 with two dumbbells = 160 kg). | |
-| Range | The period a stats view covers: 4W, 12W, 6M, 1Y, ALL; weeks start Monday and end with the current week. | Routine |
+| Range | The period a stats view covers: 4W, 12W, 1Y, ALL on the device (the web app also 6M); weeks start Monday and end with the current week. | Routine |
 | New best | A session whose top set is heavier than every earlier session's top set of that exercise; the first session is not one. | |
 | Exercise view, Muscles view | The two views of the STATS tab, picked by its EXERCISE \| MUSCLES switch. | Stats |
 | Point chart | The device's graph of one exercise: a point per session (per month past 100 sessions) placed by its date, a line through them, a new best filled in the accent. | Graph points |
@@ -63,6 +63,8 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | How-to layer | The layer behind the session screen's how-to button: the exercise's picture and its note. | |
 | Session screen | The screen for logging sets: the session's exercise list with one shared form beside it, for the selected exercise. | Session |
 | Media bar | The 56 px strip at the foot of the session screen, a line over it, with the music controls: previous, play/pause (ringed by the track position), next, and the song. | Status bar |
+| Play ring | The round play/pause button, ringed by the track position: ticks round a 76 px disc on MUSIC, a plain ring in the media bar. | Media bar |
+| Volume bar | MUSIC's row of 24 rising segments, lit up to the volume; a tap or a drag sets it. | Level bars |
 | Session pill | The status bar's `● ROUTINE B · B1`, shown on every tab while a session runs; a tap goes back to it. | Status word |
 | Layer | A box over the screen, one of three kinds (DESIGN-LANGUAGE "Close or back"): a look or quick choice (a frame with × as its only exit), an edit page (a full page with ‹ BACK and a button that says its effect), a confirm box (CANCEL and the named action). | Menu |
 | Toggle | An outlined button that stays on or off, several of a group at once (the exercise editor's secondary groups). | Switch row |
