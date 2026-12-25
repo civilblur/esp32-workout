@@ -295,7 +295,7 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
   fill and its line; the item's text turns accent as the marker arrives, so no frame shows two current items.
 - **Layers**: only the scrim fades in (`short`); the box is opaque from the first frame and grows into place (from
   97 %, `medium`), so no frame shows the box's words over the page's. A layer that fills the screen (phone) is there
-  at once and its body comes in as a page's section does. Closing, the box is gone at once and only the scrim fades
+  at once and its body comes in as a page's section does, and closing it goes at once. Closing, the box is gone at once and only the scrim fades
   out (`short`, a closed copy over the page), so the page takes input at once.
 - **Scan line** (the one named exception in length): on the app's first load, one thin accent line runs once down the
   content, 600 ms, and is gone for good. No grid backdrop: the page's only gradients are those above ("Gradients"),

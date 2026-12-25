@@ -40,7 +40,7 @@ appears, nothing looping, nothing with reduced motion. This is how the design sy
 | `SbPointChart` | The line and the area under it are uncovered together across the plot, each point and value shows as it is reached |
 | `SbBars` | Each bar grows from the baseline in a wave |
 | `SbHeatMap` | The squares fill in a wave, oldest first, top to bottom |
-| `SbLayer`, `SbConfirm` | The scrim fades in, the opaque box grows from 97 % (full screen: there at once, its body enters); closing, the box is gone at once and a closed copy's scrim fades out over the page |
+| `SbLayer`, `SbConfirm` | The scrim fades in, the opaque box grows from 97 % (full screen: there at once, its body enters, and gone at once on close); closing, the box is gone at once and a closed copy's scrim fades out over the page |
 | `SbAppShell` | The current item's marker (side menu: its fill and line) slides to the item opened, whose text turns accent as it arrives; the one-shot scan line on the first load |
 | `sb-state-line` | The hover line sweeps in from the start; not on the current page's item |
 | `sb-state-layer` | The focus ring settles onto its control |

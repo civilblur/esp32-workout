@@ -35,8 +35,8 @@
 
 /* Motion: only the scrim fades; the box is opaque from the first frame and grows a little into place, so no frame
    shows the box's words over the page's. A layer that fills the screen (`data-phone`) is its own opaque scrim: it is
-   there at once and its body comes in as a page's section does. Leaving, the box is gone at once and only the scrim
-   fades out. What leaves is a closed copy (`leaveGhost`): it takes no pointer, and the page under it takes input at
+   there at once and its body comes in as a page's section does, and it goes at once. Leaving, the box is gone at once
+   and only the scrim fades out. What leaves is a closed copy (`leaveGhost`): it takes no pointer, and the page under it takes input at
    once. */
 @layer components {
   @media (prefers-reduced-motion: no-preference) {
@@ -61,6 +61,12 @@
 
     dialog.sb-modal[data-leaving] > * {
       visibility: hidden;
+    }
+
+    /* A full-screen layer came in at once, so it goes at once: no scrim lifts off the page. */
+    dialog.sb-modal[data-leaving][data-phone] {
+      visibility: hidden;
+      animation: none;
     }
 
     dialog.sb-modal[data-leaving] * {
