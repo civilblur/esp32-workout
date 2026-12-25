@@ -4,6 +4,9 @@
 
 ### Added
 
+- `SbListRow` `truncate` and `size`, `SbReadout` `descriptionTone`. A list row draws a line above the first of its
+  list and shows its tag as plain text; its `onClick` gets the click event. A field's control keeps the caller's
+  `aria-describedby` and `aria-invalid`.
 - Composites: `SbStepper`, `SbSegmented`, `SbLayer`, `SbConfirm`, `SbTable` (with `SbTableColumn`);
   `SbWidthProvider` and `useSbWidth`; `foundation/useModalDialog.ts`.
 - Shells: `SbCard`, `SbListRow`, `SbField` (with `SbOptionItem`), `SbReadout`, `SbActionGroup`; the `sb-shell`

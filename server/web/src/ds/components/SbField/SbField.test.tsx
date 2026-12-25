@@ -108,3 +108,21 @@ test('the root takes className and ref; the control its own; two fields have two
   expect(input.current).toHaveAttribute('name', 'user');
   expect(screen.getByLabelText('A').id).not.toBe(screen.getByLabelText('B').id);
 });
+
+test('a control keeps the caller\'s description and invalid mark beside the field\'s', () => {
+  render(
+    <>
+      <span id="hint">Hint</span>
+      <SbField label="A">
+        <SbField.Input value="" onValueChange={() => {}} aria-describedby="hint" aria-invalid />
+      </SbField>
+      <SbField label="B" error="Bad">
+        <SbField.Input value="" onValueChange={() => {}} aria-describedby="hint" />
+      </SbField>
+    </>,
+  );
+  expect(screen.getByLabelText('A')).toHaveAccessibleDescription('Hint');
+  expect(screen.getByLabelText('A')).toHaveAttribute('aria-invalid', 'true');
+  expect(screen.getByLabelText('B')).toHaveAccessibleDescription('Bad Hint');
+  expect(screen.getByLabelText('B')).toHaveAttribute('aria-invalid', 'true');
+});

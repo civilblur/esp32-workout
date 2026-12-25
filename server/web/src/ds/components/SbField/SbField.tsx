@@ -80,7 +80,7 @@ export interface SbFieldInputProps extends Omit<
 }
 
 function SbFieldInput({ value, onValueChange, type = 'text', ...rest }: SbFieldInputProps) {
-  const field = useSbFieldControl();
+  const field = useSbFieldControl(rest);
   return (
     <input
       {...rest}
@@ -115,7 +115,7 @@ export interface SbFieldSelectProps extends Omit<
 }
 
 function SbFieldSelect({ value, onValueChange, options, ...rest }: SbFieldSelectProps) {
-  const field = useSbFieldControl();
+  const field = useSbFieldControl(rest);
   return (
     <span data-part="select">
       <select
@@ -151,7 +151,7 @@ export interface SbFieldTextAreaProps extends Omit<
 }
 
 function SbFieldTextArea({ value, onValueChange, rows = 3, ...rest }: SbFieldTextAreaProps) {
-  const field = useSbFieldControl();
+  const field = useSbFieldControl(rest);
   return (
     <textarea
       {...rest}

@@ -1,8 +1,7 @@
-import type { ElementType, HTMLAttributes, ReactNode, Ref } from 'react';
+import type { ElementType, HTMLAttributes, MouseEvent, ReactNode, Ref } from 'react';
 import { cx } from '../../foundation/cx';
 import '../../foundation/stateLayer.css';
 import type { SbTone } from '../../foundation/types';
-import { SbBadge, type SbBadgeProps } from '../SbBadge';
 import { SbIcon } from '../SbIcon';
 import { SbText } from '../SbText';
 import './SbListRow.css';
@@ -25,13 +24,17 @@ export interface SbListRowProps extends Omit<HTMLAttributes<HTMLElement>, 'child
   /** The chosen row of its list: accent mark and fade. @default false */
   selected?: boolean;
   /** Makes the row a button (with `href`, the link's click). @default undefined */
-  onClick?: () => void;
+  onClick?: (event: MouseEvent<HTMLElement>) => void;
   /** Makes the row a link. @default undefined */
   href?: string;
   /** The read-out name of a button or link row, where its text does not say enough. @default undefined */
   ariaLabel?: string;
-  /** A tag beside the label. @default undefined */
-  badgeLabel?: SbBadgeProps['label'];
+  /** A tag beside the label, as plain accent label text (`NEXT`). @default undefined */
+  badgeLabel?: string;
+  /** Label, description and value each on one line, cut with an ellipsis. @default false */
+  truncate?: boolean;
+  /** The label's size: `lg` 18 px, `md` 16 px (the exercise list). @default 'lg' */
+  size?: 'md' | 'lg';
   /** The root element. @default undefined */
   ref?: Ref<HTMLElement>;
 }
@@ -49,6 +52,8 @@ export function SbListRow({
   href,
   ariaLabel,
   badgeLabel,
+  truncate = false,
+  size = 'lg',
   className,
   ...rest
 }: SbListRowProps) {
@@ -66,22 +71,30 @@ export function SbListRow({
       data-component="SbListRow"
       data-interactive={interactive || undefined}
       data-selected={selected || undefined}
+      data-truncate={truncate || undefined}
+      data-size={size}
       className={cx(interactive && 'sb-state-layer', className)}
     >
       {start && <span data-part="start">{start}</span>}
       <span data-part="content">
         <span data-part="title">
-          <SbText variant="title">{label}</SbText>
-          {badgeLabel && <SbBadge label={badgeLabel} />}
+          <SbText variant="title" truncate={truncate} data-part="label">
+            {label}
+          </SbText>
+          {badgeLabel && (
+            <SbText variant="label" tone="accent" data-part="badge">
+              {badgeLabel}
+            </SbText>
+          )}
         </span>
         {description && (
-          <SbText variant="body" tone="description">
+          <SbText variant="body" tone="description" truncate={truncate}>
             {description}
           </SbText>
         )}
       </span>
       {value && (
-        <SbText variant="body" tone={valueTone} data-part="value">
+        <SbText variant="body" tone={valueTone} truncate={truncate} data-part="value">
           {value}
         </SbText>
       )}

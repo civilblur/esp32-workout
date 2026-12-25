@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { createRef } from 'react';
 import { SbCard } from './SbCard';
@@ -35,4 +37,15 @@ test('cut off, as a div; the root takes className, ref and attributes', () => {
   expect(root).toHaveAttribute('id', 'c');
   expect(ref.current).toBe(root);
   expect(container.querySelector('[data-component="SbSurface"]')).not.toHaveAttribute('data-cut');
+});
+
+test('the header centres its title on the action', () => {
+  const { container } = render(<SbCard title="T" action="A" />);
+  expect(container.querySelector('[data-part="header"]')).toHaveClass('items-center');
+});
+
+test('a plain row in a card has no mark space, and only the card\'s own body is padded', () => {
+  const css = readFileSync(join(import.meta.dirname, 'SbCard.css'), 'utf8');
+  expect(css).toMatch(/:not\(\[data-interactive\], \[data-selected\]\) \{\s*padding-inline: 0;\s*border-inline-start: 0;/);
+  expect(css).not.toContain('[data-component="SbCard"] [data-part="body"]');
 });

@@ -16,11 +16,13 @@ export interface SbReadoutProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
   tone?: Extract<SbTone, 'default' | 'accent'>;
   /** A line under the value. @default undefined */
   description?: string;
+  /** The line's colour role. @default 'description' */
+  descriptionTone?: Extract<SbTone, 'default' | 'description'>;
   /** The root element. @default undefined */
   ref?: Ref<HTMLDivElement>;
 }
 
-export function SbReadout({ label, value, unit, size = '2xl', tone = 'default', description, ...rest }: SbReadoutProps) {
+export function SbReadout({ label, value, unit, size = '2xl', tone = 'default', description, descriptionTone = 'description', ...rest }: SbReadoutProps) {
   return (
     <SbBox {...rest} data-component="SbReadout" data-size={size} direction="column" gap="2xs">
       <SbText variant="label" tone="description">
@@ -35,7 +37,7 @@ export function SbReadout({ label, value, unit, size = '2xl', tone = 'default', 
         )}
       </SbText>
       {description && (
-        <SbText variant="body" tone="description">
+        <SbText variant="body" tone={descriptionTone}>
           {description}
         </SbText>
       )}

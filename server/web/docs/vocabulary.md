@@ -174,6 +174,9 @@ exported by the barrel), `showcase` (the development page rendering every exampl
 **Functions:** `default` (uncontrolled initial value), `on{Base}Change` (state callback), `on{Noun}{Event}` (other
 callbacks), `show` (opt-in visibility), `reserve` (keep space while empty), `render` (render override).
 
+**Row sizes:** `size` of `SbListRow`: `md` 16 px label (the exercise list), `lg` 18 px. **Row tag:** `badgeLabel`, part
+`badge`, plain text.
+
 **Hidden:** `labelHidden` (read out, not shown).
 
 **Data shapes:** `Sb{Noun}Item`.

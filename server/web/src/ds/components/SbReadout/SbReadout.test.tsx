@@ -16,3 +16,8 @@ test('size, tone and description', () => {
   expect(screen.getByText('more by Sunday')).toHaveClass('text-sb-description');
   expect(container.firstElementChild).toHaveClass('own');
 });
+
+test('the description can be primary text', () => {
+  render(<SbReadout label="L" value="1" description="1 more by Sunday" descriptionTone="default" />);
+  expect(screen.getByText('1 more by Sunday')).toHaveClass('text-sb-on-surface');
+});

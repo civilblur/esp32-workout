@@ -18,6 +18,22 @@ export const examples: SbExample[] = [
     ),
   },
   {
+    name: 'one line each, 16 px (the exercise list)',
+    render: () => (
+      <SbBox maxWidth="layer">
+        <SbListRow
+          label="Single-arm dumbbell bent-over row with a pause at the top"
+          description="Back, biceps, forearms, traps, core"
+          value="Routine B, Routine C"
+          size="md"
+          truncate
+          onClick={() => {}}
+        />
+        <SbListRow label="Deadlifts" description="Back, hamstrings" size="md" truncate onClick={() => {}} />
+      </SbBox>
+    ),
+  },
+  {
     name: 'tag, slots and a toned value',
     render: () => (
       <SbListRow

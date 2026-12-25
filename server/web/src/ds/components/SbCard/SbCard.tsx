@@ -38,7 +38,7 @@ export function SbCard({ title, description, action, cut = true, as = 'section',
         <SbBox data-part="body" gap="md" direction="column">
           {hasHeader && (
             // Clear of the cut corner.
-            <SbBox data-part="header" direction="row" gap="md" align="start" justify="between" wrap pe={cut ? 'md' : undefined}>
+            <SbBox data-part="header" direction="row" gap="md" align="center" justify="between" wrap pe={cut ? 'md' : undefined}>
               <SbBox direction="column" gap="2xs" className="min-w-0">
                 {title && (
                   <SbHeading level={2} id={titleId}>
