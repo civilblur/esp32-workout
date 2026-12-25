@@ -14,7 +14,8 @@
     }
 
     [data-component="SbReadout"] [data-part="count"]::after {
-      content: counter(sb-count);
+      /* Empty alt text: a screen reader reads the figure itself, never the counter over it. */
+      content: counter(sb-count) / "";
       position: absolute;
       inset-inline-start: 0;
       top: 0;
