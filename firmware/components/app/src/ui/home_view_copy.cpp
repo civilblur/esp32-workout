@@ -51,6 +51,13 @@ std::string to_lower(std::string words) {
   return words;
 }
 
+// The reason with only the longest-rested group, for a bar too narrow for two; empty for any other reason.
+std::string make_short_reason(const suggestion::Suggestion& suggestion) {
+  if (suggestion.reason != suggestion::Reason::rested || suggestion.rested_groups.size() < 2) return {};
+  return format_word(CopyId::reason_rested,
+                     {get_word(get_group_copy(suggestion.rested_groups.front())), std::to_string(suggestion.rested_days)});
+}
+
 // Empty for Reason::none and the plain rotation (NEXT says it already): no reason line.
 std::string make_reason(const suggestion::Suggestion& suggestion) {
   switch (suggestion.reason) {
@@ -169,6 +176,7 @@ history::ui::HomeCard make_next_card(const std::optional<suggestion::Suggestion>
   card.routine_id = suggestion->routine_id;
   card.variant_index = suggestion->variant_index;
   card.detail = make_reason(*suggestion);
+  card.short_detail = make_short_reason(*suggestion);
   card.can_open = true;
   card.has_other = std::ranges::any_of(state.routines, [&](const routines::Routine& other) {
     return other.id != routine->id && !other.is_hidden && suggestion::is_startable(state, other);
@@ -221,7 +229,7 @@ std::string get_home_view_key(const history::ui::HomeView& view) {
   }
   if (view.card) {
     const history::ui::HomeCard& card = *view.card;
-    for (const std::string* word : {&card.label, &card.routine_name, &card.variant_tag, &card.detail}) {
+    for (const std::string* word : {&card.label, &card.routine_name, &card.variant_tag, &card.detail, &card.short_detail}) {
       add(*word);
     }
     // Two routines may say the same words.

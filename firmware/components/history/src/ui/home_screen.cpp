@@ -23,10 +23,10 @@ lv_obj_t* make_readout_column(lv_obj_t* row, const std::string& label) {
   return column;
 }
 
-// The figure in role and, small on its baseline, its unit (dim, or the figure's warning).
+// The figure in role and, small and dim on its baseline, its unit.
 void add_figure(lv_obj_t* column, Role role, const std::string& value, const std::string& unit, Tone tone) {
   std::vector<TextPart> parts{{value, tone}};
-  if (!unit.empty()) parts.push_back({" " + unit, tone == Tone::warn ? Tone::warn : Tone::quiet, Role::body});
+  if (!unit.empty()) parts.push_back({" " + unit, Tone::quiet, Role::body});
   ui_kit::text_line(column, role, parts);
 }
 
@@ -66,7 +66,16 @@ void add_head(lv_obj_t* column, const HomeCard& card) {
   lv_obj_set_height(head, ui_kit::line_box(Role::label));
   lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   ui_kit::text(head, Role::label, card.label);
-  if (!card.detail.empty()) ui_kit::text(head, Role::label, card.detail);
+  // Our words are never cut: the short reason when the whole one doesn't fit, else none.
+  lv_obj_update_layout(column);
+  const int32_t room = lv_obj_get_content_width(column) - ui_kit::text_width(Role::label, card.label) -
+                       ui_kit::gap(Gap::columns);
+  for (const std::string* detail : {&card.detail, &card.short_detail}) {
+    if (!detail->empty() && ui_kit::text_width(Role::label, *detail) <= room) {
+      ui_kit::text(head, Role::label, *detail);
+      break;
+    }
+  }
 }
 
 // The routine's name and its variant's tag in the accent (both dim when the bar can't open); a name too long for the

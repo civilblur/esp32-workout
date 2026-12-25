@@ -24,6 +24,8 @@ struct HomeCard {
   std::string routine_name;  // the user's own text; empty: no name line
   std::string variant_tag;   // "B1"; empty: none
   std::string detail;        // the reason, or the running session's sets; empty: none
+  std::string short_detail;  // a shorter reason for when detail doesn't fit beside the label; empty: none (then no
+                             // reason shows)
   bool can_open = false;     // the main part opens routine_id's session
   bool has_other = false;    // the chevron part, opening OTHER ROUTINE (another routine to start)
   bool is_enabled = true;    // false: the main part is dim and takes no tap (the journal can't take a set); OTHER

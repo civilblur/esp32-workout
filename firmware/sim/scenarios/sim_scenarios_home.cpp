@@ -1,7 +1,7 @@
 // HOME (history/ui/home_screen.h) in the real app on the demo journal (Thursday 24 December, 09:41):
 //   home                      THIS WEEK's big figure, LAST SESSION (3 days: the reminder is due, so its days are in
-//                             the warning colour and no notice shows), the 20-week heat map and the split bar;
-//                             NOT PAIRED
+//                             the warning colour and REMINDER / Train today shows under them), the heat map to the
+//                             right margin (22 weeks with the demo) and the split bar; NOT PAIRED
 //   home.synced               paired with the sync server: everything sent, SYNCED, on the tab and a page over it
 //   home.waiting              paired, the server not reachable: <n> WAITING
 //   home.sync_offline         paired, nothing to send, the server not reachable: OFFLINE
@@ -13,14 +13,18 @@
 //   home.no_clock             the clock not set and no link: the setup waits 20 s for the join, then HOME from the
 //                             approximate day
 //   home.journal_full         no room for a set: the warning
-//   home.journal_unavailable  the journal can't be read: the warning, and neither part of the bar takes a tap
+//   home.journal_unavailable  the journal can't be read: the warning; the bar's main part is dim and takes no tap, its
+//                             chevron part still opens OTHER ROUTINE (to look)
 //   home.other_routine        OTHER ROUTINE's layer (from the bar's chevron part; each other routine's next variant, not
 //                             the bar's own), closed by its glyph and opened again
 //   home.long_name            a 60-byte routine name: the bar's name and the pill end in …, nothing overlaps
 //   home.no_routine_session   a running session whose routine is not here: the bar takes no tap, nor does the pill
 //   home.empty_routine        a routine emptied in the editor is neither suggested nor in OTHER ROUTINE (no chevron
-//                             part: the one left is the bar's)
-//   home.notices              every warning's words fit under LAST SESSION, one screen after another
+//                             part: the one left is the bar's; with a third routine the layer offers only that one)
+//   home.notices              every warning's words fit under LAST SESSION's figure (its tallest case), within THIS
+//                             WEEK's height, one screen after another
+//   home.long_reason          the longest reason (two long group names, 100 days): whole, or its one-group form, never
+//                             past the main part
 #include <functional>
 #include <optional>
 #include <string>
@@ -137,9 +141,10 @@ void check_heat_map() {
     }
     is_on_square = is_square;
   }
-  // As many weeks as fit: the next older one (14 px, or 34 past a month's gap) would cross the right margin.
+  // As many weeks as fit: the next older one (14 px, or 34 past a month's gap) would cross the right margin; a first
+  // month too narrow for its name goes whole (up to two weeks and their gap more).
   expect(count >= 20 && count < history::kHomeHeatWeeks, "the heat map has " + std::to_string(count) + " columns");
-  expect(map.x2 > 459 - 34, "the heat map ends at x " + std::to_string(map.x2) + ", short of the margin");
+  expect(map.x2 > 459 - 34 - 52, "the heat map ends at x " + std::to_string(map.x2) + ", short of the margin");
   expect(first_x >= 44, "the first square is at x " + std::to_string(first_x));
 }
 
@@ -438,15 +443,76 @@ void open_no_routine_session() {
          "the pill takes a tap");
 }
 
+// Routine A as a third routine, Routine C, outside the rotation.
+journal::Record make_routine_c() {
+  routines::Routine routine;
+  for (const routines::Routine& seed : routines::make_seed_routines()) {
+    if (seed.short_name == "A") routine = seed;
+  }
+  routine.id = *journal::RecordId::parse_hex("c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0");
+  routine.name = "Routine C";
+  routine.short_name = "C";
+  journal::Record record;
+  record.id = routine.id;
+  record.kind = journal::RecordKind::routine;
+  record.changed_at_ms = 1;
+  record.data = routines::encode_routine_data(routine);
+  return record;
+}
+
 void open_empty_routine() {
-  start_sim_app({.extra_records = {make_newer_b([](routines::Routine& routine) {
+  const auto empty_b = make_newer_b([](routines::Routine& routine) {
     routine.entries.clear();
     routine.variants.clear();
-  })}});
+  });
+  start_sim_app({.extra_records = {empty_b}});
   lv_obj_update_layout(lv_screen_active());
   expect_text("Routine A");
   // Routine A is the bar's own, and the emptied one can't be started: no OTHER ROUTINE.
   expect(get_bar_more() == nullptr, "OTHER ROUTINE offers the empty routine");
+  // With a third routine the layer opens: it offers Routine C, never the emptied B nor the bar's own A.
+  start_sim_app({.extra_records = {empty_b, make_routine_c()}});
+  if (!tap_sim_text(ui_kit::kIconExpandMore)) return;
+  advance_sim_app(100);
+  lv_obj_t* layer = lv_obj_get_child(lv_screen_active(), -1);
+  expect(has_label(layer, "Routine C"), "Routine C is not offered");
+  expect(!has_label(layer, "Routine B"), "the emptied routine is offered");
+  expect(!has_label(layer, "Routine A"), "the bar's own routine is offered");
+  start_sim_app({.extra_records = {empty_b}});  // the shot
+}
+
+// The longest reason: two groups with the longest names, rested 100 days. Our words are never cut: it fits beside
+// NEXT whole, or its one-group form does, before the chevron part.
+void open_long_reason() {
+  start_sim_app({});
+  const history::TrainingState& state = get_sim_training()->get_state();
+  // A day later: no session runs, so the bar is NEXT's.
+  const int64_t now_ms = state.sets.back().logged_at_ms + 24 * 60 * kMinuteMs;
+  suggestion::Suggestion longest = *suggestion::suggest_next(state, now_ms);
+  longest.reason = suggestion::Reason::rested;
+  longest.rested_groups = {exercises::MuscleGroup::core, exercises::MuscleGroup::hamstrings};
+  longest.rested_days = 100;
+  history::ui::HomeView view = app::ui::make_home_view(history::make_home_summary(state, {now_ms, false}), longest, {},
+                                                       get_sim_training()->get_status(), state);
+  view.on_action = [] {};
+  view.on_other = [] {};
+  lv_obj_t* content = app_shell::make_frame({.clock_text = "09:41"});
+  history::ui::fill_home(content, view);
+  lv_obj_t* old = lv_screen_active();
+  lv_screen_load(lv_obj_get_screen(content));
+  lv_obj_delete(old);
+  lv_obj_update_layout(lv_screen_active());
+  check_tab_layout("home long reason layout");
+  expect_text("Next");
+  const bool is_whole = is_shown(view.card->detail);
+  expect(is_whole || is_shown(view.card->short_detail), "no reason shows");
+  if (has_sim_failure()) return;
+  const auto centre = app::find_label_centre(is_whole ? view.card->detail : view.card->short_detail);
+  lv_obj_t* head = lv_obj_get_child(lv_obj_get_child(get_bar_main(), 0), 0);
+  const lv_area_t detail = get_area(lv_obj_get_child(head, 1));
+  expect(centre.has_value() && detail.x2 < get_area(get_bar_main()).x2, "the reason runs past the main part");
+  check_text_layout("home long reason");
+  if (!has_sim_failure()) check_layout_system("home long reason");
 }
 
 void open_other_routine() {
@@ -491,9 +557,9 @@ void open_notices() {
       {{JournalState::ok, 0, kTotal}, {Notice::heads_up, 2, 7}},
   };
   for (const auto& [status, due] : cases) {
-    // The widest readout too: the last session today.
+    // The tallest LAST SESSION: a figure (44 px) with the notice under it, against THIS WEEK's height.
     history::HomeSummary summary = history::make_home_summary(state, {now_ms, false});
-    summary.days_since_last = 0;
+    summary.days_since_last = 3;
     // With the suggestion's bar under it, so a warning too tall pushes the heat map onto it.
     const history::ui::HomeView view =
         app::ui::make_home_view(summary, suggestion::suggest_next(state, now_ms), due, status, state);
@@ -543,6 +609,7 @@ void add_sim_scenarios_home(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "home.no_routine_session", open_no_routine_session);
   add_sim_scenario(scenarios, "home.empty_routine", open_empty_routine);
   add_sim_scenario(scenarios, "home.notices", open_notices);
+  add_sim_scenario(scenarios, "home.long_reason", open_long_reason);
 }
 
 }  // namespace sim

@@ -182,6 +182,28 @@ TEST_CASE("home_view: the reason line") {
   CHECK(build(state, now).card->detail.empty());
 }
 
+TEST_CASE("home_view: a long reason has a short form for a narrow bar") {
+  history::TrainingState state = make_seed_state();
+  state.routines.clear();
+  state.rotation = {};
+  const auto routine = add_routine(state, {exercises::MuscleGroup::core, exercises::MuscleGroup::hamstrings});
+  suggestion::Suggestion longest{.routine_id = routine, .variant_index = -1,
+                                 .reason = suggestion::Reason::rested,
+                                 .rested_groups = {exercises::MuscleGroup::core, exercises::MuscleGroup::hamstrings},
+                                 .rested_days = 100};
+  const auto view = make_home_view(history::make_home_summary(state, {make_december_ms(24), false}), longest, {},
+                                   make_status(), state);
+  REQUIRE(view.card);
+  CHECK(view.card->detail == "Abs / core and hamstrings rested 100 days");
+  CHECK(view.card->short_detail == "Abs / core rested 100 days");
+  // One group: nothing shorter to say.
+  longest.rested_groups.pop_back();
+  const auto one = make_home_view(history::make_home_summary(state, {make_december_ms(24), false}), longest, {},
+                                  make_status(), state);
+  CHECK(one.card->detail == "Abs / core rested 100 days");
+  CHECK(one.card->short_detail.empty());
+}
+
 TEST_CASE("home_view: the key names the routine and the variant the button opens") {
   const history::TrainingState state = make_seed_state();
   const auto view = build(state, make_december_ms(24));
