@@ -46,3 +46,21 @@ TEST_CASE("training_days.past_midnight") {
   add_set(state, id, state.exercises.front().id, make_december_ms(21, 0, 40));
   CHECK(history::get_training_days(state) == std::vector<int32_t>{day(20)});
 }
+
+// As the server: a set naming an exercise the device has no record of never counts.
+TEST_CASE("training_days.set_without_exercise_never_counts") {
+  auto state = make_seed_state();
+  const auto session_id = add_session(state, make_december_ms(20));
+  add_set(state, session_id, make_id(9999), make_december_ms(20));
+  CHECK(history::get_training_days(state).empty());
+  CHECK_FALSE(history::is_set_counted(state, state.sets.back()));
+
+  // Nor does it bring a deleted session back, with the session's other sets.
+  add_set(state, session_id, state.exercises.front().id, make_december_ms(20));
+  state.sessions.back().is_hidden = true;
+  state.sessions.back().changed_at_ms = make_december_ms(20, 13);
+  add_set(state, session_id, make_id(9999), make_december_ms(20, 14));
+  CHECK_FALSE(history::is_session_counted(state, state.sessions.back()));
+  CHECK_FALSE(history::is_set_counted(state, state.sets[1]));
+  CHECK(history::get_training_days(state).empty());
+}

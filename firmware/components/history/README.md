@@ -6,6 +6,7 @@ Built so far:
 
 - `model/training_settings.h`: the training settings (the `settings` record) and the seed.
 - `model/training_state.h`: everything the seeds and the journal say, typed.
+- `model/stats.h`: what the STATS tab shows (ranges, top sets, sets per muscle group), counted as the server does.
 - `model/training_days.h`, `model/heat_map.h`, `model/home_summary.h`: the training days, the home heat map and what
   HOME says about the history (the running session too).
 - `service/training_store.h`: the state on the main loop and every write. The state changes only after the journal

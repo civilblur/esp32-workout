@@ -27,8 +27,10 @@ struct TrainingState {
   const session::Session* find_session(const journal::RecordId& id) const;
 };
 
-// GLOSSARY "Counted" (session/model/session_rules.h).
+// GLOSSARY "Counted" (session/model/session_rules.h), and as the server's stats: the set's exercise has a record.
 bool is_set_counted(const TrainingState& state, const session::LoggedSet& set);
 bool is_session_counted(const TrainingState& state, const session::Session& session);
+// Every counted session, sorted by id, in one pass over the sets.
+std::vector<const session::Session*> find_counted_sessions(const TrainingState& state);
 
 }  // namespace history

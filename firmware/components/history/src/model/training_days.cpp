@@ -7,17 +7,17 @@
 namespace history {
 
 std::vector<int32_t> get_training_days(const TrainingState& state) {
-  std::vector<journal::RecordId> with_sets;  // sessions with a visible set
+  std::vector<journal::RecordId> with_sets;  // sessions with a visible set of an exercise on record
   for (const session::LoggedSet& set : state.sets) {
-    if (!set.is_hidden) with_sets.push_back(set.session_id);
+    if (!set.is_hidden && state.find_exercise(set.exercise_id) != nullptr) with_sets.push_back(set.session_id);
   }
   std::ranges::sort(with_sets);
 
   std::vector<int32_t> days;
-  for (const session::Session& session : state.sessions) {
-    // A visible set of a counted session is a counted set.
-    if (std::ranges::binary_search(with_sets, session.id) && is_session_counted(state, session)) {
-      days.push_back(calendar::to_day_number(session::get_session_day(session)));
+  for (const session::Session* session : find_counted_sessions(state)) {
+    // Such a set of a counted session is a counted set.
+    if (std::ranges::binary_search(with_sets, session->id)) {
+      days.push_back(calendar::to_day_number(session::get_session_day(*session)));
     }
   }
   std::ranges::sort(days);
@@ -29,7 +29,6 @@ std::vector<int32_t> get_training_days(const TrainingState& state) {
 int32_t get_week_start(const calendar::Date& date) {
   return calendar::to_day_number(date) - calendar::get_weekday_mon0(date);
 }
-
 
 int32_t count_days_since(int32_t day_number, const calendar::Date& today) {
   return std::max<int32_t>(0, calendar::to_day_number(today) - day_number);
