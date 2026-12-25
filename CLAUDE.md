@@ -13,9 +13,9 @@ Read first: `docs/REQUIREMENTS.md`, `docs/GLOSSARY.md`, `docs/superpowers/specs/
 
 ## Rules
 
-- **Never open an external browser** (no `open <url>`, Chrome, Safari, chrome-devtools, claude-in-chrome,
-  Playwright windows). Web pages are opened only in Orca's built-in browser through the `orca` CLI. Subagents never
-  open any browser. (Owner, 2026-12-24.)
+- **Browsers:** never the chrome-devtools MCP (or claude-in-chrome), and never `open <url>` into the owner's Chrome or
+  Safari. Allowed: Orca's built-in browser through the `orca` CLI, and Playwright (headless or its own window),
+  subagents included. (Owner, 2026-12-24; clarified 2026-12-25.)
 
 - `/Users/caw/git/esp32-music-display` ("NERV OS") and `/Users/caw/git/esp32-commute-simple` are read only: copy
   from them, never write, build, flash or run anything there.

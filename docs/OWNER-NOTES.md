@@ -13,6 +13,8 @@ Things the owner has said that every agent working here should know.
 - 2026-12-24: The server is written in Rust (axum, SQLite).
 - 2026-12-24: To open, test or screenshot a web page (mockups, the web app), use Orca's embedded browser through the
   `orca` CLI (`orca-cli` skill), never an external browser.
+- 2026-12-25: Clarified: the problem was the chrome-devtools MCP opening Chrome windows outside Orca. Playwright is fine
+  (headless or its own window, workers too), and so is Orca's browser through the `orca` CLI.
 
 ## Internal name and version (owner, 2026-12-24)
 
