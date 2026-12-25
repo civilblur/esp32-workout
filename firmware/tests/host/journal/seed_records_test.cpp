@@ -32,7 +32,7 @@ TEST_CASE("seed_records.every_seed_decodes") {
                                             {RecordKind::rotation, 1},
                                             {RecordKind::settings, 1},
                                             {RecordKind::handle, 1},
-                                            {RecordKind::weight_chip, 2}});
+                                            {RecordKind::weight_plate, 2}});
   for (const char* id : {"3dc2b587efdd71d81810a42c910d4fd0",    // exercise/front-squats
                          "1a09f4c29bea4781fd72169b600ea0cd",    // routine/routine-a
                          "6d2f1c399b65dab6321179a97a869753",    // routine/routine-b

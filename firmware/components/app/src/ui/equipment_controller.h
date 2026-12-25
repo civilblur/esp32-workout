@@ -1,5 +1,5 @@
 #pragma once
-// SETTINGS' equipment pages (internal to the app slice): Weight chips, Handles, one handle and its name page. It holds
+// SETTINGS' equipment pages (internal to the app slice): Weight plates, Handles, one handle and its name page. It holds
 // the draft being edited and writes it on SAVE. It lives from the row's tap until back leaves its first page. Runs on
 // the main loop.
 #include <cstdint>
@@ -28,7 +28,7 @@ class EquipmentController {
   EquipmentController(const EquipmentController&) = delete;
   EquipmentController& operator=(const EquipmentController&) = delete;
 
-  void open_chips();
+  void open_plates();
   void open_handles();
 
  private:
@@ -39,14 +39,14 @@ class EquipmentController {
   void post(std::function<void()> then);
   void adopt(lv_obj_t* screen);
 
-  settings::ui::EquipmentView make_chips();
-  void show_chips();
-  void step_chip(size_t index, int32_t delta);
-  void open_add_chip();
-  settings::ui::AddChipView make_add_chip();
-  void step_new_chip(int32_t delta);
-  void add_new_chip();
-  void save_chips();
+  settings::ui::EquipmentView make_plates();
+  void show_plates();
+  void step_plate(size_t index, int32_t delta);
+  void open_add_plate();
+  settings::ui::AddPlateView make_add_plate();
+  void step_new_plate(int32_t delta);
+  void add_new_plate();
+  void save_plates();
 
   settings::ui::EquipmentView make_handle();
   void show_handles();
@@ -68,10 +68,10 @@ class EquipmentController {
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   uint32_t page_number_ = 0;  // bumped with every page loaded
   settings::ui::EquipmentPage page_;
-  settings::ui::AddChipLayer layer_;
-  settings::ChipsDraft chips_;
+  settings::ui::AddPlateLayer layer_;
+  settings::PlatesDraft plates_;
   settings::HandleDraft handle_;
-  int32_t new_chip_g_ = 0;
+  int32_t new_plate_g_ = 0;
   bool is_saving_ = false;
   bool has_failed_ = false;
 };

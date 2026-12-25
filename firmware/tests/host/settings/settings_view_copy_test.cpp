@@ -17,7 +17,7 @@ namespace {
 
 SettingsInput make_input() {
   return {.settings = history::make_seed_settings(),
-          .chip_count = 12,
+          .plate_count = 12,
           .handle_count = 1,
           .wifi_name = "Hemma",
           .theme = Theme::dark,
@@ -48,7 +48,7 @@ TEST_CASE("settings_view.sections_and_values") {
   CHECK(find_row(view, RowId::weekly_target).value == "2 days");
   CHECK(find_row(view, RowId::remind_after).value == "3 days");
   CHECK(find_row(view, RowId::heads_up).value == "1 day");
-  CHECK(find_row(view, RowId::weight_chips).value == "12 chips");
+  CHECK(find_row(view, RowId::weight_plates).value == "12 plates");
   CHECK(find_row(view, RowId::handles).value == "1 handle");
   CHECK(find_row(view, RowId::wifi).value == "Hemma");
   CHECK(find_row(view, RowId::about).value == "V0.0.0");

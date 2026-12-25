@@ -1,5 +1,5 @@
 #pragma once
-// The Weight chips, Handles and Handle pages and the ADD CHIP layer, built from their views (equipment_view.h).
+// The Weight plates, Handles and Handle pages and the ADD PLATE layer, built from their views (equipment_view.h).
 #include <string_view>
 #include <vector>
 
@@ -19,17 +19,17 @@ struct EquipmentPage {
 };
 
 // Each builds its page and loads it.
-EquipmentPage open_chips_page(const EquipmentView& view);
+EquipmentPage open_plates_page(const EquipmentView& view);
 EquipmentPage open_handles_page(const EquipmentView& view);
 EquipmentPage open_handle_page(const EquipmentView& view);
 
 // The steppers, the SAVE group and the notice, in place: the view has the rows the page was built with.
 void update_equipment_page(const EquipmentPage& page, const EquipmentView& view);
 
-struct AddChipLayer {
+struct AddPlateLayer {
   ui_kit::Layer layer = {};
   lv_obj_t* stepper = nullptr;
 };
-AddChipLayer open_add_chip_layer(lv_obj_t* screen, const AddChipView& view);
+AddPlateLayer open_add_plate_layer(lv_obj_t* screen, const AddPlateView& view);
 
 }  // namespace settings::ui

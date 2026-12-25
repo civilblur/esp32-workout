@@ -48,7 +48,7 @@ class AppController {
   void open_session(const std::optional<journal::RecordId>& routine_id, int32_t variant_index);
   void close_session();  // back to HOME; the session keeps running
   void open_about();     // the About page, over the SETTINGS tab
-  void open_equipment(bool is_handles);  // Weight chips or Handles, over the SETTINGS tab
+  void open_equipment(bool is_handles);  // Weight plates or Handles, over the SETTINGS tab
   void open_wifi();                      // the Wi-Fi page, over the SETTINGS tab
   void open_server();                    // the Server page, over the SETTINGS tab
   void open_routine(std::optional<journal::RecordId> routine_id);  // the editor, over ROUTINES; none: a new one

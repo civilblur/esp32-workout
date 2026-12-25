@@ -297,7 +297,7 @@ test('every page in the menu', async () => {
   await shot('exercises');
 
   await open('equipment');
-  await expect(heading(copy.equipment.chips, 2)).toBeVisible();
+  await expect(heading(copy.equipment.plates, 2)).toBeVisible();
   await shot('equipment');
 
   await open('settings');
@@ -595,16 +595,16 @@ test('a drag near the edge scrolls the page, and a cancel puts the row back', as
   if (phone) await button(copy.routines.done).click();
 });
 
-test("a chip's count is changed", async () => {
-  const chip = await stored((each) => each.kind === 'weight_chip' && !each.hidden);
-  const chipName = copy.equipment.kgValue(formatKg(chip.data.weight_g as number));
-  const after = (chip.data.count as number) + 1;
-  const count = spin(copy.equipment.chipsOwned(chipName));
+test("a plate's count is changed", async () => {
+  const plate = await stored((each) => each.kind === 'weight_chip' && !each.hidden);
+  const plateName = copy.equipment.kgValue(formatKg(plate.data.weight_g as number));
+  const after = (plate.data.count as number) + 1;
+  const count = spin(copy.equipment.platesOwned(plateName));
 
   await open('equipment');
-  await button(copy.equipment.moreChips(chipName)).click();
+  await button(copy.equipment.morePlates(plateName)).click();
   await expect(count).toHaveAttribute('aria-valuenow', String(after));
-  await save(button(copy.equipment.saveLabel), async () => (await byId(chip.id)).data.count, after);
+  await save(button(copy.equipment.saveLabel), async () => (await byId(plate.id)).data.count, after);
   await expect(count).toHaveAttribute('aria-valuenow', String(after));
   await shot('equipment-saved');
 });

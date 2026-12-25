@@ -5,8 +5,8 @@
 
 namespace session {
 
-std::vector<WeightChip> make_seed_chips() {
-  return journal::decode_seed_records(journal::RecordKind::weight_chip, decode_weight_chip);
+std::vector<WeightPlate> make_seed_plates() {
+  return journal::decode_seed_records(journal::RecordKind::weight_plate, decode_weight_plate);
 }
 
 std::vector<Handle> make_seed_handles() {

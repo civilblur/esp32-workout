@@ -19,12 +19,12 @@ constexpr int32_t kGripX = 170, kGripW = 100, kGripH = 10;
 constexpr int32_t kInnerCollarW = 8, kInnerCollarH = 28;
 constexpr int32_t kEndCollarW = 6, kEndCollarH = 22;
 constexpr int32_t kSleeveH = 8, kSleeveTail = 8;  // past the end collar
-constexpr int32_t kChipGap = 4;
-constexpr int32_t kChipsFromX = kGripX - kInnerCollarW - 2;
-constexpr int32_t kChipRoom = kChipsFromX - kSleeveTail - kEndCollarW;
-constexpr int32_t kMaxChipH = 104;  // the axis to the labels
-constexpr int32_t kMinChipW = 3;
-constexpr int32_t kLabelY = 99;    // px: under the highest chip
+constexpr int32_t kPlateGap = 4;
+constexpr int32_t kPlatesFromX = kGripX - kInnerCollarW - 2;
+constexpr int32_t kPlateRoom = kPlatesFromX - kSleeveTail - kEndCollarW;
+constexpr int32_t kMaxPlateH = 104;  // the axis to the labels
+constexpr int32_t kMinPlateW = 3;
+constexpr int32_t kLabelY = 99;    // px: under the highest plate
 constexpr int32_t kLabelGap = 4;   // px, between two weights
 constexpr int32_t kHeight = kLabelY + 17;
 constexpr int32_t kDashPx = 3, kDashGapPx = 2;
@@ -35,7 +35,7 @@ constexpr int32_t to_px(int32_t units) { return (units * kScalePct + 50) / 100; 
 constexpr int32_t to_units(int32_t px) { return (px * 100 + kScalePct - 1) / kScalePct; }
 constexpr int32_t kWidth = to_px(kBoxUnits);
 
-enum class PartLook { solid, chip, missing };
+enum class PartLook { solid, plate, missing };
 struct Part {
   lv_area_t area;  // from the drawing's corner, px
   PartLook look;
@@ -53,54 +53,54 @@ Part mirror(const Part& part) {
   return other;
 }
 
-int32_t get_chip_width(int32_t weight_g) { return weight_g >= 2500 ? 26 : weight_g >= 1250 ? 22 : 18; }
-int32_t get_chip_height(int32_t weight_g) {
-  return std::min<int32_t>(32 + (std::min<int32_t>(weight_g, 100'000) * 28 + 500) / 1000, kMaxChipH);
+int32_t get_plate_width(int32_t weight_g) { return weight_g >= 2500 ? 26 : weight_g >= 1250 ? 22 : 18; }
+int32_t get_plate_height(int32_t weight_g) {
+  return std::min<int32_t>(32 + (std::min<int32_t>(weight_g, 100'000) * 28 + 500) / 1000, kMaxPlateH);
 }
 
 int32_t get_label_width(const std::string& words) {
   return lv_text_get_width(words.c_str(), static_cast<uint32_t>(words.size()), &font_label, 0);
 }
 
-// A weight centred under centre_px, without the label role's tracking: the chips stand close.
+// A weight centred under centre_px, without the label role's tracking: the plates stand close.
 void add_label(lv_obj_t* drawing, const std::string& words, int32_t centre_px, Tone tone) {
   lv_obj_t* label = text(drawing, Role::label, words, tone);
   lv_obj_set_style_text_letter_space(label, 0, 0);
   lv_obj_set_pos(label, centre_px - get_label_width(words) / 2, kLabelY);
 }
 
-struct ChipPlace {
+struct PlatePlace {
   int32_t x, w;
 };
 
-// The left side's chips from the grip outwards. When all their weights fit under them, apart enough for that; else
+// The left side's plates from the grip outwards. When all their weights fit under them, apart enough for that; else
 // the mockup's spacing, narrowed until the side fits the sleeve.
-std::vector<ChipPlace> place_chips(const std::vector<DumbbellChip>& side, bool& has_every_label) {
-  std::vector<ChipPlace> places;
-  int32_t edge = kChipsFromX;
+std::vector<PlatePlace> place_plates(const std::vector<DumbbellPlate>& side, bool& has_every_label) {
+  std::vector<PlatePlace> places;
+  int32_t edge = kPlatesFromX;
   int32_t centre = 0, label_w = 0;
-  for (const DumbbellChip& chip : side) {
-    const int32_t w = get_chip_width(chip.weight_g);
+  for (const DumbbellPlate& plate : side) {
+    const int32_t w = get_plate_width(plate.weight_g);
     int32_t x = edge - w;
-    const int32_t next_w = get_label_width(chip.label);
+    const int32_t next_w = get_label_width(plate.label);
     if (!places.empty()) x = std::min<int32_t>(x, centre - to_units((label_w + next_w + 1) / 2 + kLabelGap) - w / 2);
     places.push_back({x, w});
     centre = x + w / 2;
     label_w = next_w;
-    edge = x - kChipGap;
+    edge = x - kPlateGap;
   }
-  has_every_label = places.empty() || places.back().x >= kChipsFromX - kChipRoom;
+  has_every_label = places.empty() || places.back().x >= kPlatesFromX - kPlateRoom;
   if (has_every_label) return places;
 
   int32_t length = 0;
-  for (const DumbbellChip& chip : side) length += get_chip_width(chip.weight_g) + kChipGap;
+  for (const DumbbellPlate& plate : side) length += get_plate_width(plate.weight_g) + kPlateGap;
   places.clear();
   int32_t done = 0;
-  for (const DumbbellChip& chip : side) {
-    const int32_t next = done + get_chip_width(chip.weight_g) + kChipGap;
-    const int32_t from = kChipsFromX - done * std::min<int32_t>(length, kChipRoom) / length;
-    const int32_t to = kChipsFromX - next * std::min<int32_t>(length, kChipRoom) / length;
-    const int32_t w = std::max<int32_t>(from - to - 1, kMinChipW);
+  for (const DumbbellPlate& plate : side) {
+    const int32_t next = done + get_plate_width(plate.weight_g) + kPlateGap;
+    const int32_t from = kPlatesFromX - done * std::min<int32_t>(length, kPlateRoom) / length;
+    const int32_t to = kPlatesFromX - next * std::min<int32_t>(length, kPlateRoom) / length;
+    const int32_t w = std::max<int32_t>(from - to - 1, kMinPlateW);
     places.push_back({from - w, w});
     done = next;
   }
@@ -112,8 +112,8 @@ void draw_part(lv_layer_t* layer, const Part& part, lv_point_t origin) {
   lv_area_move(&area, origin.x, origin.y);
   lv_draw_rect_dsc_t box;
   lv_draw_rect_dsc_init(&box);
-  box.bg_color = part.look == PartLook::chip ? kColorAccentFill : kColorBackground;
-  box.border_color = part.look == PartLook::chip ? kColorAccent : kColorSecondaryLabel;
+  box.bg_color = part.look == PartLook::plate ? kColorAccentFill : kColorBackground;
+  box.border_color = part.look == PartLook::plate ? kColorAccent : kColorSecondaryLabel;
   box.border_width = part.look == PartLook::missing ? 0 : kSeparatorPx;
   lv_draw_rect(layer, &box, &area);
   if (part.look != PartLook::missing) return;
@@ -179,9 +179,9 @@ lv_obj_t* make_dumbbell_drawing(lv_obj_t* parent, const DumbbellSpec& spec) {
   tags::tag(drawing, tags::Kind::widget);
 
   bool has_every_label = true;
-  const std::vector<ChipPlace> places = place_chips(spec.side, has_every_label);
+  const std::vector<PlatePlace> places = place_plates(spec.side, has_every_label);
   const int32_t collar_x = kGripX - kInnerCollarW;
-  const int32_t end_x = (places.empty() ? kChipsFromX : places.back().x - kChipGap) - kEndCollarW;
+  const int32_t end_x = (places.empty() ? kPlatesFromX : places.back().x - kPlateGap) - kEndCollarW;
   const int32_t sleeve_x = end_x - kSleeveTail;
 
   auto parts = std::make_shared<std::vector<Part>>();
@@ -189,7 +189,7 @@ lv_obj_t* make_dumbbell_drawing(lv_obj_t* parent, const DumbbellSpec& spec) {
     parts->push_back(part);
     parts->push_back(mirror(part));
   };
-  // Sleeves first: the chips, filled, sit on top of them.
+  // Sleeves first: the plates, filled, sit on top of them.
   add_both(make_part(sleeve_x, collar_x - sleeve_x, kSleeveH, PartLook::solid));
   parts->push_back(make_part(kGripX, kGripW, kGripH, PartLook::solid));
   add_both(make_part(end_x, kEndCollarW, kEndCollarH, PartLook::solid));
@@ -197,18 +197,18 @@ lv_obj_t* make_dumbbell_drawing(lv_obj_t* parent, const DumbbellSpec& spec) {
 
   int32_t named_left = kWidth;  // the left edge of the weight last named on this side
   for (size_t index = 0; index < places.size(); ++index) {
-    const DumbbellChip& chip = spec.side[index];
-    const Part part = make_part(places[index].x, places[index].w, get_chip_height(chip.weight_g),
-                                chip.is_missing ? PartLook::missing : PartLook::chip);
+    const DumbbellPlate& plate = spec.side[index];
+    const Part part = make_part(places[index].x, places[index].w, get_plate_height(plate.weight_g),
+                                plate.is_missing ? PartLook::missing : PartLook::plate);
     add_both(part);
     const int32_t centre = (part.area.x1 + part.area.x2 + 1) / 2;
-    const int32_t width = get_label_width(chip.label);
-    const bool is_new_weight = index == 0 || spec.side[index - 1].weight_g != chip.weight_g;
+    const int32_t width = get_label_width(plate.label);
+    const bool is_new_weight = index == 0 || spec.side[index - 1].weight_g != plate.weight_g;
     const bool fits = centre + width / 2 + kLabelGap <= named_left && centre - width / 2 >= 0;
     if (!has_every_label && !(is_new_weight && fits)) continue;
-    const Tone tone = chip.is_missing ? Tone::warn : Tone::label;
-    add_label(drawing, chip.label, centre, tone);
-    add_label(drawing, chip.label, kWidth - centre, tone);
+    const Tone tone = plate.is_missing ? Tone::warn : Tone::label;
+    add_label(drawing, plate.label, centre, tone);
+    add_label(drawing, plate.label, kWidth - centre, tone);
     named_left = centre - width / 2;
   }
   add_label(drawing, spec.handle_label, kWidth / 2, Tone::normal);

@@ -68,7 +68,7 @@ black text, light blue accent (`c.accentText` for blue text). Copy the `c` objec
 
 - Owner's routines: `docs/OWNER-ROUTINE.md`. Routine A (squat + horizontal push/pull), variants A1/A2. Routine B
   (deadlift + shoulder push/pull), variants B1/B2. Rotation A1 → B1 → A2 → B2. Next up: **Routine B · B1**.
-- Weight chips: 2.5 kg × 4, 1.25 kg × 4, 0.5 kg × 8. Handles: "Dumbbell handle" 1.25 kg × 2 (default),
+- Weight plates: 2.5 kg × 4, 1.25 kg × 4, 0.5 kg × 8. Handles: "Dumbbell handle" 1.25 kg × 2 (default),
   "EZ bar" 4.5 kg × 1.
 - Shoulder press (dumbbell): entered 8 kg; per side (8 − 1.25) / 2 = 3.375 → nearest makeable 3.5 (2.5 + 0.5 + 0.5)
   → loads 8.25 kg. Last time: 8 kg × 10, 10, 9. Sets 3 × 10. Rest 90 s.

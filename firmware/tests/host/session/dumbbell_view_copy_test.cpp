@@ -9,12 +9,12 @@ namespace {
 
 const session::Handle kHandle = session::make_seed_handles().at(0);
 
-session::ui::DumbbellView make_view(int32_t entered_g, int32_t small_chips = 8) {
-  auto chips = session::make_seed_chips();
-  for (auto& chip : chips) {
-    if (chip.weight_g == 500) chip.count = small_chips;
+session::ui::DumbbellView make_view(int32_t entered_g, int32_t small_plates = 8) {
+  auto plates = session::make_seed_plates();
+  for (auto& plate : plates) {
+    if (plate.weight_g == 500) plate.count = small_plates;
   }
-  return make_dumbbell_view(*session::plan_dumbbell(entered_g, kHandle, chips, 2), kHandle, 2);
+  return make_dumbbell_view(*session::plan_dumbbell(entered_g, kHandle, plates, 2), kHandle, 2);
 }
 
 }  // namespace
@@ -40,9 +40,9 @@ TEST_CASE("dumbbell_view: the mockup's 8 kg") {
   CHECK(view.no_handle.empty());
 }
 
-TEST_CASE("dumbbell_view: short of chips") {
+TEST_CASE("dumbbell_view: short of plates") {
   const auto view = make_view(8000, 6);
-  CHECK(view.shortage == "Short of 0.5 kg chips: need 8, you own 6");
+  CHECK(view.shortage == "Short of 0.5 kg plates: need 8, you own 6");
   CHECK_FALSE(view.drawing.side[0].is_missing);
   CHECK(view.drawing.side[1].is_missing);
   CHECK(view.drawing.side[2].is_missing);
@@ -65,5 +65,5 @@ TEST_CASE("dumbbell_view: heavier, exact and the handle alone") {
 }
 
 TEST_CASE("dumbbell_view: no handle") {
-  CHECK(session::ui::make_no_handle_view().no_handle == "Add your handles and weight chips in Settings");
+  CHECK(session::ui::make_no_handle_view().no_handle == "Add your handles and weight plates in Settings");
 }

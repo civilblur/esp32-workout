@@ -86,10 +86,10 @@ Built so far (firmware base, look, domain, screens and sync; features: `docs/fea
 | `journal` | The logged sets on LittleFS: records, month files, the writer task (device only) |
 | `exercises` | Exercises, muscle groups and pairs, the `exercise` record, kg text, muscle icons and exercise pictures, the exercise editor |
 | `routines` | Routines, variants, rotation and their records, the routine draft, the ROUTINES tab and the routine editor |
-| `session` | Sessions, logged sets, handles and weight chips and their records, the rest timer, dumbbell loads, the session screen and its layers |
+| `session` | Sessions, logged sets, handles and weight plates and their records, the rest timer, dumbbell loads, the session screen and its layers |
 | `media` | The media port (the player), the MUSIC tab and the session's media bar |
 | `history` | Training settings (the `settings` record), training days, the heat map, the home summary, the HOME screen, the stats model and the STATS tab |
-| `settings` | The SETTINGS tab, About, weight chips, handles, the Wi-Fi page and the theme |
+| `settings` | The SETTINGS tab, About, weight plates, handles, the Wi-Fi page and the theme |
 | `suggestion` | The next routine and its reason |
 | `reminder` | Reminder and heads-up |
 | `board` | Panel, touch, backlight, crash count in RTC memory, serial reader (device only) |

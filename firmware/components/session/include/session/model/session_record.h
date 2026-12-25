@@ -18,8 +18,8 @@ shared::Result<Session> decode_session(const journal::Record& record);
 std::string encode_set_data(const LoggedSet& set);
 shared::Result<LoggedSet> decode_set(const journal::Record& record);
 
-std::string encode_weight_chip_data(const WeightChip& chip);
-shared::Result<WeightChip> decode_weight_chip(const journal::Record& record);
+std::string encode_weight_plate_data(const WeightPlate& plate);
+shared::Result<WeightPlate> decode_weight_plate(const journal::Record& record);
 
 std::string encode_handle_data(const Handle& handle);
 shared::Result<Handle> decode_handle(const journal::Record& record);

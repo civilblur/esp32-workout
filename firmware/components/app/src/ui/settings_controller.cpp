@@ -50,7 +50,7 @@ settings::ui::SettingsView SettingsController::make_view() {
   const history::TrainingState& state = ports_.training.get_state();
   settings::ui::SettingsInput input;
   input.settings = get_values();
-  for (const session::WeightChip& chip : state.chips) input.chip_count += chip.is_hidden ? 0 : chip.count;
+  for (const session::WeightPlate& plate : state.plates) input.plate_count += plate.is_hidden ? 0 : plate.count;
   for (const session::Handle& handle : state.handles) input.handle_count += handle.is_hidden ? 0 : handle.count;
   input.wifi_name = ports_.network.get_current_ssid();
   const server_sync::SyncStatus sync = ports_.sync.get_status();
@@ -93,9 +93,9 @@ settings::ui::SettingsView SettingsController::make_view() {
             if (!alive.expired()) open_page(hooks_.open_about);
           };
           break;
-        case RowId::weight_chips:
+        case RowId::weight_plates:
           row.on_tap = [this, alive] {
-            if (!alive.expired()) open_page(hooks_.open_chips);
+            if (!alive.expired()) open_page(hooks_.open_plates);
           };
           break;
         case RowId::handles:

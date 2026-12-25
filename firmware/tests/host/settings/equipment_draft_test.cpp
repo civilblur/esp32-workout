@@ -10,7 +10,7 @@ using journal::Record;
 using journal::RecordId;
 using journal::RecordKind;
 using session::Handle;
-using session::WeightChip;
+using session::WeightPlate;
 using namespace settings;
 
 namespace {
@@ -25,7 +25,7 @@ RecordId make_id(uint8_t n) {
 
 history::TrainingState make_state() {
   history::TrainingState state;
-  state.chips = {{.id = make_id(1), .weight_g = 500, .count = 8, .other_keys = R"({"colour":"black"})"},
+  state.plates = {{.id = make_id(1), .weight_g = 500, .count = 8, .other_keys = R"({"colour":"black"})"},
                  {.id = make_id(2), .weight_g = 2500, .count = 4}};
   state.handles = {
       {.id = make_id(3), .name = "Dumbbell", .weight_g = 1250, .count = 2, .is_default = true,
@@ -37,10 +37,10 @@ history::TrainingState make_state() {
   return state;
 }
 
-WeightChip decode_chip(const Record& record) {
-  const auto chip = session::decode_weight_chip(record);
-  REQUIRE(chip.has_value());
-  return *chip;
+WeightPlate decode_plate(const Record& record) {
+  const auto plate = session::decode_weight_plate(record);
+  REQUIRE(plate.has_value());
+  return *plate;
 }
 
 Handle decode(const Record& record) {
@@ -57,91 +57,91 @@ const Record& find(const std::vector<Record>& records, const RecordId& id) {
 
 }  // namespace
 
-TEST_CASE("equipment_draft.chips_start_heaviest_first_without_hidden") {
+TEST_CASE("equipment_draft.plates_start_heaviest_first_without_hidden") {
   history::TrainingState state = make_state();
-  state.chips.push_back({.id = make_id(7), .weight_g = 1250, .count = 2, .is_hidden = true});
-  const ChipsDraft draft = start_chips(state);
-  REQUIRE(draft.chips.size() == 2);
-  CHECK(draft.chips[0].weight_g == 2500);
-  CHECK(draft.chips[1].weight_g == 500);
+  state.plates.push_back({.id = make_id(7), .weight_g = 1250, .count = 2, .is_hidden = true});
+  const PlatesDraft draft = start_plates(state);
+  REQUIRE(draft.plates.size() == 2);
+  CHECK(draft.plates[0].weight_g == 2500);
+  CHECK(draft.plates[1].weight_g == 500);
   CHECK_FALSE(draft.is_dirty);
-  CHECK(to_chip_records(draft, state, kNow).empty());
+  CHECK(to_plate_records(draft, state, kNow).empty());
 }
 
-TEST_CASE("equipment_draft.chip_count_limits") {
-  ChipsDraft draft = start_chips(make_state());
-  set_chip_count(draft, 0, -1);
-  CHECK(draft.chips[0].count == 0);
-  set_chip_count(draft, 0, 41);
-  CHECK(draft.chips[0].count == 40);
-  set_chip_count(draft, 9, 3);  // no such row
-  CHECK(draft.chips.size() == 2);
+TEST_CASE("equipment_draft.plate_count_limits") {
+  PlatesDraft draft = start_plates(make_state());
+  set_plate_count(draft, 0, -1);
+  CHECK(draft.plates[0].count == 0);
+  set_plate_count(draft, 0, 41);
+  CHECK(draft.plates[0].count == 40);
+  set_plate_count(draft, 9, 3);  // no such row
+  CHECK(draft.plates.size() == 2);
 }
 
 TEST_CASE("equipment_draft.count_zero_hides_and_keeps_other_keys") {
   const history::TrainingState state = make_state();
-  ChipsDraft draft = start_chips(state);
-  set_chip_count(draft, 1, 0);
+  PlatesDraft draft = start_plates(state);
+  set_plate_count(draft, 1, 0);
   CHECK(draft.is_dirty);
-  const std::vector<Record> records = to_chip_records(draft, state, kNow);
+  const std::vector<Record> records = to_plate_records(draft, state, kNow);
   REQUIRE(records.size() == 1);
   CHECK(records[0].id == make_id(1));
-  CHECK(records[0].kind == RecordKind::weight_chip);
+  CHECK(records[0].kind == RecordKind::weight_plate);
   CHECK(records[0].is_hidden);
   CHECK(records[0].changed_at_ms == kNow.unix_ms);
-  CHECK(decode_chip(records[0]).count == 0);
+  CHECK(decode_plate(records[0]).count == 0);
   CHECK(records[0].data.find("colour") != std::string::npos);
 }
 
 TEST_CASE("equipment_draft.changed_back_writes_nothing") {
   const history::TrainingState state = make_state();
-  ChipsDraft draft = start_chips(state);
-  set_chip_count(draft, 0, 5);
-  set_chip_count(draft, 0, 4);
-  CHECK(to_chip_records(draft, state, kNow).empty());
+  PlatesDraft draft = start_plates(state);
+  set_plate_count(draft, 0, 5);
+  set_plate_count(draft, 0, 4);
+  CHECK(to_plate_records(draft, state, kNow).empty());
 }
 
 TEST_CASE("equipment_draft.adding_an_owned_weight_adds_to_it") {
   const history::TrainingState state = make_state();
-  ChipsDraft draft = start_chips(state);
-  add_chip(draft, 2500, [] { return make_id(99); });
-  REQUIRE(draft.chips.size() == 2);
-  CHECK(draft.chips[0].count == 5);
-  const std::vector<Record> records = to_chip_records(draft, state, kNow);
+  PlatesDraft draft = start_plates(state);
+  add_plate(draft, 2500, [] { return make_id(99); });
+  REQUIRE(draft.plates.size() == 2);
+  CHECK(draft.plates[0].count == 5);
+  const std::vector<Record> records = to_plate_records(draft, state, kNow);
   REQUIRE(records.size() == 1);
   CHECK(records[0].id == make_id(2));
-  CHECK(decode_chip(records[0]).count == 5);
+  CHECK(decode_plate(records[0]).count == 5);
 }
 
 TEST_CASE("equipment_draft.a_new_weight_gets_its_own_record_in_order") {
   const history::TrainingState state = make_state();
-  ChipsDraft draft = start_chips(state);
-  add_chip(draft, 1250, [] { return make_id(99); });
-  REQUIRE(draft.chips.size() == 3);
-  CHECK(draft.chips[1].weight_g == 1250);
-  CHECK(draft.chips[1].count == 1);
+  PlatesDraft draft = start_plates(state);
+  add_plate(draft, 1250, [] { return make_id(99); });
+  REQUIRE(draft.plates.size() == 3);
+  CHECK(draft.plates[1].weight_g == 1250);
+  CHECK(draft.plates[1].count == 1);
   CHECK(draft.is_dirty);
-  const std::vector<Record> records = to_chip_records(draft, state, kNow);
+  const std::vector<Record> records = to_plate_records(draft, state, kNow);
   REQUIRE(records.size() == 1);
   CHECK(records[0].id == make_id(99));
   CHECK_FALSE(records[0].is_hidden);
   CHECK(records[0].data == R"({"weight_g":1250,"count":1})");
 
-  set_chip_count(draft, 1, 0);  // never saved: nothing to hide
-  CHECK(to_chip_records(draft, state, kNow).empty());
+  set_plate_count(draft, 1, 0);  // never saved: nothing to hide
+  CHECK(to_plate_records(draft, state, kNow).empty());
 }
 
 TEST_CASE("equipment_draft.adding_a_hidden_weight_unhides_its_record") {
   history::TrainingState state = make_state();
-  state.chips.push_back(
+  state.plates.push_back(
       {.id = make_id(7), .weight_g = 1250, .count = 0, .is_hidden = true, .other_keys = R"({"a":1})"});
-  ChipsDraft draft = start_chips(state);
-  add_chip(draft, 1250, [] { return make_id(99); });
-  const std::vector<Record> records = to_chip_records(draft, state, kNow);
+  PlatesDraft draft = start_plates(state);
+  add_plate(draft, 1250, [] { return make_id(99); });
+  const std::vector<Record> records = to_plate_records(draft, state, kNow);
   REQUIRE(records.size() == 1);
   CHECK(records[0].id == make_id(7));
   CHECK_FALSE(records[0].is_hidden);
-  CHECK(decode_chip(records[0]).count == 1);
+  CHECK(decode_plate(records[0]).count == 1);
   CHECK(records[0].data.find(R"("a":1)") != std::string::npos);
 }
 

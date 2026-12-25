@@ -14,7 +14,7 @@ Docker container serves it on port 8787. Mockups: `docs/mockups/project/Web*.dc.
 | Stats | `/stats`, `?range=4w`, `6m`, `1y`, `all` (12W without one) | A card per exercise that opens a large chart (TOP SET or VOLUME); muscle groups per week (Sets or Volume); consistency; the session log with HIDE and UNHIDE |
 | Routines | `/routines`, `/routines/:id` (`new`) | The list, and the editor: name, short name, type, the exercises in session order with sets, reps and rest, variants, reordering (below), the selected exercise's panel, EDIT ROTATION, DELETE ROUTINE |
 | Exercises | `/exercises`, `/exercises/:id` (`new`) | The list with search, and the editor: name, muscle groups, equipment and handle, rest, note, steps (the how-to, one step per line, up to 600 bytes, a live count under it; characters the board's font cannot draw, such as emoji or CJK, are named there and left out on the board, without blocking SAVE), the picture; DELETE EXERCISE |
-| Equipment | `/equipment` | Weight chips and handles, and LOAD A DUMBBELL, which draws one dumbbell from what is typed |
+| Equipment | `/equipment` | Weight plates and handles, and LOAD A DUMBBELL, which draws one dumbbell from what is typed |
 | Settings | `/settings` | TRAINING (weekly target, reminder after, heads-up, REST ALARM), DEVICES (remove, PAIR A DEVICE), ACCOUNTS (change password, ADD USER, REMOVE) |
 | MORE | `/more` | Below 900 px: the way to Equipment and Settings, the device status and LOG OUT |
 

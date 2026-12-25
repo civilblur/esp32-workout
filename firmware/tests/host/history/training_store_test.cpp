@@ -117,7 +117,7 @@ TEST_CASE("training_store.seeds_fill_the_state") {
   CHECK(state.exercises.size() == 15);
   CHECK(state.routines.size() == 2);
   CHECK(state.rotation.routine_ids.size() == 2);
-  CHECK(state.chips.size() == 2);
+  CHECK(state.plates.size() == 2);
   CHECK(state.handles.size() == 1);
   CHECK(state.settings.session_gap_min == 120);
   CHECK(state.find_routine(state.rotation.routine_ids[0]) != nullptr);
