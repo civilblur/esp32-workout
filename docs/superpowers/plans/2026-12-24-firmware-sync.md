@@ -488,8 +488,9 @@ judge_pair: no response → no_server · 2xx with a good token → paired · 401
   `status_offline` "OFFLINE", `status_sync_stopped` "SYNC STOPPED", `sync_not_paired` "Not paired", `sync_paired`
   "Paired", `sync_waiting` "{0} waiting", `sync_unreachable` "Server unreachable", `sync_refused` "Refused by the
   server", `sync_journal_full` "Journal full", `sync_synced_at` "Synced {0}", `sync_synced` "Synced".
-- Words: status word — not_paired → `status_not_paired`; else `waiting_count > 0` → `status_waiting`; offline →
-  `status_offline`; synced → `status_synced`; refused or journal_full → `status_sync_stopped`; paired → empty. Server
+- Words: status word — not_paired → `status_not_paired`; refused or journal_full → `status_sync_stopped` (a stopped
+  sync can't drain its waiting records; controller ruling, Task 7 fix round 1); else `waiting_count > 0` →
+  `status_waiting`; offline → `status_offline`; synced → `status_synced`; paired → empty. Server
   value — not_paired → `sync_not_paired`; offline → `sync_unreachable`; refused → `sync_refused`; journal_full →
   `sync_journal_full`; `waiting_count > 0` → `sync_waiting`; synced → `sync_synced_at` (`sync_synced` without a clock
   text); paired → `sync_paired`.
@@ -503,7 +504,7 @@ judge_pair: no response → no_server · 2xx with a good token → paired · 401
   reply without db id known "b…" → acked keeping "b…"; acked_seq 9 with batch_last 7 → 7; acked_seq 5 with batch_last
   7 → retry; a 413 → refused; a 503 → retry; pull: a page with known empty adopts the reply's db id; `more` true with
   `next` = `since` → refused; a 2xx `{"records":[` (cut) → shrink), `retry_delays` (1..6 → 30, 60, 120, 300, 900, 900 s). sync_status_copy_test: `NOT PAIRED`, `3 WAITING`
-  (offline with 3 waiting too), `OFFLINE`, `SYNCED`, `SYNC STOPPED`, empty for paired; values `Not paired`,
+  (offline with 3 waiting too), `OFFLINE`, `SYNCED`, `SYNC STOPPED` (refused with 3 waiting too), empty for paired; values `Not paired`,
   `Server unreachable`, `3 waiting`, `Synced 07:30`, `Synced`, `Paired`.
 - [ ] **Step 2: Run** → FAIL.
 - [ ] **Step 3: Implement.**

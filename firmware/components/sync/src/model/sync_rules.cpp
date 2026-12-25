@@ -181,7 +181,7 @@ ChunkStep PulledChunks::on_appended(const shared::Result<void>& result) {
         split_end_ = next_index_ + size;
         return ChunkStep::split;
       }
-      refused_ids_.push_back(records_[next_index_].id);
+      skipped_ids_.push_back(records_[next_index_].id);
       next_index_ += 1;
       return ChunkStep::next;
     case shared::Error::busy:

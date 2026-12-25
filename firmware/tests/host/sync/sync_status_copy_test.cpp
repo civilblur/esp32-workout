@@ -26,6 +26,9 @@ TEST_CASE("sync_status_copy.status_words") {
   CHECK(server_sync::make_status_word(make_status(SyncState::synced)) == "SYNCED");
   CHECK(server_sync::make_status_word(make_status(SyncState::refused)) == "SYNC STOPPED");
   CHECK(server_sync::make_status_word(make_status(SyncState::journal_full)) == "SYNC STOPPED");
+  // A stopped sync can't drain its waiting records: the owner must act, so the stop wins (controller, fix round 1).
+  CHECK(server_sync::make_status_word(make_status(SyncState::refused, 3)) == "SYNC STOPPED");
+  CHECK(server_sync::make_status_word(make_status(SyncState::journal_full, 3)) == "SYNC STOPPED");
   CHECK(server_sync::make_status_word(make_status(SyncState::paired)).empty());
 }
 

@@ -22,20 +22,14 @@ std::string format_count(CopyId id, uint64_t count) { return format_word(id, {st
 
 std::string make_status_word(const SyncStatus& status) {
   if (status.state == SyncState::not_paired) return get_word(CopyId::status_not_paired);
-  if (status.waiting_count > 0) return format_count(CopyId::status_waiting, status.waiting_count);
-  switch (status.state) {
-    case SyncState::offline:
-      return get_word(CopyId::status_offline);
-    case SyncState::synced:
-      return get_word(CopyId::status_synced);
-    case SyncState::refused:
-    case SyncState::journal_full:
-      return get_word(CopyId::status_sync_stopped);
-    case SyncState::not_paired:
-    case SyncState::paired:
-      break;
+  // A stopped sync can't drain its waiting records: the owner must act, so the stop wins over the count.
+  if (status.state == SyncState::refused || status.state == SyncState::journal_full) {
+    return get_word(CopyId::status_sync_stopped);
   }
-  return {};
+  if (status.waiting_count > 0) return format_count(CopyId::status_waiting, status.waiting_count);
+  if (status.state == SyncState::offline) return get_word(CopyId::status_offline);
+  if (status.state == SyncState::synced) return get_word(CopyId::status_synced);
+  return {};  // paired, no cycle ended yet
 }
 
 std::string make_server_value(const SyncStatus& status, std::string_view synced_clock_text) {

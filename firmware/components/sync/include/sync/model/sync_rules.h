@@ -45,6 +45,9 @@ uint32_t get_db_change_delay_ms(int32_t change_count);
 // when its line is damaged. A push must therefore follow a marks write that came after every record of the batch:
 // true when the batch's highest seq is above the journal's last seq at the last marks write. (Every id a batch
 // carries sits on an own line appended after the id was made, so that seq stands for the counter.)
+// last_seq_at_marks_write: JournalWriter::get_last_seq() read in the on_done of a write_sync_marks that succeeded
+// (never after a failed one), and 0 at each start (not get_last_seq() at open: the ids in meta.json may be older
+// than lines still in the journal).
 bool must_write_marks_before_push(uint64_t batch_last_seq, uint64_t last_seq_at_marks_write);
 
 // POST /api/v1/sync's reply, for a batch of batch_size records whose highest seq is batch_last_seq.
@@ -105,11 +108,11 @@ PairJudgement judge_pair(const shared::Result<shared::HttpResponse>& reply);
 
 // A pulled page's records, appended to the journal in chunks of at most kPulledChunkMax. The journal refuses a whole
 // append for one record it won't take (input_invalid: say an id with this device's prefix and a counter it never
-// made); then that chunk goes again one record at a time, the refused record is skipped and counted, and the page
+// made); then that chunk goes again one record at a time, that record is skipped and counted, and the page
 // still ends, so the pull never stalls on it.
 enum class ChunkStep {
-  next,          // the chunk is on flash, or its one refused record was skipped
-  split,         // the chunk was refused: its records go again one by one
+  next,          // the chunk is on flash, or its one record the journal won't take was skipped
+  split,         // the journal won't take the chunk: its records go again one by one
   retry_busy,    // the journal is busy: the same chunk again after kBusyRetryMs
   retry,         // the write failed: the same chunk again after get_retry_delay_ms
   journal_full,  // no room: stop syncing (SyncState::journal_full)
@@ -125,9 +128,11 @@ class PulledChunks {
   // The outcome of appending get_chunk(): ok or the append's error.
   ChunkStep on_appended(const shared::Result<void>& result);
 
-  int32_t get_refused_count() const { return static_cast<int32_t>(refused_ids_.size()); }
-  // The ids of the refused records: what a log line may name (never their data).
-  const std::vector<journal::RecordId>& get_refused_ids() const { return refused_ids_; }
+  // Skipped, as ChangesPage::skipped_count: not a GLOSSARY "Refused record" (an own record the server refuses), so
+  // these never count in SyncStatus::refused_record_count.
+  int32_t get_skipped_count() const { return static_cast<int32_t>(skipped_ids_.size()); }
+  // The ids of the skipped records: what a log line may name (never their data).
+  const std::vector<journal::RecordId>& get_skipped_ids() const { return skipped_ids_; }
 
  private:
   size_t get_chunk_size() const;
@@ -135,7 +140,7 @@ class PulledChunks {
   std::vector<journal::Record> records_;
   size_t next_index_ = 0;
   size_t split_end_ = 0;  // one record at a time while next_index_ < split_end_
-  std::vector<journal::RecordId> refused_ids_;
+  std::vector<journal::RecordId> skipped_ids_;
 };
 
 }  // namespace server_sync

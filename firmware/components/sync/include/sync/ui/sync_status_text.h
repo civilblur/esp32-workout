@@ -8,7 +8,8 @@
 
 namespace server_sync {
 
-// The status bar's word: NOT PAIRED, 3 WAITING, OFFLINE, SYNCED, SYNC STOPPED, or empty (paired, no cycle ended yet).
+// The status bar's word, first match: NOT PAIRED, SYNC STOPPED (refused or journal full), 3 WAITING, OFFLINE, SYNCED,
+// or empty (paired, no cycle ended yet).
 std::string make_status_word(const SyncStatus& status);
 
 // Settings → Server's value: Not paired, Server unreachable, Refused by the server, Journal full, 3 waiting,

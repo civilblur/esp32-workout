@@ -194,6 +194,27 @@ TEST_CASE("sync_rules.push_batch_fault_is_refused_with_its_code") {
   CHECK(no_body.code == "status 404");
 }
 
+TEST_CASE("sync_rules.push_other_faults_are_refused_with_their_code") {
+  const auto not_json = server_sync::judge_push(make_reply(415, R"({"error":"not_json","detail":"x"})"), kDbA, 7, 5);
+  CHECK(not_json.verdict == PushVerdict::refused);
+  CHECK(not_json.code == "not_json");
+  const auto bad_writer =
+      server_sync::judge_push(make_reply(422, R"({"error":"bad_writer","detail":"x"})"), kDbA, 7, 5);
+  CHECK(bad_writer.verdict == PushVerdict::refused);
+  CHECK(bad_writer.code == "bad_writer");
+  const auto empty_batch =
+      server_sync::judge_push(make_reply(422, R"({"error":"empty_batch","detail":"x"})"), kDbA, 7, 5);
+  CHECK(empty_batch.verdict == PushVerdict::refused);
+  CHECK(empty_batch.code == "empty_batch");
+}
+
+TEST_CASE("sync_rules.no_response_names_its_error_for_the_log") {
+  CHECK(server_sync::judge_push(make_failure(shared::Error::network_unreachable), kDbA, 7, 5).code ==
+        "network_unreachable");
+  CHECK(server_sync::judge_pull(make_failure(shared::Error::network_unreachable), kDbA, 0).code ==
+        "network_unreachable");
+}
+
 TEST_CASE("sync_rules.push_busy_or_failing_server_retries") {
   CHECK(server_sync::judge_push(make_reply(503, ""), kDbA, 7, 5).verdict == PushVerdict::retry);
   CHECK(server_sync::judge_push(make_reply(500, R"({"error":"internal","detail":"x"})"), kDbA, 7, 5).verdict ==
@@ -240,6 +261,13 @@ TEST_CASE("sync_rules.pull_page_without_a_db_id_keeps_the_known_one") {
 
 TEST_CASE("sync_rules.pull_page_from_another_database_is_db_changed") {
   const auto judgement = server_sync::judge_pull(make_reply(200, make_changes_body(30, false, kDbA)), kDbB, 10);
+  CHECK(judgement.verdict == PullVerdict::db_changed);
+  CHECK(judgement.db_id == kDbA);
+}
+
+// A restored backup: its change numbers may be below the cursor, so the database check comes before bad_next.
+TEST_CASE("sync_rules.pull_from_another_database_wins_over_bad_next") {
+  const auto judgement = server_sync::judge_pull(make_reply(200, make_changes_body(3, true, kDbA)), kDbB, 10);
   CHECK(judgement.verdict == PullVerdict::db_changed);
   CHECK(judgement.db_id == kDbA);
 }
@@ -304,7 +332,7 @@ TEST_CASE("sync_rules.pulled_records_go_in_chunks_of_25") {
   CHECK(chunks.on_appended(kAppended) == ChunkStep::next);
   CHECK(chunks.is_done());
   CHECK(chunks.get_chunk().empty());
-  CHECK(chunks.get_refused_count() == 0);
+  CHECK(chunks.get_skipped_count() == 0);
 }
 
 TEST_CASE("sync_rules.an_empty_page_is_done_at_once") {
@@ -329,9 +357,9 @@ TEST_CASE("sync_rules.a_refused_pulled_record_is_skipped_and_the_page_still_ends
   CHECK(chunks.get_chunk().size() == 5);  // back to whole chunks after the refused one
   CHECK(chunks.on_appended(kAppended) == ChunkStep::next);
   CHECK(chunks.is_done());
-  CHECK(chunks.get_refused_count() == 1);
-  REQUIRE(chunks.get_refused_ids().size() == 1);
-  CHECK(chunks.get_refused_ids().front() == make_pulled(7).id);
+  CHECK(chunks.get_skipped_count() == 1);
+  REQUIRE(chunks.get_skipped_ids().size() == 1);
+  CHECK(chunks.get_skipped_ids().front() == make_pulled(7).id);
 }
 
 TEST_CASE("sync_rules.a_page_of_refused_records_still_ends") {
@@ -340,7 +368,7 @@ TEST_CASE("sync_rules.a_page_of_refused_records_still_ends") {
   CHECK(chunks.on_appended(make_append_error(shared::Error::input_invalid)) == ChunkStep::next);
   CHECK(chunks.on_appended(make_append_error(shared::Error::input_invalid)) == ChunkStep::next);
   CHECK(chunks.is_done());
-  CHECK(chunks.get_refused_count() == 2);
+  CHECK(chunks.get_skipped_count() == 2);
 }
 
 TEST_CASE("sync_rules.a_busy_or_failed_append_repeats_the_same_chunk") {
@@ -353,7 +381,7 @@ TEST_CASE("sync_rules.a_busy_or_failed_append_repeats_the_same_chunk") {
   CHECK(chunks.on_appended(make_append_error(shared::Error::storage_full)) == ChunkStep::journal_full);
   CHECK(chunks.get_chunk().front().id == make_pulled(1).id);
   CHECK(!chunks.is_done());
-  CHECK(chunks.get_refused_count() == 0);
+  CHECK(chunks.get_skipped_count() == 0);
 }
 
 TEST_CASE("sync_rules.a_busy_single_record_is_not_skipped") {
@@ -361,7 +389,7 @@ TEST_CASE("sync_rules.a_busy_single_record_is_not_skipped") {
   CHECK(chunks.on_appended(make_append_error(shared::Error::input_invalid)) == ChunkStep::split);
   CHECK(chunks.on_appended(make_append_error(shared::Error::busy)) == ChunkStep::retry_busy);
   CHECK(chunks.get_chunk().front().id == make_pulled(1).id);
-  CHECK(chunks.get_refused_count() == 0);
+  CHECK(chunks.get_skipped_count() == 0);
 }
 
 // The same against a real journal: a pulled id with this device's prefix and a counter it never made fails the whole
@@ -387,6 +415,6 @@ TEST_CASE("sync_rules.a_pulled_id_with_this_devices_prefix_above_its_counter_is_
   CHECK(chunks.is_done());
   CHECK(written == 29);
   CHECK(append_count == 1 + 25 + 1);  // the refused chunk, its records one by one, then the last 5
-  REQUIRE(chunks.get_refused_ids().size() == 1);
-  CHECK(chunks.get_refused_ids().front() == page[6].id);
+  REQUIRE(chunks.get_skipped_ids().size() == 1);
+  CHECK(chunks.get_skipped_ids().front() == page[6].id);
 }
