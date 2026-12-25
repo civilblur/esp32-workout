@@ -12,6 +12,7 @@ enum class Error {
   storage_failed,
   network_unreachable,
   tls_rejected,
+  auth_rejected,  // Home Assistant turned the login or the token down
   remote_rejected,
   rate_limited,
   protocol_invalid,

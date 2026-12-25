@@ -1,0 +1,129 @@
+// Copied from esp32-music-display components/home_assistant/src/model/entity_options.cpp at a4cb6b61; changed: nothing
+#include "home_assistant/model/entity_options.h"
+
+#include <algorithm>
+#include <optional>
+#include <string>
+
+#include "shared/model/json.h"
+
+namespace home_assistant {
+
+namespace {
+
+char to_lower_ascii(char character) {
+  return (character >= 'A' && character <= 'Z') ? static_cast<char>(character - 'A' + 'a') : character;
+}
+
+bool is_name_before(const EntityOption& left, const EntityOption& right) {
+  const bool is_less = std::ranges::lexicographical_compare(
+      left.name, right.name, [](char a, char b) { return to_lower_ascii(a) < to_lower_ascii(b); });
+  const bool is_greater = std::ranges::lexicographical_compare(
+      right.name, left.name, [](char a, char b) { return to_lower_ascii(a) < to_lower_ascii(b); });
+  if (is_less != is_greater) {
+    return is_less;
+  }
+  return left.entity_id < right.entity_id;
+}
+
+size_t skip_spaces(std::string_view text, size_t at) {
+  while (at < text.size() && (text[at] == ' ' || text[at] == '\n' || text[at] == '\r' || text[at] == '\t')) {
+    ++at;
+  }
+  return at;
+}
+
+// The index just past the JSON value starting at `at` (an object, array, string or bare word), without parsing it.
+std::optional<size_t> find_value_end(std::string_view text, size_t at) {
+  int depth = 0;
+  bool is_in_string = false;
+  for (size_t index = at; index < text.size(); ++index) {
+    const char character = text[index];
+    if (is_in_string) {
+      if (character == '\\') {
+        ++index;
+      } else if (character == '"') {
+        is_in_string = false;
+        if (depth == 0) return index + 1;
+      }
+      continue;
+    }
+    switch (character) {
+      case '"':
+        is_in_string = true;
+        break;
+      case '{':
+      case '[':
+        ++depth;
+        break;
+      case '}':
+      case ']':
+        if (depth == 0) return index;  // a bare word ending at its container's close
+        if (--depth == 0) return index + 1;
+        break;
+      case ',':
+        if (depth == 0) return index;
+        break;
+      default:
+        break;
+    }
+  }
+  return std::nullopt;
+}
+
+// Cheap check before parsing a state: does its text mention "<domain>. for any domain?
+bool has_any_domain_text(std::string_view state_json, std::span<const std::string_view> domains) {
+  return std::ranges::any_of(domains, [state_json](std::string_view domain) {
+    return state_json.find("\"" + std::string{domain} + ".") != std::string_view::npos;
+  });
+}
+
+bool is_in_domains(std::string_view entity_id, std::span<const std::string_view> domains) {
+  return std::ranges::any_of(domains, [entity_id](std::string_view domain) {
+    return entity_id.size() > domain.size() && entity_id.starts_with(domain) && entity_id[domain.size()] == '.';
+  });
+}
+
+}  // namespace
+
+shared::Result<std::vector<EntityOption>> parse_entity_options(std::string_view states_json,
+                                                               std::span<const std::string_view> domains) {
+  size_t at = skip_spaces(states_json, 0);
+  if (at >= states_json.size() || states_json[at] != '[') {
+    return std::unexpected(shared::Error::protocol_invalid);
+  }
+  at = skip_spaces(states_json, at + 1);
+  std::vector<EntityOption> options;
+  while (at < states_json.size() && states_json[at] != ']') {
+    const std::optional<size_t> end = find_value_end(states_json, at);
+    if (!end || *end == at) {  // no value there (a stray "}"): it would never move on
+      return std::unexpected(shared::Error::protocol_invalid);
+    }
+    const std::string_view state_json = states_json.substr(at, *end - at);
+    if (has_any_domain_text(state_json, domains)) {
+      auto parsed = shared::parse_json(state_json);
+      if (!parsed) {
+        return std::unexpected(parsed.error());
+      }
+      const std::optional<std::string> entity_id = shared::get_json_string(parsed->get(), "entity_id");
+      if (entity_id && is_in_domains(*entity_id, domains)) {
+        const cJSON* attributes = cJSON_GetObjectItemCaseSensitive(parsed->get(), "attributes");
+        options.push_back({*entity_id, shared::get_json_string(attributes, "friendly_name").value_or(*entity_id),
+                           shared::get_json_string(parsed->get(), "state").value_or(""),
+                           shared::get_json_string(attributes, "device_class").value_or(""),
+                           shared::get_json_string(attributes, "unit_of_measurement").value_or("")});
+      }
+    }
+    at = skip_spaces(states_json, *end);
+    if (at < states_json.size() && states_json[at] == ',') {
+      at = skip_spaces(states_json, at + 1);
+    }
+  }
+  if (at >= states_json.size()) {
+    return std::unexpected(shared::Error::protocol_invalid);
+  }
+  std::ranges::sort(options, is_name_before);
+  return options;
+}
+
+}  // namespace home_assistant

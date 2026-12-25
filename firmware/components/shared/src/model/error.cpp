@@ -9,6 +9,7 @@ std::string_view to_error_name(Error error) {
     case Error::storage_failed: return "storage_failed";
     case Error::network_unreachable: return "network_unreachable";
     case Error::tls_rejected: return "tls_rejected";
+    case Error::auth_rejected: return "auth_rejected";
     case Error::remote_rejected: return "remote_rejected";
     case Error::rate_limited: return "rate_limited";
     case Error::protocol_invalid: return "protocol_invalid";
