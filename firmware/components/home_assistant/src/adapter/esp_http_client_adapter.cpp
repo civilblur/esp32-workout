@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/src/adapter/esp_http_client_adapter.cpp at a4cb6b61; changed: Scheduler given; secret log tags; no outgoing gate (HaService applies it) or activity tracking; ESP_LOG
+// Copied from esp32-music-display components/home_assistant/src/adapter/esp_http_client_adapter.cpp at a4cb6b61; changed: Scheduler given; secret log tags; whole-request deadline; no outgoing gate (HaService applies it) or activity tracking; ESP_LOG
 // HttpClient over esp_http_client: one worker task, requests in order, results posted to the main loop.
 // Memory: the worker's stack (TLS handshakes and streamed bodies run on it) is in PSRAM; nothing on this task touches
 // flash. esp_http_client's small header buffers are internal RAM; the response body is a std::vector sized from
@@ -6,6 +6,10 @@
 // over CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL). Each growth is checked against a trial allocation first: a body memory
 // cannot hold fails with too_large. A streamed body (send_streamed_request) is never held: the callback pulls it
 // through EspBodyStream, on the worker task, within kStreamedBodyTimeoutMs.
+// Time: every other request has kRequestTimeoutMs in all (connect, write, headers and body), each step waiting at most
+// kNetworkTimeoutMs of what is left. esp_http_client reads on inside one call while bytes keep coming, so
+// on_http_event shortens its timeout to what is left as headers and body arrive. A single header line that trickles in
+// forever gives no event and is not bounded.
 #include "home_assistant/adapter/esp_http_client_adapter.h"
 
 #include <strings.h>
@@ -25,7 +29,8 @@
 #include "freertos/idf_additions.h"
 #include "mbedtls/x509.h"
 #include "shared/adapter/heap_room.h"
-#include "shared/model/secret_log_tags.h"
+#include "shared/adapter/secret_log_levels.h"
+#include "shared/model/step_timeout.h"
 
 namespace home_assistant {
 namespace {
@@ -39,7 +44,30 @@ constexpr int kRxBufferBytes = 2048;        // esp_http_client's receive buffer 
 constexpr int kTxBufferBytes = 1024;        // request line and headers (a bearer token is about 200 bytes)
 constexpr size_t kReadChunkBytes = 4096;
 constexpr size_t kBodySpareBytes = 256 * 1024;  // left free after a body: room for its parse
+constexpr int64_t kRequestTimeoutMs = 20'000;       // a whole request whose body is kept
 constexpr int64_t kStreamedBodyTimeoutMs = 60'000;  // a whole streamed body, however it trickles in
+
+int64_t get_now_ms() { return esp_timer_get_time() / 1000; }
+
+// What the worker's request shares with on_http_event: the deadline now running and the reply's Date header.
+struct Exchange {
+  int64_t deadline_ms = 0;
+  std::string date_header;
+
+  // The next step's timeout; 0: the deadline has passed.
+  int get_step_timeout_ms() const { return shared::get_step_timeout_ms(get_now_ms(), deadline_ms, kNetworkTimeoutMs); }
+};
+
+// Sets the next step's timeout; false, logged, when the deadline has passed.
+bool start_step(esp_http_client_handle_t client, const Exchange& exchange) {
+  const int timeout_ms = exchange.get_step_timeout_ms();
+  if (timeout_ms == 0) {
+    ESP_LOGW(kLogTag, "reply too slow");
+    return false;
+  }
+  esp_http_client_set_timeout_ms(client, timeout_ms);
+  return true;
+}
 
 // Closes and frees the esp_http_client when a request ends, on every path.
 struct ClientCleanup {
@@ -73,7 +101,7 @@ bool reserve_body(std::vector<uint8_t>& body, size_t capacity_bytes) {
 // Reads the whole body. too_large as soon as it passes max_bytes or memory has no room for it; network_unreachable
 // when the read fails. Without a Content-Length the body grows by doubling, each step checked first.
 shared::Result<std::vector<uint8_t>> read_body(esp_http_client_handle_t client, int64_t content_length,
-                                               size_t max_bytes) {
+                                               size_t max_bytes, const Exchange& exchange) {
   const auto too_large = std::unexpected(shared::Error::too_large);
   std::vector<uint8_t> body;
   if (content_length > 0) {
@@ -93,6 +121,7 @@ shared::Result<std::vector<uint8_t>> read_body(esp_http_client_handle_t client, 
     }
     const size_t chunk_bytes = std::min(body.capacity() - used_bytes, kReadChunkBytes);
     body.resize(used_bytes + chunk_bytes);
+    if (!start_step(client, exchange)) return std::unexpected(shared::Error::network_unreachable);
     const int read_bytes =
         esp_http_client_read(client, reinterpret_cast<char*>(body.data() + used_bytes), static_cast<int>(chunk_bytes));
     if (read_bytes < 0) return std::unexpected(shared::Error::network_unreachable);
@@ -109,19 +138,15 @@ shared::Result<std::vector<uint8_t>> read_body(esp_http_client_handle_t client, 
 // A 2xx body as the streamed request's callback reads it.
 class EspBodyStream final : public HttpBodyStream {
  public:
-  EspBodyStream(esp_http_client_handle_t client, int64_t content_length, size_t max_bytes)
-      : client_(client),
-        content_length_(content_length),
-        max_bytes_(max_bytes),
-        deadline_us_(esp_timer_get_time() + kStreamedBodyTimeoutMs * 1000) {}
+  // Starts the body's own deadline in `exchange`.
+  EspBodyStream(esp_http_client_handle_t client, int64_t content_length, size_t max_bytes, Exchange& exchange)
+      : client_(client), content_length_(content_length), max_bytes_(max_bytes), exchange_(exchange) {
+    exchange_.deadline_ms = get_now_ms() + kStreamedBodyTimeoutMs;
+  }
 
   shared::Result<size_t> fetch_body_bytes(std::span<uint8_t> buffer) override {
     if (buffer.empty()) return size_t{0};
-    if (esp_timer_get_time() > deadline_us_) {
-      ESP_LOGW(kLogTag, "streamed reply too slow: %u bytes in %lld s", static_cast<unsigned>(read_bytes_),
-               static_cast<long long>(kStreamedBodyTimeoutMs / 1000));
-      return std::unexpected(shared::Error::network_unreachable);
-    }
+    if (!start_step(client_, exchange_)) return std::unexpected(shared::Error::network_unreachable);
     const size_t chunk_bytes = std::min(buffer.size(), kReadChunkBytes);
     const int read_bytes = esp_http_client_read(client_, reinterpret_cast<char*>(buffer.data()),
                                                 static_cast<int>(chunk_bytes));
@@ -146,16 +171,21 @@ class EspBodyStream final : public HttpBodyStream {
   esp_http_client_handle_t client_;
   int64_t content_length_;
   size_t max_bytes_;
-  int64_t deadline_us_;
+  Exchange& exchange_;
   size_t read_bytes_ = 0;
 };
 
-// Keeps the reply's Date header (Home Assistant's clock, the board's first source of time) in the request's
-// user data. Runs on the worker task, inside esp_http_client_fetch_headers.
+// Keeps the reply's Date header (Home Assistant's clock, the board's first source of time) in the request's Exchange,
+// and shortens the client's timeout to what the deadline leaves (0 once passed: a read with nothing waiting returns).
+// Runs on the worker task, inside esp_http_client_fetch_headers and esp_http_client_read.
 esp_err_t on_http_event(esp_http_client_event_t* event) {
+  auto& exchange = *static_cast<Exchange*>(event->user_data);
+  if (event->event_id == HTTP_EVENT_ON_HEADER || event->event_id == HTTP_EVENT_ON_DATA) {
+    esp_http_client_set_timeout_ms(event->client, exchange.get_step_timeout_ms());
+  }
   if (event->event_id == HTTP_EVENT_ON_HEADER && event->header_key != nullptr && event->header_value != nullptr &&
       strcasecmp(event->header_key, "Date") == 0) {
-    static_cast<std::string*>(event->user_data)->assign(event->header_value);
+    exchange.date_header.assign(event->header_value);
   }
   return ESP_OK;
 }
@@ -167,14 +197,14 @@ shared::Result<HttpResponse> send_blocking_request(const HttpRequest& request,
   esp_http_client_config_t config = {};
   config.url = request.url.c_str();
   config.method = request.method == HttpMethod::post ? HTTP_METHOD_POST : HTTP_METHOD_GET;
-  config.timeout_ms = kNetworkTimeoutMs;
+  Exchange exchange{.deadline_ms = get_now_ms() + kRequestTimeoutMs, .date_header = {}};
+  config.timeout_ms = exchange.get_step_timeout_ms();  // the connect's
   config.disable_auto_redirect = true;
   config.buffer_size = kRxBufferBytes;
   config.buffer_size_tx = kTxBufferBytes;
   config.crt_bundle_attach = esp_crt_bundle_attach;  // used for https only
-  std::string date_header;
   config.event_handler = on_http_event;
-  config.user_data = &date_header;
+  config.user_data = &exchange;
   esp_http_client_handle_t client = esp_http_client_init(&config);
   if (client == nullptr) return std::unexpected(shared::Error::network_unreachable);  // a URL it cannot parse
   const ClientCleanup cleanup{client};
@@ -189,18 +219,20 @@ shared::Result<HttpResponse> send_blocking_request(const HttpRequest& request,
   if (esp_http_client_open(client, static_cast<int>(request.body.size())) != ESP_OK) {
     return std::unexpected(to_connect_error(client));
   }
-  if (!request.body.empty() &&
-      esp_http_client_write(client, request.body.data(), static_cast<int>(request.body.size())) !=
-          static_cast<int>(request.body.size())) {
-    return std::unexpected(shared::Error::network_unreachable);
+  if (!request.body.empty()) {
+    const int body_bytes = static_cast<int>(request.body.size());
+    if (!start_step(client, exchange) || esp_http_client_write(client, request.body.data(), body_bytes) != body_bytes) {
+      return std::unexpected(shared::Error::network_unreachable);
+    }
   }
+  if (!start_step(client, exchange)) return std::unexpected(shared::Error::network_unreachable);
   const int64_t content_length = esp_http_client_fetch_headers(client);
   if (content_length < 0) return std::unexpected(shared::Error::network_unreachable);
 
   HttpResponse response;
   response.status_code = esp_http_client_get_status_code(client);
   const int64_t headers_us = esp_timer_get_time();
-  response.date_header = std::move(date_header);
+  response.date_header = std::move(exchange.date_header);
   response.headers_round_trip_ms = (headers_us - sent_us) / 1000;
   response.headers_uptime_ms = headers_us / 1000;
   if (on_body_streamed) {
@@ -210,12 +242,12 @@ shared::Result<HttpResponse> send_blocking_request(const HttpRequest& request,
                static_cast<unsigned>(request.max_bytes));
       return std::unexpected(shared::Error::too_large);
     }
-    EspBodyStream stream(client, content_length, request.max_bytes);
+    EspBodyStream stream(client, content_length, request.max_bytes, exchange);
     on_body_streamed(stream);
     ESP_LOGI(kLogTag, "streamed reply: %u bytes read", static_cast<unsigned>(stream.get_read_bytes()));
     return response;
   }
-  auto body = read_body(client, content_length, request.max_bytes);
+  auto body = read_body(client, content_length, request.max_bytes, exchange);
   if (!body) return std::unexpected(body.error());
   response.body = std::move(*body);
   return response;
@@ -224,8 +256,7 @@ shared::Result<HttpResponse> send_blocking_request(const HttpRequest& request,
 }  // namespace
 
 EspHttpClient::EspHttpClient(shared::Scheduler& loop) : loop_(loop) {
-  // At debug level ESP-IDF prints every request header, the Authorization header with the bearer token among them.
-  for (const char* tag : shared::kSecretLogTags) esp_log_level_set(tag, ESP_LOG_INFO);
+  shared::hold_secret_log_tags();  // ESP-IDF's debug lines print the Authorization header
   if (xTaskCreatePinnedToCoreWithCaps(on_worker_started, "ha_http", kWorkerStackBytes, this, kWorkerPriority,
                                       &worker_task_, tskNO_AFFINITY, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
     worker_task_ = nullptr;

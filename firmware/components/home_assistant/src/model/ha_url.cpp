@@ -1,5 +1,9 @@
-// Copied from esp32-music-display components/home_assistant/src/model/ha_url.cpp at a4cb6b61; changed: nothing
+// Copied from esp32-music-display components/home_assistant/src/model/ha_url.cpp at a4cb6b61; changed: check_discovered_url added
 #include "home_assistant/model/ha_url.h"
+
+#include <algorithm>
+
+#include "shared/model/outgoing_allowlist.h"
 
 namespace home_assistant {
 
@@ -17,6 +21,11 @@ std::string_view to_trimmed(std::string_view text) {
 }
 
 bool has_prefix(std::string_view text, std::string_view prefix) { return text.substr(0, prefix.size()) == prefix; }
+
+// What a host name or an IP address is made of (make_outgoing_destination gives it in lower case).
+bool is_host_char(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_' || c == ':';
+}
 
 }  // namespace
 
@@ -86,6 +95,19 @@ std::optional<std::string> make_discovered_url(const std::map<std::string, std::
     }
   }
   return std::nullopt;
+}
+
+std::optional<std::string> check_discovered_url(std::string_view value) {
+  const bool is_https = has_prefix(value, "https://");
+  if (!is_https && !has_prefix(value, "http://")) return std::nullopt;
+  if (std::ranges::any_of(value, [](char c) { return c <= 0x20 || c >= 0x7F; })) return std::nullopt;
+  const std::string_view scheme = is_https ? "https://" : "http://";
+  std::string_view authority = value.substr(scheme.size());
+  if (authority.ends_with('/')) authority.remove_suffix(1);
+  if (authority.find_first_of("/?#@\\") != std::string_view::npos) return std::nullopt;
+  const auto destination = shared::make_outgoing_destination(value);
+  if (!destination || !std::ranges::all_of(destination->host, is_host_char)) return std::nullopt;
+  return std::string{scheme} + shared::to_destination_text(*destination);
 }
 
 }  // namespace home_assistant

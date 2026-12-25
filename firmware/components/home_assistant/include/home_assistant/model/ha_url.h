@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/include/home_assistant/model/ha_url.h at a4cb6b61; changed: nothing
+// Copied from esp32-music-display components/home_assistant/include/home_assistant/model/ha_url.h at a4cb6b61; changed: check_discovered_url added
 #pragma once
 
 #include <map>
@@ -28,5 +28,11 @@ std::string make_resource_url(std::string_view ha_url, std::string_view path);
 
 // The URL from an mDNS `_home-assistant._tcp` TXT record: `internal_url`, else `base_url`, else nullopt.
 std::optional<std::string> make_discovered_url(const std::map<std::string, std::string>& txt_records);
+
+// A discovered value (anyone on the LAN can send it) → `scheme://host:port`, rebuilt from those three only (the
+// scheme's own port when it has none; a lone trailing `/` is dropped). nullopt unless it is an http or https URL with
+// a host: a user name, a path, a query, a fragment, a space or control character, and anything but a host name or an
+// address are refused.
+std::optional<std::string> check_discovered_url(std::string_view value);
 
 }  // namespace home_assistant

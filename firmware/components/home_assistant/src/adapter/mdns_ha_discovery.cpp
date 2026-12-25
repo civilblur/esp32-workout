@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/src/adapter/mdns_ha_discovery.cpp at a4cb6b61; changed: Scheduler given; ESP_LOG
+// Copied from esp32-music-display components/home_assistant/src/adapter/mdns_ha_discovery.cpp at a4cb6b61; changed: Scheduler given; discovered URLs checked and rebuilt; ESP_LOG, host and port only
 // HaDiscovery over the mDNS component. Each fetch runs its blocking query on a short task; a mutex keeps one query
 // at a time. mDNS runs only during a query: started before it, freed after it (its task, queue and sockets; its task's
 // stack and memory are in PSRAM, sdkconfig.defaults).
@@ -36,14 +36,18 @@ struct Query {
   DiscoveredCallback on_done;
 };
 
-// One answer → URL: its TXT records, else its IPv4 address and port.
+// One answer → URL: its TXT records (checked: nullopt when refused), else its IPv4 address and port.
 std::optional<std::string> make_answer_url(const mdns_result_t& answer) {
   std::map<std::string, std::string> txt_records;
   for (size_t index = 0; index < answer.txt_count; ++index) {
     const mdns_txt_item_t& item = answer.txt[index];
     if (item.key != nullptr) txt_records[item.key] = item.value != nullptr ? item.value : "";
   }
-  if (auto url = make_discovered_url(txt_records)) return url;
+  if (const auto value = make_discovered_url(txt_records)) {
+    auto url = check_discovered_url(*value);
+    if (!url) ESP_LOGW(kLogTag, "discovered URL refused");  // never the value: anyone on the LAN can send it
+    return url;
+  }
   for (const mdns_ip_addr_t* address = answer.addr; address != nullptr; address = address->next) {
     if (address->addr.type == ESP_IPADDR_TYPE_V4 && answer.port != 0) {
       char url[40];
@@ -72,8 +76,8 @@ std::optional<std::string> fetch_url_blocking() {
   }
   mdns_query_results_free(answers);
   mdns_free();
-  // A discovered URL is a base URL (no path or query), safe to log.
-  ESP_LOGI(kLogTag, "discovered %s", url ? url->c_str() : "nothing");
+  // Both kinds of URL are `scheme://host:port`: the log shows the host and port.
+  ESP_LOGI(kLogTag, "discovered %s", url ? url->c_str() + url->find("//") + 2 : "nothing");
   return url;
 }
 

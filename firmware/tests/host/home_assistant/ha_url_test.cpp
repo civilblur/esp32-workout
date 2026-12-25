@@ -1,4 +1,4 @@
-// Copied from esp32-music-display tests/host/home_assistant/ha_url_test.cpp at a4cb6b61; changed: nothing
+// Copied from esp32-music-display tests/host/home_assistant/ha_url_test.cpp at a4cb6b61; changed: check_discovered_url cases added
 #include "home_assistant/model/ha_url.h"
 
 #include <doctest/doctest.h>
@@ -46,4 +46,25 @@ TEST_CASE("make_discovered_url prefers internal_url") {
         "http://b:8123");
   CHECK(home_assistant::make_discovered_url({{"base_url", "http://a:8123"}}) == "http://a:8123");
   CHECK_FALSE(home_assistant::make_discovered_url({}).has_value());
+}
+
+TEST_CASE("check_discovered_url rebuilds scheme, host and port") {
+  CHECK(home_assistant::check_discovered_url("http://192.168.1.20:8123") == "http://192.168.1.20:8123");
+  CHECK(home_assistant::check_discovered_url("https://HA.Example.com:443/") == "https://ha.example.com:443");
+  CHECK(home_assistant::check_discovered_url("http://homeassistant.local") == "http://homeassistant.local:80");
+  CHECK(home_assistant::check_discovered_url("https://ha.example.com") == "https://ha.example.com:443");
+  CHECK(home_assistant::check_discovered_url("http://[fd00::1]:8123") == "http://[fd00::1]:8123");
+}
+
+TEST_CASE("check_discovered_url refuses anything more than scheme, host and port") {
+  for (const char* value : {
+           "http://user@ha.local:8123", "http://user:secret@ha.local", "http://ha.local:8123@evil.example",
+           "http://ha.local:8123\n", "http://ha\x1b[2J.local", "http://ha.local :8123", " http://ha.local",
+           "http://ha.local\x7f", "http://h\xc3\xa4.local", "http://ha.local:8123/lovelace", "http://ha.local//",
+           "http://ha.local:8123?token=t", "http://ha.local/?q", "http://ha.local:8123#x", "http://ha.local\\x",
+           "http://ha%2elocal", "http://ha\"local", "ha.local:8123", "ftp://ha.local", "ws://ha.local",
+           "http://", "http://:8123", "http://ha.local:", "http://ha.local:0", "http://ha.local:65536", ""}) {
+    CAPTURE(value);
+    CHECK_FALSE(home_assistant::check_discovered_url(value).has_value());
+  }
 }

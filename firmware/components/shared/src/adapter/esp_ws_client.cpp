@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/src/adapter/esp_ws_client.cpp at a4cb6b61; changed: moved to shared; bearer header, close code and refused upgrade; secret log tags; no outgoing gate (HaService applies it) or activity tracking
+// Copied from esp32-music-display components/home_assistant/src/adapter/esp_ws_client.cpp at a4cb6b61; changed: moved to shared; bearer header, close code and refused upgrade; secret log tags; no outgoing gate (HaService applies it) or activity tracking; Scheduler, core and stack given; tags ha_ws and ha_ws_close now ws and ws_close; ESP_LOGI for shared::log_info
 // shared::WsClient over esp_websocket_client. The client's own task runs the connection and calls on_ws_event; every
 // event becomes a job on the main loop tagged with its socket's count, and the main loop drops events of a socket it
 // has moved past. Stopping a client blocks until its task ends (up to the 10 s connect timeout), so a short closer task
@@ -20,8 +20,8 @@
 #include "freertos/task.h"
 #include "shared/adapter/heap_room.h"
 #include "shared/adapter/psram_memory.h"
+#include "shared/adapter/secret_log_levels.h"
 #include "shared/model/frame_assembler.h"
-#include "shared/model/secret_log_tags.h"
 
 namespace shared {
 namespace {
@@ -69,9 +69,7 @@ void EspWsClient::start_socket(std::string url, std::string bearer_token) {
   stop_socket();
   // Debug lines of these tags print the upgrade's headers. transport_ws prints them at ERROR too (a failed write of the
   // upgrade): off for good once a token goes out.
-  for (const char* tag : kSecretLogTags) {
-    if (std::string_view(tag) != "transport_ws") esp_log_level_set(tag, ESP_LOG_INFO);
-  }
+  hold_secret_log_tags();
   if (!bearer_token.empty()) esp_log_level_set("transport_ws", ESP_LOG_NONE);
   auto* socket = new Socket{this, ++socket_count_, &loop_, nullptr, FrameAssembler{get_psram_memory()}};
 
@@ -152,7 +150,7 @@ void EspWsClient::apply_socket_finished(uint32_t socket_count, int32_t http_stat
     start_socket_close(socket_);  // its task has ended: frees it at once
     socket_ = nullptr;
   }
-  if (http_status != 0 && http_status != kSwitchingProtocols) {
+  if (http_status > 0 && http_status != kSwitchingProtocols) {  // -1: a reply that is not HTTP
     ESP_LOGI(kLogTag, "upgrade refused: HTTP %d", static_cast<int>(http_status));
     if (on_upgrade_refused) on_upgrade_refused(http_status);
     return;

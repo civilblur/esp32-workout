@@ -32,7 +32,7 @@
 #include "mbedtls/x509.h"
 #include "shared/adapter/heap_room.h"
 #include "shared/model/request_gap.h"
-#include "shared/model/secret_log_tags.h"
+#include "shared/adapter/secret_log_levels.h"
 
 namespace shared {
 namespace {
@@ -460,7 +460,7 @@ Result<HttpResponse> send_blocking_request(Connections& connections, const HttpR
 EspHttpClient::EspHttpClient() {
   // At debug level ESP-IDF prints every request header, the Authorization header with the bearer token among them, and
   // the log hook keeps lines in the log ring. Held at INFO here: the build's log level is a local setting (sdkconfig).
-  for (const char* tag : kSecretLogTags) esp_log_level_set(tag, ESP_LOG_INFO);
+  hold_secret_log_tags();
   if (xTaskCreatePinnedToCore(on_worker_started, "http", kWorkerStackBytes, this, kWorkerPriority, &worker_task_,
                               kWorkerCore) != pdPASS) {
     worker_task_ = nullptr;

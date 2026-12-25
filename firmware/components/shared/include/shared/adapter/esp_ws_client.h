@@ -22,6 +22,9 @@ namespace shared {
 class EspWsClient final : public WsClient {
  public:
   // `loop` runs the callbacks. The client's task: pinned to `core`, its stack of `stack_bytes` in PSRAM.
+  // Core 1 by default: on core 0 each received message (TLS decrypt) held off the panel's bounce-buffer refill there
+  // now and then, and a late refill shifts the rest of that frame by 15 lines, a glitch row at Home Assistant's
+  // message rate.
   explicit EspWsClient(Scheduler& loop, int core = 1, uint32_t stack_bytes = 8192)
       : loop_(loop), core_(core), stack_bytes_(stack_bytes) {}
   EspWsClient(const EspWsClient&) = delete;
