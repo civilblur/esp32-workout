@@ -6,7 +6,7 @@
 //   session.double_tap  two taps on LOG log one set, also with HOME and back between them
 //   session.busy_variant  while the first LOG is being written the variant tags are off and a tap changes nothing
 //   session.journal_unavailable  a journal that can't be read: LOG off from the start, the storage line
-//   session.journal_read_only    the same under a running session: no rest, the storage line above LOG
+//   session.journal_read_only    the same under a running session: the rest and a one-line storage line above LOG
 //   session.other_write  SETTINGS' write still in flight as the session opens: LOG comes back when it ends
 //   session.full        a full journal: the refusal, the form's values kept
 //   session.ended       2 h after the last set the screen starts again
@@ -340,7 +340,7 @@ void open_journal_unavailable() {
   start_sim_app({.is_journal_unavailable = true});
   tap("Other routine");
   tap("Routine B");
-  expect_text("Can't read the log. Nothing was erased");
+  expect_text("Log unreadable. Nothing erased");
   expect(lv_color_eq(lv_obj_get_style_text_color(get_error(), LV_PART_MAIN), ui_kit::kColorWarn),
          "the storage line is not in warn");
   lv_obj_t* main_part = lv_obj_get_child(get_split(), 0);
@@ -350,7 +350,7 @@ void open_journal_unavailable() {
   // A tag still shows the other variant.
   tap("B2");
   expect_text("Decline press");
-  expect_text("Can't read the log. Nothing was erased");
+  expect_text("Log unreadable. Nothing erased");
   check_state("session journal unavailable");
 }
 
@@ -358,14 +358,17 @@ void open_journal_unavailable() {
 void open_journal_read_only() {
   start_sim_app({.running_minutes_ago = 1, .is_journal_read_only = true});
   tap("Routine B · B1");  // HOME's button is off
-  expect_text("Newer log version. Nothing is saved");
-  expect_no_text("+1 min");  // no rest: nothing can be logged after it
+  expect_text("Newer log. Nothing is saved");
+  expect_text("+1 min");  // the rest counts down all the same
+  expect(lv_obj_get_height(get_error()) == 22, "the storage line is not one line");
   expect(!lv_obj_has_flag(lv_obj_get_child(get_split(), 0), LV_OBJ_FLAG_CLICKABLE), "LOG takes a tap");
   check_state("session journal read only");
   // The tightest: a name of two lines. Its row's name is cut in the list, so the row is tapped by its place.
   lv_obj_send_event(lv_obj_get_child(get_list(), 5), LV_EVENT_CLICKED, nullptr);
   settle();
-  expect_text("Newer log version. Nothing is saved");
+  expect_text("Newer log. Nothing is saved");
+  expect(lv_obj_get_height(get_error()) == 22, "the storage line is not one line");
+  expect_text("+1 min");
   check_state("session journal read only, long name");
 }
 

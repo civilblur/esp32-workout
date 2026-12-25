@@ -118,6 +118,9 @@ COPY(set_detail, "{0} kg × {1}", "{0} kg × {1}", "{0} kg × {1}")
 COPY(add_minute, "+1 min", "+1 min", "+1 min")
 COPY(log_failed, "Not saved. Try again", "Not saved. Try again", "Not saved. Try again")
 COPY(log_full, "Not saved: the training log is full", "Not saved: the training log is full", "Not saved: the training log is full")
+// The session screen's one-line storage words (the rest shows under them); HOME's card says the long ones.
+COPY(session_log_unreadable, "Log unreadable. Nothing erased", "Log unreadable. Nothing erased", "Log unreadable. Nothing erased")
+COPY(session_log_newer, "Newer log. Nothing is saved", "Newer log. Nothing is saved", "Newer log. Nothing is saved")
 // The dumbbell and how-to layers.
 COPY(how_to, "How to", "How to", "How to")
 COPY(no_note, "No note yet", "No note yet", "No note yet")
