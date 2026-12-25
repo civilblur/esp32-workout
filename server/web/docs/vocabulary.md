@@ -123,7 +123,7 @@ names only and never appear in a token name.
 | `axis` | Which way a region scrolls: `y`, `x` or `both` |
 | `level` | A heading's rank in the page's outline: 1, 2 or 3 |
 | `name` | Which icon (on a form control it is HTML's `name`) |
-| `icon` | The icon a control shows; `iconStart`: the one before its text |
+| `icon` | The icon a control shows; `iconStart`: the one before its text; `iconSize`: its size step |
 | `ariaLabel` | The read-out name, where the visible label is not enough |
 | `error` | What is wrong with a field's value |
 | `unit` | The small word or sign after a value |

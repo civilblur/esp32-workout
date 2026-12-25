@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
@@ -53,6 +55,7 @@ test('a disabled button does not', async () => {
   const onClick = vi.fn();
   render(<SbButton label="Save" disabled onClick={onClick} />);
   expect(screen.getByRole('button')).toBeDisabled();
+  expect(screen.getByRole('button')).toHaveAttribute('data-disabled', 'true');
   await userEvent.click(screen.getByRole('button'));
   expect(onClick).not.toHaveBeenCalled();
 });
@@ -62,6 +65,7 @@ test('a loading button is busy and ignores clicks', async () => {
   render(<SbButton label="Save" loading onClick={onClick} />);
   const button = screen.getByRole('button');
   expect(button).toHaveAttribute('aria-busy', 'true');
+  expect(button).toHaveAttribute('data-loading', 'true');
   expect(button).toHaveAttribute('aria-disabled', 'true');
   expect(button).toBeEnabled(); // it keeps the focus it had
   await userEvent.click(button);
@@ -84,4 +88,8 @@ test('a submit button submits its form, and not while loading', async () => {
   await userEvent.click(screen.getByRole('button'));
   await userEvent.type(screen.getByRole('textbox'), '{Enter}');
   expect(onSubmit).toHaveBeenCalledTimes(1);
+});
+
+test('the label stays on one line', () => {
+  expect(readFileSync(join(import.meta.dirname, 'SbButton.css'), 'utf8')).toContain('white-space: nowrap;');
 });

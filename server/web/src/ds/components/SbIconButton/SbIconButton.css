@@ -17,18 +17,21 @@
 
   [data-component="SbIconButton"][data-variant="secondary"] {
     border-color: rgb(var(--sb-color-outline));
+  }
+
+  [data-component="SbIconButton"][data-tone="default"] {
     color: rgb(var(--sb-color-on-surface));
   }
 
-  [data-component="SbIconButton"][data-variant="ghost"] {
+  [data-component="SbIconButton"][data-tone="description"] {
     color: rgb(var(--sb-color-description));
   }
 
-  [data-component="SbIconButton"]:disabled {
+  [data-component="SbIconButton"][data-disabled] {
     color: rgb(var(--sb-color-disabled));
   }
 
-  [data-component="SbIconButton"][data-variant="secondary"]:disabled {
+  [data-component="SbIconButton"][data-variant="secondary"][data-disabled] {
     border-color: rgb(var(--sb-color-disabled));
   }
 }

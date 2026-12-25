@@ -1,11 +1,11 @@
-/* The mockups' outlined tag (NEXT, HIDDEN). It states; it takes no input. */
+/* The outlined tag, as the mockups' HIDDEN. It states; it takes no input. (Their NEXT is plain label text.) */
 @layer components {
   [data-component="SbBadge"] {
     display: inline-flex;
     flex-shrink: 0;
     padding-inline: var(--sb-space-xs);
     /* approved-override: a hairline's 1 px */
-    border: 1px solid rgb(var(--sb-color-outline));
+    border: 1px solid rgb(var(--sb-color-disabled));
   }
 
   [data-component="SbBadge"][data-variant="accent"] {

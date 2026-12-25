@@ -39,7 +39,7 @@ export type { SbButtonProps, SbButtonSize, SbButtonVariant } from './components/
 export { SbChip } from './components/SbChip/SbChip';
 export type { SbChipProps } from './components/SbChip/SbChip';
 export { SbIconButton } from './components/SbIconButton/SbIconButton';
-export type { SbIconButtonProps, SbIconButtonVariant } from './components/SbIconButton/SbIconButton';
+export type { SbIconButtonProps, SbIconButtonTone, SbIconButtonVariant } from './components/SbIconButton/SbIconButton';
 export { SbRadio } from './components/SbRadio/SbRadio';
 export type { SbRadioProps } from './components/SbRadio/SbRadio';
 

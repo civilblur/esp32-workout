@@ -7,7 +7,8 @@
 - Shells: `SbCard`, `SbListRow`, `SbField` (with `SbOptionItem`), `SbReadout`, `SbActionGroup`; the `sb-shell`
   container name.
 - Elements: `SbButton`, `SbIconButton`, `SbChip`, `SbRadio`, `SbBadge`; the shared state layer
-  (`foundation/stateLayer.css`), the `--sb-opacity-hover` token and the text tone `inherit`.
+  (`foundation/stateLayer.css`), the `--sb-opacity-hover` token and the text tone `inherit`. `SbIconButton` draws a
+  16 px on-surface icon (`tone`, `iconSize`); the neutral `SbBadge` border is the disabled grey.
 - Primitives: `SbBox`, `SbSurface` (internal), `SbScroll`, `SbText`, `SbHeading`, `SbIcon`, `SbDivider`, their
   examples and READMEs, `docs/components.md`. The examples test now fails a component without examples or one missing
   from the barrel.

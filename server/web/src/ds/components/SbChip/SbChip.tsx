@@ -29,6 +29,7 @@ export function SbChip({ label, pressed, onPressedChange, className, ...rest }: 
       aria-pressed={pressed}
       data-component="SbChip"
       data-pressed={pressed || undefined}
+      data-disabled={rest.disabled || undefined}
       className={cx('sb-state-layer', className)}
     >
       <SbText variant="body" tone="inherit">

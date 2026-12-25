@@ -66,6 +66,8 @@ export function SbButton({
       data-component="SbButton"
       data-variant={variant}
       data-size={size}
+      data-disabled={rest.disabled || undefined}
+      data-loading={loading || undefined}
       className={cx('sb-state-layer', resolveDimension({ width }), className)}
     >
       {iconStart && <SbIcon name={iconStart} size="sm" />}

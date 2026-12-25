@@ -1,6 +1,6 @@
 # SbBadge
 
-A small outlined tag (`NEXT`, `HIDDEN`). Layer: elements.
+A small outlined tag (`HIDDEN`). Layer: elements. The mockups' `NEXT` label is not outlined: use `SbText` there.
 
 ```tsx
 <SbBadge label={copy.next} variant="accent" />

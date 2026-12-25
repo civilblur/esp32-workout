@@ -37,6 +37,7 @@ test('a disabled chip does not toggle; className and ref reach the button', asyn
   const ref = createRef<HTMLButtonElement>();
   render(<SbChip label="Back" pressed disabled onPressedChange={onPressedChange} className="own" ref={ref} />);
   expect(ref.current).toBeDisabled();
+  expect(ref.current).toHaveAttribute('data-disabled', 'true');
   expect(ref.current).toHaveClass('own');
   await userEvent.click(screen.getByRole('button'));
   expect(onPressedChange).not.toHaveBeenCalled();

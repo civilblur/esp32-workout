@@ -21,7 +21,7 @@ Every value comes from `../../../docs/DESIGN-LANGUAGE.md`; nothing is re-picked.
 | --- | --- | --- |
 | Source | `colorSource`, `groupHueSource`, `groupHue` in `source.ts` | the renderers only |
 | Scale | `--sb-text-*`, `--sb-space-*`, `--sb-width-*`, `--sb-duration-*` | roles, utilities |
-| Role | `--sb-color-*`, `--sb-opacity-scrim`, `--sb-gradient-*`, `--sb-font-family` | components |
+| Role | `--sb-color-*`, `--sb-opacity-scrim`, `--sb-opacity-hover`, `--sb-gradient-*`, `--sb-font-family` | components |
 | Composite | `--sb-type-{role}-{step}-{size,weight,leading,tracking,case}` | `text-sb-{role}-{step}` |
 | Component | `--sb-{component}[-{part}]-{property}` | that component's `.css` only |
 
@@ -30,6 +30,8 @@ Every value comes from `../../../docs/DESIGN-LANGUAGE.md`; nothing is re-picked.
 `--sb-{category}-{role}[-{variant}][-{state}][-{property}]`.
 
 - Colours are RGB channels: `rgb(var(--sb-color-accent))`, with an alpha `rgb(var(--sb-color-accent) / 0.5)`.
+- `--sb-opacity-hover` (0.06 of on-surface, the state layer's hover tint) is not from the mockups or the design
+  language: they draw no hover. It takes the accent fade's faintest step.
 - The scrim has its alpha in a token of its own: `rgb(var(--sb-color-scrim) / var(--sb-opacity-scrim))`.
 - A muscle group's colour is `--sb-color-group-{key}`; back-view groups are their hue mixed 30 % toward `on-surface`.
 
