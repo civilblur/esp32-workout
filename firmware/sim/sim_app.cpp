@@ -107,7 +107,7 @@ void open_sim_training(AppRun& run, const AppStart& start) {
     files.set_capacity(*files.get_total_bytes() - *files.get_free_bytes());
   }
   files.set_unreadable(start.is_journal_unavailable);
-  run.journal = std::make_unique<journal::Journal>(files, start.is_safe_start);
+  run.journal = std::make_unique<journal::Journal>(files, start.is_safe_start || start.is_journal_read_only);
   run.journal_writer = std::make_unique<journal::InlineJournalWriter>(*run.journal, SimMainLoop::get());
   run.training = std::make_unique<history::TrainingStore>(*run.journal_writer);
   // An unreadable journal stays unavailable; the store keeps the seeds.

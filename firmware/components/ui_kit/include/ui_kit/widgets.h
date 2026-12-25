@@ -199,8 +199,9 @@ void set_button_enabled(lv_obj_t* button, bool is_enabled);
 // Keeps a button in its pressed look, outline and words in the accent (a mode that is on), or lets it back.
 void set_button_latched(lv_obj_t* button, bool is_latched);
 
-// A full-width button, 48 px tall; is_content_width: as wide as its words and Gap::columns beside them. icon (ui_kit/icons.h, may be nullptr): an icon
-// before the words (Gap::icon_text), in their colour, centred with them.
+// A full-width button, 48 px tall. Set a width to make it narrower, or is_content_width: as wide as its words and
+// Gap::columns beside them. icon (ui_kit/icons.h, may be nullptr): an icon before the words (Gap::icon_text), in their
+// colour, centred with them.
 lv_obj_t* make_button(lv_obj_t* parent, const BilingualText& text, ButtonStyle style, std::function<void()> on_tap,
                       const char* icon = nullptr, bool is_content_width = false);
 
@@ -374,6 +375,14 @@ Layer open_layer(lv_obj_t* screen, std::string_view title, std::function<void()>
 // Closes a layer from code (a row picked in it, also from that row's own tap) without on_close; nothing when it is
 // closed already (by its close glyph, or with its screen). The object goes on the next pass of the main loop.
 void close_layer(Layer& layer);
+// A layer's body as a scrolling part and a part that stays under it (Gap::in_group apart): for a body whose action must
+// stay inside the layer however tall what is above it. The scroll column reaches the layer's right edge, so its bar
+// stands in the inset; what is in either part keeps the body's inset.
+struct LayerParts {
+  lv_obj_t* scroll;
+  lv_obj_t* foot;
+};
+LayerParts split_layer_body(const Layer& layer);
 
 // A confirm box (GLOSSARY "Layer"): a small cut frame in the middle with text (Role::body), CANCEL and the named
 // action side by side; no close glyph. Either button closes it, then calls its callback.
@@ -427,8 +436,8 @@ struct MenuItem {
 // A menu above anchor (8 px), as wide as it, Size::row rows in a separator outline; the page stays visible. A row's
 // tap, a tap outside the menu and a tap on the anchor close it: on_closed, then the row's on_tap. An anchor deleted
 // while its menu is open takes the menu with it, without on_closed. A shown `over` that the menu's top edge would cut
-// is covered whole: the menu starts at its top. While open the anchor has one more child (hidden, of no
-// size), so it may be opened from the anchor's own tap.
+// is covered whole: the menu reaches up to its top, its foot staying 8 px above the anchor. While open the anchor has
+// one more child (hidden, of no size), so it may be opened from the anchor's own tap.
 void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<void()> on_closed,
                lv_obj_t* over = nullptr);
 

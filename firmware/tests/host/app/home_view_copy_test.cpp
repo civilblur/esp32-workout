@@ -196,3 +196,16 @@ TEST_CASE("home_view: a routine emptied in the editor is not offered") {
   REQUIRE(view.card);
   CHECK(view.card->routine_id == state.routines[1].id);
 }
+
+TEST_CASE("home_view: a running variant with nothing to show has no action") {
+  history::TrainingState state = make_seed_state();
+  const int64_t now = make_december_ms(24);
+  auto& routine = state.routines[1];
+  const auto session = add_session(state, now - 20 * kMinuteMs, routine.id, 0);
+  add_set(state, session, routine.entries.front().exercise_id, now - 12 * kMinuteMs);
+  routine.entries.clear();
+  routine.variants[0].clear();  // the other variant still has its own
+  const auto summary = history::make_home_summary(state, {now, false});
+  CHECK_FALSE(app::ui::can_open_running(summary, state));
+  CHECK(build(state, now).card->action.empty());
+}

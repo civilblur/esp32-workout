@@ -47,6 +47,7 @@ struct AppStart {
   bool is_journal_full = false;                     // no room for another record
   bool is_journal_unavailable = false;              // the journal can't be read
   bool is_journal_failing = false;                  // every write fails
+  bool is_journal_read_only = false;                // the journal is read, nothing is written
   std::optional<int32_t> last_session_days_ago = {};  // the newest demo session moved to that many days before today
   // Written after the demo history: newer versions of seed records.
   std::vector<journal::Record> extra_records = {};

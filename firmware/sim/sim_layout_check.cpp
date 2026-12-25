@@ -197,6 +197,50 @@ bool is_drawn_box(lv_obj_t* obj) {
          lv_obj_get_style_border_width(obj, LV_PART_MAIN) > 0 || is_opaque_widget(obj);
 }
 
+// The first text or drawn box under obj that reaches into bar; nullptr: none.
+lv_obj_t* find_under_bar(lv_obj_t* obj, const lv_area_t& bar) {
+  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
+    lv_obj_t* child = lv_obj_get_child(obj, static_cast<int32_t>(index));
+    if (!is_shown(child)) continue;
+    lv_area_t area;
+    lv_obj_get_coords(child, &area);
+    const bool is_drawn = is_text(child) || is_drawn_box(child);
+    if (is_drawn && area.x1 <= bar.x2 && area.x2 >= bar.x1 && area.y1 <= bar.y2 && area.y2 >= bar.y1) return child;
+    if (lv_obj_t* found = find_under_bar(child, bar)) return found;
+  }
+  return nullptr;
+}
+
+// A scroll column's bar stands clear of what scrolls under it.
+bool check_scrollbars(std::string_view scenario, lv_obj_t* obj) {
+  if (!is_shown(obj)) return true;
+  if (lv_obj_has_flag(obj, LV_OBJ_FLAG_SCROLLABLE)) {
+    lv_area_t across, down;
+    lv_obj_get_scrollbar_area(obj, &across, &down);
+    if (lv_area_get_width(&down) > 0 && lv_area_get_height(&down) > 0) {
+      // The whole height the thumb travels.
+      lv_area_t column;
+      lv_obj_get_coords(obj, &column);
+      down.y1 = column.y1;
+      down.y2 = column.y2;
+      if (lv_obj_t* under = find_under_bar(obj, down)) {
+        lv_area_t area;
+        lv_obj_get_coords(under, &area);
+        std::fprintf(stderr, "%.*s: something at x %d..%d, y %d..%d is under the scrollbar at x %d\n",
+                     static_cast<int>(scenario.size()), scenario.data(), static_cast<int>(area.x1),
+                     static_cast<int>(area.x2), static_cast<int>(area.y1), static_cast<int>(area.y2),
+                     static_cast<int>(down.x1));
+        set_sim_scenario_failed(std::string(scenario) + ": the scrollbar is over the content");
+        return false;
+      }
+    }
+  }
+  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
+    if (!check_scrollbars(scenario, lv_obj_get_child(obj, static_cast<int32_t>(index)))) return false;
+  }
+  return true;
+}
+
 std::optional<Visible> get_visible(lv_obj_t* obj) {
   if (!is_shown(obj) || lv_obj_has_flag(obj, LV_OBJ_FLAG_FLOATING)) return std::nullopt;
   const Tag* tag = ui_kit::tags::get_tag(obj);
@@ -614,6 +658,7 @@ void check_layout_system(std::string_view scenario_name) {
   if (!check_gaps(scenario_name, root)) return;
   if (!check_space_bar(scenario_name, root)) return;
   if (!check_centred(scenario_name, root)) return;
+  if (!check_scrollbars(scenario_name, root)) return;
   check_upper_case(scenario_name, root);
 }
 

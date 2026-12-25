@@ -104,12 +104,7 @@ void open_dumbbell_layer(lv_obj_t* screen, const DumbbellView& view, std::functi
     return;
   }
   // The load and its shortage scroll; USE stays under them, inside the layer however tall the load is.
-  lv_obj_t* page = ui_kit::stack(layer.body, Gap::in_group);
-  lv_obj_set_height(page, LV_PCT(100));
-  lv_obj_t* scroll = ui_kit::make_scroll_column(page);
-  lv_obj_set_height(scroll, 0);
-  lv_obj_set_flex_grow(scroll, 1);
-  lv_obj_set_style_pad_all(scroll, 0, 0);
+  const auto [scroll, use_part] = ui_kit::split_layer_body(layer);
   lv_obj_t* content = ui_kit::stack(scroll, Gap::under_header);
   lv_obj_set_height(content, LV_SIZE_CONTENT);
   lv_obj_t* top = ui_kit::stack(content, Gap::paragraph);
@@ -121,7 +116,7 @@ void open_dumbbell_layer(lv_obj_t* screen, const DumbbellView& view, std::functi
     lv_obj_set_height(foot, LV_SIZE_CONTENT);
     build_shortage(foot, *view.shortage);
   }
-  if (!view.use_label.empty()) build_choice(page, layer, view, std::move(on_use));
+  if (!view.use_label.empty()) build_choice(use_part, layer, view, std::move(on_use));
 
   // With room to spare the shortage stands at the foot, by the choice.
   lv_obj_update_layout(layer.body);

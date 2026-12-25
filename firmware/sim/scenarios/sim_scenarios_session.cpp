@@ -6,6 +6,7 @@
 //   session.double_tap  two taps on LOG log one set, also with HOME and back between them
 //   session.busy_variant  while the first LOG is being written the variant tags are off and a tap changes nothing
 //   session.journal_unavailable  a journal that can't be read: LOG off from the start, the storage line
+//   session.journal_read_only    the same under a running session: no rest, the storage line above LOG
 //   session.full        a full journal: the refusal, the form's values kept
 //   session.ended       2 h after the last set the screen starts again
 //   session.long_name   a name of two lines during a rest (Routine A · A2)
@@ -83,6 +84,11 @@ void check_state(const char* what) {
   lv_obj_update_layout(lv_screen_active());
   if (!has_sim_failure()) check_text_layout(what);
   if (!has_sim_failure()) check_layout_system(what);
+  // The rest and the button never ride up over the values.
+  const int32_t values_end = get_area(get_top()).y2;
+  const int32_t foot_start = get_area(get_foot()).y1;
+  expect(foot_start > values_end, std::string(what) + ": the foot starts at y " + std::to_string(foot_start) +
+                                      ", over the values ending at y " + std::to_string(values_end));
   const lv_area_t split = get_area(get_split());
   expect(split.y2 <= 423, std::string(what) + ": the split button ends at y " + std::to_string(split.y2));
 }
@@ -230,6 +236,8 @@ void open_menu_and_undo() {
   expect(get_area(menu).y1 <= get_area(add_minute).y1,
          "+1 MIN shows above the menu: it starts at y " + std::to_string(get_area(add_minute).y1) + ", the menu at " +
              std::to_string(get_area(menu).y1));
+  const int32_t gap = get_area(get_split()).y1 - get_area(menu).y2 - 1;
+  expect(gap == 8, "the menu stands " + std::to_string(gap) + " px above LOG, not 8");
 }
 
 // The centre of the split button's main part.
@@ -343,6 +351,21 @@ void open_journal_unavailable() {
   expect_text("Decline press");
   expect_text("Can't read the log. Nothing was erased");
   check_state("session journal unavailable");
+}
+
+// A journal that is read but takes nothing, under a running session: everything still fits above the media bar.
+void open_journal_read_only() {
+  start_sim_app({.running_minutes_ago = 1, .is_journal_read_only = true});
+  tap("Routine B · B1");  // HOME's button is off
+  expect_text("Newer log version. Nothing is saved");
+  expect_no_text("+1 min");  // no rest: nothing can be logged after it
+  expect(!lv_obj_has_flag(lv_obj_get_child(get_split(), 0), LV_OBJ_FLAG_CLICKABLE), "LOG takes a tap");
+  check_state("session journal read only");
+  // The tightest: a name of two lines. Its row's name is cut in the list, so the row is tapped by its place.
+  lv_obj_send_event(lv_obj_get_child(get_list(), 5), LV_EVENT_CLICKED, nullptr);
+  settle();
+  expect_text("Newer log version. Nothing is saved");
+  check_state("session journal read only, long name");
 }
 
 // A refused set keeps what the form was set to, not the prefill, also after another row was looked at.
@@ -621,6 +644,7 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.double_tap", open_double_tap);
   add_sim_scenario(scenarios, "session.busy_variant", open_busy_variant);
   add_sim_scenario(scenarios, "session.journal_unavailable", open_journal_unavailable);
+  add_sim_scenario(scenarios, "session.journal_read_only", open_journal_read_only);
   add_sim_scenario(scenarios, "session.full", open_full);
   add_sim_scenario(scenarios, "session.ended", open_ended);
   add_sim_scenario(scenarios, "session.long_name", open_long_name);

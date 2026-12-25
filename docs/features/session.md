@@ -24,7 +24,7 @@ stepper, dumbbell drawing). Host tests: `tests/host/session/`.
 
 - A set counts on screen only after the journal confirmed it. A refused set keeps the form as it was.
 - A journal that can't be read or written: LOG and the menu are off from the start and the form shows HOME's storage
-  line. The screen still opens (OTHER ROUTINE, the pill), to look.
+  line, without the rest timer. The screen still opens (OTHER ROUTINE, the pill), to look.
 - After a saved set LOG is inert for 1 s, so a double tap logs one set, also across ‹ HOME and back. While it is, the
   variant tags are off too.
 - A session runs until 2 h after its last set. Past the planned sets the label reads "Set 4", without "of 3".
@@ -34,7 +34,7 @@ stepper, dumbbell drawing). Host tests: `tests/host/session/`.
 ## Sim scenarios
 
 `session`, `session.rest`, `session.rest_over`, `session.menu`, `session.double_tap`, `session.busy_variant`,
-`session.journal_unavailable`, `session.full`, `session.ended`, `session.hidden_exercise`,
+`session.journal_unavailable`, `session.journal_read_only`, `session.full`, `session.ended`, `session.hidden_exercise`,
 `session.long_name`, `session.dumbbell`, `session.dumbbell_short`, `session.dumbbell_heavy`,
 `session.dumbbell_no_handle`, `session.howto`, `session.howto_no_picture`, `session.media`,
 `session.media_unavailable`.

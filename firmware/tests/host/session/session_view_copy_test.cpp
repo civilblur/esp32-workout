@@ -155,3 +155,11 @@ TEST_CASE("session_view: a journal that can't take a set disables LOG and the me
   CHECK(view.form.error == std::optional<std::string>("Newer log version. Nothing is saved"));
   CHECK(view.can_switch_variant);  // to look
 }
+
+TEST_CASE("session_view: no rest under a journal that can't take a set") {
+  Input given;
+  given.input.rest.is_shown = true;
+  CHECK(make_session_view(given.input).rest.is_shown);
+  given.input.journal_state = journal::JournalState::read_only;
+  CHECK_FALSE(make_session_view(given.input).rest.is_shown);
+}

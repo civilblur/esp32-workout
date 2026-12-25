@@ -178,13 +178,14 @@ void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<
 
   lv_obj_t* menu = internal::make_box(cover);
   const auto height = static_cast<int32_t>(items.size()) * size(Size::row) + 2 * kSeparatorPx;
-  lv_obj_set_size(menu, lv_area_get_width(&at), height);
-  int32_t top = at.y1 - kMenuGapPx - height;
+  const int32_t bottom = at.y1 - kMenuGapPx;
+  int32_t top = bottom - height;
   if (over != nullptr && lv_obj_is_visible(over)) {
     lv_area_t under;
     lv_obj_get_coords(over, &under);
     if (under.y1 < top && under.y2 >= top) top = under.y1;  // no sliver of it above the menu
   }
+  lv_obj_set_size(menu, lv_area_get_width(&at), bottom - top);
   lv_obj_set_pos(menu, at.x1, top);
   lv_obj_add_flag(menu, LV_OBJ_FLAG_CLICKABLE);  // its outline is not "outside"
   lv_obj_set_style_bg_color(menu, kColorBackground, 0);
@@ -192,6 +193,7 @@ void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<
   lv_obj_set_style_border_width(menu, kSeparatorPx, 0);
   lv_obj_set_style_border_color(menu, kColorSeparator, 0);
   lv_obj_set_flex_flow(menu, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(menu, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);  // the rows, in a taller one
   tags::tag(menu, tags::Kind::widget);
 
   for (const MenuItem& item : items) {

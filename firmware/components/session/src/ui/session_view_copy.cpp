@@ -82,7 +82,8 @@ SessionView make_session_view(const SessionModelInput& input) {
   if (input.journal_state == journal::JournalState::unavailable) form.error = get_word(CopyId::storage_unreadable);
   if (input.journal_state == journal::JournalState::read_only) form.error = get_word(CopyId::storage_read_only);
 
-  view.rest.is_shown = input.rest.is_shown;
+  // Nothing can be logged after it, and the storage line takes its room.
+  view.rest.is_shown = input.rest.is_shown && can_write;
   view.rest.is_over = input.rest.is_over;
   view.rest.permille = input.rest.permille;
   view.rest.time = (input.rest.is_over ? "+" : "") + copy::to_duration_text(input.rest.seconds);

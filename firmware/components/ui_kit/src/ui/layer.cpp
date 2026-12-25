@@ -72,6 +72,21 @@ Layer open_layer(lv_obj_t* screen, std::string_view title, std::function<void()>
   return {root, body, is_alive};
 }
 
+LayerParts split_layer_body(const Layer& layer) {
+  lv_obj_set_style_pad_right(layer.body, 0, 0);
+  lv_obj_t* column = stack(layer.body, Gap::in_group);
+  lv_obj_set_height(column, LV_PCT(100));
+  lv_obj_t* scroll = make_scroll_column(column);
+  lv_obj_set_height(scroll, 0);
+  lv_obj_set_flex_grow(scroll, 1);
+  lv_obj_set_style_pad_all(scroll, 0, 0);
+  lv_obj_set_style_pad_right(scroll, kSpace16, 0);
+  lv_obj_t* foot = stack(column, Gap::in_group);
+  lv_obj_set_height(foot, LV_SIZE_CONTENT);
+  lv_obj_set_style_pad_right(foot, kSpace16, 0);
+  return {scroll, foot};
+}
+
 void close_layer(Layer& layer) {
   // Not alive: gone already (its close glyph, its screen), and root may be another object's address by now. Closed
   // but not yet deleted, delete_later does nothing.
