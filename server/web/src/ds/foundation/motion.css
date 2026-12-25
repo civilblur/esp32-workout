@@ -54,6 +54,11 @@
   from {
     clip-path: inset(0 100% 0 0);
   }
+
+  /* An end of the same shape: from an inset to `none` would not move but switch at once halfway. */
+  to {
+    clip-path: inset(0 0 0 0);
+  }
 }
 
 /* A cut surface's line: the frame's paint grows from the start; the face hides all but its 1 px edge. */
