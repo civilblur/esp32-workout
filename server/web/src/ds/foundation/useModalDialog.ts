@@ -18,13 +18,12 @@ export function useModalDialog(onDismiss: () => void) {
 
   useLayoutEffect(() => {
     const dialog = ref.current!;
-    const parent = dialog.parentNode;
     closing.current = false;
     dialog.showModal();
     if (!dialog.contains(document.activeElement)) dialog.querySelector<HTMLElement>(FOCUSABLE)?.focus();
     return () => {
       closing.current = true;
-      leaveGhost(dialog, parent);
+      leaveGhost(dialog);
       dialog.close();
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };

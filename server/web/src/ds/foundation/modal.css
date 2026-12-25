@@ -33,27 +33,38 @@
   }
 }
 
-/* Motion: a layer fades in with its scrim and its box grows a little into place; on its exit both go the other way.
-   What leaves is a closed copy (`leaveGhost`): it takes no pointer, and the page under it takes input at once. */
+/* Motion: only the scrim fades; the box is opaque from the first frame and grows a little into place, so no frame
+   shows the box's words over the page's. A layer that fills the screen (`data-phone`) is its own opaque scrim: it is
+   there at once and its body comes in as a page's section does. Leaving, the box is gone at once and only the scrim
+   fades out. What leaves is a closed copy (`leaveGhost`): it takes no pointer, and the page under it takes input at
+   once. */
 @layer components {
   @media (prefers-reduced-motion: no-preference) {
-    dialog.sb-modal[open] {
-      animation: sb-fade-in var(--sb-duration-short) var(--sb-easing-enter);
+    dialog.sb-modal[open]:not([data-phone]) {
+      animation: sb-scrim-in var(--sb-duration-short) var(--sb-easing-enter);
     }
 
-    dialog.sb-modal[open] > * {
+    dialog.sb-modal[open]:not([data-phone]) > * {
       animation: sb-layer-in var(--sb-duration-medium) var(--sb-easing-enter);
+    }
+
+    dialog.sb-modal[open][data-phone] [data-component="SbScroll"] {
+      animation: sb-enter var(--sb-duration-medium) var(--sb-easing-enter);
     }
 
     dialog.sb-modal[data-leaving] {
       /* approved-override: over the page, out of the top layer while it leaves */
       z-index: 10;
       pointer-events: none;
-      animation: sb-fade-out var(--sb-duration-short) var(--sb-easing-exit) forwards;
+      animation: sb-scrim-out var(--sb-duration-short) var(--sb-easing-exit) forwards;
     }
 
     dialog.sb-modal[data-leaving] > * {
-      animation: sb-layer-out var(--sb-duration-short) var(--sb-easing-exit) forwards;
+      visibility: hidden;
+    }
+
+    dialog.sb-modal[data-leaving] * {
+      animation: none;
     }
   }
 }

@@ -35,7 +35,7 @@ test('entering lasts its window once, and only with motion', () => {
   expect(result.current).toBe(false);
 });
 
-test('a closed layer leaves a fading copy with motion on, and none without', () => {
+test('a closed layer leaves a fading copy in body with motion on, and none without', () => {
   const parent = document.createElement('div');
   document.body.append(parent);
   const layer = document.createElement('dialog');
@@ -44,12 +44,14 @@ test('a closed layer leaves a fading copy with motion on, and none without', () 
   layer.innerHTML = '<h2 id="title">Pair a device</h2><button>×</button>';
   parent.append(layer);
 
-  leaveGhost(layer, parent);
-  expect(parent.querySelector('[data-leaving]')).toBeNull();
+  leaveGhost(layer);
+  expect(document.querySelector('[data-leaving]')).toBeNull();
 
   setPrefersMotion(true);
-  leaveGhost(layer, parent);
-  const ghost = parent.querySelector<HTMLElement>('[data-leaving]')!;
+  leaveGhost(layer);
+  const ghost = document.querySelector<HTMLElement>('[data-leaving]')!;
+  // Over the page, not inside what held the layer (a cut card would clip it).
+  expect(ghost.parentElement).toBe(document.body);
   // A picture only: closed, out of reach and of the reading order, without ids that would clash.
   expect(ghost).not.toHaveAttribute('open');
   expect(ghost.inert).toBe(true);

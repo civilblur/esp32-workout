@@ -204,17 +204,18 @@ test('a layer fades in and out, and the page takes input as soon as it closes', 
   const box = (await pair.boundingBox())!;
   await page.keyboard.press('Escape');
   // At once, while it fades out: closed, the focus back on its button, and the page under it takes the pointer.
-  const leaving = await page.evaluate<{ leaving: boolean; open: boolean; focus: string; under: string }>(`(() => {
+  const leaving = await page.evaluate<{ leaving: boolean; body: boolean; open: boolean; focus: string; under: string }>(`(() => {
     const dialog = document.querySelector('dialog');
     const under = document.elementFromPoint(${box.x + box.width / 2}, ${box.y + box.height / 2});
     return {
       leaving: dialog?.hasAttribute('data-leaving') ?? false,
+      body: dialog?.parentElement === document.body,
       open: dialog?.open ?? false,
       focus: document.activeElement?.textContent ?? '',
       under: under?.closest('button')?.textContent ?? '',
     };
   })()`);
-  expect(leaving).toEqual({ leaving: true, open: false, focus: copy.settings.pair, under: copy.settings.pair });
+  expect(leaving).toEqual({ leaving: true, body: true, open: false, focus: copy.settings.pair, under: copy.settings.pair });
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('dialog')).toHaveCount(0);
   await expect(pair).toBeFocused();

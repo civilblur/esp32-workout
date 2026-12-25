@@ -27,12 +27,6 @@
   }
 }
 
-@keyframes sb-fade-out {
-  to {
-    opacity: 0;
-  }
-}
-
 /* The focus ring settles onto its control (the ring's own offset is the end). */
 @keyframes sb-focus-in {
   from {
@@ -69,17 +63,21 @@
   }
 }
 
-/* A layer's box. */
-@keyframes sb-layer-in {
+/* A layer's scrim (its dialog's own background) fades in and out; its box, opaque, grows into place. */
+@keyframes sb-scrim-in {
   from {
-    opacity: 0;
-    transform: scale(0.97);
+    background-color: transparent;
   }
 }
 
-@keyframes sb-layer-out {
+@keyframes sb-scrim-out {
   to {
-    opacity: 0;
+    background-color: transparent;
+  }
+}
+
+@keyframes sb-layer-in {
+  from {
     transform: scale(0.97);
   }
 }

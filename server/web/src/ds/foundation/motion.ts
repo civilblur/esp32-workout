@@ -38,18 +38,19 @@ export function useSbEntering(windowMs: number): boolean {
 }
 
 /**
- * A closed layer's exit, with motion on: a copy of it, already closed, fades out where it was for the short duration
+ * A closed layer's exit, with motion on: a copy of it, already closed, fades out over the page for the short duration
  * and is then removed. The copy is only a picture: it takes no pointer, no focus and is not read out, so the page
- * takes input at once, however the layer was closed or unmounted.
+ * takes input at once, however the layer was closed or unmounted. It goes in `body`, not where the layer was: a cut
+ * card the layer was opened from would clip it to its own shape.
  */
-export function leaveGhost(element: HTMLElement, parent: Node | null): void {
-  if (!prefersMotion() || parent === null) return;
+export function leaveGhost(element: HTMLElement): void {
+  if (!prefersMotion()) return;
   const ghost = element.cloneNode(true) as HTMLElement;
   ghost.removeAttribute('open');
   for (const named of [ghost, ...ghost.querySelectorAll('[id]')]) named.removeAttribute('id');
   ghost.setAttribute('data-leaving', '');
   ghost.setAttribute('aria-hidden', 'true');
   ghost.inert = true;
-  parent.appendChild(ghost);
+  element.ownerDocument.body.appendChild(ghost);
   setTimeout(() => ghost.remove(), durationValues.short);
 }
