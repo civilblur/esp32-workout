@@ -70,13 +70,13 @@ lv_obj_t* make_key(lv_obj_t* row, std::function<void()> on_tap) {
 lv_obj_t* make_code_boxes(lv_obj_t* parent, const CodeBoxesSpec& spec) {
   // The code reads as two halves, twice Gap::in_line apart. Two rows, not a margin on one box: LVGL's flex grow does
   // not take a grown item's margin from the width, so the last box stuck out.
+  LV_ASSERT(spec.length % 2 == 0);  // equally wide halves: an odd length would give boxes of two widths
   lv_obj_t* boxes = line(parent, Gap::columns);
   lv_obj_set_width(boxes, LV_PCT(100));
-  const int32_t first_half = (spec.length + 1) / 2;
-  for (const int32_t count : {first_half, spec.length - first_half}) {
+  for (int32_t half_index = 0; half_index < 2; ++half_index) {
     lv_obj_t* half = line(boxes, Gap::in_line);
     lv_obj_set_flex_grow(half, 1);
-    for (int32_t index = 0; index < count; ++index) make_code_box(half);
+    for (int32_t index = 0; index < spec.length / 2; ++index) make_code_box(half);
   }
   update_code_boxes(boxes, spec);
   return boxes;

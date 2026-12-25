@@ -868,10 +868,10 @@ void open_set_menu_screen() {
 
 lv_obj_t* get_pad_key(lv_obj_t* pad, int32_t row, int32_t column) { return get_child(get_child(pad, row), column); }
 
-// 6 boxes of one width on one row, Size::code_box tall, 8 px apart and 16 before the 4th; digits fills them in turn,
-// the caret box after them (not when wrong). Child 0 of a box is its digit, child 1 its caret line.
 lv_obj_t* get_code_box(lv_obj_t* boxes, int32_t index) { return get_child(get_child(boxes, index / 3), index % 3); }
 
+// 6 boxes of one width on one row, Size::code_box tall, 8 px apart and 16 before the 4th; digits fills them in turn,
+// the caret box after them (not when wrong). Child 0 of a box is its digit, child 1 its caret line.
 void check_code_boxes(lv_obj_t* screen, lv_obj_t* boxes, std::string_view digits, bool is_wrong) {
   lv_obj_update_layout(screen);
   const std::string what = std::string(is_wrong ? "wrong " : "") + "code box ";
@@ -992,6 +992,7 @@ void open_code_entry_screen() {
   expect_colour(lv_obj_get_style_bg_color(seven, LV_PART_MAIN), ui_kit::kColorAccentFill, "a pressed key");
   typed.clear();
   ui_kit::set_number_pad_enabled(pad, false);  // under the held finger
+  expect(!lv_obj_has_state(seven, LV_STATE_PRESSED), "a key disabled under the finger stays pressed");
   release();
   expect(typed.empty(), "a key disabled under the finger acted");
   tap_centre(seven);

@@ -358,7 +358,7 @@ lv_obj_t* open_text_entry_page(const TextEntrySpec& spec);
 
 // ---- Code entry ----
 
-// One box per digit in a full-width row, Size::code_box tall, Gap::in_line apart and twice that in the middle
+// One box per digit (length even) in a full-width row, Size::code_box tall, Gap::in_line apart and twice that in the middle
 // (Pairing.dc.html).
 lv_obj_t* make_code_boxes(lv_obj_t* parent, const CodeBoxesSpec& spec);
 // Shows spec in the boxes; their number stays the one they were made with.
