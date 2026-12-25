@@ -3,7 +3,8 @@
    input (SbRadio) takes its child's focus and disabled state. A busy or disabled control does not react.
 
    `sb-state-line` adds the hover line: a 1 px accent line along the control's bottom edge while it is hovered or
-   focused, for a control without a line of its own (a menu item, a row, a link). */
+   focused, for a control without a line of its own (a menu item, a row, a link). Not on the current page's item: it
+   leads nowhere new. */
 
 @layer components {
   .sb-state-layer {
@@ -60,12 +61,12 @@
   }
 
   @media (hover: hover) {
-    .sb-state-line:not(:disabled, [aria-busy="true"], [data-disabled]):hover::after {
+    .sb-state-line:not(:disabled, [aria-busy="true"], [data-disabled], [aria-current="page"]):hover::after {
       transform: scaleX(1);
     }
   }
 
-  .sb-state-line:focus-visible::after {
+  .sb-state-line:not([aria-current="page"]):focus-visible::after {
     transform: scaleX(1);
   }
 }

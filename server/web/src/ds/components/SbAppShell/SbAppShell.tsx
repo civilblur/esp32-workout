@@ -105,16 +105,18 @@ interface NavListProps {
   iconSize: 'sm' | 'md';
 }
 
-/** Where the current item is along the list: its start and its size, across the list's own axis. */
+/** Where the current item is in the list: its start and size along the list's axis, and across it. */
 interface MarkerBox {
   at: number;
   size: number;
+  crossAt: number;
+  crossSize: number;
 }
 
 /**
- * The current item's mark as one marker that slides between items (with motion on): down the side menu, along the
- * tab bar. It is placed after each render that changes the current item and when the list resizes; its first
- * placement does not slide.
+ * The current item's mark as one marker that slides between items (with motion on): down the side menu (the item's
+ * whole box: its fill and its line), along the tab bar (its line). It is placed after each render that changes the
+ * current item and when the list resizes; its first placement does not slide.
  */
 function useMarker(part: NavListProps['part'], current: string | undefined) {
   const ref = useRef<HTMLElement>(null);
@@ -127,7 +129,11 @@ function useMarker(part: NavListProps['part'], current: string | undefined) {
       return;
     }
     const place = () =>
-      setBox(part === 'nav' ? { at: item.offsetTop, size: item.offsetHeight } : { at: item.offsetLeft, size: item.offsetWidth });
+      setBox(
+        part === 'nav'
+          ? { at: item.offsetTop, size: item.offsetHeight, crossAt: item.offsetLeft, crossSize: item.offsetWidth }
+          : { at: item.offsetLeft, size: item.offsetWidth, crossAt: 0, crossSize: 0 },
+      );
     place();
     const observer = new ResizeObserver(place);
     observer.observe(nav);
@@ -141,6 +147,21 @@ function NavList({ part, items, label, iconSize }: NavListProps) {
   const { ref, box } = useMarker(part, items.find((item) => item.current)?.key);
   return (
     <nav ref={ref} data-part={part} aria-label={label}>
+      {/* First, so the items are drawn over it. */}
+      {box && (
+        <span
+          data-part="marker"
+          aria-hidden
+          style={
+            {
+              '--sb-app-shell-marker-offset': `${box.at}px`,
+              '--sb-app-shell-marker-size': `${box.size}px`,
+              '--sb-app-shell-marker-cross-offset': `${box.crossAt}px`,
+              '--sb-app-shell-marker-cross-size': `${box.crossSize}px`,
+            } as CSSProperties
+          }
+        />
+      )}
       {items.map((item) => (
         <a
           key={item.key}
@@ -156,13 +177,6 @@ function NavList({ part, items, label, iconSize }: NavListProps) {
           </SbText>
         </a>
       ))}
-      {box && (
-        <span
-          data-part="marker"
-          aria-hidden
-          style={{ '--sb-app-shell-marker-offset': `${box.at}px`, '--sb-app-shell-marker-size': `${box.size}px` } as CSSProperties}
-        />
-      )}
     </nav>
   );
 }

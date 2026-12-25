@@ -123,7 +123,9 @@
 }
 
 /* Motion: the current item's mark is one marker that slides from the item left to the item opened (the medium
-   move). The items' own marks give way to it; with reduced motion they stay, and the marker is not drawn. */
+   move): in the side menu the item's whole mark (its fill and its line), in the tab bar its line. The items' own marks
+   give way to it, and an item's text turns accent as the marker arrives, so no frame shows two current items. With
+   reduced motion the items keep their own marks, and the marker is not drawn. */
 @layer components {
   [data-component="SbAppShell"] [data-part="marker"] {
     display: none;
@@ -136,6 +138,7 @@
 
     [data-component="SbAppShell"] [data-part="nav"] > [data-part="item"][aria-current="page"] {
       border-inline-start-color: transparent;
+      background-image: none;
     }
 
     [data-component="SbAppShell"] [data-part="tabs"] > [data-part="item"][aria-current="page"] {
@@ -153,10 +156,13 @@
     }
 
     [data-component="SbAppShell"] [data-part="nav"] > [data-part="marker"] {
-      /* approved-override: the current item's 2 px mark */
-      width: 2px;
+      width: var(--sb-app-shell-marker-cross-size);
       height: var(--sb-app-shell-marker-size);
-      transform: translateY(var(--sb-app-shell-marker-offset));
+      /* approved-override: the current item's 2 px mark */
+      border-inline-start: 2px solid rgb(var(--sb-color-accent));
+      background-color: transparent;
+      background-image: var(--sb-gradient-accent-fade);
+      transform: translate(var(--sb-app-shell-marker-cross-offset), var(--sb-app-shell-marker-offset));
     }
 
     [data-component="SbAppShell"] [data-part="tabs"] > [data-part="marker"] {
@@ -170,6 +176,11 @@
 
     [data-component="SbAppShell"] [data-part="item"] {
       transition: color var(--sb-duration-short) var(--sb-easing-enter);
+    }
+
+    /* The item opened turns accent in the marker's last stretch, as it arrives. */
+    [data-component="SbAppShell"] [data-part="item"][aria-current="page"] {
+      transition-delay: var(--sb-duration-short);
     }
 
     /* The one-shot scan line (DESIGN-LANGUAGE "Motion", its one named exception in length): a box over the content

@@ -178,13 +178,12 @@ test("the menu's marker slides onto the item opened", async () => {
     expect([mark.x, mark.width]).toEqual([item.x, item.width]);
     expect(mark.height).toBe(2);
   } else {
-    // Down the side menu: the item's height, at its start.
-    expect([mark.x, mark.y, mark.height]).toEqual([item.x, item.y, item.height]);
-    expect(mark.width).toBe(2);
+    // Down the side menu: the item's whole box, its fill and its line.
+    expect([mark.x, mark.y, mark.width, mark.height]).toEqual([item.x, item.y, item.width, item.height]);
   }
 });
 
-test('a layer fades in and out, and the page takes input as soon as it closes', async () => {
+test('a layer comes in and leaves over the page, and the page takes input as soon as it closes', async () => {
   if (phone) {
     await navLink(copy.nav.more).click();
     await page.getByRole('main').getByRole('link', { name: copy.nav.settings, exact: true }).click();
