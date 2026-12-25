@@ -18,7 +18,8 @@
 //   home.other_routine        OTHER ROUTINE's layer (from the bar's chevron part; each other routine's next variant, not
 //                             the bar's own), closed by its glyph and opened again
 //   home.long_name            a 60-byte routine name: the bar's name and the pill end in …, nothing overlaps
-//   home.no_routine_session   a running session whose routine is not here: the bar takes no tap, nor does the pill
+//   home.no_routine_session   a running session whose routine is not here: the pill and the bar (BACK TO SESSION) open
+//                             the session screen with what it logged; a set logged there joins it
 //   home.empty_routine        a routine emptied in the editor is neither suggested nor in OTHER ROUTINE (no chevron
 //                             part: the one left is the bar's; with a third routine the layer offers only that one)
 //   home.notices              every warning's words fit under LAST SESSION's figure (its tallest case), within THIS
@@ -457,11 +458,41 @@ void open_no_routine_session() {
   lv_obj_update_layout(lv_screen_active());
   check_tab_layout("home no routine session layout");
   expect_text("In progress");
-  expect_text("Back to session");  // the pill's words
-  expect(!lv_obj_has_flag(get_bar_main(), LV_OBJ_FLAG_CLICKABLE), "the bar takes a tap");
+  expect_text("Back to session");  // the pill's words, and the bar's name line
+  expect(lv_obj_has_flag(get_bar_main(), LV_OBJ_FLAG_CLICKABLE), "the bar takes no tap");
   lv_obj_t* bar = lv_obj_get_child(lv_screen_active(), 0);
-  expect(lv_obj_get_child_count(bar) == 3 && !lv_obj_has_flag(lv_obj_get_child(bar, 2), LV_OBJ_FLAG_CLICKABLE),
-         "the pill takes a tap");
+  expect(lv_obj_get_child_count(bar) == 3 && lv_obj_has_flag(lv_obj_get_child(bar, 2), LV_OBJ_FLAG_CLICKABLE),
+         "the pill takes no tap");
+  if (has_sim_failure()) return;
+  // The pill opens the session screen with what the session logged; a set logged there joins the session.
+  const std::string log_next = std::string(copy::get_copy(copy::CopyId::log_set, copy::Language::en));
+  const auto log_word = [&log_next](int32_t number) {
+    std::string word = log_next;
+    word.replace(word.find("{0}"), 3, std::to_string(number));
+    return word;
+  };
+  if (!tap_sim_text("Back to session")) return;
+  advance_sim_app(100);
+  expect_text(log_word(2));
+  check_text_layout("home no routine session screen");
+  if (!has_sim_failure()) check_layout_system("home no routine session screen");
+  const size_t set_count = training.get_state().sets.size();
+  if (!tap_sim_text(log_word(2))) return;
+  advance_sim_app(3000);
+  const auto& sets = training.get_state().sets;
+  expect(sets.size() == set_count + 1 && sets.back().session_id == running.id,
+         "the set logged without the routine did not join the running session");
+  expect_text(log_word(3));
+  // The bar opens it too; ‹ HOME comes back.
+  const std::string home = std::string(copy::get_copy(copy::CopyId::tab_home, copy::Language::en));
+  if (!tap_sim_text(home)) return;
+  advance_sim_app(100);
+  if (!tap_sim_text("In progress")) return;
+  advance_sim_app(100);
+  expect_text(log_word(3));
+  if (!tap_sim_text(home)) return;
+  advance_sim_app(100);
+  expect_text("In progress");
 }
 
 // Routine A as a third routine, Routine C, outside the rotation.

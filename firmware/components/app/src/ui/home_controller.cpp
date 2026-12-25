@@ -49,8 +49,10 @@ void HomeController::update(bool is_forced) {
       const std::optional<journal::RecordId> routine_id = view.card ? view.card->routine_id : std::nullopt;
       const int32_t variant_index = view.card ? view.card->variant_index : -1;
       shown_routine_ = routine_id;
-      view.on_action = [this, alive, routine_id, variant_index] {
-        if (!alive.expired() && routine_id) open_session(*routine_id, variant_index);
+      view.on_action = [this, alive, routine_id, variant_index, is_running = summary.running.has_value()] {
+        if (alive.expired()) return;
+        if (is_running) return open_running_session();  // also when its routine is gone
+        if (routine_id) open_session(*routine_id, variant_index);
       };
       view.on_other = [this, alive] {
         if (!alive.expired()) open_other();
@@ -105,19 +107,20 @@ void HomeController::open_other() {
 }
 
 void HomeController::open_running_session() {
-  const history::HomeSummary summary =
-      history::make_home_summary(ports_.training.get_state(), ports_.record_time());
-  if (summary.running && summary.running->routine_id) {
-    open_session(*summary.running->routine_id, summary.running->variant_index);
+  const history::TrainingState& state = ports_.training.get_state();
+  const history::HomeSummary summary = history::make_home_summary(state, ports_.record_time());
+  if (summary.running && can_open_running(summary, state)) {
+    open_session(summary.running->routine_id, summary.running->variant_index);
   }
 }
 
-void HomeController::open_session(const journal::RecordId& routine_id, int32_t variant_index) {
-  const routines::Routine* routine = ports_.training.get_state().find_routine(routine_id);
-  if (routine == nullptr) return;
+void HomeController::open_session(const std::optional<journal::RecordId>& routine_id, int32_t variant_index) {
+  const routines::Routine* routine = routine_id ? ports_.training.get_state().find_routine(*routine_id) : nullptr;
   if (ports_.log) {
-    const std::string tag = routines::get_variant_tag(*routine, variant_index);
-    ports_.log("app: open session " + routine->short_name + (tag.empty() ? "" : " " + tag));
+    const std::string tag = routine != nullptr ? routines::get_variant_tag(*routine, variant_index) : "";
+    // Without its routine: the running session's logged exercises.
+    ports_.log("app: open session " + (routine != nullptr ? routine->short_name : std::string("(logged)")) +
+               (tag.empty() ? "" : " " + tag));
   }
   // Last: the session screen takes HOME's place.
   if (hooks_.open_session) hooks_.open_session(routine_id, variant_index);

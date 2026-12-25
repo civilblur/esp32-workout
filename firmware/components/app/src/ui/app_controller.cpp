@@ -184,7 +184,8 @@ void AppController::open_home() {
                                           if (!alive.expired()) refresh_frame();
                                         },
                                     .open_session =
-                                        [this, alive](const journal::RecordId& routine_id, int32_t variant_index) {
+                                        [this, alive](const std::optional<journal::RecordId>& routine_id,
+                                                      int32_t variant_index) {
                                           if (!alive.expired()) open_session(routine_id, variant_index);
                                         }});
   routines_ = std::make_unique<RoutinesController>(
@@ -233,7 +234,7 @@ void AppController::open_home() {
   post_clock_tick();
 }
 
-void AppController::open_session(const journal::RecordId& routine_id, int32_t variant_index) {
+void AppController::open_session(const std::optional<journal::RecordId>& routine_id, int32_t variant_index) {
   const std::weak_ptr<bool> alive = alive_;
   SessionController::Hooks hooks;
   hooks.on_home = [this, alive] {
@@ -415,7 +416,7 @@ app_shell::FrameView AppController::make_frame_view() {
     show_tab(picked);
   };
   if (home_) view.running_text = home_->get_pill_text();
-  // A session without a routine shows its words and takes no tap.
+  // A session with nothing to show (its routine gone and no exercise it logged left) shows its words, takes no tap.
   if (home_ && home_->can_open_pill()) {
     view.on_running = [this, alive] {
       if (!alive.expired() && home_) home_->open_running_session();

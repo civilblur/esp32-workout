@@ -5,6 +5,7 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <vector>
 
 #include "calendar/date.h"
 #include "exercises/model/exercise.h"
@@ -47,6 +48,11 @@ LogSetPlan plan_log_set(std::span<const Session> sessions, std::span<const Logge
 // The session's visible sets of the exercise.
 int32_t count_sets_done(std::span<const LoggedSet> sets, const journal::RecordId& session_id,
                         const journal::RecordId& exercise_id);
+
+// The exercises of the session's visible sets, in the order each was first logged: the session screen's list when the
+// session's routine is gone or has nothing to show.
+std::vector<journal::RecordId> get_logged_exercise_ids(std::span<const LoggedSet> sets,
+                                                       const journal::RecordId& session_id);
 
 struct SetPrefill {
   int32_t weight_g = 0;

@@ -24,8 +24,8 @@ constexpr int64_t kMinuteMs = 60'000;
 
 }  // namespace
 
-SessionController::SessionController(const AppPorts& ports, const journal::RecordId& routine_id, int32_t variant_index,
-                                     int64_t hold_off_until_ms, Hooks hooks)
+SessionController::SessionController(const AppPorts& ports, const std::optional<journal::RecordId>& routine_id,
+                                     int32_t variant_index, int64_t hold_off_until_ms, Hooks hooks)
     : ports_(ports),
       routine_id_(routine_id),
       variant_index_(variant_index),
@@ -93,21 +93,34 @@ SessionController::Now SessionController::read() const {
   Now now;
   now.time = ports_.record_time();
   const history::TrainingState& state = ports_.training.get_state();
-  now.routine = state.find_routine(routine_id_);
-  if (now.routine == nullptr) return now;
+  now.routine = routine_id_ ? state.find_routine(*routine_id_) : nullptr;
   // Not HOME's whole summary: this runs at every tap and every second of a rest.
   const int64_t gap_ms = state.settings.session_gap_min * kMinuteMs;
   const auto running = session::find_running_session(state.sessions, state.sets, now.time.unix_ms, gap_ms);
   const session::Session* session = running ? state.find_session(*running) : nullptr;
   if (session != nullptr && session->routine_id == routine_id_) now.session_id = running;
-  for (const routines::SessionItem& item : routines::get_session_items(*now.routine, variant_index_)) {
-    const exercises::Exercise* exercise = state.find_exercise(item.entry.exercise_id);
+  const auto add_item = [&](const exercises::Exercise* exercise, const routines::RoutineEntry& entry, bool is_variant) {
     // A deleted exercise is offered no more; the sets it has still count.
-    if (exercise == nullptr || exercise->is_hidden) continue;
+    if (exercise == nullptr || exercise->is_hidden) return;
     const int32_t done =
         now.session_id ? session::count_sets_done(state.sets, *now.session_id, exercise->id) : 0;
-    now.items.push_back({exercise, item.entry, item.is_variant, done});
+    now.items.push_back({exercise, entry, is_variant, done});
+  };
+  if (now.routine != nullptr) {
+    for (const routines::SessionItem& item : routines::get_session_items(*now.routine, variant_index_)) {
+      add_item(state.find_exercise(item.entry.exercise_id), item.entry, item.is_variant);
+    }
   }
+  // The routine gone (or not here yet) or emptied: what the running session logged, at each exercise's own numbers.
+  if (now.items.empty() && now.session_id) {
+    for (const journal::RecordId& id : session::get_logged_exercise_ids(state.sets, *now.session_id)) {
+      const exercises::Exercise* exercise = state.find_exercise(id);
+      if (exercise == nullptr) continue;
+      add_item(exercise, {.exercise_id = id, .sets = exercise->sets, .reps = exercise->reps, .rest_s = exercise->rest_s},
+               false);
+    }
+  }
+  if (now.routine == nullptr && now.items.empty()) return now;
   if (now.session_id) {
     // The sets are in the order they were logged.
     for (const session::LoggedSet& set : std::views::reverse(state.sets)) {
@@ -148,15 +161,17 @@ const session::LoggedSet* SessionController::find_last_of(const Now& now, const 
   return last;
 }
 
-// The rest of the last set's exercise: the routine's, whichever variant it is of.
+// The rest of the last set's exercise: the routine's, whichever variant it is of; else the exercise's own.
 int32_t SessionController::get_rest_s(const Now& now) const {
   const journal::RecordId& id = now.last->exercise_id;
   for (const Item& item : now.items) {
     if (item.exercise->id == id) return item.entry.rest_s;
   }
-  for (const auto& variant : now.routine->variants) {
-    for (const routines::RoutineEntry& entry : variant) {
-      if (entry.exercise_id == id) return entry.rest_s;
+  if (now.routine != nullptr) {
+    for (const auto& variant : now.routine->variants) {
+      for (const routines::RoutineEntry& entry : variant) {
+        if (entry.exercise_id == id) return entry.rest_s;
+      }
     }
   }
   const exercises::Exercise* exercise = ports_.training.get_state().find_exercise(id);
@@ -168,7 +183,9 @@ session::ui::SessionView SessionController::make_view(const Now& now) {
   input.selected = find_selected(now);
   for (const Item& item : now.items) {
     input.items.push_back({.exercise = item.exercise,
-                           .tag = item.is_variant ? routines::get_variant_tag(*now.routine, variant_index_) : "",
+                           .tag = item.is_variant && now.routine != nullptr
+                                      ? routines::get_variant_tag(*now.routine, variant_index_)
+                                      : "",
                            .done = item.done,
                            .target = item.entry.sets});
   }
@@ -189,7 +206,8 @@ session::ui::SessionView SessionController::make_view(const Now& now) {
   input.error = error_;
   input.journal_state = ports_.training.get_status().state;
   input.is_busy = ports_.training.is_writing() || is_holding_off_;
-  for (size_t index = 0; index < now.routine->variants.size(); ++index) {
+  const size_t variant_count = now.routine != nullptr ? now.routine->variants.size() : 0;
+  for (size_t index = 0; index < variant_count; ++index) {
     input.variant_tags.push_back(routines::get_variant_tag(*now.routine, static_cast<int32_t>(index)));
   }
   input.variant_index = variant_index_;
@@ -227,7 +245,7 @@ session::ui::SessionView SessionController::make_view(const Now& now) {
 void SessionController::update() {
   if (screen_ == nullptr) return;
   const Now now = read();
-  if (now.routine == nullptr) return;
+  if (now.routine == nullptr && now.items.empty()) return;
   const session::ui::SessionView view = make_view(now);
   session::ui::update_session_screen(screen_, view);
   post_tick(now, view.rest.is_shown);

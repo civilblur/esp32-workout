@@ -9,8 +9,10 @@ heat map (as many weeks as reach the right margin), and the split bar with the n
   core added, else the most rested; core due). A tap on it opens the session; its chevron part opens OTHER ROUTINE.
   With a session running it is IN PROGRESS with the session's sets (no chevron part), and the status bar shows the
   session pill; both lead back to the session screen.
-- A running session whose routine is missing or has no exercise to show: the bar says IN PROGRESS with its sets and
-  takes no tap, and the pill takes no tap.
+- A running session whose routine is missing (deleted elsewhere, not synced yet) or has no exercise to show: the bar
+  says IN PROGRESS with its sets over BACK TO SESSION, and the bar and the pill open the session screen with the
+  exercises the session logged (at each exercise's own sets, reps and rest), so sets can still be added and undone;
+  they join that session. With none of those left either (all deleted), neither takes a tap.
 - A journal that can't take a set (unreadable, newer version): the bar's main part is dim and takes no tap; its
   chevron part still opens OTHER ROUTINE, to look at the session screen (it refuses to log there).
 - OTHER ROUTINE lists the other startable routines with their next variant, never the bar's own; without one the

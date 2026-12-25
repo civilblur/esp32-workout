@@ -109,6 +109,17 @@ TEST_CASE("session_rules.set_numbers_count_visible_sets") {
   CHECK(log.log(kT + 3000).set_number == 2);
 }
 
+TEST_CASE("session_rules.logged_exercises_in_first_logged_order") {
+  Log log;
+  const auto first = log.log(kT);
+  log.log(kT + 1000, 8000, 10, kRoutineA, kPress);
+  log.log(kT + 2000);
+  log.log(kT + 3000, 8000, 10, kRoutineB, kPress);  // another session
+  CHECK(session::get_logged_exercise_ids(log.sets, first.session_id) == std::vector<RecordId>{kCurl, kPress});
+  log.sets[1].is_hidden = true;  // undone: the press has no set left in it
+  CHECK(session::get_logged_exercise_ids(log.sets, first.session_id) == std::vector<RecordId>{kCurl});
+}
+
 TEST_CASE("session_rules.undone_only_set_is_not_running") {
   Log log;
   log.log(kT);

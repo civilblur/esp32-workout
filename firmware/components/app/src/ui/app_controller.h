@@ -45,7 +45,7 @@ class AppController {
   void start_setup();
   void open_home();
   void show_tab(app_shell::AppTab tab);
-  void open_session(const journal::RecordId& routine_id, int32_t variant_index);
+  void open_session(const std::optional<journal::RecordId>& routine_id, int32_t variant_index);
   void close_session();  // back to HOME; the session keeps running
   void open_about();     // the About page, over the SETTINGS tab
   void open_equipment(bool is_handles);  // Weight chips or Handles, over the SETTINGS tab

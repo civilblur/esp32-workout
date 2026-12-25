@@ -21,12 +21,12 @@ struct HomeNotice {
 // The split bar at HOME's foot (GLOSSARY "Split bar"): the routine up next, or the running session.
 struct HomeCard {
   std::string label;         // "Next", "In progress"
-  std::string routine_name;  // the user's own text; empty: no name line
+  std::string routine_name;  // the user's own text, or BACK TO SESSION for a session whose routine is gone; empty: none
   std::string variant_tag;   // "B1"; empty: none
   std::string detail;        // the reason, or the running session's sets; empty: none
   std::string short_detail;  // a shorter reason for when detail doesn't fit beside the label; empty: none (then no
                              // reason shows)
-  bool can_open = false;     // the main part opens routine_id's session
+  bool can_open = false;     // the main part opens routine_id's session (running: the running session's screen)
   bool has_other = false;    // the chevron part, opening OTHER ROUTINE (another routine to start)
   bool is_enabled = true;    // false: the main part is dim and takes no tap (the journal can't take a set); OTHER
                              // ROUTINE still opens a session screen, to look
