@@ -22,10 +22,9 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   SETTINGS with equipment and Wi-Fi, MUSIC over a media port, the 3a/3b carry-overs; `docs/features/`). On the board
   as **V3.0.2**: power-on, 0 crashes, journal `ok`, 0 records, 125 ms, HOME; longest main-loop job
   77 ms (first 30 s); journal task 7136 of 8192 B never used.
-- **Plan 4, firmware sync: DONE** (13 tasks) on branch `firmware-sync` (worktree `/Users/caw/git/esp32-workout-sync`,
-  not yet on main; plan `docs/superpowers/plans/2026-12-24-firmware-sync.md`, progress in that worktree's
-  `.superpowers/sdd/`; `docs/features/sync.md`). Next: the final branch review and its fix wave, then merge to main.
-  On the board as **V4.0.0**: power-on, 0 crashes, journal `ok`, 0 records, 131 ms, HOME; not paired, so no sync ran.
+- **Plan 4, firmware sync: DONE, on main and pushed** (13 tasks, final opus review, one fix wave; plan
+  `docs/superpowers/plans/2026-12-24-firmware-sync.md`; `docs/features/sync.md`).
+  On the board as **V4.0.1**: power-on, 0 crashes, journal `ok`, 0 records, 126 ms, HOME; not paired, so no sync ran.
   Memory at 30 s: internal free 132463 B (lowest 123999); longest main-loop job 83 ms; journal task 7360 of 8192 B
   never used. Server smoke test (with the `db_id` checks) passed.
 - **The real server runs** on the Mac (`docker compose -f server/compose.yaml up -d`, port 8787, volume
@@ -62,6 +61,8 @@ After pairing, for the next session:
   about 30 ms, move `judge_pull` onto the HTTP worker's `on_reply`.
 - Also not yet run on the board: the HTTP worker's stack during a real push and pull, batch encoding on the main loop,
   and the journal task's stack while pulled pages are written.
+- The main loop's lowest free stack during the first pull (a pull with nothing newer now answers at once, so pulls
+  can nest up to ~30 levels on the main loop; post that answer as a job if the stack runs low).
 - Revoke the paired device while about 50 records wait: the word must go `NOT PAIRED` (the 401 under a large push).
 - Read the first pairing's serial log: no token or `Authorization` line (tags `HTTP_CLIENT`, `HTTP_AUTH`,
   `transport_ws` stay at INFO).
