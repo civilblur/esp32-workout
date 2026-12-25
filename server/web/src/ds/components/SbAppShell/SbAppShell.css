@@ -19,9 +19,10 @@
     min-height: 0;
   }
 
-  /* The scrollbar's room is kept whether the page scrolls or not, so what fits in the page's width (a list beside
-     its editor) does not change with how long the page is. */
-  [data-component="SbAppShell"] > [data-part="content"] > [data-component="SbScroll"] {
+  /* Wide, the scrollbar's room is kept whether the page scrolls or not, so what fits in the page's width (a list
+     beside its editor) does not change with how long the page is. Narrower, nothing is measured that way, and the
+     page keeps the whole width. */
+  [data-component="SbAppShell"][data-width="wide"] > [data-part="content"] > [data-component="SbScroll"] {
     scrollbar-gutter: stable;
   }
 
