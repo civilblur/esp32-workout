@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/src/service/ha_service.cpp at a4cb6b61; changed: log member; shared::WsClient; no pattern lock, `session` migration, templates, streamed resources, time zone, home location or server time
+// Copied from esp32-music-display components/home_assistant/src/service/ha_service.cpp at a4cb6b61; changed: log member; shared::WsClient; no pattern lock, `session` migration, templates, streamed resources, time zone, home location or server time; session writes and log-out fail closed; stubs until task 6a-4: watches, service calls, post_resource, network up, socket callbacks
 #include "home_assistant/service/ha_service.h"
 
 #include <utility>
@@ -51,24 +51,40 @@ void HaService::read_stored_session() {
   }
 }
 
-void HaService::write_session() {
-  saved_login_ = HaLogin{session_->ha_url, session_->username};
-  const std::string login = encode_login_record(*session_);
-  const std::string tokens = encode_token_record(*session_);
-  shared::Result<void> result;
-  if (store_.read_string(kLoginKey).value_or("") != login) {
-    result = store_.write_string(kLoginKey, login).and_then([&]() -> shared::Result<void> {
-      if (store_.read_string(kLoginKey).value_or("") != login) return std::unexpected(shared::Error::storage_failed);
+shared::Result<void> HaService::write_records(const HaSession& session) {
+  const auto write_checked = [this](std::string_view key, const std::string& value) {
+    return store_.write_string(key, value).and_then([&]() -> shared::Result<void> {
+      if (store_.read_string(key).value_or("") != value) return std::unexpected(shared::Error::storage_failed);
       return {};
     });
-  }
+  };
+  shared::Result<void> result = write_checked(kLoginKey, encode_login_record(session)).and_then([&] {
+    return write_checked(kTokensKey, encode_token_record(session));
+  });
   if (result) {
-    result = store_.write_string(kTokensKey, tokens).and_then([&]() -> shared::Result<void> {
-      if (store_.read_string(kTokensKey).value_or("") != tokens) return std::unexpected(shared::Error::storage_failed);
-      return {};
-    });
+    saved_login_ = HaLogin{session.ha_url, session.username};
+  } else {
+    write_log("ha: session not written: " + std::string(shared::to_error_name(result.error())));
   }
-  if (!result) write_log("ha: session not written: " + std::string(shared::to_error_name(result.error())));
+  return result;
+}
+
+shared::Result<void> HaService::erase_stored_session() {
+  const shared::Result<void> tokens = store_.erase_key(kTokensKey);
+  if (!tokens) (void)store_.write_string(kTokensKey, "");  // empty tokens read back as no session
+  const shared::Result<void> login = store_.erase_key(kLoginKey);
+  const shared::Result<void> result = tokens ? login : tokens;
+  if (!result) write_log("ha: session not erased: " + std::string(shared::to_error_name(result.error())));
+  return result;
+}
+
+// A failure keeps the session in memory, which is still good; the store then holds it whole or not at all.
+void HaService::save_refreshed_session() {
+  if (const shared::Result<void> erased = store_.erase_key(kTokensKey); !erased) {
+    write_log("ha: session not written: " + std::string(shared::to_error_name(erased.error())));
+    return;
+  }
+  if (!write_records(*session_)) (void)erase_stored_session();
 }
 
 void HaService::start() {
@@ -106,14 +122,29 @@ void HaService::send_two_factor_code(std::string code) {
   send_login_step(encode_login_two_factor(code), {});
 }
 
-void HaService::erase_session() {
+shared::Result<void> HaService::erase_session() {
+  ++login_count_;  // a reply still on its way must not log in again
+  login_flow_id_.clear();
+  return drop_session();
+}
+
+shared::Result<void> HaService::drop_session() {
   ++session_count_;
   session_.reset();
   saved_login_.reset();  // log out forgets the URL and username too
-  (void)store_.erase_key(kTokensKey);
-  (void)store_.erase_key(kLoginKey);
+  const shared::Result<void> erased = erase_stored_session();
   stop_socket();
   set_status(HaStatus::logged_out);
+  fail_refresh_waiters();
+  return erased;
+}
+
+void HaService::fail_refresh_waiters() {
+  std::vector<DoneCallback> waiters = std::move(refresh_waiters_);
+  refresh_waiters_.clear();
+  for (DoneCallback& waiter : waiters) {
+    waiter(std::unexpected(shared::Error::auth_rejected));
+  }
 }
 
 HaStatus HaService::get_status() const { return status_; }
@@ -255,23 +286,27 @@ void HaService::send_code_exchange(std::string auth_code) {
                          return;
                        }
                        login_flow_id_.clear();
+                       // Old tokens that stay must stay with their own login: nothing else is written.
+                       if (const shared::Result<void> erased = store_.erase_key(kTokensKey); !erased) {
+                         set_login_failed(erased.error(), {});
+                         return;
+                       }
+                       if (const shared::Result<void> written = write_records(*session); !written) {
+                         (void)drop_session();
+                         set_login_failed(written.error(), {});
+                         return;
+                       }
                        write_log("ha: logged in");
                        stop_socket();
-                       set_session(std::move(*session));
+                       ++session_count_;
+                       session_ = std::move(*session);
+                       fail_refresh_waiters();  // of the session this one replaces
                        if (on_login_outcome) {
                          on_login_outcome({LoginOutcomeKind::logged_in, {}});
                        }
                        attempt_count_ = 0;
                        start_connection();
                      });
-}
-
-void HaService::set_session(HaSession session) {
-  if (!session_ || session_->refresh_token != session.refresh_token) {
-    ++session_count_;
-  }
-  session_ = std::move(session);
-  write_session();
 }
 
 void HaService::start_connection() {
@@ -386,22 +421,24 @@ void HaService::start_token_refresh(DoneCallback on_done) {
 }
 
 void HaService::apply_refresh_reply(uint32_t session_count, shared::Result<HttpResponse> reply) {
+  if (session_count != session_count_ || !session_) {
+    return;  // that session's waiters were failed when it went; the ones waiting now are another's
+  }
   std::vector<DoneCallback> waiters = std::move(refresh_waiters_);
   refresh_waiters_.clear();
   shared::Result<void> refreshed;
-  if (session_count != session_count_ || !session_) {
-    refreshed = std::unexpected(shared::Error::auth_rejected);
-  } else if (!reply) {
+  if (!reply) {
     refreshed = std::unexpected(reply.error());
   } else if (is_session_revoked(reply->status_code, to_body_text(*reply))) {
     write_log("ha: session revoked, logged out");
-    erase_session();
+    (void)drop_session();
     refreshed = std::unexpected(shared::Error::auth_rejected);
   } else if (!is_success_status(reply->status_code)) {
     write_log("ha: token refresh refused: HTTP " + std::to_string(reply->status_code));
     refreshed = std::unexpected(shared::Error::remote_rejected);
   } else if (auto next = apply_refresh_response(*session_, to_body_text(*reply), clock_.get_unix_s())) {
-    set_session(std::move(*next));
+    session_ = std::move(*next);
+    save_refreshed_session();
     write_log("ha: token refreshed");
   } else {
     refreshed = std::unexpected(next.error());

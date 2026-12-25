@@ -25,11 +25,29 @@ namespace {
 
 constexpr const char* kInitForm = R"({"type":"form","flow_id":"f1","step_id":"init","errors":{}})";
 
+// A MemoryKvStore whose writes of one key, or erases, can be made to fail.
+struct FaultyKvStore final : shared::KvStore {
+  MemoryKvStore values;
+  std::string failing_write_key;
+  bool is_erase_failing = false;
+
+  shared::Result<std::string> read_string(std::string_view key) const override { return values.read_string(key); }
+  shared::Result<void> write_string(std::string_view key, std::string_view value) override {
+    if (key == failing_write_key && !value.empty()) return std::unexpected(Error::storage_failed);
+    return values.write_string(key, value);
+  }
+  shared::Result<void> erase_key(std::string_view key) override {
+    if (is_erase_failing) return std::unexpected(Error::storage_failed);
+    return values.erase_key(key);
+  }
+  shared::Result<void> erase_all_keys() override { return values.erase_all_keys(); }
+};
+
 struct LoginFixture {
   FakeHaHttpClient http;
   FakeWsClient ws;
   FakeHaDiscovery discovery;
-  MemoryKvStore store;
+  FaultyKvStore store;
   FakeClock clock;
   FakeScheduler scheduler;
   home_assistant::HaService service{http, ws, discovery, store, clock, scheduler};
@@ -46,6 +64,14 @@ struct LoginFixture {
     const home_assistant::HaSession session{"http://homeassistant.local:8123", "caw", "A", "R", expires_at_s};
     REQUIRE(store.write_string("login", home_assistant::encode_login_record(session)).has_value());
     REQUIRE(store.write_string("tokens", home_assistant::encode_token_record(session)).has_value());
+  }
+
+  // A login to `host` up to its code exchange, request index `first` + 2.
+  void send_login_to_exchange(const char* host) {
+    const size_t first = http.pending.size();
+    service.start_login(host, "caw", "pw");
+    http.send_reply(first, 200, kInitForm);
+    http.send_reply(first + 1, 200, R"({"type":"create_entry","result":"c0de"})");
   }
 };
 
@@ -187,7 +213,7 @@ TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a request before start waits,
 TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: erase_session logs out") {
   write_session(2800);
   service.start();
-  service.erase_session();
+  CHECK(service.erase_session().has_value());
   CHECK(service.get_status() == HaStatus::logged_out);
   CHECK(store.read_string("tokens").error() == Error::not_found);
   CHECK(store.read_string("login").error() == Error::not_found);
@@ -221,4 +247,102 @@ TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: log lines hold no token") {
     CHECK(line.find("refresh-456") == std::string::npos);
     CHECK(line.find("hunter2-password") == std::string::npos);
   }
+}
+
+constexpr const char* kTokenReply = R"({"access_token":"A2","expires_in":1800,"refresh_token":"R2"})";
+
+TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a login whose tokens can't be written fails") {
+  service.start();
+  store.failing_write_key = "tokens";
+  send_login_to_exchange("homeassistant.local");
+  http.send_reply(2, 200, kTokenReply);
+  CHECK(last_outcome->kind == LoginOutcomeKind::failed);
+  CHECK_FALSE(service.has_session());
+  CHECK(service.get_status() == HaStatus::logged_out);
+  CHECK(ws.start_count == 0);
+  CHECK(store.read_string("tokens").error() == Error::not_found);
+  CHECK(store.read_string("login").error() == Error::not_found);
+}
+
+TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a failed write of a new login leaves no old tokens") {
+  write_session(2800);
+  service.start();
+  store.failing_write_key = "tokens";
+  send_login_to_exchange("other.local");
+  http.send_reply(2, 200, kTokenReply);
+  CHECK(last_outcome->kind == LoginOutcomeKind::failed);
+  CHECK_FALSE(service.has_session());
+  CHECK(service.get_status() == HaStatus::logged_out);
+  CHECK_FALSE(ws.is_open);
+  CHECK(store.read_string("tokens").error() == Error::not_found);
+  CHECK(store.read_string("login").error() == Error::not_found);
+}
+
+TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: old tokens that can't be erased stop a new login before any write") {
+  write_session(2800);
+  service.start();
+  const std::string login = store.read_string("login").value();
+  store.is_erase_failing = true;
+  send_login_to_exchange("other.local");
+  http.send_reply(2, 200, kTokenReply);
+  CHECK(last_outcome->kind == LoginOutcomeKind::failed);
+  CHECK(store.read_string("login").value() == login);
+  CHECK(service.get_ha_url() == "http://homeassistant.local:8123");
+}
+
+TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a log-out that can't erase empties the tokens and says so") {
+  write_session(2800);
+  service.start();
+  store.is_erase_failing = true;
+  log_lines.clear();
+  CHECK(service.erase_session().error() == Error::storage_failed);
+  CHECK(store.read_string("tokens").value().empty());
+  CHECK_FALSE(service.has_session());
+  CHECK(service.get_status() == HaStatus::logged_out);
+  CHECK(log_lines.size() == 1);
+}
+
+TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a log-out cancels a login still waiting") {
+  service.start();
+  send_login_to_exchange("homeassistant.local");
+  CHECK(service.erase_session().has_value());
+  last_outcome.reset();
+  http.send_reply(2, 200, kTokenReply);
+  CHECK_FALSE(service.has_session());
+  CHECK_FALSE(last_outcome.has_value());
+  CHECK(store.read_string("tokens").error() == Error::not_found);
+  CHECK(store.read_string("login").error() == Error::not_found);
+  CHECK(ws.start_count == 0);
+}
+
+TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a revoked token leaves a login in progress running") {
+  write_session(1030);
+  service.start();  // request 0: the refresh
+  send_login_to_exchange("homeassistant.local");
+  http.send_reply(0, 400, R"({"error":"invalid_grant"})");
+  CHECK_FALSE(service.has_session());
+  http.send_reply(3, 200, kTokenReply);
+  CHECK(last_outcome->kind == LoginOutcomeKind::logged_in);
+  CHECK(service.has_session());
+}
+
+TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a new session's refresh does not wait on the old one") {
+  write_session(1030);
+  service.start();  // request 0: the refresh, left unanswered
+  std::optional<shared::Result<std::vector<uint8_t>>> old_fetch;
+  service.fetch_resource("/api/states", 100, [&](auto bytes) { old_fetch = std::move(bytes); });
+  CHECK(service.erase_session().has_value());
+  CHECK(old_fetch->error() == Error::auth_rejected);
+  send_login_to_exchange("homeassistant.local");
+  http.send_reply(3, 200, kTokenReply);
+  clock.advance_s(1800);
+  std::optional<shared::Result<std::vector<uint8_t>>> new_fetch;
+  service.fetch_resource("/api/states", 100, [&](auto bytes) { new_fetch = std::move(bytes); });
+  REQUIRE(http.pending.size() == 5);
+  CHECK(http.pending[4].request.body.find("refresh_token=R2") != std::string::npos);
+  http.send_reply(0, 400, R"({"error":"invalid_grant"})");  // the old session's answer, late
+  CHECK(service.has_session());
+  CHECK_FALSE(new_fetch.has_value());
+  http.send_reply(4, 200, R"({"access_token":"B","expires_in":1800})");
+  CHECK(http.pending.back().request.bearer_token == "B");
 }

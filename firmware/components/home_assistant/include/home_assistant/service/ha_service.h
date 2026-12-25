@@ -43,7 +43,9 @@ class HaService final : public HaConnection {
   void set_network_up(bool is_up);
   void start_login(std::string ha_url_input, std::string username, std::string password);
   void send_two_factor_code(std::string code);
-  void erase_session();  // log out: erase the login and the tokens, stop socket, logged_out
+  // The user's log out: cancels a login in progress, erases the login and the tokens, stops the socket, logged_out.
+  // An error means the store may still hold them (the tokens emptied if it could); the session is gone either way.
+  shared::Result<void> erase_session();
   bool has_session() const;
   // The session's, else the saved login's (no tokens: the login form opens filled in).
   std::string get_username() const;
@@ -69,8 +71,12 @@ class HaService final : public HaConnection {
   void send_login_step(std::string body, std::string password);
   void apply_login_step(const LoginStep& step, std::string password);
   void send_code_exchange(std::string auth_code);
-  void set_session(HaSession session);
-  void write_session();                // the login (only when it changed), then the tokens, each read back
+  // Stored fail closed: the old tokens are erased first, so tokens never sit next to another session's login.
+  shared::Result<void> write_records(const HaSession& session);  // the login, then the tokens, each read back
+  shared::Result<void> erase_stored_session();  // tokens that can't be erased are emptied
+  void save_refreshed_session();
+  shared::Result<void> drop_session();          // logged out; a login in progress goes on (revocation)
+  void fail_refresh_waiters();                  // the session they wait for is gone
   void start_connection();             // refreshes first when the token is stale
   void start_refreshed_connection();   // refreshes, then starts the socket
   void start_socket();
