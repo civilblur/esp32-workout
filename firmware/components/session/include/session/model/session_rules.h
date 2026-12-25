@@ -49,8 +49,8 @@ LogSetPlan plan_log_set(std::span<const Session> sessions, std::span<const Logge
 int32_t count_sets_done(std::span<const LoggedSet> sets, const journal::RecordId& session_id,
                         const journal::RecordId& exercise_id);
 
-// The exercises of the session's visible sets, in the order each was first logged: the session screen's list when the
-// session's routine is gone or has nothing to show.
+// The exercises of the session's sets, undone ones too, in the order each was first logged: the session screen's list
+// when the session's routine is gone or has nothing to show (an exercise whose only set was undone stays in it).
 std::vector<journal::RecordId> get_logged_exercise_ids(std::span<const LoggedSet> sets,
                                                        const journal::RecordId& session_id);
 

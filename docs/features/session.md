@@ -8,7 +8,7 @@ and how-to layers. Terms: GLOSSARY "Session screen", "Running session", "Rest ti
 - Opens from HOME's card, OTHER ROUTINE or the session pill, on the first exercise with sets left.
 - The running session's routine gone or with nothing to show: the list is the exercises that session logged, in the
   order first logged, at each exercise's own sets, reps and rest, with no variant switch; a set logged there joins it.
-  When the session ends (the gap passes), HOME comes back.
+  An exercise whose only set was undone stays in the list. When the session ends (the gap passes), HOME comes back.
 - The form starts at the same set of the last session with this exercise, else this session's previous set, else the
   exercise's weight with the routine's reps. Weight steps are 250 g.
 - LOG writes the set (and its session, when it starts one). The split button's menu undoes the exercise's last set

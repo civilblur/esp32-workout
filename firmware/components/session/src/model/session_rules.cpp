@@ -78,7 +78,8 @@ std::vector<journal::RecordId> get_logged_exercise_ids(std::span<const LoggedSet
                                                        const journal::RecordId& session_id) {
   std::vector<journal::RecordId> ids;
   for (const LoggedSet& set : sets) {
-    if (set.is_hidden || set.session_id != session_id || std::ranges::contains(ids, set.exercise_id)) continue;
+    // Undone (hidden) sets too: an exercise whose only set was undone stays in the list, to be logged again.
+    if (set.session_id != session_id || std::ranges::contains(ids, set.exercise_id)) continue;
     ids.push_back(set.exercise_id);
   }
   return ids;
