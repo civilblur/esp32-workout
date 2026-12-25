@@ -136,7 +136,7 @@ export function SbPage({
           {placement === 'body' && (
             <div data-part="headline">
               <div data-part="titles">
-                <SbHeading level={1} variant="headline" className="truncate">
+                <SbHeading level={1} variant="headline">
                   {title}
                 </SbHeading>
                 {descriptionText}

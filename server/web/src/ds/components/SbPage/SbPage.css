@@ -67,9 +67,10 @@
     min-width: 0;
   }
 
-  /* So a long headline cuts with an ellipsis. */
+  /* So a long headline wraps inside its column, a word wider than the column included. */
   [data-component="SbPage"] [data-part="titles"] > * {
     max-width: 100%;
+    overflow-wrap: anywhere;
   }
 
   [data-component="SbPage"] [data-part="breadcrumb"] {
@@ -133,10 +134,11 @@
     color: rgb(var(--sb-color-on-surface));
   }
 
+  /* Where the bar has no room for it on one line, the status takes two: it is never cut, and nothing under the bar
+     moves when it appears. */
   [data-component="SbPage"] > [data-part="bar"] [data-part="status"] {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 0;
+    text-align: end;
   }
 }
 

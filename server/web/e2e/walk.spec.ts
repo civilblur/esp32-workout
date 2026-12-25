@@ -95,6 +95,16 @@ async function stored(wanted: (record: PulledRecord) => boolean): Promise<Pulled
 
 const byId = (id: string) => stored((record) => record.id === id);
 
+/** All of the text is drawn: nothing of it is cut off sideways, as an ellipsis does. */
+async function expectWhole(text: Locator) {
+  const cut = await text.evaluate((element) => {
+    // The walk is typed for Node, without the DOM's own names.
+    const box = element as unknown as Record<'scrollWidth' | 'clientWidth', number>;
+    return box.scrollWidth - box.clientWidth;
+  });
+  expect(cut, `${await text.textContent()} is cut off`).toBe(0);
+}
+
 /** SAVE, then wait until the server holds `expected` and the page has nothing unsaved; then load the page anew. */
 async function save(control: Locator, read: () => Promise<unknown>, expected: unknown) {
   await control.click();
@@ -230,6 +240,14 @@ test("a routine's rest is changed", async () => {
     await button(copy.exercises.restLonger).first().click();
     await expect(spin(copy.routines.rest).first()).toHaveAttribute('aria-valuenow', String(after));
     await shot('routine-exercise');
+    await expect(page.getByRole('status')).toHaveText(copy.unsaved);
+    await expectWhole(page.getByRole('status'));
+    await expectWhole(heading(exercise));
+    // However many lines it takes, the status stays inside the top bar.
+    const bar = (await page.locator('[data-component="SbPage"] > [data-part="bar"]').boundingBox())!;
+    const status = (await page.getByRole('status').boundingBox())!;
+    expect(status.y).toBeGreaterThanOrEqual(bar.y);
+    expect(status.y + status.height).toBeLessThanOrEqual(bar.y + bar.height);
     await save(control, rest, after);
     await expect(spin(copy.routines.rest).first()).toHaveAttribute('aria-valuenow', String(after));
   } else {
