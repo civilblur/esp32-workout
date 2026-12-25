@@ -65,3 +65,5 @@ diamond joints, dashed start pose, the weight as a white target). Not the plain 
   rest timer, routines, history and every Home Assistant feature keep working; only sync waits; nothing on the device
   blocks on the server. Advice: ~/git/.test-queue/handoff/esp32-workout-ha-advice.md. Also (owner, here): Home
   Assistant should be available in the web app too (how: see plan 6).
+- 2026-12-25 (owner, here): the web app reaches Home Assistant through the server's own, separate Home Assistant
+  connection (a second login, server-side, for the web app only); the device never depends on it.
