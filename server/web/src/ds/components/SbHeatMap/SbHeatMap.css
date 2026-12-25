@@ -23,8 +23,8 @@
   }
 }
 
-/* Motion: while the map enters, its squares fill in one quick wave (each the short fade, `--sb-chart-wave` steps after the
-   first), a short step into its section's fade (`--sb-chart-delay`), so the wave is seen. */
+/* Motion: while the map enters, its squares fill in one quick wave (each the short fade, `--sb-chart-wave` steps
+   after the first), a short step into its section's fade (`--sb-chart-delay`), so the wave is seen. */
 @layer components {
   @media (prefers-reduced-motion: no-preference) {
     [data-component="SbHeatMap"][data-entering] {

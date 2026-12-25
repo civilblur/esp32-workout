@@ -3,8 +3,8 @@
    motion, or with no answer, every part simply is where it ends. Only transforms, opacity, colour and a line's own
    paint move: nothing changes a box's size or place in the layout.
 
-   `--sb-page-section-delay` is the page's stagger (SbPage sets it on each section while the page enters); a part inside a
-   section starts with it. */
+   `--sb-page-section-delay` is the page's stagger (SbPage sets it on each section while the page enters); a part
+   inside a section starts with it. */
 
 /* The figure a readout counts up through (SbReadout). */
 @property --sb-readout-count {

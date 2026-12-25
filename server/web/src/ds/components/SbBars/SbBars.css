@@ -40,8 +40,9 @@
   }
 }
 
-/* Motion: while the bars enter, each grows from the baseline (the medium draw, `--sb-chart-wave` steps after the first),
-   a short step into its section's fade (`--sb-chart-delay`), so the wave is seen. A bar's box is its whole column, so it grows from the baseline. */
+/* Motion: while the bars enter, each grows from the baseline (the medium draw, `--sb-chart-wave` steps after the
+   first), a short step into its section's fade (`--sb-chart-delay`), so the wave is seen. A bar's box is its whole
+   column, so it grows from the baseline. */
 @layer components {
   @media (prefers-reduced-motion: no-preference) {
     [data-component="SbBars"][data-entering] {
