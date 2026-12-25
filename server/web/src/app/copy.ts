@@ -39,6 +39,8 @@ export const copy = {
       n === 1 ? '1 more training day by Sunday' : `${n} more training days by Sunday`,
     targetMet: 'Target met this week',
     next: 'NEXT',
+    inProgress: 'IN PROGRESS',
+    setsLogged: (n: number) => (n === 1 ? '1 set logged' : `${n} sets logged`),
     noRoutine: 'No routines yet',
     reasonRotation: 'Next in rotation',
     reasonRotationCore: 'Next in rotation, add core',
