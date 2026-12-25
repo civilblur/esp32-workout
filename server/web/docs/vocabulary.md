@@ -76,6 +76,7 @@ Tailwind's default text sizes are cleared.
 | `container` | Variant: the tinted fill of a role (`accent-container`) |
 | `warning` | A reminder, refusal or error |
 | `disabled` | Unavailable: tracks, disabled marks, scroll thumb |
+| `hover` | A pointer over a control (`opacity-hover`: the state layer's tint) |
 | `scrim` | The veil behind a layer |
 | `group` | A muscle group's colour; the key follows (`color-group-chest`) |
 | `gradient` | See the categories |
@@ -103,7 +104,7 @@ names only and never appear in a token name.
 
 **Bases:** `size`, `variant`, `color`, `radius`, `elevation`, `gap`, `align`, `justify`, `direction`, `orientation`,
 `overflow`, `wordBreak`, `width`, `height`, `label`, `description`, `title`, `value`, `open`, `checked`, `expanded`,
-`pressed`, `placement`, `layout`, `tone`, `cut`, `fill`, `outline`, `axis`, `level`, `name`.
+`pressed`, `placement`, `layout`, `tone`, `cut`, `fill`, `outline`, `axis`, `level`, `name`, `icon`.
 
 | Term | Meaning |
 | --- | --- |
@@ -114,13 +115,15 @@ names only and never appear in a token name.
 | `layout` | With a region: how two inner regions relate |
 | `placement` | With a region: where a sub-element sits (`start`, `end`, `top`) |
 | `align`, `justify` | Cross-axis, main-axis alignment |
-| `tone` | Which colour role a text takes (`default`, `description`, `accent`, `warning`) |
+| `tone` | Which colour role a text takes (`default`, `description`, `accent`, `warning`, or `inherit`: the colour of the control around it) |
 | `cut` | The 45° cut corner of a surface, on or off |
 | `fill` | A surface's background: none, the accent container or the accent fade |
 | `outline` | As a prop: a surface's 1 px line, on or off |
 | `axis` | Which way a region scrolls: `y`, `x` or `both` |
 | `level` | A heading's rank in the page's outline: 1, 2 or 3 |
-| `name` | Which icon |
+| `name` | Which icon (on a form control it is HTML's `name`) |
+| `icon` | The icon a control shows; `iconStart`: the one before its text |
+| `ariaLabel` | The read-out name, where the visible label is not enough |
 
 **Icon size steps:** `sm` 16 px, `md` 20 px, `lg` 24 px. **Icon names:** `SbIcon/paths.ts`.
 
@@ -129,7 +132,10 @@ names only and never appear in a token name.
 **Parts:** `frame` (a cut surface's line layer), `face` (the layer 1 px inside it). **Regions of a scroller:**
 `viewport` (the element that scrolls; `viewportRef`).
 
-**HTML's own names**, kept as they are: `as`, `className`, `ref`, `htmlFor`, `dateTime`.
+**HTML's own names**, kept as they are: `as`, `className`, `ref`, `htmlFor`, `dateTime`, `type`,
+`onClick`, `name` and `value` of a form control.
+
+**State layer:** the class `sb-state-layer` (hover, pressed and focus of a control).
 
 **Mixin props:** `p` (padding) and `m` (margin), followed by nothing (all), `x` or `y` (axis), `t`, `b`, `s` or `e`
 (side: top, bottom, start, end); `wrap` (children go to more lines), `grow` (takes the free space), `gap`, `width`,

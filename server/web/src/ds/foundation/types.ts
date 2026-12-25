@@ -8,7 +8,7 @@ export type SbTextSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
 export type SbAlign = 'start' | 'center' | 'end' | 'stretch' | 'baseline';
 export type SbJustify = 'start' | 'center' | 'end' | 'between';
 export type SbDirection = 'row' | 'column';
-export type SbTone = 'default' | 'description' | 'accent' | 'warning';
+export type SbTone = 'default' | 'description' | 'accent' | 'warning' | 'inherit';
 /** The page widths of `docs/mockups/RESPONSIVE.md`: wide ≥ 900 px, medium 600–899, phone < 600. */
 export type SbWidth = 'phone' | 'medium' | 'wide';
 

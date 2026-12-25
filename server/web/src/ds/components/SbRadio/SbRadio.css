@@ -1,0 +1,58 @@
+/* A native radio, 44 × 44 px and unseen, over the mockups' ring and dot. */
+@layer components {
+  [data-component="SbRadio"] {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    /* approved-override: the 44 px control */
+    width: 44px;
+    /* approved-override: the 44 px control */
+    height: 44px;
+    color: rgb(var(--sb-color-description));
+  }
+
+  [data-component="SbRadio"] > input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+
+  [data-component="SbRadio"] > [data-part="ring"] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    /* approved-override: the mockup's 18 px ring */
+    width: 18px;
+    /* approved-override: the mockup's 18 px ring */
+    height: 18px;
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid currentColor;
+    /* approved-override: a radio is round, as in the mockup */
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  [data-component="SbRadio"] > input:checked + [data-part="ring"] {
+    color: rgb(var(--sb-color-accent-strong));
+  }
+
+  [data-component="SbRadio"] > input:checked + [data-part="ring"]::after {
+    content: "";
+    /* approved-override: the mockup's 8 px dot */
+    width: 8px;
+    /* approved-override: the mockup's 8 px dot */
+    height: 8px;
+    /* approved-override: a radio is round, as in the mockup */
+    border-radius: 50%;
+    background-color: currentColor;
+  }
+
+  [data-component="SbRadio"] > input:disabled + [data-part="ring"] {
+    color: rgb(var(--sb-color-disabled));
+  }
+}

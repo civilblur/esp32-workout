@@ -48,6 +48,15 @@ test.each([
   expect(screen.getByText('x')).toHaveClass(name);
 });
 
+test('tone inherit takes the colour of the control around it', () => {
+  render(
+    <SbText variant="label" tone="inherit">
+      x
+    </SbText>,
+  );
+  expect(screen.getByText('x')).toHaveClass('text-inherit');
+});
+
 test('truncate cuts to one line', () => {
   render(
     <SbText variant="body" truncate>

@@ -1,0 +1,19 @@
+import type { SbExample, SbLayer } from '../../foundation/types';
+import { SbBox } from '../SbBox';
+import { SbIconButton } from './SbIconButton';
+
+export const layer: SbLayer = 'elements';
+
+export const examples: SbExample[] = [
+  {
+    name: 'variants and disabled',
+    render: () => (
+      <SbBox direction="row" gap="md">
+        <SbIconButton icon="close" label="Remove" />
+        <SbIconButton icon="up" label="Move up" variant="secondary" />
+        <SbIconButton icon="close" label="Remove, unavailable" disabled />
+        <SbIconButton icon="up" label="Move up, unavailable" variant="secondary" disabled />
+      </SbBox>
+    ),
+  },
+];

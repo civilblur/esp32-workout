@@ -30,3 +30,15 @@ export type { SbScrollAxis, SbScrollProps } from './components/SbScroll/SbScroll
 export type { SbTextType, SbTextVariant } from './components/SbText/resolveText';
 export { SbText } from './components/SbText/SbText';
 export type { SbTextElement, SbTextProps } from './components/SbText/SbText';
+
+// Elements.
+export { SbBadge } from './components/SbBadge/SbBadge';
+export type { SbBadgeProps, SbBadgeVariant } from './components/SbBadge/SbBadge';
+export { SbButton } from './components/SbButton/SbButton';
+export type { SbButtonProps, SbButtonSize, SbButtonVariant } from './components/SbButton/SbButton';
+export { SbChip } from './components/SbChip/SbChip';
+export type { SbChipProps } from './components/SbChip/SbChip';
+export { SbIconButton } from './components/SbIconButton/SbIconButton';
+export type { SbIconButtonProps, SbIconButtonVariant } from './components/SbIconButton/SbIconButton';
+export { SbRadio } from './components/SbRadio/SbRadio';
+export type { SbRadioProps } from './components/SbRadio/SbRadio';

@@ -11,3 +11,11 @@ The layer of each is declared in its examples file and checked; a README in its 
 | `SbHeading` | primitives | Headings: rank and look (type classes shared with `SbText`) | yes |
 | `SbIcon` | primitives | Icons: paths, sizes, accessible name | yes |
 | `SbDivider` | primitives | The separating line | yes |
+| `SbButton` | elements | A text button: emphasis, size, icon, loading | yes |
+| `SbIconButton` | elements | A 44 px button with one icon | yes |
+| `SbChip` | elements | The toggle (`aria-pressed`) | yes |
+| `SbRadio` | elements | One native radio, ring and dot | yes |
+| `SbBadge` | elements | The outlined tag | yes |
+
+Hover, pressed and focus of the controls come from one state layer, `src/ds/foundation/stateLayer.css` (class
+`sb-state-layer`); no component draws its own.

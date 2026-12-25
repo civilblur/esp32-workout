@@ -1,0 +1,34 @@
+/* The exercise editor's toggle: outlined, and filled with the accent container when on. */
+@layer components {
+  [data-component="SbChip"] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    /* approved-override: the 44 px control */
+    min-height: 44px;
+    padding-inline: var(--sb-space-sm);
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid rgb(var(--sb-color-outline));
+    background-color: transparent;
+    color: rgb(var(--sb-color-on-surface));
+  }
+
+  [data-component="SbChip"][data-pressed] {
+    border-color: rgb(var(--sb-color-accent));
+    background-color: rgb(var(--sb-color-accent-container));
+    color: rgb(var(--sb-color-on-accent-container));
+  }
+
+  [data-component="SbChip"]:disabled {
+    border-color: rgb(var(--sb-color-disabled));
+    color: rgb(var(--sb-color-disabled));
+  }
+
+  /* On and unavailable: still seen to be on. */
+  [data-component="SbChip"][data-pressed]:disabled {
+    background-color: transparent;
+    /* approved-override: the 2 px inner line that keeps "on" visible without colour */
+    outline: 2px solid rgb(var(--sb-color-disabled));
+    outline-offset: -3px;
+  }
+}

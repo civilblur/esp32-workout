@@ -1,0 +1,18 @@
+/* The mockups' outlined tag (NEXT, HIDDEN). It states; it takes no input. */
+@layer components {
+  [data-component="SbBadge"] {
+    display: inline-flex;
+    flex-shrink: 0;
+    padding-inline: var(--sb-space-xs);
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid rgb(var(--sb-color-outline));
+  }
+
+  [data-component="SbBadge"][data-variant="accent"] {
+    border-color: rgb(var(--sb-color-accent));
+  }
+
+  [data-component="SbBadge"][data-variant="warning"] {
+    border-color: rgb(var(--sb-color-warning));
+  }
+}

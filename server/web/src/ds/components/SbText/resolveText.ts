@@ -28,12 +28,13 @@ const typeClasses: Record<SbTextVariant, Partial<Record<SbTextSize, string>>> = 
   display: { '2xl': 'text-sb-display-2xl', '3xl': 'text-sb-display-3xl' },
 };
 
-// `accent` is the text-safe accent.
+// `accent` is the text-safe accent; `inherit` leaves the colour to the control around the text.
 const toneClasses: Record<SbTone, string> = {
   default: 'text-sb-on-surface',
   description: 'text-sb-description',
   accent: 'text-sb-accent-strong',
   warning: 'text-sb-warning',
+  inherit: 'text-inherit',
 };
 
 export function resolveText(variant: SbTextVariant, size: SbTextSize | undefined, tone: SbTone) {

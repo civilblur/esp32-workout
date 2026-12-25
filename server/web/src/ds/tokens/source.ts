@@ -122,6 +122,9 @@ const widthSteps = { page: '1200px', layer: '26rem' };
 /** ms. */
 const durationSteps = { short: 150, medium: 300 };
 
+/** How much `on-surface` the state layer lays over a hovered control: the accent fade's faintest step. */
+const HOVER_OPACITY = 0.06;
+
 const FONT_FAMILY = "'Saira Variable', 'Saira', system-ui, sans-serif";
 
 /** The type roles (ruling W4); each takes the text step of the same name. */
@@ -218,6 +221,7 @@ export function renderTokensCss(): string {
       ];
     }),
     ...Object.entries(durationSteps).map(([step, ms]) => `--sb-duration-${step}: ${ms}ms`),
+    `--sb-opacity-hover: ${HOVER_OPACITY}`,
     `--sb-font-family: ${FONT_FAMILY}`,
   ];
   return [

@@ -176,6 +176,7 @@ test('scale and composite tokens', () => {
   expect(root['--sb-width-layer']).toBe('26rem');
   expect(root['--sb-duration-short']).toBe('150ms');
   expect(root['--sb-duration-medium']).toBe('300ms');
+  expect(root['--sb-opacity-hover']).toBe('0.06');
   expect(root['--sb-font-family']).toBe("'Saira Variable', 'Saira', system-ui, sans-serif");
   const bundle = (role: string) =>
     ['size', 'weight', 'leading', 'tracking', 'case'].map((property) => root[`--sb-type-${role}-${property}`]);

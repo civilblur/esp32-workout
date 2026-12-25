@@ -53,6 +53,7 @@
   --sb-type-display-3xl-case: none;
   --sb-duration-short: 150ms;
   --sb-duration-medium: 300ms;
+  --sb-opacity-hover: 0.06;
   --sb-font-family: 'Saira Variable', 'Saira', system-ui, sans-serif;
 }
 

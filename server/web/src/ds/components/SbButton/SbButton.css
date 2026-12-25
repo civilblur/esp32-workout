@@ -1,0 +1,51 @@
+/* The web mockups' buttons. The 1 px border is always there, so a variant or state moves nothing. */
+@layer components {
+  [data-component="SbButton"] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sb-space-xs);
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid transparent;
+    background-color: transparent;
+  }
+
+  [data-component="SbButton"][data-size="md"] {
+    /* approved-override: the 44 px control */
+    min-height: 44px;
+  }
+
+  [data-component="SbButton"][data-size="lg"] {
+    /* approved-override: the 48 px control */
+    min-height: 48px;
+  }
+
+  [data-component="SbButton"][data-variant="primary"] {
+    padding-inline: var(--sb-space-lg);
+    border-color: rgb(var(--sb-color-accent));
+    background-image: var(--sb-gradient-accent-fade);
+    color: rgb(var(--sb-color-accent-strong));
+  }
+
+  [data-component="SbButton"][data-variant="secondary"] {
+    padding-inline: var(--sb-space-md);
+    border-color: rgb(var(--sb-color-outline));
+    color: rgb(var(--sb-color-on-surface));
+  }
+
+  [data-component="SbButton"][data-variant="ghost"] {
+    padding-inline: var(--sb-space-xs);
+    color: rgb(var(--sb-color-description));
+  }
+
+  [data-component="SbButton"]:disabled,
+  [data-component="SbButton"][aria-busy="true"] {
+    background-image: none;
+    color: rgb(var(--sb-color-disabled));
+  }
+
+  [data-component="SbButton"]:not([data-variant="ghost"]):disabled,
+  [data-component="SbButton"]:not([data-variant="ghost"])[aria-busy="true"] {
+    border-color: rgb(var(--sb-color-disabled));
+  }
+}

@@ -4,6 +4,8 @@
 
 ### Added
 
+- Elements: `SbButton`, `SbIconButton`, `SbChip`, `SbRadio`, `SbBadge`; the shared state layer
+  (`foundation/stateLayer.css`), the `--sb-opacity-hover` token and the text tone `inherit`.
 - Primitives: `SbBox`, `SbSurface` (internal), `SbScroll`, `SbText`, `SbHeading`, `SbIcon`, `SbDivider`, their
   examples and READMEs, `docs/components.md`. The examples test now fails a component without examples or one missing
   from the barrel.
