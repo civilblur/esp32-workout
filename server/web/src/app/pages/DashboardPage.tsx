@@ -1,18 +1,29 @@
 /**
- * The dashboard (`WebDashboard.dc.html`): this week, the next routine and the last session, then the training days.
- * The routine and the session come from the replica; the counts from the server's stats.
+ * The dashboard (`WebDashboard.dc.html`), composed as the device's HOME: this week as the one big number, the last
+ * session beside it, the training days across, the next routine as one slim bar at the foot. The routine and the
+ * session come from the replica; the counts from the server's stats.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 
 import type { TrainingDaysReply } from '../../api/types';
-import { SbBox, SbHeading, SbHeatMap, SbPage, SbReadout, SbText, useSbWidth, type SbHeatWeek } from '../../ds';
+import {
+  SbBox,
+  SbHeading,
+  SbHeatMap,
+  SbIcon,
+  SbPage,
+  SbReadout,
+  SbText,
+  useSbWidth,
+  type SbHeatWeek,
+} from '../../ds';
 import { addDays, localDay, weekday, weekStart } from '../../model/days';
 import { useReplica, useSnapshot } from '../../model/ReplicaProvider';
-import { sessionMuscles, suggestNext, variantName, type SuggestionReason } from '../../model/suggestion';
+import { suggestNext, variantName, type SuggestionReason } from '../../model/suggestion';
 import { fulfilledThisYear, lastSession, thisWeek, type LastSession } from '../../model/summary';
 import { useApi, useNow } from '../context';
 import { copy } from '../copy';
-import { MuscleIcon } from '../graphics/MuscleIcon';
+import { hrefOf, openInApp } from '../router';
 import { OfflineNotice, useServerOffline } from '../ServerBanner';
 
 const words = copy.dashboard;
@@ -21,14 +32,6 @@ const words = copy.dashboard;
 const MAP_WEEKS = 52;
 const PHONE_MAP_WEEKS = 16;
 
-/** WebDashboard draws size 72, which its component turns into figures of 0.6 of that. */
-const NEXT_ICON_SIZE = 43;
-
-const columns = {
-  wide: 'grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)]',
-  medium: 'grid-cols-2',
-  phone: 'grid-cols-1',
-};
 
 /**
  * All weeks, for the year's count in week 53 (see `fulfilledThisYear`). Asked again with each exchange of the replica;
@@ -89,15 +92,6 @@ export function reasonText(reason: SuggestionReason): string | null {
   }
 }
 
-/** One of the three, with the mockup's line at its left. */
-function Column({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <SbBox as="section" aria-label={label} ps="md" className="min-w-0 border-l border-sb-outline">
-      {children}
-    </SbBox>
-  );
-}
-
 function Label({ text }: { text: string }) {
   return (
     <SbText variant="label" tone="description">
@@ -114,58 +108,70 @@ function ThisWeek({ reply, today }: { reply: TrainingDaysReply | null; today: st
   return (
     <SbReadout
       label={words.thisWeek}
+      size="3xl"
       value={String(count)}
       unit={words.ofTarget(target)}
       tone="accent"
       description={count < target ? words.moreDays(target - count) : words.targetMet}
-      descriptionTone="default"
     />
   );
 }
 
-function Next() {
+/** What the bar says beside NEXT: nothing for the plain rotation, which NEXT says already (the device's rule). */
+function barReason(reason: SuggestionReason): string | null {
+  return reason.kind === 'next_in_rotation' ? null : reasonText(reason);
+}
+
+/**
+ * The device's split bar (GLOSSARY), as one link to the routine's editor: the label with the reason at that line's
+ * end, over the routine and its variant, then the web's forward chevron (a page opens, no session starts). Its OTHER
+ * ROUTINE part comes with the web session; a reason too long for the label line goes under NEXT.
+ */
+function NextBar() {
   const snapshot = useSnapshot();
   const now = useNow();
   const suggestion = suggestNext(snapshot, now());
   const routine = suggestion && snapshot.routines.find((r) => r.id === suggestion.routineId);
-  const reason = suggestion && reasonText(suggestion.reason);
-  const muscles = routine ? sessionMuscles(snapshot, routine, suggestion.variantIndex) : null;
-  const trained = muscles ? [...muscles.primary, ...muscles.secondary] : [];
-  return (
-    <SbBox direction="row" gap="md" align="start" justify="between">
-      <SbBox direction="column" gap="2xs" className="min-w-0">
+  const box = 'flex min-h-[72px] items-center gap-sb-md border-t border-sb-outline px-sb-md py-sb-sm';
+  const text = (reason: string | null, below: ReactNode) => (
+    <SbBox direction="column" gap="2xs" className="min-w-0 grow">
+      <SbBox direction="row" wrap justify="between" className="gap-x-sb-md">
         <Label text={words.next} />
-        {!suggestion || !routine ? (
+        {reason && <Label text={reason} />}
+      </SbBox>
+      {below}
+    </SbBox>
+  );
+  if (!suggestion || !routine) {
+    return (
+      <div className={box}>
+        {text(
+          null,
           <SbText variant="body" tone="description">
             {words.noRoutine}
-          </SbText>
-        ) : (
-          <>
-            <SbBox direction="row" gap="xs" align="center" wrap>
-              <SbText variant="headline">{routine.name}</SbText>
-              {suggestion.variantIndex >= 0 && (
-                <SbText variant="headline" tone="accent">
-                  {variantName(routine, suggestion.variantIndex)}
-                </SbText>
-              )}
-            </SbBox>
-            {reason && (
-              <SbText variant="body" tone="description">
-                {reason}
-              </SbText>
-            )}
-          </>
+          </SbText>,
         )}
-      </SbBox>
-      {muscles && trained.length > 0 && (
-        <MuscleIcon
-          {...muscles}
-          view="both"
-          size={NEXT_ICON_SIZE}
-          label={copy.trains(trained.map((group) => copy.groups[group]).join(', '))}
-        />
+      </div>
+    );
+  }
+  const href = hrefOf({ name: 'routine', id: routine.id });
+  // The space before it is a word's, not the layout's: it is read out too.
+  const variant = suggestion.variantIndex >= 0 ? ` ${variantName(routine, suggestion.variantIndex)}` : null;
+  return (
+    <a href={href} onClick={(event) => openInApp(href, event)} className={`sb-state-layer ${box}`}>
+      {text(
+        barReason(suggestion.reason),
+        <SbText variant="title" className="wrap-anywhere">
+          {routine.name}
+          {variant && (
+            <SbText variant="title" tone="accent">
+              {variant}
+            </SbText>
+          )}
+        </SbText>,
       )}
-    </SbBox>
+      <SbIcon name="forward" size="sm" className="flex-none text-sb-description" />
+    </a>
   );
 }
 
@@ -246,24 +252,28 @@ export function DashboardPage() {
   const { reply, failed } = useTrainingDays();
   const today = localDay(now());
 
+  // Phone: THIS WEEK's line wraps under the number, so LAST SESSION keeps its room.
+  const phone = width === 'phone';
   return (
     <SbPage title={words.title}>
-      <SbBox className={`grid gap-x-sb-xl gap-y-sb-lg ${columns[width]}`}>
-        <Column label={words.thisWeek}>
+      <SbBox direction="row" align="start" className={phone ? 'gap-sb-lg' : 'gap-sb-xl'}>
+        <SbBox as="section" aria-label={words.thisWeek} className={`flex-none ${phone ? 'max-w-[10rem]' : ''}`}>
           <ThisWeek reply={reply} today={today} />
-        </Column>
-        <Column label={words.next}>
-          <Next />
-        </Column>
-        <Column label={words.lastSession}>
+        </SbBox>
+        <SbBox as="section" aria-label={words.lastSession} className="min-w-0 flex-1">
           <Last today={today} />
-        </Column>
+        </SbBox>
       </SbBox>
       <SbBox as="section" aria-label={words.trainingDays} direction="column" gap="md">
         <SbHeading level={2}>{words.trainingDays}</SbHeading>
         {reply && <TrainingMap reply={reply} today={today} />}
         {/* A server that is gone has the banner; this is for the stats failing on their own. */}
         {!reply && failed && !offline && <OfflineNotice onRetry={() => void replica.refresh().catch(() => {})} />}
+      </SbBox>
+      {/* The bar's text lines up with the page's edge; its line and hover run past it (on a phone, to the screen's
+          edges). */}
+      <SbBox as="section" aria-label={words.next} className="-mx-sb-md">
+        <NextBar />
       </SbBox>
     </SbPage>
   );

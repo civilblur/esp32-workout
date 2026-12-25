@@ -7,7 +7,6 @@ import { seedRecords } from '../../../test/snapshot';
 import { ApiError, type ApiClient } from '../../api/client';
 import type { PulledRecord, TrainingDaysReply } from '../../api/types';
 import { SbProvider } from '../../ds';
-import type { MuscleGroup } from '../../model/records';
 import { Replica } from '../../model/replica';
 import { ReplicaProvider } from '../../model/ReplicaProvider';
 import { AppServicesProvider } from '../context';
@@ -108,36 +107,41 @@ test('the mockup numbers', async () => {
   expect(block('THIS WEEK')).toHaveTextContent('1 more training day by Sunday');
   expect(within(block('NEXT')).getByText('Routine B')).toBeInTheDocument();
   expect(within(block('NEXT')).getByText('B1')).toBeInTheDocument();
-  expect(block('NEXT')).toHaveTextContent('Next in rotation');
   expect(block('LAST SESSION')).toHaveTextContent('2 DAYS AGO');
   expect(block('LAST SESSION')).toHaveTextContent('Routine A · A1');
 });
 
-test('the next routine shows the muscles of its next session, front and back', async () => {
+test('THIS WEEK is the one big number, LAST SESSION a smaller one beside it', async () => {
   await open({ records: [...seedRecords, ...session21Dec()] });
-  const icon = within(block('NEXT')).getByRole('img');
-  // Primary groups first, each once; a group that is primary anywhere is not listed again.
-  const next = seedOf('routine', 'Routine B').data as {
-    items: { exercise_id?: string }[];
-    variants: { exercise_id: string }[][];
-  };
-  // The session's order: the variant sits where the variant block is.
-  const listed = next.items.flatMap((item) => (item.exercise_id ? [item] : next.variants[0]!));
-  const trained = listed.flatMap((item) => {
-    const exercise = seedRecords.find((r) => r.id === item.exercise_id)?.data;
-    return exercise ? [exercise as { primary: MuscleGroup; secondary: MuscleGroup[] }] : [];
-  });
-  const primary = [...new Set(trained.map((e) => e.primary))];
-  const all = [...new Set([...primary, ...trained.flatMap((e) => e.secondary)])];
-  expect(icon).toHaveAccessibleName(`Trains ${all.map((group) => copy.groups[group]).join(', ')}`);
-  const svgs = [...icon.querySelectorAll('svg')];
-  expect(svgs.map((svg) => svg.getAttribute('data-view'))).toEqual(['front', 'back']);
-  // WebDashboard draws size 72, which its component turns into figures of 0.6 of that.
-  expect(svgs.map((svg) => svg.getAttribute('height'))).toEqual(['43', '43']);
-  const solid = [...icon.querySelectorAll<SVGPathElement>('path')].filter(
-    (path) => path.style.fill !== 'none' && path.style.fillOpacity === '',
-  );
-  expect(new Set(solid.map((path) => path.dataset.region))).toEqual(new Set(primary));
+  const size = (name: string) => block(name).querySelector('[data-component="SbReadout"]')?.getAttribute('data-size');
+  expect(size('THIS WEEK')).toBe('3xl');
+  expect(size('LAST SESSION')).toBe('2xl');
+});
+
+test('NEXT is one slim bar at the foot: a link to the routine, no muscle figure, no button', async () => {
+  const { user } = await open({ records: [...seedRecords, ...session21Dec()] });
+  const next = block('NEXT');
+  // The foot: after the training days.
+  expect(block('TRAINING DAYS').compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(next).queryByRole('img')).not.toBeInTheDocument();
+  expect(within(next).queryByRole('button')).not.toBeInTheDocument();
+  const link = within(next).getByRole('link');
+  expect(link).toHaveTextContent('NEXT');
+  await user.click(link);
+  expect(location.pathname).toBe(`/routines/${seedOf('routine', 'Routine B').id}`);
+});
+
+test('the plain rotation has no reason on the bar: NEXT says it already', async () => {
+  await open({ records: [...seedRecords, ...session21Dec()] });
+  expect(block('NEXT')).not.toHaveTextContent(copy.dashboard.reasonRotation);
+});
+
+test('a reason that says more than NEXT is on its label line', async () => {
+  // Without a rotation the most rested routine is picked; Routine B was never done.
+  const records = [...seedRecords, ...session21Dec()].filter((record) => record.kind !== 'rotation');
+  await open({ records });
+  expect(within(block('NEXT')).getByText('Routine B')).toBeInTheDocument();
+  expect(within(block('NEXT')).getByText(copy.dashboard.reasonNew)).toBeInTheDocument();
 });
 
 test('an empty database', async () => {
@@ -145,7 +149,6 @@ test('an empty database', async () => {
   expect(block('LAST SESSION')).toHaveTextContent('No session yet');
   expect(within(block('NEXT')).getByText('Routine A')).toBeInTheDocument();
   expect(within(block('NEXT')).getByText('A1')).toBeInTheDocument();
-  expect(block('NEXT')).toHaveTextContent('Next in rotation');
   expect(block('THIS WEEK')).toHaveTextContent('0 / 2');
   expect(block('THIS WEEK')).toHaveTextContent('2 more training days by Sunday');
 });
@@ -153,7 +156,7 @@ test('an empty database', async () => {
 test('no routine at all', async () => {
   await open({ records: [] });
   expect(block('NEXT')).toHaveTextContent('No routines yet');
-  expect(within(block('NEXT')).queryByRole('img')).not.toBeInTheDocument();
+  expect(within(block('NEXT')).queryByRole('link')).not.toBeInTheDocument();
 });
 
 test('the target met, and a session today or yesterday', async () => {

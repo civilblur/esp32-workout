@@ -194,12 +194,63 @@ test('first account', async ({}, info) => {
 
 test('dashboard', async () => {
   const words = copy.dashboard;
+  const region = (name: string) => page.getByRole('region', { name, exact: true });
   for (const name of [words.thisWeek, words.next, words.lastSession, words.trainingDays]) {
-    await expect(page.getByRole('region', { name, exact: true })).toBeVisible();
+    await expect(region(name)).toBeVisible();
   }
   await expect(page.getByText(words.ofTarget(2), { exact: true })).toBeVisible();
   await expect(page.getByText(words.noSession)).toBeVisible();
+  await expect(region(words.trainingDays).getByRole('group')).toBeVisible();
+
+  // One composed page, as the device's HOME: THIS WEEK and LAST SESSION side by side, the training days under them,
+  // NEXT at the foot.
+  const [week, last, days, next] = await Promise.all(
+    [words.thisWeek, words.lastSession, words.trainingDays, words.next].map(async (name) => (await region(name).boundingBox())!),
+  );
+  expect(last!.x, 'LAST SESSION is beside THIS WEEK').toBeGreaterThanOrEqual(week!.x + week!.width);
+  expect(Math.abs(last!.y - week!.y), 'both start on one line').toBeLessThan(1);
+  expect(days!.y, 'the training days are under both').toBeGreaterThanOrEqual(
+    Math.max(week!.y + week!.height, last!.y + last!.height),
+  );
+  expect(next!.y, 'NEXT is at the foot').toBeGreaterThanOrEqual(days!.y + days!.height);
+
+  // THIS WEEK is the one big number (a new server has no session, so LAST SESSION shows words, not a figure).
+  const hero = await region(words.thisWeek)
+    .locator('[data-component="SbText"][data-variant="display"]')
+    .evaluate((element) => {
+      // The walk is typed for Node, without the DOM's own names.
+      const { getComputedStyle } = globalThis as unknown as { getComputedStyle(e: unknown): { fontSize: string } };
+      return parseFloat(getComputedStyle(element).fontSize);
+    });
+  expect(hero).toBe(72);
+
+  // The bar: one slim link, its words whole; on a phone it runs to the screen's edges.
+  const bar = region(words.next).getByRole('link');
+  await expect(bar).toHaveCount(1);
+  await expect(region(words.next).getByRole('button')).toHaveCount(0);
+  await expect(region(words.next).getByRole('img')).toHaveCount(0);
+  const barBox = (await bar.boundingBox())!;
+  expect(barBox.height).toBeGreaterThanOrEqual(72);
+  if (phone) {
+    expect(barBox.x).toBe(0);
+    expect(barBox.width).toBe(page.viewportSize()!.width);
+  }
+  for (const text of await bar.locator('[data-component="SbText"]').all()) await expectWhole(text);
+  // Nothing is wider than the window.
+  const sideways = await page.evaluate(() => {
+    const { document } = globalThis as unknown as {
+      document: { querySelectorAll(s: string): ArrayLike<{ scrollWidth: number; clientWidth: number }> };
+    };
+    return Array.from(document.querySelectorAll('[data-component="SbScroll"]'), (e) => e.scrollWidth - e.clientWidth);
+  });
+  expect(Math.max(0, ...sideways), 'the page scrolls sideways').toBe(0);
   await shot('dashboard');
+
+  // The bar opens its routine.
+  await bar.click();
+  await expect(page).toHaveURL(/\/routines\/[0-9a-f]{32}$/);
+  await page.goBack();
+  await expect(heading(words.title)).toBeVisible();
 });
 
 test('every page in the menu', async () => {
