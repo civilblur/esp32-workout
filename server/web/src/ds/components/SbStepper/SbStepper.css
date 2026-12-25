@@ -1,10 +1,10 @@
-/* The mockups' stepper: one outline around − value +. The grid is DESIGN-LANGUAGE's "controls in a row": 44, 64, 44;
-   the value takes what a wider place gives (WebSettings). */
+/* The web mockups' stepper: one outline around − value +, 136 px at its narrowest (WebEquipment's OWNED column); the
+   value takes what a wider place gives (WebSettings). */
 @layer components {
   [data-component="SbStepper"] {
     display: inline-grid;
-    /* approved-override: DESIGN-LANGUAGE's 44 | 64 | 44 grid */
-    grid-template-columns: 44px minmax(64px, 1fr) 44px;
+    /* approved-override: the 44 px buttons and the mockups' 46 px value */
+    grid-template-columns: 44px minmax(46px, 1fr) 44px;
     /* approved-override: a hairline's 1 px */
     border: 1px solid rgb(var(--sb-color-outline));
   }
@@ -14,8 +14,6 @@
     align-items: baseline;
     justify-content: center;
     align-self: stretch;
-    align-content: center;
-    flex-wrap: wrap;
     column-gap: var(--sb-space-2xs);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;

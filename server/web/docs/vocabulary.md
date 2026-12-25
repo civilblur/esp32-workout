@@ -103,6 +103,8 @@ names only and never appear in a token name.
 | `composites` | Behaviour: selection, keyboard, focus, open state |
 | `layouts` | Page geometry and app chrome |
 
+`SbComponentLayer` is the type of these names. A "layer" on screen is `SbLayer`, the component.
+
 ## Props
 
 **Bases:** `size`, `variant`, `color`, `radius`, `elevation`, `gap`, `align`, `justify`, `direction`, `orientation`,
@@ -190,5 +192,5 @@ Parts: `area`, `area-start`, `area-end`, `fill-start`, `fill-end`, `grid`, `base
 
 **Data shapes:** `Sb{Noun}Item`.
 
-**States:** `disabled`, `loading`, `busy` (`SbConfirm`: its action is running), `active`, `selected`, `dimmed`, `required`, `readOnly`, `interactive`, `truncate`
-(one line, cut with an ellipsis), `tabular` (digits of equal width).
+**States:** `disabled`, `loading`, `busy` (`SbConfirm`: its action is running), `active`, `selected`, `dimmed`,
+`required`, `readOnly`, `interactive`, `truncate` (one line, cut with an ellipsis), `tabular` (digits of equal width).

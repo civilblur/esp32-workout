@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Breaking Changes
+
+- The framework's layer type `SbLayer` is now `SbComponentLayer` (`SbLayer` is the layer component):
+  `export const layer: SbLayer` → `export const layer: SbComponentLayer`.
+
+### Fixed
+
+- `SbStepper` is 136 px at its narrowest, as the web mockups' columns (was 154), takes PageUp and PageDown, and can be
+  named by `aria-labelledby`. `useSbWidth` follows the viewport without a provider, and `SbWidthProvider` paints first
+  with its own width. The page behind a dialog does not scroll. `SbTable` cells stay on one line. The layer check does
+  not read names imported from `foundation/` as components.
+
 ### Added
 
 - Charts (composites): `SbHeatMap`, `SbPointChart` (with its pure date axis, `SbPointChart/layout.ts`), `SbBars`;

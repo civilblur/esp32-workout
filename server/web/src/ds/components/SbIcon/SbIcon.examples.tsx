@@ -1,9 +1,9 @@
-import type { SbExample, SbLayer } from '../../foundation/types';
+import type { SbComponentLayer, SbExample } from '../../foundation/types';
 import { SbBox } from '../SbBox';
 import { iconPaths } from './paths';
 import { SbIcon, type SbIconName } from './SbIcon';
 
-export const layer: SbLayer = 'primitives';
+export const layer: SbComponentLayer = 'primitives';
 
 const names = Object.keys(iconPaths) as SbIconName[];
 

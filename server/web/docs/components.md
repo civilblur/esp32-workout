@@ -37,5 +37,5 @@ Hover, pressed and focus of the controls come from one state layer, `src/ds/foun
 `sb-state-layer`); no component draws its own.
 
 `SbWidthProvider` and `useSbWidth` (`foundation/width.tsx`) name the measured width (`SbWidth`): phone under 600 px,
-medium under 900, else wide; without a provider, wide. The modal behaviour of `SbLayer` and `SbConfirm` is
+medium under 900, else wide; without a provider it follows the viewport. The modal behaviour of `SbLayer` and `SbConfirm` is
 `foundation/useModalDialog.ts`.

@@ -1,10 +1,37 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react';
 import type { SbWidth } from './types';
 
-// Without a provider: wide, as a page that nothing measures.
-const WidthContext = createContext<SbWidth>('wide');
+const MEDIUM = 600;
+const WIDE = 900;
 
-const widthOf = (px: number): SbWidth => (px < 600 ? 'phone' : px < 900 ? 'medium' : 'wide');
+// `null` without a provider: the viewport's width then stands in.
+const WidthContext = createContext<SbWidth | null>(null);
+
+const widthOf = (px: number): SbWidth => (px < MEDIUM ? 'phone' : px < WIDE ? 'medium' : 'wide');
+
+const viewportQueries = [MEDIUM, WIDE].map((px) => `(min-width: ${px}px)`);
+
+function subscribeViewport(onChange: () => void): () => void {
+  const queries = viewportQueries.map((query) => window.matchMedia(query));
+  for (const query of queries) query.addEventListener('change', onChange);
+  return () => {
+    for (const query of queries) query.removeEventListener('change', onChange);
+  };
+}
+
+function viewportWidth(): SbWidth {
+  const [medium, wide] = viewportQueries.map((query) => window.matchMedia(query).matches);
+  return wide ? 'wide' : medium ? 'medium' : 'phone';
+}
 
 export interface SbWidthProviderProps extends HTMLAttributes<HTMLDivElement> {
   /** What gets the width: the app's shell. */
@@ -14,14 +41,17 @@ export interface SbWidthProviderProps extends HTMLAttributes<HTMLDivElement> {
 /** Measures its own element and hands its width's name (RESPONSIVE.md) to everything inside. */
 export function SbWidthProvider({ children, ...rest }: SbWidthProviderProps) {
   const ref = useRef<HTMLDivElement>(null);
-  // The window's until the element is measured, before the first paint.
+  // The window's for the first render; the element's own replaces it before anything is painted.
   const [width, setWidth] = useState(() => widthOf(window.innerWidth));
 
   useLayoutEffect(() => {
+    const element = ref.current!;
+    const measured = element.getBoundingClientRect().width;
+    if (measured > 0) setWidth(widthOf(measured));
     const observer = new ResizeObserver(([entry]) => {
       if (entry) setWidth(widthOf(entry.contentRect.width));
     });
-    observer.observe(ref.current!);
+    observer.observe(element);
     return () => observer.disconnect();
   }, []);
 
@@ -32,6 +62,9 @@ export function SbWidthProvider({ children, ...rest }: SbWidthProviderProps) {
   );
 }
 
+/** The nearest provider's width; outside one, the viewport's. */
 export function useSbWidth(): SbWidth {
-  return useContext(WidthContext);
+  const measured = useContext(WidthContext);
+  const viewport = useSyncExternalStore(subscribeViewport, viewportWidth);
+  return measured ?? viewport;
 }

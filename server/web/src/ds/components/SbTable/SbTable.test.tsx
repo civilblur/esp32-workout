@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { render, screen, within } from '@testing-library/react';
 import { SbWidthProvider } from '../../foundation/width';
 import { setTestWidth } from '../../../../test/setup';
@@ -63,6 +65,11 @@ test('turns into a table again as the page widens', () => {
   render(table);
   setTestWidth(700);
   expect(screen.getByRole('table')).toBeInTheDocument();
+});
+
+test('cells stay on one line, so a narrow table scrolls instead of wrapping dates', () => {
+  const css = readFileSync(join(import.meta.dirname, 'SbTable.css'), 'utf8');
+  expect(css).toMatch(/\] th,\s+\[data-component="SbTable"\] td \{[^}]*white-space: nowrap;/);
 });
 
 test('without a primary column the first one leads, and without an action there is no column for it', () => {

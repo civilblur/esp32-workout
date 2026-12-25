@@ -6,6 +6,7 @@ export { SbWidthProvider, useSbWidth } from './foundation/width';
 export type { SbWidthProviderProps } from './foundation/width';
 export type {
   SbAlign,
+  SbComponentLayer,
   SbDirection,
   SbExample,
   SbJustify,

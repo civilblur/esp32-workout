@@ -13,7 +13,7 @@ export type SbTone = 'default' | 'description' | 'accent' | 'warning' | 'inherit
 export type SbWidth = 'phone' | 'medium' | 'wide';
 
 export type { SbTheme } from '../tokens/source';
-export type { SbLayer } from './layers';
+export type { SbComponentLayer } from './layers';
 
 /** One entry of a component's `SbX.examples.tsx`, rendered by the showcase and the tests. */
 export interface SbExample {

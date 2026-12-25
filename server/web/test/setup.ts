@@ -11,17 +11,21 @@ const mediaListeners = new Map<(event: MediaQueryListEvent) => void, string>();
 const resizeObservers = new Set<TestResizeObserver>();
 
 function matches(query: string): boolean {
-  return query === LIGHT_QUERY && prefersLight;
+  if (query === LIGHT_QUERY) return prefersLight;
+  const minWidth = /^\(min-width: (\d+)px\)$/.exec(query);
+  return minWidth !== null && width >= Number(minWidth[1]);
 }
 
 /** Changes what `prefers-color-scheme: light` answers and tells the listeners. */
 export function setPrefersLight(value: boolean): void {
   prefersLight = value;
-  act(() => {
-    for (const [listener, query] of mediaListeners) {
-      listener({ matches: matches(query), media: query } as MediaQueryListEvent);
-    }
-  });
+  act(tellMediaListeners);
+}
+
+function tellMediaListeners(): void {
+  for (const [listener, query] of mediaListeners) {
+    listener({ matches: matches(query), media: query } as MediaQueryListEvent);
+  }
 }
 
 window.matchMedia = (query: string): MediaQueryList => {
@@ -82,6 +86,7 @@ window.ResizeObserver = TestResizeObserver;
 export function setTestWidth(px: number): void {
   width = px;
   act(() => {
+    tellMediaListeners();
     for (const observer of resizeObservers) observer.report();
   });
 }

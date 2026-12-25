@@ -1,7 +1,7 @@
-import type { SbExample, SbLayer } from '../../foundation/types';
+import type { SbComponentLayer, SbExample } from '../../foundation/types';
 import { SbBox } from './SbBox';
 
-export const layer: SbLayer = 'primitives';
+export const layer: SbComponentLayer = 'primitives';
 
 // This box alone: the other primitives' examples are laid out with it, and one layer holds no cycle.
 const items = ['one', 'two', 'three'].map((word) => (

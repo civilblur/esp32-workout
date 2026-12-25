@@ -6,7 +6,7 @@ import { SbText } from '../SbText';
 import './SbStepper.css';
 
 export interface SbStepperProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'onChange'> {
-  /** The stepper's name, read out; no text is shown. */
+  /** The value's name, read out; no text is shown. `aria-labelledby` (a visible label's id) wins over it. */
   label: string;
   /** The number. */
   value: number;
@@ -44,6 +44,7 @@ export function SbStepper({
   lessLabel,
   moreLabel,
   disabled = false,
+  'aria-labelledby': labelledBy,
   ...rest
 }: SbStepperProps) {
   const valueId = useId();
@@ -60,6 +61,8 @@ export function SbStepper({
       ArrowDown: value - step,
       Home: min,
       End: max,
+      PageUp: value + 10 * step,
+      PageDown: value - 10 * step,
     };
     const next = targets[event.key];
     if (next === undefined) return;
@@ -88,6 +91,7 @@ export function SbStepper({
         role="spinbutton"
         tabIndex={disabled ? -1 : 0}
         aria-label={label}
+        aria-labelledby={labelledBy}
         aria-valuenow={value}
         aria-valuemin={min}
         aria-valuemax={max}

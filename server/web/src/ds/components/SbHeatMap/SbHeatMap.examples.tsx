@@ -1,8 +1,8 @@
-import type { SbExample, SbLayer } from '../../foundation/types';
+import type { SbComponentLayer, SbExample } from '../../foundation/types';
 import { SbBox } from '../SbBox';
 import { SbHeatMap, type SbHeatWeek } from './SbHeatMap';
 
-export const layer: SbLayer = 'composites';
+export const layer: SbComponentLayer = 'composites';
 
 // A year of Mondays up to 21 Dec 2026, this week cut off after Wednesday.
 const weeks: SbHeatWeek[] = Array.from({ length: 52 }, (_, i) => {

@@ -8,8 +8,9 @@ A number with − and +. Layer: composites.
 ```
 
 - Controlled: `value` with `onValueChange`, always within `min` and `max`, `step` (1) apart.
-- `label`: the read-out name of the value; the visible label above it is the page's.
+- `label`: the read-out name of the value; the visible label above it is the page's. `aria-labelledby` points the
+  value at that label and wins over `label`.
 - `format` turns the number into its text (`90` → `1:30`); `unit` follows it, dim.
-- Width: 44 | 64 | 44 px; in a stretching parent the middle takes the rest.
-- Keyboard: the value is a `spinbutton` (↑ ↓, Home, End). At a bound a button is `aria-disabled` and keeps the focus.
+- Width: 136 px at its narrowest (44 | 46 | 44 and the outline); in a stretching parent the middle takes the rest.
+- Keyboard: the value is a `spinbutton` (↑ ↓, PageUp and PageDown for ten steps, Home, End). At a bound a button is `aria-disabled` and keeps the focus.
 - Types: `SbStepperProps` (`SbStepper.tsx`).

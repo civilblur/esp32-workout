@@ -43,7 +43,7 @@ describe('collectLayerGraph', () => {
 
   test('reads each layer and the components its files import', () => {
     component('SbIcon', { 'SbIcon.examples.tsx': "export const layer = 'primitives';\n" });
-    component('SbBadge', { 'SbBadge.examples.tsx': "export const layer: SbLayer = 'elements';\n" });
+    component('SbBadge', { 'SbBadge.examples.tsx': "export const layer: SbComponentLayer = 'elements';\n" });
     component('SbButton', {
       'SbButton.examples.tsx': "import { SbButton } from './SbButton';\nexport const layer = 'elements' as const;\n",
       'SbButton.tsx': [
@@ -65,7 +65,7 @@ describe('collectLayerGraph', () => {
     ]);
   });
 
-  test('a foundation type that shares a component name is not an import of that component', () => {
+  test('a name imported from the foundation is not an import of the component of that name', () => {
     component('SbIcon', {
       'SbIcon.examples.tsx': "import type { SbLayer } from '../../foundation/types';\nexport const layer = 'primitives';\n",
     });

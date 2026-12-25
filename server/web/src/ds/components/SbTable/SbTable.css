@@ -15,6 +15,8 @@
     padding: 0 var(--sb-space-sm);
     text-align: start;
     font-weight: 400;
+    /* Too narrow a table scrolls; dates and durations do not wrap (WebStats). */
+    white-space: nowrap;
   }
 
   [data-component="SbTable"] tr > :first-child {

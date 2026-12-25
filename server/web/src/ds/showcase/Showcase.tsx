@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import { SB_LAYERS } from '../foundation/layers';
 import { SbProvider, type SbProviderProps } from '../foundation/SbProvider';
-import type { SbExample, SbLayer } from '../foundation/types';
+import type { SbComponentLayer, SbExample } from '../foundation/types';
 
 export interface ShowcaseModule {
-  layer: SbLayer;
+  layer: SbComponentLayer;
   examples: SbExample[];
   /** A building block the barrel does not export. */
   internal?: boolean;

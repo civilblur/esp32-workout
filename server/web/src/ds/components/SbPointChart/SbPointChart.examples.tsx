@@ -1,7 +1,7 @@
-import type { SbExample, SbLayer } from '../../foundation/types';
+import type { SbComponentLayer, SbExample } from '../../foundation/types';
 import { SbPointChart, type SbChartPoint } from './SbPointChart';
 
-export const layer: SbLayer = 'composites';
+export const layer: SbComponentLayer = 'composites';
 
 const points: SbChartPoint[] = [
   { key: '1', day: '2026-09-28', value: 52.5, valueLabel: '×8' },

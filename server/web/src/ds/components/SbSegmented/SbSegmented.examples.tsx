@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import type { SbExample, SbLayer } from '../../foundation/types';
+import type { SbComponentLayer, SbExample } from '../../foundation/types';
 import { SbBox } from '../SbBox';
 import { SbSegmented, type SbSegmentedProps } from './SbSegmented';
 
-export const layer: SbLayer = 'composites';
+export const layer: SbComponentLayer = 'composites';
 
 const ranges = ['4W', '12W', '6M', '1Y', 'ALL'].map((label) => ({ value: label, label }));
 

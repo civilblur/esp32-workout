@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import type { SbExample, SbLayer } from '../../foundation/types';
+import type { SbComponentLayer, SbExample } from '../../foundation/types';
 import { SbBox } from '../SbBox';
 import { SbChip } from './SbChip';
 
-export const layer: SbLayer = 'elements';
+export const layer: SbComponentLayer = 'elements';
 
 function Toggles() {
   const [on, setOn] = useState<string[]>(['Back']);

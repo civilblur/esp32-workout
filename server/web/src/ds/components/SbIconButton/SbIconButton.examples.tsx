@@ -1,8 +1,8 @@
-import type { SbExample, SbLayer } from '../../foundation/types';
+import type { SbComponentLayer, SbExample } from '../../foundation/types';
 import { SbBox } from '../SbBox';
 import { SbIconButton } from './SbIconButton';
 
-export const layer: SbLayer = 'elements';
+export const layer: SbComponentLayer = 'elements';
 
 export const examples: SbExample[] = [
   {

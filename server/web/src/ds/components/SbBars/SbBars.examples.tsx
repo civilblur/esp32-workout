@@ -1,7 +1,7 @@
-import type { SbExample, SbLayer } from '../../foundation/types';
+import type { SbComponentLayer, SbExample } from '../../foundation/types';
 import { SbBars, type SbBarItem } from './SbBars';
 
-export const layer: SbLayer = 'composites';
+export const layer: SbComponentLayer = 'composites';
 
 const bars: SbBarItem[] = [6, 9, 6, 3, 9, 6, 0, 6, 12, 9, 3, 9].map((main, i) => ({
   key: `W${40 + i}`,

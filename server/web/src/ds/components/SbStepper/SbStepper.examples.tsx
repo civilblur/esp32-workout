@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import type { SbExample, SbLayer } from '../../foundation/types';
+import type { SbComponentLayer, SbExample } from '../../foundation/types';
 import { SbBox } from '../SbBox';
 import { SbStepper, type SbStepperProps } from './SbStepper';
 
-export const layer: SbLayer = 'composites';
+export const layer: SbComponentLayer = 'composites';
 
 function Held({ initial, ...rest }: Omit<SbStepperProps, 'value' | 'onValueChange'> & { initial: number }) {
   const [value, setValue] = useState(initial);
