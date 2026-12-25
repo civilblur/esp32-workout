@@ -36,7 +36,7 @@ stepper, dumbbell drawing). Host tests: `tests/host/session/`.
 ## Sim scenarios
 
 `session`, `session.rest`, `session.rest_over`, `session.menu`, `session.double_tap`, `session.busy_variant`,
-`session.journal_unavailable`, `session.journal_read_only`, `session.other_write`, `session.full`, `session.ended`, `session.hidden_exercise`,
+`session.journal_unavailable`, `session.journal_read_only`, `session.other_write`, `session.other_write_tap`, `session.full`, `session.ended`, `session.hidden_exercise`,
 `session.long_name`, `session.dumbbell`, `session.dumbbell_short`, `session.dumbbell_heavy`,
 `session.dumbbell_no_handle`, `session.howto`, `session.howto_no_picture`, `session.media`,
 `session.media_unavailable`.

@@ -304,7 +304,7 @@ void SessionController::step(int32_t weight_steps, int32_t rep_steps) {
 }
 
 void SessionController::log_set() {
-  if (ports_.training.is_writing() || is_holding_off_) return;
+  if (ports_.training.is_writing() || is_holding_off_) return update();  // LOG goes off: the tap is not lost unseen
   const Now now = read();
   if (now.items.empty()) return;
   const Item& item = now.items[static_cast<size_t>(find_selected(now))];

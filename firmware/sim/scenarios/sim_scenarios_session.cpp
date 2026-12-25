@@ -8,6 +8,7 @@
 //   session.journal_unavailable  a journal that can't be read: LOG off from the start, the storage line
 //   session.journal_read_only    the same under a running session: the rest and a one-line storage line above LOG
 //   session.other_write  SETTINGS' write still in flight as the session opens: LOG comes back when it ends
+//   session.other_write_tap  the write starts after the screen is drawn: a tap on LOG then greys it
 //   session.full        a full journal: the refusal, the form's values kept
 //   session.ended       2 h after the last set the screen starts again
 //   session.long_name   a name of two lines during a rest (Routine A · A2)
@@ -396,6 +397,32 @@ void open_other_write() {
   expect(count_sets() == before + 1, "the set was not logged");
 }
 
+// The session pill on SETTINGS: the screen is drawn with LOG on, and only then does leaving the tab start the write. A
+// tap on LOG in that window logs nothing, so LOG goes off to say so, and comes back when the write ends.
+void open_other_write_tap() {
+  start_sim_app({.running_minutes_ago = 1});
+  tap("SETTINGS");
+  // Weekly target's +.
+  lv_obj_t* more = get_child(lv_screen_active(), {1, 0, 1, 0, 1, 0, 2});
+  lv_obj_send_event(more, LV_EVENT_SHORT_CLICKED, nullptr);
+  settle();
+  const size_t before = count_sets();
+  // No time passes from here: the write's answer is still due.
+  tap_sim_text("Routine B · B1");
+  expect(get_sim_training()->is_writing(), "no write in flight");
+  lv_obj_t* main_part = lv_obj_get_child(get_split(), 0);
+  expect(lv_obj_has_flag(main_part, LV_OBJ_FLAG_CLICKABLE), "LOG is not drawn on as the screen opens");
+  lv_obj_send_event(main_part, LV_EVENT_CLICKED, nullptr);
+  expect(count_sets() == before, "a set was logged during another write");
+  expect(!lv_obj_has_flag(main_part, LV_OBJ_FLAG_CLICKABLE), "LOG stays on after a tap that logged nothing");
+  advance_sim_app(500);
+  settle();
+  expect(lv_obj_has_flag(main_part, LV_OBJ_FLAG_CLICKABLE), "LOG stays off after the other write");
+  lv_obj_send_event(main_part, LV_EVENT_CLICKED, nullptr);
+  settle();
+  expect(count_sets() == before + 1, "the set was not logged");
+}
+
 // A refused set keeps what the form was set to, not the prefill, also after another row was looked at.
 void open_full() {
   open_session({.is_journal_full = true});
@@ -674,6 +701,7 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.journal_unavailable", open_journal_unavailable);
   add_sim_scenario(scenarios, "session.journal_read_only", open_journal_read_only);
   add_sim_scenario(scenarios, "session.other_write", open_other_write);
+  add_sim_scenario(scenarios, "session.other_write_tap", open_other_write_tap);
   add_sim_scenario(scenarios, "session.full", open_full);
   add_sim_scenario(scenarios, "session.ended", open_ended);
   add_sim_scenario(scenarios, "session.long_name", open_long_name);
