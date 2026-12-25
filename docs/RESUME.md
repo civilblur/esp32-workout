@@ -1,6 +1,6 @@
 # Resume point
 
-Updated 2026-12-25, after plan 5 (the web app) was merged and the board was paired.
+Updated 2026-12-25: plan 5 merged, board paired, tidy HOME and web e2e merged.
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH";
 merge to main + push when a plan is done and reviewed; up to 3 agents; small flash/monitor on
 `/dev/cu.usbserial-16` may go direct).
@@ -42,21 +42,26 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   NVS, run erase-user-data or journal-init on it now. Not yet proven: a logged set reaching the server, a web edit
   reaching the board. The board stores the Mac's IP: a DHCP reservation for the Mac keeps sync working.
 
-## In flight, not merged (next session starts here)
+## Done 2026-12-25 after plan 5
 
-- **Tidy HOME** — branch `firmware-home`, worktree `/Users/caw/git/esp32-workout-home`, commit 196eb38. Owner asked
-  for a tidier HOME: THIS WEEK as the one big number, LAST SESSION beside it, heat map to the right edge, NEXT as one
-  72 px "split bar" (no muscle icons, no word buttons, OTHER ROUTINE as a small chevron part). Checks: host 726/726,
-  sim shots dark + light 153/153, device build ok. Left: one more caw-ux-review of the final shots, a task review,
-  flash `-16` and check it boots to HOME/SYNCED, then merge + push. Report:
-  `/private/tmp/claude-501/s/819512139321/scratchpad/home-report.md` (scratch; may be gone after a reboot).
-  Open from its UX review: storage warning stays under LAST SESSION; LAST SESSION column not aligned to a heat-map
-  column. Then the web Dashboard's NEXT needs the same change (still shows muscle icons).
-- **Web e2e** — branch `web-e2e`, worktree `/Users/caw/git/esp32-workout-e2e`: 8c0ba28 (phone exercise editor REST
-  gap), 0d94c94 (Playwright walk, `npm run e2e`, 18/18 at 1280 and 390, `@playwright/test` 1.66.1 pinned). Left:
-  review; update `server/web/CLAUDE.md` ("jsdom only" → Playwright allowed, owner 2026-12-25); fix the phone routine
-  exercise sub-view cutting text ("Unsaved chang…", "FRONT SQUA…"); merge + push.
-- Tool fix for later: `device_run` `type` cannot press the pairing page's number pad (use `tap X Y`).
+- **Tidy HOME: on main and pushed** (merge 7082d48). THIS WEEK is the one big number, LAST SESSION beside it, the
+  heat map runs to the right edge (as many weeks as fit, a first month too narrow for its name is dropped), NEXT is one
+  72 px split bar (no muscle icons, no word buttons; OTHER ROUTINE is a small chevron part). Reviewed (opus) + one
+  fix wave + scoped re-review. Checks: host 727/727, sim shots dark + light 154/154, device build ok. On the board as
+  **V4.1.0**: 0 crashes, journal ok, `boot: home`, Synced (NVS untouched).
+- **Web e2e: on main and pushed** (merge f85a07d). `npm run e2e` in server/web: Playwright 1.66.1, own workoutd on
+  its own ports, 18/18 at 1280 and 390. Phone fixes: REST gap, page header no longer cuts text, long routine names and
+  short back labels fit the top bar. `server/web/CLAUDE.md` allows Playwright. npm check 843.
+
+## Follow-ups (not started)
+
+- Web Dashboard NEXT still shows muscle icons: give it the same split-bar look as the board's HOME.
+- HOME, from its reviews: LAST SESSION column not aligned to a heat-map column (M2, needs a fixed hero width or a new
+  size role); label→item gap on the bar (M4, needs its own spacing role); `home.long_reason` check should measure
+  against the column edge, not the main part's (R1); the storage notice stays under LAST SESSION and does not say what
+  to do; the session pill says BACK TO SESSION but does nothing when the running session's routine is gone.
+- Not yet proven: a logged set reaching the server, a web edit reaching the board.
+- `device_run` `type` cannot press the pairing page's number pad (use `tap X Y`).
 
 ## 👉 Owner: start the web app and pair the board
 
