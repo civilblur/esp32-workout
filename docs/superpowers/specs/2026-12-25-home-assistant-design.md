@@ -138,7 +138,7 @@ the screen brighter: Home Assistant's behaviour, not fixed). Changes fade over 1
 Light off → on counts as an arrival. Auto-dim compares against the followed level, not the stored brightness, or every
 light change would start the 60 s dim fade.
 
-**Night** *(my call)*: the light-off rule counts only while Home Assistant's `sun.sun` is `below_horizon` (NERV OS
+**Night** (only at night: pick 1, provisional, controller's pick 2026-12-25, owner to confirm; `sun.sun` *(my call)*): the light-off rule counts only while Home Assistant's `sun.sun` is `below_horizon` (NERV OS
 counts sunset to sunrise from a stored location; watching `sun.sun` needs no location code). Unknown → day → a light
 that is off gives the brightness. Off at night with the toggle off → the floor.
 
@@ -165,8 +165,8 @@ light is off*). The entity choices and the reference max are in the Home Assista
 
 **Pages** (Settings mockup's SCREEN section, plus what A3 needs that it lacks; mockups first, 6b Task 4): `Brightness`
 (value `75%` or `Follows light`; opens the brightness page, or the light follow page when a reference light is set),
-`Auto-dim` (page: AFTER, DIM BY, SLEEP HOURS ONLY; the mockup's `Dim after` stepper can't hold A3's level,
-*(my call)*), `Screen off after` (stepper over 30 S … 120 MIN, ALWAYS ON), `Sleep` (page: on/off, OFF FROM, TO in 5 min
+`Auto-dim` (page: AFTER, DIM BY, SLEEP HOURS ONLY; the mockup's `Dim after` stepper can't hold A3's level;
+pick 3, provisional, controller's pick 2026-12-25, owner to confirm), `Screen off after` (stepper over 30 S … 120 MIN, ALWAYS ON), `Sleep` (page: on/off, OFF FROM, TO in 5 min
 steps, STAY ON WHILE SOMEONE IS THERE when a sensor is set), `Wake on presence` (page: the sensor via the picker,
 NEVER pinned). The light follow page as `LightFollow.dc.html`: REFERENCE LIGHT, REFERENCE MAX, SCREEN FLOOR, SCREEN
 CEILING, *Screen off when the light is off*, the chart and the live `LIGHT 35 % → SCREEN 58 %` readout.
@@ -315,7 +315,7 @@ pickers NOTIFY ACTION, MEDIA PLAYER, REFERENCE LIGHT, REFERENCE MAX, PRESENCE SE
 workout music; ADD TRIGGER BUTTON); *Play workout music when a session starts*. The choices write the `ha_settings`
 and `trigger` records (logged out, a picker shows the stored name and says to log in first). The media bar
 (song, artist, previous, play/pause, next, volume) with the trigger buttons goes on the Dashboard until plan 5b's
-session page takes it (open question 2).
+session page takes it (pick 2 below; provisional, controller's pick 2026-12-25, owner to confirm).
 
 ## What is copied and what is new
 
@@ -336,7 +336,7 @@ session page takes it (open question 2).
 | --- | --- | --- |
 | Server or Mac down | Everything works (D3): HA, screen, logging, rest. Sync and the channel back off; the clock from SNTP | Offline banner (built); no HA (6e is on the server) |
 | Changes channel down, server up | The 15 min cycle and the push after own writes carry on | The replica pulls as today |
-| Home Assistant down or restarting | Status `unreachable`, backoff 1 → 30 s. Presence and light keep their last real values (NERV OS's rule; open question 4), media off with its notice, a trigger tap says it failed, notifications wait for the connect (same day), stats sensors re-sent on connect | Pickers keep stored names, media bar off, `ha_unreachable` |
+| Home Assistant down or restarting | Status `unreachable`, backoff 1 → 30 s. Presence and light keep their last real values (NERV OS's rule; pick 4 below, provisional, controller's pick 2026-12-25, owner to confirm), media off with its notice, a trigger tap says it failed, notifications wait for the connect (same day), stats sensors re-sent on connect | Pickers keep stored names, media bar off, `ha_unreachable` |
 | Tokens refused (`invalid_grant`, `access_denied`) | Logged out; Settings says so; screen rules as without sensors | Logged out; LOG IN shown |
 | An entity `unavailable` / `unknown` | Last real value kept (presence, light); media "unavailable" | Same |
 | Wi-Fi down | Both sockets back off; link up → retry after 1 s | — |
@@ -365,7 +365,7 @@ session page takes it (open question 2).
 | Server-hosted HA for both (approved first on 2026-12-25) | One login; but the board's screen rules then need the server and the Mac up, a push stream for presence wake, and the server in every music tap | Replaced by D1–D4 (violates D3) |
 | Device direct, device sends picker lists to the server (`PUT /ha-options`, the 2026-12-24 spec) | No second login; but the web app has no live media or triggers unless the device relays them, so the web app depends on the board | No (A14 asks for media and triggers on the web) |
 | **Device direct + the server's own login for the web** | Two logins and two implementations (C++ copied, Rust new); each side stands alone | **Chosen** (D1, D4) |
-| A long-lived access token pasted into the web app instead of the server's login flow | No refresh, no two-factor code in Rust; but the owner makes and pastes a token in Home Assistant, unlike the device's login | No: the owner asked for "a second login" (open question 5) |
+| A long-lived access token pasted into the web app instead of the server's login flow | No refresh, no two-factor code in Rust; but the owner makes and pastes a token in Home Assistant, unlike the device's login | No: the owner asked for "a second login" (pick 5 below, provisional, controller's pick 2026-12-25, owner to confirm) |
 | Settings in NVS only (as NERV OS) | Simpler on the device; the web app could not set them (A12) | No: records for what both sides edit |
 
 ## Copy
@@ -381,13 +381,16 @@ sentence case): `Home Assistant`, `Not logged in`, `URL`, `FIND`, `User name`, `
 `STAY ON WHILE SOMEONE IS THERE`, `Stats in Home Assistant need an administrator user`. The mockups' words win where
 they exist; new words are reviewed with the mockups (caw-ux-review).
 
-## Open questions (for the owner)
+## Provisional picks (provisional, controller's pick 2026-12-25, owner to confirm)
 
-1. Night-only light-off (NERV OS's later rule) or A6 as written (light off → screen off at any hour)? Recommended:
-   night only, as on NERV OS.
-2. Where the web media bar lives before plan 5b's session page: the Dashboard? Recommended: the Dashboard, under NEXT.
-3. The Settings mockup's `Dim after` stepper vs an Auto-dim page with DIM BY and SLEEP HOURS ONLY (A3)? Recommended:
-   the page.
-4. Home Assistant unreachable for a long time: keep the last presence and light (NERV OS) or fall back to the timeout
-   and brightness after some minutes? Recommended: keep NERV OS's rule.
-5. The server's login: the login flow (as the device) or a pasted long-lived token? Recommended: the login flow.
+The owner did not answer these in time; the controller took the recommended answer for each. They stand until the
+owner says otherwise.
+
+1. **Light off turns the screen off only at night** (NERV OS's later rule), not at any hour as A6 first said. Night:
+   GLOSSARY "Night".
+2. **The web media bar goes on the Dashboard, under NEXT**, until plan 5b's session page takes it.
+3. **Auto-dim is a page** (AFTER, DIM BY, SLEEP HOURS ONLY) instead of the Settings mockup's `Dim after` stepper (A3
+   asks for the level).
+4. **Home Assistant unreachable for a long time: presence and light keep their last real values** (NERV OS's rule);
+   no fallback to the timeout and brightness after some minutes.
+5. **The server's Home Assistant login uses the login flow** (as the device does), not a pasted long-lived token.

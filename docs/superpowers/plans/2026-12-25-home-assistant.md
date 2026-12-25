@@ -51,6 +51,9 @@ contract `protocol/README.md`. Reference (read only, never build or run there): 
   `npm run build`, `npm run e2e`; `server/tools/smoke.sh` through the queue.
 - Memory floor on the board (spec 6a): internal free ≥ 100 KB and lowest ≥ 90 KB 30 s after boot with Home
   Assistant connected and the changes channel up.
+- The spec's "Provisional picks" 1–5 (provisional, controller's pick 2026-12-25, owner to confirm) are built as written: light off → screen off only at night,
+  the web media bar on the Dashboard under NEXT, an Auto-dim page, last presence and light kept while Home Assistant
+  is unreachable, the login flow on the server.
 - UI: a page without a mockup gets one first (`docs/mockups/project/*.dc.html` per `docs/mockups/BRIEF.md`), reviewed
   with the `caw-ux-review` skill, before its UI task. Never open a browser except Orca's or Playwright.
 
@@ -854,7 +857,7 @@ section; nothing else depends on it.
 
 **Files:** Modify `docs/mockups/project/{WebSettings,WebSettingsPhone,WebDashboard,WebDashboardPhone}.dc.html` (the
 login block: status, URL, user name, password, LOG IN, two-factor, LOG OUT; the media bar with trigger buttons on the
-Dashboard, per open question 2).
+Dashboard under NEXT, per the spec's pick 2, provisional, controller's pick 2026-12-25, owner to confirm).
 
 - [ ] **Step 1: Draw**; **Step 2: review** with `caw-ux-review`, fix; **Step 3: commit** `docs(mockups): web Home Assistant`.
 

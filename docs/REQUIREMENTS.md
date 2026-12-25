@@ -141,10 +141,10 @@ Copied from esp32-music-display ("NERV OS") where it exists there.
 | A1 | Log in to Home Assistant from the device, as esp32-music-display does (login flow, tokens, WebSocket, mDNS discovery). | Owner |
 | A2 | **Music controls:** control a Home Assistant media player (play/pause, next, previous, volume), e.g. during a session. | Owner |
 | A2a | While training the music shows the song, the artist and whether it is playing; not the media player's name (that stays in settings). | Owner (2026-12-24) |
-| A3 | **Auto sleep and auto dim**, as esp32-music-display offers (screen timeout, auto-dim level, sleep schedule). | Owner |
+| A3 | **Auto sleep and auto dim**, as esp32-music-display offers (screen timeout, auto-dim level, sleep schedule). On the device auto-dim is a page (AFTER, DIM BY, SLEEP HOURS ONLY), not the Settings mockup's `Dim after` stepper (provisional, controller's pick 2026-12-25, owner to confirm). | Owner; the page Proposed |
 | A4 | **Presence sensor**, as esp32-music-display uses it (occupied keeps the screen on, arrival wakes it, only a real `off` counts). | Owner |
 | A5 | **Follow a light:** the screen brightness follows a chosen light or light group entity, relative to a reference maximum. With reference max 70 %, the light at 70 % or more → the screen at its full brightness; the light at 35 % → the screen at half. | Owner |
-| A6 | Light turned off (all lights in the group off) → screen off. Light dim → screen dim. | Owner |
+| A6 | Light turned off (all lights in the group off) → screen off **at night** (Home Assistant's `sun.sun` below the horizon; by day a light that is off gives the brightness), as esp32-music-display's owner rule; *Screen off when the light is off* can be turned off (then the screen floor). Light dim → screen dim. (provisional, controller's pick 2026-12-25, owner to confirm: night only) | Owner; night only Proposed |
 | A7 | The follow maps onto the user's own brightness range (a floor so it stays readable while the light is on, a ceiling). | Proposed |
 | A8 | How A5 combines with A3/A4: sleep hours and the timeout can still turn the screen off; auto-dim never makes it brighter than the light says. | Proposed |
 | A9 | **Trigger buttons** as in esp32-music-display: each runs a Home Assistant script, scene, automation or button you pick (e.g. your shuffle script). | Owner (2026-12-24) |
