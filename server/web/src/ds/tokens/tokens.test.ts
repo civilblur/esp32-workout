@@ -148,6 +148,16 @@ test('step 2 is the hue 30 % toward the text colour', () => {
   }
 });
 
+test('chart opacities per theme (heat map, bar band, area)', () => {
+  const css = renderTokensCss();
+  expect(css).toContain('--sb-opacity-heat-day: 0.5;');
+  expect(css).toContain('--sb-opacity-heat-day: 0.78;');
+  expect(css).toContain('--sb-opacity-heat-empty: 0.12;');
+  expect(css).toContain('--sb-opacity-heat-empty: 0.08;');
+  expect(css).toContain('--sb-opacity-band: 0.06;');
+  expect(css).toContain('--sb-opacity-area: 0.2;');
+});
+
 test('token names follow the grammar', () => {
   const names = [...renderTokensCss().matchAll(/(--[\w-]+):/g)].map((match) => match[1]!);
   const grammar = /^--sb-(color|text|space|type|gradient|duration|opacity|font|width)-[a-z0-9]+(-[a-z0-9]+)*$/;

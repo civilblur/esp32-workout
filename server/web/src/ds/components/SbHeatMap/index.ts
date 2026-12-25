@@ -1,0 +1,2 @@
+export { SbHeatMap } from './SbHeatMap';
+export type { SbHeatMapProps, SbHeatWeek } from './SbHeatMap';

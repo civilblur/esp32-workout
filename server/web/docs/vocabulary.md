@@ -78,6 +78,9 @@ Tailwind's default text sizes are cleared.
 | `disabled` | Unavailable: tracks, disabled marks, scroll thumb |
 | `hover` | A pointer over a control (`opacity-hover`: the state layer's tint) |
 | `scrim` | The veil behind a layer |
+| `heat-day` | A training day's share of `on-surface` in the heat map |
+| `heat-empty` | A day without training, likewise |
+| `band` | The tint behind the highlighted bar |
 | `group` | A muscle group's colour; the key follows (`color-group-chest`) |
 | `gradient` | See the categories |
 | `fade` | An angled fade of a fill (`gradient-accent-fade`) |
@@ -176,6 +179,12 @@ callbacks), `show` (opt-in visibility), `reserve` (keep space while empty), `ren
 
 **Row sizes:** `size` of `SbListRow`: `md` 16 px label (the exercise list), `lg` 18 px. **Row tag:** `badgeLabel`, part
 `badge`, plain text.
+
+**Charts:** `weeks`, `points`, `bars` (a chart's data), `first`, `last` (a date axis's ends), `average`, `yFormat`
+(`format` on the y axis), `selectedKey`, `onPointSelect`, `colorGroup` (the muscle group whose colour it takes).
+Item fields: `start`, `days`, `fulfilled`, `futureFrom`, `current`, `marked`, `day`, `valueLabel`, `main`, `helping`.
+Parts: `area`, `area-start`, `area-end`, `fill-start`, `fill-end`, `grid`, `baseline`, `cursor`, `line`, `average`,
+`band`, `hit` (the larger pointer target), `helping`, `main`.
 
 **Hidden:** `labelHidden` (read out, not shown).
 

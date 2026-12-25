@@ -1,0 +1,24 @@
+/* DESIGN-LANGUAGE "Heat map": two states, this week in the accent, the future blank. No gradient on a square. */
+@layer components {
+  [data-component="SbHeatMap"] [data-state="done"] {
+    fill: rgb(var(--sb-color-on-surface) / var(--sb-opacity-heat-day));
+  }
+
+  [data-component="SbHeatMap"] [data-state="empty"] {
+    fill: rgb(var(--sb-color-on-surface) / var(--sb-opacity-heat-empty));
+  }
+
+  [data-component="SbHeatMap"] [data-state="current"] {
+    fill: rgb(var(--sb-color-accent));
+  }
+
+  [data-component="SbHeatMap"] [data-part="hit"] {
+    fill: transparent;
+  }
+
+  [data-component="SbHeatMap"] [data-active] [data-part="hit"] {
+    stroke: rgb(var(--sb-color-on-surface));
+    /* approved-override: a hairline's 1 px */
+    stroke-width: 1px;
+  }
+}

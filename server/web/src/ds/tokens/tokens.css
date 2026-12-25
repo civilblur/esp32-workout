@@ -54,6 +54,7 @@
   --sb-duration-short: 150ms;
   --sb-duration-medium: 300ms;
   --sb-opacity-hover: 0.06;
+  --sb-opacity-area: 0.2;
   --sb-font-family: 'Saira Variable', 'Saira', system-ui, sans-serif;
 }
 
@@ -83,6 +84,9 @@
   --sb-color-group-triceps: 251 127 182;
   --sb-color-group-quads: 38 209 88;
   --sb-color-group-hamstrings: 99 220 136;
+  --sb-opacity-heat-day: 0.5;
+  --sb-opacity-heat-empty: 0.12;
+  --sb-opacity-band: 0.08;
 }
 
 [data-theme="light"] {
@@ -110,6 +114,9 @@
   --sb-color-group-triceps: 143 3 77;
   --sb-color-group-quads: 0 168 50;
   --sb-color-group-hamstrings: 3 121 38;
+  --sb-opacity-heat-day: 0.78;
+  --sb-opacity-heat-empty: 0.08;
+  --sb-opacity-band: 0.06;
 }
 
 :root,

@@ -1,0 +1,66 @@
+/* WebStats' line chart: a dim line, dashed grid, the accent area; a point is hollow, filled for a new best, accent for
+   this week. */
+@layer components {
+  [data-component="SbPointChart"] line {
+    /* approved-override: a hairline's 1 px */
+    stroke-width: 1px;
+  }
+
+  [data-component="SbPointChart"] [data-part="grid"] {
+    stroke: rgb(var(--sb-color-disabled));
+    stroke-dasharray: 3 3;
+  }
+
+  [data-component="SbPointChart"] [data-part="baseline"] {
+    stroke: rgb(var(--sb-color-outline));
+  }
+
+  [data-component="SbPointChart"] [data-part="cursor"] {
+    stroke: rgb(var(--sb-color-description));
+  }
+
+  [data-component="SbPointChart"] [data-part="line"] {
+    fill: none;
+    stroke: rgb(var(--sb-color-description));
+    /* approved-override: the mockup's 1.5 px line */
+    stroke-width: 1.5px;
+    stroke-linejoin: round;
+  }
+
+  [data-component="SbPointChart"] [data-part^="area-"] {
+    stop-color: rgb(var(--sb-color-accent));
+  }
+
+  [data-component="SbPointChart"] [data-part="area-start"] {
+    stop-opacity: var(--sb-opacity-area);
+  }
+
+  [data-component="SbPointChart"] [data-part="area-end"] {
+    stop-opacity: 0;
+  }
+
+  [data-component="SbPointChart"] circle {
+    fill: rgb(var(--sb-color-surface));
+    stroke: rgb(var(--sb-color-on-surface));
+    /* approved-override: the mockup's 1.5 px ring */
+    stroke-width: 1.5px;
+  }
+
+  [data-component="SbPointChart"][data-size="lg"] circle {
+    /* approved-override: the mockup's 2 px ring */
+    stroke-width: 2px;
+  }
+
+  [data-component="SbPointChart"] circle[data-marked] {
+    fill: rgb(var(--sb-color-on-surface));
+  }
+
+  [data-component="SbPointChart"] circle[data-current] {
+    fill: rgb(var(--sb-color-accent));
+    stroke: rgb(var(--sb-color-accent));
+  }
+
+  [data-component="SbPointChart"] [role="button"] {
+    cursor: pointer;
+  }
+}

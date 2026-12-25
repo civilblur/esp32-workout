@@ -26,6 +26,12 @@ The layer of each is declared in its examples file and checked; a README in its 
 | `SbLayer` | composites | The layer: modal dialog, header with ×, scrolling body, footer | yes |
 | `SbConfirm` | composites | The question before an action: CANCEL and the action | yes |
 | `SbTable` | composites | A table; stacked rows on a phone | yes |
+| `SbHeatMap` | composites | Training days as squares, the weeks that fit | yes |
+| `SbPointChart` | composites | A line through values placed by date; point selection | yes |
+| `SbBars` | composites | A row of small bars, one a week | yes |
+
+The charts share `foundation/chart/`: the measured width, the one tab stop over the marks (`useChartCursor`), the
+tooltip and the text alternative (`ChartTable`). Each draws SVG in real pixels.
 
 Hover, pressed and focus of the controls come from one state layer, `src/ds/foundation/stateLayer.css` (class
 `sb-state-layer`); no component draws its own.

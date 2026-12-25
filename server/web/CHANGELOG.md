@@ -4,6 +4,9 @@
 
 ### Added
 
+- Charts (composites): `SbHeatMap`, `SbPointChart` (with its pure date axis, `SbPointChart/layout.ts`), `SbBars`;
+  their shared parts in `foundation/chart/`; the `--sb-opacity-heat-day`, `-heat-empty`, `-band` and `-area` tokens;
+  the chart words in the catalog. `SbGroupKey` is exported by the barrel.
 - `SbListRow` `truncate` and `size`, `SbReadout` `descriptionTone`. A list row draws a line above the first of its
   list and shows its tag as plain text; its `onClick` gets the click event. A field's control keeps the caller's
   `aria-describedby` and `aria-invalid`.
