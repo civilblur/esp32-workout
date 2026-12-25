@@ -127,7 +127,7 @@ TEST_CASE("session_view: nothing to undo, a write in flight, an error, the ends 
 
 TEST_CASE("session_view: the rest, running and over") {
   Input given;
-  CHECK(make_session_view(given.input).rest.is_shown);
+  CHECK_FALSE(make_session_view(given.input).rest.is_shown);
   given.input.rest = {.is_shown = true, .is_over = false, .seconds = 52, .permille = 422};
   auto view = make_session_view(given.input);
   CHECK(view.rest.is_shown);
