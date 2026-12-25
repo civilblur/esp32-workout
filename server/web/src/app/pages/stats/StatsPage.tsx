@@ -1,10 +1,10 @@
 /**
- * The stats (`WebStats.dc.html`): one range for the page, then the exercises. The numbers come from the server's stats,
- * the routines behind them from the replica.
+ * The stats (`WebStats.dc.html`): one range for the page, then the exercises, the muscle groups, consistency and the
+ * session log. The numbers come from the server's stats; the routines behind them and the log from the replica.
  */
 import { useEffect, useState } from 'react';
 
-import type { StatsRange } from '../../../api/types';
+import type { MuscleGroupsReply, StatsRange, TrainingDaysReply } from '../../../api/types';
 import { SbBox, SbCard, SbPage, SbSegmented, SbText, useSbWidth } from '../../../ds';
 import { addDays, localDay, weekStart } from '../../../model/days';
 import { useReplica } from '../../../model/ReplicaProvider';
@@ -12,8 +12,11 @@ import { useApi, useNow } from '../../context';
 import { copy } from '../../copy';
 import { hrefOf, navigate } from '../../router';
 import { OfflineNotice, useServerOffline } from '../../ServerBanner';
+import { Consistency } from './Consistency';
 import { cardId, ExerciseCards } from './ExerciseCards';
 import { ExerciseDetail, type ExerciseStats } from './ExerciseDetail';
+import { MuscleGroups } from './MuscleGroups';
+import { SessionLog } from './SessionLog';
 import { exerciseCard, exerciseOrder, rangeLabel } from './statsModel';
 
 const words = copy.stats;
@@ -24,6 +27,8 @@ interface Stats {
   today: string;
   /** The Monday the range begins with. */
   firstWeek: string;
+  days: TrainingDaysReply;
+  muscles: MuscleGroupsReply;
   exercises: ExerciseStats[];
 }
 
@@ -41,7 +46,11 @@ function useStats(range: StatsRange) {
     let asked = 0;
     const read = async (): Promise<Stats> => {
       const query = { range, today: localDay(now()) };
-      const [days, list] = await Promise.all([api.trainingDays(query), api.exerciseList(query)]);
+      const [days, muscles, list] = await Promise.all([
+        api.trainingDays(query),
+        api.muscleGroups(query),
+        api.exerciseList(query),
+      ]);
       const series = await Promise.all(
         list.exercises
           .filter((entry) => entry.sessions > 0)
@@ -53,7 +62,8 @@ function useStats(range: StatsRange) {
         const card = exerciseCard(one, equipment);
         return card ? [{ series: one, card }] : [];
       });
-      return { range, today: query.today, firstWeek: days.weeks[0]?.start ?? weekStart(query.today), exercises };
+      const firstWeek = days.weeks[0]?.start ?? weekStart(query.today);
+      return { range, today: query.today, firstWeek, days, muscles, exercises };
     };
     const ask = () => {
       const turn = ++asked;
@@ -191,7 +201,20 @@ export function StatsPage({ range }: { range: StatsRange }) {
           )}
         </SbBox>
       )}
-      {stats && <Exercises stats={stats} openId={openId} onOpen={setOpenId} />}
+      {stats && (
+        <>
+          <Exercises stats={stats} openId={openId} onOpen={setOpenId} />
+          <MuscleGroups reply={stats.muscles} today={stats.today} />
+          <Consistency reply={stats.days} today={stats.today} />
+          {/* A new range starts at its first rows again. All of it reaches back past the first counted day, so
+              that a hidden session older than that can still be shown again. */}
+          <SessionLog
+            key={stats.range}
+            first={stats.range === 'all' ? '' : stats.firstWeek}
+            last={addDays(weekStart(stats.today), 6)}
+          />
+        </>
+      )}
       {/* A server that is gone has the banner; this is for the stats failing on their own. */}
       {failed && !offline && <OfflineNotice onRetry={() => void replica.refresh().catch(() => {})} />}
     </SbPage>

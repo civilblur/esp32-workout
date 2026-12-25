@@ -14,6 +14,7 @@ export function fakeApi(overrides: Partial<ApiClient> = {}): ApiClient {
     changes: () => Promise.resolve({ records: [], next: 0, more: false, db_id: 'd'.repeat(32) }),
     trainingDays: () => Promise.resolve({ range: 'all' as const, target: 2, weeks: [] }),
     exerciseList: () => Promise.resolve({ range: '12w' as const, exercises: [] }),
+    muscleGroups: () => Promise.resolve({ range: '12w' as const, weeks: [] }),
     writeRecords: unused('writeRecords'),
     ...overrides,
   };

@@ -1,8 +1,10 @@
 /** What the stats page works out from the server's stats and the replica. */
-import type { ExerciseSeriesReply, StatsRange } from '../../../api/types';
-import { formatDayMonth } from '../../../model/days';
+import type { ExerciseSeriesReply, MuscleGroupsReply, StatsRange, TrainingDaysReply } from '../../../api/types';
+import type { SbBarItem } from '../../../ds';
+import { countedSessions, hasStoredName, isSessionCounted, isSetCounted } from '../../../model/counted';
+import { addDays, formatDayMonth, isoWeek, weekday, weekStart } from '../../../model/days';
 import { formatKg } from '../../../model/kg';
-import type { Equipment } from '../../../model/records';
+import { MUSCLE_GROUPS, type Equipment, type LoggedSet, type MuscleGroup } from '../../../model/records';
 import type { Snapshot } from '../../../model/replica';
 import { sessionItems, variantName } from '../../../model/suggestion';
 import { copy } from '../../copy';
@@ -81,4 +83,157 @@ export function pointDetail(s: Snapshot, sessionId: string | null): string | und
   if (routine === undefined) return undefined;
   // The record's variant counts from 1.
   return words.pointDetail(routine.name, session.variant === null ? '' : variantName(routine, session.variant - 1));
+}
+
+export type MuscleMetric = 'sets' | 'volume';
+
+export interface MuscleRow {
+  /** `null` in the row of all groups. */
+  group: MuscleGroup | null;
+  bars: SbBarItem[];
+  last: string;
+  avg: string;
+}
+
+/** A week's numbers for one row; `volume_g` is of the main sets. */
+interface Amount {
+  main: number;
+  helping: number;
+  volume_g: number;
+}
+
+/** A week is of the ISO year of its Thursday. */
+const isoYear = (monday: string) => year(addDays(monday, 3));
+
+/**
+ * A row a group and one of them all, a bar a complete week: this week is left out of the bars and the average.
+ * `last` is the week before today's. Volume is in whole kg and has no helping part.
+ */
+export function muscleRows(
+  reply: MuscleGroupsReply,
+  metric: MuscleMetric,
+  today: string,
+): { total: MuscleRow; rows: MuscleRow[] } {
+  const monday = weekStart(today);
+  const before = addDays(monday, -7);
+  const weeks = reply.weeks.filter((week) => week.start < monday);
+  const years = new Set(weeks.map((week) => isoYear(week.start))).size > 1;
+  const labels = weeks.map((week) => {
+    const label = words.week(isoWeek(week.start));
+    return years ? `${label} ${isoYear(week.start)}` : label;
+  });
+  const inKg = (volume_g: number) => Math.round(volume_g / 1000);
+
+  const row = (group: MuscleGroup | null, amounts: Amount[]): MuscleRow => {
+    const raw = amounts.map((amount) => (metric === 'sets' ? amount.main : amount.volume_g));
+    const mean = raw.reduce((sum, value) => sum + value, 0) / Math.max(1, raw.length);
+    const shown = (value: number) => (metric === 'sets' ? value : inKg(value));
+    const at = weeks.findIndex((week) => week.start === before);
+    return {
+      group,
+      bars: weeks.map((week, i) => ({
+        key: week.start,
+        label: labels[i]!,
+        main: shown(raw[i]!),
+        helping: metric === 'sets' ? amounts[i]!.helping : 0,
+        current: week.start === before,
+      })),
+      last: String(shown(raw[at] ?? 0)),
+      avg: metric === 'sets' ? mean.toFixed(1) : String(inKg(mean)),
+    };
+  };
+  const none: Amount = { main: 0, helping: 0, volume_g: 0 };
+  return {
+    total: row(
+      null,
+      weeks.map((week) =>
+        Object.values(week.groups).reduce<Amount>(
+          (sum, group) => ({
+            main: sum.main + group!.main,
+            // A set helps several groups, so their sum would count it more than once.
+            helping: 0,
+            volume_g: sum.volume_g + group!.volume_g,
+          }),
+          none,
+        ),
+      ),
+    ),
+    rows: MUSCLE_GROUPS.map((group) =>
+      row(
+        group,
+        weeks.map((week) => week.groups[group] ?? none),
+      ),
+    ),
+  };
+}
+
+export interface SessionRow {
+  sessionId: string;
+  date: string;
+  routine: string;
+  /** Empty without variants. */
+  variant: string;
+  sets: number;
+  duration: string;
+  /** Out of every count. */
+  hidden: boolean;
+}
+
+/**
+ * The sessions of the days `first` to `last` that have a set, the hidden ones too, newest first. A hidden session's
+ * sets are counted here as if it were shown.
+ */
+export function sessionLog(s: Snapshot, first: string, last: string): SessionRow[] {
+  const known = new Set(s.exercises.filter(hasStoredName).map((exercise) => exercise.id));
+  const setsOf = new Map<string, LoggedSet[]>();
+  for (const set of s.sets) {
+    if (set.hidden || !known.has(set.exerciseId)) continue;
+    const held = setsOf.get(set.sessionId);
+    if (held) held.push(set);
+    else setsOf.set(set.sessionId, [set]);
+  }
+  const listed = s.sessions
+    .flatMap((session) => {
+      const { day } = session;
+      const sets = setsOf.get(session.id);
+      if (day === null || day < first || day > last || !sets) return [];
+      const times = sets.map((set) => set.loggedAtMs);
+      return [{ session, day, sets: sets.length, from: Math.min(...times), to: Math.max(...times) }];
+    })
+    .sort((a, b) => b.day.localeCompare(a.day) || b.from - a.from);
+  // Every date says its year once one of them is of another year than the range's end.
+  const years = listed.some(({ day }) => year(day) !== year(last));
+  return listed
+    .map(({ session, day, sets, from, to }) => {
+      const routine = s.routines.find((held) => held.id === session.routineId);
+      const date = `${copy.weekdays[weekday(day)]!} ${formatDayMonth(day)}`;
+      return {
+        sessionId: session.id,
+        date: years ? `${date} ${year(day)}` : date,
+        routine: session.routineId === null ? words.free : (routine?.name ?? words.noValue),
+        variant: routine && session.variant !== null ? variantName(routine, session.variant - 1) : '',
+        sets,
+        duration: sets > 1 ? words.minutes(Math.round((to - from) / 60_000)) : words.noDuration,
+        hidden: !isSessionCounted(s, session),
+      };
+    });
+}
+
+/**
+ * The range's numbers: the fulfilled weeks of those complete, its training days, and its counted sessions that have a
+ * set.
+ */
+export function consistency(reply: TrainingDaysReply, s: Snapshot, today: string) {
+  const monday = weekStart(today);
+  const first = reply.weeks[0]?.start ?? monday;
+  const last = addDays(monday, 6);
+  const complete = reply.weeks.filter((week) => week.start < monday);
+  const trained = new Set(s.sets.filter((set) => isSetCounted(s, set)).map((set) => set.sessionId));
+  return {
+    fulfilled: complete.filter((week) => week.fulfilled).length,
+    completeWeeks: complete.length,
+    trainingDays: reply.weeks.reduce((sum, week) => sum + week.days.length, 0),
+    sessions: countedSessions(s).filter(({ id, day }) => trained.has(id) && day! >= first && day! <= last).length,
+    target: reply.target,
+  };
 }

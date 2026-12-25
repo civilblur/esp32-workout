@@ -94,6 +94,7 @@ export const copy = {
     setsMetric: 'Sets',
     volumeMetric: 'Volume',
     setsPerWeek: 'SETS PER WEEK',
+    volumePerWeek: 'KG PER WEEK',
     avg: 'AVG',
     week: (n: number) => `W${n}`,
     allGroups: 'ALL GROUPS',
@@ -123,6 +124,10 @@ export const copy = {
     hideSession: (date: string) => `Hide the session of ${date}`,
     unhideSession: (date: string) => `Unhide the session of ${date}`,
     showMore: 'SHOW 10 MORE',
+    minutes: (n: number) => `${n} min`,
+    noDuration: '—',
+    routineVariant: (routine: string, variant: string) => (variant ? `${routine} · ${variant}` : routine),
+    saveFailed: 'Not saved. Try again.',
     free: 'Free session',
   },
   exercises: {

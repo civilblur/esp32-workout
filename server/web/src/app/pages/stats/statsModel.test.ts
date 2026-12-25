@@ -1,7 +1,20 @@
 import { seedRecords, snapshotOf } from '../../../../test/snapshot';
-import type { ExerciseSeriesReply } from '../../../api/types';
+import type {
+  ExerciseSeriesReply,
+  MuscleGroupsReply,
+  PulledRecord,
+  TrainingDaysReply,
+} from '../../../api/types';
 import { buildSnapshot } from '../../../model/replica';
-import { exerciseCard, exerciseOrder, pointDetail, rangeLabel } from './statsModel';
+import {
+  consistency,
+  exerciseCard,
+  exerciseOrder,
+  muscleRows,
+  pointDetail,
+  rangeLabel,
+  sessionLog,
+} from './statsModel';
 
 type Point = ExerciseSeriesReply['points'][number];
 
@@ -87,4 +100,177 @@ test('a session without a routine is a free session, an unknown one says nothing
   expect(pointDetail(snapshot, 's')).toBe('Free session');
   expect(pointDetail(snapshot, 'other')).toBeUndefined();
   expect(pointDetail(snapshot, null)).toBeUndefined();
+});
+
+const sets = (main: number, helping = 0, volume_g = 0) => ({ main, helping, volume_g });
+
+const muscles = (...weeks: [string, MuscleGroupsReply['weeks'][number]['groups']][]): MuscleGroupsReply => ({
+  range: '4w',
+  weeks: weeks.map(([start, groups]) => ({ start, groups })),
+});
+
+// Today is Wed 23 Dec, in W52.
+const threeWeeks = muscles(
+  ['2026-12-07', { chest: sets(3, 0, 100_000) }],
+  ['2026-12-14', { chest: sets(6, 2, 400_000), back: sets(4, 0, 250_400) }],
+  ['2026-12-21', { chest: sets(9, 9, 900_000) }],
+);
+
+test('muscle rows use complete weeks', () => {
+  const { rows, total } = muscleRows(threeWeeks, 'sets', '2026-12-23');
+  expect(rows.map((row) => row.group).slice(0, 3)).toEqual(['chest', 'back', 'shoulders']);
+  expect(rows).toHaveLength(12);
+  expect(rows[0]).toEqual({
+    group: 'chest',
+    bars: [
+      { key: '2026-12-07', label: 'W50', main: 3, helping: 0, current: false },
+      { key: '2026-12-14', label: 'W51', main: 6, helping: 2, current: true },
+    ],
+    last: '6',
+    avg: '4.5',
+  });
+  expect(rows[1]).toMatchObject({ last: '4', avg: '2.0' });
+  expect(total).toMatchObject({ group: null, last: '10', avg: '6.5' });
+  expect(total.bars.map((bar) => bar.main)).toEqual([3, 10]);
+});
+
+test('volume rows read kg', () => {
+  const { rows, total } = muscleRows(threeWeeks, 'volume', '2026-12-23');
+  expect(rows[0]).toMatchObject({ last: '400', avg: '250' });
+  expect(rows[0]!.bars[1]).toMatchObject({ main: 400, helping: 0 });
+  expect(total).toMatchObject({ last: '650', avg: '375' });
+});
+
+test('weeks of two years carry the year, and a range of this week alone has no numbers yet', () => {
+  const years = muscles(['2026-12-28', {}], ['2027-01-04', {}]);
+  expect(muscleRows(years, 'sets', '2027-01-12').total.bars.map((bar) => bar.label)).toEqual(['W53 2026', 'W1 2027']);
+  expect(muscleRows(muscles(['2026-12-21', {}]), 'sets', '2026-12-23').total).toMatchObject({
+    bars: [],
+    last: '0',
+    avg: '0.0',
+  });
+});
+
+const record = (
+  id: string,
+  kind: string,
+  data: Record<string, unknown>,
+  extra: Partial<PulledRecord> = {},
+): PulledRecord => ({
+  id,
+  kind,
+  data,
+  changed_at_ms: 1,
+  approx: false,
+  writer: 'w',
+  hidden: false,
+  change_no: 1000,
+  ...extra,
+});
+
+const at = (day: number, hour: number, minute: number) => new Date(2026, 11, day, hour, minute).getTime();
+
+/** A session and `count` sets spread from `from` to `to`. */
+function logged(
+  id: string,
+  session: Record<string, unknown>,
+  count: number,
+  from: number,
+  to: number,
+  extra: Partial<PulledRecord> = {},
+) {
+  return [
+    record(id, 'session', session, extra),
+    ...Array.from({ length: count }, (_, i) =>
+      record(`${id}-${i}`, 'set', {
+        session_id: id,
+        exercise_id: named('Deadlifts').id,
+        weight_g: 60_000,
+        reps: 8,
+        logged_at_ms: count === 1 ? from : Math.round(from + ((to - from) * i) / (count - 1)),
+      }),
+    ),
+  ];
+}
+
+const routineB = named('Routine B').id;
+
+test('session log rows', () => {
+  const snapshot = buildSnapshot([
+    ...seedRecords,
+    ...logged('free', { day: '2026-12-14' }, 1, at(14, 18, 0), at(14, 18, 0)),
+    ...logged('b2', { routine_id: routineB, variant: 2, day: '2026-12-21' }, 14, at(21, 18, 2), at(21, 18, 54)),
+    ...logged('before', { day: '2026-12-01' }, 3, at(1, 18, 0), at(1, 18, 9)),
+    record('empty', 'session', { day: '2026-12-22' }),
+  ]);
+  expect(sessionLog(snapshot, '2026-12-07', '2026-12-27')).toEqual([
+    {
+      sessionId: 'b2',
+      date: 'Mon 21 Dec',
+      routine: 'Routine B',
+      variant: 'B2',
+      sets: 14,
+      duration: '52 min',
+      hidden: false,
+    },
+    {
+      sessionId: 'free',
+      date: 'Mon 14 Dec',
+      routine: 'Free session',
+      variant: '',
+      sets: 1,
+      duration: '—',
+      hidden: false,
+    },
+  ]);
+});
+
+test('a hidden session stays listed, with its sets', () => {
+  const snapshot = buildSnapshot([
+    ...seedRecords,
+    ...logged('gone', { day: '2026-12-21' }, 2, at(21, 18, 0), at(21, 18, 4), { hidden: true, changed_at_ms: 2 }),
+  ]);
+  expect(sessionLog(snapshot, '2026-12-07', '2026-12-27')).toMatchObject([
+    { sessionId: 'gone', sets: 2, duration: '4 min', hidden: true },
+  ]);
+});
+
+test('a log with a session of another year says the years', () => {
+  const snapshot = buildSnapshot([
+    ...seedRecords,
+    ...logged('now', { day: '2026-12-21' }, 1, 1, 1),
+    ...logged('old', { day: '2025-12-29' }, 1, 1, 1),
+  ]);
+  expect(sessionLog(snapshot, '', '2026-12-27').map((row) => row.date)).toEqual([
+    'Mon 21 Dec 2026',
+    'Mon 29 Dec 2025',
+  ]);
+});
+
+test('consistency counts complete weeks, every training day and the counted sessions', () => {
+  const week = (start: string, days: string[]) => ({ start, days, count: days.length, fulfilled: days.length >= 2 });
+  const reply: TrainingDaysReply = {
+    range: '4w',
+    target: 2,
+    weeks: [
+      week('2026-12-07', ['2026-12-07', '2026-12-09']),
+      week('2026-12-14', ['2026-12-14']),
+      week('2026-12-21', ['2026-12-21', '2026-12-22']),
+    ],
+  };
+  const snapshot = buildSnapshot([
+    ...seedRecords,
+    ...logged('a', { day: '2026-12-07' }, 2, 1, 2),
+    ...logged('b', { day: '2026-12-21' }, 2, 1, 2),
+    ...logged('hidden', { day: '2026-12-22' }, 2, 1, 2, { hidden: true, changed_at_ms: 2 }),
+    ...logged('before', { day: '2026-12-01' }, 2, 1, 2),
+    record('empty', 'session', { day: '2026-12-22' }),
+  ]);
+  expect(consistency(reply, snapshot, '2026-12-23')).toEqual({
+    fulfilled: 1,
+    completeWeeks: 2,
+    trainingDays: 5,
+    sessions: 2,
+    target: 2,
+  });
 });
