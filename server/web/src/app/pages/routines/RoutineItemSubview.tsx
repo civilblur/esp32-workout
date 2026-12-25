@@ -9,7 +9,15 @@ import type { Exercise } from '../../../model/records';
 import type { Snapshot } from '../../../model/replica';
 import { copy } from '../../copy';
 import { Group } from '../exercises/exerciseFields';
-import { removeItem, setItemNumber, type RoutineDraft } from './routineDraft';
+import {
+  MAX_REPS,
+  MAX_REST_S,
+  MAX_SETS,
+  removeItem,
+  REST_STEP_S,
+  setItemNumber,
+  type RoutineDraft,
+} from './routineDraft';
 import type { Row } from './routineView';
 import { SelectedExerciseFields } from './SelectedExercisePanel';
 
@@ -59,10 +67,18 @@ export function RoutineItemSubview({ draft, snapshot, row, tried, onChange, onEx
   );
 
   return (
-    <SbBox ref={root} tabIndex={-1} direction="column" gap="md" className="outline-none">
-      {number('sets', words.sets, [1, 10, 1], [words.setsLess, words.setsMore])}
-      {number('reps', words.reps, [1, 100, 1], [words.repsLess, words.repsMore])}
-      {number('restS', words.rest, [0, 600, 15], [copy.exercises.restShorter, copy.exercises.restLonger], mmss)}
+    <SbBox
+      ref={root}
+      role="group"
+      aria-label={exercise.name}
+      tabIndex={-1}
+      direction="column"
+      gap="md"
+      className="outline-none"
+    >
+      {number('sets', words.sets, [1, MAX_SETS, 1], [words.setsLess, words.setsMore])}
+      {number('reps', words.reps, [1, MAX_REPS, 1], [words.repsLess, words.repsMore])}
+      {number('restS', words.rest, [0, MAX_REST_S, REST_STEP_S], [copy.exercises.restShorter, copy.exercises.restLonger], mmss)}
       <SbDivider />
       <SbText variant="body" tone="description">
         {words.appliesEverywhere}

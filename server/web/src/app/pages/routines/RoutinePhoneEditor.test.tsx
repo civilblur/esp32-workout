@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import { ApiError, type ApiClient } from '../../../api/client';
 import type { WebWrite } from '../../../api/types';
@@ -27,6 +27,21 @@ const order = (list: HTMLElement) =>
 const row = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}, .* Edit$`) });
 const backTo = (label: string) => within(screen.getByRole('main')).getByRole('link', { name: label });
 const press = (name: string) => screen.getByRole('button', { name });
+const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
+/** The browser's or the phone's own back. */
+const back = () => act(() => history.back());
+const marked = () => (history.state as { mark?: string } | null)?.mark;
+/** Routine B reached from the list, so there is a page to go back to. */
+async function fromList() {
+  const opened = await open('/routines', 390);
+  await opened.user.click(screen.getByRole('link', { name: /^Routine B/ }));
+  return opened;
+}
+/** Closes the sub-view by its own link, and waits for history. */
+async function close(user: Awaited<ReturnType<typeof openB>>['user']) {
+  await user.click(backTo('Routine B'));
+  await heading('Routine B');
+}
 
 const ALL = [
   'Deadlifts',
@@ -121,7 +136,7 @@ test('the sub-view edits the item in the same draft', async () => {
   expect(screen.getByRole('spinbutton', { name: words.rest })).toHaveAttribute('aria-valuetext', '1:45');
   expect(screen.getByRole('status')).toHaveTextContent(copy.unsaved);
 
-  await user.click(backTo('Routine B'));
+  await close(user);
   expect(screen.queryByRole('alertdialog')).toBeNull();
   expect(location.pathname).toBe(`/routines/${B}`);
   expect(row('Deadlifts')).toHaveTextContent('4 × 7 · rest 105 s');
@@ -157,13 +172,13 @@ test('SAVE goes to the exercise or the field that is wrong', async () => {
   await user.click(row('Deadlifts'));
   await user.click(screen.getByRole('textbox', { name: copy.exercises.note }));
   await user.paste('x'.repeat(161));
-  await user.click(backTo('Routine B'));
+  await close(user);
   await user.click(save());
   expect(screen.getByRole('textbox', { name: copy.exercises.note })).toHaveAccessibleDescription(
     copy.exercises.noteError,
   );
   await user.clear(screen.getByRole('textbox', { name: copy.exercises.note }));
-  await user.click(backTo('Routine B'));
+  await close(user);
   await user.click(press(words.changeName('Routine B')));
   await user.clear(screen.getByRole('textbox', { name: words.rowName }));
   await user.tab();
@@ -221,8 +236,123 @@ test('leaving with unsaved changes asks first', async () => {
   const { user } = await openB();
   await user.click(row('Deadlifts'));
   await user.click(press(words.setsMore));
-  await user.click(backTo('Routine B'));
+  await close(user);
   await user.click(backTo(words.title));
   expect(screen.getByRole('alertdialog', { name: copy.leave.title })).toBeInTheDocument();
   await act(async () => {});
+});
+
+test('back closes the sub-view and keeps the draft; back again leaves the editor, asking', async () => {
+  const { user } = await fromList();
+  await user.click(row('Deadlifts'));
+  await user.click(press(words.setsMore));
+  back();
+  await heading('Routine B');
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(location.pathname).toBe(`/routines/${B}`);
+  expect(row('Deadlifts')).toHaveTextContent('4 × 8');
+  expect(row('Deadlifts')).toHaveFocus();
+  back();
+  expect(await screen.findByRole('alertdialog', { name: copy.leave.title })).toBeInTheDocument();
+  await waitFor(() => expect(location.pathname).toBe(`/routines/${B}`));
+  await user.click(press(copy.leave.leave));
+  await waitFor(() => expect(location.pathname).toBe('/routines'));
+});
+
+test('a clean sub-view: back closes it, forward opens it, two backs leave', async () => {
+  const { user } = await fromList();
+  await user.click(row('Deadlifts'));
+  back();
+  await heading('Routine B');
+  act(() => history.forward());
+  await heading('Deadlifts');
+  back();
+  await heading('Routine B');
+  back();
+  await heading(words.title);
+});
+
+test('the sub-view’s own link goes back one entry, stacking none', async () => {
+  const { user } = await fromList();
+  const entries = history.length;
+  await user.click(row('Deadlifts'));
+  await close(user);
+  await user.click(row('Shoulder press'));
+  // A second tap before history has answered goes no further.
+  const link = backTo('Routine B');
+  fireEvent.click(link);
+  fireEvent.click(link);
+  await heading('Routine B');
+  await act(() => new Promise((done) => setTimeout(done, 20)));
+  expect(location.pathname).toBe(`/routines/${B}`);
+  expect(history.length).toBe(entries + 1);
+  back();
+  await heading(words.title);
+});
+
+test('REMOVE FROM ROUTINE consumes the entry and gives the next row the focus', async () => {
+  const { user } = await fromList();
+  await user.click(row('Deadlifts'));
+  await user.click(press(words.removeFromRoutine));
+  await waitFor(() => expect(marked()).toBeUndefined());
+  expect(row('Shoulder press')).toHaveFocus();
+  // The last of its list: the one before.
+  await user.click(row('Russian twists'));
+  await user.click(press(words.removeFromRoutine));
+  await waitFor(() => expect(marked()).toBeUndefined());
+  expect(row('Biceps curls')).toHaveFocus();
+  back();
+  expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+  // The blocked back is being undone: not left to the next test.
+  await waitFor(() => expect(location.pathname).toBe(`/routines/${B}`));
+});
+
+test('SAVE jumping to a sub-view or out of one keeps history right', async () => {
+  const { user } = await fromList();
+  await user.click(row('Deadlifts'));
+  await user.click(screen.getByRole('textbox', { name: copy.exercises.note }));
+  await user.paste('x'.repeat(161));
+  await close(user);
+  await user.click(save());
+  await heading('Deadlifts');
+  back();
+  await heading('Routine B');
+  // A wrong name, said from a sub-view: its input gets the focus.
+  await user.click(press(words.changeName('Routine B')));
+  await user.clear(screen.getByRole('textbox', { name: words.rowName }));
+  await user.tab();
+  await user.click(row('Deadlifts'));
+  await user.clear(screen.getByRole('textbox', { name: copy.exercises.note }));
+  await user.click(save());
+  await heading('Routine B');
+  await waitFor(() => expect(marked()).toBeUndefined());
+  expect(screen.getByRole('textbox', { name: words.rowName })).toHaveFocus();
+});
+
+test('a new routine saved from a sub-view shows its rows at its own address', async () => {
+  const { user } = await open('/routines', 390);
+  await user.click(screen.getByRole('button', { name: words.newRoutine }));
+  await user.click(press(words.changeName('')));
+  await user.type(screen.getByRole('textbox', { name: words.rowName }), 'Legs');
+  await user.click(press(words.addExerciseTo('Legs')));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Bench press/ }));
+  await user.click(row('Bench press'));
+  await user.click(save());
+  await waitFor(() => expect(location.pathname).toMatch(/^\/routines\/[0-9a-f]{32}$/));
+  await heading('Legs');
+  expect(marked()).toBeUndefined();
+  back();
+  await heading(words.title);
+});
+
+test('the sub-view is a named group with the focus', async () => {
+  const { user } = await openB();
+  await user.click(row('Deadlifts'));
+  expect(screen.getByRole('group', { name: 'Deadlifts' })).toHaveFocus();
+});
+
+test('a REORDER row says its name once', async () => {
+  const { user } = await openB();
+  await user.click(press(words.reorder));
+  expect(within(main()).queryAllByRole('img')).toEqual([]);
 });

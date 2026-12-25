@@ -24,10 +24,10 @@ import { isExerciseDirty, renameExercise, setEquipment, validateExercise } from 
 
 const NAME_BYTES = 40;
 const SHORT_LETTERS = 5;
-const MAX_SETS = 10;
-const MAX_REPS = 100;
-const MAX_REST_S = 600;
-const REST_STEP_S = 15;
+export const MAX_SETS = 10;
+export const MAX_REPS = 100;
+export const MAX_REST_S = 600;
+export const REST_STEP_S = 15;
 
 /** An item of the main list (the variant block is one) or of a variant. */
 export type ItemRef = { list: 'main'; index: number } | { list: 'variant'; variant: number; index: number };

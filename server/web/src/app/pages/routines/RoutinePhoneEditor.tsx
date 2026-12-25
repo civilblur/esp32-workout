@@ -24,8 +24,8 @@ export interface RoutinePhoneEditorProps {
   draft: RoutineDraft;
   snapshot: Snapshot;
   errors: { name?: string; short?: string };
-  /** The row to give the focus to: the one whose sub-view was just left. */
-  focusKey: string | null;
+  /** The row or field to give the focus to, each time it is a new one: where a sub-view or SAVE leads back. */
+  focus: { key: string } | null;
   onChange: (draft: RoutineDraft) => void;
   onOpen: (key: string) => void;
   onAdd: (to: 'main' | { variant: number }) => void;
@@ -39,12 +39,14 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
   /** The row last moved: its name stays in the accent, so the eye can follow it. */
   const [moved, setMoved] = useState<string | null>(null);
 
-  // The focus follows a row that moved, closed or was come back from.
-  const [focus, setFocus] = useState<{ key: string } | null>(() => (props.focusKey ? { key: props.focusKey } : null));
+  // The focus follows a row that moved or closed, and goes where the page says.
+  const [focus, setFocus] = useState<{ key: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (focus) root.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(focus.key)}"]`)?.focus();
-  }, [focus]);
+  const give = (to: { key: string } | null) => {
+    if (to) root.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(to.key)}"]`)?.focus();
+  };
+  useLayoutEffect(() => give(focus), [focus]);
+  useLayoutEffect(() => give(props.focus), [props.focus]);
 
   const ids = { routine: useId(), exercises: useId(), variants: useId() };
 
@@ -104,6 +106,7 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
             />
           ) : (
             <SbField.Input
+              data-row={field}
               autoFocus={editing === field}
               value={routine[field] ?? ''}
               onValueChange={(text) => onChange(setRoutineField(draft, field, text))}
@@ -132,6 +135,7 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
       <SbIconButton
         icon={direction}
         variant="secondary"
+        className={moved === key && to !== undefined ? 'border-sb-accent' : undefined}
         label={labels[direction]}
         data-row={`${direction}:${key}`}
         aria-disabled={to === undefined || undefined}
@@ -140,7 +144,9 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
     );
     return (
       <SbBox as="li" key={key} direction="row" gap="sm" align="center" className={`min-h-16 py-sb-xs ${LINE}`}>
-        {icon}
+        <SbBox as="span" aria-hidden="true">
+          {icon}
+        </SbBox>
         <SbText variant="title" tone={moved === key ? 'accent' : 'default'} truncate className="min-w-0 grow">
           {name}
         </SbText>
@@ -247,6 +253,7 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
         </SbBox>
         <SbBox mt="sm">
           <SbButton
+            data-row="add:main"
             iconStart="plus"
             label={words.addExercise}
             ariaLabel={words.addExerciseTo(routine.name)}
@@ -276,6 +283,7 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
                       </SbText>
                     )}
                     <SbButton
+                      data-row={`add:${i}`}
                       iconStart="plus"
                       label={words.addTo(name)}
                       ariaLabel={words.addToVariantLabel(name)}

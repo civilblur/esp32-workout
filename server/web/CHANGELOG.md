@@ -26,7 +26,7 @@
   DELETE ROUTINE.
 - `SbIcon` `drag`: the six-dot handle.
 - The routine editor below 900 px: rows that open in place or in a sub-view of one exercise, both variants at once,
-  and REORDER mode with move up / move down.
+  and REORDER mode with move up / move down. Back (browser or phone) closes the sub-view and stays in the editor.
 - `SbIcon` `branch`: the Variant row.
 - The routine editor's draft (`src/app/pages/routines/routineDraft.ts`): edits, checks and the writes of SAVE,
   DELETE ROUTINE and the rotation.

@@ -13,7 +13,7 @@ import { nextVariant, sessionMuscles } from '../../../model/suggestion';
 import { useNow } from '../../context';
 import { copy } from '../../copy';
 import { MuscleIcon } from '../../graphics/MuscleIcon';
-import { hrefOf, redirect } from '../../router';
+import { closeMark, hrefOf, openMark, redirect, replaceMark, useEntryMark } from '../../router';
 import { Warning } from '../../ServerBanner';
 import { useLeaveGuard } from '../../useLeaveGuard';
 import { ExercisePickerLayer } from './ExercisePickerLayer';
@@ -56,9 +56,8 @@ interface Held {
   typing: boolean;
   variant: number;
   selected: string | null;
-  /** Below 900 px: the row whose exercise is shown, and the row last come back from. */
-  opened: string | null;
-  left: string | null;
+  /** Below 900 px: the row or field to give the focus to when the routine's rows show. */
+  focus: { key: string } | null;
   picking: 'main' | { variant: number } | null;
   rotating: boolean;
   asking: boolean;
@@ -74,8 +73,7 @@ const start = (at: string, snapshot: Snapshot): Held => ({
   typing: false,
   variant: 0,
   selected: null,
-  opened: null,
-  left: null,
+  focus: null,
   picking: null,
   rotating: false,
   asking: false,
@@ -123,6 +121,10 @@ function rebase(d: RoutineDraft, s: Snapshot): RoutineDraft {
   return { routine, exercises, isNew: false };
 }
 
+/** Every row of the main list and of the variants. */
+const allRows = (d: RoutineDraft, s: Snapshot) =>
+  (['main', ...d.routine.variants.map((_, i) => i)] as const).flatMap((list) => exerciseRows(d, s, list));
+
 export function RoutineEditorPage({ id }: { id: string }) {
   const replica = useReplica();
   const snapshot = useSnapshot();
@@ -148,12 +150,24 @@ export function RoutineEditorPage({ id }: { id: string }) {
   const unsaved = dirty || held.typing;
   const { confirm: leaveConfirm } = useLeaveGuard(unsaved);
 
+  // Below 900 px one exercise's sub-view is an entry of this page in the history, so back closes it.
+  const mark = useEntryMark();
+  const open =
+    phone && mark !== null && draft
+      ? allRows(draft, draftSnapshot(draft, snapshot)).find((row) => row.key === mark)
+      : undefined;
+  // An entry whose row is gone, or left on a wide screen, is consumed.
+  const orphan = mark !== null && draft !== null && !open;
+  useLayoutEffect(() => {
+    if (orphan) closeMark();
+  }, [orphan]);
+
   const page = useRef<HTMLDivElement>(null);
-  const opened = phone ? held.opened : null;
+  const openKey = open?.key;
   // A sub-view starts at its top (jsdom has no scrolling).
   useLayoutEffect(() => {
-    if (opened) page.current?.scrollIntoView?.({ block: 'start' });
-  }, [opened]);
+    if (openKey) page.current?.scrollIntoView?.({ block: 'start' });
+  }, [openKey]);
 
   const missing = draft === null;
   useLayoutEffect(() => {
@@ -173,9 +187,6 @@ export function RoutineEditorPage({ id }: { id: string }) {
   const errors = held.tried ? validateRoutine(draft) : {};
   const isNew = held.fresh !== null;
   const title = isNew ? words.newRoutine : (record?.name ?? routine.name);
-  const rowsOf = (d: RoutineDraft, s: Snapshot) =>
-    (['main', ...d.routine.variants.map((_, i) => i)] as const).flatMap((list) => exerciseRows(d, s, list));
-  const open = opened ? rowsOf(draft, view).find((row) => row.key === opened) : undefined;
   // The title's icon: what the session on screen trains; below 900 px both variants show, so the next one.
   const session = routine.variants.length === 0 ? -1 : phone ? nextVariant(view, routine) : variant;
   const { primary, secondary } = open ? open.exercise : sessionMuscles(view, routine, session);
@@ -188,11 +199,18 @@ export function RoutineEditorPage({ id }: { id: string }) {
     if (Object.keys(wrong).length > 0) {
       // The panel shows the errors of the selected one only.
       const exercise = draft.exercises[Object.keys(wrong.exercises ?? {})[0] ?? ''];
-      const row = exercise && rowsOf(draft, view).find((each) => each.exercise.id === exercise.id);
-      // Below 900 px: to the exercise's sub-view, else back to the routine's rows.
+      const row = exercise && allRows(draft, view).find((each) => each.exercise.id === exercise.id);
+      // Below 900 px: to the exercise's sub-view, else back to the routine's rows and the wrong field.
+      const field = wrong.name ? 'name' : wrong.short ? 'short' : null;
+      const key = row?.key ?? field;
+      if (phone) {
+        if (!row) closeMark();
+        else if (mark === null) openMark(row.key);
+        else replaceMark(row.key);
+      }
       return patch({
         tried: true,
-        opened: row?.key ?? null,
+        focus: key ? { key } : null,
         ...(exercise ? { selected: exercise.id } : {}),
         ...(row?.ref.list === 'variant' ? { variant: row.ref.variant } : {}),
       });
@@ -209,9 +227,13 @@ export function RoutineEditorPage({ id }: { id: string }) {
         if (id !== 'new') {
           setHeld((h) => (h.at === id ? { ...h, busy: false, tried: false, edit: newer(h) } : h));
         } else if (shown.current === id) {
-          const saved = sent.routine.id;
-          setHeld((h) => ({ ...start(saved, replica.snapshot()), edit: newer(h), variant: h.variant }));
-          redirect(hrefOf({ name: 'routine', id: saved }));
+          // A sub-view is closed first: the entry under it is the one that takes the new address.
+          closeMark(() => {
+            if (shown.current !== id) return;
+            const saved = sent.routine.id;
+            setHeld((h) => ({ ...start(saved, replica.snapshot()), edit: newer(h), variant: h.variant }));
+            redirect(hrefOf({ name: 'routine', id: saved }));
+          });
         }
       },
       (error: unknown) => {
@@ -244,6 +266,17 @@ export function RoutineEditorPage({ id }: { id: string }) {
     patch({ picking: null, selected: exerciseId });
   };
 
+  /** Out of the routine from its sub-view: the focus goes to the next row of its list. */
+  const removed = (next: RoutineDraft) => {
+    if (!open) return;
+    const list = open.ref.list === 'main' ? 'main' : open.ref.variant;
+    const at = exerciseRows(draft, view, list).findIndex((row) => row.key === open.key);
+    const rows = exerciseRows(next, view, list);
+    change(next);
+    patch({ focus: { key: rows[Math.min(at, rows.length - 1)]?.key ?? `add:${list}` } });
+    closeMark();
+  };
+
   const type = (ROUTINE_TYPES as readonly string[]).includes(routine.type) ? [] : [routine.type];
   const here = hrefOf({ name: 'routine', id });
   const back = open ? { label: title, href: here } : { label: words.title, href: LIST };
@@ -251,7 +284,7 @@ export function RoutineEditorPage({ id }: { id: string }) {
   const closeSubview = (event: MouseEvent) => {
     const link = (event.target as Element).closest('a');
     if (open && event.defaultPrevented && link?.getAttribute('href') === here) {
-      patch({ opened: null, left: open.key });
+      closeMark();
     }
   };
 
@@ -361,10 +394,7 @@ export function RoutineEditorPage({ id }: { id: string }) {
           tried={held.tried}
           onChange={change}
           onExerciseChange={(exercise) => change(editExercise(draft, snapshot, exercise.id, exercise))}
-          onRemoved={(next) => {
-            change(next);
-            patch({ opened: null, left: null });
-          }}
+          onRemoved={removed}
         />
       ) : (
         <>
@@ -372,9 +402,12 @@ export function RoutineEditorPage({ id }: { id: string }) {
             draft={draft}
             snapshot={view}
             errors={errors}
-            focusKey={held.left}
+            focus={held.focus}
             onChange={change}
-            onOpen={(key) => patch({ opened: key })}
+            onOpen={(key) => {
+              patch({ focus: { key } });
+              openMark(key);
+            }}
             onAdd={(to) => patch({ picking: to })}
           />
           <SbBox as="section" aria-labelledby={rotationId} direction="column" gap="sm">
