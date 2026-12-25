@@ -1,0 +1,68 @@
+# Exercise how-to: design
+
+2026-12-25. Owner: "add description on how to perform each exercise". Built unattended (no questions); the rulings
+below are the controller's and this worker's, logged so they can be reversed.
+
+## Intent
+
+Every exercise carries a short description of how to do it (setup, the movement, the key cues, one common mistake),
+readable during a session on the board and in the web app, and editable in the web app. The seeded exercises come
+with one written for them. The owner's own **note** (GLOSSARY "Exercise note") stays what it is: their own cue,
+separate from the how-to.
+
+## The field
+
+`exercise.data.how`: plain text, up to **600 bytes of UTF-8** (the project counts text limits in UTF-8 bytes, as the
+name's 40 and the note's 160; the seed text is ASCII, so bytes are characters there). One step per line; the steps
+carry their own numbers (`1. …`), so the text is shown as written, line breaks kept, and nothing is parsed out of it.
+
+- **Optional everywhere.** A record without `how` is valid on the device, the server and the web app: it reads as
+  empty. The device and the web app write `how` as a string (empty when none), as they write `note`.
+- **The server** keeps `data` opaque as before. A web write (`POST /api/v1/records`) of an `exercise` whose `how` is
+  present and is not a string, or is over 600 bytes, is refused with 422 `invalid_record` `bad_how` (null counts as
+  none). A device push is not checked for it: the device never makes one (it does not edit `how`), and a sync batch is
+  never refused for a data field.
+- **The device** reads `how` (absent: empty) and writes it back unchanged; it shows it, it does not edit it.
+
+## The seed: a seed revision
+
+The seed is applied on every start by the conflict rule, and a changed seed record under the same id used to be a
+full tie (time 0, the seed writer), so it never reached a database or a board that already held it
+(`protocol/README.md` "Seed data"). The how-to text has to reach the owner's running server and their paired board.
+
+Ruling: a seed record's `changed_at_ms` is its **seed revision**: 0 at first, raised by one each time the seed record
+changes. The 15 exercises get `how` and revision 1. Then:
+
+- a database or a device holding the revision-0 seed version takes revision 1 (later time wins), and the server
+  bumps its change number, so paired boards pull it;
+- any real edit or hide (a real time, far above 1) still wins over it, so **an exercise the owner already edited keeps
+  its edit and gets no how-to from the seed**; they can paste one in the web app;
+- the device's built-in seed (revision 1) beats the revision-0 seed versions it pulled before, at once, before its
+  next pull.
+
+### Approaches considered
+
+1. **Seed revision (chosen):** one number per record, no new ids, the conflict rule unchanged.
+2. **New slugs** (the old rule: "add a new slug and hide the old record by a real edit"): new ids would break every
+   routine's `exercise_id` and split each exercise's logged history in two. Rejected.
+3. **Merge on seed** (the server fills `how` into a stored version that lacks it): the server would write a version
+   the owner never made, racing an unpushed device edit. Rejected.
+4. **A built-in how-to table by picture slug** (not in the record): the text could not be edited, and a renamed or new
+   exercise could not have one. Rejected.
+
+## Where it shows
+
+| Surface | What |
+| --- | --- |
+| Board, session screen | The how-to button (already there) opens the **how-to layer** (GLOSSARY), a look layer, × its only exit. It now holds the picture (120 px) with the owner's note beside it under NOTE, then STEPS, the how-to text at full width; the layer's body scrolls. Without steps: "No steps yet. Add them in the web app." |
+| Board, exercise editor | A **How to** row under Note: its value is the first step on one line (cut); a tap opens the same how-to layer. Not edited on the board (the web app is the full editor; 600 bytes on the board's keyboard is not worth it). |
+| Web, Exercises | A HOW TO text area (one step per line) above NOTE, with its limit; SAVE refuses over 600 bytes and says so. |
+| Web, routine editor | The selected exercise's panel (wide) and the phone's exercise sub-view show HOW TO read only, as written, line breaks kept; without steps a line says where to add them. |
+
+The 232 px picture of the first how-to layer shrinks to 120 px (the web editor's size), so the steps fit beside the
+picture's height without scrolling for a typical how-to (5 steps, about 400 bytes).
+
+## Not here
+
+Editing `how` on the board; pictures or video per step; the web session's how-to layer (plan 5b builds the web
+session).
