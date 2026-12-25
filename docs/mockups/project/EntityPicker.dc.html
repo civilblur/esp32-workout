@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device: entity picker</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button,input{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; position: relative; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="height: 32px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; border-bottom: 1px solid {{c.line}}">
+    <span style="font-variant-numeric: tabular-nums; color: {{c.fg}}">07:42</span>
+    <span>SYNCED</span>
+  </div>
+
+  <!-- A quick choice layer (DESIGN-LANGUAGE "Close or back"): a row picks and closes, × picks nothing. It covers the
+       status bar; the page behind is the one that opened it. -->
+  <div style="position: absolute; z-index: 5; inset: 0; background: {{scrim}}"></div>
+  <div role="dialog" aria-label="{{title}}" style="position: absolute; z-index: 6; left: 12px; top: 12px; right: 12px; bottom: 12px; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); display: flex">
+  <div style="flex-grow: 1; min-width: 0; min-height: 0; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); display: flex; flex-direction: column">
+    <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; display: flex; align-items: center; border-bottom: 1px solid {{c.line}}">
+      <span style="flex-grow: 1; min-width: 0; padding-left: 16px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em; line-height: 20px">{{title}}</span>
+      <button type="button" aria-label="Close, change nothing" style="width: 56px; height: 55px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+    </div>
+    <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 8px 16px 0">
+      <label style="height: 48px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{fieldBorder}}; display: flex; align-items: center; gap: 8px; color: {{c.dim}}">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM16 16l5 5"></path></svg>
+        <input type="search" readonly="readonly" aria-label="Search" placeholder="Search" value="{{query}}" style="flex-grow: 1; min-width: 0; padding: 0; border: none; outline: none; background: none; color: {{c.fg}}; font-size: 20px; line-height: 26px">
+      </label>
+    </div>
+    <sc-if value="{{hasSegments}}" hint-placeholder-val="{{ true }}">
+      <div role="radiogroup" aria-label="Kind" style="flex-shrink: 0; margin: 8px 16px; display: flex; border: 1px solid {{c.line}}">
+        <sc-for list="{{segments}}" as="s" hint-placeholder-count="4">
+          <button type="button" role="radio" aria-checked="{{s.on}}" style="flex: 1 0 auto; height: 42px; padding: 0 12px; border: none; background: {{s.bg}}; color: {{s.color}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">{{s.text}}</button>
+        </sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{hasRows}}" hint-placeholder-val="{{ true }}">
+      <div style="flex-grow: 1; min-height: 0; position: relative; margin-top: {{listTop}}px; border-top: 1px solid {{c.line}}; overflow: hidden; display: flex; flex-direction: column">
+        <div role="listbox" aria-label="{{title}}" style="display: flex; flex-direction: column">
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+        <button type="button" role="option" aria-selected="{{r.selected}}" style="height: 56px; flex-shrink: 0; box-sizing: border-box; width: 100%; padding: 0 16px; border: none; border-bottom: 1px solid {{c.line}}; background: {{r.bg}}; color: {{c.fg}}; display: flex; align-items: center; gap: 12px; text-align: left">
+          <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column">
+            <span style="font-size: 20px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{r.color}}">{{r.name}}</span>
+            <sc-if value="{{r.id}}" hint-placeholder-val="{{ true }}"><span style="font-size: 16px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{c.dim}}">{{r.id}}</span></sc-if>
+          </span>
+          <span style="flex-shrink: 0; font-size: 16px; line-height: 22px; font-variant-numeric: tabular-nums; color: {{c.dim}}">{{r.state}}</span>
+          <sc-if value="{{r.on}}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{c.accent}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M5 12l5 5 9-10"></path></svg></sc-if>
+        </button>
+        </sc-for>
+        </div>
+        <sc-if value="{{thumb}}" hint-placeholder-val="{{ true }}"><div aria-hidden="true" style="position: absolute; right: 4px; top: 4px; width: 2px; height: {{thumb}}px; background: {{c.off}}"></div></sc-if>
+      </div>
+    </sc-if>
+    <sc-if value="{{notice}}" hint-placeholder-val="{{ false }}">
+      <div style="flex-grow: 1; min-height: 0; padding: 0 16px 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center">
+        <span role="status" style="font-size: 16px; line-height: 22px; color: {{notice.color}}">{{notice.text}}</span>
+        <sc-if value="{{notice.retry}}" hint-placeholder-val="{{ false }}"><button type="button" style="height: 48px; padding: 0 24px; border: 1px solid {{c.accent}}; background: {{c.accentFill}}; color: {{c.accentText}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">TRY AGAIN</button></sc-if>
+      </div>
+    </sc-if>
+    <sc-if value="{{typing}}" hint-placeholder-val="{{ false }}">
+    <div role="group" aria-label="Keyboard" style="flex-shrink: 0; box-sizing: border-box; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 4px">
+      <sc-for list="{{keyRows}}" as="row" hint-placeholder-count="4">
+        <div style="display: grid; grid-template-columns: {{row.cols}}; gap: 4px; padding: 0 {{row.pad}}px">
+          <sc-for list="{{row.keys}}" as="k" hint-placeholder-count="10">
+            <button type="button" aria-label="{{k.aria}}" style="height: 52px; min-width: 0; box-sizing: border-box; padding: 0; border: 1px solid {{k.border}}; background: {{k.bg}}; color: {{k.color}}; display: flex; align-items: center; justify-content: center; font-size: {{k.size}}px; font-weight: {{k.weight}}; letter-spacing: {{k.track}}; line-height: 20px">
+              <sc-if value="{{k.text}}" hint-placeholder-val="{{ true }}"><span>{{k.label}}</span></sc-if>
+              <sc-if value="{{k.path}}" hint-placeholder-val="{{ false }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="{{k.path}}"></path></svg></sc-if>
+            </button>
+          </sc-for>
+        </div>
+      </sc-for>
+    </div>
+    </sc-if>
+  </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["list","none","search","nomatch","loading","failed"],"default":"list"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'dark') === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    // list: the trigger button picker (several domains: segments; the choice can't be empty, so no NONE).
+    // none: the presence sensor picker (one domain: no segments; NONE pinned first). search: keyboard open, the
+    // segments give their room to the rows. nomatch, loading, failed: the list area only.
+    const state = this.props.state ?? 'list';
+    const typing = state === 'search';
+    const presence = state === 'none';
+    const title = presence ? 'PRESENCE SENSOR' : 'TRIGGER BUTTON';
+    const item = (name, id, value, on) => ({ name, id, state: value, on, selected: on ? 'true' : 'false',
+      bg: on ? c.accentFill : 'none', color: on ? c.accentText : c.fg });
+    // Sorted by name, ASCII case ignored.
+    const actions = [
+      item('Evening lights', 'scene.evening_lights', 'Unknown', false),
+      item('Open blinds', 'automation.open_blinds', 'On', false),
+      item('Shuffle playlist', 'script.shuffle_playlist', 'Off', false),
+      item('Stretch timer', 'script.stretch_timer', 'Off', false),
+      item('Workout music', 'script.workout_playlist', 'Off', true),
+      item('Workout scene', 'scene.workout', 'Unknown', false)
+    ];
+    const sensors = [
+      item('None', '', '', false),
+      item('Hallway motion', 'binary_sensor.hallway_motion', 'Off', false),
+      item('Living room presence', 'binary_sensor.living_room_presence', 'On', true),
+      item('Office occupancy', 'binary_sensor.office_occupancy', 'Off', false)
+    ];
+    const rows = presence ? sensors : typing ? actions.filter((r) => r.name.toLowerCase().includes('wo')) : actions;
+    const notice = state === 'nomatch' ? { text: 'Nothing matches', color: c.dim, retry: false }
+      : state === 'loading' ? { text: 'Loading', color: c.dim, retry: false }
+      : state === 'failed' ? { text: "Can't reach Home Assistant", color: c.warn, retry: true } : null;
+    const hasRows = !notice;
+    const hasSegments = state === 'list';
+    const segments = ['ALL', 'SCRIPT', 'SCENE', 'AUTOMATION'].map((text, i) => ({ text, on: i === 0 ? 'true' : 'false',
+      bg: i === 0 ? c.accentFill : 'none', color: i === 0 ? c.accentText : c.dim }));
+    const query = typing ? 'wo' : state === 'nomatch' ? 'garage' : '';
+    const fieldBorder = typing ? c.accent : c.line;
+    // Scroll thumb only where rows are below the fold.
+    const thumb = state === 'list' ? 230 : 0;
+    const listTop = hasSegments || typing ? 0 : 8;
+
+    const key = (label, aria, over) => Object.assign({ label, aria: aria || label, text: true, path: '', border: c.line,
+      bg: 'none', color: c.fg, size: 20, weight: 400, track: '0' }, over);
+    const word = (label, aria, over) => key(label, aria, Object.assign({ size: 15, weight: 500, track: '0.12em' }, over));
+    const icon = (path, aria) => key('', aria, { text: false, path });
+    const keyRows = [
+      { cols: 'repeat(10, minmax(0, 1fr))', pad: 0, keys: 'qwertyuiop'.split('').map((ch) => key(ch)) },
+      { cols: 'repeat(9, minmax(0, 1fr))', pad: 22, keys: 'asdfghjkl'.split('').map((ch) => key(ch)) },
+      { cols: '1.5fr repeat(7, minmax(0, 1fr)) 1.5fr', pad: 0, keys: [icon('M12 4l8 8h-4v8H8v-8H4z', 'Shift')]
+        .concat('zxcvbnm'.split('').map((ch) => key(ch)), [icon('M9 6h11v12H9l-6-6zM12 9l6 6M18 9l-6 6', 'Delete the last character')]) },
+      { cols: '1.5fr 5fr 2.5fr', pad: 0, keys: [word('123', 'Digits and symbols'), word('SPACE', 'Space', { color: c.dim }),
+        word('DONE', 'Done', { border: c.accent, bg: c.accentFill, color: c.accentText })] }
+    ];
+    const scrim = dark ? 'rgba(11,16,22,0.78)' : 'rgba(255,255,255,0.78)';
+    return { c, title, rows, hasRows, notice, hasSegments, segments, typing, query, fieldBorder, thumb, listTop, keyRows, scrim };
+  }
+}
+</script>
+</body>
+</html>
