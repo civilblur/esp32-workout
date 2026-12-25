@@ -267,28 +267,48 @@ test('the arrow keys move nothing while a drag runs', async () => {
 
 describe('scrolling during a drag', () => {
   let scrollTop = 0;
+  /** The animation frames asked for and not yet run: each test runs them itself, so no test waits on a clock. */
+  let queued = new Map<number, FrameRequestCallback>();
+  let lastFrame = 0;
   beforeEach(() => {
     scrollTop = 0;
+    queued = new Map();
+    // As in a browser, writing it sends no scroll event at once: that comes with the next frame.
     Object.defineProperty(document.documentElement, 'scrollTop', {
       configurable: true,
       get: () => scrollTop,
       set: (value: number) => {
         scrollTop = Math.max(0, value);
-        window.dispatchEvent(new Event('scroll'));
       },
     });
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      queued.set(++lastFrame, callback);
+      return lastFrame;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => void queued.delete(id));
   });
   afterEach(() => {
     delete (document.documentElement as { scrollTop?: number }).scrollTop;
+    vi.restoreAllMocks();
   });
-  const frames = () => act(() => new Promise((resolve) => setTimeout(resolve, 120)));
+  /** Runs `count` frames: each runs the callbacks asked for before it began. */
+  const frames = (count: number) =>
+    act(() => {
+      for (let i = 0; i < count; ++i) {
+        const due = [...queued.values()];
+        queued = new Map();
+        for (const callback of due) callback(performance.now());
+      }
+    });
 
   test('the dragged row stays under the pointer when the page scrolls', async () => {
     await openB();
     const drag = grab(handle('Deadlifts'));
     drag.move(10);
+    // A wheel: the page scrolls, and its event comes.
     act(() => {
       document.documentElement.scrollTop = 50;
+      window.dispatchEvent(new Event('scroll'));
     });
     expect(drag.row.style.transform).toBe('translateY(60px)');
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -298,17 +318,28 @@ describe('scrolling during a drag', () => {
     await openB();
     // The bottom band of the window (768 px in jsdom).
     const still = grab(handle('Deadlifts'), 760);
-    await frames();
+    frames(10);
     expect(scrollTop).toBe(0);
     still.up(0);
     expect(names()).toEqual(SESSION_B1);
 
     const dragged = grab(handle('Deadlifts'), 700);
     dragged.move(60);
-    await frames();
+    frames(10);
     expect(scrollTop).toBeGreaterThan(0);
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(names()).toEqual(SESSION_B1);
+  });
+
+  test('while the page scrolls by itself the lifted row keeps up with the pointer in the same frame', async () => {
+    await openB();
+    const drag = grab(handle('Deadlifts'), 700);
+    drag.move(60);
+    frames(1);
+    // Scrolled, and no scroll event yet: the row has followed the scroll all the same.
+    expect(scrollTop).toBeGreaterThan(0);
+    expect(drag.row.style.transform).toBe(`translateY(${60 + scrollTop}px)`);
+    fireEvent.keyDown(window, { key: 'Escape' });
   });
 });
 

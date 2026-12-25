@@ -169,8 +169,12 @@ export function useRowDrag() {
       };
       let frame = 0;
       const tick = () => {
-        // A scroll calls `layout` through its event.
-        if (armed) scroller.scrollTop += edgeScroll(y, viewOf(scroller));
+        if (armed) {
+          const before = scroller.scrollTop;
+          scroller.scrollTop += edgeScroll(y, viewOf(scroller));
+          // At once: the scroll event comes only with the next frame, which would show the row a step behind.
+          if (scroller.scrollTop !== before) layout();
+        }
         frame = requestAnimationFrame(tick);
       };
       frame = requestAnimationFrame(tick);
