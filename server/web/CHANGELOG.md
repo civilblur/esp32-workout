@@ -16,6 +16,8 @@
 
 ### Added
 
+- The model (`src/model`): the records, the replica of them and its React provider, record ids, kg, local days and
+  what counts.
 - The API client (`src/api`), and `npm run test:server`, which runs it against a real `workoutd`.
 - The server serves the build, embedded; PWA manifest, icon and service worker; `scripts/check-dist.ts` fails a
   build whose bundle holds a test secret or the showcase, or whose worker is not a classic script.

@@ -1,0 +1,373 @@
+/**
+ * The records of `protocol/README.md` as the pages use them. Parsing is lenient (R8): a missing or wrong-typed field
+ * takes its default. What a record holds and the web does not read is kept, so a write never drops it (W9).
+ */
+import type { PulledRecord, WebWrite } from '../api/types';
+import { isDay } from './days';
+
+export const MUSCLE_GROUPS = [
+  'chest',
+  'back',
+  'shoulders',
+  'biceps',
+  'triceps',
+  'forearms',
+  'core',
+  'quads',
+  'hamstrings',
+  'glutes',
+  'calves',
+  'traps',
+] as const;
+export type MuscleGroup = (typeof MUSCLE_GROUPS)[number];
+
+const EQUIPMENT = ['dumbbell', 'barbell', 'bodyweight', 'machine'] as const;
+export type Equipment = (typeof EQUIPMENT)[number];
+
+const REST_ALARMS = ['off', 'chime', 'pulse', 'bell', 'triple_beep'] as const;
+export type RestAlarm = (typeof REST_ALARMS)[number];
+
+type Data = Record<string, unknown>;
+
+interface Base {
+  id: string;
+  hidden: boolean;
+  changeNo: number;
+  changedAtMs: number;
+  /** The data's keys that no field here holds (W9). */
+  extra: Data;
+  /** The pulled data as it came (W9); `{}` for a new record. */
+  raw: Data;
+}
+
+export interface Exercise extends Base {
+  name: string;
+  short: string | null;
+  primary: MuscleGroup | null;
+  secondary: MuscleGroup[];
+  equipment: Equipment;
+  dumbbells: number | null;
+  weightG: number;
+  sets: number;
+  reps: number;
+  restS: number;
+  note: string;
+  picture: string | null;
+  handleId: string | null;
+}
+
+export type ExerciseItem = {
+  kind: 'exercise';
+  exerciseId: string;
+  sets: number;
+  reps: number;
+  restS: number;
+  extra: Data;
+};
+export type RoutineItem = ExerciseItem | { kind: 'variant_block'; extra: Data };
+
+export interface Routine extends Base {
+  name: string;
+  short: string | null;
+  type: string;
+  note: string;
+  items: RoutineItem[];
+  variants: ExerciseItem[][];
+}
+
+export interface Rotation extends Base {
+  routineIds: string[];
+}
+
+export interface TrainingSettings extends Base {
+  weeklyTarget: number;
+  remindAfterDays: number;
+  headsUpDays: number;
+  sessionGapMin: number;
+  restAlarm: RestAlarm;
+}
+
+export interface Session extends Base {
+  routineId: string | null;
+  variant: number | null;
+  startedAtMs: number | null;
+  day: string | null;
+}
+
+export interface LoggedSet extends Base {
+  sessionId: string;
+  exerciseId: string;
+  setNo: number;
+  weightG: number;
+  reps: number;
+  loggedAtMs: number;
+}
+
+export interface WeightChip extends Base {
+  weightG: number;
+  count: number;
+}
+
+export interface Handle extends Base {
+  name: string;
+  weightG: number;
+  count: number;
+  isDefault: boolean;
+}
+
+export type Parsed =
+  | { kind: 'exercise'; value: Exercise }
+  | { kind: 'routine'; value: Routine }
+  | { kind: 'rotation'; value: Rotation }
+  | { kind: 'settings'; value: TrainingSettings }
+  | { kind: 'session'; value: Session }
+  | { kind: 'set'; value: LoggedSet }
+  | { kind: 'weight_chip'; value: WeightChip }
+  | { kind: 'handle'; value: Handle };
+
+export const SEED_SETTINGS_ID = 'e4e53ab7f7349569bc7546f9eccb9f85';
+export const SEED_ROTATION_ID = '74d6a05d3fc075f17322ad6a1afd22e9';
+
+export const defaultSettings: Omit<TrainingSettings, keyof Base> = {
+  weeklyTarget: 2,
+  remindAfterDays: 3,
+  headsUpDays: 1,
+  sessionGapMin: 120,
+  restAlarm: 'chime',
+};
+
+/** A field's reader: `undefined` when the value is not one. */
+type Read<T> = (value: unknown) => T | undefined;
+
+const text: Read<string> = (v) => (typeof v === 'string' ? v : undefined);
+const whole: Read<number> = (v) => (typeof v === 'number' && Number.isSafeInteger(v) ? v : undefined);
+const positive: Read<number> = (v) => (whole(v) !== undefined && (v as number) > 0 ? (v as number) : undefined);
+const flag: Read<boolean> = (v) => (typeof v === 'boolean' ? v : undefined);
+const list: Read<unknown[]> = (v) => (Array.isArray(v) ? v : undefined);
+const object = (v: unknown): Data => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Data) : {});
+const orNull =
+  <T>(read: Read<T>): Read<T | null> =>
+  (v) =>
+    v === null ? null : read(v);
+const oneOf =
+  <T extends string>(all: readonly T[]): Read<T> =>
+  (v) =>
+    all.find((each) => each === v);
+const day: Read<string> = (v) => (typeof v === 'string' && isDay(v) ? v : undefined);
+
+/** Takes the fields out of an object; a value leaves `rest` only when it parsed. */
+function reader(data: unknown) {
+  const rest: Data = { ...object(data) };
+  function take<T>(key: string, read: Read<T>, fallback: T): T {
+    const value = Object.hasOwn(rest, key) ? read(rest[key]) : undefined;
+    if (value === undefined) return fallback;
+    delete rest[key];
+    return value;
+  }
+  return { take, rest };
+}
+
+function exerciseItem(item: unknown): ExerciseItem[] {
+  const { take, rest } = reader(item);
+  const exerciseId = take('exercise_id', text, '');
+  // As the device: an item without an exercise is none.
+  if (exerciseId === '') return [];
+  const sets = take('sets', whole, 3);
+  const reps = take('reps', whole, 10);
+  const restS = take('rest_s', whole, 90);
+  return [{ kind: 'exercise', exerciseId, sets, reps, restS, extra: rest }];
+}
+
+function routineItem(item: unknown): RoutineItem[] {
+  const { take, rest } = reader(item);
+  return take('variant_block', (v) => (v === true ? v : undefined), false)
+    ? [{ kind: 'variant_block', extra: rest }]
+    : exerciseItem(item);
+}
+
+/** `null` for a kind the web does not know, and for a set that neither the device nor the server counts. */
+export function parseRecord(r: PulledRecord): Parsed | null {
+  const { take, rest } = reader(r.data);
+  const base: Base = {
+    id: r.id,
+    hidden: r.hidden,
+    changeNo: r.change_no,
+    changedAtMs: r.changed_at_ms,
+    extra: rest,
+    raw: r.data,
+  };
+  switch (r.kind) {
+    case 'exercise':
+      return {
+        kind: r.kind,
+        value: {
+          ...base,
+          name: take('name', text, ''),
+          short: take('short', orNull(text), null),
+          primary: take('primary', orNull(oneOf(MUSCLE_GROUPS)), null),
+          secondary: take('secondary', list, []).flatMap((v) => oneOf(MUSCLE_GROUPS)(v) ?? []),
+          equipment: take('equipment', oneOf(EQUIPMENT), 'machine'),
+          dumbbells: take('dumbbells', positive, null),
+          weightG: take('weight_g', whole, 0),
+          sets: take('sets', whole, 3),
+          reps: take('reps', whole, 10),
+          restS: take('rest_s', whole, 90),
+          note: take('note', text, ''),
+          picture: take('picture', orNull(text), null),
+          handleId: take('handle_id', orNull(text), null),
+        },
+      };
+    case 'routine':
+      return {
+        kind: r.kind,
+        value: {
+          ...base,
+          name: take('name', text, ''),
+          short: take('short', orNull(text), null),
+          type: take('type', text, ''),
+          note: take('note', text, ''),
+          items: take('items', list, []).flatMap(routineItem),
+          // An empty variant stays: variants are numbered.
+          variants: take('variants', list, []).map((items) => (list(items) ?? []).flatMap(exerciseItem)),
+        },
+      };
+    case 'rotation':
+      return {
+        kind: r.kind,
+        value: { ...base, routineIds: take('routine_ids', list, []).flatMap((v) => text(v) ?? []) },
+      };
+    case 'settings':
+      return {
+        kind: r.kind,
+        value: {
+          ...base,
+          // As the device and the server: a target below 1 is the default.
+          weeklyTarget: take('weekly_target', positive, defaultSettings.weeklyTarget),
+          remindAfterDays: take('remind_after_days', whole, defaultSettings.remindAfterDays),
+          headsUpDays: take('heads_up_days', whole, defaultSettings.headsUpDays),
+          sessionGapMin: take('session_gap_min', whole, defaultSettings.sessionGapMin),
+          restAlarm: take('rest_alarm', oneOf(REST_ALARMS), defaultSettings.restAlarm),
+        },
+      };
+    case 'session':
+      return {
+        kind: r.kind,
+        value: {
+          ...base,
+          routineId: take('routine_id', orNull(text), null),
+          variant: take('variant', orNull(positive), null),
+          startedAtMs: take('started_at_ms', whole, null),
+          day: take('day', day, null),
+        },
+      };
+    case 'set': {
+      const sessionId = take('session_id', text, null);
+      const exerciseId = take('exercise_id', text, null);
+      const weightG = take('weight_g', whole, null);
+      const reps = take('reps', whole, null);
+      if (sessionId === null || exerciseId === null || weightG === null || reps === null) return null;
+      const setNo = take('set_no', whole, 1);
+      const loggedAtMs = take('logged_at_ms', whole, r.changed_at_ms);
+      return { kind: r.kind, value: { ...base, sessionId, exerciseId, setNo, weightG, reps, loggedAtMs } };
+    }
+    case 'weight_chip':
+      return {
+        kind: r.kind,
+        value: { ...base, weightG: take('weight_g', whole, 0), count: take('count', whole, 0) },
+      };
+    case 'handle':
+      return {
+        kind: r.kind,
+        value: {
+          ...base,
+          name: take('name', text, ''),
+          weightG: take('weight_g', whole, 0),
+          count: take('count', whole, 0),
+          isDefault: take('is_default', flag, false),
+        },
+      };
+    default:
+      return null;
+  }
+}
+
+function write(kind: string, v: Base, hidden: boolean, data: Data): WebWrite {
+  return { id: v.id, kind, hidden, data, base_change_no: v.changeNo };
+}
+
+function itemData(item: RoutineItem): Data {
+  return item.kind === 'variant_block'
+    ? { ...item.extra, variant_block: true }
+    : { ...item.extra, exercise_id: item.exerciseId, sets: item.sets, reps: item.reps, rest_s: item.restS };
+}
+
+export function exerciseWrite(e: Exercise, hidden = e.hidden): WebWrite {
+  return write('exercise', e, hidden, {
+    ...e.extra,
+    name: e.name,
+    short: e.short,
+    primary: e.primary,
+    secondary: e.secondary,
+    equipment: e.equipment,
+    // Optional on the wire: absent, not null.
+    ...(e.dumbbells === null ? {} : { dumbbells: e.dumbbells }),
+    weight_g: e.weightG,
+    sets: e.sets,
+    reps: e.reps,
+    rest_s: e.restS,
+    note: e.note,
+    picture: e.picture,
+    handle_id: e.handleId,
+  });
+}
+
+export function routineWrite(r: Routine, hidden = r.hidden): WebWrite {
+  return write('routine', r, hidden, {
+    ...r.extra,
+    name: r.name,
+    short: r.short,
+    type: r.type,
+    note: r.note,
+    items: r.items.map(itemData),
+    variants: r.variants.map((items) => items.map(itemData)),
+  });
+}
+
+export function rotationWrite(r: Rotation, hidden = r.hidden): WebWrite {
+  return write('rotation', r, hidden, { ...r.extra, routine_ids: r.routineIds });
+}
+
+export function settingsWrite(s: TrainingSettings, hidden = s.hidden): WebWrite {
+  return write('settings', s, hidden, {
+    ...s.extra,
+    weekly_target: s.weeklyTarget,
+    remind_after_days: s.remindAfterDays,
+    heads_up_days: s.headsUpDays,
+    session_gap_min: s.sessionGapMin,
+    rest_alarm: s.restAlarm,
+  });
+}
+
+export function chipWrite(c: WeightChip, hidden = c.hidden): WebWrite {
+  return write('weight_chip', c, hidden, { ...c.extra, weight_g: c.weightG, count: c.count });
+}
+
+export function handleWrite(h: Handle, hidden = h.hidden): WebWrite {
+  return write('handle', h, hidden, {
+    ...h.extra,
+    name: h.name,
+    weight_g: h.weightG,
+    count: h.count,
+    is_default: h.isDefault,
+  });
+}
+
+/** Hides or shows a record with its stored data untouched (W9): the only write of a session. */
+export function hiddenWrite(kind: string, v: Base, hidden: boolean): WebWrite {
+  return write(kind, v, hidden, v.raw);
+}
+
+/** A text's length in bytes of UTF-8, as the device's limits count it (W39). */
+export function utf8Length(s: string): number {
+  return new TextEncoder().encode(s).length;
+}

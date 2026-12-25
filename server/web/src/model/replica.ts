@@ -1,0 +1,199 @@
+/**
+ * The web app's in-memory copy of every record (GLOSSARY "Replica"), pulled with `/changes`. Pages read snapshots of
+ * it; an edit goes to the server first and the replica takes the stored version.
+ */
+import { ApiError, type ApiClient } from '../api/client';
+import type { PulledRecord, WebWrite } from '../api/types';
+import {
+  defaultSettings,
+  parseRecord,
+  SEED_SETTINGS_ID,
+  type Exercise,
+  type Handle,
+  type LoggedSet,
+  type Parsed,
+  type Rotation,
+  type Routine,
+  type Session,
+  type TrainingSettings,
+  type WeightChip,
+} from './records';
+
+/** Every record by kind, hidden ones included. Never changed in place: a change makes a new one. */
+export interface Snapshot {
+  exercises: Exercise[];
+  routines: Routine[];
+  rotation: Rotation | null;
+  settings: TrainingSettings;
+  sessions: Session[];
+  sets: LoggedSet[];
+  chips: WeightChip[];
+  handles: Handle[];
+}
+
+/** A save refused because a record changed since it was read. The replica is refreshed by then. */
+export class StaleError extends Error {
+  constructor(
+    /** The record of the batch, from 0. */
+    readonly index: number,
+  ) {
+    super('stale');
+    this.name = 'StaleError';
+  }
+}
+
+const PAGE = 500;
+
+type Value<K extends Parsed['kind']> = Extract<Parsed, { kind: K }>['value'];
+
+/** Of the records there is one of: the latest visible one, as the server picks the settings. */
+function latest<T extends Rotation | TrainingSettings>(all: T[]): T | undefined {
+  return all.filter((v) => !v.hidden).sort((a, b) => a.changedAtMs - b.changedAtMs || a.changeNo - b.changeNo).at(-1);
+}
+
+function byName<T extends { name: string; id: string }>(all: T[]): T[] {
+  return all.sort((a, b) => a.name.localeCompare(b.name, 'en') || a.id.localeCompare(b.id));
+}
+
+/** The settings when no visible record holds them: the defaults, written over the seed's record. */
+function fallbackSettings(held: TrainingSettings | undefined): TrainingSettings {
+  return {
+    id: SEED_SETTINGS_ID,
+    changeNo: 0,
+    changedAtMs: 0,
+    extra: {},
+    raw: {},
+    ...held,
+    ...defaultSettings,
+    hidden: false,
+  };
+}
+
+export function buildSnapshot(records: Iterable<PulledRecord>): Snapshot {
+  const parsed = Array.from(records, parseRecord);
+  const of = <K extends Parsed['kind']>(kind: K): Value<K>[] =>
+    parsed.flatMap((p) => (p?.kind === kind ? [p.value as Value<K>] : []));
+  const settings = of('settings');
+  return {
+    exercises: byName(of('exercise')),
+    routines: byName(of('routine')),
+    rotation: latest(of('rotation')) ?? null,
+    settings: latest(settings) ?? fallbackSettings(settings.find((s) => s.id === SEED_SETTINGS_ID)),
+    sessions: of('session'),
+    sets: of('set'),
+    chips: of('weight_chip'),
+    handles: of('handle'),
+  };
+}
+
+export class Replica {
+  private records = new Map<string, PulledRecord>();
+  private cursor = 0;
+  private dbId: string | null = null;
+  private cache: Snapshot | null = null;
+  private readonly listeners = new Set<() => void>();
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(private readonly api: ApiClient) {}
+
+  /** Every record from the start. What was held stays until the last page is in. */
+  load(): Promise<void> {
+    return this.inTurn(() => this.pullAll());
+  }
+
+  /** What changed since the last pull. */
+  refresh(): Promise<void> {
+    return this.inTurn(() => this.pullNew());
+  }
+
+  /** Writes to the server and takes the stored versions. Throws `StaleError` when a record changed meanwhile. */
+  save(writes: WebWrite[]): Promise<PulledRecord[]> {
+    return this.inTurn(async () => {
+      let reply;
+      try {
+        reply = await this.api.writeRecords(writes);
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 409 && error.code === 'stale')) throw error;
+        // Offline by now: the next refresh brings it.
+        await this.pullNew().catch(() => {});
+        throw new StaleError(error.index ?? 0);
+      }
+      if (this.dbId !== null && reply.db_id !== this.dbId) {
+        // The write is stored: a failed reload must not look like a failed save.
+        await this.pullAll().catch(() => {});
+      } else if (this.apply(this.records, reply.records)) {
+        this.changed();
+      }
+      return reply.records;
+    });
+  }
+
+  snapshot(): Snapshot {
+    this.cache ??= buildSnapshot(this.records.values());
+    return this.cache;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  /** One exchange with the server at a time, so an older answer never lands on a newer one. */
+  private inTurn<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(task);
+    this.queue = result.catch(() => {});
+    return result;
+  }
+
+  private async pullAll(): Promise<void> {
+    for (;;) {
+      const records = new Map<string, PulledRecord>();
+      let page = await this.api.changes(0, PAGE);
+      const dbId = page.db_id;
+      this.apply(records, page.records);
+      while (page.more && page.db_id === dbId) {
+        page = await this.api.changes(page.next, PAGE);
+        this.apply(records, page.records);
+      }
+      // A backup restored between two pages: start over.
+      if (page.db_id !== dbId) continue;
+      this.records = records;
+      this.cursor = page.next;
+      this.dbId = dbId;
+      this.changed();
+      return;
+    }
+  }
+
+  private async pullNew(): Promise<void> {
+    if (this.dbId === null) return this.pullAll();
+    let more = true;
+    while (more) {
+      const page = await this.api.changes(this.cursor, PAGE);
+      // Another database (a restored backup): nothing held counts any more.
+      if (page.db_id !== this.dbId) return this.pullAll();
+      this.cursor = page.next;
+      if (this.apply(this.records, page.records)) this.changed();
+      more = page.more;
+    }
+  }
+
+  /** Takes each record that is newer than the held one; true when one was. */
+  private apply(into: Map<string, PulledRecord>, records: PulledRecord[]): boolean {
+    let took = false;
+    for (const record of records) {
+      const held = into.get(record.id);
+      if (held !== undefined && held.change_no >= record.change_no) continue;
+      into.set(record.id, record);
+      took = true;
+    }
+    return took;
+  }
+
+  private changed(): void {
+    this.cache = null;
+    for (const listener of this.listeners) listener();
+  }
+}

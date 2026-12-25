@@ -1,0 +1,82 @@
+import { snapshotOf } from '../../test/snapshot';
+import { countedSessions, isSessionCounted, isSetCounted } from './counted';
+import type { LoggedSet, Session } from './records';
+
+const exercise = snapshotOf().exercises[0]!;
+const base = { hidden: false, changeNo: 1, changedAtMs: 1000, extra: {}, raw: {} };
+
+function session(id: string, over: Partial<Session> = {}): Session {
+  return { ...base, id, routineId: null, variant: null, startedAtMs: 1000, day: '2026-12-21', ...over };
+}
+
+function set(id: string, sessionId: string, over: Partial<LoggedSet> = {}): LoggedSet {
+  return {
+    ...base,
+    id,
+    sessionId,
+    exerciseId: exercise.id,
+    setNo: 1,
+    weightG: 60000,
+    reps: 8,
+    loggedAtMs: 1000,
+    ...over,
+  };
+}
+
+test('a visible session and its visible set count', () => {
+  const s = snapshotOf({ sessions: [session('a')], sets: [set('1', 'a')] });
+  expect(isSessionCounted(s, s.sessions[0]!)).toBe(true);
+  expect(isSetCounted(s, s.sets[0]!)).toBe(true);
+});
+
+test('a hidden session counts again when a set changed after it', () => {
+  const hidden = session('a', { hidden: true, changedAtMs: 2000 });
+  const older = set('1', 'a', { changedAtMs: 2000 });
+  const before = snapshotOf({ sessions: [hidden], sets: [older] });
+  expect(isSessionCounted(before, hidden)).toBe(false);
+  expect(isSetCounted(before, older)).toBe(false);
+
+  const later = set('2', 'a', { changedAtMs: 2001 });
+  const after = snapshotOf({ sessions: [hidden], sets: [older, later] });
+  expect(isSessionCounted(after, hidden)).toBe(true);
+  expect(isSetCounted(after, older)).toBe(true);
+  expect(countedSessions(after)).toEqual([hidden]);
+});
+
+test('only a set that could count brings a session back', () => {
+  const hidden = session('a', { hidden: true, changedAtMs: 2000 });
+  for (const over of [{ hidden: true }, { exerciseId: 'gone' }]) {
+    const s = snapshotOf({ sessions: [hidden], sets: [set('1', 'a', { changedAtMs: 3000, ...over })] });
+    expect(isSessionCounted(s, hidden)).toBe(false);
+  }
+});
+
+test('a set of a missing exercise does not count', () => {
+  const s = snapshotOf({ sessions: [session('a')], sets: [set('1', 'a', { exerciseId: 'gone' })] });
+  expect(isSetCounted(s, s.sets[0]!)).toBe(false);
+  expect(countedSessions(s)).toHaveLength(1);
+});
+
+test('a hidden exercise still has a record', () => {
+  const s = snapshotOf({
+    exercises: [{ ...exercise, hidden: true }],
+    sessions: [session('a')],
+    sets: [set('1', 'a')],
+  });
+  expect(isSetCounted(s, s.sets[0]!)).toBe(true);
+});
+
+test('a hidden set, a set without its session and a session without a day do not count', () => {
+  const s = snapshotOf({
+    sessions: [session('a'), session('b', { day: null })],
+    sets: [set('1', 'a', { hidden: true }), set('2', 'gone'), set('3', 'b')],
+  });
+  for (const each of s.sets) expect(isSetCounted(s, each)).toBe(false);
+  expect(isSessionCounted(s, s.sessions[1]!)).toBe(false);
+  expect(countedSessions(s).map((c) => c.id)).toEqual(['a']);
+});
+
+test('counted sessions come by id', () => {
+  const s = snapshotOf({ sessions: [session('b'), session('a')] });
+  expect(countedSessions(s).map((c) => c.id)).toEqual(['a', 'b']);
+});
