@@ -21,13 +21,13 @@ Docker container serves it on port 8787. Mockups: `docs/mockups/project/Web*.dc.
 ## Reordering a routine
 
 A row of the routine editor moves by its drag handle (GLOSSARY): at each row's start on a wide page, at each row's end
-in REORDER mode on a phone (DONE leaves it). It is dragged with a mouse, a finger or a pen: once the pointer has moved
-8 px the row follows it, the others make room, the page scrolls near its top or bottom edge, and letting go drops it; a
-tap moves nothing. Escape, a cancelled touch or a second finger puts it back. Only the handle holds the touch, so the
-page still scrolls from anywhere else. Arrow up and arrow down on a focused handle move its row one place; on a phone,
-REORDER also has Move up and Move down on each row for a screen reader, hidden from sight. Each move is read out
-("Deadlifts, 2 of 5"). A row moves only within its own list: the main list, where the variant block is one row, or its
-variant. The change is part of the draft until SAVE.
+in REORDER mode on a phone (DONE leaves it). It is dragged with a mouse, a finger or a pen: the row lifts and follows,
+the others make room, the page scrolls near its top or bottom edge, and letting go drops it. Only past 8 px does it
+scroll or drop, so a tap moves nothing. Escape, a cancelled touch or a second finger puts it back. Only the handle holds
+the touch, so the page still scrolls from anywhere else. Arrow up and arrow down on a focused handle move its row one
+place; on a phone, REORDER also has Move up and Move down on each row for a screen reader, hidden from sight. Each move
+is read out ("Deadlifts, 2 of 5"). A row moves only within its own list: the main list, where the variant block is one
+row, or its variant. The change is part of the draft until SAVE.
 
 ## Data flow
 
