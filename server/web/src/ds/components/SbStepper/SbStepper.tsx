@@ -1,4 +1,5 @@
 import { useId, type HTMLAttributes, type KeyboardEvent, type Ref } from 'react';
+import '../../foundation/motion.css';
 import '../../foundation/stateLayer.css';
 import { SbBox } from '../SbBox';
 import { SbIconButton } from '../SbIconButton';

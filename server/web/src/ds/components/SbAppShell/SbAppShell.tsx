@@ -1,6 +1,8 @@
-import type { HTMLAttributes, ReactNode, Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 import { cx } from '../../foundation/cx';
+import { prefersMotion } from '../../foundation/motion';
 import { SbNavigateContext, useSbNavigate, type SbNavigate } from '../../foundation/navigation';
+import '../../foundation/motion.css';
 import '../../foundation/stateLayer.css';
 import { SbWidthProvider, useSbWidth } from '../../foundation/width';
 import { SbIcon, type SbIconName } from '../SbIcon';
@@ -52,9 +54,22 @@ export function SbAppShell({ onNavigate, ...rest }: SbAppShellProps) {
 
 type FrameProps = Omit<SbAppShellProps, 'onNavigate'>;
 
+/** The scan line runs once per load of the app, not per shell. */
+let scanned = false;
+
+/** With motion on, one thin line runs down the content when the app first shows, then is gone for good. */
+function useScan() {
+  const [scan, setScan] = useState(() => !scanned && prefersMotion());
+  useEffect(() => {
+    scanned = true;
+  }, []);
+  return { scan, end: () => setScan(false) };
+}
+
 function Frame({ brand, nav, phoneNav, foot, navLabel, viewportRef, className, children, ...rest }: FrameProps) {
   const width = useSbWidth();
   const wide = width === 'wide';
+  const { scan, end } = useScan();
   // `main` stays the second child in both forms, so the page is never mounted anew when the width changes.
   return (
     <div {...rest} data-component="SbAppShell" data-width={width} className={cx(className)}>
@@ -76,6 +91,7 @@ function Frame({ brand, nav, phoneNav, foot, navLabel, viewportRef, className, c
         <SbScroll className="h-full" viewportRef={viewportRef}>
           {children}
         </SbScroll>
+        {scan && <span data-part="scan" aria-hidden onAnimationEnd={end} />}
       </main>
       {!wide && <NavList part="tabs" items={phoneNav} label={navLabel} iconSize="md" />}
     </div>
@@ -89,10 +105,42 @@ interface NavListProps {
   iconSize: 'sm' | 'md';
 }
 
+/** Where the current item is along the list: its start and its size, across the list's own axis. */
+interface MarkerBox {
+  at: number;
+  size: number;
+}
+
+/**
+ * The current item's mark as one marker that slides between items (with motion on): down the side menu, along the
+ * tab bar. It is placed after each render that changes the current item and when the list resizes; its first
+ * placement does not slide.
+ */
+function useMarker(part: NavListProps['part'], current: string | undefined) {
+  const ref = useRef<HTMLElement>(null);
+  const [box, setBox] = useState<MarkerBox | null>(null);
+  useLayoutEffect(() => {
+    const nav = ref.current;
+    const item = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !item) {
+      setBox(null);
+      return;
+    }
+    const place = () =>
+      setBox(part === 'nav' ? { at: item.offsetTop, size: item.offsetHeight } : { at: item.offsetLeft, size: item.offsetWidth });
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [part, current]);
+  return { ref, box };
+}
+
 function NavList({ part, items, label, iconSize }: NavListProps) {
   const navigate = useSbNavigate();
+  const { ref, box } = useMarker(part, items.find((item) => item.current)?.key);
   return (
-    <nav data-part={part} aria-label={label}>
+    <nav ref={ref} data-part={part} aria-label={label}>
       {items.map((item) => (
         <a
           key={item.key}
@@ -100,7 +148,7 @@ function NavList({ part, items, label, iconSize }: NavListProps) {
           aria-current={item.current ? 'page' : undefined}
           onClick={navigate(item.href)}
           data-part="item"
-          className="sb-state-layer"
+          className={part === 'nav' ? 'sb-state-layer sb-state-line' : 'sb-state-layer'}
         >
           <SbIcon name={item.icon} size={iconSize} />
           <SbText variant="label" size={part === 'nav' ? 'sm' : 'xs'} tone="inherit">
@@ -108,6 +156,13 @@ function NavList({ part, items, label, iconSize }: NavListProps) {
           </SbText>
         </a>
       ))}
+      {box && (
+        <span
+          data-part="marker"
+          aria-hidden
+          style={{ '--sb-app-shell-marker-offset': `${box.at}px`, '--sb-app-shell-marker-size': `${box.size}px` } as CSSProperties}
+        />
+      )}
     </nav>
   );
 }

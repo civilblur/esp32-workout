@@ -50,3 +50,16 @@
     border-color: rgb(var(--sb-color-disabled));
   }
 }
+
+/* Motion: a press gives a little under the pointer and springs back. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-component="SbButton"] {
+      transition: transform var(--sb-duration-short) var(--sb-easing-enter);
+    }
+
+    [data-component="SbButton"]:not(:disabled, [aria-busy="true"]):active {
+      transform: scale(0.97);
+    }
+  }
+}

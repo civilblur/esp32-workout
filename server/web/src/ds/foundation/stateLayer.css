@@ -1,6 +1,10 @@
 /* The one source of hover, pressed and focus for controls: class `sb-state-layer`. The hover and pressed tint is a
    layer behind the content and above the control's own background, so text is never tinted. A wrapper of a native
-   input (SbRadio) takes its child's focus and disabled state. A busy or disabled control does not react. */
+   input (SbRadio) takes its child's focus and disabled state. A busy or disabled control does not react.
+
+   `sb-state-line` adds the hover line: a 1 px accent line along the control's bottom edge while it is hovered or
+   focused, for a control without a line of its own (a menu item, a row, a link). */
+
 @layer components {
   .sb-state-layer {
     position: relative;
@@ -38,5 +42,45 @@
   .sb-state-layer[aria-busy="true"],
   .sb-state-layer[data-disabled] {
     cursor: default;
+  }
+}
+
+@layer components {
+  .sb-state-line::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    /* approved-override: a hairline's 1 px */
+    height: 1px;
+    background-color: rgb(var(--sb-color-accent));
+    transform: scaleX(0);
+    transform-origin: left;
+    pointer-events: none;
+  }
+
+  @media (hover: hover) {
+    .sb-state-line:not(:disabled, [aria-busy="true"], [data-disabled]):hover::after {
+      transform: scaleX(1);
+    }
+  }
+
+  .sb-state-line:focus-visible::after {
+    transform: scaleX(1);
+  }
+}
+
+/* Motion: the hover line sweeps in from the start; the focus ring settles onto its control from a little further
+   out, so the eye finds where the focus went. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    .sb-state-line::after {
+      transition: transform var(--sb-duration-short) var(--sb-easing-enter);
+    }
+
+    .sb-state-layer:focus-visible,
+    .sb-state-layer:has(> :focus-visible) {
+      animation: sb-focus-in var(--sb-duration-short) var(--sb-easing-enter);
+    }
   }
 }

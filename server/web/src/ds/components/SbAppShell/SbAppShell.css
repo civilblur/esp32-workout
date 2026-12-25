@@ -122,6 +122,81 @@
   }
 }
 
+/* Motion: the current item's mark is one marker that slides from the item left to the item opened (the medium
+   move). The items' own marks give way to it; with reduced motion they stay, and the marker is not drawn. */
+@layer components {
+  [data-component="SbAppShell"] [data-part="marker"] {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    [data-component="SbAppShell"] :is([data-part="nav"], [data-part="tabs"]) {
+      position: relative;
+    }
+
+    [data-component="SbAppShell"] [data-part="nav"] > [data-part="item"][aria-current="page"] {
+      border-inline-start-color: transparent;
+    }
+
+    [data-component="SbAppShell"] [data-part="tabs"] > [data-part="item"][aria-current="page"] {
+      border-top-color: transparent;
+    }
+
+    [data-component="SbAppShell"] [data-part="marker"] {
+      display: block;
+      position: absolute;
+      top: 0;
+      left: 0;
+      background-color: rgb(var(--sb-color-accent));
+      pointer-events: none;
+      transition: transform var(--sb-duration-medium) var(--sb-easing-move);
+    }
+
+    [data-component="SbAppShell"] [data-part="nav"] > [data-part="marker"] {
+      /* approved-override: the current item's 2 px mark */
+      width: 2px;
+      height: var(--sb-app-shell-marker-size);
+      transform: translateY(var(--sb-app-shell-marker-offset));
+    }
+
+    [data-component="SbAppShell"] [data-part="tabs"] > [data-part="marker"] {
+      /* approved-override: the current tab's 2 px line, over the bar's own */
+      top: -1px;
+      width: var(--sb-app-shell-marker-size);
+      /* approved-override: the current tab's 2 px line */
+      height: 2px;
+      transform: translateX(var(--sb-app-shell-marker-offset));
+    }
+
+    [data-component="SbAppShell"] [data-part="item"] {
+      transition: color var(--sb-duration-short) var(--sb-easing-enter);
+    }
+
+    /* The one-shot scan line (DESIGN-LANGUAGE "Motion", its one named exception in length): a box over the content
+       that clips a 1 px accent line running from its top to its bottom. */
+    [data-component="SbAppShell"] > [data-part="content"] {
+      position: relative;
+    }
+
+    [data-component="SbAppShell"] [data-part="scan"] {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      overflow: clip;
+      pointer-events: none;
+    }
+
+    [data-component="SbAppShell"] [data-part="scan"]::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      /* approved-override: a hairline's 1 px */
+      border-top: 1px solid rgb(var(--sb-color-accent) / 0.6);
+      animation: sb-scan var(--sb-duration-long) var(--sb-easing-move) forwards;
+    }
+  }
+}
+
 /* Outside the layer: the type utility on the same element would win. */
 [data-component="SbAppShell"] [data-part="tabs"] [data-component="SbText"] {
   /* approved-override: the tab's tighter label, so EXERCISES fits a fifth of 390 px */
