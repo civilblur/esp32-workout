@@ -1,0 +1,89 @@
+# Display (slice `display`)
+
+When the screen is lit and how bright: Settings → SCREEN (Brightness, Auto-dim, Screen off after, Sleep), the session
+screen's hold, alert wakes and the wake overlay. Copied from esp32-music-display's `screen_schedule` (the backlight
+half, at 63816ace); Home Assistant's parts (presence sensor, light follow, `sun.sun`) come with plan 6b. Terms:
+GLOSSARY "Brightness", "Screen timeout", "Sleep schedule", "Sleep hours", "Auto-dim", "Sleep hours only", "Kept on",
+"Alert wake", "Wake overlay", "Wake window", "Level preview", "Backlight curve", "Dim fade", "Presence". Mockups:
+`ScreenBrightness`, `AutoDim`, `Sleep`, `Settings` (SCREEN).
+
+## When the screen is lit
+
+The first rule that applies (spec 6b, esp32-music-display's order):
+
+1. Sleep hours, outside the wake window: off (not with STAY ON WHILE SOMEONE IS THERE and someone there; 6b).
+2. *(6b)* The reference light off at night with *Screen off when the light is off*: off.
+3. The screen timeout has run out (with a presence sensor: counted from when no one is there): off.
+4. An alert wake, until a touch or 30 s: the brightness, never dimmed.
+5. Auto-dim: the dimmed level, faded over 60 s.
+6. The brightness (6b: the level light follow gives).
+
+**Kept on:** while the session screen shows, rules 1, 2, 3 and 5 don't apply. Leaving it (‹ HOME) keeps the screen lit
+for the wake window from that touch, so it never goes black under the finger at night.
+
+Worked out every second and on every change; the board is given a level only when it is new, and at each 100 ms step of
+the dim fade.
+
+## Rules
+
+- **Brightness** 10–100 % in 5 % steps (default 100). The slider shows its level at once and stores on release; a lost
+  release ends the preview 2 s after the last touch.
+- **Screen off after** 30 s, 60 s, 5 min, 10 min, 60 min, 120 min, Never (default Never: always on). A stepper in the
+  SCREEN list, stored at once.
+- **Auto-dim**: DIM AFTER Never (default), 15 s, 30 s, 60 s, 5 min, 10 min; DIM BY 25 %, 50 %, 75 % of the brightness,
+  or Lowest (5 %, the default); rounded down to 5 %, never below 5 %, always a step below the brightness. SLEEP HOURS
+  ONLY dims only in the sleep hours. The page's line says what will happen: "Fades to 35 % over a minute.", "The
+  screen never dims.", or in warn "The screen turns off before it would dim." / "Sleep is off, so the screen never
+  dims." The first warning shows under SETTINGS' SCREEN section too.
+- **Sleep**: the `Sleep schedule` switch, OFF FROM and TO in whole minutes (may cross midnight; default off,
+  23:00–07:00). The row reads `23:00–07:00` or `Off`. While the clock is not set the screen counts as on ("The schedule
+  starts once the clock is set."); equal times keep it on. A schedule that puts now into the sleep hours opens the
+  wake window first, so the page doesn't go black while it is set.
+- **A touch on a dark screen** only wakes it: the wake overlay (black, on LVGL's top layer) takes the press; the finger
+  must lift before anything else takes a touch. A touch on a dimmed screen undims it and still acts.
+- **Alert wakes**: the session's rest running out; a reminder or heads-up banner that comes up by itself on HOME,
+  outside the sleep hours.
+- **Dark wakes bright**: a touch or an alert lights a dark screen at the brightness at once, no fade.
+- **The backlight curve** (owner on esp32-music-display, 2026-12-25): each level becomes the LED's power on a 2.2
+  curve above 5 %; the LEDC runs at 11 bits and 25 kHz so the dim fade's steps stay under 1.5 % of the light.
+- The rules start at the first HOME: the boot screen and the first-run setup stay at full brightness. A safe start
+  never starts them.
+- Every value is the device's own (NVS `display`), never a record: the web app never sets the screen (REQUIREMENTS
+  Y11; spec 6b "Settings"). None of the writes is checked (as esp32-music-display): a failed one lasts until a restart.
+
+## Stored values (NVS namespace `display`)
+
+| Key | Value |
+| --- | --- |
+| `brightness_pct` | 10–100 (default 100) |
+| `timeout_s` | 30, 60, 300, 600, 3600, 7200 or 0 = always on (default 0) |
+| `auto_dim_s` | 0 = never, 15, 30, 60, 300, 600 (default 0) |
+| `auto_dim_by_pct` | 25, 50, 75 or 0 = lowest (default 0) |
+| `dim_sleep_only` | SLEEP HOURS ONLY, `1` / `0` (default 0) |
+| `enabled`, `off_minute`, `on_minute` | the sleep schedule (defaults 0, 1380, 420) |
+| `on_if_occupied` | STAY ON WHILE SOMEONE IS THERE (default 0; its row with a sensor, 6b) |
+
+Any other stored value reads as the default. `erase-user-data` erases the namespace.
+
+## Files
+
+`firmware/components/display/`: `model/` (display_brightness, display_schedule, screen_timeout, presence,
+display_settings, option_step), `service/screen_service` (`ScreenService`, `ScreenControl`), `ui/screen_views.h` +
+`screen_view_copy.cpp` (texts, host-tested), `ui/screen_pages` (LVGL). `board/model/backlight_curve`,
+`board::set_backlight_level`. App: `screen_settings_controller`, `wake_overlay`, the session controller (kept on, rest
+end), the HOME controller (banner wake), `AppPorts::screen`. Host tests `tests/host/display/`, `board/`, `shared/setting_test.cpp`.
+
+## What plan 6b adds
+
+- The presence sensor: its picker (`Wake on presence`), the entity watch calling `ScreenService::apply_presence_state`
+  and `set_has_presence_sensor`, `is_presence_sensor`, the STAY ON WHILE SOMEONE IS THERE row on the Sleep page.
+- Light follow: `relative_brightness`, the light and `sun.sun` watches, rule 2, the follow fade (1 s), the screen floor
+  (`rel_least`, `rel_light_off`), `get_undimmed_pct` from the light, the Brightness page's `Light follow` row and the
+  light follow page; the Brightness row's `Follows light`.
+- `HaConnection&` as ScreenService's first argument.
+
+## Sim scenarios
+
+`display.settings_rows`, `display.settings_rows.notice`, `display.brightness`, `display.brightness.slide`,
+`display.auto_dim`, `display.auto_dim.never`, `display.auto_dim.off_first`, `display.auto_dim.sleep_off`,
+`display.sleep`, `display.sleep.off`, `display.sleep.clock_not_set`, `display.dark`; walk `display.wake_overlay`.
