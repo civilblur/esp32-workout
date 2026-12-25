@@ -16,6 +16,8 @@
 
 ### Added
 
+- Layouts: `SbAppShell` (with `SbNavItem`) and `SbPage`; the shell is the app's `sb-shell` container and width
+  provider; `foundation/navigation.ts`.
 - Charts (composites): `SbHeatMap`, `SbPointChart` (with its pure date axis, `SbPointChart/layout.ts`), `SbBars`;
   their shared parts in `foundation/chart/`; the `--sb-opacity-heat-day`, `-heat-empty`, `-band` and `-area` tokens;
   the chart words in the catalog. `SbGroupKey` is exported by the barrel.

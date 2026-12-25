@@ -1,11 +1,11 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from '@testing-library/react';
 import { SbProvider } from './foundation/SbProvider';
 import type { SbExample } from './foundation/types';
 import * as barrel from '.';
 
-const modules = import.meta.glob<{ examples: SbExample[]; internal?: boolean }>('./components/*/*.examples.tsx', {
+const modules = import.meta.glob<{ examples: SbExample[]; internal?: boolean; layer: string }>('./components/*/*.examples.tsx', {
   eager: true,
 });
 
@@ -23,6 +23,14 @@ test('the barrel exports every component that is not internal', () => {
   for (const name of folders) {
     const internal = modules[`./components/${name}/${name}.examples.tsx`]?.internal === true;
     expect(Object.hasOwn(barrel, name), name).toBe(!internal);
+  }
+});
+
+test('docs/components.md lists every component with its layer', () => {
+  const list = readFileSync(join(import.meta.dirname, '../../docs/components.md'), 'utf8');
+  for (const name of folders) {
+    const layer = modules[`./components/${name}/${name}.examples.tsx`]?.layer;
+    expect(list, name).toContain(`| \`${name}\` | ${layer} |`);
   }
 });
 

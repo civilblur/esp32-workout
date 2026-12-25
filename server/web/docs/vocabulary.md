@@ -143,6 +143,13 @@ names only and never appear in a token name.
 | `footer` | The free slot fixed under a layer's body |
 | `lessLabel`, `moreLabel`, `confirmLabel` | The names of the −, + and action buttons (regions `less`, `more`, `confirm`) |
 
+**Layouts:** `brand` (the product's name), `nav` (the side menu's items; `SbNavItem`), `phoneNav` (the tab bar's),
+`navLabel`, `foot` (the free slot at the side menu's bottom), `current` (the item of the page shown), `href`,
+`onNavigate` (a plain click on an internal link; `SbNavigate`), `back`, `breadcrumb` (`SbPageLink`), `status` (what is
+so about the page), `actions` (its free slot), `titlePlacement` (`hidden`, `bar`, `body`). Parts: `side`,
+`side-body`, `brand`, `nav`, `item`, `foot`, `tabs`, `content`, `bar`, `back`, `body`, `column`, `heading`,
+`breadcrumb`, `end`, `status`.
+
 **Icon size steps:** `sm` 16 px, `md` 20 px, `lg` 24 px. **Icon names:** `SbIcon/paths.ts`.
 
 **Component tokens:** `--sb-surface-cut-size` (the cut corner's side), `--sb-card-px` (a card's side padding, which its

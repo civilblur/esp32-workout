@@ -1,0 +1,158 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createRef } from 'react';
+import { setTestWidth } from '../../../../test/setup';
+import { SbLayer } from '../SbLayer';
+import { SbPage } from '../SbPage';
+import { SbTable } from '../SbTable';
+import { SbAppShell, type SbAppShellProps, type SbNavItem } from './SbAppShell';
+
+const item = (label: string, current = false): SbNavItem => ({
+  key: label,
+  label,
+  icon: 'stats',
+  href: `/${label.toLowerCase()}`,
+  current,
+});
+
+const nav = ['DASHBOARD', 'STATS', 'ROUTINES', 'EXERCISES', 'EQUIPMENT', 'SETTINGS'].map((label) =>
+  item(label, label === 'STATS'),
+);
+const phoneNav = ['HOME', 'STATS', 'ROUTINES', 'EXERCISES', 'MORE'].map((label) => item(label, label === 'STATS'));
+
+function shell(props: Partial<SbAppShellProps> = {}) {
+  return (
+    <SbAppShell brand="SIBYL SYSTEM OS" navLabel="Main" nav={nav} phoneNav={phoneNav} foot={<span>alex</span>} {...props}>
+      {props.children ?? <input aria-label="draft" />}
+    </SbAppShell>
+  );
+}
+
+const links = () => within(screen.getByRole('navigation', { name: 'Main' })).getAllByRole('link');
+const part = (name: string) => document.querySelector(`[data-part="${name}"]`);
+
+test('wide shows the side menu', () => {
+  setTestWidth(1280);
+  render(shell());
+  expect(screen.getAllByRole('navigation')).toHaveLength(1);
+  expect(links().map((link) => link.textContent)).toEqual(nav.map((entry) => entry.label));
+  expect(links()[1]).toHaveAttribute('href', '/stats');
+  expect(part('side')).toHaveTextContent('SIBYL SYSTEM OS');
+  expect(part('foot')).toHaveTextContent('alex');
+  expect(part('tabs')).toBeNull();
+});
+
+test.each([390, 700])('%i px shows the tab bar with five tabs, and no side menu', (width) => {
+  setTestWidth(width);
+  render(shell());
+  expect(screen.getAllByRole('navigation')).toHaveLength(1);
+  expect(links().map((link) => link.textContent)).toEqual(['HOME', 'STATS', 'ROUTINES', 'EXERCISES', 'MORE']);
+  expect(part('side')).toBeNull();
+  expect(screen.queryByText('alex')).toBeNull();
+});
+
+test.each([1280, 390])('the current item is the current page at %i px', (width) => {
+  setTestWidth(width);
+  render(shell());
+  const current = links().filter((link) => link.getAttribute('aria-current') === 'page');
+  expect(current.map((link) => link.textContent)).toEqual(['STATS']);
+  expect(links()[0]).not.toHaveAttribute('aria-current');
+  expect(links()[0]).toHaveClass('sb-state-layer');
+});
+
+test('the content is the main landmark, scrolls in SbScroll, and keeps its state across widths', async () => {
+  const viewportRef = createRef<HTMLDivElement>();
+  render(shell({ viewportRef }));
+  const input = screen.getByRole('textbox', { name: 'draft' });
+  expect(screen.getByRole('main')).toContainElement(input);
+  expect(viewportRef.current).toHaveAttribute('data-component', 'SbScroll');
+  expect(viewportRef.current).toContainElement(input);
+  await userEvent.type(input, 'abc');
+  setTestWidth(390);
+  expect(screen.getByRole('textbox', { name: 'draft' })).toBe(input);
+  expect(input).toHaveValue('abc');
+});
+
+test('a plain click goes to onNavigate; a modified one is left to the browser', async () => {
+  const onNavigate = vi.fn((_href: string, event: { preventDefault: () => void }) => event.preventDefault());
+  render(shell({ onNavigate }));
+  // jsdom cannot follow a link; this runs after the shell's own handler.
+  const stay = (event: Event) => event.preventDefault();
+  document.addEventListener('click', stay);
+  await userEvent.click(screen.getByRole('link', { name: 'ROUTINES' }));
+  expect(onNavigate).toHaveBeenCalledExactlyOnceWith('/routines', expect.anything());
+  const user = userEvent.setup();
+  await user.keyboard('{Meta>}');
+  await user.click(screen.getByRole('link', { name: 'ROUTINES' }));
+  await user.keyboard('{/Meta}');
+  expect(onNavigate).toHaveBeenCalledTimes(1);
+  document.removeEventListener('click', stay);
+});
+
+test("a page's back link and breadcrumb go to onNavigate too", async () => {
+  const onNavigate = vi.fn((_href: string, event: { preventDefault: () => void }) => event.preventDefault());
+  render(
+    shell({
+      onNavigate,
+      children: (
+        <SbPage title="B" back={{ label: 'BACK', href: '/back' }} breadcrumb={{ label: 'CRUMB', href: '/crumb' }}>
+          x
+        </SbPage>
+      ),
+    }),
+  );
+  await userEvent.click(screen.getByRole('link', { name: 'CRUMB' }));
+  setTestWidth(390);
+  await userEvent.click(screen.getByRole('link', { name: 'BACK' }));
+  expect(onNavigate.mock.calls.map(([href]) => href)).toEqual(['/crumb', '/back']);
+});
+
+test('it declares the sb-shell container and takes className, ref and attributes', () => {
+  const ref = createRef<HTMLDivElement>();
+  render(shell({ ref, className: 'own', id: 'app' }));
+  const root = document.querySelector('[data-component="SbAppShell"]');
+  expect(ref.current).toBe(root);
+  expect(root).toHaveClass('own');
+  expect(root).toHaveAttribute('id', 'app');
+  expect(root?.parentElement).toHaveClass('@container/sb-shell');
+  expect(root?.parentElement).toHaveAttribute('data-component', 'SbWidthProvider');
+});
+
+const forms = (
+  <SbPage title="Stats">
+    <SbTable caption="Sets" columns={[{ key: 'a', header: 'A', render: () => '1' }]} rows={[{ id: '1' }]} rowKey={(row) => row.id} />
+    <SbLayer open title="Load" onClose={() => {}}>
+      body
+    </SbLayer>
+  </SbPage>
+);
+
+test('at 390 px a page in the shell gets the phone forms', () => {
+  setTestWidth(390);
+  render(shell({ children: forms }));
+  expect(screen.getByRole('list', { name: 'Sets' })).toBeInTheDocument();
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(screen.getByRole('dialog')).toHaveAttribute('data-phone', 'true');
+});
+
+test('at 1280 px it gets the wide forms', () => {
+  setTestWidth(1280);
+  render(shell({ children: forms }));
+  expect(screen.getByRole('table', { name: 'Sets' })).toBeInTheDocument();
+  expect(screen.getByRole('dialog')).not.toHaveAttribute('data-phone');
+});
+
+test('the sizes are the mockups', () => {
+  const css = readFileSync(join(import.meta.dirname, 'SbAppShell.css'), 'utf8');
+  for (const rule of ['height: 100dvh;', 'width: 220px;', 'height: 64px;', 'letter-spacing: 0.04em;']) {
+    expect(css).toContain(rule);
+  }
+});
+
+// A rule inside `@layer components` loses to the type utility on the same element.
+test("the tab label's tracking beats its type utility", () => {
+  const css = readFileSync(join(import.meta.dirname, 'SbAppShell.css'), 'utf8');
+  expect(css.split(/^}$/m).slice(1).join()).toContain('letter-spacing: 0.04em;');
+});

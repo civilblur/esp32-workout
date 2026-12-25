@@ -1,0 +1,123 @@
+/* The web mockups' frame (RESPONSIVE.md): a side menu from 900 px, otherwise a bottom tab bar. The content scrolls
+   between the fixed parts, so the document never does. */
+@layer components {
+  [data-component="SbAppShell"] {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+
+  [data-component="SbAppShell"][data-width="wide"] {
+    flex-direction: row;
+  }
+
+  [data-component="SbAppShell"] > [data-part="content"] {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  [data-component="SbAppShell"] > [data-part="side"] {
+    flex: none;
+    /* approved-override: the side menu's 220 px */
+    width: 220px;
+    min-height: 0;
+    /* approved-override: a hairline's 1 px */
+    border-inline-end: 1px solid rgb(var(--sb-color-outline));
+  }
+
+  [data-component="SbAppShell"] [data-part="side-body"] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-space-lg);
+    min-height: 100%;
+    padding: var(--sb-space-lg) var(--sb-space-md);
+  }
+
+  [data-component="SbAppShell"] [data-part="brand"] {
+    display: flex;
+    align-items: center;
+    gap: var(--sb-space-xs);
+    min-height: var(--sb-space-xl);
+    padding-inline: var(--sb-space-sm) var(--sb-space-2xs);
+    white-space: nowrap;
+  }
+
+  [data-component="SbAppShell"] [data-part="nav"] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-space-2xs);
+  }
+
+  [data-component="SbAppShell"] [data-part="nav"] > [data-part="item"] {
+    display: flex;
+    align-items: center;
+    gap: var(--sb-space-sm);
+    /* approved-override: the 44 px control */
+    min-height: 44px;
+    padding-inline: var(--sb-space-sm);
+    /* approved-override: the current item's 2 px mark, there on every item so nothing moves */
+    border-inline-start: 2px solid transparent;
+    color: rgb(var(--sb-color-description));
+  }
+
+  [data-component="SbAppShell"] [data-part="nav"] svg {
+    /* approved-override: the side menu's 18 px icons */
+    width: 18px;
+    height: 18px;
+  }
+
+  [data-component="SbAppShell"] [data-part="nav"] > [data-part="item"][aria-current="page"] {
+    border-inline-start-color: rgb(var(--sb-color-accent));
+    background-image: var(--sb-gradient-accent-fade);
+    color: rgb(var(--sb-color-accent-strong));
+  }
+
+  [data-component="SbAppShell"] [data-part="foot"] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-space-md);
+    margin-top: auto;
+    padding-inline: var(--sb-space-sm);
+  }
+
+  [data-component="SbAppShell"] > [data-part="tabs"] {
+    flex: none;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    /* approved-override: the 64 px tab bar, its line included */
+    height: 64px;
+    border-top: 1px solid rgb(var(--sb-color-outline));
+  }
+
+  [data-component="SbAppShell"] [data-part="tabs"] > [data-part="item"] {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sb-space-2xs);
+    /* approved-override: the current tab's 2 px line lies over the bar's own */
+    margin-top: -1px;
+    border-top: 2px solid transparent;
+    color: rgb(var(--sb-color-description));
+    white-space: nowrap;
+  }
+
+  [data-component="SbAppShell"] [data-part="tabs"] > [data-part="item"][aria-current="page"] {
+    border-top-color: rgb(var(--sb-color-accent));
+    color: rgb(var(--sb-color-accent-strong));
+  }
+
+  /* Items reach the screen's edges: the focus ring is drawn inside them. */
+  [data-component="SbAppShell"] [data-part="item"]:focus-visible {
+    /* approved-override: the ring's 2 px, inward */
+    outline-offset: -2px;
+  }
+}
+
+/* Outside the layer: the type utility on the same element would win. */
+[data-component="SbAppShell"] [data-part="tabs"] [data-component="SbText"] {
+  /* approved-override: the tab's tighter label, so EXERCISES fits a fifth of 390 px */
+  letter-spacing: 0.04em;
+}

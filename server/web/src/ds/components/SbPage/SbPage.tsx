@@ -1,0 +1,118 @@
+import type { HTMLAttributes, ReactNode, Ref } from 'react';
+import { cx } from '../../foundation/cx';
+import { useSbNavigate } from '../../foundation/navigation';
+import '../../foundation/stateLayer.css';
+import { useSbWidth } from '../../foundation/width';
+import { SbHeading } from '../SbHeading';
+import { SbIcon } from '../SbIcon';
+import { SbText } from '../SbText';
+import './SbPage.css';
+
+export interface SbPageLink {
+  label: string;
+  href: string;
+}
+
+export type SbPageTitlePlacement = 'hidden' | 'bar' | 'body';
+
+export interface SbPageProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
+  /** The page's name: its level 1 heading. */
+  title: string;
+  /** Medium and phone: the link at the top bar's start, in the title's place. Wide leaves it out. @default undefined */
+  back?: SbPageLink;
+  /** Where the title goes when `back` has its place: read out only, centred in the bar, or a headline over the
+   * content. @default 'hidden' */
+  titlePlacement?: SbPageTitlePlacement;
+  /** Wide: the link above the title. Medium and phone leave it out. @default undefined */
+  breadcrumb?: SbPageLink;
+  /** What is so about the page ("Unsaved changes"), announced when it changes. @default undefined */
+  status?: string;
+  /** A free slot at the header's end; medium and phone have room for one action. @default undefined */
+  actions?: ReactNode;
+  /** The root element. @default undefined */
+  ref?: Ref<HTMLDivElement>;
+  /** The page's sections. */
+  children: ReactNode;
+}
+
+/** A page's header and padding: the header row when wide, else the 56 px top bar. */
+export function SbPage({
+  title,
+  back,
+  titlePlacement = 'hidden',
+  breadcrumb,
+  status,
+  actions,
+  className,
+  children,
+  ...rest
+}: SbPageProps) {
+  const width = useSbWidth();
+  const navigate = useSbNavigate();
+  const wide = width === 'wide';
+  const placement = !wide && back ? titlePlacement : undefined;
+
+  // Always in the document, so a status that appears is announced.
+  const statusText = (
+    <SbText as="div" variant="body" tone="description" role="status" data-part="status" className={status ? '' : 'sr-only'}>
+      {status}
+    </SbText>
+  );
+  const end = (
+    <div data-part="end">
+      {placement !== 'bar' && statusText}
+      {actions}
+    </div>
+  );
+  const barTitle = (hidden: boolean) => (
+    <SbHeading level={1} variant="title" data-part="title" className={hidden ? 'sr-only' : 'truncate'}>
+      {title}
+    </SbHeading>
+  );
+
+  // `children` keeps its place in every form, so the page is never mounted anew when the width changes.
+  return (
+    <div {...rest} data-component="SbPage" data-width={width} className={cx(className)}>
+      {!wide && (
+        <header data-part="bar" data-back={back ? true : undefined} data-title-placement={placement}>
+          {back ? (
+            <a href={back.href} onClick={navigate(back.href)} data-part="back" className="sb-state-layer">
+              <SbIcon name="back" />
+              <SbText variant="label" size="sm" tone="inherit">
+                {back.label}
+              </SbText>
+            </a>
+          ) : (
+            barTitle(false)
+          )}
+          {placement === 'hidden' && barTitle(true)}
+          {placement === 'bar' && barTitle(false)}
+          {end}
+        </header>
+      )}
+      <div data-part="body">
+        <div data-part="column" className="max-w-sb-page">
+          {wide && (
+            <header data-part="header">
+              <div data-part="heading">
+                {breadcrumb && (
+                  <a href={breadcrumb.href} onClick={navigate(breadcrumb.href)} data-part="breadcrumb" className="sb-state-layer">
+                    <SbText variant="label" tone="inherit">
+                      {breadcrumb.label}
+                      <span aria-hidden> /</span>
+                    </SbText>
+                  </a>
+                )}
+                <SbHeading level={1}>{title}</SbHeading>
+              </div>
+              {end}
+            </header>
+          )}
+          {placement === 'bar' && statusText}
+          {placement === 'body' && <SbHeading level={1} variant="headline">{title}</SbHeading>}
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}

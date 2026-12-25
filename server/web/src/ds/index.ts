@@ -81,3 +81,10 @@ export { SbStepper } from './components/SbStepper/SbStepper';
 export type { SbStepperProps } from './components/SbStepper/SbStepper';
 export { SbTable } from './components/SbTable/SbTable';
 export type { SbTableColumn, SbTableProps } from './components/SbTable/SbTable';
+
+// Layouts.
+export { SbAppShell } from './components/SbAppShell/SbAppShell';
+export type { SbAppShellProps, SbNavItem } from './components/SbAppShell/SbAppShell';
+export { SbPage } from './components/SbPage/SbPage';
+export type { SbPageLink, SbPageProps, SbPageTitlePlacement } from './components/SbPage/SbPage';
+export type { SbNavigate } from './foundation/navigation';
