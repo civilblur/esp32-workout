@@ -14,6 +14,7 @@
 //   session.dumbbell_no_handle  too few handles
 //   session.howto           the how-to button: the picture and the note; × closes
 //   session.howto_no_picture  an exercise without a picture: its muscle icon
+//   session.hidden_exercise   a deleted exercise has no row
 #include <string>
 #include <vector>
 
@@ -469,6 +470,22 @@ void open_how_to_no_picture() {
   expect_text("No note yet");
 }
 
+// A deleted exercise leaves the list of a routine that still names it.
+void open_hidden_exercise() {
+  exercises::Exercise press;
+  for (const exercises::Exercise& seed : exercises::make_seed_exercises()) {
+    if (seed.name == "Shoulder press") press = seed;
+  }
+  press.is_hidden = true;
+  journal::Record record = make_newer(press.id, journal::RecordKind::exercise, exercises::encode_exercise_data(press));
+  record.is_hidden = true;
+  open_session({.extra_records = {record}});
+  expect_text("Deadlifts");
+  expect_no_text("Shoulder press");
+  expect(lv_obj_get_child_count(get_list()) == 6, "the list has not 6 rows");
+  check_state("session hidden exercise");
+}
+
 }  // namespace
 
 void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
@@ -487,6 +504,7 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.dumbbell_no_handle", open_dumbbell_no_handle);
   add_sim_scenario(scenarios, "session.howto", open_how_to);
   add_sim_scenario(scenarios, "session.howto_no_picture", open_how_to_no_picture);
+  add_sim_scenario(scenarios, "session.hidden_exercise", open_hidden_exercise);
 }
 
 }  // namespace sim

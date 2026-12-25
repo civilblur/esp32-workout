@@ -23,6 +23,8 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Variant | A rotating block of extra exercises inside a routine (the owner's A1 / A2): a routine with variants uses the next one each time it is done. | Routine |
 | Variant block | The place in a routine's list where the chosen variant's exercises go; the device shows it as one row "Variant". | Variant |
 | Rotation | An optional order of routines (A → B → A …) the suggestion follows first. | Routine |
+| Exercise editor | The page of one exercise in a routine, opened from the routine editor: sets, reps and rest of this routine, and the exercise's own name, equipment, handle, muscle groups and note, which change in every routine. It edits the routine's draft. | Routine |
+| Default handle | What an exercise's Handle row says while it names no handle of its own: it follows whichever handle is the default. | Handle |
 | Draft | An editor's unsaved copy of a routine and the exercises it changed; written on SAVE only. | Record |
 | Session | One time you did a routine (or a free set of exercises): when it started, which routine and variant, and the sets you logged. The first logged set starts it and 2 h without a logged set ends it; there is no start or finish button. "Haven't worked out in X days" counts days since the last session. | Exercise |
 | Set | One logged set within a session: exercise, weight, reps, and when. | |
@@ -60,6 +62,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Media bar | The 56 px strip at the foot of the session screen, a line over it, for the music controls (empty until they come). | Status bar |
 | Session pill | The status bar's `● ROUTINE B · B1`, shown on every tab while a session runs; a tap goes back to it. | Status word |
 | Layer | A box over the screen, one of three kinds (DESIGN-LANGUAGE "Close or back"): a look or quick choice (a frame with × as its only exit), an edit page (a full page with ‹ BACK and a button that says its effect), a confirm box (CANCEL and the named action). | Menu |
+| Toggle | An outlined button that stays on or off, several of a group at once (the exercise editor's secondary groups). | Switch row |
 | Split button | A button in two parts: the main action, and a chevron that opens a menu of the rarer actions for the same thing. | |
 | Web app | The server's web page: the full interface for editing and graphs. The device is the simplified one. | Server |
 | Graph points | The numbers behind a graph, computed by the server; the device draws them. | |

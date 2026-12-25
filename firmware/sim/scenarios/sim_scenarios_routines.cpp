@@ -15,6 +15,15 @@
 //   routine_edit.save_failed a full journal: the page and its change stay, and it says so
 //   routine_edit.new         ADD ROUTINE: the name page first; NEW EXERCISE; an empty routine can't be saved
 //   routine_edit.delete      Routine A deleted: out of ROUTINES, the rotation and HOME
+// The exercise editor (exercises/ui/exercise_edit_page.h), from Routine B's shoulder press row:
+//   exercise_edit            the top: title and figures, sets/reps/rest, the rows; a long note ends in "…"
+//   exercise_edit.bottom     scrolled: the secondary toggles, REMOVE FROM and DELETE EXERCISE
+//   exercise_edit.primary    Primary group: Chest picked, the figures and the toggles follow
+//   exercise_edit.equipment  the handle and equipment layers: a barbell has no handle row
+//   exercise_edit.note       the note page: three lines above the pinned keyboard
+//   exercise_edit.delete     DELETE EXERCISE, SAVE: hidden, its sets kept, out of HOME's session
+//   exercise_edit.new        NEW EXERCISE: the name, this page on it, back to its row
+//   exercise_edit.long_names a routine's and an exercise's longest names are cut
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -22,6 +31,8 @@
 
 #include "app/find_label.h"
 #include "demo/memory_journal_files.h"
+#include "exercises/model/exercise_record.h"
+#include "exercises/model/seed_exercises.h"
 #include "history/service/training_store.h"
 #include "journal/model/seed_records.h"
 #include "lvgl.h"
@@ -201,9 +212,13 @@ void open_many() {
 
 // ---- The routine editor ----
 
-// The page: the status bar, the header, the refused save's line, the column (its sections).
+// The page: the status bar, the header, the refused save's line, the column (its sections). The exercise editor has no
+// such line: there the column is the third child, and clickable (to be scrolled from anywhere) as the line is not.
 lv_obj_t* get_header() { return lv_obj_get_child(lv_screen_active(), 1); }
-lv_obj_t* get_column() { return lv_obj_get_child(lv_screen_active(), 3); }
+lv_obj_t* get_column() {
+  lv_obj_t* third = lv_obj_get_child(lv_screen_active(), 2);
+  return lv_obj_has_flag(third, LV_OBJ_FLAG_CLICKABLE) ? third : lv_obj_get_child(lv_screen_active(), 3);
+}
 lv_obj_t* get_section(int32_t section) { return lv_obj_get_child(get_column(), section); }
 lv_obj_t* get_edit_row(int32_t section, int32_t row) {
   return lv_obj_get_child(lv_obj_get_child(get_section(section), 1), row);
@@ -435,6 +450,8 @@ void open_editor_new() {
   expect_text("Exercise name");
   if (has_sim_failure()) return;
   type_name("D", "ips");
+  expect_text("In Arms");  // the exercise editor, on the new exercise
+  tap_back();
   expect_text("Dips");
   expect_text("3 × 10");
   expect(is_save_enabled(), "SAVE is not ready with an exercise");
@@ -481,6 +498,322 @@ void open_editor_delete() {
   tap("ROUTINES");
 }
 
+// ---- The exercise editor ----
+
+// Its column: the title, the two sections, the two buttons.
+lv_obj_t* get_page_column() { return lv_obj_get_child(lv_screen_active(), 2); }
+lv_obj_t* get_title_figures() { return lv_obj_get_child(lv_obj_get_child(get_page_column(), 0), 1); }
+lv_obj_t* get_step_row(int32_t row) {
+  return lv_obj_get_child(lv_obj_get_child(lv_obj_get_child(get_page_column(), 1), 1), row);
+}
+lv_obj_t* get_step_button(int32_t row, int32_t which) {
+  return lv_obj_get_child(lv_obj_get_child(get_step_row(row), -1), which);
+}
+lv_obj_t* get_link_list() { return lv_obj_get_child(lv_obj_get_child(get_page_column(), 2), 1); }
+lv_obj_t* get_grid() { return lv_obj_get_child(lv_obj_get_child(get_page_column(), 2), 3); }
+
+// The toggle with these words; null when the grid has none.
+lv_obj_t* find_toggle(const std::string& words) {
+  for (uint32_t index = 0; index < lv_obj_get_child_count(get_grid()); ++index) {
+    lv_obj_t* toggle = lv_obj_get_child(get_grid(), static_cast<int32_t>(index));
+    if (words == lv_label_get_text(lv_obj_get_child(toggle, 0))) return toggle;
+  }
+  return nullptr;
+}
+
+bool is_toggle_on(const std::string& words) {
+  lv_obj_t* toggle = find_toggle(words);
+  return toggle != nullptr && lv_obj_has_state(toggle, LV_STATE_CHECKED);
+}
+
+std::vector<uint32_t> read_pixels(lv_obj_t* obj) {
+  lv_refr_now(nullptr);
+  const lv_area_t area = get_area(obj);
+  std::vector<uint32_t> pixels;
+  for (int32_t y = area.y1; y <= area.y2; ++y) {
+    for (int32_t x = area.x1; x <= area.x2; ++x) pixels.push_back(read_sim_pixel(x, y).value_or(0));
+  }
+  return pixels;
+}
+
+const exercises::Exercise* find_exercise(std::string_view name) {
+  for (const exercises::Exercise& exercise : get_sim_training()->get_state().exercises) {
+    if (exercise.name == name) return &exercise;
+  }
+  return nullptr;
+}
+
+exercises::Exercise get_seed_press() {
+  for (const exercises::Exercise& seed : exercises::make_seed_exercises()) {
+    if (seed.name == "Shoulder press") return seed;
+  }
+  return {};
+}
+
+journal::Record make_exercise_record(const exercises::Exercise& exercise) {
+  journal::Record record;
+  record.id = exercise.id;
+  record.kind = journal::RecordKind::exercise;
+  record.changed_at_ms = 1;
+  record.data = exercises::encode_exercise_data(exercise);
+  return record;
+}
+
+const std::string kLongNote =
+    "Elbows under the wrists. Press straight up, two seconds down. Keep the ribs low and the back still on the bench.";
+
+AppStart with_long_note() {
+  exercises::Exercise press = get_seed_press();
+  press.note = kLongNote;
+  return {.extra_records = {make_exercise_record(press)}};
+}
+
+// A row of IN EVERY ROUTINE, scrolled into view and tapped.
+void tap_link(int32_t row) {
+  lv_obj_t* link = lv_obj_get_child(get_link_list(), row);
+  scroll_to(link);
+  tap_obj(link);
+}
+// Their places in the list, for a dumbbell exercise.
+constexpr int32_t kNameRow = 0, kEquipmentRow = 1, kHandleRow = 2, kPrimaryRow = 3, kNoteRow = 4;
+
+void open_press(const AppStart& start = {}) {
+  open_editor("Routine B", start);
+  tap("Shoulder press");
+}
+
+void open_exercise_edit() {
+  open_press(with_long_note());
+  for (const char* text : {"Routine B", "Shoulder press", "In Routine B", "Sets", "Reps", "Rest", "1:30"}) {
+    expect_text(text);
+  }
+  scroll_to(lv_obj_get_child(get_link_list(), -1));
+  for (const char* text : {"In every routine", "Name", "Equipment", "Dumbbell", "Handle", "Default handle",
+                           "Primary group", "Shoulders", "Note"}) {
+    expect_text(text);
+  }
+  scroll_column_to(0);
+  expect(!is_shown("Save"), "the exercise editor has a SAVE of its own");
+  if (has_sim_failure()) return;
+  for (int32_t row = 0; row < 3; ++row) {
+    expect(get_area(get_step_row(row)).x1 == 20, "a stepper row does not start at x 20");
+    for (const int32_t button : {0, 2}) {
+      expect(get_area(get_step_button(row, button)).x1 == get_area(get_step_button(0, button)).x1,
+             "the steppers are not on one column");
+    }
+  }
+  for (uint32_t row = 0; row < lv_obj_get_child_count(get_link_list()); ++row) {
+    expect(get_area(lv_obj_get_child(get_link_list(), static_cast<int32_t>(row))).x1 == 20,
+           "a row does not start at x 20");
+  }
+  lv_obj_t* note = lv_obj_get_child(lv_obj_get_child(get_link_list(), -1), 1);
+  expect(ui_kit::is_cut(note) && std::string(lv_label_get_text(note)).ends_with("…"), "the long note is not cut");
+
+  // A step changes the draft alone, in place; back shows it in the routine editor.
+  const size_t before = count_records("routine");
+  lv_obj_t* more = get_step_button(0, 2);
+  lv_obj_send_event(more, LV_EVENT_SHORT_CLICKED, nullptr);
+  settle();
+  expect(get_step_button(0, 2) == more, "a step built the page again");
+  tap_back();
+  expect_text("4 × 10");
+  expect_text("Unsaved changes");
+  expect(count_records("routine") == before, "written before SAVE");
+  tap("Shoulder press");
+  lv_obj_send_event(get_step_button(0, 0), LV_EVENT_SHORT_CLICKED, nullptr);
+  settle();
+  check_page("exercise_edit");
+}
+
+void open_exercise_edit_bottom() {
+  open_press();
+  scroll_to_bottom();
+  for (const char* text : {"Secondary groups", "Remove from Routine B", "Delete exercise"}) expect_text(text);
+  if (has_sim_failure()) return;
+  expect(lv_obj_get_child_count(get_grid()) == 11, "not 11 toggles");
+  expect(is_toggle_on("Triceps") && !is_toggle_on("Chest"), "the secondary groups are not the press's");
+  expect(find_toggle("Shoulders") == nullptr, "the primary group has a toggle");
+  const lv_area_t first = get_area(lv_obj_get_child(get_grid(), 0));
+  const lv_area_t fourth = get_area(lv_obj_get_child(get_grid(), 3));
+  const lv_area_t fifth = get_area(lv_obj_get_child(get_grid(), 4));
+  expect(first.x1 == 20 && fourth.x2 == 459 && fourth.y1 == first.y1 && fifth.x1 == 20 && fifth.y1 > first.y2,
+         "the toggles are not four to a row");
+  expect(lv_area_get_height(&first) == 44, "a toggle is not 44 px tall");
+  if (has_sim_failure()) return;
+
+  // A toggle on: the title's figures follow.
+  scroll_column_to(0);
+  const std::vector<uint32_t> before = read_pixels(get_title_figures());
+  scroll_to_bottom();
+  tap_obj(find_toggle("Chest"));
+  expect(is_toggle_on("Chest"), "Chest did not turn on");
+  scroll_column_to(0);
+  expect(read_pixels(get_title_figures()) != before, "the figures do not show the new secondary group");
+  scroll_to_bottom();
+  tap_obj(find_toggle("Chest"));
+  expect(!is_toggle_on("Chest"), "Chest did not turn off");
+
+  // REMOVE FROM takes the entry out of the routine, not the exercise.
+  tap("Remove from Routine B");
+  expect_text("Unsaved changes");
+  expect(!is_shown("Shoulder press"), "the removed entry shows");
+  expect(!find_exercise("Shoulder press")->is_hidden, "REMOVE FROM deleted the exercise");
+  tap_back();
+  tap("Discard");
+  tap("Routine B");
+  tap("Shoulder press");
+  scroll_to_bottom();
+  check_page("exercise_edit.bottom");
+}
+
+void open_exercise_edit_primary() {
+  open_press();
+  const std::vector<uint32_t> before = read_pixels(get_title_figures());
+  tap_link(kPrimaryRow);
+  for (const char* text : {"Chest", "Back", "Shoulders"}) expect_text(text);
+  // The layer: its frame's body holds the list.
+  lv_obj_t* body = lv_obj_get_child(lv_obj_get_child(lv_obj_get_child(lv_screen_active(), -1), 0), 1);
+  expect(lv_obj_get_child_count(lv_obj_get_child(body, 0)) == 12, "the layer has not 12 groups");
+  check_page("exercise_edit.primary layer");
+  tap("Chest");
+  // Closed: hidden at once, deleted on a later pass.
+  expect(lv_obj_has_flag(lv_obj_get_child(lv_screen_active(), -1), LV_OBJ_FLAG_HIDDEN), "the layer is still open");
+  if (has_sim_failure()) return;
+  scroll_column_to(0);
+  expect(read_pixels(get_title_figures()) != before, "the title's figures did not change");
+  expect(find_toggle("Chest") == nullptr, "the primary group keeps a toggle");
+  expect(find_toggle("Shoulders") != nullptr && !is_toggle_on("Shoulders"), "no Shoulders toggle, off");
+  check_page("exercise_edit.primary page");
+  tap_link(kPrimaryRow);  // for the screenshot
+}
+
+void open_exercise_edit_equipment() {
+  open_press();
+  tap_link(kHandleRow);
+  expect_text("Dumbbell handle");
+  tap("Dumbbell handle");
+  expect_text("Dumbbell handle");
+  expect(!is_shown("Default handle"), "the picked handle is not the row's value");
+  tap_link(kEquipmentRow);
+  for (const char* text : {"Barbell", "Bodyweight", "Machine"}) expect_text(text);
+  check_page("exercise_edit.equipment layer");
+  tap("Barbell");
+  expect_text("Barbell");
+  expect(!is_shown("Handle") && !is_shown("Dumbbell handle"), "a barbell has a handle row");
+  tap_link(kEquipmentRow);
+  tap("Dumbbell");
+  expect_text("Default handle");
+  tap_link(kHandleRow);  // for the screenshot
+}
+
+void open_exercise_edit_note() {
+  open_press(with_long_note());
+  tap_link(kNoteRow);
+  expect_text("Done");
+  if (has_sim_failure()) return;
+  // The page: the status bar, the header, the column (label, field), the keyboard.
+  lv_obj_t* field = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 2), 1);
+  lv_obj_t* keyboard = lv_obj_get_child(lv_screen_active(), -1);
+  expect(lv_obj_get_height(field) == 86, "the note's field is not three lines");
+  expect(get_area(field).y2 < get_area(keyboard).y1, "the field reaches under the keyboard");
+  check_page("exercise_edit.note");
+  // DONE, with a shorter text: the row shows it whole.
+  lv_textarea_set_text(ui_kit::get_text_field_textarea(field), "Slow.");
+  WalkSteps done("exercise_edit.note", copy::Language::en);
+  done.tap_key("Done");
+  run_sim_walk(done.take());
+  settle();
+  expect_text("Slow.");
+  tap_link(kNameRow);
+  expect_text("Exercise name");
+  tap_back();
+  scroll_column_to(0);
+  expect_text("Shoulder press");
+  // For the screenshot: the long note again, typed over.
+  tap_link(kNoteRow);
+  field = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 2), 1);
+  lv_textarea_set_text(ui_kit::get_text_field_textarea(field), kLongNote.c_str());
+  settle();
+}
+
+void open_exercise_edit_delete() {
+  open_press();
+  const journal::RecordId id = get_seed_press().id;
+  const auto count_logged = [&id] {
+    const auto& sets = get_sim_training()->get_state().sets;
+    return std::ranges::count_if(sets, [&id](const auto& set) { return set.exercise_id == id && !set.is_hidden; });
+  };
+  const auto logged = count_logged();
+  expect(logged > 0, "the press has no logged sets");
+  scroll_to_bottom();
+  tap("Delete exercise");
+  expect_text("Delete Shoulder press? Its logged sets stay in your history.");
+  check_page("exercise_edit.delete confirm");
+  tap("Cancel");
+  expect_text("Delete exercise");
+  tap("Delete exercise");
+  tap("Delete");
+  expect_text("Unsaved changes");
+  expect(!is_shown("Shoulder press"), "the deleted exercise has a row");
+  expect(!find_exercise("Shoulder press")->is_hidden, "hidden before SAVE");
+  check_page("exercise_edit.delete editor");
+  tap("Save");
+  expect_text("Rotation");
+  expect(find_exercise("Shoulder press")->is_hidden, "the exercise is not hidden");
+  expect(count_logged() == logged, "the delete touched logged sets");
+  tap("HOME");
+  tap("Open B1");
+  expect_text("Deadlifts");
+  expect(!is_shown("Shoulder press"), "the session offers the deleted exercise");
+}
+
+void open_exercise_edit_new() {
+  open_editor("Routine B");
+  add_to_main("New exercise");
+  expect_text("Exercise name");
+  if (has_sim_failure()) return;
+  type_name("C", "url");
+  expect_text("Curl");
+  expect_text("In Routine B");
+  expect_text("1:30");
+  check_page("exercise_edit.new page");
+  tap_back();
+  expect_text("Curl");
+  expect_text("3 × 10");
+  expect_text("Unsaved changes");
+  if (has_sim_failure()) return;
+  scroll_to(lv_obj_get_child(get_section(1), -1));
+  check_page("exercise_edit.new");
+}
+
+void open_exercise_edit_long_names() {
+  exercises::Exercise press = get_seed_press();
+  press.name = "Seated single arm shoulder press machine";
+  routines::Routine routine = routines::make_seed_routines().at(1);
+  routine.name = "Wednesday upper body and core strength B";
+  journal::Record record;
+  record.id = routine.id;
+  record.kind = journal::RecordKind::routine;
+  record.changed_at_ms = 1;
+  record.data = routines::encode_routine_data(routine);
+  start_sim_finger();
+  open_tab({.extra_records = {make_exercise_record(press), record}});
+  // The names are cut on screen, so the rows are found by their places: the second routine, its second exercise.
+  lv_obj_send_event(lv_obj_get_child(get_rows(), 1), LV_EVENT_CLICKED, nullptr);
+  settle();
+  expect_text("Save");
+  if (has_sim_failure()) return;
+  lv_obj_send_event(get_edit_row(1, 1), LV_EVENT_CLICKED, nullptr);
+  settle();
+  const lv_area_t back = get_area(lv_obj_get_child(get_header(), 0));
+  expect(back.x2 <= 459, "the routine's name runs out of the header");
+  check_page("exercise_edit.long_names top");
+  scroll_to_bottom();
+  expect_text("Delete exercise");
+  check_page("exercise_edit.long_names bottom");
+  scroll_column_to(0);
+}
+
 }  // namespace
 
 void add_sim_scenarios_routines(std::vector<SimScenario>& scenarios) {
@@ -498,6 +831,14 @@ void add_sim_scenarios_routines(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "routine_edit.save_failed", open_editor_save_failed);
   add_sim_scenario(scenarios, "routine_edit.new", open_editor_new);
   add_sim_scenario(scenarios, "routine_edit.delete", open_editor_delete);
+  add_sim_scenario(scenarios, "exercise_edit", open_exercise_edit);
+  add_sim_scenario(scenarios, "exercise_edit.bottom", open_exercise_edit_bottom);
+  add_sim_scenario(scenarios, "exercise_edit.primary", open_exercise_edit_primary);
+  add_sim_scenario(scenarios, "exercise_edit.equipment", open_exercise_edit_equipment);
+  add_sim_scenario(scenarios, "exercise_edit.note", open_exercise_edit_note);
+  add_sim_scenario(scenarios, "exercise_edit.delete", open_exercise_edit_delete);
+  add_sim_scenario(scenarios, "exercise_edit.new", open_exercise_edit_new);
+  add_sim_scenario(scenarios, "exercise_edit.long_names", open_exercise_edit_long_names);
 }
 
 }  // namespace sim

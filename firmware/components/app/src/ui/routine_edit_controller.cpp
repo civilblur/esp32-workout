@@ -78,6 +78,13 @@ routines::ui::RoutineEditView RoutineEditController::make_view() {
     routines::move_item(draft_, ref, delta);
     changed();
   };
+  view.on_exercise = [this, alive = std::weak_ptr<bool>(alive_), page = page_number_](routines::EntryRef ref) {
+    if (alive.expired() || page != page_number_ || is_saving_ || is_rebuilding_) return;
+    post([this, ref] {
+      scroll_ = lv_obj_get_scroll_y(page_.column);
+      open_exercise(ref);
+    });
+  };
   view.on_add_variant = guard([this] {
     routines::add_variant(draft_);
     changed();
@@ -143,7 +150,7 @@ void RoutineEditController::open_exercise_name(int32_t block) {
       [this, block](std::string name) {
         routines::add_new_exercise(draft_, block, name, [this] { return ports_.training.make_record_id(); });
         has_failed_ = false;
-        show();
+        open_exercise(routines::get_last_entry(draft_.routine, block));
       },
       [this] { show(); });
 }
@@ -173,6 +180,21 @@ void RoutineEditController::open_type() {
     changed();
   };
   routines::ui::open_type_layer(page_.screen, view);
+}
+
+void RoutineEditController::open_exercise(routines::EntryRef ref) {
+  ++page_number_;  // the editor's page is left
+  ExerciseEditController::Hooks hooks;
+  hooks.on_page = hooks_.on_page;
+  hooks.on_close = [this, alive = std::weak_ptr<bool>(alive_)] {
+    if (alive.expired()) return;
+    RoutineEditController& self = *this;  // the reset frees this function and what it holds
+    self.exercise_editor_.reset();
+    self.has_failed_ = false;
+    self.show();
+  };
+  exercise_editor_ = std::make_unique<ExerciseEditController>(ports_, std::move(hooks), draft_);
+  exercise_editor_->open(ref);
 }
 
 void RoutineEditController::leave() {

@@ -64,6 +64,11 @@ void edit_exercise(RoutineDraft& draft, std::span<const exercises::Exercise> cur
 void hide_exercise(RoutineDraft& draft, std::span<const exercises::Exercise> current, journal::RecordId id);
 void delete_routine(RoutineDraft& draft);
 
+// The entry `ref` names; null for the variant block or past an end. Holds until the next edit.
+const RoutineEntry* find_entry(const Routine& routine, EntryRef ref);
+// Where the last entry of a block is (the one add_entry just made).
+EntryRef get_last_entry(const Routine& routine, int32_t block);
+
 // The draft's copy of an exercise, else the saved one; null when neither has it. Holds until the next edit.
 const exercises::Exercise* find_draft_exercise(const RoutineDraft& draft, std::span<const exercises::Exercise> current,
                                                journal::RecordId id);

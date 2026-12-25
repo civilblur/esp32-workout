@@ -39,4 +39,9 @@ int32_t get_default_dumbbell_count(Equipment equipment);  // R45: 2 for dumbbell
 // E13: the first word, cut to 5 letters, upper case.
 std::string make_short_name(std::string_view name);
 
+// A new name; a short name that was the default (E13) follows it.
+void rename_exercise(Exercise& exercise, std::string_view name);
+// Another equipment brings its dumbbell count (R45), and only a dumbbell keeps a handle. The same one changes nothing.
+void set_equipment(Exercise& exercise, Equipment equipment);
+
 }  // namespace exercises

@@ -9,5 +9,7 @@ Exercise definitions, muscle groups, synergistic and antagonistic pairs.
 - `model/muscle_colours.h`, `muscle_map.h`, `exercise_picture.h`: the group colours, the body map and the built-in
   pictures as vector data (`ui_kit/vector_drawing.h`; the `.inc` files come from `tools/make_pictures.mjs`).
 - `ui/muscle_icon.h`: the muscle icon and the exercise picture as widgets.
+- `ui/exercise_edit_view.h` (pure), `ui/exercise_edit_page.h`: the exercise editor and its Equipment, Handle and Primary
+  group layers. Words: `app/ui/exercise_edit_view_copy.h`; the controller is in the app slice.
 
 Host tests: `tests/host/exercises/`.

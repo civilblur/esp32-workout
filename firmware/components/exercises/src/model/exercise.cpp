@@ -26,4 +26,16 @@ std::string make_short_name(std::string_view name) {
   return ui_kit::to_upper_latin1(word);
 }
 
+void rename_exercise(Exercise& exercise, std::string_view name) {
+  if (exercise.short_name == make_short_name(exercise.name)) exercise.short_name = make_short_name(name);
+  exercise.name = name;
+}
+
+void set_equipment(Exercise& exercise, Equipment equipment) {
+  if (exercise.equipment == equipment) return;
+  exercise.equipment = equipment;
+  exercise.dumbbell_count = get_default_dumbbell_count(equipment);
+  if (equipment != Equipment::dumbbell) exercise.handle_id.reset();
+}
+
 }  // namespace exercises

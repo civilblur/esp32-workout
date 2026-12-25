@@ -77,7 +77,8 @@ SessionController::Now SessionController::read() const {
   }
   for (const routines::SessionItem& item : routines::get_session_items(*now.routine, variant_index_)) {
     const exercises::Exercise* exercise = state.find_exercise(item.entry.exercise_id);
-    if (exercise == nullptr) continue;
+    // A deleted exercise is offered no more; the sets it has still count.
+    if (exercise == nullptr || exercise->is_hidden) continue;
     const int32_t done =
         now.session_id ? session::count_sets_done(state.sets, *now.session_id, exercise->id) : 0;
     now.items.push_back({exercise, item.entry, item.is_variant, done});

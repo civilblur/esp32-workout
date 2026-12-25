@@ -61,11 +61,15 @@ void add_move_button(lv_obj_t* parent, const char* glyph, const RoutineEditView&
   if (delta == 0) ui_kit::set_glyph_button_enabled(button, false);
 }
 
-// An exercise or the variant block: the icon, the name, then the value or, in reorder mode, the arrows. The rows take
-// no tap: the exercise editor is plan 3c's Task 7.
+// An exercise or the variant block: the icon, the name, then the value or, in reorder mode, the arrows. A tap on an
+// exercise opens its editor; in reorder mode, and on the block, a row takes none.
 void add_entry_row(lv_obj_t* list, const RoutineEditView& view, const EditRow& row) {
   const std::string value = view.is_reordering ? std::string{} : row.value;
-  lv_obj_t* item = ui_kit::add_list_row(list, {row.name, {}}, value, false, {});
+  std::function<void()> on_tap;
+  if (view.on_exercise && !view.is_reordering && !row.is_variant_block) {
+    on_tap = [on_exercise = view.on_exercise, ref = row.ref] { on_exercise(ref); };
+  }
+  lv_obj_t* item = ui_kit::add_list_row(list, {row.name, {}}, value, false, std::move(on_tap));
   lv_obj_t* column = ui_kit::replace_row_title(item);
   const Tone tone = row.is_moved ? Tone::accent : Tone::normal;
   // An exercise's name is the user's own: it may be cut.

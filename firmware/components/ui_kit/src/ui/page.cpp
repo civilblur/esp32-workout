@@ -25,6 +25,18 @@ void set_header_title_sl_text(lv_obj_t* header) {
   }
 }
 
+void set_header_back_sl_text(lv_obj_t* header) {
+  lv_obj_t* back = lv_obj_get_child(header, 0);
+  lv_obj_t* words = lv_obj_get_child(back, 1);  // after the chevron: make_bilingual_label's box
+  lv_obj_update_layout(header);
+  const int32_t over = lv_obj_get_width(back) - lv_obj_get_content_width(header);
+  if (over <= 0) return;
+  const int32_t room = lv_obj_get_width(words) - over;
+  const std::string text = lv_label_get_text(lv_obj_get_child(words, 0));
+  lv_obj_delete(words);
+  lv_obj_set_width(text_cut(back, Role::button, text), room);
+}
+
 lv_obj_t* make_paragraph(lv_obj_t* parent, const BilingualText& text, Role role, Tone tone) {
   lv_obj_t* box = stack(parent, Gap::paragraph);
   if (!text.primary.empty()) paragraph(box, role, text.primary, tone);

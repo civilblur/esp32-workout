@@ -3,6 +3,8 @@
 #include <optional>
 #include <string>
 
+#include "copy/copy.h"
+#include "exercises/model/muscle_group.h"
 #include "history/model/home_summary.h"
 #include "history/model/training_state.h"
 #include "history/ui/home_view.h"
@@ -11,6 +13,9 @@
 #include "suggestion/model/suggestion.h"
 
 namespace app::ui {
+
+// The word for a muscle group.
+copy::CopyId get_group_copy(exercises::MuscleGroup group);
 
 // The view without its callbacks. The card is the running session's, else the suggestion's.
 history::ui::HomeView make_home_view(const history::HomeSummary& summary,

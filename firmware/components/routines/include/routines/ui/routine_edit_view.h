@@ -56,6 +56,7 @@ struct RoutineEditView {
   std::function<void()> on_reorder = {};
   std::function<void(int32_t block)> on_add = {};
   std::function<void(EntryRef ref, int32_t delta)> on_move = {};
+  std::function<void(EntryRef ref)> on_exercise = {};  // a tap on an exercise's row
   std::function<void()> on_add_variant = {};
   std::function<void()> on_delete = {};
 };

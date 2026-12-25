@@ -207,6 +207,20 @@ void add_new_exercise(RoutineDraft& draft, int32_t block, std::string_view name,
   keep_exercise(draft, std::move(exercise));
 }
 
+const RoutineEntry* find_entry(const Routine& routine, EntryRef ref) {
+  const auto index = find_index(routine, ref);
+  if (!index) return nullptr;
+  const auto& list = ref.block == -1 ? routine.entries : routine.variants[static_cast<size_t>(ref.block)];
+  return &list[static_cast<size_t>(*index)];
+}
+
+EntryRef get_last_entry(const Routine& routine, int32_t block) {
+  if (block != -1) return {block, static_cast<int32_t>(routine.variants[static_cast<size_t>(block)].size()) - 1};
+  const auto last = static_cast<int32_t>(routine.entries.size()) - 1;
+  const bool is_behind_block = routine.variant_position >= 0 && routine.variant_position <= last;
+  return {-1, last + (is_behind_block ? 1 : 0)};
+}
+
 const exercises::Exercise* find_draft_exercise(const RoutineDraft& draft, std::span<const exercises::Exercise> current,
                                                journal::RecordId id) {
   const exercises::Exercise* own = find(draft.exercises, id);

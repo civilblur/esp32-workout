@@ -11,6 +11,25 @@
 #include "ui_kit/text_case.h"
 
 namespace app::ui {
+
+copy::CopyId get_group_copy(exercises::MuscleGroup group) {
+  switch (group) {
+    case exercises::MuscleGroup::chest: return copy::CopyId::group_chest;
+    case exercises::MuscleGroup::back: return copy::CopyId::group_back;
+    case exercises::MuscleGroup::shoulders: return copy::CopyId::group_shoulders;
+    case exercises::MuscleGroup::biceps: return copy::CopyId::group_biceps;
+    case exercises::MuscleGroup::triceps: return copy::CopyId::group_triceps;
+    case exercises::MuscleGroup::forearms: return copy::CopyId::group_forearms;
+    case exercises::MuscleGroup::core: return copy::CopyId::group_core;
+    case exercises::MuscleGroup::quads: return copy::CopyId::group_quads;
+    case exercises::MuscleGroup::hamstrings: return copy::CopyId::group_hamstrings;
+    case exercises::MuscleGroup::glutes: return copy::CopyId::group_glutes;
+    case exercises::MuscleGroup::calves: return copy::CopyId::group_calves;
+    case exercises::MuscleGroup::traps: return copy::CopyId::group_traps;
+  }
+  return copy::CopyId::group_chest;
+}
+
 namespace {
 
 using copy::CopyId;
@@ -25,24 +44,6 @@ std::string get_word(CopyId id) { return std::string(copy::get_copy(id, copy::La
 std::string format_word(CopyId id, std::initializer_list<std::string> values) {
   std::vector<std::string_view> views(values.begin(), values.end());
   return copy::format_copy(id, copy::Language::en, views);
-}
-
-CopyId get_group_copy(MuscleGroup group) {
-  switch (group) {
-    case MuscleGroup::chest: return CopyId::group_chest;
-    case MuscleGroup::back: return CopyId::group_back;
-    case MuscleGroup::shoulders: return CopyId::group_shoulders;
-    case MuscleGroup::biceps: return CopyId::group_biceps;
-    case MuscleGroup::triceps: return CopyId::group_triceps;
-    case MuscleGroup::forearms: return CopyId::group_forearms;
-    case MuscleGroup::core: return CopyId::group_core;
-    case MuscleGroup::quads: return CopyId::group_quads;
-    case MuscleGroup::hamstrings: return CopyId::group_hamstrings;
-    case MuscleGroup::glutes: return CopyId::group_glutes;
-    case MuscleGroup::calves: return CopyId::group_calves;
-    case MuscleGroup::traps: return CopyId::group_traps;
-  }
-  return CopyId::group_chest;
 }
 
 // A group's name inside a sentence ("Back and biceps").

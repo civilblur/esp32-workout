@@ -54,6 +54,8 @@ struct Page {
 Page make_page(const BilingualText& title, std::function<void()> on_back, const BilingualText& back_label);
 // Marks the title of a make_nav_bar header as the user's own text (a network's name): it may end in "…".
 void set_header_title_sl_text(lv_obj_t* header);
+// The same for the back's words of a header without a title: cut where they would not fit the header.
+void set_header_back_sl_text(lv_obj_t* header);
 
 // Text that wraps over several lines: the primary language in role and tone, the secondary below it in Role::label.
 // Full width; set a text_align style on it to centre the lines.
@@ -394,6 +396,15 @@ struct StepperSpec {
 };
 lv_obj_t* make_stepper(lv_obj_t* parent, const StepperSpec& spec);
 void update_stepper(lv_obj_t* stepper, std::string_view value, bool can_less, bool can_more);
+
+// ---- Toggles (GLOSSARY "Toggle") ----
+
+// A wrap, full width, whose children are each 1/columns of its width, Gap::in_group apart.
+lv_obj_t* make_toggle_grid(lv_obj_t* parent, int32_t columns);
+// A toggle in a make_toggle_grid: 44 px tall, touched over 48, its words in the middle; on is accent_fill with an
+// accent outline and accent_text words, off a separator outline and dim words. A tap flips it, then calls on_change.
+lv_obj_t* add_toggle(lv_obj_t* grid, std::string_view text, bool is_on, std::function<void(bool)> on_change);
+void set_toggle_on(lv_obj_t* toggle, bool is_on);
 
 // The split button (GLOSSARY): a filled button Size::log_button tall, the main action's words and, after a divider, a
 // chevron part (Size::split_chevron wide) that opens the menu of rarer actions.

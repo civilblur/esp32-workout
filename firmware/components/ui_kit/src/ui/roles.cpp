@@ -64,6 +64,7 @@ constexpr int32_t kSessionListPx = 184;  // SessionSet.dc.html
 constexpr int32_t kFigureCardPx = 38;
 constexpr int32_t kFigureRoutinePx = 29;  // Routines.dc.html: its MuscleIcon of size 48
 constexpr int32_t kFigureChoicePx = 22;  // RoutineEdit.dc.html: its MuscleIcon of size 36
+constexpr int32_t kFigureTitlePx = 48;   // ExerciseEdit.dc.html: its MuscleIcon of size 80
 constexpr int32_t kPicturePx = 232;      // DESIGN-LANGUAGE "Exercise pictures"
 
 std::unordered_map<const lv_obj_t*, tags::Tag>& get_registry() {
@@ -208,6 +209,8 @@ int32_t size(Size size) {
       return kFigureRoutinePx;
     case Size::figure_choice:
       return kFigureChoicePx;
+    case Size::figure_title:
+      return kFigureTitlePx;
     case Size::picture:
       return kPicturePx;
     case Size::note_field:

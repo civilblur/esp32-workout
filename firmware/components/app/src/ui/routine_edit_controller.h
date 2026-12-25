@@ -1,5 +1,5 @@
 #pragma once
-// The routine editor (internal to the app slice): the page, its name pages and its layers. It holds the draft being
+// The routine editor (internal to the app slice): the page, its name pages, its layers and the exercise editor. It holds the draft being
 // edited and writes it on SAVE. It lives from the tap in ROUTINES until back leaves its first page. Runs on the main
 // loop.
 #include <cstdint>
@@ -9,6 +9,7 @@
 #include <string>
 
 #include "app/app.h"
+#include "exercise_edit_controller.h"
 #include "journal/model/record.h"
 #include "lvgl.h"
 #include "routines/model/routine_draft.h"
@@ -48,6 +49,7 @@ class RoutineEditController {
   void open_exercise_name(int32_t block);
   void open_add(int32_t block);
   void open_type();
+  void open_exercise(routines::EntryRef ref);
   void add_exercise(int32_t block, const journal::RecordId& id);
   void leave();
   void save();
@@ -66,6 +68,7 @@ class RoutineEditController {
   bool is_rebuilding_ = false;
   bool is_saving_ = false;
   bool has_failed_ = false;
+  std::unique_ptr<ExerciseEditController> exercise_editor_;  // edits draft_; declared last, gone first
 };
 
 }  // namespace app::ui
