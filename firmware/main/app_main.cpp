@@ -338,7 +338,9 @@ extern "C" void app_main() {
     ESP_LOGW(kLogTag, "safe start (%d crashes)", static_cast<int>(crash_start.crashes_in_a_row));
   }
   board::wait_after_crashes_before_display();
-  if (!shared::start_nvs(!crash_start.is_safe_start)) ESP_LOGE(kLogTag, "NVS unusable: every setting read and write fails this run");
+  if (!shared::start_nvs(!crash_start.is_safe_start)) {
+    ESP_LOGE(kLogTag, "NVS unusable: every setting read and write fails this run");
+  }
   start_json_memory();
   board::start_board();
   {  // the theme before the first screen (the boot screen)
