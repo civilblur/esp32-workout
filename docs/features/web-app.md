@@ -41,9 +41,9 @@ in REORDER mode on a phone (DONE leaves it). It is dragged with a mouse, a finge
 the others make room, the page scrolls near its top or bottom edge, and letting go drops it. Only past 8 px does it
 scroll or drop, so a tap moves nothing. Escape, a cancelled touch or a second finger puts it back. Only the handle holds
 the touch, so the page still scrolls from anywhere else. Arrow up and arrow down on a focused handle move its row one
-place; on a phone, REORDER also has Move up and Move down on each row for a screen reader, hidden from sight. Each move
-is read out ("Deadlifts, 2 of 5"). A row moves only within its own list: the main list, where the variant block is one
-row, or its variant. The change is part of the draft until SAVE.
+place; on a phone, REORDER also has Move up and Move down on each row for a screen reader, hidden from sight and out of
+the Tab order. Each move is read out ("Deadlifts, 2 of 5"). A row moves only within its own list: the main list, where
+the variant block is one row, or its variant. The change is part of the draft until SAVE.
 
 ## Data flow
 

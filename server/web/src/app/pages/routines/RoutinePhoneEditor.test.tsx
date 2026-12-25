@@ -141,6 +141,13 @@ test('phone REORDER has Move up and Move down for a screen reader, hidden from s
   const down = press(words.moveDownLabel('Deadlifts'));
   expect(down).toHaveClass('sr-only');
   expect(press(words.moveUpLabel('Deadlifts'))).toHaveAttribute('aria-disabled', 'true');
+  // A screen reader's swipe reaches them; Tab does not, so a sighted keyboard never lands on a hidden button. It has
+  // the arrow keys on the drag handle.
+  expect(down).toHaveAttribute('tabindex', '-1');
+  const handles = screen.getAllByRole('button', { name: /^Move / }).filter((each) => !each.classList.contains('sr-only'));
+  act(() => handles[0]!.focus());
+  await user.tab();
+  expect(handles[1]).toHaveFocus();
   await user.click(down);
   expect(order(main()).slice(0, 2)).toEqual(['Shoulder press', 'Deadlifts']);
   expect(press(words.moveDownLabel('Deadlifts'))).toHaveFocus();
