@@ -114,6 +114,51 @@ it), or `since` when none; `more` says rows beyond this page exist. `exclude_wri
 version that writer wrote. `change_no` is bumped only when a stored column really changes (R13). Faults: 400 `bad_query` (a number that isn't one), then `bad_since`
 (`since` < 0), `bad_limit` (outside 1–500), `bad_writer` (`exclude_writer` is not an id).
 
+## Web writes (W6)
+
+`POST /api/v1/records` (web auth) with `{"records":[{"id","kind","hidden","data","base_change_no"}]}`: the web app's
+edits. A batch is 1–100 records, the body ≤ 1 MiB, each `data` a JSON object ≤ 16 KiB serialized that nests at most
+16 deep (an object or array is 1 + its deepest child). It is validated whole, then stored all or nothing in one
+transaction.
+
+- `base_change_no` is the `change_no` the page read, 0 for a new record. When the stored record's `change_no` (0 when
+  none is stored) differs, the batch is refused with 409 `stale` and that record's `index`, and nothing is stored: the
+  page refreshes, keeps its draft and lets the user save again.
+- A record's kind never changes: an id stored with another kind is 422 `invalid_record` `kind_mismatch`.
+- The server writes each version itself: `writer` = its own writer id (R16), `approx` false, no `seq`,
+  `changed_at_ms` = `max(now, stored.changed_at_ms + 1)`. So the edit the user saw and saved beats every version the
+  server holds, even one stamped ahead by a wrong device clock ("the server never rewrites a time" is about pushed
+  records; here the server makes the time). This is the conflict rule as it stands: a device version still unpushed
+  when the web saves competes by its own time when it arrives. Made before the save, it loses (counted in `kept`) and
+  the device takes the web version on its next pull; made after the save, it wins.
+- The web app writes no `set` record, so a logged set is never on the losing side.
+- Web writes reach the devices through the normal pull: a device's `exclude_writer` is its own writer, never the
+  server's.
+
+Reply: `{"records":[…+change_no],"db_id"}`, the stored versions in batch order, sent after the commit.
+
+Checks run in this order and the first fault is returned:
+
+1. the web session (401 `unauthorized`; a device token is the wrong kind);
+2. the body: over 1 MiB → 413 `batch_too_large`; not sent as JSON → 415 `not_json` (a `text/plain` or form body from
+   another page on the same host stores nothing); not JSON (400) or not the shape above (422) → `bad_json`;
+3. record count: 0 → 422 `empty_batch`; more than 100 → 413 `batch_too_large`;
+4. each record by index: `bad_id`, `bad_kind`, `bad_data`, `data_too_large`, `data_too_deep`, `bad_base`,
+   `duplicate_id`, as 422 `{"error":"invalid_record","detail":"<code>","index":N}`;
+5. against the store, by index: 409 `{"error":"stale","detail":"the record changed since it was read","index":N}`;
+   422 `invalid_record` `kind_mismatch` with `index`.
+
+| code in `detail` | meaning |
+| --- | --- |
+| `bad_id` | record id is not 32 lowercase hex |
+| `bad_kind` | kind is not `^[a-z_]{1,32}$` |
+| `bad_data` | `data` is not an object |
+| `data_too_large` | `data` over 16 KiB |
+| `data_too_deep` | `data` nests more than 16 deep |
+| `bad_base` | `base_change_no` < 0 |
+| `duplicate_id` | the id is earlier in the batch |
+| `kind_mismatch` | the id is stored with another kind |
+
 ## Database id
 
 `db_id`, in both the `/sync` and the `/changes` reply, is the database's random id (32 hex); every backup copy gets a
@@ -154,6 +199,7 @@ A at the end, Routine B after the shoulder press).
 | `DELETE /api/v1/devices/{id}` | web | → 204 (also when already revoked) | 404 `not_found` |
 | `POST /api/v1/sync` | device | `{"writer","sent_at_ms","records":[…]}` → `{"acked_seq","stored","kept","future","server_time_ms","db_id"}` | see "Push" |
 | `GET /api/v1/changes?since&limit&exclude_writer` | either | → `{"records":[…+change_no],"next","more","db_id"}` | 400 `bad_since`, `bad_limit`, `bad_writer`; see "Pull" |
+| `POST /api/v1/records` | web | `{"records":[{"id","kind","hidden","data","base_change_no"}]}` → `{"records":[…+change_no],"db_id"}` | see "Web writes" |
 | `PUT /api/v1/ha-options` | device | a JSON object, body ≤ 256 KiB → 204 | 413 `too_large`; 422 `bad_options` (JSON, but not an object) |
 | `GET /api/v1/ha-options` | either | → `{"options":{…},"updated_at_ms"}` (`{"options":null,"updated_at_ms":null}` before the first PUT) | |
 | `GET /api/v1/stats/training-days?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
@@ -181,7 +227,7 @@ Auth is checked before the query and the body.
 | 422 | `bad_json` | the body is JSON of the wrong shape (a missing field, a wrong type) |
 | 415 | `not_json` | a body route without a JSON `Content-Type` |
 | 413 | `too_large` | body over the route's limit: 4 KiB for `POST` `/setup`, `/login`, `/accounts`; 256 KiB for `PUT /ha-options`; 2 MiB for `/pair` |
-| 413 | `batch_too_large` | `/sync` only: body over 1 MiB or more than 100 records |
+| 413 | `batch_too_large` | `/sync` and `/records` only: body over 1 MiB or more than 100 records |
 | 404 | `not_found` | unknown `/api` path, a non-`GET` of any other path, or no such thing |
 | 500 | `internal` | the server failed; safe to retry a `/sync` batch |
 

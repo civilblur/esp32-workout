@@ -12,6 +12,7 @@ pub mod accounts;
 pub mod extract;
 pub mod health;
 pub mod pairing;
+pub mod records;
 pub mod stats;
 pub mod sync;
 pub mod web;
@@ -84,6 +85,10 @@ pub fn router(state: AppState) -> Router {
             post(sync::push).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
         )
         .route("/api/v1/changes", get(sync::changes))
+        .route(
+            "/api/v1/records",
+            post(records::write).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
+        )
         .route(
             "/api/v1/ha-options",
             get(sync::get_ha_options)
