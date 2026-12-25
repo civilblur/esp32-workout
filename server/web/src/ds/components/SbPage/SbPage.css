@@ -24,8 +24,16 @@
     gap: var(--sb-space-xl);
   }
 
-  /* By its place: a card inside the page has a `header` part of its own. */
+  /* By its place: a card inside the page has a `header` part of its own. It stays at the top of the scroller, as the
+     phone's bar does, so the page's actions (SAVE) are in reach however far the page scrolls; it takes the body's top
+     padding into itself, so at rest it is where it was and, stuck, keeps that room above the title. */
   [data-component="SbPage"] [data-part="column"] > [data-part="header"] {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin-top: calc(-1 * var(--sb-space-lg));
+    padding-top: var(--sb-space-lg);
+    background: rgb(var(--sb-color-surface));
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
@@ -194,7 +202,6 @@
     }
 
     [data-component="SbPage"] [data-part="column"] > [data-part="header"] {
-      position: relative;
       border-bottom-color: transparent;
     }
 

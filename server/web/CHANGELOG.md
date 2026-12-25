@@ -27,6 +27,8 @@
 
 ### Changed
 
+- Wide, a page's header (title, status, actions) stays at the top of the content as it scrolls, as the phone's top bar
+  does: an editor's SAVE (routine, exercise, equipment, settings) is always in view.
 - The dashboard is composed as the device's HOME: THIS WEEK is the one big number, LAST SESSION a smaller one beside it,
   the training days across, and NEXT at the foot as one slim bar (the reason on its label line, the routine and its
   variant in accent) that opens the routine. NEXT no longer shows the muscle figures, nor the plain rotation's reason.

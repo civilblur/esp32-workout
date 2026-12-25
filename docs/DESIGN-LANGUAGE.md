@@ -270,6 +270,13 @@ has `‹ HOME`; leaving never ends the session (it ends 2 h after the last logge
   (owner, twice). Never top-down.
   Charts may stay top-down. Never on text, lines, the heat map's squares or anything that carries a state.
 
+## Page header (web app) (owner 2026-12-25: "save button should be sticky too when editing routines")
+
+A page's actions (SAVE and the unsaved-changes status beside it, NEW ROUTINE, the range switch) are in its header,
+and the header stays at the top of the content while the page scrolls: wide, the whole header with its line under it
+(opaque, the page's surface); on a phone, the 56 px top bar. One scroll per page: the content scrolls, never the
+document, and no panel inside it has a scrollbar of its own (RESPONSIVE.md).
+
 ## Motion (web app) (owner asked for "more animations … so that it feels more futuristic", 2026-12-25)
 
 Calm machine precision: things arrive, lines draw, numbers settle. Each motion is a fade or a line draw of 150–300 ms,

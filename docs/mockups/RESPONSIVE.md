@@ -28,6 +28,15 @@ containing block of what it scrolls, so a part placed absolutely inside it (a vi
 `e2e/layout.spec.ts` checks every page at 1280 × 800, 1440 × 900, 1024 × 1366, 908 × 1000 and 390 × 844 with real
 scrollbars.
 
+**The page's actions stay in reach** (owner, 2026-12-25: "save button should be sticky too when editing routines ...
+and exercises, and other part that might be similar pattern"). A page's actions (SAVE, NEW ROUTINE, the range switch)
+are in its header. Wide, the header (breadcrumb, title, status, actions) stays at the top of the content as it
+scrolls, with its line under it, as the phone's 56 px top bar always has; on a phone the bar is at the top, clear of
+the tab bar. So an editor's SAVE and its unsaved-changes status are always in view and take a click, however long the
+editor. An action that belongs to one section (PAIR A DEVICE, ADD USER, + ADD EXERCISE) stays with its section. A
+layer's own actions are in its footer, outside its scroller. `e2e/layout.spec.ts` scrolls each editor to its end at
+1280 × 800, 1024 × 1366 and 390 × 844 and checks SAVE.
+
 ## Phone navigation
 
 - **Top bar, 56 px:** the page title on the left (item size, 20 px), at most one page action on the right (e.g.

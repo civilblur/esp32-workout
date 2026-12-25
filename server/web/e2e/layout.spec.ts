@@ -3,13 +3,15 @@
  * In its own Chromium with real scrollbars (the default headless one hides them, and a 15 px scrollbar is what these
  * checks are about), at the tablet and desktop sizes as well as the walk's two:
  * - one scroll per page (RESPONSIVE.md): the document never scrolls, and at most one element does;
- * - the width never switches back and forth just over a threshold (908 and 604 px).
+ * - the width never switches back and forth just over a threshold (908 and 604 px);
+ * - an editor's SAVE stays in view, and takes a click, however far the editor is scrolled.
  *
  * The page's own code is run as strings: the e2e files are typed for Node, without the DOM's names.
  */
 import { chromium, expect, test, type Browser, type BrowserContext } from '@playwright/test';
 
 import type { ChangesPage, PulledRecord } from '../src/api/types';
+import { copy } from '../src/app/copy';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -116,6 +118,55 @@ for (const size of [
         look();
       })`);
       expect(seen, path).toEqual([size.width >= 900 ? 'wide' : 'medium']);
+    }
+    await context.close();
+  });
+}
+
+/** Every page with a SAVE: the routine editor, the exercise editor, the equipment and the settings. */
+const editors = () => paths.filter((path) => /^\/(routines|exercises)\/./.test(path) || path === '/equipment' || path === '/settings');
+
+for (const size of [
+  { width: 1280, height: 800 },
+  { width: 1024, height: 1366 },
+  { width: 390, height: 844 },
+]) {
+  test(`at ${size.width} × ${size.height} SAVE stays in view at an editor's end`, async () => {
+    const context = await signedIn(size);
+    const page = await context.newPage();
+    for (const path of editors()) {
+      await page.goto(path);
+      await page.waitForLoadState('networkidle');
+      const save = page.getByRole('main').getByRole('button').filter({ hasText: new RegExp(`^${copy.save}$`) });
+      await expect(save).toHaveCount(1);
+      // The page's own scroller, to its end.
+      await page.evaluate(`(() => {
+        const scroller = document.querySelector('main [data-component="SbScroll"]');
+        scroller.scrollTop = scroller.scrollHeight;
+      })()`);
+      await expect(save, path).toBeInViewport({ ratio: 1 });
+      // Nothing lies over it: the point at its middle is the button itself.
+      const box = (await save.boundingBox())!;
+      const hit = await page.evaluate<boolean>(
+        `!!document.elementFromPoint(${box.x + box.width / 2}, ${box.y + box.height / 2})?.closest('button')?.textContent?.includes(${JSON.stringify(copy.save)})`,
+      );
+      expect(hit, `${path}: SAVE is covered`).toBe(true);
+      const name = page.getByRole('textbox', { name: copy.routines.name, exact: true });
+      // Where the routine's name is on the editor's first view (not on a phone, which names it in a step of its own):
+      // with a change, SAVE takes the click where it is (not saved here: the walk's data stays as it is).
+      if (path.startsWith('/routines/') && (await name.count()) === 1) {
+        const held = await name.inputValue();
+        await name.fill(`${held} X`);
+        await page.evaluate(`(() => {
+          const scroller = document.querySelector('main [data-component="SbScroll"]');
+          scroller.scrollTop = scroller.scrollHeight;
+        })()`);
+        await expect(save).toBeEnabled();
+        await save.click({ trial: true });
+        // Back as it was, so leaving asks nothing.
+        await name.fill(held);
+        await expect(save).toBeDisabled();
+      }
     }
     await context.close();
   });
