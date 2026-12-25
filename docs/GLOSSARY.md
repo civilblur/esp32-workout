@@ -78,6 +78,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Side menu | The web app's 220 px navigation on wide pages, with the device status and the account at its foot. | Tab bar |
 | Tab bar | The web app's five bottom tabs below 900 px (HOME, STATS, ROUTINES, EXERCISES, MORE). | Side menu |
 | MORE page | The phone's list of EQUIPMENT, SETTINGS and LOG OUT under the device status. | Settings (the tab) |
+| Drag handle | The web app's dotted grip on a row of the routine editor (wide: at each row's start; phone: at the end of each row in REORDER mode). Held and dragged with a mouse, a finger or a pen, it moves the row to another place of its own list; the arrow keys on it move the row one place. Read out as "Move …". | Handle |
 | Replica | The web app's in-memory copy of every record, pulled with `/changes`; pages read it, edits go to the server first. | Training store |
 | Graph points | The numbers behind a graph, computed by the server; the device draws them. | |
 
