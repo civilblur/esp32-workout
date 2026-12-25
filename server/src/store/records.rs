@@ -172,6 +172,19 @@ pub enum WebWriteOutcome {
     Stale { index: usize },
     /// The record at `index` is stored with another kind; nothing stored.
     KindMismatch { index: usize },
+    /// The record at `index` is a stored `set`, or a stored `session` whose `data` would change; nothing
+    /// stored (P1, W41).
+    LoggedRecord { index: usize },
+}
+
+/// May a web write replace `stored` with `w`? A stored set never; a stored session only to hide or show it
+/// with its stored `data` (W41). A new set or session (none stored) is free.
+fn logged_record_kept(stored: &Record, w: &WebWrite) -> bool {
+    match stored.kind.as_str() {
+        "set" => false,
+        "session" => stored.data == w.data,
+        _ => true,
+    }
 }
 
 /// Applies a validated web batch in one transaction, all or nothing (W6). Each write must name the
@@ -197,6 +210,11 @@ pub fn apply_web_writes(
         {
             return Ok(WebWriteOutcome::KindMismatch { index });
         }
+        if let Some(s) = &stored
+            && !logged_record_kept(&s.record, w)
+        {
+            return Ok(WebWriteOutcome::LoggedRecord { index });
+        }
         let after = stored
             .as_ref()
             .map_or(i64::MIN, |s| s.record.changed_at_ms.saturating_add(1));
@@ -214,7 +232,7 @@ pub fn apply_web_writes(
     let (_, kept) = apply_records_in(&tx, &records, now_ms)?;
     if kept != 0 {
         // Only a stored time of i64::MAX can beat a web write; refuse rather than report a lost save.
-        return Err(StoreError::Migration(
+        return Err(StoreError::Internal(
             "a web write lost to a stored version at the end of time".into(),
         ));
     }
@@ -222,7 +240,7 @@ pub fn apply_web_writes(
     let mut out = Vec::with_capacity(records.len());
     for r in &records {
         out.push(get(c, &r.id)?.ok_or_else(|| {
-            StoreError::Migration(format!("web write {} not found after commit", r.id))
+            StoreError::Internal(format!("web write {} not found after commit", r.id))
         })?);
     }
     Ok(WebWriteOutcome::Stored(out))

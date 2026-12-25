@@ -252,6 +252,18 @@ async fn web_write_needs_json() {
         assert_eq!(r.status, 415, "{ct}: {}", r.text);
         assert_eq!(r.json["error"], "not_json");
     }
+    // The content type is checked before the body is read: an over-1 MiB text body is 415, not 413.
+    let r = app
+        .call_raw(
+            "POST",
+            "/api/v1/records",
+            "text/plain",
+            vec![b'x'; 1_100_000],
+            &Auth::Cookie(cookie.clone()),
+        )
+        .await;
+    assert_eq!(r.status, 415, "{}", r.text);
+    assert_eq!(r.json["error"], "not_json");
     assert_eq!(count(&app), before);
     assert_eq!(max_no(&app), 22);
 }
@@ -487,4 +499,204 @@ fn data_depth_counts_nesting() {
     ]}))
     .unwrap();
     assert!(req.validate().is_ok());
+}
+
+/// A device-logged session and one set in it, pushed as `W_DEV`. Returns (session id, set id).
+async fn logged_set(app: &TestApp, token: &str) -> (String, String) {
+    let (session, set) = (hex_id(3000), hex_id(3001));
+    let r = push(
+        app,
+        token,
+        &batch(
+            W_DEV,
+            vec![
+                rec(
+                    "session",
+                    &session,
+                    T0 - 2_000,
+                    W_DEV,
+                    1,
+                    json!({"routine_id": null, "variant": null, "started_at_ms": T0 - 2_000,
+                        "day": "2026-12-24"}),
+                ),
+                rec(
+                    "set",
+                    &set,
+                    T0 - 1_000,
+                    W_DEV,
+                    2,
+                    json!({"session_id": session, "exercise_id": BENCH, "set_no": 1,
+                        "weight_g": 60_000, "reps": 8, "logged_at_ms": T0 - 1_000}),
+                ),
+            ],
+        ),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json["stored"], 2);
+    (session, set)
+}
+
+fn assert_logged_record(r: &Resp, index: usize) {
+    assert_eq!(r.status, 422, "{}", r.text);
+    assert_eq!(r.json["error"], "invalid_record");
+    assert_eq!(r.json["detail"], "logged_record");
+    assert_eq!(r.json["index"], index);
+}
+
+#[tokio::test]
+async fn stored_set_cannot_be_written() {
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let token = app.pair_with_cookie(&cookie, "dev").await;
+    let (_, set) = logged_set(&app, &token).await;
+    let before = stored(&app, &set);
+    let max = max_no(&app);
+
+    let mut changed = before.record.data.clone();
+    changed["weight_g"] = json!(1);
+    let same = wr(&set, "set", before.record.data.clone(), before.change_no);
+    let mut hide = same.clone();
+    hide["hidden"] = json!(true);
+    for (i, w) in [wr(&set, "set", changed, before.change_no), same, hide]
+        .into_iter()
+        .enumerate()
+    {
+        let r = write(
+            &app,
+            &cookie,
+            vec![
+                wr(
+                    &hex_id(3100 + i as u32),
+                    "exercise",
+                    json!({"name": "A"}),
+                    0,
+                ),
+                w,
+            ],
+        )
+        .await;
+        assert_logged_record(&r, 1);
+    }
+    let after = stored(&app, &set);
+    assert_eq!(after, before);
+    assert_eq!(after.record.writer, W_DEV);
+    assert_eq!(max_no(&app), max);
+    assert_eq!(count(&app), 24);
+}
+
+#[tokio::test]
+async fn new_set_can_be_written() {
+    // Plan 5b's web session logs sets: a new one (base 0) is a plain web write.
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let id = hex_id(3200);
+    let data = json!({"session_id": hex_id(3201), "exercise_id": BENCH, "set_no": 1,
+        "weight_g": 60_000, "reps": 8, "logged_at_ms": T0});
+    let r = write(&app, &cookie, vec![wr(&id, "set", data.clone(), 0)]).await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(stored(&app, &id).record.data, data);
+}
+
+#[tokio::test]
+async fn session_data_cannot_change() {
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let token = app.pair_with_cookie(&cookie, "dev").await;
+    let (session, _) = logged_set(&app, &token).await;
+    let before = stored(&app, &session);
+    let max = max_no(&app);
+
+    let mut moved = before.record.data.clone();
+    moved["day"] = json!("2026-12-23");
+    let r = write(
+        &app,
+        &cookie,
+        vec![wr(&session, "session", moved, before.change_no)],
+    )
+    .await;
+    assert_logged_record(&r, 0);
+
+    let mut added = before.record.data.clone();
+    added["note"] = json!("x");
+    let mut hide = wr(&session, "session", added, before.change_no);
+    hide["hidden"] = json!(true);
+    let r = write(&app, &cookie, vec![hide]).await;
+    assert_logged_record(&r, 0);
+
+    assert_eq!(stored(&app, &session), before);
+    assert_eq!(max_no(&app), max);
+}
+
+#[tokio::test]
+async fn session_hide_and_unhide_keep_the_stored_data() {
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let token = app.pair_with_cookie(&cookie, "dev").await;
+    let (session, _) = logged_set(&app, &token).await;
+    let before = stored(&app, &session);
+
+    let mut hide = wr(
+        &session,
+        "session",
+        before.record.data.clone(),
+        before.change_no,
+    );
+    hide["hidden"] = json!(true);
+    let r = write(&app, &cookie, vec![hide]).await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    let hidden = stored(&app, &session);
+    assert!(hidden.record.hidden);
+    assert_eq!(hidden.record.data, before.record.data);
+    assert_eq!(hidden.record.writer, server_writer(&app));
+
+    let show = wr(
+        &session,
+        "session",
+        before.record.data.clone(),
+        hidden.change_no,
+    );
+    let r = write(&app, &cookie, vec![show]).await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    let shown = stored(&app, &session);
+    assert!(!shown.record.hidden);
+    assert_eq!(shown.record.data, before.record.data);
+    assert_eq!(shown.record.changed_at_ms, T0 + 1);
+}
+
+#[tokio::test]
+async fn write_that_cannot_win_rolls_back_the_whole_batch() {
+    // A stored version at the end of time from the server's own writer is a full tie: the web write
+    // cannot win it. The batch's first record was already written when this is found; it must go too.
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let id = hex_id(3300);
+    let end = workoutd::protocol::Record {
+        id: id.clone(),
+        kind: "exercise".into(),
+        changed_at_ms: i64::MAX,
+        approx: false,
+        writer: server_writer(&app),
+        seq: None,
+        hidden: false,
+        data: json!({"name": "End"}),
+    };
+    records::apply_records(&mut app.state.store.lock(), &[end], T0).unwrap();
+    let before = stored(&app, &id);
+    let (n, max) = (count(&app), max_no(&app));
+
+    let r = write(
+        &app,
+        &cookie,
+        vec![
+            wr(&hex_id(3301), "exercise", json!({"name": "New"}), 0),
+            wr(&id, "exercise", json!({"name": "Web"}), before.change_no),
+        ],
+    )
+    .await;
+    assert_eq!(r.status, 500, "{}", r.text);
+    assert_eq!(r.json["error"], "internal");
+    assert_eq!(count(&app), n);
+    assert_eq!(max_no(&app), max);
+    assert_eq!(stored(&app, &id), before);
 }

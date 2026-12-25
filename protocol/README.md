@@ -68,8 +68,8 @@ lowercase hex, equal to numeric) wins; if all three are equal the stored version
 Checks run in this order and the first fault is returned:
 
 1. the device token (401 `unauthorized`);
-2. the body: over 1 MiB → 413 `batch_too_large`; not sent as JSON → 415 `not_json`; not JSON (400) or not the shape
-   above, such as a missing field or a wrong type (422) → `bad_json`;
+2. the body: not sent as JSON → 415 `not_json` (checked before the body is read); over 1 MiB → 413 `batch_too_large`;
+   not JSON (400) or not the shape above, such as a missing field or a wrong type (422) → `bad_json`;
 3. record count;
 4. the batch writer is an id and not the seed writer;
 5. each record by index: `id`, `kind`, `changed_at_ms`, `writer`, `seq`, seq order, `data`;
@@ -131,22 +131,28 @@ transaction.
   records; here the server makes the time). This is the conflict rule as it stands: a device version still unpushed
   when the web saves competes by its own time when it arrives. Made before the save, it loses (counted in `kept`) and
   the device takes the web version on its next pull; made after the save, it wins.
-- The web app writes no `set` record, so a logged set is never on the losing side.
+- A logged set is never replaced (P1, W41): a write to a **stored** `set` is refused, and a write to a stored
+  `session` may change only `hidden` (its `data` must equal the stored `data`); either is 422 `invalid_record`
+  `logged_record`. A new `set` or `session` (base 0) is a plain web write.
 - Web writes reach the devices through the normal pull: a device's `exclude_writer` is its own writer, never the
   server's.
 
 Reply: `{"records":[…+change_no],"db_id"}`, the stored versions in batch order, sent after the commit.
 
+A stored version the web write cannot beat (only one at `changed_at_ms` = 2^63 − 1, from a device clock at the end
+of time) is a 500 `internal` with nothing stored; unlike a `/sync` 500 a retry fails the same way.
+
 Checks run in this order and the first fault is returned:
 
 1. the web session (401 `unauthorized`; a device token is the wrong kind);
-2. the body: over 1 MiB → 413 `batch_too_large`; not sent as JSON → 415 `not_json` (a `text/plain` or form body from
-   another page on the same host stores nothing); not JSON (400) or not the shape above (422) → `bad_json`;
+2. the body: not sent as JSON → 415 `not_json` (a `text/plain` or form body from another page on the same host stores
+   nothing; checked before the body is read, so also when it is over 1 MiB); over 1 MiB → 413 `batch_too_large`; not
+   JSON (400) or not the shape above (422) → `bad_json`;
 3. record count: 0 → 422 `empty_batch`; more than 100 → 413 `batch_too_large`;
 4. each record by index: `bad_id`, `bad_kind`, `bad_data`, `data_too_large`, `data_too_deep`, `bad_base`,
    `duplicate_id`, as 422 `{"error":"invalid_record","detail":"<code>","index":N}`;
 5. against the store, by index: 409 `{"error":"stale","detail":"the record changed since it was read","index":N}`;
-   422 `invalid_record` `kind_mismatch` with `index`.
+   422 `invalid_record` `kind_mismatch`, then `logged_record`, with `index`.
 
 | code in `detail` | meaning |
 | --- | --- |
@@ -158,6 +164,7 @@ Checks run in this order and the first fault is returned:
 | `bad_base` | `base_change_no` < 0 |
 | `duplicate_id` | the id is earlier in the batch |
 | `kind_mismatch` | the id is stored with another kind |
+| `logged_record` | the id is a stored `set`, or a stored `session` whose `data` would change |
 
 ## Database id
 

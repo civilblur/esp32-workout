@@ -101,6 +101,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Pull cursor | The server change number a device has pulled up to, `since` in `meta.json`. | Sequence number |
 | Pulled record | A record the server sent in a pull, stored in the journal with its writer's id and no sequence number (`AppendKind::pulled`); never pushed back. | |
 | Web write | A record version the web app sends with `POST /api/v1/records`; the server gives it its own writer id and a time later than the stored one. | Pulled record |
+| Logged record | A stored `set` or `session` as a web write sees it: a set is never replaced, a session only hidden or shown with its stored data; anything else is refused (`logged_record`). | Pulled record |
 | Sync marks | `meta.json`'s acknowledged sequence number, pull cursor and database id, written together. | |
 | Server address | The server's host and port as typed on the device; plain HTTP. | |
 | Refused record | An own record the server refuses with `invalid_record` at the batch's first place: the device skips it (its acknowledged sequence number moves past it), keeps it in the journal and counts it on the Server page. | |

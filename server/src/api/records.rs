@@ -45,5 +45,11 @@ pub async fn write(
             "kind_mismatch",
         )
         .with_index(index)),
+        WebWriteOutcome::LoggedRecord { index } => Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_record",
+            "logged_record",
+        )
+        .with_index(index)),
     }
 }
