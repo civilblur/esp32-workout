@@ -20,9 +20,9 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   board.
 - **Plan 3c, firmware screens: built on branch `firmware-screens`, not on main** (ROUTINES and editors, STATS,
   SETTINGS with equipment and Wi-Fi, MUSIC over a media port, the 3a/3b carry-overs; `docs/features/`). On the board
-  as **V3.0.0**: power-on, 0 crashes, journal `ok`, 0 records, 131 ms, joins, clock synced, HOME; longest main-loop job
-  76 ms (first 30 s); journal task 7136 of 8192 B never used.
-  **Next: the final review and its one fix wave, then merge to main and push.**
+  as **V3.0.2**: power-on, 0 crashes, journal `ok`, 0 records, 125 ms, HOME; longest main-loop job
+  77 ms (first 30 s); journal task 7136 of 8192 B never used.
+  **Next: the final review's fix wave is in; merge to main and push.**
 - **Plan 4, firmware sync: under way** in the worktree `/Users/caw/git/esp32-workout-sync`, branch `firmware-sync`
   (tip c40d64e; plan `docs/superpowers/plans/2026-12-24-firmware-sync.md`, progress in that worktree's
   `.superpowers/sdd/`). Tasks 1–3 and 5–10 are done and reviewed (Task 4's `store_pulled` was built early inside
