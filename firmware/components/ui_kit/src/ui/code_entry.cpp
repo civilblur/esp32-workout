@@ -1,5 +1,5 @@
-// make_code_boxes, make_number_pad, get_number_pad_key_centre: typing a code of digits (Pairing.dc.html). Nothing here logs a digit: the code is a
-// secret.
+// make_code_boxes, make_number_pad, get_number_pad_key_centre: typing a code of digits (Pairing.dc.html). Nothing
+// here logs a digit: the code is a secret.
 #include <optional>
 #include <string>
 #include <string_view>

@@ -1,4 +1,5 @@
-// make_heat_map, get_heat_map_month_lefts: one object that draws every square (DESIGN-LANGUAGE "Heat map"), its labels as children.
+// make_heat_map, get_heat_map_month_lefts: one object that draws every square (DESIGN-LANGUAGE "Heat map"), its
+// labels as children.
 #include <algorithm>
 #include <memory>
 #include <string>
