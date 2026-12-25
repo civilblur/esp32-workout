@@ -103,8 +103,27 @@ lv_obj_t* text_line(lv_obj_t* parent, Role role, std::span<const TextPart> parts
   for (const TextPart& part : parts) {
     if (part.role && line_box(*part.role) > line_box(tallest)) tallest = *part.role;
   }
-  lv_obj_set_style_pad_top(line, 0, 0);
-  lv_obj_set_style_pad_bottom(line, 0, 0);
+  // No part in the line's own role (a word on a figure's line): the parts still sit on that role's baseline.
+  // The span group sizes itself to its spans' line and its padding: the padding below keeps it the line box tall.
+  int32_t pad_top = 0;
+  int32_t pad_bottom = 0;
+  if (!parts.empty() &&
+      std::ranges::none_of(parts, [role](const TextPart& part) { return part.role.value_or(role) == role; })) {
+    const auto get_ascent = [](Role of) {
+      const lv_font_t* font = internal::get_role_font(of);
+      return font->line_height - font->base_line;
+    };
+    int32_t part_ascent = 0;
+    int32_t part_box = 0;
+    for (const TextPart& part : parts) {
+      part_ascent = std::max(part_ascent, get_ascent(*part.role));
+      part_box = std::max(part_box, line_box(*part.role));
+    }
+    pad_top = std::max<int32_t>(0, get_ascent(role) - part_ascent);
+    pad_bottom = std::max<int32_t>(0, line_box(tallest) - pad_top - part_box);
+  }
+  lv_obj_set_style_pad_top(line, pad_top, 0);
+  lv_obj_set_style_pad_bottom(line, pad_bottom, 0);
   lv_obj_set_height(line, line_box(tallest));
   if (width == TextLineWidth::fill) lv_obj_set_width(line, LV_PCT(100));
   tags::tag(line, tags::Kind::text).role = tallest;

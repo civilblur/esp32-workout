@@ -74,6 +74,17 @@ int32_t count_sets_done(std::span<const LoggedSet> sets, const journal::RecordId
   }));
 }
 
+std::vector<journal::RecordId> get_logged_exercise_ids(std::span<const LoggedSet> sets,
+                                                       const journal::RecordId& session_id) {
+  std::vector<journal::RecordId> ids;
+  for (const LoggedSet& set : sets) {
+    // Undone (hidden) sets too: an exercise whose only set was undone stays in the list, to be logged again.
+    if (set.session_id != session_id || std::ranges::contains(ids, set.exercise_id)) continue;
+    ids.push_back(set.exercise_id);
+  }
+  return ids;
+}
+
 SetPrefill get_prefill(std::span<const Session> sessions, std::span<const LoggedSet> sets,
                        const exercises::Exercise& exercise, const routines::RoutineEntry* entry,
                        std::optional<journal::RecordId> current_session, int32_t set_number) {

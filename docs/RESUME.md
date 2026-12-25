@@ -77,7 +77,7 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   line says a refused press "waits". For the owner: DONE and SAVE look alike while changes are unsaved (shared style).
 - Sync proven 2026-12-25: a set logged on the board reached the server (that test session is hidden, not counted);
   a web rename of Routine A reached the board and was reverted.
-- `device_run` `type` cannot press the pairing page's number pad (use `tap X Y`).
+- Web REORDER: make DONE a plain button and SAVE the one filled one, as on the board (ruling 2026-12-25).
 
 ## 👉 Owner: start the web app and pair the board
 
@@ -220,7 +220,8 @@ eviction accepted; permission hardening stops at 0700/0600 + umask + exact names
 ## Next plans
 
 - Plan 5b, web session: the session page, rest timer and alarm, wake lock, a local outbox, set corrections,
-  picture upload (plan 5's "Not in this plan").
+  picture upload (plan 5's "Not in this plan"). When it ships, the board's HOME storage notice (copy `storage_used`,
+  `storage_full`, `storage_unreadable`) may send the owner to the web app to log sets; until then it does not.
 - Plan 6, Home Assistant (below).
 
 ## Carry into plan 6 (Home Assistant), from plan 3c Task 10's review

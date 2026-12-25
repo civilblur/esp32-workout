@@ -17,7 +17,6 @@ import { withoutExercise } from '../../../model/routineRules';
 import { variantName } from '../../../model/suggestion';
 import { copy } from '../../copy';
 
-
 const words = copy.exercises;
 
 const NAME_BYTES = 40;
@@ -53,10 +52,18 @@ export function newExerciseDraft(): ExerciseDraft {
   };
 }
 
-/** The characters of text the board's font cannot draw (it leaves them out), each once, in order. */
+/** A character with no look of its own (a control, format or separator character, as a tab): its code, U+0009. */
+const NO_LOOK = /[\p{Cc}\p{Cf}\p{Z}]/u;
+
+/**
+ * The characters of text the board's font cannot draw (it leaves them out), each once, in order; one with no look of
+ * its own as its code, so the warning never shows a gap.
+ */
 export function unseenOnBoard(text: string): string[] {
   const drawn = (code: number) => code === 0x0a || BOARD_TEXT_RANGES.some(([from, to]) => code >= from && code <= to);
-  return [...new Set(Array.from(text).filter((ch) => !drawn(ch.codePointAt(0)!)))];
+  const name = (ch: string) =>
+    NO_LOOK.test(ch) ? `U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}` : ch;
+  return [...new Set(Array.from(text).filter((ch) => !drawn(ch.codePointAt(0)!)))].map(name);
 }
 
 export function validateExercise(d: ExerciseDraft): {

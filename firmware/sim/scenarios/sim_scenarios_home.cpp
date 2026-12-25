@@ -18,13 +18,15 @@
 //   home.other_routine        OTHER ROUTINE's layer (from the bar's chevron part; each other routine's next variant, not
 //                             the bar's own), closed by its glyph and opened again
 //   home.long_name            a 60-byte routine name: the bar's name and the pill end in …, nothing overlaps
-//   home.no_routine_session   a running session whose routine is not here: the bar takes no tap, nor does the pill
+//   home.no_routine_session   a running session whose routine is not here: the pill and the bar (BACK TO SESSION) open
+//                             the session screen with what it logged; a set logged there joins it; HOME comes back
+//                             when the session ends
 //   home.empty_routine        a routine emptied in the editor is neither suggested nor in OTHER ROUTINE (no chevron
 //                             part: the one left is the bar's; with a third routine the layer offers only that one)
 //   home.notices              every warning's words fit under LAST SESSION's figure (its tallest case), within THIS
-//                             WEEK's height, one screen after another
+//                             WEEK's height, one screen after another; the notice stands where it does under a word
 //   home.long_reason          the longest reason (two long group names, 100 days): whole, or its one-group form, never
-//                             past the main part
+//                             past the bar's column (12 px before the divider)
 #include <functional>
 #include <optional>
 #include <string>
@@ -174,6 +176,26 @@ void check_heat_map_empty() {
   }
 }
 
+// LAST SESSION's label starts where a heat-map month's label does (DESIGN-LANGUAGE "Home screen").
+void check_last_on_month() {
+  lv_obj_t* last = lv_obj_get_child(lv_obj_get_child(lv_obj_get_child(get_readouts(), 1), 0), 0);
+  const int32_t x = get_area(last).x1;
+  lv_obj_t* map = get_heat_map();
+  bool is_on_month = false;
+  for (uint32_t index = 0; index < lv_obj_get_child_count(map); ++index) {
+    const lv_area_t label = get_area(lv_obj_get_child(map, static_cast<int32_t>(index)));
+    is_on_month = is_on_month || (label.y1 == get_area(map).y1 && label.x1 == x);
+  }
+  expect(is_on_month, "LAST SESSION starts at x " + std::to_string(x) + ", on no month of the heat map");
+}
+
+// The notice's label under LAST SESSION: its top.
+int32_t get_notice_top() {
+  lv_obj_t* side = lv_obj_get_child(get_readouts(), 1);
+  if (lv_obj_get_child_count(side) < 2) return -1;
+  return get_area(lv_obj_get_child(lv_obj_get_child(side, 1), 0)).y1;
+}
+
 void open_home() {
   start_sim_app({});
   lv_obj_update_layout(lv_screen_active());
@@ -192,6 +214,7 @@ void open_home() {
   const lv_area_t map = get_area(get_heat_map());
   expect(map.x1 == 20 && map.x2 <= 459, "the heat map spans x " + std::to_string(map.x1) + " to " + std::to_string(map.x2));
   check_heat_map();
+  check_last_on_month();
   expect_text("This week");
   expect_text("Last session");
   expect_text("Next");
@@ -436,11 +459,49 @@ void open_no_routine_session() {
   lv_obj_update_layout(lv_screen_active());
   check_tab_layout("home no routine session layout");
   expect_text("In progress");
-  expect_text("Back to session");  // the pill's words
-  expect(!lv_obj_has_flag(get_bar_main(), LV_OBJ_FLAG_CLICKABLE), "the bar takes a tap");
+  expect_text("Back to session");  // the pill's words, and the bar's name line
+  expect(lv_obj_has_flag(get_bar_main(), LV_OBJ_FLAG_CLICKABLE), "the bar takes no tap");
   lv_obj_t* bar = lv_obj_get_child(lv_screen_active(), 0);
-  expect(lv_obj_get_child_count(bar) == 3 && !lv_obj_has_flag(lv_obj_get_child(bar, 2), LV_OBJ_FLAG_CLICKABLE),
-         "the pill takes a tap");
+  expect(lv_obj_get_child_count(bar) == 3 && lv_obj_has_flag(lv_obj_get_child(bar, 2), LV_OBJ_FLAG_CLICKABLE),
+         "the pill takes no tap");
+  if (has_sim_failure()) return;
+  // The pill opens the session screen with what the session logged; a set logged there joins the session.
+  const std::string log_next = std::string(copy::get_copy(copy::CopyId::log_set, copy::Language::en));
+  const auto log_word = [&log_next](int32_t number) {
+    std::string word = log_next;
+    word.replace(word.find("{0}"), 3, std::to_string(number));
+    return word;
+  };
+  if (!tap_sim_text("Back to session")) return;
+  advance_sim_app(100);
+  expect_text(log_word(2));
+  check_text_layout("home no routine session screen");
+  if (!has_sim_failure()) check_layout_system("home no routine session screen");
+  const size_t set_count = training.get_state().sets.size();
+  if (!tap_sim_text(log_word(2))) return;
+  advance_sim_app(3000);
+  const auto& sets = training.get_state().sets;
+  expect(sets.size() == set_count + 1 && sets.back().session_id == running.id,
+         "the set logged without the routine did not join the running session");
+  expect_text(log_word(3));
+  // The bar opens it too; ‹ HOME comes back.
+  const std::string home = std::string(copy::get_copy(copy::CopyId::tab_home, copy::Language::en));
+  if (!tap_sim_text(home)) return;
+  advance_sim_app(100);
+  if (!tap_sim_text("In progress")) return;
+  advance_sim_app(100);
+  expect_text(log_word(3));
+  if (!tap_sim_text(home)) return;
+  advance_sim_app(100);
+  expect_text("In progress");
+  // Open on the session screen when the session ends (the gap passes): with nothing left to log, HOME comes back
+  // instead of a list whose LOG does nothing.
+  if (!tap_sim_text("Back to session")) return;
+  advance_sim_app(100);
+  expect_text(log_word(3));
+  advance_sim_app(121 * kMinuteMs);
+  expect_no_text(log_word(3));  // the session screen is gone
+  expect_text("Next");
 }
 
 // Routine A as a third routine, Routine C, outside the rotation.
@@ -508,9 +569,12 @@ void open_long_reason() {
   expect(is_whole || is_shown(view.card->short_detail), "no reason shows");
   if (has_sim_failure()) return;
   const auto centre = app::find_label_centre(is_whole ? view.card->detail : view.card->short_detail);
-  lv_obj_t* head = lv_obj_get_child(lv_obj_get_child(get_bar_main(), 0), 0);
-  const lv_area_t detail = get_area(lv_obj_get_child(head, 1));
-  expect(centre.has_value() && detail.x2 < get_area(get_bar_main()).x2, "the reason runs past the main part");
+  // The column the bar lays out to: the main part less its 12 px before the divider.
+  lv_obj_t* column = lv_obj_get_child(get_bar_main(), 0);
+  const lv_area_t detail = get_area(lv_obj_get_child(lv_obj_get_child(column, 0), 1));
+  expect(centre.has_value() && detail.x2 <= get_area(column).x2,
+         "the reason ends at x " + std::to_string(detail.x2) + ", past the column's edge at " +
+             std::to_string(get_area(column).x2));
   check_text_layout("home long reason");
   if (!has_sim_failure()) check_layout_system("home long reason");
 }
@@ -557,19 +621,30 @@ void open_notices() {
       {{JournalState::ok, 0, kTotal}, {Notice::heads_up, 2, 7}},
   };
   for (const auto& [status, due] : cases) {
-    // The tallest LAST SESSION: a figure (44 px) with the notice under it, against THIS WEEK's height.
-    history::HomeSummary summary = history::make_home_summary(state, {now_ms, false});
-    summary.days_since_last = 3;
-    // With the suggestion's bar under it, so a warning too tall pushes the heat map onto it.
-    const history::ui::HomeView view =
-        app::ui::make_home_view(summary, suggestion::suggest_next(state, now_ms), due, status, state);
-    const std::string name = view.notice->text;
-    lv_obj_t* content = app_shell::make_frame({.clock_text = "09:41"});
-    history::ui::fill_home(content, view);
-    lv_obj_t* old = lv_screen_active();
-    lv_screen_load(lv_obj_get_screen(content));
-    lv_obj_delete(old);
-    lv_obj_update_layout(lv_screen_active());
+    // days_since_last 0: LAST SESSION is a word; 3: a figure (44 px), the tallest, against THIS WEEK's height. The
+    // notice keeps one place either way; the figure's screen is checked and kept.
+    int32_t word_notice_top = -1;
+    std::string name;
+    for (const int32_t days : {0, 3}) {
+      history::HomeSummary summary = history::make_home_summary(state, {now_ms, false});
+      summary.days_since_last = days;
+      // With the suggestion's bar under it, so a warning too tall pushes the heat map onto it.
+      const history::ui::HomeView view =
+          app::ui::make_home_view(summary, suggestion::suggest_next(state, now_ms), due, status, state);
+      name = view.notice->text;
+      lv_obj_t* content = app_shell::make_frame({.clock_text = "09:41"});
+      history::ui::fill_home(content, view);
+      lv_obj_t* old = lv_screen_active();
+      lv_screen_load(lv_obj_get_screen(content));
+      lv_obj_delete(old);
+      lv_obj_update_layout(lv_screen_active());
+      if (days == 0) word_notice_top = get_notice_top();
+    }
+    if (get_notice_top() != word_notice_top) {
+      set_sim_scenario_failed("home: '" + name + "' is at y " + std::to_string(word_notice_top) + " under a word, " +
+                              std::to_string(get_notice_top()) + " under a figure");
+    }
+    check_last_on_month();
     check_tab_layout(name.c_str());
     // The notice under LAST SESSION stays within THIS WEEK's height: the heat map never moves.
     const lv_area_t week = get_area(lv_obj_get_child(get_readouts(), 0));

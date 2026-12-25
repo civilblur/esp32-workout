@@ -34,6 +34,7 @@ std::optional<lv_point_t> search(lv_obj_t* obj, std::string_view text, bool is_k
   if (is_key) {
     for (const std::string& wanted : {std::string(text), ui_kit::to_upper_latin1(text)}) {
       if (const auto key = ui_kit::get_keyboard_key_centre(obj, wanted); key && is_on_display(*key)) return key;
+      if (const auto key = ui_kit::get_number_pad_key_centre(obj, wanted); key && is_on_display(*key)) return key;
     }
   } else if (lv_obj_check_type(obj, &lv_spangroup_class)) {
     // A text_line: its parts' words joined ("07:51" struck, then " 07:55").

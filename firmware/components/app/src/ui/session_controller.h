@@ -31,7 +31,9 @@ class SessionController {
   };
 
   // hold_off_until_ms: the uptime until which LOG stays inert after a set saved on an earlier screen (0: none).
-  SessionController(const AppPorts& ports, const journal::RecordId& routine_id, int32_t variant_index,
+  // routine_id: the routine to do, or the running session's (none, unknown here, or with nothing to show: the screen
+  // lists the exercises that session logged, so its sets can still be added to and undone).
+  SessionController(const AppPorts& ports, const std::optional<journal::RecordId>& routine_id, int32_t variant_index,
                     int64_t hold_off_until_ms, Hooks hooks);
   ~SessionController();
   SessionController(const SessionController&) = delete;
@@ -54,7 +56,7 @@ class SessionController {
   };
   struct Now {
     journal::RecordTime time;
-    const routines::Routine* routine = nullptr;
+    const routines::Routine* routine = nullptr;  // nullptr: none or unknown
     std::optional<journal::RecordId> session_id;  // the running session of this routine
     int64_t session_ends_at_ms = 0;
     std::vector<Item> items;
@@ -87,7 +89,7 @@ class SessionController {
   void log(std::string_view line) const;
 
   AppPorts ports_;
-  journal::RecordId routine_id_;
+  std::optional<journal::RecordId> routine_id_;
   int32_t variant_index_;
   int64_t hold_off_until_ms_;
   Hooks hooks_;
