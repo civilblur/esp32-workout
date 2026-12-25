@@ -1,5 +1,5 @@
 /** Renders the app at a routines address over the seed, for the routine pages' tests. */
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { fakeApi } from '../../../../test/fakeApi';
@@ -37,3 +37,25 @@ export async function open(path: string, width = 1280, overrides: Partial<ApiCli
 }
 
 afterEach(() => history.replaceState(null, '', '/'));
+
+/**
+ * Drags `handle`'s row by `dy` with the pointer, its list's rows laid out 64 px apart (jsdom lays nothing out), and
+ * lets go, or presses Escape first when `escape`.
+ */
+export function dragBy(handle: HTMLElement, dy: number, { escape = false } = {}) {
+  const row = handle.closest<HTMLElement>('[data-drag-row]')!;
+  const rows = [...row.parentElement!.children].filter((each) => each.hasAttribute('data-drag-row'));
+  rows.forEach((each, i) => {
+    each.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: i * 64, width: 600, height: 64 });
+  });
+  const y = rows.indexOf(row) * 64 + 32;
+  const pointer = { pointerId: 1, isPrimary: true, button: 0 };
+  fireEvent.pointerDown(handle, { ...pointer, clientY: y });
+  fireEvent.pointerMove(window, { ...pointer, clientY: y + dy / 2 });
+  fireEvent.pointerMove(window, { ...pointer, clientY: y + dy });
+  const lifted = row.getAttribute('data-drag');
+  const shown = row.style.transform;
+  if (escape) fireEvent.keyDown(window, { key: 'Escape' });
+  fireEvent.pointerUp(window, { ...pointer, clientY: y + dy });
+  return { lifted, shown };
+}

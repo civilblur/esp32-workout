@@ -7,6 +7,12 @@
 - The framework's layer type `SbLayer` is now `SbComponentLayer` (`SbLayer` is the layer component):
   `export const layer: SbLayer` → `export const layer: SbComponentLayer`.
 
+### Changed
+
+- The routine editor's rows are dragged by their drag handle with a finger, a pen or a mouse, on both widths: the row
+  lifts and follows, the others make room, the page scrolls near its edge, Escape puts it back. On a phone, REORDER
+  shows each row's drag handle in place of move up and move down; the arrow keys on a handle still move its row.
+
 ### Fixed
 
 - On a phone, an exercise's name in a routine and "Unsaved changes" are no longer cut with an ellipsis: `SbPage`'s

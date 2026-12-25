@@ -1,8 +1,9 @@
 /**
  * The exercises in session order (`WebRoutineEditor.dc.html`): the Variant row at its place holds the variants' tabs
- * and the shown one's rows. A row moves by its handle: dragged, or with the arrow keys.
+ * and the shown one's rows. A row moves by its drag handle: dragged with a mouse, a finger or a pen, or with the arrow
+ * keys (`rowDrag`).
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { SbBox, SbButton, SbCard, SbField, SbIconButton, SbListRow, SbScroll, SbSegmented, SbText } from '../../../ds';
 import type { Snapshot } from '../../../model/replica';
@@ -10,6 +11,7 @@ import { copy } from '../../copy';
 import { MuscleIcon } from '../../graphics/MuscleIcon';
 import { groupsLine } from '../exercises/exerciseDraft';
 import { addVariant, removeItem, setItemNumber, type ItemRef, type RoutineDraft } from './routineDraft';
+import { DRAG_ROW_CLASS, useRowDrag } from './rowDrag';
 import { draftVariantName, exerciseRows, mainPlaces as placesOf, moveTo, type Row } from './routineView';
 
 const words = copy.routines;
@@ -32,7 +34,7 @@ export interface RoutineTableProps {
   onTyping: (typing: boolean) => void;
 }
 
-/** What moving and dragging need of one list. */
+/** What moving needs of one list. */
 interface Mover {
   ref: ItemRef;
   /** The indexes it can move to, in order: its own list's rows that show. */
@@ -55,9 +57,9 @@ export function RoutineTable(props: RoutineTableProps) {
   const before = main.filter((row) => blockAt < 0 || row.ref.index < blockAt);
   const after = main.filter((row) => blockAt >= 0 && row.ref.index > blockAt);
 
-  const [dragged, setDragged] = useState<ItemRef | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const hintId = useId();
+  const drag = useRowDrag();
 
   // A moved row may lose the focus when its element is moved: give it back to its handle.
   const [moved, setMoved] = useState<{ key: string } | null>(null);
@@ -71,38 +73,14 @@ export function RoutineTable(props: RoutineTableProps) {
     label,
     'aria-describedby': hintId,
     'data-move': key,
-    draggable: true,
-    onDragStart: (event: DragEvent<HTMLButtonElement>) => {
-      setDragged(ref);
-      // Firefox starts no drag without data.
-      event.dataTransfer?.setData('text/plain', key);
-    },
-    onDragEnd: () => setDragged(null),
-    onKeyDown: (event: KeyboardEvent) => {
-      const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
-      if (step === 0) return;
-      event.preventDefault();
-      const to = places[places.indexOf(ref.index) + step];
-      if (to === undefined) return;
-      setMoved({ key });
-      onChange(moveTo(draft, ref, to));
-    },
-  });
-
-  const sameList = (a: ItemRef, b: ItemRef) =>
-    a.list === b.list && (a.list === 'main' || (b.list === 'variant' && a.variant === b.variant));
-  const dropOn = (ref: ItemRef) => ({
-    onDragOver: (event: DragEvent) => {
-      if (dragged && sameList(dragged, ref)) event.preventDefault();
-    },
-    onDrop: (event: DragEvent) => {
-      if (!dragged || !sameList(dragged, ref)) return;
-      event.preventDefault();
-      // The variant's own rows sit inside the block's row.
-      event.stopPropagation();
-      setDragged(null);
-      onChange(moveTo(draft, dragged, ref.index));
-    },
+    ...drag({
+      places,
+      at: ref.index,
+      onMove: (to) => {
+        setMoved({ key });
+        onChange(moveTo(draft, ref, to));
+      },
+    }),
   });
 
   const exerciseRow = (row: Row, places: number[], dashed: boolean) => {
@@ -121,9 +99,9 @@ export function RoutineTable(props: RoutineTableProps) {
       <SbBox
         as="li"
         key={row.key}
-        {...dropOn(ref)}
+        data-drag-row=""
         onFocus={() => props.onSelect(exercise.id)}
-        className={`${COLUMNS} min-h-16 border-b border-sb-outline py-sb-xs ${dashed ? 'border-dashed' : ''}`}
+        className={`${COLUMNS} min-h-16 border-b border-sb-outline py-sb-xs ${DRAG_ROW_CLASS} ${dashed ? 'border-dashed' : ''}`}
       >
         <SbIconButton {...handle({ ref, places }, row.key, words.moveLabel(exercise.name))} />
         <MuscleIcon
@@ -168,8 +146,8 @@ export function RoutineTable(props: RoutineTableProps) {
     <SbBox
       as="li"
       key={BLOCK_KEY}
-      {...(blockAt >= 0 ? dropOn({ list: 'main', index: blockAt }) : {})}
-      className="border-b border-sb-outline"
+      data-drag-row={blockAt >= 0 ? '' : undefined}
+      className={`border-b border-sb-outline ${DRAG_ROW_CLASS}`}
     >
       <SbBox direction="row" gap="xs" align="center" className="min-h-16 py-sb-xs">
         {blockAt >= 0 && (

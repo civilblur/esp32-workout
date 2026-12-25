@@ -1,6 +1,7 @@
 /**
  * The routine below 900 px (`WebRoutineEditorPhone.dc.html`): rows that open in place or in a sub-view, both variants
- * at once, and a REORDER mode with move up / move down, since touch has no drag.
+ * at once, and a REORDER mode in which each row shows its drag handle: dragged with a finger, a mouse or a pen, or
+ * moved with the arrow keys (`rowDrag`).
  */
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -10,6 +11,7 @@ import { nextVariant } from '../../../model/suggestion';
 import { copy } from '../../copy';
 import { MuscleIcon } from '../../graphics/MuscleIcon';
 import { addVariant, ROUTINE_TYPES, setRoutineField, type RoutineDraft } from './routineDraft';
+import { DRAG_ROW_CLASS, useRowDrag } from './rowDrag';
 import { draftVariantName, exerciseRows, mainPlaces, moveTo, typeLabel, type Row } from './routineView';
 
 const words = copy.routines;
@@ -48,16 +50,17 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
   useLayoutEffect(() => give(focus), [focus]);
   useLayoutEffect(() => give(props.focus), [props.focus]);
 
-  const ids = { routine: useId(), exercises: useId(), variants: useId() };
+  const ids = { routine: useId(), exercises: useId(), variants: useId(), hint: useId() };
+  const drag = useRowDrag();
 
   const main = exerciseRows(draft, snapshot, 'main');
   const blockAt = routine.items.findIndex((item) => item.kind === 'variant_block');
   const names = routine.variants.map((_, i) => draftVariantName(routine, i));
   const next = routine.variants.length > 0 ? nextVariant(snapshot, routine) : -1;
 
-  const move = (key: string, direction: 'up' | 'down', changed: RoutineDraft) => {
+  const move = (key: string, changed: RoutineDraft) => {
     setMoved(key);
-    setFocus({ key: `${direction}:${key}` });
+    setFocus({ key: `move:${key}` });
     onChange(changed);
   };
 
@@ -120,43 +123,33 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
     );
   };
 
-  /** A row of REORDER mode. */
-  const moveRow = (
-    key: string,
-    icon: ReactNode,
-    name: string,
-    places: number[],
-    index: number,
-    list: Row['ref'],
-    labels: { up: string; down: string },
-  ) => {
-    const at = places.indexOf(index);
-    const button = (direction: 'up' | 'down', to: number | undefined) => (
-      <SbIconButton
-        icon={direction}
-        variant="secondary"
-        className={moved === key && to !== undefined ? 'border-sb-accent' : undefined}
-        label={labels[direction]}
-        data-row={`${direction}:${key}`}
-        aria-disabled={to === undefined || undefined}
-        onClick={() => to !== undefined && move(key, direction, moveTo(draft, list, to))}
-      />
-    );
-    return (
-      <SbBox as="li" key={key} direction="row" gap="sm" align="center" className={`min-h-16 py-sb-xs ${LINE}`}>
-        <SbBox as="span" aria-hidden="true">
-          {icon}
-        </SbBox>
-        <SbText variant="title" tone={moved === key ? 'accent' : 'default'} truncate className="min-w-0 grow">
-          {name}
-        </SbText>
-        <SbBox direction="row" gap="2xs">
-          {button('up', places[at - 1])}
-          {button('down', places[at + 1])}
-        </SbBox>
+  /** A row of REORDER mode: its drag handle at the end, under the thumb. */
+  const moveRow = (key: string, icon: ReactNode, name: string, places: number[], list: Row['ref'], label: string) => (
+    <SbBox
+      as="li"
+      key={key}
+      data-drag-row=""
+      direction="row"
+      gap="sm"
+      align="center"
+      className={`min-h-16 py-sb-xs ${LINE} ${DRAG_ROW_CLASS}`}
+    >
+      <SbBox as="span" aria-hidden="true">
+        {icon}
       </SbBox>
-    );
-  };
+      <SbText variant="title" tone={moved === key ? 'accent' : 'default'} truncate className="min-w-0 grow">
+        {name}
+      </SbText>
+      <SbIconButton
+        icon="drag"
+        variant="secondary"
+        label={label}
+        aria-describedby={ids.hint}
+        data-row={`move:${key}`}
+        {...drag({ places, at: list.index, onMove: (to) => move(key, moveTo(draft, list, to)) })}
+      />
+    </SbBox>
+  );
 
   const exerciseRow = (row: Row, places: number[]) => {
     const { item, exercise, key } = row;
@@ -164,10 +157,7 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
       <MuscleIcon primary={exercise.primary} secondary={exercise.secondary} size={40} label={exercise.name} />
     );
     if (reordering) {
-      return moveRow(key, icon, exercise.name, places, row.ref.index, row.ref, {
-        up: words.moveUpLabel(exercise.name),
-        down: words.moveDownLabel(exercise.name),
-      });
+      return moveRow(key, icon, exercise.name, places, row.ref, words.moveLabel(exercise.name));
     }
     return (
       <SbBox as="li" key={key}>
@@ -195,10 +185,7 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
     const icon = <SbIcon name="branch" size="lg" className="text-sb-description" />;
     if (reordering) {
       const ref = { list: 'main', index: blockAt } as const;
-      return moveRow('block', icon, words.variant, places, blockAt, ref, {
-        up: words.moveBlockUp,
-        down: words.moveBlockDown,
-      });
+      return moveRow('block', icon, words.variant, places, ref, words.moveBlock);
     }
     return (
       <SbBox as="li" key="block" direction="row" gap="sm" align="center" className={`min-h-16 py-sb-xs ${LINE}`}>
@@ -220,6 +207,9 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
 
   return (
     <SbBox ref={root} direction="column" gap="lg">
+      <SbText variant="body" id={ids.hint} className="sr-only">
+        {words.moveHint}
+      </SbText>
       <SbBox as="section" aria-labelledby={ids.routine} direction="column" gap="2xs">
         <SbHeading level={2} id={ids.routine}>
           {words.routine}

@@ -1,9 +1,9 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 
 import { ApiError, type ApiClient } from '../../../api/client';
 import type { WebWrite } from '../../../api/types';
 import { copy } from '../../copy';
-import { idOf, open } from './pageTest';
+import { dragBy, idOf, open } from './pageTest';
 import { seedRecords } from '../../../../test/snapshot';
 
 const words = copy.routines;
@@ -163,20 +163,31 @@ test('the handle moves a variant’s exercise within its variant', async () => {
   expect(variantNames()).toEqual(['Skull crushers', 'Russian twists', 'Biceps curls']);
 });
 
-test('dragging a row drops it at another of the same list', async () => {
-  await openB();
-  const row = (name: string) => handle(name).closest('li')!;
-  fireEvent.dragStart(handle('Standing calf raises'));
-  fireEvent.dragOver(row('Deadlifts'));
-  fireEvent.drop(row('Deadlifts'));
+test('dragging a row by its handle drops it at another place of the same list', async () => {
+  const { user, api } = await openB();
+  // The main list: Deadlifts, Shoulder press, the variant block, Dumbbell reverse raises, Standing calf raises.
+  const shown = dragBy(handle('Standing calf raises'), -4 * 64);
+  expect(shown).toEqual({ lifted: 'lifted', shown: 'translateY(-256px)' });
   expect(names()[0]).toBe('Standing calf raises');
-  // A variant's exercise stays in its variant.
+  expect(handle('Standing calf raises')).toHaveFocus();
+  expect(handle('Standing calf raises').closest('li')).not.toHaveAttribute('data-drag');
+  // A variant's exercise stays in its variant, however far it goes.
   const before = names();
-  fireEvent.dragStart(handle('Skull crushers'));
-  fireEvent.drop(row('Deadlifts'));
+  dragBy(handle('Skull crushers'), -500);
   expect(names()).toEqual(before);
-  fireEvent.drop(row('Russian twists'));
+  dragBy(handle('Skull crushers'), 2 * 64);
   expect(variantNames()).toEqual(['Biceps curls', 'Russian twists', 'Skull crushers']);
+  await user.click(save());
+  expect(itemIds(written(api)[0]!)[0]).toBe(exercise('Standing calf raises'));
+});
+
+test('Escape during a drag puts the row back', async () => {
+  await openB();
+  const { lifted } = dragBy(handle('Deadlifts'), 2 * 64, { escape: true });
+  expect(lifted).toBe('lifted');
+  expect(names()).toEqual(SESSION_B1);
+  expect(handle('Deadlifts').closest('li')!.style.transform).toBe('');
+  expect(save()).toBeDisabled();
 });
 
 test('removing an exercise', async () => {

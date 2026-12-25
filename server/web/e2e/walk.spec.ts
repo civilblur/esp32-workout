@@ -43,10 +43,13 @@ test.afterAll(async () => {
   await page?.context().close();
 });
 
-/** Kept after the run, unlike a test's own output folder: `test-results/screens/<size>/`. */
-async function shot(name: string) {
+/**
+ * Kept after the run, unlike a test's own output folder: `test-results/screens/<size>/`. Only the window with
+ * `fullPage: false`: a full page's capture resizes it, which ends a drag.
+ */
+async function shot(name: string, { fullPage = true } = {}) {
   const { outputDir, name: size } = test.info().project;
-  await page.screenshot({ path: `${outputDir}/screens/${size}/${name}.png`, fullPage: true });
+  await page.screenshot({ path: `${outputDir}/screens/${size}/${name}.png`, fullPage });
 }
 
 const heading = (name: string, level = 1) => page.getByRole('heading', { level, name, exact: true });
@@ -343,6 +346,65 @@ test("a routine's rest is changed", async () => {
     await save(control, rest, after);
     await expect(input).toHaveValue(String(after));
   }
+});
+
+test("a routine's exercises are reordered by dragging", async () => {
+  type Item = { exercise_id?: string; variant_block?: true };
+  const routine = await stored(
+    (each) => each.kind === 'routine' && !each.hidden && (each.data.items as Item[])[0]?.exercise_id !== undefined,
+  );
+  const items = routine.data.items as Item[];
+  const order = (list: Item[]) => list.map((item) => item.exercise_id ?? 'block');
+  const labelOf = async (item: Item) =>
+    item.exercise_id === undefined
+      ? copy.routines.moveBlock
+      : copy.routines.moveLabel((await byId(item.exercise_id)).data.name as string);
+  const name = routine.data.name as string;
+  const expected = order([items[1]!, items[0]!, ...items.slice(2)]);
+
+  await open('routines');
+  await page.locator(`a[href="/routines/${routine.id}"]`).click();
+  await expect(heading(name)).toBeVisible();
+  if (phone) await button(copy.routines.reorder).click();
+  const grip = button(await labelOf(items[0]!));
+  const next = button(await labelOf(items[1]!));
+  await next.scrollIntoViewIfNeeded();
+  const row = (control: Locator) => control.locator('xpath=ancestor::li[@data-drag-row][1]');
+  const from = (await grip.boundingBox())!;
+  const own = (await row(grip).boundingBox())!;
+  const past = (await row(next).boundingBox())!;
+  const x = from.x + from.width / 2;
+  const y = from.y + from.height / 2;
+  // Down until its bottom is past the next row's middle.
+  const dy = past.y + past.height / 2 - (own.y + own.height) + 12;
+
+  if (phone) {
+    // A finger, as Chromium's touch input gives it: pointer events of type touch.
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at: number) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: at }] });
+    await touch('touchStart', y);
+    for (let step = 1; step <= 10; step += 1) await touch('touchMove', y + (dy * step) / 10);
+    await expect(row(grip)).toHaveAttribute('data-drag', 'lifted');
+    await shot('routine-dragging', { fullPage: false });
+    await touch('touchEnd', y + dy);
+    await cdp.detach();
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + dy, { steps: 10 });
+    await expect(row(grip)).toHaveAttribute('data-drag', 'lifted');
+    await shot('routine-dragging', { fullPage: false });
+    await page.mouse.up();
+  }
+  await expect(row(grip)).not.toHaveAttribute('data-drag');
+  await expect(page.getByRole('status')).toHaveText(copy.unsaved);
+  if (phone) {
+    await shot('routine-dropped');
+    await button(copy.routines.done).click();
+  }
+  await save(button(copy.routines.saveLabel(name)), async () => order((await byId(routine.id)).data.items as Item[]), expected);
+  await expect(heading(name)).toBeVisible();
 });
 
 test("a chip's count is changed", async () => {
