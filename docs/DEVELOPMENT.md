@@ -54,6 +54,16 @@ to Monday 21 December 2026, `demo/demo_training.h`), on Thursday 24 December, 09
 and `session.md`. The tabs' scenarios (`routines*`, `routine_edit*`, `exercise_edit*`, `stats*`, `settings*`, `music*`)
 run the same app: `docs/features/{routines,stats,settings,music}.md`.
 
+Sync scenarios (`sim.sh shot '<pattern>'`), all against `demo::DemoSyncServer`, never a real server:
+
+| Scenarios | Shows |
+| --- | --- |
+| `server*` | Settings → Server: not paired, paired, rejected, the unpair question, the address page, a pull redrawing STATS and ROUTINES |
+| `pairing*` | the pairing page: typing, a wrong code, done |
+| `home.synced`, `home.waiting`, `home.sync_offline`, `home.sync_stopped` | the status word `SYNCED`, `<n> WAITING`, `OFFLINE`, `SYNC STOPPED` |
+| `session.sync_write` | LOG while sync writes the journal |
+| `settings.server_row` | the CONNECTIONS row |
+
 ## Fonts
 
 The text fonts are Saira (variable font), instanced at wdth 100 and wght 300/400/500 with fontTools. Digits are frozen
@@ -172,7 +182,7 @@ is Colima; its network is flaky, so the image builds offline from local `rust:1-
 | `cargo clippy --locked --all-targets -- -D warnings` and `cargo fmt --check` (in `server/`) | lint and format |
 | `server/tools/vendor.sh` | vendors the crates into `server/vendor/` (git-ignored); rerun after adding a dependency |
 | `server/tools/docker-build.sh` | builds `sibyl-workoutd:local` with `--network=none`, prints its size |
-| `server/tools/smoke.sh` | runs the image and walks the API; ends with `SMOKE OK` |
+| `server/tools/smoke.sh` | runs the image and walks the API, the `db_id` across a restart included; ends with `SMOKE OK` |
 | `WORKOUT_DATA_DIR=$(mktemp -d) WORKOUT_LISTEN=127.0.0.1:18788 cargo run --locked` (in `server/`) | runs it on the Mac |
 
 The Docker build and the smoke test are heavy runs; they go through the shared test queue (commit first):
@@ -183,3 +193,13 @@ id=$($Q enqueue --repo <this checkout> --commit HEAD --label server-smoke \
   --setup "server/tools/vendor.sh" --cmd "server/tools/docker-build.sh && server/tools/smoke.sh")
 $Q wait "$id" --tail 40
 ```
+
+The real local server (the board's; its database is the compose volume `workout-data`):
+
+```
+docker compose -f server/compose.yaml up -d            # after the image is built
+curl -s http://127.0.0.1:8787/api/v1/health            # "ok":true
+```
+
+Never test against it: records are never removed, so a fixture push or a throwaway account stays in the owner's history
+and reaches the board. Tests use `smoke.sh` (its own container, volume and port 18787) or `cargo run` on a temp folder.

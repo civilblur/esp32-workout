@@ -14,7 +14,9 @@ The durable record store on the device (LittleFS): never loses a logged set.
   records the server hasn't confirmed.
 - `port/journal_files.h`: the folder (tests and simulator: `demo::MemoryJournalFiles`).
 - `port/journal_writer.h`, `service/inline_journal_writer.h`: how the app appends and sync reads the outbox and writes
-  the marks; `on_done` runs as a main-loop job. Sync's jobs share the appends' queue; only appends count in `is_busy`.
+  the marks; `on_done` runs as a main-loop job. Sync's jobs share the appends' queue; only appends count in `is_busy`,
+  in both writers (`WriterCache` counts sync's jobs apart). The device writer's queue holds 8 jobs; a full one answers
+  `busy`, to an append too.
 
 - `model/mount_rule.h`: only a blank partition is ever formatted.
 - `adapter/` (device only): `journal_partition.h` (mounts LittleFS at `/journal`), `littlefs_journal_files.h`,

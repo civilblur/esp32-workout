@@ -46,14 +46,14 @@ The general rules the firmware follows (feature slices, layers, purity, one main
 | `error` | Store and API errors |
 
 `protocol/`: `README.md` (the contract), `seed.json` (the seed data for both sides), `fixtures/` (example requests,
-replies and records, `conflicts.json`), read by the server's tests and later by the firmware's host tests.
+replies and records, `conflicts.json`), read by the server's tests and the firmware's host tests.
 
 ## Firmware components
 
 Each `firmware/components/<slice>/README.md` says what the slice is; the table with sources is in the design spec,
 "Firmware slices".
 
-Built so far (firmware base, look, domain and screens; features: `docs/features/`):
+Built so far (firmware base, look, domain, screens and sync; features: `docs/features/`):
 
 | Component | What |
 | --- | --- |
@@ -78,6 +78,6 @@ Built so far (firmware base, look, domain and screens; features: `docs/features/
 | `setup` | First-run Wi-Fi setup screens |
 | `app` | Start plan (crash count, safe start), the boot sequence (the boot screen, the Wi-Fi join on it, the training coefficient), page stack, serial commands, record times, the setup, session and tab controllers (HOME, ROUTINES and its editors, STATS, MUSIC, SETTINGS and its pages), the media slot's hold; `app::start_app` |
 | `sync` | The server address, the wire codec, the sync rules, the sync state and its words, pairing and the sync cycle, the Server, pairing and address pages (`docs/features/sync.md`) |
-| `demo` | Fakes for the simulator and tests: radio, time, stores, journal files, the demo history |
+| `demo` | Fakes for the simulator and tests: radio, time, stores, journal files, the demo history, the media player, the sync server (`DemoSyncServer`) |
 
 Any other folder under `firmware/components/` is a placeholder for a later plan.

@@ -1,6 +1,6 @@
 # Resume point
 
-Updated 2026-12-25, after plan 3c merged to main.
+Updated 2026-12-25, after plan 4's last task (on the board).
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH";
 merge to main + push when a plan is done and reviewed; up to 3 agents; small flash/monitor on
 `/dev/cu.usbserial-16` may go direct).
@@ -13,7 +13,7 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
 - **Plan 2, server core: DONE, on main and pushed** (merge 572aa84): `workoutd` (axum, SQLite), protocol + fixtures,
   seed.json (22 records, re-applied on every start), accounts/setup token/login limiter, pairing, sync, stats (520-week
   cap), backups, offline Docker image (~6 MB) + smoke test; 86 tests. Reviewed per task + final opus review + one fix
-  wave. Not deployed yet (owner: `docker compose up` in `server/`, see server/README.md).
+  wave. Running on the Mac since plan 4 (below).
 - **Plan 3b, firmware domain: DONE, on main and pushed** (b19d2c2; 12 tasks, final review, one fix wave). On the board
   as V2.0.3: power-on boot, 0 crashes, empty journal `ok` in 114 ms, joins, HOME, clock synced.
 - **Sibyl boot screen: DONE, on main and pushed** (merged into `firmware-screens`). `journal-init` is done on this
@@ -22,19 +22,50 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   SETTINGS with equipment and Wi-Fi, MUSIC over a media port, the 3a/3b carry-overs; `docs/features/`). On the board
   as **V3.0.2**: power-on, 0 crashes, journal `ok`, 0 records, 125 ms, HOME; longest main-loop job
   77 ms (first 30 s); journal task 7136 of 8192 B never used.
-- **Plan 4, firmware sync: under way** in the worktree `/Users/caw/git/esp32-workout-sync`, branch `firmware-sync`
-  (tip c40d64e; plan `docs/superpowers/plans/2026-12-24-firmware-sync.md`, progress in that worktree's
-  `.superpowers/sdd/`). Tasks 1–3 and 5–10 are done and reviewed (Task 4's `store_pulled` was built early inside
-  Task 9; its 121-point pins remain). Next: rebase `firmware-sync` onto main, then Tasks 4, 11 and 12, then 13 on the board.
-  A resuming session continues it there, never restarts it.
+- **Plan 4, firmware sync: DONE** (13 tasks) on branch `firmware-sync` (worktree `/Users/caw/git/esp32-workout-sync`,
+  not yet on main; plan `docs/superpowers/plans/2026-12-24-firmware-sync.md`, progress in that worktree's
+  `.superpowers/sdd/`; `docs/features/sync.md`). Next: the final branch review and its fix wave, then merge to main.
+  On the board as **V4.0.0**: power-on, 0 crashes, journal `ok`, 0 records, 131 ms, HOME; not paired, so no sync ran.
+  Memory at 30 s: internal free 132463 B (lowest 123999); longest main-loop job 83 ms; journal task 7360 of 8192 B
+  never used. Server smoke test (with the `db_id` checks) passed.
+- **The real server runs** on the Mac (`docker compose -f server/compose.yaml up -d`, port 8787, volume
+  `server_workout-data`): empty, no account yet.
+
+## 👉 Owner: pair the board with the server
+
+1. On the Mac, from the repo root, read the setup token: `docker compose -f server/compose.yaml logs workoutd`
+   (`setup token: …`; a restart before the account exists makes a new one).
+2. Make the account and get a pairing code (put your own values in the `<…>`; the code lasts 10 minutes):
+
+   ```
+   jar=$(mktemp)
+   curl -c "$jar" -H 'content-type: application/json' \
+     -d '{"username":"<name>","password":"<password>","setup_token":"<token>"}' http://127.0.0.1:8787/api/v1/setup
+   curl -b "$jar" -X POST http://127.0.0.1:8787/api/v1/pairing-codes
+   rm "$jar"
+   ```
+
+   Once the account exists, a later code needs `/api/v1/login` with the name and password instead of `/setup`.
+3. On the board, Settings → Server: type `<Mac's LAN address>:8787` (`ipconfig getifaddr en0` prints the address), then
+   PAIR and the code.
+4. Log a set and watch the status word go `1 WAITING` → `SYNCED` (within about 30 s).
+
+After pairing, for the next session:
+
+- Measure `on_pull_reply` on the board during the first pull (`loop …: longest` line or a timed log). If it takes over
+  about 30 ms, move `judge_pull` onto the HTTP worker's `on_reply`.
+- Also not yet run on the board: the HTTP worker's stack during a real push and pull, batch encoding on the main loop,
+  and the journal task's stack while pulled pages are written.
+
+Owner item: the device token crosses the home network in plain HTTP. TLS or request signing (HMAC) later, or sync only
+on the Wi-Fi network the board was paired on?
 
 ## 👉 Owner: look at the board
 
 - Every tab on the board vs the mockups.
 - Try the routine and exercise editors and the theme; look at STATS after a few sessions.
 - "Shoulder press" on two lines, and LOG drawn grey for 1 s after a set: fine as they are?
-- The status word (comes with plan 4, not on the board yet): NOT PAIRED, then SYNC STOPPED, `N WAITING`, OFFLINE,
-  SYNCED; the first that applies is shown. OK?
+- The status word: NOT PAIRED, then SYNC STOPPED, `N WAITING`, OFFLINE, SYNCED; the first that applies is shown. OK?
 - REMOVE FROM on a routine's last exercise leaves SAVE off: disable REMOVE FROM there instead?
 - A deleted exercise with sets, none in the range, stays in the STATS picker (the server drops it). OK?
 - With a read-only journal the rest countdown is hidden (fix planned in the final wave).
@@ -45,17 +76,27 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
 - Boot screen: confirm the glow/red/gradient exception (docs/DESIGN-LANGUAGE.md, "Boot screen exception").
 - Safe start: add SHOW LOG once a log viewer exists?
 
-## Carry into plan 4 (firmware sync) / plan 5 (web app), from plan 2's and plan 3b's reviews
+## Carry into plan 5 (web app), from plan 2's, plan 3b's and plan 4's reviews
 
-Full list with file:line: `docs/superpowers/plans/2026-12-24-server-core-final-review.md` (each item says "Route: plan
-4/5"). The ones plan 4 must decide: a `db_id` in `/sync` and `/changes` so a device notices a restored backup and
-resends (I-4); any paired device may push under another device's writer id (bind device → writer?); a bad record
-blocks the outbox (422 `invalid_record` with `index`: skip or park it); monthly series can reach 121 points (size for
-it); a changed seed record under the same id never reaches an existing DB; `is_better` can overflow on
-`logged_at_ms` = i64::MIN. From plan 3b Task 1's review: after a restart a record id can be handed out again when its line was damaged
-(the id counter comes only from replayed records, `journal.cpp:139`); once records are pushed this could overwrite one
-on the server — persist the largest acked id counter in `meta.json` with the ack. Rulings in force: plain HTTP on the LAN (remote via Tailscale); the username-existence tell
-via limiter eviction accepted; permission hardening stops at 0700/0600 + umask + exact names + no symlinks.
+Plan 2's list with file:line: `docs/superpowers/plans/2026-12-24-server-core-final-review.md`. Plan 4 settled its items:
+a `db_id` in `/sync` and `/changes`; no device-to-writer binding; a refused record is skipped and counted; 121 monthly
+points; the record-id counter is persisted with the sync marks. Left for plan 5: a changed seed record under the same id
+never reaches an existing database; STATS ALL over many years labels months without the year; a device rewrite of a
+routine drops an item's unknown keys (`routines/src/model/routine_record.cpp:14`) and items whose ids don't parse
+(`:114`). Rulings in force: plain HTTP on the LAN (remote via Tailscale); the username-existence tell via limiter
+eviction accepted; permission hardening stops at 0700/0600 + umask + exact names + no symlinks.
+
+## Carried on from plan 4
+
+- A clock set back keeps a session running (3b Task 4 m5): plan 4 did no clock work.
+- Tools: `device_run.py`'s Wi-Fi waits still look for S's log lines; an automated "no network name in the boot log"
+  check (today a manual grep).
+- The queue job's `--cmd` holds a serial `type` step's text in the local job file (parked: no secrets go through it).
+- Dropping acknowledged months when the journal nearly fills is not built (about 10 years of room).
+- A set logged again after a failed append whose cut also failed can be there twice; no sync-time dedupe (ruling: two
+  identical sets in a row are normal), the owner undoes it by hand.
+- A server that trickles its reply can hold the HTTP worker past the 20 s request deadline; the sync service gives up
+  after 60 s and drops the late reply.
 
 ## Carry into plan 3c's final fix wave
 
@@ -83,25 +124,10 @@ via limiter eviction accepted; permission hardening stops at 0700/0600 + umask +
   reverse raises dumbbell (from OWNER-ROUTINE's names). Confirm; editable on device/web (E16).
 - Keyboard without å ä ö (Keyboard mockup). Calf raises with or without dumbbells.
 
-## Carry into plan 4
-
-- A failed append whose cut also fails can leave the line in the file, so a set logged again is there twice: `journal/src/service/journal.cpp:169-175`.
-- A record id can be handed out again after a damaged line (details above): `journal/src/service/journal.cpp:138`.
-- `esp_http_client.cpp`: a slow server can stretch a request past its whole-request deadline (per-read timeout);
-  enforce an absolute deadline (esp_timer closing the socket) before sync uses HTTP.
-- `device_run.py` still waits for S's log lines (`wifi-wait` always skips, test fixtures fake).
-- An automated check that the boot log never names a network (today a manual grep).
-- The queue job's `--cmd` holds a serial `type` step's text in the local job file (parked: no secrets go through it).
-
 ## Carry into plan 6 (Home Assistant), from plan 3c Task 10's review
 
 - MUSIC redraws on every `on_changed`: send real changes only, and measure the ring on the board.
 - Titles with glyphs outside the fonts draw blank.
-
-## Carry into plan 5 (web app)
-
-- A device rewrite of a routine drops an item's unknown keys: `routines/src/model/routine_record.cpp:14`.
-- A device rewrite of a routine drops items whose ids don't parse: `routines/src/model/routine_record.cpp:114`.
 
 ## Toolchain set up 2026-12-24 ~10:30 (owner present, Little Snitch running; macOS firewall off)
 

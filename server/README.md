@@ -106,5 +106,5 @@ git-ignored `vendor/` for the offline Docker build (R1); rerun it after adding a
 Homebrew `rustc`/`cargo` 1.100.1 with `rust-version = "1.100"`, no `rust-toolchain.toml` (R3).
 
 `server/tools/smoke.sh` runs the built image as `workoutd-smoke` on `127.0.0.1:18787` with its own volume, walks setup,
-pairing, sync, stats, a restart and the backup, then removes both (needs curl and jq). Run it through the shared test
+pairing, sync, the database id, stats, a restart and the backup, then removes both (needs curl and jq). Run it through the shared test
 queue (`docs/DEVELOPMENT.md`, "Server").

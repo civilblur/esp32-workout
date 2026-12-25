@@ -114,3 +114,6 @@ memory). Host tests: `tests/host/sync/` (`sync_service_test.cpp` on `tests/host/
 - The HTTP worker waits 2 s between two requests to one host (`shared/model/request_gap.h`), so a full resend of a
   large journal takes minutes (about 2 s per 50 records).
 - The refused-record count lives for the run only; the log line names each refused seq.
+- Plain HTTP: the device token crosses the home network unencrypted (TLS is a later plan).
+- A reply is judged, and a batch encoded, on the main loop (only the request itself is on the HTTP worker): not yet
+  measured on the board with real pages.
