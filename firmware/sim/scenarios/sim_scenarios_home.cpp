@@ -24,7 +24,7 @@
 //   home.notices              every warning's words fit under LAST SESSION's figure (its tallest case), within THIS
 //                             WEEK's height, one screen after another
 //   home.long_reason          the longest reason (two long group names, 100 days): whole, or its one-group form, never
-//                             past the main part
+//                             past the bar's column (12 px before the divider)
 #include <functional>
 #include <optional>
 #include <string>
@@ -508,9 +508,12 @@ void open_long_reason() {
   expect(is_whole || is_shown(view.card->short_detail), "no reason shows");
   if (has_sim_failure()) return;
   const auto centre = app::find_label_centre(is_whole ? view.card->detail : view.card->short_detail);
-  lv_obj_t* head = lv_obj_get_child(lv_obj_get_child(get_bar_main(), 0), 0);
-  const lv_area_t detail = get_area(lv_obj_get_child(head, 1));
-  expect(centre.has_value() && detail.x2 < get_area(get_bar_main()).x2, "the reason runs past the main part");
+  // The column the bar lays out to: the main part less its 12 px before the divider.
+  lv_obj_t* column = lv_obj_get_child(get_bar_main(), 0);
+  const lv_area_t detail = get_area(lv_obj_get_child(lv_obj_get_child(column, 0), 1));
+  expect(centre.has_value() && detail.x2 <= get_area(column).x2,
+         "the reason ends at x " + std::to_string(detail.x2) + ", past the column's edge at " +
+             std::to_string(get_area(column).x2));
   check_text_layout("home long reason");
   if (!has_sim_failure()) check_layout_system("home long reason");
 }
