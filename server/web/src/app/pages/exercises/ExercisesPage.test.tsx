@@ -303,3 +303,27 @@ test("an exercise without a picture draws its muscles, named by its groups", asy
     copy.trains('Forearms'),
   );
 });
+
+test('where the list and its editor do not fit side by side, the editor is a panel over the list, opened from a row', async () => {
+  // Wide, but the column (jsdom reports the window's width for it too) is under what the two need side by side.
+  const { user } = await open('/exercises', 950);
+  // Nothing opens by itself.
+  expect(location.pathname).toBe('/exercises');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('textbox', { name: words.name })).toBeNull();
+
+  await user.click(row('Shoulder press'));
+  expect(location.pathname).toBe(`/exercises/${idOf('Shoulder press')}`);
+  const panel = screen.getByRole('dialog', { name: 'Shoulder press' });
+  expect(within(panel).getByRole('textbox', { name: words.name })).toHaveValue('Shoulder press');
+  // SAVE is in the panel's foot, the page's header has none.
+  expect(within(panel).getByRole('button', { name: /^Save / })).toBeDisabled();
+  expect(screen.getAllByRole('button', { name: /^Save / })).toHaveLength(1);
+  await user.type(within(panel).getByRole('textbox', { name: words.name }), 's');
+  expect(within(panel).getByRole('status')).toHaveTextContent(copy.unsaved);
+
+  // × asks first: there are unsaved changes.
+  await user.click(within(panel).getByRole('button', { name: 'Close' }));
+  expect(location.pathname).toBe(`/exercises/${idOf('Shoulder press')}`);
+  expect(screen.getByRole('alertdialog', { name: copy.leave.title })).toBeInTheDocument();
+});

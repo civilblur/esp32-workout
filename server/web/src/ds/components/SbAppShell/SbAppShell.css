@@ -19,6 +19,12 @@
     min-height: 0;
   }
 
+  /* The scrollbar's room is kept whether the page scrolls or not, so what fits in the page's width (a list beside
+     its editor) does not change with how long the page is. */
+  [data-component="SbAppShell"] > [data-part="content"] > [data-component="SbScroll"] {
+    scrollbar-gutter: stable;
+  }
+
   /* The page's top bar stays over the scroller: a control scrolled to on focus stops under it. */
   [data-component="SbAppShell"]:not([data-width="wide"]) > [data-part="content"] > [data-component="SbScroll"] {
     /* approved-override: SbPage's 56 px bar */
