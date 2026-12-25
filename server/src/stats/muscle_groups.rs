@@ -23,6 +23,8 @@ pub const GROUPS: [&str; 12] = [
 pub struct Sets {
     pub main: u32,
     pub helping: u32,
+    /// The volume of the main sets only.
+    pub volume_g: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -60,7 +62,9 @@ pub fn muscle_groups(h: &History, range: Range, today: Day) -> MuscleGroups {
         };
         let primary = ex.primary.as_deref().and_then(key);
         if let Some(p) = primary {
-            week.groups.entry(p).or_default().main += 1;
+            let sets = week.groups.entry(p).or_default();
+            sets.main += 1;
+            sets.volume_g = sets.volume_g.saturating_add(ex.set_volume_g(s));
         }
         let mut seen = Vec::new();
         for g in ex.secondary.iter().filter_map(|g| key(g)) {

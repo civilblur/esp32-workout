@@ -197,15 +197,85 @@ async fn muscle_groups_count_main_and_helping() {
     assert_eq!(weeks.len(), 4);
     assert_eq!(
         weeks[3]["groups"],
-        json!({"chest": {"main": 3, "helping": 0},
-            "triceps": {"main": 0, "helping": 3},
-            "shoulders": {"main": 0, "helping": 3},
-            "back": {"main": 2, "helping": 0},
-            "biceps": {"main": 0, "helping": 2},
-            "traps": {"main": 0, "helping": 2}})
+        json!({"chest": {"main": 3, "helping": 0, "volume_g": 1_440_000},
+            "triceps": {"main": 0, "helping": 3, "volume_g": 0},
+            "shoulders": {"main": 0, "helping": 3, "volume_g": 0},
+            "back": {"main": 2, "helping": 0, "volume_g": 800_000},
+            "biceps": {"main": 0, "helping": 2, "volume_g": 0},
+            "traps": {"main": 0, "helping": 2, "volume_g": 0}})
     );
     assert_eq!(weeks[2]["groups"], json!({}));
     assert_eq!(weeks[3]["start"], "2026-12-21");
+}
+
+#[tokio::test]
+async fn muscle_group_volume_counts_main_sets_only() {
+    let app = TestApp::new();
+    let auth = authed(&app).await;
+    app.log_session(
+        "2026-12-21",
+        &[(&bench(), 20000, 10), (&bench(), 20000, 10)],
+    );
+    let r = get(
+        &app,
+        &auth,
+        &format!("/api/v1/stats/muscle-groups?range=4w&{TODAY}"),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    let week = &r.json["weeks"][3];
+    assert_eq!(week["start"], "2026-12-21");
+    assert_eq!(
+        week["groups"]["chest"],
+        json!({"main": 2, "helping": 0, "volume_g": 400_000})
+    );
+    assert_eq!(
+        week["groups"]["triceps"],
+        json!({"main": 0, "helping": 2, "volume_g": 0})
+    );
+}
+
+#[tokio::test]
+async fn session_points_name_their_session() {
+    let app = TestApp::new();
+    let auth = authed(&app).await;
+    // Logged newest first: each point names its own session, not the logging order.
+    let later = app.log_session("2026-12-23", &[(&bench(), 60000, 8)]);
+    let earlier = app.log_session("2026-12-21", &[(&bench(), 60000, 8)]);
+    let r = get(
+        &app,
+        &auth,
+        &format!("/api/v1/stats/exercises/{}?range=4w&{TODAY}", bench()),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json["bucket"], "session");
+    assert_eq!(r.json["points"][0]["session_id"], earlier.as_str());
+    assert_eq!(r.json["points"][1]["session_id"], later.as_str());
+}
+
+#[tokio::test]
+async fn month_points_have_no_session() {
+    let app = TestApp::new();
+    let auth = authed(&app).await;
+    let start = Day::parse("2026-08-27").unwrap();
+    for i in 0..101 {
+        app.log_session(&start.plus(i).to_string(), &[(&bench(), 60000, 8)]);
+    }
+    let r = get(
+        &app,
+        &auth,
+        &format!("/api/v1/stats/exercises/{}?range=all&{TODAY}", bench()),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json["bucket"], "month");
+    let points = r.json["points"].as_array().unwrap();
+    assert!(!points.is_empty());
+    for p in points {
+        // The key is there and null, not missing.
+        assert_eq!(p.get("session_id"), Some(&Value::Null), "{p}");
+    }
 }
 
 #[tokio::test]
@@ -559,6 +629,15 @@ async fn huge_values_saturate_the_volume() {
     assert_eq!(r.status, 200, "{}", r.text);
     assert_eq!(r.json["points"][0]["volume_g"], i64::MAX);
     assert_eq!(r.json["points"][1]["volume_g"], i64::MAX);
+
+    let r = get(
+        &app,
+        &auth,
+        &format!("/api/v1/stats/muscle-groups?range=4w&{TODAY}"),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json["weeks"][3]["groups"]["chest"]["volume_g"], i64::MAX);
 }
 
 #[tokio::test]

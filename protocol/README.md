@@ -251,15 +251,19 @@ first training day, at most 520 weeks ending with the current week; older sessio
 `bad_today`. Weeks start on Monday and the range ends with the current week; days are the writer's local dates.
 A set counts when it is not hidden, its `weight_g` and `reps` are integers and its session and exercise exist;
 a hidden session counts again if one of its sets changed after it (R22).
+`volume_g` in `muscle-groups` and `session_id` in `exercises/{id}` were added later; the additions change no other key, so
+older clients ignore them.
 
 - `training-days`: `{"range":"12w","target":2,"weeks":[{"start":"2026-10-05","count":0,"fulfilled":false,"days":[]}]}`;
   one entry per week, oldest first, `count` = distinct training days, `fulfilled` = `count >= target`.
-- `muscle-groups`: `{"range","weeks":[{"start","groups":{"chest":{"main":3,"helping":0}}}]}`; only non-zero groups,
-  only the 12 group keys; `main` counts sets whose exercise's `primary` is the group, `helping` those where it is `secondary`.
+- `muscle-groups`: `{"range","weeks":[{"start","groups":{"chest":{"main":3,"helping":0,"volume_g":1440000}}}]}`; only non-zero groups,
+  only the 12 group keys; `main` counts sets whose exercise's `primary` is the group, `helping` those where it is `secondary`;
+  `volume_g` is the volume (as under `exercises/{id}`) of the `main` sets only.
 - `exercises`: `{"range","exercises":[{"exercise_id","name","sessions":6,"last":{"day","weight_g","reps"}}]}` sorted by
   name; `last` is the top set of the latest session in the range, `null` when none. Hidden exercises appear only with
   sessions in the range.
-- `exercises/{id}`: `{"exercise_id","name","range","sessions","bucket":"session"|"month","points":[{"day","weight_g","reps","volume_g","best"}]}`.
+- `exercises/{id}`: `{"exercise_id","name","range","sessions","bucket":"session"|"month","points":[{"day","weight_g","reps","volume_g","best","session_id"}]}`.
+  `session_id` is the point's session in `bucket` `session`, `null` in `bucket` `month`.
   A session's top set is the heaviest, then most reps, then earliest; `volume_g` = Σ `weight_g` × `reps` × dumbbells (R45);
   `best` = heavier than every earlier session's top set (the first is not one). More than 100 sessions in the range →
   `bucket` `month`: one point per calendar month (`day` = its first day, top set of the month, summed volume, `best`

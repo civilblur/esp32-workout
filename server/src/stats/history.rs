@@ -28,6 +28,13 @@ impl ExerciseInfo {
             _ => 1,
         }
     }
+
+    /// One set's volume (R45). Weights and reps are whatever a device sent: saturate, never wrap.
+    pub fn set_volume_g(&self, set: &CountedSet) -> i64 {
+        set.weight_g
+            .saturating_mul(set.reps)
+            .saturating_mul(self.multiplier())
+    }
 }
 
 /// A set that counts (R22).
