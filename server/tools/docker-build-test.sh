@@ -45,6 +45,14 @@ rm "$repo/untracked"
 echo '# change' >>"$repo/server/tools/docker-build.sh"
 check "main with a changed file gets no :local" no
 g checkout -q -- .
+echo broken >"$repo/.git/index"
+got=$("$repo/server/tools/docker-build.sh" --tags 2>/dev/null) && got="exit 0: $got"
+case "$got" in
+  *"exit 0"* | *:local*) echo "FAILED: a failing git status: got '${got//$'\n'/ }'" && failed=1 ;;
+  *) echo "ok: a failing git status stops the script" ;;
+esac
+rm "$repo/.git/index"
+g reset -q
 g branch -q -m main other
 check "no main branch gets no :local" no
 

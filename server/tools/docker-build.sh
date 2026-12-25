@@ -18,15 +18,18 @@ image_tags() {
   head=$(git -C "$root" rev-parse HEAD)
   echo "sibyl-workoutd:$(git -C "$root" rev-parse --short HEAD)"
   main=$(git -C "$root" rev-parse -q --verify refs/heads/main) || return 0
-  # Assigned first, so that a failing git stops the script instead of reading as a clean tree.
-  changes=$(git -C "$root" status --porcelain --untracked-files=normal)
+  # Assigned first and checked: `set -e` does not reach into `$(image_tags)`, and a failing git must not read as a clean
+  # tree.
+  changes=$(git -C "$root" status --porcelain --untracked-files=normal) || return 1
   if [ "$head" = "$main" ] && [ -z "$changes" ]; then
     echo sibyl-workoutd:local
   fi
 }
 
 if [ "${1:-}" = --tags ]; then
-  image_tags
+  # As the build reads them, so the test sees what the build would.
+  tags=$(image_tags)
+  echo "$tags"
   exit 0
 fi
 
