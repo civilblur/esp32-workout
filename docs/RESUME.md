@@ -124,8 +124,9 @@ on the Wi-Fi network the board was paired on?
 - Account removal: any account can remove any other, the first included, with no password asked (spec Y10/R24/W19).
   Keep, or require the password / protect the first account? Your own account can't be removed.
 - Routines: no list mockup (built like the Exercises list); TYPE as a segmented switch; the panel has no NAME field;
-  REORDER reads DONE while on; short name capped at 5 characters, a blank one becomes the first letter; phone reorder
-  by ↑/↓ only; try the phone back button/swipe on a real phone in the routine's sub-view.
+  REORDER reads DONE while on; short name capped at 5 characters, a blank one becomes the first letter; rows reorder
+  by their drag handle (touch, pen or mouse) on both widths, the phone in REORDER mode with screen-reader-only Move up /
+  Move down; try the drag and the phone back button/swipe on a real phone in the routine's sub-view.
 - Stats: TOP SET is the latest point, not the heaviest; bodyweight exercises never show NEW BEST (the server marks
   only heavier weights); consistency and the session log count the last N complete weeks plus this one, so they start
   a week before the date line (W44).

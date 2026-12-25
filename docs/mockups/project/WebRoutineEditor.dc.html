@@ -506,8 +506,9 @@ class Component extends DCLogic {
     // Phone (RESPONSIVE.md): one column of rows like the device editor. In REORDER mode each row shows its drag handle
     // (GLOSSARY) at the end, under the thumb: held and dragged with a finger, the row lifts (the accent's fill inside its
     // line, a mark nothing else wears) and the others make room; the arrow keys on a handle move it one place. The
-    // `dragging` tweak shows Reverse raises lifted halfway up past Variant. Both variant blocks show; the variant tweak
-    // is for wide only.
+    // `dragging` tweak shows Reverse raises lifted halfway up past Variant. Not drawn: each REORDER row also has Move up
+    // and Move down for a screen reader, visually hidden (sr-only). Both variant blocks show; the variant tweak is for
+    // wide only.
     const viewport = this.props.viewport === 'phone' ? 'phone' : 'wide';
     const order = viewport === 'phone' && (this.props.reorder === true || this.props.reorder === 'true');
     const dragging = order && (this.props.dragging === true || this.props.dragging === 'true');
