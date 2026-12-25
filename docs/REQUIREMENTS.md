@@ -129,6 +129,9 @@ that dims and sleeps with the room.
 | Y10 | Several web logins, if nearly free: yes, several accounts that all see the same training data. Separate training data per person is not included (the device, heat map, suggestion and sync would all have to know whose data it is). | Owner (2026-12-24: "if it costs almost nothing"); Proposed (where the line is) |
 | Y11 | **The web app does everything the device does** (owner, 2026-12-24), so training away from home works without the device: over Tailscale the owner logs sessions on the phone (log a set, carried weight, rest timer, dumbbell view, undo, switching exercises), sees the suggestion and the week, and edits everything. Sets logged on the web are records like the device's and reach the device on its next sync. Only the device-bound parts stay device-only: screen brightness, presence, light follow. Music and trigger buttons work on the web when Home Assistant is reachable. | Owner (2026-12-24) |
 | Y6 | The device shows sync state (synced / N waiting / server unreachable) somewhere quiet. | Proposed |
+| Y12 | **The device stays fully usable with the server down:** logging sets, the rest timer, routines, the history already on the device and every Home Assistant feature keep working; only sync waits (the outbox holds the records) and catches up when the server is back. Nothing on the device blocks on, or waits for, the server. | Owner (2026-12-25, relayed from the esp32-music-display session: "note that if the server is down you should still be able to use the device") |
+| Y13 | **The server is for workout data, real-time sync and time:** its time goes out in every reply; the device takes its clock from it first, SNTP as the fallback, Home Assistant's `Date` header as another source. | Owner (2026-12-25, relayed from the esp32-music-display session) |
+| Y14 | **Real-time sync:** a logged set, `+1 MIN` or a rest's start reaches the other side at once. The server keeps one open channel to each client that only says "changes up to N exist" (the client then pulls); the rest is synced as its end time and counted against server time, so the board and a phone show the same countdown. Channel down → the scheduled sync carries on; server down → the device counts on its own clock (Y12). | Owner (2026-12-25: asked whether it is possible); design from esp32-music-display's advice, Proposed |
 
 ## 10. Home Assistant and the screen
 
@@ -139,16 +142,22 @@ Copied from esp32-music-display ("NERV OS") where it exists there.
 | A1 | Log in to Home Assistant from the device, as esp32-music-display does (login flow, tokens, WebSocket, mDNS discovery). | Owner |
 | A2 | **Music controls:** control a Home Assistant media player (play/pause, next, previous, volume), e.g. during a session. | Owner |
 | A2a | While training the music shows the song, the artist and whether it is playing; not the media player's name (that stays in settings). | Owner (2026-12-24) |
-| A3 | **Auto sleep and auto dim**, as esp32-music-display offers (screen timeout, auto-dim level, sleep schedule). | Owner |
+| A3 | **Auto sleep and auto dim**, as esp32-music-display offers (screen timeout, auto-dim level, sleep schedule). On the device auto-dim is a page (AFTER, DIM BY, SLEEP HOURS ONLY), not the Settings mockup's `Dim after` stepper (provisional, controller's pick 2026-12-25, owner to confirm). | Owner; the page Proposed |
 | A4 | **Presence sensor**, as esp32-music-display uses it (occupied keeps the screen on, arrival wakes it, only a real `off` counts). | Owner |
 | A5 | **Follow a light:** the screen brightness follows a chosen light or light group entity, relative to a reference maximum. With reference max 70 %, the light at 70 % or more → the screen at its full brightness; the light at 35 % → the screen at half. | Owner |
-| A6 | Light turned off (all lights in the group off) → screen off. Light dim → screen dim. | Owner |
+| A6 | Light turned off (all lights in the group off) → screen off **at night** (Home Assistant's `sun.sun` below the horizon; by day a light that is off gives the brightness), as esp32-music-display's owner rule; *Screen off when the light is off* can be turned off (then the screen floor). Light dim → screen dim. (provisional, controller's pick 2026-12-25, owner to confirm: night only) | Owner; night only Proposed |
 | A7 | The follow maps onto the user's own brightness range (a floor so it stays readable while the light is on, a ceiling). | Proposed |
 | A8 | How A5 combines with A3/A4: sleep hours and the timeout can still turn the screen off; auto-dim never makes it brighter than the light says. | Proposed |
 | A9 | **Trigger buttons** as in esp32-music-display: each runs a Home Assistant script, scene, automation or button you pick (e.g. your shuffle script). | Owner (2026-12-24) |
 | A10 | A **workout music** trigger: tied to your Home Assistant script that plays the Plex workout playlist; shown on the session screen. | Owner (2026-12-24) |
 | A11 | Option: run the workout music trigger by itself when a session starts (default off). | Proposed |
 | A12 | **Every Home Assistant choice is set on the device or the web app**, picked from a list: notify action, media player, reference light, presence sensor, trigger buttons. | Owner (2026-12-24) |
+| A13 | **Home Assistant runs direct on the device**, not through the workout server: media player, presence, auto sleep and dim, light follow, trigger buttons, notifications and the stats sensors talk to Home Assistant themselves (A1 as written). | Owner (2026-12-25, relayed from the esp32-music-display session) |
+| A14 | **The web app reaches Home Assistant through the server's own, separate login** (a second login, server-side, web only): media controls, trigger buttons and the entity pickers. The device never depends on it. | Owner (2026-12-25, answered to the plan 6 question "How should the web app reach Home Assistant?": "Server's own login") |
+
+History of section 10: on 2026-12-25 the owner first approved a server-hosted Home Assistant connection for both the
+device and the web app ("do that then"); later the same day that was replaced by A13 (device direct) and A14 (the
+web app through the server's own login). A1 stays as written. Design: `docs/superpowers/specs/2026-12-25-home-assistant-design.md`.
 
 ## 11. Open questions
 
