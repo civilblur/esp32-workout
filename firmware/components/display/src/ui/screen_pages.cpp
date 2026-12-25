@@ -143,16 +143,31 @@ SleepPage open_sleep_page(const SleepView& view) {
                                                                      {&view.to_label, view.on_minute}}};
   const std::array<std::function<void(int32_t)>, 2> on_changes{view.on_off_minute, view.on_on_minute};
   for (size_t index = 0; index < times.size(); ++index) {
+    // Each half of the width: the label on the content's edge, the band under it from edge to edge.
     lv_obj_t* end = ui_kit::stack(ends, Gap::tight);
-    lv_obj_set_width(end, LV_SIZE_CONTENT);
-    ui_kit::text(end, Role::label, *times[index].first);
-    ui_kit::make_time_picker(end, times[index].second, kWheelRows, on_changes[index]);
+    lv_obj_set_width(end, 0);
+    lv_obj_set_flex_grow(end, 1);
+    page.time_labels[index] = ui_kit::text(end, Role::label, *times[index].first);
+    lv_obj_t* picker = ui_kit::make_time_picker(end, times[index].second, kWheelRows, on_changes[index]);
+    lv_obj_set_width(picker, LV_PCT(100));
+    lv_obj_set_style_pad_left(picker, 0, 0);
+    lv_obj_set_style_pad_right(picker, 0, 0);
+    lv_obj_set_flex_align(picker, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    page.pickers[index] = picker;
   }
   page.note = add_note(made.column, view.note);
+  update_sleep_page(page, view);
   lv_screen_load(page.screen);
   return page;
 }
 
-void update_sleep_page(const SleepPage& page, const SleepView& view) { update_note(page.note, view.note); }
+// While the schedule is off the times have no effect: faded, as Auto-dim's rows under Never, and still turnable.
+void update_sleep_page(const SleepPage& page, const SleepView& view) {
+  for (size_t index = 0; index < page.pickers.size(); ++index) {
+    lv_obj_set_style_opa(page.pickers[index], view.is_on ? LV_OPA_COVER : LV_OPA_40, 0);
+    ui_kit::set_tone(page.time_labels[index], view.is_on ? Tone::normal : Tone::quiet);
+  }
+  update_note(page.note, view.note);
+}
 
 }  // namespace display::ui

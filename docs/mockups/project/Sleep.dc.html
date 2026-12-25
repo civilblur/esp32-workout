@@ -77,16 +77,18 @@ class Component extends DCLogic {
     const clock = state === 'clock not set' ? '' : '07:42';
     // The wheels turn in whole minutes (as the sibling projects' time wheels, owner 2026-12-13); the middle row is the
     // choice, on the accent_fill band. Off 23:00, on 07:00.
+    const isOff = state === 'off';
     const wheel = (value, max) => ({ rows: [-1, 0, 1].map((d) => ({
       text: String((value + d + max) % max).padStart(2, '0'),
-      color: d === 0 ? c.fg : c.dim })) });
+      color: d === 0 && !isOff ? c.fg : c.dim })) });
     const ends = [
       { label: 'OFF FROM', aria: 'Off from 23:00', wheels: [wheel(23, 24), wheel(0, 60)] },
       { label: 'TO', aria: 'To 07:00', wheels: [wheel(7, 24), wheel(0, 60)] }
     ];
+    // Off: no line (nothing to wake from), and the wheels faded but still turnable.
     const note = state === 'clock not set'
       ? { text: 'The schedule starts once the clock is set.', color: c.warn }
-      : { text: 'A tap lights the screen for 30 s.', color: c.dim };
+      : state === 'off' ? { text: '', color: c.dim } : { text: 'A tap lights the screen for 30 s.', color: c.dim };
     // STAY ON WHILE SOMEONE IS THERE shows only with a presence sensor (Settings → Wake on presence, plan 6b).
     const hasSensor = state !== 'no presence sensor';
     // Heights: status 32 + header 56 + 16 + switch 56 + 16 + label 16 + 4 + wheels 132 + 12 + note 20 + 12 + row 56

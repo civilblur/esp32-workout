@@ -68,7 +68,11 @@ SettingsView make_settings_view(const SettingsInput& input) {
   view.sections.push_back(
       {.label = get_text(CopyId::settings_screen),
        .rows = {make_link_row(RowId::brightness, CopyId::brightness, screen.brightness),
-                make_link_row(RowId::auto_dim, CopyId::auto_dim, screen.auto_dim),
+                [&screen] {
+                  SettingsRow row = make_link_row(RowId::auto_dim, CopyId::auto_dim, screen.auto_dim);
+                  row.is_value_warn = screen.is_auto_dim_warn;
+                  return row;
+                }(),
                 {.id = RowId::screen_off_after,
                  .kind = RowKind::stepper,
                  .label = get_text(CopyId::screen_off_after),

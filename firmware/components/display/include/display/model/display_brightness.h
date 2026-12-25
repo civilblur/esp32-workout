@@ -34,8 +34,9 @@ inline constexpr uint32_t kDimFadeStepMs = 100;
 inline constexpr std::array<int32_t, 4> kAutoDimLevelOptions = {25, 50, 75, 0};
 
 // DIM AFTER: seconds without a touch before the screen dims, in the stepper's order; 0 = never (the default; owner on
-// esp32-music-display: NEVER, not OFF).
-inline constexpr std::array<int32_t, 6> kAutoDimOptions = {0, 15, 30, 60, 5 * 60, 10 * 60};
+// esp32-music-display: NEVER, not OFF), at the + end as Screen off after's Never (UX review 2026-12-26: "Dim later"
+// from 10 min is never, "Dim sooner" never gives Never).
+inline constexpr std::array<int32_t, 6> kAutoDimOptions = {15, 30, 60, 5 * 60, 10 * 60, 0};
 
 // What decides the backlight's level, besides the time without a touch.
 struct BacklightSettings {

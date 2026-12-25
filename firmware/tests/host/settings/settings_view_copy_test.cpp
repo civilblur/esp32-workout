@@ -92,7 +92,8 @@ TEST_CASE("settings_view.screen_rows") {
                   .can_shorten_timeout = false,
                   .can_lengthen_timeout = true,
                   .sleep = "23:00–07:00",
-                  .notice = "The screen turns off before it would dim."};
+                  .notice = "The screen turns off before it would dim.",
+                  .is_auto_dim_warn = true};
   const SettingsView view = make_settings_view(input);
   const auto& rows = view.sections[2].rows;
   REQUIRE(rows.size() == 5);
@@ -101,6 +102,8 @@ TEST_CASE("settings_view.screen_rows") {
   CHECK(rows[0].value == "75 %");
   CHECK(rows[1].label == "Auto-dim");
   CHECK(rows[1].value == "60 s");
+  CHECK(rows[1].is_value_warn);
+  CHECK_FALSE(rows[0].is_value_warn);
   CHECK(rows[2].label == "Screen off after");
   CHECK(rows[2].kind == RowKind::stepper);
   CHECK(rows[2].value == "30 s");

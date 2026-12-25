@@ -66,7 +66,8 @@ settings::ui::SettingsView SettingsController::make_view() {
                   .can_shorten_timeout = screen.can_shorten_timeout,
                   .can_lengthen_timeout = screen.can_lengthen_timeout,
                   .sleep = screen.sleep,
-                  .notice = screen.notice};
+                  .notice = screen.notice,
+                  .is_auto_dim_warn = !screen.notice.empty()};
   input.version = ui_kit::get_version_text();
   input.has_failed = has_failed_;
   input.journal_state = ports_.training.get_status().state;

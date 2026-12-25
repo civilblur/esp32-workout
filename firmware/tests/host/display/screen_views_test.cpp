@@ -124,7 +124,8 @@ TEST_CASE("the Auto-dim page says what the screen will do") {
   f.screen.write_auto_dim_s(0);
   view = display::ui::make_auto_dim_view(f.screen);
   CHECK(view.after.value == "Never");
-  CHECK_FALSE(view.after.can_less);
+  CHECK(view.after.can_less);
+  CHECK_FALSE(view.after.can_more);
   CHECK_FALSE(view.by.is_enabled);
   CHECK_FALSE(view.is_sleep_hours_only_enabled);
   CHECK(view.note.text == "The screen never dims.");

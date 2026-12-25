@@ -27,10 +27,11 @@ TEST_CASE("to_brightness_step_pct puts a slider's value on a 5 % step inside 10 
 }
 
 TEST_CASE("the Auto-dim steppers walk their lists and stop at either end") {
-  CHECK(display::step_auto_dim_s(0, 1) == 15);
-  CHECK(display::step_auto_dim_s(0, -1) == 0);  // Never is the first
-  CHECK(display::step_auto_dim_s(10 * 60, 1) == 10 * 60);
-  CHECK(display::step_auto_dim_s(42, 1) == 15);  // a stored value it doesn't know reads as Never
+  CHECK(display::step_auto_dim_s(0, 1) == 0);  // Never is the last, as Screen off after's
+  CHECK(display::step_auto_dim_s(0, -1) == 10 * 60);
+  CHECK(display::step_auto_dim_s(10 * 60, 1) == 0);
+  CHECK(display::step_auto_dim_s(15, -1) == 15);
+  CHECK(display::step_auto_dim_s(42, -1) == 10 * 60);  // a stored value it doesn't know reads as Never
   CHECK(display::step_dim_by_pct(25, -1) == 25);
   CHECK(display::step_dim_by_pct(50, 1) == 75);
   CHECK(display::step_dim_by_pct(75, 1) == 0);  // Lowest dims the most

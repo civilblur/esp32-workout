@@ -57,7 +57,7 @@ class Component extends DCLogic {
       ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
       : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
     const theme = dark ? 'dark' : 'light';
-    // DIM AFTER: Never, 15 s, 30 s, 60 s, 5 min, 10 min. DIM BY (owner's words on esp32-music-display): 25 %, 50 %,
+    // DIM AFTER: 15 s, 30 s, 60 s, 5 min, 10 min, Never (Never at the + end, as Screen off after's). DIM BY (owner's words on esp32-music-display): 25 %, 50 %,
     // 75 % of the brightness taken away, or Lowest (5 %). Brightness 75 %, by 50 %: 37.5 down to a step, 35 %.
     // never: DIM AFTER Never, the other two rows dimmed. off first: DIM AFTER 10 min with Screen off after 5 min.
     // sleep off: SLEEP HOURS ONLY on while the sleep schedule is off.

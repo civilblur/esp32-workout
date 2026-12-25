@@ -33,6 +33,7 @@ struct SettingsRow {
   RowKind kind;
   std::string label;
   std::string value = {};  // a stepper's and a link's; the Wi-Fi row's may be a network's name
+  bool is_value_warn = false;  // a link's value in the warning colour (Auto-dim that can never show)
   bool can_less = false;
   bool can_more = false;
   std::vector<std::string> options = {};  // a segmented row's
@@ -62,6 +63,7 @@ struct ScreenValues {
   bool can_lengthen_timeout = false;
   std::string sleep;
   std::string notice;  // under the section, in warn; empty: none
+  bool is_auto_dim_warn = false;  // the Auto-dim row's value in warn: the screen is off before it would dim
 };
 
 struct SettingsInput {

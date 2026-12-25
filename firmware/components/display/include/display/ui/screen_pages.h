@@ -2,6 +2,7 @@
 // The Brightness, Auto-dim and Sleep pages (ScreenBrightness.dc.html, AutoDim.dc.html, Sleep.dc.html), built from
 // their views (screen_views.h): a page over the SETTINGS tab with ‹ and its title. Thin: the controller writes each
 // change to the ScreenService and gives the page its new view.
+#include <array>
 #include <string_view>
 
 #include "display/ui/screen_views.h"
@@ -34,9 +35,11 @@ void update_auto_dim_page(const AutoDimPage& page, const AutoDimView& view);  //
 
 struct SleepPage {
   lv_obj_t* screen = nullptr;
+  std::array<lv_obj_t*, 2> pickers{};      // OFF FROM's wheels, TO's
+  std::array<lv_obj_t*, 2> time_labels{};
   lv_obj_t* note = nullptr;
 };
 SleepPage open_sleep_page(const SleepView& view);
-void update_sleep_page(const SleepPage& page, const SleepView& view);  // the line under the wheels
+void update_sleep_page(const SleepPage& page, const SleepView& view);  // the wheels' fade and the line under them
 
 }  // namespace display::ui
