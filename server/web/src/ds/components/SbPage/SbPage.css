@@ -143,8 +143,10 @@
     text-align: end;
   }
 
-  /* The bar's end keeps room for the status's longest word beside the action. */
+  /* The bar's end gives way first, so that a short back label is not broken: its status takes two lines before the
+     back link gives up any room. It keeps room for the status's longest word beside the action. */
   [data-component="SbPage"] > [data-part="bar"] > [data-part="end"] {
+    flex-shrink: 1000;
     min-width: min-content;
   }
 }

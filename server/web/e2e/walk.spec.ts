@@ -123,6 +123,38 @@ async function expectTopBarApart(control: Locator) {
   }
 }
 
+/** How the top bar's back label is laid out: its lines, and the words that are split between two of them. */
+function backLabel() {
+  return page.locator('[data-component="SbPage"] > [data-part="bar"] [data-part="back"] > span').evaluate((element) => {
+    // The walk is typed for Node, without the DOM's own names.
+    type Range = {
+      setStart(node: unknown, at: number): void;
+      setEnd(node: unknown, at: number): void;
+      getClientRects(): ArrayLike<{ top: number }>;
+    };
+    const { firstChild: text, ownerDocument } = element as unknown as {
+      firstChild: { textContent: string };
+      ownerDocument: { createRange(): Range };
+    };
+    const tops = new Set<number>();
+    const broken: string[] = [];
+    for (const word of text.textContent.matchAll(/\S+/g)) {
+      const range = ownerDocument.createRange();
+      range.setStart(text, word.index);
+      range.setEnd(text, word.index + word[0].length);
+      const own = new Set(Array.from(range.getClientRects(), (rect) => Math.round(rect.top)));
+      if (own.size > 1) broken.push(word[0]);
+      for (const top of own) tops.add(top);
+    }
+    return { lines: tops.size, broken };
+  });
+}
+
+/** A short parent's name stays on one line, whatever the status and the action beside it need. */
+async function expectBackOnOneLine() {
+  expect(await backLabel(), 'the back label').toEqual({ lines: 1, broken: [] });
+}
+
 /** SAVE, then wait until the server holds `expected` and the page has nothing unsaved; then load the page anew. */
 async function save(control: Locator, read: () => Promise<unknown>, expected: unknown) {
   await control.click();
@@ -205,6 +237,16 @@ test('an exercise is renamed and renamed back', async () => {
   const after = `${before} e2e`;
   const name = async () => (await byId(record.id)).data.name;
 
+  if (phone) {
+    for (const [path, shotName] of [['/exercises/new', 'exercise-new'], ['/routines/new', 'routine-new']] as const) {
+      await page.goto(path);
+      await expect(page.getByRole('status')).not.toBeEmpty();
+      await shot(shotName);
+      await expectBackOnOneLine();
+    }
+    await page.goto('/');
+  }
+
   await open('exercises');
   await page.locator(`a[href="/exercises/${record.id}"]`).click();
   const input = field(copy.exercises.name);
@@ -218,6 +260,11 @@ test('an exercise is renamed and renamed back', async () => {
   await shot('exercise');
 
   await input.fill(after);
+  if (phone) {
+    await expect(page.getByRole('status')).toHaveText(copy.unsaved);
+    await shot('exercise-unsaved');
+    await expectBackOnOneLine();
+  }
   // Named after the stored exercise, so it changes with each save.
   await button(copy.exercises.saveLabel(before)).click();
   await expect.poll(name).toBe(after);
@@ -258,6 +305,7 @@ test("a routine's rest is changed", async () => {
     await button(copy.exercises.restLonger).first().click();
     await expect(spin(copy.routines.rest).first()).toHaveAttribute('aria-valuenow', String(after));
     await shot('routine-exercise');
+    await expectBackOnOneLine();
     await expect(page.getByRole('status')).toHaveText(copy.unsaved);
     await expectWhole(page.getByRole('status'));
     await expectWhole(heading(exercise));
@@ -284,6 +332,7 @@ test("a routine's rest is changed", async () => {
       await expectWhole(page.getByRole('status'));
       await expectTopBarApart(button(copy.routines.saveLabel(long)));
       await shot(`routine-exercise-${long.length}`);
+      expect((await backLabel()).broken, 'words split in the back label').toEqual([]);
       const value = Number(await spin(copy.routines.rest).first().getAttribute('aria-valuenow'));
       await save(button(copy.routines.saveLabel(long)), rest, value);
     }
