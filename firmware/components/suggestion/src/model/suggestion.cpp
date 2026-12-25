@@ -98,12 +98,28 @@ struct Candidate {
   bool has_core() const { return std::ranges::find(groups, MuscleGroup::core) != groups.end(); }
 };
 
+// Whether a session on that variant would have an exercise to show.
+bool has_shown_item(const history::TrainingState& state, const Routine& routine, int32_t variant_index) {
+  return std::ranges::any_of(routines::get_session_items(routine, variant_index), [&](const auto& item) {
+    const exercises::Exercise* exercise = state.find_exercise(item.entry.exercise_id);
+    return exercise != nullptr && !exercise->is_hidden;
+  });
+}
+
 Candidate make_candidate(const history::TrainingState& state, const Past& past, const Routine& routine) {
   Candidate candidate{.routine = &routine, .last = past.find_last_of(routine.id)};
   const auto variant_count = static_cast<int32_t>(routine.variants.size());
   if (variant_count > 0) {
-    candidate.variant_index =
+    const int32_t due =
         candidate.last == nullptr ? 0 : (candidate.last->session->variant_index + 1) % variant_count;
+    candidate.variant_index = due;
+    // A variant whose exercises were all deleted is passed over: START would open nothing.
+    for (int32_t step = 0; step < variant_count; ++step) {
+      const int32_t variant = (due + step) % variant_count;
+      if (!has_shown_item(state, routine, variant)) continue;
+      candidate.variant_index = variant;
+      break;
+    }
   }
   for (const routines::SessionItem& item : routines::get_session_items(routine, candidate.variant_index)) {
     const exercises::Exercise* exercise = state.find_exercise(item.entry.exercise_id);

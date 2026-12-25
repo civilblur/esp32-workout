@@ -260,3 +260,16 @@ TEST_CASE("suggestion.a_routine_with_nothing_to_show_is_never_offered") {
   state.rotation.routine_ids = {empty};
   CHECK(suggest_next(state, kNow)->routine_id == full);  // most rested, the empty one left out
 }
+
+TEST_CASE("suggestion.a_variant_with_nothing_to_show_is_passed_over") {
+  auto state = make_bare_state();
+  const auto id = add_routine(state, {});
+  const auto kept = add_exercise(state, MuscleGroup::chest);
+  const auto gone = add_exercise(state, MuscleGroup::core);
+  state.exercises.back().is_hidden = true;
+  state.routines[0].variants = {{{.exercise_id = kept}}, {{.exercise_id = gone}}};
+  add_done(state, id, 0, make_december_ms(21));
+  // A2 is next, and its only exercise was deleted: START would open nothing.
+  CHECK(suggestion::get_next_variant(state, state.routines[0]) == 0);
+  CHECK(suggest_next(state, kNow)->variant_index == 0);
+}
