@@ -9,6 +9,8 @@
 namespace shared {
 
 // One WebSocket. The callbacks run on the main loop; `on_text_received` gets whole messages (valid during the call).
+// A refused upgrade fires only on_upgrade_refused, never followed by on_socket_closed: exactly one of the two ends a
+// failed start.
 class WsClient {
  public:
   virtual ~WsClient() = default;
@@ -17,7 +19,7 @@ class WsClient {
   virtual void stop_socket() = 0;
   virtual void send_text(std::string text) = 0;
   std::function<void()> on_socket_opened;
-  std::function<void(int32_t close_code)> on_socket_closed;  // 0: no close frame (dropped, refused, timed out)
+  std::function<void(int32_t close_code)> on_socket_closed;  // 0: no close frame (dropped, TCP refused, timed out)
   std::function<void(int32_t http_status)> on_upgrade_refused;  // the upgrade answered without 101 (401 …)
   std::function<void(std::string_view)> on_text_received;
 };

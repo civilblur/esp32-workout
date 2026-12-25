@@ -25,10 +25,14 @@ TEST_CASE("fake_ws: open, receive, close and refuse reach the callbacks") {
   int32_t opened = 0;
   std::string received;
   int32_t close_code = 0;
+  int32_t closed = 0;
   int32_t refused_status = 0;
   fake.on_socket_opened = [&] { ++opened; };
   fake.on_text_received = [&](std::string_view text) { received = text; };
-  fake.on_socket_closed = [&](int32_t code) { close_code = code; };
+  fake.on_socket_closed = [&](int32_t code) {
+    close_code = code;
+    ++closed;
+  };
   fake.on_upgrade_refused = [&](int32_t status) { refused_status = status; };
 
   fake.start_socket("ws://h/x", "tok");
@@ -43,5 +47,6 @@ TEST_CASE("fake_ws: open, receive, close and refuse reach the callbacks") {
   fake.start_socket("ws://h/x", "tok");
   fake.refuse(401);
   CHECK(refused_status == 401);
+  CHECK(closed == 1);  // the close above: a refused upgrade ends with on_upgrade_refused alone
   CHECK_FALSE(fake.is_open);
 }
