@@ -181,8 +181,9 @@ lv_obj_t* make_section_footer(lv_obj_t* parent, const BilingualText& text);
 // Makes rows of one grouped list reorderable by a drag: rows are consecutive children of the list (all of them, or
 // one group of them, as a variant's rows under its header), in their order. Each row gets the drag handle at its end
 // (drag_indicator in secondary_label, right-aligned in a Size::touch wide target the row's height) and takes no tap;
-// fewer than two rows get nothing (is_reorderable). A press on the handle lifts the row at once, a long press anywhere
-// on the row too; a plain swipe still scrolls the page. One drag at a time per list, whichever group (ReorderGuard).
+// a single row gets an empty slot of the handle's width instead (is_reorderable), so its value keeps the others'
+// edge. A press on the handle lifts the row at once, a long press anywhere on the row too; a plain swipe still
+// scrolls the page. One drag at a time per list, whichever group (ReorderGuard).
 // The lifted row (accent_fill, a 2 px accent outline on its edges over its contents, its handle in accent_text) is
 // drawn over the others and follows the finger 1:1 within its rows; the others slide (ease out, kReorderSlideMs) to
 // open the gap where it would land, an empty ruled row; near the page's top or bottom edge the page scrolls by itself,

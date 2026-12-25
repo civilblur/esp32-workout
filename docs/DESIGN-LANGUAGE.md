@@ -80,9 +80,9 @@ The routine editor's REORDER (mockup `RoutineEdit.dc.html`, states `order` and `
 - REORDER latches and reads DONE (a check icon) while on; DONE leaves the mode. In the mode the rows take no edit tap;
   each keeps its value (`3 × 8`, `B1 or B2`) and shows the drag handle (GLOSSARY) where the chevron was: Material's
   six-dot `drag_indicator` in `dim`, right-aligned in a 48 px target. A list of one row (a variant of one exercise)
-  gets no handle: it has nowhere to go.
+  gets no handle: it has nowhere to go; an empty 48 px slot keeps its value on the other rows' edge.
 - A press on the handle lifts the row at once; a long press anywhere on the row too; a plain swipe still scrolls. One
-  row at a time per list: a press in another variant waits until the dropped row has settled.
+  row at a time per list: a press in another variant does nothing until the dropped row has settled (150 ms).
 - The lifted row: `accent_fill` (opaque, so the rows sliding under it don't show) with a 2 px `accent` outline on its
   box's edges, drawn over its contents (nothing inside it moves), its handle in `accent_text`, drawn over the others. No
   shadow, no growing, no gradient. It follows the finger 1:1 and stops at its own list's first or last slot (the main

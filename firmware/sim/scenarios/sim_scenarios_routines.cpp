@@ -13,7 +13,7 @@
 //   routine_edit.drag_scroll Deadlifts held at the bottom edge: the page scrolls by itself, the drop lands it last
 //   routine_edit.drag_variant a B1 row held at the bottom edge: the scroll stops at B1's end, the row lands last in B1
 //   routine_edit.drag_cancel an input reset mid-drag: the row slides back, nothing changes; a new drag still works
-//   routine_edit.reorder_one a variant of one exercise: no drag handle on its row
+//   routine_edit.reorder_one a variant of one exercise: no drag handle on its row, its value on the others' edge
 //   routine_edit.add         the ADD EXERCISE layer; a tap adds a row
 //   routine_edit.type        the type layer
 //   routine_edit.discard     back after a change asks: CANCEL keeps it, DISCARD writes nothing
@@ -476,10 +476,17 @@ void open_editor_reorder_one() {
   lv_obj_t* only = lv_obj_get_child(list, -1);  // B3's one row
   expect(lv_label_get_text(lv_obj_get_child(lv_obj_get_child(only, 1), 0)) == std::string("Bench press"),
          "B3's row is not the last of the list");
-  const lv_area_t end = get_area(lv_obj_get_child(only, -1));
-  expect(end.x2 - end.x1 + 1 != ui_kit::kMinTouchPx, "a list of one row has a drag handle");
-  const lv_area_t b2 = get_area(lv_obj_get_child(get_edit_row(2, 5), -1));
-  expect(b2.x2 - b2.x1 + 1 == ui_kit::kMinTouchPx, "B2's rows lost their drag handles");
+  // Its end is an empty slot as wide as a handle: no handle, the value on the other rows' edge.
+  lv_obj_t* end = lv_obj_get_child(only, -1);
+  expect(lv_obj_get_child_count(end) == 0, "a list of one row has a drag handle");
+  lv_obj_t* b2_row = get_edit_row(2, 5);
+  const lv_area_t b2 = get_area(lv_obj_get_child(b2_row, -1));
+  expect(b2.x2 - b2.x1 + 1 == ui_kit::kMinTouchPx && lv_obj_get_child_count(lv_obj_get_child(b2_row, -1)) == 1,
+         "B2's rows lost their drag handles");
+  const int32_t value_x2 = get_area(lv_obj_get_child(only, -2)).x2;
+  const int32_t b2_value_x2 = get_area(lv_obj_get_child(b2_row, -2)).x2;
+  expect(value_x2 == b2_value_x2, "the one row's value ends at x " + std::to_string(value_x2) + ", the others' at " +
+                                      std::to_string(b2_value_x2));
   check_page("routine_edit.reorder_one");
 }
 
