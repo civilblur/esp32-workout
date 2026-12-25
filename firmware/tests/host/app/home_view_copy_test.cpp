@@ -73,10 +73,11 @@ TEST_CASE("home_view: the notice by priority") {
   CHECK(text(make_status(JournalState::unavailable, total), due) ==
         "Storage: Can't read the log. Nothing was erased");
   CHECK(text(make_status(JournalState::read_only, total), due) ==
-        "Storage: Newer log version. Nothing is saved");
+        "Storage: Newer log. Update the firmware");
   CHECK(text(make_status(JournalState::ok, total - journal::kSetReserveBytes + 1), due) ==
         "Storage: Log full. New sets can't be saved");
-  CHECK(text(make_status(JournalState::ok, total * 80 / 100 + 1), due) == "Storage: The training log is 80 % full");
+  CHECK(text(make_status(JournalState::ok, total * 80 / 100 + 1), due) ==
+        "Storage: Log 80 % full. Sets stop when full");
   // The reminder says what to do, not the days again: LAST SESSION shows those, in the warning colour.
   CHECK(text(make_status(), due) == "Reminder: Train today");
   CHECK(text(make_status(), {reminder::Notice::heads_up, 2, 1}) == "Heads-up: Train by tomorrow");
@@ -220,7 +221,7 @@ TEST_CASE("home_view: the key names the routine and the variant the button opens
   CHECK(app::ui::get_home_view_key(other) != key);
 }
 
-TEST_CASE("home_view: a running session without a routine has no action") {
+TEST_CASE("home_view: a running session without its routine opens what it logged") {
   history::TrainingState state = make_seed_state();
   const int64_t now = make_december_ms(24);
   const auto routine = state.routines[1];
@@ -234,10 +235,17 @@ TEST_CASE("home_view: a running session without a routine has no action") {
   REQUIRE(view.card);
   CHECK(view.card->label == "In progress");
   CHECK(view.card->detail == "1 set logged · 12 min ago");
-  CHECK(view.card->routine_name.empty());
-  CHECK_FALSE(view.card->can_open);
-  CHECK_FALSE(app::ui::can_open_running(summary(), state));
+  CHECK(view.card->routine_name == "Back to session");
+  CHECK(view.card->can_open);
+  CHECK(app::ui::can_open_running(summary(), state));
   CHECK(app::ui::make_pill_text(summary(), state) == "Back to session");
+
+  // Its only logged exercise deleted: nothing to show, no action.
+  for (auto& exercise : state.exercises) {
+    if (exercise.id == routine.entries.front().exercise_id) exercise.is_hidden = true;
+  }
+  CHECK_FALSE(build(state, now).card->can_open);
+  CHECK_FALSE(app::ui::can_open_running(summary(), state));
 }
 
 TEST_CASE("home_view: a routine emptied in the editor is not offered") {
@@ -250,7 +258,7 @@ TEST_CASE("home_view: a routine emptied in the editor is not offered") {
   CHECK(view.card->routine_id == state.routines[1].id);
 }
 
-TEST_CASE("home_view: a running variant with nothing to show has no action") {
+TEST_CASE("home_view: a running variant with nothing to show opens what it logged") {
   history::TrainingState state = make_seed_state();
   const int64_t now = make_december_ms(24);
   auto& routine = state.routines[1];
@@ -259,6 +267,6 @@ TEST_CASE("home_view: a running variant with nothing to show has no action") {
   routine.entries.clear();
   routine.variants[0].clear();  // the other variant still has its own
   const auto summary = history::make_home_summary(state, {now, false});
-  CHECK_FALSE(app::ui::can_open_running(summary, state));
-  CHECK_FALSE(build(state, now).card->can_open);
+  CHECK(app::ui::can_open_running(summary, state));
+  CHECK(build(state, now).card->can_open);
 }

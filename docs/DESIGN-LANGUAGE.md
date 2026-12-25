@@ -57,10 +57,12 @@ One composed screen, top to bottom (mockup `Home.dc.html`):
 
 - **THIS WEEK** is HOME's `hero` (96 px, accent, the target `/ 2` as its unit): the number the screen exists for.
 - **LAST SESSION** beside it in `readout` (a figure; the words "Today" and "None yet" in `item`, so only figures read
-  big), and under it, 8 px apart, the one notice: a storage problem first, else the reminder or its heads-up (label
-  over a one-line text, warn). The column stays within the hero's height, so the heat map never moves. A due reminder
-  turns LAST SESSION's figure warn (its unit stays dim) and its notice says what to do, REMINDER / "Train today",
-  never the days again.
+  big, on the figure's baseline in its 44 px line, so the notice under them stands where it does under a figure). Its
+  column starts on the first heat-map month at least 32 px right of the hero (SEP with the demo), so LAST SESSION's
+  label lines up with that month's; with no month that far, 32 px after the hero. Under it, 8 px apart, the one
+  notice: a storage problem first, else the reminder or its heads-up (label over a one-line text, warn). The column
+  stays within the hero's height, so the heat map never moves. A due reminder turns LAST SESSION's figure warn (its
+  unit stays dim) and its notice says what to do, REMINDER / "Train today", never the days again.
 - **Heat map** across the width, 24 px under the readouts: as many weeks as reach the right margin (21 with the demo
   on 24 December), squares stay 10 px; a first month left narrower than its name is left out whole.
 - **Split bar** (GLOSSARY) at the foot, full width with its line over it, 72 px, 8 px above the tab bar: the label
@@ -76,12 +78,14 @@ One composed screen, top to bottom (mockup `Home.dc.html`):
 
 The routine editor's REORDER (mockup `RoutineEdit.dc.html`, states `order` and `drag`):
 
-- REORDER latches and reads DONE (a check icon) while on; DONE leaves the mode. In the mode the rows take no edit tap;
-  each keeps its value (`3 × 8`, `B1 or B2`) and shows the drag handle (GLOSSARY) where the chevron was: Material's
-  six-dot `drag_indicator` in `dim`, right-aligned in a 48 px target. A list of one row (a variant of one exercise)
-  gets no handle: it has nowhere to go.
+- REORDER reads DONE (a check icon) while on; DONE leaves the mode. Both are plain buttons (separator outline, label
+  words, no fill), so SAVE stays the one filled button (ruling 2026-12-25, after the UX review). In the mode the rows
+  take no edit tap; each keeps its value (`3 × 8`, `B1 or B2`) and shows the drag handle (GLOSSARY)
+  where the chevron was: Material's six-dot `drag_indicator` in `dim`, right-aligned in a 48 px target. A list of one
+  row (a variant of one exercise) gets no handle: it has nowhere to go; an empty 48 px slot keeps its value on the
+  other rows' edge.
 - A press on the handle lifts the row at once; a long press anywhere on the row too; a plain swipe still scrolls. One
-  row at a time per list: a press in another variant waits until the dropped row has settled.
+  row at a time per list: a press in another variant does nothing until the dropped row has settled (150 ms).
 - The lifted row: `accent_fill` (opaque, so the rows sliding under it don't show) with a 2 px `accent` outline on its
   box's edges, drawn over its contents (nothing inside it moves), its handle in `accent_text`, drawn over the others. No
   shadow, no growing, no gradient. It follows the finger 1:1 and stops at its own list's first or last slot (the main

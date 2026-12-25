@@ -262,6 +262,9 @@ within a round trip, and with the server down SNTP carries on (D3). The web app 
 
 ### The synced rest end
 
+Plan 5b builds the format and the web's side first (`2026-12-25-web-session-design.md`, "Order with plan 6d"): server
+time, `rest`, the web's `serverNow()`, and also a session's `variant` and a set's `hidden` on a web write.
+
 A session record's `data` gains an optional `rest`: `{"set_id":"<the set>","ends_at_ms":N}`. The rest end is
 `rest.ends_at_ms` when `rest.set_id` is the session's last counted set, else that set's `logged_at_ms` + its rest
 (× 1000). `+1 MIN` writes the session record with `ends_at_ms` = the current end + 60 000, on the device and (plan 5b)

@@ -120,7 +120,7 @@ void set_text(lv_obj_t* label, std::string_view text);
 void set_tone(lv_obj_t* label, Tone tone);
 
 // One part of a mixed line: its words, its tone, and its own role when it differs from the line's (a small unit after
-// a figure); parts share one baseline.
+// a figure); parts share one baseline, the line role's even when no part is in it (a word on a figure's line).
 struct TextPart {
   std::string text;
   Tone tone = Tone::normal;

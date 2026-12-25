@@ -20,8 +20,9 @@ class HomeController {
  public:
   struct Hooks {
     std::function<void()> on_pill_changed;  // the status bar's pill has other words
-    // HOME, the pill or OTHER ROUTINE asks for the session screen.
-    std::function<void(const journal::RecordId& routine_id, int32_t variant_index)> open_session;
+    // HOME, the pill or OTHER ROUTINE asks for the session screen: a routine's, or the running session's (its routine
+    // may be gone: SessionController).
+    std::function<void(const std::optional<journal::RecordId>& routine_id, int32_t variant_index)> open_session;
   };
 
   // The clock service must be started (record_time). The app calls refresh when the training store changes.
@@ -43,7 +44,7 @@ class HomeController {
   void update(bool is_forced);
   void post_tick(const history::HomeSummary& summary, int64_t now_ms);
   void open_other();
-  void open_session(const journal::RecordId& routine_id, int32_t variant_index);
+  void open_session(const std::optional<journal::RecordId>& routine_id, int32_t variant_index);
 
   AppPorts ports_;
   Hooks hooks_;

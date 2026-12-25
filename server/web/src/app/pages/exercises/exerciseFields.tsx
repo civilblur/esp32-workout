@@ -104,10 +104,11 @@ export function NoteField({ draft, onChange, error }: FieldProps & { error: stri
 /** The exercise how-to (GLOSSARY): one step per line, after the note. */
 export function StepsField({ draft, onChange, error }: FieldProps & { error: string | undefined }) {
   const unseen = unseenOnBoard(draft.how);
+  const help = words.stepsHelp(utf8Length(draft.how), HOW_BYTES);
   return (
     <SbField
       label={words.steps}
-      description={[words.stepsHelp(utf8Length(draft.how), HOW_BYTES), ...(unseen.length > 0 ? [words.stepsUnseen(unseen.join(' '))] : [])].join('. ')}
+      description={unseen.length > 0 ? `${help}. ${words.stepsUnseen(unseen.join(' '))}` : help}
       error={error}
     >
       <SbField.TextArea

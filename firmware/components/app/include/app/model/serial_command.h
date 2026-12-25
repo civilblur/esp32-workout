@@ -6,7 +6,7 @@
 //   tap X Y                      a tap at X,Y as the screen shows it
 //   drag X0 Y0 X1 Y1 MS          a drag from X0,Y0 to X1,Y1 over MS ms
 //   tap-text TEXT                a tap on the first visible label showing exactly TEXT (app/find_label.h)
-//   type TEXT                    TEXT typed on the visible keyboard, a key tap per letter (spaces kept)
+//   type TEXT                    TEXT typed on the visible keyboard or number pad, a key tap per letter (spaces kept)
 //   wifi-join SSID_HEX [PW_HEX]  joins that network (hex, so spaces and any byte pass; never logged with its values)
 //   memory                       one memory line
 //   log-dump                     the log ring and the event log (logbook::print_log_dump), off the main loop

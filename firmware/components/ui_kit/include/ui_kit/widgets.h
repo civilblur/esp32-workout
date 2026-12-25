@@ -181,8 +181,9 @@ lv_obj_t* make_section_footer(lv_obj_t* parent, const BilingualText& text);
 // Makes rows of one grouped list reorderable by a drag: rows are consecutive children of the list (all of them, or
 // one group of them, as a variant's rows under its header), in their order. Each row gets the drag handle at its end
 // (drag_indicator in secondary_label, right-aligned in a Size::touch wide target the row's height) and takes no tap;
-// fewer than two rows get nothing (is_reorderable). A press on the handle lifts the row at once, a long press anywhere
-// on the row too; a plain swipe still scrolls the page. One drag at a time per list, whichever group (ReorderGuard).
+// a single row gets an empty slot of the handle's width instead (is_reorderable), so its value keeps the others'
+// edge. A press on the handle lifts the row at once, a long press anywhere on the row too; a plain swipe still
+// scrolls the page. One drag at a time per list, whichever group (ReorderGuard).
 // The lifted row (accent_fill, a 2 px accent outline on its edges over its contents, its handle in accent_text) is
 // drawn over the others and follows the finger 1:1 within its rows; the others slide (ease out, kReorderSlideMs) to
 // open the gap where it would land, an empty ruled row; near the page's top or bottom edge the page scrolls by itself,
@@ -213,9 +214,6 @@ void place_in_bar(lv_obj_t* obj, BarPlace place);
 // Turns a button grey and untappable (is_enabled false: off outline, secondary_label words, no fill, in every style),
 // or back (true).
 void set_button_enabled(lv_obj_t* button, bool is_enabled);
-
-// Keeps a button in its pressed look, outline and words in the accent (a mode that is on), or lets it back.
-void set_button_latched(lv_obj_t* button, bool is_latched);
 
 // A full-width button, 48 px tall. Set a width to make it narrower, or is_content_width: as wide as its words and
 // Gap::columns beside them. icon (ui_kit/icons.h, may be nullptr): an icon before the words (Gap::icon_text), in their
@@ -387,6 +385,9 @@ void update_code_boxes(lv_obj_t* boxes, const CodeBoxesSpec& spec);
 lv_obj_t* make_number_pad(lv_obj_t* parent, std::function<void(char digit)> on_digit, std::function<void()> on_delete);
 // false: every key is drawn off and dim and takes no tap; true: normal again. May be called from a key's own tap.
 void set_number_pad_enabled(lv_obj_t* pad, bool is_enabled);
+// The centre of obj's digit key showing key ("0" to "9"); none when obj is no make_number_pad pad or has no such key.
+// For the simulator's finger and the device's serial `type` (app::find_key_centre).
+std::optional<lv_point_t> get_number_pad_key_centre(lv_obj_t* obj, std::string_view key);
 
 // ---- Frames and layers (DESIGN-LANGUAGE "Close or back") ----
 
@@ -519,6 +520,9 @@ void set_side_row_selected(lv_obj_t* row, bool is_selected);
 // left, the month labels above; an accent line 4 px under a fulfilled week. As large as its spec, or with
 // spec.max_width the newest weeks that fit it (a first month left narrower than its name is left out whole).
 lv_obj_t* make_heat_map(lv_obj_t* parent, const HeatMapSpec& spec);
+// Where each month shown starts (its first square and its label), from the map's left edge, as make_heat_map draws spec
+// (its weeks fitted to max_width first): another column can line up with one.
+std::vector<int32_t> get_heat_map_month_lefts(const HeatMapSpec& spec);
 
 // One mark per tone in a row: 14 x 3 px, 3 apart; large: 20 x 4, 4 apart. done: the text colour; next: accent;
 // open: off.

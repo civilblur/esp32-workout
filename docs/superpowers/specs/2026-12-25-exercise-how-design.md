@@ -52,8 +52,8 @@ changes. The 15 exercises get `how` and revision 1. Then:
 
 ## Where it shows
 
-The field is labelled **STEPS** wherever it is labelled (board and web; the web's error is "Steps: up to 600
-at most"); "How to" names only the how-to layer and the controls that open it. The **note** is the owner's own
+The field is labelled **STEPS** wherever it is labelled (board and web; the web's error is "Steps: too long,
+600 bytes at most"); "How to" names only the how-to layer and the controls that open it. The **note** is the owner's own
 reminder ("seat at 4"), the steps are how the movement is done; NOTE always comes before STEPS.
 
 | Surface | What |

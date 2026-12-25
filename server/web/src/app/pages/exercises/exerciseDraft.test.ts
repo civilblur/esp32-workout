@@ -104,7 +104,12 @@ test('the steps keep to 600 bytes', () => {
 
 test("the characters the board's font cannot draw, each once", () => {
   expect(unseenOnBoard('1. Up.\n2. Down, 2 s – ändå… ×')).toEqual([]);
-  expect(unseenOnBoard('💪 Lift 漢 💪\t')).toEqual(['💪', '漢', '\t']);
+  expect(unseenOnBoard('💪 Lift 漢 💪\t')).toEqual(['💪', '漢', 'U+0009']);
+});
+
+test('a character with no look of its own is named by its code', () => {
+  // A tab, a zero-width space, a line separator: shown as is, the warning would read as a gap.
+  expect(unseenOnBoard('a\tb\u200bc\u2028d\u0001')).toEqual(['U+0009', 'U+200B', 'U+2028', 'U+0001']);
 });
 
 test('the equipment select names the handles', () => {

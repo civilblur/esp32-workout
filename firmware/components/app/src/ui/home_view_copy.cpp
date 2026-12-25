@@ -8,6 +8,7 @@
 
 #include "copy/copy.h"
 #include "routines/model/routine.h"
+#include "session/model/session_rules.h"
 
 namespace app::ui {
 
@@ -107,7 +108,7 @@ history::ui::HomeNotice make_storage_notice(CopyId id) { return {get_word(CopyId
 std::optional<history::ui::HomeNotice> make_notice(const journal::JournalStatus& journal,
                                                    const reminder::ReminderView& reminder) {
   if (journal.state == journal::JournalState::unavailable) return make_storage_notice(CopyId::storage_unreadable);
-  if (journal.state == journal::JournalState::read_only) return make_storage_notice(CopyId::storage_read_only);
+  if (journal.state == journal::JournalState::read_only) return make_storage_notice(CopyId::home_storage_read_only);
   if (journal.total_bytes > 0) {
     if (journal.total_bytes - journal.used_bytes < journal::kSetReserveBytes) {
       return make_storage_notice(CopyId::storage_full);
@@ -138,21 +139,31 @@ void set_routine(history::ui::HomeCard& card, const routines::Routine& routine, 
 }
 
 bool is_openable(const history::RunningSummary& running, const history::TrainingState& state) {
+  const auto is_shown = [&state](const journal::RecordId& id) {
+    const exercises::Exercise* exercise = state.find_exercise(id);
+    return exercise != nullptr && !exercise->is_hidden;
+  };
+  // What the session screen would list: the running variant's exercises, else (the routine gone or emptied) the ones
+  // the session logged.
   const routines::Routine* routine = running.routine_id ? state.find_routine(*running.routine_id) : nullptr;
-  if (routine == nullptr) return false;
-  // What the session screen would list: the running variant's exercises.
-  return std::ranges::any_of(routines::get_session_items(*routine, running.variant_index),
-                             [&state](const routines::SessionItem& item) {
-                               const exercises::Exercise* exercise = state.find_exercise(item.entry.exercise_id);
-                               return exercise != nullptr && !exercise->is_hidden;
-                             });
+  if (routine != nullptr && std::ranges::any_of(routines::get_session_items(*routine, running.variant_index),
+                                                [&](const routines::SessionItem& item) {
+                                                  return is_shown(item.entry.exercise_id);
+                                                })) {
+    return true;
+  }
+  return std::ranges::any_of(session::get_logged_exercise_ids(state.sets, running.session_id), is_shown);
 }
 
 history::ui::HomeCard make_running_card(const history::RunningSummary& running, const history::TrainingState& state) {
   history::ui::HomeCard card;
   card.label = get_word(CopyId::in_progress);
   const routines::Routine* routine = running.routine_id ? state.find_routine(*running.routine_id) : nullptr;
-  if (routine != nullptr) set_routine(card, *routine, running.variant_index);
+  if (routine != nullptr) {
+    set_routine(card, *routine, running.variant_index);
+  } else {
+    card.routine_name = get_word(CopyId::back_to_session);  // the pill's words: it opens what the session logged
+  }
   card.routine_id = running.routine_id;
   card.variant_index = running.variant_index;
   const std::string minutes = std::to_string(running.minutes_since_last_set);
