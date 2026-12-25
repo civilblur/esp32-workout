@@ -70,14 +70,22 @@ CODE="$code" jq -n '{code: env.CODE, name: "smoke device"}' |
 printf 'authorization: Bearer %s\n' "$(jq -er .token "$tmp/pair.json")" >"$tmp/device-header"
 echo "ok: paired"
 
-acked=$(api -H @"$tmp/device-header" -H 'content-type: application/json' \
-  --data-binary @"$fixtures/push-request.json" "$base/api/v1/sync" | jq -r .acked_seq)
-expect "push acked_seq" "$acked" 3
+api -H @"$tmp/device-header" -H 'content-type: application/json' \
+  --data-binary @"$fixtures/push-request.json" "$base/api/v1/sync" >"$tmp/push.json"
+expect "push acked_seq" "$(jq -r .acked_seq "$tmp/push.json")" 3
+db_id=$(jq -r .db_id "$tmp/push.json")
+[[ "$db_id" =~ ^[0-9a-f]{32}$ ]] || fail "push db_id: not 32 lowercase hex"
+echo "ok: push db_id is 32 hex"
 
 pulled() {
   api -H @"$tmp/device-header" "$base/api/v1/changes?since=0" | jq -r '.records | length'
 }
 expect "pulled records" "$(pulled)" 25
+
+pulled_db_id() {
+  api -H @"$tmp/device-header" "$base/api/v1/changes?since=0" | jq -r .db_id
+}
+expect "pull db_id" "$(pulled_db_id)" "$db_id"
 
 count=$(api -b "$tmp/cookies" "$base/api/v1/stats/training-days?range=4w&today=2026-12-24" |
   jq -r '.weeks[] | select(.start == "2026-12-21") | .count')
@@ -86,6 +94,7 @@ expect "training days in the week of 12-21" "$count" 1
 docker restart "$name" >/dev/null
 wait_health
 expect "pulled records after restart" "$(pulled)" 25
+expect "db_id after restart" "$(pulled_db_id)" "$db_id"
 
 docker exec "$name" sh -c 'ls /data/backup/workout-*.db' >/dev/null || fail "no backup in /data/backup"
 echo "ok: backup exists"
