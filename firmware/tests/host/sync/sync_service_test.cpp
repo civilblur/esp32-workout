@@ -734,3 +734,32 @@ TEST_CASE("sync.web_hide_of_a_logged_set_is_pulled") {
   CHECK_FALSE(rig.has_log("not stored"));
   CHECK(rig.get_marks().pull_cursor == rig.server.get_last_change_no());
 }
+
+TEST_CASE("sync.logged_set_is_counted_at_once_and_sent_soon") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  rig.log_set();
+  rig.advance(30'000);
+  REQUIRE(server_sync::make_status_word(rig.service->get_status()) == "SYNCED");
+  rig.log_set();
+  CHECK(server_sync::make_status_word(rig.service->get_status()) == "1 WAITING");
+  REQUIRE_FALSE(rig.announced.empty());
+  CHECK(rig.announced.back().waiting_count == 1);
+  rig.advance(1'000);
+  CHECK(server_sync::make_status_word(rig.service->get_status()) == "SYNCED");
+  CHECK(rig.count_own_on_server() == 3);
+}
+
+TEST_CASE("sync.set_logged_during_a_pull_is_sent_right_after") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  rig.server.reply_delay_ms = 3'000;
+  rig.service->sync_now();
+  rig.settle();
+  REQUIRE(rig.service->is_pulling());
+  rig.log_set();
+  rig.advance(3'000);  // the pull ends
+  rig.server.reply_delay_ms = 0;
+  rig.advance(1'000);
+  CHECK(rig.count_own_on_server() == 2);
+}

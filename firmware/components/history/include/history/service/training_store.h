@@ -58,6 +58,8 @@ class TrainingStore {
   void store_pulled(std::vector<journal::Record> records, std::function<void(shared::Result<int32_t>)> on_done);
 
   std::function<void()> on_changed;  // after a write is applied, before its on_done
+  // After a write of the device's own records is applied (never a pulled one): there is something to send.
+  std::function<void()> on_own_write;
 
  private:
   struct Version {

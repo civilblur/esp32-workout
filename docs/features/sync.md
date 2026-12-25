@@ -56,8 +56,11 @@ goes from under a finger. STATS and ROUTINES are built again only when what they
 
 - A cycle 2 s after the link comes up (`kLinkUpDelayMs`), every 15 min (`kCycleEveryMs`) and at once on `sync_now`
   (which ends a backoff) or after a pairing.
-- Every 30 s (`kOutboxCheckMs`) the waiting count is computed (`last_seq − acked_seq`); records waiting and no cycle
-  or backoff → a cycle. So a logged set goes within 30 s.
+- After a write of the device's own records (`TrainingStore::on_own_write`) the waiting count (`last_seq − acked_seq`,
+  from the writer's cached values) is computed at once, and 1 s later (`kOwnWritePushMs`) a cycle starts, unless one
+  runs or a backoff is waited out. So a logged set reads `1 WAITING` at once and goes within seconds. A write during a
+  cycle's pull starts the next cycle 1 s after it ends.
+- Every 30 s (`kOutboxCheckMs`) the count is computed again; records waiting and no cycle or backoff → a cycle.
 - Offline: the next cycle after 30 s, 60 s, 120 s, 300 s, then 900 s (`get_retry_delay_ms`). Refused: after 15 min
   (`kRefusedRetryMs`). Journal full: the pull stops; the next cycle in 15 min, and a logged set still goes at the next
   outbox check. Not paired after a 401: nothing until a new pairing.
@@ -76,7 +79,7 @@ run: the next start sends the same batch again, which the server keeps (`kept`) 
 
 - Task 7: the ack moves only on `acked`, or past one record on `skip_first`; a short ack or a `next` that doesn't
   move is a backoff, never a tight loop; the status word puts SYNC STOPPED (refused, journal full) before N WAITING.
-- Task 9: sync runs at link up, 30 s after an append and every 15 min, not after every finished session (a set reaches
+- Task 9: sync runs at link up, soon after an append (1 s; final review) and every 15 min, not after every finished session (a set reaches
   the server minutes after it is logged; the 15 min pull brings the web app's sets). A read-only journal still pushes
   (it gets the sets off a failing flash; its ack can't be saved, so it resends each run). Home Assistant options
   (`PUT /api/v1/ha-options`) are not sent in plan 4.

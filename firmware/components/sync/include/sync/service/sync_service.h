@@ -48,7 +48,8 @@ class SyncService {
   SyncService(const SyncService&) = delete;
   SyncService& operator=(const SyncService&) = delete;
 
-  void start();                  // reads the store and the marks; nothing goes out before set_link_up(true)
+  // Reads the store and the marks, and takes training.on_own_write; nothing goes out before set_link_up(true).
+  void start();
   void set_link_up(bool is_up);  // up: a cycle after kLinkUpDelayMs
   void sync_now();               // a cycle at once when one may start (ends a backoff)
   SyncStatus get_status() const { return status_; }
@@ -81,6 +82,7 @@ class SyncService {
   void cancel_schedule() { ++schedule_number_; }
   void post_outbox_check();
   void check_outbox();
+  void on_own_write();  // counted at once, sent kOwnWritePushMs later
 
   void push();
   void on_outbox(shared::Result<std::vector<journal::Record>> read);
@@ -123,6 +125,7 @@ class SyncService {
   uint32_t schedule_number_ = 0;  // a scheduled cycle whose number is no longer this one does nothing
   bool is_backing_off_ = false;   // the scheduled cycle is a retry after a failure: the outbox check waits for it
   int32_t failure_count_ = 0;     // cycles in a row that couldn't reach the server
+  bool has_unsent_write_ = false;  // an own write the running cycle's outbox reads may have missed
   int32_t db_change_count_ = 0;   // database changes in a row, with no acked push or pulled page between them
 
   // The running cycle.

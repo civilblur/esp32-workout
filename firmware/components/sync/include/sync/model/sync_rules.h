@@ -24,6 +24,7 @@ inline constexpr int32_t kPullLimit = 100;       // records per pull page
 inline constexpr size_t kPulledChunkMax = 25;    // pulled records per journal append
 inline constexpr uint32_t kCycleEveryMs = 900'000;
 inline constexpr uint32_t kOutboxCheckMs = 30'000;
+inline constexpr uint32_t kOwnWritePushMs = 1'000;  // after an own write: a set and its undo go together
 inline constexpr uint32_t kLinkUpDelayMs = 2'000;
 inline constexpr uint32_t kBusyRetryMs = 1'000;
 inline constexpr uint32_t kReplyDeadlineMs = 60'000;

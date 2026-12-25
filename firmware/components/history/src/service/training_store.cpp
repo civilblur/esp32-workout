@@ -276,6 +276,7 @@ void TrainingStore::write(std::vector<journal::Record> records, journal::AppendK
                    if (written) {
                      for (const journal::Record& record : *written) apply(record);
                      if (on_changed) on_changed();
+                     if (on_own_write) on_own_write();
                    }
                    on_done(std::move(written));
                  });

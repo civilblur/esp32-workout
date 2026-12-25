@@ -71,6 +71,9 @@ void SyncService::start() {
   marks_ = ports_.journal.get_sync_marks();
   status_.state = token_.empty() ? SyncState::not_paired : SyncState::paired;
   is_started_ = true;
+  ports_.training.on_own_write = [this, alive = std::weak_ptr<bool>(alive_)] {
+    if (!alive.expired()) on_own_write();
+  };
   refresh_waiting();
   announce();
   post_outbox_check();
@@ -217,6 +220,16 @@ void SyncService::check_outbox() {
   if (status_.waiting_count > 0 && !is_cycle_running_ && !is_backing_off_) sync_now();
 }
 
+// The count is read from the writer's cached values, which the write's job brought. A backoff is waited out.
+void SyncService::on_own_write() {
+  has_unsent_write_ = true;
+  refresh_waiting();
+  announce();
+  ports_.scheduler.post_delayed_job(kOwnWritePushMs, [this, alive = std::weak_ptr<bool>(alive_)] {
+    if (!alive.expired()) check_outbox();
+  });
+}
+
 // The cycle relies on the journal writer and the store answering every job (their contract): a job that never
 // answered would leave is_cycle_running_ set and sync stopped for the run.
 void SyncService::begin_cycle() {
@@ -258,6 +271,7 @@ void SyncService::post_in_cycle(uint32_t delay_ms, std::function<void()> step) {
 
 void SyncService::push() {
   is_pulling_ = false;  // also a full resend after a pull found another database
+  has_unsent_write_ = false;
   ports_.journal.read_outbox(marks_.acked_seq, kPushBatchMax,
                              in_cycle([this](shared::Result<std::vector<journal::Record>> read) {
                                on_outbox(std::move(read));
@@ -508,7 +522,7 @@ void SyncService::end_cycle(SyncState state, std::string_view code) {
       failure_count_ = 0;
       const journal::RecordTime now = ports_.record_time();
       if (!now.is_approximate) status_.synced_at_unix_s = now.unix_ms / 1000;
-      schedule_cycle(kCycleEveryMs, false);
+      schedule_cycle(has_unsent_write_ ? kOwnWritePushMs : kCycleEveryMs, false);
       break;
     }
     case SyncState::offline: {

@@ -48,7 +48,9 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
    Once the account exists, a later code needs `/api/v1/login` with the name and password instead of `/setup`.
 3. On the board, Settings → Server: type `<Mac's LAN address>:8787` (`ipconfig getifaddr en0` prints the address), then
    PAIR and the code.
-4. Log a set and watch the status word go `1 WAITING` → `SYNCED` (within about 30 s).
+4. Log a set, then leave the session (the session screen has no status bar). The status word reads `SYNCED` (it may
+   show `1 WAITING` for a few seconds first), and Settings → Server → Status reads `Synced <time>` with a time at or
+   after the set.
 
 After pairing, for the next session:
 
