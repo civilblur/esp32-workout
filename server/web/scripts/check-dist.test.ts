@@ -15,10 +15,16 @@ test.each([
   'import * as a from "./a.js"',
   'var a=1;export{a};',
   'export default 1;',
+  'addEventListener("install",()=>import("./a.js"))',
 ])('a worker holding %s is refused', (worker) => {
   const problems = findDistProblems({ ...clean, 'sw.js': worker });
   expect(problems).toHaveLength(1);
   expect(problems[0]).toContain('sw.js');
+});
+
+test('a worker with the build hash not filled in is refused (W18)', () => {
+  const problems = findDistProblems({ ...clean, 'sw.js': 'const c=`sibyl-__BUILD_HASH__`;' });
+  expect(problems).toEqual(['sw.js: holds __BUILD_HASH__; the build did not fill it in']);
 });
 
 test.each(['test-setup-token-0001', 'secret1', 'secret2', 'sibyl_session=abc'])(

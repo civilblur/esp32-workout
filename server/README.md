@@ -23,9 +23,12 @@ From the repo root:
 ```
 server/tools/vendor.sh
 (cd server/web && npm ci)             # the web app's packages
-server/tools/docker-build.sh          # builds the web app, then sibyl-workoutd:local with the network off; never `compose build`
+server/tools/docker-build.sh          # on a clean main: builds the web app, then the image with the network off; never `compose build`
 docker compose -f server/compose.yaml up -d
 ```
+
+The build tags `sibyl-workoutd:<short sha>`. `sibyl-workoutd:local`, the tag compose runs, comes only from a clean
+tree at main's commit.
 
 The container `server-workoutd-1` (service `workoutd`) listens on port 8787 and restarts unless stopped. It runs as uid 10001.
 

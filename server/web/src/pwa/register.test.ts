@@ -23,3 +23,11 @@ test.each([
   registerServiceWorker();
   expect(register).toHaveBeenCalledTimes(calls);
 });
+
+test('a browser without service workers registers nothing', () => {
+  Reflect.deleteProperty(navigator, 'serviceWorker');
+  vi.stubEnv('PROD', true);
+  vi.stubGlobal('isSecureContext', true);
+  expect(() => registerServiceWorker()).not.toThrow();
+  expect(register).not.toHaveBeenCalled();
+});

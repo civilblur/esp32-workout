@@ -13,11 +13,19 @@ const SHOWCASE_TEXT = ['__showcase', '.examples.tsx'];
 const MODULE_STATEMENT =
   /(?:^|[;{}\n])\s*(?:import\s*(?:["'{*]|[\w$]+\s*(?:,|\bfrom\b))|export\s*(?:[{*]|(?:default|const|let|var|function|class|async)\b))/;
 
+/** Service workers refuse `import()` when it runs, not when they install. */
+const DYNAMIC_IMPORT = /\bimport\s*\(/;
+/** vite.config.ts replaces it; left in, every build would share one cache name. */
+const BUILD_HASH = '__BUILD_HASH__';
+
 export function findDistProblems(files: Record<string, string>): string[] {
   const problems = REQUIRED.filter((path) => !(path in files)).map((path) => `${path}: missing`);
   for (const [path, text] of Object.entries(files)) {
-    if (path === 'sw.js' && MODULE_STATEMENT.test(text)) {
-      problems.push(`${path}: holds an import or export; it must be a classic script`);
+    if (path === 'sw.js') {
+      if (MODULE_STATEMENT.test(text) || DYNAMIC_IMPORT.test(text)) {
+        problems.push(`${path}: holds an import or export; it must be a classic script`);
+      }
+      if (text.includes(BUILD_HASH)) problems.push(`${path}: holds ${BUILD_HASH}; the build did not fill it in`);
     }
     for (const secret of SECRETS) {
       if (text.includes(secret)) problems.push(`${path}: holds the secret ${secret}`);

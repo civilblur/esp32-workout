@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Run the built image and walk the whole API once: setup, pair, push, pull, stats, restart, backup, user.
+# IMAGE names the image; by default the one docker-build.sh tagged for HEAD.
 # Uses only its own container and volume. Prints status lines only, never a token, cookie or pairing code (R48).
 set -euo pipefail
 server="$(cd "$(dirname "$0")/.." && pwd)"
 fixtures="$server/../protocol/fixtures"
 
+image=${IMAGE:-sibyl-workoutd:$(git -C "$server/.." rev-parse --short HEAD)}
 name=workoutd-smoke
 volume=workoutd-smoke-data
 base=http://127.0.0.1:18787
@@ -30,6 +32,8 @@ expect() { # <what> <got> <want>
   echo "ok: $1 = $3"
 }
 
+echo "image: $image"
+
 wait_health() {
   for _ in $(seq 1 40); do
     if curl -fsS --max-time 2 "$base/api/v1/health" >/dev/null 2>&1; then
@@ -54,7 +58,7 @@ docker volume create "$volume" >/dev/null
 WORKOUTD_SETUP_TOKEN=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 export WORKOUTD_SETUP_TOKEN
 docker run -d --name "$name" --pull=never -p 127.0.0.1:18787:8787 -v "$volume:/data" \
-  -e WORKOUTD_SETUP_TOKEN sibyl-workoutd:local >/dev/null
+  -e WORKOUTD_SETUP_TOKEN "$image" >/dev/null
 wait_health
 
 # The embedded web app, not the placeholder: its root element, its script, and no page under /api.
@@ -65,6 +69,9 @@ script=$(grep -o '/assets/[^"]*\.js' <<<"$page" | head -n 1) || fail "GET /: nam
 got=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code} %{content_type}' "$base$script")
 [[ "$got" =~ ^200\ (text|application)/javascript ]] || fail "GET $script: got '$got'"
 echo "ok: the script is served as JavaScript"
+got=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code} %{content_type} %header{cache-control}' "$base/sw.js")
+[[ "$got" =~ ^200\ (text|application)/javascript\ no-cache$ ]] || fail "GET /sw.js: got '$got'"
+echo "ok: the service worker is served as JavaScript, not cached"
 got=$(curl -sS --max-time 10 -o "$tmp/nope.json" -w '%{http_code} %{content_type}' "$base/api/v1/nope")
 expect "GET /api/v1/nope" "$got $(jq -r .error "$tmp/nope.json")" "404 application/json not_found"
 

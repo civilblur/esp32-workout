@@ -64,6 +64,9 @@ Folders appear as they get their first file.
 
 The showcase is at `/__showcase` under `npm run dev`; a build leaves it out.
 
+Offline: the worker precaches only `/` and `/index.html`, and the second load fills the script and style cache, so
+the app works offline from the third load, and again only after one more online load following an update.
+
 ## Commands
 
 `npm run dev`, `npm run check` (typecheck, lint, tests), `npm run build` (ends with `scripts/check-dist.ts`), `npm run tokens` (after a token source change).
