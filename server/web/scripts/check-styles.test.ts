@@ -25,6 +25,9 @@ test('an animation, or a transition that moves, is only inside the no-preference
     '.a { transition: transform 150ms; }',
     '@media (hover: hover) { .a { transition: transform 150ms; } }',
     '@media (prefers-reduced-motion: reduce) { .a { animation: x 1s; } }',
+    '.a { transition: all 150ms; }',
+    '.a { transition: translate 150ms; }',
+    '.a { transition-property: scale; }',
   ];
   for (const css of moving) expect(findStyleViolations('src/ds/components/SbX/SbX.css', css), css).toHaveLength(1);
   const still = [

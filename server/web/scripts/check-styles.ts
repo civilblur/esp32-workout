@@ -6,7 +6,8 @@ const SCROLL =
 
 const MOTION_QUERY = '@media (prefers-reduced-motion: no-preference)';
 /** A declaration that moves something: an animation, or a transition of a transform. */
-const MOVING = /\b(animation(?:-name)?\s*:(?!\s*none\b)[^;}]+|transition(?:-property)?\s*:[^;}]*\btransform\b[^;}]*)/g;
+const MOVING =
+  /\b(animation(?:-name)?\s*:(?!\s*none\b)[^;}]+|transition(?:-property)?\s*:[^;}]*\b(?:transform|translate|scale|rotate|all)\b[^;}]*)/g;
 
 /**
  * DESIGN-LANGUAGE "Motion": in a style sheet, every declaration that moves something is inside the no-preference
