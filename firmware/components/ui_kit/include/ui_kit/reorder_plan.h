@@ -38,7 +38,7 @@ int32_t get_lifted_top(std::span<const ReorderRow> rows, size_t from, int32_t pr
                        int32_t scrolled_px);
 
 // What a drag ends in: the move to save (from, to), or nothing when the row is back where it was or the drag was
-// cancelled (the finger lost, the page left): then it slides back and nothing is saved.
+// cancelled (an input reset or a lost press): then it slides back and nothing is saved.
 std::optional<std::pair<size_t, size_t>> get_reorder_move(size_t from, size_t to, bool is_cancelled);
 
 // A list of fewer than two rows can't be reordered: it gets no drag handle.
