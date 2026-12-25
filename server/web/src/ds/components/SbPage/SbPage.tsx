@@ -98,7 +98,7 @@ export function SbPage({
           {back ? (
             <a href={back.href} onClick={navigate(back.href)} data-part="back" className="sb-state-layer">
               <SbIcon name="back" />
-              <SbText variant="label" size="sm" tone="inherit">
+              <SbText variant="label" size="sm" tone="inherit" className="line-clamp-2 min-w-0 wrap-anywhere">
                 {back.label}
               </SbText>
             </a>

@@ -105,6 +105,24 @@ async function expectWhole(text: Locator) {
   expect(cut, `${await text.textContent()} is cut off`).toBe(0);
 }
 
+/**
+ * The back link, the status and SAVE stand side by side inside the top bar: none over another, none off the screen.
+ * The status may take two lines.
+ */
+async function expectTopBarApart(control: Locator) {
+  const bar = page.locator('[data-component="SbPage"] > [data-part="bar"]');
+  const [around, back, status, action] = await Promise.all(
+    [bar, bar.getByRole('link'), bar.getByRole('status'), control].map(async (each) => (await each.boundingBox())!),
+  );
+  expect(back!.x + back!.width, 'the back link reaches the status').toBeLessThanOrEqual(status!.x);
+  expect(status!.x + status!.width, 'the status reaches SAVE').toBeLessThanOrEqual(action!.x);
+  expect(action!.x + action!.width, 'SAVE leaves the screen').toBeLessThanOrEqual(page.viewportSize()!.width);
+  for (const box of [back!, status!, action!]) {
+    expect(box.y).toBeGreaterThanOrEqual(around!.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(around!.y + around!.height);
+  }
+}
+
 /** SAVE, then wait until the server holds `expected` and the page has nothing unsaved; then load the page anew. */
 async function save(control: Locator, read: () => Promise<unknown>, expected: unknown) {
   await control.click();
@@ -243,13 +261,32 @@ test("a routine's rest is changed", async () => {
     await expect(page.getByRole('status')).toHaveText(copy.unsaved);
     await expectWhole(page.getByRole('status'));
     await expectWhole(heading(exercise));
-    // However many lines it takes, the status stays inside the top bar.
-    const bar = (await page.locator('[data-component="SbPage"] > [data-part="bar"]').boundingBox())!;
-    const status = (await page.getByRole('status').boundingBox())!;
-    expect(status.y).toBeGreaterThanOrEqual(bar.y);
-    expect(status.y + status.height).toBeLessThanOrEqual(bar.y + bar.height);
+    await expectTopBarApart(control);
     await save(control, rest, after);
     await expect(spin(copy.routines.rest).first()).toHaveAttribute('aria-valuenow', String(after));
+
+    // The sub-view's back link is the routine's name, up to 40 characters.
+    let current = name;
+    for (const long of ['Upper body day A', 'Upper body strength and conditioning A']) {
+      await page.getByRole('link', { name: current, exact: true }).click();
+      await page.locator('[data-row="name"]').click();
+      await field(copy.routines.rowName).fill(long);
+      await field(copy.routines.rowName).press('Enter');
+      // SAVE is named after the stored routine, so its name changes with this save.
+      await button(copy.routines.saveLabel(current)).click();
+      await expect.poll(async () => (await byId(routine.id)).data.name).toBe(long);
+      await expect(button(copy.routines.saveLabel(long))).toBeDisabled();
+      await page.reload();
+      current = long;
+      await page.locator(`[data-row="main:${first.exercise_id}:0"]`).click();
+      await button(copy.exercises.restLonger).first().click();
+      await expect(page.getByRole('status')).toHaveText(copy.unsaved);
+      await expectWhole(page.getByRole('status'));
+      await expectTopBarApart(button(copy.routines.saveLabel(long)));
+      await shot(`routine-exercise-${long.length}`);
+      const value = Number(await spin(copy.routines.rest).first().getAttribute('aria-valuenow'));
+      await save(button(copy.routines.saveLabel(long)), rest, value);
+    }
   } else {
     const input = field(copy.routines.restLabel(exercise));
     await input.fill(String(after));

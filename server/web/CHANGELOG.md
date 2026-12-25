@@ -10,7 +10,8 @@
 ### Fixed
 
 - On a phone, an exercise's name in a routine and "Unsaved changes" are no longer cut with an ellipsis: `SbPage`'s
-  headline wraps, and so does the status in its top bar.
+  headline wraps, and so does the status in its top bar. A routine with a long name no longer draws "Unsaved changes" over SAVE or
+  pushes SAVE off the screen: the back link takes two lines.
 - On a phone, the exercise editor's EQUIPMENT and REST no longer take a height of their own, which left a blank gap.
 - An exercise the device cannot read (`name`, `primary`, `secondary` or `equipment`) counts no sets, as on the device.
 - `SbPage`'s header line no longer shows under the title of every card inside a page.
