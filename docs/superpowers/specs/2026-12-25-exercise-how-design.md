@@ -52,15 +52,30 @@ changes. The 15 exercises get `how` and revision 1. Then:
 
 ## Where it shows
 
+The field is labelled **STEPS** wherever it is labelled (board and web; the web's error is "Steps: up to 600
+characters"); "How to" names only the how-to layer and the controls that open it. The **note** is the owner's own
+reminder ("seat at 4"), the steps are how the movement is done; NOTE always comes before STEPS.
+
 | Surface | What |
 | --- | --- |
-| Board, session screen | The how-to button (already there) opens the **how-to layer** (GLOSSARY), a look layer, × its only exit. It now holds the picture (120 px) with the owner's note beside it under NOTE, then STEPS, the how-to text at full width; the layer's body scrolls. Without steps: "No steps yet. Add them in the web app." |
-| Board, exercise editor | A **How to** row under Note: its value is the first step on one line (cut); a tap opens the same how-to layer. Not edited on the board (the web app is the full editor; 600 bytes on the board's keyboard is not worth it). |
-| Web, Exercises | A HOW TO text area (one step per line) above NOTE, with its limit; SAVE refuses over 600 bytes and says so. |
-| Web, routine editor | The selected exercise's panel (wide) and the phone's exercise sub-view show HOW TO read only, as written, line breaks kept; without steps a line says where to add them. |
+| Board, session screen | The how-to button (already there) opens the **how-to layer** (GLOSSARY), a look layer headed "HOW TO · <EXERCISE NAME>", × its only exit. It holds the picture (120 px) with the owner's note beside it under NOTE, then STEPS, the how-to text at full width, as written. Without a note the NOTE block is left out and STEPS stands beside the picture. Without steps: "No steps yet. Add them in the web app." The body scrolls, a 2 px thumb at its right as on the exercise editor. |
+| Board, exercise editor | A **How to** row under Note, marked with the session screen's how-to icon (not ›: it opens a look, not a choice); its value counts the steps (non-empty lines), "5 steps", or "None". A tap opens the same how-to layer. Not edited on the board (the web app is the full editor; 600 bytes on the board's keyboard is not worth it). |
+| Web, Exercises | NOTE (placeholder "Your own reminder, e.g. seat at 4"), then a STEPS text area (10 rows, one step per line) with its limit; SAVE refuses over 600 bytes and says so. |
+| Web, routine editor | The selected exercise's panel (wide) and the phone's exercise sub-view edit STEPS as they edit NOTE: the same field, in the routine's draft, written on the routine's SAVE. |
 
-The 232 px picture of the first how-to layer shrinks to 120 px (the web editor's size), so the steps fit beside the
-picture's height without scrolling for a typical how-to (5 steps, about 400 bytes).
+The 232 px picture of the first how-to layer shrinks to 120 px (the web editor's size), so the note fits beside it.
+
+Mockups: `SessionHowTo.dc.html`, `SessionHowToSteps.dc.html` (no note), `ExerciseEdit.dc.html`,
+`WebExercises.dc.html`, `WebExercisesEditPhone.dc.html`, `WebRoutineEditor.dc.html`,
+`WebRoutineEditorExercisePhone.dc.html`.
+
+### Review rulings (2026-12-25)
+
+A UX review of the mockups ran before the build; the controller ruled on its findings: STEPS as the field's one label
+(1); note and steps say different things, and the mockups' examples do not repeat each other (2); the routine
+editor's panel edits STEPS, not read only (3); no NOTE block without a note (4); NOTE before STEPS everywhere (5); the
+How to row's icon and count (6); the 2 px thumb (7); the phone sub-view mocked (8); a 10-row STEPS area (9); the
+layer's header names the exercise (10).
 
 ## Not here
 

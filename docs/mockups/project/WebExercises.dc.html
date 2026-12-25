@@ -136,7 +136,12 @@ button{cursor:pointer}
             </div>
             <div style="display: flex; flex-direction: column; gap: 4px">
               <label for="e-note" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">NOTE</label>
-              <textarea id="e-note" rows="3" placeholder="Cues, setup" value="{{ed.note}}" style="width: 100%; box-sizing: border-box; padding: 10px 12px; resize: vertical; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px; line-height: 22px"></textarea>
+              <textarea id="e-note" rows="3" placeholder="Your own reminder, e.g. seat at 4" value="{{ed.note}}" style="width: 100%; box-sizing: border-box; padding: 10px 12px; resize: vertical; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px; line-height: 22px"></textarea>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 4px">
+              <label for="e-how" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">STEPS</label>
+              <textarea id="e-how" rows="10" aria-describedby="e-how-help" placeholder="1. Setup&#10;2. The movement&#10;3. Key cues" value="{{ed.how}}" style="width: 100%; box-sizing: border-box; padding: 10px 12px; resize: vertical; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px; line-height: 22px"></textarea>
+              <span id="e-how-help" style="font-size: 12px; line-height: 16px; color: {{c.dim}}">One step per line, up to 600 characters</span>
             </div>
             <div role="group" aria-labelledby="e-pic" style="display: flex; flex-direction: column; gap: 4px">
               <span id="e-pic" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">PICTURE</span>
@@ -257,7 +262,12 @@ button{cursor:pointer}
       </div>
       <div style="display: flex; flex-direction: column; gap: 4px">
         <label for="pe-note" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">NOTE</label>
-        <textarea id="pe-note" rows="3" placeholder="Cues, setup" value="{{ed.note}}" style="width: 100%; box-sizing: border-box; padding: 10px 12px; resize: vertical; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px; line-height: 22px"></textarea>
+        <textarea id="pe-note" rows="3" placeholder="Your own reminder, e.g. seat at 4" value="{{ed.note}}" style="width: 100%; box-sizing: border-box; padding: 10px 12px; resize: vertical; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px; line-height: 22px"></textarea>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <label for="pe-how" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">STEPS</label>
+        <textarea id="pe-how" rows="10" aria-describedby="pe-how-help" placeholder="1. Setup&#10;2. The movement&#10;3. Key cues" value="{{ed.how}}" style="width: 100%; box-sizing: border-box; padding: 10px 12px; resize: vertical; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px; line-height: 22px"></textarea>
+        <span id="pe-how-help" style="font-size: 12px; line-height: 16px; color: {{c.dim}}">One step per line, up to 600 characters</span>
       </div>
       <div role="group" aria-labelledby="pe-pic" style="display: flex; flex-direction: column; gap: 4px">
         <span id="pe-pic" style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">PICTURE</span>
@@ -293,7 +303,7 @@ button{cursor:pointer}
 </div>
 </sc-if>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"screen":{"editor":"enum","options":["edit","new","list","confirm"],"default":"edit"},"$preview":{"width":1280,"height":1300}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"screen":{"editor":"enum","options":["edit","new","list","confirm"],"default":"edit"},"$preview":{"width":1280,"height":1500}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark';
@@ -361,8 +371,8 @@ class Component extends DCLogic {
 
     const cur = ex.find((e) => e[0] === 'Shoulder press');
     const ed = isNew
-      ? { name: '', key: '', pri: '', sec: '', rest: '1:30', note: '', pic: false, noPic: true, picLabel: 'No picture yet', existing: false }
-      : { name: cur[0], key: cur[1], pri: cur[2], sec: cur[3].join(','), rest: '1:30', note: 'Elbows under the wrists. Press straight up, 2 s down.', pic: true, noPic: false, picLabel: 'Built-in', existing: true, used: cur[5], deleteAria: 'Delete shoulder press' };
+      ? { name: '', key: '', pri: '', sec: '', rest: '1:30', note: '', how: '', pic: false, noPic: true, picLabel: 'No picture yet', existing: false }
+      : { name: cur[0], key: cur[1], pri: cur[2], sec: cur[3].join(','), rest: '1:30', note: 'Bench back at notch 5. Grab the 8 kg pair.', how: '1. Sit or stand tall, dumbbells at shoulder height, palms forward, elbows under your wrists.\n2. Brace your core and press straight up until your arms are straight overhead.\n3. Lower under control to shoulder height, about 2 s down.\n4. Keep your ribs down and your lower back still.\n5. Avoid arching your back to push the weight up.', pic: true, noPic: false, picLabel: 'Built-in', existing: true, used: cur[5], deleteAria: 'Delete shoulder press' };
     const priSel = isNew ? '' : 'shoulders';
     const groupOptions = [{ label: isNew ? 'Pick a group' : 'Shoulders', selected: 'selected' }].concat(Object.keys(names).filter((g) => g !== priSel).map((g) => ({ label: names[g] })));
     const chips = Object.keys(names).filter((g) => g !== priSel).map((g) => {

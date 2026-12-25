@@ -53,11 +53,12 @@ button{font-family:inherit;cursor:pointer}
       <section style="display: flex; flex-direction: column">
         <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">IN EVERY ROUTINE</span>
         <div style="margin-top: 4px; border-top: 1px solid {{c.line}}">
-          <sc-for list="{{links}}" as="r" hint-placeholder-count="5">
+          <sc-for list="{{links}}" as="r" hint-placeholder-count="6">
             <button type="button" aria-label="{{r.aria}}" style="width: 100%; height: 56px; box-sizing: border-box; padding: 0; border: none; border-bottom: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 12px; text-align: left">
               <span style="flex-shrink: 0; font-size: 16px; line-height: 20px; white-space: nowrap">{{r.label}}</span>
               <span style="flex-grow: 1; min-width: 0; text-align: right; font-size: 16px; line-height: 20px; color: {{c.dim}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.value}}</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0; display: {{r.chevron}}"><path d="M9 5l7 7-7 7"></path></svg>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0; display: {{r.howIcon}}"><path d="M6 3h8l4 4v14H6z"></path><path d="M14 3v4h4M9 12h6M9 16h6"></path></svg>
             </button>
           </sc-for>
         </div>
@@ -100,7 +101,11 @@ class Component extends DCLogic {
       { label: 'Equipment', value: 'Dumbbell', aria: 'Change the equipment, now dumbbell' },
       { label: 'Handle', value: 'Dumbbell handle', aria: 'Change the handle, now Dumbbell handle' },
       { label: 'Primary group', value: 'Shoulders', aria: 'Change the primary muscle group, now shoulders' },
-      { label: 'Note', value: 'Elbows under the wrists. Press straight up, 2 s down.', aria: 'Change the note' }
+      { label: 'Note', value: 'Bench back at notch 5. Grab the 8 kg pair.', aria: 'Change the note' },
+      // How to: opens the how-to layer (SessionHowTo.dc.html), a look layer with × as its only exit; the steps are read
+      // only on the device (edited in the web app). Its mark is the session screen's how-to icon, not ›: it opens a
+      // look, not a choice. The value counts the steps (lines), or None.
+      { label: 'How to', value: '5 steps', aria: 'Read how to do shoulder press, 5 steps', how: true }
     ];
     // Secondary groups: every group but the primary, as toggles; several may be on.
     const names = { chest: 'Chest', back: 'Back', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms', abs: 'Abs/core', quads: 'Quads', hamstrings: 'Hamstrings', glutes: 'Glutes', calves: 'Calves', traps: 'Traps' };
@@ -117,14 +122,15 @@ class Component extends DCLogic {
     const secList = on.join(',');
 
     // Heights: 12 top + title 48 + IN ROUTINE B (16 + 4 + 1 + 3 × 56 = 189)
-    // + IN EVERY ROUTINE (21 + 4 × 56 + 16 + 16 + 4 + 3 × 44 + 2 × 4 = 421) + REMOVE 48 + 3 gaps × 24 + 24 bottom = 814.
+    // + IN EVERY ROUTINE (21 + 6 × 56 + 16 + 16 + 4 + 3 × 44 + 2 × 4 = 533) + REMOVE 48 + 3 gaps × 24 + 24 bottom = 926.
     const visible = 480 - 32 - 56;
-    const total = 12 + 48 + 189 + 421 + 48 + 3 * 24 + 24;
+    const total = 12 + 48 + 189 + 533 + 48 + 3 * 24 + 24;
     const atBottom = (this.props.scroll ?? 'top') === 'bottom';
     const thumbH = Math.round(visible / total * visible);
     const scroll = { y: atBottom ? visible - total : 0, thumbH, thumbTop: atBottom ? visible - thumbH : 0 };
 
-    return { c, theme, steps, links, chips, secList, scroll };
+    const rows = links.map((r) => ({ ...r, chevron: r.how ? 'none' : 'block', howIcon: r.how ? 'block' : 'none' }));
+    return { c, theme, steps, links: rows, chips, secList, scroll };
   }
 }
 </script>
