@@ -2,10 +2,10 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { fakeApi } from '../../../../test/fakeApi';
+import { fakeServer } from '../../../../test/fakeServer';
 import { setTestWidth } from '../../../../test/setup';
 import { seedRecords } from '../../../../test/snapshot';
 import { ApiError, type ApiClient } from '../../../api/client';
-import type { PulledRecord, WebWrite } from '../../../api/types';
 import { SbProvider } from '../../../ds';
 import { Replica } from '../../../model/replica';
 import { ReplicaProvider } from '../../../model/ReplicaProvider';
@@ -14,43 +14,12 @@ import { AppServicesProvider } from '../../context';
 import { copy } from '../../copy';
 
 const words = copy.exercises;
-const DB = 'd'.repeat(32);
 const idOf = (name: string) => seedRecords.find((r) => r.kind === 'exercise' && r.data.name === name)!.id;
-
-/** A server holding the seed: it stores writes, and `change` is another writer's edit. */
-function server() {
-  const held = new Map(seedRecords.map((r) => [r.id, r]));
-  let last = seedRecords.length;
-  const put = (record: Omit<PulledRecord, 'change_no'>) => {
-    const stored = { ...record, change_no: ++last };
-    held.set(record.id, stored);
-    return stored;
-  };
-  const changes: ApiClient['changes'] = (since) =>
-    Promise.resolve({
-      records: [...held.values()].filter((r) => r.change_no > since).sort((a, b) => a.change_no - b.change_no),
-      next: last,
-      more: false,
-      db_id: DB,
-    });
-  const writeRecords = (writes: WebWrite[]) =>
-    Promise.resolve({
-      db_id: DB,
-      records: writes.map(({ id, kind, hidden, data }) =>
-        put({ id, kind, hidden, data, changed_at_ms: 1, approx: false, writer: 'web' }),
-      ),
-    });
-  const change = (id: string, data: Record<string, unknown>) => {
-    const record = held.get(id)!;
-    return put({ ...record, data: { ...record.data, ...data } });
-  };
-  return { held, changes, writeRecords, change };
-}
 
 async function open(path: string, width = 1280, overrides: Partial<ApiClient> = {}) {
   setTestWidth(width);
   history.replaceState(null, '', path);
-  const backend = server();
+  const backend = fakeServer();
   const api = fakeApi({ changes: backend.changes, writeRecords: backend.writeRecords, ...overrides });
   const replica = new Replica(api);
   await replica.load();

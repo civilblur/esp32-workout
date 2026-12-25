@@ -11,6 +11,11 @@
 
 - The pairing countdown no longer trusts the browser's clock, and an expired code is dropped. A removal the server
   answered `not_found` for a name it still lists says it failed. User names made only of dots are refused.
+- Typing while the routine editor's SAVE is out no longer brings back a routine name (or anything else) another device
+  changed, nor drops a change taken back meanwhile.
+- The routine editor's SAVE and SAVE ROTATION write only what differs from the stored records, so an unchanged one
+  never beats a change still on the device. A wrong edit of an exercise no longer in the routine no longer blocks SAVE.
+- A routine's SAVE never writes a blank short name (the first letter instead), and refuses one over 5 characters.
 - Logout and a lost session drop the replica's records from memory (`Replica.clear`). The login focuses the field
   that is wrong, says why a first-account form went away, and posts its form.
 - `SbStepper` is 136 px at its narrowest, as the web mockups' columns (was 154), takes PageUp and PageDown, and can be
@@ -22,6 +27,15 @@
 
 - Settings → DEVICES (the displays with their sync time, REMOVE, PAIR A DEVICE with the code, its countdown and the
   paired display's name) and ACCOUNTS (change password, ADD USER, REMOVE).
+- The Routines list (`/routines`) and the routine editor (`/routines/:id`): the session-ordered table with variants,
+  reordering by drag or arrow keys, the exercise picker, the selected exercise's panel, the rotation and its layer,
+  DELETE ROUTINE.
+- `SbIcon` `drag`: the six-dot handle.
+- The routine editor below 900 px: rows that open in place or in a sub-view of one exercise, both variants at once,
+  and REORDER mode with move up / move down. Back (browser or phone) closes the sub-view and stays in the editor.
+- `SbIcon` `branch`: the Variant row.
+- The routine editor's draft (`src/app/pages/routines/routineDraft.ts`): edits, checks and the writes of SAVE,
+  DELETE ROUTINE and the rotation.
 - The Exercises page: the list with search, the editor (wide beside the list, else its own page), NEW and DELETE.
 - `SbStepper` `size`: `lg` draws 56 × 48 px buttons.
 - `SbStepper` `size`: `xl` draws 56 × 56 px buttons and a 40 px value.

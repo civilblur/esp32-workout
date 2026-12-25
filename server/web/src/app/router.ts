@@ -78,28 +78,38 @@ const listeners = new Set<() => void>();
 /** The page shown. While a back or forward is being asked about, the address bar is briefly ahead of it. */
 let shown = '';
 let shownIndex = 0;
+let shownMark: string | null = null;
 let replaying = false;
+/** A marked entry is being closed: what to do when history has answered. */
+let closing: (() => void) | null = null;
 
 const address = () => location.pathname + location.search;
 // Each entry is numbered, so a back or forward can be undone by going the same number of steps.
 const entryIndex = () => (history.state as { idx?: number } | null)?.idx ?? 0;
 
+// An entry of the same page with something of it open (a sub-view).
+const entryMark = () => (history.state as { mark?: string } | null)?.mark ?? null;
+
 function show(): void {
   shown = address();
   shownIndex = entryIndex();
+  shownMark = entryMark();
   for (const listener of listeners) listener();
 }
 
 /**
  * A back or forward has already happened when this hears of it. With unsaved changes it is undone by the same number
  * of steps, asked about, and on LEAVE stepped again (`replaying` lets that one through). An entry this router did not
- * number counts as the first.
+ * number counts as the first. Between entries of the same address the page stays, so nothing is asked.
  */
 function onPopState(): void {
   const steps = entryIndex() - shownIndex;
-  if (replaying || blocker === null || steps === 0) {
+  const closed = closing;
+  closing = null;
+  if (replaying || blocker === null || steps === 0 || address() === shown) {
     replaying = false;
     show();
+    closed?.();
     return;
   }
   history.go(-steps);
@@ -113,7 +123,9 @@ function subscribe(listener: () => void): () => void {
   if (listeners.size === 0) {
     shown = address();
     shownIndex = entryIndex();
+    shownMark = entryMark();
     replaying = false;
+    closing = null;
     window.addEventListener('popstate', onPopState);
   }
   listeners.add(listener);
@@ -129,6 +141,31 @@ export function useRoute(): Route {
     const [path = '', search] = href.split('?');
     return parseRoute(path, search);
   }, [href]);
+}
+
+/** The shown entry's mark; `null` for the page itself. */
+export function useEntryMark(): string | null {
+  return useSyncExternalStore(subscribe, () => (listeners.size === 0 ? entryMark() : shownMark));
+}
+
+/** An entry of this same page, so that back closes what it opens. */
+export function openMark(mark: string): void {
+  history.pushState({ idx: entryIndex() + 1, mark }, '', address());
+  show();
+}
+
+/** The marked entry, now about something else. */
+export function replaceMark(mark: string): void {
+  history.replaceState({ idx: entryIndex(), mark }, '', address());
+  show();
+}
+
+/** Goes back from a marked entry, once; `then` runs when the page's own entry is shown, at once without a mark. */
+export function closeMark(then: () => void = () => {}): void {
+  if (closing) return;
+  if (entryMark() === null) return then();
+  closing = then;
+  history.back();
 }
 
 /** One blocker at a time: the page's. */
@@ -155,7 +192,7 @@ export function navigate(href: string): void {
 
 /** In place of this entry, and without asking: for a page that only sends on. */
 export function redirect(href: string): void {
-  history.replaceState(history.state, '', href);
+  history.replaceState({ idx: entryIndex() }, '', href);
   show();
 }
 

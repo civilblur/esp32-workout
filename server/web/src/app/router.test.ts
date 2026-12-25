@@ -1,4 +1,4 @@
-import { hrefOf, navigate, parseRoute, redirect, type Route } from './router';
+import { closeMark, hrefOf, navigate, openMark, parseRoute, redirect, replaceMark, type Route } from './router';
 
 afterEach(() => history.replaceState(null, '', '/'));
 
@@ -51,4 +51,25 @@ test('navigate pushes an entry, redirect replaces it, and the same page is not p
   redirect('/routines');
   expect(location.pathname).toBe('/routines');
   expect(history.length).toBe(before + 1);
+});
+
+test('without a mark there is nothing to close', () => {
+  const then = vi.fn();
+  redirect('/routines');
+  closeMark(then);
+  expect(then).toHaveBeenCalledTimes(1);
+});
+
+test('a marked entry is the same page: closing it goes back once', async () => {
+  redirect('/routines/a');
+  const before = history.length;
+  openMark('row');
+  expect(history.length).toBe(before + 1);
+  expect(location.pathname).toBe('/routines/a');
+  replaceMark('other');
+  expect(history.state).toMatchObject({ mark: 'other' });
+  const then = vi.fn();
+  closeMark(then);
+  closeMark(then);
+  expect(then).not.toHaveBeenCalled();
 });
