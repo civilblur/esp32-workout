@@ -6,6 +6,7 @@ import { useReplica } from '../model/ReplicaProvider';
 import { useApi } from './context';
 import { copy } from './copy';
 import { DashboardPage } from './pages/DashboardPage';
+import { EquipmentPage } from './pages/equipment/EquipmentPage';
 import { ExercisesPage } from './pages/exercises/ExercisesPage';
 import { DeviceSummary, MorePage } from './pages/MorePage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -171,6 +172,7 @@ function Page({ route, device, version, onLogOut }: PageProps) {
     case 'not_found':
       return <NotFoundPage />;
     case 'equipment':
+      return <EquipmentPage />;
     case 'settings':
       return (
         <SbPage key={route.name} title={copy.nav[route.name]} {...wayBack(route)}>
