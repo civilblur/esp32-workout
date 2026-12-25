@@ -107,7 +107,6 @@ test('phone REORDER shows a drag handle on each row, which the arrow keys move',
   expect(screen.queryByRole('button', { name: words.moveLabel('Deadlifts') })).toBeNull();
   await user.click(press(words.reorder));
   expect(screen.queryByRole('button', { name: / Edit$/ })).toBeNull();
-  expect(screen.queryByRole('button', { name: words.moveDownLabel('Deadlifts') })).toBeNull();
   expect(press(words.moveLabel('Deadlifts'))).toHaveAccessibleDescription(words.moveHint);
   act(() => press(words.moveLabel('Deadlifts')).focus());
   await user.keyboard('{ArrowUp}');
@@ -133,6 +132,29 @@ test('phone REORDER shows a drag handle on each row, which the arrow keys move',
   expect(items(written(api)[0]!)[1]!.exercise_id).toBe(exercise('Shoulder press'));
   await user.click(row('Deadlifts'));
   expect(screen.getByRole('group', { name: 'Deadlifts' })).toHaveFocus();
+});
+
+test('phone REORDER has Move up and Move down for a screen reader, hidden from sight', async () => {
+  const { user, api } = await openB();
+  expect(screen.queryByRole('button', { name: words.moveDownLabel('Deadlifts') })).toBeNull();
+  await user.click(press(words.reorder));
+  const down = press(words.moveDownLabel('Deadlifts'));
+  expect(down).toHaveClass('sr-only');
+  expect(press(words.moveUpLabel('Deadlifts'))).toHaveAttribute('aria-disabled', 'true');
+  await user.click(down);
+  expect(order(main()).slice(0, 2)).toEqual(['Shoulder press', 'Deadlifts']);
+  expect(press(words.moveDownLabel('Deadlifts'))).toHaveFocus();
+  expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(words.movedTo('Deadlifts', 2, 5));
+  await user.click(press(words.moveBlockUp));
+  expect(order(main()).slice(0, 3)).toEqual(['Shoulder press', words.variant, 'Deadlifts']);
+  expect(press(words.moveBlockUp)).toHaveFocus();
+  await user.click(press(words.moveUpLabel('Russian twists')));
+  expect(order(variantGroup('B1'))).toEqual(['Skull crushers', 'Russian twists', 'Biceps curls']);
+  expect(press(words.moveDownLabel('Standing calf raises'))).toHaveAttribute('aria-disabled', 'true');
+  await user.click(press(words.done));
+  expect(screen.queryByRole('button', { name: words.moveUpLabel('Deadlifts') })).toBeNull();
+  await user.click(save());
+  expect(items(written(api)[0]!)[1]!.exercise_id).toBeUndefined();
 });
 
 test('phone REORDER moves a row dragged by its handle, within its own list', async () => {

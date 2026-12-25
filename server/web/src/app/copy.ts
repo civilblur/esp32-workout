@@ -140,6 +140,8 @@ export const copy = {
       `${variants.length > 1 ? `${variants.slice(0, -1).join(', ')} or ${variants.at(-1)}` : variants.join('')}, one per session`,
     addExerciseTo: (routine: string) => (routine ? `Add an exercise to ${routine}` : 'Add an exercise'),
     addToVariantLabel: (variant: string) => `Add an exercise to variant ${variant}`,
+    moveBlockUp: 'Move the variant block up',
+    moveBlockDown: 'Move the variant block down',
     deleteLabel: (name: string) => `Delete ${name}. Asks first`,
     sets: 'SETS',
     reps: 'REPS',
