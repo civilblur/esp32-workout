@@ -24,6 +24,9 @@ button{font-family:inherit;cursor:pointer}
 
   <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px 0 8px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid {{c.line}}">
     <button type="button" aria-label="Back to routines" style="height: 48px; padding: 0 8px 0 4px; background: none; border: none; color: {{c.fg}}; display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>ROUTINES</button>
+    <sc-if value="{{unsaved}}" hint-placeholder-val="{{ false }}">
+      <span role="status" style="margin-left: auto; margin-right: 16px; font-size: 16px; line-height: 20px; color: {{c.dim}}">Unsaved changes</span>
+    </sc-if>
     <button type="button" aria-label="Save Routine B" style="height: 48px; box-sizing: border-box; padding: 0 24px; border: 1px solid {{c.accent}}; background: {{c.accentFill}}; color: {{c.accentText}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">SAVE</button>
   </div>
 
@@ -46,9 +49,9 @@ button{font-family:inherit;cursor:pointer}
       <section style="display: flex; flex-direction: column">
         <div style="height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px">
           <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">EXERCISES</span>
-          <button type="button" aria-pressed="{{reorder.pressed}}" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{reorder.border}}; background: {{reorder.bg}}; color: {{reorder.color}}; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4"></path></svg>REORDER</button>
+          <button type="button" aria-pressed="{{reorder.pressed}}" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{reorder.border}}; background: {{reorder.bg}}; color: {{reorder.color}}; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{reorder.icon}}"></path></svg>{{reorder.word}}</button>
         </div>
-        <div style="border-top: 1px solid {{c.line}}">
+        <div style="position: relative; border-top: 1px solid {{c.line}}">
           <sc-for list="{{main}}" as="r" hint-placeholder-count="5">
             <sc-if value="{{r.tap}}" hint-placeholder-val="{{ true }}">
               <button type="button" aria-label="{{r.aria}}" style="width: 100%; height: 56px; box-sizing: border-box; padding: 0; border: none; border-bottom: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 12px; text-align: left">
@@ -75,13 +78,22 @@ button{font-family:inherit;cursor:pointer}
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M3 12h6M9 12l5-6h7M9 12l5 6h7"></path></svg>
                 </sc-if>
                 <span style="flex-grow: 1; min-width: 0; font-size: 20px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{r.nameColor}}">{{r.name}}</span>
-                <div style="flex-shrink: 0; display: flex; gap: 4px">
-                  <button type="button" aria-label="{{r.upAria}}" aria-disabled="{{r.upOff}}" style="width: 44px; height: 44px; border: 1px solid {{r.upBorder}}; background: none; color: {{r.upColor}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
-                  <button type="button" aria-label="{{r.downAria}}" aria-disabled="{{r.downOff}}" style="width: 44px; height: 44px; border: 1px solid {{r.downBorder}}; background: none; color: {{r.downColor}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button>
-                </div>
+                <span style="flex-shrink: 0; font-size: 16px; line-height: 20px; color: {{c.dim}}; font-variant-numeric: tabular-nums; white-space: nowrap">{{r.value}}</span>
+                <span role="button" aria-label="{{r.dragAria}}" style="width: 44px; height: 44px; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; color: {{r.gripColor}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.5"></circle><circle cx="15" cy="6" r="1.5"></circle><circle cx="9" cy="12" r="1.5"></circle><circle cx="15" cy="12" r="1.5"></circle><circle cx="9" cy="18" r="1.5"></circle><circle cx="15" cy="18" r="1.5"></circle></svg></span>
               </div>
             </sc-if>
+            <sc-if value="{{r.gap}}" hint-placeholder-val="{{ false }}">
+              <div aria-hidden="true" style="height: 56px; box-sizing: border-box; border-bottom: 1px solid {{c.line}}"></div>
+            </sc-if>
           </sc-for>
+          <sc-if value="{{lifted.on}}" hint-placeholder-val="{{ false }}">
+            <div aria-label="{{lifted.aria}}" style="position: absolute; z-index: 2; left: 0; right: 0; top: {{lifted.top}}px; height: 56px; box-sizing: border-box; outline: 2px solid {{c.accent}}; background: {{c.accentFillOpaque}}; display: flex; align-items: center; gap: 12px">
+              <dc-import name="MuscleIcon" primary="shoulders" secondary="triceps" size="40" theme="{{theme}}" hint-size="24px,24px"></dc-import>
+              <span style="flex-grow: 1; min-width: 0; font-size: 20px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{c.fg}}">{{lifted.name}}</span>
+              <span style="flex-shrink: 0; font-size: 16px; line-height: 20px; color: {{c.dim}}; font-variant-numeric: tabular-nums; white-space: nowrap">3 × 10</span>
+              <span aria-hidden="true" style="width: 44px; height: 44px; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; color: {{c.accentText}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.5"></circle><circle cx="15" cy="6" r="1.5"></circle><circle cx="9" cy="12" r="1.5"></circle><circle cx="15" cy="12" r="1.5"></circle><circle cx="9" cy="18" r="1.5"></circle><circle cx="15" cy="18" r="1.5"></circle></svg></span>
+            </div>
+          </sc-if>
         </div>
         <button type="button" aria-label="Add an exercise to Routine B" style="margin-top: 12px; align-self: flex-start; height: 48px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>ADD EXERCISE</button>
       </section>
@@ -111,10 +123,8 @@ button{font-family:inherit;cursor:pointer}
                   <div style="height: 56px; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px">
                     <dc-import name="MuscleIcon" primary="{{r.pri}}" secondary="{{r.sec}}" size="40" theme="{{theme}}" hint-size="24px,24px"></dc-import>
                     <span style="flex-grow: 1; min-width: 0; font-size: 20px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{r.nameColor}}">{{r.name}}</span>
-                    <div style="flex-shrink: 0; display: flex; gap: 4px">
-                      <button type="button" aria-label="{{r.upAria}}" aria-disabled="{{r.upOff}}" style="width: 44px; height: 44px; border: 1px solid {{r.upBorder}}; background: none; color: {{r.upColor}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
-                      <button type="button" aria-label="{{r.downAria}}" aria-disabled="{{r.downOff}}" style="width: 44px; height: 44px; border: 1px solid {{r.downBorder}}; background: none; color: {{r.downColor}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button>
-                    </div>
+                    <span style="flex-shrink: 0; font-size: 16px; line-height: 20px; color: {{c.dim}}; font-variant-numeric: tabular-nums; white-space: nowrap">{{r.value}}</span>
+                    <span role="button" aria-label="{{r.dragAria}}" style="width: 44px; height: 44px; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; color: {{r.gripColor}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.5"></circle><circle cx="15" cy="6" r="1.5"></circle><circle cx="9" cy="12" r="1.5"></circle><circle cx="15" cy="12" r="1.5"></circle><circle cx="9" cy="18" r="1.5"></circle><circle cx="15" cy="18" r="1.5"></circle></svg></span>
                   </div>
                 </sc-if>
               </sc-for>
@@ -150,25 +160,32 @@ button{font-family:inherit;cursor:pointer}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["top","bottom","order","add"],"default":"top"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["top","bottom","order","drag","add"],"default":"top"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
     const c = dark
       ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
       : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    // The lifted row's fill must hide the rows sliding under it: accent_fill as its opaque value (DESIGN-LANGUAGE).
+    c.accentFillOpaque = dark ? '#15282F' : '#E0F3F7';
     const theme = dark ? 'dark' : 'light';
     const state = this.props.state ?? 'top';
-    // REORDER mode: rows lose their edit tap and show move up / move down instead.
-    const order = state === 'order';
+    // REORDER mode (order, drag): rows lose their edit tap and show the drag handle instead; the button reads DONE.
+    // A press on the handle lifts the row at once, a long press anywhere on the row too; a plain swipe still scrolls.
+    // drag: Shoulder press lifted and dragged down past the variant block, which slid up to open the gap under it.
+    const order = state === 'order' || state === 'drag';
+    const dragging = state === 'drag';
 
     const info = [
       { label: 'Name', value: 'Routine B', aria: 'Change the name, now Routine B' },
       { label: 'Type', value: 'Full body', aria: 'Change the type, now full body' }
     ];
 
-    // The row last moved keeps its name in the accent, so the eye can follow it after it jumps.
-    const moved = 'Reverse raises';
+    // order: after a drop (Reverse raises over the variant block): the dropped row looks like every other one, its new
+    // place is the feedback; "Unsaved changes" says the order is not saved yet (DONE only leaves the mode).
+    // A row moves within its own list: the lifted row stops at its list's first or last slot (the main list with the
+    // variant block, or its variant); the page still scrolls by itself near its top or bottom edge.
     const row = (item, i, n) => {
       const isVar = !!item.variant;
       const name = isVar ? 'Variant' : item.name;
@@ -179,17 +196,20 @@ class Component extends DCLogic {
         name, pri: item.pri || '', sec: item.sec || '',
         value: isVar ? 'B1 or B2' : item.sets + ' × ' + item.reps,
         aria: isVar ? 'Variant block: B1 or B2 comes here' : name + ', ' + item.sets + ' sets of ' + item.reps + '. Edit',
-        nameColor: name === moved ? c.accentText : c.fg,
-        upAria: isVar ? 'Move the variant block up' : 'Move ' + name + ' up',
-        downAria: isVar ? 'Move the variant block down' : 'Move ' + name + ' down',
-        upOff: first ? 'true' : 'false', downOff: last ? 'true' : 'false',
-        upColor: first ? c.off : c.fg, downColor: last ? c.off : c.fg,
-        upBorder: first ? c.off : (name === moved ? c.accent : c.line),
-        downBorder: last ? c.off : (name === moved ? c.accent : c.line)
+        nameColor: c.fg,
+        gripColor: c.dim,
+        dragAria: isVar ? 'Drag the variant block to move it' : 'Drag ' + name + ' to move it',
+        gap: false
       };
     };
     const ex = (name, pri, sec, sets, reps) => ({ name, pri, sec, sets, reps });
-    const mainList = [
+    const mainList = state === 'order' ? [
+      ex('Deadlifts', 'back,hamstrings', 'glutes,traps', 3, 8),
+      ex('Shoulder press', 'shoulders', 'triceps', 3, 10),
+      ex('Reverse raises', 'shoulders', 'traps', 3, 12),
+      { variant: true },
+      ex('Calf raises', 'calves', '', 3, 15)
+    ] : [
       ex('Deadlifts', 'back,hamstrings', 'glutes,traps', 3, 8),
       ex('Shoulder press', 'shoulders', 'triceps', 3, 10),
       { variant: true },
@@ -197,6 +217,14 @@ class Component extends DCLogic {
       ex('Calf raises', 'calves', '', 3, 15)
     ];
     const main = mainList.map((it, i) => row(it, i, mainList.length));
+    // drag: the variant block slid up into slot 1, the gap is slot 2; the lifted row floats over it, 100 px down the
+    // list (its bottom past the block's middle at 140, not past Reverse raises' at 196).
+    if (dragging) {
+      const lifted = main.splice(1, 1)[0];
+      main.splice(2, 0, { gap: true, tap: false, still: false, move: false });
+      lifted.move = false;
+    }
+    const lifted = { on: dragging, top: 100, name: 'Shoulder press', aria: 'Shoulder press, lifted: release to drop it here' };
 
     const variantLists = {
       B1: [ex('Skull crushers', 'triceps', '', 3, 10), ex('Biceps curls', 'biceps', 'forearms', 3, 10), ex('Russian twists', 'abs', '', 3, 20)],
@@ -209,9 +237,10 @@ class Component extends DCLogic {
       rows: variantLists[tag].map((it, i, a) => row(it, i, a.length))
     }));
 
+    // On: latched, and it reads DONE (the web app's REORDER does the same), its icon a check.
     const reorder = order
-      ? { pressed: 'true', border: c.accent, bg: c.accentFill, color: c.accentText }
-      : { pressed: 'false', border: c.line, bg: 'none', color: c.fg };
+      ? { pressed: 'true', border: c.accent, bg: c.accentFill, color: c.accentText, word: 'DONE', icon: 'M5 12l5 5L19 7' }
+      : { pressed: 'false', border: c.line, bg: 'none', color: c.fg, word: 'REORDER', icon: 'M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4' };
 
     // Heights: 12 top + ROUTINE (16 label + 4 + 1 + 2 × 56 = 133)
     // + EXERCISES (44 header + 1 + 5 × 56 + 12 + 48 = 385)
@@ -232,7 +261,8 @@ class Component extends DCLogic {
       ['Deadlifts', 'back', 'hamstrings,glutes,traps'], ['Decline fly', 'chest', 'shoulders'], ['Decline press', 'chest', 'triceps,shoulders'],
       ['Dumbbell shrugs', 'traps', 'forearms']
     ].map(([name, pri, sec]) => ({ name, pri, sec, tag: inB.includes(name) ? 'IN B' : '', color: inB.includes(name) ? c.dim : c.fg, aria: 'Add ' + name + (inB.includes(name) ? ', already in Routine B' : '') }));
-    return { c, theme, info, main, blocks, reorder, scroll, adding, addList };
+    const unsaved = state === 'order';
+    return { c, theme, info, main, lifted, blocks, reorder, scroll, adding, addList, unsaved };
   }
 }
 </script>
