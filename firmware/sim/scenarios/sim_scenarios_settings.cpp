@@ -35,6 +35,7 @@
 #include "sim_tab_check.h"
 #include "sim_text_check.h"
 #include "sim_walk_steps.h"
+#include "ui_kit/palette.h"
 #include "ui_kit/tokens.h"
 #include "ui_kit/version_text.h"
 #include "ui_kit/widgets.h"
@@ -169,7 +170,9 @@ void open_theme_persists() {
   stop_sim_app();
   start_sim_app({.stops_at_boot_screen = true, .keeps_stores = true});
   settle();
-  expect(is_sim_pixel(240, 200, other), "the boot screen is not in the chosen theme");
+  // The boot screen has its own background (DESIGN-LANGUAGE "Boot screen exception").
+  const lv_color_t boot_other = lv_color_hex((is_run_light ? ui_kit::kBootDarkRgb : ui_kit::kBootLightRgb).background);
+  expect(is_sim_pixel(240, 200, boot_other), "the boot screen is not in the chosen theme");
 
   stop_sim_app();
   open_tab({.keeps_stores = true});
