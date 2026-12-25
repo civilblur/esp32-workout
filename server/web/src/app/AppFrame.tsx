@@ -66,7 +66,8 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
     if (viewport.current) viewport.current.scrollTop = 0;
   }, [path]);
 
-  useEffect(() => {
+  // Before the paint, so MORE never shows on a wide page.
+  useLayoutEffect(() => {
     if (wide && route.name === 'more') redirect('/');
   }, [wide, route.name]);
 

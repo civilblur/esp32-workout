@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- Logout and a lost session drop the replica's records from memory (`Replica.clear`). The login focuses the field
+  that is wrong, says why a first-account form went away, and posts its form.
 - `SbStepper` is 136 px at its narrowest, as the web mockups' columns (was 154), takes PageUp and PageDown, and can be
   named by `aria-labelledby`. `useSbWidth` follows the viewport without a provider, and `SbWidthProvider` paints first
   with its own width. The page behind a dialog does not scroll. `SbTable` cells stay on one line. The layer check does

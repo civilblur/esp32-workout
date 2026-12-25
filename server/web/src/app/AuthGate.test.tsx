@@ -18,14 +18,15 @@ function open(api: ApiClient) {
     };
   };
   const loseSession = () => act(() => listeners.forEach((listener) => listener()));
+  const replica = new Replica(api);
   render(
     <SbProvider>
       <AppServicesProvider api={api}>
-        <AuthGate replica={new Replica(api)} onSessionLost={onSessionLost} />
+        <AuthGate replica={replica} onSessionLost={onSessionLost} />
       </AppServicesProvider>
     </SbProvider>,
   );
-  return { user: userEvent.setup(), loseSession };
+  return { user: userEvent.setup(), loseSession, replica };
 }
 
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
@@ -105,4 +106,69 @@ test('no answer at start: says so, and RETRY tries again', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent(copy.banner.offline);
   await user.click(screen.getByRole('button', { name: copy.banner.retry }));
   expect(await heading(copy.nav.dashboard)).toBeInTheDocument();
+});
+
+const record = {
+  id: '1'.repeat(32),
+  kind: 'weight_chip',
+  changed_at_ms: 1,
+  approx: false,
+  writer: 'd'.repeat(32),
+  hidden: false,
+  data: { weight_g: 1000, count: 2 },
+  change_no: 1,
+};
+
+async function logInAgain(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText(copy.login.username), 'alex');
+  await user.type(screen.getByLabelText(copy.login.password), 'secret1{Enter}');
+}
+
+test.each(['LOG OUT', 'a lost session'])('%s forgets the records; the next login pulls from scratch', async (how) => {
+  const changes = vi
+    .fn<ApiClient['changes']>()
+    .mockResolvedValueOnce({ records: [record], next: 1, more: false, db_id: 'd' })
+    .mockRejectedValue(new ApiError(0, 'offline', 'no'));
+  const { user, loseSession, replica } = open(fakeApi({ changes }));
+  await heading(copy.nav.dashboard);
+  expect(replica.snapshot().chips).toHaveLength(1);
+  if (how === 'LOG OUT') await user.click(screen.getByRole('button', { name: copy.frame.logOut }));
+  else loseSession();
+  await heading(copy.login.title);
+  expect(replica.snapshot().chips).toEqual([]);
+  // Even with no answer now, nothing of the last session is shown.
+  await logInAgain(user);
+  await heading(copy.nav.dashboard);
+  expect(changes.mock.calls.at(-1)).toEqual([0, 500]);
+  expect(replica.snapshot().chips).toEqual([]);
+});
+
+test('signed out on a page: the login, then that page', async () => {
+  history.replaceState(null, '', '/stats');
+  const { user } = open(fakeApi({ me: unauthorized }));
+  await heading(copy.login.title);
+  await logInAgain(user);
+  expect(await heading(copy.nav.stats)).toBeInTheDocument();
+  expect(location.pathname).toBe('/stats');
+});
+
+test('the first account opens the app', async () => {
+  const { user } = open(fakeApi({ setupStatus: () => Promise.resolve({ needs_setup: true }) }));
+  await heading(copy.login.firstAccount);
+  await user.type(screen.getByLabelText(copy.login.setupToken), 'test-setup-token-0001');
+  await logInAgain(user);
+  expect(await heading(copy.nav.dashboard)).toBeInTheDocument();
+});
+
+test('a first account made meanwhile: the login says so', async () => {
+  const { user } = open(
+    fakeApi({
+      setupStatus: () => Promise.resolve({ needs_setup: true }),
+      setup: () => Promise.reject(new ApiError(409, 'already_set_up', 'no')),
+    }),
+  );
+  await heading(copy.login.firstAccount);
+  await logInAgain(user);
+  await heading(copy.login.title);
+  expect(screen.getByRole('alert')).toHaveTextContent(copy.login.alreadySetUp);
 });

@@ -38,6 +38,8 @@ export function AuthGate({ replica, onSessionLost }: AuthGateProps) {
   const [state, setState] = useState<AuthState>({ step: 'checking' });
   const [unreached, setUnreached] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // Says on the login why the first account's form went away.
+  const [alreadySetUp, setAlreadySetUp] = useState(false);
   // Counts the sessions ended, so a load that was under way for one does not open the app.
   const ended = useRef(0);
 
@@ -46,15 +48,19 @@ export function AuthGate({ replica, onSessionLost }: AuthGateProps) {
       const before = ended.current;
       // Without an answer the app opens empty, says so, and fills at the next refresh.
       await replica.load().catch(() => {});
-      if (ended.current === before) setState({ step: 'in', username });
+      if (ended.current !== before) return;
+      setAlreadySetUp(false);
+      setState({ step: 'in', username });
     },
     [replica],
   );
 
   const toLogin = useCallback(() => {
     ended.current += 1;
+    // Nothing of the session that ended stays in the tab.
+    replica.clear();
     setState({ step: 'login' });
-  }, []);
+  }, [replica]);
 
   useEffect(() => onSessionLost(toLogin), [onSessionLost, toLogin]);
 
@@ -111,6 +117,15 @@ export function AuthGate({ replica, onSessionLost }: AuthGateProps) {
     );
   }
   return (
-    <LoginPage key={state.step} mode={state.step} onSignedIn={enter} onAlreadySetUp={toLogin} />
+    <LoginPage
+      key={state.step}
+      mode={state.step}
+      notice={alreadySetUp ? copy.login.alreadySetUp : undefined}
+      onSignedIn={enter}
+      onAlreadySetUp={() => {
+        setAlreadySetUp(true);
+        toLogin();
+      }}
+    />
   );
 }

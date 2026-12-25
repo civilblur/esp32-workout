@@ -90,6 +90,11 @@ function show(): void {
   for (const listener of listeners) listener();
 }
 
+/**
+ * A back or forward has already happened when this hears of it. With unsaved changes it is undone by the same number
+ * of steps, asked about, and on LEAVE stepped again (`replaying` lets that one through). An entry this router did not
+ * number counts as the first.
+ */
 function onPopState(): void {
   const steps = entryIndex() - shownIndex;
   if (replaying || blocker === null || steps === 0) {

@@ -231,3 +231,48 @@ test('knows whether the server answered the last exchange, and tells each one', 
   expect(exchanges).toBe(5);
   stop();
 });
+
+test('clear drops the records, tells the subscribers, and the next load starts over', async () => {
+  const { api, changes } = fakeApi([page([chip('1', 1)]), page([chip('2', 2)])]);
+  const replica = new Replica(api);
+  await replica.load();
+  const listener = vi.fn();
+  replica.subscribe(listener);
+  replica.clear();
+  expect(ids(replica)).toEqual([]);
+  expect(listener).toHaveBeenCalledTimes(1);
+  // No cursor and no database held: a refresh pulls everything.
+  await replica.refresh();
+  expect(changes.mock.calls.at(-1)).toEqual([0, 500]);
+  expect(ids(replica)).toEqual(['2']);
+});
+
+test('what was under way or waiting at a clear brings nothing back', async () => {
+  let answer: (reply: ChangesPage) => void = () => {};
+  const changes = vi.fn(() => new Promise<ChangesPage>((resolve) => (answer = resolve)));
+  const writeRecords = vi.fn(() => Promise.resolve({ records: [chip('9', 9)], db_id: DB_A }));
+  const replica = new Replica({ changes, writeRecords } as unknown as ApiClient);
+  const loading = replica.load();
+  const waiting = replica.refresh();
+  const saving = replica.save([write]);
+  await vi.waitFor(() => expect(changes).toHaveBeenCalled());
+  replica.clear();
+  answer(page([chip('1', 1)], true));
+  await Promise.all([loading, waiting, saving]);
+  expect(ids(replica)).toEqual([]);
+  expect(changes).toHaveBeenCalledTimes(1);
+  // The write was asked for: it is still sent.
+  expect(writeRecords).toHaveBeenCalledTimes(1);
+});
+
+test('a listener that throws does not fail the exchange', async () => {
+  const thrown: (() => void)[] = [];
+  const queued = vi.spyOn(globalThis, 'queueMicrotask').mockImplementation((task) => void thrown.push(task));
+  const replica = new Replica(fakeApi([page([])]).api);
+  replica.subscribeExchanges(() => {
+    throw new Error('listener');
+  });
+  await expect(replica.load()).resolves.toBeUndefined();
+  queued.mockRestore();
+  expect(thrown[0]).toThrow('listener');
+});

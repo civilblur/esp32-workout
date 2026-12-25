@@ -95,21 +95,36 @@ export class Replica {
   private queue: Promise<unknown> = Promise.resolve();
   private unanswered = false;
   private readonly exchangeListeners = new Set<() => void>();
+  /** Counts the clears: what was asked for before the last one no longer lands. */
+  private epoch = 0;
 
   constructor(private readonly api: ApiClient) {}
 
   /** Every record from the start. What was held stays until the last page is in. */
   load(): Promise<void> {
-    return this.inTurn(() => this.pullAll());
+    const at = this.epoch;
+    return this.inTurn(() => this.pullAll(at));
   }
 
   /** What changed since the last pull. */
   refresh(): Promise<void> {
-    return this.inTurn(() => this.pullNew());
+    const at = this.epoch;
+    return this.inTurn(() => this.pullNew(at));
+  }
+
+  /** Forgets every record, at the end of a session. The next load or refresh pulls from the start. */
+  clear(): void {
+    this.epoch += 1;
+    this.records = new Map();
+    this.cursor = 0;
+    this.dbId = null;
+    this.unanswered = false;
+    this.changed();
   }
 
   /** Writes to the server and takes the stored versions. Throws `StaleError` when a record changed meanwhile. */
   save(writes: WebWrite[]): Promise<PulledRecord[]> {
+    const at = this.epoch;
     return this.inTurn(async () => {
       let reply;
       try {
@@ -117,12 +132,13 @@ export class Replica {
       } catch (error) {
         if (!(error instanceof ApiError && error.status === 409 && error.code === 'stale')) throw error;
         // Offline by now: the next refresh brings it.
-        await this.pullNew().catch(() => {});
+        await this.pullNew(at).catch(() => {});
         throw new StaleError(error.index ?? 0);
       }
+      if (at !== this.epoch) return reply.records;
       if (this.dbId !== null && reply.db_id !== this.dbId) {
         // The write is stored: a failed reload must not look like a failed save.
-        await this.pullAll().catch(() => {});
+        await this.pullAll(at).catch(() => {});
       } else if (this.apply(this.records, reply.records)) {
         this.changed();
       }
@@ -173,19 +189,21 @@ export class Replica {
 
   private exchanged(unanswered: boolean): void {
     this.unanswered = unanswered;
-    for (const listener of this.exchangeListeners) listener();
+    // On their own turn: one that throws must not fail the exchange it is told of.
+    for (const listener of this.exchangeListeners) queueMicrotask(listener);
   }
 
-  private async pullAll(): Promise<void> {
-    for (;;) {
+  private async pullAll(at: number): Promise<void> {
+    while (at === this.epoch) {
       const records = new Map<string, PulledRecord>();
       let page = await this.api.changes(0, PAGE);
       const dbId = page.db_id;
       this.apply(records, page.records);
-      while (page.more && page.db_id === dbId) {
+      while (at === this.epoch && page.more && page.db_id === dbId) {
         page = await this.api.changes(page.next, PAGE);
         this.apply(records, page.records);
       }
+      if (at !== this.epoch) return;
       // A backup restored between two pages: start over.
       if (page.db_id !== dbId) continue;
       this.records = records;
@@ -196,13 +214,15 @@ export class Replica {
     }
   }
 
-  private async pullNew(): Promise<void> {
-    if (this.dbId === null) return this.pullAll();
+  private async pullNew(at: number): Promise<void> {
+    if (at !== this.epoch) return;
+    if (this.dbId === null) return this.pullAll(at);
     let more = true;
     while (more) {
       const page = await this.api.changes(this.cursor, PAGE);
+      if (at !== this.epoch) return;
       // Another database (a restored backup): nothing held counts any more.
-      if (page.db_id !== this.dbId) return this.pullAll();
+      if (page.db_id !== this.dbId) return this.pullAll(at);
       this.cursor = page.next;
       if (this.apply(this.records, page.records)) this.changed();
       more = page.more;

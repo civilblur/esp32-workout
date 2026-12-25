@@ -50,6 +50,11 @@ test('logs in with what was typed', async () => {
   expect(password()).toHaveValue('');
 });
 
+test('the form never puts what was typed in the address', () => {
+  open('login', fakeApi());
+  expect(password().closest('form')).toHaveAttribute('method', 'post');
+});
+
 test('Enter sends the form', async () => {
   const api = fakeApi();
   const { user } = open('login', api);
@@ -75,6 +80,7 @@ test('a wrong password shows the message and clears the field', async () => {
   expect(password()).toBeInvalid();
   expect(password()).toHaveAccessibleDescription(text.wrongLogin);
   expect(username()).toHaveValue('alex');
+  expect(password()).toHaveFocus();
   expect(onSignedIn).not.toHaveBeenCalled();
 });
 
@@ -144,6 +150,7 @@ test.each([
   await createAccount(user);
   expect(await screen.findByRole('alert')).toHaveTextContent(message);
   expect(field()).toBeInvalid();
+  expect(field()).toHaveFocus();
   expect(password()).toHaveValue('');
 });
 

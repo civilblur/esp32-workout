@@ -69,6 +69,7 @@ export const copy = {
     badUsername: 'User name: 1 to 32 of a–z, 0–9, _ . or -',
     badPassword: 'Password: 6 to 128 characters',
     busy: 'The server is busy. Try again.',
+    alreadySetUp: 'An account already exists. Log in.',
     offline: "Can't reach the server",
   },
   /** The side menu's foot, and the top of MORE. */

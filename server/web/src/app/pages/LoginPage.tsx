@@ -1,5 +1,5 @@
 /** Log in, or make the first account (WebLogin.dc.html). */
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { ApiError } from '../../api/client';
 import { SbBox, SbButton, SbCard, SbField, SbHeading, SbText, useSbWidth } from '../../ds';
@@ -29,12 +29,14 @@ const fields: Record<string, FieldName> = {
 
 export interface LoginPageProps {
   mode: 'login' | 'setup';
+  /** Why this form is shown, when that needs saying. */
+  notice?: string;
   onSignedIn: (username: string) => void | Promise<void>;
   /** The first account was made meanwhile. */
   onAlreadySetUp: () => void;
 }
 
-export function LoginPage({ mode, onSignedIn, onAlreadySetUp }: LoginPageProps) {
+export function LoginPage({ mode, notice, onSignedIn, onAlreadySetUp }: LoginPageProps) {
   const api = useApi();
   const phone = useSbWidth() === 'phone';
   const setup = mode === 'setup';
@@ -44,6 +46,16 @@ export function LoginPage({ mode, onSignedIn, onAlreadySetUp }: LoginPageProps) 
   const [code, setCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  const usernameInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const tokenInput = useRef<HTMLInputElement>(null);
+
+  // To the field that is wrong, so it can be typed again at once.
+  useEffect(() => {
+    const inputs = { username: usernameInput, password: passwordInput, token: tokenInput };
+    const wrong = code === null ? undefined : fields[code];
+    if (wrong) inputs[wrong].current?.focus();
+  }, [code]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -84,15 +96,26 @@ export function LoginPage({ mode, onSignedIn, onAlreadySetUp }: LoginPageProps) 
       <SbBox width="full" className="max-w-[22rem]">
         <SbCard as="div">
           {/* With the card's own 16 px: 32 px around the form, 24 px on a phone. */}
-          <SbBox as="form" direction="column" gap="md" p={phone ? 'xs' : 'md'} onSubmit={submit} noValidate>
+          {/* `post`: should the handler ever be missing, nothing typed goes into the address. */}
+          <SbBox
+            as="form"
+            method="post"
+            direction="column"
+            gap="md"
+            p={phone ? 'xs' : 'md'}
+            onSubmit={submit}
+            noValidate
+          >
             <SbBox direction="column" gap="2xs" pb="xs">
               <SbText variant="label" tone="description">
                 {copy.brand}
               </SbText>
               <SbHeading level={1}>{setup ? copy.login.firstAccount : copy.login.title}</SbHeading>
             </SbBox>
+            {notice && code === null && <Warning>{notice}</Warning>}
             <SbField label={copy.login.username} error={errorOf('username')}>
               <SbField.Input
+                ref={usernameInput}
                 name="username"
                 autoComplete="username"
                 autoCapitalize="none"
@@ -103,6 +126,7 @@ export function LoginPage({ mode, onSignedIn, onAlreadySetUp }: LoginPageProps) 
             </SbField>
             <SbField label={copy.login.password} error={errorOf('password')}>
               <SbField.Input
+                ref={passwordInput}
                 name="password"
                 type="password"
                 autoComplete={setup ? 'new-password' : 'current-password'}
@@ -113,6 +137,7 @@ export function LoginPage({ mode, onSignedIn, onAlreadySetUp }: LoginPageProps) 
             {setup && (
               <SbField label={copy.login.setupToken} description={copy.login.setupTokenHint} error={errorOf('token')}>
                 <SbField.Input
+                  ref={tokenInput}
                   name="setup-token"
                   autoComplete="off"
                   autoCapitalize="none"
