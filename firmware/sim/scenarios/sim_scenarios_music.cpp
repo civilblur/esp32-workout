@@ -12,6 +12,7 @@
 
 #include "app/find_label.h"
 #include "lvgl.h"
+#include "src/misc/lv_text_private.h"
 #include "media/port/media_source.h"
 #include "media/ui/media_view.h"
 #include "sim_app.h"
@@ -60,6 +61,18 @@ lv_obj_t* get_previous() { return get_child(get_music(), {1, 0, 1}); }
 lv_obj_t* get_ring() { return get_child(get_music(), {1, 1}); }
 lv_obj_t* get_next() { return get_child(get_music(), {1, 2, 0}); }
 lv_obj_t* get_volume() { return get_child(get_music(), {2, 1, 0}); }
+
+// The play triangle as drawn in the large ring: Music.dc.html's is 14 x 16 px.
+void check_play_glyph() {
+  lv_obj_t* label = lv_obj_get_child(get_ring(), 0);
+  const lv_font_t* font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
+  uint32_t at = 0;
+  const uint32_t code = lv_text_encoded_next(lv_label_get_text(label), &at);
+  lv_font_glyph_dsc_t glyph{};
+  expect(lv_font_get_glyph_dsc(font, &glyph, code, 0), "the ring has no glyph");
+  expect(glyph.box_w >= 12 && glyph.box_w <= 15 && glyph.box_h >= 15 && glyph.box_h <= 17,
+         "the play glyph is " + std::to_string(glyph.box_w) + " x " + std::to_string(glyph.box_h) + " px, not about 14 x 16");
+}
 
 // The session screen's media bar: page, the media box, its slot, the bar.
 lv_obj_t* get_bar() { return get_child(lv_screen_active(), {0, 2, 1, 0}); }
@@ -202,6 +215,7 @@ void open_paused() {
   tap(get_ring());
   expect(!get_player().is_playing, "the tap did not pause");
   expect_text("Paused");
+  check_play_glyph();
   expect_no_text("Playing");
   const lv_obj_t* bar = get_child(get_music(), {0, 0, 0, 0});
   expect(lv_obj_get_height(bar) == 3, "the level bars are not flat");
@@ -228,6 +242,7 @@ void open_unavailable() {
   expect(!is_tappable(get_volume()), "the volume takes a tap");
   expect(!has_accent(get_ring()), "the ring is not off");
   expect(count_lit_segments() == 0, "volume segments are lit");
+  check_play_glyph();
 }
 
 void check_bar_place() {

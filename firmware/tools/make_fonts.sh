@@ -9,6 +9,7 @@
 #     font_numeral  96 px 300  box 96 (the boot screen's coefficient: 0-9 and "-" only)
 #   font_tag (12 px, box 16): the Japanese tags beside a label (DESIGN-LANGUAGE "Bilingual labels"), Noto Sans JP 400,
 #   only the CJK characters of the copy table's en column (a small fixed set).
+#   font_icon_ring 38: play alone, for the large play ring.
 #   Icon fonts (font_icon 22, font_icon_tab 20, font_icon_small 16): only the icons of ui_kit/icons.h
 #   (tools/icon_chars.py), cut out of the Material Symbols Rounded variable font and fixed at FILL 0, wght 300,
 #   GRAD 0, opsz 20 (outline) with fontTools (python3 -m pip install fonttools) before lv_font_conv.
@@ -111,6 +112,11 @@ for icon_font in "font_icon 22" "font_icon_tab 20" "font_icon_small 16"; do
   make_font "$name" "$size" MaterialSymbolsRounded-icons.ttf "" -r "$icon_codes"
   python3 tools/fix_font_metrics.py "$out_dir/$name.c" "$size"
 done
+# The large play ring's triangle (font_icon_ring): Music.dc.html's is 14 x 16 px; Material's fills 0.34 x 0.42 of its
+# em, so 38 px. The pause bars are font_icon's.
+ring_code="$(awk '$1 == "play_arrow" { print "0x" $2 }' "$font_dir/MaterialSymbolsRounded.codepoints")"
+make_font font_icon_ring 38 MaterialSymbolsRounded-icons.ttf "" -r "$ring_code"
+python3 tools/fix_font_metrics.py "$out_dir/font_icon_ring.c" 38
 rm -f "$out_dir"/font_zh_*.c "$out_dir"/font_art_fu_*.c "$out_dir"/font_countdown*.c "$out_dir/font_row_word.c" \
   "$out_dir"/font_ring_*.c
 

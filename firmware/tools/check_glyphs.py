@@ -25,6 +25,7 @@ LATIN_EXTRA = "\u2013\u2014\u00b7\u2022\u2192\u2190\u2212\u2026\u2039\u203a\u00d
 # The readout draws numbers only: digits, the characters of a time or a quantity, and the letters of its units.
 READOUT_CHARS = sorted(set(map(ord, "0123456789:./\u2212% ABCDEFGHIJKLMNOPQRSTUVWXYZ")))
 ICON_FONTS = ["font_icon", "font_icon_tab", "font_icon_small"]
+RING_FONT, RING_ICON = "font_icon_ring", "play_arrow"  # the large play ring's triangle, alone in its font
 # The boot screen's coefficient (Role::numeral): digits and "-" only.
 NUMERAL_FONT = "font_numeral"
 NUMERAL_CHARS = sorted(set(map(ord, "0123456789-")))
@@ -166,6 +167,10 @@ def main() -> int:
             if code not in have:
                 print(f"{font}: U+{code:04X} {name} missing")
                 missing_count += 1
+    for code, name in read_icons():
+        if name == RING_ICON and code not in get_chain_chars(RING_FONT, cache):
+            print(f"{RING_FONT}: U+{code:04X} {name} missing")
+            missing_count += 1
     if missing_count:
         print(f"check_glyphs: {missing_count} failures", file=sys.stderr)
         return 1

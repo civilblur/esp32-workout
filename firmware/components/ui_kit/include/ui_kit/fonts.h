@@ -17,6 +17,7 @@
 //   font_icon        22 px  the keyboard's shift and delete keys
 //   font_icon_tab    20 px  the tab bar, the header's chevron
 //   font_icon_small  16 px  a list row's chevron
+//   font_icon_ring   38 px  the large play ring's triangle (play_arrow alone)
 #include "lvgl.h"
 
 #ifdef __cplusplus
@@ -34,6 +35,7 @@ extern const lv_font_t font_tag;
 extern const lv_font_t font_icon;
 extern const lv_font_t font_icon_tab;
 extern const lv_font_t font_icon_small;
+extern const lv_font_t font_icon_ring;
 
 #ifdef __cplusplus
 }

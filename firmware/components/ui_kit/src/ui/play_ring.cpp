@@ -116,7 +116,15 @@ void draw_ring(lv_event_t* e, const Ring& ring) {
   draw_disc(layer, ring, cx, cy, lv_obj_has_state(obj, LV_STATE_PRESSED));
 }
 
+// The large ring's triangle has a font of its own (the mockup's size); the box holds either, its glyph centred.
+void set_large_glyph_font(lv_obj_t* glyph, bool is_playing) {
+  const lv_font_t& font = is_playing ? font_icon : font_icon_ring;
+  lv_obj_set_style_text_font(glyph, &font, 0);
+  lv_obj_set_style_pad_top(glyph, (font_icon_ring.line_height - font.line_height) / 2, 0);
+}
+
 void apply_glyph(const Ring& ring, bool is_pressed) {
+  if (ring.is_large) set_large_glyph_font(ring.glyph, ring.is_playing);
   lv_label_set_text_static(ring.glyph, ring.is_playing ? kIconPause : kIconPlayArrow);
   const lv_color_t color = !ring.is_enabled ? kColorOff : (is_pressed ? kColorBackground : kColorAccentText);
   lv_obj_set_style_text_color(ring.glyph, color, 0);
@@ -149,9 +157,8 @@ lv_obj_t* make_play_ring(lv_obj_t* parent, bool is_large) {
   tags::tag(obj, tags::Kind::widget);
   lv_obj_set_user_data(obj, ring.get());  // update_play_ring's; the draw handler owns it
   ring->glyph = is_large
-                    ? internal::make_sized_icon(obj, kIconPlayArrow, &font_icon, size(Size::icon), kColorOff)
+                    ? internal::make_sized_icon(obj, kIconPlayArrow, &font_icon_ring, font_icon_ring.line_height, kColorOff)
                     : internal::make_medium_icon(obj, kIconPlayArrow, kColorOff);
-  if (is_large) lv_obj_set_style_pad_top(ring->glyph, (size(Size::icon) - font_icon.line_height) / 2, 0);
   internal::on_event(obj, LV_EVENT_DRAW_MAIN_END, [ring](lv_event_t* e) { draw_ring(e, *ring); });
   internal::on_pressed_change(obj, [obj, ring](bool is_pressed) {
     apply_glyph(*ring, is_pressed);
