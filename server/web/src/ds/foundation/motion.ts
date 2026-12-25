@@ -3,7 +3,7 @@
  * every rule inside `prefers-reduced-motion: no-preference`. These hooks only say when a part may move, so a part
  * moves once, when it appears, and never on a later render.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import { delayValues, durationValues } from '../tokens/values';
 import './motion.css';
 
@@ -26,16 +26,36 @@ export function prefersMotion(): boolean {
 
 /**
  * True from the first render for `windowMs`, with motion on: the time a component's entrance runs. A part that
- * appears after it comes at once, and a resize or a new value moves nothing.
+ * appears after it comes at once, and a resize or a new value moves nothing. With `root`, the window also lasts until
+ * no entrance inside `root` is still to play or playing, so a part that appeared near the window's end plays its whole
+ * entrance and is never cut off halfway.
  */
-export function useSbEntering(windowMs: number): boolean {
+export function useSbEntering(windowMs: number, root?: RefObject<Element | null>): boolean {
   const [entering, setEntering] = useState(prefersMotion);
   useEffect(() => {
     if (!entering) return;
-    const timer = setTimeout(() => setEntering(false), windowMs);
-    return () => clearTimeout(timer);
-  }, [entering, windowMs]);
+    let live = true;
+    const end = () => {
+      const playing = playingEntrances(root?.current ?? null);
+      if (playing.length === 0) setEntering(false);
+      // A part that appears meanwhile is waited for too.
+      else void Promise.allSettled(playing.map((animation) => animation.finished)).then(() => live && end());
+    };
+    const timer = setTimeout(end, windowMs);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [entering, windowMs, root]);
   return entering;
+}
+
+/** The CSS animations inside `element` still to play or playing: entrances (a transition is a hover's or a focus's). */
+function playingEntrances(element: Element | null): Animation[] {
+  if (element === null || typeof element.getAnimations !== 'function') return [];
+  return element
+    .getAnimations({ subtree: true })
+    .filter((animation) => 'animationName' in animation && animation.playState !== 'finished');
 }
 
 /**

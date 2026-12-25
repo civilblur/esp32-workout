@@ -35,12 +35,38 @@ test('entering lasts its window once, and only with motion', () => {
   expect(result.current).toBe(false);
 });
 
-test('a closed layer leaves a fading copy in body with motion on, and none without', () => {
+test('with a root, entering lasts until the entrances inside have played: a late part is not cut off', async () => {
+  setPrefersMotion(true);
+  let finish = () => {};
+  const late = {
+    animationName: 'sb-enter',
+    playState: 'running',
+    finished: new Promise<void>((resolve) => (finish = resolve)),
+  };
+  const root = document.createElement('div');
+  let animations: object[] = [late];
+  root.getAnimations = () => animations as Animation[];
+  const ref = { current: root };
+  const { result, rerender } = renderHook(() => useSbEntering(500, ref));
+  // The window is over, but a part that appeared near its end still plays its entrance.
+  await act(async () => vi.advanceTimersByTime(500));
+  rerender();
+  expect(result.current).toBe(true);
+  // A hover's transition does not hold it.
+  animations = [{ transitionProperty: 'color', playState: 'running', finished: new Promise(() => {}) }];
+  late.playState = 'finished';
+  await act(async () => finish());
+  rerender();
+  expect(result.current).toBe(false);
+});
+
+test('a closed layer leaves a copy of its dialog alone in body with motion on, and none without', () => {
   const parent = document.createElement('div');
   document.body.append(parent);
   const layer = document.createElement('dialog');
   layer.setAttribute('open', '');
   layer.id = 'layer';
+  layer.setAttribute('aria-labelledby', 'title');
   layer.innerHTML = '<h2 id="title">Pair a device</h2><button>×</button>';
   parent.append(layer);
 

@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode, Ref } from 'react';
+import { useCallback, useRef, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 import { cx } from '../../foundation/cx';
 import { useSbEntering } from '../../foundation/motion';
 import { useSbNavigate } from '../../foundation/navigation';
@@ -55,7 +55,8 @@ const ENTER_MS = (STAGGERED - 1) * delayValues.stagger + durationValues.medium;
 
 /**
  * A page's header and padding: the header row when wide, else the 56 px top bar. When it appears (a navigation), its
- * sections come in one after another and its header's line draws in; a section that appears later comes at once.
+ * sections come in one after another and its header's line draws in. A section that appears while they do plays its
+ * whole entrance; one that appears after them comes at once.
  */
 export function SbPage({
   title,
@@ -69,13 +70,23 @@ export function SbPage({
   bodyPx,
   className,
   children,
+  ref,
   ...rest
 }: SbPageProps) {
   const width = useSbWidth();
   const navigate = useSbNavigate();
   const wide = width === 'wide';
   const placement = !wide && back ? titlePlacement : undefined;
-  const entering = useSbEntering(ENTER_MS);
+  const own = useRef<HTMLDivElement>(null);
+  const entering = useSbEntering(ENTER_MS, own);
+  const rootRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      own.current = element;
+      if (typeof ref === 'function') ref(element);
+      else if (ref) ref.current = element;
+    },
+    [ref],
+  );
 
   // Always in the document, so a status that appears is announced.
   const statusText = (
@@ -106,6 +117,7 @@ export function SbPage({
   return (
     <div
       {...rest}
+      ref={rootRef}
       data-component="SbPage"
       data-width={width}
       data-entering={entering || undefined}
