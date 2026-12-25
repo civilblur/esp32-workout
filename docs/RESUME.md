@@ -58,12 +58,7 @@ From plan 3b's reviews (paths under `firmware/components/`):
 
 From plan 3a's reviews:
 
-- 3c: primary button has no pressed look (pressed fill = normal fill; decide); the keyboard upper-cases its own copy
-  words outside `shown_text`; `place_in_bar`/`BarPlace` unused; fonts: title clip range in fix_font_metrics.py wider
-  than measured, icon fonts' line_height 18/16/12 vs type_tokens 22/20/16, Saira instanced twice for 500/300; sim
-  checks: disabled-keyboard check lacks a positive control, the non_latin shot never shows the placeholder glyph,
-  `check_names_as_given` not called in 5ghz.back/unusable.retry/offline, boot checks measure "1.2.3" not the shown
-  string, duplicated pixel helpers in sim_scenarios_app.cpp, §8 tags a span group by its tallest role.
+- Boot lane: the boot checks measure "1.2.3", not the shown version string (the other 3a items are done in 3b and 3c).
 - Plan 3a rulings worth knowing: accented capitals (À É …) may clip ≤3 px at the top in `title` (titles only show the
   app's own English); network names never go in label/button/title roles (they upper-case); a disabled keyboard is
   non-clickable while joining.

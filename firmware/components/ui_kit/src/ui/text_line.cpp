@@ -40,6 +40,7 @@ void add_span(lv_obj_t* line, const StoredLine& stored, const TextPart& part, co
   lv_span_set_text(span, text.c_str());
   lv_style_t* style = lv_span_get_style(span);
   const Role role = part.role.value_or(stored.type);
+  tags::tag(line, tags::Kind::text).span_roles.push_back(role);
   lv_style_set_text_color(style, text_color(role, part.tone));
   if (part.role) {
     lv_style_set_text_font(style, internal::get_role_font(*part.role));
@@ -51,6 +52,7 @@ void add_span(lv_obj_t* line, const StoredLine& stored, const TextPart& part, co
 // Lays the parts out as spans, cut with "…" to the line's width when it has one.
 void lay_out(lv_obj_t* line, const StoredLine& stored) {
   const std::vector<TextPart>& parts = stored.parts;
+  tags::tag(line, tags::Kind::text).span_roles.clear();  // add_span names each one again
   while (lv_span_t* span = lv_spangroup_get_child(line, 0)) lv_spangroup_delete_span(line, span);
   const bool has_fixed_width = lv_spangroup_get_mode(line) == LV_SPAN_MODE_FIXED;
   const int32_t max_width = has_fixed_width ? lv_obj_get_content_width(line) : INT32_MAX;

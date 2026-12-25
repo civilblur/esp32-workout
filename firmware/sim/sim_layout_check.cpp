@@ -604,30 +604,35 @@ std::string get_shown_text(lv_obj_t* obj) {
   return text;
 }
 
-// The parts of a line that must be upper case: all but those in a role of their own that shows text as given (a
-// stepper's "kg" in Role::body after a title-role figure).
-std::string get_upper_case_text(lv_obj_t* obj) {
-  if (!lv_obj_check_type(obj, &lv_spangroup_class)) return get_shown_text(obj);
-  std::string text;
-  for (uint32_t index = 0; index < lv_spangroup_get_span_count(obj); ++index) {
-    lv_span_t* span = lv_spangroup_get_child(obj, static_cast<int32_t>(index));
-    lv_style_value_t font{};
-    const bool has_own = lv_style_get_prop(lv_span_get_style(span), LV_STYLE_TEXT_FONT, &font) == LV_STYLE_RES_FOUND;
-    if (has_own && (font.ptr == &font_body || font.ptr == &font_item || font.ptr == &font_readout)) continue;
-    if (span->txt != nullptr) text += span->txt;
+bool is_upper_role(Role role) { return role == Role::label || role == Role::button || role == Role::title; }
+
+// The first text of obj that its role wants upper case and isn't; empty when all are. A line of parts is checked part
+// by part, each in its own role (the tag's span_roles).
+std::string get_lower_case_text(lv_obj_t* obj, const Tag& tag) {
+  const auto is_wrong = [](const std::string& text) { return text != ui_kit::to_upper_latin1(text); };
+  if (!lv_obj_check_type(obj, &lv_spangroup_class)) {
+    const std::string text = get_shown_text(obj);
+    return is_upper_role(tag.role) && is_wrong(text) ? text : "";
   }
-  return text;
+  for (uint32_t index = 0; index < lv_spangroup_get_span_count(obj); ++index) {
+    const lv_span_t* span = lv_spangroup_get_child(obj, static_cast<int32_t>(index));
+    if (span->txt == nullptr) continue;
+    const std::string text = span->txt;
+    const Role role = index < tag.span_roles.size() ? tag.span_roles[index] : tag.role;
+    if (is_upper_role(role) && is_wrong(text)) return text;
+  }
+  return "";
 }
 
 bool check_upper_case(std::string_view scenario, lv_obj_t* obj) {
   if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return true;
   const Tag* tag = ui_kit::tags::get_tag(obj);
-  if (tag != nullptr && tag->kind == Kind::text && is_text(obj) &&
-      (tag->role == Role::label || tag->role == Role::button || tag->role == Role::title)) {
-    const std::string text = get_upper_case_text(obj);
-    if (text != ui_kit::to_upper_latin1(text)) {
-      return fail(scenario, describe(obj) + " (" + get_role_name(tag->role) + ") is not upper case");
+  if (tag != nullptr && tag->kind == Kind::text && is_text(obj)) {
+    if (lv_obj_check_type(obj, &lv_spangroup_class) && tag->span_roles.size() != lv_spangroup_get_span_count(obj)) {
+      return fail(scenario, describe(obj) + " does not name a role for each of its parts");
     }
+    const std::string wrong = get_lower_case_text(obj, *tag);
+    if (!wrong.empty()) return fail(scenario, "\"" + wrong + "\" in " + describe(obj) + " is not upper case");
     return true;
   }
   for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
@@ -647,6 +652,13 @@ lv_obj_t* get_top_root(lv_obj_t* screen) {
 }
 
 }  // namespace
+
+bool is_same_on_panel(lv_color_t a, lv_color_t b) { return lv_color_to_u16(a) == lv_color_to_u16(b); }
+
+bool is_sim_pixel(int32_t x, int32_t y, lv_color_t want) {
+  const auto pixel = read_sim_pixel(x, y);
+  return pixel && is_same_on_panel(lv_color_hex(*pixel), want);
+}
 
 void check_layout_system(std::string_view scenario_name) {
   lv_obj_t* screen = lv_screen_active();

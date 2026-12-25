@@ -63,15 +63,20 @@ make_font() {
 
 python3 -c "import fontTools" 2>/dev/null || { echo "make_fonts: needs fontTools (python3 -m pip install fonttools)" >&2; exit 1; }
 
-# make_text_font <name> <size> <weight> <line box> [lv_font_conv range args...]: a static, tabular Saira instance.
+# make_text_font <name> <size> <weight> <line box> [lv_font_conv range args...]: a static, tabular Saira instance,
+# one per weight a run (two sizes of a weight share it).
+made_weights=" "
 make_text_font() {
   local name="$1" size="$2" weight="$3" box="$4"
   shift 4
   local ranges=("$@")
   [[ ${#ranges[@]} -eq 0 ]] && ranges=("${latin_ranges[@]}" "${latin_symbol_ranges[@]}")
   local instance="$font_dir/Saira-$weight.ttf" tabular="$font_dir/Saira-$weight-tnum.ttf"
-  python3 -m fontTools.varLib.instancer -q "$font_dir/Saira-VariableFont.ttf" wght="$weight" wdth=100 -o "$instance"
-  python3 tools/freeze_tnum.py "$instance" "$tabular"
+  if [[ "$made_weights" != *" $weight "* ]]; then
+    python3 -m fontTools.varLib.instancer -q "$font_dir/Saira-VariableFont.ttf" wght="$weight" wdth=100 -o "$instance"
+    python3 tools/freeze_tnum.py "$instance" "$tabular"
+    made_weights+="$weight "
+  fi
   make_font "$name" "$size" "Saira-$weight-tnum.ttf" "" "${ranges[@]}"
   python3 tools/fix_font_metrics.py "$out_dir/$name.c" "$box"
 }
@@ -91,9 +96,12 @@ python3 -m fontTools.subset "$font_dir/MaterialSymbolsRounded.ttf" --unicodes="$
   --layout-features='' --output-file="$font_dir/icons-subset.ttf"
 python3 -m fontTools.varLib.instancer -q "$font_dir/icons-subset.ttf" FILL=0 wght=300 GRAD=0 opsz=20 \
   -o "$font_dir/MaterialSymbolsRounded-icons.ttf"
-make_font font_icon 22 MaterialSymbolsRounded-icons.ttf "" -r "$icon_codes"
-make_font font_icon_tab 20 MaterialSymbolsRounded-icons.ttf "" -r "$icon_codes"
-make_font font_icon_small 16 MaterialSymbolsRounded-icons.ttf "" -r "$icon_codes"
+# An icon's line box is its size (the glyphs are drawn on a square em; ui_kit/type_tokens.h kTypeIcon*).
+for icon_font in "font_icon 22" "font_icon_tab 20" "font_icon_small 16"; do
+  read -r name size <<<"$icon_font"
+  make_font "$name" "$size" MaterialSymbolsRounded-icons.ttf "" -r "$icon_codes"
+  python3 tools/fix_font_metrics.py "$out_dir/$name.c" "$size"
+done
 rm -f "$out_dir"/font_zh_*.c "$out_dir"/font_art_fu_*.c "$out_dir"/font_countdown*.c "$out_dir/font_row_word.c" \
   "$out_dir"/font_ring_*.c
 

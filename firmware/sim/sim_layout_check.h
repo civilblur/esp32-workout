@@ -15,9 +15,17 @@
 //     icon, or an icon and its words side by side) has its centre on the object's centre across, within 1 px.
 #pragma once
 
+#include <cstdint>
 #include <string_view>
 
+#include "lvgl.h"
+
 namespace sim {
+
+// Whether two colours are one on the panel (RGB565).
+bool is_same_on_panel(lv_color_t a, lv_color_t b);
+// Whether the panel draws `want` at (x, y).
+bool is_sim_pixel(int32_t x, int32_t y, lv_color_t want);
 
 void check_layout_system(std::string_view scenario_name);
 

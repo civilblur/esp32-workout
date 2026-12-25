@@ -389,6 +389,7 @@ lv_obj_t* icon(lv_obj_t* parent, const char* glyph, Role beside, Tone tone) {
   lv_obj_set_style_text_font(label, &font_icon, 0);
   lv_obj_set_style_text_color(label, text_color(beside, tone), 0);
   lv_obj_set_size(label, kIconPx, kIconPx);
+  lv_obj_set_style_pad_top(label, (kIconPx - font_icon.line_height) / 2, 0);
   tags::Tag& tag = tags::tag(label, tags::Kind::icon);
   tag.icon_px = kIconPx;
   tag.role = beside;

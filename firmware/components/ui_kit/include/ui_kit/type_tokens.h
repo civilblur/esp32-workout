@@ -16,8 +16,8 @@
 //   kTypeIconSmall        font_icon_small 16   16        Material Symbols, outline
 //
 // The icon tokens draw the glyphs of ui_kit/icons.h (make_icon): kTypeIcon on the keyboard's keys, kTypeIconTab in
-// the tab bar and the header, kTypeIconSmall in list rows. An icon's line box is its glyphs' box, so a flex row that
-// centres its items centres the icon on the text beside it. The upper-casing of label, button and title is the
+// the tab bar and the header, kTypeIconSmall in list rows. An icon's line box is its square em, the glyph centred in
+// it, so a flex row that centres its items centres the icon on the text beside it. The upper-casing of label, button and title is the
 // role's (ui_kit/roles.h).
 //
 // The fonts are 4 bpp anti-aliased: any pixel size renders cleanly, so the sizes follow the scale, not the pixel grid.

@@ -18,6 +18,7 @@
 // Walk (tools/sim.sh walk setup.join; shots in build/sim-walks/setup.join/): the finger taps "Hemma", types the
 // password and taps Join: the setup ends and the frame shows (HOME).
 #include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,7 @@
 #include "sim_app.h"
 #include "sim_display.h"
 #include "sim_finger.h"
+#include "sim_layout_check.h"
 #include "sim_scenarios.h"
 #include "sim_tab_check.h"
 #include "sim_walk_steps.h"
@@ -144,23 +146,14 @@ lv_obj_t* get_header() { return lv_obj_get_child(lv_screen_active(), 1); }
 
 // ---- Checks ----
 
-// Whether the panel draws `want` at (x, y): compared in the panel's 5-6-5 bits.
-bool is_pixel(int32_t x, int32_t y, lv_color_t want) {
-  const auto pixel = read_sim_pixel(x, y);
-  if (!pixel) return false;
-  const uint32_t red = (*pixel >> 16) & 0xFF, green = (*pixel >> 8) & 0xFF, blue = *pixel & 0xFF;
-  const auto drawn = static_cast<uint16_t>(((red >> 3) << 11) | ((green >> 2) << 5) | (blue >> 3));
-  return drawn == lv_color_to_u16(want);
-}
-
 // The palette is the one the run asked for (SIM_LIGHT=1: light): the page's background and its status bar line.
 void check_palette(const char* what) {
   const std::string name(what);
-  expect(is_pixel(240, 200, ui_kit::kColorBackground), name + ": (240, 200) is not the background");
-  expect(is_pixel(240, 31, ui_kit::kColorSeparator), name + ": (240, 31) is not the separator");
+  expect(is_sim_pixel(240, 200, ui_kit::kColorBackground), name + ": (240, 200) is not the background");
+  expect(is_sim_pixel(240, 31, ui_kit::kColorSeparator), name + ": (240, 31) is not the separator");
   if (ui_kit::get_appearance() == ui_kit::Appearance::light) {
-    expect(is_pixel(240, 200, lv_color_hex(0xFFFFFF)), name + ": (240, 200) is not #FFFFFF in light");
-    expect(is_pixel(240, 31, lv_color_hex(0x80CEDF)), name + ": (240, 31) is not #80CEDF in light");
+    expect(is_sim_pixel(240, 200, lv_color_hex(0xFFFFFF)), name + ": (240, 200) is not #FFFFFF in light");
+    expect(is_sim_pixel(240, 31, lv_color_hex(0x80CEDF)), name + ": (240, 31) is not #80CEDF in light");
   }
 }
 
@@ -177,9 +170,33 @@ void check_name_roles(lv_obj_t* obj, const std::string& name_upper, const std::s
   }
 }
 
-void check_names_as_given(std::initializer_list<std::string> names) {
+// A visible label under obj that shows this name as given, whole or cut with "…".
+bool is_name_shown(lv_obj_t* obj, const std::string& name) {
+  if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return false;
+  const std::string shown = get_shown_text(obj);
+  const std::string_view ellipsis = "\xE2\x80\xA6";
+  if (shown == name || (shown.size() > ellipsis.size() && shown.ends_with(ellipsis) &&
+                        name.starts_with(shown.substr(0, shown.size() - ellipsis.size())))) {
+    return true;
+  }
+  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
+    if (is_name_shown(lv_obj_get_child(obj, static_cast<int32_t>(index)), name)) return true;
+  }
+  return false;
+}
+
+// Wherever the screen says one of these names, it is not in an upper-casing role (also on a screen that may not say it).
+void check_names_never_upper_cased(std::initializer_list<std::string> names) {
   lv_obj_update_layout(lv_screen_active());
   for (const std::string& name : names) check_name_roles(lv_screen_active(), ui_kit::to_upper_latin1(name), name);
+}
+
+// The screen shows each of these names, as given.
+void check_names_as_given(std::initializer_list<std::string> names) {
+  check_names_never_upper_cased(names);
+  for (const std::string& name : names) {
+    expect(is_name_shown(lv_screen_active(), name), "the name '" + name + "' is not shown as given");
+  }
 }
 
 // A network's row: its line spans x 20..459 and its glyphs end at x <= 460.
@@ -271,6 +288,24 @@ void open_long_name() {
   check_names_as_given({long_name, "N\xC3\xA4t 1"});
 }
 
+// The label showing `name` draws something where `letter` (not in the font; `before` is the text left of it) stands.
+void check_placeholder(const std::string& name, const std::string& before, uint32_t letter) {
+  lv_obj_t* label = find_label(name);
+  if (label == nullptr) return fail("the non-Latin name is not listed for the screenshot");
+  const lv_font_t* font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
+  lv_font_glyph_dsc_t glyph{};
+  expect(!lv_font_get_glyph_dsc(font, &glyph, letter, 0) && glyph.is_placeholder,
+         "the letter is in the font: no placeholder to show");
+  const lv_area_t area = area_of(label);
+  const int32_t left = area.x1 + ui_kit::text_width(ui_kit::Role::item, before);
+  lv_refr_now(nullptr);
+  bool is_drawn = false;
+  for (int32_t x = left; x < left + glyph.adv_w && x <= area.x2; ++x) {
+    for (int32_t y = area.y1; y <= area.y2; ++y) is_drawn = is_drawn || !is_sim_pixel(x, y, ui_kit::kColorBackground);
+  }
+  expect(is_drawn, "no placeholder glyph is drawn for the letter Saira lacks");
+}
+
 void open_non_latin() {
   const std::string name = "Caf\xC3\xA9 \xE7\xB6\xB2";  // Café 網
   start_list({.has_saved_network = false, .extra_networks = {{name, -50, true}}});
@@ -281,7 +316,10 @@ void open_non_latin() {
   steps.type_password({});
   steps.tap_key(word(CopyId::join), {}, 3'000);
   steps.expect(word(CopyId::tab_home));
-  walk(steps);
+  if (!walk(steps)) return;
+  // For the screenshot: the list again, the letter Saira lacks drawn as LVGL's placeholder box.
+  start_list({.has_saved_network = false, .extra_networks = {{name, -50, true}}});
+  check_placeholder(name, "Caf\xC3\xA9 ", 0x7DB2);
 }
 
 void open_joining() {
@@ -352,8 +390,30 @@ void open_password() {
   check_page_layout("setup password shown layout");
 }
 
+// Whether a finger held on the keyboard's 'q' shows the pressed fill (accent_fill) there; the finger lifts again.
+std::optional<bool> is_held_key_filled(lv_obj_t* keyboard) {
+  const auto key = ui_kit::get_keyboard_key_centre(keyboard, "q");
+  if (!key) return std::nullopt;
+  SimStep hold{.drag = std::array<int32_t, 4>{key->x, key->y, key->x, key->y}, .wait_ms = 100};
+  hold.is_held = true;
+  if (!run_sim_walk(std::vector<SimStep>{hold})) return std::nullopt;
+  bool is_filled = false;
+  for (int32_t x = key->x - 10; x <= key->x + 10; x += 2) {
+    for (int32_t y = key->y - 10; y <= key->y + 10; y += 2) {
+      is_filled = is_filled || is_sim_pixel(x, y, ui_kit::kColorAccentFill);
+    }
+  }
+  if (!run_sim_walk(std::vector<SimStep>{SimStep{.is_release = true, .wait_ms = 100}})) return std::nullopt;
+  return is_filled;
+}
+
 void open_password_joining() {
   if (!open_password_page({.has_saved_network = false, .has_wifi = false})) return;
+  // The positive control: the same check sees the pressed fill on the keyboard while it is enabled.
+  lv_obj_t* enabled = get_keyboard();
+  if (enabled == nullptr) return fail("no keyboard before joining");
+  expect(is_held_key_filled(enabled) == true, "a finger on a key of the enabled keyboard shows no pressed fill");
+  if (lv_obj_t* textarea = get_textarea()) lv_textarea_delete_char(textarea);  // the 'q' the lifted finger typed
   WalkSteps steps("setup.password.joining", copy::Language::en);
   steps.type_password({});
   steps.tap_key(word(CopyId::join), {}, 1'000);
@@ -366,20 +426,7 @@ void open_password_joining() {
   lv_obj_t* keyboard = get_keyboard();
   if (keyboard == nullptr) return fail("no keyboard while joining");
   expect(!ui_kit::is_return_key_enabled(keyboard), "JOIN is ready while joining");
-  // A finger held on a key of the disabled keyboard must not show the pressed fill (accent_fill).
-  const auto key = ui_kit::get_keyboard_key_centre(keyboard, "q");
-  if (!key) return fail("no 'q' key");
-  SimStep hold{.drag = std::array<int32_t, 4>{key->x, key->y, key->x, key->y}, .wait_ms = 0};
-  hold.is_held = true;
-  const std::vector<SimStep> pressed{hold};
-  if (!run_sim_walk(pressed)) return;
-  bool is_filled = false;
-  for (int32_t x = key->x - 10; x <= key->x + 10; x += 2) {
-    for (int32_t y = key->y - 10; y <= key->y + 10; y += 2) is_filled = is_filled || is_pixel(x, y, ui_kit::kColorAccentFill);
-  }
-  expect(!is_filled, "a finger on a key of the disabled keyboard shows the pressed fill");
-  const std::vector<SimStep> lift{SimStep{.is_release = true, .wait_ms = 100}};
-  (void)run_sim_walk(lift);
+  expect(is_held_key_filled(keyboard) == false, "a finger on a key of the disabled keyboard shows the pressed fill");
   check_page_layout("setup password joining layout");
   check_names_as_given({"Hemma"});
 }
@@ -459,6 +506,7 @@ void open_unusable() {
 
 void open_unusable_retry() {
   if (!reach_unusable()) return;
+  check_names_as_given({"Grannen"});
   if (demo::DemoWifiRadio* radio = get_sim_radio()) radio->set_router_down(false);
   if (!tap_sim_text(word(CopyId::try_again))) return;
   advance_sim_app(2'000);
@@ -499,6 +547,7 @@ void open_5ghz_back() {
   advance_sim_app(300);
   lv_obj_update_layout(lv_screen_active());
   expect_text(word(CopyId::wifi_choose), "the list after BACK");
+  check_names_as_given({"Hemma", "Grannen", "Kontoret"});
   check_page_layout("setup 5ghz back layout");
 }
 
@@ -513,6 +562,7 @@ void open_offline() {
     const lv_area_t area = area_of(spinner);
     expect(area.x2 == 459 && lv_area_get_width(&area) == 16, "the spinner is not 16 px wide ending at x 459");
   }
+  check_names_never_upper_cased({"Hemma"});  // the list while joining names no network
   advance_sim_app(app::kJoinTimeoutMs + 2'000);  // the saved network never answers: the join times out
   lv_obj_update_layout(lv_screen_active());
   if (!expect_text(word(CopyId::tab_home), "HOME after the timeout") ||
@@ -522,6 +572,7 @@ void open_offline() {
   if (app::find_label_centre(word(CopyId::wifi_choose))) {
     set_sim_scenario_failed("setup: the Wi-Fi list shows although a network is saved");
   }
+  check_names_never_upper_cased({"Hemma"});
   check_page_layout("setup offline layout");
 }
 

@@ -42,11 +42,17 @@ void add_row_separator(lv_obj_t* row, bool is_first) {
   });
 }
 
+// Whether the list starts a layer's body.
+bool is_layer_list(lv_obj_t* list) {
+  return lv_obj_has_flag(lv_obj_get_parent(list), internal::kLayerBodyFlag) && lv_obj_get_index(list) == 0;
+}
+
 // A row of the list: a fixed height for one or two lines (a min height would leave flex centring the children in
 // their own content height, so they sat at the top of the row), no side inset and a line under it.
 // The title block and everything at the right are centred on the row's middle.
 lv_obj_t* make_row(lv_obj_t* list, const BilingualText& title) {
-  const bool is_first = lv_obj_get_child_count(list) == 0;
+  // Not under a layer's header: its line is already there.
+  const bool is_first = lv_obj_get_child_count(list) == 0 && !is_layer_list(list);
   lv_obj_t* row = line(list, Gap::icon_text);
   lv_obj_set_size(row, LV_PCT(100), title.secondary.empty() ? size(Size::row) : size(Size::row_two_line));
   lv_obj_set_style_pad_hor(row, 0, 0);  // the title starts at the row's left edge, the glyphs end at its right
@@ -141,6 +147,7 @@ lv_obj_t* make_grouped_list(lv_obj_t* parent) {
   if (is_section(previous)) set_gap_before(list, Gap::between_sections);
   mark_section(list);
   lv_obj_add_flag(list, kGroupedListFlag);
+  if (is_layer_list(list)) set_edges(parent, Gap::paragraph, Gap::paragraph);
   return list;  // no card: no fill, radius, clip or shadow; the rows draw the lines
 }
 

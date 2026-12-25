@@ -72,11 +72,6 @@ lv_area_t get_area(lv_obj_t* obj) {
   return area;
 }
 
-bool is_pixel(int32_t x, int32_t y, lv_color_t want) {
-  const auto pixel = read_sim_pixel(x, y);
-  return pixel && lv_color_to_u16(lv_color_hex(*pixel)) == lv_color_to_u16(want);
-}
-
 void check_state(const char* what) {
   lv_obj_update_layout(lv_screen_active());
   if (!has_sim_failure()) check_text_layout(what);
@@ -134,7 +129,7 @@ void open_list() {
   }
   const lv_area_t list = get_area(get_list());
   lv_refr_now(nullptr);
-  expect(is_pixel(470, list.y1 + 20, ui_kit::kColorOff), "no thumb at x 470");
+  expect(is_sim_pixel(470, list.y1 + 20, ui_kit::kColorOff), "no thumb at x 470");
 }
 
 void open_bottom() {
@@ -164,26 +159,26 @@ void open_theme_persists() {
 
   open_tab({});
   show_theme_row();
-  expect(is_pixel(240, 200, own), "(240, 200) is not the run's background");
+  expect(is_sim_pixel(240, 200, own), "(240, 200) is not the run's background");
   const int32_t scroll = lv_obj_get_scroll_y(get_list());
   tap_sim_text(other_word);
   settle();
-  expect(is_pixel(240, 200, other), "(240, 200) is not the other background");
+  expect(is_sim_pixel(240, 200, other), "(240, 200) is not the other background");
   expect(lv_obj_get_scroll_y(get_list()) == scroll, "the list moved with the theme");
 
   stop_sim_app();
   start_sim_app({.stops_at_boot_screen = true, .keeps_stores = true});
   settle();
-  expect(is_pixel(240, 200, other), "the boot screen is not in the chosen theme");
+  expect(is_sim_pixel(240, 200, other), "the boot screen is not in the chosen theme");
 
   stop_sim_app();
   open_tab({.keeps_stores = true});
   show_theme_row();
-  expect(is_pixel(240, 200, other), "the theme did not survive the restart");
+  expect(is_sim_pixel(240, 200, other), "the theme did not survive the restart");
   check_state("settings other theme");
   tap_sim_text(own_word);
   settle();
-  expect(is_pixel(240, 200, own), "(240, 200) is not the run's background again");
+  expect(is_sim_pixel(240, 200, own), "(240, 200) is not the run's background again");
 }
 
 void open_about() {

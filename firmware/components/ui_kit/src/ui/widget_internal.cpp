@@ -131,9 +131,7 @@ lv_obj_t* make_sized_icon(lv_obj_t* parent, const char* glyph, const lv_font_t* 
 }
 
 lv_obj_t* make_medium_icon(lv_obj_t* parent, const char* glyph, lv_color_t color) {
-  lv_obj_t* label = make_sized_icon(parent, glyph, &font_icon_tab, kMediumIconPx, color);
-  lv_obj_set_style_pad_top(label, (kMediumIconPx - font_icon_tab.line_height) / 2, 0);
-  return label;
+  return make_sized_icon(parent, glyph, &font_icon_tab, kMediumIconPx, color);
 }
 
 void set_bilingual_colors(lv_obj_t* text, lv_color_t primary, lv_color_t secondary, lv_opa_t secondary_opa) {
@@ -164,7 +162,7 @@ lv_obj_t* make_chevron(lv_obj_t* parent, bool points_left, int32_t px, lv_color_
   // A glyph of the outline icon font: 16 px in a list row, 20 px in the header.
   const lv_font_t* font = px >= 20 ? &font_icon_tab : &font_icon_small;
   lv_obj_t* chevron = make_sized_icon(parent, points_left ? kIconChevronLeft : kIconChevronRight, font, px, color);
-  // The glyph's line is shorter than its box: centre it in the box, so it shares its centre with the words beside it.
+  // A box taller than the glyph's line: centre it, so it shares its centre with the words beside it.
   lv_obj_set_style_pad_top(chevron, (px - font->line_height) / 2, 0);
   return chevron;
 }

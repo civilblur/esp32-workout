@@ -99,6 +99,21 @@ def check_digit_widths(font: str) -> list[str]:
     return []
 
 
+TYPE_HEADER = REPO / "components/ui_kit/include/ui_kit/type_tokens.h"
+TYPE_STYLE = re.compile(r"TypeStyle kType\w+\{&(font_\w+), (\d+),")
+LINE_HEIGHT = re.compile(r"\.line_height = (\d+),")
+
+
+def check_line_boxes() -> list[str]:
+    """Every font is as tall as its type token's line (so a label or an icon fills its line box and centres in it)."""
+    wrong = []
+    for font, box in TYPE_STYLE.findall(TYPE_HEADER.read_text(encoding="utf-8")):
+        height = LINE_HEIGHT.search((FONT_DIR / f"{font}.c").read_text(encoding="utf-8")).group(1)
+        if height != box:
+            wrong.append(f"{font}: line_height {height}, its type token says {box}")
+    return wrong
+
+
 def get_chain_chars(name: str, cache: dict[str, tuple[set[int], str | None]]) -> set[int]:
     chars: set[int] = set()
     while name:
@@ -127,6 +142,9 @@ def main() -> int:
         for line in check_digit_widths(font):
             print(line)
             missing_count += 1
+    for line in check_line_boxes():
+        print(line)
+        missing_count += 1
     for font in ICON_FONTS:
         have = get_chain_chars(font, cache)
         for code, name in read_icons():
@@ -134,7 +152,7 @@ def main() -> int:
                 print(f"{font}: U+{code:04X} {name} missing")
                 missing_count += 1
     if missing_count:
-        print(f"check_glyphs: {missing_count} missing", file=sys.stderr)
+        print(f"check_glyphs: {missing_count} failures", file=sys.stderr)
         return 1
     print(f"check_glyphs: ok ({len(wanted)} characters, {len(TEXT_FONTS)} text fonts, {len(ICON_FONTS)} icon fonts with "
           f"{len(read_icons())} icons)")

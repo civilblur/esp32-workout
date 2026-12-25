@@ -62,8 +62,7 @@ lv_obj_t* make_label_button(lv_obj_t* parent, std::string_view words, const char
   tags::tag(button, tags::Kind::widget);
   text(button, Role::label, words);
   if (on_tap && glyph != nullptr) {
-    lv_obj_t* mark = internal::make_sized_icon(button, glyph, &font_icon_small, kSmallIconPx, kColorSecondaryLabel);
-    lv_obj_set_style_pad_top(mark, (kSmallIconPx - font_icon_small.line_height) / 2, 0);
+    internal::make_sized_icon(button, glyph, &font_icon_small, kSmallIconPx, kColorSecondaryLabel);
   }
   if (on_tap) add_press_fill(button);
   internal::set_on_tap(button, std::move(on_tap));

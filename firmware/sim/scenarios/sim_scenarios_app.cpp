@@ -12,6 +12,7 @@
 #include "copy/copy.h"
 #include "sim_app.h"
 #include "sim_display.h"
+#include "sim_layout_check.h"
 #include "sim_scenarios.h"
 #include "sim_tab_check.h"
 #include "ui_kit/tokens.h"
@@ -19,25 +20,6 @@
 
 namespace sim {
 namespace {
-
-// The colour the screen draws at (x, y), as the panel's RGB565 keeps it.
-lv_color_t pixel_at(lv_obj_t* screen, int32_t x, int32_t y) {
-  lv_draw_buf_t* snapshot = lv_snapshot_take(screen, LV_COLOR_FORMAT_RGB565);
-  lv_color_t result{};
-  if (snapshot != nullptr) {
-    const auto* row = reinterpret_cast<const uint16_t*>(snapshot->data + static_cast<size_t>(y) * snapshot->header.stride);
-    const uint16_t pixel = row[x];
-    result = lv_color_make(static_cast<uint8_t>(((pixel >> 11) & 0x1F) * 255 / 31),
-                           static_cast<uint8_t>(((pixel >> 5) & 0x3F) * 255 / 63),
-                           static_cast<uint8_t>((pixel & 0x1F) * 255 / 31));
-    lv_draw_buf_destroy(snapshot);
-  }
-  return result;
-}
-
-bool is_same_on_panel(lv_color_t a, lv_color_t b) {
-  return (a.red >> 3) == (b.red >> 3) && (a.green >> 2) == (b.green >> 2) && (a.blue >> 3) == (b.blue >> 3);
-}
 
 void expect(bool is_ok, const std::string& what) {
   if (!is_ok) set_sim_scenario_failed("app: " + what);
@@ -58,7 +40,7 @@ void check_frame_look() {
   expect(clock_area.x1 == 20, "the clock starts at x " + std::to_string(clock_area.x1) + ", not 20");
   expect(std::abs(word_area.x2 - 459) <= 1, "the status word ends at x " + std::to_string(word_area.x2) + ", not 459");
   expect(app::find_label_centre("NOT PAIRED").has_value(), "the status bar shows no NOT PAIRED");
-  expect(is_same_on_panel(pixel_at(screen, 240, bar_area.y2), ui_kit::kColorSeparator),
+  expect(is_sim_pixel(240, bar_area.y2, ui_kit::kColorSeparator),
          "no separator line under the status bar");
 
   lv_obj_t* tab_bar = lv_obj_get_child(screen, 2);
@@ -70,7 +52,7 @@ void check_frame_look() {
     const int32_t edge = is_selected ? 2 : 1;
     const lv_color_t want = is_selected ? ui_kit::kColorAccent : ui_kit::kColorSeparator;
     for (int32_t row = 0; row < edge; ++row) {
-      expect(is_same_on_panel(pixel_at(screen, x, tab.y1 + row), want),
+      expect(is_sim_pixel(x, tab.y1 + row, want),
              "tab " + std::to_string(index) + " top edge row " + std::to_string(row) + " is not the " +
                  (is_selected ? "accent" : "separator"));
     }
@@ -81,7 +63,7 @@ void check_frame_look() {
     const std::string shown = lv_label_get_text(label);
     expect(label_area.x1 >= tab.x1 && label_area.x2 <= tab.x2 && lv_area_get_width(&label_area) >= ui_kit::text_width(ui_kit::Role::label, shown),
            "tab " + std::to_string(index) + " label '" + shown + "' is cut");
-    expect(!is_same_on_panel(pixel_at(screen, x, tab.y1 + edge), want),
+    expect(!is_sim_pixel(x, tab.y1 + edge, want),
            "tab " + std::to_string(index) + " top edge is thicker than " + std::to_string(edge) + " px");
   }
 }
@@ -95,22 +77,14 @@ void check_update_in_place() {
   expect(app::find_label_centre("09:42").has_value(), "update_frame did not change the clock");
 }
 
-// Whether the panel draws `want` at (x, y), compared in its 5-6-5 bits.
-bool is_pixel(int32_t x, int32_t y, lv_color_t want) {
-  const auto pixel = read_sim_pixel(x, y);
-  if (!pixel) return false;
-  const uint32_t red = (*pixel >> 16) & 0xFF, green = (*pixel >> 8) & 0xFF, blue = *pixel & 0xFF;
-  return static_cast<uint16_t>(((red >> 3) << 11) | ((green >> 2) << 5) | (blue >> 3)) == lv_color_to_u16(want);
-}
-
 // The palette is the run's (SIM_LIGHT=1: light): the content's background and the status bar's line.
 void check_palette() {
   // Right of HOME's heat map.
-  expect(is_pixel(400, 200, ui_kit::kColorBackground), "(400, 200) is not the background");
-  expect(is_pixel(240, 31, ui_kit::kColorSeparator), "(240, 31) is not the separator");
+  expect(is_sim_pixel(400, 200, ui_kit::kColorBackground), "(400, 200) is not the background");
+  expect(is_sim_pixel(240, 31, ui_kit::kColorSeparator), "(240, 31) is not the separator");
   if (ui_kit::get_appearance() == ui_kit::Appearance::light) {
-    expect(is_pixel(400, 200, lv_color_hex(0xFFFFFF)), "(400, 200) is not #FFFFFF in light");
-    expect(is_pixel(240, 31, lv_color_hex(0x80CEDF)), "(240, 31) is not #80CEDF in light");
+    expect(is_sim_pixel(400, 200, lv_color_hex(0xFFFFFF)), "(400, 200) is not #FFFFFF in light");
+    expect(is_sim_pixel(240, 31, lv_color_hex(0x80CEDF)), "(240, 31) is not #80CEDF in light");
   }
 }
 

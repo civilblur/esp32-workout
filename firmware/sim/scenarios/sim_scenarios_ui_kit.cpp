@@ -19,6 +19,7 @@
 #include "copy/copy.h"
 #include "lvgl.h"
 #include "sim_display.h"
+#include "sim_layout_check.h"
 #include "sim_scenarios.h"
 #include "ui_kit/tokens.h"
 #include "ui_kit/icons.h"
@@ -82,10 +83,6 @@ lv_color_t pixel_at(lv_obj_t* screen, int32_t x, int32_t y) {
 }
 
 // Both colours as RGB565 keeps them.
-bool is_same_on_panel(lv_color_t a, lv_color_t b) {
-  return (a.red >> 3) == (b.red >> 3) && (a.green >> 2) == (b.green >> 2) && (a.blue >> 3) == (b.blue >> 3);
-}
-
 void expect(bool is_ok, const std::string& what) {
   if (!is_ok) set_sim_scenario_failed("ui_kit: " + what);
 }
@@ -395,6 +392,10 @@ void open_layer_screen() {
   expect_px(close_area.x2, 467, "the close target's x2");
   expect_px(get_area(get_child(header, 0)).x1, 28, "the layer title's x1");
   expect_px(get_area(layer.body).y1, 68, "the layer body's y1");
+  // RoutineEditAdd.dc.html: a list starts right under the header, whose line is the only one.
+  const lv_area_t first_row = get_area(get_child(get_child(layer.body, 0), 0));
+  expect_px(first_row.y1, 68, "the first row's y1");
+  expect_pixel(screen, 200, first_row.y1, ui_kit::kColorBackground, "a second line under the header");
   expect_pixel(screen, 200, 12, ui_kit::kColorSeparator, "the frame's top line");
   expect_pixel(screen, 12, 200, ui_kit::kColorSeparator, "the frame's left line");
   expect_pixel(screen, 466, 13, ui_kit::kColorBackground, "the cut corner");

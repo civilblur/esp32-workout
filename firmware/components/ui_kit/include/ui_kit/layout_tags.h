@@ -3,6 +3,7 @@
 // a text's role, a container's spacing role and a layout key. Screens never read these.
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "lvgl.h"
 #include "ui_kit/roles.h"
@@ -23,6 +24,7 @@ struct Tag {
   std::optional<Gap> gap;                // container: the gap between its items
   std::optional<Gap> gap_before;         // any: the gap before it in its container, when not the container's
   bool is_column = true;                 // container: column (stack) or row (line, wrap)
+  std::vector<Role> span_roles;          // a line of parts: each shown part's role, in span order (role: the tallest)
   std::string layout_key;                // what the layout check compares it with
   bool is_whole = false;                 // the gap check measures this box's edges, not its contents' (a centred body)
   bool is_centred = false;               // its texts and icons are centred in it across (a tab, a segment, a button):

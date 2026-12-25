@@ -21,7 +21,6 @@
 #include "copy/copy.h"
 #include "ui_kit/fonts.h"
 #include "ui_kit/icons.h"
-#include "ui_kit/text_case.h"
 #include "ui_kit/widgets.h"
 #include "widget_internal.h"
 
@@ -138,8 +137,8 @@ void show_page(lv_obj_t* keyboard, KeyboardPage page, bool is_reported = false) 
               return *key != '\0' && std::string_view(key) != "\n";
             })) == widths.size());
   state->map.assign(keys.begin(), keys.end());
-  state->return_shown = to_upper_latin1(state->return_key.word);
-  state->space_shown = to_upper_latin1(copy::get_copy(copy::CopyId::key_space, copy::Language::en));
+  state->return_shown = internal::shown_text(Role::button, state->return_key.word);
+  state->space_shown = internal::shown_text(Role::button, copy::get_copy(copy::CopyId::key_space, copy::Language::en));
   for (const char*& key : state->map) {
     if (std::string_view(key) == kKeyReturn) key = state->return_shown.c_str();
   }

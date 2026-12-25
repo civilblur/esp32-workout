@@ -69,6 +69,7 @@ Layer open_layer(lv_obj_t* screen, std::string_view title, std::function<void()>
   lv_obj_set_flex_grow(body, 1);
   lv_obj_set_style_pad_hor(body, kSpace16, 0);
   lv_obj_set_style_pad_ver(body, kSpace12, 0);
+  lv_obj_add_flag(body, internal::kLayerBodyFlag);  // a list first in it: no padding above and below
   return {root, body, is_alive};
 }
 
