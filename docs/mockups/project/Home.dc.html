@@ -57,8 +57,8 @@ button{font-family:inherit;cursor:pointer}
           <div style="height: 14px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 14px; color: {{c.dim}}">{{r}}</div>
         </sc-for>
       </div>
-      <div role="img" aria-label="Training days, the last 22 weeks by month, Monday first." style="flex-grow: 1; min-width: 0; display: flex; gap: 24px">
-        <sc-for list="{{months}}" as="m" hint-placeholder-count="6">
+      <div role="img" aria-label="Training days, the last 21 weeks by month, Monday first." style="flex-grow: 1; min-width: 0; display: flex; gap: 24px">
+        <sc-for list="{{months}}" as="m" hint-placeholder-count="5">
           <div style="display: flex; flex-direction: column; gap: 4px">
             <div aria-hidden="true" style="height: 16px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}">{{m.label}}</div>
             <div style="display: flex; gap: 4px">
@@ -78,8 +78,9 @@ button{font-family:inherit;cursor:pointer}
   </div>
 
   <!-- The split bar (GLOSSARY): the whole main part opens the routine; the chevron part (a picker's down chevron: a
-       choice opens), after a divider, opens OTHER ROUTINE, which lists the other routines (not the bar's own). It sits
-       8 px above the tab bar. -->
+       choice opens), after a divider, opens OTHER ROUTINE, which lists the other routines (not the bar's own; without
+       one the part isn't there). A journal that can't take a set dims the name and the main part takes no tap. A
+       reason too long for the label line gives its one-group form, else none. It sits 8 px above the tab bar. -->
   <div style="margin-bottom: 8px; height: 73px; flex-shrink: 0; box-sizing: border-box; border-top: 1px solid {{c.line}}; display: flex">
     <button type="button" aria-label="{{card.aria}}" style="flex-grow: 1; min-width: 0; padding: 0 {{card.pad}} 0 20px; background: none; border: none; color: {{c.fg}}; display: flex; align-items: center; text-align: left">
       <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
@@ -120,9 +121,9 @@ class Component extends DCLogic {
     const theme = dark ? 'dark' : 'light';
     // Marks use the accent in both modes (light: #009DBF, 3.2:1 on white).
     const mark = c.accent;
-    // The weeks that reach the right margin (22 here, DESIGN-LANGUAGE "Heat map"), Monday first; the last column is
-    // this week (today = Wednesday).
-    const pattern = ['0,3','2,5','1,4','0,3','2','1,5','0,3','1,4','0,3','3','1,5','0,3','1,4','0,2,4','2,5','','1,4','0,3','1,5','0,3','1,4','0'];
+    // The weeks that reach the right margin (21 here: a first month too narrow for its name is left out whole,
+    // DESIGN-LANGUAGE "Home screen"), Monday first; the last column is this week (today = Wednesday).
+    const pattern = ['2,5','1,4','0,3','2','1,5','0,3','1,4','0,3','3','1,5','0,3','1,4','0,2,4','2,5','','1,4','0,3','1,5','0,3','1,4','0'];
     const today = 2;
     const faint = dark ? 'rgba(242,245,247,0.12)' : 'rgba(10,10,10,0.08)';
     // Past training days: softer than full text colour, still clearly apart from the empty squares.
@@ -141,7 +142,7 @@ class Component extends DCLogic {
     });
     // Weeks grouped by the month their Monday falls in.
     let start = 0;
-    const months = [['', 1], ['AUG', 5], ['SEP', 4], ['OCT', 4], ['NOV', 5], ['DEC', 3]].map(([label, n]) => { const weeks = cols.slice(start, start + n); start += n; return { label, weeks }; });
+    const months = [['AUG', 5], ['SEP', 4], ['OCT', 4], ['NOV', 5], ['DEC', 3]].map(([label, n]) => { const weeks = cols.slice(start, start + n); start += n; return { label, weeks }; });
     const rowLabels = ['M', '', 'W', '', 'F', '', ''];
 
     const icons = {

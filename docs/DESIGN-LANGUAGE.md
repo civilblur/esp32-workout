@@ -53,14 +53,21 @@ Hex values are a first proposal; contrast is checked on the board (the panel sho
 One composed screen, top to bottom (mockup `Home.dc.html`):
 
 - **THIS WEEK** is HOME's `hero` (96 px, accent, the target `/ 2` as its unit): the number the screen exists for.
-- **LAST SESSION** beside it in `readout`, and under it, 8 px apart, the one notice (a storage problem or the
-  heads-up; label over a one-line text, warn). The column stays within the hero's height, so the heat map never moves.
-  A due reminder is no notice: LAST SESSION's days turn warn instead of a second line repeating them.
-- **Heat map** across the width, 24 px under the readouts: 20 weeks (as many as fit, squares stay 10 px).
-- **Split bar** (GLOSSARY) at the foot, full width with its line over it, 72 px: the label (NEXT, IN PROGRESS) over
-  the routine in `item` and its variant tag in accent; the reason or the running session's sets at the line's end,
-  dim; the list rows' chevron `›`. After a divider, a 56 px part with the split button's `^` opens OTHER ROUTINE. No
-  muscle figures, no button words: the whole bar is the target.
+- **LAST SESSION** beside it in `readout` (a figure; the words "Today" and "None yet" in `item`, so only figures read
+  big), and under it, 8 px apart, the one notice: a storage problem first, else the reminder or its heads-up (label
+  over a one-line text, warn). The column stays within the hero's height, so the heat map never moves. A due reminder
+  turns LAST SESSION's figure warn (its unit stays dim) and its notice says what to do, REMINDER / "Train today",
+  never the days again.
+- **Heat map** across the width, 24 px under the readouts: as many weeks as reach the right margin (21 with the demo
+  on 24 December), squares stay 10 px; a first month left narrower than its name is left out whole.
+- **Split bar** (GLOSSARY) at the foot, full width with its line over it, 72 px, 8 px above the tab bar: the label
+  (NEXT, IN PROGRESS) with the reason or the running session's sets at that line's end (label style, dim; a reason
+  too long for the line gives its one-group form, else none: our words are never cut), over the routine in `item` and
+  its variant tag in accent. No chevron on the main part: the whole part is the target. After a divider, a 56 px part
+  with the down chevron (STATS' picker glyph: a choice opens) opens OTHER ROUTINE, which lists the other startable
+  routines, never the bar's own; without one the part isn't there. A journal that can't take a set dims the name and
+  the main part takes no tap; the chevron part still opens OTHER ROUTINE (to look at the session screen). No muscle
+  figures, no button words.
 
 ## Boot screen exception
 
