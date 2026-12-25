@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "copy/copy.h"
+#include "settings/ui/settings_view.h"
 #include "ui_kit/widgets.h"
 
 namespace app::ui {
@@ -74,6 +75,7 @@ void EquipmentController::open_chips() {
 settings::ui::EquipmentView EquipmentController::make_chips() {
   settings::ui::EquipmentView view = settings::ui::make_chips_view(chips_);
   view.has_failed = has_failed_;
+  view.failed = settings::ui::get_not_saved_text(ports_.training.get_status().state);
   for (size_t index = 0; index < view.rows.size(); ++index) {
     view.rows[index].on_less = guard([this, index] { step_chip(index, -1); });
     view.rows[index].on_more = guard([this, index] { step_chip(index, 1); });
@@ -185,6 +187,7 @@ void EquipmentController::add_handle() {
 settings::ui::EquipmentView EquipmentController::make_handle() {
   settings::ui::EquipmentView view = settings::ui::make_handle_view(handle_);
   view.has_failed = has_failed_;
+  view.failed = settings::ui::get_not_saved_text(ports_.training.get_status().state);
   // Name, Weight, Count, Default.
   view.rows[0].on_tap = guard([this] { post([this] { open_name(); }); });
   view.rows[1].on_less = guard([this] {

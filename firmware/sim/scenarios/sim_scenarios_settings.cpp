@@ -5,6 +5,7 @@
 //   settings.about           the About page, and back to the list where it was
 //   settings.target          three taps on + write one record; HOME reads it
 //   settings.target_full      a full journal: the row goes back and the section says so
+//   settings.target_read_only, settings.chips.read_only  a journal that takes nothing: the line says why
 //   settings.chips            Weight chips: a row per chip, the steppers on one column
 //   settings.chips.add        ADD CHIP's layer; 1.25 kg becomes a row; SAVE writes one record
 //   settings.chips.discard    back after a change asks: CANCEL keeps it, DISCARD writes nothing
@@ -254,6 +255,18 @@ void open_target_full() {
   expect_text("Not saved. Try again");
 }
 
+// A journal that takes nothing: the line says why, not "Try again".
+void open_target_read_only() {
+  open_tab({.is_journal_read_only = true});
+  tap_step(0, 2);
+  advance_sim_app(1'600);
+  settle();
+  expect_text("2 days");
+  expect_text("Newer log version. Nothing is saved");
+  expect_no_text("Not saved. Try again");
+  check_state("settings read only");
+}
+
 // ---- The equipment pages ----
 
 // A page: the status bar, the header, the column (its notice, then the list and the button).
@@ -387,6 +400,15 @@ void open_chips_full() {
   expect_text("5");
   expect_text("Unsaved changes");
   check_page("settings chips full");
+}
+
+void open_chips_read_only() {
+  open_equipment("Weight chips", {.is_journal_read_only = true});
+  tap_page_step(0, 2);
+  tap("Save");
+  expect_text("Newer log version. Nothing is saved");
+  expect_no_text("Not saved. Try again");
+  check_page("settings chips read only");
 }
 
 void open_handles() {
@@ -710,10 +732,12 @@ void add_sim_scenarios_settings(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "settings.about", open_about);
   add_sim_scenario(scenarios, "settings.target", open_target);
   add_sim_scenario(scenarios, "settings.target_full", open_target_full);
+  add_sim_scenario(scenarios, "settings.target_read_only", open_target_read_only);
   add_sim_scenario(scenarios, "settings.chips", open_chips);
   add_sim_scenario(scenarios, "settings.chips.add", open_chips_add);
   add_sim_scenario(scenarios, "settings.chips.discard", open_chips_discard);
   add_sim_scenario(scenarios, "settings.chips.full", open_chips_full);
+  add_sim_scenario(scenarios, "settings.chips.read_only", open_chips_read_only);
   add_sim_scenario(scenarios, "settings.handles", open_handles);
   add_sim_scenario(scenarios, "settings.handle", open_handle);
   add_sim_scenario(scenarios, "settings.handle.edit", open_handle_edit);

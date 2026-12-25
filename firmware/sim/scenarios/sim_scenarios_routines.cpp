@@ -421,6 +421,16 @@ void open_editor_save_failed() {
   check_page("routine_edit.save_failed");
 }
 
+// A journal that takes nothing: SAVE says why, not "Try again".
+void open_editor_read_only() {
+  open_editor("Routine B", {.is_journal_read_only = true});
+  add_to_main("Bench press");
+  tap("Save");
+  expect_text("Newer log version. Nothing is saved");
+  expect(!is_shown("Not saved. Try again"), "'Try again' shows");
+  check_page("routine_edit.read_only");
+}
+
 // The name page: the letters (the first with shift), a tap on the page's empty room, then DONE.
 void type_name(const std::string& first, const std::string& rest) {
   WalkSteps steps("routine_edit.new", copy::Language::en);
@@ -841,6 +851,7 @@ void add_sim_scenarios_routines(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "routine_edit.discard", open_editor_discard);
   add_sim_scenario(scenarios, "routine_edit.save", open_editor_save);
   add_sim_scenario(scenarios, "routine_edit.save_failed", open_editor_save_failed);
+  add_sim_scenario(scenarios, "routine_edit.read_only", open_editor_read_only);
   add_sim_scenario(scenarios, "routine_edit.new", open_editor_new);
   add_sim_scenario(scenarios, "routine_edit.delete", open_editor_delete);
   add_sim_scenario(scenarios, "exercise_edit", open_exercise_edit);

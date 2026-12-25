@@ -35,6 +35,12 @@ SettingsRow make_link_row(RowId id, CopyId label, std::string value) {
 
 }  // namespace
 
+std::string get_not_saved_text(journal::JournalState state) {
+  if (state == journal::JournalState::unavailable) return get_text(CopyId::storage_unreadable);
+  if (state == journal::JournalState::read_only) return get_text(CopyId::storage_read_only);
+  return get_text(CopyId::save_failed);
+}
+
 SettingsView make_settings_view(const SettingsInput& input) {
   const history::TrainingSettings& values = input.settings;
   const std::string heads_up =
@@ -52,7 +58,7 @@ SettingsView make_settings_view(const SettingsInput& input) {
                                  values.remind_after_days, get_remind_after_limits()),
                 make_stepper_row(RowId::heads_up, CopyId::heads_up, heads_up, values.heads_up_days,
                                  get_heads_up_limits(values.remind_after_days))},
-       .notice = input.has_failed ? get_text(CopyId::save_failed) : std::string()});
+       .notice = input.has_failed ? get_not_saved_text(input.journal_state) : std::string()});
   view.sections.push_back(
       {.label = get_text(CopyId::settings_equipment),
        .rows = {make_link_row(RowId::weight_chips, CopyId::weight_chips,

@@ -5,6 +5,7 @@
 
 #include "app/ui/routine_edit_view_copy.h"
 #include "copy/copy.h"
+#include "settings/ui/settings_view.h"
 #include "suggestion/model/suggestion.h"
 #include "ui_kit/widgets.h"
 
@@ -61,6 +62,7 @@ routines::ui::RoutineEditView RoutineEditController::make_view() {
   routines::ui::RoutineEditView view = make_routine_edit_view(
       draft_, state, is_reordering_, suggestion::get_next_variant(state, draft_.routine));
   view.has_failed = has_failed_;
+  view.error = settings::ui::get_not_saved_text(ports_.training.get_status().state);
   view.on_back = guard([this] { leave(); });
   view.on_save = guard([this] { save(); });
   view.on_name = guard([this] { post([this] { open_routine_name(false); }); });

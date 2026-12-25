@@ -55,6 +55,7 @@ settings::ui::SettingsView SettingsController::make_view() {
   input.theme = ui_kit::get_appearance() == ui_kit::Appearance::light ? settings::Theme::light : settings::Theme::dark;
   input.version = ui_kit::get_version_text();
   input.has_failed = has_failed_;
+  input.journal_state = ports_.training.get_status().state;
 
   settings::ui::SettingsView view = settings::ui::make_settings_view(input);
   const std::weak_ptr<bool> alive = alive_;

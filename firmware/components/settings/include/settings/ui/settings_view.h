@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "journal/model/record.h"
 #include "history/model/training_settings.h"
 #include "settings/model/settings_rules.h"
 
@@ -46,7 +47,11 @@ struct SettingsInput {
   Theme theme = Theme::dark;
   std::string version;  // "1.2.3"
   bool has_failed = false;  // the last change was not saved
+  journal::JournalState journal_state = journal::JournalState::ok;
 };
+
+// What an editor says when a write failed: "Try again", or why a retry can never work (the journal takes nothing).
+std::string get_not_saved_text(journal::JournalState state);
 
 SettingsView make_settings_view(const SettingsInput& input);
 
