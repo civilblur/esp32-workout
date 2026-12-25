@@ -486,8 +486,6 @@ void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<
 lv_obj_t* make_compact_button(lv_obj_t* parent, std::string_view words, std::function<void()> on_tap);
 // A button that is only a glyph (ui_kit/icons.h), quiet, no outline: Size::control square, touched over 48.
 lv_obj_t* make_glyph_button(lv_obj_t* parent, const char* glyph, std::function<void()> on_tap);
-// A make_glyph_button that can't be used now (is_enabled false: its glyph in `off`, untappable), or back.
-void set_glyph_button_enabled(lv_obj_t* button, bool is_enabled);
 // A field's name beside a stepper (Role::label), 48 px tall, as wide as given; with on_tap it is a button, and glyph
 // (may be nullptr) is a 16 px icon after the words, saying so. Without on_tap: plain words at the same place.
 lv_obj_t* make_label_button(lv_obj_t* parent, std::string_view words, const char* glyph, std::function<void()> on_tap);
