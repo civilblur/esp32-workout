@@ -43,6 +43,10 @@ RoleStyle get_style(Role role) {
       return {&font_title, 32, 1};
     case Role::readout:
       return {&font_readout, 44, 0};
+    case Role::numeral:
+      return {&font_numeral, 96, 0};
+    case Role::tag:
+      return {&font_tag, 16, 0};
   }
   return {&font_item, 26, 0};
 }
@@ -50,6 +54,7 @@ RoleStyle get_style(Role role) {
 RoleColor get_role_color(Role role) {
   switch (role) {
     case Role::label:
+    case Role::tag:
       return RoleColor::secondary;
     case Role::button:
       return RoleColor::accent;
@@ -110,6 +115,8 @@ std::string internal::shown_text(Role role, std::string_view text) {
     case Role::body:
     case Role::item:
     case Role::readout:
+    case Role::numeral:
+    case Role::tag:
       break;
   }
   return std::string(text);

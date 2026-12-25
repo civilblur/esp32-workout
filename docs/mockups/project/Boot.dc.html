@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device: boot screen (Sibyl scan)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 2040px; height: 1000px; box-sizing: border-box; padding: 24px; background: #030507; color: #F2F5F7; font-family: Saira, sans-serif; overflow: hidden">
+  <div style="display: flex; gap: 24px">
+
+    <sc-for list="{{screens}}" as="s" hint-placeholder-count="4">
+      <div style="width: 480px; display: flex; flex-direction: column; gap: 8px">
+        <div style="height: 16px; display: flex; gap: 12px; align-items: baseline; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; white-space: nowrap">
+          <span style="color: {{s.tone}}">{{s.tag}}</span>
+          <span style="color: #9A9EA2">{{s.caption}}</span>
+        </div>
+
+        <div role="img" aria-label="{{s.alt}}" style="width: 480px; height: 480px; overflow: hidden; position: relative; box-sizing: border-box; background: {{s.c.bg}}; color: {{s.c.fg}}; font-family: Saira, sans-serif">
+
+          <sc-if value="{{s.scanning}}" hint-placeholder-val="{{ true }}">
+            <div style="position: absolute; left: 0; top: 136px; width: 480px; height: 24px; background: linear-gradient(180deg, {{s.bandFrom}} 0%, {{s.bandTo}} 100%); border-bottom: 1px solid {{s.toneLine}}"></div>
+          </sc-if>
+
+          <div style="position: absolute; left: 0; top: 0; width: 480px; height: 32px; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; border-bottom: 1px solid {{s.c.line}}">
+            <span><span style="color: {{s.c.fg}}">SIBYL SYSTEM OS</span><span style="color: {{s.c.dim}}"> V2.0.3</span></span>
+            <span style="font-variant-numeric: tabular-nums; color: {{s.clockColor}}">{{s.clock}}</span>
+          </div>
+
+          <div style="position: absolute; left: 20px; top: 56px; width: 232px; height: 232px">
+            <svg width="232" height="232" viewBox="0 0 232 232" fill="none" aria-hidden="true" style="position: absolute; left: 0; top: 0; display: block">
+              <path d="{{s.outerPath}}" stroke="{{s.tone}}" stroke-opacity="0.55" stroke-width="1"></path>
+              <path d="{{s.innerPath}}" stroke="{{s.tone}}" stroke-opacity="0.16" stroke-width="6"></path>
+              <path d="{{s.innerPath}}" stroke="{{s.tone}}" stroke-width="2"></path>
+              <sc-if value="{{s.locked}}" hint-placeholder-val="{{ true }}">
+                <path d="{{s.tickPath}}" stroke="{{s.tone}}" stroke-width="2"></path>
+              </sc-if>
+            </svg>
+            <div style="position: absolute; left: 0; top: 48px; width: 232px; height: 136px; display: flex; flex-direction: column; align-items: center; gap: 4px; white-space: nowrap">
+              <span style="height: 16px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{s.c.dim}}"><span style="margin-right: 8px; font-family: 'Noto Sans JP', sans-serif; font-weight: 400; letter-spacing: 0">{{s.ringJp}}</span>{{s.ringLabel}}</span>
+              <span style="height: 96px; font-size: 96px; font-weight: 300; line-height: 96px; font-variant-numeric: tabular-nums; color: {{s.heroColor}}; text-shadow: {{s.heroGlow}}">{{s.hero}}</span>
+              <span style="height: 16px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{s.hueColor}}"><sc-if value="{{s.hasHueJp}}" hint-placeholder-val="{{ true }}"><span style="margin-right: 8px; font-family: 'Noto Sans JP', sans-serif; font-weight: 400; letter-spacing: 0; color: {{s.c.dim}}">色相</span></sc-if>{{s.hue}}</span>
+            </div>
+          </div>
+
+          <div style="position: absolute; left: 276px; top: 56px; width: 184px; display: flex; flex-direction: column">
+            <sc-for list="{{s.rows}}" as="r" hint-placeholder-count="6">
+              <sc-if value="{{r.line}}" hint-placeholder-val="{{ true }}">
+                <div style="height: 20px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; white-space: nowrap">
+                  <span style="color: {{s.c.dim}}">{{r.name}}</span>
+                  <span style="display: flex; align-items: center; color: {{r.color}}; font-variant-numeric: tabular-nums">{{r.status}}<sc-if value="{{r.caret}}" hint-placeholder-val="{{ false }}"><span style="width: 6px; height: 12px; margin-left: 4px; background: {{r.color}}"></span></sc-if></span>
+                </div>
+              </sc-if>
+              <sc-if value="{{r.named}}" hint-placeholder-val="{{ false }}">
+                <div style="height: 24px; font-size: 16px; font-weight: 400; line-height: 24px; color: {{s.c.fg}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.text}}</div>
+              </sc-if>
+            </sc-for>
+
+            <sc-if value="{{s.hasReadouts}}" hint-placeholder-val="{{ true }}">
+              <div style="margin-top: 24px; display: flex; flex-direction: column; gap: 16px">
+                <sc-for list="{{s.readouts}}" as="d" hint-placeholder-count="2">
+                  <div style="display: flex; flex-direction: column; gap: 4px">
+                    <span style="height: 16px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{s.c.dim}}">{{d.label}}</span>
+                    <span style="height: 24px; display: flex; align-items: baseline; white-space: nowrap; font-variant-numeric: tabular-nums"><span style="font-size: 20px; font-weight: 400; line-height: 24px; color: {{d.color}}">{{d.value}}</span><span style="font-size: 16px; font-weight: 400; line-height: 24px; color: {{s.c.dim}}">{{d.unit}}</span></span>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+            <sc-if value="{{s.safe}}" hint-placeholder-val="{{ false }}">
+              <span style="margin-top: 24px; font-size: 16px; font-weight: 400; line-height: 24px; color: {{s.c.fg}}">Your settings are saved.</span>
+            </sc-if>
+          </div>
+
+          <sc-if value="{{s.hasVerdict}}" hint-placeholder-val="{{ true }}">
+            <div style="position: absolute; left: 20px; top: 336px; width: 440px; display: flex; flex-direction: column; white-space: nowrap">
+              <span style="height: 16px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{s.c.dim}}"><span style="margin-right: 8px; font-family: 'Noto Sans JP', sans-serif; font-weight: 400; letter-spacing: 0">{{s.verdictJp}}</span>{{s.verdictLabel}}</span>
+              <span style="margin-top: 4px; height: 32px; font-size: 28px; font-weight: 300; line-height: 32px; letter-spacing: 0.04em; color: {{s.tone}}; text-shadow: {{s.titleGlow}}">{{s.verdict}}</span>
+              <sc-if value="{{s.detailIsLabel}}" hint-placeholder-val="{{ true }}">
+                <span style="margin-top: 4px; height: 16px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{s.tone}}">{{s.detail}}</span>
+              </sc-if>
+              <sc-if value="{{s.detailIsBody}}" hint-placeholder-val="{{ false }}">
+                <span style="margin-top: 4px; height: 24px; font-size: 16px; font-weight: 400; line-height: 24px; color: {{s.c.dim}}">{{s.detail}}</span>
+              </sc-if>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{s.safe}}" hint-placeholder-val="{{ false }}">
+            <div style="position: absolute; left: 20px; top: 312px; width: 440px; display: flex; flex-direction: column; white-space: nowrap">
+              <span style="height: 32px; font-size: 28px; font-weight: 300; line-height: 32px; letter-spacing: 0.04em; color: {{s.tone}}; text-shadow: {{s.titleGlow}}">SAFE START</span>
+              <span style="margin-top: 4px; height: 24px; font-size: 16px; font-weight: 400; line-height: 24px; color: {{s.c.fg}}">Started with display and touch only</span>
+            </div>
+            <div style="position: absolute; left: 20px; top: 400px; width: 440px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
+              <button type="button" style="height: 48px; border: 1px solid {{s.tone}}; background: {{s.tone}}; color: {{s.c.bg}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em; box-shadow: {{s.buttonGlow}}">START AGAIN</button>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+    </sc-for>
+
+  </div>
+
+  <div style="margin-top: 32px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; font-size: 14px; line-height: 20px; color: #C9CDD1">
+    <div style="display: flex; flex-direction: column; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: #5FD4E6">IDEA</span>
+        <span>The Dominator moment, kept minimal: one reticle, one number, one verdict, lots of black. The device reads the owner's training like a psycho-pass: the boot lines are the real start steps (Wi-Fi joins here, no separate joining page); once CLOCK has the time the coefficient counts up, the rings lock on the ticks and Sibyl gives its verdict. Held 1.5 s, then HOME.</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: #5FD4E6">COLOUR BY STATE</span>
+        <span>Cyan #5FD4E6: clear (coefficient under 100) and scanning. Amber #E6B35F: from 100 (CLOUDING 100–199, CLOUDED from 200). Red-magenta #FF4F7B: safe start only. Labels stay c.dim in every state; only the rings, the number, the verdict and the current boot line take the state colour. Boot background #060A0F (darker than c.bg, so the glow reads); all small text passes 4.5:1 on it.</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: #5FD4E6">PROPOSED (GLOSSARY FIRST)</span>
+        <span>Training coefficient: days since the last session ÷ remind-after × 100, capped at 300 (2 of 3 days = 67; 7 days = 233). It needs the date, so it shows -- until CLOCK is set; no clock in 10 s: no verdict, straight to HOME.</span>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: #5FD4E6">WHAT MOVES (NOTHING ELSE DOES)</span>
+        <span>1. Rings, while any line is pending: the outer ring (4 arcs, 1 px) turns clockwise, 1 turn in 6 s; the inner ring (2 arcs of 80°, 2 px, with its 6 px halo arc) turns the other way, 1 turn in 4 s. On resolve both ease into the lock position in 300 ms (outer gaps on the 4 ticks), then the ticks appear.</span>
+        <span>2. Boot lines type at 1 character per 20 ms; a block caret marks the line being typed; a status changes in place (SEARCHING, JOINING, CONNECTED).</span>
+        <span>3. One scan band (24 px, 2-stop gradient to 12 % cyan, 1 px line at its foot) moves top to bottom, 2.4 s a pass, while scanning; gone once resolved.</span>
+        <span>4. The coefficient counts 0 → value in 600 ms (ease-out); the hue word and the verdict fade in, 200 ms, after it stops.</span>
+        <span>Safe start: nothing moves.</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: #5FD4E6">GLOW (STATIC, A FEW)</span>
+        <span>The 96 px number carries a soft glow (the verdict's text glow is not built: LVGL has no text shadow); the inner arcs sit on a wider arc at 16 % opacity; START AGAIN has a box-shadow glow. LVGL has no text shadow: on the device the number's glow is one circle object behind it (shadow 32 px, 12 % opacity), drawn once.</span>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: #5FD4E6">TIMINGS</span>
+        <span>At least 2.4 s on screen (one band pass). Searching up to 10 s, joining 15 s, clock 10 s. Resolved: held 1.5 s, then HOME. A saved network that can't join: NETWORK CAN'T JOIN (amber) for 1 s, then HOME (the network keeps retrying; owner ruling, plan 1). Only with no saved network: NOT SET UP for 1 s, then the Wi-Fi list. CLOCK SKIPPED: no hue word and no verdict.</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: #5FD4E6">COPY STRINGS</span>
+        <span>SHOW LOG is not drawn: later, once a log viewer exists (no action for it yet).</span>
+        <span>Existing: SIBYL SYSTEM OS · LAST SESSION · DAYS AGO · THIS WEEK · Your settings are saved. · START AGAIN · SAFE START · Started with display and touch only · Waiting for the network · {0} days without training</span>
+        <span>Boot lines: DISPLAY · TOUCH · TRAINING LOG · NETWORK · CLOCK. Statuses: OK · SEARCHING · JOINING · CONNECTED · CAN'T JOIN · NOT SET UP · SKIPPED</span>
+        <span>New: 係数 COEFFICIENT · 色相 (with SCANNING, CLEAR, CLOUDING, CLOUDED) · 心理診断 PSYCHOLOGICAL SCAN · SCANNING · 判定 VERDICT · NOT A TARGET · TRIGGER LOCKED · 執行モード ENFORCEMENT MODE · TRAINING · 再起動 RESTARTS · IN A ROW</span>
+        <span>The verdict NOT A TARGET · TRIGGER LOCKED is two lines (28 px does not fit it on one). Japanese glyphs: a small fixed set, pre-rendered (DESIGN-LANGUAGE). Values, not copy: version, record count, clock, network name (as given, never upper-cased).</span>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2040,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    // The boot screen's own background: darker than c.bg so the glow reads.
+    const c = { bg: '#060A0F', fg: '#F2F5F7', dim: '#9A9EA2', line: 'rgba(95,212,230,0.18)' };
+    const tones = {
+      cyan: [95, 212, 230],
+      amber: [230, 179, 95],
+      red: [255, 79, 123]
+    };
+    const rgba = (t, a) => 'rgba(' + t.join(',') + ',' + a + ')';
+    const hex = (t) => '#' + t.map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+    const f = (n) => Math.round(n * 10) / 10;
+
+    // Reticle in a 232 x 232 box; angles in degrees, 0 at the top, clockwise.
+    const C = 116;
+    const pt = (r, a) => [f(C + r * Math.sin(a * Math.PI / 180)), f(C - r * Math.cos(a * Math.PI / 180))];
+    const arc = (r, a0, a1) => {
+      const p = pt(r, a0), q = pt(r, a1);
+      return 'M' + p[0] + ' ' + p[1] + ' A' + r + ' ' + r + ' 0 ' + (a1 - a0 > 180 ? 1 : 0) + ' 1 ' + q[0] + ' ' + q[1] + ' ';
+    };
+    const outerArcs = [[6, 84], [96, 174], [186, 264], [276, 354]];
+    const innerArcs = [[50, 130], [230, 310]];
+    const ring = (r, arcs, turn) => arcs.map((a) => arc(r, a[0] + turn, a[1] + turn)).join('');
+    let tickPath = '';
+    [0, 90, 180, 270].forEach((a) => { const p = pt(106, a), q = pt(116, a); tickPath += 'M' + p[0] + ' ' + p[1] + ' L' + q[0] + ' ' + q[1] + ' '; });
+
+    const line = (name, status, color, caret) => ({ line: true, named: false, name, status, color, caret: !!caret, text: '' });
+    const named = (text) => ({ line: false, named: true, name: '', status: '', color: c.fg, caret: false, text });
+
+    const screen = (state) => {
+      const t = { scan: tones.cyan, clear: tones.cyan, clouded: tones.amber, safe: tones.red }[state];
+      const tone = hex(t);
+      const scanning = state === 'scan', safe = state === 'safe', locked = !scanning;
+      const resolved = state === 'clear' || state === 'clouded';
+      const glow = '0 0 16px ' + rgba(t, 0.55) + ', 0 0 4px ' + rgba(t, 0.35);
+
+      const rows = {
+        scan: [line('DISPLAY', 'OK', c.fg), line('TOUCH', 'OK', c.fg), line('TRAINING LOG', '1284', c.fg), line('NETWORK', 'JOINING', tone, true), named('Home 2.4G')],
+        clear: [line('DISPLAY', 'OK', c.fg), line('TOUCH', 'OK', c.fg), line('TRAINING LOG', '1284', c.fg), line('NETWORK', 'CONNECTED', c.fg), named('Home 2.4G'), line('CLOCK', '07:42', c.fg)],
+        clouded: [line('DISPLAY', 'OK', c.fg), line('TOUCH', 'OK', c.fg), line('TRAINING LOG', '1284', c.fg), line('NETWORK', 'CONNECTED', c.fg), named('Home 2.4G'), line('CLOCK', '07:42', c.fg)],
+        safe: [line('DISPLAY', 'OK', c.fg), line('TOUCH', 'OK', c.fg), line('TRAINING LOG', 'SKIPPED', c.dim), line('NETWORK', 'SKIPPED', c.dim), line('CLOCK', 'SKIPPED', c.dim)]
+      }[state];
+
+      const readout = (label, value, unit, color) => ({ label, value, unit, color });
+      const readouts = {
+        scan: [readout('LAST SESSION', '--', '', c.dim), readout('THIS WEEK', '--', '', c.dim)],
+        clear: [readout('LAST SESSION', '2', ' DAYS AGO', c.fg), readout('THIS WEEK', '1', ' / 2', c.fg)],
+        clouded: [readout('LAST SESSION', '7', ' DAYS AGO', c.fg), readout('THIS WEEK', '0', ' / 2', c.fg)],
+        safe: []
+      }[state];
+
+      return {
+        c, tone, toneLine: rgba(t, 0.35), bandFrom: rgba(t, 0), bandTo: rgba(t, 0.12),
+        scanning, safe, locked,
+        tag: { scan: '1 · SCANNING', clear: '2 · CLEAR', clouded: '3 · CLOUDED', safe: '4 · SAFE START' }[state],
+        caption: {
+          scan: 'Network joining',
+          clear: '2 of 3 days; then HOME',
+          clouded: '7 days, overdue; then HOME',
+          safe: '3 crashes in a row'
+        }[state],
+        alt: {
+          scan: 'Boot screen, scanning: network joining',
+          clear: 'Boot screen, coefficient 67, not a target, trigger locked',
+          clouded: 'Boot screen, coefficient 233, enforcement mode: training',
+          safe: 'Boot screen, safe start after 3 restarts in a row'
+        }[state],
+        clock: resolved ? '07:42' : '--:--', clockColor: resolved ? c.fg : c.dim,
+        outerPath: ring(112, outerArcs, scanning ? 27 : 0),
+        innerPath: ring(100, innerArcs, scanning ? -40 : 0),
+        tickPath,
+        ringJp: safe ? '再起動' : '係数', ringLabel: safe ? 'RESTARTS' : 'COEFFICIENT',
+        hero: { scan: '--', clear: '67', clouded: '233', safe: '3' }[state],
+        heroColor: scanning ? c.dim : tone, heroGlow: scanning ? 'none' : glow,
+        hasHueJp: !safe,
+        hue: { scan: 'SCANNING', clear: 'CLEAR', clouded: 'CLOUDED', safe: 'IN A ROW' }[state],
+        hueColor: scanning ? c.dim : tone,
+        rows, readouts, hasReadouts: !safe,
+        hasVerdict: !safe,
+        verdictJp: { scan: '心理診断', clear: '判定', clouded: '執行モード', safe: '' }[state],
+        verdictLabel: { scan: 'PSYCHOLOGICAL SCAN', clear: 'VERDICT', clouded: 'ENFORCEMENT MODE', safe: '' }[state],
+        verdict: { scan: 'SCANNING', clear: 'NOT A TARGET', clouded: 'TRAINING', safe: '' }[state],
+        titleGlow: scanning ? 'none' : glow,
+        detail: { scan: 'Waiting for the network', clear: 'TRIGGER LOCKED', clouded: '7 days without training', safe: '' }[state],
+        detailIsLabel: state === 'clear', detailIsBody: state === 'scan' || state === 'clouded',
+        buttonGlow: '0 0 16px ' + rgba(t, 0.45)
+      };
+    };
+
+    return { c, screens: ['scan', 'clear', 'clouded', 'safe'].map(screen) };
+  }
+}
+</script>
+</body>
+</html>

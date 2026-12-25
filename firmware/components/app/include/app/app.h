@@ -2,6 +2,7 @@
 // The app: the thin core the firmware starts on the main loop. Everything runs on the main loop (the scheduler's
 // jobs), which on the device holds the LVGL lock. The board is never required here (board requires app): what the app
 // needs from the board is handed in by main/app_main as function objects (see app/serial_dispatch.h).
+#include <cstdint>
 #include <functional>
 #include <string_view>
 
@@ -39,12 +40,21 @@ struct AppPorts {
   std::function<void()> restart = {};
   // The app's own log lines (never a network name or a password). Empty: none.
   std::function<void(std::string_view)> log = {};
+  // The records the journal held at the start (history::load_training's count): the boot screen's TRAINING LOG.
+  int32_t record_count = 0;
 };
 
-// Shows the boot screen, the heading "SIBYL SYSTEM OS V<x.y.z>", as the active screen. The device calls it once the
-// panel is up (under the LVGL lock), the simulator calls it the same way; start_app frees it once its first screen is
-// up. Returns it.
-lv_obj_t* show_boot_screen();
+// What the boot screen knows as the panel comes up.
+struct BootStart {
+  bool is_safe_start = false;
+  int32_t crashes_in_a_row = 0;  // the safe start's RESTARTS
+};
+
+// Shows the boot screen (GLOSSARY "Boot screen": the heading "SIBYL SYSTEM OS V<x.y.z>", the reticle, the boot lines)
+// as the active screen. The device calls it once the panel is up (under the LVGL lock), the simulator calls it the
+// same way. start_app carries it on: the training log's count, the Wi-Fi join, the clock and the verdict, then HOME or
+// the Wi-Fi setup pages, whose first screen frees it; a safe start keeps it, with START AGAIN. Returns it.
+lv_obj_t* show_boot_screen(const BootStart& start = {});
 
 // Starts the app: the safe start (start_mode safe: every store read-only, no Wi-Fi) or a normal start. Call once, on
 // the main loop. Defined in src/ui/start_app.cpp.

@@ -1,6 +1,7 @@
 // The firmware (design "Architecture"): the crash count, the logs, NVS, the board, the journal and the training data,
-// then the app (app::start_app) on the main loop, and app_main returns. The boot screen ("SIBYL SYSTEM OS V<x.y.z>")
-// shows from the board's start until start_app has built its first screen. Wi-Fi is the real radio
+// then the app (app::start_app) on the main loop, and app_main returns. The boot screen (GLOSSARY "Boot screen":
+// "SIBYL SYSTEM OS V<x.y.z>", the boot lines) shows from the board's start; the app carries it on (the training log's
+// count, the Wi-Fi join, the clock) until its first screen. Wi-Fi is the real radio
 // (network::EspWifiRadio), every store is real NVS, and the clock is the system's, set by SNTP. After a crash the
 // firmware writes a core dump to the coredump partition; after 3 crashes in a row it starts safe (GLOSSARY "Safe
 // start"): no radio object is made at all, and every NVS store and the journal are read-only. The logs (log ring, event
@@ -219,9 +220,10 @@ struct Device {
 };
 
 // Loads the seeds and the journal into the training store, on app_main before anything is queued, then hands the
-// writer the journal's values. new_writer_id is used only by a journal that has none yet.
-void open_training(Device& made, const journal::JournalMount& mount, const journal::WriterId& new_writer_id,
-                   int64_t started_us) {
+// writer the journal's values. new_writer_id is used only by a journal that has none yet. Returns the records replayed
+// (the boot screen's TRAINING LOG).
+int32_t open_training(Device& made, const journal::JournalMount& mount, const journal::WriterId& new_writer_id,
+                      int64_t started_us) {
   int32_t record_count = 0;
   if (mount.state == journal::JournalState::ok) {
     const auto opened = history::load_training(made.journal, made.training,
@@ -236,6 +238,7 @@ void open_training(Device& made, const journal::JournalMount& mount, const journ
            static_cast<int>(record_count), static_cast<int>(journal.get_skipped_line_count()),
            journal.get_writer().to_hex().c_str(), static_cast<int>((esp_timer_get_time() - started_us) / 1000));
   made.journal_writer.refresh_status();
+  return record_count;
 }
 
 Device* device = nullptr;
@@ -350,7 +353,7 @@ extern "C" void app_main() {
     }
   }
   if (lvgl_port_lock(0)) {  // the boot screen shows from here until start_app's first screen
-    app::show_boot_screen();
+    app::show_boot_screen({.is_safe_start = crash_start.is_safe_start, .crashes_in_a_row = crash_start.crashes_in_a_row});
     lvgl_port_unlock();
     ESP_LOGI(kLogTag, "boot screen shown");
   } else {
@@ -371,13 +374,13 @@ extern "C" void app_main() {
   auto* journal_files = new journal::LittlefsJournalFiles;
   auto* journal = new journal::Journal(*journal_files, is_stores_read_only);
   device = new Device(crash_start.is_safe_start, is_stores_read_only, *journal);
-  open_training(*device, mount, new_writer_id, journal_started_us);
+  const int32_t record_count = open_training(*device, mount, new_writer_id, journal_started_us);
   // What the journal and the training store cost: this task's least free stack so far (bytes) and the memory left.
   ESP_LOGI(kLogTag, "app_main: stack %u of %u B never used", static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)),
            static_cast<unsigned>(CONFIG_ESP_MAIN_TASK_STACK_SIZE));
   log_memory("training loaded", false);
   device->loop.start();
-  device->loop.post_job([start_mode, is_safe_start = crash_start.is_safe_start] {
+  device->loop.post_job([start_mode, is_safe_start = crash_start.is_safe_start, record_count] {
     app::start_serial_dispatch({.scheduler = device->loop,
                                 .log = log_app_line,
                                 .on_touch_edge = nullptr,
@@ -401,7 +404,8 @@ extern "C" void app_main() {
                     .record_time = app::make_record_time_source(device->clock_service, device->clock_source,
                                                                 device->journal_writer),
                     .restart = [] { esp_restart(); },
-                    .log = log_app_line});
+                    .log = log_app_line,
+                    .record_count = record_count});
     ESP_LOGI(kLogTag, "app started; free heap %u, %s", static_cast<unsigned>(esp_get_free_heap_size()),
              is_safe_start ? "safe start" : "live Wi-Fi, SNTP clock");
     log_memory("app started", true);

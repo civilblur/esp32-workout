@@ -40,7 +40,7 @@ pub async fn push(
     }
     let now = state.clock.now_ms();
     // The reply is built only after apply_batch has committed (R42).
-    let out = {
+    let (out, db_id) = {
         let mut conn = state.store.lock();
         if req.writer == store::server_writer(&conn)? {
             return Err(ApiError::new(
@@ -49,7 +49,8 @@ pub async fn push(
                 "writer is reserved for the server",
             ));
         }
-        records::apply_batch(&mut conn, &req, now)?
+        let db_id = store::db_id(&conn)?;
+        (records::apply_batch(&mut conn, &req, now)?, db_id)
     };
     Ok(Json(PushResponse {
         acked_seq: out.acked_seq,
@@ -57,6 +58,7 @@ pub async fn push(
         kept: out.kept,
         future: out.future,
         server_time_ms: now,
+        db_id,
     }))
 }
 
@@ -89,16 +91,18 @@ pub async fn changes(
     {
         return Err(bad("bad_writer", "exclude_writer is not an id"));
     }
-    let page = records::changes_since(
-        &state.store.lock(),
-        since,
-        limit as usize,
-        q.exclude_writer.as_deref(),
-    )?;
+    let (page, db_id) = {
+        let conn = state.store.lock();
+        let db_id = store::db_id(&conn)?;
+        let page =
+            records::changes_since(&conn, since, limit as usize, q.exclude_writer.as_deref())?;
+        (page, db_id)
+    };
     Ok(Json(ChangesResponse {
         records: page.records,
         next: page.next,
         more: page.more,
+        db_id,
     }))
 }
 

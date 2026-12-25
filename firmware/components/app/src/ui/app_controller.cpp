@@ -4,8 +4,8 @@
 #include <utility>
 
 #include "app/model/start_plan.h"
-#include "app/ui/safe_start_view.h"
 #include "app_shell/frame.h"
+#include "boot_controller.h"
 #include "boot_screen.h"
 #include "copy/copy.h"
 #include "copy/time_text.h"
@@ -53,6 +53,7 @@ AppController::AppController(const AppPorts& ports) : ports_(ports) {}
 
 AppController::~AppController() {
   *alive_ = false;
+  boot_.reset();
   setup_.reset();  // gives the network's callbacks back
   session_.reset();
   home_.reset();   // gives the store's callback back
@@ -85,10 +86,11 @@ void AppController::start_safe() {
   const StartPlan plan = make_start_plan({.is_safe_start = true});
   log("app: safe start");
   const std::function<void()> restart = ports_.restart;
-  open_safe_start({{copy::Language::en, std::nullopt}}, [restart] {
+  // The boot screen stays, in its safe state: START AGAIN restarts.
+  boot_ = std::make_unique<BootController>(ports_, BootController::Hooks{});
+  boot_->start_safe([restart] {
     if (restart) restart();
   });
-  adopt_screen();
   // Tries again after kSafeStartRetryMs (a tap on "Start again" restarts at once).
   if (plan.retry_after_ms > 0 && restart) {
     ports_.scheduler.post_delayed_job(static_cast<uint32_t>(plan.retry_after_ms), [alive = std::weak_ptr<bool>(alive_), restart] {
@@ -111,11 +113,37 @@ void AppController::start_normal() {
     log("clock: synced (" + std::string(source) + ")");
   };
   ports_.clock.on_time_known = [this, alive] {
-    if (!alive.expired()) refresh_clock();
+    if (alive.expired()) return;
+    if (boot_) boot_->on_clock_known();
+    refresh_clock();
   };
+  // The Wi-Fi join happens on the boot screen (no joining page): BootController follows the link and the clock.
+  BootController::Hooks hooks;
+  hooks.on_exit = [this, alive](BootExit exit) {
+    if (!alive.expired()) finish_boot(exit);
+  };
+  hooks.log = [this, alive](std::string_view line) {
+    if (!alive.expired()) log(line);
+  };
+  boot_ = std::make_unique<BootController>(ports_, std::move(hooks));
   ports_.clock.start();
   ports_.network.start();
+  boot_->start(ports_.network.has_credentials());
+}
 
+// The boot screen's sequence ended: HOME (a saved network, joined or not), or the Wi-Fi list (none saved).
+void AppController::finish_boot(BootExit exit) {
+  if (!boot_) return;
+  boot_.reset();
+  if (exit == BootExit::setup) {
+    start_setup();
+  } else {
+    open_home();
+  }
+}
+
+void AppController::start_setup() {
+  const std::weak_ptr<bool> alive = alive_;
   SetupController::Hooks hooks;
   hooks.adopt_screen = [this, alive] {
     if (!alive.expired()) adopt_screen();
@@ -123,7 +151,7 @@ void AppController::start_normal() {
   hooks.on_done = [this, alive] {
     // Not inside the setup controller's own callback: it is freed from the main loop.
     ports_.scheduler.post_job([this, alive] {
-      if (!alive.expired()) open_home_after_setup();
+      if (!alive.expired()) open_home();
     });
   };
   hooks.log = [this, alive](std::string_view line) {
@@ -133,9 +161,10 @@ void AppController::start_normal() {
   setup_->start();
 }
 
-void AppController::open_home_after_setup() {
-  if (!setup_) return;
+void AppController::open_home() {
+  if (home_) return;
   setup_.reset();
+  boot_.reset();
   log("app: home");
   const std::weak_ptr<bool> alive = alive_;
   home_ = std::make_unique<HomeController>(
@@ -360,6 +389,7 @@ void AppController::apply_link(const network::WifiLink& link) {
   log(std::string("link: ") + (state == shared::LinkState::up ? "up" : state == shared::LinkState::joining ? "joining" : "lost"));
   ports_.event_log.note_link(state);
   ports_.clock.set_link_up(state == shared::LinkState::up);
+  if (boot_) boot_->on_link_changed(link);
   if (settings_) settings_->refresh();  // the Wi-Fi row names the joined network
 }
 
@@ -370,14 +400,14 @@ std::string AppController::get_clock_text() const {
 
 // The status bar in place when the frame is up; a frame built without it is built again.
 void AppController::refresh_frame() {
-  if (content_ == nullptr || setup_) return;
+  if (content_ == nullptr || setup_ || boot_) return;
   if (!app_shell::update_frame(content_, make_frame_view())) show_tab(tab_);
 }
 
 // The clock is set or a minute on: the clock line, and what HOME reads from the time.
 void AppController::refresh_clock() {
   set_page_status();
-  if (content_ == nullptr || setup_) return;
+  if (content_ == nullptr || setup_ || boot_) return;
   refresh_frame();
   if (home_) home_->refresh();
   if (routines_) routines_->refresh();

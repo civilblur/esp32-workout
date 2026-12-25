@@ -43,6 +43,8 @@ impl Store {
             tx.execute_batch(&format!("PRAGMA user_version = {n}"))?;
             tx.commit()?;
         }
+        // Made here when absent: a new database, or a restored backup copy (which holds none).
+        db_id(&conn)?;
         Ok(Store {
             conn: Mutex::new(conn),
         })
@@ -81,4 +83,14 @@ pub fn server_writer(c: &Connection) -> Result<String, StoreError> {
     let w = random_hex(16);
     meta_set(c, "server_writer", &w)?;
     Ok(w)
+}
+
+/// The database's random id, sent in the sync replies: a device that meets another one syncs again from the start.
+pub fn db_id(c: &Connection) -> Result<String, StoreError> {
+    if let Some(id) = meta_get(c, "db_id")? {
+        return Ok(id);
+    }
+    let id = random_hex(16);
+    meta_set(c, "db_id", &id)?;
+    Ok(id)
 }

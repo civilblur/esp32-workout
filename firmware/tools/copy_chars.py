@@ -28,3 +28,8 @@ def read_generated_text() -> str:
     text = "".join("".join(STRING_LITERAL.findall(path.read_text(encoding="utf-8")))
                    for path in sorted(MODEL_DIR.glob("*.cpp")))
     return "".join(ch for ch in text if ord(ch) < 0x3000)
+
+
+def read_tag_codes(path: str) -> str:
+    """The en column's characters from U+3000 on (the Japanese tags), as lv_font_conv's range argument "0x4FC2,0x6570"."""
+    return ",".join(f"0x{code:X}" for code in sorted({ord(ch) for ch in read_en_text(path) if ord(ch) >= 0x3000}))

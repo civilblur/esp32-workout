@@ -27,6 +27,8 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
 - The rest timer.
 - The dumbbell layer's loads vs your real chips.
 - Log the entered or the loaded dumbbell weight (8 kg or 8.25 kg)? (open question 1 below)
+- Boot screen: confirm the glow/red/gradient exception (docs/DESIGN-LANGUAGE.md, "Boot screen exception").
+- Safe start: add SHOW LOG once a log viewer exists?
 
 ## Carry into plan 4 (firmware sync) / plan 5 (web app), from plan 2's and plan 3b's reviews
 

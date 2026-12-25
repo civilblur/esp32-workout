@@ -51,6 +51,8 @@ struct AppStart {
   std::optional<int32_t> last_session_days_ago = {};  // the newest demo session moved to that many days before today
   // Written after the demo history: newer versions of seed records.
   std::vector<journal::Record> extra_records = {};
+  // How long the app runs at once after start_app (no frames drawn); none: 3 s. The boot scenarios run less.
+  std::optional<int64_t> settle_ms = {};
 };
 
 // Starts the app on the demo sources, Thursday 24 December 2026, 09:41 Stockholm time.
@@ -58,6 +60,10 @@ void start_sim_app(const AppStart& start);
 
 // Moves the simulated time on with the app running (its jobs run as they come due).
 void advance_sim_app(int64_t ms);
+
+// Draws frames for ms of LVGL time (16 ms each), as the headless run does: animations and LVGL timers move (the boot
+// screen types its lines), and the main loop's time goes on with them. Headless only (a window's ticks are its own).
+void run_sim_frames(int64_t ms);
 
 // The running app's demo radio (nullptr when none runs).
 demo::DemoWifiRadio* get_sim_radio();

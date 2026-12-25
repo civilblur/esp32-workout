@@ -5,9 +5,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use workoutd::config::Config;
 use workoutd::seed::{ensure_seeded, seed_records};
-use workoutd::store::Store;
 use workoutd::store::backup::{backup_once, private_files, prune};
 use workoutd::store::records::{apply_records, count, get};
+use workoutd::store::{Store, db_id};
 
 fn config(vars: &[(&str, &str)]) -> Result<Config, String> {
     let m: HashMap<&str, &str> = vars.iter().copied().collect();
@@ -70,6 +70,45 @@ fn backup_is_a_readable_copy() {
             .to_string_lossy()
             .ends_with(".tmp"))
     );
+}
+
+#[test]
+fn restored_copy_gets_a_new_db_id_each_time() {
+    let dir = temp_dir();
+    let backups = dir.join("backup");
+    let store = Store::open(&dir.join("workout.db")).unwrap();
+    let live = db_id(&store.lock()).unwrap();
+
+    let path = backup_once(&store.lock(), &backups, "2026-12-24").unwrap();
+    // Nothing but the copy: no `-wal` or `-journal` stays beside it.
+    let names: Vec<_> = std::fs::read_dir(&backups)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(names, ["workout-2026-12-24.db"]);
+    let rows: i64 = rusqlite::Connection::open(&path)
+        .unwrap()
+        .query_row("SELECT count(*) FROM meta WHERE key = 'db_id'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(rows, 0);
+
+    // Two restores of one copy.
+    let restored: Vec<String> = ["first.db", "second.db"]
+        .iter()
+        .map(|name| {
+            let to = dir.join(name);
+            std::fs::copy(&path, &to).unwrap();
+            let s = Store::open(&to).unwrap();
+            let id = db_id(&s.lock()).unwrap();
+            assert!(workoutd::ids::is_id(&id));
+            id
+        })
+        .collect();
+    assert_ne!(restored[0], restored[1]);
+    assert!(!restored.contains(&live));
+    assert_eq!(db_id(&store.lock()).unwrap(), live);
 }
 
 #[test]

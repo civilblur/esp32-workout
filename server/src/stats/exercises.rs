@@ -2,6 +2,7 @@ use super::days::Day;
 use super::history::{CountedSet, History};
 use super::{Range, span};
 use serde::Serialize;
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 /// Above this many points a series groups by calendar month (R21).
@@ -59,7 +60,8 @@ struct SessionTop {
 
 /// Highest weight, then more reps, then earlier logging.
 fn is_better(a: &CountedSet, b: &CountedSet) -> bool {
-    (a.weight_g, a.reps, -a.logged_at_ms) > (b.weight_g, b.reps, -b.logged_at_ms)
+    // `Reverse`, not negation: `logged_at_ms` is whatever a device sent, `i64::MIN` included.
+    (a.weight_g, a.reps, Reverse(a.logged_at_ms)) > (b.weight_g, b.reps, Reverse(b.logged_at_ms))
 }
 
 /// Every session of the exercise in time order (R46), with bests marked over all history (R22).
@@ -150,7 +152,7 @@ pub fn exercise_series(h: &History, id: &str, range: Range, today: Day) -> Optio
             let m = s.day.month_start();
             let top = tops.entry(m).or_insert(s.top);
             // Same order as a set: heavier, more reps, earlier.
-            if (s.top.0, s.top.1, -s.top.2) > (top.0, top.1, -top.2) {
+            if (s.top.0, s.top.1, Reverse(s.top.2)) > (top.0, top.1, Reverse(top.2)) {
                 *top = s.top;
             }
             let p = months.entry(m).or_insert(Point {

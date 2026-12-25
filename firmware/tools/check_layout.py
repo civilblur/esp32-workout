@@ -22,13 +22,15 @@ TOPS_ONLY = set()  # keys that compare their line tops only
 
 # Keys whose height is one fixed number from the layout tokens (Gap::*, Inset::*, the type roles' line boxes).
 FIXED = {"row_trailing": 22,  # a list row's trailing text ("Joining…"): the body role's line box
-         "muscle_picture": 232}  # the box standing in for an exercise picture: Size::picture square
+         "muscle_picture": 232,  # the box standing in for an exercise picture: Size::picture square
+         "boot_heading": 16,  # the boot screen's status line heading: the label role's line box
+         "boot_reticle": 232}  # the boot screen's reticle box (Boot.dc.html)
 # Keys with no one height: a minimum.
 AT_LEAST = {}
 # Keys whose records are square.
 SQUARE = set()
 # Keys whose records must also share one place on the screen within a family.
-FIXED_PLACE = set()
+FIXED_PLACE = {"boot_reticle"}  # one key per family: the place check pools a family's records
 # Keys whose content is centred on its ink: only the height is compared.
 INK_CENTRED = set()
 # Keys whose records have no one height (a text's own): only their line tops are compared.

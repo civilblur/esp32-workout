@@ -25,6 +25,8 @@ enum class Role {
   button,   // buttons and the back label: 15/20, 500, +2, UPPER, accent
   title,    // a screen's one message: 28/32, 300, +1, UPPER
   readout,  // a big figure: 44/44, 300, tabular digits
+  numeral,  // the boot screen's coefficient: 96/96, 300, tabular digits and "-" only
+  tag,      // a Japanese tag beside a label (DESIGN-LANGUAGE "Bilingual labels"): 12/16, Noto Sans JP 400, secondary
 };
 
 // A text's colour, by meaning. normal is the role's own colour (the label colour, or secondary for label, accent for button); one state never changes a role, only its tone.

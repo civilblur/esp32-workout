@@ -42,6 +42,8 @@ const char* get_role_name(Role role) {
     case Role::button: return "button";
     case Role::title: return "title";
     case Role::readout: return "readout";
+    case Role::numeral: return "numeral";
+    case Role::tag: return "tag";
   }
   return "?";
 }

@@ -13,8 +13,9 @@
 //   setup.unusable.retry      the router comes back, TRY AGAIN joins: HOME shows
 //   setup.5ghz                "Don't see your network?": the 5 GHz help page
 //   setup.5ghz.back           its BACK returns to the list
-//   setup.offline             "Hemma" saved but the router down: the join runs out its 20 s and HOME shows (the
-//                             frame's tabs); the network keeps retrying in the background, the list never shows
+//   setup.offline             "Hemma" saved but the router down: the boot screen says NETWORK JOINING, runs out its
+//                             15 s, says CAN'T JOIN, and HOME shows (the frame's tabs); the network keeps retrying in
+//                             the background, the list never shows
 // Walk (tools/sim.sh walk setup.join; shots in build/sim-walks/setup.join/): the finger taps "Hemma", types the
 // password and taps Join: the setup ends and the frame shows (HOME).
 #include <array>
@@ -23,6 +24,7 @@
 #include <vector>
 
 #include "app/find_label.h"
+#include "app/model/boot_sequence.h"
 #include "app/model/setup_flow.h"
 #include "copy/copy.h"
 #include "demo/demo_wifi_radio.h"
@@ -553,17 +555,16 @@ void open_5ghz_back() {
 
 void open_offline() {
   start_sim_app({.has_wifi = false});
-  // The saved network is joining: the list shows with the label's spinner at its right end (x 459).
+  run_sim_frames(1'500);  // the boot lines type
+  // The saved network joins on the boot screen (no joining page): NETWORK JOINING, no Wi-Fi list.
   lv_obj_update_layout(lv_screen_active());
-  lv_obj_t* spinner = find_object(lv_screen_active(), &lv_arc_class, false);
-  if (spinner == nullptr) {
-    fail("no spinner while a saved network joins at boot");
-  } else {
-    const lv_area_t area = area_of(spinner);
-    expect(area.x2 == 459 && lv_area_get_width(&area) == 16, "the spinner is not 16 px wide ending at x 459");
+  if (!expect_text(word(CopyId::boot_joining), "the boot screen's NETWORK JOINING")) return;
+  if (app::find_label_centre(word(CopyId::wifi_choose))) {
+    set_sim_scenario_failed("setup: the Wi-Fi list shows while a saved network joins at boot");
   }
-  check_names_never_upper_cased({"Hemma"});  // the list while joining names no network
-  advance_sim_app(app::kJoinTimeoutMs + 2'000);  // the saved network never answers: the join times out
+  check_names_never_upper_cased({"Hemma"});  // the boot screen names it as given
+  // The saved network never answers: CAN'T JOIN on the boot screen, then HOME (the network keeps retrying).
+  advance_sim_app(app::kBootJoinMs + app::kBootCantJoinMs + 2'000);
   lv_obj_update_layout(lv_screen_active());
   if (!expect_text(word(CopyId::tab_home), "HOME after the timeout") ||
       !expect_text(word(CopyId::tab_settings), "HOME after the timeout")) {

@@ -76,6 +76,7 @@ struct AppRun {
   std::unique_ptr<media::MediaSource> media;
   std::vector<std::string> log;
   std::string stores_at_start;
+  int32_t record_count = 0;  // the journal's records at the start (the boot screen's TRAINING LOG)
 };
 std::unique_ptr<AppRun> app_run;
 std::vector<std::string> last_log;  // kept after stop_sim_app, for a check that reads it
@@ -116,7 +117,7 @@ void open_sim_training(AppRun& run, const AppStart& start, bool is_read_only) {
   run.journal_writer = std::make_unique<journal::InlineJournalWriter>(*run.journal, SimMainLoop::get());
   run.training = std::make_unique<history::TrainingStore>(*run.journal_writer);
   // An unreadable journal stays unavailable; the store keeps the seeds.
-  (void)history::load_training(*run.journal, *run.training, make_sim_writer_id);
+  (void)history::load_training(*run.journal, *run.training, make_sim_writer_id, &run.record_count);
   files.set_failing(start.is_journal_failing);
 }
 
@@ -168,7 +169,7 @@ void start_sim_app(const AppStart& start) {
   } else {
     run.media = std::make_unique<media::NoMediaSource>();
   }
-  app::show_boot_screen();
+  app::show_boot_screen({.is_safe_start = start.is_safe_start, .crashes_in_a_row = start.is_safe_start ? 3 : 0});
   if (start.stops_at_boot_screen) return;
   app::start_app({.network = *run.network_service,
                   .store = *run.app_store,
@@ -183,11 +184,20 @@ void start_sim_app(const AppStart& start) {
                   .restart = [] {},
                   .log = [](std::string_view line) {
                     if (app_run) app_run->log.emplace_back(line);
-                  }});
-  advance_sim_app(kSettleMs);
+                  },
+                  .record_count = run.record_count});
+  advance_sim_app(start.settle_ms.value_or(kSettleMs));
 }
 
 void advance_sim_app(int64_t ms) { SimMainLoop::get().advance_ms(ms); }
+
+void run_sim_frames(int64_t ms) {
+  constexpr uint32_t kFrameMs = 16;
+  for (int64_t elapsed = 0; elapsed < ms; elapsed += kFrameMs) {
+    lv_tick_inc(kFrameMs);
+    lv_timer_handler();
+  }
+}
 
 demo::DemoWifiRadio* get_sim_radio() { return app_run ? app_run->radio.get() : nullptr; }
 

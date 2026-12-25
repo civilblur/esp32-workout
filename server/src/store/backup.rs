@@ -127,6 +127,9 @@ pub fn backup_once(c: &Connection, dir: &Path, day: &str) -> Result<PathBuf, Sto
         ))
     })?;
     c.execute("VACUUM INTO ?1", [target])?;
+    // The copy carries no database id, so every restore of it makes a new one and devices notice.
+    // The last close checkpoints, so no `-wal` stays beside the `.tmp`.
+    Connection::open(&tmp)?.execute("DELETE FROM meta WHERE key = 'db_id'", [])?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

@@ -81,15 +81,21 @@ Small runs (flash, monitor) may go direct from the main checkout: `ESPPORT=/dev/
 firmware/tools/device.sh flash` and `… monitor 60` (device.sh still takes the port lock; owner, 2026-12-24). Heavy runs
 go through the queue. Never call `idf.py` or esptool against the port.
 
-The serial log shows, in order: the logbook lines, `app: SIBYL SYSTEM OS V<x.y.z>` (the boot heading; the screen shows
-the same heading from `app: boot screen shown` until the app's first screen replaces it), `app: reset reason: …,
-crashes in a row N`, the board lines (`board: display 480 x 480 ready`), `app: boot screen shown`,
-`app: saved Wi-Fi: NVS network/wifi: none` (or `… N network(s)`, never a name), the network driver line
-(`hostname SIBYL-xxxx`), `app: link: joining`, `app: setup step wifi_list` (no saved network: the owner picks the
-network and types the password on the board) or `app: setup step joining` (a saved network), `app: app started`, then
-the join lines (`network: connected, address …`, `app: link: up`), `app: setup step done` and `app: app: home`. With a
-saved network that does not join, setup also ends in `done` after 20 s and the app shows HOME; the network keeps
-retrying in the background. The log never carries a network name or password.
+The serial log shows, in order: the logbook lines, `app: SIBYL SYSTEM OS V<x.y.z>` (the boot heading; the boot screen's
+status line shows the same text from `app: boot screen shown` until the app's first screen replaces it), `app: reset
+reason: …, crashes in a row N`, the board lines (`board: display 480 x 480 ready`), `app: boot screen shown`,
+`app: saved Wi-Fi: NVS network/wifi: none` (or `… N network(s)`, never a name), the journal line, the network driver
+line (`hostname SIBYL-xxxx`), `app: app started`, then the boot screen's steps (GLOSSARY "Boot screen";
+`app/model/boot_sequence.h`): `app: boot: network searching`, `app: link: joining`, `app: boot: network joining`, the
+join lines (`network: connected, address …`, `app: link: up`), `app: boot: network connected`, `app: boot: coefficient
+<n> <clear|clouding|clouded>` once the clock is set (or `app: boot: clock skipped`), `app: boot: home` and `app: app:
+home`. The Wi-Fi join happens on the boot screen (there is no joining page). No saved network: `app: boot: network not
+set up`, `app: boot: wifi setup`, `app: setup step wifi_list` (the owner picks the network and types the password on the
+board). A saved network that does not join (10 s searching or 15 s joining): `app: boot: network can't join`, HOME 1 s
+later; the network keeps retrying in the background. The log never carries a network name or password.
+
+Boot scenarios (`sim.sh shot 'boot*'`): `boot.scanning`, `boot.clear`, `boot.clear.home`, `boot.clouded`,
+`boot.cant_join`, `boot.not_set_up`, `boot.safe_start`; `start_up` checks the shown heading and its placement.
 
 ## Muscle map and exercise pictures
 

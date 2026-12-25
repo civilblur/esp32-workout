@@ -91,6 +91,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Acknowledged sequence number | `acked_seq`: the highest sequence number the server has handled. | |
 | Batch | The records one `POST /api/v1/sync` carries, at most 100, stored all or nothing. | |
 | Server change number | `change_no`: the server's counter, bumped when a stored record really changes; what a pull asks "since". | Sequence number |
+| Database id | `db_id`: the random id of a server's database, made new whenever the server opens a restored backup copy; a device that meets another one sends its journal again and pulls from 0. | Writer id |
 | Hidden flag | A record's delete: the record is kept, hidden from lists, and decided by change time like any edit. | |
 | Event log | The device's own diagnostic log in its log partition (as in the sibling projects). Not training data. | Journal |
 
@@ -111,4 +112,8 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | --- | --- | --- |
 | Status bar | The 32 px strip at the top of a tab page, with a 1 px line under it: the time on the left, the status word on the right. | Header |
 | Header | The 56 px bar at the top of a page, with a 1 px line under it. Two kinds: the Pairing header (a `‹` chevron in a 48 px target, then the title) for a page with a title; the Keyboard header (`‹ BACK`, no title) for a page without one. | Status bar |
+| Boot screen | The screen from power-on until the app's first screen (Boot.dc.html): the reticle with the training coefficient, the boot lines and the verdict. The start-up Wi-Fi join happens on it (no separate joining page); a safe start shows its own state of it (RESTARTS, START AGAIN). | Safe start |
+| Boot line | One real start step on the boot screen, typed as it happens: DISPLAY, TOUCH, TRAINING LOG (its record count), NETWORK (SEARCHING, JOINING, CONNECTED, CAN'T JOIN, NOT SET UP) and CLOCK (the time); SKIPPED in a safe start. | Event log |
+| Training coefficient | Days since the last session ÷ the reminder's days × 100, rounded and capped at 300 (2 of 3 days: 67; 7 days: 233); 0 with no session yet or the reminder off; `--` until the clock is set. Its hue: CLEAR under 100, CLOUDING 100–199, CLOUDED from 200. | Reminder |
+| Verdict | The boot screen's reading of the training coefficient: NOT A TARGET, TRIGGER LOCKED when clear; ENFORCEMENT MODE: TRAINING, with the days without training, when clouding or clouded. | Suggestion |
 | Status word | The status bar's right-hand word. `NOT PAIRED` until plan 4. | Sync state |

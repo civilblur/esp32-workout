@@ -38,7 +38,8 @@ class SetupController {
   SetupController(const SetupController&) = delete;
   SetupController& operator=(const SetupController&) = delete;
 
-  // The first screen: boot_with_network when a saved network exists (joining, 20 s at most), else the list.
+  // The first screen: boot_with_network when a saved network exists (joining, 20 s at most; only reached when one was
+  // saved during the boot screen's NOT SET UP hold, as the boot screen joins a saved network itself), else the list.
   void start();
   // The list at once, from Settings: on_back from the list's back, on_joined when the picked network is joined (called
   // in the place of Hooks::on_done). Both come from inside an event or a network callback: the owner must not free this

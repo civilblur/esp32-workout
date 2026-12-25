@@ -51,6 +51,7 @@ pub struct PushResponse {
     pub kept: usize,
     pub future: usize,
     pub server_time_ms: i64,
+    pub db_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -65,6 +66,7 @@ pub struct ChangesResponse {
     pub records: Vec<PulledRecord>,
     pub next: i64,
     pub more: bool,
+    pub db_id: String,
 }
 
 /// The first fault found in a pushed batch.
