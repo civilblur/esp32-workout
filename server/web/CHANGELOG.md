@@ -16,6 +16,9 @@
 
 ### Added
 
+- The app's frame (`src/app`): the router, the first account and the login, the shell with its navigation and the
+  device status, the phone's MORE page, the banner for an unreached server and the guard for unsaved changes. The
+  replica says whether the server answered it (`offline`, `subscribeExchanges`).
 - The model (`src/model`): the records, the replica of them and its React provider, record ids, kg, local days and
   what counts.
 - The rules (`src/model`), with the device's answers: the next-routine suggestion, the dumbbell plan, the dashboard's

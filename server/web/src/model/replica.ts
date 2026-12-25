@@ -93,6 +93,8 @@ export class Replica {
   private cache: Snapshot | null = null;
   private readonly listeners = new Set<() => void>();
   private queue: Promise<unknown> = Promise.resolve();
+  private unanswered = false;
+  private readonly exchangeListeners = new Set<() => void>();
 
   constructor(private readonly api: ApiClient) {}
 
@@ -140,11 +142,38 @@ export class Replica {
     };
   }
 
+  /** The last load, refresh or save got no answer from the server. */
+  offline(): boolean {
+    return this.unanswered;
+  }
+
+  /** Told after every load, refresh and save, whether it changed a record or not. */
+  subscribeExchanges(listener: () => void): () => void {
+    this.exchangeListeners.add(listener);
+    return () => {
+      this.exchangeListeners.delete(listener);
+    };
+  }
+
   /** One exchange with the server at a time, so an older answer never lands on a newer one. */
   private inTurn<T>(task: () => Promise<T>): Promise<T> {
-    const result = this.queue.then(task);
+    const result = this.queue.then(task).then(
+      (value) => {
+        this.exchanged(false);
+        return value;
+      },
+      (error: unknown) => {
+        this.exchanged(error instanceof ApiError && error.code === 'offline');
+        throw error;
+      },
+    );
     this.queue = result.catch(() => {});
     return result;
+  }
+
+  private exchanged(unanswered: boolean): void {
+    this.unanswered = unanswered;
+    for (const listener of this.exchangeListeners) listener();
   }
 
   private async pullAll(): Promise<void> {

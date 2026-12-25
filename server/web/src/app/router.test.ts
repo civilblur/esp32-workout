@@ -1,0 +1,54 @@
+import { hrefOf, navigate, parseRoute, redirect, type Route } from './router';
+
+afterEach(() => history.replaceState(null, '', '/'));
+
+const routes: Route[] = [
+  { name: 'dashboard' },
+  { name: 'stats', range: '4w' },
+  { name: 'stats', range: '12w' },
+  { name: 'stats', range: '6m' },
+  { name: 'stats', range: '1y' },
+  { name: 'stats', range: 'all' },
+  { name: 'routines' },
+  { name: 'routine', id: 'new' },
+  { name: 'routine', id: '0123456789abcdef0123456789abcdef' },
+  { name: 'exercises' },
+  { name: 'exercise', id: 'new' },
+  { name: 'exercise', id: 'a b/c' },
+  { name: 'equipment' },
+  { name: 'settings' },
+  { name: 'more' },
+  { name: 'not_found' },
+];
+
+const parse = (href: string) => {
+  const url = new URL(href, 'http://localhost');
+  return parseRoute(url.pathname, url.search);
+};
+
+test('every route parses back from its href', () => {
+  for (const route of routes) expect(parse(hrefOf(route))).toEqual(route);
+});
+
+test('what is no route, and a range that is none', () => {
+  expect(parse('/nope')).toEqual({ name: 'not_found' });
+  expect(parse('/routines/a/b')).toEqual({ name: 'not_found' });
+  expect(parse('/settings/x')).toEqual({ name: 'not_found' });
+  expect(parse('/exercises/%E0%A4%A')).toEqual({ name: 'not_found' });
+  expect(parse('/routines/')).toEqual({ name: 'routines' });
+  expect(parse('/stats?range=1y')).toEqual({ name: 'stats', range: '1y' });
+  expect(parse('/stats?range=2y')).toEqual({ name: 'stats', range: '12w' });
+  expect(parse('/stats')).toEqual({ name: 'stats', range: '12w' });
+  expect(hrefOf({ name: 'stats', range: '12w' })).toBe('/stats');
+});
+
+test('navigate pushes an entry, redirect replaces it, and the same page is not pushed twice', () => {
+  const before = history.length;
+  navigate('/stats?range=1y');
+  expect(location.pathname + location.search).toBe('/stats?range=1y');
+  navigate('/stats?range=1y');
+  expect(history.length).toBe(before + 1);
+  redirect('/routines');
+  expect(location.pathname).toBe('/routines');
+  expect(history.length).toBe(before + 1);
+});

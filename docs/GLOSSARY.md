@@ -73,6 +73,9 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Toggle | An outlined button that stays on or off, several of a group at once (the exercise editor's secondary groups). | Switch row |
 | Split button | A button in two parts: the main action, and a chevron that opens a menu of the rarer actions for the same thing. | |
 | Web app | The server's web page: the full interface for editing and graphs. The device is the simplified one. | Server |
+| Side menu | The web app's 220 px navigation on wide pages, with the device status and the account at its foot. | Tab bar |
+| Tab bar | The web app's five bottom tabs below 900 px (HOME, STATS, ROUTINES, EXERCISES, MORE). | Side menu |
+| MORE page | The phone's list of EQUIPMENT, SETTINGS and LOG OUT under the device status. | Settings (the tab) |
 | Replica | The web app's in-memory copy of every record, pulled with `/changes`; pages read it, edits go to the server first. | Training store |
 | Graph points | The numbers behind a graph, computed by the server; the device draws them. | |
 

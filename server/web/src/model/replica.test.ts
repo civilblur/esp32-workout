@@ -211,3 +211,23 @@ test('hidden settings leave the defaults, and a save shows the record again', as
   await replica.load();
   expect(replica.snapshot().settings).toMatchObject({ weeklyTarget: 2, hidden: false, changeNo: 30 });
 });
+
+test('knows whether the server answered the last exchange, and tells each one', async () => {
+  const offline = new ApiError(0, 'offline', 'no');
+  const { api } = fakeApi([offline, page([]), page([]), new ApiError(500, 'internal', 'no')], [offline]);
+  const replica = new Replica(api);
+  let exchanges = 0;
+  const stop = replica.subscribeExchanges(() => (exchanges += 1));
+  await expect(replica.load()).rejects.toBe(offline);
+  expect(replica.offline()).toBe(true);
+  await replica.refresh();
+  expect(replica.offline()).toBe(false);
+  await expect(replica.save([write])).rejects.toBe(offline);
+  expect(replica.offline()).toBe(true);
+  await replica.refresh();
+  // An answer, though a refusal, is not offline.
+  await expect(replica.refresh()).rejects.toThrow();
+  expect(replica.offline()).toBe(false);
+  expect(exchanges).toBe(5);
+  stop();
+});
