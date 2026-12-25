@@ -61,9 +61,13 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   screen-reader-only Move up / Move down (controller's ruling, reversible). npm check 860, e2e 22/22. Server restarted
   on image 488d94d1. Each reviewed (opus), one fix wave, scoped re-review.
 
+- **Web Dashboard as the board's HOME: on main and pushed** (merge 7da71c1): THIS WEEK the big number, LAST
+  SESSION beside it, wide heat map, NEXT / IN PROGRESS as one slim bar (no muscle icons); OTHER ROUTINE waits for
+  plan 5b (nothing to start on the web yet). Drag follow-ups: the lifted row keeps up during auto-scroll; the
+  screen-reader Move up / Move down are out of the Tab order. npm check 871, e2e 24/24.
+
 ## Follow-ups (not started)
 
-- Web Dashboard NEXT still shows muscle icons: give it the same split-bar look as the board's HOME.
 - HOME, from its reviews: LAST SESSION column not aligned to a heat-map column (M2, needs a fixed hero width or a new
   size role); label→item gap on the bar (M4, needs its own spacing role); `home.long_reason` check should measure
   against the column edge, not the main part's (R1); the storage notice stays under LAST SESSION and does not say what
