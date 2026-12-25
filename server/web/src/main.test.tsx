@@ -1,3 +1,5 @@
+import { copy } from './app/copy';
+
 /** The entry renders the app, or in development the showcase at /__showcase. */
 async function open(path: string): Promise<void> {
   history.replaceState(null, '', path);
@@ -20,5 +22,6 @@ test('the app, under the provider', async () => {
 test('the showcase at /__showcase', async () => {
   await open('/__showcase');
   await vi.waitFor(() => expect(document.querySelector('input[type="radio"]')).not.toBeNull());
-  expect(document.querySelector('h1')).toBeNull();
+  // The showcase has headings of its own (SbHeading's examples): the app is told by its words.
+  expect(document.body).not.toHaveTextContent(copy.brand);
 });

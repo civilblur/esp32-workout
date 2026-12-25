@@ -103,7 +103,7 @@ names only and never appear in a token name.
 
 **Bases:** `size`, `variant`, `color`, `radius`, `elevation`, `gap`, `align`, `justify`, `direction`, `orientation`,
 `overflow`, `wordBreak`, `width`, `height`, `label`, `description`, `title`, `value`, `open`, `checked`, `expanded`,
-`pressed`, `placement`, `layout`, `tone`, `cut`, `fill`.
+`pressed`, `placement`, `layout`, `tone`, `cut`, `fill`, `outline`, `axis`, `level`, `name`.
 
 | Term | Meaning |
 | --- | --- |
@@ -117,6 +117,19 @@ names only and never appear in a token name.
 | `tone` | Which colour role a text takes (`default`, `description`, `accent`, `warning`) |
 | `cut` | The 45° cut corner of a surface, on or off |
 | `fill` | A surface's background: none, the accent container or the accent fade |
+| `outline` | As a prop: a surface's 1 px line, on or off |
+| `axis` | Which way a region scrolls: `y`, `x` or `both` |
+| `level` | A heading's rank in the page's outline: 1, 2 or 3 |
+| `name` | Which icon |
+
+**Icon size steps:** `sm` 16 px, `md` 20 px, `lg` 24 px. **Icon names:** `SbIcon/paths.ts`.
+
+**Component tokens:** `--sb-surface-cut-size` (the cut corner's side).
+
+**Parts:** `frame` (a cut surface's line layer), `face` (the layer 1 px inside it). **Regions of a scroller:**
+`viewport` (the element that scrolls; `viewportRef`).
+
+**HTML's own names**, kept as they are: `as`, `className`, `ref`, `htmlFor`, `dateTime`.
 
 **Mixin props:** `p` (padding) and `m` (margin), followed by nothing (all), `x` or `y` (axis), `t`, `b`, `s` or `e`
 (side: top, bottom, start, end); `wrap` (children go to more lines), `grow` (takes the free space), `gap`, `width`,

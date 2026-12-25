@@ -1,0 +1,48 @@
+/* The visual base: line, cut corner and fill. No padding. An `outline` moves nothing when it comes and goes. */
+@layer components {
+  [data-component="SbSurface"][data-outline]:not([data-cut]) {
+    outline: 1px solid rgb(var(--sb-color-outline));
+    outline-offset: -1px;
+  }
+
+  [data-component="SbSurface"][data-fill="accent-container"]:not([data-cut]) {
+    background-color: rgb(var(--sb-color-accent-container));
+  }
+
+  [data-component="SbSurface"][data-fill="accent-fade"]:not([data-cut]),
+  [data-component="SbSurface"][data-fill="accent-fade"] > [data-part="face"] {
+    background-image: var(--sb-gradient-accent-fade);
+  }
+
+  /* Cut corners (DESIGN-LANGUAGE): a clipped frame in the line colour and, 1 px inside it, a face clipped the same
+     way. A border with a clip-path would lose the diagonal line. */
+  [data-component="SbSurface"][data-cut] {
+    /* approved-override: the cut's 16 px is geometry from DESIGN-LANGUAGE, not a spacing step */
+    --sb-surface-cut-size: 16px;
+    display: flex;
+    flex-direction: column;
+    padding: 1px;
+    clip-path: polygon(0 0, calc(100% - var(--sb-surface-cut-size)) 0, 100% var(--sb-surface-cut-size), 100% 100%, 0 100%);
+  }
+
+  [data-component="SbSurface"][data-cut][data-outline] {
+    background-color: rgb(var(--sb-color-outline));
+  }
+
+  [data-component="SbSurface"][data-cut] > [data-part="face"] {
+    flex: 1;
+    background-color: rgb(var(--sb-color-surface));
+    clip-path: polygon(
+      0 0,
+      calc(100% - var(--sb-surface-cut-size) + 1px) 0,
+      100% calc(var(--sb-surface-cut-size) - 1px),
+      100% 100%,
+      0 100%
+    );
+  }
+
+  /* The fill again, after the face's own background. */
+  [data-component="SbSurface"][data-cut][data-fill="accent-container"] > [data-part="face"] {
+    background-color: rgb(var(--sb-color-accent-container));
+  }
+}

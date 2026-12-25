@@ -1,0 +1,24 @@
+// Stroke paths on a 24 × 24 field. The navigation icons are `WebDashboard.dc.html`'s `icons`; the rest are the web
+// mockups' inline SVGs, except `search` and `logout`, which no mockup draws.
+export const iconPaths = {
+  dashboard: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  stats: 'M2 18l6-6 4 4 9-9M15 7h6v6',
+  routines: 'M5 6h14M5 12h14M5 18h9',
+  exercises: 'M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12',
+  equipment: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z',
+  settings: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
+  more: 'M4 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0zM10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0zM17 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z',
+  plus: 'M12 4v16M4 12h16',
+  close: 'M6 6l12 12M18 6L6 18',
+  back: 'M15 5l-7 7 7 7',
+  forward: 'M9 5l7 7-7 7',
+  up: 'M12 19V5M6 11l6-6 6 6',
+  down: 'M12 5v14M6 13l6 6 6-6',
+  search: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM16 16l4 4',
+  play: 'M7 5l12 7-12 7z',
+  check: 'M4 12.5l5 5L20 6.5',
+  warning: 'M12 3l10 18H2zM12 10v5M12 18v.5',
+  remove: 'M5 12h14',
+  reorder: 'M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4',
+  logout: 'M14 4H5v16h9M10 12h10M16 8l4 4-4 4',
+} as const;

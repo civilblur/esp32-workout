@@ -26,8 +26,8 @@ Folders appear as they get their first file.
 
 | Task | Read first | Then | Folders |
 | --- | --- | --- | --- |
-| Build a page | `../../../docs/mockups/` (the page's mockup, `RESPONSIVE.md`) | `vocabulary.md`, `anti-patterns.md` | `src/app/`, `src/ds/index.ts` |
-| Create a component | `vocabulary.md` (layers, props), `props.md` | `anti-patterns.md` | `src/ds/components/`, `src/ds/index.ts` |
+| Build a page | `../../../docs/mockups/` (the page's mockup, `RESPONSIVE.md`) | `components.md`, `vocabulary.md`, `anti-patterns.md` | `src/app/`, `src/ds/index.ts` |
+| Create a component | `components.md`, `vocabulary.md` (layers, props), `props.md` | `anti-patterns.md` | `src/ds/components/`, `src/ds/index.ts` |
 | Add a token | `tokens.md`, `vocabulary.md` (grammar, steps, roles) | `../../../docs/DESIGN-LANGUAGE.md` | `src/ds/tokens/`, `scripts/` |
 | Style something | `anti-patterns.md` | `vocabulary.md` | the component's `.css`, `src/ds/tokens/` |
 | Build a form | `../../../docs/DESIGN-LANGUAGE.md` ("Saving edits") | `vocabulary.md` | `src/app/`, `src/ds/components/` |

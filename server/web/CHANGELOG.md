@@ -4,6 +4,9 @@
 
 ### Added
 
+- Primitives: `SbBox`, `SbSurface` (internal), `SbScroll`, `SbText`, `SbHeading`, `SbIcon`, `SbDivider`, their
+  examples and READMEs, `docs/components.md`. The examples test now fails a component without examples or one missing
+  from the barrel.
 - Framework foundation: shared types, padding, margin, layout and dimension mixins, `SbProvider` (theme and built-in
   text), the English catalog, the barrel, the development showcase at `/__showcase`, `docs/props.md`, the
   `--sb-width-page` and `--sb-width-layer` tokens. The app renders under the provider, so it follows the light
