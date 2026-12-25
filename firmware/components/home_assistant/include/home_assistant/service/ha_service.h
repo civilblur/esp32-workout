@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "home_assistant/model/entity_table.h"
-#include "home_assistant/model/frame_assembler.h"
+#include "shared/model/frame_assembler.h"
 #include "home_assistant/model/ha_session.h"
 #include "home_assistant/model/login_flow.h"
 #include "home_assistant/port/ha_connection.h"
@@ -31,7 +31,8 @@ namespace home_assistant {
 // The waits before reconnect attempts 1, 2, 3 …: 1, 2, 4, 8, 16, then 30 s. A refused token refresh waits the same.
 inline constexpr std::array<uint32_t, 6> kReconnectDelaysMs = {1000, 2000, 4000, 8000, 16000, 30000};
 // A WebSocket message is read only when one free block holds it plus this much (one trial allocation, never a heap
-// walk); the longest one read is kWsMessageMaxBytes (frame_assembler.h). The token's refresh margin is
+// walk); the longest one read is shared::kWsMessageMaxBytes
+// (shared/model/frame_assembler.h). The token's refresh margin is
 // kTokenRefreshMarginS (ha_session.h).
 inline constexpr size_t kMessageSpareBytes = 64 * 1024;
 // The quiet window: states that arrive within this of Home Assistant accepting the socket are sent again

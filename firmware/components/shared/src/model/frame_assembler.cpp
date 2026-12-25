@@ -1,9 +1,9 @@
-// Copied from esp32-music-display components/home_assistant/src/model/frame_assembler.cpp at a4cb6b61; changed: nothing
-#include "home_assistant/model/frame_assembler.h"
+// Copied from esp32-music-display components/home_assistant/src/model/frame_assembler.cpp at a4cb6b61; changed: moved to shared
+#include "shared/model/frame_assembler.h"
 
 #include <utility>
 
-namespace home_assistant {
+namespace shared {
 
 std::optional<std::pmr::string> FrameAssembler::apply_chunk(std::string_view chunk, size_t offset, size_t total_len) {
   if (offset == 0) {
@@ -30,4 +30,4 @@ std::optional<std::pmr::string> FrameAssembler::apply_chunk(std::string_view chu
   return complete;
 }
 
-}  // namespace home_assistant
+}  // namespace shared

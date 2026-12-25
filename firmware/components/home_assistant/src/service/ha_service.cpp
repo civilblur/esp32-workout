@@ -472,7 +472,7 @@ uint32_t HaService::take_backoff_delay_ms() {
 }
 
 void HaService::apply_ws_text(std::string_view text) {
-  if (text.size() > kWsMessageMaxBytes) {
+  if (text.size() > shared::kWsMessageMaxBytes) {
     write_log("home assistant: message too large");
     return;
   }

@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/include/home_assistant/model/frame_assembler.h at a4cb6b61; changed: nothing
+// Copied from esp32-music-display components/home_assistant/include/home_assistant/model/frame_assembler.h at a4cb6b61; changed: moved to shared (EspWsClient, which HaService and the changes channel use, joins with it)
 #pragma once
 
 #include <cstddef>
@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace home_assistant {
+namespace shared {
 
 // The longest WebSocket message kept. The device watches a few entities, so real messages are a few KB; a longer one
 // is dropped rather than reserving whatever length the server announces (no exceptions: a failed allocation aborts).
@@ -29,4 +29,4 @@ class FrameAssembler {
   size_t total_len_ = 0;
 };
 
-}  // namespace home_assistant
+}  // namespace shared
