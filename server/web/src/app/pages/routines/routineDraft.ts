@@ -22,6 +22,7 @@ import { copy } from '../../copy';
 import { isExerciseDirty, renameExercise, setEquipment, validateExercise } from '../exercises/exerciseDraft';
 
 const NAME_BYTES = 40;
+const SHORT_LETTERS = 5;
 const MAX_SETS = 10;
 const MAX_REPS = 100;
 const MAX_REST_S = 600;
@@ -183,11 +184,11 @@ export function editExercise(d: RoutineDraft, s: Snapshot, exerciseId: string, p
   return { ...d, exercises: isExerciseDirty(edited, s) ? { ...others, [exerciseId]: edited } : others };
 }
 
-/** As a SAVE stores it. A new routine without a short takes its name's first letter (spec "Variants (UX)"). */
+/** As a SAVE stores it. A blank short is the name's first letter, as both screens name its variants. */
 function toStore(d: RoutineDraft): Routine {
   const name = d.routine.name.trim();
   const initial = (Array.from(name)[0] ?? '').toUpperCase();
-  const short = d.isNew ? d.routine.short || initial || null : d.routine.short;
+  const short = d.routine.short?.trim() || initial || null;
   return dropEmptyVariants({ ...d.routine, name, short });
 }
 
@@ -202,7 +203,12 @@ export function isRoutineDirty(d: RoutineDraft, s: Snapshot): boolean {
   return stored(d) !== stored(before) || Object.values(d.exercises).some((e) => isExerciseDirty(e, s));
 }
 
-export function validateRoutine(d: RoutineDraft): { name?: string; exercises?: Record<string, string> } {
+export function validateRoutine(d: RoutineDraft): {
+  name?: string;
+  short?: string;
+  exercises?: Record<string, string>;
+} {
+  const short = Array.from(d.routine.short?.trim() ?? '').length;
   const length = utf8Length(d.routine.name.trim());
   const exercises = Object.entries(d.exercises).flatMap(([id, exercise]) => {
     const errors = validateExercise(exercise);
@@ -211,6 +217,7 @@ export function validateRoutine(d: RoutineDraft): { name?: string; exercises?: R
   });
   return {
     ...(length < 1 || length > NAME_BYTES ? { name: copy.routines.nameError } : {}),
+    ...(short > SHORT_LETTERS ? { short: copy.routines.shortError } : {}),
     ...(exercises.length > 0 ? { exercises: Object.fromEntries(exercises) } : {}),
   };
 }

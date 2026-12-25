@@ -9,6 +9,8 @@ import { DashboardPage } from './pages/DashboardPage';
 import { ExercisesPage } from './pages/exercises/ExercisesPage';
 import { DeviceSummary, MorePage } from './pages/MorePage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { RoutineEditorPage } from './pages/routines/RoutineEditorPage';
+import { RoutinesPage } from './pages/routines/RoutinesPage';
 import { hrefOf, leave, openInApp, redirect, useRoute, type Route } from './router';
 import { LoadFailed, ServerBanner } from './ServerBanner';
 import { useDeviceStatus, type DeviceStatus } from './useDeviceStatus';
@@ -166,6 +168,10 @@ function Page({ route, device, version, onLogOut }: PageProps) {
     case 'exercises':
     case 'exercise':
       return <ExercisesPage id={route.name === 'exercise' ? route.id : undefined} />;
+    case 'routines':
+      return <RoutinesPage />;
+    case 'routine':
+      return <RoutineEditorPage id={route.id} />;
     case 'more':
       return <MorePage device={device} version={version} onLogOut={onLogOut} />;
     case 'not_found':

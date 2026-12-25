@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- A routine's SAVE never writes a blank short name (the first letter instead), and refuses one over 5 characters.
 - Logout and a lost session drop the replica's records from memory (`Replica.clear`). The login focuses the field
   that is wrong, says why a first-account form went away, and posts its form.
 - `SbStepper` is 136 px at its narrowest, as the web mockups' columns (was 154), takes PageUp and PageDown, and can be
@@ -18,6 +19,10 @@
 
 ### Added
 
+- The Routines list (`/routines`) and the routine editor (`/routines/:id`): the session-ordered table with variants,
+  reordering by drag or arrow keys, the exercise picker, the selected exercise's panel, the rotation and its layer,
+  DELETE ROUTINE.
+- `SbIcon` `drag`: the six-dot handle.
 - The routine editor's draft (`src/app/pages/routines/routineDraft.ts`): edits, checks and the writes of SAVE,
   DELETE ROUTINE and the rotation.
 - The Exercises page: the list with search, the editor (wide beside the list, else its own page), NEW and DELETE.

@@ -56,10 +56,19 @@ test('a web-made routine gets a short', () => {
   expect(routineDraftWrites(setRoutineField(d, 'short', 'LD'))[0]!.data).toMatchObject({ short: 'LD' });
 });
 
-test('an existing routine keeps the short it has', () => {
+test('a blank short is written as the first letter, of a stored routine too', () => {
   const none = snapshotOf({ routines: [{ ...b, short: null }] });
-  expect(routineDraftWrites(startB(none))[0]!.data).toMatchObject({ short: null });
-  expect(routineDraftWrites(setRoutineField(startB(), 'short', ''))[0]!.data).toMatchObject({ short: null });
+  expect(routineDraftWrites(startB(none))[0]!.data).toMatchObject({ short: 'R' });
+  for (const blank of ['', '   ']) {
+    expect(routineDraftWrites(setRoutineField(startB(), 'short', blank))[0]!.data).toMatchObject({ short: 'R' });
+  }
+  // Stored without one, unchanged: nothing to save.
+  expect(isRoutineDirty(startB(none), none)).toBe(false);
+});
+
+test('a short of more than 5 characters does not pass', () => {
+  expect(validateRoutine(setRoutineField(startB(), 'short', 'ÅÄÖÅÄ'))).toEqual({});
+  expect(validateRoutine(setRoutineField(startB(), 'short', 'ABCDEF')).short).toBeDefined();
 });
 
 test('fields are set and an untouched draft is clean', () => {
