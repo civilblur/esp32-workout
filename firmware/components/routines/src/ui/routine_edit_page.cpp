@@ -98,7 +98,9 @@ void add_entry_rows(lv_obj_t* list, const RoutineEditView& view, const std::vect
   for (const EditRow& row : rows) refs.push_back(row.ref);
   std::function<void(size_t, size_t)> on_move;
   if (view.on_drop) {
-    on_move = [on_drop = view.on_drop, refs = std::move(refs)](size_t from, size_t to) { on_drop(refs[from], refs[to]); };
+    on_move = [on_drop = view.on_drop, refs = std::move(refs)](size_t from, size_t to) {
+      on_drop(refs[from], refs[to]);
+    };
   }
   ui_kit::make_reorderable(made, std::move(on_move));
 }
@@ -135,8 +137,8 @@ void add_exercises_section(lv_obj_t* column, const RoutineEditView& view) {
   lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   ui_kit::text(head, Role::label, view.exercises_section);
   // DONE (a check) while on: it leaves the mode.
-  lv_obj_t* reorder = add_small_button(head, view.reorder_label,
-                                       view.is_reordering ? ui_kit::kIconCheck : ui_kit::kIconSwapVert, view.on_reorder);
+  const char* icon = view.is_reordering ? ui_kit::kIconCheck : ui_kit::kIconSwapVert;
+  lv_obj_t* reorder = add_small_button(head, view.reorder_label, icon, view.on_reorder);
   ui_kit::set_button_latched(reorder, view.is_reordering);
 
   if (!view.rows.empty()) {
