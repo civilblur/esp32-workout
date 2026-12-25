@@ -9,6 +9,7 @@
 
 #include "journal/model/record.h"
 #include "network/model/network_list.h"
+#include "lvgl.h"
 #include "sim_memory_kv_store.h"
 
 namespace demo {
@@ -95,8 +96,11 @@ const std::string& get_sim_stores_at_start();
 // The lines the app logged since it started (`setup step wifi_list`, `app: tab routines` …).
 const std::vector<std::string>& get_sim_app_log();
 
-// A tap on the visible text, as a finger's: the click goes to the clickable object under the text's centre. False
-// (and the scenario failed) when there is no such text.
+// What a finger on the visible text would press: the clickable object under its centre. nullptr when there is no such
+// text, or a tap there does nothing (the screen itself, a scroll column, a disabled object).
+lv_obj_t* find_sim_tap_target(std::string_view text);
+
+// A tap on the visible text, as a finger's. False (and the scenario failed) when there is nothing to press.
 bool tap_sim_text(std::string_view text);
 
 // Taps each of the five tabs by its label: the label is on the screen, the tap selects that tab (the app logs

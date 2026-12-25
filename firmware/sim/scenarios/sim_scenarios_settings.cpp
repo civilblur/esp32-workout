@@ -116,6 +116,9 @@ void open_list() {
   expect_text("1 day");
   expect_text("12 chips");
   expect_text("2 handles");
+  // A tap on a row that takes none presses nothing: tap_sim_text would fail it.
+  expect(find_sim_tap_target("Weekly target") == nullptr, "an inert row's words take a tap");
+  expect(find_sim_tap_target("Weight chips") != nullptr, "a link's words take no tap");
   check_tab_layout("settings layout");
   check_state("settings");
   expect(get_area(get_row(0, 0)).x1 == 20, "the rows do not start at x 20");

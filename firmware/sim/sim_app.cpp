@@ -239,17 +239,22 @@ const std::string& get_sim_stores_at_start() {
 
 const std::vector<std::string>& get_sim_app_log() { return app_run ? app_run->log : last_log; }
 
-bool tap_sim_text(std::string_view text) {
+lv_obj_t* find_sim_tap_target(std::string_view text) {
   const auto centre = app::find_label_centre(text);
-  if (!centre) {
-    set_sim_scenario_failed("app: no visible text '" + std::string(text) + "' to tap");
-    return false;
-  }
+  if (!centre) return nullptr;
   lv_point_t point = *centre;
   lv_obj_t* target = lv_indev_search_obj(lv_screen_active(), &point);
   while (target != nullptr && !lv_obj_has_flag(target, LV_OBJ_FLAG_CLICKABLE)) target = lv_obj_get_parent(target);
+  if (target == nullptr || lv_obj_get_parent(target) == nullptr) return nullptr;
+  // A scroll column takes presses only to scroll (ui_kit::make_scroll_column).
+  const bool is_column = lv_obj_has_flag(target, LV_OBJ_FLAG_SCROLLABLE) && lv_obj_get_scroll_dir(target) == LV_DIR_VER;
+  return is_column || lv_obj_has_state(target, LV_STATE_DISABLED) ? nullptr : target;
+}
+
+bool tap_sim_text(std::string_view text) {
+  lv_obj_t* target = find_sim_tap_target(text);
   if (target == nullptr) {
-    set_sim_scenario_failed("app: nothing to tap under '" + std::string(text) + "'");
+    set_sim_scenario_failed("app: nothing to tap at '" + std::string(text) + "'");
     return false;
   }
   lv_obj_send_event(target, LV_EVENT_CLICKED, nullptr);
