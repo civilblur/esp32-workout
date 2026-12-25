@@ -26,7 +26,8 @@ appears, nothing looping, nothing with reduced motion. This is how the design sy
 - No motion blocks input: nothing takes `pointer-events` away from the page, and a closing layer is closed at once;
   what fades out is a closed copy (`leaveGhost`).
 - Delays come from the page's stagger: a section sets `--sb-page-section-delay`, and the parts inside (a divider, a
-  card's line, a counting figure, a chart) start with it.
+  card's line, a counting figure) start with it. A chart starts a short step later (`--sb-chart-delay`), when its
+  section is mostly in, so its draw is seen.
 
 ## What moves
 
@@ -35,13 +36,13 @@ appears, nothing looping, nothing with reduced motion. This is how the design sy
 | `SbPage` | While entering: its sections fade and rise in, 40 ms apart (8 steps at most); the header's or top bar's line draws in |
 | `SbDivider` | Draws in from its start |
 | `SbSurface` (cut, outlined) | Its line draws in from the left (the frame's paint grows; the face hides all but the edge) |
-| `SbReadout` with `countUp` | A whole number counts up from 0; the counter is drawn over the clear figure |
-| `SbPointChart` | The line draws along its length, the area is uncovered with it, each point and value shows as it is reached |
+| `SbReadout` with `countUp` | A whole number counts up from 0; the counter is drawn over the clear figure (the stats' consistency figures; not THIS WEEK) |
+| `SbPointChart` | The line and the area under it are uncovered together across the plot, each point and value shows as it is reached |
 | `SbBars` | Each bar grows from the baseline in a wave |
 | `SbHeatMap` | The squares fill in a wave, oldest first, top to bottom |
-| `SbLayer`, `SbConfirm` | Fade in with the scrim, the box grows from 97 %; a closed copy fades out |
-| `SbAppShell` | The current item's marker slides to the item opened; the one-shot scan line on the first load |
-| `sb-state-line` | The hover line sweeps in from the start |
+| `SbLayer`, `SbConfirm` | The scrim fades in, the opaque box grows from 97 % (full screen: there at once, its body enters); closing, the box is gone at once and a closed copy's scrim fades out over the page |
+| `SbAppShell` | The current item's marker (side menu: its fill and line) slides to the item opened, whose text turns accent as it arrives; the one-shot scan line on the first load |
+| `sb-state-line` | The hover line sweeps in from the start; not on the current page's item |
 | `sb-state-layer` | The focus ring settles onto its control |
 | `SbButton`, `SbIconButton` | A press gives a little (97 %) |
 

@@ -10,11 +10,13 @@
 ### Added
 
 - Motion (DESIGN-LANGUAGE "Motion (web app)"), all of it off with reduced motion: a page's sections fade and rise in
-  one after another and its header's line draws in; dividers and cut cards' lines draw in; THIS WEEK and the stats'
-  consistency figures count up once (`SbReadout` `countUp`); a chart's line draws with its area and points, bars grow
-  and the heat map fills in a wave; layers fade and grow in, and a closed copy fades out; the menu's current mark
-  slides to the item opened; menu items, rows and links draw a hover line (`sb-state-line`); the focus ring settles
-  onto its control; buttons give a little when pressed; one scan line runs down the content on the first load.
+  one after another and its header's line draws in; dividers and cut cards' lines draw in; the stats' consistency
+  figures count up once (`SbReadout` `countUp`); a chart's line draws with its area and points, bars grow and the
+  heat map fills in a wave, each a short step into its section's fade; a layer's scrim fades in while its opaque box
+  grows in (full screen: its body enters), and closing, the box goes at once while the scrim fades out over the page;
+  the menu's current mark (in the side menu its fill and line) slides to the item opened; menu items, rows and links
+  draw a hover line (`sb-state-line`), not the current item; the focus ring settles onto its control; buttons give a
+  little when pressed; one scan line runs down the content on the first load.
 - Motion tokens, one source for CSS and TypeScript: `--sb-duration-long`, `--sb-delay-stagger`, `--sb-delay-wave`,
   `--sb-easing-enter`, `-exit`, `-move`; `delayValues`, `easingValues`.
 - `scripts/check-styles.ts` fails a motion rule outside `prefers-reduced-motion: no-preference`.
