@@ -88,6 +88,8 @@ class SyncService {
   void on_outbox(shared::Result<std::vector<journal::Record>> read);
   void post_batch(size_t count);
   void on_push_reply(const shared::Result<shared::HttpResponse>& reply, size_t count);
+  // A push the client got no reply to (not one past the deadline: that server is just silent): a revoked token's 401 can be lost under a large body, so a request with none asks.
+  void check_paired(std::string code);
   void pull();
   void on_pull_reply(const shared::Result<shared::HttpResponse>& reply);
   void store_chunk();
@@ -125,6 +127,7 @@ class SyncService {
   uint32_t schedule_number_ = 0;  // a scheduled cycle whose number is no longer this one does nothing
   bool is_backing_off_ = false;   // the scheduled cycle is a retry after a failure: the outbox check waits for it
   int32_t failure_count_ = 0;     // cycles in a row that couldn't reach the server
+  bool is_past_deadline_ = false;  // the reply being handled is the deadline's, not the client's
   bool has_unsent_write_ = false;  // an own write the running cycle's outbox reads may have missed
   int32_t db_change_count_ = 0;   // database changes in a row, with no acked push or pulled page between them
 

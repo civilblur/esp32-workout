@@ -14,6 +14,7 @@ constexpr std::string_view kServerKey = "server";
 constexpr std::string_view kTokenKey = "token";
 constexpr std::string_view kPairPath = "/api/v1/pair";
 constexpr std::string_view kPushPath = "/api/v1/sync";
+constexpr std::string_view kDevicePath = "/api/v1/device";
 constexpr size_t kTokenLength = 64;
 
 bool is_token(std::string_view text) {
@@ -48,18 +49,20 @@ void SyncService::send(Attempt& attempt, shared::HttpRequest request, ReplyHandl
   request.is_wanted = [current, number] { return current->load() == number; };
   const std::weak_ptr<bool> alive = alive_;
   const auto handler = std::make_shared<ReplyHandler>(std::move(on_reply));
-  const auto take = [alive, current, number, handler](const shared::Result<shared::HttpResponse>& reply) {
+  const auto take = [this, alive, current, number, handler](const shared::Result<shared::HttpResponse>& reply,
+                                                           bool is_past_deadline) {
     if (alive.expired()) return;
     uint32_t expected = number;
     if (!current->compare_exchange_strong(expected, 0)) return;  // ended: late, or dropped by unpair and the like
+    is_past_deadline_ = is_past_deadline;
     (*handler)(reply);
   };
   ports_.scheduler.post_delayed_job(kReplyDeadlineMs, [take] {
-    take(std::unexpected(shared::Error::network_unreachable));  // no reply in time: as no response
+    take(std::unexpected(shared::Error::network_unreachable), true);  // no reply in time: as no response
   });
   shared::Scheduler& scheduler = ports_.scheduler;
   ports_.http.send_request(std::move(request), [&scheduler, take](shared::Result<shared::HttpResponse> reply) {
-    scheduler.post_job([take, reply = std::move(reply)] { take(reply); });
+    scheduler.post_job([take, reply = std::move(reply)] { take(reply, false); });
   });
 }
 
@@ -347,12 +350,29 @@ void SyncService::on_push_reply(const shared::Result<shared::HttpResponse>& repl
       reject();
       return;
     case PushVerdict::retry:
+      if (!reply && !is_past_deadline_) {
+        check_paired(judgement.code);
+        return;
+      }
       end_cycle(SyncState::offline, judgement.code);
       return;
     case PushVerdict::refused:
       end_cycle(SyncState::refused, judgement.code);
       return;
   }
+}
+
+void SyncService::check_paired(std::string code) {
+  shared::HttpRequest request = make_request(shared::HttpMethod::get, std::string(kDevicePath), kPushReplyMaxBytes);
+  request.bearer_token = token_;
+  send(cycle_attempt_, std::move(request),
+       in_cycle([this, code = std::move(code)](const shared::Result<shared::HttpResponse>& reply) {
+         if (reply && reply->status_code == 401) {
+           reject();
+           return;
+         }
+         end_cycle(SyncState::offline, code);  // the push's error: it is what failed
+       }));
 }
 
 // ---- Pull ----

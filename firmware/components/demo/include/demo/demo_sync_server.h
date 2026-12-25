@@ -1,6 +1,6 @@
 #pragma once
 // The server workoutd in memory, behind shared::HttpClient, for host tests and the simulator. It answers POST
-// /api/v1/pair, POST /api/v1/sync and GET /api/v1/changes under any base URL as protocol/README.md says, starting
+// /api/v1/pair, POST /api/v1/sync, GET /api/v1/device and GET /api/v1/changes under any base URL as protocol/README.md says, starting
 // with the seed records as change numbers 1 to 22. Any other path is 404. A request with on_chunk is not streamed (no
 // sync request has one). Nothing here logs.
 
@@ -43,6 +43,9 @@ class DemoSyncServer final : public shared::HttpClient {
   int64_t server_time_ms = 1798106400000;      // the server's clock: server_time_ms in a reply, and what `future` uses
   std::optional<journal::RecordId> refused_id;  // a batch holding it: 422 invalid_record, bad_data, its index
   bool has_unstable_db_id = false;              // true: a new db_id in every reply, as two servers behind one address
+  // Above 0: a request whose token is refused and whose body is over this gets no reply (network_unreachable). The
+  // server answers 401 without reading the body and closes, so the device's write fails before it can read the reply.
+  size_t unread_body_limit = 0;
 
   // The next `count` requests are answered with `status` and an "internal" error body, without effect.
   void fail_next(int32_t count, int32_t status);
@@ -64,6 +67,7 @@ class DemoSyncServer final : public shared::HttpClient {
 
  private:
   shared::HttpResponse answer(const shared::HttpRequest& request, std::string_view target);
+  shared::HttpResponse answer_device(const shared::HttpRequest& request) const;
   shared::HttpResponse answer_pair(const shared::HttpRequest& request);
   shared::HttpResponse answer_push(const shared::HttpRequest& request);
   shared::HttpResponse answer_changes(const shared::HttpRequest& request, std::string_view query);

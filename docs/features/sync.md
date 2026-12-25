@@ -17,6 +17,9 @@ lost or stored twice: the server applies R9 to every version, and the device mov
     index i > 0 → the first i records go alone first; at index 0 → that record is refused (GLOSSARY "Refused
     record": logged, counted, the ack moves past it, it stays in the journal); another database → see below; 401 →
     not paired (`is_rejected`); no reply, 429 or 5xx → offline; any other refusal → refused.
+    When the HTTP client gets no reply to a push, `GET /api/v1/device` (no body) asks whether the device is still
+    paired: the server answers a revoked token's 401 without reading the body, so a large push can fail before the 401
+    is read. 401 → not paired; anything else → offline. A push that ran past the deadline asks nothing.
   - pull: `GET /api/v1/changes` from the pull cursor, 100 records a page, without this device's own records. The page
     goes to `TrainingStore::store_pulled` in chunks of at most 25 (`PulledChunks`): a chunk the journal refuses goes
     again one record at a time and the refused one is skipped (its id logged), so the pull never stalls. Only after the

@@ -155,8 +155,10 @@ void DemoSyncServer::send_request(shared::HttpRequest request,
     }
     const bool is_ok = response.status_code >= 200 && response.status_code < 300;
     const bool is_over = request.max_bytes != 0 && response.body.size() > request.max_bytes;
-    if (std::exchange(is_next_reply_lost_, false)) {
-      // The request has taken effect; only the reply is lost.
+    const bool is_cut_off = unread_body_limit != 0 && request.body.size() > unread_body_limit &&
+                            response.status_code == 401;
+    if (std::exchange(is_next_reply_lost_, false) || is_cut_off) {
+      // The request has taken effect (a refused one had none); only the reply is lost.
     } else if (is_over && is_ok) {
       result = std::unexpected(shared::Error::too_large);
     } else {
@@ -178,6 +180,9 @@ shared::HttpResponse DemoSyncServer::answer(const shared::HttpRequest& request, 
   const std::string_view path = target.substr(0, question);
   const std::string_view query =
       question == std::string_view::npos ? std::string_view{} : target.substr(question + 1);
+  if (path == "/api/v1/device") {
+    return request.method == shared::HttpMethod::get ? answer_device(request) : make_response(405, "");
+  }
   const bool is_pair = path == "/api/v1/pair";
   const bool is_push = path == "/api/v1/sync";
   if (path == "/api/v1/changes") {
@@ -186,6 +191,11 @@ shared::HttpResponse DemoSyncServer::answer(const shared::HttpRequest& request, 
   if (!is_pair && !is_push) return make_error(404, "not_found", "no such resource");
   if (request.method != shared::HttpMethod::post) return make_response(405, "");
   return is_pair ? answer_pair(request) : answer_push(request);
+}
+
+shared::HttpResponse DemoSyncServer::answer_device(const shared::HttpRequest& request) const {
+  if (!is_authorized(request)) return make_unauthorized();
+  return make_response(200, "{\"device_id\":1,\"name\":\"SIBYL SYSTEM OS\"}");
 }
 
 shared::HttpResponse DemoSyncServer::answer_pair(const shared::HttpRequest& request) {

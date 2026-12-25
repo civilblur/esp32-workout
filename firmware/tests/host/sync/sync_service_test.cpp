@@ -176,7 +176,10 @@ TEST_CASE("sync.offline_backs_off") {
   rig.link_up();
   rig.advance(2'400'000);
   std::vector<uint64_t> times;
-  for (const auto& sent : rig.http.requests) times.push_back(sent.at_ms);
+  for (const auto& sent : rig.http.requests) {
+    if (sent.line == "POST /api/v1/sync") times.push_back(sent.at_ms);
+  }
+  CHECK(rig.http.count("GET /api/v1/device") == times.size());  // each unanswered push asks whether still paired
   CHECK(times == std::vector<uint64_t>{2'000, 32'000, 92'000, 212'000, 512'000, 1'412'000, 2'312'000});
   const auto status = rig.service->get_status();
   CHECK(status.state == SyncState::offline);
@@ -762,4 +765,19 @@ TEST_CASE("sync.set_logged_during_a_pull_is_sent_right_after") {
   rig.server.reply_delay_ms = 0;
   rig.advance(1'000);
   CHECK(rig.count_own_on_server() == 2);
+}
+
+TEST_CASE("sync.revoked_device_with_a_large_outbox_is_not_paired") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  rig.server.revoke();
+  rig.server.unread_body_limit = 4'096;  // the 401 closes the connection under a large upload: no reply arrives
+  rig.add_own(50);
+  rig.advance(30'000);
+  const auto status = rig.service->get_status();
+  CHECK(status.state == SyncState::not_paired);
+  CHECK(status.is_rejected);
+  CHECK(rig.http.count("GET /api/v1/device") == 1);
+  CHECK(rig.has_log("sync: token refused: not paired"));
+  CHECK(rig.get_marks().acked_seq == 0);
 }
