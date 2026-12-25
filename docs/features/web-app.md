@@ -24,7 +24,7 @@ A row of the routine editor moves by its drag handle (GLOSSARY): at each row's s
 in REORDER mode on a phone (DONE leaves it). It is dragged with a mouse, a finger or a pen: the row lifts and follows,
 the others make room, the page scrolls near its top or bottom edge, and letting go drops it; Escape or a cancelled
 touch puts it back. Only the handle holds the touch, so the page still scrolls from anywhere else. Arrow up and arrow
-down on a focused handle move its row one place. A row moves only within its own list: the main list, where the
+down on a focused handle move its row one place, and each move is read out ("Deadlifts, 2 of 5"). A row moves only within its own list: the main list, where the
 variant block is one row, or its variant. The change is part of the draft until SAVE.
 
 ## Data flow
