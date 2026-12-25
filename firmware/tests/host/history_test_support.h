@@ -86,4 +86,15 @@ inline journal::RecordId add_done(history::TrainingState& state, const journal::
   return session_id;
 }
 
+// One set of the exercise every Monday from 6 June 2016 to 11 January 2027: more than ALL's 520 weeks, so ALL on
+// 17 January 2027 has 121 month points (the server pins the same: server/tests/stats.rs).
+inline void add_ten_years_of_mondays(history::TrainingState& state, const journal::RecordId& exercise_id) {
+  const int32_t last = calendar::to_day_number({2027, 1, 11});
+  for (int32_t day = calendar::to_day_number({2016, 6, 6}); day <= last; day += 7) {
+    const int64_t at_ms = make_ms(calendar::from_day_number(day));
+    const auto session_id = add_session(state, at_ms);
+    add_set(state, session_id, exercise_id, at_ms).weight_g = 60000;
+  }
+}
+
 }  // namespace test_support

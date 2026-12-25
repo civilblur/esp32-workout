@@ -130,6 +130,20 @@ TEST_CASE("stats_view: monthly points have no reps labels and stay inside the ch
   CHECK(view.chart->first_day <= view.chart->points.front().x_day);
 }
 
+TEST_CASE("stats_view: chart_takes_121_points") {
+  history::TrainingState state = make_seed_state();
+  const auto id = add_exercise(state, MuscleGroup::back);
+  add_ten_years_of_mondays(state, id);
+  const StatsView view = make_stats_view(state, {.range = StatsRange::all, .exercise_id = id}, {2027, 1, 17}, false);
+  REQUIRE(view.chart);
+  const ui_kit::PointChartSpec& chart = *view.chart;
+  REQUIRE(chart.points.size() == 121);
+  CHECK(std::ranges::all_of(chart.points, [&](const auto& point) {
+    return point.x_day >= chart.first_day && point.x_day <= chart.last_day;
+  }));
+  CHECK_FALSE(chart.shows_point_labels);
+}
+
 TEST_CASE("stats_view: one point has no change") {
   const StatsView view = view_of_sessions(1, StatsRange::weeks_12);
   CHECK(view.figures[2].value == "–");

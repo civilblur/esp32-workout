@@ -234,6 +234,16 @@ TEST_CASE("stats.all_with_150_sessions") {
   CHECK(stats.change_g == 32500);
 }
 
+TEST_CASE("stats.all_reaches_121_monthly_points") {
+  auto state = make_seed_state();
+  const auto exercise = add_exercise(state, MuscleGroup::back);
+  add_ten_years_of_mondays(state, exercise);
+  const auto stats = history::get_exercise_stats(state, exercise, StatsRange::all, {2027, 1, 17});
+  REQUIRE(stats.points.size() == 121);
+  CHECK(stats.points.front().day == day_of(2017, 1, 1));
+  CHECK(stats.points.back().day == day_of(2027, 1, 1));
+}
+
 TEST_CASE("stats.up_to_100_sessions_are_points") {
   auto state = make_seed_state();
   const auto exercise = add_exercise(state, MuscleGroup::back);
