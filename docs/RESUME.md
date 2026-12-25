@@ -51,10 +51,12 @@ segmented disabled style).
 From plan 3b's reviews (paths under `firmware/components/`):
 
 - Journal open time with real data is unmeasured; it does not yield inside one month's file (`journal/src/service/journal.cpp:76`).
-- History cost O(sets × sessions), run every second on the session screen, unmeasured with real data: `session/src/model/session_rules.cpp:41`, `app/src/ui/session_controller.cpp:73` (a whole `make_home_summary`); measure a year of demo history on the board, and the journal task's stack.
+- Done (plan 3c Task 12): history cost. The running session and the prefill walk from the newest set back, the session
+  screen no longer builds HOME's summary, an append reads the file system's usage once. Still to measure on the board:
+  the timings with real data and the journal task's stack (logged with each settle line).
 - LOG on an unavailable or read-only journal says "Not saved. Try again", which never works: `app/src/ui/session_controller.cpp:380`.
-- A safe start can still erase all of NVS (`shared::start_nvs`, `firmware/main/app_main.cpp:330`) while its screen says the settings are saved.
-- A partial replay is applied before `open` returns an error: `journal/src/service/journal.cpp:98`.
+- Done (plan 3c Task 12): a safe start no longer erases NVS (`shared::start_nvs(may_erase)`).
+- Done (plan 3c Task 12): a partial replay stays on screen, the journal unavailable (`docs/features/journal.md`).
 
 From plan 3a's reviews:
 
