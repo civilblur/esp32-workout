@@ -7,4 +7,4 @@ file(GLOB_RECURSE sources "${CMAKE_CURRENT_LIST_DIR}/src/*.cpp")
 idf_component_register(
   SRCS ${sources}
   INCLUDE_DIRS "include"
-  REQUIRES journal shared)
+  REQUIRES copy journal shared)

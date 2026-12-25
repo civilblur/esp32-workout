@@ -96,6 +96,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Database id | `db_id`: the random id of a server's database, made new whenever the server opens a restored backup copy; a device that meets another one sends its journal again and pulls from 0. | Writer id |
 | Pull cursor | The server change number a device has pulled up to, `since` in `meta.json`. | Sequence number |
 | Sync marks | `meta.json`'s acknowledged sequence number, pull cursor and database id, written together. | |
+| Refused record | An own record the server refuses with `invalid_record` at the batch's first place: the device skips it (its acknowledged sequence number moves past it), keeps it in the journal and counts it on the Server page. | |
 | Hidden flag | A record's delete: the record is kept, hidden from lists, and decided by change time like any edit. | |
 | Event log | The device's own diagnostic log in its log partition (as in the sibling projects). Not training data. | Journal |
 
@@ -120,4 +121,5 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Boot line | One real start step on the boot screen, typed as it happens: DISPLAY, TOUCH, TRAINING LOG (its record count, or "Can't read" under it when the journal is unavailable), NETWORK (SEARCHING, JOINING, CONNECTED, CAN'T JOIN, NOT SET UP) and CLOCK (the time); SKIPPED in a safe start. | Event log |
 | Training coefficient | Days since the last session ÷ the reminder's days × 100, rounded and capped at 300 (2 of 3 days: 67; 7 days: 233); 0 with no session yet or the reminder off; `--` until the clock is set. Its hue: CLEAR under 100, CLOUDING 100–199, CLOUDED from 200. | Reminder |
 | Verdict | The boot screen's reading of the training coefficient: NOT A TARGET, TRIGGER LOCKED when clear; ENFORCEMENT MODE: TRAINING, with the days without training, when clouding or clouded. | Suggestion |
-| Status word | The status bar's right-hand word. `NOT PAIRED` until plan 4. | Sync state |
+| Status word | The status bar's right-hand word: the sync state (`SYNCED`, `3 WAITING`, `OFFLINE`, `NOT PAIRED`, `SYNC STOPPED`). | Sync state |
+| Sync state | What the status word and Settings → Server say about sync: synced, N waiting, offline, not paired, sync stopped (refused by the server, or the journal full). | Status word |
