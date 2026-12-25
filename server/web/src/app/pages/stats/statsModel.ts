@@ -1,8 +1,9 @@
 /** What the stats page works out from the server's stats and the replica. */
 import type { ExerciseSeriesReply, MuscleGroupsReply, StatsRange, TrainingDaysReply } from '../../../api/types';
 import type { SbBarItem } from '../../../ds';
-import { countedSessions, hasStoredName, isSessionCounted, isSetCounted } from '../../../model/counted';
-import { addDays, formatDayMonth, isoWeek, weekday, weekStart } from '../../../model/days';
+import { countedSessions, isReadableExercise, isSessionCounted, isSetCounted } from '../../../model/counted';
+import { addDays, isoWeek, weekday, weekStart } from '../../../model/days';
+import { formatDayMonth } from '../../dates';
 import { formatKg } from '../../../model/kg';
 import { MUSCLE_GROUPS, type Equipment, type LoggedSet, type MuscleGroup } from '../../../model/records';
 import type { Snapshot } from '../../../model/replica';
@@ -226,7 +227,7 @@ export interface SessionRow {
  * sets are counted here as if it were shown.
  */
 export function sessionLog(s: Snapshot, first: string, last: string): SessionRow[] {
-  const known = new Set(s.exercises.filter(hasStoredName).map((exercise) => exercise.id));
+  const known = new Set(s.exercises.filter(isReadableExercise).map((exercise) => exercise.id));
   const setsOf = new Map<string, LoggedSet[]>();
   for (const set of s.sets) {
     if (set.hidden || !known.has(set.exerciseId)) continue;

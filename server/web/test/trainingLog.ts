@@ -52,7 +52,7 @@ export class TrainingLog {
     const id = makeId(1000 + this.state.exercises.length);
     this.state.exercises.push({
       ...base(id),
-      raw: { name: id },
+      raw: { name: id, primary, secondary: [], equipment: 'machine' },
       name: id,
       short: null,
       primary,

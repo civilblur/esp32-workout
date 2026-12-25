@@ -723,3 +723,69 @@ async fn month_bucket_reaches_121_points() {
     assert_eq!(pts[0]["day"], "2017-01-01");
     assert_eq!(pts[120]["day"], "2027-01-01");
 }
+
+/// The device's `decode_exercise` refuses these, and its sets then count nowhere (GLOSSARY "Counted").
+#[tokio::test]
+async fn an_exercise_the_device_refuses_counts_no_sets() {
+    let good = json!({"name": "Odd", "primary": "chest", "secondary": ["triceps"], "equipment": "barbell"});
+    let bad = [
+        ("name", None),
+        ("name", Some(json!(7))),
+        ("primary", None),
+        ("primary", Some(json!("neck"))),
+        ("secondary", Some(json!(null))),
+        ("secondary", Some(json!("triceps"))),
+        ("secondary", Some(json!(["triceps", "neck"]))),
+        ("secondary", Some(json!([1]))),
+        ("equipment", None),
+        ("equipment", Some(json!("cable"))),
+    ];
+    for (key, value) in bad {
+        let mut data = good.clone();
+        match &value {
+            Some(v) => data[key] = v.clone(),
+            None => {
+                data.as_object_mut().unwrap().remove(key);
+            }
+        }
+        let app = TestApp::new();
+        let auth = authed(&app).await;
+        let id = hex_id(77);
+        apply(&app, vec![rec("exercise", &id, T0 + 1, W_DEV, 1, data)]);
+        app.log_session("2026-12-21", &[(&id, 1000, 10)]);
+        let case = format!("{key}: {value:?}");
+
+        let r = get(
+            &app,
+            &auth,
+            &format!("/api/v1/stats/training-days?range=4w&{TODAY}"),
+        )
+        .await;
+        let weeks = r.json["weeks"].as_array().unwrap();
+        assert!(weeks.iter().all(|w| w["count"] == 0), "{case}");
+        let r = get(
+            &app,
+            &auth,
+            &format!("/api/v1/stats/exercises/{id}?range=4w&{TODAY}"),
+        )
+        .await;
+        assert_eq!(r.status, 404, "{case}");
+    }
+}
+
+#[tokio::test]
+async fn an_exercise_without_secondary_groups_still_counts() {
+    let app = TestApp::new();
+    let auth = authed(&app).await;
+    let id = hex_id(77);
+    let data = json!({"name": "Odd", "primary": "chest", "equipment": "bodyweight"});
+    apply(&app, vec![rec("exercise", &id, T0 + 1, W_DEV, 1, data)]);
+    app.log_session("2026-12-21", &[(&id, 0, 10)]);
+    let r = get(
+        &app,
+        &auth,
+        &format!("/api/v1/stats/exercises/{id}?range=4w&{TODAY}"),
+    )
+    .await;
+    assert_eq!(r.json["sessions"], 1);
+}

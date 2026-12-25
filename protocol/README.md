@@ -249,7 +249,9 @@ A known path with the wrong method answers 405 `method_not_allowed`. A `GET` out
 Query for all four: `range` = `4w`, `12w` (default), `6m` (26 weeks), `1y` (52 weeks) or `all` (from the week of the
 first training day, at most 520 weeks ending with the current week; older sessions are outside the range); unknown → 400 `bad_range`. `today` = `YYYY-MM-DD` (default: the server's UTC date); bad → 400
 `bad_today`. Weeks start on Monday and the range ends with the current week; days are the writer's local dates.
-A set counts when it is not hidden, its `weight_g` and `reps` are integers and its session and exercise exist;
+A set counts when it is not hidden, its `weight_g` and `reps` are integers, its session exists and its exercise is one
+the device can read (`name` a string, `primary` a group key, `secondary` absent or a list of group keys, `equipment` one
+of its four values);
 a hidden session counts again if one of its sets changed after it (R22).
 `volume_g` in `muscle-groups` and `session_id` in `exercises/{id}` were added later; the additions change no other key, so
 older clients ignore them.

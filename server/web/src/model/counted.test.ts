@@ -94,6 +94,32 @@ test('a set of an exercise without a stored name does not count, as on the devic
     expect(isSessionCounted(s, hidden)).toBe(false);
   }
   // An empty name is still a name.
-  const s = snapshotOf({ exercises: [{ ...exercise, raw: { name: '' } }], sessions: [session('a')], sets: [set('1', 'a')] });
+  const s = snapshotOf({ exercises: [{ ...exercise, raw: { ...exercise.raw, name: '' } }], sessions: [session('a')], sets: [set('1', 'a')] });
+  expect(isSetCounted(s, s.sets[0]!)).toBe(true);
+});
+
+// The device's `decode_exercise` refuses these, and its sets then count nowhere.
+test.each([
+  ['name', undefined],
+  ['name', 7],
+  ['primary', undefined],
+  ['primary', 'neck'],
+  ['secondary', null],
+  ['secondary', 'triceps'],
+  ['secondary', ['triceps', 'neck']],
+  ['secondary', [1]],
+  ['equipment', undefined],
+  ['equipment', 'cable'],
+])('a set of an exercise the device refuses does not count (%s: %s)', (key, value) => {
+  const raw = { ...exercise.raw, [key]: value };
+  if (value === undefined) delete raw[key];
+  const s = snapshotOf({ exercises: [{ ...exercise, raw }], sessions: [session('a')], sets: [set('1', 'a')] });
+  expect(isSetCounted(s, s.sets[0]!)).toBe(false);
+});
+
+test('an exercise without secondary groups still counts', () => {
+  const raw = { ...exercise.raw };
+  delete raw.secondary;
+  const s = snapshotOf({ exercises: [{ ...exercise, raw }], sessions: [session('a')], sets: [set('1', 'a')] });
   expect(isSetCounted(s, s.sets[0]!)).toBe(true);
 });

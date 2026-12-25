@@ -1,6 +1,7 @@
 //! The records stats read, parsed leniently (R8, R22).
 
 use super::days::Day;
+use super::muscle_groups::GROUPS;
 use crate::error::StoreError;
 use crate::store::records::all_of_kind;
 use rusqlite::Connection;
@@ -8,6 +9,8 @@ use serde_json::Value;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 pub const DEFAULT_TARGET: i64 = 2;
+
+const EQUIPMENT: [&str; 4] = ["dumbbell", "barbell", "bodyweight", "machine"];
 
 #[derive(Debug, Clone)]
 pub struct ExerciseInfo {
@@ -48,6 +51,21 @@ pub struct CountedSet {
     pub logged_at_ms: i64,
 }
 
+/// Whether the device reads an exercise from the data (`decode_exercise`); what it refuses counts no sets.
+fn is_readable_exercise(data: &Value) -> bool {
+    let is_group = |v: &Value| v.as_str().is_some_and(|g| GROUPS.contains(&g));
+    data.get("name").is_some_and(Value::is_string)
+        && data.get("primary").is_some_and(is_group)
+        // Absent is none; anything else must be a list of groups.
+        && data
+            .get("secondary")
+            .is_none_or(|v| v.as_array().is_some_and(|a| a.iter().all(is_group)))
+        && data
+            .get("equipment")
+            .and_then(Value::as_str)
+            .is_some_and(|e| EQUIPMENT.contains(&e))
+}
+
 pub struct History {
     pub exercises: HashMap<String, ExerciseInfo>,
     pub sets: Vec<CountedSet>,
@@ -71,6 +89,9 @@ impl History {
 
         let mut exercises = HashMap::new();
         for r in exercise_records {
+            if !is_readable_exercise(&r.data) {
+                continue;
+            }
             let Some(name) = text(&r.data, "name") else {
                 continue;
             };

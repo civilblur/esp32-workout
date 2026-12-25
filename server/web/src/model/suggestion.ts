@@ -3,7 +3,7 @@
  * `suggestion/src/model/suggestion.cpp`, with its order of checks and its ties. Days are the browser's (W11), and "list
  * order" is the snapshot's.
  */
-import { countedSessions, hasStoredName } from './counted';
+import { countedSessions, isReadableExercise } from './counted';
 import { daysBetween, localDay, weekStart } from './days';
 import type { ExerciseItem, MuscleGroup, Routine, Session } from './records';
 import type { Snapshot } from './replica';
@@ -64,7 +64,7 @@ interface Candidate {
 }
 
 function findShown(s: Snapshot, item: ExerciseItem) {
-  return s.exercises.find((e) => e.id === item.exerciseId && !e.hidden && hasStoredName(e));
+  return s.exercises.find((e) => e.id === item.exerciseId && !e.hidden && isReadableExercise(e));
 }
 
 const entries = (routine: Routine) => routine.items.filter((item) => item.kind === 'exercise');
@@ -92,7 +92,7 @@ export function sessionMuscles(s: Snapshot, routine: Routine, variantIndex: numb
 
 function readPast(s: Snapshot, nowMs: number): Past {
   const counted = new Map(countedSessions(s).map((session) => [session.id, session]));
-  const exercises = new Map(s.exercises.filter(hasStoredName).map((e) => [e.id, e]));
+  const exercises = new Map(s.exercises.filter(isReadableExercise).map((e) => [e.id, e]));
   const monday = weekStart(localDay(nowMs));
   const done = new Map<string, DoneSession>();
   const groupLast = new Map<MuscleGroup, GroupLast>();
