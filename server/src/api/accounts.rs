@@ -7,7 +7,7 @@ use super::AppState;
 use super::extract::{JsonBody, PathParam};
 use crate::auth::{
     AccountAuth, SESSION_COOKIE, SESSION_MS, cleared_cookie, constant_time_eq, cookie_value,
-    dummy_hash, hash_password_blocking, session_cookie, verify_password_blocking,
+    dummy_hash, hash_password_blocking, require_session, session_cookie, verify_password_blocking,
 };
 use crate::error::{ApiError, StoreError};
 use crate::ids::{random_hex, sha256_hex};
@@ -16,7 +16,6 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderName, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use rusqlite::Connection;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -48,13 +47,6 @@ fn check_password(password: &str) -> Result<(), ApiError> {
         return Err(unprocessable("bad_password", "password: 6-128 characters"));
     }
     Ok(())
-}
-
-/// The session that authorised the request still exists.
-fn require_session(state: &AppState, c: &Connection, auth: &AccountAuth) -> Result<(), ApiError> {
-    accounts::session_account(c, &auth.session_hash, state.clock.now_ms())?
-        .map(|_| ())
-        .ok_or_else(ApiError::unauthorized)
 }
 
 fn with_cookie(status: StatusCode, cookie: String, body: Option<Value>) -> Response {
@@ -250,7 +242,7 @@ pub async fn create(
     let phc = hash_password_blocking(c.password).await?;
     let made = {
         let conn = state.store.lock();
-        require_session(&state, &conn, &auth)?;
+        require_session(&conn, &auth, state.clock.now_ms())?;
         accounts::create(&conn, &name, &phc, state.clock.now_ms())?
     };
     if made.is_none() {
@@ -304,7 +296,7 @@ async fn replace_password(
     let mut conn = state.store.lock();
     let tx = conn.transaction().map_err(StoreError::from)?;
     // Removed, logged out or changed from another session while the hashes ran: nothing is written.
-    require_session(state, &tx, auth)?;
+    require_session(&tx, auth, state.clock.now_ms())?;
     if accounts::password_hash(&tx, auth.account_id)?.as_deref() != Some(old.as_str()) {
         return Err(bad_login());
     }
@@ -314,33 +306,30 @@ async fn replace_password(
     Ok(())
 }
 
-/// W19: its sessions end with it. A pairing code does not name its account, so the open one is dropped too: the
-/// removed account could have made it. Paired devices belong to the server and stay.
+/// W19: its sessions end with it, and with them the pairing codes they issued (W42). Paired devices belong to the
+/// server and stay.
 pub async fn remove(
     auth: AccountAuth,
     State(state): State<AppState>,
     PathParam(username): PathParam<String>,
 ) -> Result<StatusCode, ApiError> {
     let name = username.to_lowercase();
-    {
-        let conn = state.store.lock();
-        // Under the lock: of two accounts removing each other, only one can win, so one always remains.
-        require_session(&state, &conn, &auth)?;
-        if name == auth.username {
-            return Err(ApiError::new(
-                StatusCode::CONFLICT,
-                "cannot_remove_self",
-                "you cannot remove your own account",
-            ));
-        }
-        if !accounts::remove(&conn, &name)? {
-            return Err(ApiError::new(
-                StatusCode::NOT_FOUND,
-                "not_found",
-                "no such account",
-            ));
-        }
+    let conn = state.store.lock();
+    // Under the lock: of two accounts removing each other, only one can win, so one always remains.
+    require_session(&conn, &auth, state.clock.now_ms())?;
+    if name == auth.username {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "cannot_remove_self",
+            "you cannot remove your own account",
+        ));
     }
-    state.pairing.void();
+    if !accounts::remove(&conn, &name)? {
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "no such account",
+        ));
+    }
     Ok(StatusCode::NO_CONTENT)
 }

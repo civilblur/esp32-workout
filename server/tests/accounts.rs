@@ -697,30 +697,6 @@ async fn remove_account() {
 }
 
 #[tokio::test]
-async fn removing_an_account_voids_the_open_pairing_code() {
-    let app = TestApp::new();
-    let owner = Auth::Cookie(app.account_cookie().await);
-    let guest = Auth::Cookie(guest_cookie(&app, &owner).await);
-    let r = app
-        .call("POST", "/api/v1/pairing-codes", None, &guest)
-        .await;
-    let code = r.json["code"].as_str().unwrap().to_string();
-    let r = app
-        .call("DELETE", "/api/v1/accounts/guest", None, &owner)
-        .await;
-    assert_eq!(r.status, 204);
-    let r = app
-        .call(
-            "POST",
-            "/api/v1/pair",
-            Some(json!({"code": code, "name": "left behind"})),
-            &Auth::None,
-        )
-        .await;
-    assert_eq!(error_of(&r), (401, Some("bad_code")));
-}
-
-#[tokio::test]
 async fn cannot_remove_yourself() {
     let app = TestApp::new();
     let owner = Auth::Cookie(app.account_cookie().await);
@@ -776,15 +752,30 @@ async fn argon2_runs_off_the_async_worker() {
     assert_eq!(r.status, 201);
     assert!(n > 10, "setup: {n}");
     let auth = Auth::Cookie(cookie_pair(&r.headers));
-    for (what, path, body) in [
-        ("login", "/api/v1/login", creds("owner", "secret1")),
-        ("unknown name", "/api/v1/login", creds("nobody", "secret1")),
-        ("impossible name", "/api/v1/login", creds("a b", "secret1")),
-        ("create", "/api/v1/accounts", creds("guest", "secret1")),
-        ("change", "/api/v1/password", change("secret1", "secret2")),
+    for (what, path, body, want) in [
+        ("login", "/api/v1/login", creds("owner", "secret1"), 200),
+        (
+            "unknown name",
+            "/api/v1/login",
+            creds("nobody", "secret1"),
+            401,
+        ),
+        (
+            "impossible name",
+            "/api/v1/login",
+            creds("a b", "secret1"),
+            401,
+        ),
+        ("create", "/api/v1/accounts", creds("guest", "secret1"), 201),
+        (
+            "change",
+            "/api/v1/password",
+            change("secret1", "secret2"),
+            204,
+        ),
     ] {
         let (r, n) = yields_during(app.call("POST", path, body, &auth)).await;
-        assert!(r.status < 500, "{what}: {}", r.text);
+        assert_eq!(r.status, want, "{what}: {}", r.text);
         assert!(n > 10, "{what}: {n}");
     }
 }

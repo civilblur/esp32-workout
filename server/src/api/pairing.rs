@@ -2,10 +2,10 @@
 
 use super::AppState;
 use super::extract::{JsonBody, PathParam};
-use crate::auth::{AccountAuth, DeviceAuth};
+use crate::auth::{AccountAuth, DeviceAuth, require_session};
 use crate::error::ApiError;
 use crate::ids::{random_hex, sha256_hex};
-use crate::store::devices;
+use crate::store::{accounts, devices};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -19,13 +19,30 @@ pub struct PairRequest {
     pub name: String,
 }
 
-pub async fn issue_code(_auth: AccountAuth, State(state): State<AppState>) -> Response {
-    let (code, expires_at_ms) = state.pairing.issue(state.clock.now_ms());
-    (
+pub async fn issue_code(
+    auth: AccountAuth,
+    State(state): State<AppState>,
+) -> Result<Response, ApiError> {
+    let now = state.clock.now_ms();
+    // Under the store lock: a session that has ended cannot replace the active code. Lock order: store, pairing.
+    let (code, expires_at_ms) = {
+        let conn = state.store.lock();
+        require_session(&conn, &auth, now)?;
+        state.pairing.issue(&auth.session_hash, now)
+    };
+    Ok((
         StatusCode::CREATED,
         Json(json!({"code": code, "expires_at_ms": expires_at_ms})),
     )
-        .into_response()
+        .into_response())
+}
+
+fn bad_code() -> ApiError {
+    ApiError::new(
+        StatusCode::UNAUTHORIZED,
+        "bad_code",
+        "wrong or expired pairing code",
+    )
 }
 
 pub async fn pair(
@@ -42,15 +59,16 @@ pub async fn pair(
     }
     let now = state.clock.now_ms();
     // Fail closed: a wrong code counts before anything else; the 5th voids the code (plan 2's ruling, kept by plan 4).
-    if !state.pairing.redeem(&req.code, now) {
-        return Err(ApiError::new(
-            StatusCode::UNAUTHORIZED,
-            "bad_code",
-            "wrong or expired pairing code",
-        ));
-    }
     let token = random_hex(32);
-    let id = devices::create(&state.store.lock(), &req.name, &sha256_hex(&token), now)?;
+    // The session check and the new device share one lock: no logout, password change or removal in between.
+    let id = {
+        let conn = state.store.lock();
+        let session = state.pairing.redeem(&req.code, now).ok_or_else(bad_code)?;
+        if accounts::session_account(&conn, &session, now)?.is_none() {
+            return Err(bad_code());
+        }
+        devices::create(&conn, &req.name, &sha256_hex(&token), now)?
+    };
     Ok((
         StatusCode::CREATED,
         Json(json!({"token": token, "device_id": id})),

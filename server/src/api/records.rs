@@ -4,7 +4,7 @@
 use super::AppState;
 use super::extract::JsonBody;
 use super::sync::{invalid, too_large};
-use crate::auth::AccountAuth;
+use crate::auth::{AccountAuth, require_session};
 use crate::error::ApiError;
 use crate::protocol::{WebWriteRequest, WebWriteResponse};
 use crate::store::records::{self, WebWriteOutcome};
@@ -14,16 +14,18 @@ use axum::extract::State;
 use axum::http::StatusCode;
 
 pub async fn write(
-    _auth: AccountAuth,
+    auth: AccountAuth,
     State(state): State<AppState>,
     body: Result<JsonBody<WebWriteRequest>, ApiError>,
 ) -> Result<Json<WebWriteResponse>, ApiError> {
     let JsonBody(req) = body.map_err(too_large)?;
     req.validate().map_err(invalid)?;
     let now = state.clock.now_ms();
-    // Writer, db_id and the write under one lock, never held across an `.await` (R29).
+    // The session check (the body was read after auth), writer, db_id and the write under one lock, never held
+    // across an `.await` (R29).
     let (out, db_id) = {
         let mut conn = state.store.lock();
+        require_session(&conn, &auth, now)?;
         let writer = server_writer(&conn)?;
         let db_id = db_id(&conn)?;
         (

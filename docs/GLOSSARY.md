@@ -82,7 +82,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Journal | The device's durable record store on its flash: every exercise, routine, session and set, as records with ids. | Event log |
 | Seed data | The owner's exercises, Routines A and B, the rotation, the settings, the default dumbbell handle and the two weight chips, with fixed ids in `protocol/seed.json`, applied by the server on every start (an edit or hide wins) and by the device on its first start; editable like any record. | |
 | Account | A web app login: user name and password; all accounts see the same data. | Device |
-| Pairing code | The 6 digits the web app shows for 10 minutes; typed on the device, traded once for a device token. | |
+| Pairing code | The 6 digits the web app shows for 10 minutes; typed on the device, traded once for a device token. It dies with the web session that asked for it. | |
 | Device token | The device's secret for the sync API; the server keeps only its hash; revoked from the web app. | |
 | Web session | The 30-day login cookie `sibyl_session`. | |
 | Record | One entry in the journal: an id (128 bits; the device's ids are its writer id's first 8 bytes and a counter, not random per record), a kind, its data, its change time (maybe flagged approximate), its writer id and its journal sequence number. The later change time wins. | |

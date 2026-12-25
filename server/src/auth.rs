@@ -8,10 +8,12 @@ use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, Salt
 use argon2::{Algorithm, Argon2, Params, Version};
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use rand::RngCore;
+use rusqlite::Connection;
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::time::Duration;
 use tokio::sync::Semaphore;
 
 pub const SESSION_COOKIE: &str = "sibyl_session";
@@ -52,20 +54,34 @@ pub fn verify_password(pw: &str, phc: &str) -> bool {
 
 /// Argon2 runs at most this many at a time: each takes 19 MiB and a core, and the blocking pool alone would let
 /// a burst of logins start hundreds.
-static ARGON2_SLOTS: Semaphore = Semaphore::const_new(4);
+pub static ARGON2_SLOTS: Semaphore = Semaphore::const_new(4);
+
+/// The longest a request waits for a slot before it is answered 503 `busy`, so the queue cannot grow without end.
+const ARGON2_WAIT: Duration = Duration::from_secs(5);
 
 /// Runs an argon2 call on the blocking pool, so it never stalls the async workers. The slot goes with the call:
 /// a request that is dropped keeps it until its hash is done.
 async fn off_worker<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, ApiError> {
-    let slot = ARGON2_SLOTS.acquire().await.map_err(hash_failed)?;
+    let slot = tokio::time::timeout(ARGON2_WAIT, ARGON2_SLOTS.acquire())
+        .await
+        .map_err(|_| busy())?
+        .map_err(hash_failed)?;
     tokio::task::spawn_blocking(move || {
         let _slot = slot;
         work()
     })
     .await
     .map_err(hash_failed)
+}
+
+fn busy() -> ApiError {
+    ApiError::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "busy",
+        "the server is busy, try again",
+    )
 }
 
 fn hash_failed(e: impl std::fmt::Display) -> ApiError {
@@ -265,6 +281,14 @@ fn account_from(parts: &Parts, state: &AppState) -> Result<AccountAuth, ApiError
         username,
         session_hash,
     })
+}
+
+/// The session that authorised the request still exists. A handler that waits between auth and its write (a
+/// body, a hash) calls this under the same store lock as the write.
+pub fn require_session(c: &Connection, auth: &AccountAuth, now_ms: i64) -> Result<(), ApiError> {
+    accounts::session_account(c, &auth.session_hash, now_ms)?
+        .map(|_| ())
+        .ok_or_else(ApiError::unauthorized)
 }
 
 fn device_from(parts: &Parts, state: &AppState) -> Result<DeviceAuth, ApiError> {
