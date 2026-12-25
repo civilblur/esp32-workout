@@ -66,6 +66,20 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   plan 5b (nothing to start on the web yet). Drag follow-ups: the lifted row keeps up during auto-scroll; the
   screen-reader Move up / Move down are out of the Tab order. npm check 871, e2e 24/24.
 
+- **Exercise steps (STEPS): on main and pushed** (merge 77c756c; owner: "add description on how to perform each
+  exercise"). New optional exercise field, one step per line, 600 bytes; seed revision 1 gives all 15 seeded exercises
+  steps; web Exercises page, routine editor panel and phone sub-view edit it and name characters the board cannot
+  draw; the board shows it in a HOW TO layer from the session screen and the exercise editor (drawn in 119 ms on the
+  board). Deploy order: restart the server with the new image before or with a flash.
+- **Firmware follow-ups: on main and pushed** (merge 468e7b5): LAST SESSION on a heat-map month, the split bar's own
+  spacing role, storage notices that say only what holds today, BACK TO SESSION when the routine is gone, REORDER's
+  DONE a plain button (SAVE the only filled one), `device_run` types on the number pad and waits for the boot screen.
+  On the board (boot home, Synced, steps shown).
+- **Plan 6 (Home Assistant) spec and plan: on main** (merge c08eecd): Home Assistant direct on the device; the web app
+  through the server's own login; real-time sync (6d). 5 owner questions answered provisionally by the controller
+  (light off → screen off only at night; web media bar under NEXT; an Auto-dim page; HA unreachable → keep last values;
+  the server's HA login by the login flow): 👉 owner to confirm.
+
 ## Follow-ups (not started)
 
 - HOME, from its reviews: LAST SESSION column not aligned to a heat-map column (M2, needs a fixed hero width or a new
