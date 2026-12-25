@@ -237,10 +237,10 @@ class Component extends DCLogic {
       rows: variantLists[tag].map((it, i, a) => row(it, i, a.length))
     }));
 
-    // On: latched, and it reads DONE (the web app's REORDER does the same), its icon a check. It is outlined in the on
-    // look (accent outline and words, no fill): SAVE stays the one filled action.
+    // On: it reads DONE, its icon a check. A plain button either way (line outline, text colour, no fill): SAVE stays
+    // the one filled button.
     const reorder = order
-      ? { pressed: 'true', border: c.accent, bg: 'none', color: c.accentText, word: 'DONE', icon: 'M5 12l5 5L19 7' }
+      ? { pressed: 'true', border: c.line, bg: 'none', color: c.fg, word: 'DONE', icon: 'M5 12l5 5L19 7' }
       : { pressed: 'false', border: c.line, bg: 'none', color: c.fg, word: 'REORDER', icon: 'M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4' };
 
     // Heights: 12 top + ROUTINE (16 label + 4 + 1 + 2 × 56 = 133)
