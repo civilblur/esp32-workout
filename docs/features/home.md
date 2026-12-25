@@ -19,6 +19,8 @@ heat map (as many weeks as reach the right margin), and the split bar with the n
 - A routine without a visible exercise is never suggested, listed under OTHER ROUTINE or shown in the rotation line.
 - One notice at most, under LAST SESSION: a storage problem first, else the reminder or its heads-up. A due reminder
   also turns LAST SESSION's figure warn; its notice says what to do (REMINDER / "Train today"), not the days again.
+  A storage notice says what to do too: log sets in the web app when the log is full or can't be read (it logs them
+  while the device can't, REQUIREMENTS Y11), update the firmware for a newer log.
 
 ## Files
 

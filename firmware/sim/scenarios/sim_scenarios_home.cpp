@@ -314,14 +314,14 @@ void open_journal_full() {
   lv_obj_update_layout(lv_screen_active());
   check_tab_layout("home journal full layout");
   expect_text("Storage");
-  expect_text("Log full. New sets can't be saved");
+  expect_text("Log full. Log new sets in the web app");
 }
 
 void open_journal_unavailable() {
   start_sim_app({.is_journal_unavailable = true});
   lv_obj_update_layout(lv_screen_active());
   check_tab_layout("home journal unavailable layout");
-  expect_text("Can't read the log. Nothing was erased");
+  expect_text("Can't read the log. Use the web app");
   expect(!lv_obj_has_flag(get_bar_main(), LV_OBJ_FLAG_CLICKABLE), "the bar takes a tap without a journal");
   // OTHER ROUTINE still opens a session screen, to look (session.journal_unavailable).
   expect(get_bar_more() != nullptr && lv_obj_has_flag(get_bar_more(), LV_OBJ_FLAG_CLICKABLE),

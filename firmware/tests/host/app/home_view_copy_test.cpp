@@ -71,12 +71,13 @@ TEST_CASE("home_view: the notice by priority") {
   };
 
   CHECK(text(make_status(JournalState::unavailable, total), due) ==
-        "Storage: Can't read the log. Nothing was erased");
+        "Storage: Can't read the log. Use the web app");
   CHECK(text(make_status(JournalState::read_only, total), due) ==
-        "Storage: Newer log version. Nothing is saved");
+        "Storage: Newer log. Update the firmware");
   CHECK(text(make_status(JournalState::ok, total - journal::kSetReserveBytes + 1), due) ==
-        "Storage: Log full. New sets can't be saved");
-  CHECK(text(make_status(JournalState::ok, total * 80 / 100 + 1), due) == "Storage: The training log is 80 % full");
+        "Storage: Log full. Log new sets in the web app");
+  CHECK(text(make_status(JournalState::ok, total * 80 / 100 + 1), due) ==
+        "Storage: Log 80 % full. Use the web app when full");
   // The reminder says what to do, not the days again: LAST SESSION shows those, in the warning colour.
   CHECK(text(make_status(), due) == "Reminder: Train today");
   CHECK(text(make_status(), {reminder::Notice::heads_up, 2, 1}) == "Heads-up: Train by tomorrow");
