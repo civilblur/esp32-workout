@@ -71,7 +71,8 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
 - Drag follow-ups (minor): web lifted row lags the pointer one step during auto-scroll; web screen-reader buttons take
   Tab stops at phone width; one fixed 120 ms sleep in a web test; board one-row list's value out of line; a board doc
   line says a refused press "waits". For the owner: DONE and SAVE look alike while changes are unsaved (shared style).
-- Not yet proven: a logged set reaching the server, a web edit reaching the board.
+- Sync proven 2026-12-25: a set logged on the board reached the server (that test session is hidden, not counted);
+  a web rename of Routine A reached the board and was reverted.
 - `device_run` `type` cannot press the pairing page's number pad (use `tap X Y`).
 
 ## 👉 Owner: start the web app and pair the board
