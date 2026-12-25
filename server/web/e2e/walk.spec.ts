@@ -417,6 +417,12 @@ test("a routine's exercises are reordered by dragging", async () => {
   await expect(page.getByRole('status')).toHaveText(copy.unsaved);
   if (phone) {
     await shot('routine-dropped');
+    // Only the content scrolls: nothing in REORDER (its hidden buttons) reaches past the window.
+    const overflow = await page.evaluate(() => {
+      const root = (globalThis as unknown as { document: { documentElement: { scrollHeight: number } } }).document;
+      return root.documentElement.scrollHeight - (globalThis as unknown as { innerHeight: number }).innerHeight;
+    });
+    expect(overflow, 'the page itself scrolls').toBeLessThanOrEqual(0);
     await button(copy.routines.done).click();
   }
   await save(button(copy.routines.saveLabel(name)), async () => order((await byId(routine.id)).data.items as Item[]), expected);

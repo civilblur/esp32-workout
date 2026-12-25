@@ -159,7 +159,8 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
         direction="row"
         gap="sm"
         align="center"
-        className={`min-h-16 py-sb-xs ${LINE} ${DRAG_ROW_CLASS}`}
+        // `relative`: the hidden Move up and Move down stay inside the row, not past the page's end.
+        className={`relative min-h-16 py-sb-xs ${LINE} ${DRAG_ROW_CLASS}`}
       >
         <SbBox as="span" aria-hidden="true">
           {icon}
