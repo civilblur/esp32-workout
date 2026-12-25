@@ -35,6 +35,9 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Volume | Weight × reps summed; a dumbbell exercise counts every dumbbell (8 kg × 10 with two dumbbells = 160 kg). | |
 | Range | The period a stats view covers: 4W, 12W, 6M, 1Y, ALL; weeks start Monday and end with the current week. | Routine |
 | New best | A session whose top set is heavier than every earlier session's top set of that exercise; the first session is not one. | |
+| Exercise view, Muscles view | The two views of the STATS tab, picked by its EXERCISE \| MUSCLES switch. | Stats |
+| Point chart | The device's graph of one exercise: a point per session (per month past 100 sessions) placed by its date, a line through them, a new best filled in the accent. | Graph points |
+| Group bar | A muscle group's bar in the muscles view: last week's main sets, then its helping sets, and a mark at the range's average. | Sets per muscle group |
 | Bucket | How a per-exercise series groups its points: per session, or per calendar month past 100 points. | Batch |
 | Rest timer | The countdown that starts by itself when a set is logged; its length is set per exercise. | |
 | Heat map | The home screen when not training: one dot per day, lit if you trained that day, columns of weeks; a week with the target's number of lit dots is fulfilled. Binary, no shades. | Graph |

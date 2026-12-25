@@ -217,10 +217,11 @@ void update_save_group(lv_obj_t* group, bool is_dirty, bool can_save);
 // accent_text words, the others secondary_label. on_change gets the index of a newly selected segment. icons (may be
 // empty, or one per item, nullptr for none): an icon before the item's words, centred with them. is_content_width:
 // instead of the full width, each segment is as wide as its words (at least kMinTouchPx) and touched over 48 px tall,
-// where its parent is that tall: the session bar's variants.
+// where its parent is that tall: the session bar's variants. is_compact (with is_content_width): 8 px beside the words
+// instead of 12, so two controls share one row (STATS).
 lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items, int32_t selected,
                          std::function<void(int32_t)> on_change, std::span<const char* const> icons = {},
-                         bool is_content_width = false);
+                         bool is_content_width = false, bool is_compact = false);
 
 // The wheels below: rows in the title font, the middle one (label colour, on an accent_fill band) selected, the others
 // secondary_label.
@@ -474,6 +475,32 @@ lv_obj_t* make_spinner(lv_obj_t* parent, SpinnerSize spinner_size);
 // The Wi-Fi list's row end, drawn: a padlock (secondary_label) when the network has a password, and the signal fan (a
 // dot and two arcs; bars of the 3 parts in the label colour, the rest in off).
 void add_wifi_row_icons(lv_obj_t* row, bool is_locked, int32_t bars);
+
+// ---- STATS ----
+
+// The point chart (GLOSSARY "Point chart", Stats.dc.html): the y words in a column at the left with a grid line each, a
+// line through the points, an 8 px circle per point (filled when marked) with its label above it, and the x words at
+// the bottom. Days place the points, so a gap in time shows. A word that would run into one already placed is left
+// out (marked points' labels go first). Full width; the caller sets the height (a flex grow).
+lv_obj_t* make_point_chart(lv_obj_t* parent, const PointChartSpec& spec);
+// Each point's circle on the screen, in the spec's order, once the chart is laid out (the simulator's checks).
+std::vector<lv_area_t> get_point_chart_points(lv_obj_t* chart);
+
+// The group bar (GLOSSARY "Group bar"): 10 px, the main part then the helping one, the average a 2 x 16 dim mark.
+// Full width of what the caller gives it, 16 px tall.
+lv_obj_t* make_group_bar(lv_obj_t* parent, const GroupBarSpec& spec);
+
+enum class LegendMark { open_point, marked_point, main_part, helping_part };
+struct LegendItem {
+  LegendMark mark;
+  std::string words;  // Role::label
+};
+// The marks of a point chart or a group bar, each with what it means, in one line.
+lv_obj_t* make_legend(lv_obj_t* parent, std::span<const LegendItem> items);
+
+// A row that opens a choice: name (the user's own text, Role::item), a chevron at the right; Size::touch tall, the
+// parent's width, accent_fill while pressed.
+lv_obj_t* make_picker_row(lv_obj_t* parent, std::string_view name, std::function<void()> on_tap);
 
 // ---- Drawings ----
 

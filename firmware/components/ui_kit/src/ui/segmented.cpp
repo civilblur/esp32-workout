@@ -1,4 +1,5 @@
 // make_segmented: the segmented control.
+#include <algorithm>
 #include <memory>
 
 #include "ui_kit/icons.h"
@@ -28,7 +29,7 @@ void set_segment_look(lv_obj_t* segment, bool is_selected) {
 
 lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items, int32_t selected,
                          std::function<void(int32_t)> on_change, std::span<const char* const> icons,
-                         bool is_content_width) {
+                         bool is_content_width, bool is_compact) {
   lv_obj_t* track = internal::make_box(parent);
   lv_obj_set_size(track, is_content_width ? LV_SIZE_CONTENT : LV_PCT(100), LV_SIZE_CONTENT);
   tags::tag(track, tags::Kind::widget);
@@ -53,15 +54,20 @@ lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items,
     if (is_content_width) {
       lv_obj_set_style_min_width(segment, kMinTouchPx, 0);
       lv_obj_set_ext_click_area(segment, kSegmentTouchExtraPx);
+      // A width of its own: LVGL centres nothing in a content-sized box that its min width stretched.
+      if (is_compact) {
+        const int32_t words = text_width(Role::button, items[index].primary);
+        lv_obj_set_width(segment, std::max(kMinTouchPx, words + 2 * kSpace8));
+      }
     } else {
       lv_obj_set_flex_grow(segment, 1);
       lv_obj_set_style_min_width(segment, kSegmentMinWidth, 0);
     }
     lv_obj_set_style_radius(segment, kRadius, 0);
-    lv_obj_set_style_pad_hor(segment, kSegmentPadHor, 0);
+    lv_obj_set_style_pad_hor(segment, is_compact ? kSpace8 : kSegmentPadHor, 0);
     // An optical nudge: a tabular "1" (the variants' "B1") has its room at the right, so the words look left of the
     // middle in a segment this narrow.
-    if (is_content_width) lv_obj_set_style_pad_left(segment, kSegmentPadHor + kSpace2, 0);
+    if (is_content_width && !is_compact) lv_obj_set_style_pad_left(segment, kSegmentPadHor + kSpace2, 0);
     lv_obj_set_flex_flow(segment, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(segment, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     tags::tag(segment, tags::Kind::widget).is_centred = true;  // its words centred (owner 2026-12-09)

@@ -15,6 +15,9 @@ namespace demo {
 void fill_demo_history(journal::Journal& journal, history::TrainingStore& store, int64_t now_ms,
                        std::optional<int32_t> last_session_days_ago = std::nullopt);
 
+// About a year of the same, three sessions a week (149): STATS over ALL.
+void fill_demo_year(journal::Journal& journal, history::TrainingStore& store, int64_t now_ms);
+
 // A running Routine B · B1 session: its first set_count sets, 2 min apart, the last minutes_ago before now_ms, each
 // with the weight of the last time (else the start weight).
 void start_demo_session(journal::Journal& journal, history::TrainingStore& store, int64_t now_ms, int32_t minutes_ago,

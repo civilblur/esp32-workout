@@ -44,4 +44,40 @@ struct DumbbellSpec {
   std::vector<DumbbellChip> side;  // one side, nearest the grip first; the other side mirrors it
 };
 
+// One point of make_point_chart, placed by its day. label: above the point (may be empty). is_marked: filled, in the
+// accent.
+struct ChartPoint {
+  int32_t x_day = 0;
+  int32_t y = 0;
+  std::string label;
+  bool is_marked = false;
+};
+
+// A word of an axis, at a y value or a day.
+struct ChartAxisLabel {
+  int32_t value = 0;
+  std::string text;
+};
+
+// GLOSSARY "Point chart".
+struct PointChartSpec {
+  int32_t first_day = 0;  // the chart's left and right ends
+  int32_t last_day = 0;
+  int32_t y_min = 0;  // the lowest and highest grid line
+  int32_t y_max = 0;
+  std::vector<ChartPoint> points;  // by day
+  std::vector<ChartAxisLabel> y_labels;  // one grid line each
+  std::vector<ChartAxisLabel> x_labels;
+  bool shows_point_labels = false;
+};
+
+// GLOSSARY "Group bar": parts of the track's width, in thousandths.
+struct GroupBarSpec {
+  int32_t main_permille = 0;
+  int32_t helping_permille = 0;
+  int32_t average_permille = 0;
+  uint32_t main_rgb = 0;
+  uint32_t helping_rgb = 0;
+};
+
 }  // namespace ui_kit

@@ -1,6 +1,6 @@
 #pragma once
 // The running app (internal to the app slice): the first-run setup until its flow is done, then the five-tab frame with
-// HOME selected (HomeController fills it; the other tabs are empty content areas); a tap on a tab selects it. The
+// HOME selected (HomeController fills it; each tab's controller fills its content; MUSIC is empty); a tap on a tab selects it. The
 // session screen (SessionController) takes the frame's place until ‹ HOME. In a safe start: the one safe-start screen
 // and nothing else (no Wi-Fi, no setup). Everything runs on the main loop (the LVGL lock held on the device).
 #include <memory>
@@ -20,6 +20,7 @@ class RoutineEditController;
 class RoutinesController;
 class SessionController;
 class SettingsController;
+class StatsController;
 class SetupController;
 class WifiSettingsController;
 
@@ -63,6 +64,7 @@ class AppController {
   std::unique_ptr<RoutinesController> routines_;  // once the frame is up
   std::unique_ptr<RoutineEditController> editor_;  // while the routine editor is up
   std::unique_ptr<SettingsController> settings_;  // once the frame is up
+  std::unique_ptr<StatsController> stats_;        // once the frame is up
   std::unique_ptr<EquipmentController> equipment_;  // while one of its pages is up
   std::unique_ptr<WifiSettingsController> wifi_;    // while the Wi-Fi page or its join screens are up
   std::unique_ptr<MusicController> music_;          // once the frame is up

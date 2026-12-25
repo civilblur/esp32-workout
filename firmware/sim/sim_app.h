@@ -41,8 +41,8 @@ struct AppStart {
   // Starts again on the memory stores and memory journal of the previous start_sim_app, as after a restart.
   bool keeps_stores = false;
   std::vector<network::AccessPoint> extra_networks = {};  // heard after the demo's three (DemoWifiRadio::add_network)
-  // The journal. demo: 16 weeks of sessions up to Monday 21 December (demo/demo_training.h); none: the seeds alone.
-  enum class History { none, demo } history = History::demo;
+  // The journal. demo: 16 weeks of sessions up to Monday 21 December (demo/demo_training.h); year: demo::fill_demo_year; none: the seeds alone.
+  enum class History { none, demo, year } history = History::demo;
   std::optional<int32_t> running_minutes_ago = {};  // a running session with 4 sets, the last that long ago
   bool is_journal_full = false;                     // no room for another record
   bool is_journal_unavailable = false;              // the journal can't be read

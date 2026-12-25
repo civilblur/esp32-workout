@@ -72,6 +72,10 @@ enum class Size {
   layer_header,  // 56: a layer's header, and its close target
   split_chevron, // 56: a split button's menu part
   log_button,    // 56: the split button
+  switch_row,    // 48: STATS' row of 42 px switches, touched over 48
+  muscle_row,    // 24: a muscle group's row on STATS
+  muscle_name,   // 104: its name
+  muscle_value,  // 40: its LAST and AVG
   figure_card,   // 38: the muscle figure on HOME's card
   figure_row,    // 24: the muscle figure in a session row
   figure_routine,  // 29: the muscle figure in a routine's row

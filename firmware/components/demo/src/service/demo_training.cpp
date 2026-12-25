@@ -2,6 +2,7 @@
 
 #include <array>
 #include <map>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -17,6 +18,7 @@ namespace {
 // The Home mockup's weeks, oldest first: the trained days, '0' Monday.
 constexpr std::array<std::string_view, 16> kWeeks{"0,3", "1,4", "0,3",   "3",   "1,5", "0,3", "1,4", "0,2,4",
                                                   "2,5", "",    "1,4",   "0,3", "1,5", "0,3", "1,4", "0"};
+constexpr int32_t kYearWeeks = 50;  // 149 sessions up to Wednesday of the current week
 constexpr int32_t kSetMinute = 18 * 60;
 constexpr int32_t kWeightStepG = 500;
 constexpr int64_t kMinuteMs = 60'000;
@@ -75,18 +77,23 @@ journal::Record make_set(journal::Journal& journal, const journal::RecordId& ses
 
 }  // namespace
 
-void fill_demo_history(journal::Journal& journal, history::TrainingStore& store, int64_t now_ms,
-                       std::optional<int32_t> last_session_days_ago) {
+namespace {
+
+// The days of the weeks, oldest first, the last one now_ms's.
+std::vector<int32_t> get_days(std::span<const std::string_view> weeks, int64_t now_ms) {
   const calendar::Date today = local_time::to_stockholm(now_ms / 1000).date;
-  const int32_t first_monday = history::get_week_start(today) - 7 * static_cast<int32_t>(kWeeks.size() - 1);
+  const int32_t first_monday = history::get_week_start(today) - 7 * static_cast<int32_t>(weeks.size() - 1);
   std::vector<int32_t> days;
-  for (size_t week = 0; week < kWeeks.size(); ++week) {
-    for (const char c : kWeeks[week]) {
+  for (size_t week = 0; week < weeks.size(); ++week) {
+    for (const char c : weeks[week]) {
       if (c != ',') days.push_back(first_monday + 7 * static_cast<int32_t>(week) + (c - '0'));
     }
   }
-  if (last_session_days_ago) days.back() = calendar::to_day_number(today) - *last_session_days_ago;
+  return days;
+}
 
+// A session of the rotation on each day, A1, B1, A2, B2 …
+void fill_days(journal::Journal& journal, history::TrainingStore& store, std::span<const int32_t> days) {
   const std::vector<journal::RecordId> rotation = store.get_state().rotation.routine_ids;
   if (rotation.empty()) return;
   std::map<journal::RecordId, int32_t> session_counts;  // by exercise
@@ -115,6 +122,24 @@ void fill_demo_history(journal::Journal& journal, history::TrainingStore& store,
     }
     write(journal, store, std::move(records));
   }
+}
+
+}  // namespace
+
+void fill_demo_history(journal::Journal& journal, history::TrainingStore& store, int64_t now_ms,
+                       std::optional<int32_t> last_session_days_ago) {
+  std::vector<int32_t> days = get_days(kWeeks, now_ms);
+  if (last_session_days_ago) {
+    days.back() = calendar::to_day_number(local_time::to_stockholm(now_ms / 1000).date) - *last_session_days_ago;
+  }
+  fill_days(journal, store, days);
+}
+
+void fill_demo_year(journal::Journal& journal, history::TrainingStore& store, int64_t now_ms) {
+  std::array<std::string_view, kYearWeeks> weeks;
+  weeks.fill("0,2,4");
+  weeks.back() = "0,2";
+  fill_days(journal, store, get_days(weeks, now_ms));
 }
 
 void start_demo_session(journal::Journal& journal, history::TrainingStore& store, int64_t now_ms, int32_t minutes_ago,

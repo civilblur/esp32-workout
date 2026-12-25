@@ -82,7 +82,8 @@ std::vector<std::string> last_log;  // kept after stop_sim_app, for a check that
 // The journal as the device had it before this start: written by a writable journal of its own.
 void write_demo_journal(demo::MemoryJournalFiles& files, const AppStart& start, int64_t now_ms) {
   const bool has_history = start.history == AppStart::History::demo;
-  if (!has_history && !start.running_minutes_ago && start.extra_records.empty()) return;
+  const bool has_year = start.history == AppStart::History::year;
+  if (!has_history && !has_year && !start.running_minutes_ago && start.extra_records.empty()) return;
   journal::Journal journal{files, false};
   journal::InlineJournalWriter writer{journal, SimMainLoop::get()};
   history::TrainingStore store{writer};
@@ -90,6 +91,7 @@ void write_demo_journal(demo::MemoryJournalFiles& files, const AppStart& start, 
     return set_sim_scenario_failed("sim app: the demo journal did not open");
   }
   if (has_history) demo::fill_demo_history(journal, store, now_ms, start.last_session_days_ago);
+  if (has_year) demo::fill_demo_year(journal, store, now_ms);
   if (start.running_minutes_ago) {
     demo::start_demo_session(journal, store, now_ms, *start.running_minutes_ago, kRunningSetCount);
   }

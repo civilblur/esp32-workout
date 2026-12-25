@@ -19,6 +19,7 @@
 #include "settings/ui/settings_page.h"
 #include "settings_controller.h"
 #include "setup_controller.h"
+#include "stats_controller.h"
 #include "ui_kit/version_text.h"
 #include "wifi_settings_controller.h"
 
@@ -59,6 +60,7 @@ AppController::~AppController() {
   routines_.reset();
   music_.reset();  // gives the media port's callback back
   settings_.reset();
+  stats_.reset();
   equipment_.reset();
   wifi_.reset();  // gives the network's callbacks back
   ports_.network.on_link_changed = {};
@@ -176,6 +178,7 @@ void AppController::open_home_after_setup() {
                                               if (!alive.expired()) open_wifi();
                                             }});
   music_ = std::make_unique<MusicController>(ports_);
+  stats_ = std::make_unique<StatsController>(ports_);
   show_tab(app_shell::AppTab::home);
   post_clock_tick();
 }
@@ -317,12 +320,14 @@ void AppController::show_tab(app_shell::AppTab tab) {
   routines_->show(nullptr);
   settings_->show(nullptr);
   music_->show(nullptr);
+  stats_->show(nullptr);
   content_ = app_shell::make_frame(make_frame_view());
-  // The other tabs' content areas are empty: their screens come with their features.
+  // MUSIC's content area is empty: its screen comes with its feature.
   if (tab == app_shell::AppTab::home) home_->show(content_);
   if (tab == app_shell::AppTab::routines) routines_->show(content_);
   if (tab == app_shell::AppTab::settings) settings_->show(content_);
   if (tab == app_shell::AppTab::music) music_->show(content_);
+  if (tab == app_shell::AppTab::stats) stats_->show(content_);
   lv_screen_load(lv_obj_get_screen(content_));
   adopt_screen();
 }
@@ -339,6 +344,7 @@ void AppController::adopt_screen() {
     if (routines_) routines_->show(nullptr);
     if (settings_) settings_->show(nullptr);
     if (music_) music_->show(nullptr);
+    if (stats_) stats_->show(nullptr);
   }
 }
 
@@ -368,6 +374,7 @@ void AppController::refresh_clock() {
   refresh_frame();
   if (home_) home_->refresh();
   if (routines_) routines_->refresh();
+  if (stats_) stats_->refresh();
 }
 
 // Each minute, at the minute: the clock line changes.
