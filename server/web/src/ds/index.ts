@@ -2,12 +2,13 @@
 export type { SbDimensionProps, SbLayoutProps, SbMarginProps, SbPaddingProps } from './foundation/props';
 export { SbProvider, useSbMessages, useSbTheme } from './foundation/SbProvider';
 export type { SbMessagesOverride, SbProviderProps } from './foundation/SbProvider';
+export { SbWidthProvider, useSbWidth } from './foundation/width';
+export type { SbWidthProviderProps } from './foundation/width';
 export type {
   SbAlign,
   SbDirection,
   SbExample,
   SbJustify,
-  SbLayer,
   SbSpacing,
   SbTextSize,
   SbTheme,
@@ -60,3 +61,15 @@ export { SbListRow } from './components/SbListRow/SbListRow';
 export type { SbListRowProps } from './components/SbListRow/SbListRow';
 export { SbReadout } from './components/SbReadout/SbReadout';
 export type { SbReadoutProps } from './components/SbReadout/SbReadout';
+
+// Composites.
+export { SbConfirm } from './components/SbConfirm/SbConfirm';
+export type { SbConfirmProps } from './components/SbConfirm/SbConfirm';
+export { SbLayer } from './components/SbLayer/SbLayer';
+export type { SbLayerProps } from './components/SbLayer/SbLayer';
+export { SbSegmented } from './components/SbSegmented/SbSegmented';
+export type { SbSegmentedProps } from './components/SbSegmented/SbSegmented';
+export { SbStepper } from './components/SbStepper/SbStepper';
+export type { SbStepperProps } from './components/SbStepper/SbStepper';
+export { SbTable } from './components/SbTable/SbTable';
+export type { SbTableColumn, SbTableProps } from './components/SbTable/SbTable';

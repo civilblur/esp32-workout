@@ -105,7 +105,7 @@ names only and never appear in a token name.
 **Bases:** `size`, `variant`, `color`, `radius`, `elevation`, `gap`, `align`, `justify`, `direction`, `orientation`,
 `overflow`, `wordBreak`, `width`, `height`, `label`, `description`, `title`, `value`, `open`, `checked`, `expanded`,
 `pressed`, `placement`, `layout`, `tone`, `cut`, `fill`, `outline`, `axis`, `level`, `name`, `icon`, `error`, `unit`,
-`options`, `chevron`.
+`options`, `chevron`, `step`, `format`, `footer`, `caption`, `columns`, `rows`, `action`.
 
 | Term | Meaning |
 | --- | --- |
@@ -129,6 +129,14 @@ names only and never appear in a token name.
 | `unit` | The small word or sign after a value |
 | `options` | A select's choices (`SbOptionItem`) |
 | `chevron` | The `›` of a row that opens something |
+| `step` | How far one press of a stepper goes |
+| `format` | A function turning a value into its text |
+| `caption` | A table's read-out name |
+| `columns`, `rows` | A table's columns (`SbTableColumn`) and data |
+| `rowKey` | A function giving a row's identity |
+| `key`, `header`, `primary` | A column's identity, header text, and whether it is the row's main value |
+| `footer` | The free slot fixed under a layer's body |
+| `lessLabel`, `moreLabel`, `confirmLabel` | The names of the −, + and action buttons (regions `less`, `more`, `confirm`) |
 
 **Icon size steps:** `sm` 16 px, `md` 20 px, `lg` 24 px. **Icon names:** `SbIcon/paths.ts`.
 
@@ -139,6 +147,8 @@ rows reach across).
 
 **Field parts:** `control` (the input, select or text area), `select` (the select and its chevron), `content`, `value`
 and `body`, `header`, `title` (a row's and a card's regions).
+
+**Composite parts:** `segment` (one of a segmented switch), `row`, `primary`, `action` (a stacked table row's).
 
 **Parts:** `frame` (a cut surface's line layer), `face` (the layer 1 px inside it). **Regions of a scroller:**
 `viewport` (the element that scrolls; `viewportRef`).
@@ -168,5 +178,5 @@ callbacks), `show` (opt-in visibility), `reserve` (keep space while empty), `ren
 
 **Data shapes:** `Sb{Noun}Item`.
 
-**States:** `disabled`, `loading`, `active`, `selected`, `dimmed`, `required`, `readOnly`, `interactive`, `truncate`
+**States:** `disabled`, `loading`, `busy` (`SbConfirm`: its action is running), `active`, `selected`, `dimmed`, `required`, `readOnly`, `interactive`, `truncate`
 (one line, cut with an ellipsis), `tabular` (digits of equal width).

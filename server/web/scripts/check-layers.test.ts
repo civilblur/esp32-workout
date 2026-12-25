@@ -65,6 +65,14 @@ describe('collectLayerGraph', () => {
     ]);
   });
 
+  test('a foundation type that shares a component name is not an import of that component', () => {
+    component('SbIcon', {
+      'SbIcon.examples.tsx': "import type { SbLayer } from '../../foundation/types';\nexport const layer = 'primitives';\n",
+    });
+    component('SbLayer', { 'SbLayer.examples.tsx': "export const layer = 'composites';\n" });
+    expect(findLayerViolations(collectLayerGraph(dir))).toEqual([]);
+  });
+
   test('a component without a known layer is an error, not a pass', () => {
     component('SbBox', { 'SbBox.examples.tsx': "export const layer = 'atoms';\n" });
     expect(() => collectLayerGraph(dir)).toThrow('SbBox');

@@ -1,0 +1,45 @@
+/* The mockups' layer (the pairing dialog): 96 px from the top, at most `layer` wide, a fixed 56 px header. On a phone
+   it is the whole screen, with no frame. */
+@layer components {
+  dialog[data-component="SbLayer"][open] {
+    padding: var(--sb-space-xl);
+    /* approved-override: WebSettings' layer starts 96 px from the top */
+    padding-top: 96px;
+  }
+
+  dialog[data-component="SbLayer"][open][data-phone] {
+    padding: 0;
+    background-color: rgb(var(--sb-color-surface));
+  }
+
+  [data-component="SbLayer"] > [data-component="SbSurface"] {
+    width: 100%;
+    max-width: var(--sb-width-layer);
+    min-height: 0;
+    background-color: rgb(var(--sb-color-surface));
+  }
+
+  [data-component="SbLayer"][data-phone] > [data-component="SbSurface"] {
+    flex: 1;
+    max-width: none;
+  }
+
+  [data-component="SbLayer"] > [data-component="SbSurface"]:not([data-cut]),
+  [data-component="SbLayer"] > [data-component="SbSurface"] > [data-part="face"] {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  [data-component="SbLayer"] [data-part="header"] {
+    flex-shrink: 0;
+    /* approved-override: the 56 px header bar */
+    height: 56px;
+  }
+
+  /* approved-override: the × is a 56 px square in this header (DESIGN-LANGUAGE "Layers") */
+  [data-component="SbLayer"] [data-part="header"] > [data-component="SbIconButton"] {
+    width: 56px;
+    height: 56px;
+  }
+}

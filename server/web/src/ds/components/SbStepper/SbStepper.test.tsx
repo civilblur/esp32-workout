@@ -1,0 +1,102 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { SbStepper, type SbStepperProps } from './SbStepper';
+
+const words = { label: 'Weekly target', lessLabel: 'Less', moreLabel: 'More' };
+
+function Held({ initial, onValueChange, ...rest }: Partial<SbStepperProps> & { initial: number }) {
+  const [value, setValue] = useState(initial);
+  return (
+    <SbStepper
+      {...words}
+      min={1}
+      max={7}
+      {...rest}
+      value={value}
+      onValueChange={(n) => {
+        setValue(n);
+        onValueChange?.(n);
+      }}
+    />
+  );
+}
+
+test('stepper stops at its bounds', async () => {
+  const onValueChange = vi.fn();
+  render(<Held initial={1} max={2} onValueChange={onValueChange} />);
+  const less = screen.getByRole('button', { name: 'Less' });
+  const more = screen.getByRole('button', { name: 'More' });
+  expect(less).toHaveAttribute('aria-disabled', 'true');
+  await userEvent.click(less);
+  expect(onValueChange).not.toHaveBeenCalled();
+  await userEvent.click(more);
+  expect(onValueChange).toHaveBeenLastCalledWith(2);
+  expect(more).toHaveAttribute('aria-disabled', 'true');
+  expect(more).toHaveFocus(); // the button pressed to the bound keeps the focus
+});
+
+test('stepper formats its value', () => {
+  render(
+    <SbStepper
+      {...words}
+      value={90}
+      min={0}
+      max={600}
+      step={15}
+      format={(s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}
+      onValueChange={() => {}}
+    />,
+  );
+  const spin = screen.getByRole('spinbutton', { name: 'Weekly target' });
+  expect(spin).toHaveTextContent('1:30');
+  expect(spin).toHaveAttribute('aria-valuetext', '1:30');
+});
+
+test('is a spinbutton with its bounds, its value and its unit', () => {
+  render(<SbStepper {...words} value={3} min={2} max={14} unit="days" onValueChange={() => {}} />);
+  const spin = screen.getByRole('spinbutton', { name: 'Weekly target' });
+  expect(spin).toHaveAttribute('aria-valuenow', '3');
+  expect(spin).toHaveAttribute('aria-valuemin', '2');
+  expect(spin).toHaveAttribute('aria-valuemax', '14');
+  expect(spin).toHaveAttribute('aria-valuetext', '3 days');
+  expect(spin).toHaveAttribute('tabindex', '0');
+});
+
+test('arrows step, Home and End jump to the bounds, and a step never passes one', async () => {
+  const onValueChange = vi.fn();
+  render(<Held initial={0.5} min={0.25} max={1} step={0.25} onValueChange={onValueChange} />);
+  screen.getByRole('spinbutton').focus();
+  await userEvent.keyboard('{ArrowUp}');
+  expect(onValueChange).toHaveBeenLastCalledWith(0.75);
+  await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+  expect(onValueChange).toHaveBeenLastCalledWith(0.25);
+  await userEvent.keyboard('{End}');
+  expect(onValueChange).toHaveBeenLastCalledWith(1);
+  await userEvent.keyboard('{Home}');
+  expect(onValueChange).toHaveBeenLastCalledWith(0.25);
+  onValueChange.mockClear();
+  await userEvent.keyboard('{ArrowDown}');
+  expect(onValueChange).not.toHaveBeenCalled();
+});
+
+test('a disabled stepper does nothing and leaves the tab order', async () => {
+  const onValueChange = vi.fn();
+  render(<SbStepper {...words} value={3} min={1} max={7} disabled onValueChange={onValueChange} />);
+  const spin = screen.getByRole('spinbutton');
+  expect(spin).toHaveAttribute('aria-disabled', 'true');
+  expect(spin).toHaveAttribute('tabindex', '-1');
+  expect(screen.getByRole('button', { name: 'Less' })).toBeDisabled();
+  spin.focus();
+  await userEvent.keyboard('{ArrowUp}');
+  await userEvent.click(screen.getByRole('button', { name: 'More' }));
+  expect(onValueChange).not.toHaveBeenCalled();
+});
+
+test('the buttons and the value share the 44 | 64 | 44 grid', () => {
+  expect(readFileSync(join(import.meta.dirname, 'SbStepper.css'), 'utf8')).toContain(
+    'grid-template-columns: 44px minmax(64px, 1fr) 44px;',
+  );
+});

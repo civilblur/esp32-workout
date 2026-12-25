@@ -1,0 +1,37 @@
+/* The mockups' stepper: one outline around − value +. The grid is DESIGN-LANGUAGE's "controls in a row": 44, 64, 44;
+   the value takes what a wider place gives (WebSettings). */
+@layer components {
+  [data-component="SbStepper"] {
+    display: inline-grid;
+    /* approved-override: DESIGN-LANGUAGE's 44 | 64 | 44 grid */
+    grid-template-columns: 44px minmax(64px, 1fr) 44px;
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid rgb(var(--sb-color-outline));
+  }
+
+  [data-component="SbStepper"] > [data-part="value"] {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    align-self: stretch;
+    align-content: center;
+    flex-wrap: wrap;
+    column-gap: var(--sb-space-2xs);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    cursor: default;
+  }
+
+  /* The value is focusable but not pressable: the state layer's ring, no tint. */
+  [data-component="SbStepper"] > [data-part="value"]::before {
+    content: none;
+  }
+
+  [data-component="SbStepper"][data-disabled] {
+    border-color: rgb(var(--sb-color-disabled));
+  }
+
+  [data-component="SbStepper"][data-disabled] > [data-part="value"] {
+    color: rgb(var(--sb-color-disabled));
+  }
+}

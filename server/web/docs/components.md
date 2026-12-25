@@ -21,6 +21,15 @@ The layer of each is declared in its examples file and checked; a README in its 
 | `SbField` | shells | Field chrome: label, input, select, text area, description, error | yes |
 | `SbReadout` | shells | A label over a big number | yes |
 | `SbActionGroup` | shells | A wrapping row of actions | yes |
+| `SbStepper` | composites | A number with − and +: bounds, keys, `spinbutton` | yes |
+| `SbSegmented` | composites | One of a few, side by side: a native radio group | yes |
+| `SbLayer` | composites | The layer: modal dialog, header with ×, scrolling body, footer | yes |
+| `SbConfirm` | composites | The question before an action: CANCEL and the action | yes |
+| `SbTable` | composites | A table; stacked rows on a phone | yes |
 
 Hover, pressed and focus of the controls come from one state layer, `src/ds/foundation/stateLayer.css` (class
 `sb-state-layer`); no component draws its own.
+
+`SbWidthProvider` and `useSbWidth` (`foundation/width.tsx`) name the measured width (`SbWidth`): phone under 600 px,
+medium under 900, else wide; without a provider, wide. The modal behaviour of `SbLayer` and `SbConfirm` is
+`foundation/useModalDialog.ts`.

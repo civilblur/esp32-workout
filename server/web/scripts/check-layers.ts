@@ -96,7 +96,9 @@ function readImports(folder: string, self: string, components: string[]): string
   const found = new Set<string>();
   for (const file of readdirSync(folder)) {
     if (!/\.tsx?$/.test(file) || /\.test\.tsx?$/.test(file)) continue;
-    for (const [statement] of readFileSync(join(folder, file), 'utf8').matchAll(RELATIVE_IMPORT)) {
+    for (const [statement, specifier] of readFileSync(join(folder, file), 'utf8').matchAll(RELATIVE_IMPORT)) {
+      // The foundation holds no component: its `SbLayer` type is not the component of that name.
+      if (specifier!.includes('/foundation/')) continue;
       for (const [name] of statement.matchAll(/\bSb[A-Z]\w*/g)) {
         if (name !== self && components.includes(name)) found.add(name);
       }

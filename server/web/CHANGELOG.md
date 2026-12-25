@@ -4,6 +4,8 @@
 
 ### Added
 
+- Composites: `SbStepper`, `SbSegmented`, `SbLayer`, `SbConfirm`, `SbTable` (with `SbTableColumn`);
+  `SbWidthProvider` and `useSbWidth`; `foundation/useModalDialog.ts`.
 - Shells: `SbCard`, `SbListRow`, `SbField` (with `SbOptionItem`), `SbReadout`, `SbActionGroup`; the `sb-shell`
   container name.
 - Elements: `SbButton`, `SbIconButton`, `SbChip`, `SbRadio`, `SbBadge`; the shared state layer

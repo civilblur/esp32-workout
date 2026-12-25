@@ -1,0 +1,121 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { StrictMode, useState } from 'react';
+import { SbWidthProvider } from '../../foundation/width';
+import { setTestWidth } from '../../../../test/setup';
+import { SbLayer } from './SbLayer';
+
+function Opener({ onClose }: { onClose?: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        open
+      </button>
+      <SbLayer
+        open={open}
+        title="Pair a device"
+        onClose={() => {
+          setOpen(false);
+          onClose?.();
+        }}
+      >
+        <input aria-label="name" />
+      </SbLayer>
+    </>
+  );
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+test('layer opens modal and closes by ×', async () => {
+  const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
+  const onClose = vi.fn();
+  render(<Opener onClose={onClose} />);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'open' }));
+  expect(showModal).toHaveBeenCalled();
+  const dialog = screen.getByRole('dialog', { name: 'Pair a device' });
+  expect(dialog).toHaveAttribute('aria-modal', 'true');
+  await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('takes the focus, and gives it back to the opener', async () => {
+  render(
+    <StrictMode>
+      <Opener />
+    </StrictMode>,
+  );
+  const opener = screen.getByRole('button', { name: 'open' });
+  await userEvent.click(opener);
+  expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(opener).toHaveFocus();
+});
+
+test('Escape, the browser cancel and a native close each ask to close; a click outside does not', async () => {
+  const onClose = vi.fn();
+  render(
+    <SbLayer open title="Look" onClose={onClose}>
+      body
+    </SbLayer>,
+  );
+  const dialog = screen.getByRole<HTMLDialogElement>('dialog');
+  await userEvent.keyboard('{Escape}');
+  expect(onClose).toHaveBeenCalledTimes(1);
+  await userEvent.click(dialog); // the scrim around the box
+  expect(onClose).toHaveBeenCalledTimes(1);
+  const cancel = new Event('cancel', { cancelable: true });
+  fireEvent(dialog, cancel);
+  expect(cancel.defaultPrevented).toBe(true); // `open` decides, not the browser
+  expect(onClose).toHaveBeenCalledTimes(2);
+  act(() => dialog.close());
+  expect(onClose).toHaveBeenCalledTimes(3);
+});
+
+test('a layer inside a layer: Escape closes the inner one only', async () => {
+  const outer = vi.fn();
+  const inner = vi.fn();
+  render(
+    <SbLayer open title="Outer" onClose={outer}>
+      <SbLayer open title="Inner" onClose={inner}>
+        <input aria-label="name" />
+      </SbLayer>
+    </SbLayer>,
+  );
+  await userEvent.click(screen.getByRole('textbox'));
+  await userEvent.keyboard('{Escape}');
+  expect(inner).toHaveBeenCalledTimes(1);
+  expect(outer).not.toHaveBeenCalled();
+});
+
+test('the body scrolls, the footer does not', () => {
+  render(
+    <SbLayer open title="Look" onClose={() => {}} footer={<span>foot</span>}>
+      body
+    </SbLayer>,
+  );
+  expect(screen.getByText('body').closest('[data-component="SbScroll"]')).not.toBeNull();
+  expect(screen.getByText('foot').closest('[data-component="SbScroll"]')).toBeNull();
+});
+
+test('framed with the cut corner, and the whole screen on a phone', () => {
+  render(
+    <SbWidthProvider>
+      <SbLayer open title="Look" onClose={() => {}}>
+        body
+      </SbLayer>
+    </SbWidthProvider>,
+  );
+  const dialog = screen.getByRole('dialog');
+  const surface = () => dialog.querySelector('[data-component="SbSurface"]');
+  expect(dialog).not.toHaveAttribute('data-phone');
+  expect(surface()).toHaveAttribute('data-cut', 'true');
+  setTestWidth(390);
+  expect(dialog).toHaveAttribute('data-phone', 'true');
+  expect(surface()).not.toHaveAttribute('data-cut');
+  expect(surface()).not.toHaveAttribute('data-outline');
+});
