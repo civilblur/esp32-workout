@@ -404,7 +404,7 @@ test('steps too long show under their field in the panel, and nothing is written
   await user.click(steps());
   await user.paste('x'.repeat(601));
   await user.click(save());
-  expect(steps()).toHaveAccessibleDescription(`${copy.exercises.stepsHelp(601)} ${copy.exercises.stepsError}`);
+  expect(steps()).toHaveAccessibleDescription(`${copy.exercises.stepsHelp(601, 600)} ${copy.exercises.stepsError(600)}`);
   expect(api.writeRecords).not.toHaveBeenCalled();
 });
 

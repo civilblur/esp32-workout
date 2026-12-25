@@ -256,7 +256,9 @@ export const copy = {
     steps: 'STEPS',
     stepsPlaceholder: '1. Setup\n2. The movement\n3. Key cues',
     /** Under STEPS: how much of the limit is used, counted as the server counts it (UTF-8 bytes). */
-    stepsHelp: (used: number) => `One step per line · ${used} / 600`,
+    stepsHelp: (used: number, limit: number) => `One step per line · ${used} of ${limit} bytes`,
+    /** Under STEPS, not blocking: what the board's font has no drawing for. */
+    stepsUnseen: (chars: string) => `The board can't show ${chars} and leaves it out`,
     picture: 'PICTURE',
     builtIn: 'Built-in',
     noPicture: 'No picture yet',
@@ -275,7 +277,7 @@ export const copy = {
     deleteFailed: 'Not deleted. Try again.',
     nameError: 'Name: 1 to 40 characters',
     noteError: 'Note: up to 160 characters',
-    stepsError: 'Steps: up to 600 characters',
+    stepsError: (limit: number) => `Steps: too long, ${limit} bytes at most`,
     primaryError: 'Pick the primary group',
     back: 'EXERCISES',
   },

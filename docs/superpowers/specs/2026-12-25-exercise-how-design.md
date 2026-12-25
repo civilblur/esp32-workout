@@ -53,7 +53,7 @@ changes. The 15 exercises get `how` and revision 1. Then:
 ## Where it shows
 
 The field is labelled **STEPS** wherever it is labelled (board and web; the web's error is "Steps: up to 600
-characters"); "How to" names only the how-to layer and the controls that open it. The **note** is the owner's own
+at most"); "How to" names only the how-to layer and the controls that open it. The **note** is the owner's own
 reminder ("seat at 4"), the steps are how the movement is done; NOTE always comes before STEPS.
 
 | Surface | What |
@@ -85,7 +85,11 @@ layer's header names the exercise (10).
   `split_steps` reads "1." or "1)" off the line's start, nothing is renumbered) hanging left of its wrapped lines.
 - The layer's title cut a long name's end ("SHOULDE…"): it now takes two lines before it is cut.
 - The web's "up to 600 characters" hid that the limit counts bytes: under STEPS a live count, "One step per line ·
-  331 / 600", counted as the server counts it.
+  331 of 600 bytes", counted as the server counts it (`HOW_BYTES`); over it, "Steps: too long, 600 bytes at most".
+- Characters the board cannot draw: the board's body font draws Latin-1, Latin Extended-A and a few symbols; anything
+  else (an emoji, CJK) it leaves out. `firmware/tools/check_glyphs.py` writes the font's ranges to
+  `server/web/src/model/boardGlyphs.ts` (and fails while it is stale), and the STEPS field names those characters
+  under it, without blocking SAVE.
 
 Dismissed, with reasons:
 
