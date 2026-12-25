@@ -125,14 +125,15 @@ function barReason(reason: SuggestionReason): string | null {
 /**
  * The device's split bar (GLOSSARY), as one link to the routine's editor: the label with the reason at that line's
  * end, over the routine and its variant, then the web's forward chevron (a page opens, no session starts). Its OTHER
- * ROUTINE part comes with the web session; a reason too long for the label line goes under NEXT.
+ * ROUTINE part comes with the web session; a reason too long for the label line goes under NEXT. `bleed`: its hover
+ * runs past the page's edges, which its line keeps to.
  */
-function NextBar() {
+function NextBar({ bleed }: { bleed: boolean }) {
   const snapshot = useSnapshot();
   const now = useNow();
   const suggestion = suggestNext(snapshot, now());
   const routine = suggestion && snapshot.routines.find((r) => r.id === suggestion.routineId);
-  const box = 'flex min-h-[72px] items-center gap-sb-md border-t border-sb-outline px-sb-md py-sb-sm';
+  const box = `flex min-h-[72px] items-center gap-sb-md px-sb-md py-sb-sm ${bleed ? '-mx-sb-md' : ''}`;
   const text = (reason: string | null, below: ReactNode) => (
     <SbBox direction="column" gap="2xs" className="min-w-0 grow">
       <SbBox direction="row" wrap justify="between" className="gap-x-sb-md">
@@ -270,10 +271,10 @@ export function DashboardPage() {
         {/* A server that is gone has the banner; this is for the stats failing on their own. */}
         {!reply && failed && !offline && <OfflineNotice onRetry={() => void replica.refresh().catch(() => {})} />}
       </SbBox>
-      {/* The bar's text lines up with the page's edge; its line and hover run past it (on a phone, to the screen's
-          edges). */}
-      <SbBox as="section" aria-label={words.next} className="-mx-sb-md">
-        <NextBar />
+      {/* The bar's text lines up with the page's edge. Its line is as wide as the header's: on a phone the screen's
+          width, wide the page's, where only its hover runs past. */}
+      <SbBox as="section" aria-label={words.next} className={`border-t border-sb-outline ${phone ? '-mx-sb-md' : ''}`}>
+        <NextBar bleed={!phone} />
       </SbBox>
     </SbPage>
   );

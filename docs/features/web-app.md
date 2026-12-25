@@ -28,8 +28,8 @@ it, the label with the reason at that line's end (none for the plain rotation: N
 routine and its variant in accent. No muscle figures and no button words. The whole bar is one link, to the routine's
 editor, so it ends in the web's forward chevron (a page opens) rather than taking the device's look for starting a
 session. A reason too long for the label line goes under NEXT rather than being cut. The bar's text lines up with the
-page's edge and its line runs past it, to the screen's edges on a phone. On a phone THIS WEEK's line wraps under the
-number so LAST SESSION keeps its room.
+page's edge; its line is as wide as the header's (the page's, the screen's on a phone), and on a wide window only its
+hover runs past the page's edge. On a phone THIS WEEK's line wraps under the number so LAST SESSION keeps its room.
 
 The device's OTHER ROUTINE part and IN PROGRESS wait for the web session (plan 5b): until then the web starts no
 session, so the bar has no chevron part, and ROUTINES in the menu lists the others.

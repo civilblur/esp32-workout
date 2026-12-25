@@ -234,6 +234,10 @@ test('dashboard', async () => {
   if (phone) {
     expect(barBox.x).toBe(0);
     expect(barBox.width).toBe(page.viewportSize()!.width);
+  } else {
+    // Its line keeps to the page's edges, as the header's does; only the hover runs past them.
+    expect(next!.x, 'the line starts at the page edge').toBe(week!.x);
+    expect(barBox.x).toBeLessThan(next!.x);
   }
   for (const text of await bar.locator('[data-component="SbText"]').all()) await expectWhole(text);
   // Nothing is wider than the window.

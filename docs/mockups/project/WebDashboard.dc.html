@@ -113,11 +113,12 @@ button{cursor:pointer}
            style, dim; the plain rotation has none: NEXT says it already), over the routine and its variant in accent.
            The whole bar is one link, to the routine's editor, so it ends in the web's forward chevron (a page opens),
            not the device's look for starting a session. A reason too long for the label line goes under NEXT: our
-           words are never cut. Its text lines up with the page's left edge; its line and hover run 16 px past it (to
-           the screen's edges on a phone). The device's OTHER ROUTINE part and IN PROGRESS come with the web session
-           (plan 5b): until then nothing here starts a session, and ROUTINES is in the menu. -->
-      <section aria-label="NEXT" style="margin: 32px -16px 0">
-        <a href="#" style="box-sizing: border-box; min-height: 72px; padding: 12px 16px; border-top: 1px solid {{c.line}}; color: {{c.fg}}; text-decoration: none; display: flex; align-items: center; gap: 16px">
+           words are never cut. Its text lines up with the page's left edge. Its line is as wide as the header's: the
+           page's when wide, where only its hover runs 16 px past it, and the screen's on a phone. The device's OTHER
+           ROUTINE part and IN PROGRESS come with the web session (plan 5b): until then nothing here starts a session,
+           and ROUTINES is in the menu. -->
+      <section aria-label="NEXT" style="margin: 32px {{barSection}} 0; border-top: 1px solid {{c.line}}">
+        <a href="#" style="box-sizing: border-box; min-height: 72px; margin: 0 {{barLink}}; padding: 12px 16px; color: {{c.fg}}; text-decoration: none; display: flex; align-items: center; gap: 16px">
           <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
             <span style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">
               <span>NEXT</span>
@@ -227,7 +228,12 @@ class Component extends DCLogic {
     // The bar's reason: the plain rotation shows none (NEXT says it already); a rested pick says why.
     const reason = (this.props.reason ?? 'rested') === 'rested' ? 'BACK AND HAMSTRINGS RESTED 3 DAYS' : '';
 
-    return { c, theme, wide, phone, L, menu, tabs, months, rowLabels, mapAlt, yearWeeks, yearFulfilled, reason };
+    // The bar's line keeps to the header line's width: the page's when wide (the hover runs past), the screen's on a phone.
+    const barSection = phone ? '-16px' : '0';
+    const barLink = phone ? '0' : '-16px';
+
+    return { c, theme, wide, phone, L, menu, tabs, months, rowLabels, mapAlt, yearWeeks, yearFulfilled, reason, barSection,
+      barLink };
   }
 }
 </script>
