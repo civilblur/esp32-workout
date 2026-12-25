@@ -45,7 +45,8 @@ test.afterAll(async () => {
 
 /**
  * Kept after the run, unlike a test's own output folder: `test-results/screens/<size>/`. Only the window with
- * `fullPage: false`: a full page's capture resizes it, which ends a drag.
+ * `fullPage: false`: a full page's capture lays the page out 1 px wide for a moment, which swaps it to the phone
+ * layout and ends a drag.
  */
 async function shot(name: string, { fullPage = true } = {}) {
   const { outputDir, name: size } = test.info().project;

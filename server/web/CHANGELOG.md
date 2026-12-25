@@ -17,6 +17,8 @@
 
 ### Fixed
 
+- `SbWidthProvider` keeps its width when its element reports a width of 0 (hidden or not laid out), instead of
+  switching to the phone layout.
 - On a phone, an exercise's name in a routine and "Unsaved changes" are no longer cut with an ellipsis: `SbPage`'s
   headline wraps, and so does the status in its top bar. A routine with a long name no longer draws "Unsaved changes" over SAVE or
   pushes SAVE off the screen: the back link takes two lines.

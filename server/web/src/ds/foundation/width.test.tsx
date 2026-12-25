@@ -48,3 +48,11 @@ test('the first paint takes the element\'s own width, not the window\'s', () => 
   expect(screen.getByText('phone')).toBeInTheDocument();
   vi.restoreAllMocks();
 });
+
+test('a report of no width (hidden, or not laid out yet) keeps the width', () => {
+  show();
+  setTestWidth(0);
+  expect(screen.getByText('wide')).toBeInTheDocument();
+  setTestWidth(390);
+  expect(screen.getByText('phone')).toBeInTheDocument();
+});
