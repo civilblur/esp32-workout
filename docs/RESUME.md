@@ -1,6 +1,6 @@
 # Resume point
 
-Updated 2026-12-25, after plan 5 (the web app) was merged.
+Updated 2026-12-25, after plan 5 (the web app) was merged and the board was paired.
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH";
 merge to main + push when a plan is done and reviewed; up to 3 agents; small flash/monitor on
 `/dev/cu.usbserial-16` may go direct).
@@ -36,9 +36,27 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   cargo 146, npm 843, real-server tests 9, Docker smoke OK. Seen in Orca's browser at 1280 and 390 with seed data
   (no logged sets: charts with points, heat-map days and the session log not yet seen with data).
 - **The real server runs** on the Mac (`docker compose -f server/compose.yaml up -d`, port 8787, volume
-  `server_workout-data`): empty, no account yet. It still runs the plan 4 image (no web app). `sibyl-workoutd:local`
-  is rebuilt from main after the merge, so the next `docker compose -f server/compose.yaml up -d` starts the web app
-  (the owner's step: it restarts the real server).
+  `server_workout-data`) on main's image (web app included, `sibyl-workoutd:local` = cfee7878ccde). Web account
+  `owner` exists; its password is in `.superpowers/web-owner-password` (git-ignored; change it in Settings → ACCOUNTS).
+- **The board is paired** (2026-12-25): SIBYL-2CA0 is device 1, `sync: pulled 22`, SYNCED after a reboot. Never erase
+  NVS, run erase-user-data or journal-init on it now. Not yet proven: a logged set reaching the server, a web edit
+  reaching the board. The board stores the Mac's IP: a DHCP reservation for the Mac keeps sync working.
+
+## In flight, not merged (next session starts here)
+
+- **Tidy HOME** — branch `firmware-home`, worktree `/Users/caw/git/esp32-workout-home`, commit 196eb38. Owner asked
+  for a tidier HOME: THIS WEEK as the one big number, LAST SESSION beside it, heat map to the right edge, NEXT as one
+  72 px "split bar" (no muscle icons, no word buttons, OTHER ROUTINE as a small chevron part). Checks: host 726/726,
+  sim shots dark + light 153/153, device build ok. Left: one more caw-ux-review of the final shots, a task review,
+  flash `-16` and check it boots to HOME/SYNCED, then merge + push. Report:
+  `/private/tmp/claude-501/s/819512139321/scratchpad/home-report.md` (scratch; may be gone after a reboot).
+  Open from its UX review: storage warning stays under LAST SESSION; LAST SESSION column not aligned to a heat-map
+  column. Then the web Dashboard's NEXT needs the same change (still shows muscle icons).
+- **Web e2e** — branch `web-e2e`, worktree `/Users/caw/git/esp32-workout-e2e`: 8c0ba28 (phone exercise editor REST
+  gap), 0d94c94 (Playwright walk, `npm run e2e`, 18/18 at 1280 and 390, `@playwright/test` 1.66.1 pinned). Left:
+  review; update `server/web/CLAUDE.md` ("jsdom only" → Playwright allowed, owner 2026-12-25); fix the phone routine
+  exercise sub-view cutting text ("Unsaved chang…", "FRONT SQUA…"); merge + push.
+- Tool fix for later: `device_run` `type` cannot press the pairing page's number pad (use `tap X Y`).
 
 ## 👉 Owner: start the web app and pair the board
 
