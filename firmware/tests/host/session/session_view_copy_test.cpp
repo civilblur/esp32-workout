@@ -127,7 +127,7 @@ TEST_CASE("session_view: nothing to undo, a write in flight, an error, the ends 
 
 TEST_CASE("session_view: the rest, running and over") {
   Input given;
-  CHECK_FALSE(make_session_view(given.input).rest.is_shown);
+  CHECK(make_session_view(given.input).rest.is_shown);
   given.input.rest = {.is_shown = true, .is_over = false, .seconds = 52, .permille = 422};
   auto view = make_session_view(given.input);
   CHECK(view.rest.is_shown);
@@ -145,21 +145,21 @@ TEST_CASE("session_view: a journal that can't take a set disables LOG and the me
   auto view = make_session_view(given.input);
   CHECK_FALSE(view.form.is_log_enabled);
   CHECK_FALSE(view.form.can_undo);
-  CHECK(view.form.error == std::optional<std::string>("Can't read the log. Nothing was erased"));
+  CHECK(view.form.error == std::optional<std::string>("Log unreadable. Nothing erased"));
 
   given.input.journal_state = journal::JournalState::read_only;
   given.input.error = copy::CopyId::log_failed;  // the storage line says more than a refused write
   view = make_session_view(given.input);
   CHECK_FALSE(view.form.is_log_enabled);
   CHECK_FALSE(view.form.can_undo);
-  CHECK(view.form.error == std::optional<std::string>("Newer log version. Nothing is saved"));
+  CHECK(view.form.error == std::optional<std::string>("Newer log. Nothing is saved"));
   CHECK(view.can_switch_variant);  // to look
 }
 
-TEST_CASE("session_view: no rest under a journal that can't take a set") {
+TEST_CASE("session_view: the rest shows also under a journal that can't take a set") {
   Input given;
   given.input.rest.is_shown = true;
   CHECK(make_session_view(given.input).rest.is_shown);
   given.input.journal_state = journal::JournalState::read_only;
-  CHECK_FALSE(make_session_view(given.input).rest.is_shown);
+  CHECK(make_session_view(given.input).rest.is_shown);
 }
