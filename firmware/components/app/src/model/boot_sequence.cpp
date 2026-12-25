@@ -45,10 +45,11 @@ std::optional<ExitPlan> get_exit_plan(const BootState& state) {
   if (state.network == BootNetwork::not_set_up) {
     return ExitPlan{std::max(earliest, state.network_since_ms + kBootCantJoinMs), BootExit::setup};
   }
-  if (state.clock == BootClock::set) {
+  // An unreadable log has no reading to resolve: it leaves as with CLOCK SKIPPED.
+  if (state.clock == BootClock::set && !state.is_log_unreadable) {
     return ExitPlan{std::max(earliest, state.clock_since_ms + kBootResolveMs + kBootHoldMs), BootExit::home};
   }
-  if (state.clock == BootClock::skipped) {
+  if (state.clock == BootClock::set || state.clock == BootClock::skipped) {
     const int64_t held = state.network == BootNetwork::cant_join ? kBootCantJoinMs : 0;
     return ExitPlan{std::max(earliest, state.clock_since_ms + held), BootExit::home};
   }

@@ -11,7 +11,8 @@
 //   CLOCK    after CONNECTED or CAN'T JOIN: the time once the clock is known (it may be already); pending up to 10 s
 //            after CONNECTED, then SKIPPED; SKIPPED at once after CAN'T JOIN when it is not known
 //   the clock set: the coefficient resolves (count-up and fade, kBootResolveMs), is held kBootHoldMs, then HOME
-//   CLOCK SKIPPED: no verdict; HOME at once (after CAN'T JOIN: after kBootCantJoinMs)
+//   CLOCK SKIPPED, or an unreadable training log: no verdict; HOME once the CLOCK line is final (after CAN'T JOIN:
+//   kBootCantJoinMs later)
 //   never before kBootMinShownMs (one band pass)
 //
 // A saved network that can't join ends on HOME, as the setup flow's boot_with_network always has (app/model/setup_flow.h):

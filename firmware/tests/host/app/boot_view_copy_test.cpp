@@ -265,3 +265,28 @@ TEST_CASE("an unreadable training log says so instead of a count") {
   CHECK(view.lines[3].status == "Can't read");
   CHECK(view.lines[3].look == BootLook::warn);
 }
+
+// The seeds alone (or half a replay) would read as "no session yet, not a target".
+TEST_CASE("an unreadable log gives no verdict, no coefficient and no readouts, the clock set or not") {
+  BootState state = app::make_boot_state(false, 0);
+  state = apply(state, app::BootTrainingLoaded{.is_unreadable = true}, 10);
+  state = apply(state, app::BootNetworkStarted{true}, 20);
+  state = apply(state, app::BootLinkJoining{}, 30);
+  const BootState set = apply(apply(state, app::BootClockKnown{}, 40), app::BootLinkConnected{}, 50);
+  for (const BootState& at : {state, set}) {
+    // Even handed a reading, the view shows none of it.
+    const BootView view = app::ui::make_boot_view(at, facts_with(std::nullopt, 0));
+    CHECK(view.hero == "--");
+    CHECK_FALSE(view.is_lit);
+    CHECK(view.hue.empty());
+    CHECK(view.hue_tag.empty());
+    CHECK(view.verdict_label.empty());
+    CHECK(view.verdict.empty());
+    CHECK(view.detail.empty());
+    REQUIRE(view.readouts.size() == 2);
+    for (const ui_kit::BootReadout& readout : view.readouts) {
+      CHECK(readout.value == "--");
+      CHECK_FALSE(readout.is_known);
+    }
+  }
+}

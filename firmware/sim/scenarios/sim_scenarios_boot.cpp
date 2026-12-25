@@ -7,7 +7,8 @@
 //   boot.clouded      6 days ago: 200, CLOUDED (amber), ENFORCEMENT MODE: TRAINING, "6 days without training"
 //   boot.cant_join    the router down 15 s: NETWORK CAN'T JOIN (warn), CLOCK SKIPPED, no verdict; then HOME (the
 //                     saved network's rule), never the Wi-Fi list
-//   boot.log_unreadable  the journal's files fail to mount: TRAINING LOG, "Can't read" under it (warn), no count
+//   boot.log_unreadable  the journal's files fail to mount: TRAINING LOG, "Can't read" under it (warn), no count; the
+//                     clock set, yet no verdict: the number and both readouts "--"
 //   boot.not_set_up   nothing saved: NETWORK NOT SET UP, "Choose your network"; then the Wi-Fi list
 //   boot.safe_start   3 crashes in a row: RESTARTS 3 IN A ROW (red-magenta), the lines after TOUCH SKIPPED, "Your
 //                     settings are saved.", SAFE START, START AGAIN; nothing moves
@@ -120,11 +121,19 @@ void open_cant_join() {
 }
 
 void open_log_unreadable() {
-  start_sim_app({.has_wifi = false, .is_journal_unavailable = true, .settle_ms = 0});
+  start_sim_app({.is_journal_unavailable = true, .settle_ms = 0});
   run_sim_frames(1'800);
   expect_first_lines();
   expect_shown(word(CopyId::boot_cant_read));
+  expect_shown(word(CopyId::boot_connected));
+  expect_shown("09:41");
+  expect_shown("--");
   expect_hidden("0");
+  for (const CopyId id : {CopyId::boot_scanning, CopyId::boot_clear, CopyId::boot_verdict, CopyId::boot_not_a_target,
+                          CopyId::boot_trigger_locked}) {
+    expect_hidden(word(id));
+  }
+  expect_moving(false);
 }
 
 void open_not_set_up() {

@@ -415,7 +415,7 @@ Row make_row(BootScreen& state, const BootLine& line, int32_t y) {
   lv_obj_set_pos(row.box, 0, y);
   if (row.is_name_row) {
     // The network's name as given (the body role never upper-cases), cut with "…" when too long; or what a line
-    // above can't hold (CAN'T READ).
+    // above can't hold ("Can't read").
     row.name = text_cut(row.box, Role::body, "", Tone::label);
     lv_obj_align(row.name, LV_ALIGN_LEFT_MID, 0, 0);
   } else {

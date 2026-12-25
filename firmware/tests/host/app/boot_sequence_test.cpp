@@ -204,3 +204,16 @@ TEST_CASE("a second network start changes nothing") {
   BootState state = apply(searching(), app::BootLinkJoining{}, kShown + 300);
   CHECK(apply(state, app::BootNetworkStarted{false}, kShown + 400).network == BootNetwork::joining);
 }
+
+// No reading to resolve or to hold: the screen leaves as with CLOCK SKIPPED.
+TEST_CASE("an unreadable log: the clock set, no verdict to hold, HOME after one band pass") {
+  BootState state = app::make_boot_state(false, kShown);
+  state = apply(state, app::BootTrainingLoaded{.is_unreadable = true}, kShown + 50);
+  state = apply(state, app::BootNetworkStarted{true}, kShown + 100);
+  state = apply(state, app::BootClockKnown{}, kShown + 200);
+  state = apply(state, app::BootLinkConnected{}, kShown + 300);
+  CHECK(state.clock == BootClock::set);
+  CHECK(app::get_boot_exit(state, kShown + app::kBootMinShownMs - 1) == BootExit::none);
+  CHECK(app::get_boot_exit(state, kShown + app::kBootMinShownMs) == BootExit::home);
+  CHECK(app::get_boot_deadline(state) == kShown + app::kBootMinShownMs);
+}

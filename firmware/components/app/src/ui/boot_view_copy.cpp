@@ -108,12 +108,14 @@ void add_reading(const BootState& state, const BootFacts& facts, BootView& view)
   view.ring_tag = get_word(CopyId::boot_coefficient_tag);
   view.ring_label = get_word(CopyId::boot_coefficient);
   view.hue_tag = get_word(CopyId::boot_hue_tag);
-  view.readouts = make_readouts(state.clock == BootClock::set ? facts.reading : std::nullopt);
-  if (state.clock == BootClock::skipped) {
-    // No clock, no verdict (the mockup): no hue word, no SCANNING; after CAN'T JOIN the reason alone.
+  const bool has_reading = state.clock == BootClock::set && !state.is_log_unreadable;
+  view.readouts = make_readouts(has_reading ? facts.reading : std::nullopt);
+  if (state.clock == BootClock::skipped || state.is_log_unreadable) {
+    // No clock or no log, no verdict (the mockup): no hue word, no SCANNING; after CAN'T JOIN the reason alone.
     view.hero = std::string(kUnknown);
     view.hue_tag.clear();
     if (state.network == BootNetwork::cant_join) view.detail = get_word(CopyId::wifi_cant_join_unnamed);
+    if (state.network == BootNetwork::not_set_up) view.detail = get_word(CopyId::wifi_choose);  // the pages follow
     return;
   }
   if (state.clock != BootClock::set || !facts.reading) {

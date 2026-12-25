@@ -75,7 +75,7 @@ void BootController::apply(const BootEvent& event) {
   if (has_exited_) return;
   const BootState before = state_;
   state_ = next_boot_state(state_, event, now_ms());
-  if (state_.clock == BootClock::set && !facts_.reading) {
+  if (state_.clock == BootClock::set && !state_.is_log_unreadable && !facts_.reading) {
     const history::TrainingState& training = ports_.training.get_state();
     const history::HomeSummary summary = history::make_home_summary(training, ports_.record_time());
     facts_.reading = BootReading{.days_since_last = summary.days_since_last,
