@@ -128,6 +128,9 @@ that dims and sleeps with the room.
 | Y10 | Several web logins, if nearly free: yes, several accounts that all see the same training data. Separate training data per person is not included (the device, heat map, suggestion and sync would all have to know whose data it is). | Owner (2026-12-24: "if it costs almost nothing"); Proposed (where the line is) |
 | Y11 | **The web app does everything the device does** (owner, 2026-12-24), so training away from home works without the device: over Tailscale the owner logs sessions on the phone (log a set, carried weight, rest timer, dumbbell view, undo, switching exercises), sees the suggestion and the week, and edits everything. Sets logged on the web are records like the device's and reach the device on its next sync. Only the device-bound parts stay device-only: screen brightness, presence, light follow. Music and trigger buttons work on the web when Home Assistant is reachable. | Owner (2026-12-24) |
 | Y6 | The device shows sync state (synced / N waiting / server unreachable) somewhere quiet. | Proposed |
+| Y12 | **The device stays fully usable with the server down:** logging sets, the rest timer, routines, the history already on the device and every Home Assistant feature keep working; only sync waits (the outbox holds the records) and catches up when the server is back. Nothing on the device blocks on, or waits for, the server. | Owner (2026-12-25, relayed from the esp32-music-display session: "note that if the server is down you should still be able to use the device") |
+| Y13 | **The server is for workout data, real-time sync and time:** its time goes out in every reply; the device takes its clock from it first, SNTP as the fallback, Home Assistant's `Date` header as another source. | Owner (2026-12-25, relayed from the esp32-music-display session) |
+| Y14 | **Real-time sync:** a logged set, `+1 MIN` or a rest's start reaches the other side at once. The server keeps one open channel to each client that only says "changes up to N exist" (the client then pulls); the rest is synced as its end time and counted against server time, so the board and a phone show the same countdown. Channel down → the scheduled sync carries on; server down → the device counts on its own clock (Y12). | Owner (2026-12-25: asked whether it is possible); design from esp32-music-display's advice, Proposed |
 
 ## 10. Home Assistant and the screen
 
@@ -148,6 +151,12 @@ Copied from esp32-music-display ("NERV OS") where it exists there.
 | A10 | A **workout music** trigger: tied to your Home Assistant script that plays the Plex workout playlist; shown on the session screen. | Owner (2026-12-24) |
 | A11 | Option: run the workout music trigger by itself when a session starts (default off). | Proposed |
 | A12 | **Every Home Assistant choice is set on the device or the web app**, picked from a list: notify action, media player, reference light, presence sensor, trigger buttons. | Owner (2026-12-24) |
+| A13 | **Home Assistant runs direct on the device**, not through the workout server: media player, presence, auto sleep and dim, light follow, trigger buttons, notifications and the stats sensors talk to Home Assistant themselves (A1 as written). | Owner (2026-12-25, relayed from the esp32-music-display session) |
+| A14 | **The web app reaches Home Assistant through the server's own, separate login** (a second login, server-side, web only): media controls, trigger buttons and the entity pickers. The device never depends on it. | Owner (2026-12-25, answered to the plan 6 question "How should the web app reach Home Assistant?": "Server's own login") |
+
+History of section 10: on 2026-12-25 the owner first approved a server-hosted Home Assistant connection for both the
+device and the web app ("do that then"); later the same day that was replaced by A13 (device direct) and A14 (the
+web app through the server's own login). A1 stays as written. Design: `docs/superpowers/specs/2026-12-25-home-assistant-design.md`.
 
 ## 11. Open questions
 

@@ -57,8 +57,9 @@ Revised 2026-12-24 after an independent review (data-loss risks fixed; version c
   makes that harmless.
 - **Which change wins (owner, Y5: the later change):** per record id, the later change time wins; a tie goes to the
   higher writer id. No version counter. The server and the device apply the same rule.
-- **Time:** the board has no real-time clock. Sources in order: Home Assistant's HTTP `Date` header (as
-  esp32-music-display's `screen_schedule` does), SNTP. Before either, a record takes the last known wall time
+- **Time:** the board has no real-time clock. Sources in order (owner, 2026-12-25, REQUIREMENTS Y13; was Home
+  Assistant's `Date` header, then SNTP): the server's time (`X-Server-Time-Ms` on every reply), SNTP, Home
+  Assistant's HTTP `Date` header. Before either, a record takes the last known wall time
   (saved in NVS, `docs/foundations/time.md`) plus uptime, flagged **approximate**; it syncs like any other and is
   never held back, so one record can't block the outbox. An approximate time loses to an exact one in a tie.
 - **Pull (two-way, owner 2026-12-24):** the server gives every stored change a **server change number** that only
@@ -233,6 +234,11 @@ Owner, 2026-12-24: when not working out the home screen shows a binary heat map;
 ```
 
 ## Home Assistant: reminders, stats, triggers
+
+Updated 2026-12-25: `2026-12-25-home-assistant-design.md` replaces this section where they differ (owner
+decisions D1–D5 there): the device talks to Home Assistant itself, and the web app goes through the server's own,
+separate login, so the server does talk to Home Assistant now, for the web app only; the device no longer sends
+`PUT /api/v1/ha-options`.
 
 Owner, 2026-12-24: integrate reminders and some stats, without over-engineering; last workout and its routine matter.
 

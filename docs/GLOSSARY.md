@@ -115,6 +115,10 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Refused record | An own record the server refuses with `invalid_record` at the batch's first place: the device skips it (its acknowledged sequence number moves past it), keeps it in the journal and counts it on the Server page. | |
 | Hidden flag | A record's delete: the record is kept, hidden from lists, and decided by change time like any edit. | |
 | Event log | The device's own diagnostic log in its log partition (as in the sibling projects). Not training data. | Journal |
+| Changes channel | The one open WebSocket from the server to each client (`/api/v1/stream`), which only says "changes up to N exist" and the server's time; the client then runs its normal pull. When it is down, the scheduled sync cycle carries on. | Sync cycle |
+| Server time | The server's clock, sent as `X-Server-Time-Ms` on every reply and in every changes channel message. The device sets its clock from it first (then SNTP, then Home Assistant's `Date` header); the web app counts against it through its server clock offset. | Record time |
+| Server clock offset | The web app's estimate of server time minus its own clock, from the replies' `X-Server-Time-Ms` and their round trips. | |
+| Rest end | When the running rest runs out: the last set's time plus its rest, or the session record's `rest.ends_at_ms` once `+1 MIN` moved it. Synced with the session, so the device and the web app show one countdown. | Rest timer |
 
 ## Screen and Home Assistant
 
@@ -124,8 +128,24 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Media player | A Home Assistant `media_player` entity the music controls drive. | |
 | Reference light | The light or light group entity the screen brightness follows. | |
 | Reference max | The light brightness (e.g. 70 %) treated as "full": at or above it, the screen is at its full brightness. | Screen brightness |
-| Light follow | The setting that makes the screen brightness follow the reference light. | Auto-dim |
+| Light follow | The setting that makes the screen brightness follow the reference light (esp32-music-display's RELATIVE BRIGHTNESS, same rule). | Auto-dim |
 | Screen timeout, auto-dim, sleep schedule, presence | As defined in esp32-music-display (`docs/features/screen_schedule.md` there). | |
+| Home Assistant session | What the device keeps of its Home Assistant login, in NVS namespace `home_assistant`: the URL and user name (key `login`) and the access token, refresh token and expiry (key `tokens`). Never the password. Only Home Assistant's own refusal of the refresh token (`invalid_grant`, `access_denied`) ends it. | Web Home Assistant login |
+| Web Home Assistant login | The server's own, separate login to Home Assistant, for the web app only (media controls, trigger buttons, entity pickers). Its tokens live in the server's data folder, outside the database and its backups. The device never uses it. | Home Assistant session |
+| Home Assistant status | Where a Home Assistant connection stands: `logged_out`, `connecting`, `connected`, `unreachable`. | Sync state |
+| Entity watch | A slice's ask to be told when one Home Assistant entity's state or attributes really change; one subscription covers every watched entity and is sent again after each reconnect. | |
+| Entity picker | The list page every Home Assistant choice opens: search by name or entity id, domain segments, tap a row. | |
+| Home Assistant settings | The `ha_settings` record (seed id `main`): media player, presence sensor, reference light, reference max, notify action, auto workout music. A record, so the device and the web app both edit it. | Training settings |
+| Trigger record | One trigger button as a `trigger` record: label, entity, place in the list, whether it is the workout music. | Trigger button |
+| Auto workout music | The option that runs the workout music trigger by itself when a session starts (default off). | Workout music |
+| Brightness | The screen's level while lit and not dimmed, 10 to 100 % in 5 % steps (device setting). With light follow on it is the screen ceiling. | Screen floor |
+| Screen floor | With light follow: the screen's level at the light's dimmest (default 10 %, never above the brightness). esp32-music-display's SCREEN AT LEAST. | Auto-dim |
+| Screen ceiling | With light follow: the brightness itself, shown a second time on the light follow page. | Reference max |
+| Night | For light follow's light-off rule: Home Assistant's `sun.sun` is `below_horizon`. Unknown counts as day. | Sleep schedule |
+| Wake window | 30 s of light after a touch on a screen kept dark (sleep hours, or the light off at night); each touch restarts it. | Screen timeout |
+| Arrival | The presence sensor or the reference light turning on: the screen wakes and the timeout counts from then (not in the sleep hours). | |
+| Follow fade, dim fade | How the backlight moves: to a new light follow level over 1 s; to the auto-dim level over 60 s. | |
+| Stats sensors | `sensor.workout_last_session` and `sensor.workout_week`, the two states the device sets in Home Assistant (REQUIREMENTS T7). | |
 
 ## Device screens
 
