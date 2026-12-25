@@ -18,33 +18,43 @@ const NOON_23_DEC = new Date(2026, 11, 23, 12, 0).getTime();
 
 const seedOf = (kind: string, name: string) => seedRecords.find((r) => r.kind === kind && r.data.name === name)!;
 
-/** One session of Routine A, variant 1, on 2026-12-21, with one set. */
-function session21Dec(): PulledRecord[] {
-  const at = new Date(2026, 11, 21, 18, 0).getTime();
-  const record = (n: number, kind: string, data: Record<string, unknown>): PulledRecord => ({
-    id: String(n).padStart(32, '0'),
+/**
+ * One session of the routine (Routine A without one), variant 1, at `at`, with `sets` sets a minute apart, the last at
+ * `at`; its records are numbered from `n`.
+ */
+function sessionAt(at: number, { routine = 'Routine A', sets = 1, n = 1 } = {}): PulledRecord[] {
+  const record = (no: number, kind: string, data: Record<string, unknown>): PulledRecord => ({
+    id: String(no).padStart(32, '0'),
     kind,
     changed_at_ms: at,
     approx: false,
     writer: 'w',
     hidden: false,
     data,
-    change_no: 1000 + n,
+    change_no: 1000 + no,
   });
-  const routine = seedOf('routine', 'Routine A');
-  const items = routine.data.items as { exercise_id?: string }[];
+  const found = seedOf('routine', routine);
+  const items = found.data.items as { exercise_id?: string }[];
+  const exercise = items.find((item) => item.exercise_id)!.exercise_id;
+  const day = new Date(at);
+  const local = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
   return [
-    record(1, 'session', { routine_id: routine.id, variant: 1, started_at_ms: at, day: '2026-12-21' }),
-    record(2, 'set', {
-      session_id: '1'.padStart(32, '0'),
-      exercise_id: items.find((item) => item.exercise_id)!.exercise_id,
-      set_no: 1,
-      weight_g: 10_000,
-      reps: 10,
-      logged_at_ms: at,
-    }),
+    record(n, 'session', { routine_id: found.id, variant: 1, started_at_ms: at - (sets - 1) * 60_000, day: local }),
+    ...Array.from({ length: sets }, (_, k) =>
+      record(n + 1 + k, 'set', {
+        session_id: String(n).padStart(32, '0'),
+        exercise_id: exercise,
+        set_no: k + 1,
+        weight_g: 10_000,
+        reps: 10,
+        logged_at_ms: at - (sets - 1 - k) * 60_000,
+      }),
+    ),
   ];
 }
+
+/** One session of Routine A, variant 1, on 2026-12-21, with one set. */
+const session21Dec = () => sessionAt(new Date(2026, 11, 21, 18, 0).getTime());
 
 type Week = TrainingDaysReply['weeks'][number];
 
@@ -69,7 +79,7 @@ function allFulfilled(last: string): TrainingDaysReply {
 
 interface Setup {
   records?: PulledRecord[];
-  now?: number;
+  now?: number | (() => number);
   width?: number;
   api?: Partial<ApiClient>;
 }
@@ -85,7 +95,7 @@ async function open({ records = seedRecords, now = NOON_23_DEC, width = 1280, ap
   await replica.load().catch(() => {});
   render(
     <SbProvider>
-      <AppServicesProvider api={api} now={() => now}>
+      <AppServicesProvider api={api} now={typeof now === 'function' ? now : () => now}>
         <ReplicaProvider replica={replica}>
           <DashboardPage />
           <ServerBanner />
@@ -142,6 +152,53 @@ test('a reason that says more than NEXT is on its label line', async () => {
   await open({ records });
   expect(within(block('NEXT')).getByText('Routine B')).toBeInTheDocument();
   expect(within(block('NEXT')).getByText(copy.dashboard.reasonNew)).toBeInTheDocument();
+});
+
+describe('a running session (GLOSSARY): IN PROGRESS in place of NEXT', () => {
+  const at = NOON_23_DEC - 30 * 60_000;
+
+  test('its routine and variant, its sets at the label line\'s end, a link to the routine', async () => {
+    const { user } = await open({ records: [...seedRecords, ...session21Dec(), ...sessionAt(at, { routine: 'Routine B', sets: 3, n: 10 })] });
+    expect(screen.queryByRole('region', { name: 'NEXT' })).not.toBeInTheDocument();
+    const bar = block('IN PROGRESS');
+    const sets = within(bar).getByText('3 sets logged');
+    expect(sets.parentElement).toBe(within(bar).getByText(copy.dashboard.inProgress).parentElement);
+    expect(within(bar).getByText('Routine B')).toBeInTheDocument();
+    expect(within(bar).getByText('B1')).toBeInTheDocument();
+    expect(within(bar).queryByRole('button')).not.toBeInTheDocument();
+    await user.click(within(bar).getByRole('link'));
+    expect(location.pathname).toBe(`/routines/${seedOf('routine', 'Routine B').id}`);
+  });
+
+  test('one set', async () => {
+    await open({ records: [...seedRecords, ...sessionAt(at, { n: 10 })] });
+    expect(block('IN PROGRESS')).toHaveTextContent('1 set logged');
+  });
+
+  test('at 2 h after its newest set it is NEXT again, without another refresh', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let now = NOON_23_DEC;
+      await open({ records: [...seedRecords, ...sessionAt(at, { n: 10 })], now: () => now });
+      expect(block('IN PROGRESS')).toBeInTheDocument();
+      now = at + 2 * 3_600_000;
+      await act(() => vi.advanceTimersByTime(now - NOON_23_DEC));
+      expect(block('NEXT')).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'IN PROGRESS' })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('of a routine deleted since: its sets, no link', async () => {
+    const records = [...seedRecords, ...sessionAt(at, { routine: 'Routine B', sets: 2, n: 10 })];
+    const b = seedOf('routine', 'Routine B').id;
+    await open({ records: records.map((r) => (r.id === b ? { ...r, hidden: true } : r)) });
+    const bar = block('IN PROGRESS');
+    expect(bar).toHaveTextContent('2 sets logged');
+    expect(bar).not.toHaveTextContent('Routine B');
+    expect(within(bar).queryByRole('link')).not.toBeInTheDocument();
+  });
 });
 
 test('an empty database', async () => {

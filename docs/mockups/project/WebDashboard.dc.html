@@ -114,14 +114,16 @@ button{cursor:pointer}
            The whole bar is one link, to the routine's editor, so it ends in the web's forward chevron (a page opens),
            not the device's look for starting a session. A reason too long for the label line goes under NEXT: our
            words are never cut. Its text lines up with the page's left edge. Its line is as wide as the header's: the
-           page's when wide, where only its hover runs 16 px past it, and the screen's on a phone. The device's OTHER
-           ROUTINE part and IN PROGRESS come with the web session (plan 5b): until then nothing here starts a session,
-           and ROUTINES is in the menu. -->
-      <section aria-label="NEXT" style="margin: 32px {{barSection}} 0; border-top: 1px solid {{c.line}}">
+           page's when wide, where only its hover runs 16 px past it, and the screen's on a phone. While
+           a session runs on the device (GLOSSARY "Running session") the label reads IN PROGRESS, with its sets at the
+           line's end and its routine and variant (tweak reason: running); the bar still opens the routine's editor.
+           The device's OTHER ROUTINE part comes with the web session (plan 5b): until then the web has nothing to
+           start, and ROUTINES is in the menu. -->
+      <section aria-label="{{barLabel}}" style="margin: 32px {{barSection}} 0; border-top: 1px solid {{c.line}}">
         <a href="#" style="box-sizing: border-box; min-height: 72px; margin: 0 {{barLink}}; padding: 12px 16px; color: {{c.fg}}; text-decoration: none; display: flex; align-items: center; gap: 16px">
           <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
             <span style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">
-              <span>NEXT</span>
+              <span>{{barLabel}}</span>
               <span>{{reason}}</span>
             </span>
             <span style="font-size: 18px; line-height: 24px">Routine B <span style="color: {{c.accentText}}">B1</span></span>
@@ -145,7 +147,7 @@ button{cursor:pointer}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"reason":{"editor":"enum","options":["rested","rotation"],"default":"rested"},"$preview":{"width":1280,"height":600}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"reason":{"editor":"enum","options":["rested","rotation","running"],"default":"rested"},"$preview":{"width":1280,"height":600}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark';
@@ -225,15 +227,18 @@ class Component extends DCLogic {
     const rowLabels = ['M', '', 'W', '', 'F', '', ''];
     const mapAlt = 'Training days, last ' + shown + ' weeks by month, Monday first.';
 
-    // The bar's reason: the plain rotation shows none (NEXT says it already); a rested pick says why.
-    const reason = (this.props.reason ?? 'rested') === 'rested' ? 'BACK AND HAMSTRINGS RESTED 3 DAYS' : '';
+    // The bar's reason: the plain rotation shows none (NEXT says it already); a rested pick says why. A running session
+    // (GLOSSARY: its newest set under 2 h old) is IN PROGRESS with its sets there instead.
+    const pick = this.props.reason ?? 'rested';
+    const barLabel = pick === 'running' ? 'IN PROGRESS' : 'NEXT';
+    const reason = { rested: 'BACK AND HAMSTRINGS RESTED 3 DAYS', rotation: '', running: '3 SETS LOGGED' }[pick];
 
     // The bar's line keeps to the header line's width: the page's when wide (the hover runs past), the screen's on a phone.
     const barSection = phone ? '-16px' : '0';
     const barLink = phone ? '0' : '-16px';
 
-    return { c, theme, wide, phone, L, menu, tabs, months, rowLabels, mapAlt, yearWeeks, yearFulfilled, reason, barSection,
-      barLink };
+    return { c, theme, wide, phone, L, menu, tabs, months, rowLabels, mapAlt, yearWeeks, yearFulfilled, reason, barLabel,
+      barSection, barLink };
   }
 }
 </script>

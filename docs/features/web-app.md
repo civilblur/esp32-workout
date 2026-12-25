@@ -31,8 +31,15 @@ session. A reason too long for the label line goes under NEXT rather than being 
 page's edge; its line is as wide as the header's (the page's, the screen's on a phone), and on a wide window only its
 hover runs past the page's edge. On a phone THIS WEEK's line wraps under the number so LAST SESSION keeps its room.
 
-The device's OTHER ROUTINE part and IN PROGRESS wait for the web session (plan 5b): until then the web starts no
-session, so the bar has no chevron part, and ROUTINES in the menu lists the others.
+While a session runs (GLOSSARY "Running session": its newest counted set is less than the settings' session gap old,
+2 h by default), the bar reads IN PROGRESS as on the device: the session's sets at the label line's end ("3 sets
+logged"), over its routine and variant. It is worked out from the synced records and goes back to NEXT when the gap
+passes, without a refresh. It opens the routine's editor, as NEXT does; a session whose routine is gone shows its sets
+and opens nothing. The session page comes with plan 5b.
+
+Ruling (coordinator, 2026-12-25): IN PROGRESS is built now; the device's OTHER ROUTINE part waits for the web session
+(plan 5b). Until then the web has nothing to start, so the bar has no chevron part, and ROUTINES in the menu lists the
+others.
 
 ## Reordering a routine
 

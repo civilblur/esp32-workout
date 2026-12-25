@@ -16,11 +16,13 @@ import {
   SbText,
   useSbWidth,
   type SbHeatWeek,
+  type SbWidth,
 } from '../../ds';
 import { addDays, localDay, weekday, weekStart } from '../../model/days';
+import type { Routine } from '../../model/records';
 import { useReplica, useSnapshot } from '../../model/ReplicaProvider';
 import { suggestNext, variantName, type SuggestionReason } from '../../model/suggestion';
-import { fulfilledThisYear, lastSession, thisWeek, type LastSession } from '../../model/summary';
+import { fulfilledThisYear, lastSession, runningSession, thisWeek, type LastSession } from '../../model/summary';
 import { useApi, useNow } from '../context';
 import { copy } from '../copy';
 import { hrefOf, openInApp } from '../router';
@@ -122,57 +124,109 @@ function barReason(reason: SuggestionReason): string | null {
   return reason.kind === 'next_in_rotation' ? null : reasonText(reason);
 }
 
+/** What the bar shows: the running session (IN PROGRESS, its sets) or the suggestion (NEXT, its reason). */
+interface BarContent {
+  label: string;
+  /** At the label line's end. */
+  detail: string | null;
+  routine: Routine | null;
+  variantIndex: number;
+}
+
 /**
- * The device's split bar (GLOSSARY), as one link to the routine's editor: the label with the reason at that line's
- * end, over the routine and its variant, then the web's forward chevron (a page opens, no session starts). Its OTHER
- * ROUTINE part comes with the web session; a reason too long for the label line goes under NEXT. `bleed`: its hover
- * runs past the page's edges, which its line keeps to.
+ * The running session while it runs, else the suggestion. Draws again when the running session stops (its newest set
+ * turns the session gap old) without waiting for a refresh.
  */
-function NextBar({ bleed }: { bleed: boolean }) {
+function useBarContent(): BarContent | null {
   const snapshot = useSnapshot();
   const now = useNow();
+  const [, redraw] = useState(0);
+  const running = runningSession(snapshot, now());
+  const endsAtMs = running?.endsAtMs;
+  useEffect(() => {
+    if (endsAtMs === undefined) return;
+    const timer = setTimeout(() => redraw((n) => n + 1), Math.max(0, endsAtMs - now()));
+    return () => clearTimeout(timer);
+  }, [endsAtMs, now]);
+  const visible = (id: string | null) => snapshot.routines.find((r) => r.id === id && !r.hidden) ?? null;
+  if (running) {
+    return {
+      label: words.inProgress,
+      detail: words.setsLogged(running.setCount),
+      routine: visible(running.routineId),
+      variantIndex: running.variantIndex,
+    };
+  }
   const suggestion = suggestNext(snapshot, now());
-  const routine = suggestion && snapshot.routines.find((r) => r.id === suggestion.routineId);
-  const box = `flex min-h-[72px] items-center gap-sb-md px-sb-md py-sb-sm ${bleed ? '-mx-sb-md' : ''}`;
-  const text = (reason: string | null, below: ReactNode) => (
+  const routine = suggestion && visible(suggestion.routineId);
+  if (!suggestion || !routine) return null;
+  return { label: words.next, detail: barReason(suggestion.reason), routine, variantIndex: suggestion.variantIndex };
+}
+
+/**
+ * The device's split bar (GLOSSARY), as one link to the routine's editor: the label (NEXT, or IN PROGRESS for the
+ * running session) with the reason or the session's sets at that line's end, over the routine and its variant, then
+ * the web's forward chevron (a page opens, no session starts). A detail too long for the label line goes under the
+ * label. Its OTHER ROUTINE part waits for the web session (plan 5b): the web has nothing to start yet.
+ *
+ * Its line is as wide as the header's: the screen's on a phone, where the section runs to the screen's edges, and the
+ * page's otherwise, where only the hover runs past.
+ */
+function NextBar({ width }: { width: SbWidth }) {
+  const content = useBarContent();
+  const bleed = width === 'phone' ? '-mx-sb-md' : '';
+  const hoverBleed = width === 'phone' ? '' : '-mx-sb-md';
+  const box = `flex min-h-[72px] items-center gap-sb-md px-sb-md py-sb-sm ${hoverBleed}`;
+  const text = (label: string, detail: string | null, below: ReactNode) => (
     <SbBox direction="column" gap="2xs" className="min-w-0 grow">
       <SbBox direction="row" wrap justify="between" className="gap-x-sb-md">
-        <Label text={words.next} />
-        {reason && <Label text={reason} />}
+        <Label text={label} />
+        {detail && <Label text={detail} />}
       </SbBox>
       {below}
     </SbBox>
   );
-  if (!suggestion || !routine) {
-    return (
-      <div className={box}>
-        {text(
-          null,
-          <SbText variant="body" tone="description">
-            {words.noRoutine}
-          </SbText>,
-        )}
-      </div>
-    );
-  }
-  const href = hrefOf({ name: 'routine', id: routine.id });
+  const routine = content?.routine;
   // The space before it is a word's, not the layout's: it is read out too.
-  const variant = suggestion.variantIndex >= 0 ? ` ${variantName(routine, suggestion.variantIndex)}` : null;
+  const variant = routine && content.variantIndex >= 0 ? ` ${variantName(routine, content.variantIndex)}` : null;
+  const href = routine && hrefOf({ name: 'routine', id: routine.id });
   return (
-    <a href={href} onClick={(event) => openInApp(href, event)} className={`sb-state-layer ${box}`}>
-      {text(
-        barReason(suggestion.reason),
-        <SbText variant="title" className="wrap-anywhere">
-          {routine.name}
-          {variant && (
-            <SbText variant="title" tone="accent">
-              {variant}
-            </SbText>
+    <SbBox
+      as="section"
+      aria-label={content?.label ?? words.next}
+      className={`border-t border-sb-outline ${bleed}`}
+    >
+      {!content ? (
+        <div className={box}>
+          {text(
+            words.next,
+            null,
+            <SbText variant="body" tone="description">
+              {words.noRoutine}
+            </SbText>,
           )}
-        </SbText>,
+        </div>
+      ) : !routine || !href ? (
+        // A running session whose routine is gone: what it did, nothing to open.
+        <div className={box}>{text(content.label, content.detail, null)}</div>
+      ) : (
+        <a href={href} onClick={(event) => openInApp(href, event)} className={`sb-state-layer ${box}`}>
+          {text(
+            content.label,
+            content.detail,
+            <SbText variant="title" className="wrap-anywhere">
+              {routine.name}
+              {variant && (
+                <SbText variant="title" tone="accent">
+                  {variant}
+                </SbText>
+              )}
+            </SbText>,
+          )}
+          <SbIcon name="forward" size="sm" className="flex-none text-sb-description" />
+        </a>
       )}
-      <SbIcon name="forward" size="sm" className="flex-none text-sb-description" />
-    </a>
+    </SbBox>
   );
 }
 
@@ -271,11 +325,7 @@ export function DashboardPage() {
         {/* A server that is gone has the banner; this is for the stats failing on their own. */}
         {!reply && failed && !offline && <OfflineNotice onRetry={() => void replica.refresh().catch(() => {})} />}
       </SbBox>
-      {/* The bar's text lines up with the page's edge. Its line is as wide as the header's: on a phone the screen's
-          width, wide the page's, where only its hover runs past. */}
-      <SbBox as="section" aria-label={words.next} className={`border-t border-sb-outline ${phone ? '-mx-sb-md' : ''}`}>
-        <NextBar bleed={!phone} />
-      </SbBox>
+      <NextBar width={width} />
     </SbPage>
   );
 }

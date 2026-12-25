@@ -12,6 +12,8 @@
 - The dashboard is composed as the device's HOME: THIS WEEK is the one big number, LAST SESSION a smaller one beside it,
   the training days across, and NEXT at the foot as one slim bar (the reason on its label line, the routine and its
   variant in accent) that opens the routine. NEXT no longer shows the muscle figures, nor the plain rotation's reason.
+  While a session runs on the device (its newest set under 2 h old), the bar reads IN PROGRESS with the session's sets
+  and its routine and variant, and turns back to NEXT when the 2 h pass.
 - The routine editor's rows are dragged by their drag handle with a finger, a pen or a mouse, on both widths: the row
   lifts and follows, the others make room, the page scrolls near its edge, Escape puts it back. On a phone, REORDER
   shows each row's drag handle in place of move up and move down; the arrow keys on a handle still move its row, and
