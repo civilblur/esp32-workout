@@ -13,15 +13,16 @@ body{margin:0}
 </style>
 </helmet>
 <div style="width: 390px; height: 1811px; overflow: hidden">
-<dc-import name="WebRoutineEditor" viewport="phone" theme="{{theme}}" reorder="{{reorder}}" hint-size="390px,1830px"></dc-import>
+<dc-import name="WebRoutineEditor" viewport="phone" theme="{{theme}}" reorder="{{reorder}}" dragging="{{dragging}}" hint-size="390px,1830px"></dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"reorder":{"editor":"boolean","default":false},"$preview":{"width":390,"height":1830}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"reorder":{"editor":"boolean","default":false},"dragging":{"editor":"boolean","default":false},"$preview":{"width":390,"height":1830}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark';
     const reorder = this.props.reorder === true || this.props.reorder === 'true';
-    return { theme, reorder };
+    const dragging = this.props.dragging === true || this.props.dragging === 'true';
+    return { theme, reorder, dragging };
   }
 }
 </script>

@@ -12,11 +12,20 @@ Docker container serves it on port 8787. Mockups: `docs/mockups/project/Web*.dc.
 | Log in, First account | any, before the app | While no account exists, the first account is made here; it asks for the SETUP TOKEN, which is in the server's log at start (`server/README.md`, "First account"). Otherwise LOG IN |
 | Dashboard | `/` | This week against the weekly target, the next routine with its reason, the last session, the training-days map and the year's fulfilled weeks |
 | Stats | `/stats`, `?range=4w`, `6m`, `1y`, `all` (12W without one) | A card per exercise that opens a large chart (TOP SET or VOLUME); muscle groups per week (Sets or Volume); consistency; the session log with HIDE and UNHIDE |
-| Routines | `/routines`, `/routines/:id` (`new`) | The list, and the editor: name, short name, type, the exercises in session order with sets, reps and rest, variants, reordering, the selected exercise's panel, EDIT ROTATION, DELETE ROUTINE |
+| Routines | `/routines`, `/routines/:id` (`new`) | The list, and the editor: name, short name, type, the exercises in session order with sets, reps and rest, variants, reordering (below), the selected exercise's panel, EDIT ROTATION, DELETE ROUTINE |
 | Exercises | `/exercises`, `/exercises/:id` (`new`) | The list with search, and the editor: name, muscle groups, equipment and handle, rest, note, the picture; DELETE EXERCISE |
 | Equipment | `/equipment` | Weight chips and handles, and LOAD A DUMBBELL, which draws one dumbbell from what is typed |
 | Settings | `/settings` | TRAINING (weekly target, reminder after, heads-up, REST ALARM), DEVICES (remove, PAIR A DEVICE), ACCOUNTS (change password, ADD USER, REMOVE) |
 | MORE | `/more` | Below 900 px: the way to Equipment and Settings, the device status and LOG OUT |
+
+## Reordering a routine
+
+A row of the routine editor moves by its drag handle (GLOSSARY): at each row's start on a wide page, at each row's end
+in REORDER mode on a phone (DONE leaves it). It is dragged with a mouse, a finger or a pen: the row lifts and follows,
+the others make room, the page scrolls near its top or bottom edge, and letting go drops it; Escape or a cancelled
+touch puts it back. Only the handle holds the touch, so the page still scrolls from anywhere else. Arrow up and arrow
+down on a focused handle move its row one place. A row moves only within its own list: the main list, where the
+variant block is one row, or its variant. The change is part of the draft until SAVE.
 
 ## Data flow
 
