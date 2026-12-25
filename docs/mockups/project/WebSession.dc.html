@@ -28,11 +28,13 @@ button{cursor:pointer}
       <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; white-space: nowrap">SIBYL SYSTEM OS</span>
     </div>
     <nav aria-label="Main" style="display: flex; flex-direction: column; gap: 4px">
+      <sc-if value="{{pill}}" hint-placeholder-val="{{ true }}">
       <a href="#" aria-current="page" aria-label="Running session, Routine B, variant B1" style="box-sizing: border-box; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-left: 2px solid {{c.accent}}; background: {{c.accentGrad}}; color: {{c.accentText}}; text-decoration: none; font-size: 14px; font-weight: 500; letter-spacing: 0.12em; white-space: nowrap">
         <span aria-hidden="true" style="width: 18px; display: flex; justify-content: center"><span style="width: 8px; height: 8px; border-radius: 4px; background: {{c.accent}}"></span></span>
         <span>ROUTINE B · B1</span>
       </a>
       <div aria-hidden="true" style="height: 1px; margin: 8px 0; background: {{c.line}}"></div>
+      </sc-if>
       <sc-for list="{{menu}}" as="m" hint-placeholder-count="6">
         <a href="#" style="box-sizing: border-box; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-left: 2px solid transparent; color: {{c.dim}}; text-decoration: none; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{m.icon}}"></path></svg>
@@ -59,14 +61,14 @@ button{cursor:pointer}
 
       <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; padding-bottom: 16px; border-bottom: 1px solid {{c.line}}">
         <div style="display: flex; flex-direction: column; gap: 4px">
-          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.accentText}}">SESSION RUNNING</span>
+          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{headColor}}">{{headLabel}}</span>
           <h1 style="margin: 0; font-size: 18px; font-weight: 400; line-height: 24px">Routine B</h1>
         </div>
         <div style="display: flex; flex-direction: column; gap: 4px">
           <span id="l-variant" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">VARIANT</span>
           <div role="radiogroup" aria-labelledby="l-variant" style="display: flex; border: 1px solid {{c.line}}">
-            <button type="button" role="radio" aria-checked="true" style="height: 44px; min-width: 64px; padding: 0 12px; border: none; background: {{c.accentGrad}}; color: {{c.accentText}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">B1</button>
-            <button type="button" role="radio" aria-checked="false" style="height: 44px; min-width: 64px; padding: 0 12px; border: none; background: transparent; color: {{c.dim}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">B2</button>
+            <button type="button" role="radio" aria-checked="{{v.b1}}" style="height: 44px; min-width: 64px; padding: 0 12px; border: none; background: {{v.b1Bg}}; color: {{v.b1Color}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">B1</button>
+            <button type="button" role="radio" aria-checked="{{v.b2}}" style="height: 44px; min-width: 64px; padding: 0 12px; border: none; background: {{v.b2Bg}}; color: {{v.b2Color}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">B2</button>
           </div>
         </div>
       </header>
@@ -124,43 +126,28 @@ button{cursor:pointer}
 
             <div style="position: relative; display: flex; flex-direction: column">
               <div style="display: flex; align-items: center; gap: 8px; padding-right: 16px">
-                <h2 id="h-ex" style="margin: 0; min-width: 0; font-size: 32px; font-weight: 300; letter-spacing: 0.04em; line-height: 40px">SHOULDER PRESS</h2>
-                <button type="button" aria-label="How to do shoulder press: picture and note" aria-haspopup="dialog" aria-expanded="{{noteExpanded}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; background: {{noteBtn.bg}}; color: {{noteBtn.color}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"></path><path d="M14 3v4h4M9 12h6M9 16h6"></path></svg></button>
+                <h2 id="h-ex" style="margin: 0; min-width: 0; font-size: 32px; font-weight: 300; letter-spacing: 0.04em; line-height: 40px">{{ex.title}}</h2>
+                <button type="button" aria-label="{{ex.howAria}}" aria-haspopup="dialog" aria-expanded="{{noteExpanded}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; background: {{noteBtn.bg}}; color: {{noteBtn.color}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"></path><path d="M14 3v4h4M9 12h6M9 16h6"></path></svg></button>
               </div>
               <div style="margin-top: 8px; display: flex; align-items: center; gap: 12px">
                 <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.accentText}}">{{setLabel}}</span>
                 <span aria-hidden="true" style="display: flex; gap: 4px">
-                  <span style="width: 24px; height: 4px; background: {{c.fg}}"></span>
+                  <span style="width: 24px; height: 4px; background: {{bar1}}"></span>
                   <span style="width: 24px; height: 4px; background: {{bar2}}"></span>
                   <span style="width: 24px; height: 4px; background: {{bar3}}"></span>
                 </span>
               </div>
-
-              <sc-if value="{{note}}" hint-placeholder-val="{{ false }}">
-                <div role="dialog" aria-label="How to do shoulder press: picture and note" style="position: absolute; z-index: 3; left: 0; top: 52px; width: 28rem; max-width: 100%; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); box-shadow: 0 8px 24px {{shadow}}; display: flex">
-                  <div style="flex-grow: 1; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); display: flex; flex-direction: column">
-                    <div style="height: 56px; display: flex; align-items: center; border-bottom: 1px solid {{c.line}}">
-                      <span style="flex-grow: 1; padding-left: 16px; font-size: 14px; font-weight: 500; letter-spacing: 0.12em; line-height: 20px">HOW TO</span>
-                      <button type="button" aria-label="Close how to" style="width: 56px; height: 56px; flex-shrink: 0; padding: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
-                    </div>
-                    <div style="padding: 16px; display: flex; align-items: flex-start; gap: 16px">
-                      <div style="flex-shrink: 0; border: 1px solid {{c.line}}; line-height: 0"><dc-import name="ExercisePicture" exercise="shoulder-press" size="120" theme="{{theme}}" hint-size="120px,120px"></dc-import></div>
-                      <p style="margin: 0; min-width: 0; font-size: 15px; line-height: 22px">Elbows under the wrists. Press straight up, 2 s down.</p>
-                    </div>
-                  </div>
-                </div>
-              </sc-if>
             </div>
 
             <div style="margin-top: 24px; display: grid; grid-template-columns: minmax(0, 1fr) 56px 96px 56px; align-items: center; column-gap: 8px; row-gap: 12px">
-              <span style="min-width: 0; display: flex"><button type="button" aria-label="Show how to load the dumbbell for 8 kg" aria-haspopup="dialog" style="margin-left: -8px; height: 44px; padding: 0 8px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px">WEIGHT<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9v6M6.5 6v12M17.5 6v12M21 9v6M6.5 12h11"></path></svg></button></span>
+              <span style="min-width: 0; display: flex"><sc-if value="{{ex.db}}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="Show how to load the dumbbell for 8 kg" aria-haspopup="dialog" style="margin-left: -8px; height: 44px; padding: 0 8px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px">WEIGHT<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9v6M6.5 6v12M17.5 6v12M21 9v6M6.5 12h11"></path></svg></button></sc-if><sc-if value="{{ex.plain}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}">WEIGHT</span></sc-if></span>
               <button type="button" aria-label="Lower weight" style="width: 56px; height: 56px; padding: 0; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
-              <span style="display: flex; align-items: baseline; justify-content: center; gap: 4px; font-variant-numeric: tabular-nums"><span style="font-size: 40px; font-weight: 300; line-height: 48px">8</span><span style="font-size: 15px; color: {{c.dim}}">kg</span></span>
+              <span style="display: flex; align-items: baseline; justify-content: center; gap: 4px; font-variant-numeric: tabular-nums"><span style="font-size: 40px; font-weight: 300; line-height: 48px">{{ex.kg}}</span><span style="font-size: 15px; color: {{c.dim}}">kg</span></span>
               <button type="button" aria-label="Raise weight" style="width: 56px; height: 56px; padding: 0; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
 
               <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}">REPS</span>
               <button type="button" aria-label="Fewer reps" style="width: 56px; height: 56px; padding: 0; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
-              <span style="display: flex; align-items: baseline; justify-content: center; font-variant-numeric: tabular-nums"><span style="font-size: 40px; font-weight: 300; line-height: 48px">10</span></span>
+              <span style="display: flex; align-items: baseline; justify-content: center; font-variant-numeric: tabular-nums"><span style="font-size: 40px; font-weight: 300; line-height: 48px">{{ex.reps}}</span></span>
               <button type="button" aria-label="More reps" style="width: 56px; height: 56px; padding: 0; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
             </div>
 
@@ -172,6 +159,7 @@ button{cursor:pointer}
                     <sc-if value="{{restRunning}}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="Wait 1 minute longer before set 3" style="height: 48px; padding: 0 16px; flex-shrink: 0; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">+1 MIN</button></sc-if>
                   </div>
                   <div aria-hidden="true" style="height: 3px; background: {{c.off}}"><div style="width: {{restPct}}%; height: 3px; background: {{c.accent}}"></div></div>
+                  <sc-if value="{{tapLine}}" hint-placeholder-val="{{ false }}"><span style="font-size: 15px; line-height: 22px; color: {{c.dim}}">Tap anywhere to hear the rest alarm.</span></sc-if>
                 </div>
               </sc-if>
               <div style="position: relative">
@@ -187,14 +175,23 @@ button{cursor:pointer}
                 <div style="display: flex; height: 56px; box-sizing: border-box; border: 1px solid {{c.accent}}; background: {{c.accentGrad}}">
                   <button type="button" style="flex-grow: 1; border: none; background: none; color: {{c.accentText}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{logLabel}}</button>
                   <span aria-hidden="true" style="width: 1px; margin: 12px 0; background: {{c.accent}}; opacity: 0.5"></span>
-                  <button type="button" aria-label="More for this set" aria-haspopup="menu" aria-expanded="{{menuExpanded}}" style="width: 56px; flex-shrink: 0; padding: 0; border: none; background: {{chevBg}}; color: {{c.accentText}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{chevPath}}"></path></svg></button>
+                  <button type="button" aria-label="More for this set" aria-haspopup="menu" aria-expanded="{{menuExpanded}}" aria-disabled="{{chevDisabled}}" style="width: 56px; flex-shrink: 0; padding: 0; border: none; background: {{chevBg}}; color: {{chevColor}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{chevPath}}"></path></svg></button>
                 </div>
+                <sc-if value="{{wakeLine}}" hint-placeholder-val="{{ false }}"><p style="margin: 12px 0 0; font-size: 15px; line-height: 22px; color: {{c.dim}}">The screen may sleep. Open the app at its https:// address to keep it on.</p></sc-if>
               </div>
             </div>
 
           </div>
         </section>
       </div>
+
+      <sc-if value="{{waiting}}" hint-placeholder-val="{{ false }}">
+        <div role="status" style="box-sizing: border-box; min-height: 56px; padding: 4px 8px 4px 16px; border: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px; color: {{c.warn}}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M12 3l10 18H2z"></path><path d="M12 10v5M12 17.5v1"></path></svg>
+      <span style="flex-grow: 1; min-width: 0; font-size: 15px; line-height: 20px">Can't reach the server. 2 waiting on this browser.</span>
+      <button type="button" style="min-height: 44px; padding: 0 12px; flex-shrink: 0; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">RETRY</button>
+    </div>
+      </sc-if>
 
     </div>
   </main>
@@ -206,8 +203,15 @@ button{cursor:pointer}
 <div style="height: 844px; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-size: 15px; line-height: 22px; display: flex; flex-direction: column; overflow: hidden">
 
   <header style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 8px 0 4px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid {{c.line}}">
-    <a href="#" aria-label="Home. The session keeps running" style="height: 44px; padding: 0 8px 0 4px; display: flex; align-items: center; gap: 4px; color: {{c.fg}}; text-decoration: none; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>HOME</a>
-    <button type="button" aria-label="Running session, Routine B, variant B1. Change the variant" aria-haspopup="dialog" style="height: 44px; padding: 0 8px; border: none; background: none; color: {{c.accentText}}; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; white-space: nowrap"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 4px; background: {{c.accent}}"></span>ROUTINE B · B1<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+    <a href="#" aria-label="{{homeAria}}" style="height: 44px; flex-shrink: 0; padding: 0 8px 0 4px; display: flex; align-items: center; gap: 4px; color: {{c.fg}}; text-decoration: none; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>HOME</a>
+    <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; line-height: 16px">
+      <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{headColor}}">{{headShort}}</span>
+      <span style="font-size: 15px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Routine B</span>
+    </span>
+    <div role="radiogroup" aria-label="Variant" style="flex-shrink: 0; display: flex; border: 1px solid {{c.line}}">
+      <button type="button" role="radio" aria-checked="{{v.b1}}" style="height: 44px; min-width: 52px; padding: 0 8px; border: none; background: {{v.b1Bg}}; color: {{v.b1Color}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">B1</button>
+      <button type="button" role="radio" aria-checked="{{v.b2}}" style="height: 44px; min-width: 52px; padding: 0 8px; border: none; background: {{v.b2Bg}}; color: {{v.b2Color}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">B2</button>
+    </div>
   </header>
 
 
@@ -249,43 +253,28 @@ button{cursor:pointer}
 
       <div style="position: relative; display: flex; flex-direction: column">
         <div style="display: flex; align-items: center; gap: 8px">
-          <h1 style="flex-grow: 1; margin: 0; min-width: 0; font-size: 24px; font-weight: 300; letter-spacing: 0.04em; line-height: 32px">SHOULDER PRESS</h1>
-          <button type="button" aria-label="How to do shoulder press: picture and note" aria-haspopup="dialog" aria-expanded="{{noteExpanded}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; background: {{noteBtn.bg}}; color: {{noteBtn.color}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"></path><path d="M14 3v4h4M9 12h6M9 16h6"></path></svg></button>
+          <h1 style="flex-grow: 1; margin: 0; min-width: 0; font-size: 24px; font-weight: 300; letter-spacing: 0.04em; line-height: 32px">{{ex.title}}</h1>
+          <button type="button" aria-label="{{ex.howAria}}" aria-haspopup="dialog" aria-expanded="{{noteExpanded}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; background: {{noteBtn.bg}}; color: {{noteBtn.color}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"></path><path d="M14 3v4h4M9 12h6M9 16h6"></path></svg></button>
         </div>
         <div style="margin-top: 8px; display: flex; align-items: center; gap: 12px">
           <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.accentText}}">{{setLabel}}</span>
           <span aria-hidden="true" style="display: flex; gap: 4px">
-            <span style="width: 20px; height: 4px; background: {{c.fg}}"></span>
+            <span style="width: 20px; height: 4px; background: {{bar1}}"></span>
             <span style="width: 20px; height: 4px; background: {{bar2}}"></span>
             <span style="width: 20px; height: 4px; background: {{bar3}}"></span>
           </span>
         </div>
-
-        <sc-if value="{{note}}" hint-placeholder-val="{{ false }}">
-          <div role="dialog" aria-label="How to do shoulder press: picture and note" style="position: absolute; z-index: 3; left: 0; right: 0; top: 52px; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); box-shadow: 0 8px 24px {{shadow}}; display: flex">
-            <div style="flex-grow: 1; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); display: flex; flex-direction: column">
-              <div style="height: 56px; display: flex; align-items: center; border-bottom: 1px solid {{c.line}}">
-                <span style="flex-grow: 1; padding-left: 16px; font-size: 14px; font-weight: 500; letter-spacing: 0.12em; line-height: 20px">HOW TO</span>
-                <button type="button" aria-label="Close how to" style="width: 56px; height: 56px; flex-shrink: 0; padding: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
-              </div>
-              <div style="padding: 16px; display: flex; align-items: flex-start; gap: 16px">
-                <div style="flex-shrink: 0; border: 1px solid {{c.line}}; line-height: 0"><dc-import name="ExercisePicture" exercise="shoulder-press" size="120" theme="{{theme}}" hint-size="120px,120px"></dc-import></div>
-                <p style="margin: 0; min-width: 0; font-size: 15px; line-height: 22px">Elbows under the wrists. Press straight up, 2 s down.</p>
-              </div>
-            </div>
-          </div>
-        </sc-if>
       </div>
 
       <div style="margin-top: 24px; display: grid; grid-template-columns: minmax(0, 1fr) 56px 88px 56px; align-items: center; column-gap: 8px; row-gap: 12px">
-        <span style="min-width: 0; display: flex"><button type="button" aria-label="Show how to load the dumbbell for 8 kg" aria-haspopup="dialog" style="margin-left: -8px; height: 56px; padding: 0 8px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px">WEIGHT<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9v6M6.5 6v12M17.5 6v12M21 9v6M6.5 12h11"></path></svg></button></span>
+        <span style="min-width: 0; display: flex"><sc-if value="{{ex.db}}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="Show how to load the dumbbell for 8 kg" aria-haspopup="dialog" style="margin-left: -8px; height: 56px; padding: 0 8px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px">WEIGHT<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9v6M6.5 6v12M17.5 6v12M21 9v6M6.5 12h11"></path></svg></button></sc-if><sc-if value="{{ex.plain}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}">WEIGHT</span></sc-if></span>
         <button type="button" aria-label="Lower weight" style="width: 56px; height: 56px; padding: 0; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
-        <span style="display: flex; align-items: baseline; justify-content: center; gap: 4px; font-variant-numeric: tabular-nums"><span style="font-size: 40px; font-weight: 300; line-height: 48px">8</span><span style="font-size: 15px; color: {{c.dim}}">kg</span></span>
+        <span style="display: flex; align-items: baseline; justify-content: center; gap: 4px; font-variant-numeric: tabular-nums"><span style="font-size: 40px; font-weight: 300; line-height: 48px">{{ex.kg}}</span><span style="font-size: 15px; color: {{c.dim}}">kg</span></span>
         <button type="button" aria-label="Raise weight" style="width: 56px; height: 56px; padding: 0; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
 
         <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}">REPS</span>
         <button type="button" aria-label="Fewer reps" style="width: 56px; height: 56px; padding: 0; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
-        <span style="display: flex; align-items: baseline; justify-content: center; font-variant-numeric: tabular-nums"><span style="font-size: 40px; font-weight: 300; line-height: 48px">10</span></span>
+        <span style="display: flex; align-items: baseline; justify-content: center; font-variant-numeric: tabular-nums"><span style="font-size: 40px; font-weight: 300; line-height: 48px">{{ex.reps}}</span></span>
         <button type="button" aria-label="More reps" style="width: 56px; height: 56px; padding: 0; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
       </div>
 
@@ -296,6 +285,7 @@ button{cursor:pointer}
             <sc-if value="{{restRunning}}" hint-placeholder-val="{{ true }}"><button type="button" aria-label="Wait 1 minute longer before set 3" style="height: 48px; padding: 0 16px; flex-shrink: 0; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">+1 MIN</button></sc-if>
           </div>
           <div aria-hidden="true" style="height: 3px; background: {{c.off}}"><div style="width: {{restPct}}%; height: 3px; background: {{c.accent}}"></div></div>
+                  <sc-if value="{{tapLine}}" hint-placeholder-val="{{ false }}"><span style="font-size: 15px; line-height: 22px; color: {{c.dim}}">Tap anywhere to hear the rest alarm.</span></sc-if>
         </div>
       </sc-if>
 
@@ -312,12 +302,20 @@ button{cursor:pointer}
         <div style="display: flex; height: 56px; box-sizing: border-box; border: 1px solid {{c.accent}}; background: {{c.accentGrad}}">
           <button type="button" style="flex-grow: 1; border: none; background: none; color: {{c.accentText}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{logLabel}}</button>
           <span aria-hidden="true" style="width: 1px; margin: 12px 0; background: {{c.accent}}; opacity: 0.5"></span>
-          <button type="button" aria-label="More for this set" aria-haspopup="menu" aria-expanded="{{menuExpanded}}" style="width: 56px; flex-shrink: 0; padding: 0; border: none; background: {{chevBg}}; color: {{c.accentText}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{chevPath}}"></path></svg></button>
+          <button type="button" aria-label="More for this set" aria-haspopup="menu" aria-expanded="{{menuExpanded}}" aria-disabled="{{chevDisabled}}" style="width: 56px; flex-shrink: 0; padding: 0; border: none; background: {{chevBg}}; color: {{chevColor}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{chevPath}}"></path></svg></button>
         </div>
+        <sc-if value="{{wakeLine}}" hint-placeholder-val="{{ false }}"><p style="margin: 12px 0 0; font-size: 15px; line-height: 22px; color: {{c.dim}}">The screen may sleep. Open the app at its https:// address to keep it on.</p></sc-if>
       </div>
 
     </div>
   </main>
+  <sc-if value="{{waiting}}" hint-placeholder-val="{{ false }}">
+    <div role="status" style="flex-shrink: 0; box-sizing: border-box; min-height: 56px; padding: 4px 8px 4px 16px; border-top: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px; color: {{c.warn}}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M12 3l10 18H2z"></path><path d="M12 10v5M12 17.5v1"></path></svg>
+      <span style="flex-grow: 1; min-width: 0; font-size: 15px; line-height: 20px">Can't reach the server. 2 waiting on this browser.</span>
+      <button type="button" style="min-height: 44px; padding: 0 12px; flex-shrink: 0; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">RETRY</button>
+    </div>
+  </sc-if>
 
   <nav aria-label="Main" style="height: 64px; flex-shrink: 0; box-sizing: border-box; background: {{c.bg}}; border-top: 1px solid {{c.line}}; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
     <sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
@@ -385,10 +383,40 @@ button{cursor:pointer}
     </div>
   </div>
 </sc-if>
+<!-- ============ HOW TO layer (look layer, GLOSSARY "How-to layer": the picture with NOTE beside it, then STEPS at full
+     width, a step a line with its typed number hanging left; the body scrolls; × its only exit) ============ -->
+<sc-if value="{{howto}}" hint-placeholder-val="{{ false }}">
+  <div aria-hidden="true" style="position: absolute; z-index: 4; inset: 0; background: {{scrim}}"></div>
+  <div role="dialog" aria-modal="true" aria-label="How to do shoulder press" style="position: absolute; z-index: 5; left: {{box.left}}; right: {{box.right}}; top: {{box.top}}; width: {{box.width}}; transform: {{box.tf}}; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); display: flex">
+    <div style="flex-grow: 1; min-width: 0; background: {{c.bg}}; color: {{c.fg}}; font-size: 15px; line-height: 22px; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); display: flex; flex-direction: column">
+      <div style="height: 56px; flex-shrink: 0; display: flex; align-items: center; border-bottom: 1px solid {{c.line}}">
+        <span style="flex-grow: 1; min-width: 0; padding-left: 16px; font-size: 14px; font-weight: 500; letter-spacing: 0.12em; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">HOW TO · SHOULDER PRESS</span>
+        <button type="button" aria-label="Close how to" style="width: 56px; height: 56px; flex-shrink: 0; padding: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+      </div>
+      <div style="max-height: {{box.bodyMax}}; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px">
+        <div style="display: flex; align-items: flex-start; gap: 16px">
+          <div style="flex-shrink: 0; border: 1px solid {{c.line}}; line-height: 0"><dc-import name="ExercisePicture" exercise="shoulder-press" size="120" theme="{{theme}}" hint-size="120px,120px"></dc-import></div>
+          <div style="min-width: 0; display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}">NOTE</span>
+            <span>Grab the 8 kg pair.</span>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}">STEPS</span>
+          <ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px">
+            <sc-for list="{{steps}}" as="st" hint-placeholder-count="5">
+              <li style="display: flex; gap: 8px"><span aria-hidden="true" style="width: 24px; flex-shrink: 0; color: {{c.dim}}; font-variant-numeric: tabular-nums">{{st.n}}</span><span style="min-width: 0">{{st.text}}</span></li>
+            </sc-for>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</sc-if>
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"state":{"editor":"enum","options":["log","rest","over","menu","note","dumbbell"],"default":"log"},"music":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":760}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"state":{"editor":"enum","options":["log","rest","over","menu","howto","dumbbell","start","waiting","variant"],"default":"log"},"music":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":760}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark';
@@ -410,26 +438,47 @@ class Component extends DCLogic {
     // note = the exercise note layer open; dumbbell = the dumbbell load layer open (both over the log state);
     // over = the rest has run out: the alarm sound played once (web only, the device has no speaker), the readout
     // counts up past the rest in the accent, +1 MIN goes (nothing left to extend)
-    const states = ['log', 'rest', 'over', 'menu', 'note', 'dumbbell'];
+    // howto = the how-to layer open (picture, NOTE, STEPS); start = a routine opened and Shoulder press tapped, no set logged yet (opening starts
+    // nothing, S7): no pill, no IN PROGRESS, LOG SET 1, nothing to undo, and the line that says the screen may sleep
+    // (shown over plain HTTP, where the browser grants no wake lock); waiting = resting with no signal after a reload:
+    // the banner counts what waits on this browser, and the alarm waits for a first tap
+    // variant = B2 picked after Skull crushers (B1) had 2 sets: B2's exercises take the block's place, and Skull crushers
+    // stays last with its sets and its tag, so no logged set drops out of view. start: no session runs in this example,
+    // so no pill; were another routine's session running, the pill would show that one.
+    const states = ['log', 'rest', 'over', 'menu', 'howto', 'dumbbell', 'start', 'waiting', 'variant'];
     const state = states.includes(this.props.state) ? this.props.state : 'log';
     const over = state === 'over';
-    const rest = state === 'rest' || state === 'menu' || over;
+    const start = state === 'start';
+    const waiting = state === 'waiting';
+    const rest = state === 'rest' || state === 'menu' || over || waiting;
     const menuOpen = state === 'menu';
-    const note = state === 'note';
+    const note = state === 'howto';
     const dumbbell = state === 'dumbbell';
+    const b2 = state === 'variant';
 
     // The session as on the device (SessionSet.dc.html): name, short name (E13), primary, secondary, sets done of 3, variant tag
-    const list = [
+    const list = b2 ? [
       ['Deadlifts', 'DEADS', 'back,hamstrings', 'glutes,traps', 3, ''],
-      ['Shoulder press', 'PRESS', 'shoulders', 'triceps', rest ? 2 : 1, ''],
+      ['Shoulder press', 'PRESS', 'shoulders', 'triceps', 1, ''],
+      ['Decline press', 'DECL', 'chest', 'triceps', 0, 'B2'],
+      ['Bent-over rows', 'ROWS', 'back', 'biceps', 0, 'B2'],
+      ['Sit-ups', 'SITUP', 'abs', '', 0, 'B2'],
+      ['Reverse raises', 'RAISE', 'shoulders', 'traps', 0, ''],
+      ['Calf raises', 'CALF', 'calves', '', 0, ''],
+      ['Skull crushers', 'SKULL', 'triceps', '', 2, 'B1']
+    ] : [
+      ['Deadlifts', 'DEADS', 'back,hamstrings', 'glutes,traps', start ? 0 : 3, ''],
+      ['Shoulder press', 'PRESS', 'shoulders', 'triceps', start ? 0 : (rest ? 2 : 1), ''],
       ['Reverse raises', 'RAISE', 'shoulders', 'traps', 0, ''],
       ['Calf raises', 'CALF', 'calves', '', 0, ''],
       ['Skull crushers', 'SKULL', 'triceps', '', 0, 'B1'],
       ['Biceps curls', 'CURL', 'biceps', 'forearms', 0, 'B1'],
       ['Russian twists', 'TWIST', 'abs', '', 0, 'B1']
     ];
+    // the shown exercise: the one tapped (Shoulder press), or in start the first with sets left (find_selected: Deadlifts)
+    const shownAt = start ? 0 : 1;
     const rows = list.map(([name, short, pri, sec, done, tag], i) => {
-      const now = i === 1;
+      const now = i === shownAt;
       const complete = done === 3;
       return {
         name, short, pri, sec, tag, now,
@@ -496,16 +545,43 @@ class Component extends DCLogic {
       : { left: '50%', right: 'auto', top: '96px', width: '32rem', tf: 'translateX(-50%)' };
 
     const elapsed = 38 / 90;
+    // the seeded how-to of shoulder press (protocol/seed.json), one step a line, its typed number hanging left
+    const steps = [
+      'Sit or stand tall, dumbbells at shoulder height, palms forward, elbows under your wrists.',
+      'Brace your core and press straight up until your arms are straight overhead.',
+      'Lower under control to shoulder height, about 2 s down.',
+      'Keep your ribs down and your lower back still.',
+      'Avoid arching your back to push the weight up.'
+    ].map((text, i) => ({ n: (i + 1) + '.', text }));
+    // the layer's body scrolls inside the frame: 844 − 2 × 12 − 56 on the phone; 760 − 96 − 56 − 88 wide
+    box.bodyMax = phone ? '762px' : '520px';
     return {
-      c, theme, wide, phone, music, rows, menu, tabs, db, box,
-      resting: rest, note, dumbbell, menuOpen,
-      setLabel: rest ? 'SET 3 OF 3' : 'SET 2 OF 3',
-      bar2: rest ? c.fg : c.accent,
+      c, theme, wide, phone, music, rows, menu, tabs, db, box, steps,
+      ex: start
+        ? { title: 'DEADLIFTS', howAria: 'How to do deadlifts: picture, note and steps', kg: '60', reps: '8', db: false, plain: true }
+        : { title: 'SHOULDER PRESS', howAria: 'How to do shoulder press: picture, note and steps', kg: '8', reps: '10', db: true, plain: false },
+      v: b2
+        ? { b1: 'false', b1Bg: 'transparent', b1Color: c.dim, b2: 'true', b2Bg: c.accentGrad, b2Color: c.accentText }
+        : { b1: 'true', b1Bg: c.accentGrad, b1Color: c.accentText, b2: 'false', b2Bg: 'transparent', b2Color: c.dim },
+      resting: rest, howto: note, dumbbell, menuOpen, waiting,
+      pill: !start,
+      headLabel: start ? 'NOT STARTED' : 'IN PROGRESS',
+      headShort: start ? 'NOT STARTED' : 'IN PROGRESS',
+      // one word for the state on both widths: NOT STARTED (the wide header's line under it says when it starts)
+      headColor: start ? c.dim : c.accentText,
+      homeAria: start ? 'Home' : 'Home. The session keeps running',
+      wakeLine: start,
+      tapLine: waiting,
+      chevDisabled: start ? 'true' : 'false',
+      chevColor: start ? c.off : c.accentText,
+      setLabel: start ? 'SET 1 OF 3' : (rest ? 'SET 3 OF 3' : 'SET 2 OF 3'),
+      bar1: start ? c.accent : c.fg,
+      bar2: start ? c.off : (rest ? c.fg : c.accent),
       bar3: rest ? c.accent : c.off,
       restPct: over ? '100' : (elapsed * 100).toFixed(1),
       restText: over ? '+0:08' : '0:52', restColor: over ? c.accentText : c.fg, restRunning: !over,
       restAria: over ? 'Rest over 8 seconds ago, set 3 is up' : '52 seconds until set 3, of a 1 minute 30 rest',
-      logLabel: rest ? 'LOG SET 3' : 'LOG SET 2',
+      logLabel: start ? 'LOG SET 1' : (rest ? 'LOG SET 3' : 'LOG SET 2'),
       // split log button: the chevron opens a small menu above it with the undo of the last set
       menuExpanded: menuOpen ? 'true' : 'false',
       chevPath: menuOpen ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6',

@@ -16,7 +16,7 @@ button,input,select{font-family:inherit}
 button{cursor:pointer}
 </style>
 </helmet>
-<div style="min-height: 100vh; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; font-size: 15px; line-height: 22px; display: flex; flex-direction: {{L.dir}}; flex-wrap: {{L.wrap}}">
+<div style="position: relative; min-height: 100vh; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; font-size: 15px; line-height: 22px; display: flex; flex-direction: {{L.dir}}; flex-wrap: {{L.wrap}}">
 
   <sc-if value="{{wide}}" hint-placeholder-val="{{ true }}">
     <aside style="flex: 1 1 13rem; box-sizing: border-box; border-right: 1px solid {{c.line}}; padding: 24px 16px; display: flex; flex-direction: column; gap: 24px">
@@ -25,6 +25,13 @@ button{cursor:pointer}
         <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; white-space: nowrap">SIBYL SYSTEM OS</span>
       </div>
       <nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 4px">
+        <sc-if value="{{running}}" hint-placeholder-val="{{ false }}">
+          <a href="#" aria-label="Running session, Routine B, variant B1" style="flex: 1 1 100%; box-sizing: border-box; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-left: 2px solid transparent; color: {{c.accentText}}; text-decoration: none; font-size: 14px; font-weight: 500; letter-spacing: 0.12em; white-space: nowrap">
+            <span aria-hidden="true" style="width: 18px; display: flex; justify-content: center"><span style="width: 8px; height: 8px; border-radius: 4px; background: {{c.accent}}"></span></span>
+            <span>ROUTINE B · B1</span>
+          </a>
+          <div aria-hidden="true" style="flex: 1 1 100%; height: 1px; margin: 8px 0; background: {{c.line}}"></div>
+        </sc-if>
         <sc-for list="{{menu}}" as="m" hint-placeholder-count="6">
           <a href="#" aria-current="{{m.current}}" style="flex: 1 1 6.5rem; box-sizing: border-box; min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-left: 2px solid {{m.mark}}; background: {{m.bg}}; color: {{m.color}}; text-decoration: none; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{m.icon}}"></path></svg>
@@ -48,8 +55,11 @@ button{cursor:pointer}
   </sc-if>
 
   <sc-if value="{{phone}}" hint-placeholder-val="{{ false }}">
-    <header style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 16px; display: flex; align-items: center; border-bottom: 1px solid {{c.line}}">
-      <h1 style="margin: 0; font-size: 20px; font-weight: 400; line-height: 24px; letter-spacing: 0.04em">DASHBOARD</h1>
+    <header style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 8px 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid {{c.line}}">
+      <h1 style="margin: 0; min-width: 0; font-size: 20px; font-weight: 400; line-height: 24px; letter-spacing: 0.04em">DASHBOARD</h1>
+      <sc-if value="{{running}}" hint-placeholder-val="{{ false }}">
+        <a href="#" aria-label="Running session, Routine B, variant B1" style="height: 44px; flex-shrink: 0; padding: 0 8px; display: flex; align-items: center; gap: 8px; color: {{c.accentText}}; text-decoration: none; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; white-space: nowrap"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 4px; background: {{c.accent}}"></span>ROUTINE B · B1</a>
+      </sc-if>
     </header>
   </sc-if>
 
@@ -109,27 +119,25 @@ button{cursor:pointer}
         </div>
       </section>
 
-      <!-- NEXT as the device's split bar (GLOSSARY), a line over it: the label with the reason at that line's end (label
+      <!-- NEXT as the device's split bar (GLOSSARY): a line over it, the label with the reason at that line's end (label
            style, dim; the plain rotation has none: NEXT says it already), over the routine and its variant in accent.
-           The whole bar is one link, to the routine's editor, so it ends in the web's forward chevron (a page opens),
-           not the device's look for starting a session. A reason too long for the label line goes under NEXT: our
-           words are never cut. Its text lines up with the page's left edge. Its line is as wide as the header's: the
-           page's when wide, where only its hover runs 16 px past it, and the screen's on a phone (below 900 px). While
-           a session runs on the device (GLOSSARY "Running session") the label reads IN PROGRESS, with its sets at the
-           line's end and its routine and variant (tweak reason: running); the bar still opens the routine's editor.
-           The device's OTHER ROUTINE part comes with the web session (plan 5b): until then the web has nothing to
-           start, and ROUTINES is in the menu. -->
-      <section aria-label="{{barLabel}}" style="margin: {{L.readGap}} {{barSection}} 0; border-top: 1px solid {{c.line}}">
-        <a href="#" style="box-sizing: border-box; min-height: 72px; margin: 0 {{barLink}}; padding: 12px 16px; color: {{c.fg}}; text-decoration: none; display: flex; align-items: center; gap: 16px">
-          <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
-            <span style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">
-              <span>{{barLabel}}</span>
-              <span>{{reason}}</span>
-            </span>
-            <span style="font-size: 18px; line-height: 24px">Routine B <span style="color: {{c.accentText}}">B1</span></span>
+           The main part opens the session page (plan 5b: NEXT the routine not started yet, IN PROGRESS the running
+           session); after a divider the 56 px down-chevron part opens OTHER ROUTINE, never while a session runs. A reason
+           too long for the label line goes under NEXT: our words are never cut. Its text lines up with the page's left
+           edge; its line is as wide as the header's (the page's when wide, where only the hover runs 16 px past it; the
+           screen's on a phone). -->
+      <section aria-label="{{barLabel}}" style="margin: {{L.readGap}} {{barSection}} 0; border-top: 1px solid {{c.line}}; display: flex; align-items: stretch">
+        <a href="#" style="flex-grow: 1; min-width: 0; box-sizing: border-box; min-height: 72px; margin: 0 {{barMainEnd}} 0 {{barLink}}; padding: 12px 16px; color: {{c.fg}}; text-decoration: none; display: flex; flex-direction: column; justify-content: center; gap: 4px">
+          <span style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">
+            <span>{{barLabel}}</span>
+            <span>{{reason}}</span>
           </span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0; color: {{c.dim}}"><path d="M9 5l7 7-7 7"></path></svg>
+          <span style="font-size: 18px; line-height: 24px">Routine B <span style="color: {{c.accentText}}">B1</span></span>
         </a>
+        <sc-if value="{{chevPart}}" hint-placeholder-val="{{ true }}">
+          <span aria-hidden="true" style="width: 1px; flex-shrink: 0; margin: 16px 0; background: {{c.line}}"></span>
+          <button type="button" aria-label="Other routine" aria-haspopup="dialog" aria-expanded="{{otherExpanded}}" style="width: 56px; flex-shrink: 0; margin-right: {{barLink}}; padding: 0; border: none; background: {{chevBg}}; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+        </sc-if>
       </section>
 
     </div>
@@ -145,9 +153,27 @@ button{cursor:pointer}
       </sc-for>
     </nav>
   </sc-if>
+
+  <!-- OTHER ROUTINE (look or quick-choice layer, DESIGN-LANGUAGE "Close or back"): the other startable routines with
+       their next variant, never the bar's own; a row opens that routine's session page, not started yet. The seed has
+       one other routine, so one row. -->
+  <sc-if value="{{other}}" hint-placeholder-val="{{ false }}">
+    <div aria-hidden="true" style="position: absolute; z-index: 4; inset: 0; background: {{scrim}}"></div>
+    <div role="dialog" aria-modal="true" aria-label="Other routine" style="position: absolute; z-index: 5; left: {{box.left}}; right: {{box.right}}; top: {{box.top}}; width: {{box.width}}; transform: {{box.tf}}; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); display: flex">
+      <div style="flex-grow: 1; min-width: 0; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); display: flex; flex-direction: column">
+        <div style="height: 56px; flex-shrink: 0; display: flex; align-items: center; border-bottom: 1px solid {{c.line}}">
+          <span style="flex-grow: 1; min-width: 0; padding-left: 16px; font-size: 14px; font-weight: 500; letter-spacing: 0.12em; line-height: 20px; white-space: nowrap">OTHER ROUTINE</span>
+          <button type="button" aria-label="Close other routine" style="width: 56px; height: 56px; flex-shrink: 0; padding: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+        </div>
+        <div role="list" style="display: flex; flex-direction: column; padding: 8px 0">
+          <button type="button" role="listitem" aria-label="Routine A, variant A2" style="min-height: 56px; box-sizing: border-box; padding: 0 16px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 8px; text-align: left; font-size: 18px; line-height: 24px">Routine A <span style="color: {{c.accentText}}">A2</span></button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"reason":{"editor":"enum","options":["rested","rotation","running"],"default":"rested"},"$preview":{"width":1280,"height":600}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"reason":{"editor":"enum","options":["rested","rotation","running","other"],"default":"rested"},"$preview":{"width":1280,"height":600}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark';
@@ -229,16 +255,31 @@ class Component extends DCLogic {
 
     // The bar's reason: the plain rotation shows none (NEXT says it already); a rested pick says why. A running session
     // (GLOSSARY: its newest set under 2 h old) is IN PROGRESS with its sets there instead.
-    const pick = this.props.reason ?? 'rested';
-    const barLabel = pick === 'running' ? 'IN PROGRESS' : 'NEXT';
-    const reason = { rested: 'BACK AND HAMSTRINGS RESTED 3 DAYS', rotation: '', running: '3 SETS LOGGED' }[pick];
+    // other = rested with OTHER ROUTINE open. The bar's main part opens the session page (NEXT: Routine B · B1 not
+    // started yet; IN PROGRESS: the running session), so it has no forward chevron; with NEXT a divider and the 56 px
+    // down-chevron part open OTHER ROUTINE (the device's split bar). A running session has no chevron part, and shows the
+    // session pill (the side menu's first item when wide, the top bar's end on a phone).
+    const pick = ['rested', 'rotation', 'running', 'other'].includes(this.props.reason) ? this.props.reason : 'rested';
+    const running = pick === 'running';
+    const other = pick === 'other';
+    const barLabel = running ? 'IN PROGRESS' : 'NEXT';
+    const reason = { rested: 'BACK AND HAMSTRINGS RESTED 3 DAYS', rotation: '', running: '3 SETS LOGGED', other: 'BACK AND HAMSTRINGS RESTED 3 DAYS' }[pick];
+    const chevPart = !running;
+    const otherExpanded = other ? 'true' : 'false';
+    const chevBg = other ? c.accentFill : 'none';
+    // phone: the device's frame, 12 px from the screen edges; wide: a dialog centred on the page
+    const box = phone
+      ? { left: '12px', right: '12px', top: '12px', width: 'auto', tf: 'none' }
+      : { left: '50%', right: 'auto', top: '96px', width: '32rem', tf: 'translateX(-50%)' };
+    const scrim = dark ? 'rgba(5,8,12,0.78)' : 'rgba(255,255,255,0.8)';
 
     // The bar's line keeps to the header line's width: the page's when wide (the hover runs past), the screen's on a phone.
     const barSection = phone ? '-16px' : '0';
     const barLink = phone ? '0' : '-16px';
+    const barMainEnd = chevPart ? '0' : barLink;
 
     return { c, theme, wide, phone, L, menu, tabs, months, rowLabels, mapAlt, yearWeeks, yearFulfilled, reason, barLabel,
-      barSection, barLink };
+      barSection, barLink, barMainEnd, running, other, chevPart, otherExpanded, chevBg, box, scrim };
   }
 }
 </script>
