@@ -11,7 +11,7 @@
 
 - Tablet (900–1199 px): the side menu folds to an 80 px menu rail (icons over 12 px labels) whose MENU opens the side
   menu itself as a layer from the left. Wherever a list and its editor do not fit side by side (the exercises under
-  976 px of column, a routine's rows and selected exercise under 888 px) the editor is a panel from the right over the
+  976 px of column, a routine's rows and selected exercise under 872 px) the editor is a panel from the right over the
   list, with its SAVE in its foot, instead of stacking far below it (`WebTablet.dc.html`). `SbLayer` `side`,
   `useSbFits`, `SbNavItem.short`, `--sb-width-panel`.
 - Motion (DESIGN-LANGUAGE "Motion (web app)"), all of it off with reduced motion: a page's sections fade and rise in one

@@ -49,7 +49,7 @@ Mockup `WebTablet.dc.html` (1024 × 1366, 1366 × 1024, 908 × 1000).
   shell's width, so it cannot switch back and forth.
 - **An editor never stacks under its list.** Where a list and its editor fit side by side (in the page's column:
   the exercises need 976 px, with each name and muscles line whole; a routine's rows and its selected exercise
-  888 px), they sit side by side, never wrapping. Under that the editor is a **panel** from the right over the list
+  872 px), they sit side by side, never wrapping. Under that the editor is a **panel** from the right over the list
   (28rem, at most the window less the rail): scrim, × (through the unsaved-changes guard), Escape, a press on the
   scrim; the focus is held in it and goes back to the row it was opened from. Its SAVE and the unsaved-changes
   status are in its foot (the routine's panel's SAVE saves the routine, named so). Exercises: the address names the
