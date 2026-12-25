@@ -57,10 +57,10 @@ const week = (start: string, days: string[] = [], target = 2): Week => ({
 
 const reply = (...weeks: Week[]): TrainingDaysReply => ({ range: 'all', target: 2, weeks });
 
-/** Every Monday from 29 Dec 2025 to `last`, each fulfilled. */
+/** Every Monday from 22 Dec 2025 (a week of ISO 2025) to `last`, each fulfilled. */
 function allFulfilled(last: string): TrainingDaysReply {
   const weeks: Week[] = [];
-  for (let at = Date.UTC(2025, 11, 29); ; at += 7 * 86_400_000) {
+  for (let at = Date.UTC(2025, 11, 22); ; at += 7 * 86_400_000) {
     const start = new Date(at).toISOString().slice(0, 10);
     weeks.push({ start, count: 2, fulfilled: true, days: [start] });
     if (start >= last) return reply(...weeks);
@@ -204,8 +204,13 @@ test.each([
 });
 
 test('the server gone: the banner alone says so', async () => {
-  const gone = () => Promise.reject(new ApiError(0, 'offline', 'no'));
-  await open({ api: { changes: gone, trainingDays: gone } });
+  const gone = new ApiError(0, 'offline', 'no');
+  const changes = vi
+    .fn<ApiClient['changes']>()
+    .mockResolvedValueOnce({ records: seedRecords, next: 9999, more: false, db_id: 'd' })
+    .mockRejectedValue(gone);
+  const { replica } = await open({ api: { changes, trainingDays: () => Promise.reject(gone) } });
+  await act(() => replica.refresh().catch(() => {}));
   expect(screen.getAllByRole('alert')).toHaveLength(1);
 });
 

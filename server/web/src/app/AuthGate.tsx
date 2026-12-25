@@ -46,7 +46,7 @@ export function AuthGate({ replica, onSessionLost }: AuthGateProps) {
   const enter = useCallback(
     async (username: string) => {
       const before = ended.current;
-      // Without an answer the app opens empty, says so, and fills at the next refresh.
+      // A failed one opens the app too: the frame says so, and the next refresh or RETRY fills it.
       await replica.load().catch(() => {});
       if (ended.current !== before) return;
       setAlreadySetUp(false);

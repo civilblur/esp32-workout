@@ -1,14 +1,15 @@
 /** The signed-in app: the shell with its navigation, and the page of the address. */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { SbAppShell, SbBox, SbButton, SbDivider, SbPage, SbText, useSbWidth, type SbNavItem } from '../ds';
+import { useReplica } from '../model/ReplicaProvider';
 import { useApi } from './context';
 import { copy } from './copy';
 import { DashboardPage } from './pages/DashboardPage';
 import { DeviceSummary, MorePage } from './pages/MorePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { hrefOf, leave, openInApp, redirect, useRoute, type Route } from './router';
-import { ServerBanner } from './ServerBanner';
+import { LoadFailed, ServerBanner } from './ServerBanner';
 import { useDeviceStatus, type DeviceStatus } from './useDeviceStatus';
 
 type Section = 'dashboard' | 'stats' | 'routines' | 'exercises' | 'equipment' | 'settings' | 'more';
@@ -50,12 +51,24 @@ function useVersion(): string {
   return version;
 }
 
+/** Whether the records have come, and if not whether the last try failed. */
+function useLoad() {
+  const replica = useReplica();
+  const subscribe = useCallback((listener: () => void) => replica.subscribeExchanges(listener), [replica]);
+  const loaded = useSyncExternalStore(subscribe, () => replica.loaded());
+  const failed = useSyncExternalStore(subscribe, () => replica.loadError());
+  return { loaded, failed };
+}
+
 export function AppFrame({ username, onLogOut }: { username: string; onLogOut: () => void }) {
   const route = useRoute();
   // The window's width, which is the shell's: asked outside the shell, right from the first render.
   const wide = useSbWidth() === 'wide';
   const device = useDeviceStatus();
   const version = useVersion();
+  const { loaded, failed } = useLoad();
+  // MORE and a wrong address show nothing of the records.
+  const needsRecords = route.name !== 'more' && route.name !== 'not_found';
   const viewport = useRef<HTMLDivElement>(null);
   const section = sectionOf(route);
   const [path] = hrefOf(route).split('?');
@@ -87,8 +100,16 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
       onNavigate={openInApp}
       viewportRef={viewport}
     >
-      <Page route={route} device={device} version={version} onLogOut={logOut} />
-      <ServerBanner />
+      {needsRecords && !loaded ? (
+        <SbPage title={copy.nav[sectionOf(route) as Section]} {...wayBack(route)}>
+          {failed && <LoadFailed />}
+        </SbPage>
+      ) : (
+        <>
+          <Page route={route} device={device} version={version} onLogOut={logOut} />
+          <ServerBanner />
+        </>
+      )}
     </SbAppShell>
   );
 }
@@ -129,9 +150,14 @@ interface PageProps {
   onLogOut: () => void;
 }
 
+/** The phone's way back to MORE, on the pages reached through it. */
+function wayBack(route: Route) {
+  if (route.name !== 'equipment' && route.name !== 'settings') return {};
+  return { back: { label: copy.nav.more, href: hrefOf({ name: 'more' }) }, titlePlacement: 'bar' as const };
+}
+
 /** The pages still to come show their title only. */
 function Page({ route, device, version, onLogOut }: PageProps) {
-  const toMore = { label: copy.nav.more, href: hrefOf({ name: 'more' }) };
   switch (route.name) {
     case 'dashboard':
       return <DashboardPage />;
@@ -142,7 +168,7 @@ function Page({ route, device, version, onLogOut }: PageProps) {
     case 'equipment':
     case 'settings':
       return (
-        <SbPage key={route.name} title={copy.nav[route.name]} back={toMore} titlePlacement="bar">
+        <SbPage key={route.name} title={copy.nav[route.name]} {...wayBack(route)}>
           {null}
         </SbPage>
       );

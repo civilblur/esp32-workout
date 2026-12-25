@@ -82,6 +82,8 @@ export const copy = {
     noDevice: 'No device paired',
   },
   leave: { title: 'Leave without saving?', leave: 'LEAVE' },
+  /** In a page's place when the first load of the records failed. */
+  load: { failed: "Can't load your data." },
   banner: { offline: "Can't reach the server.", retry: 'RETRY' },
   stale: 'This changed elsewhere since you opened it. Your changes are kept: SAVE again to replace it.',
   unsaved: 'Unsaved changes',

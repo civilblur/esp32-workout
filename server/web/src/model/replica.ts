@@ -94,6 +94,7 @@ export class Replica {
   private readonly listeners = new Set<() => void>();
   private queue: Promise<unknown> = Promise.resolve();
   private unanswered = false;
+  private failedLoad = false;
   private readonly exchangeListeners = new Set<() => void>();
   /** Counts the clears: what was asked for before the last one no longer lands. */
   private epoch = 0;
@@ -103,13 +104,13 @@ export class Replica {
   /** Every record from the start. What was held stays until the last page is in. */
   load(): Promise<void> {
     const at = this.epoch;
-    return this.inTurn(() => this.pullAll(at));
+    return this.inTurn(at, () => this.pullAll(at));
   }
 
   /** What changed since the last pull. */
   refresh(): Promise<void> {
     const at = this.epoch;
-    return this.inTurn(() => this.pullNew(at));
+    return this.inTurn(at, () => this.pullNew(at));
   }
 
   /** Forgets every record, at the end of a session. The next load or refresh pulls from the start. */
@@ -119,13 +120,14 @@ export class Replica {
     this.cursor = 0;
     this.dbId = null;
     this.unanswered = false;
+    this.failedLoad = false;
     this.changed();
   }
 
   /** Writes to the server and takes the stored versions. Throws `StaleError` when a record changed meanwhile. */
   save(writes: WebWrite[]): Promise<PulledRecord[]> {
     const at = this.epoch;
-    return this.inTurn(async () => {
+    return this.inTurn(at, async () => {
       let reply;
       try {
         reply = await this.api.writeRecords(writes);
@@ -158,9 +160,19 @@ export class Replica {
     };
   }
 
-  /** The last load, refresh or save got no answer from the server. */
+  /** The server did not answer the last load, refresh or save, or failed it (5xx). */
   offline(): boolean {
     return this.unanswered;
+  }
+
+  /** A pull has succeeded: until then an empty snapshot says nothing about the database. */
+  loaded(): boolean {
+    return this.dbId !== null;
+  }
+
+  /** Nothing is loaded yet, and the last try failed. */
+  loadError(): boolean {
+    return this.failedLoad;
   }
 
   /** Told after every load, refresh and save, whether it changed a record or not. */
@@ -172,14 +184,14 @@ export class Replica {
   }
 
   /** One exchange with the server at a time, so an older answer never lands on a newer one. */
-  private inTurn<T>(task: () => Promise<T>): Promise<T> {
+  private inTurn<T>(at: number, task: () => Promise<T>): Promise<T> {
     const result = this.queue.then(task).then(
       (value) => {
-        this.exchanged(false);
+        this.exchanged(at);
         return value;
       },
       (error: unknown) => {
-        this.exchanged(error instanceof ApiError && error.code === 'offline');
+        this.exchanged(at, { error });
         throw error;
       },
     );
@@ -187,8 +199,13 @@ export class Replica {
     return result;
   }
 
-  private exchanged(unanswered: boolean): void {
-    this.unanswered = unanswered;
+  private exchanged(at: number, failure?: { error: unknown }): void {
+    // One begun before `clear` says nothing about what is held now.
+    if (at === this.epoch) {
+      const error = failure?.error;
+      this.unanswered = error instanceof ApiError && (error.code === 'offline' || error.status >= 500);
+      this.failedLoad = failure !== undefined && !this.loaded();
+    }
     // On their own turn: one that throws must not fail the exchange it is told of.
     for (const listener of this.exchangeListeners) queueMicrotask(listener);
   }

@@ -22,7 +22,8 @@
   map and the year's fulfilled weeks.
 - The app's frame (`src/app`): the router, the first account and the login, the shell with its navigation and the
   device status, the phone's MORE page, the banner for an unreached server and the guard for unsaved changes. The
-  replica says whether the server answered it (`offline`, `subscribeExchanges`).
+  replica says whether the server answered it (`offline`, `subscribeExchanges`; 5xx counts) and whether it has loaded
+  (`loaded`, `loadError`). Until it has, a page that shows records gives way to "Can't load your data." with RETRY.
 - The model (`src/model`): the records, the replica of them and its React provider, record ids, kg, local days and
   what counts.
 - The rules (`src/model`), with the device's answers: the next-routine suggestion, the dumbbell plan, the dashboard's

@@ -225,11 +225,48 @@ test('knows whether the server answered the last exchange, and tells each one', 
   await expect(replica.save([write])).rejects.toBe(offline);
   expect(replica.offline()).toBe(true);
   await replica.refresh();
-  // An answer, though a refusal, is not offline.
+  // A server that fails is as good as one that is gone.
   await expect(replica.refresh()).rejects.toThrow();
-  expect(replica.offline()).toBe(false);
+  expect(replica.offline()).toBe(true);
   expect(exchanges).toBe(5);
   stop();
+});
+
+test('a refusal is an answer', async () => {
+  const { api } = fakeApi([page([]), new ApiError(400, 'bad_request', 'no')]);
+  const replica = new Replica(api);
+  await replica.load();
+  await expect(replica.refresh()).rejects.toThrow();
+  expect(replica.offline()).toBe(false);
+});
+
+test.each([
+  ['no answer', new ApiError(0, 'offline', 'no')],
+  ['a 500', new ApiError(500, 'internal', 'no')],
+  ['busy', new ApiError(503, 'busy', 'no')],
+])('not loaded until a pull succeeds; %s is a load error until then', async (_, error) => {
+  const { api } = fakeApi([error, page([]), error]);
+  const replica = new Replica(api);
+  expect([replica.loaded(), replica.loadError()]).toEqual([false, false]);
+  await expect(replica.load()).rejects.toBe(error);
+  expect([replica.loaded(), replica.loadError()]).toEqual([false, true]);
+  await replica.refresh();
+  expect([replica.loaded(), replica.loadError()]).toEqual([true, false]);
+  // A later failure keeps what was loaded.
+  await expect(replica.refresh()).rejects.toBe(error);
+  expect([replica.loaded(), replica.loadError()]).toEqual([true, false]);
+  replica.clear();
+  expect([replica.loaded(), replica.loadError()]).toEqual([false, false]);
+});
+
+test('a load that fails after clear says nothing about the next session', async () => {
+  const { api } = fakeApi([new ApiError(500, 'internal', 'no')]);
+  const replica = new Replica(api);
+  const loading = replica.load();
+  await Promise.resolve();
+  replica.clear();
+  await expect(loading).rejects.toThrow();
+  expect([replica.loadError(), replica.offline()]).toEqual([false, false]);
 });
 
 test('clear drops the records, tells the subscribers, and the next load starts over', async () => {

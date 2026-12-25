@@ -17,20 +17,26 @@ export function Warning({ code, children }: { code?: string; children: ReactNode
   );
 }
 
-export function OfflineNotice({ onRetry }: { onRetry: () => void }) {
+export function OfflineNotice({ onRetry, text = copy.banner.offline }: { onRetry: () => void; text?: string }) {
   return (
     <SbBox direction="row" gap="md" align="center" justify="between" wrap>
-      <Warning>{copy.banner.offline}</Warning>
+      <Warning>{text}</Warning>
       <SbButton label={copy.banner.retry} onClick={onRetry} />
     </SbBox>
   );
 }
 
-/** The server did not answer the replica: the banner is up. */
+/** The server did not answer the replica, or failed it: the banner is up. */
 export function useServerOffline(): boolean {
   const replica = useReplica();
   const subscribe = useCallback((listener: () => void) => replica.subscribeExchanges(listener), [replica]);
   return useSyncExternalStore(subscribe, () => replica.offline());
+}
+
+/** In a page's place while the records have never come: an empty page would read as an empty database. */
+export function LoadFailed() {
+  const replica = useReplica();
+  return <OfflineNotice text={copy.load.failed} onRetry={() => void replica.refresh().catch(() => {})} />;
 }
 
 /** Stays at the foot of the page while the server does not answer the replica. */

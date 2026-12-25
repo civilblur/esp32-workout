@@ -163,11 +163,56 @@ test('the device status is read again with each refresh of the records', async (
   expect(screen.getByText('Synced 11:00')).toBeInTheDocument();
 });
 
-test('the banner shows while the server is not reached, and RETRY asks again', async () => {
-  const offline = new ApiError(0, 'offline', 'no');
-  const page = { records: [], next: 0, more: false, db_id: 'd' };
-  const changes = vi.fn<ApiClient['changes']>().mockRejectedValueOnce(offline).mockResolvedValue(page);
+test.each([
+  ['offline', new ApiError(0, 'offline', 'no')],
+  ['500', new ApiError(500, 'internal', 'no')],
+  ['503', new ApiError(503, 'busy', 'no')],
+])('a first load that fails (%s): no page, one notice, and RETRY loads', async (_, error) => {
+  const loaded = { records: [], next: 0, more: false, db_id: 'd' };
+  const changes = vi.fn<ApiClient['changes']>().mockRejectedValueOnce(error).mockResolvedValue(loaded);
   const { user } = await open('/', 1280, { changes });
+  expect(title()).toBe(copy.nav.dashboard);
+  expect(screen.getAllByRole('alert')).toHaveLength(1);
+  expect(screen.getByRole('alert')).toHaveTextContent(copy.load.failed);
+  expect(screen.queryByText(copy.dashboard.noSession)).not.toBeInTheDocument();
+  expect(screen.queryByText(copy.dashboard.noRoutine)).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: copy.banner.retry }));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByText(copy.dashboard.noSession)).toBeInTheDocument();
+});
+
+test.each(['/stats', '/routines', '/exercises', '/equipment', '/settings'])(
+  '%s has the failed load too',
+  async (path) => {
+    await open(path, 1280, { changes: () => Promise.reject(new ApiError(500, 'internal', 'no')) });
+    expect(screen.getByRole('alert')).toHaveTextContent(copy.load.failed);
+  },
+);
+
+test('a phone keeps its way back when the load failed', async () => {
+  await open('/settings', 390, { changes: () => Promise.reject(new ApiError(500, 'internal', 'no')) });
+  expect(within(screen.getByRole('main')).getByRole('link', { name: copy.nav.more })).toHaveAttribute('href', '/more');
+});
+
+test('MORE still works without the records', async () => {
+  await open('/more', 390, { changes: () => Promise.reject(new ApiError(500, 'internal', 'no')) });
+  expect(screen.getByRole('button', { name: copy.frame.logOut })).toBeInTheDocument();
+  expect(screen.queryByText(copy.load.failed)).not.toBeInTheDocument();
+});
+
+test.each([
+  ['offline', new ApiError(0, 'offline', 'no')],
+  ['500', new ApiError(500, 'internal', 'no')],
+])('a later failed pull (%s) keeps the page and shows the banner, and RETRY asks again', async (_, error) => {
+  const loaded = { records: [], next: 0, more: false, db_id: 'd' };
+  const changes = vi
+    .fn<ApiClient['changes']>()
+    .mockResolvedValueOnce(loaded)
+    .mockRejectedValueOnce(error)
+    .mockResolvedValue(loaded);
+  const { user, replica } = await open('/', 1280, { changes });
+  await act(() => replica.refresh().catch(() => {}));
+  expect(screen.getByText(copy.dashboard.noSession)).toBeInTheDocument();
   expect(screen.getByRole('alert')).toHaveTextContent(copy.banner.offline);
   await user.click(screen.getByRole('button', { name: copy.banner.retry }));
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
