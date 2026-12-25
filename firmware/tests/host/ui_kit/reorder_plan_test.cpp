@@ -151,3 +151,27 @@ TEST_CASE("reorder_plan: the page scrolls no further than shows the lifted row's
   frame.list_top = kViewTop + 40;
   CHECK(ui_kit::get_auto_scroll_px(kViewTop, 300, frame, 33) == 0);
 }
+
+TEST_CASE("reorder_plan: a list of one row has nowhere to go") {
+  constexpr std::array<ReorderRow, 1> one{{{0, 56}}};
+  CHECK_FALSE(ui_kit::is_reorderable(one.size()));
+  CHECK(ui_kit::is_reorderable(kRows.size()));
+  CHECK(ui_kit::get_reorder_slot(one, 0, ui_kit::get_lifted_top(one, 0, 20, 400, 0)) == 0);
+  CHECK(ui_kit::get_reorder_shifts(one, 0, 0) == std::vector<int32_t>{0});
+  CHECK_FALSE(ui_kit::get_reorder_move(0, 0, false));
+}
+
+TEST_CASE("reorder_plan: one drag at a time in a list, whichever of its groups holds it") {
+  ui_kit::ReorderGuard guard;
+  const int b1 = 0;
+  const int b2 = 0;
+  CHECK(guard.try_start(&b1));
+  CHECK(guard.is_busy());
+  CHECK_FALSE(guard.try_start(&b2));  // B2 lifts while B1 is lifted or settling: refused
+  CHECK_FALSE(guard.try_start(&b1));  // and B1 can't lift a second row either
+  guard.end(&b2);                     // only the holder ends it
+  CHECK(guard.is_busy());
+  guard.end(&b1);
+  CHECK_FALSE(guard.is_busy());
+  CHECK(guard.try_start(&b2));
+}

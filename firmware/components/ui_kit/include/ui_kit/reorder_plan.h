@@ -41,6 +41,28 @@ int32_t get_lifted_top(std::span<const ReorderRow> rows, size_t from, int32_t pr
 // cancelled (the finger lost, the page left): then it slides back and nothing is saved.
 std::optional<std::pair<size_t, size_t>> get_reorder_move(size_t from, size_t to, bool is_cancelled);
 
+// A list of fewer than two rows can't be reordered: it gets no drag handle.
+constexpr bool is_reorderable(size_t row_count) { return row_count >= 2; }
+
+// One drag at a time per list. The groups of one list (each variant's rows under its header) share one guard: a lift
+// in one group while another group's row is lifted or settling would move rows under it. try_start takes it for a
+// group (false when any group holds it, that one included); end frees it, only for the group that holds it.
+class ReorderGuard {
+ public:
+  bool try_start(const void* group) {
+    if (owner_ != nullptr) return false;
+    owner_ = group;
+    return true;
+  }
+  void end(const void* group) {
+    if (owner_ == group) owner_ = nullptr;
+  }
+  bool is_busy() const { return owner_ != nullptr; }
+
+ private:
+  const void* owner_ = nullptr;
+};
+
 // The auto-scroll: within kAutoScrollZonePx of the page's visible top or bottom (one row), the page scrolls toward that
 // edge, from 0 at the zone's inner end up to kAutoScrollMaxPxPerS at the edge and past it. Only toward the edge the
 // finger has moved to since the lift, so a row lifted near an edge stays put until it is dragged that way.
