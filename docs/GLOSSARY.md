@@ -40,6 +40,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Group bar | A muscle group's bar in the muscles view: last week's main sets, then its helping sets, and a mark at the range's average. | Sets per muscle group |
 | Bucket | How a per-exercise series groups its points: per session, or per calendar month past 100 points. | Batch |
 | Rest timer | The countdown that starts by itself when a set is logged; its length is set per exercise. | |
+| Rest alarm | The sound the web app plays once when a rest runs out (Off, Chime, Pulse, Bell, Triple beep), kept in the `settings` record as `rest_alarm`; the device has no speaker. | Rest timer |
 | Heat map | The home screen when not training: one dot per day, lit if you trained that day, columns of weeks; a week with the target's number of lit dots is fulfilled. Binary, no shades. | Graph |
 | Fulfilled week | A week with at least as many training days as the weekly target. | |
 | Trigger button | A button that runs a Home Assistant script, scene, automation or button you pick (from esp32-music-display). | |

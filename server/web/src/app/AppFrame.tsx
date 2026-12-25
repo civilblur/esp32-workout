@@ -10,6 +10,7 @@ import { EquipmentPage } from './pages/equipment/EquipmentPage';
 import { ExercisesPage } from './pages/exercises/ExercisesPage';
 import { DeviceSummary, MorePage } from './pages/MorePage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { SettingsPage } from './pages/settings/SettingsPage';
 import { hrefOf, leave, openInApp, redirect, useRoute, type Route } from './router';
 import { LoadFailed, ServerBanner } from './ServerBanner';
 import { useDeviceStatus, type DeviceStatus } from './useDeviceStatus';
@@ -174,11 +175,7 @@ function Page({ route, device, version, onLogOut }: PageProps) {
     case 'equipment':
       return <EquipmentPage />;
     case 'settings':
-      return (
-        <SbPage key={route.name} title={copy.nav[route.name]} {...wayBack(route)}>
-          {null}
-        </SbPage>
-      );
+      return <SettingsPage />;
     default: {
       const title = copy.nav[sectionOf(route) as Section];
       return (

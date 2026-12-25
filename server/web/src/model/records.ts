@@ -24,7 +24,7 @@ export type MuscleGroup = (typeof MUSCLE_GROUPS)[number];
 const EQUIPMENT = ['dumbbell', 'barbell', 'bodyweight', 'machine'] as const;
 export type Equipment = (typeof EQUIPMENT)[number];
 
-const REST_ALARMS = ['off', 'chime', 'pulse', 'bell', 'triple_beep'] as const;
+export const REST_ALARMS = ['off', 'chime', 'pulse', 'bell', 'triple_beep'] as const;
 export type RestAlarm = (typeof REST_ALARMS)[number];
 
 type Data = Record<string, unknown>;
