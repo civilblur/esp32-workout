@@ -1,6 +1,6 @@
 #pragma once
 // The running app (internal to the app slice): the first-run setup until its flow is done, then the five-tab frame with
-// HOME selected (HomeController fills it; each tab's controller fills its content; MUSIC is empty); a tap on a tab selects it. The
+// HOME selected (HomeController fills it; each tab's controller fills its content); a tap on a tab selects it. The
 // session screen (SessionController) takes the frame's place until ‹ HOME. In a safe start: the one safe-start screen
 // and nothing else (no Wi-Fi, no setup). Everything runs on the main loop (the LVGL lock held on the device).
 #include <memory>

@@ -736,7 +736,7 @@ device only logs exercises it holds).
 - Create: `components/history/include/history/ui/{stats_view,stats_screen}.h` (the view header pure),
   `components/history/src/ui/{stats_screen,stats_view_copy}.cpp`, `components/ui_kit/src/ui/{point_chart,group_bar}.cpp`,
   `components/app/src/ui/stats_controller.{h,cpp}`, `sim/scenarios/sim_scenarios_stats.cpp`
-- Modify: `components/ui_kit/include/ui_kit/{widgets,widget_specs,roles}.h` (+ `src/ui/roles.cpp`: the 42 px `Size`),
+- Modify: `components/ui_kit/include/ui_kit/{widgets,widget_specs,roles}.h` (+ `src/ui/roles.cpp`: the 48 px switch row `Size`),
   `components/app/src/ui/app_controller.cpp`, `components/copy/include/copy/copy_table.inc`,
   `components/demo/include/demo/demo_training.h` + `components/demo/src/service/demo_training.cpp` (a year of
   history), `sim/sim_app.{h,cpp}` (`AppStart::History::year`), `sim/sim_scenarios.cpp`
@@ -768,10 +768,10 @@ device only logs exercises it holds).
     `no_sets_in_range`; nothing logged at all → `stats_empty`. Muscles view — the header row (SETS, MAIN / HELPING
     legend, LAST, AVG) and 12 rows (name `body`, dim when last main is 0; the bar on a scale of max(12, the largest
     value); LAST; AVG with one decimal, `.0` dropped).
-  - Screen (Stats.dc.html): `EXERCISE | MUSCLES` left and `4W | 12W | 1Y | ALL` right on one 42 px row (a new `Size`
-    entry); the exercise
-    view adds a 48 px picker row (name `item`, ›) → a layer of `get_stats_exercises` names; choices remembered in NVS
-    `app` (`stats_view`, `stats_range`, `stats_ex`).
+  - Screen (Stats.dc.html): `EXERCISE | MUSCLES` left and `4W | 12W | 1Y | ALL` right on one 48 px row around 42 px
+    segments (a new `Size` entry); the exercise view's next row, as the mockup's: the name (`item`) with a down chevron,
+    48 px to touch → a layer of `get_stats_exercises` names, and SESSIONS, TOP SET and CHANGE at the right; choices
+    remembered in NVS `app` (`stats_view`, `stats_range`, `stats_ex`).
 - Copy: `stats_exercise` "Exercise", `stats_muscles` "Muscles", `range_4w` "4W", `range_12w` "12W", `range_1y` "1Y",
   `range_all` "All", `sessions` "Sessions", `top_set` "Top set", `change` "Change" (its value reuses `kg_value`),
   `reps_above` "Reps above each set", `new_best` "New best", `sets_header` "Sets", `main` "Main", `helping`
@@ -787,8 +787,9 @@ days" — why: the web app (Y11) shows the server's numbers and the two must agr
 Ruling: the device computes the graphs from its own journal now; H1a's server-computed points arrive with plan 4 and
 may replace these when the device's journal no longer holds the whole history — cost if wrong: two sources to
 reconcile in plan 4.
-Ruling: the exercise picker is a 48 px row under the switches (the audit names a picker; the mockup draws none) —
-cost if wrong: 48 px of chart height (the chart keeps ~190 px).
+Ruling: the exercise picker is the mockup's: the name with a chevron on one row with the three figures
+(`Stats.dc.html`), a long name in up to two lines — why: the board looks like the mockups (owner) — cost if wrong: one
+row's layout.
 
 - [ ] **Step 1: Failing tests:** `stats_view_copy_test` (Deadlifts 12W from a fixture shaped like the mockup's: `11`,
   `60 kg × 8`, `+7.5 kg`, three y labels 50 55 60, month labels `Oct` `Nov` `Dec` (the copy's case); 17 points → no point labels and no

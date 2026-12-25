@@ -322,7 +322,6 @@ void AppController::show_tab(app_shell::AppTab tab) {
   music_->show(nullptr);
   stats_->show(nullptr);
   content_ = app_shell::make_frame(make_frame_view());
-  // MUSIC's content area is empty: its screen comes with its feature.
   if (tab == app_shell::AppTab::home) home_->show(content_);
   if (tab == app_shell::AppTab::routines) routines_->show(content_);
   if (tab == app_shell::AppTab::settings) settings_->show(content_);
