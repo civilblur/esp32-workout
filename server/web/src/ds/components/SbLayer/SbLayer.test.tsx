@@ -4,7 +4,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, useState } from 'react';
 import { SbWidthProvider } from '../../foundation/width';
-import { setTestWidth } from '../../../../test/setup';
+import { setPrefersMotion, setTestWidth } from '../../../../test/setup';
+import { durationValues } from '../../tokens/values';
 import { SbLayer } from './SbLayer';
 
 function Opener({ onClose }: { onClose?: () => void }) {
@@ -126,4 +127,23 @@ test('the page behind does not scroll', () => {
   const modal = readFileSync(join(import.meta.dirname, '../../foundation/modal.css'), 'utf8');
   expect(modal).toMatch(/html:has\(dialog\.sb-modal\[open\]\) \{\s+overflow: hidden;/);
   expect(modal).toContain('overscroll-behavior: contain;');
+});
+
+test('with motion a closed layer fades out as a copy: the focus is back and the copy takes no input', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  setPrefersMotion(true);
+  render(<Opener />);
+  const opener = screen.getByRole('button', { name: 'open' });
+  await userEvent.click(opener);
+  fireEvent.keyDown(document.querySelector('dialog')!, { key: 'Escape' });
+  // The layer is gone; its copy fades out, closed, out of reach.
+  const ghost = document.querySelector('dialog')!;
+  expect(ghost).toHaveAttribute('data-leaving');
+  expect(ghost.open).toBe(false);
+  expect(ghost.inert).toBe(true);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(opener).toHaveFocus();
+  act(() => vi.advanceTimersByTime(durationValues.short));
+  expect(document.querySelector('dialog')).toBeNull();
+  vi.useRealTimers();
 });

@@ -1,12 +1,14 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react';
 import './modal.css';
+import { leaveGhost } from './motion';
 
 const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select, textarea, [tabindex]:not([tabindex="-1"])';
 
 /**
  * The behaviour of a modal `<dialog>` that is mounted only while open. `showModal` keeps the focus inside and the page
  * behind inert; unmounting gives the focus back to what had it. Every way the browser has of closing it (Escape, the
- * back gesture) only asks: `onDismiss` is called and the owner decides by unmounting.
+ * back gesture) only asks: `onDismiss` is called and the owner decides by unmounting. With motion on, a copy of it
+ * fades out as it goes (`leaveGhost`).
  */
 export function useModalDialog(onDismiss: () => void) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -16,11 +18,13 @@ export function useModalDialog(onDismiss: () => void) {
 
   useLayoutEffect(() => {
     const dialog = ref.current!;
+    const parent = dialog.parentNode;
     closing.current = false;
     dialog.showModal();
     if (!dialog.contains(document.activeElement)) dialog.querySelector<HTMLElement>(FOCUSABLE)?.focus();
     return () => {
       closing.current = true;
+      leaveGhost(dialog, parent);
       dialog.close();
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };

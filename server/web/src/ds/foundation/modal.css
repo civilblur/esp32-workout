@@ -1,7 +1,8 @@
 /* A modal dialog fills the viewport and draws the scrim itself; its box is a child. No click on the scrim closes it.
-   `[open]`: a closed dialog stays hidden. */
+   `[open]`: a closed dialog stays hidden, but for the copy that fades out as one closes (`data-leaving`). */
+
 @layer components {
-  dialog.sb-modal[open] {
+  dialog.sb-modal:is([open], [data-leaving]) {
     position: fixed;
     inset: 0;
     display: flex;
@@ -29,5 +30,30 @@
 
   dialog.sb-modal::backdrop {
     background-color: transparent;
+  }
+}
+
+/* Motion: a layer fades in with its scrim and its box grows a little into place; on its exit both go the other way.
+   What leaves is a closed copy (`leaveGhost`): it takes no pointer, and the page under it takes input at once. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.sb-modal[open] {
+      animation: sb-fade-in var(--sb-duration-short) var(--sb-easing-enter);
+    }
+
+    dialog.sb-modal[open] > * {
+      animation: sb-layer-in var(--sb-duration-medium) var(--sb-easing-enter);
+    }
+
+    dialog.sb-modal[data-leaving] {
+      /* approved-override: over the page, out of the top layer while it leaves */
+      z-index: 10;
+      pointer-events: none;
+      animation: sb-fade-out var(--sb-duration-short) var(--sb-easing-exit) forwards;
+    }
+
+    dialog.sb-modal[data-leaving] > * {
+      animation: sb-layer-out var(--sb-duration-short) var(--sb-easing-exit) forwards;
+    }
   }
 }
