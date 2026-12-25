@@ -18,10 +18,6 @@ struct EditRow {
   std::string name;
   std::string value;  // "3 × 8"; the block's "B1 or B2"
   std::vector<exercises::MuscleGroup> primary = {}, secondary = {};
-  // How far move_item takes it to pass the next row shown; 0: it is at that end.
-  int32_t up_delta = 0;
-  int32_t down_delta = 0;
-  bool is_moved = false;  // the last one moved, in reorder mode
 
   bool operator==(const EditRow&) const = default;
 };
@@ -39,14 +35,15 @@ struct RoutineEditView {
   std::string error;  // the line under the header after a refused save
   std::string discard_question, discard_label;
   std::string routine_section, name_label, name, type_label, type;
-  std::string exercises_section, reorder_label, add_exercise_label;
+  std::string exercises_section, add_exercise_label;
+  std::string reorder_label;  // "Reorder", or "Done" while reordering
   std::string variants_section, add_variant_label;
   std::string delete_label;  // empty: a new routine
   std::string delete_question, delete_action;
   bool is_dirty = false;
   bool can_save = false;
   bool has_failed = false;
-  bool is_reordering = false;
+  bool is_reordering = false;  // the rows show drag handles and take no tap
   std::vector<EditRow> rows = {};
   std::vector<EditVariant> variants = {};
   std::function<void()> on_back = {};
@@ -55,7 +52,8 @@ struct RoutineEditView {
   std::function<void()> on_type = {};
   std::function<void()> on_reorder = {};
   std::function<void(int32_t block)> on_add = {};
-  std::function<void(EntryRef ref, int32_t delta)> on_move = {};
+  // A row dropped onto the place of another row of its list (routines::drop_item).
+  std::function<void(EntryRef from, EntryRef onto)> on_drop = {};
   std::function<void(EntryRef ref)> on_exercise = {};  // a tap on an exercise's row
   std::function<void()> on_add_variant = {};
   std::function<void()> on_delete = {};

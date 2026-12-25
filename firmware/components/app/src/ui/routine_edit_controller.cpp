@@ -74,10 +74,10 @@ routines::ui::RoutineEditView RoutineEditController::make_view() {
   view.on_add = [this, alive = std::weak_ptr<bool>(alive_), page = page_number_](int32_t block) {
     if (!alive.expired() && page == page_number_ && !is_saving_ && !is_rebuilding_) open_add(block);
   };
-  view.on_move = [this, alive = std::weak_ptr<bool>(alive_), page = page_number_](routines::EntryRef ref,
-                                                                                 int32_t delta) {
+  view.on_drop = [this, alive = std::weak_ptr<bool>(alive_), page = page_number_](routines::EntryRef from,
+                                                                                 routines::EntryRef onto) {
     if (alive.expired() || page != page_number_ || is_saving_ || is_rebuilding_) return;
-    routines::move_item(draft_, ref, delta);
+    routines::drop_item(draft_, from, onto);
     changed();
   };
   view.on_exercise = [this, alive = std::weak_ptr<bool>(alive_), page = page_number_](routines::EntryRef ref) {
