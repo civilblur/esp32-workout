@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <string>
 
 #include "exercises/model/seed_exercises.h"
@@ -126,7 +127,18 @@ TEST_CASE("exercise_record.seeds") {
     CHECK(seed.how.starts_with("1. "));  // every seeded exercise says how to do it
     CHECK(seed.how.size() <= 600);
     CHECK(seed.note.empty());  // the owner's note stays theirs
+    // ASCII only (and line breaks), so the board's fonts draw every character of it.
+    CHECK(std::ranges::all_of(seed.how, [](char byte) { return byte == '\n' || (byte >= ' ' && byte <= '~'); }));
   }
+}
+
+TEST_CASE("exercise_record.count_steps_counts_the_lines_with_words") {
+  CHECK(exercises::count_steps("") == 0);
+  CHECK(exercises::count_steps("  \n\n") == 0);
+  CHECK(exercises::count_steps("1. Up.") == 1);
+  CHECK(exercises::count_steps("1. Up.\n2. Down.\n") == 2);
+  CHECK(exercises::count_steps("1. Up.\r\n\r\n2. Down.\n  3. Again.") == 3);
+  CHECK(exercises::count_steps(exercises::make_seed_exercises().front().how) == 5);
 }
 
 TEST_CASE("exercise_record.short_name") {

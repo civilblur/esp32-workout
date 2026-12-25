@@ -37,6 +37,9 @@ struct Exercise {
 
 int32_t get_default_dumbbell_count(Equipment equipment);  // R45: 2 for dumbbell, else 1
 
+// The steps of a how-to (GLOSSARY "Exercise how-to"): its lines that hold more than spaces.
+int32_t count_steps(std::string_view how);
+
 // E13: the first word, cut to 5 letters, upper case.
 std::string make_short_name(std::string_view name);
 

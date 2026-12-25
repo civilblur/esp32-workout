@@ -70,7 +70,11 @@ Layer open_layer(lv_obj_t* screen, std::string_view title, std::function<void()>
   lv_obj_set_style_pad_hor(body, kSpace16, 0);
   lv_obj_set_style_pad_ver(body, kSpace12, 0);
   lv_obj_add_flag(body, internal::kLayerBodyFlag);  // a list first in it: no padding above and below
-  return {root, body, is_alive};
+  return {root, body, is_alive, words};
+}
+
+void set_layer_title_sl_text(const Layer& layer) {
+  if (layer.title != nullptr) lv_obj_add_flag(layer.title, kSlTextFlag);
 }
 
 LayerParts split_layer_body(const Layer& layer) {

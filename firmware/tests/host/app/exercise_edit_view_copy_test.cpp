@@ -76,6 +76,8 @@ TEST_CASE("exercise_edit_view: Routine B's shoulder press") {
   CHECK(view.primary_name == "Shoulders");
   CHECK(view.note_label == "Note");
   CHECK(view.note.empty());
+  CHECK(view.how_label == "How to");
+  CHECK(view.how == "5 steps");  // the seed's
   CHECK(view.secondary_section == "Secondary groups");
   CHECK(view.toggles.size() == 11);
   CHECK_FALSE(has_toggle(view, MuscleGroup::shoulders));
@@ -215,4 +217,25 @@ TEST_CASE("exercise_edit_view: the last entry's place counts the variant block b
   routines::add_variant(fresh);
   routines::add_new_exercise(fresh, -1, "Curl", [] { return make_id(3); });
   CHECK(build(state, fresh, routines::get_last_entry(fresh.routine, -1)).name == "Curl");
+}
+
+TEST_CASE("exercise_edit_view: the How to row counts the steps, or says None") {
+  const history::TrainingState state = make_seed_state();
+  routines::RoutineDraft draft = edit_b(state);
+  edit_press(state, draft, [](Exercise& press) { press.how = "1. Up."; });
+  CHECK(build(state, draft).how == "1 step");
+  edit_press(state, draft, [](Exercise& press) { press.how = "1. Up.\n\n2. Down.\n"; });
+  CHECK(build(state, draft).how == "2 steps");
+  edit_press(state, draft, [](Exercise& press) { press.how = " \n"; });
+  CHECK(build(state, draft).how == "None");
+}
+
+TEST_CASE("how_to_view: the layer's words") {
+  Exercise press;
+  press.name = "Shoulder press";
+  const exercises::ui::HowToView view = app::ui::make_how_to_view(press);
+  CHECK(view.title == "How to · Shoulder press");
+  CHECK(view.note_label == "Note");
+  CHECK(view.steps_label == "Steps");
+  CHECK(view.no_steps == "No steps yet. Add them in the web app.");
 }

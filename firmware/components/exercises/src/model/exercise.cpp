@@ -11,6 +11,20 @@ constexpr int32_t kShortNameLetters = 5;
 
 int32_t get_default_dumbbell_count(Equipment equipment) { return equipment == Equipment::dumbbell ? 2 : 1; }
 
+int32_t count_steps(std::string_view how) {
+  int32_t steps = 0;
+  bool has_words = false;  // on the line so far
+  for (const char byte : how) {
+    if (byte == '\n') {
+      if (has_words) ++steps;
+      has_words = false;
+    } else if (byte != ' ' && byte != '\r' && byte != '\t') {
+      has_words = true;
+    }
+  }
+  return has_words ? steps + 1 : steps;
+}
+
 std::string make_short_name(std::string_view name) {
   std::string word;
   int32_t letters = 0;

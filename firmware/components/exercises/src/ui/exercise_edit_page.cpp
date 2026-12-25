@@ -5,6 +5,7 @@
 
 #include "exercises/ui/exercise_edit_page.h"
 #include "exercises/ui/muscle_icon.h"
+#include "ui_kit/icons.h"
 #include "ui_kit/layout_tags.h"
 #include "ui_kit/widgets.h"
 
@@ -83,6 +84,16 @@ void add_link_row(lv_obj_t* list, const std::string& label, const std::string& v
   set_row_label(row, label);
 }
 
+// "How to  5 steps [how-to icon]": it opens a look (the how-to layer), so it ends in the session screen's how-to icon,
+// not a chevron.
+void add_how_to_row(lv_obj_t* list, const ExerciseEditView& view) {
+  lv_obj_t* row = ui_kit::add_list_row(list, {view.how_label, {}}, {}, false, view.on_how);
+  lv_obj_t* value = ui_kit::add_row_value(row);
+  ui_kit::text(value, Role::body, view.how, Tone::quiet);
+  ui_kit::icon(value, ui_kit::kIconHowTo, Role::body, Tone::quiet);
+  set_row_label(row, view.how_label);
+}
+
 // The note on one line: its width is measured as it is shown.
 std::string to_one_line(std::string text) {
   std::ranges::replace(text, '\n', ' ');
@@ -99,6 +110,7 @@ void add_every_section(lv_obj_t* column, const ExerciseEditView& view) {
   if (!view.handle_label.empty()) add_link_row(list, view.handle_label, view.handle, true, view.on_handle);
   add_link_row(list, view.primary_label, view.primary_name, false, view.on_primary);
   add_link_row(list, view.note_label, to_one_line(view.note), true, view.on_note);
+  add_how_to_row(list, view);
 
   lv_obj_t* label = ui_kit::text(section, Role::label, view.secondary_section);
   ui_kit::set_gap_before(label, Gap::between_cards);

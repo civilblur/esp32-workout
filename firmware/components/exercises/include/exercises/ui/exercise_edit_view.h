@@ -41,6 +41,7 @@ struct ExerciseEditView {
   std::string handle_label, handle;  // an empty label: no dumbbell, no row
   std::string primary_label, primary_name;
   std::string note_label, note;
+  std::string how_label, how;  // the How to row: its value counts the steps, or says None
   std::string secondary_section;
   std::vector<GroupToggle> toggles = {};  // every group but the primary
   std::string remove_label, delete_label;
@@ -52,9 +53,17 @@ struct ExerciseEditView {
   std::function<void()> on_handle = {};
   std::function<void()> on_primary = {};
   std::function<void()> on_note = {};
+  std::function<void()> on_how = {};  // opens the how-to layer
   std::function<void(MuscleGroup group, bool is_on)> on_secondary = {};
   std::function<void()> on_remove = {};
   std::function<void()> on_delete = {};
+};
+
+// The how-to layer's words (GLOSSARY "How-to layer"); the note and the steps are the exercise's own.
+struct HowToView {
+  std::string title;  // How to · the exercise's name
+  std::string note_label, steps_label;
+  std::string no_steps;  // in the steps' place while there are none
 };
 
 struct Choice {

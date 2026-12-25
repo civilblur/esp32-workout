@@ -7,6 +7,8 @@
 #include <string_view>
 #include <utility>
 
+#include "app/ui/exercise_edit_view_copy.h"
+#include "exercises/ui/how_to_layer.h"
 #include "routines/model/routine.h"
 #include "session/model/dumbbell_load.h"
 #include "session/model/rest_timer.h"
@@ -365,7 +367,8 @@ void SessionController::add_minute() {
 void SessionController::open_how_to() {
   const Now now = read();
   if (screen_ == nullptr || now.items.empty()) return;
-  session::ui::open_how_to_layer(screen_, *now.items[static_cast<size_t>(find_selected(now))].exercise);
+  const exercises::Exercise& exercise = *now.items[static_cast<size_t>(find_selected(now))].exercise;
+  exercises::ui::open_how_to_layer(screen_, exercise, make_how_to_view(exercise));
   // Timed outside the tap's event: what a picture costs to draw on the board.
   ports_.scheduler.post_delayed_job(0, [this, alive = std::weak_ptr<bool>(alive_)] {
     if (alive.expired() || screen_ == nullptr) return;

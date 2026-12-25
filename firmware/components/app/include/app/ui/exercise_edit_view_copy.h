@@ -17,6 +17,8 @@ inline constexpr size_t kMaxExerciseNoteBytes = 160;
 std::optional<exercises::ui::ExerciseEditView> make_exercise_edit_view(const routines::RoutineDraft& draft,
                                                                        const history::TrainingState& state,
                                                                        routines::EntryRef ref);
+// The how-to layer's words for exercise.
+exercises::ui::HowToView make_how_to_view(const exercises::Exercise& exercise);
 // Dumbbell, Barbell, Bodyweight, Machine: a choice's place is its exercises::Equipment.
 exercises::ui::ChoiceView make_equipment_choices(const exercises::Exercise& exercise);
 // The default, then every handle.

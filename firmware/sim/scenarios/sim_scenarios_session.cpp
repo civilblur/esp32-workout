@@ -16,7 +16,12 @@
 //   session.dumbbell_short  too few 0.5 kg chips
 //   session.dumbbell_heavy      39 kg: a side longer than the sleeve, narrowed; USE stays inside the layer
 //   session.dumbbell_no_handle  too few handles
-//   session.howto           the how-to button: the picture and the note; × closes
+//   session.howto           the how-to button: HOW TO · SHOULDER PRESS, the picture, NOTE beside it, STEPS under it;
+//                           × closes
+//   session.howto_no_note   no note: no NOTE, STEPS beside the picture
+//   session.howto_scroll    the longest note and 600 bytes of steps: the body scrolled to its end, the 2 px thumb
+//   session.howto_no_steps  a note and no steps: "No steps yet. Add them in the web app."
+//   session.howto_long_name  the exercise's longest name is cut in the layer's title
 //   session.howto_no_picture  an exercise without a picture: its muscle icon
 //   session.hidden_exercise   a deleted exercise has no row
 #include <algorithm>
@@ -42,6 +47,7 @@
 #include "sim_text_check.h"
 #include "ui_kit/icons.h"
 #include "ui_kit/layout_tags.h"
+#include "ui_kit/text_case.h"
 #include "ui_kit/tokens.h"
 
 namespace sim {
@@ -685,28 +691,122 @@ void open_dumbbell_no_handle() {
   expect_text("Add your handles and weight chips in Settings");
 }
 
-// The shoulder press's note and picture as given.
-AppStart with_shoulder_press(const std::string& note, bool has_picture) {
+// The shoulder press with its seeded steps, its note and picture as given.
+exercises::Exercise get_press(const std::string& note, bool has_picture) {
   exercises::Exercise press;
   for (const exercises::Exercise& seed : exercises::make_seed_exercises()) {
     if (seed.name == "Shoulder press") press = seed;
   }
   press.note = note;
   if (!has_picture) press.picture.clear();
+  return press;
+}
+
+AppStart with_press(const exercises::Exercise& press) {
   return {.extra_records = {make_newer(press.id, journal::RecordKind::exercise,
                                        exercises::encode_exercise_data(press))}};
 }
 
-void open_how_to() {
-  const std::string note = "Elbows under the wrists. Press straight up, 2 s down.";
-  open_session(with_shoulder_press(note, true));
+AppStart with_shoulder_press(const std::string& note, bool has_picture) {
+  return with_press(get_press(note, has_picture));
+}
+
+// The how-to layer, and the label in it with this text (a label role's shown upper case).
+lv_obj_t* get_how_to_layer() { return lv_obj_get_child(lv_screen_active(), -1); }
+lv_obj_t* find_layer_label(std::string_view text) {
+  const std::string upper = ui_kit::to_upper_latin1(text);
+  return find_under(get_how_to_layer(), [text, &upper](lv_obj_t* obj) {
+    if (!lv_obj_check_type(obj, &lv_label_class)) return false;
+    const std::string_view shown = lv_label_get_text(obj);
+    return shown == text || shown == upper;
+  });
+}
+// A block's label, its block, the column beside the picture, the line with the picture: its first child.
+lv_obj_t* get_top_line(lv_obj_t* label_beside) { return lv_obj_get_parent(lv_obj_get_parent(lv_obj_get_parent(label_beside))); }
+lv_obj_t* find_picture_box(lv_obj_t* label_beside) { return lv_obj_get_child(get_top_line(label_beside), 0); }
+
+void open_press_how_to(const exercises::Exercise& press) {
+  open_session(with_press(press));
   tap("Shoulder press");
   tap(ui_kit::kIconHowTo);
-  expect_text("How to");
+  settle();
+}
+
+const std::string kPressNote = "Bench back at notch 5. Grab the 8 kg pair.";
+
+void open_how_to() {
+  const exercises::Exercise press = get_press(kPressNote, true);
+  open_press_how_to(press);
+  expect_text("How to · Shoulder press");
   tap(ui_kit::kIconClose);
-  expect_no_text("How to");
+  expect_no_text("How to · Shoulder press");
   tap(ui_kit::kIconHowTo);
-  expect_text(note);
+  settle();
+  expect_text(kPressNote);
+  lv_obj_t* note_label = find_layer_label("Note");
+  lv_obj_t* steps_label = find_layer_label("Steps");
+  lv_obj_t* steps = find_layer_label(press.how);
+  expect(note_label != nullptr && steps_label != nullptr && steps != nullptr, "no NOTE, STEPS or steps in the layer");
+  if (has_sim_failure()) return;
+  lv_obj_t* box = find_picture_box(note_label);
+  const lv_area_t picture = get_area(box);
+  expect(lv_area_get_width(&picture) == 122, "the picture is not 120 px in its outline");
+  expect(get_area(note_label).x1 > picture.x2, "NOTE is not beside the picture");
+  expect(get_area(steps_label).y1 > picture.y2 && get_area(steps_label).x1 == picture.x1,
+         "STEPS is not under the picture at full width");
+  expect(get_area(steps_label).y1 > get_area(note_label).y1, "STEPS comes before NOTE");
+}
+
+void open_how_to_no_note() {
+  const exercises::Exercise press = get_press("", true);
+  open_press_how_to(press);
+  expect(find_layer_label("Note") == nullptr, "a NOTE block without a note");
+  lv_obj_t* steps_label = find_layer_label("Steps");
+  expect(steps_label != nullptr && find_layer_label(press.how) != nullptr, "no STEPS or steps in the layer");
+  if (has_sim_failure()) return;
+  expect(get_area(steps_label).x1 > get_area(find_picture_box(steps_label)).x2, "STEPS is not beside the picture");
+}
+
+// The longest note and 600 bytes of steps: the body scrolls, the 2 px thumb at its right; scrolled to the end.
+void open_how_to_scroll() {
+  exercises::Exercise press = get_press(std::string(
+      "Bench back at notch 5, seat at 2. Grab the 8 kg pair from the low rack, not the top one. Breathe out on the way "
+      "up, every rep."), true);
+  std::string how;
+  for (int32_t step = 1; how.size() < 520; ++step) {
+    how += std::to_string(step) + ". Keep the elbows under the wrists and press straight up, slow on the way down.\n";
+  }
+  press.how = how.substr(0, how.size() - 1);
+  open_press_how_to(press);
+  lv_obj_t* steps_label = find_layer_label("Steps");
+  expect(steps_label != nullptr, "no STEPS in the layer");
+  if (has_sim_failure()) return;
+  lv_obj_t* body = lv_obj_get_parent(lv_obj_get_parent(steps_label));
+  expect(lv_obj_get_scroll_bottom(body) > 0, "600 bytes of steps fit without a scroll");
+  lv_obj_scroll_to_y(body, LV_COORD_MAX, LV_ANIM_OFF);
+  settle();
+  expect(lv_obj_get_scroll_bottom(body) <= 0, "the body did not scroll to its end");
+}
+
+void open_how_to_no_steps() {
+  exercises::Exercise press = get_press(kPressNote, true);
+  press.how.clear();
+  open_press_how_to(press);
+  expect_text(kPressNote);
+  expect_text("No steps yet. Add them in the web app.");
+}
+
+void open_how_to_long_name() {
+  exercises::Exercise press = get_press(kPressNote, true);
+  press.name = "Seated single arm shoulder press machine";
+  open_session(with_press(press));
+  lv_obj_send_event(lv_obj_get_child(get_list(), 1), LV_EVENT_CLICKED, nullptr);
+  settle();
+  tap(ui_kit::kIconHowTo);
+  settle();
+  lv_obj_t* title = find_layer_label("How to · Seated single arm shoulder press machine");
+  expect(title == nullptr, "the long title is not cut");
+  expect_text(kPressNote);
 }
 
 void open_how_to_no_picture() {
@@ -763,6 +863,10 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.dumbbell_heavy", open_dumbbell_heavy);
   add_sim_scenario(scenarios, "session.dumbbell_no_handle", open_dumbbell_no_handle);
   add_sim_scenario(scenarios, "session.howto", open_how_to);
+  add_sim_scenario(scenarios, "session.howto_no_note", open_how_to_no_note);
+  add_sim_scenario(scenarios, "session.howto_scroll", open_how_to_scroll);
+  add_sim_scenario(scenarios, "session.howto_no_steps", open_how_to_no_steps);
+  add_sim_scenario(scenarios, "session.howto_long_name", open_how_to_long_name);
   add_sim_scenario(scenarios, "session.howto_no_picture", open_how_to_no_picture);
   add_sim_scenario(scenarios, "session.hidden_exercise", open_hidden_exercise);
 }

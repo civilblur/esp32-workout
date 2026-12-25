@@ -2,7 +2,6 @@
 // The session screen's widgets (SessionSet.dc.html), built from a SessionView.
 #include <functional>
 
-#include "exercises/model/exercise.h"
 #include "lvgl.h"
 #include "session/ui/dumbbell_view.h"
 #include "session/ui/session_view.h"
@@ -23,8 +22,5 @@ lv_obj_t* get_media_slot(lv_obj_t* screen);
 // A layer over the screen: how to load one dumbbell (GLOSSARY "Dumbbell view"). Its USE button closes it, then calls
 // on_use; × closes it.
 void open_dumbbell_layer(lv_obj_t* screen, const DumbbellView& view, std::function<void()> on_use);
-
-// A layer over the screen: the exercise's picture and its note; × is its only exit.
-void open_how_to_layer(lv_obj_t* screen, const exercises::Exercise& exercise);
 
 }  // namespace session::ui

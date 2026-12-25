@@ -27,6 +27,7 @@
 //   exercise_edit.primary    Primary group: Chest picked, the figures and the toggles follow
 //   exercise_edit.equipment  the handle and equipment layers: a barbell has no handle row
 //   exercise_edit.note       the note page: three lines above the pinned keyboard
+//   exercise_edit.howto      How to (5 steps, the how-to icon) opens the how-to layer; × back to the page, the row
 //   exercise_edit.delete     DELETE EXERCISE, SAVE: hidden, its sets kept, out of HOME's session
 //   exercise_edit.new        NEW EXERCISE: the name, this page on it, back to its row
 //   exercise_edit.long_names a routine's and an exercise's longest names are cut
@@ -737,7 +738,7 @@ void tap_link(int32_t row) {
   tap_obj(link);
 }
 // Their places in the list, for a dumbbell exercise.
-constexpr int32_t kNameRow = 0, kEquipmentRow = 1, kHandleRow = 2, kPrimaryRow = 3, kNoteRow = 4;
+constexpr int32_t kNameRow = 0, kEquipmentRow = 1, kHandleRow = 2, kPrimaryRow = 3, kNoteRow = 4, kHowToRow = 5;
 
 void open_press(const AppStart& start = {}) {
   open_editor("Routine B", start);
@@ -751,7 +752,7 @@ void open_exercise_edit() {
   }
   scroll_to(lv_obj_get_child(get_link_list(), -1));
   for (const char* text : {"In every routine", "Name", "Equipment", "Dumbbell", "Handle", "Default handle",
-                           "Primary group", "Shoulders", "Note"}) {
+                           "Primary group", "Shoulders", "Note", "How to", "5 steps"}) {
     expect_text(text);
   }
   scroll_column_to(0);
@@ -768,7 +769,7 @@ void open_exercise_edit() {
     expect(get_area(lv_obj_get_child(get_link_list(), static_cast<int32_t>(row))).x1 == 20,
            "a row does not start at x 20");
   }
-  lv_obj_t* note = lv_obj_get_child(lv_obj_get_child(get_link_list(), -1), 1);
+  lv_obj_t* note = lv_obj_get_child(lv_obj_get_child(get_link_list(), kNoteRow), 1);
   expect(ui_kit::is_cut(note) && std::string(lv_label_get_text(note)).ends_with("…"), "the long note is not cut");
 
   // A step changes the draft alone, in place; back shows it in the routine editor.
@@ -948,6 +949,26 @@ void open_exercise_edit_new() {
   check_page("exercise_edit.new");
 }
 
+void open_exercise_edit_how_to() {
+  open_press(with_long_note());
+  lv_obj_t* row = lv_obj_get_child(get_link_list(), kHowToRow);
+  scroll_to(row);
+  expect_text("5 steps");
+  // It ends in the how-to icon, not a chevron.
+  expect(app::find_label_centre(ui_kit::kIconHowTo).has_value(), "the How to row has no how-to icon");
+  if (has_sim_failure()) return;
+  check_page("exercise_edit.howto row");
+  const size_t before = count_records("exercise");
+  tap_link(kHowToRow);
+  expect_text("How to · Shoulder press");
+  expect_text("Steps");
+  expect_text(kLongNote);
+  tap(ui_kit::kIconClose);
+  expect(!is_shown("How to · Shoulder press"), "the how-to layer stays after ×");
+  expect_text("5 steps");
+  expect(count_records("exercise") == before, "reading the steps wrote a record");
+}
+
 void open_exercise_edit_long_names() {
   exercises::Exercise press = get_seed_press();
   press.name = "Seated single arm shoulder press machine";
@@ -1004,6 +1025,7 @@ void add_sim_scenarios_routines(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "exercise_edit.primary", open_exercise_edit_primary);
   add_sim_scenario(scenarios, "exercise_edit.equipment", open_exercise_edit_equipment);
   add_sim_scenario(scenarios, "exercise_edit.note", open_exercise_edit_note);
+  add_sim_scenario(scenarios, "exercise_edit.howto", open_exercise_edit_how_to);
   add_sim_scenario(scenarios, "exercise_edit.delete", open_exercise_edit_delete);
   add_sim_scenario(scenarios, "exercise_edit.new", open_exercise_edit_new);
   add_sim_scenario(scenarios, "exercise_edit.long_names", open_exercise_edit_long_names);
