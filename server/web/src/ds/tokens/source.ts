@@ -115,6 +115,9 @@ export const textSteps: Record<TextStep, number> = {
 /** px (ruling W5). */
 export const spaceSteps: Record<SpaceStep, number> = { '2xs': 4, xs: 8, sm: 12, md: 16, lg: 24, xl: 32 };
 
+/** The widest a page and a layer grow (RESPONSIVE.md). */
+const widthSteps = { page: '1200px', layer: '26rem' };
+
 /** ms. */
 const durationSteps = { short: 150, medium: 300 };
 
@@ -202,6 +205,7 @@ export function renderTokensCss(): string {
   const scales = [
     ...Object.entries(textSteps).map(([step, px]) => `--sb-text-${step}: ${px / 16}rem`),
     ...Object.entries(spaceSteps).map(([step, px]) => `--sb-space-${step}: ${px}px`),
+    ...Object.entries(widthSteps).map(([step, width]) => `--sb-width-${step}: ${width}`),
     ...typeRoles.flatMap(({ role, step, weight, leading, tracking, upper }) => {
       const name = `--sb-type-${role}-${step}`;
       return [

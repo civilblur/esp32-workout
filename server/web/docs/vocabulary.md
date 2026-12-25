@@ -23,6 +23,7 @@ meaning never changes.
 | `type` | A typography role: size, weight, leading, tracking, case |
 | `gradient` | One of the allowed gradients |
 | `duration` | A motion duration |
+| `width` | The widest a page (`page`) or a layer (`layer`) grows |
 | `opacity` | An alpha a colour is mixed with |
 | `font` | The font family |
 
@@ -116,6 +117,14 @@ names only and never appear in a token name.
 | `tone` | Which colour role a text takes (`default`, `description`, `accent`, `warning`) |
 | `cut` | The 45° cut corner of a surface, on or off |
 | `fill` | A surface's background: none, the accent container or the accent fade |
+
+**Mixin props:** `p` (padding) and `m` (margin), followed by nothing (all), `x` or `y` (axis), `t`, `b`, `s` or `e`
+(side: top, bottom, start, end); `wrap` (children go to more lines), `grow` (takes the free space), `gap`, `width`,
+`maxWidth`. `page` and `layer` are the two `maxWidth` limits.
+
+**Provider and examples:** `theme` (`dark`, `light`, or `system`: follow the preference), `messages` (overrides of the
+catalog's texts), `children` (the free slot), `examples` (what a component shows in the showcase), `internal` (not
+exported by the barrel), `showcase` (the development page rendering every example).
 
 **Regions:** the component's own slot and part names (`label`, `description`, `content`, `header`, `footer`, `menu`,
 `trigger`, `badge`, `action`, `start`, `end`, …).

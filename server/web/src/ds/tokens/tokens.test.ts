@@ -116,7 +116,7 @@ test('step 2 is the hue 30 % toward the text colour', () => {
 
 test('token names follow the grammar', () => {
   const names = [...renderTokensCss().matchAll(/(--[\w-]+):/g)].map((match) => match[1]!);
-  const grammar = /^--sb-(color|text|space|type|gradient|duration|opacity|font)-[a-z0-9]+(-[a-z0-9]+)*$/;
+  const grammar = /^--sb-(color|text|space|type|gradient|duration|opacity|font|width)-[a-z0-9]+(-[a-z0-9]+)*$/;
   expect(names.filter((name) => !grammar.test(name))).toEqual([]);
 });
 
@@ -138,6 +138,8 @@ test('scale and composite tokens', () => {
   expect(root['--sb-text-3xl']).toBe('4.5rem');
   expect(root['--sb-space-2xs']).toBe('4px');
   expect(root['--sb-space-xl']).toBe('32px');
+  expect(root['--sb-width-page']).toBe('1200px');
+  expect(root['--sb-width-layer']).toBe('26rem');
   expect(root['--sb-duration-short']).toBe('150ms');
   expect(root['--sb-duration-medium']).toBe('300ms');
   expect(root['--sb-font-family']).toBe("'Saira Variable', 'Saira', system-ui, sans-serif");
@@ -174,6 +176,7 @@ test('theme.css maps the tokens to utilities and clears the Tailwind defaults', 
     ...['xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl'].map((step) => `text-sb-${step}`),
     'text-sb-on-surface',
     'gap-sb-sm',
+    'max-w-sb-page',
     'bg-red-500',
     'text-base',
     'rounded-lg',
@@ -186,6 +189,7 @@ test('theme.css maps the tokens to utilities and clears the Tailwind defaults', 
   expect(css).toContain('color: rgb(var(--sb-color-on-surface));');
   for (const step of ['2xs', 'xs', 'sm', 'md', 'lg', 'xl']) expect(css).toContain(`padding: var(--sb-space-${step});`);
   expect(css).toContain('gap: var(--sb-space-sm);');
+  expect(css).toContain('max-width: var(--sb-width-page);');
   for (const step of ['xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl']) {
     expect(css).toContain(`font-size: var(--sb-text-${step});`);
   }

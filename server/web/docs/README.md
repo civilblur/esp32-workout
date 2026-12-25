@@ -27,7 +27,7 @@ Folders appear as they get their first file.
 | Task | Read first | Then | Folders |
 | --- | --- | --- | --- |
 | Build a page | `../../../docs/mockups/` (the page's mockup, `RESPONSIVE.md`) | `vocabulary.md`, `anti-patterns.md` | `src/app/`, `src/ds/index.ts` |
-| Create a component | `vocabulary.md` (layers, props) | `anti-patterns.md` | `src/ds/components/`, `src/ds/index.ts` |
+| Create a component | `vocabulary.md` (layers, props), `props.md` | `anti-patterns.md` | `src/ds/components/`, `src/ds/index.ts` |
 | Add a token | `tokens.md`, `vocabulary.md` (grammar, steps, roles) | `../../../docs/DESIGN-LANGUAGE.md` | `src/ds/tokens/`, `scripts/` |
 | Style something | `anti-patterns.md` | `vocabulary.md` | the component's `.css`, `src/ds/tokens/` |
 | Build a form | `../../../docs/DESIGN-LANGUAGE.md` ("Saving edits") | `vocabulary.md` | `src/app/`, `src/ds/components/` |
@@ -59,6 +59,8 @@ Folders appear as they get their first file.
 - Controls are at least 44 px; WCAG AA.
 - The dependencies are the pinned ones in `package.json`; a new package needs a ruling in the plan.
 - Add to `../CHANGELOG.md`.
+
+The showcase is at `/__showcase` under `npm run dev`; a build leaves it out.
 
 ## Commands
 

@@ -32,6 +32,10 @@
   --spacing-sb-lg: var(--sb-space-lg);
   --spacing-sb-xl: var(--sb-space-xl);
 
+  /* `max-w-sb-page`, `max-w-sb-layer` */
+  --container-sb-page: var(--sb-width-page);
+  --container-sb-layer: var(--sb-width-layer);
+
   --text-sb-xs: var(--sb-text-xs);
   --text-sb-sm: var(--sb-text-sm);
   --text-sb-md: var(--sb-text-md);

@@ -4,6 +4,10 @@
 
 ### Added
 
+- Framework foundation: shared types, padding, margin, layout and dimension mixins, `SbProvider` (theme and built-in
+  text), the English catalog, the barrel, the development showcase at `/__showcase`, `docs/props.md`, the
+  `--sb-width-page` and `--sb-width-layer` tokens. The app renders under the provider, so it follows the light
+  preference.
 - Design tokens (framework phase 1): colours for both themes, muscle group colours, text, space, type, gradient and
   duration tokens generated from `src/ds/tokens/source.ts`; the Tailwind mapping (`theme.css`); the Saira font;
   `docs/tokens.md`.

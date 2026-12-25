@@ -20,7 +20,7 @@ Every value comes from `../../../docs/DESIGN-LANGUAGE.md`; nothing is re-picked.
 | Tier | Here | Used by |
 | --- | --- | --- |
 | Source | `colorSource`, `groupHueSource`, `groupHue` in `source.ts` | the renderers only |
-| Scale | `--sb-text-*`, `--sb-space-*`, `--sb-duration-*` | roles, utilities |
+| Scale | `--sb-text-*`, `--sb-space-*`, `--sb-width-*`, `--sb-duration-*` | roles, utilities |
 | Role | `--sb-color-*`, `--sb-opacity-scrim`, `--sb-gradient-*`, `--sb-font-family` | components |
 | Composite | `--sb-type-{role}-{step}-{size,weight,leading,tracking,case}` | `text-sb-{role}-{step}` |
 | Component | `--sb-{component}[-{part}]-{property}` | that component's `.css` only |
@@ -40,6 +40,7 @@ Every value comes from `../../../docs/DESIGN-LANGUAGE.md`; nothing is re-picked.
 | `--sb-color-{role}` | `bg-sb-{role}`, `text-sb-{role}`, `border-sb-{role}`, … |
 | `--sb-space-{step}` | `p-sb-{step}`, `gap-sb-{step}`, `m-sb-{step}`, … |
 | `--sb-text-{step}` | `text-sb-{step}` (size only) |
+| `--sb-width-{page,layer}` | `max-w-sb-page`, `max-w-sb-layer` (1200 px, 26rem) |
 | `--sb-type-{role}-{step}-*` | `text-sb-{role}-{step}` (size, weight, leading, tracking, case; `display` is tabular) |
 
 Tailwind's colours, text sizes, radii and shadows are cleared, so `bg-red-500`, `text-base`, `rounded-lg` and
