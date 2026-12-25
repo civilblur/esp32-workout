@@ -70,3 +70,7 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   for the web app only (media controls, trigger buttons, entity pickers); the device never depends on it (A14).
 - The owner asked whether the rest timer and the logs can sync in real time: planned as plan 6d (Y14).
 - Design: `docs/superpowers/specs/2026-12-25-home-assistant-design.md`; plan: `docs/superpowers/plans/2026-12-25-home-assistant.md`.
+- 2026-12-26: "note that we have other works too, so be aware of not running too heavy loads at the same time": the
+  machine is shared with other projects. Heavy runs (full suites, e2e, sim shots, device and Docker builds) go through
+  the shared test queue one at a time, never side by side; check the load first (`uptime`; hold over ~20 on its 10
+  cores). A load watch (caw-load-watch, over 24 / under 12) reports to the orchestrator.
