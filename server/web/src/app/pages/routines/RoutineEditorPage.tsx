@@ -1,15 +1,15 @@
 /**
  * One routine (`WebRoutineEditor.dc.html`): name, short name, type and the exercises in session order, beside the
- * selected exercise and the rotation. SAVE writes the routine and the exercises changed here; below 900 px the same
- * form in one column.
+ * selected exercise and the rotation. SAVE writes the routine and the exercises changed here. Below 900 px the same
+ * draft shows as `RoutinePhoneEditor`'s rows, with one exercise at a time in a sub-view of this page.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useId, useState, type MouseEvent } from 'react';
 
-import { SbBox, SbButton, SbCard, SbConfirm, SbField, SbPage, SbSegmented, SbText } from '../../../ds';
+import { SbBox, SbButton, SbCard, SbConfirm, SbField, SbHeading, SbPage, SbSegmented, useSbWidth } from '../../../ds';
 import { routineWrite, type Exercise } from '../../../model/records';
 import { useReplica, useSnapshot } from '../../../model/ReplicaProvider';
 import { StaleError, type Snapshot } from '../../../model/replica';
-import { sessionMuscles } from '../../../model/suggestion';
+import { nextVariant, sessionMuscles } from '../../../model/suggestion';
 import { useNow } from '../../context';
 import { copy } from '../../copy';
 import { MuscleIcon } from '../../graphics/MuscleIcon';
@@ -20,6 +20,7 @@ import { validateExercise } from '../exercises/exerciseDraft';
 import { Group } from '../exercises/exerciseFields';
 import { ExercisePickerLayer } from './ExercisePickerLayer';
 import { RotationLayer } from './RotationLayer';
+import { RotationTurns } from './RotationTurns';
 import {
   addExercise,
   deleteRoutineWrites,
@@ -32,6 +33,8 @@ import {
   validateRoutine,
   type RoutineDraft,
 } from './routineDraft';
+import { RoutineItemSubview } from './RoutineItemSubview';
+import { RoutinePhoneEditor } from './RoutinePhoneEditor';
 import { RoutineTable } from './RoutineTable';
 import { SelectedExercisePanel } from './SelectedExercisePanel';
 import { draftSnapshot, draftVariantName, exerciseRows, rotationTurns, typeLabel } from './routineView';
@@ -54,6 +57,9 @@ interface Held {
   typing: boolean;
   variant: number;
   selected: string | null;
+  /** Below 900 px: the row whose exercise is shown, and the row last come back from. */
+  opened: string | null;
+  left: string | null;
   picking: 'main' | { variant: number } | null;
   rotating: boolean;
   asking: boolean;
@@ -69,6 +75,8 @@ const start = (at: string, snapshot: Snapshot): Held => ({
   typing: false,
   variant: 0,
   selected: null,
+  opened: null,
+  left: null,
   picking: null,
   rotating: false,
   asking: false,
@@ -119,6 +127,8 @@ function rebase(d: RoutineDraft, s: Snapshot): RoutineDraft {
 export function RoutineEditorPage({ id }: { id: string }) {
   const replica = useReplica();
   const snapshot = useSnapshot();
+  const phone = useSbWidth() !== 'wide';
+  const rotationId = useId();
   const now = useNow();
   const [held, setHeld] = useState(() => start(id, snapshot));
   if (held.at !== id) setHeld(start(id, snapshot));
@@ -139,6 +149,13 @@ export function RoutineEditorPage({ id }: { id: string }) {
   const unsaved = dirty || held.typing;
   const { confirm: leaveConfirm } = useLeaveGuard(unsaved);
 
+  const page = useRef<HTMLDivElement>(null);
+  const opened = phone ? held.opened : null;
+  // A sub-view starts at its top (jsdom has no scrolling).
+  useLayoutEffect(() => {
+    if (opened) page.current?.scrollIntoView?.({ block: 'start' });
+  }, [opened]);
+
   const missing = draft === null;
   useLayoutEffect(() => {
     if (missing) redirect(LIST);
@@ -157,7 +174,13 @@ export function RoutineEditorPage({ id }: { id: string }) {
   const errors = held.tried ? validateRoutine(draft) : {};
   const isNew = held.fresh !== null;
   const title = isNew ? words.newRoutine : (record?.name ?? routine.name);
-  const { primary, secondary } = sessionMuscles(view, routine, routine.variants.length > 0 ? variant : -1);
+  const rowsOf = (d: RoutineDraft, s: Snapshot) =>
+    (['main', ...d.routine.variants.map((_, i) => i)] as const).flatMap((list) => exerciseRows(d, s, list));
+  const open = opened ? rowsOf(draft, view).find((row) => row.key === opened) : undefined;
+  // The title's icon: what the session on screen trains; below 900 px both variants show, so the next one.
+  const session = routine.variants.length === 0 ? -1 : phone ? nextVariant(view, routine) : variant;
+  const { primary, secondary } = open ? open.exercise : sessionMuscles(view, routine, session);
+  const groups = [...(Array.isArray(primary) ? primary : primary ? [primary] : []), ...secondary];
   const turns = rotationTurns(snapshot, now());
 
   const save = () => {
@@ -166,7 +189,9 @@ export function RoutineEditorPage({ id }: { id: string }) {
     if (Object.keys(wrong).length > 0) {
       // The panel shows the errors of the selected one only.
       const exercise = Object.values(draft.exercises).find((e) => Object.keys(validateExercise(e)).length > 0);
-      return patch({ tried: true, ...(exercise ? { selected: exercise.id } : {}) });
+      const row = exercise && rowsOf(draft, view).find((each) => each.exercise.id === exercise.id);
+      // Below 900 px: to the exercise's sub-view, else back to the routine's rows.
+      return patch({ tried: true, opened: row?.key ?? null, ...(exercise ? { selected: exercise.id } : {}) });
     }
     patch({ busy: true, problem: null });
     const sent = draft;
@@ -212,22 +237,32 @@ export function RoutineEditorPage({ id }: { id: string }) {
   };
 
   const type = (ROUTINE_TYPES as readonly string[]).includes(routine.type) ? [] : [routine.type];
-  const back = { label: words.title, href: LIST };
+  const here = hrefOf({ name: 'routine', id });
+  const back = open ? { label: title, href: here } : { label: words.title, href: LIST };
+  // The sub-view's back link points at this very page, so the app goes nowhere: it closes the sub-view, draft kept.
+  const closeSubview = (event: MouseEvent) => {
+    const link = (event.target as Element).closest('a');
+    if (open && event.defaultPrevented && link?.getAttribute('href') === here) {
+      patch({ opened: null, left: open.key });
+    }
+  };
 
   return (
     <SbPage
-      title={title}
+      ref={page}
+      onClick={closeSubview}
+      title={open ? open.exercise.name : title}
       back={back}
       breadcrumb={back}
       titlePlacement="body"
       media={
-        primary.length + secondary.length > 0 && (
+        groups.length > 0 && (
           <MuscleIcon
             primary={primary}
             secondary={secondary}
             view="both"
-            size={29}
-            label={copy.trains([...primary, ...secondary].map((group) => copy.groups[group]).join(', '))}
+            size={phone ? 48 : 29}
+            label={copy.trains(groups.map((group) => copy.groups[group]).join(', '))}
           />
         )
       }
@@ -243,95 +278,114 @@ export function RoutineEditorPage({ id }: { id: string }) {
         />
       }
     >
-      <SbBox direction="row" gap="lg" align="start" wrap>
-        <SbBox direction="column" gap="lg" className="min-w-0 grow-[999] basis-[34rem]">
-          {held.problem && <Warning>{problems[held.problem]}</Warning>}
-          <SbBox direction="row" gap="md" align="start" wrap>
-            <SbField label={words.name} error={errors.name} className="grow-[2] basis-56">
-              <SbField.Input
-                value={routine.name}
-                onValueChange={(value) => change(setRoutineField(draft, 'name', value))}
-              />
-            </SbField>
-            <SbField label={words.short} error={errors.short} className="basis-28">
-              <SbField.Input
-                value={routine.short ?? ''}
-                onValueChange={(value) => change(setRoutineField(draft, 'short', value))}
-              />
-            </SbField>
-            <Group label={words.type}>
-              <SbSegmented
-                label={words.type}
-                value={routine.type}
-                options={[...ROUTINE_TYPES, ...type].map((value) => ({ value, label: typeLabel(value) }))}
-                onValueChange={(value) => change(setRoutineField(draft, 'type', value))}
-              />
-            </Group>
-          </SbBox>
-          <RoutineTable
-            draft={draft}
-            snapshot={view}
-            variant={variant}
-            selectedId={selectedId}
-            onChange={change}
-            onVariantChange={(next) => patch({ variant: next })}
-            onSelect={(exerciseId) => patch({ selected: exerciseId })}
-            onAdd={(to) => patch({ picking: to })}
-            onTyping={(typing) => patch({ typing })}
-          />
-        </SbBox>
-        <SbBox direction="column" gap="lg" className="min-w-0 grow basis-80">
-          {selected && (
-            <SelectedExercisePanel
-              key={selected.id}
-              snapshot={snapshot}
-              exercise={selected}
-              tried={held.tried}
-              onChange={(exercise) => change(editExercise(draft, snapshot, exercise.id, exercise))}
+      {phone && held.problem && <Warning>{problems[held.problem]}</Warning>}
+      {!phone ? (
+        <SbBox direction="row" gap="lg" align="start" wrap>
+          <SbBox direction="column" gap="lg" className="min-w-0 grow-[999] basis-[34rem]">
+            {held.problem && <Warning>{problems[held.problem]}</Warning>}
+            <SbBox direction="row" gap="md" align="start" wrap>
+              <SbField label={words.name} error={errors.name} className="grow-[2] basis-56">
+                <SbField.Input
+                  value={routine.name}
+                  onValueChange={(value) => change(setRoutineField(draft, 'name', value))}
+                />
+              </SbField>
+              <SbField label={words.short} error={errors.short} className="basis-28">
+                <SbField.Input
+                  value={routine.short ?? ''}
+                  onValueChange={(value) => change(setRoutineField(draft, 'short', value))}
+                />
+              </SbField>
+              <Group label={words.type}>
+                <SbSegmented
+                  label={words.type}
+                  value={routine.type}
+                  options={[...ROUTINE_TYPES, ...type].map((value) => ({ value, label: typeLabel(value) }))}
+                  onValueChange={(value) => change(setRoutineField(draft, 'type', value))}
+                />
+              </Group>
+            </SbBox>
+            <RoutineTable
+              draft={draft}
+              snapshot={view}
+              variant={variant}
+              selectedId={selectedId}
+              onChange={change}
+              onVariantChange={(next) => patch({ variant: next })}
+              onSelect={(exerciseId) => patch({ selected: exerciseId })}
+              onAdd={(to) => patch({ picking: to })}
+              onTyping={(typing) => patch({ typing })}
             />
-          )}
-          <SbCard title={words.rotation}>
-            {turns.length > 0 && (
-              <SbBox as="ul" aria-label={words.rotationOrder} direction="row" gap="xs" align="start" wrap>
-                {turns.map((turn, i) => (
-                  <SbBox as="li" key={i} direction="row" gap="xs" align="start">
-                    <SbBox direction="column" gap="2xs" align="center">
-                      <SbBox
-                        align="center"
-                        justify="center"
-                        px="2xs"
-                        className={`h-11 min-w-11 border ${turn.next ? 'border-sb-accent' : 'border-sb-outline'}`}
-                      >
-                        <SbText variant="title" tone={turn.next ? 'accent' : 'default'}>
-                          {turn.label}
-                        </SbText>
-                      </SbBox>
-                      {turn.next && (
-                        <SbText variant="label" tone="accent">
-                          {words.nextTag}
-                        </SbText>
-                      )}
-                    </SbBox>
-                    <SbBox aria-hidden="true" align="center" className="h-11">
-                      <SbText variant="body" tone="description">
-                        {i < turns.length - 1 ? words.then : words.again}
-                      </SbText>
-                    </SbBox>
-                  </SbBox>
-                ))}
+          </SbBox>
+          <SbBox direction="column" gap="lg" className="min-w-0 grow basis-80">
+            {selected && (
+              <SelectedExercisePanel
+                key={selected.id}
+                snapshot={snapshot}
+                exercise={selected}
+                tried={held.tried}
+                onChange={(exercise) => change(editExercise(draft, snapshot, exercise.id, exercise))}
+              />
+            )}
+            <SbCard title={words.rotation}>
+              <RotationTurns turns={turns} />
+              <SbBox>
+                <SbButton label={words.editRotation} onClick={() => patch({ rotating: true })} />
+              </SbBox>
+            </SbCard>
+            {record && (
+              <SbBox>
+                <SbButton variant="ghost" label={words.deleteRoutine} onClick={() => patch({ asking: true })} />
               </SbBox>
             )}
+          </SbBox>
+        </SbBox>
+      ) : open ? (
+        <RoutineItemSubview
+          key={open.key}
+          draft={draft}
+          snapshot={snapshot}
+          row={open}
+          tried={held.tried}
+          onChange={change}
+          onExerciseChange={(exercise) => change(editExercise(draft, snapshot, exercise.id, exercise))}
+          onRemoved={(next) => {
+            change(next);
+            patch({ opened: null, left: null });
+          }}
+        />
+      ) : (
+        <>
+          <RoutinePhoneEditor
+            draft={draft}
+            snapshot={view}
+            errors={errors}
+            focusKey={held.left}
+            onChange={change}
+            onOpen={(key) => patch({ opened: key })}
+            onAdd={(to) => patch({ picking: to })}
+          />
+          <SbBox as="section" aria-labelledby={rotationId} direction="column" gap="sm">
+            <SbHeading level={2} id={rotationId}>
+              {words.rotation}
+            </SbHeading>
+            <RotationTurns turns={turns} />
             <SbBox>
               <SbButton label={words.editRotation} onClick={() => patch({ rotating: true })} />
             </SbBox>
-          </SbCard>
+          </SbBox>
           {record && (
             <SbBox>
-              <SbButton variant="ghost" label={words.deleteRoutine} onClick={() => patch({ asking: true })} />
+              <SbButton
+                variant="ghost"
+                label={words.deleteRoutine}
+                ariaLabel={words.deleteLabel(record.name)}
+                onClick={() => patch({ asking: true })}
+              />
             </SbBox>
           )}
-        </SbBox>
-      </SbBox>
+        </>
+      )}
       {held.picking !== null && (
         <ExercisePickerLayer
           title={

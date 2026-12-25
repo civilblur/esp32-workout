@@ -9,8 +9,8 @@ import type { Snapshot } from '../../../model/replica';
 import { copy } from '../../copy';
 import { MuscleIcon } from '../../graphics/MuscleIcon';
 import { groupsLine } from '../exercises/exerciseDraft';
-import { addVariant, moveItem, removeItem, setItemNumber, type ItemRef, type RoutineDraft } from './routineDraft';
-import { draftVariantName, exerciseRows, type Row } from './routineView';
+import { addVariant, removeItem, setItemNumber, type ItemRef, type RoutineDraft } from './routineDraft';
+import { draftVariantName, exerciseRows, mainPlaces as placesOf, moveTo, type Row } from './routineView';
 
 const words = copy.routines;
 
@@ -51,7 +51,7 @@ export function RoutineTable(props: RoutineTableProps) {
   const main = exerciseRows(draft, snapshot, 'main');
   const rows = hasVariants ? exerciseRows(draft, snapshot, shown) : [];
   // The variant block is an entry of the main list like any other.
-  const mainPlaces = [...main.map((row) => row.ref.index), ...(blockAt >= 0 ? [blockAt] : [])].sort((a, b) => a - b);
+  const mainPlaces = placesOf(draft, main);
   const before = main.filter((row) => blockAt < 0 || row.ref.index < blockAt);
   const after = main.filter((row) => blockAt >= 0 && row.ref.index > blockAt);
 
@@ -64,14 +64,6 @@ export function RoutineTable(props: RoutineTableProps) {
   useLayoutEffect(() => {
     if (moved) root.current?.querySelector<HTMLElement>(`[data-move="${CSS.escape(moved.key)}"]`)?.focus();
   }, [moved]);
-
-  /** To the list's place `to`, step by step: the model moves by one. */
-  const moveTo = (from: ItemRef, to: number) => {
-    const delta = to > from.index ? 1 : -1;
-    let next = draft;
-    for (let index = from.index; index !== to; index += delta) next = moveItem(next, { ...from, index }, delta);
-    onChange(next);
-  };
 
   const handle = ({ ref, places }: Mover, key: string, label: string) => ({
     icon: 'drag' as const,
@@ -93,7 +85,7 @@ export function RoutineTable(props: RoutineTableProps) {
       const to = places[places.indexOf(ref.index) + step];
       if (to === undefined) return;
       setMoved({ key });
-      moveTo(ref, to);
+      onChange(moveTo(draft, ref, to));
     },
   });
 
@@ -109,7 +101,7 @@ export function RoutineTable(props: RoutineTableProps) {
       // The variant's own rows sit inside the block's row.
       event.stopPropagation();
       setDragged(null);
-      moveTo(dragged, ref.index);
+      onChange(moveTo(draft, dragged, ref.index));
     },
   });
 

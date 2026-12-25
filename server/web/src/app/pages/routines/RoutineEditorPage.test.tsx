@@ -10,7 +10,7 @@ const A = idOf('routine', 'Routine A');
 const B = idOf('routine', 'Routine B');
 const exercise = (name: string) => idOf('exercise', name);
 
-const openB = (width = 1280, overrides: Partial<ApiClient> = {}) => open(`/routines/${B}`, width, overrides);
+const openB = (overrides: Partial<ApiClient> = {}) => open(`/routines/${B}`, 1280, overrides);
 
 const field = (name: string) => screen.getByRole('textbox', { name });
 const sets = (name: string) => field(words.setsLabel(name));
@@ -269,7 +269,7 @@ test('a new routine is saved and takes its own address', async () => {
 
 test('a stale SAVE keeps the draft, and the second one replaces the other change', async () => {
   let stale = true;
-  const { user, api, backend, replica } = await openB(1280, {
+  const { user, api, backend, replica } = await openB({
     writeRecords: (writes) => {
       if (!stale) return backend.writeRecords(writes);
       stale = false;
@@ -290,7 +290,7 @@ test('a stale SAVE keeps the draft, and the second one replaces the other change
 });
 
 test('a failed save says so', async () => {
-  const { user } = await openB(1280, { writeRecords: () => Promise.reject(new ApiError(422, 'invalid_record', '')) });
+  const { user } = await openB({ writeRecords: () => Promise.reject(new ApiError(422, 'invalid_record', '')) });
   await user.type(field(words.name), '!');
   await user.click(save());
   expect(screen.getByText(words.saveFailed)).toBeInTheDocument();
@@ -359,13 +359,6 @@ test('the rotation layer removes and adds routines', async () => {
   await user.click(dialog.getByRole('button', { name: words.removeLabel('Routine B') }));
   await user.click(dialog.getByRole('button', { name: words.rotationSave }));
   expect(written(api)[0]![0]!.data).toEqual({ routine_ids: [A] });
-});
-
-test('below 900 px the same form shows in one column', async () => {
-  await openB(390);
-  expect(field(words.name)).toHaveValue('Routine B');
-  expect(backLink()).toBeInTheDocument();
-  expect(names()).toEqual(SESSION_B1);
 });
 
 test('an unknown address goes to the list', async () => {

@@ -21,8 +21,23 @@ interface PanelProps {
   onChange: (exercise: Exercise) => void;
 }
 
-export function SelectedExercisePanel({ snapshot, exercise, tried, onChange }: PanelProps) {
+/** The fields themselves: in the wide panel, and in the phone's sub-view of one exercise. */
+export function SelectedExerciseFields({ snapshot, exercise, tried, onChange }: PanelProps) {
   const errors = tried ? validateExercise(exercise) : {};
+  return (
+    <>
+      {/* There is no name field here: a stored name the server would refuse is said. */}
+      {errors.name && <Warning>{errors.name}</Warning>}
+      <MuscleFields draft={exercise} onChange={onChange} error={errors.primary} />
+      <EquipmentField draft={exercise} onChange={onChange} snapshot={snapshot} />
+      <NoteField draft={exercise} onChange={onChange} error={errors.note} />
+      <PictureField draft={exercise} />
+    </>
+  );
+}
+
+export function SelectedExercisePanel(props: PanelProps) {
+  const { exercise } = props;
   return (
     <SbCard
       title={words.selected}
@@ -42,12 +57,7 @@ export function SelectedExercisePanel({ snapshot, exercise, tried, onChange }: P
           {words.appliesEverywhere}
         </SbText>
       </SbBox>
-      {/* The panel has no name field: a stored name the server would refuse is said here. */}
-      {errors.name && <Warning>{errors.name}</Warning>}
-      <MuscleFields draft={exercise} onChange={onChange} error={errors.primary} />
-      <EquipmentField draft={exercise} onChange={onChange} snapshot={snapshot} />
-      <NoteField draft={exercise} onChange={onChange} error={errors.note} />
-      <PictureField draft={exercise} />
+      <SelectedExerciseFields {...props} />
     </SbCard>
   );
 }

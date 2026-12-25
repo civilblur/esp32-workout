@@ -21,6 +21,7 @@ export const iconPaths = {
   remove: 'M5 12h14',
   reorder: 'M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4',
   // WebRoutineEditor's six-dot handle: dots as strokes, filled by the 1.5 line.
+  branch: 'M3 12h6M9 12l5-6h7M9 12l5 6h7',
   drag: 'M8.3 6a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0zM14.3 6a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0zM8.3 12a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0zM14.3 12a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0zM8.3 18a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0zM14.3 18a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0z',
   logout: 'M14 4H5v16h9M10 12h10M16 8l4 4-4 4',
 } as const;

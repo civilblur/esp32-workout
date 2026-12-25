@@ -3,7 +3,7 @@ import type { Exercise, ExerciseItem, Routine } from '../../../model/records';
 import type { Snapshot } from '../../../model/replica';
 import { nextVariant, suggestNext, variantName } from '../../../model/suggestion';
 import { copy } from '../../copy';
-import type { ItemRef, RoutineDraft } from './routineDraft';
+import { moveItem, type ItemRef, type RoutineDraft } from './routineDraft';
 
 const types: Record<string, string> = copy.routines.types;
 
@@ -72,4 +72,18 @@ export function rotationTurns(s: Snapshot, nowMs: number): Turn[] {
       return { label: variantName(routine, variant), next };
     }),
   ).flat();
+}
+
+/** The places a row of the main list can move to: the rows that show, the variant block being one. */
+export function mainPlaces(d: RoutineDraft, rows: Row[]): number[] {
+  const block = d.routine.items.findIndex((item) => item.kind === 'variant_block');
+  return [...rows.map((row) => row.ref.index), ...(block >= 0 ? [block] : [])].sort((a, b) => a - b);
+}
+
+/** To the list's place `to`, step by step: the model moves by one. */
+export function moveTo(d: RoutineDraft, from: ItemRef, to: number): RoutineDraft {
+  const delta = to > from.index ? 1 : -1;
+  let next = d;
+  for (let index = from.index; index !== to; index += delta) next = moveItem(next, { ...from, index }, delta);
+  return next;
 }

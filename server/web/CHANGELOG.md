@@ -23,6 +23,9 @@
   reordering by drag or arrow keys, the exercise picker, the selected exercise's panel, the rotation and its layer,
   DELETE ROUTINE.
 - `SbIcon` `drag`: the six-dot handle.
+- The routine editor below 900 px: rows that open in place or in a sub-view of one exercise, both variants at once,
+  and REORDER mode with move up / move down.
+- `SbIcon` `branch`: the Variant row.
 - The routine editor's draft (`src/app/pages/routines/routineDraft.ts`): edits, checks and the writes of SAVE,
   DELETE ROUTINE and the rotation.
 - The Exercises page: the list with search, the editor (wide beside the list, else its own page), NEW and DELETE.
