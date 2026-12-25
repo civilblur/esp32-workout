@@ -26,6 +26,8 @@ export interface SbStepperProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
   lessLabel: string;
   /** The name of the + button. */
   moreLabel: string;
+  /** The buttons: `md` 44 px; `lg` 56 px wide and 48 px high (the phone's exercise editor). @default 'md' */
+  size?: 'md' | 'lg';
   /** Unavailable. @default false */
   disabled?: boolean;
   /** The root element. @default undefined */
@@ -43,6 +45,7 @@ export function SbStepper({
   unit,
   lessLabel,
   moreLabel,
+  size = 'md',
   disabled = false,
   'aria-labelledby': labelledBy,
   ...rest
@@ -82,7 +85,7 @@ export function SbStepper({
   );
 
   return (
-    <SbBox {...rest} data-component="SbStepper" data-disabled={disabled || undefined}>
+    <SbBox {...rest} data-component="SbStepper" data-size={size} data-disabled={disabled || undefined}>
       {button(lessLabel, 'remove', -step, min)}
       <div
         id={valueId}

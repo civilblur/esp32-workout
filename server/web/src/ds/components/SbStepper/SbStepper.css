@@ -9,6 +9,18 @@
     border: 1px solid rgb(var(--sb-color-outline));
   }
 
+  [data-component="SbStepper"][data-size="lg"] {
+    /* approved-override: WebExercises' phone editor, 56 px buttons */
+    grid-template-columns: 56px minmax(46px, 1fr) 56px;
+  }
+
+  [data-component="SbStepper"][data-size="lg"] > [data-component="SbIconButton"] {
+    /* approved-override: WebExercises' phone editor, 56 px buttons */
+    width: 56px;
+    /* approved-override: and 48 px high */
+    height: 48px;
+  }
+
   [data-component="SbStepper"] > [data-part="value"] {
     display: flex;
     /* As high as the buttons; the number and its unit (`text`, on one baseline) sit in the middle of it. */

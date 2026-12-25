@@ -139,3 +139,14 @@ test('the value is centred with the buttons, the number and its unit on one base
   expect(rule).toContain('align-items: center;');
   expect(rule).not.toContain('align-items: baseline;');
 });
+
+test('lg is the phone editor size: 56 px wide, 48 px high buttons', () => {
+  render(<SbStepper {...words} size="lg" value={4} min={1} max={7} onValueChange={() => {}} />);
+  expect(document.querySelector('[data-component="SbStepper"]')).toHaveAttribute('data-size', 'lg');
+  const css = readFileSync(join(import.meta.dirname, 'SbStepper.css'), 'utf8');
+  const columns = /\[data-size="lg"\] \{([^}]*)\}/.exec(css)![1];
+  expect(columns).toContain('grid-template-columns: 56px minmax(46px, 1fr) 56px;');
+  const button = /\[data-size="lg"\] > \[data-component="SbIconButton"\] \{([^}]*)\}/.exec(css)![1];
+  expect(button).toContain('width: 56px;');
+  expect(button).toContain('height: 48px;');
+});

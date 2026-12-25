@@ -24,6 +24,10 @@ export const examples: SbExample[] = [
     ),
   },
   {
+    name: 'lg, 56 px buttons',
+    render: () => <Held {...words} size="lg" initial={3} min={1} max={7} />,
+  },
+  {
     name: 'stretched, at its bound, disabled',
     render: () => (
       <SbBox direction="column" gap="md" maxWidth="layer">

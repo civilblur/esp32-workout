@@ -6,6 +6,7 @@ import { useReplica } from '../model/ReplicaProvider';
 import { useApi } from './context';
 import { copy } from './copy';
 import { DashboardPage } from './pages/DashboardPage';
+import { ExercisesPage } from './pages/exercises/ExercisesPage';
 import { DeviceSummary, MorePage } from './pages/MorePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { hrefOf, leave, openInApp, redirect, useRoute, type Route } from './router';
@@ -161,6 +162,10 @@ function Page({ route, device, version, onLogOut }: PageProps) {
   switch (route.name) {
     case 'dashboard':
       return <DashboardPage />;
+    // One element for both, so the list and its search stay while rows are opened.
+    case 'exercises':
+    case 'exercise':
+      return <ExercisesPage id={route.name === 'exercise' ? route.id : undefined} />;
     case 'more':
       return <MorePage device={device} version={version} onLogOut={onLogOut} />;
     case 'not_found':

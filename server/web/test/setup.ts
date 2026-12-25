@@ -85,6 +85,8 @@ window.ResizeObserver = TestResizeObserver;
 
 export function setTestWidth(px: number): void {
   width = px;
+  // The width provider's first render reads it, before any element is measured.
+  window.innerWidth = px;
   act(() => {
     tellMediaListeners();
     for (const observer of resizeObservers) observer.report();
@@ -118,6 +120,7 @@ afterEach(() => {
   consoleError.mockRestore();
   prefersLight = false;
   width = DEFAULT_WIDTH;
+  window.innerWidth = DEFAULT_WIDTH;
   mediaListeners.clear();
   resizeObservers.clear();
   if (calls.length > 0) {

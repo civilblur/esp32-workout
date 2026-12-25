@@ -27,7 +27,7 @@ const paint = ({ fill, stroke }: Layer): CSSProperties => ({
 });
 
 /** The muscle icon's height in each box, as WebExercises draws it (its sizes 40 and 96, figures 0.6 of those). */
-const iconSizes = { 40: 24, 120: 58 } as const;
+const iconSizes = { 40: 24, 46: 24, 120: 58 } as const;
 
 export function ExercisePicture({
   slug,
@@ -39,7 +39,8 @@ export function ExercisePicture({
   slug: string | null;
   primary: MuscleGroup | null;
   secondary: readonly MuscleGroup[];
-  size: 120 | 40;
+  /** 46 fills the exercise list's 48 px box. */
+  size: 120 | 46 | 40;
   label: string;
 }) {
   const layers = slug === null ? null : pictureLayers(slug);

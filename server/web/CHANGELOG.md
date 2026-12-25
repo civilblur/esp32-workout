@@ -18,6 +18,8 @@
 
 ### Added
 
+- The Exercises page: the list with search, the editor (wide beside the list, else its own page), NEW and DELETE.
+- `SbStepper` `size`: `lg` draws 56 × 48 px buttons.
 - App graphics (`src/app/graphics`): `MuscleIcon`, `ExercisePicture` with the 15 seed drawings, the
   `--sb-opacity-picture-*` tokens, and the muscle icon of the dashboard's next routine.
 - The dashboard (`src/app/pages/DashboardPage.tsx`): this week, the next routine, the last session, the training-days
