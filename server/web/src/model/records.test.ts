@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { seedRecords } from '../../test/snapshot';
 import type { PulledRecord } from '../api/types';
 import {
-  chipWrite,
+  plateWrite,
   defaultSettings,
   exerciseWrite,
   handleWrite,
@@ -153,7 +153,7 @@ test('the other writes give back the fixture data', () => {
   for (const [name, write] of [
     ['rotation', (r: PulledRecord) => rotationWrite(parsed(r, 'rotation'))],
     ['routine', (r: PulledRecord) => routineWrite(parsed(r, 'routine'))],
-    ['weight_chip', (r: PulledRecord) => chipWrite(parsed(r, 'weight_chip'))],
+    ['weight_chip', (r: PulledRecord) => plateWrite(parsed(r, 'weight_chip'))],
     ['handle', (r: PulledRecord) => handleWrite(parsed(r, 'handle'))],
   ] as const) {
     const record = fixture(name);

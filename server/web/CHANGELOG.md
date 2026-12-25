@@ -9,6 +9,8 @@
 
 ### Changed
 
+- A dumbbell's removable weight is called a plate everywhere (WEIGHT PLATES, ADD PLATE). The records keep their wire
+  name, `weight_chip`.
 - The dashboard is composed as the device's HOME: THIS WEEK is the one big number, LAST SESSION a smaller one beside it,
   the training days across, and NEXT at the foot as one slim bar (the reason on its label line, the routine and its
   variant in accent) that opens the routine. NEXT no longer shows the muscle figures, nor the plain rotation's reason.
@@ -33,7 +35,7 @@
 - On a phone, the exercise editor's EQUIPMENT and REST no longer take a height of their own, which left a blank gap.
 - An exercise the device cannot read (`name`, `primary`, `secondary` or `equipment`) counts no sets, as on the device.
 - `SbPage`'s header line no longer shows under the title of every card inside a page.
-- The dumbbell drawing's chip labels take two lines where they would run into each other. The Routines card's rows
+- The dumbbell drawing's plate labels take two lines where they would run into each other. The Routines card's rows
   meet its lines (`SbCard` `bodyPy="none"`). An exercise's muscle icon in the editor is named by its groups.
 - Closing EDIT ROTATION with a changed order asks first, and a hidden rotation record can be written again.
 - The pairing countdown also counts the time the computer slept. The stats are asked for again only when the records

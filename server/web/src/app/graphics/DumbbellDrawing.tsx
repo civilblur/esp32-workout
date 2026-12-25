@@ -49,10 +49,10 @@ function labelHeights(labels: { center: number; text: string }[]): number[] {
   return rows.some((row) => row > 0) ? rows.map((row) => LABEL_ROWS[row]!) : rows.map(() => LABEL_Y);
 }
 
-/** One side from the grip outwards, mirrored: heavier chips are taller and thicker. */
-function plates(sideChipsG: number[]): Plate[] {
+/** One side from the grip outwards, mirrored: heavier plates are taller and thicker. */
+function plates(sidePlatesG: number[]): Plate[] {
   let out = 0;
-  const side = sideChipsG.map((g) => {
+  const side = sidePlatesG.map((g) => {
     const kg = g / 1000;
     const width = kg >= 2.5 ? 16 : kg >= 1 ? 13 : 10;
     const plate = { out, width, height: Math.min(120, 50 + 28 * kg), label: formatKg(g) };
@@ -69,25 +69,25 @@ function plates(sideChipsG: number[]): Plate[] {
   });
 }
 
-function describe(handleG: number, sideChipsG: number[]): string {
-  const chips = sideChipsG.map(formatKg);
-  const last = chips.pop();
-  const list = chips.length === 0 ? (last ?? '') : words.drawingList(chips.join(', '), last!);
+function describe(handleG: number, sidePlatesG: number[]): string {
+  const weights = sidePlatesG.map(formatKg);
+  const last = weights.pop();
+  const list = weights.length === 0 ? (last ?? '') : words.drawingList(weights.join(', '), last!);
   return words.drawing(formatKg(handleG), list);
 }
 
-export function DumbbellDrawing({ handleG, sideChipsG }: { handleG: number; sideChipsG: number[] }) {
+export function DumbbellDrawing({ handleG, sidePlatesG }: { handleG: number; sidePlatesG: number[] }) {
   const phone = useSbWidth() === 'phone';
-  const all = plates(sideChipsG);
+  const all = plates(sidePlatesG);
   const outer = all.length > 0 ? Math.min(...all.map((p) => p.x)) : null;
-  // More chips than the mockup's three: the shaft and, past the view's edge, the view widen on both sides.
+  // More plates than the mockup's three: the shaft and, past the view's edge, the view widen on both sides.
   const shaft = Math.min(SHAFT_END, (outer ?? SHAFT_END) - 24);
   const edge = Math.min(phone ? PHONE_EDGE : 0, shaft);
-  const side = sideChipsG.reduce((sum, g) => sum + g, 0);
+  const side = sidePlatesG.reduce((sum, g) => sum + g, 0);
   return (
     <svg
       role="img"
-      aria-label={describe(handleG, sideChipsG)}
+      aria-label={describe(handleG, sidePlatesG)}
       viewBox={`${edge} 0 ${WIDTH - 2 * edge} ${HEIGHT}`}
       width="100%"
       className="block max-h-[18rem]"

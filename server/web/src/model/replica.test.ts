@@ -7,7 +7,7 @@ import { Replica, StaleError } from './replica';
 const DB_A = 'a'.repeat(32);
 const DB_B = 'b'.repeat(32);
 
-function chip(id: string, changeNo: number, count = 1, hidden = false): PulledRecord {
+function plate(id: string, changeNo: number, count = 1, hidden = false): PulledRecord {
   return {
     id,
     kind: 'weight_chip',
@@ -43,11 +43,11 @@ function fakeApi(pages: (ChangesPage | Error)[], writes: (WriteReply | Error)[] 
   return { api: { changes, writeRecords } as unknown as ApiClient, changes, writeRecords };
 }
 
-const ids = (replica: Replica) => replica.snapshot().chips.map((c) => c.id);
+const ids = (replica: Replica) => replica.snapshot().plates.map((c) => c.id);
 const write: WebWrite = { id: 'x', kind: 'weight_chip', hidden: false, data: {}, base_change_no: 1 };
 
 test('loads page by page until more is false', async () => {
-  const { api, changes } = fakeApi([page([chip('1', 1)], true), page([chip('2', 2)], true), page([chip('3', 3)])]);
+  const { api, changes } = fakeApi([page([plate('1', 1)], true), page([plate('2', 2)], true), page([plate('3', 3)])]);
   const replica = new Replica(api);
   await replica.load();
   expect(changes.mock.calls).toEqual([
@@ -59,7 +59,9 @@ test('loads page by page until more is false', async () => {
 });
 
 test('refresh goes on from the cursor and keeps the newer version', async () => {
-  const { api, changes } = fakeApi([page([chip('1', 5, 3)]), page([chip('1', 4, 9), chip('2', 6)]), page([], false, DB_A, 6)]);
+  const { api, changes } = fakeApi(
+    [page([plate('1', 5, 3)]), page([plate('1', 4, 9), plate('2', 6)]), page([], false, DB_A, 6)],
+  );
   const replica = new Replica(api);
   const listener = vi.fn();
   replica.subscribe(listener);
@@ -67,7 +69,7 @@ test('refresh goes on from the cursor and keeps the newer version', async () => 
   const first = replica.snapshot();
   await replica.refresh();
   expect(changes).toHaveBeenLastCalledWith(5, 500);
-  expect(replica.snapshot().chips.map((c) => c.count)).toEqual([3, 1]);
+  expect(replica.snapshot().plates.map((c) => c.count)).toEqual([3, 1]);
   expect(replica.snapshot()).not.toBe(first);
   expect(listener).toHaveBeenCalledTimes(2);
 
@@ -79,9 +81,9 @@ test('refresh goes on from the cursor and keeps the newer version', async () => 
 
 test('new_db_id_resets_the_replica', async () => {
   const { api, changes } = fakeApi([
-    page([chip('1', 1), chip('2', 2), chip('3', 3)]),
+    page([plate('1', 1), plate('2', 2), plate('3', 3)]),
     page([], false, DB_B, 3),
-    page([chip('4', 1)], false, DB_B),
+    page([plate('4', 1)], false, DB_B),
     page([], false, DB_B, 1),
   ]);
   const replica = new Replica(api);
@@ -97,7 +99,9 @@ test('new_db_id_resets_the_replica', async () => {
 });
 
 test('a database that changes between pages starts over', async () => {
-  const { api } = fakeApi([page([chip('1', 1)], true), page([chip('9', 2)], false, DB_B), page([chip('4', 1)], false, DB_B)]);
+  const { api } = fakeApi(
+    [page([plate('1', 1)], true), page([plate('9', 2)], false, DB_B), page([plate('4', 1)], false, DB_B)],
+  );
   const replica = new Replica(api);
   await replica.load();
   expect(ids(replica)).toEqual(['4']);
@@ -105,11 +109,11 @@ test('a database that changes between pages starts over', async () => {
 
 test('a failed reload keeps what was there and tries again', async () => {
   const { api } = fakeApi([
-    page([chip('1', 1)]),
+    page([plate('1', 1)]),
     page([], false, DB_B, 1),
     new ApiError(0, 'offline', ''),
     page([], false, DB_B, 1),
-    page([chip('4', 1)], false, DB_B),
+    page([plate('4', 1)], false, DB_B),
   ]);
   const replica = new Replica(api);
   await replica.load();
@@ -120,22 +124,25 @@ test('a failed reload keeps what was there and tries again', async () => {
 });
 
 test('save applies the stored versions', async () => {
-  const stored = chip('1', 7, 5);
-  const { api, changes, writeRecords } = fakeApi([page([chip('1', 1)]), page([])], [{ records: [stored], db_id: DB_A }]);
+  const stored = plate('1', 7, 5);
+  const { api, changes, writeRecords } = fakeApi(
+    [page([plate('1', 1)]), page([])],
+    [{ records: [stored], db_id: DB_A }],
+  );
   const replica = new Replica(api);
   await replica.load();
   await expect(replica.save([write])).resolves.toEqual([stored]);
   expect(writeRecords).toHaveBeenCalledWith([write]);
-  expect(replica.snapshot().chips[0]?.count).toBe(5);
+  expect(replica.snapshot().plates[0]?.count).toBe(5);
   // The cursor stays: a change between it and the write is still to be pulled.
   await replica.refresh();
   expect(changes).toHaveBeenLastCalledWith(1, 500);
 });
 
 test('a save answered by another database reloads', async () => {
-  const stored = chip('5', 2);
+  const stored = plate('5', 2);
   const { api, changes } = fakeApi(
-    [page([chip('1', 1)]), page([chip('4', 1), stored], false, DB_B)],
+    [page([plate('1', 1)]), page([plate('4', 1), stored], false, DB_B)],
     [{ records: [stored], db_id: DB_B }],
   );
   const replica = new Replica(api);
@@ -146,22 +153,28 @@ test('a save answered by another database reloads', async () => {
 });
 
 test('a save whose reload fails still succeeds', async () => {
-  const stored = chip('5', 2);
-  const { api } = fakeApi([page([chip('1', 1)]), new ApiError(0, 'offline', '')], [{ records: [stored], db_id: DB_B }]);
+  const stored = plate('5', 2);
+  const { api } = fakeApi(
+    [page([plate('1', 1)]), new ApiError(0, 'offline', '')],
+    [{ records: [stored], db_id: DB_B }],
+  );
   const replica = new Replica(api);
   await replica.load();
   await expect(replica.save([write])).resolves.toEqual([stored]);
 });
 
 test('a stale save refreshes and throws StaleError with its index', async () => {
-  const { api, changes } = fakeApi([page([chip('1', 1)]), page([chip('1', 2, 8)])], [new ApiError(409, 'stale', '', 1)]);
+  const { api, changes } = fakeApi(
+    [page([plate('1', 1)]), page([plate('1', 2, 8)])],
+    [new ApiError(409, 'stale', '', 1)],
+  );
   const replica = new Replica(api);
   await replica.load();
   const error: unknown = await replica.save([write, write]).catch((e: unknown) => e);
   expect(error).toBeInstanceOf(StaleError);
   expect((error as StaleError).index).toBe(1);
   expect(changes).toHaveBeenLastCalledWith(1, 500);
-  expect(replica.snapshot().chips[0]?.count).toBe(8);
+  expect(replica.snapshot().plates[0]?.count).toBe(8);
 });
 
 test('another refusal is passed on', async () => {
@@ -171,10 +184,10 @@ test('another refusal is passed on', async () => {
 });
 
 test('hidden records stay in the snapshot with hidden true', async () => {
-  const { api } = fakeApi([page([chip('1', 1, 1, true)])]);
+  const { api } = fakeApi([page([plate('1', 1, 1, true)])]);
   const replica = new Replica(api);
   await replica.load();
-  expect(replica.snapshot().chips).toMatchObject([{ id: '1', hidden: true }]);
+  expect(replica.snapshot().plates).toMatchObject([{ id: '1', hidden: true }]);
 });
 
 test('exercises and routines are sorted by name', () => {
@@ -192,7 +205,7 @@ test('without settings the defaults sit on the seed record id', () => {
 
 test('the newest visible settings record counts, as on the server', async () => {
   const settings = (id: string, at: number, target: number, hidden = false): PulledRecord => ({
-    ...chip(id, at),
+    ...plate(id, at),
     kind: 'settings',
     hidden,
     data: { weekly_target: target },
@@ -270,7 +283,7 @@ test('a load that fails after clear says nothing about the next session', async 
 });
 
 test('clear drops the records, tells the subscribers, and the next load starts over', async () => {
-  const { api, changes } = fakeApi([page([chip('1', 1)]), page([chip('2', 2)])]);
+  const { api, changes } = fakeApi([page([plate('1', 1)]), page([plate('2', 2)])]);
   const replica = new Replica(api);
   await replica.load();
   const listener = vi.fn();
@@ -287,14 +300,14 @@ test('clear drops the records, tells the subscribers, and the next load starts o
 test('what was under way or waiting at a clear brings nothing back', async () => {
   let answer: (reply: ChangesPage) => void = () => {};
   const changes = vi.fn(() => new Promise<ChangesPage>((resolve) => (answer = resolve)));
-  const writeRecords = vi.fn(() => Promise.resolve({ records: [chip('9', 9)], db_id: DB_A }));
+  const writeRecords = vi.fn(() => Promise.resolve({ records: [plate('9', 9)], db_id: DB_A }));
   const replica = new Replica({ changes, writeRecords } as unknown as ApiClient);
   const loading = replica.load();
   const waiting = replica.refresh();
   const saving = replica.save([write]);
   await vi.waitFor(() => expect(changes).toHaveBeenCalled());
   replica.clear();
-  answer(page([chip('1', 1)], true));
+  answer(page([plate('1', 1)], true));
   await Promise.all([loading, waiting, saving]);
   expect(ids(replica)).toEqual([]);
   expect(changes).toHaveBeenCalledTimes(1);

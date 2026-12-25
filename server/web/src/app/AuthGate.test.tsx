@@ -131,16 +131,16 @@ test.each(['LOG OUT', 'a lost session'])('%s forgets the records; the next login
     .mockRejectedValue(new ApiError(0, 'offline', 'no'));
   const { user, loseSession, replica } = open(fakeApi({ changes }));
   await heading(copy.nav.dashboard);
-  expect(replica.snapshot().chips).toHaveLength(1);
+  expect(replica.snapshot().plates).toHaveLength(1);
   if (how === 'LOG OUT') await user.click(screen.getByRole('button', { name: copy.frame.logOut }));
   else loseSession();
   await heading(copy.login.title);
-  expect(replica.snapshot().chips).toEqual([]);
+  expect(replica.snapshot().plates).toEqual([]);
   // Even with no answer now, nothing of the last session is shown.
   await logInAgain(user);
   await heading(copy.nav.dashboard);
   expect(changes.mock.calls.at(-1)).toEqual([0, 500]);
-  expect(replica.snapshot().chips).toEqual([]);
+  expect(replica.snapshot().plates).toEqual([]);
 });
 
 test('signed out on a page: the login, then that page', async () => {
