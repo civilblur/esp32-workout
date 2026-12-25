@@ -198,3 +198,33 @@ test('the marker slides to a new current item, and jumps with the items on a res
   expect(marker()).not.toHaveAttribute('data-instant');
   offsetTop.mockRestore();
 });
+
+test("the menu rail's MENU opens the side menu itself as a layer; picking an item goes there and closes it", async () => {
+  setTestWidth(1024);
+  const onNavigate = vi.fn();
+  render(shell({ onNavigate }));
+  const menu = screen.getByRole('button', { name: 'Open menu' });
+  expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await userEvent.click(menu);
+  const layer = screen.getByRole('dialog', { name: 'MENU' });
+  expect(within(layer).getAllByRole('link').map((link) => link.textContent)).toEqual(nav.map((entry) => entry.label));
+  // Its foot too: the device status and the account.
+  expect(within(layer).getByText('alex')).toBeInTheDocument();
+  await userEvent.click(within(layer).getByRole('link', { name: 'ROUTINES' }));
+  expect(onNavigate).toHaveBeenCalledWith('/routines', expect.anything());
+  expect(screen.queryByRole('dialog')).toBeNull();
+  // Escape closes it as well, the focus back on MENU.
+  await userEvent.click(menu);
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(menu).toHaveFocus();
+});
+
+test('the rail shows a short label where the menu has one, and the label still names the link', () => {
+  setTestWidth(1024);
+  render(shell({ nav: nav.map((entry) => (entry.label === 'DASHBOARD' ? { ...entry, short: 'HOME' } : entry)) }));
+  const dashboard = screen.getByRole('link', { name: 'DASHBOARD' });
+  expect(within(dashboard).getByText('HOME')).toHaveAttribute('aria-hidden', 'true');
+  const css = readFileSync(join(__dirname, 'SbAppShell.css'), 'utf8');
+  expect(css).toMatch(/@container sb-shell \(width < 1200px\)/);
+});

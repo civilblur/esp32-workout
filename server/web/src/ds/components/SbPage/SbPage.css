@@ -13,6 +13,14 @@
     padding: var(--sb-space-lg) var(--sb-space-xl) var(--sb-space-xl);
   }
 
+  /* Beside the menu rail (900 to 1199 px), the medium width's 24 px: at 1024 px a list and its editor fit side by
+     side (RESPONSIVE.md "Tablet"). */
+  @container sb-shell (width < 1200px) {
+    [data-component="SbPage"][data-width="wide"] > [data-part="body"] {
+      padding: var(--sb-space-lg);
+    }
+  }
+
   [data-component="SbPage"] [data-part="column"] {
     display: flex;
     flex-direction: column;

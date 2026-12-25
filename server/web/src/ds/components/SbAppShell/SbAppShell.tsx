@@ -4,8 +4,11 @@ import { prefersMotion } from '../../foundation/motion';
 import { SbNavigateContext, useSbNavigate, type SbNavigate } from '../../foundation/navigation';
 import '../../foundation/motion.css';
 import '../../foundation/stateLayer.css';
+import { useSbMessages } from '../../foundation/SbProvider';
 import { SbWidthProvider, useSbWidth } from '../../foundation/width';
 import { SbIcon, type SbIconName } from '../SbIcon';
+import { SbIconButton } from '../SbIconButton';
+import { SbLayer } from '../SbLayer';
 import { SbScroll } from '../SbScroll';
 import { SbText } from '../SbText';
 import './SbAppShell.css';
@@ -17,6 +20,8 @@ export interface SbNavItem {
   href: string;
   /** The page shown belongs to this item. */
   current?: boolean;
+  /** Under its icon on the menu rail (900 to 1199 px), where `label` would not fit: HOME for DASHBOARD. @default label */
+  short?: string;
 }
 
 export interface SbAppShellProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
@@ -70,6 +75,19 @@ function Frame({ brand, nav, phoneNav, foot, navLabel, viewportRef, className, c
   const width = useSbWidth();
   const wide = width === 'wide';
   const { scan, end } = useScan();
+  const messages = useSbMessages();
+  // The menu rail's MENU (900 to 1199 px: SbAppShell.css): the side menu itself as a layer from the left.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const side = (onPick?: () => void) => (
+    <>
+      <div data-part="brand">
+        <BrandMark />
+        <SbText variant="label">{brand}</SbText>
+      </div>
+      <NavList part="nav" items={nav} label={navLabel} iconSize="sm" onPick={onPick} />
+      {foot && <div data-part="foot">{foot}</div>}
+    </>
+  );
   // `main` stays the second child in both forms, so the page is never mounted anew when the width changes.
   return (
     <div {...rest} data-component="SbAppShell" data-width={width} className={cx(className)}>
@@ -77,12 +95,16 @@ function Frame({ brand, nav, phoneNav, foot, navLabel, viewportRef, className, c
         <div data-part="side">
           <SbScroll className="h-full">
             <div data-part="side-body">
-              <div data-part="brand">
-                <BrandMark />
-                <SbText variant="label">{brand}</SbText>
-              </div>
-              <NavList part="nav" items={nav} label={navLabel} iconSize="sm" />
-              {foot && <div data-part="foot">{foot}</div>}
+              <SbIconButton
+                data-part="menu-button"
+                icon="menu"
+                iconSize="md"
+                label={messages.shell.openMenu}
+                aria-expanded={menuOpen}
+                aria-haspopup="dialog"
+                onClick={() => setMenuOpen(true)}
+              />
+              {side()}
             </div>
           </SbScroll>
         </div>
@@ -94,6 +116,15 @@ function Frame({ brand, nav, phoneNav, foot, navLabel, viewportRef, className, c
         {scan && <span data-part="scan" aria-hidden onAnimationEnd={end} />}
       </main>
       {!wide && <NavList part="tabs" items={phoneNav} label={navLabel} iconSize="md" />}
+      <SbLayer
+        open={wide && menuOpen}
+        side="start"
+        title={messages.shell.menu}
+        data-part="menu"
+        onClose={() => setMenuOpen(false)}
+      >
+        <div data-part="side-body">{side(() => setMenuOpen(false))}</div>
+      </SbLayer>
     </div>
   );
 }
@@ -103,6 +134,8 @@ interface NavListProps {
   items: SbNavItem[];
   label: string;
   iconSize: 'sm' | 'md';
+  /** An item was picked (the menu layer closes). @default undefined */
+  onPick?: () => void;
 }
 
 /** Where the current item is in the list: its start and size along the list's axis, and across it. */
@@ -149,7 +182,7 @@ function useMarker(part: NavListProps['part'], current: string | undefined) {
   return { ref, box };
 }
 
-function NavList({ part, items, label, iconSize }: NavListProps) {
+function NavList({ part, items, label, iconSize, onPick }: NavListProps) {
   const navigate = useSbNavigate();
   const { ref, box } = useMarker(part, items.find((item) => item.current)?.key);
   return (
@@ -175,14 +208,23 @@ function NavList({ part, items, label, iconSize }: NavListProps) {
           key={item.key}
           href={item.href}
           aria-current={item.current ? 'page' : undefined}
-          onClick={navigate(item.href)}
+          onClick={(event) => {
+            navigate(item.href)(event);
+            onPick?.();
+          }}
           data-part="item"
           className={part === 'nav' ? 'sb-state-layer sb-state-line' : 'sb-state-layer'}
         >
           <SbIcon name={item.icon} size={iconSize} />
-          <SbText variant="label" size={part === 'nav' ? 'sm' : 'xs'} tone="inherit">
+          <SbText variant="label" size={part === 'nav' ? 'sm' : 'xs'} tone="inherit" data-part="label">
             {item.label}
           </SbText>
+          {part === 'nav' && item.short && (
+            // The menu rail's, for the eye only: there the label is hidden from sight but still names the link.
+            <SbText variant="label" size="xs" tone="inherit" data-part="short" aria-hidden="true">
+              {item.short}
+            </SbText>
+          )}
         </a>
       ))}
     </nav>

@@ -219,3 +219,76 @@
   /* approved-override: the tab's tighter label, so EXERCISES fits a fifth of 390 px */
   letter-spacing: 0.04em;
 }
+
+/* The menu rail (RESPONSIVE.md "Tablet"): from 900 to 1199 px the side menu folds to 80 px, each item its icon over a
+   12 px label (the tab bar's item; `short` where the label would not fit), and MENU at the top opens the side menu
+   itself as a layer from the left. The shell's own width decides (its `sb-shell` container), so folding it changes
+   nothing it is measured by. */
+@layer components {
+  [data-component="SbAppShell"] [data-part="menu-button"],
+  [data-component="SbAppShell"] [data-part="item"] > [data-part="short"] {
+    display: none;
+  }
+
+  @container sb-shell (width < 1200px) {
+    [data-component="SbAppShell"][data-width="wide"] > [data-part="side"] {
+      /* approved-override: the menu rail's 80 px */
+      width: 80px;
+    }
+
+    [data-component="SbAppShell"] > [data-part="side"] [data-part="side-body"] {
+      align-items: center;
+      padding: var(--sb-space-md) 0;
+    }
+
+    [data-component="SbAppShell"] > [data-part="side"] [data-part="menu-button"] {
+      display: inline-flex;
+    }
+
+    [data-component="SbAppShell"] > [data-part="side"] :is([data-part="brand"], [data-part="foot"]) {
+      display: none;
+    }
+
+    [data-component="SbAppShell"] > [data-part="side"] [data-part="nav"] {
+      align-self: stretch;
+    }
+
+    [data-component="SbAppShell"] > [data-part="side"] [data-part="nav"] > [data-part="item"] {
+      flex-direction: column;
+      justify-content: center;
+      gap: var(--sb-space-2xs);
+      /* approved-override: the rail item's 56 px, icon over its label */
+      min-height: 56px;
+      padding-inline: 0;
+    }
+
+    /* The tab bar's 12 px label; an item with a `short` shows that instead. */
+    [data-component="SbAppShell"] > [data-part="side"] [data-part="item"] > [data-part="label"] {
+      font-size: var(--sb-type-label-xs-size);
+      white-space: nowrap;
+    }
+
+    [data-component="SbAppShell"] > [data-part="side"] [data-part="item"]:has(> [data-part="short"]) > [data-part="label"] {
+      position: absolute;
+      /* approved-override: hidden from sight, still the link's name */
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    [data-component="SbAppShell"] > [data-part="side"] [data-part="item"] > [data-part="short"] {
+      display: block;
+      white-space: nowrap;
+    }
+  }
+}
+
+/* The menu layer: the side menu's own parts, in the layer's body. */
+@layer components {
+  [data-component="SbAppShell"] [data-part="menu"] [data-part="side-body"] {
+    min-height: 0;
+    padding: 0;
+  }
+}
