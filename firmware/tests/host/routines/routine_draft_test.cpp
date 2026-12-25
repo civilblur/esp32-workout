@@ -160,8 +160,6 @@ TEST_CASE("routine_draft_test.move_variant_block_as_one_item") {
   routines::move_item(draft, EntryRef{-1, 2}, -1);
   CHECK(draft.routine.variant_position == 1);  // after Deadlifts
   CHECK(draft.routine.entries == f.routines[1].entries);
-  REQUIRE(draft.last_moved.has_value());
-  CHECK(*draft.last_moved == EntryRef{-1, 1});
   CHECK(draft.is_dirty);
 
   routines::move_item(draft, EntryRef{-1, 0}, 1);  // Deadlifts past the block
@@ -179,7 +177,6 @@ TEST_CASE("routine_draft_test.move_inside_a_variant") {
   const auto before = f.names(draft.routine.variants[0]);
   routines::move_item(draft, EntryRef{0, 0}, 1);
   CHECK(f.names(draft.routine.variants[0]) == std::vector<std::string>{before[1], before[0], before[2]});
-  CHECK(*draft.last_moved == EntryRef{0, 1});
 }
 
 TEST_CASE("routine_draft_test.move_clamps_at_ends") {
@@ -192,7 +189,41 @@ TEST_CASE("routine_draft_test.move_clamps_at_ends") {
   CHECK_FALSE(draft.is_dirty);
   routines::move_item(draft, EntryRef{-1, 0}, 99);
   CHECK(f.name_of(draft.routine.entries.back().exercise_id) == "Deadlifts");
-  CHECK(*draft.last_moved == EntryRef{-1, 4});
+}
+
+TEST_CASE("routine_draft_test.drop_takes_the_place_of_the_row_dropped_on") {
+  Fixture f;
+  RoutineDraft draft = f.open(1);  // Deadlifts, Shoulder press, the block, reverse raises, calf raises
+  routines::drop_item(draft, EntryRef{-1, 0}, EntryRef{-1, 3});  // Deadlifts down past the block and the raises
+  CHECK(f.name_of(draft.routine.entries[2].exercise_id) == "Deadlifts");
+  CHECK(draft.routine.variant_position == 1);
+  CHECK(draft.is_dirty);
+
+  routines::drop_item(draft, EntryRef{-1, 3}, EntryRef{-1, 0});  // and back up to the top
+  CHECK(draft.routine == f.routines[1]);
+}
+
+TEST_CASE("routine_draft_test.drop_moves_the_variant_block_and_rows_inside_a_variant") {
+  Fixture f;
+  RoutineDraft draft = f.open(1);
+  routines::drop_item(draft, EntryRef{-1, 2}, EntryRef{-1, 4});  // the block to the end
+  CHECK(draft.routine.variant_position == 4);
+  CHECK(draft.routine.entries == f.routines[1].entries);
+  const auto before = f.names(draft.routine.variants[1]);
+  routines::drop_item(draft, EntryRef{1, 2}, EntryRef{1, 0});
+  CHECK(f.names(draft.routine.variants[1]) == std::vector<std::string>{before[2], before[0], before[1]});
+}
+
+TEST_CASE("routine_draft_test.drop_on_itself_or_into_another_list_changes_nothing") {
+  Fixture f;
+  RoutineDraft draft = f.open(1);
+  routines::drop_item(draft, EntryRef{-1, 1}, EntryRef{-1, 1});
+  routines::drop_item(draft, EntryRef{-1, 1}, EntryRef{0, 0});
+  routines::drop_item(draft, EntryRef{0, 0}, EntryRef{1, 2});
+  routines::drop_item(draft, EntryRef{-1, 9}, EntryRef{-1, 0});
+  routines::drop_item(draft, EntryRef{-1, 0}, EntryRef{-1, 9});
+  CHECK(draft.routine == f.routines[1]);
+  CHECK_FALSE(draft.is_dirty);
 }
 
 TEST_CASE("routine_draft_test.limits") {

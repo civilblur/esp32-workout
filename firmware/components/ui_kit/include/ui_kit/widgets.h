@@ -176,6 +176,24 @@ void set_row_description(lv_obj_t* row, std::string_view description);
 // A list footer below a grouped list: Role::label, wrapped, inset Inset::card at the sides.
 lv_obj_t* make_section_footer(lv_obj_t* parent, const BilingualText& text);
 
+// ---- Reorder by drag (GLOSSARY "Drag handle", DESIGN-LANGUAGE "Reorder by drag") ----
+
+// Makes rows of one grouped list reorderable by a drag: rows are consecutive children of the list (all of them, or
+// one group of them, as a variant's rows under its header), in their order. Each row gets the drag handle at its end
+// (drag_indicator in secondary_label, right-aligned in a Size::touch wide target the row's height) and takes no tap;
+// fewer than two rows get nothing (is_reorderable). A press on the handle lifts the row at once, a long press anywhere
+// on the row too; a plain swipe still scrolls the page. One drag at a time per list, whichever group (ReorderGuard).
+// The lifted row (accent_fill, a 2 px accent outline on its edges over its contents, its handle in accent_text) is
+// drawn over the others and follows the finger 1:1 within its rows; the others slide (ease out, kReorderSlideMs) to
+// open the gap where it would land, an empty ruled row; near the page's top or bottom edge the page scrolls by itself,
+// no further than its own rows' end (ui_kit/reorder_plan.h). On release it settles into the gap, then on_move(from,
+// to) gets the move (none when it is back where it was). LV_EVENT_INDEV_RESET (lv_indev_reset) or PRESS_LOST cancels:
+// the row slides back and nothing is reported. A screen change does not end the press (LVGL 9.2): the drop comes on
+// release. The list deleted mid-drag ends it with nothing reported. Per frame only translate_y and the page's scroll
+// move.
+inline constexpr uint32_t kReorderSlideMs = 150;
+void make_reorderable(std::span<lv_obj_t* const> rows, std::function<void(size_t from, size_t to)> on_move);
+
 // ---- Controls ----
 
 // Every button is a 1 px outline with Role::button words; pressed: accent_fill, except a filled button (already that
@@ -471,8 +489,6 @@ void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<
 lv_obj_t* make_compact_button(lv_obj_t* parent, std::string_view words, std::function<void()> on_tap);
 // A button that is only a glyph (ui_kit/icons.h), quiet, no outline: Size::control square, touched over 48.
 lv_obj_t* make_glyph_button(lv_obj_t* parent, const char* glyph, std::function<void()> on_tap);
-// A make_glyph_button that can't be used now (is_enabled false: its glyph in `off`, untappable), or back.
-void set_glyph_button_enabled(lv_obj_t* button, bool is_enabled);
 // A field's name beside a stepper (Role::label), 48 px tall, as wide as given; with on_tap it is a button, and glyph
 // (may be nullptr) is a 16 px icon after the words, saying so. Without on_tap: plain words at the same place.
 lv_obj_t* make_label_button(lv_obj_t* parent, std::string_view words, const char* glyph, std::function<void()> on_tap);

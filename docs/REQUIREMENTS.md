@@ -61,7 +61,7 @@ that dims and sleeps with the room.
 | R4 | A routine may hold **variants**: a rotating block of extra exercises (A1 / A2) that alternates each time the routine is done, as in the owner's Routine A/B plan. | Owner (2026-12-24: "if you can find a good UX for this"); UX in the design spec, "Variants" |
 | R5 | A **rotation** (optional): an order routines follow (A → B → A …), which the suggestion uses first. | Proposed, from the owner's routine notes |
 | R6 | A routine sets each exercise's sets and reps; the weight is not fixed per routine (see S4). | Proposed |
-| R7 | **Routines and exercises are edited on the device too**, typing included (names). Where possible the input stays simple: −/+ for numbers (sets, reps, rest, weight), picking from lists (exercises, muscle groups, routine type), drag-free reordering (move up/down); the on-screen keyboard only for names. | Owner (2026-12-24) |
+| R7 | **Routines and exercises are edited on the device too**, typing included (names). Where possible the input stays simple: −/+ for numbers (sets, reps, rest, weight), picking from lists (exercises, muscle groups, routine type), reordering by drag and drop (a drag handle per row in REORDER mode; owner 2026-12-25: "can you make reorder drag and drop instead? for exercises", replacing move up/down); the on-screen keyboard only for names. | Owner (2026-12-24, 2026-12-25) |
 
 ## 5. Sessions (doing a routine)
 

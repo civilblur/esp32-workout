@@ -1,6 +1,7 @@
 // open_routine_edit_page, fill_routine_edit_page: see routines/ui/routine_edit_page.h.
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "exercises/ui/muscle_icon.h"
 #include "routines/ui/routine_edit_page.h"
@@ -54,50 +55,54 @@ void add_info_row(lv_obj_t* list, const std::string& label, const std::string& v
   use_whole_row(row);
 }
 
-void add_move_button(lv_obj_t* parent, const char* glyph, const RoutineEditView& view, EntryRef ref, int32_t delta) {
-  std::function<void()> on_tap;
-  if (view.on_move) on_tap = [on_move = view.on_move, ref, delta] { on_move(ref, delta); };
-  lv_obj_t* button = ui_kit::make_glyph_button(parent, glyph, on_tap);
-  if (delta == 0) ui_kit::set_glyph_button_enabled(button, false);
-}
-
-// An exercise or the variant block: the icon, the name, then the value or, in reorder mode, the arrows. A tap on an
-// exercise opens its editor; in reorder mode, and on the block, a row takes none.
-void add_entry_row(lv_obj_t* list, const RoutineEditView& view, const EditRow& row) {
-  const std::string value = view.is_reordering ? std::string{} : row.value;
+// An exercise or the variant block: the icon, the name, the value, then the chevron or, in reorder mode, the drag
+// handle (make_reorderable adds it). A tap on an exercise opens its editor; in reorder mode, and on the block, a row
+// takes none.
+lv_obj_t* add_entry_row(lv_obj_t* list, const RoutineEditView& view, const EditRow& row) {
   std::function<void()> on_tap;
   if (view.on_exercise && !view.is_reordering && !row.is_variant_block) {
     on_tap = [on_exercise = view.on_exercise, ref = row.ref] { on_exercise(ref); };
   }
-  lv_obj_t* item = ui_kit::add_list_row(list, {row.name, {}}, value, false, std::move(on_tap));
+  lv_obj_t* item = ui_kit::add_list_row(list, {row.name, {}}, row.value, false, std::move(on_tap));
   lv_obj_t* column = ui_kit::replace_row_title(item);
-  const Tone tone = row.is_moved ? Tone::accent : Tone::normal;
   // An exercise's name is the user's own: it may be cut.
-  lv_obj_t* name = row.is_variant_block ? ui_kit::text(column, Role::item, row.name, tone)
-                                        : ui_kit::text_cut(column, Role::item, row.name, tone);
+  lv_obj_t* name = row.is_variant_block ? ui_kit::text(column, Role::item, row.name)
+                                        : ui_kit::text_cut(column, Role::item, row.name);
   lv_obj_set_width(name, LV_PCT(100));
 
   lv_obj_t* figure = nullptr;
   if (row.is_variant_block) {
-    figure = ui_kit::icon(item, ui_kit::kIconSwapVert, Role::item, Tone::quiet);
+    figure = ui_kit::icon(item, ui_kit::kIconVariantBlock, Role::item, Tone::quiet);
   } else {
     figure = exercises::make_muscle_icon(item, row.primary, row.secondary, exercises::BodyView::automatic,
                                          ui_kit::size(Size::figure_row));
   }
   lv_obj_move_to_index(figure, 0);
 
-  if (view.is_reordering) {
-    lv_obj_t* arrows = ui_kit::line(item, Gap::tight);
-    // Its whole box to the layout check, also with a button off (it then draws its glyph alone).
-    ui_kit::tags::tag(arrows, ui_kit::tags::get_tag(arrows)->kind).is_whole = true;
-    add_move_button(arrows, ui_kit::kIconArrowUp, view, row.ref, row.up_delta);
-    add_move_button(arrows, ui_kit::kIconArrowDown, view, row.ref, row.down_delta);
-  } else {
+  if (!view.is_reordering) {
     // The block opens nothing: its chevron is there unseen, so the values keep one right edge.
     lv_obj_t* chevron = ui_kit::make_disclosure(item);
     if (row.is_variant_block) lv_obj_set_style_opa(chevron, LV_OPA_TRANSP, 0);
   }
   use_whole_row(item);
+  return item;
+}
+
+// One list's rows (the main list, or a variant's), added to the grouped list; in reorder mode a drag puts them in
+// another order: the drop goes to on_drop as the dragged row's ref and the ref of the row whose place it takes.
+void add_entry_rows(lv_obj_t* list, const RoutineEditView& view, const std::vector<EditRow>& rows) {
+  std::vector<lv_obj_t*> made;
+  for (const EditRow& row : rows) made.push_back(add_entry_row(list, view, row));
+  if (!view.is_reordering) return;
+  std::vector<EntryRef> refs;
+  for (const EditRow& row : rows) refs.push_back(row.ref);
+  std::function<void(size_t, size_t)> on_move;
+  if (view.on_drop) {
+    on_move = [on_drop = view.on_drop, refs = std::move(refs)](size_t from, size_t to) {
+      on_drop(refs[from], refs[to]);
+    };
+  }
+  ui_kit::make_reorderable(made, std::move(on_move));
 }
 
 // "B1  NEXT ............ + ADD TO B1".
@@ -131,12 +136,14 @@ void add_exercises_section(lv_obj_t* column, const RoutineEditView& view) {
   lv_obj_set_height(head, ui_kit::size(Size::control));
   lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   ui_kit::text(head, Role::label, view.exercises_section);
-  lv_obj_t* reorder = add_small_button(head, view.reorder_label, ui_kit::kIconSwapVert, view.on_reorder);
+  // DONE (a check) while on: it leaves the mode.
+  const char* icon = view.is_reordering ? ui_kit::kIconCheck : ui_kit::kIconSwapVert;
+  lv_obj_t* reorder = add_small_button(head, view.reorder_label, icon, view.on_reorder);
   ui_kit::set_button_latched(reorder, view.is_reordering);
 
   if (!view.rows.empty()) {
     lv_obj_t* list = ui_kit::make_grouped_list(section);
-    for (const EditRow& row : view.rows) add_entry_row(list, view, row);
+    add_entry_rows(list, view, view.rows);
   }
   std::function<void()> on_add;
   if (view.on_add) on_add = [add = view.on_add] { add(-1); };
@@ -151,7 +158,7 @@ void add_variants_section(lv_obj_t* column, const RoutineEditView& view) {
     lv_obj_t* list = ui_kit::make_grouped_list(section);
     for (const EditVariant& variant : view.variants) {
       add_variant_row(list, view, variant);
-      for (const EditRow& row : variant.rows) add_entry_row(list, view, row);
+      add_entry_rows(list, view, variant.rows);
     }
   }
   lv_obj_t* add = add_button(section, view.add_variant_label, ui_kit::kIconAdd, view.on_add_variant);

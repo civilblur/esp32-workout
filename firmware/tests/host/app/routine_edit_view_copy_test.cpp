@@ -53,36 +53,40 @@ TEST_CASE("routine_edit_view: Routine B's rows and values") {
   CHECK_FALSE(view.can_save);
 }
 
-TEST_CASE("routine_edit_view: reorder mode's ends are off and the last moved is marked") {
+TEST_CASE("routine_edit_view: REORDER reads Done while on") {
   const history::TrainingState state = make_seed_state();
   routines::RoutineDraft draft = edit(state, 1);
-  routines::move_item(draft, {-1, 3}, -1);
+  CHECK(build(state, draft, false).reorder_label == "Reorder");
   const RoutineEditView view = build(state, draft, true, 1);
   CHECK(view.is_reordering);
-  CHECK(view.rows.front().up_delta == 0);
-  CHECK(view.rows.front().down_delta == 1);
-  CHECK(view.rows.back().down_delta == 0);
-  CHECK(view.rows.back().up_delta == -1);
-  CHECK(view.rows[2].name == "Dumbbell reverse raises");
-  CHECK(view.rows[2].is_moved);
-  CHECK_FALSE(view.rows[1].is_moved);
-  CHECK(view.variants[0].rows.front().up_delta == 0);
-  CHECK(view.variants[0].rows.back().down_delta == 0);
+  CHECK(view.reorder_label == "Done");
+  CHECK(view.rows[0].value == "3 × 8");  // the values stay in the mode
   CHECK(view.variants[1].next_word == "Next");
-  CHECK(view.is_dirty);
-  CHECK(view.can_save);
-  CHECK_FALSE(build(state, draft, false).rows[2].is_moved);
 }
 
-TEST_CASE("routine_edit_view: a hidden exercise is not shown and a move steps over it") {
+TEST_CASE("routine_edit_view: a drop moves the row in the draft") {
+  const history::TrainingState state = make_seed_state();
+  routines::RoutineDraft draft = edit(state, 1);
+  routines::drop_item(draft, {-1, 3}, {-1, 2});
+  const RoutineEditView view = build(state, draft, true, 1);
+  CHECK(view.rows[2].name == "Dumbbell reverse raises");
+  CHECK(view.rows[3].is_variant_block);
+  CHECK(view.is_dirty);
+  CHECK(view.can_save);
+}
+
+TEST_CASE("routine_edit_view: a hidden exercise is not shown and a drop steps over it") {
   history::TrainingState state = make_seed_state();
   const journal::RecordId second = state.routines[1].entries[1].exercise_id;
   std::ranges::find(state.exercises, second, &exercises::Exercise::id)->is_hidden = true;
-  const RoutineEditView view = build(state, edit(state, 1), true);
+  routines::RoutineDraft draft = edit(state, 1);
+  const RoutineEditView view = build(state, draft, true);
   CHECK(names(view.rows) == std::vector<std::string>{"Deadlifts", "Variant", "Dumbbell reverse raises", "Standing calf raises"});
-  CHECK(view.rows[0].down_delta == 2);
   CHECK(view.rows[1].ref.index == 2);
-  CHECK(view.rows[1].up_delta == -2);
+  // Deadlifts dropped on the block's row: past the hidden one too, where the block was.
+  routines::drop_item(draft, view.rows[0].ref, view.rows[1].ref);
+  CHECK(names(build(state, draft, true).rows) ==
+        std::vector<std::string>{"Variant", "Deadlifts", "Dumbbell reverse raises", "Standing calf raises"});
 }
 
 TEST_CASE("routine_edit_view: a new routine has no delete") {

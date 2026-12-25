@@ -36,6 +36,10 @@ void RoutineEditController::post(std::function<void()> then) {
 
 void RoutineEditController::changed() {
   has_failed_ = false;
+  rebuild();
+}
+
+void RoutineEditController::rebuild() {
   is_rebuilding_ = true;
   post([this] {
     is_rebuilding_ = false;
@@ -74,10 +78,16 @@ routines::ui::RoutineEditView RoutineEditController::make_view() {
   view.on_add = [this, alive = std::weak_ptr<bool>(alive_), page = page_number_](int32_t block) {
     if (!alive.expired() && page == page_number_ && !is_saving_ && !is_rebuilding_) open_add(block);
   };
-  view.on_move = [this, alive = std::weak_ptr<bool>(alive_), page = page_number_](routines::EntryRef ref,
-                                                                                 int32_t delta) {
-    if (alive.expired() || page != page_number_ || is_saving_ || is_rebuilding_) return;
-    routines::move_item(draft_, ref, delta);
+  view.on_drop = [this, alive = std::weak_ptr<bool>(alive_), page = page_number_](routines::EntryRef from,
+                                                                                 routines::EntryRef onto) {
+    if (alive.expired() || page != page_number_) return;
+    if (is_saving_ || is_rebuilding_) {
+      // Refused, but the row already moved on the screen: the rows go back to the draft's order (a pending rebuild
+      // does that already).
+      if (!is_rebuilding_) rebuild();
+      return;
+    }
+    routines::drop_item(draft_, from, onto);
     changed();
   };
   view.on_exercise = [this, alive = std::weak_ptr<bool>(alive_), page = page_number_](routines::EntryRef ref) {

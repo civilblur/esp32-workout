@@ -137,7 +137,6 @@ void remove_entry(RoutineDraft& draft, EntryRef ref) {
     std::vector<RoutineEntry>& list = *find_list(draft.routine, ref.block);
     list.erase(list.begin() + *index);
   }
-  draft.last_moved.reset();
   draft.is_dirty = true;
 }
 
@@ -164,8 +163,19 @@ void move_item(RoutineDraft& draft, EntryRef ref, int32_t delta) {
     list.clear();
     for (const auto& entry : items) list.push_back(*entry);
   }
-  draft.last_moved = EntryRef{ref.block, to};
   draft.is_dirty = true;
+}
+
+void drop_item(RoutineDraft& draft, EntryRef from, EntryRef onto) {
+  if (from.block != onto.block) return;
+  size_t count = 0;
+  if (from.block == -1) {
+    count = get_items(draft.routine).size();
+  } else if (const std::vector<RoutineEntry>* list = find_list(draft.routine, from.block)) {
+    count = list->size();
+  }
+  if (!is_within(onto.index, count)) return;  // move_item checks `from`
+  move_item(draft, from, onto.index - from.index);
 }
 
 void set_sets(RoutineDraft& draft, EntryRef ref, int32_t sets) {
@@ -251,7 +261,6 @@ void hide_exercise(RoutineDraft& draft, std::span<const exercises::Exercise> cur
     if (is_it(draft.routine.entries[static_cast<size_t>(i)])) erase_main(draft.routine, i);
   }
   for (auto& variant : draft.routine.variants) std::erase_if(variant, is_it);
-  draft.last_moved.reset();
   draft.is_dirty = true;
 }
 

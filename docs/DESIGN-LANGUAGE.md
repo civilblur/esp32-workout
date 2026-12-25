@@ -46,7 +46,9 @@ Hex values are a first proposal; contrast is checked on the board (the panel sho
   projects). Japanese tags are a small fixed set of glyphs pre-rendered, not a full CJK font.
 - Big numbers for what you read from across the room: days since the last session, the current set's weight and reps.
 - Motion: fades and line draws, 150–300 ms; nothing loops while idle (saves redraws, see
-  `docs/foundations/rendering.md`). The boot screen's rings are the one exception (below).
+  `docs/foundations/rendering.md`). The boot screen's rings are the one exception (below). One named exception for
+  moving rows: while a row is dragged (below, "Reorder by drag"), the other rows slide to open its gap and the dropped
+  row settles into it, 150 ms ease-out, whole pixels, only while the finger is down or settling.
 
 ## Home screen (owner 2026-12-25: "a lot more tidy … caring about the full picture")
 
@@ -68,6 +70,29 @@ One composed screen, top to bottom (mockup `Home.dc.html`):
   routines, never the bar's own; without one the part isn't there. A journal that can't take a set dims the name and
   the main part takes no tap; the chevron part still opens OTHER ROUTINE (to look at the session screen). No muscle
   figures, no button words.
+
+## Reorder by drag (owner 2026-12-25: "can you make reorder drag and drop instead? for exercises")
+
+The routine editor's REORDER (mockup `RoutineEdit.dc.html`, states `order` and `drag`):
+
+- REORDER latches and reads DONE (a check icon) while on; DONE leaves the mode. In the mode the rows take no edit tap;
+  each keeps its value (`3 × 8`, `B1 or B2`) and shows the drag handle (GLOSSARY) where the chevron was: Material's
+  six-dot `drag_indicator` in `dim`, right-aligned in a 48 px target. A list of one row (a variant of one exercise)
+  gets no handle: it has nowhere to go.
+- A press on the handle lifts the row at once; a long press anywhere on the row too; a plain swipe still scrolls. One
+  row at a time per list: a press in another variant waits until the dropped row has settled.
+- The lifted row: `accent_fill` (opaque, so the rows sliding under it don't show) with a 2 px `accent` outline on its
+  box's edges, drawn over its contents (nothing inside it moves), its handle in `accent_text`, drawn over the others. No
+  shadow, no growing, no gradient. It follows the finger 1:1 and stops at its own list's first or last slot (the main
+  list with the variant block, or its variant); the others slide to open the gap where it would land, an empty ruled
+  row.
+- Near the page's top or bottom edge (one row, 56 px) the page scrolls by itself, faster nearer the edge, only toward
+  the edge the finger moved to, and no further than shows the end of the row's own list (its variant, not the next).
+- Release drops the row into the gap; the order goes into the draft, so "Unsaved changes" shows beside SAVE. The dropped
+  row looks like every other one: its new place is the feedback. An input reset (LVGL's `INDEV_RESET`) or a lost press
+  (`PRESS_LOST`, which LVGL 9.2 practically never sends to a held, non-scrolling row) cancels: the row slides back and
+  nothing changes. A screen change does not end the press (`lv_screen_load` leaves the input device alone): the row
+  drops on release as usual. A page rebuilt or deleted mid-drag ends it with nothing reported.
 
 ## Boot screen exception
 

@@ -51,16 +51,6 @@ std::optional<EditRow> make_row(const routines::RoutineDraft& draft, const histo
   return row;
 }
 
-// The deltas between neighbouring rows shown, and the mark on the one last moved.
-void set_moves(std::vector<EditRow>& rows, const routines::RoutineDraft& draft, bool is_reordering) {
-  for (size_t index = 0; index < rows.size(); ++index) {
-    EditRow& row = rows[index];
-    if (index > 0) row.up_delta = rows[index - 1].ref.index - row.ref.index;
-    if (index + 1 < rows.size()) row.down_delta = rows[index + 1].ref.index - row.ref.index;
-    row.is_moved = is_reordering && draft.last_moved == row.ref;
-  }
-}
-
 std::vector<EditRow> make_main_rows(const routines::RoutineDraft& draft, const history::TrainingState& state) {
   const Routine& routine = draft.routine;
   std::vector<EditRow> rows;
@@ -117,7 +107,7 @@ routines::ui::RoutineEditView make_routine_edit_view(const routines::RoutineDraf
   view.type_label = get_word(CopyId::type_row);
   view.type = get_type_words(routine.type);
   view.exercises_section = get_word(CopyId::exercises_section);
-  view.reorder_label = get_word(CopyId::reorder);
+  view.reorder_label = get_word(is_reordering ? CopyId::done : CopyId::reorder);
   view.add_exercise_label = get_word(CopyId::add_exercise);
   view.variants_section = get_word(CopyId::variants_section);
   view.add_variant_label = get_word(CopyId::add_variant);
@@ -131,7 +121,6 @@ routines::ui::RoutineEditView make_routine_edit_view(const routines::RoutineDraf
   view.is_reordering = is_reordering;
 
   view.rows = make_main_rows(draft, state);
-  set_moves(view.rows, draft, is_reordering);
 
   for (int32_t block = 0; block < static_cast<int32_t>(routine.variants.size()); ++block) {
     routines::ui::EditVariant variant;
@@ -146,7 +135,6 @@ routines::ui::RoutineEditView make_routine_edit_view(const routines::RoutineDraf
         variant.rows.push_back(std::move(*row));
       }
     }
-    set_moves(variant.rows, draft, is_reordering);
     view.variants.push_back(std::move(variant));
   }
   return view;

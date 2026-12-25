@@ -7,7 +7,13 @@
 // The routine editor (routines/ui/routine_edit_page.h), from ROUTINES' rows:
 //   routine_edit             Routine B's top: name, type, the exercises and the variant block's row
 //   routine_edit.bottom      scrolled: VARIANTS, ADD VARIANT, DELETE ROUTINE
-//   routine_edit.order       REORDER on, a row moved up: its name in the accent, SAVE ready
+//   routine_edit.order       REORDER on (Done): every row's drag handle; a swipe still scrolls; the reverse raises
+//                            dragged up over the variant block and dropped: SAVE ready, Unsaved changes
+//   routine_edit.drag        a long press lifts Shoulder press, dragged down past the block: the finger still down
+//   routine_edit.drag_scroll Deadlifts held at the bottom edge: the page scrolls by itself, the drop lands it last
+//   routine_edit.drag_variant a B1 row held at the bottom edge: the scroll stops at B1's end, the row lands last in B1
+//   routine_edit.drag_cancel an input reset mid-drag: the row slides back, nothing changes; a new drag still works
+//   routine_edit.reorder_one a variant of one exercise: no drag handle on its row
 //   routine_edit.add         the ADD EXERCISE layer; a tap adds a row
 //   routine_edit.type        the type layer
 //   routine_edit.discard     back after a change asks: CANCEL keeps it, DISCARD writes nothing
@@ -280,9 +286,8 @@ const routines::Routine* find_routine(std::string_view name) {
 }
 
 // Below the header so that it can be tapped, then the tap.
-void add_to_main(std::string_view exercise) {
-  scroll_to(lv_obj_get_child(get_section(1), -1));
-  tap("Add exercise");
+// In the open ADD EXERCISE layer: scrolled to the exercise, then the tap.
+void pick_in_layer(std::string_view exercise) {
   lv_obj_t* body = lv_obj_get_child(lv_obj_get_child(lv_obj_get_child(lv_screen_active(), -1), 0), 1);
   lv_obj_t* list = lv_obj_get_child(body, 0);
   for (uint32_t index = 0; index < lv_obj_get_child_count(list); ++index) {
@@ -291,6 +296,12 @@ void add_to_main(std::string_view exercise) {
     if (is_shown(exercise)) break;
   }
   tap(exercise);
+}
+
+void add_to_main(std::string_view exercise) {
+  scroll_to(lv_obj_get_child(get_section(1), -1));
+  tap("Add exercise");
+  pick_in_layer(exercise);
 }
 
 void open_editor_top() {
@@ -318,9 +329,22 @@ void open_editor_bottom() {
   check_page("routine_edit.bottom");
 }
 
-// The arrows of a main-list row in reorder mode: up (0) or down (1).
-lv_obj_t* get_arrow(int32_t row, int32_t which) {
-  return lv_obj_get_child(lv_obj_get_child(get_edit_row(1, row), -1), which);
+// A main-list row's drag handle in reorder mode: the target at the row's end.
+lv_obj_t* get_handle(int32_t row) { return lv_obj_get_child(get_edit_row(1, row), -1); }
+
+lv_point_t get_centre(lv_obj_t* obj) {
+  const lv_area_t area = get_area(obj);
+  return {(area.x1 + area.x2) / 2, (area.y1 + area.y2) / 2};
+}
+
+std::string get_row_name(int32_t row) {
+  lv_obj_t* name = lv_obj_get_child(lv_obj_get_child(get_edit_row(1, row), 1), 0);
+  return lv_label_get_text(name);
+}
+
+void run_step(const SimStep& step) {
+  run_sim_walk(std::span<const SimStep>(&step, 1));
+  settle();
 }
 
 void tap_obj(lv_obj_t* obj) {
@@ -331,22 +355,151 @@ void tap_obj(lv_obj_t* obj) {
   settle();
 }
 
-void open_editor_order() {
+// REORDER on, scrolled to the mockup's place (the five rows and ADD EXERCISE): every row shows its value and a drag
+// handle, the button reads Done.
+void open_reorder() {
   open_editor("Routine B");
   tap("Reorder");
-  scroll_column_to(165);  // the mockup's place: the five rows and ADD EXERCISE
-  expect(!lv_obj_has_flag(get_arrow(0, 0), LV_OBJ_FLAG_CLICKABLE), "the first row's up is not off");
-  expect(!lv_obj_has_flag(get_arrow(4, 1), LV_OBJ_FLAG_CLICKABLE), "the last row's down is not off");
-  expect(is_shown("Deadlifts") && !is_shown("3 × 8"), "values show in reorder mode");
-  tap_obj(get_arrow(3, 0));  // the reverse raises over the variant block
-  expect(is_shown("Unsaved changes"), "a move is no unsaved change");
-  expect(is_save_enabled(), "SAVE is not ready after a move");
-  expect(lv_obj_get_scroll_y(get_column()) == 165, "the move lost the scroll");
+  scroll_column_to(165);
+  expect_text("Done");
+  expect(!is_shown("Reorder"), "the button does not read Done");
+  expect(is_shown("3 × 8") && is_shown("B1 or B2"), "the values are gone in reorder mode");
+  for (int32_t row = 0; row < 5; ++row) {
+    const lv_area_t handle = get_area(get_handle(row));
+    expect(handle.x2 == 459 && handle.x2 - handle.x1 + 1 == ui_kit::kMinTouchPx, "a row has no drag handle at its end");
+  }
+  // A variant's rows too (under its header row), each within its own variant.
+  const lv_area_t variant_handle = get_area(lv_obj_get_child(get_edit_row(2, 1), -1));
+  expect(variant_handle.x2 - variant_handle.x1 + 1 == ui_kit::kMinTouchPx, "a variant's row has no drag handle");
+}
+
+void open_editor_order() {
+  open_reorder();
+  // A swipe over a row's body scrolls the page and lifts nothing.
+  const lv_point_t body = get_centre(get_edit_row(1, 1));
+  run_step({.drag = std::array<int32_t, 4>{body.x - 100, body.y, body.x - 100, body.y - 60}, .wait_ms = 1000});
+  expect(lv_obj_get_scroll_y(get_column()) > 165, "a swipe over a row did not scroll the page");
+  expect(get_row_name(1) == "Shoulder press" && !is_shown("Unsaved changes"), "a swipe moved a row");
+  scroll_column_to(165);
+  check_page("routine_edit.order handles");
+  // The reverse raises' handle dragged up one row, over the variant block, and released.
+  const lv_point_t handle = get_centre(get_handle(3));
+  run_step({.drag = std::array<int32_t, 4>{handle.x, handle.y, handle.x, handle.y - 56}, .wait_ms = 500});
+  expect(get_row_name(2).starts_with("Dumbbell reverse"), "the row did not land one up");
+  expect(is_shown("Unsaved changes"), "a drop is no unsaved change");
+  expect(is_save_enabled(), "SAVE is not ready after a drop");
+  expect(lv_obj_get_scroll_y(get_column()) == 165, "the drop lost the scroll");
   lv_obj_t* name = lv_obj_get_child(lv_obj_get_child(get_edit_row(1, 2), 1), 0);
-  expect(std::string(lv_label_get_text(name)).starts_with("Dumbbell reverse"), "the row did not move up");
-  expect(lv_color_eq(lv_obj_get_style_text_color(name, LV_PART_MAIN), ui_kit::kColorAccentText),
-         "the moved row's name is not in the accent");
+  expect(lv_color_eq(lv_obj_get_style_text_color(name, LV_PART_MAIN), ui_kit::kColorLabel),
+         "the dropped row's name is not in the text colour");
   check_page("routine_edit.order");
+}
+
+// Shoulder press lifted by a long press on its name and dragged down past the variant block, the finger still down:
+// the block slid up, the gap under it (the mockup's drag state).
+void open_editor_drag() {
+  open_reorder();
+  check_page("routine_edit.drag handles");
+  run_step({.drag = std::array<int32_t, 4>{0, 0, 0, 44}, .drag_text = "Shoulder press", .is_long_press = true,
+            .is_held = true});
+  lv_obj_t* lifted = lv_obj_get_child(lv_obj_get_child(get_section(1), 1), -1);  // drawn last, over the others
+  expect(lv_obj_has_state(lifted, LV_STATE_USER_1), "the row is not lifted");
+  expect(get_area(lifted).y1 == get_area(get_edit_row(1, 0)).y2 + 1 + 44, "the lifted row does not follow the finger");
+  const lv_area_t block = get_area(get_edit_row(1, 1));  // the variant block, in slot 1 now
+  expect(block.y1 == get_area(get_edit_row(1, 0)).y2 + 1, "the variant block did not slide up into the gap");
+  expect(!is_shown("Unsaved changes"), "a lifted row changed the draft");
+}
+
+// A row's name in a row of the VARIANTS list (under the variants' header rows).
+std::string get_variant_row_name(int32_t row) {
+  return lv_label_get_text(lv_obj_get_child(lv_obj_get_child(get_edit_row(2, row), 1), 0));
+}
+
+// B1's first row's handle held at the page's bottom edge: the page scrolls by itself only until B1's last row shows
+// (B2 shares the list but not the drag), the row stops at B1's last slot; the release lands it last in B1.
+void open_editor_drag_variant() {
+  open_editor("Routine B");
+  tap("Reorder");
+  // B1's rows are VARIANTS' rows 1 to 3 (row 0 its header); its first row's top 380 px down the screen.
+  scroll_column_to(lv_obj_get_scroll_y(get_column()) + get_area(get_edit_row(2, 1)).y1 - 380);
+  const std::string first = get_variant_row_name(1);
+  const std::string second = get_variant_row_name(2);
+  const lv_point_t handle = get_centre(lv_obj_get_child(get_edit_row(2, 1), -1));
+  run_step({.drag = std::array<int32_t, 4>{handle.x, handle.y, handle.x, 470}, .is_held = true, .wait_ms = 1500});
+  // B1's last slot ends where B2's header starts. Mid-drag the lifted row is the list's last child, so B2's header is
+  // child 3 (B1's header, its two other rows, then B2's).
+  const lv_area_t b2_header = get_area(get_edit_row(2, 3));
+  expect(b2_header.y1 <= 480, "the page stopped before B1's last row showed");
+  expect(b2_header.y1 >= 480 - ui_kit::kTapSlopPx, "the page scrolled on past B1's end, into B2");
+  run_step({.is_release = true, .wait_ms = 500});
+  expect(get_variant_row_name(3) == first, "the row did not land last in B1");
+  expect(get_variant_row_name(1) == second, "B1's others did not move up");
+  expect(is_shown("Unsaved changes"), "a drop in a variant is no unsaved change");
+  check_page("routine_edit.drag_variant");
+}
+
+// A row lifted and moved, then the input device reset (lv_indev_reset: LV_EVENT_INDEV_RESET, no release): the row
+// slides back, the others close the gap, the draft is unchanged.
+void open_editor_drag_cancel() {
+  open_reorder();
+  const lv_point_t handle = get_centre(get_handle(1));
+  run_step({.drag = std::array<int32_t, 4>{handle.x, handle.y, handle.x, handle.y + 60}, .is_held = true,
+            .run = [] { lv_indev_reset(nullptr, nullptr); }, .wait_ms = 500});
+  run_step({.is_release = true, .wait_ms = 300});
+  expect(get_row_name(1) == "Shoulder press" && get_row_name(0) == "Deadlifts", "a cancelled drag moved a row");
+  expect(!is_shown("Unsaved changes"), "a cancelled drag changed the draft");
+  lv_obj_t* list = lv_obj_get_child(get_section(1), 1);
+  for (uint32_t index = 0; index < lv_obj_get_child_count(list); ++index) {
+    lv_obj_t* row = lv_obj_get_child(list, static_cast<int32_t>(index));
+    expect(!lv_obj_has_state(row, LV_STATE_USER_1), "a row is still lifted");
+    expect(lv_obj_get_style_translate_y(row, LV_PART_MAIN) == 0, "a row is still moved");
+  }
+  // A new drag still works: the list's guard was freed.
+  const lv_point_t again = get_centre(get_handle(0));
+  run_step({.drag = std::array<int32_t, 4>{again.x, again.y, again.x, again.y + 56}, .wait_ms = 500});
+  expect(get_row_name(1) == "Deadlifts", "a drag after the cancel did not move the row");
+  check_page("routine_edit.drag_cancel");
+}
+
+// A variant of one exercise: its row gets no drag handle (nowhere to go); the lists of two or more still do.
+void open_editor_reorder_one() {
+  open_editor("Routine B");
+  scroll_to_bottom();
+  tap("Add variant");
+  scroll_to_bottom();
+  tap("Add to B3");
+  pick_in_layer("Bench press");
+  scroll_column_to(0);
+  tap("Reorder");
+  scroll_to_bottom();
+  lv_obj_t* list = lv_obj_get_child(get_section(2), 1);
+  lv_obj_t* only = lv_obj_get_child(list, -1);  // B3's one row
+  expect(lv_label_get_text(lv_obj_get_child(lv_obj_get_child(only, 1), 0)) == std::string("Bench press"),
+         "B3's row is not the last of the list");
+  const lv_area_t end = get_area(lv_obj_get_child(only, -1));
+  expect(end.x2 - end.x1 + 1 != ui_kit::kMinTouchPx, "a list of one row has a drag handle");
+  const lv_area_t b2 = get_area(lv_obj_get_child(get_edit_row(2, 5), -1));
+  expect(b2.x2 - b2.x1 + 1 == ui_kit::kMinTouchPx, "B2's rows lost their drag handles");
+  check_page("routine_edit.reorder_one");
+}
+
+// Deadlifts' handle dragged to the page's bottom edge and held: the page scrolls by itself until the main list's end
+// shows, the row reaches the last slot; the release drops it there.
+void open_editor_drag_scroll() {
+  open_editor("Routine B");
+  tap("Reorder");
+  scroll_column_to(0);
+  const lv_point_t handle = get_centre(get_handle(0));
+  run_step({.drag = std::array<int32_t, 4>{handle.x, handle.y, handle.x, 470}, .is_held = true, .wait_ms = 1500});
+  const int32_t scrolled = lv_obj_get_scroll_y(get_column());
+  expect(scrolled > 0, "the page did not scroll by itself near its bottom edge");
+  expect(get_area(lv_obj_get_child(get_section(1), 1)).y2 <= 479, "the page stopped before the list's end showed");
+  run_step({.is_release = true, .wait_ms = 500});
+  expect(get_row_name(4) == "Deadlifts", "Deadlifts did not land in the last slot");
+  expect(get_row_name(0) == "Shoulder press", "the others did not move up");
+  expect(lv_obj_get_scroll_y(get_column()) == scrolled, "the drop lost the scroll");
+  expect(is_shown("Unsaved changes"), "a drop is no unsaved change");
+  check_page("routine_edit.drag_scroll");
 }
 
 void open_editor_add() {
@@ -833,6 +986,11 @@ void add_sim_scenarios_routines(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "routine_edit", open_editor_top);
   add_sim_scenario(scenarios, "routine_edit.bottom", open_editor_bottom);
   add_sim_scenario(scenarios, "routine_edit.order", open_editor_order);
+  add_sim_scenario(scenarios, "routine_edit.drag", open_editor_drag);
+  add_sim_scenario(scenarios, "routine_edit.drag_scroll", open_editor_drag_scroll);
+  add_sim_scenario(scenarios, "routine_edit.drag_variant", open_editor_drag_variant);
+  add_sim_scenario(scenarios, "routine_edit.drag_cancel", open_editor_drag_cancel);
+  add_sim_scenario(scenarios, "routine_edit.reorder_one", open_editor_reorder_one);
   add_sim_scenario(scenarios, "routine_edit.add", open_editor_add);
   add_sim_scenario(scenarios, "routine_edit.type", open_editor_type);
   add_sim_scenario(scenarios, "routine_edit.discard", open_editor_discard);

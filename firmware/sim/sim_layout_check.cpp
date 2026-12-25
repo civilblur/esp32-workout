@@ -314,11 +314,22 @@ struct GapSample {
   std::string where;
 };
 
+// A child moved off its flex place by translate_y: a row lifted or sliding in a drag (ui_kit::make_reorderable).
+bool has_moved_child(lv_obj_t* obj) {
+  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
+    if (lv_obj_get_style_translate_y(lv_obj_get_child(obj, static_cast<int32_t>(index)), LV_PART_MAIN) != 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void collect_gaps(lv_obj_t* obj, std::map<std::string, std::vector<GapSample>>* gaps) {
   if (!is_shown(obj) || is_text(obj) || is_opaque_widget(obj)) return;
   const Tag* tag = ui_kit::tags::get_tag(obj);
+  // A list mid-drag is mid-motion (rows over rows, the gap an empty slot): its own gaps are not measured.
   const bool is_spaced = tag != nullptr && tag->kind == Kind::container && tag->gap &&
-                         lv_obj_get_style_layout(obj, LV_PART_MAIN) == LV_LAYOUT_FLEX;
+                         lv_obj_get_style_layout(obj, LV_PART_MAIN) == LV_LAYOUT_FLEX && !has_moved_child(obj);
   const lv_flex_align_t main_place = lv_obj_get_style_flex_main_place(obj, LV_PART_MAIN);
   const bool is_spread = main_place == LV_FLEX_ALIGN_SPACE_BETWEEN || main_place == LV_FLEX_ALIGN_SPACE_AROUND ||
                          main_place == LV_FLEX_ALIGN_SPACE_EVENLY;

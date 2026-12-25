@@ -35,7 +35,6 @@ struct RoutineDraft {
   std::vector<exercises::Exercise> exercises;  // copies of the exercises this draft changed or created
   bool is_new = false;
   bool is_dirty = false;
-  std::optional<EntryRef> last_moved;
   bool is_deleted = false;
 };
 
@@ -49,6 +48,9 @@ void add_entry(RoutineDraft& draft, int32_t block, const exercises::Exercise& ex
 // Takes no exercise out of the draft: a new one removed here is still saved. The variant block is no entry.
 void remove_entry(RoutineDraft& draft, EntryRef ref);
 void move_item(RoutineDraft& draft, EntryRef ref, int32_t delta);    // stops at the ends
+// A drag's drop (GLOSSARY "Drag handle"): the item at `from` takes the place of the item at `onto` in the same list,
+// the ones between shift by one. Another list, the same place or one past an end does nothing.
+void drop_item(RoutineDraft& draft, EntryRef from, EntryRef onto);
 void set_sets(RoutineDraft& draft, EntryRef ref, int32_t sets);
 void set_reps(RoutineDraft& draft, EntryRef ref, int32_t reps);
 void set_rest(RoutineDraft& draft, EntryRef ref, int32_t rest_s);    // to the nearest step
