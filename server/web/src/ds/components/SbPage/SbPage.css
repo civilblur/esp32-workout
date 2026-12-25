@@ -67,9 +67,10 @@
     min-width: 0;
   }
 
-  /* So a long headline cuts with an ellipsis. */
+  /* So a long headline wraps inside its column, a word wider than the column included. */
   [data-component="SbPage"] [data-part="titles"] > * {
     max-width: 100%;
+    overflow-wrap: anywhere;
   }
 
   [data-component="SbPage"] [data-part="breadcrumb"] {
@@ -124,7 +125,9 @@
 
   [data-component="SbPage"] [data-part="back"] {
     display: flex;
-    flex: none;
+    /* A long parent's name takes two lines, then an ellipsis: it gives way to the status and the action. */
+    flex: 0 1 auto;
+    min-width: 0;
     align-items: center;
     gap: var(--sb-space-2xs);
     /* approved-override: the 44 px control */
@@ -133,10 +136,18 @@
     color: rgb(var(--sb-color-on-surface));
   }
 
+  /* Where the bar has no room for it on one line, the status takes two: it is never cut, and nothing under the bar
+     moves when it appears. */
   [data-component="SbPage"] > [data-part="bar"] [data-part="status"] {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: min-content;
+    text-align: end;
+  }
+
+  /* The bar's end gives way first, so that a short back label is not broken: its status takes two lines before the
+     back link gives up any room. It keeps room for the status's longest word beside the action. */
+  [data-component="SbPage"] > [data-part="bar"] > [data-part="end"] {
+    flex-shrink: 1000;
+    min-width: min-content;
   }
 }
 

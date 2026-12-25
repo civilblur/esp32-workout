@@ -11,6 +11,7 @@
     "build": "tsc -b && vite build && tsx scripts/check-dist.ts",
     "test": "TZ=Europe/Stockholm vitest run",
     "test:server": "TZ=Europe/Stockholm vitest run --config vitest.server.config.ts",
+    "e2e": "npm run build && playwright test -c e2e/playwright.config.ts",
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "tokens": "tsx scripts/gen-tokens.ts",
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "8.0.0",

@@ -163,7 +163,7 @@ test("titlePlacement 'body' draws the media at the end of the headline's row", (
   expect(row).toContainElement(heading());
   expect(row.lastElementChild).toBe(part('media'));
   expect(heading().nextElementSibling).toBe(screen.getByText(range));
-  expect(heading()).toHaveClass('truncate');
+  expect(heading()).not.toHaveClass('truncate');
 });
 
 test.each(['hidden', 'bar'] as const)("a title placed '%s' has no media or description with it", (titlePlacement) => {

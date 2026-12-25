@@ -46,8 +46,9 @@ function Form({ snapshot, draft, record, errors, problem, onChange, onDelete, wi
   const setName = (name: string) =>
     onChange({ ...draft, name, short: record ? renameExercise(record, name).short : draft.short });
 
+  // The sizes are for the two beside each other: in a column they would be heights.
   const rest = (
-    <Group label={words.rest} className="grow basis-36">
+    <Group label={words.rest} className={wide ? 'grow basis-36' : undefined}>
       <SbStepper
         label={words.rest}
         value={draft.restS}
@@ -63,7 +64,7 @@ function Form({ snapshot, draft, record, errors, problem, onChange, onDelete, wi
     </Group>
   );
   const equipment = (
-    <EquipmentField draft={draft} onChange={onChange} snapshot={snapshot} className="grow-[2] basis-48" />
+    <EquipmentField draft={draft} onChange={onChange} snapshot={snapshot} className={wide ? 'grow-[2] basis-48' : undefined} />
   );
 
   return (

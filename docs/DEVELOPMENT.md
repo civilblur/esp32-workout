@@ -217,7 +217,18 @@ Node 26.13 or newer, npm only. Run these in `server/web`:
 | `npm run check` | typecheck, lint and tests (jsdom, no browser) |
 | `npm run test:server` | builds `workoutd`, runs it on `127.0.0.1:18789` with a temp data folder and tests the API client against it; one run at a time |
 | `npm run build` | into `dist/`, which the server embeds, then `scripts/check-dist.ts` |
+| `npm run e2e` | the end-to-end walk in headless Chromium (below) |
 | `npm run tokens` | after a change to the token source |
+
+### End-to-end walk
+
+`npm run e2e` builds the web app, then `e2e/servers.ts` builds `workoutd` and runs two of it, each with an empty temp
+data folder, on `127.0.0.1:18790` (1280 × 900) and `127.0.0.1:18791` (390 × 844, mobile). `e2e/walk.spec.ts` walks
+each in headless Chromium: first account, every page, one save on every page that writes (checked through the API and
+after a reload), log out, a wrong password, log in, and a session the server has ended. The setup token is read from
+the server's log and not printed. Screenshots of the visible window land in `test-results/screens/<size>/`
+(git-ignored; the next run clears it). Once per machine, and after a Playwright version change:
+`npx playwright install chromium`. It is not part of `npm run check`.
 
 The server behind `npm run dev`, from `server/`:
 
@@ -228,5 +239,5 @@ WORKOUT_DATA_DIR=$(mktemp -d) WORKOUT_LISTEN=127.0.0.1:18788 cargo run --locked
 An empty data folder has no account: the page asks for the SETUP TOKEN that this run prints. Never point it at the
 owner's server or its data (port 8787, above).
 
-**Never open an external browser** (no `open <url>`, Chrome, Safari, devtools, Playwright). Web pages are opened only
-in Orca's built-in browser through the `orca` CLI, and subagents open none (CLAUDE.md).
+Browsers: never the chrome-devtools MCP, and never `open <url>` into the owner's Chrome or Safari. Orca's built-in
+browser (through the `orca` CLI) and Playwright are allowed (CLAUDE.md).

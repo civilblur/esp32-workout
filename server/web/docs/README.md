@@ -20,6 +20,7 @@ a small design system, prefix `Sb`, token namespace `sb`. Plan: `../../../docs/s
 | `public/` | Web app manifest and icon |
 | `scripts/` | Token generator and checks |
 | `test/` | Test setup and the server harness |
+| `e2e/` | The end-to-end walk in Playwright, desktop and phone |
 | `docs/` | These docs |
 
 Folders appear as they get their first file.
@@ -51,7 +52,8 @@ Folders appear as they get their first file.
 
 ## Mandatory rules
 
-- Never open a browser. Tests run in Node (jsdom) only.
+- Never the chrome-devtools MCP or claude-in-chrome, and never a URL opened in the owner's Chrome or Safari.
+  Playwright is allowed, headless or its own window (owner, 2026-12-25).
 - Every word on a screen comes from `src/app/copy.ts`; the design system's own words from `src/ds/locales/en.ts`.
 - Values come from tokens. No raw hex colour outside `src/ds/tokens/` (checked).
 - Only `SbScroll` scrolls (checked).
@@ -71,3 +73,9 @@ the app works offline from the third load, and again only after one more online 
 
 `npm run dev`, `npm run check` (typecheck, lint, tests), `npm run build` (ends with `scripts/check-dist.ts`), `npm run tokens` (after a token source change).
 `npm run test:server` builds `workoutd` and tests the API client against it: its own server on `127.0.0.1:18789` with a temporary data folder, one run at a time.
+
+`npm test` runs in Node (jsdom). `npm run e2e` builds the app and `workoutd` and walks it in headless Chromium with
+Playwright (pinned at `@playwright/test` 1.66.1; once: `npx playwright install chromium`), at 1280 × 900 and
+390 × 844. It starts its own servers on `127.0.0.1:18790` and `:18791` with temporary data folders, never the real
+server's port 8787 or its Docker volume. Screenshots land in `test-results/screens/<size>/`. What only a layout
+engine can tell (cut-off text, gaps) is checked there.
