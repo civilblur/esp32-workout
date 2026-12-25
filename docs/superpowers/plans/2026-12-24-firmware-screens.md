@@ -66,7 +66,7 @@ root); `tools/` is `firmware/tools/`, run from the repo root as `firmware/tools/
 - New slices (`settings`, `media`) are added to `tools/check_purity.py`'s `FEATURE_SLICES` and to the `REQUIRES` of
   every component that includes them (`app`, `main`, `demo`); the host tests and the sim glob them by themselves.
 - New sim scenario files register in `sim/sim_scenarios.cpp` (`add_sim_scenarios_<area>`).
-- Every new fixed size a slice names (the muscle figures of 29, 22 and 48 px, the 42 px STATS switch row, the 86 px
+- Every new fixed size a slice names (the muscle figures of 29, 22 and 48 px, the 48 px STATS switch row around its 42 px segments, the 86 px
   note field) is a `ui_kit::Size` entry (roles.h + roles.cpp), read with `ui_kit::size(…)` as `Size::figure_card` is;
   never a literal in a slice (`tools/check_roles.py`, the layout system's rule).
 - Editor pages (routine, exercise, chips, handle) save with a `SAVE` button only, in the page header at its right end:

@@ -34,18 +34,27 @@ void add_message(lv_obj_t* column, const std::string& words) {
   ui_kit::paragraph(column, Role::body, words, Tone::quiet);
 }
 
-// Child 0 of the column: the switches; then the picker, the figures, the chart and the legend.
-void add_exercise_view(lv_obj_t* column, const StatsView& view) {
-  ui_kit::make_picker_row(column, view.exercise_name, view.on_picker);
-  if (!view.no_sets.empty()) return add_message(column, view.no_sets);
-
-  lv_obj_t* figures = ui_kit::line(column, Gap::columns);
-  for (const StatsFigure& figure : view.figures) {
-    lv_obj_t* pair = ui_kit::stack(figures, Gap::tight);
-    lv_obj_set_width(pair, LV_SIZE_CONTENT);
-    ui_kit::text(pair, Role::label, figure.label);
-    ui_kit::text(pair, Role::body, figure.value, figure.is_gain ? Tone::accent : Tone::normal);
+// The exercise's name at the left, the figures at the right.
+void add_head(lv_obj_t* column, const StatsView& view) {
+  lv_obj_t* head = ui_kit::line(column, Gap::in_line);
+  lv_obj_set_width(head, LV_PCT(100));
+  if (!view.figures.empty()) {
+    lv_obj_t* figures = ui_kit::line(head, Gap::columns);
+    for (const StatsFigure& figure : view.figures) {
+      lv_obj_t* pair = ui_kit::stack(figures, Gap::tight);
+      lv_obj_set_width(pair, LV_SIZE_CONTENT);
+      lv_obj_set_flex_align(pair, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+      ui_kit::text(pair, Role::label, figure.label);
+      ui_kit::text(pair, Role::body, figure.value, figure.is_gain ? Tone::accent : Tone::normal);
+    }
   }
+  lv_obj_move_to_index(ui_kit::make_picker(head, view.exercise_name, view.on_picker), 0);
+}
+
+// Child 0 of the column: the switches; then the head, the chart and the legend.
+void add_exercise_view(lv_obj_t* column, const StatsView& view) {
+  add_head(column, view);
+  if (!view.no_sets.empty()) return add_message(column, view.no_sets);
   if (!view.chart) return;
   lv_obj_t* chart = ui_kit::make_point_chart(column, *view.chart);
   lv_obj_set_height(chart, 0);

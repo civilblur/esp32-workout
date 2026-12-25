@@ -104,7 +104,7 @@ void draw(lv_obj_t* chart, const PointChartSpec& spec, lv_layer_t* layer) {
 
   lv_draw_rect_dsc_t grid;
   lv_draw_rect_dsc_init(&grid);
-  grid.bg_color = kColorOff;
+  grid.bg_color = lv_color_mix(kColorOff, kColorBackground, LV_OPA_50);  // the mockup's half strength, opaque
   for (const ChartAxisLabel& label : spec.y_labels) {
     const int32_t y = get_point(spec, at, spec.first_day, label.value).y;
     const lv_area_t line{at.x1 + kPlotLeftPx, y, at.x2, y};

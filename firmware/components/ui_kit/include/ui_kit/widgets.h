@@ -498,9 +498,10 @@ struct LegendItem {
 // The marks of a point chart or a group bar, each with what it means, in one line.
 lv_obj_t* make_legend(lv_obj_t* parent, std::span<const LegendItem> items);
 
-// A row that opens a choice: name (the user's own text, Role::item), a chevron at the right; Size::touch tall, the
-// parent's width, accent_fill while pressed.
-lv_obj_t* make_picker_row(lv_obj_t* parent, std::string_view name, std::function<void()> on_tap);
+// A name that opens a choice (Stats.dc.html): the user's own text (Role::item, at most two lines, then "…") with a down
+// chevron right after it. It takes the room left in parent, a flex row, so add its other items first (then move it to
+// the front); at least Size::touch tall, accent_fill while pressed.
+lv_obj_t* make_picker(lv_obj_t* parent, std::string_view name, std::function<void()> on_tap);
 
 // ---- Drawings ----
 

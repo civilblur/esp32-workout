@@ -47,11 +47,13 @@ std::string to_tenths_text(int32_t tenths) {
 }
 
 StatsFigure make_change(const std::optional<int32_t>& change_g) {
-  StatsFigure figure{.label = get_word(CopyId::change), .value = "–"};
+  StatsFigure figure{.label = get_word(CopyId::change), .value = get_word(CopyId::no_value)};
   if (!change_g) return figure;
   const std::string words = to_kg(std::abs(*change_g));
   figure.is_gain = *change_g > 0;
-  figure.value = *change_g > 0 ? "+" + words : (*change_g < 0 ? "-" + words : words);
+  figure.value = *change_g > 0   ? format_word(CopyId::change_gain, {words})
+                 : *change_g < 0 ? format_word(CopyId::change_loss, {words})
+                                 : words;
   return figure;
 }
 

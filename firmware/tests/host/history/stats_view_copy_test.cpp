@@ -139,6 +139,16 @@ TEST_CASE("stats_view: one point has no change") {
   CHECK(texts(view.chart->y_labels) == std::vector<std::string>{"19", "20", "21"});
 }
 
+TEST_CASE("stats_view: a lighter last session is a loss, not in the accent") {
+  history::TrainingState state = make_seed_state();
+  const auto id = add_exercise(state, MuscleGroup::back);
+  add_one(state, id, make_ms({2026, 12, 7}), 60000, 8);
+  add_one(state, id, make_ms({2026, 12, 14}), 57500, 8);
+  const StatsView view = make_stats_view(state, {.exercise_id = id}, kSunday, false);
+  CHECK(view.figures[2].value == "−2.5 kg");
+  CHECK_FALSE(view.figures[2].is_gain);
+}
+
 TEST_CASE("stats_view: no sets of the exercise in the range") {
   auto deadlifts = Deadlifts();
   const StatsView view = make_stats_view(deadlifts.state, {.range = StatsRange::weeks_4, .exercise_id = deadlifts.id},

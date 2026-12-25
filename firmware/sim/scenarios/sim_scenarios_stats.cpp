@@ -43,16 +43,44 @@ void tap(std::string_view text) {
 
 lv_obj_t* get_child(lv_obj_t* obj, int32_t index) { return lv_obj_get_child(obj, index); }
 
-// Opens the exercise layer from the picker row.
+// The exercise view's picker (the head's first item) and the name it shows.
+lv_obj_t* get_picker() { return get_child(get_child(get_child(get_child(lv_screen_active(), 1), 0), 1), 0); }
+std::string get_picked_name() { return lv_label_get_text(get_child(get_picker(), 0)); }
+
+// Opens the exercise layer with a tap on the shown name.
 void open_layer_of_exercises() {
-  lv_obj_send_event(get_child(get_child(get_child(lv_screen_active(), 1), 0), 1), LV_EVENT_CLICKED, nullptr);
-  settle();
+  const std::string name = get_picked_name();
+  tap(name);
+}
+
+// The layer's list of exercises.
+lv_obj_t* get_layer_list() { return get_child(get_child(get_child(get_child(lv_screen_active(), -1), 0), 1), 0); }
+
+bool has_label(lv_obj_t* obj, std::string_view words) {
+  if (lv_obj_check_type(obj, &lv_label_class)) return words == lv_label_get_text(obj);
+  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
+    if (has_label(lv_obj_get_child(obj, static_cast<int32_t>(index)), words)) return true;
+  }
+  return false;
+}
+
+// The layer's own rows: one holds name, and it is the checked one.
+void expect_checked_in_layer(std::string_view name) {
+  lv_obj_t* list = get_layer_list();
+  int32_t found = 0;
+  for (uint32_t index = 0; index < lv_obj_get_child_count(list); ++index) {
+    lv_obj_t* row = get_child(list, static_cast<int32_t>(index));
+    if (!has_label(row, name)) continue;
+    ++found;
+    expect(lv_obj_get_style_text_opa(get_child(row, -1), LV_PART_MAIN) != LV_OPA_TRANSP,
+           "the shown exercise's row is not checked");
+  }
+  expect(found == 1, "the layer lists the shown exercise " + std::to_string(found) + " times");
 }
 
 // The layer's row of the exercise, scrolled into sight, then tapped.
 void pick_exercise(std::string_view name) {
-  lv_obj_t* body = get_child(get_child(get_child(lv_screen_active(), -1), 0), 1);
-  lv_obj_t* list = get_child(body, 0);
+  lv_obj_t* list = get_layer_list();
   for (uint32_t index = 0; index < lv_obj_get_child_count(list); ++index) {
     lv_obj_scroll_to_view_recursive(get_child(list, static_cast<int32_t>(index)), LV_ANIM_OFF);
     settle();
@@ -76,8 +104,8 @@ lv_area_t get_area(lv_obj_t* obj) {
   return area;
 }
 
-// The exercise view's blocks: switches, picker, figures, chart, legend.
-lv_obj_t* get_chart() { return get_child(get_column(), 3); }
+// The exercise view's blocks: switches, head, chart, legend.
+lv_obj_t* get_chart() { return get_child(get_column(), 2); }
 
 void check_tab(const char* what) {
   lv_obj_update_layout(lv_screen_active());
@@ -131,10 +159,17 @@ void open_stats() {
     expect_text(text);
   }
   if (has_sim_failure()) return;
-  expect(count_blocks() == 5, "not switches, picker, figures, chart and legend");
+  expect(count_blocks() == 4, "not switches, head, chart and legend");
   if (has_sim_failure()) return;
+  // The name and the figures share one row, the figures ending at the right margin.
+  lv_obj_t* head = get_child(get_column(), 1);
+  const lv_area_t picker = get_area(get_picker());
+  const lv_area_t figures = get_area(get_child(head, 1));
+  expect(picker.x1 == 20 && figures.x2 == 459 && picker.x2 < figures.x1, "the name and the figures are not side by side");
+  expect(picker.y1 <= figures.y1 && picker.y2 >= figures.y2, "the figures are not beside the name");
+  expect(lv_area_get_height(&picker) >= 48, "the name is under 48 px to touch");
   const lv_area_t chart = get_area(get_chart());
-  expect(lv_area_get_height(&chart) >= 180, "the chart is only " + std::to_string(lv_area_get_height(&chart)) + " px");
+  expect(lv_area_get_height(&chart) >= 228, "the chart is only " + std::to_string(lv_area_get_height(&chart)) + " px");
   check_points(3, true);
   // The two switches keep apart, on one row.
   const lv_area_t views = get_area(get_child(get_child(get_column(), 0), 0));
@@ -146,17 +181,17 @@ void open_stats() {
 
 void open_picker() {
   open_tab({});
-  lv_obj_t* row = get_child(get_column(), 1);
-  const std::string first = lv_label_get_text(get_child(row, 0));
+  const std::string first = get_picked_name();
   open_layer_of_exercises();
-  expect(is_shown(first), "the layer does not list the shown exercise");
+  expect_checked_in_layer(first);
+  if (has_sim_failure()) return;
   pick_exercise("Standing calf raises");
-  row = get_child(get_column(), 1);
-  const std::string picked = lv_label_get_text(get_child(row, 0));
+  const std::string picked = get_picked_name();
   expect(picked != first, "the pick did not change the exercise");
   expect(picked.starts_with("Standing calf"), "the picked exercise does not show: " + picked);
   check_tab("stats.picker");
   open_layer_of_exercises();  // for the screenshot
+  expect_checked_in_layer(picked);
 }
 
 void open_muscles() {

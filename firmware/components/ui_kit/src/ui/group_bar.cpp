@@ -1,7 +1,8 @@
-// make_group_bar, make_legend and make_picker_row: the STATS tab's other parts.
+// make_group_bar, make_legend and make_picker: the STATS tab's other parts.
 #include <algorithm>
 #include <utility>
 
+#include "ui_kit/icons.h"
 #include "ui_kit/widgets.h"
 #include "widget_internal.h"
 
@@ -81,18 +82,29 @@ lv_obj_t* make_legend(lv_obj_t* parent, std::span<const LegendItem> items) {
   return legend;
 }
 
-lv_obj_t* make_picker_row(lv_obj_t* parent, std::string_view name, std::function<void()> on_tap) {
-  lv_obj_t* row = line(parent, Gap::in_line);
-  lv_obj_set_size(row, LV_PCT(100), size(Size::touch));
-  lv_obj_set_style_bg_color(row, kColorAccentFill, LV_STATE_PRESSED);
-  lv_obj_set_style_bg_opa(row, LV_OPA_COVER, LV_STATE_PRESSED);
-  tags::tag(row, tags::Kind::container).is_whole = true;
-  lv_obj_t* words = text_cut(row, Role::item, name);
-  lv_obj_set_width(words, 0);
-  lv_obj_set_flex_grow(words, 1);
-  make_disclosure(row);
-  internal::set_on_tap(row, std::move(on_tap));
-  return row;
+lv_obj_t* make_picker(lv_obj_t* parent, std::string_view name, std::function<void()> on_tap) {
+  lv_obj_t* picker = line(parent, Gap::in_line);
+  lv_obj_set_width(picker, 0);
+  lv_obj_set_flex_grow(picker, 1);
+  lv_obj_set_style_bg_color(picker, kColorAccentFill, LV_STATE_PRESSED);
+  lv_obj_set_style_bg_opa(picker, LV_OPA_COVER, LV_STATE_PRESSED);
+  tags::tag(picker, tags::Kind::container).is_whole = true;
+  lv_obj_update_layout(picker);  // the room the other items leave
+  const int32_t room = lv_obj_get_width(picker) - internal::kMediumIconPx - gap(Gap::in_line);
+  lv_obj_t* words = nullptr;
+  if (text_width(Role::item, name) <= room) {
+    words = text(picker, Role::item, name);
+  } else {
+    words = paragraph(picker, Role::item, fit_lines(Role::item, name, room, 2));
+    lv_obj_set_width(words, room);
+  }
+  lv_obj_add_flag(words, kSlTextFlag);
+  // A height of its own: LVGL centres nothing in a content-sized box that a min height stretched.
+  lv_obj_update_layout(words);
+  lv_obj_set_height(picker, std::max(size(Size::touch), lv_obj_get_height(words)));
+  internal::make_medium_icon(picker, kIconExpandMore, kColorLabel);
+  internal::set_on_tap(picker, std::move(on_tap));
+  return picker;
 }
 
 }  // namespace ui_kit
