@@ -1,14 +1,15 @@
 # Workout display
 
 Monorepo: ESP32-S3 touchscreen firmware (`firmware/`, Guition ESP32-4848S040) for planning and logging strength
-training, plus a small sync server (`server/`, one Docker container) that stores the history and draws graphs.
-Status: requirements and design are drafts waiting for the owner's review; no code yet.
+training, plus a small sync server (`server/`, one Docker container) that stores the history, draws graphs and serves
+the web app (`server/web/`, React). Status: firmware, server and web app built; see `docs/RESUME.md`.
 
 Resume point (current state, next step): `docs/RESUME.md`.
 
 Read first: `docs/REQUIREMENTS.md`, `docs/GLOSSARY.md`, `docs/superpowers/specs/2026-12-24-workout-app-design.md`,
 `docs/DESIGN-LANGUAGE.md`, `docs/foundations/README.md`, `docs/HARDWARE.md`. Where everything lives:
-`ARCHITECTURE.md`. What was taken from the sibling projects: `docs/HANDOFF.md`.
+`ARCHITECTURE.md`. What was taken from the sibling projects: `docs/HANDOFF.md`. For web work, read
+`server/web/docs/README.md` first.
 
 ## Rules
 
