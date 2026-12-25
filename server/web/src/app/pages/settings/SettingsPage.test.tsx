@@ -19,9 +19,12 @@ import { formatCountdown, formatPairingCode } from './pairingFormat';
 const words = copy.settings;
 const DB = 'd'.repeat(32);
 
-/** A server holding the seed with `settings` in its settings record; `change` is another writer's edit. */
-function server(settings: Record<string, unknown>) {
-  const held = new Map(seedRecords.map((r) => [r.id, r]));
+/**
+ * A server holding the seed with `settings` in its settings record, or without that record for `null`; `change` is
+ * another writer's edit.
+ */
+function server(settings: Record<string, unknown> | null) {
+  const held = new Map(seedRecords.filter((r) => settings || r.id !== SEED_SETTINGS_ID).map((r) => [r.id, r]));
   let last = seedRecords.length;
   const put = (record: Omit<PulledRecord, 'change_no'>) => {
     const stored = { ...record, change_no: ++last };
@@ -46,13 +49,13 @@ function server(settings: Record<string, unknown>) {
     const record = held.get(SEED_SETTINGS_ID)!;
     return put({ ...record, data: { ...record.data, ...data } });
   };
-  change(settings);
+  if (settings) change(settings);
   return { changes, writeRecords, change };
 }
 
 interface Options {
   width?: number;
-  settings?: Record<string, unknown>;
+  settings?: Record<string, unknown> | null;
   overrides?: Partial<ApiClient>;
 }
 
@@ -197,6 +200,90 @@ test('a stale SAVE keeps the draft, and the next one replaces the other change',
     }),
   ]);
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+/** SAVE that is refused as stale after another writer stored `theirs`, then SAVE again. */
+async function saveTwice({ user, api, backend }: Awaited<ReturnType<typeof open>>, theirs: Record<string, unknown>) {
+  backend.change(theirs);
+  vi.mocked(api.writeRecords).mockImplementationOnce(() => Promise.reject(new ApiError(409, 'stale', 'stale', 0)));
+  await user.click(save());
+  await user.click(save());
+  return written(api)[1]![0]!.data;
+}
+
+test('a heads-up from elsewhere stays under a reminder lowered here', async () => {
+  const page = await open({ settings: { remind_after_days: 5, heads_up_days: 1 } });
+  await page.user.click(button(words.remindSooner));
+  await page.user.click(button(words.remindSooner));
+  const data = await saveTwice(page, { heads_up_days: 4 });
+  expect(data).toMatchObject({ remind_after_days: 3, heads_up_days: 2 });
+  expect(reads(words.headsUp)).toBe('2 days before');
+});
+
+test('a heads-up typed here stays under a reminder lowered elsewhere', async () => {
+  const page = await open({ settings: { remind_after_days: 5, heads_up_days: 2 } });
+  await page.user.click(button(words.headsUpEarlier));
+  await page.user.click(button(words.headsUpEarlier));
+  const data = await saveTwice(page, { remind_after_days: 4 });
+  expect(data).toMatchObject({ remind_after_days: 4, heads_up_days: 3 });
+  expect(reads(words.headsUp)).toBe('3 days before');
+});
+
+test('a stored heads-up out of range is brought under the reminder by the next change', async () => {
+  const { user, api } = await open({ settings: { remind_after_days: 3, heads_up_days: 6 } });
+  await user.click(button(words.raiseTarget));
+  expect(reads(words.headsUp)).toBe('2 days before');
+  await user.click(save());
+  expect(written(api)[0]![0]!.data).toMatchObject({ weekly_target: 3, heads_up_days: 2 });
+});
+
+test('a stale SAVE that leaves nothing to replace says nothing', async () => {
+  const { user, api, backend } = await open();
+  await user.click(button(words.raiseTarget));
+  backend.change({ weekly_target: 3 });
+  vi.mocked(api.writeRecords).mockImplementationOnce(() => Promise.reject(new ApiError(409, 'stale', 'stale', 0)));
+  await user.click(save());
+  expect(reads(words.weeklyTarget)).toBe('3 days');
+  expect(save()).toBeDisabled();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('the first SAVE makes the settings record', async () => {
+  const { user, api } = await open({ settings: null });
+  await user.click(button(words.raiseTarget));
+  await user.click(save());
+  expect(written(api)).toEqual([
+    [
+      {
+        id: SEED_SETTINGS_ID,
+        kind: 'settings',
+        hidden: false,
+        base_change_no: 0,
+        data: {
+          weekly_target: 3,
+          remind_after_days: 3,
+          heads_up_days: 1,
+          session_gap_min: 120,
+          rest_alarm: 'chime',
+        },
+      },
+    ],
+  ]);
+});
+
+test('a change taken back while the answer is out stays unsaved', async () => {
+  let answer = () => {};
+  const { user, api, backend } = await open();
+  vi.mocked(api.writeRecords).mockImplementationOnce(
+    (writes) => new Promise((resolve) => (answer = () => resolve(backend.writeRecords(writes)))),
+  );
+  await user.click(button(words.raiseTarget));
+  await user.click(save());
+  await user.click(button(words.lowerTarget));
+  await act(async () => answer());
+  expect(reads(words.weeklyTarget)).toBe('2 days');
+  await user.click(save());
+  expect(written(api)[1]![0]!.data).toMatchObject({ weekly_target: 2 });
 });
 
 test('a failed SAVE says so and keeps the draft', async () => {

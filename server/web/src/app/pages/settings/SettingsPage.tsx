@@ -36,21 +36,23 @@ const untouched: Held = { edit: null, problem: null, busy: false };
 const changed = ({ base, draft }: Edit) => FIELDS.some((field) => draft[field] !== base[field]);
 const unsaved = (edit: Edit) => (changed(edit) ? edit : null);
 
+/** The device's range for the one field bounded by another: nothing outside it is shown as typed or written. */
+const inRange = (s: TrainingSettings): TrainingSettings => ({
+  ...s,
+  headsUpDays: Math.min(Math.max(s.headsUpDays, 0), headsUpMax(s.remindAfterDays)),
+});
+
 /** The draft on top of what is stored now (W8): a typed field stays, the others and the unknown keys follow. */
 function rebase({ base, draft }: Edit, stored: TrainingSettings): Edit | null {
   const pick = <K extends (typeof FIELDS)[number]>(field: K): TrainingSettings[K] =>
     draft[field] === base[field] ? stored[field] : draft[field];
-  const remindAfterDays = pick('remindAfterDays');
-  const next: TrainingSettings = {
+  const next = inRange({
     ...stored,
     weeklyTarget: pick('weeklyTarget'),
-    remindAfterDays,
+    remindAfterDays: pick('remindAfterDays'),
     headsUpDays: pick('headsUpDays'),
     restAlarm: pick('restAlarm'),
-  };
-  if (next.headsUpDays !== stored.headsUpDays) {
-    next.headsUpDays = Math.min(next.headsUpDays, headsUpMax(remindAfterDays));
-  }
+  });
   return unsaved({ base: stored, draft: next });
 }
 
@@ -63,7 +65,11 @@ export function SettingsPage() {
   const { confirm: leaveConfirm } = useLeaveGuard(dirty);
 
   const change = (next: TrainingSettings) =>
-    setHeld((h) => ({ ...h, edit: unsaved({ base: h.edit?.base ?? snapshot.settings, draft: next }) }));
+    setHeld((h) => {
+      const edit = { base: h.edit?.base ?? snapshot.settings, draft: inRange(next) };
+      // While SAVE is out the base is about to move: a value taken back to it is still a change.
+      return { ...h, edit: h.busy ? edit : unsaved(edit) };
+    });
 
   const save = () => {
     if (held.busy || !held.edit) return;
@@ -78,11 +84,11 @@ export function SettingsPage() {
         }),
       (error: unknown) => {
         const stale = error instanceof StaleError;
-        setHeld((h) => ({
-          busy: false,
-          edit: stale && h.edit ? rebase(h.edit, replica.snapshot().settings) : h.edit,
-          problem: stale ? 'stale' : 'saveFailed',
-        }));
+        setHeld((h) => {
+          const edit = h.edit && (stale ? rebase(h.edit, replica.snapshot().settings) : unsaved(h.edit));
+          // With nothing left to replace there is nothing to say.
+          return { busy: false, edit, problem: edit ? (stale ? 'stale' : 'saveFailed') : null };
+        });
       },
     );
   };
