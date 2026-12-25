@@ -2,6 +2,7 @@
 import type { TrainingDaysReply } from '../api/types';
 import { countedSessions, isSetCounted } from './counted';
 import { addDays, daysBetween, isoWeek, weekStart } from './days';
+import type { LoggedSet } from './records';
 import type { Snapshot } from './replica';
 import { variantName } from './suggestion';
 
@@ -39,6 +40,41 @@ export function lastSession(s: Snapshot, today: string): LastSession | null {
     daysAgo: Math.max(0, daysBetween(day, today)),
     routineName: routine?.name ?? null,
     variantName: routine && session.variant !== null ? variantName(routine, session.variant - 1) : null,
+  };
+}
+
+export interface RunningSession {
+  sessionId: string;
+  routineId: string | null;
+  /** From 0; -1 for none. */
+  variantIndex: number;
+  /** Its sets that are not hidden, as the device counts them. */
+  setCount: number;
+  /** When it stops running without another set. */
+  endsAtMs: number;
+}
+
+/**
+ * GLOSSARY "Running session": the session of the newest counted set while that set is less than the settings' session
+ * gap old (the device's `find_running_session` and `make_running_summary`).
+ */
+export function runningSession(s: Snapshot, nowMs: number): RunningSession | null {
+  let newest: LoggedSet | null = null;
+  for (const set of s.sets) {
+    if (isSetCounted(s, set) && (newest === null || set.loggedAtMs >= newest.loggedAtMs)) newest = set;
+  }
+  const gapMs = s.settings.sessionGapMin * 60_000;
+  if (newest === null || nowMs - newest.loggedAtMs >= gapMs) return null;
+  const session = s.sessions.find((each) => each.id === newest.sessionId);
+  if (session === undefined) return null;
+  const sets = s.sets.filter((set) => !set.hidden && set.sessionId === session.id);
+  const lastMs = Math.max(...sets.map((set) => set.loggedAtMs));
+  return {
+    sessionId: session.id,
+    routineId: session.routineId,
+    variantIndex: session.variant === null ? -1 : session.variant - 1,
+    setCount: sets.length,
+    endsAtMs: lastMs + gapMs,
   };
 }
 

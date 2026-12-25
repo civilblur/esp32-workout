@@ -126,7 +126,9 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
 
   /**
    * A row of REORDER mode: its drag handle at the end, under the thumb, and before it Move up and Move down for a
-   * screen reader on a phone, which has no arrow keys and cannot drag; they are hidden from sight.
+   * screen reader on a phone, which has no arrow keys and cannot drag; they are hidden from sight. They take no Tab
+   * stop (a screen reader's swipe still reaches them, and a move still focuses them): a sighted keyboard would land on
+   * an invisible button, and it has the arrow keys on the drag handle.
    */
   const moveRow = (
     key: string,
@@ -147,6 +149,7 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
           data-row={`${direction}:${key}`}
           aria-disabled={to === undefined || undefined}
           onClick={() => to !== undefined && move(`${direction}:${key}`, moveTo(draft, list, to), said(position))}
+          tabIndex={-1}
           className="sr-only"
         />
       );

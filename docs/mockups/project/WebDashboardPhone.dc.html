@@ -13,13 +13,13 @@ body{margin:0}
 </style>
 </helmet>
 <div style="width: 390px; height: 744px; overflow: hidden">
-<dc-import name="WebDashboard" viewport="phone" theme="{{theme}}" hint-size="390px,750px"></dc-import>
+<dc-import name="WebDashboard" viewport="phone" theme="{{theme}}" reason="{{reason}}" hint-size="390px,750px"></dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":750}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"reason":{"editor":"enum","options":["rested","rotation","running"],"default":"rested"},"$preview":{"width":390,"height":750}}'>
 class Component extends DCLogic {
   renderVals() {
-    return { theme: (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark' };
+    return { theme: (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark', reason: this.props.reason ?? 'rested' };
   }
 }
 </script>

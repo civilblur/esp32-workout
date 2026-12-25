@@ -57,3 +57,13 @@ diamond joints, dashed start pose, the weight as a white target). Not the plain 
 - 2026-12-24 evening: "continue unattended, you may run 3 workers, and bypass the queue when needing to build and
   flash": up to 3 agents at once; device builds and flashes on `/dev/cu.usbserial-16` run directly, not via the queue.
 - The board must look like the mockups: the owner judges progress on the board itself.
+- 2026-12-25, Home Assistant (relayed from the esp32-music-display session; replaces the server-hosted idea approved
+  here earlier the same day): "then go with recommended, and note that if the server is down you should still be able
+  to use the device". (1) Home Assistant runs direct on the device (media player, presence, auto sleep/dim, light
+  follow, trigger buttons), reusing esp32-music-display's code. (2) The server is for workout data, real-time sync and
+  time (its time in every reply; SNTP fallback). (3) The device stays fully usable with the server down: logging, the
+  rest timer, routines, history and every Home Assistant feature keep working; only sync waits; nothing on the device
+  blocks on the server. Advice: ~/git/.test-queue/handoff/esp32-workout-ha-advice.md. Also (owner, here): Home
+  Assistant should be available in the web app too (how: see plan 6).
+- 2026-12-25 (owner, here): the web app reaches Home Assistant through the server's own, separate Home Assistant
+  connection (a second login, server-side, for the web app only); the device never depends on it.

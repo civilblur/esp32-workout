@@ -62,28 +62,20 @@ button{cursor:pointer}
         </header>
       </sc-if>
 
-      <div style="margin-bottom: 32px; display: grid; grid-template-columns: {{L.cols}}; gap: 24px 32px">
-
-        <div style="min-width: 0; border-left: 1px solid {{c.line}}; padding-left: 16px; display: flex; flex-direction: column; gap: 4px">
+      <!-- One composed page, as the device's HOME (DESIGN-LANGUAGE "Home screen"; owner 2026-12-25: "keep the important
+           stats more visible and much more tidy ... one full picture"): THIS WEEK is the one big number, LAST SESSION
+           beside it, the training days across, NEXT as one slim bar at the foot. No muscle figures, no button words. -->
+      <div style="margin-bottom: {{L.readGap}}; display: flex; gap: {{L.readGap}}; align-items: flex-start">
+        <section aria-label="THIS WEEK" style="flex: none; max-width: {{L.heroMax}}; display: flex; flex-direction: column; gap: 4px">
           <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">THIS WEEK</span>
-          <span style="font-size: 40px; font-weight: 300; line-height: 48px; font-variant-numeric: tabular-nums; color: {{c.accentText}}">1<span style="font-size: 15px; font-weight: 400; line-height: 22px; color: {{c.dim}}"> / 2</span></span>
-          <span>1 more training day by Sunday</span>
-        </div>
-
-        <div style="min-width: 0; border-left: 1px solid {{c.line}}; padding-left: 16px; display: flex; gap: 16px; align-items: flex-start; justify-content: space-between">
-          <div style="min-width: 0; display: flex; flex-direction: column; gap: 4px">
-            <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">NEXT</span>
-            <span style="font-size: 32px; font-weight: 300; line-height: 48px; letter-spacing: 0.04em; white-space: nowrap">ROUTINE B <span style="color: {{c.accentText}}">B1</span></span>
-            <span style="color: {{c.dim}}">Next in rotation</span>
-          </div>
-          <dc-import name="MuscleIcon" primary="back,hamstrings,shoulders" secondary="glutes,calves,traps" view="both" size="72" theme="{{theme}}" active="{{ true }}" hint-size="86px,72px"></dc-import>
-        </div>
-
-        <div style="min-width: 0; border-left: 1px solid {{c.line}}; padding-left: 16px; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 72px; font-weight: 300; line-height: 72px; font-variant-numeric: tabular-nums; color: {{c.accentText}}">1<span style="font-size: 15px; font-weight: 400; line-height: 22px; color: {{c.dim}}"> / 2</span></span>
+          <span style="color: {{c.dim}}">1 more training day by Sunday</span>
+        </section>
+        <section aria-label="LAST SESSION" style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px">
           <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">LAST SESSION</span>
           <span style="font-size: 40px; font-weight: 300; line-height: 48px; font-variant-numeric: tabular-nums">2<span style="font-size: 15px; font-weight: 400; line-height: 22px; color: {{c.dim}}"> DAYS AGO</span></span>
           <span style="color: {{c.dim}}">Routine A · A1</span>
-        </div>
+        </section>
       </div>
 
       <section aria-labelledby="h-days" style="display: flex; flex-direction: column; gap: 16px">
@@ -117,6 +109,29 @@ button{cursor:pointer}
         </div>
       </section>
 
+      <!-- NEXT as the device's split bar (GLOSSARY), a line over it: the label with the reason at that line's end (label
+           style, dim; the plain rotation has none: NEXT says it already), over the routine and its variant in accent.
+           The whole bar is one link, to the routine's editor, so it ends in the web's forward chevron (a page opens),
+           not the device's look for starting a session. A reason too long for the label line goes under NEXT: our
+           words are never cut. Its text lines up with the page's left edge. Its line is as wide as the header's: the
+           page's when wide, where only its hover runs 16 px past it, and the screen's on a phone (below 900 px). While
+           a session runs on the device (GLOSSARY "Running session") the label reads IN PROGRESS, with its sets at the
+           line's end and its routine and variant (tweak reason: running); the bar still opens the routine's editor.
+           The device's OTHER ROUTINE part comes with the web session (plan 5b): until then the web has nothing to
+           start, and ROUTINES is in the menu. -->
+      <section aria-label="{{barLabel}}" style="margin: {{L.readGap}} {{barSection}} 0; border-top: 1px solid {{c.line}}">
+        <a href="#" style="box-sizing: border-box; min-height: 72px; margin: 0 {{barLink}}; padding: 12px 16px; color: {{c.fg}}; text-decoration: none; display: flex; align-items: center; gap: 16px">
+          <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+            <span style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">
+              <span>{{barLabel}}</span>
+              <span>{{reason}}</span>
+            </span>
+            <span style="font-size: 18px; line-height: 24px">Routine B <span style="color: {{c.accentText}}">B1</span></span>
+          </span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0; color: {{c.dim}}"><path d="M9 5l7 7-7 7"></path></svg>
+        </a>
+      </section>
+
     </div>
   </main>
 
@@ -132,7 +147,7 @@ button{cursor:pointer}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"$preview":{"width":1280,"height":600}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"reason":{"editor":"enum","options":["rested","rotation","running"],"default":"rested"},"$preview":{"width":1280,"height":600}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark';
@@ -147,8 +162,9 @@ class Component extends DCLogic {
 
     // page frame per width (docs/mockups/RESPONSIVE.md)
     const L = wide
-      ? { dir: 'row', wrap: 'wrap', mainFlex: '999 1 0', mainMin: '60%', mainPad: '24px 32px 32px', cols: 'minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr)' }
-      : { dir: 'column', wrap: 'nowrap', mainFlex: '1 0 auto', mainMin: '0', mainPad: '16px 16px 24px', cols: 'minmax(0, 1fr)' };
+      ? { dir: 'row', wrap: 'wrap', mainFlex: '999 1 0', mainMin: '60%', mainPad: '24px 32px 32px', readGap: '32px', heroMax: 'none' }
+      : { dir: 'column', wrap: 'nowrap', mainFlex: '1 0 auto', mainMin: '0', mainPad: '16px 16px 24px', readGap: '24px', heroMax: '10rem' };
+    // Phone: THIS WEEK's line wraps under the number, so LAST SESSION keeps its room beside it.
 
     // wide: side menu
     const icons = {
@@ -211,7 +227,18 @@ class Component extends DCLogic {
     const rowLabels = ['M', '', 'W', '', 'F', '', ''];
     const mapAlt = 'Training days, last ' + shown + ' weeks by month, Monday first.';
 
-    return { c, theme, wide, phone, L, menu, tabs, months, rowLabels, mapAlt, yearWeeks, yearFulfilled };
+    // The bar's reason: the plain rotation shows none (NEXT says it already); a rested pick says why. A running session
+    // (GLOSSARY: its newest set under 2 h old) is IN PROGRESS with its sets there instead.
+    const pick = this.props.reason ?? 'rested';
+    const barLabel = pick === 'running' ? 'IN PROGRESS' : 'NEXT';
+    const reason = { rested: 'BACK AND HAMSTRINGS RESTED 3 DAYS', rotation: '', running: '3 SETS LOGGED' }[pick];
+
+    // The bar's line keeps to the header line's width: the page's when wide (the hover runs past), the screen's on a phone.
+    const barSection = phone ? '-16px' : '0';
+    const barLink = phone ? '0' : '-16px';
+
+    return { c, theme, wide, phone, L, menu, tabs, months, rowLabels, mapAlt, yearWeeks, yearFulfilled, reason, barLabel,
+      barSection, barLink };
   }
 }
 </script>
