@@ -19,6 +19,7 @@ namespace {
 
 constexpr std::string_view kRestExtraKey = "rest_extra";  // "<set id> <seconds>"
 constexpr uint32_t kRestTickMs = 1000;
+constexpr uint32_t kWritePollMs = 100;
 constexpr int64_t kMinuteMs = 60'000;
 
 }  // namespace
@@ -232,11 +233,14 @@ void SessionController::update() {
   post_tick(now, view.rest.is_shown);
 }
 
-// Every second while the rest shows; else once, when the running session ends.
+// While a write is in flight, soon: another screen's write (SETTINGS' on leaving it) tells this one nothing, and LOG
+// is off until it ends. Else every second while the rest shows; else once, when the running session ends.
 void SessionController::post_tick(const Now& now, bool has_rest) {
   const uint32_t tick = ++tick_;
   int64_t wait_ms = 0;
-  if (has_rest) {
+  if (ports_.training.is_writing()) {
+    wait_ms = kWritePollMs;
+  } else if (has_rest) {
     wait_ms = kRestTickMs;
   } else if (now.session_id) {
     wait_ms = std::max<int64_t>(now.session_ends_at_ms - now.time.unix_ms, kRestTickMs);

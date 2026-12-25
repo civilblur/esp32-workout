@@ -7,6 +7,7 @@
 //   session.busy_variant  while the first LOG is being written the variant tags are off and a tap changes nothing
 //   session.journal_unavailable  a journal that can't be read: LOG off from the start, the storage line
 //   session.journal_read_only    the same under a running session: no rest, the storage line above LOG
+//   session.other_write  SETTINGS' write still in flight as the session opens: LOG comes back when it ends
 //   session.full        a full journal: the refusal, the form's values kept
 //   session.ended       2 h after the last set the screen starts again
 //   session.long_name   a name of two lines during a rest (Routine A · A2)
@@ -368,6 +369,30 @@ void open_journal_read_only() {
   check_state("session journal read only, long name");
 }
 
+// Another screen's write (SETTINGS, left a moment ago) is in flight as the session opens: LOG is off, and comes back
+// by itself when that write ends. No rest and no session, so nothing else redraws the screen.
+void open_other_write() {
+  start_sim_app({});
+  tap("SETTINGS");
+  // Weekly target's +.
+  lv_obj_t* more = get_child(lv_screen_active(), {1, 0, 1, 0, 1, 0, 2});
+  lv_obj_send_event(more, LV_EVENT_SHORT_CLICKED, nullptr);
+  settle();
+  // No time passes from here: leaving the tab starts the write, and its answer is still due.
+  tap_sim_text("HOME");
+  tap_sim_text("Open B1");
+  expect(get_sim_training()->is_writing(), "no write in flight");
+  lv_obj_t* main_part = lv_obj_get_child(get_split(), 0);
+  expect(!lv_obj_has_flag(main_part, LV_OBJ_FLAG_CLICKABLE), "LOG takes a tap during another write");
+  advance_sim_app(500);
+  settle();
+  expect(!get_sim_training()->is_writing(), "the write did not end");
+  expect(lv_obj_has_flag(main_part, LV_OBJ_FLAG_CLICKABLE), "LOG stays off after the other write");
+  const size_t before = count_sets();
+  tap("Log set 1");
+  expect(count_sets() == before + 1, "the set was not logged");
+}
+
 // A refused set keeps what the form was set to, not the prefill, also after another row was looked at.
 void open_full() {
   open_session({.is_journal_full = true});
@@ -645,6 +670,7 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.busy_variant", open_busy_variant);
   add_sim_scenario(scenarios, "session.journal_unavailable", open_journal_unavailable);
   add_sim_scenario(scenarios, "session.journal_read_only", open_journal_read_only);
+  add_sim_scenario(scenarios, "session.other_write", open_other_write);
   add_sim_scenario(scenarios, "session.full", open_full);
   add_sim_scenario(scenarios, "session.ended", open_ended);
   add_sim_scenario(scenarios, "session.long_name", open_long_name);
