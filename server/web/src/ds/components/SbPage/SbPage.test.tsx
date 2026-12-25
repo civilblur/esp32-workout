@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
-import { setTestWidth } from '../../../../test/setup';
+import { setPrefersMotion, setTestWidth } from '../../../../test/setup';
+import { delayValues, durationValues } from '../../tokens/values';
 import { SbButton } from '../SbButton';
 import { SbCard } from '../SbCard';
 import { SbPage, type SbPageProps } from './SbPage';
@@ -185,4 +186,25 @@ test('bodyPx leaves the wide page alone, and is unset by default', () => {
   setTestWidth(390);
   rerender(page());
   expect(part('body')).not.toHaveAttribute('class');
+});
+
+describe('motion', () => {
+  afterEach(() => vi.useRealTimers());
+
+  test('with motion the page enters once, for its staggered sections', () => {
+    vi.useFakeTimers();
+    setPrefersMotion(true);
+    const { container, rerender } = render(page());
+    const root = container.querySelector('[data-component="SbPage"]')!;
+    expect(root).toHaveAttribute('data-entering');
+    act(() => vi.advanceTimersByTime(7 * delayValues.stagger + durationValues.medium));
+    expect(root).not.toHaveAttribute('data-entering');
+    rerender(page({ status: 'Unsaved changes' }));
+    expect(root).not.toHaveAttribute('data-entering');
+  });
+
+  test('without motion it never enters', () => {
+    const { container } = render(page());
+    expect(container.querySelector('[data-component="SbPage"]')).not.toHaveAttribute('data-entering');
+  });
 });

@@ -151,6 +151,78 @@
   }
 }
 
+/* Motion (DESIGN-LANGUAGE "Motion"): while the page enters, its sections fade and rise in one after another, and the
+   header's line draws from the start. The line is a layer over the header's own, which is made clear, so the header
+   keeps its size. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-component="SbPage"][data-entering] [data-part="column"] > * {
+      --sb-page-section-delay: 0ms;
+      animation: sb-enter var(--sb-duration-medium) var(--sb-easing-enter) var(--sb-page-section-delay) backwards;
+    }
+
+  [data-component="SbPage"][data-entering] [data-part="column"] > :nth-child(2) {
+    --sb-page-section-delay: calc(1 * var(--sb-delay-stagger));
+  }
+
+  [data-component="SbPage"][data-entering] [data-part="column"] > :nth-child(3) {
+    --sb-page-section-delay: calc(2 * var(--sb-delay-stagger));
+  }
+
+  [data-component="SbPage"][data-entering] [data-part="column"] > :nth-child(4) {
+    --sb-page-section-delay: calc(3 * var(--sb-delay-stagger));
+  }
+
+  [data-component="SbPage"][data-entering] [data-part="column"] > :nth-child(5) {
+    --sb-page-section-delay: calc(4 * var(--sb-delay-stagger));
+  }
+
+  [data-component="SbPage"][data-entering] [data-part="column"] > :nth-child(6) {
+    --sb-page-section-delay: calc(5 * var(--sb-delay-stagger));
+  }
+
+  [data-component="SbPage"][data-entering] [data-part="column"] > :nth-child(7) {
+    --sb-page-section-delay: calc(6 * var(--sb-delay-stagger));
+  }
+
+  [data-component="SbPage"][data-entering] [data-part="column"] > :nth-child(8) {
+    --sb-page-section-delay: calc(7 * var(--sb-delay-stagger));
+  }
+
+    [data-component="SbPage"][data-entering] [data-part="column"] > :nth-child(n + 9) {
+      --sb-page-section-delay: calc(7 * var(--sb-delay-stagger));
+    }
+
+    [data-component="SbPage"] [data-part="column"] > [data-part="header"] {
+      position: relative;
+      border-bottom-color: transparent;
+    }
+
+    [data-component="SbPage"] > [data-part="bar"] {
+      border-bottom-color: transparent;
+    }
+
+    [data-component="SbPage"] [data-part="column"] > [data-part="header"]::after,
+    [data-component="SbPage"] > [data-part="bar"]::after {
+      content: "";
+      position: absolute;
+      inset-inline: 0;
+      /* approved-override: over the header's own 1 px line */
+      bottom: -1px;
+      /* approved-override: a hairline's 1 px */
+      height: 1px;
+      background-color: rgb(var(--sb-color-outline));
+      transform-origin: left;
+      pointer-events: none;
+    }
+
+    [data-component="SbPage"][data-entering] [data-part="column"] > [data-part="header"]::after,
+    [data-component="SbPage"][data-entering] > [data-part="bar"]::after {
+      animation: sb-draw-x var(--sb-duration-medium) var(--sb-easing-enter) backwards;
+    }
+  }
+}
+
 /* Outside the layer: the type utility on the same element would win. */
 [data-component="SbPage"] > [data-part="bar"] [data-part="title"] {
   /* approved-override: the bar title as the mockups letter it */

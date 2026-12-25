@@ -19,3 +19,18 @@
     align-self: stretch;
   }
 }
+
+/* Motion: the line draws in from its start when it appears, after its section's stagger. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-component="SbDivider"] {
+      animation: sb-draw-x var(--sb-duration-medium) var(--sb-easing-enter) var(--sb-page-section-delay, 0ms) backwards;
+      transform-origin: left;
+    }
+
+    [data-component="SbDivider"][data-orientation="vertical"] {
+      animation-name: sb-draw-y;
+      transform-origin: top;
+    }
+  }
+}

@@ -1,10 +1,13 @@
 import type { HTMLAttributes, ReactNode, Ref } from 'react';
 import { cx } from '../../foundation/cx';
+import { useSbEntering } from '../../foundation/motion';
 import { useSbNavigate } from '../../foundation/navigation';
 import { resolvePadding } from '../../foundation/props';
 import type { SbSpacing } from '../../foundation/types';
+import '../../foundation/motion.css';
 import '../../foundation/stateLayer.css';
 import { useSbWidth } from '../../foundation/width';
+import { delayValues, durationValues } from '../../tokens/values';
 import { SbHeading } from '../SbHeading';
 import { SbIcon } from '../SbIcon';
 import { SbText } from '../SbText';
@@ -45,7 +48,15 @@ export interface SbPageProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   children: ReactNode;
 }
 
-/** A page's header and padding: the header row when wide, else the 56 px top bar. */
+/** How many sections are staggered; the rest come with the last of them. */
+const STAGGERED = 8;
+/** A page enters for as long as its last staggered section takes. */
+const ENTER_MS = (STAGGERED - 1) * delayValues.stagger + durationValues.medium;
+
+/**
+ * A page's header and padding: the header row when wide, else the 56 px top bar. When it appears (a navigation), its
+ * sections come in one after another and its header's line draws in; a section that appears later comes at once.
+ */
 export function SbPage({
   title,
   back,
@@ -64,6 +75,7 @@ export function SbPage({
   const navigate = useSbNavigate();
   const wide = width === 'wide';
   const placement = !wide && back ? titlePlacement : undefined;
+  const entering = useSbEntering(ENTER_MS);
 
   // Always in the document, so a status that appears is announced.
   const statusText = (
@@ -92,11 +104,17 @@ export function SbPage({
 
   // `children` keeps its place in every form, so the page is never mounted anew when the width changes.
   return (
-    <div {...rest} data-component="SbPage" data-width={width} className={cx(className)}>
+    <div
+      {...rest}
+      data-component="SbPage"
+      data-width={width}
+      data-entering={entering || undefined}
+      className={cx(className)}
+    >
       {!wide && (
         <header data-part="bar" data-back={back ? true : undefined} data-title-placement={placement}>
           {back ? (
-            <a href={back.href} onClick={navigate(back.href)} data-part="back" className="sb-state-layer">
+            <a href={back.href} onClick={navigate(back.href)} data-part="back" className="sb-state-layer sb-state-line">
               <SbIcon name="back" />
               <SbText variant="label" size="sm" tone="inherit" className="line-clamp-2 min-w-0 wrap-anywhere">
                 {back.label}
@@ -118,7 +136,7 @@ export function SbPage({
                 {mediaSlot}
                 <div data-part="titles">
                   {breadcrumb && (
-                    <a href={breadcrumb.href} onClick={navigate(breadcrumb.href)} data-part="breadcrumb" className="sb-state-layer">
+                    <a href={breadcrumb.href} onClick={navigate(breadcrumb.href)} data-part="breadcrumb" className="sb-state-layer sb-state-line">
                       <SbText variant="label" tone="inherit">
                         {breadcrumb.label}
                         <span aria-hidden> /</span>
