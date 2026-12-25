@@ -7,8 +7,20 @@
 - The framework's layer type `SbLayer` is now `SbComponentLayer` (`SbLayer` is the layer component):
   `export const layer: SbLayer` → `export const layer: SbComponentLayer`.
 
+### Changed
+
+- The routine editor's rows are dragged by their drag handle with a finger, a pen or a mouse, on both widths: the row
+  lifts and follows, the others make room, the page scrolls near its edge, Escape puts it back. On a phone, REORDER
+  shows each row's drag handle in place of move up and move down; the arrow keys on a handle still move its row, and
+  each move is read out ("Deadlifts, 2 of 5"). For a screen reader on a phone, REORDER keeps Move up and Move down on
+  each row, hidden from sight. A lifted row wears the accent's fill inside its line; no accent stays on
+  a moved row. Focusing a drag handle no longer selects its exercise. A tap on a handle moves and scrolls nothing (a drag starts
+  after 8 px); while a drag runs the arrow keys do nothing and another finger puts the row back.
+
 ### Fixed
 
+- `SbWidthProvider` keeps its width when its element reports a width of 0 (hidden or not laid out), instead of
+  switching to the phone layout.
 - On a phone, an exercise's name in a routine and "Unsaved changes" are no longer cut with an ellipsis: `SbPage`'s
   headline wraps, and so does the status in its top bar. A routine with a long name no longer draws "Unsaved changes" over SAVE or
   pushes SAVE off the screen: the back link takes two lines.

@@ -3,7 +3,8 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { ApiError, type ApiClient } from '../../../api/client';
 import type { WebWrite } from '../../../api/types';
 import { copy } from '../../copy';
-import { idOf, open } from './pageTest';
+import { setTestWidth } from '../../../../test/setup';
+import { dragBy, grab, idOf, open } from './pageTest';
 import { seedRecords } from '../../../../test/snapshot';
 
 const words = copy.routines;
@@ -30,6 +31,8 @@ const variantNames = () =>
     .getAllByRole('button', { name: /^Remove / })
     .map((button) => button.getAttribute('aria-label')!.slice('Remove '.length));
 const tab = (name: string) => screen.getByRole('radio', { name });
+/** What a screen reader is told after a move. */
+const announced = () => document.querySelector<HTMLElement>('[aria-live="polite"]')!;
 const data = (writes: WebWrite[], id: string) => writes.find((w) => w.id === id)!.data;
 const itemIds = (writes: WebWrite[]) =>
   (data(writes, B).items as { exercise_id?: string }[]).map((i) => i.exercise_id ?? 'block');
@@ -144,6 +147,7 @@ test('the handle moves an exercise with the arrow keys and keeps the focus', asy
   await user.keyboard('{ArrowDown}');
   expect(names().slice(0, 2)).toEqual(['Shoulder press', 'Deadlifts']);
   expect(handle('Deadlifts')).toHaveFocus();
+  expect(announced()).toHaveTextContent(words.movedTo('Deadlifts', 2, 5));
   // Past the variant block, which is one entry of the list.
   await user.keyboard('{ArrowDown}');
   expect(names()).toEqual(['Shoulder press', ...SESSION_B1.slice(2, 5), 'Deadlifts', ...SESSION_B1.slice(5)]);
@@ -163,20 +167,149 @@ test('the handle moves a variant’s exercise within its variant', async () => {
   expect(variantNames()).toEqual(['Skull crushers', 'Russian twists', 'Biceps curls']);
 });
 
-test('dragging a row drops it at another of the same list', async () => {
-  await openB();
-  const row = (name: string) => handle(name).closest('li')!;
-  fireEvent.dragStart(handle('Standing calf raises'));
-  fireEvent.dragOver(row('Deadlifts'));
-  fireEvent.drop(row('Deadlifts'));
+test('dragging a row by its handle drops it at another place of the same list', async () => {
+  const { user, api } = await openB();
+  // Shoulder press chosen: focus in its row selects it.
+  act(() => sets('Shoulder press').focus());
+  // The main list: Deadlifts, Shoulder press, the variant block, Dumbbell reverse raises, Standing calf raises.
+  const shown = dragBy(handle('Standing calf raises'), -4 * 64);
+  expect(shown).toEqual({ lifted: 'lifted', shown: 'translateY(-256px)' });
   expect(names()[0]).toBe('Standing calf raises');
-  // A variant's exercise stays in its variant.
+  expect(handle('Standing calf raises')).toHaveFocus();
+  expect(announced()).toHaveTextContent(words.movedTo('Standing calf raises', 1, 5));
+  // Moving a row is not choosing it: the selected exercise stays.
+  expect(screen.getByRole('region', { name: words.selected })).toHaveTextContent('Shoulder press');
+  expect(handle('Standing calf raises').closest('li')).not.toHaveAttribute('data-drag');
+  // A variant's exercise stays in its variant, however far it goes.
   const before = names();
-  fireEvent.dragStart(handle('Skull crushers'));
-  fireEvent.drop(row('Deadlifts'));
+  dragBy(handle('Skull crushers'), -500);
   expect(names()).toEqual(before);
-  fireEvent.drop(row('Russian twists'));
+  dragBy(handle('Skull crushers'), 2 * 64);
   expect(variantNames()).toEqual(['Biceps curls', 'Russian twists', 'Skull crushers']);
+  await user.click(save());
+  expect(itemIds(written(api)[0]!)[0]).toBe(exercise('Standing calf raises'));
+});
+
+test('Escape during a drag puts the row back', async () => {
+  await openB();
+  const { lifted } = dragBy(handle('Deadlifts'), 2 * 64, { escape: true });
+  expect(lifted).toBe('lifted');
+  expect(names()).toEqual(SESSION_B1);
+  expect(handle('Deadlifts').closest('li')!.style.transform).toBe('');
+  expect(save()).toBeDisabled();
+});
+
+test('a tap on a drag handle, or a press that barely moves, moves nothing', async () => {
+  await openB();
+  grab(handle('Deadlifts')).up(0);
+  const barely = grab(handle('Deadlifts'));
+  barely.move(5);
+  barely.up(5);
+  expect(names()).toEqual(SESSION_B1);
+  expect(save()).toBeDisabled();
+});
+
+test('the rows between make room while a row is dragged', async () => {
+  await openB();
+  const drag = grab(handle('Deadlifts'));
+  drag.move(40);
+  // Deadlifts, Shoulder press, the variant block, Dumbbell reverse raises, Standing calf raises.
+  expect(drag.rows.map((row) => row.style.transform)).toEqual(['translateY(40px)', 'translateY(-64px)', '', '', '']);
+  expect(drag.rows.map((row) => row.getAttribute('data-drag'))).toEqual(['lifted', 'aside', 'aside', 'aside', 'aside']);
+  drag.up(40);
+  expect(names().slice(0, 2)).toEqual(['Shoulder press', 'Deadlifts']);
+  expect(drag.rows.map((row) => row.style.transform)).toEqual(['', '', '', '', '']);
+});
+
+test('a drop takes the point where the row is let go', async () => {
+  await openB();
+  const drag = grab(handle('Deadlifts'));
+  drag.move(10);
+  drag.up(140);
+  expect(names()).toEqual(['Shoulder press', ...SESSION_B1.slice(2, 5), 'Deadlifts', ...SESSION_B1.slice(5)]);
+});
+
+test('a cancelled pointer, another pointer or a layout change puts the row back', async () => {
+  await openB();
+  const cancelled = grab(handle('Deadlifts'));
+  cancelled.move(130);
+  cancelled.cancel();
+  expect(cancelled.row).not.toHaveAttribute('data-drag');
+  expect(cancelled.row.style.transform).toBe('');
+  cancelled.up(130);
+  expect(names()).toEqual(SESSION_B1);
+
+  // A second finger, on DONE or anything else.
+  const second = grab(handle('Deadlifts'));
+  second.move(130);
+  fireEvent.pointerDown(save(), { pointerId: 2, isPrimary: false, button: 0 });
+  expect(second.row).not.toHaveAttribute('data-drag');
+  second.up(130);
+  expect(names()).toEqual(SESSION_B1);
+
+  // The wide table goes for the phone's rows mid-drag: nothing moves, nothing is left listening.
+  const gone = grab(handle('Deadlifts'));
+  gone.move(130);
+  setTestWidth(390);
+  gone.move(200);
+  gone.up(200);
+  expect(document.querySelector('[data-drag]')).toBeNull();
+  expect(save()).toBeDisabled();
+});
+
+test('the arrow keys move nothing while a drag runs', async () => {
+  await openB();
+  const drag = grab(handle('Deadlifts'));
+  fireEvent.keyDown(handle('Deadlifts'), { key: 'ArrowDown' });
+  expect(names()).toEqual(SESSION_B1);
+  drag.up(0);
+});
+
+describe('scrolling during a drag', () => {
+  let scrollTop = 0;
+  beforeEach(() => {
+    scrollTop = 0;
+    Object.defineProperty(document.documentElement, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = Math.max(0, value);
+        window.dispatchEvent(new Event('scroll'));
+      },
+    });
+  });
+  afterEach(() => {
+    delete (document.documentElement as { scrollTop?: number }).scrollTop;
+  });
+  const frames = () => act(() => new Promise((resolve) => setTimeout(resolve, 120)));
+
+  test('the dragged row stays under the pointer when the page scrolls', async () => {
+    await openB();
+    const drag = grab(handle('Deadlifts'));
+    drag.move(10);
+    act(() => {
+      document.documentElement.scrollTop = 50;
+    });
+    expect(drag.row.style.transform).toBe('translateY(60px)');
+    fireEvent.keyDown(window, { key: 'Escape' });
+  });
+
+  test('near the edge the page scrolls, but only once the press is a drag', async () => {
+    await openB();
+    // The bottom band of the window (768 px in jsdom).
+    const still = grab(handle('Deadlifts'), 760);
+    await frames();
+    expect(scrollTop).toBe(0);
+    still.up(0);
+    expect(names()).toEqual(SESSION_B1);
+
+    const dragged = grab(handle('Deadlifts'), 700);
+    dragged.move(60);
+    await frames();
+    expect(scrollTop).toBeGreaterThan(0);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(names()).toEqual(SESSION_B1);
+  });
 });
 
 test('removing an exercise', async () => {

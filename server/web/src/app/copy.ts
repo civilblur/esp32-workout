@@ -110,6 +110,7 @@ export const copy = {
     moveLabel: (name: string) => `Move ${name}`,
     pickLabel: (name: string, groups: string) => `${name}, ${groups}`,
     moveHint: 'Arrow up and arrow down move it.',
+    movedTo: (name: string, at: number, count: number) => `${name}, ${at} of ${count}`,
     moveBlock: 'Move the variant block',
     moveUpLabel: (name: string) => `Move ${name} up`,
     moveDownLabel: (name: string) => `Move ${name} down`,

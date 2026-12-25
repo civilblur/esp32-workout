@@ -48,8 +48,10 @@ export function SbWidthProvider({ children, ...rest }: SbWidthProviderProps) {
     const element = ref.current!;
     const measured = element.getBoundingClientRect().width;
     if (measured > 0) setWidth(widthOf(measured));
+    // A width of 0 is no layout (the element hidden, or not laid out yet), not a phone: it keeps the last width, so a
+    // page does not swap to its phone layout and lose what is under way there.
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(widthOf(entry.contentRect.width));
+      if (entry && entry.contentRect.width > 0) setWidth(widthOf(entry.contentRect.width));
     });
     observer.observe(element);
     return () => observer.disconnect();

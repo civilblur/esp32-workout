@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { ApiError, type ApiClient } from '../../../api/client';
 import type { WebWrite } from '../../../api/types';
 import { copy } from '../../copy';
-import { idOf, open } from './pageTest';
+import { dragBy, idOf, open } from './pageTest';
 
 const words = copy.routines;
 const B = idOf('routine', 'Routine B');
@@ -102,27 +102,75 @@ test('a row turns into its input in place, and back', async () => {
   expect(data(written(api)[0]!, B)).toEqual(expect.objectContaining({ name: 'Routine B 2', short: 'R', type: 'legs' }));
 });
 
-test('phone reorder moves a row', async () => {
+test('phone REORDER shows a drag handle on each row, which the arrow keys move', async () => {
   const { user, api } = await openB();
-  expect(screen.queryByRole('button', { name: words.moveDownLabel('Deadlifts') })).toBeNull();
+  expect(screen.queryByRole('button', { name: words.moveLabel('Deadlifts') })).toBeNull();
   await user.click(press(words.reorder));
   expect(screen.queryByRole('button', { name: / Edit$/ })).toBeNull();
-  expect(press(words.moveUpLabel('Deadlifts'))).toHaveAttribute('aria-disabled', 'true');
-  await user.click(press(words.moveDownLabel('Deadlifts')));
+  expect(press(words.moveLabel('Deadlifts'))).toHaveAccessibleDescription(words.moveHint);
+  act(() => press(words.moveLabel('Deadlifts')).focus());
+  await user.keyboard('{ArrowUp}');
+  expect(order(main())).toEqual(MAIN);
+  await user.keyboard('{ArrowDown}');
   expect(order(main()).slice(0, 2)).toEqual(['Shoulder press', 'Deadlifts']);
-  expect(press(words.moveDownLabel('Deadlifts'))).toHaveFocus();
+  expect(press(words.moveLabel('Deadlifts'))).toHaveFocus();
+  expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(words.movedTo('Deadlifts', 2, 5));
   expect(screen.getByRole('status')).toHaveTextContent(copy.unsaved);
-  // Past the variant block, one entry of the list; then by keyboard.
-  await user.keyboard('{Enter}');
+  // Past the variant block, one entry of the list.
+  await user.keyboard('{ArrowDown}');
   expect(order(main()).slice(1, 3)).toEqual([words.variant, 'Deadlifts']);
-  await user.click(press(words.moveBlockUp));
+  act(() => press(words.moveBlock).focus());
+  await user.keyboard('{ArrowUp}');
   expect(order(main()).slice(0, 2)).toEqual([words.variant, 'Shoulder press']);
-  await user.click(press(words.moveUpLabel('Russian twists')));
+  act(() => press(words.moveLabel('Russian twists')).focus());
+  await user.keyboard('{ArrowUp}');
   expect(order(variantGroup('B1'))).toEqual(['Skull crushers', 'Russian twists', 'Biceps curls']);
+  expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(words.movedTo('Russian twists', 2, 3));
   await user.click(press(words.done));
   expect(row('Deadlifts')).toBeInTheDocument();
   await user.click(save());
   expect(items(written(api)[0]!)[1]!.exercise_id).toBe(exercise('Shoulder press'));
+  await user.click(row('Deadlifts'));
+  expect(screen.getByRole('group', { name: 'Deadlifts' })).toHaveFocus();
+});
+
+test('phone REORDER has Move up and Move down for a screen reader, hidden from sight', async () => {
+  const { user, api } = await openB();
+  expect(screen.queryByRole('button', { name: words.moveDownLabel('Deadlifts') })).toBeNull();
+  await user.click(press(words.reorder));
+  const down = press(words.moveDownLabel('Deadlifts'));
+  expect(down).toHaveClass('sr-only');
+  expect(press(words.moveUpLabel('Deadlifts'))).toHaveAttribute('aria-disabled', 'true');
+  await user.click(down);
+  expect(order(main()).slice(0, 2)).toEqual(['Shoulder press', 'Deadlifts']);
+  expect(press(words.moveDownLabel('Deadlifts'))).toHaveFocus();
+  expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(words.movedTo('Deadlifts', 2, 5));
+  await user.click(press(words.moveBlockUp));
+  expect(order(main()).slice(0, 3)).toEqual(['Shoulder press', words.variant, 'Deadlifts']);
+  expect(press(words.moveBlockUp)).toHaveFocus();
+  await user.click(press(words.moveUpLabel('Russian twists')));
+  expect(order(variantGroup('B1'))).toEqual(['Skull crushers', 'Russian twists', 'Biceps curls']);
+  expect(press(words.moveDownLabel('Standing calf raises'))).toHaveAttribute('aria-disabled', 'true');
+  await user.click(press(words.done));
+  expect(screen.queryByRole('button', { name: words.moveUpLabel('Deadlifts') })).toBeNull();
+  await user.click(save());
+  expect(items(written(api)[0]!)[1]!.exercise_id).toBeUndefined();
+});
+
+test('phone REORDER moves a row dragged by its handle, within its own list', async () => {
+  const { user, api } = await openB();
+  await user.click(press(words.reorder));
+  // The main list: Deadlifts, Shoulder press, Variant, Dumbbell reverse raises, Standing calf raises.
+  expect(dragBy(press(words.moveLabel('Standing calf raises')), -4 * 64).lifted).toBe('lifted');
+  expect(order(main())).toEqual(['Standing calf raises', ...MAIN.slice(0, 4)]);
+  expect(press(words.moveLabel('Standing calf raises'))).toHaveFocus();
+  dragBy(press(words.moveLabel('Sit-ups')), -500);
+  expect(order(variantGroup('B2'))).toEqual(['Sit-ups', 'Decline press', 'Bent-over rows']);
+  dragBy(press(words.moveLabel('Decline press')), 64, { escape: true });
+  expect(order(variantGroup('B2'))).toEqual(['Sit-ups', 'Decline press', 'Bent-over rows']);
+  await user.click(press(words.done));
+  await user.click(save());
+  expect(items(written(api)[0]!)[0]!.exercise_id).toBe(exercise('Standing calf raises'));
 });
 
 test('the sub-view edits the item in the same draft', async () => {
