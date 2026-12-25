@@ -87,7 +87,7 @@ button{font-family:inherit;cursor:pointer}
             </sc-if>
           </sc-for>
           <sc-if value="{{lifted.on}}" hint-placeholder-val="{{ false }}">
-            <div aria-label="{{lifted.aria}}" style="position: absolute; z-index: 2; left: 0; right: 0; top: {{lifted.top}}px; height: 56px; box-sizing: border-box; outline: 2px solid {{c.accent}}; background: {{c.accentFillOpaque}}; display: flex; align-items: center; gap: 12px">
+            <div aria-label="{{lifted.aria}}" style="position: absolute; z-index: 2; left: 0; right: 0; top: {{lifted.top}}px; height: 56px; box-sizing: border-box; outline: 2px solid {{c.accent}}; outline-offset: -2px; background: {{c.accentFillOpaque}}; display: flex; align-items: center; gap: 12px">
               <dc-import name="MuscleIcon" primary="shoulders" secondary="triceps" size="40" theme="{{theme}}" hint-size="24px,24px"></dc-import>
               <span style="flex-grow: 1; min-width: 0; font-size: 20px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{c.fg}}">{{lifted.name}}</span>
               <span style="flex-shrink: 0; font-size: 16px; line-height: 20px; color: {{c.dim}}; font-variant-numeric: tabular-nums; white-space: nowrap">3 × 10</span>

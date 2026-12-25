@@ -79,8 +79,8 @@ The routine editor's REORDER (mockup `RoutineEdit.dc.html`, states `order` and `
   each keeps its value (`3 × 8`, `B1 or B2`) and shows the drag handle (GLOSSARY) where the chevron was: Material's
   six-dot `drag_indicator` in `dim`, right-aligned in a 48 px target.
 - A press on the handle lifts the row at once; a long press anywhere on the row too; a plain swipe still scrolls.
-- The lifted row: `accent_fill` (opaque, so the rows sliding under it don't show) with a 2 px `accent` outline outside
-  its box (nothing inside it moves), its handle in `accent_text`, drawn over the others. No shadow, no growing, no
+- The lifted row: `accent_fill` (opaque, so the rows sliding under it don't show) with a 2 px `accent` outline on its
+  box's edges, drawn over its contents (nothing inside it moves), its handle in `accent_text`, drawn over the others. No shadow, no growing, no
   gradient. It follows the finger 1:1 and stops at its own list's first or last slot (the main list with the variant
   block, or its variant); the others slide to open the gap where it would land, an empty ruled row.
 - Near the page's top or bottom edge (one row, 56 px) the page scrolls by itself, faster nearer the edge, only toward
