@@ -18,6 +18,8 @@
 
 ### Added
 
+- The routine editor's draft (`src/app/pages/routines/routineDraft.ts`): edits, checks and the writes of SAVE,
+  DELETE ROUTINE and the rotation.
 - The Exercises page: the list with search, the editor (wide beside the list, else its own page), NEW and DELETE.
 - `SbStepper` `size`: `lg` draws 56 × 48 px buttons.
 - App graphics (`src/app/graphics`): `MuscleIcon`, `ExercisePicture` with the 15 seed drawings, the

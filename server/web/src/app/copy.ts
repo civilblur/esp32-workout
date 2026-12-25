@@ -56,6 +56,9 @@ export const copy = {
     ofWeeks: (n: number) => `of ${n}`,
     mapLabel: (n: number) => `Training days, last ${n} weeks by month, Monday first.`,
   },
+  routines: {
+    nameError: 'Name: 1 to 40 characters',
+  },
   exercises: {
     title: 'EXERCISES',
     list: 'Exercises',
