@@ -15,8 +15,8 @@ import { SIZES } from './sizes';
 test.describe.configure({ mode: 'serial' });
 
 const USERNAME = 'e2e';
-/** A throwaway, for a server that lives as long as the run. */
-const PASSWORD = randomBytes(12).toString('hex');
+/** A throwaway, for a server that lives as long as the run (`servers.ts`); the motion spec logs in with it too. */
+const PASSWORD = process.env.E2E_PASSWORD!;
 
 let page: Page;
 let api: APIRequestContext;
