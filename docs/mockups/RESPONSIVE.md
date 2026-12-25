@@ -20,6 +20,14 @@ threshold, and up only 16 px past it (from medium, wide from 916 px; from phone,
 narrows the page only in the wider layout, such as a 15 px scrollbar, then cannot flip it for good. The page itself
 never scrolls (one scroll per page, below), so no scrollbar narrows it in the first place.
 
+**One scroll per page** (owner, 2026-12-25: "there is double scroll now ... I see a scroll inside, then an outer
+one"). The shell's content area scrolls; the document never does, and a panel inside the page gets no scrollbar of
+its own. The one exception is a deliberate split: a list and its editor side by side, each scrolling on its own at the
+full height, with no outer scroll. How: the shell clips anything past the window, and a scroller (`SbScroll`) is the
+containing block of what it scrolls, so a part placed absolutely inside it (a visually hidden label) stays in it.
+`e2e/layout.spec.ts` checks every page at 1280 × 800, 1440 × 900, 1024 × 1366, 908 × 1000 and 390 × 844 with real
+scrollbars.
+
 ## Phone navigation
 
 - **Top bar, 56 px:** the page title on the left (item size, 20 px), at most one page action on the right (e.g.

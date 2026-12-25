@@ -1,0 +1,122 @@
+/**
+ * The layout spec, after the motion spec on the desktop walk's server (its seeded weeks give Stats something to scroll).
+ * In its own Chromium with real scrollbars (the default headless one hides them, and a 15 px scrollbar is what these
+ * checks are about), at the tablet and desktop sizes as well as the walk's two:
+ * - one scroll per page (RESPONSIVE.md): the document never scrolls, and at most one element does;
+ * - the width never switches back and forth just over a threshold (908 and 604 px).
+ *
+ * The page's own code is run as strings: the e2e files are typed for Node, without the DOM's names.
+ */
+import { chromium, expect, test, type Browser, type BrowserContext } from '@playwright/test';
+
+import type { ChangesPage, PulledRecord } from '../src/api/types';
+
+test.describe.configure({ mode: 'serial' });
+
+let browser: Browser;
+let paths: string[] = [];
+
+const SIZES = [
+  { width: 1280, height: 800 },
+  { width: 1440, height: 900 },
+  { width: 1024, height: 1366 },
+  { width: 908, height: 1000 },
+  { width: 390, height: 844 },
+];
+
+async function signedIn(size: { width: number; height: number }): Promise<BrowserContext> {
+  const phone = size.width < 600;
+  const context = await browser.newContext({
+    baseURL: test.info().project.use.baseURL,
+    viewport: size,
+    isMobile: phone,
+    hasTouch: phone,
+    reducedMotion: 'reduce',
+  });
+  const login = await context.request.post('/api/v1/login', {
+    data: { username: 'e2e', password: process.env.E2E_PASSWORD },
+  });
+  expect(login.status()).toBe(200);
+  return context;
+}
+
+test.beforeAll(async () => {
+  browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+  const context = await signedIn(SIZES[0]!);
+  const changes = (await (await context.request.get('/api/v1/changes?since=0&limit=500')).json()) as ChangesPage;
+  const shown = (kind: string) => changes.records.find((r: PulledRecord) => r.kind === kind && !r.hidden)!;
+  await context.close();
+  paths = [
+    '/',
+    '/stats',
+    '/routines',
+    `/routines/${shown('routine').id}`,
+    '/exercises',
+    `/exercises/${shown('exercise').id}`,
+    '/equipment',
+    '/settings',
+  ];
+});
+
+test.afterAll(async () => {
+  await browser?.close();
+});
+
+/** Every element that scrolls up and down now (overflow auto or scroll, more content than room), and the document. */
+const SCROLLERS = `(() => {
+  const found = [];
+  const root = document.scrollingElement;
+  if (root.scrollHeight > root.clientHeight) found.push('the document ' + root.scrollHeight + '/' + root.clientHeight);
+  for (const element of document.querySelectorAll('body *')) {
+    const overflow = getComputedStyle(element).overflowY;
+    if ((overflow === 'auto' || overflow === 'scroll') && element.clientHeight > 0 && element.scrollHeight > element.clientHeight + 1) {
+      const where = element.closest('[data-component]')?.getAttribute('data-component') ?? element.tagName;
+      found.push(where + ' ' + element.scrollHeight + '/' + element.clientHeight);
+    }
+  }
+  return found;
+})()`;
+
+for (const size of SIZES) {
+  test(`one scroll per page at ${size.width} × ${size.height}`, async () => {
+    const context = await signedIn(size);
+    const page = await context.newPage();
+    for (const path of paths) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      // The page's data is in: nothing is loading any more.
+      await page.waitForLoadState('networkidle');
+      const scrollers = await page.evaluate<string[]>(SCROLLERS);
+      expect(scrollers.filter((s) => s.startsWith('the document')), `${path}: the document scrolls`).toEqual([]);
+      expect(scrollers.length, `${path}: ${scrollers.join(', ')}`).toBeLessThanOrEqual(1);
+    }
+    await context.close();
+  });
+}
+
+for (const size of [
+  { width: 908, height: 800 },
+  { width: 604, height: 800 },
+]) {
+  test(`at ${size.width} px the width holds: no switching back and forth`, async () => {
+    const context = await signedIn(size);
+    const page = await context.newPage();
+    for (const path of paths) {
+      await page.goto(path);
+      await page.waitForLoadState('networkidle');
+      // Every frame for 2 s: a layout that flips shows two names here.
+      const seen = await page.evaluate<string[]>(`new Promise((resolve) => {
+        const seen = new Set();
+        const start = performance.now();
+        const look = () => {
+          seen.add(document.querySelector('[data-component="SbWidthProvider"]')?.getAttribute('data-width'));
+          if (performance.now() - start < 2000) requestAnimationFrame(look);
+          else resolve([...seen]);
+        };
+        look();
+      })`);
+      expect(seen, path).toEqual([size.width >= 900 ? 'wide' : 'medium']);
+    }
+    await context.close();
+  });
+}

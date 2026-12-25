@@ -1,10 +1,12 @@
 /* The web mockups' frame (RESPONSIVE.md): a side menu from 900 px, otherwise a bottom tab bar. The content scrolls
-   between the fixed parts, so the document never does. */
+   between the fixed parts, so the document never does: one scroll per page. The frame clips what would reach past
+   the window, so nothing can give the document a scrollbar of its own. */
 @layer components {
   [data-component="SbAppShell"] {
     display: flex;
     flex-direction: column;
     height: 100dvh;
+    overflow: clip;
   }
 
   [data-component="SbAppShell"][data-width="wide"] {

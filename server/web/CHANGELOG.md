@@ -43,6 +43,9 @@
 
 ### Fixed
 
+- One scroll per page: Stats and the routine editor no longer get a second, outer scrollbar. Visually hidden labels and
+  captions far down the content took the page as their containing block and made the document scroll; the scroller
+  now contains them, and the shell clips anything past the window.
 - At a window just over 900 px (or 600 px), the layout no longer switches back and forth between wide and medium (or
   medium and phone): going up a size takes 16 px past the threshold, so a scrollbar that comes with the wider layout
   cannot flip it.
