@@ -75,7 +75,7 @@ export function isStartable(s: Snapshot, routine: Routine): boolean {
 }
 
 /** The exercises of a session on that variant, in list order: the variant sits where the variant block is. */
-function sessionItems(routine: Routine, variantIndex: number): ExerciseItem[] {
+export function sessionItems(routine: Routine, variantIndex: number): ExerciseItem[] {
   const items = entries(routine);
   const block = routine.items.findIndex((item) => item.kind === 'variant_block');
   items.splice(block < 0 ? items.length : block, 0, ...(routine.variants[variantIndex] ?? []));

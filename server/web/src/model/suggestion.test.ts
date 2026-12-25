@@ -232,6 +232,15 @@ describe('suggestion', () => {
   });
 });
 
+test('a full tie goes to the first in list order', () => {
+  const log = TrainingLog.bare();
+  const first = log.addRoutine('chest');
+  log.addRoutine('back');
+  expect(suggest(log)?.routineId).toBe(first);
+  log.state.routines.reverse();
+  expect(suggest(log)?.routineId).not.toBe(first);
+});
+
 test('a variant is named by the short name, else the first letter', () => {
   const routine = new TrainingLog().state.routines[1]!;
   expect(variantName(routine, 1)).toBe('B2');

@@ -1,7 +1,7 @@
 /** What the dashboard says about the last session, this week and the year. */
 import type { TrainingDaysReply } from '../api/types';
 import { countedSessions, isSetCounted } from './counted';
-import { addDays, daysBetween, weekStart } from './days';
+import { addDays, daysBetween, isoWeek, weekStart } from './days';
 import type { Snapshot } from './replica';
 import { variantName } from './suggestion';
 
@@ -50,9 +50,13 @@ export function thisWeek(reply: TrainingDaysReply, today: string): { count: numb
 /** A week is of the ISO year of its Thursday. */
 const isoYear = (monday: string) => addDays(monday, 3).slice(0, 4);
 
-/** Of the reply's weeks of today's ISO year before the current week. */
+/**
+ * The ISO year's weeks before today's, and how many of them were fulfilled. Every such week counts, those before
+ * training began too. Ask the stats for `all` for this count: `1y` is 52 weeks with the current one, so in week 53 it
+ * lacks week 1.
+ */
 export function fulfilledThisYear(reply: TrainingDaysReply, today: string): { fulfilled: number; weeks: number } {
   const monday = weekStart(today);
   const past = reply.weeks.filter((week) => week.start < monday && isoYear(week.start) === isoYear(monday));
-  return { fulfilled: past.filter((week) => week.fulfilled).length, weeks: past.length };
+  return { fulfilled: past.filter((week) => week.fulfilled).length, weeks: isoWeek(today) - 1 };
 }

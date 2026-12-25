@@ -3,8 +3,9 @@
  * Stockholm wall times (the tests run with `TZ=Europe/Stockholm`).
  */
 import { localDay } from '../src/model/days';
-import type { ExerciseItem, LoggedSet, MuscleGroup, Routine, Session } from '../src/model/records';
+import type { ExerciseItem, LoggedSet, MuscleGroup, Session } from '../src/model/records';
 import type { Snapshot } from '../src/model/replica';
+import { sessionItems } from '../src/model/suggestion';
 import { snapshotOf } from './snapshot';
 
 export const decemberMs = (day: number, hour = 12, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
@@ -29,14 +30,6 @@ export const itemOf = (exerciseId: string): ExerciseItem => ({
   restS: 90,
   extra: {},
 });
-
-/** The exercises of a session on that variant (-1: none), in list order; the device's `get_session_items`. */
-function sessionItems(routine: Routine, variantIndex: number): ExerciseItem[] {
-  const at = routine.items.findIndex((item) => item.kind === 'variant_block');
-  const items = routine.items.filter((item) => item.kind === 'exercise');
-  items.splice(at < 0 ? items.length : at, 0, ...(routine.variants[variantIndex] ?? []));
-  return items;
-}
 
 /** A state a test changes; `snapshot()` gives what the rules read, a new one each time. */
 export class TrainingLog {

@@ -71,3 +71,20 @@ test('a week of last year and a missing current week', () => {
   expect(fulfilledThisYear(reply, '2026-01-14')).toEqual({ fulfilled: 2, weeks: 2 });
   expect(thisWeek(reply, '2026-01-14')).toEqual({ count: 0, target: 3 });
 });
+
+/** `all` when training began before ISO 2026, its first week of 2026 fulfilled. */
+const allWeeks: TrainingDaysReply = { range: 'all', target: 2, weeks: weeks('2025-12-22', 54, 2) };
+
+test.each([
+  ['28 December 2026, the first day of week 53', '2026-12-28', 52],
+  ['1 January 2027, still in week 53 of 2026', '2027-01-01', 52],
+  ['17 June 2026, week 25', '2026-06-17', 24],
+])('the year counts every week before this one: %s', (_name, today, past) => {
+  expect(fulfilledThisYear(allWeeks, today)).toEqual({ fulfilled: 1, weeks: past });
+});
+
+test('weeks before the first training day count too', () => {
+  // `all` starts at the first training week: here the week before 30 December.
+  const reply: TrainingDaysReply = { range: 'all', target: 2, weeks: weeks('2026-12-21', 2, 1) };
+  expect(fulfilledThisYear(reply, '2026-12-30')).toEqual({ fulfilled: 1, weeks: 52 });
+});
