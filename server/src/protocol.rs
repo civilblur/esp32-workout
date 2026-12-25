@@ -15,6 +15,8 @@ pub const PULL_MAX: usize = 500;
 pub const MAX_HA_OPTIONS_BYTES: usize = 262_144;
 /// How deep a web write's `data` may nest (`data_depth`).
 pub const MAX_DATA_DEPTH: usize = 16;
+/// An exercise's how-to (`data.how`), in UTF-8 bytes, as the web app and the device count text.
+pub const MAX_HOW_BYTES: usize = 600;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Record {
@@ -206,7 +208,7 @@ pub fn data_depth(v: &Value) -> usize {
 
 impl WebWriteRequest {
     /// Checks in order: record count, then each record in index order (id, kind, data, data size,
-    /// data depth, base, an id earlier in the batch); the first fault is returned.
+    /// data depth, an exercise's how-to, base, an id earlier in the batch); the first fault is returned.
     pub fn validate(&self) -> Result<(), Invalid> {
         if self.records.is_empty() {
             return Err(Invalid::batch(422, "empty_batch", "no records"));
@@ -238,6 +240,13 @@ impl WebWriteRequest {
                     "data nests more than 16 deep",
                 ));
             }
+            if r.kind == "exercise" && !is_how(r.data.get("how")) {
+                return Err(Invalid::record(
+                    i,
+                    "bad_how",
+                    "how is not text of at most 600 bytes",
+                ));
+            }
             if r.base_change_no < 0 {
                 return Err(Invalid::record(i, "bad_base", "base_change_no is negative"));
             }
@@ -250,5 +259,14 @@ impl WebWriteRequest {
             }
         }
         Ok(())
+    }
+}
+
+/// An exercise's `how`: absent, null, or text of at most `MAX_HOW_BYTES`.
+fn is_how(how: Option<&Value>) -> bool {
+    match how {
+        None | Some(Value::Null) => true,
+        Some(Value::String(text)) => text.len() <= MAX_HOW_BYTES,
+        Some(_) => false,
     }
 }

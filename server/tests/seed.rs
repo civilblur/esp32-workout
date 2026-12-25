@@ -2,6 +2,7 @@ mod common;
 use common::*;
 use serde_json::{Value, json};
 use workoutd::ids::{SEED_WRITER, seed_id};
+use workoutd::protocol::MAX_HOW_BYTES;
 use workoutd::seed::{ensure_seeded, seed_records};
 use workoutd::store::records::*;
 use workoutd::store::{Store, meta_set};
@@ -89,7 +90,9 @@ fn seed_records_are_fixed_versions() {
     assert_eq!(recs.len(), 22);
     for r in &recs {
         assert_eq!(r.writer, SEED_WRITER);
-        assert_eq!(r.changed_at_ms, 0);
+        // The seed revision: the exercises' second version brought `how`.
+        let revision = if r.kind == "exercise" { 1 } else { 0 };
+        assert_eq!(r.changed_at_ms, revision, "{} {}", r.kind, r.id);
         assert!(!r.approx && !r.hidden);
         assert_eq!(r.seq, None);
     }
@@ -272,4 +275,90 @@ async fn a_new_device_pulls_the_seed() {
     assert_eq!(page.records.len(), 22);
     assert_eq!(page.next, 22);
     assert!(!page.more);
+}
+
+#[test]
+fn every_seeded_exercise_says_how_to_do_it() {
+    for r in seed_records().iter().filter(|r| r.kind == "exercise") {
+        let how = r.data["how"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{}: no how", r.id));
+        // ASCII, so every board font has its characters; within the cap; 3 to 5 numbered steps.
+        assert!(how.is_ascii(), "{}", r.id);
+        assert!(how.len() <= MAX_HOW_BYTES, "{}: {} bytes", r.id, how.len());
+        let steps: Vec<&str> = how.split('\n').collect();
+        assert!(
+            (3..=5).contains(&steps.len()),
+            "{}: {} steps",
+            r.id,
+            steps.len()
+        );
+        for (n, step) in steps.iter().enumerate() {
+            assert!(
+                step.starts_with(&format!("{}. ", n + 1)),
+                "{}: {step}",
+                r.id
+            );
+        }
+        assert_eq!(r.data["note"], "", "the owner's note stays theirs");
+    }
+}
+
+/// The seed as an earlier server applied it: the exercises at revision 0, without `how`.
+fn revision_zero() -> Vec<workoutd::protocol::Record> {
+    seed_records()
+        .into_iter()
+        .map(|mut r| {
+            if r.kind == "exercise" {
+                r.changed_at_ms = 0;
+                r.data.as_object_mut().unwrap().remove("how");
+            }
+            r
+        })
+        .collect()
+}
+
+#[test]
+fn a_seed_revision_reaches_a_database_seeded_before_it() {
+    let s = Store::open_in_memory().unwrap();
+    let mut c = s.lock();
+    apply_records(&mut c, &revision_zero(), T0).unwrap();
+    let before = max_change_no(&c).unwrap();
+    assert_eq!(ensure_seeded(&mut c, T0 + 1).unwrap(), 15);
+    // Each new version moved the change number, so devices and the web app pull it.
+    assert_eq!(max_change_no(&c).unwrap(), before + 15);
+    let bench = get(&c, &ex("bench-press")).unwrap().unwrap();
+    assert_eq!(bench.record.changed_at_ms, 1);
+    assert!(
+        bench.record.data["how"]
+            .as_str()
+            .unwrap()
+            .starts_with("1. ")
+    );
+    // The next start changes nothing.
+    assert_eq!(ensure_seeded(&mut c, T0 + 2).unwrap(), 0);
+    assert_eq!(max_change_no(&c).unwrap(), before + 15);
+}
+
+#[test]
+fn a_seed_revision_never_replaces_an_edit_or_a_hide() {
+    let s = Store::open_in_memory().unwrap();
+    let mut c = s.lock();
+    apply_records(&mut c, &revision_zero(), T0).unwrap();
+    let mut hide = rec(
+        "exercise",
+        &ex("shrugs"),
+        T0,
+        W_A,
+        2,
+        json!({"name": "Shrugs"}),
+    );
+    hide.hidden = true;
+    apply_records(&mut c, &[bench_edit("Bench", false), hide], T0).unwrap();
+    assert_eq!(ensure_seeded(&mut c, T0 + 1).unwrap(), 13);
+    let bench = get(&c, &ex("bench-press")).unwrap().unwrap();
+    assert_eq!(bench.record.data, json!({"name": "Bench"}));
+    let shrugs = get(&c, &ex("shrugs")).unwrap().unwrap();
+    assert!(shrugs.record.hidden);
+    assert!(shrugs.record.data.get("how").is_none());
 }

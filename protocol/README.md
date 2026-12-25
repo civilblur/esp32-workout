@@ -29,7 +29,7 @@ Fields the server reads are in bold; others pass through untouched.
 
 | Kind | `data` fields |
 | --- | --- |
-| `exercise` | **`name`**, `short`, **`primary`** (muscle group key), **`secondary`** (keys), **`equipment`** (`dumbbell`, `barbell`, `bodyweight`, `machine`), **`dumbbells`** (optional positive integer, R45), `weight_g`, `sets`, `reps`, `rest_s`, `note`, `picture` (built-in slug or null), `handle_id` (a `handle`'s id or null; written by the device) |
+| `exercise` | **`name`**, `short`, **`primary`** (muscle group key), **`secondary`** (keys), **`equipment`** (`dumbbell`, `barbell`, `bodyweight`, `machine`), **`dumbbells`** (optional positive integer, R45), `weight_g`, `sets`, `reps`, `rest_s`, `note`, `how` (optional: the how-to, text of at most 600 bytes of UTF-8, one step per line; absent reads as empty), `picture` (built-in slug or null), `handle_id` (a `handle`'s id or null; written by the device) |
 | `routine` | `name`, `short`, `type`, `note`, `items` (`{"exercise_id","sets","reps","rest_s"}` or `{"variant_block":true}`), `variants` (list of item lists; names are `short` + 1-based number) |
 | `rotation` | `routine_ids` (in order) |
 | `settings` | **`weekly_target`**, `remind_after_days`, `heads_up_days`, `session_gap_min` |
@@ -149,7 +149,7 @@ Checks run in this order and the first fault is returned:
    nothing; checked before the body is read, so also when it is over 1 MiB); over 1 MiB → 413 `batch_too_large`; not
    JSON (400) or not the shape above (422) → `bad_json`;
 3. record count: 0 → 422 `empty_batch`; more than 100 → 413 `batch_too_large`;
-4. each record by index: `bad_id`, `bad_kind`, `bad_data`, `data_too_large`, `data_too_deep`, `bad_base`,
+4. each record by index: `bad_id`, `bad_kind`, `bad_data`, `data_too_large`, `data_too_deep`, `bad_how`, `bad_base`,
    `duplicate_id`, as 422 `{"error":"invalid_record","detail":"<code>","index":N}`;
 5. against the store, by index: 409 `{"error":"stale","detail":"the record changed since it was read","index":N}`;
    422 `invalid_record` `kind_mismatch`, then `logged_record`, with `index`.
@@ -161,6 +161,7 @@ Checks run in this order and the first fault is returned:
 | `bad_data` | `data` is not an object |
 | `data_too_large` | `data` over 16 KiB |
 | `data_too_deep` | `data` nests more than 16 deep |
+| `bad_how` | an `exercise` whose `how` is present and is neither null nor text of at most 600 bytes of UTF-8 (only web writes check it; a device push is never refused for it) |
 | `bad_base` | `base_change_no` < 0 |
 | `duplicate_id` | the id is earlier in the batch |
 | `kind_mismatch` | the id is stored with another kind |
@@ -178,13 +179,16 @@ whole journal again and pulls from 0. An empty or missing `db_id` (a server befo
 = its picture key), `routine` `routine-a` and `routine-b`, `rotation` `main`, `settings` `main`, `handle` `default`
 ("Dumbbell handle", 1250 g, two, the default), `weight_chip` `2.5` (2.5 kg × 4) and `0.5` (0.5 kg × 8). An id is
 the first 32 hex characters of SHA-256 of `sibyl-seed/<kind>/<slug>`; `writer` is `SEED_WRITER` (32 zeros),
-`changed_at_ms` 0, `approx` false, `hidden` false, no `seq`. The server applies it on every start, by the conflict
-rule: a seed version (time 0, the seed writer) loses to any edit or hide, so nothing comes back, and a record added
-to the seed later reaches an existing database. A changed seed record under the same id does **not** reach a
-database that already holds it (a full tie). So never change a seed record in place: add a new slug and hide the old
-record by a real edit. A device stores seed records as pulled records, never in its outbox, so
-any real edit (later time) wins. Exercises have `weight_g` 0 (the first set fixes the carried weight), `rest_s` 90
-and `sets` × `reps` from the mockups; routines are type `full_body` with one `{"variant_block":true}` item (Routine
+`changed_at_ms` the record's **seed revision**, `approx` false, `hidden` false, no `seq`. The server applies it on
+every start, by the conflict rule: a seed version (a time of 0 or a few milliseconds, the seed writer) loses to any
+edit or hide, so nothing comes back, and a record added to the seed later reaches an existing database. A seed
+record that changes keeps its id and gets the next revision (`changed_at_ms` + 1): the new version then beats the
+older seed version in every database and on every device (the server bumps its change number, so devices pull it),
+and still loses to any real edit or hide. A change under the same revision would be a full tie and reach no database
+that already holds the record, so never change a seed record without raising its revision. Revisions so far: every
+record 0; the 15 exercises 1 (2026-12-25: they gained `how`, `docs/superpowers/specs/2026-12-25-exercise-how-design.md`).
+A device stores seed records as pulled records, never in its outbox, so any real edit (later time) wins. Exercises have `weight_g` 0 (the first set fixes the carried weight), `rest_s` 90
+and `sets` × `reps` from the mockups, `note` empty and `how` written for each (3 to 5 numbered steps, ASCII); routines are type `full_body` with one `{"variant_block":true}` item (Routine
 A at the end, Routine B after the shoulder press).
 
 ## Endpoints

@@ -20,9 +20,10 @@ pub fn seed_records() -> Vec<Record> {
         .records
 }
 
-/// Applies the seed on every start, so records added to it later reach old databases. A seed version has time 0 and
-/// the seed writer, so a stored edit or hide always wins and an unchanged record is a tie: nothing comes back and no
-/// change number moves. Returns how many records were new.
+/// Applies the seed on every start, so records added to it later reach old databases. A seed version has the seed
+/// writer and its seed revision as its time (0, then one more per change of the seed record), so a stored edit or hide
+/// always wins, a newer revision replaces an older one, and an unchanged record is a tie: nothing comes back and no
+/// change number moves. Returns how many records were stored.
 pub fn ensure_seeded(c: &mut Connection, now_ms: i64) -> Result<usize, StoreError> {
     let (stored, _) = apply_records(c, &seed_records(), now_ms)?;
     Ok(stored)
