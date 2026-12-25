@@ -71,6 +71,9 @@
 
 ### Added
 
+- STEPS, the exercise's how-to (one step per line, up to 600 bytes), on the Exercises page and in the routine
+  editor's selected-exercise panel and phone sub-view, after NOTE; saved as `how`. NOTE's placeholder now says it is
+  your own reminder.
 - Settings → DEVICES (the displays with their sync time, REMOVE, PAIR A DEVICE with the code, its countdown and the
   paired display's name) and ACCOUNTS (change password, ADD USER, REMOVE).
 - The Routines list (`/routines`) and the routine editor (`/routines/:id`): the session-ordered table with variants,

@@ -21,6 +21,7 @@ The general rules the firmware follows (feature slices, layers, purity, one main
 | `docs/GLOSSARY.md` | Every term; new terms go here first |
 | `docs/DESIGN-LANGUAGE.md` | The Psycho-Pass-inspired look: colours for dark and light mode, shapes, type, motion, home sketch |
 | `docs/superpowers/specs/2026-12-24-workout-app-design.md` | The design: sync, server, firmware slices, light follow, suggestion, reminder |
+| `docs/superpowers/specs/2026-12-25-home-assistant-design.md` | Plan 6's design: Home Assistant on the device and (for the web app) on the server, the screen rules, real-time sync, server time |
 | `docs/superpowers/plans/` | Task plans that build the specs: `2026-12-24-firmware-base.md` (plan 1 of 6, with its copy map) |
 | `docs/features/` | One doc per feature once built |
 | `docs/OWNER-ROUTINE.md` | The owner's own training notes: muscle group pairs, Routine A/B with variants, the weekly schedule |

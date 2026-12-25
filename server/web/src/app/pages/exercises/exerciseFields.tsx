@@ -2,12 +2,20 @@
 import { useId, type ReactNode } from 'react';
 
 import { SbBox, SbChip, SbField, SbText } from '../../../ds';
-import { MUSCLE_GROUPS, type MuscleGroup } from '../../../model/records';
+import { MUSCLE_GROUPS, utf8Length, type MuscleGroup } from '../../../model/records';
 import type { Snapshot } from '../../../model/replica';
 import { copy } from '../../copy';
 import { ExercisePicture } from '../../graphics/ExercisePicture';
 import { pictureLayers } from '../../graphics/pictures';
-import { equipmentOptions, equipmentValue, groupsLine, setEquipment, type ExerciseDraft } from './exerciseDraft';
+import {
+  equipmentOptions,
+  equipmentValue,
+  groupsLine,
+  HOW_BYTES,
+  setEquipment,
+  unseenOnBoard,
+  type ExerciseDraft,
+} from './exerciseDraft';
 
 const words = copy.exercises;
 
@@ -88,6 +96,26 @@ export function NoteField({ draft, onChange, error }: FieldProps & { error: stri
         placeholder={words.notePlaceholder}
         value={draft.note}
         onValueChange={(note) => onChange({ ...draft, note })}
+      />
+    </SbField>
+  );
+}
+
+/** The exercise how-to (GLOSSARY): one step per line, after the note. */
+export function StepsField({ draft, onChange, error }: FieldProps & { error: string | undefined }) {
+  const unseen = unseenOnBoard(draft.how);
+  return (
+    <SbField
+      label={words.steps}
+      description={[words.stepsHelp(utf8Length(draft.how), HOW_BYTES), ...(unseen.length > 0 ? [words.stepsUnseen(unseen.join(' '))] : [])].join('. ')}
+      error={error}
+    >
+      <SbField.TextArea
+        rows={10}
+        grows
+        placeholder={words.stepsPlaceholder}
+        value={draft.how}
+        onValueChange={(how) => onChange({ ...draft, how })}
       />
     </SbField>
   );

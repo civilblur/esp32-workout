@@ -142,6 +142,7 @@ names only and never appear in a token name.
 | `options` | A select's choices (`SbOptionItem`) |
 | `chevron` | The `›` of a row that opens something |
 | `step` | How far one press of a stepper goes |
+| `grows` | A text area's height follows its text, from its `rows` up |
 | `format` | A function turning a value into its text |
 | `caption` | A table's read-out name |
 | `columns`, `rows` | A table's columns (`SbTableColumn`) and data |

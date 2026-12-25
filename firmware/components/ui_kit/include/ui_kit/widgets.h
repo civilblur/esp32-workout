@@ -402,8 +402,12 @@ struct Layer {
   lv_obj_t* root;
   lv_obj_t* body;
   std::shared_ptr<const bool> is_alive = {};  // false once the layer's object is deleted: close_layer's guard
+  lv_obj_t* title = nullptr;  // the header's words
 };
 Layer open_layer(lv_obj_t* screen, std::string_view title, std::function<void()> on_close);
+// A layer's title that holds the user's own text (an exercise's name): on up to two lines, then cut with "…"
+// (kSlTextFlag), so the end of a long name still shows. It replaces the title open_layer made (layer.title follows).
+void set_layer_title_two_lines(Layer& layer, std::string_view title);
 // Closes a layer from code (a row picked in it, also from that row's own tap) without on_close; nothing when it is
 // closed already (by its close glyph, or with its screen). The object goes on the next pass of the main loop.
 void close_layer(Layer& layer);

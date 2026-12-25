@@ -57,6 +57,7 @@ std::string encode_exercise_data(const Exercise& exercise) {
   data.add_int("reps", exercise.reps);
   data.add_int("rest_s", exercise.rest_s);
   data.add_string("note", exercise.note);
+  data.add_string("how", exercise.how);
   data.add_text_or_null("picture", exercise.picture);
   data.add_id("handle_id", exercise.handle_id);
   return data.finish(exercise.other_keys);
@@ -89,6 +90,7 @@ shared::Result<Exercise> decode_exercise(const journal::Record& record) {
   exercise.reps = data->take_int("reps").value_or(exercise.reps);
   exercise.rest_s = data->take_int("rest_s").value_or(exercise.rest_s);
   exercise.note = data->take_string("note").value_or("");
+  exercise.how = data->take_string("how").value_or("");  // absent (a record from before it) or not text: none
   exercise.picture = data->take_string("picture").value_or("");
   exercise.handle_id = data->take_id("handle_id");
   exercise.other_keys = data->take_rest();

@@ -126,3 +126,15 @@ test('a control keeps the caller\'s description and invalid mark beside the fiel
   expect(screen.getByLabelText('B')).toHaveAccessibleDescription('Bad Hint');
   expect(screen.getByLabelText('B')).toHaveAttribute('aria-invalid', 'true');
 });
+
+test('SbField.TextArea grows from its rows when asked', () => {
+  render(
+    <SbField label="Steps">
+      <SbField.TextArea value="" onValueChange={() => {}} rows={10} grows />
+    </SbField>,
+  );
+  const area = screen.getByRole('textbox', { name: 'Steps' });
+  expect(area).toHaveAttribute('rows', '10');
+  expect(area).toHaveAttribute('data-grows', 'true');
+  expect(area.style.getPropertyValue('--sb-field-rows')).toBe('10');
+});

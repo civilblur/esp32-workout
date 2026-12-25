@@ -5,7 +5,7 @@ import type { Snapshot } from '../../../model/replica';
 import { copy } from '../../copy';
 import { Warning } from '../../ServerBanner';
 import { renameExercise, usedIn, type ExerciseDraft, type validateExercise } from './exerciseDraft';
-import { EquipmentField, Group, MuscleFields, NoteField, PictureField } from './exerciseFields';
+import { EquipmentField, Group, MuscleFields, NoteField, PictureField, StepsField } from './exerciseFields';
 
 const words = copy.exercises;
 
@@ -86,6 +86,7 @@ function Form({ snapshot, draft, record, errors, problem, onChange, onDelete, wi
         </>
       )}
       <NoteField draft={draft} onChange={onChange} error={errors.note} />
+      <StepsField draft={draft} onChange={onChange} error={errors.how} />
       <PictureField draft={draft} />
       {record && (
         <>

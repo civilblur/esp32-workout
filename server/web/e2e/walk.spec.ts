@@ -356,6 +356,49 @@ test('an exercise is renamed and renamed back', async () => {
   await expect(input).toHaveValue(before);
 });
 
+test("an exercise's steps are read, changed and put back", async () => {
+  const record = await stored(
+    (each) => each.kind === 'exercise' && !each.hidden && typeof each.data.how === 'string' && each.data.how !== '',
+  );
+  const before = record.data.how as string;
+  const after = `${before}\n6. Breathe out on the way up.`;
+  const how = async () => (await byId(record.id)).data.how;
+
+  await open('exercises');
+  await page.locator(`a[href="/exercises/${record.id}"]`).click();
+  const steps = field(copy.exercises.steps);
+  // The seeded steps arrive from the server, one per line, after the note.
+  await expect(steps).toHaveValue(before);
+  const note = (await field(copy.exercises.note).boundingBox())!;
+  expect((await steps.boundingBox())!.y).toBeGreaterThan(note.y);
+  await steps.scrollIntoViewIfNeeded();
+  await shot('exercise-steps', { fullPage: false });
+
+  await steps.fill(after);
+  await button(copy.exercises.saveLabel(record.data.name as string)).click();
+  await expect.poll(how).toBe(after);
+  await page.reload();
+  await expect(steps).toHaveValue(after);
+
+  await steps.fill(before);
+  await button(copy.exercises.saveLabel(record.data.name as string)).click();
+  await expect.poll(how).toBe(before);
+
+  // The routine editor shows a routine's exercise's steps after its note: the wide panel, the phone's sub-view.
+  type Item = { exercise_id?: string };
+  const routine = await stored((each) => each.kind === 'routine' && !each.hidden);
+  const first = (routine.data.items as Item[]).find((item) => item.exercise_id !== undefined)!;
+  const exercise = await byId(first.exercise_id!);
+  await open('routines');
+  await page.locator(`a[href="/routines/${routine.id}"]`).click();
+  await expect(heading(routine.data.name as string)).toBeVisible();
+  if (phone) await page.locator(`[data-row="main:${first.exercise_id}:0"]`).click();
+  const routineSteps = field(copy.exercises.steps);
+  await expect(routineSteps).toHaveValue(exercise.data.how as string);
+  await routineSteps.scrollIntoViewIfNeeded();
+  await shot('routine-steps', { fullPage: false });
+});
+
 test("a routine's rest is changed", async () => {
   type Item = { exercise_id?: string; rest_s?: number };
   const routine = await stored((each) => each.kind === 'routine' && !each.hidden);

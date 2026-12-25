@@ -11,7 +11,8 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Muscle group | A body area an exercise trains (chest, back, shoulders, biceps, triceps, forearms, abs/core, quads, hamstrings, glutes, calves, traps). An exercise has one primary group and any number of secondary ones. | |
 | SIBYL SYSTEM OS | The app's internal name (owner), shown on the boot heading and in Settings → ABOUT with its version `V1.2.3`, bumped by every flash as NERV OS does (OWNER-NOTES). | |
 | Boot version | The boot heading's `VX.Y.Z`, bumped by every flash (slices changed: X; source files: Y; else Z) by `tools/boot_version.py`, copied from esp32-music-display. | |
-| Exercise note | A short free text on an exercise (cues, setup), shown on demand in the session form. | Session |
+| Exercise note | The owner's own short reminder on an exercise ("seat at 4"), up to 160 bytes, shown NOTE in the how-to layer. Not how the movement is done: that is the exercise how-to. | Exercise how-to |
+| Exercise how-to | How to do an exercise, in short numbered steps (setup, the movement, the key cues, one common mistake): `how` in the `exercise` record, plain text up to 600 bytes, one step per line. The seeded exercises come with one; it is edited in the web app (Exercises page, routine editor) and read on the board. Wherever the field is labelled it is **STEPS** (board and web; the web says "Steps: too long, 600 bytes at most"); "How to" names only the how-to layer and the controls that open it. Shown after the note, never before it. | Exercise note |
 | Exercise picture | The movement drawn as a pictogram: start pose faint, end pose solid, the weight in the accent; or an uploaded image (web app). | Muscle icon |
 | Top set | The heaviest set of an exercise in one session, with its reps (60 kg × 8). Stats plot one top set per session. | Carried weight |
 | Sets per muscle group | Stats measure for muscle groups: logged sets per week where the group is the primary one ("MAIN" on screen); sets where it is secondary show lighter ("HELPING") and are not counted. | Volume |
@@ -23,7 +24,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Variant | A rotating block of extra exercises inside a routine (the owner's A1 / A2): a routine with variants uses the next one each time it is done. | Routine |
 | Variant block | The place in a routine's list where the chosen variant's exercises go; the device shows it as one row "Variant". | Variant |
 | Rotation | An optional order of routines (A → B → A …) the suggestion follows first. | Routine |
-| Exercise editor | The page of one exercise in a routine, opened from the routine editor: sets, reps and rest of this routine, and the exercise's own name, equipment, handle, muscle groups and note, which change in every routine. It edits the routine's draft. | Routine |
+| Exercise editor | The page of one exercise in a routine, opened from the routine editor: sets, reps and rest of this routine, and the exercise's own name, equipment, handle, muscle groups and note, which change in every routine, and a How to row (the how-to icon, the steps' count or None) that opens the how-to layer; the steps are not edited on the board. It edits the routine's draft. | Routine |
 | Default handle | What an exercise's Handle row says while it names no handle of its own: it follows whichever handle is the default. | Handle |
 | Draft | An editor's unsaved copy of a routine and the exercises it changed; written on SAVE only. | Record |
 | Session | One time you did a routine (or a free set of exercises): when it started, which routine and variant, and the sets you logged. The first logged set starts it and 2 h without a logged set ends it; there is no start or finish button. "Haven't worked out in X days" counts days since the last session. | Exercise |
@@ -62,7 +63,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Weight chip | One removable plate for a dumbbell handle (owner's word), defined by you: its weight and how many you own. | |
 | Handle | The dumbbell bar the chips slide onto, defined by you like the chips: name, weight, how many you own; one is the default. Its weight counts in the exercise weight. | |
 | Dumbbell view | The drawing, on tap of a dumbbell exercise's weight, of one dumbbell with the weight chips to load on each side. The weight is per dumbbell. Titled DUMBBELL LOAD on screen; it also offers the other load the owned chips make (USE). | |
-| How-to layer | The layer behind the session screen's how-to button: the exercise's picture and its note. | |
+| How-to layer | The look layer behind the session screen's how-to button and the exercise editor's How to row, headed HOW TO · the exercise's name (two lines before a long name is cut): the exercise's picture with its note beside it (NOTE), then its how-to (STEPS) at full width, a step a line, its typed number hanging left of its wrapped lines; without a note, STEPS stands beside the picture. The body scrolls, a 2 px thumb at its right. | Exercise how-to |
 | Session screen | The screen for logging sets: the session's exercise list with one shared form beside it, for the selected exercise. | Session |
 | Media bar | The 56 px strip at the foot of the session screen, a line over it, with the music controls: previous, play/pause (ringed by the track position), next, and the song. | Status bar |
 | Play ring | The round play/pause button, ringed by the track position: ticks round a 76 px disc on MUSIC, a plain ring in the media bar. | Media bar |
@@ -101,7 +102,8 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Writer id | The 128-bit id of one journal or of the server: a journal's is random, made when the journal is created, and its first 8 bytes start every record id it makes. In a change-time tie, the higher writer id wins. | Device id |
 | Sequence number | A writer's own counter, one per record version it writes; it only goes up. | Server change number |
 | Torn tail | The bytes after a journal file's last complete line, left by a power cut; never shown as saved, cut at the next start. | |
-| Seed record | A record of `protocol/seed.json`: a fixed id, writer 32 zeros and `changed_at_ms` 0, never written to the journal; any real version beats it. | |
+| Seed record | A record of `protocol/seed.json`: a fixed id, writer 32 zeros and `changed_at_ms` its seed revision, never written to the journal; any real version beats it. | |
+| Seed revision | A seed record's `changed_at_ms`: 0 at first, raised by one when the seed record changes, so the new seed version beats the older one everywhere and still loses to any real edit or hide. | Server change number |
 | Acknowledged sequence number | `acked_seq`: the highest sequence number the server has handled. | |
 | Batch | The records one `POST /api/v1/sync` carries, at most 100, stored all or nothing. | |
 | Server change number | `change_no`: the server's counter, bumped when a stored record really changes; what a pull asks "since". | Sequence number |
@@ -115,6 +117,10 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Refused record | An own record the server refuses with `invalid_record` at the batch's first place: the device skips it (its acknowledged sequence number moves past it), keeps it in the journal and counts it on the Server page. | |
 | Hidden flag | A record's delete: the record is kept, hidden from lists, and decided by change time like any edit. | |
 | Event log | The device's own diagnostic log in its log partition (as in the sibling projects). Not training data. | Journal |
+| Changes channel | The one open WebSocket from the server to each client (`/api/v1/stream`), which only says "changes up to N exist" and the server's time; the client then runs its normal pull. When it is down, the scheduled sync cycle carries on. | Sync cycle |
+| Server time | The server's clock, sent as `X-Server-Time-Ms` on every reply and in every changes channel message. The device sets its clock from it first (then SNTP, then Home Assistant's `Date` header); the web app counts against it through its server clock offset. | Record time |
+| Server clock offset | The web app's estimate of server time minus its own clock, from the replies' `X-Server-Time-Ms` and their round trips. | |
+| Rest end | When the running rest runs out: the last set's time plus its rest, or the session record's `rest.ends_at_ms` once `+1 MIN` moved it. Synced with the session, so the device and the web app show one countdown. | Rest timer |
 
 ## Screen and Home Assistant
 
@@ -124,8 +130,24 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Media player | A Home Assistant `media_player` entity the music controls drive. | |
 | Reference light | The light or light group entity the screen brightness follows. | |
 | Reference max | The light brightness (e.g. 70 %) treated as "full": at or above it, the screen is at its full brightness. | Screen brightness |
-| Light follow | The setting that makes the screen brightness follow the reference light. | Auto-dim |
+| Light follow | The setting that makes the screen brightness follow the reference light (esp32-music-display's RELATIVE BRIGHTNESS, same rule). | Auto-dim |
 | Screen timeout, auto-dim, sleep schedule, presence | As defined in esp32-music-display (`docs/features/screen_schedule.md` there). | |
+| Home Assistant session | What the device keeps of its Home Assistant login, in NVS namespace `home_assistant`: the URL and user name (key `login`) and the access token, refresh token and expiry (key `tokens`). Never the password. Only Home Assistant's own refusal of the refresh token (`invalid_grant`, `access_denied`) ends it. | Web Home Assistant login |
+| Web Home Assistant login | The server's own, separate login to Home Assistant, for the web app only (media controls, trigger buttons, entity pickers). Its tokens live in the server's data folder, outside the database and its backups. The device never uses it. | Home Assistant session |
+| Home Assistant status | Where a Home Assistant connection stands: `logged_out`, `connecting`, `connected`, `unreachable`. | Sync state |
+| Entity watch | A slice's ask to be told when one Home Assistant entity's state or attributes really change; one subscription covers every watched entity and is sent again after each reconnect. | |
+| Entity picker | The list page every Home Assistant choice opens: search by name or entity id, domain segments, tap a row. | |
+| Home Assistant settings | The `ha_settings` record (seed id `main`): media player, presence sensor, reference light, reference max, notify action, auto workout music. A record, so the device and the web app both edit it. | Training settings |
+| Trigger record | One trigger button as a `trigger` record: label, entity, place in the list, whether it is the workout music. | Trigger button |
+| Auto workout music | The option that runs the workout music trigger by itself when a session starts (default off). | Workout music |
+| Brightness | The screen's level while lit and not dimmed, 10 to 100 % in 5 % steps (device setting). With light follow on it is the screen ceiling. | Screen floor |
+| Screen floor | With light follow: the screen's level at the light's dimmest (default 10 %, never above the brightness). esp32-music-display's SCREEN AT LEAST. | Auto-dim |
+| Screen ceiling | With light follow: the brightness itself, shown a second time on the light follow page. | Reference max |
+| Night | For light follow's light-off rule: Home Assistant's `sun.sun` is `below_horizon`. Unknown counts as day. | Sleep schedule |
+| Wake window | 30 s of light after a touch on a screen kept dark (sleep hours, or the light off at night); each touch restarts it. | Screen timeout |
+| Arrival | The presence sensor or the reference light turning on: the screen wakes and the timeout counts from then (not in the sleep hours). | |
+| Follow fade, dim fade | How the backlight moves: to a new light follow level over 1 s; to the auto-dim level over 60 s. | |
+| Stats sensors | `sensor.workout_last_session` and `sensor.workout_week`, the two states the device sets in Home Assistant (REQUIREMENTS T7). | |
 
 ## Device screens
 

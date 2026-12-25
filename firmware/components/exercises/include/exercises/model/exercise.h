@@ -25,6 +25,7 @@ struct Exercise {
   int32_t reps = 10;
   int32_t rest_s = 90;
   std::string note;
+  std::string how;  // GLOSSARY "Exercise how-to": one step per line; the device shows it, never edits it
   std::optional<journal::RecordId> handle_id;
   int32_t dumbbell_count = 2;
   std::string picture;  // a built-in picture key; empty: none
@@ -35,6 +36,19 @@ struct Exercise {
 };
 
 int32_t get_default_dumbbell_count(Equipment equipment);  // R45: 2 for dumbbell, else 1
+
+// One step of a how-to (GLOSSARY "Exercise how-to"): its number as written ("1." or "1)", empty when the line has
+// none) and its words.
+struct HowToStep {
+  std::string number;
+  std::string text;
+  bool operator==(const HowToStep&) const = default;
+};
+// The how-to's steps: one per line that holds more than spaces, the line's ends trimmed. Shown as written: nothing
+// is renumbered.
+std::vector<HowToStep> split_steps(std::string_view how);
+// How many split_steps gives.
+int32_t count_steps(std::string_view how);
 
 // E13: the first word, cut to 5 letters, upper case.
 std::string make_short_name(std::string_view name);
