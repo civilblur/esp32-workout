@@ -53,6 +53,12 @@
   --sb-type-display-3xl-case: none;
   --sb-duration-short: 150ms;
   --sb-duration-medium: 300ms;
+  --sb-duration-long: 600ms;
+  --sb-delay-stagger: 40ms;
+  --sb-delay-wave: 6ms;
+  --sb-easing-enter: cubic-bezier(0.2, 0, 0, 1);
+  --sb-easing-exit: cubic-bezier(0.4, 0, 1, 1);
+  --sb-easing-move: cubic-bezier(0.4, 0, 0.2, 1);
   --sb-opacity-hover: 0.06;
   --sb-opacity-area: 0.2;
   --sb-font-family: 'Saira Variable', 'Saira', system-ui, sans-serif;

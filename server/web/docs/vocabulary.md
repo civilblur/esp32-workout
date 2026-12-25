@@ -22,7 +22,9 @@ meaning never changes.
 | `text` | A text size step |
 | `type` | A typography role: size, weight, leading, tracking, case |
 | `gradient` | One of the allowed gradients |
-| `duration` | A motion duration |
+| `duration` | A motion duration: how long one motion takes |
+| `delay` | How far apart the parts of one motion start |
+| `easing` | A motion's curve (`cubic-bezier`) |
 | `width` | The widest a page (`page`) or a layer (`layer`) grows |
 | `opacity` | An alpha a colour is mixed with |
 | `font` | The font family |
@@ -59,9 +61,11 @@ Tailwind's default text sizes are cleared.
 | --- | --- | --- | --- | --- | --- |
 | 4 px | 8 px | 12 px | 16 px | 24 px | 32 px |
 
-## Duration steps
+## Motion steps
 
-`short` (150 ms), `medium` (300 ms).
+Durations: `short` (150 ms), `medium` (300 ms), `long` (600 ms: the scan line only, DESIGN-LANGUAGE "Motion").
+Delays: `stagger` (40 ms, between a page's sections), `wave` (6 ms, between a chart's columns or points).
+Easings: `enter` (slows into place), `exit` (speeds away), `move` (from one place to another).
 
 ## Token roles
 
