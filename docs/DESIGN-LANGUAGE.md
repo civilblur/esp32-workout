@@ -48,7 +48,8 @@ Hex values are a first proposal; contrast is checked on the board (the panel sho
 - Motion: fades and line draws, 150–300 ms; nothing loops while idle (saves redraws, see
   `docs/foundations/rendering.md`). The boot screen's rings are the one exception (below). One named exception for
   moving rows: while a row is dragged (below, "Reorder by drag"), the other rows slide to open its gap and the dropped
-  row settles into it, 150 ms ease-out, whole pixels, only while the finger is down or settling.
+  row settles into it, 150 ms ease-out, whole pixels, only while the finger is down or settling. The web app's
+  richer motion is below ("Motion (web app)").
 
 ## Home screen (owner 2026-12-25: "a lot more tidy … caring about the full picture")
 
@@ -263,6 +264,39 @@ has `‹ HOME`; leaving never ends the session (it ends 2 h after the last logge
   A percentage fade spreads over the whole width and reads as horizontal; a hard two-tone band is not a fade
   (owner, twice). Never top-down.
   Charts may stay top-down. Never on text, lines, the heat map's squares or anything that carries a state.
+
+## Motion (web app) (owner asked for "more animations … so that it feels more futuristic", 2026-12-25)
+
+Calm machine precision: things arrive, lines draw, numbers settle. Each motion is a fade or a line draw of 150–300 ms,
+played once when a part appears; nothing loops while idle, nothing flashes, no glitch. The device keeps its own rules
+(above): this is the web app only.
+
+- **Tokens, one source** (`server/web/src/ds/tokens/source.ts`): durations `short` 150 ms, `medium` 300 ms, `long`
+  600 ms (the scan line only); delays `stagger` 40 ms (between a page's sections), `wave` 6 ms (between a chart's
+  columns); easings `enter` (slows into place), `exit` (speeds away), `move` (from one place to another).
+- **Page entry**, once per navigation: the sections come in one after another (fade and a rise of 8 px, `medium`,
+  40 ms apart, at most 8 steps), and the header's line draws in from the left. A section that appears later (data
+  that comes after the entrance) comes at once.
+- **Lines**: dividers and the cut cards' and layers' lines draw in from the left when they appear, after their
+  section's stagger.
+- **Numbers**: THIS WEEK and the stats' consistency figures count up from 0 once, when they first show (`medium`); a
+  later value just shows. The figure keeps its width meanwhile. Not for values that are not counts (pairing code,
+  days ago).
+- **Charts**: a line draws from its first point to its last at an even pace, the area under it is uncovered with it,
+  and each point shows as the line reaches it. Bars grow from the baseline in a quick wave, the heat map's squares
+  fill in one, oldest first, top to bottom. The grid and the axes stand still.
+- **Interaction**: a hovered or focused menu item, row or link draws a 1 px accent line along its bottom edge from
+  the left (`short`); the focus ring settles onto its control from a little further out; a button gives a little
+  (to 97 %) while pressed. The side menu's and the tab bar's current mark is one marker that slides to the item
+  opened (`medium`, `move`). A layer fades in with its scrim while its box grows into place (from 97 %); closing, a
+  closed copy of it fades out (`short`), so the page takes input at once.
+- **Scan line** (the one named exception in length): on the app's first load, one thin accent line runs once down the
+  content, 600 ms, and is gone for good. No grid backdrop: the page's only gradients are those above ("Gradients"),
+  and the charts have grids of their own.
+- **Never**: a layout that moves (only opacity, transforms and paint change: no layout shift), a motion that blocks
+  input, a motion played again on a later render, a loop.
+- **Reduced motion** (`prefers-reduced-motion: reduce`, or no answer): nothing moves; every part is where it ends.
+  Every motion rule is inside `prefers-reduced-motion: no-preference` (checked by `scripts/check-styles.ts`).
 
 ## Heat map (owner, 2026-12-24)
 

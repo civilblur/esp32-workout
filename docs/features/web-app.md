@@ -98,6 +98,13 @@ The app has a manifest and a service worker (`/sw.js`), which is registered only
 `tailscale serve`) or `localhost`, not plain HTTP to a LAN address. The worker keeps the app's own files, never
 `/api/`. Records are not stored in the browser, so without the server the app can open but shows no data.
 
+## Motion
+
+Calm machine precision (DESIGN-LANGUAGE "Motion (web app)"): a page's sections come in one after another, lines draw
+in, THIS WEEK and the stats' figures count up once, charts draw and the heat map fills in a wave, menus mark the item
+opened with a sliding marker, and layers fade in and out. Each motion plays once when its part appears; nothing loops
+or moves the layout, and with reduced motion nothing moves. How: `server/web/docs/motion.md`.
+
 ## Not here yet
 
 Logging sets (the web session, with the rest timer and the alarm at the end of a rest) is plan 5b, as are editing or
