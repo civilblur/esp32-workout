@@ -119,8 +119,8 @@ lv_obj_t* text_line(lv_obj_t* parent, Role role, std::span<const TextPart> parts
       part_ascent = std::max(part_ascent, get_ascent(*part.role));
       part_box = std::max(part_box, line_box(*part.role));
     }
-    pad_top = std::max(0, get_ascent(role) - part_ascent);
-    pad_bottom = std::max(0, line_box(tallest) - pad_top - part_box);
+    pad_top = std::max<int32_t>(0, get_ascent(role) - part_ascent);
+    pad_bottom = std::max<int32_t>(0, line_box(tallest) - pad_top - part_box);
   }
   lv_obj_set_style_pad_top(line, pad_top, 0);
   lv_obj_set_style_pad_bottom(line, pad_bottom, 0);
