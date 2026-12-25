@@ -12,6 +12,7 @@ A number with − and +. Layer: composites.
   value at that label and wins over `label`.
 - `format` turns the number into its text (`90` → `1:30`); `unit` follows it, dim.
 - Width: 136 px at its narrowest (44 | 46 | 44 and the outline); in a stretching parent the middle takes the rest.
-- `size`: `md` (44 px buttons), or `lg` (56 × 48 px, the phone's exercise editor).
+- `size`: `md` (44 px buttons), `lg` (56 × 48 px, the phone's exercise editor), or `xl` (56 × 56 px and a 40 px value,
+  the dumbbell calculator).
 - Keyboard: the value is a `spinbutton` (↑ ↓, PageUp and PageDown for ten steps, Home, End). At a bound a button is `aria-disabled` and keeps the focus.
 - Types: `SbStepperProps` (`SbStepper.tsx`).

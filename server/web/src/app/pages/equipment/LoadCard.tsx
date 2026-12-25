@@ -26,7 +26,10 @@ export function LoadCard({ draft }: { draft: EquipmentDraft }) {
   const [picked, setPicked] = useState<string | null>(null);
   const handles = draft.handles.filter((row) => !row.removed);
   const handle = handles.find((row) => row.id === picked) ?? handles.find((row) => row.isDefault) ?? handles[0];
-  const chips = draft.chips.filter((row) => !row.removed).map((row) => ({ weightG: gramsOf(row), count: row.count }));
+  // A chip of which none are owned is hidden on SAVE, so it is not loaded now either.
+  const chips = draft.chips
+    .filter((row) => !row.removed && row.count > 0)
+    .map((row) => ({ weightG: gramsOf(row), count: row.count }));
   // Planned as if the handles were there: too few of them is said beside what is short (E10).
   const plan =
     handle &&
@@ -53,7 +56,7 @@ export function LoadCard({ draft }: { draft: EquipmentDraft }) {
                 step={STEP_G}
                 format={formatKg}
                 unit={words.kg}
-                size="lg"
+                size="xl"
                 lessLabel={words.lighter}
                 moreLabel={words.heavier}
               />

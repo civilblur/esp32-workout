@@ -26,13 +26,17 @@ export interface SbStepperProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
   lessLabel: string;
   /** The name of the + button. */
   moreLabel: string;
-  /** The buttons: `md` 44 px; `lg` 56 px wide and 48 px high (the phone's exercise editor). @default 'md' */
-  size?: 'md' | 'lg';
+  /** The buttons: `md` 44 px; `lg` 56 px wide and 48 px high (the phone's exercise editor); `xl` 56 px square with a
+   * 40 px value (the dumbbell calculator's readout). @default 'md' */
+  size?: 'md' | 'lg' | 'xl';
   /** Unavailable. @default false */
   disabled?: boolean;
   /** The root element. @default undefined */
   ref?: Ref<HTMLDivElement>;
 }
+
+const plain = { variant: 'title' } as const;
+const readout = { variant: 'display', size: '2xl' } as const;
 
 export function SbStepper({
   label,
@@ -103,7 +107,7 @@ export function SbStepper({
         onKeyDown={handleKeyDown}
       >
         <SbBox as="span" data-part="text" direction="row" gap="2xs" align="baseline">
-          <SbText variant="title" tone="inherit">
+          <SbText {...(size === 'xl' ? readout : plain)} tone="inherit">
             {text}
           </SbText>
           {unit && (

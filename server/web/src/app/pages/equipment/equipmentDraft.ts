@@ -126,15 +126,18 @@ function without<Row extends ChipRow | HandleRow>(rows: Row[], id: string): Row[
 }
 
 /** The default goes to the heaviest handle left, a tie to the first (W27). */
+function passDefault(d: EquipmentDraft): EquipmentDraft {
+  const weight = (row: HandleRow) => parseKg(row.weightText) ?? -1;
+  const heir = d.handles
+    .filter((row) => !row.removed)
+    .reduce<HandleRow | null>((found, row) => (!found || weight(row) > weight(found) ? row : found), null);
+  return heir ? setDefaultHandle(d, heir.id) : d;
+}
+
 export function removeRow(d: EquipmentDraft, id: string): EquipmentDraft {
   const wasDefault = d.handles.some((row) => row.id === id && row.isDefault);
   const next = { chips: without(d.chips, id), handles: without(d.handles, id) };
-  if (!wasDefault) return next;
-  const weight = (row: HandleRow) => parseKg(row.weightText) ?? -1;
-  const heir = next.handles
-    .filter((row) => !row.removed)
-    .reduce<HandleRow | null>((found, row) => (!found || weight(row) > weight(found) ? row : found), null);
-  return heir ? setDefaultHandle(next, heir.id) : next;
+  return wasDefault ? passDefault(next) : next;
 }
 
 const chipChanged = (row: ChipRow) =>
@@ -218,8 +221,10 @@ function chipPlan(d: EquipmentDraft, s: Snapshot): ChipPlan[] {
 export function equipmentWrites(d: EquipmentDraft, s: Snapshot): WebWrite[] {
   const chips = chipPlan(d, s).flatMap(({ id, weightG, count, removed, source }): WebWrite[] => {
     if (removed) return source && !source.hidden ? [hiddenWrite('weight_chip', source, true)] : [];
-    if (source && !source.hidden && source.weightG === weightG && source.count === count) return [];
-    return [chipWrite({ ...(source ?? newRecord(id)), weightG, count }, false)];
+    // As the device's `to_chip_records`: a chip of which none are owned is hidden.
+    const hidden = count === 0;
+    if (source ? source.hidden === hidden && source.weightG === weightG && source.count === count : hidden) return [];
+    return [chipWrite({ ...(source ?? newRecord(id)), weightG, count }, hidden)];
   });
   const handles = d.handles.flatMap((row): WebWrite[] => {
     const { source } = row;
@@ -243,6 +248,14 @@ const merged = <T>(mine: T, base: T, theirs: T, same = Object.is as (a: T, b: T)
 
 const sameKg = (a: string, b: string) => parseKg(a) === parseKg(b);
 
+const chipTyped = (row: ChipRow, base: ChipRow) => !sameKg(row.weightText, base.weightText) || row.count !== base.count;
+
+const handleTyped = (row: HandleRow, base: HandleRow) =>
+  row.name !== base.name ||
+  !sameKg(row.weightText, base.weightText) ||
+  row.count !== base.count ||
+  row.isDefault !== base.isDefault;
+
 interface Rows<Row, Stored> {
   rows: Row[];
   /** The rows as SAVE sent them, when it worked. */
@@ -250,20 +263,21 @@ interface Rows<Row, Stored> {
   records: Stored[];
   toRow: (record: Stored) => Row;
   merge: (mine: Row, base: Row, theirs: Row) => Row;
-  changed: (row: Row) => boolean;
+  /** Whether a field of `row` differs from `base`'s. */
+  typed: (row: Row, base: Row) => boolean;
 }
 
 function rebaseRows<Row extends ChipRow | HandleRow, Stored extends WeightChip | Handle>(a: Rows<Row, Stored>): Row[] {
   const kept = a.rows.flatMap((row): Row[] => {
     const record = a.records.find((each) => each.id === row.id);
     const sent = a.sent?.find((each) => each.id === row.id);
-    // Not stored yet; or a new row that SAVE merged into another one.
-    if (!record) return sent?.isNew ? [] : [row];
+    // Not stored yet; or a sent new row that SAVE merged into another one, or left out: it had none and still has.
+    if (!record) return sent?.isNew && (sent.count > 0 || !a.typed(row, sent)) ? [] : [row];
     const base = sent ?? (row.source ? a.toRow(row.source as Stored) : null);
     if (!base) return [row];
     const next = { ...a.merge(row, base, a.toRow(record)), removed: row.removed, isNew: false, source: record };
-    // Hidden elsewhere: it goes, unless this draft changed it.
-    const untouched = row.removed || !a.changed({ ...row, source: base.source ?? record });
+    // Hidden by now (elsewhere, or at none by SAVE): it goes, unless it was changed here since.
+    const untouched = row.removed || !a.typed(row, base);
     return record.hidden && untouched ? [] : [next];
   });
   const added = a.records.filter((record) => !record.hidden && !a.rows.some((row) => row.id === record.id));
@@ -282,7 +296,7 @@ export function rebaseEquipment(d: EquipmentDraft, s: Snapshot, sent?: Equipment
       weightText: merged(mine.weightText, base.weightText, theirs.weightText, sameKg),
       count: merged(mine.count, base.count, theirs.count),
     }),
-    changed: chipChanged,
+    typed: chipTyped,
   });
   const handles = rebaseRows<HandleRow, Handle>({
     rows: d.handles,
@@ -296,7 +310,7 @@ export function rebaseEquipment(d: EquipmentDraft, s: Snapshot, sent?: Equipment
       count: merged(mine.count, base.count, theirs.count),
       isDefault: merged(mine.isDefault, base.isDefault, theirs.isDefault),
     }),
-    changed: handleChanged,
+    typed: handleTyped,
   });
   const next = inOrder({ chips, handles });
   // A default chosen here stays the only one.
@@ -305,7 +319,12 @@ export function rebaseEquipment(d: EquipmentDraft, s: Snapshot, sent?: Equipment
     return !row.removed && row.isDefault !== (base?.isDefault ?? false);
   });
   const chosen = d.handles.find((row) => row.isDefault && !row.removed);
-  return chose && chosen && next.handles.some((row) => row.id === chosen.id) ? setDefaultHandle(next, chosen.id) : next;
+  if (chose && chosen && next.handles.some((row) => row.id === chosen.id)) return setDefaultHandle(next, chosen.id);
+  // The default went, elsewhere, to a handle removed here.
+  const orphaned =
+    next.handles.some((row) => row.removed && row.isDefault) &&
+    !next.handles.some((row) => !row.removed && row.isDefault);
+  return orphaned ? passDefault(next) : next;
 }
 
 /** One side's weight: at least one decimal, two when 0.25 kg chips make quarters. */

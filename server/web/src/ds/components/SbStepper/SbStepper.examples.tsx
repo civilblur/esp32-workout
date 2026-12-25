@@ -28,6 +28,10 @@ export const examples: SbExample[] = [
     render: () => <Held {...words} size="lg" initial={3} min={1} max={7} />,
   },
   {
+    name: 'xl, a readout with 56 px buttons',
+    render: () => <Held {...words} size="xl" initial={8} min={0} max={100} step={0.25} unit="KG" />,
+  },
+  {
     name: 'stretched, at its bound, disabled',
     render: () => (
       <SbBox direction="column" gap="md" maxWidth="layer">

@@ -226,3 +226,51 @@ test('too few handles are short too', () => {
   expect(line.enough).toBe(false);
   expect(line.short).toBe('Short: 1 handle');
 });
+
+test('a chip at none is hidden, as the device writes it; a new one at none is not written', () => {
+  const snapshot = snapshotOf({ chips: [chip('a', 2500), chip('z', 1000, 0, { hidden: true })], handles: [] });
+  let draft = updateChip(startEquipmentDraft(snapshot), 'a', { count: 0 });
+  draft = addChip(draft);
+  draft = updateChip(draft, lastChip(draft).id, { weightText: '0.5', count: 0 });
+  draft = addChip(draft);
+  draft = updateChip(draft, lastChip(draft).id, { weightText: '1', count: 0 });
+  expect(equipmentWrites(draft, snapshot)).toEqual([
+    { id: 'a', kind: 'weight_chip', hidden: true, data: { weight_g: 2500, count: 0 }, base_change_no: 1 },
+  ]);
+});
+
+test('after SAVE a row hidden at none goes, though something else was typed meanwhile', () => {
+  const before = snapshotOf({ chips: [chip('a', 2500), chip('b', 500, 8)], handles: [] });
+  const sent = updateChip(startEquipmentDraft(before), 'a', { count: 0 });
+  const after = snapshotOf({
+    chips: [chip('a', 2500, 0, { hidden: true, changeNo: 2 }), chip('b', 500, 8)],
+    handles: [],
+  });
+  const newer = rebaseEquipment(updateChip(sent, 'b', { count: 9 }), after, sent);
+  expect(newer.chips.map((c) => c.id)).toEqual(['b']);
+  // Stepped up again meanwhile: it stays, and the next SAVE shows it again.
+  const again = rebaseEquipment(updateChip(sent, 'a', { count: 2 }), after, sent);
+  expect(equipmentWrites(again, after)).toMatchObject([{ id: 'a', hidden: false, data: { count: 2 } }]);
+});
+
+test('a new row at none that was not stored stays once it is stepped up', () => {
+  const snapshot = snapshotOf({ chips: [], handles: [] });
+  let sent = addChip(startEquipmentDraft(snapshot));
+  const { id } = lastChip(sent);
+  sent = updateChip(sent, id, { weightText: '1', count: 0 });
+  expect(rebaseEquipment(sent, snapshot, sent).chips).toEqual([]);
+  expect(rebaseEquipment(updateChip(sent, id, { count: 2 }), snapshot, sent).chips).toMatchObject([{ id, count: 2 }]);
+});
+
+test('a handle removed here that became the default elsewhere hands it on', () => {
+  const before = snapshotOf({
+    chips: [],
+    handles: [handle('a', 1250, { isDefault: true }), handle('b', 2000), handle('c', 500)],
+  });
+  const draft = removeRow(startEquipmentDraft(before), 'c');
+  const after = snapshotOf({
+    chips: [],
+    handles: [handle('a', 1250), handle('b', 2000), handle('c', 500, { isDefault: true, changeNo: 5 })],
+  });
+  expect(defaults(rebaseEquipment(draft, after))).toEqual(['b']);
+});

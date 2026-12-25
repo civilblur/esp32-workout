@@ -21,6 +21,18 @@
     height: 48px;
   }
 
+  [data-component="SbStepper"][data-size="xl"] {
+    /* approved-override: WebEquipment's calculator, 56 px buttons */
+    grid-template-columns: 56px minmax(46px, 1fr) 56px;
+  }
+
+  [data-component="SbStepper"][data-size="xl"] > [data-component="SbIconButton"] {
+    /* approved-override: WebEquipment's calculator, 56 px buttons */
+    width: 56px;
+    /* approved-override: and as high */
+    height: 56px;
+  }
+
   [data-component="SbStepper"] > [data-part="value"] {
     display: flex;
     /* As high as the buttons; the number and its unit (`text`, on one baseline) sit in the middle of it. */

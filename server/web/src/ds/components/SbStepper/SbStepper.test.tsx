@@ -150,3 +150,16 @@ test('lg is the phone editor size: 56 px wide, 48 px high buttons', () => {
   expect(button).toContain('width: 56px;');
   expect(button).toContain('height: 48px;');
 });
+
+test('xl is the readout size: 56 px square buttons and the 40 px value', () => {
+  render(<SbStepper {...words} size="xl" value={4} min={1} max={7} unit="KG" onValueChange={() => {}} />);
+  expect(document.querySelector('[data-component="SbStepper"]')).toHaveAttribute('data-size', 'xl');
+  const value = screen.getByRole('spinbutton').querySelector('[data-component="SbText"]')!;
+  expect(value).toHaveClass('text-sb-display-2xl');
+  const css = readFileSync(join(import.meta.dirname, 'SbStepper.css'), 'utf8');
+  const columns = /\[data-size="xl"\] \{([^}]*)\}/.exec(css)![1];
+  expect(columns).toContain('grid-template-columns: 56px minmax(46px, 1fr) 56px;');
+  const button = /\[data-size="xl"\] > \[data-component="SbIconButton"\] \{([^}]*)\}/.exec(css)![1];
+  expect(button).toContain('width: 56px;');
+  expect(button).toContain('height: 56px;');
+});

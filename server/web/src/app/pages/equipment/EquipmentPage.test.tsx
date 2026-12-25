@@ -101,6 +101,7 @@ test.each([1280, 390])('shows the chips, the handles and the load at %i px', asy
 
 test('the phone leads back to MORE', async () => {
   await open(390);
+  expect(chips()).toHaveLength(2);
   expect(screen.getAllByRole('link', { name: 'MORE' })[0]).toHaveAttribute('href', '/more');
 });
 
@@ -225,4 +226,80 @@ test('leaving with unsaved changes asks first', async () => {
   await user.click(screen.getByRole('link', { name: 'STATS' }));
   expect(screen.getByRole('alertdialog', { name: copy.leave.title })).toBeInTheDocument();
   expect(location.pathname).toBe('/equipment');
+});
+
+const stepperOf = (name: string) => owned(name).closest('[data-component="SbStepper"]')!;
+const drawing = () => screen.getByRole('img', { name: /^One dumbbell/ });
+
+test('a chip stepped to none is not loaded, and SAVE hides it, as the device does', async () => {
+  const { user, api } = await open();
+  owned('0.5 kg chips owned').focus();
+  await user.keyboard('{Home}');
+  expect(screen.getByText('6.25 KG LOADED · 2.5 EACH SIDE: 2.5')).toBeInTheDocument();
+  expect(screen.getByText(words.enough)).toBeInTheDocument();
+  await user.click(save());
+  expect(written(api)).toEqual([
+    [expect.objectContaining({ id: seedId('weight_chip', 500), hidden: true, data: { weight_g: 500, count: 0 } })],
+  ]);
+  expect(chips()).toHaveLength(1);
+});
+
+test('the calculator weight is the large stepper', async () => {
+  await open();
+  expect(stepperOf(words.weight)).toHaveAttribute('data-size', 'xl');
+});
+
+test.each([
+  [1280, '0 0 520 196'],
+  [390, '100 0 320 196'],
+])('at %i px the drawing is the mockup\'s, %s', async (width, viewBox) => {
+  await open(width);
+  expect(drawing()).toHaveAttribute('viewBox', viewBox);
+  for (const text of drawing().querySelectorAll('text')) expect(text).toHaveAttribute('font-weight', '500');
+});
+
+test('more chips than the phone crop holds widen it on both sides', async () => {
+  const { user } = await open(390);
+  for (let i = 0; i < 20; i++) await user.click(button(words.heavier));
+  const [x, , width] = drawing().getAttribute('viewBox')!.split(' ').map(Number);
+  expect(x).toBeLessThan(100);
+  expect(2 * x! + width!).toBe(520);
+});
+
+/** A SAVE whose answer the test gives. */
+function held() {
+  let answer = () => {};
+  const writeRecords = vi.fn<ApiClient['writeRecords']>();
+  const hold = (backend: ReturnType<typeof server>) =>
+    writeRecords.mockImplementationOnce(
+      (writes) =>
+        new Promise((resolve) => {
+          answer = () => void backend.writeRecords(writes).then(resolve);
+        }),
+    );
+  return { writeRecords, hold, answer: () => act(async () => answer()) };
+}
+
+test('SAVE is sent once while its answer is out, and a value put back meanwhile is kept', async () => {
+  const pending = held();
+  const { user, backend } = await open(1280, { writeRecords: pending.writeRecords });
+  pending.hold(backend);
+  await user.click(button('One more 2.5 kg chip'));
+  await user.click(save());
+  await user.click(save());
+  await user.click(button('One fewer 2.5 kg chip'));
+  await pending.answer();
+  expect(pending.writeRecords).toHaveBeenCalledTimes(1);
+  expect(owned('2.5 kg chips owned')).toHaveTextContent('4');
+  expect(screen.getByRole('status')).toHaveTextContent(copy.unsaved);
+});
+
+test('a stale SAVE that the other writer already made leaves nothing to say', async () => {
+  const { user, api, backend } = await open();
+  await user.click(button('One more 2.5 kg chip'));
+  backend.change(seedId('weight_chip', 2500), { count: 5 });
+  vi.mocked(api.writeRecords).mockImplementationOnce(() => Promise.reject(new ApiError(409, 'stale', 'stale', 0)));
+  await user.click(save());
+  expect(screen.queryByText(copy.stale)).not.toBeInTheDocument();
+  expect(save()).toBeDisabled();
 });

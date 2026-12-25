@@ -45,7 +45,9 @@ export function EquipmentPage() {
   const { confirm: leaveConfirm } = useLeaveGuard(dirty);
   const errors = held.tried ? equipmentErrors(draft) : {};
 
-  const change = (next: EquipmentDraft) => setHeld((h) => ({ ...h, edit: isEquipmentDirty(next) ? next : null }));
+  // While a SAVE is out the records are about to change: a value put back to the old one stays typed.
+  const change = (next: EquipmentDraft) =>
+    setHeld((h) => ({ ...h, edit: h.busy || isEquipmentDirty(next) ? next : null }));
 
   const save = () => {
     if (held.busy || !held.edit) return;
@@ -63,12 +65,12 @@ export function EquipmentPage() {
         }),
       (error: unknown) => {
         const stale = error instanceof StaleError;
-        setHeld((h) => ({
-          ...h,
-          busy: false,
-          edit: stale && h.edit ? rebaseEquipment(h.edit, replica.snapshot()) : h.edit,
-          problem: stale ? 'stale' : 'saveFailed',
-        }));
+        setHeld((h) => {
+          const edit = stale && h.edit ? rebaseEquipment(h.edit, replica.snapshot()) : h.edit;
+          // The other writer may have made the very same change: then there is nothing to say or save.
+          if (!edit || !isEquipmentDirty(edit)) return { ...untouched, problem: stale ? null : 'saveFailed' };
+          return { ...h, busy: false, edit, problem: stale ? 'stale' : 'saveFailed' };
+        });
       },
     );
   };

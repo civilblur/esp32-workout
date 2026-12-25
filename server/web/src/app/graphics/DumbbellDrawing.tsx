@@ -1,4 +1,5 @@
 /** One loaded dumbbell from the side: the port of `WebEquipment.dc.html`'s drawing. */
+import { useSbWidth } from '../../ds';
 import { formatKg } from '../../model/kg';
 import { copy } from '../copy';
 
@@ -12,6 +13,8 @@ const LEFT_COLLAR = 189;
 const RIGHT_COLLAR = 331;
 const GAP = 8;
 const SHAFT_END = 112;
+/** The phone's drawing is the middle 320 units, so it comes out at the mockup's size. */
+const PHONE_EDGE = 100;
 
 const line = (fill: string) => ({ className: `${fill} stroke-sb-on-surface`, strokeWidth: 1 });
 
@@ -46,11 +49,12 @@ function describe(handleG: number, sideChipsG: number[]): string {
 }
 
 export function DumbbellDrawing({ handleG, sideChipsG }: { handleG: number; sideChipsG: number[] }) {
+  const phone = useSbWidth() === 'phone';
   const all = plates(sideChipsG);
   const outer = all.length > 0 ? Math.min(...all.map((p) => p.x)) : null;
-  // More chips than the mockup's three: the shaft and the view widen on both sides.
+  // More chips than the mockup's three: the shaft and, past the view's edge, the view widen on both sides.
   const shaft = Math.min(SHAFT_END, (outer ?? SHAFT_END) - 24);
-  const edge = Math.min(0, shaft);
+  const edge = Math.min(phone ? PHONE_EDGE : 0, shaft);
   const side = sideChipsG.reduce((sum, g) => sum + g, 0);
   return (
     <svg
@@ -62,7 +66,7 @@ export function DumbbellDrawing({ handleG, sideChipsG }: { handleG: number; side
     >
       {outer !== null &&
         [(outer + LEFT_COLLAR) / 2, WIDTH - (outer + LEFT_COLLAR) / 2].map((x) => (
-          <text key={x} x={x} y={20} textAnchor="middle" fontSize={12} letterSpacing={1.7} className="fill-sb-description">
+          <text key={x} x={x} y={20} textAnchor="middle" fontSize={12} fontWeight={500} letterSpacing={1.7} className="fill-sb-description">
             {words.drawingSide((side / 1000).toFixed(2).replace(/0$/, ''))}
           </text>
         ))}
@@ -94,12 +98,12 @@ export function DumbbellDrawing({ handleG, sideChipsG }: { handleG: number; side
             className="fill-sb-accent stroke-sb-accent-strong"
             style={{ fillOpacity: 'var(--sb-opacity-picture-fill)' }}
           />
-          <text x={p.x + p.width / 2} y={186} textAnchor="middle" fontSize={12} className="fill-sb-on-surface tabular-nums">
+          <text x={p.x + p.width / 2} y={186} textAnchor="middle" fontSize={12} fontWeight={500} className="fill-sb-on-surface tabular-nums">
             {p.label}
           </text>
         </g>
       ))}
-      <text x={260} y={132} textAnchor="middle" fontSize={12} letterSpacing={1.7} className="fill-sb-description">
+      <text x={260} y={132} textAnchor="middle" fontSize={12} fontWeight={500} letterSpacing={1.7} className="fill-sb-description">
         {words.drawingHandle}
       </text>
     </svg>
