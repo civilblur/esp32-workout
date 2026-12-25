@@ -11,6 +11,7 @@
 #include "local_time/service/clock_service.h"
 #include "logbook/port/event_log.h"
 #include "lvgl.h"
+#include "media/port/media_source.h"
 #include "network/service/network_service.h"
 #include "shared/port/clock.h"
 #include "shared/port/kv_store.h"
@@ -30,6 +31,8 @@ struct AppPorts {
   const shared::Clock& wall_clock;
   // The training data, loaded (history::load_training) before start_app. In a safe start its journal is read-only.
   history::TrainingStore& training;
+  // The music player behind MUSIC and the session's media bar.
+  media::MediaSource& media;
   // The time a new record gets (app/model/record_time_source.h).
   std::function<journal::RecordTime()> record_time;
   // The board's restart (the safe start's "Start again" and its 30 min retry). Empty: none.

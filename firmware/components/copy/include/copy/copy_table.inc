@@ -241,3 +241,9 @@ COPY(secondary_groups, "Secondary groups", "Secondary groups", "Secondary groups
 COPY(remove_from, "Remove from {0}", "Remove from {0}", "Remove from {0}")
 COPY(delete_exercise, "Delete exercise", "Delete exercise", "Delete exercise")
 COPY(delete_exercise_question, "Delete {0}? Its logged sets stay in your history.", "Delete {0}? Its logged sets stay in your history.", "Delete {0}? Its logged sets stay in your history.")
+// MUSIC and the session's media bar (GLOSSARY "Media bar").
+COPY(playing, "Playing", "Playing", "Playing")
+COPY(paused, "Paused", "Paused", "Paused")
+COPY(volume, "Volume", "Volume", "Volume")
+COPY(percent, "{0} %", "{0} %", "{0} %")
+COPY(music_not_set_up, "Music controls come with Home Assistant", "Music controls come with Home Assistant", "Music controls come with Home Assistant")

@@ -103,6 +103,9 @@ lv_obj_t* paragraph(lv_obj_t* parent, Role role, std::string_view text, Tone ton
 // one "…" (U+2026), never LVGL's "...". The whole text is kept: the label fits it again when its size changes and in
 // set_text.
 lv_obj_t* text_cut(lv_obj_t* parent, Role role, std::string_view text, Tone tone = Tone::normal);
+// text_cut without the role's upper case, in this call and in set_text: the words of others in a role that upper-cases
+// (a song's title in Role::title).
+lv_obj_t* text_cut_as_given(lv_obj_t* parent, Role role, std::string_view text, Tone tone = Tone::normal);
 // The user's own text cut to at most max_lines lines of width_px in role: text itself when it fits, else its longest
 // start with "…" after it. For a wrapped title (give it to a paragraph marked kSlTextFlag).
 std::string fit_lines(Role role, std::string_view text, int32_t width_px, int32_t max_lines);
@@ -145,6 +148,12 @@ void set_inset(lv_obj_t* obj, Inset inset);
 void set_inset_sides(lv_obj_t* obj, Inset inset);
 // Padding at a bar's edge: under_bar at the top and the bottom of a column between bars.
 void set_edges(lv_obj_t* obj, Gap top, Gap bottom);
+
+// The padding at obj's left edge is gap (a bar whose first item is a glyph in its own box).
+void set_left_edge(lv_obj_t* obj, Gap left);
+
+// An empty box that takes the rest of its stack, for another slice to fill; the gap check measures its own edges.
+lv_obj_t* make_slot(lv_obj_t* parent);
 
 // A 1 px separator line, full width.
 lv_obj_t* separator(lv_obj_t* parent);

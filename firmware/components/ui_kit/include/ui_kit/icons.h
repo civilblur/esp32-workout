@@ -31,6 +31,11 @@ inline constexpr const char* kIconExpandMore = "\uE5CF";   // expand_more: the s
 inline constexpr const char* kIconDumbbell = "\uEB43";     // fitness_center: WEIGHT's dumbbell
 inline constexpr const char* kIconHowTo = "\uE873";        // description: the how-to button
 inline constexpr const char* kIconUndo = "\uE166";         // undo: the menu's UNDO
+// MUSIC and the media bar.
+inline constexpr const char* kIconPlayArrow = "\uE037";     // play_arrow: play
+inline constexpr const char* kIconPause = "\uE034";         // pause
+inline constexpr const char* kIconSkipPrevious = "\uE045";  // skip_previous: the previous track
+inline constexpr const char* kIconSkipNext = "\uE044";      // skip_next: the next track
 // The routine editor.
 inline constexpr const char* kIconArrowUp = "\uE5D8";      // arrow_upward: move a row up
 inline constexpr const char* kIconArrowDown = "\uE5DB";    // arrow_downward: move a row down

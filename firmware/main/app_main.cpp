@@ -44,6 +44,7 @@
 #include "local_time/service/clock_service.h"
 #include "logbook/adapter/device_logbook.h"
 #include "lvgl.h"
+#include "media/service/no_media_source.h"
 #include "network/adapter/esp_wifi_radio.h"
 #include "network/service/network_store.h"
 #include "sdkconfig.h"
@@ -376,6 +377,7 @@ extern "C" void app_main() {
                                 .erase_user_data = kHasTestCommands ? std::function<int32_t()>(erase_user_data)
                                                                     : std::function<int32_t()>()});
     static logbook::NullEventLog no_event_log;  // the event log is off without the `log` partition
+    static media::NoMediaSource no_media;  // until Home Assistant is connected (plan 6)
     logbook::EventLog* event_log = logbook::get_event_log();
     app::start_app({.network = device->network_service,
                     .store = device->app_store.get(),
@@ -385,6 +387,7 @@ extern "C" void app_main() {
                     .scheduler = device->loop,
                     .wall_clock = device->clock_source,
                     .training = device->training,
+                    .media = no_media,
                     .record_time = app::make_record_time_source(device->clock_service, device->clock_source,
                                                                 device->journal_writer),
                     .restart = [] { esp_restart(); },

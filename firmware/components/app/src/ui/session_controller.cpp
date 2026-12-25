@@ -24,7 +24,11 @@ constexpr uint32_t kRestTickMs = 1000;
 
 SessionController::SessionController(const AppPorts& ports, const journal::RecordId& routine_id, int32_t variant_index,
                                      Hooks hooks)
-    : ports_(ports), routine_id_(routine_id), variant_index_(variant_index), hooks_(std::move(hooks)) {
+    : ports_(ports),
+      routine_id_(routine_id),
+      variant_index_(variant_index),
+      hooks_(std::move(hooks)),
+      media_hold_(ports.media) {
   // A rest made longer before a restart.
   const auto stored = ports_.store.read_string(kRestExtraKey);
   if (!stored) return;
@@ -60,8 +64,24 @@ bool SessionController::open() {
         delete held;
       },
       LV_EVENT_DELETE, new std::pair<std::weak_ptr<bool>, SessionController*>(alive_, this));
+  add_media_bar();
   update();  // posts the tick
   return true;
+}
+
+void SessionController::add_media_bar() {
+  media_bar_ = media::ui::make_media_bar(session::ui::get_media_slot(screen_),
+                                         media::ui::make_media_view(ports_.media.get_state()),
+                                         make_media_actions(ports_.media));
+  media_hold_.take([this, alive = std::weak_ptr<bool>(alive_)] {
+    if (!alive.expired()) update_media();
+  });
+}
+
+void SessionController::update_media() {
+  // The bar goes with the screen.
+  if (screen_ == nullptr) return;
+  media::ui::update_media_bar(media_bar_, media::ui::make_media_view(ports_.media.get_state()));
 }
 
 SessionController::Now SessionController::read() const {

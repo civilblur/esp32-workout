@@ -48,6 +48,7 @@ struct ScreenState {
   lv_obj_t* rest_line = nullptr;
   lv_obj_t* error = nullptr;
   lv_obj_t* split = nullptr;
+  lv_obj_t* media_slot = nullptr;
   bool is_menu_open = false;
 };
 
@@ -349,16 +350,22 @@ lv_obj_t* open_session_screen(const SessionView& view) {
   lv_obj_set_height(body, 0);
   lv_obj_set_flex_grow(body, 1);
   state->panes = ui_kit::make_side_panes(body);
-  // The media bar: its controls come with the music.
+  // The media bar's line, and under it its strip (get_media_slot).
   lv_obj_t* media = ui_kit::stack(page, Gap::paragraph);
   lv_obj_set_height(media, ui_kit::size(Size::row));
   ui_kit::separator(media);
+  state->media_slot = ui_kit::make_slot(media);
 
   lv_obj_update_layout(screen);
   build_form(state);
   show(state);
   lv_screen_load(screen);
   return screen;
+}
+
+lv_obj_t* get_media_slot(lv_obj_t* screen) {
+  const auto* owner = static_cast<std::shared_ptr<ScreenState>*>(lv_obj_get_user_data(screen));
+  return owner != nullptr ? (*owner)->media_slot : nullptr;
 }
 
 void update_session_screen(lv_obj_t* screen, const SessionView& view) {

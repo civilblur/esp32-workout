@@ -578,7 +578,7 @@ std::string get_upper_case_text(lv_obj_t* obj) {
 bool check_upper_case(std::string_view scenario, lv_obj_t* obj) {
   if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return true;
   const Tag* tag = ui_kit::tags::get_tag(obj);
-  if (tag != nullptr && tag->kind == Kind::text && is_text(obj) &&
+  if (tag != nullptr && tag->kind == Kind::text && is_text(obj) && !tag->is_as_given &&
       (tag->role == Role::label || tag->role == Role::button || tag->role == Role::title)) {
     const std::string text = get_upper_case_text(obj);
     if (text != ui_kit::to_upper_latin1(text)) {

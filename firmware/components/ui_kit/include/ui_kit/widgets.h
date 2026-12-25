@@ -485,6 +485,31 @@ lv_obj_t* make_vector_drawing(lv_obj_t* parent, const VectorDrawing& drawing, in
 // board: the simulator's headless tick does not move while it draws). Call it with the LVGL lock held.
 uint32_t measure_redraw_ms(lv_obj_t* obj);
 
+// ---- Media controls (DESIGN-LANGUAGE "Media controls") ----
+
+// Play / pause: a disc (accent_fill, an accent outline) with the play_arrow or pause icon, and round it the track
+// position, lit from 12 o'clock clockwise. is_large: MUSIC's, 104 px, in a ring of 60 ticks; else the media bar's,
+// 40 px (touched over 48), in a plain 2 px ring. The caller adds the tap (LV_EVENT_CLICKED) when it makes it.
+// It starts disabled: update_play_ring gives it its state (the icon is pause while playing). Disabled: all in off,
+// untappable.
+lv_obj_t* make_play_ring(lv_obj_t* parent, bool is_large);
+void update_play_ring(lv_obj_t* ring, int32_t position_permille, bool is_playing, bool is_enabled);
+
+// The previous / next track's glyph, a button: is_large 64 x 64 with a 24 px glyph (MUSIC), else 40 x 48, touched
+// over 48 (the media bar). A button that can't is in off and takes no tap (set_skip_button_enabled).
+lv_obj_t* make_skip_button(lv_obj_t* parent, bool is_next, bool is_large, std::function<void()> on_tap);
+void set_skip_button_enabled(lv_obj_t* button, bool is_enabled);
+
+// MUSIC's status line mark: four 3 px bars, 6 12 9 14 high in the accent while playing, else 3 high and dim.
+lv_obj_t* make_level_bars(lv_obj_t* parent);
+void update_level_bars(lv_obj_t* bars, bool is_playing);
+
+// The volume: 24 rising segments (6..29 px, 3 px apart), the lit ones in the text colour, the rest off; Size::control
+// tall, full width. A tap or a drag sets it: the segments follow the finger, on_change gets the value (0..100) once, as
+// the finger lifts. Disabled: all off, untappable.
+lv_obj_t* make_volume_bar(lv_obj_t* parent, std::function<void(int32_t pct)> on_change);
+void update_volume_bar(lv_obj_t* bar, int32_t pct, bool is_enabled);
+
 // ---- The dumbbell and how-to layers' parts ----
 
 // A box with a 1 px outline around its content (a column, as large as it): separator, or warn for Tone::warn.

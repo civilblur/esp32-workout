@@ -13,6 +13,7 @@
 #include "copy/copy.h"
 #include "journal/model/record.h"
 #include "lvgl.h"
+#include "media_slot_hold.h"
 #include "session/ui/session_view.h"
 
 namespace app::ui {
@@ -63,6 +64,8 @@ class SessionController {
   int32_t get_rest_s(const Now& now) const;
   session::ui::SessionView make_view(const Now& now);
   void update();
+  void add_media_bar();
+  void update_media();
   void post_tick(const Now& now, bool has_rest);
 
   void select(int32_t index);
@@ -84,6 +87,8 @@ class SessionController {
   Hooks hooks_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   lv_obj_t* screen_ = nullptr;  // until it is deleted
+  lv_obj_t* media_bar_ = nullptr;  // on screen_, and gone with it
+  MediaSlotHold media_hold_;
   std::optional<journal::RecordId> selected_;  // the exercise
   std::map<journal::RecordId, Values> values_;  // what the form was set to, per exercise, until logged
   std::optional<copy::CopyId> error_;

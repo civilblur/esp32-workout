@@ -16,6 +16,7 @@ void add_sim_scenarios_app(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_app_states(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_exercises(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_home(std::vector<SimScenario>& scenarios);
+void add_sim_scenarios_music(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_routines(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_session(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_settings(std::vector<SimScenario>& scenarios);
@@ -58,6 +59,7 @@ std::span<const SimScenario> get_sim_scenarios() {
     add_sim_scenarios_session(all);
     add_sim_scenarios_routines(all);
     add_sim_scenarios_settings(all);
+    add_sim_scenarios_music(all);
     // Every open() records which scenario is on the display, and first stops a scenario's app and clears the top
     // layer (an alert lives there, over every screen).
     for (SimScenario& scenario : all) {

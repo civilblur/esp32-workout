@@ -24,6 +24,7 @@ struct Tag {
   std::optional<Gap> gap_before;         // any: the gap before it in its container, when not the container's
   bool is_column = true;                 // container: column (stack) or row (line, wrap)
   std::string layout_key;                // what the layout check compares it with
+  bool is_as_given = false;              // text: never upper-cased, whatever its role (text_cut_as_given)
   bool is_whole = false;                 // the gap check measures this box's edges, not its contents' (a centred body)
   bool is_centred = false;               // its texts and icons are centred in it across (a tab, a segment, a button):
                                          // the layout check measures each line's ink (owner 2026-12-09)

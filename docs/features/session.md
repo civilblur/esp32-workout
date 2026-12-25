@@ -13,6 +13,7 @@ and how-to layers. Terms: GLOSSARY "Session screen", "Running session", "Rest ti
 - The rest timer counts from the last set's record time, so it survives a restart. +1 MIN is saved too.
 - WEIGHT's dumbbell layer shows the chips to load on one dumbbell and what is short; USE takes the other load it
   offers. The how-to layer shows the exercise picture and its note.
+- The media bar at the foot controls the music (`docs/features/music.md`).
 
 ## Files
 
@@ -31,4 +32,5 @@ stepper, dumbbell drawing). Host tests: `tests/host/session/`.
 
 `session`, `session.rest`, `session.rest_over`, `session.menu`, `session.double_tap`, `session.full`, `session.ended`,
 `session.long_name`, `session.dumbbell`, `session.dumbbell_short`, `session.dumbbell_heavy`,
-`session.dumbbell_no_handle`, `session.howto`, `session.howto_no_picture`.
+`session.dumbbell_no_handle`, `session.howto`, `session.howto_no_picture`, `session.media`,
+`session.media_unavailable`.

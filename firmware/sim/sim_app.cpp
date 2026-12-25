@@ -11,6 +11,7 @@
 #include "app/model/record_time_source.h"
 #include "app_shell/model/app_tabs.h"
 #include "copy/copy.h"
+#include "demo/demo_media_source.h"
 #include "demo/demo_system_time.h"
 #include "demo/demo_training.h"
 #include "demo/demo_wifi_radio.h"
@@ -21,6 +22,7 @@
 #include "local_time/model/stockholm_time.h"
 #include "logbook/port/event_log.h"
 #include "lvgl.h"
+#include "media/service/no_media_source.h"
 #include "network/service/network_store.h"
 #include "settings/model/settings_rules.h"
 #include "shared/service/read_only_kv_store.h"
@@ -71,6 +73,7 @@ struct AppRun {
   std::unique_ptr<demo::DemoWifiRadio> radio;
   std::unique_ptr<network::NetworkService> network_service;
   std::unique_ptr<local_time::ClockService> clock_service;
+  std::unique_ptr<media::MediaSource> media;
   std::vector<std::string> log;
 };
 std::unique_ptr<AppRun> app_run;
@@ -151,6 +154,11 @@ void start_sim_app(const AppStart& start) {
   // The theme, then the boot screen, as app_main does once the panel is up.
   ui_kit::set_appearance(settings::read_theme(run.app) == settings::Theme::light ? ui_kit::Appearance::light
                                                                                  : ui_kit::Appearance::dark);
+  if (start.has_media) {
+    run.media = std::make_unique<demo::DemoMediaSource>(loop);
+  } else {
+    run.media = std::make_unique<media::NoMediaSource>();
+  }
   app::show_boot_screen();
   if (start.stops_at_boot_screen) return;
   app::start_app({.network = *run.network_service,
@@ -161,6 +169,7 @@ void start_sim_app(const AppStart& start) {
                   .scheduler = loop,
                   .wall_clock = *run.time,
                   .training = *run.training,
+                  .media = *run.media,
                   .record_time = app::make_record_time_source(*run.clock_service, *run.time, *run.journal_writer),
                   .restart = [] {},
                   .log = [](std::string_view line) {
@@ -176,6 +185,8 @@ demo::DemoWifiRadio* get_sim_radio() { return app_run ? app_run->radio.get() : n
 shared::KvStore* get_sim_app_store() { return app_run ? app_run->app_store : nullptr; }
 
 history::TrainingStore* get_sim_training() { return app_run ? app_run->training.get() : nullptr; }
+
+media::MediaSource* get_sim_media() { return app_run ? app_run->media.get() : nullptr; }
 
 void set_sim_network_store_refusing(bool is_refusing) {
   if (app_run) app_run->network.set_refusing(is_refusing);

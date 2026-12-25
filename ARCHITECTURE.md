@@ -68,6 +68,7 @@ Built so far (firmware base, look and domain; features: `docs/features/`):
 | `exercises` | Exercises, muscle groups and pairs, the `exercise` record, kg text, muscle icons and exercise pictures |
 | `routines` | Routines, variants, rotation and their records |
 | `session` | Sessions, logged sets, handles and weight chips and their records, the rest timer, dumbbell loads, the session screen and its layers |
+| `media` | The media port (the player), the MUSIC tab and the session's media bar |
 | `history` | Training settings (the `settings` record), training days, the heat map, the home summary, the HOME screen |
 | `suggestion` | The next routine and its reason |
 | `reminder` | Reminder and heads-up |

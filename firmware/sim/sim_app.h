@@ -20,6 +20,10 @@ namespace history {
 class TrainingStore;
 }
 
+namespace media {
+class MediaSource;
+}
+
 namespace sim {
 
 // Stops the app a scenario started (app::stop_app, then its pending jobs dropped): every scenario's open calls it
@@ -33,6 +37,7 @@ struct AppStart {
   bool is_safe_start = false;
   bool stops_at_boot_screen = false;  // returns with the boot screen up, before start_app (the start_up scenario)
   bool is_light = false;  // the store's theme is light (a SIM_LIGHT=1 run's is too)
+  bool has_media = true;  // a music player (demo/demo_media_source.h); false: none (media::NoMediaSource)
   // Starts again on the memory stores and memory journal of the previous start_sim_app, as after a restart.
   bool keeps_stores = false;
   std::vector<network::AccessPoint> extra_networks = {};  // heard after the demo's three (DemoWifiRadio::add_network)
@@ -59,6 +64,7 @@ demo::DemoWifiRadio* get_sim_radio();
 // What the running app was handed (AppPorts::store, ::training); nullptr when none runs.
 shared::KvStore* get_sim_app_store();
 history::TrainingStore* get_sim_training();
+media::MediaSource* get_sim_media();  // AppPorts::media
 
 // Every write to the `network` namespace refused (a failing flash), or taken again.
 void set_sim_network_store_refusing(bool is_refusing);

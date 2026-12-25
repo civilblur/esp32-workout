@@ -12,6 +12,7 @@
 #include "equipment_controller.h"
 #include "home_controller.h"
 #include "local_time/model/stockholm_time.h"
+#include "music_controller.h"
 #include "routine_edit_controller.h"
 #include "routines_controller.h"
 #include "session_controller.h"
@@ -56,6 +57,7 @@ AppController::~AppController() {
   home_.reset();   // gives the store's callback back
   editor_.reset();
   routines_.reset();
+  music_.reset();  // gives the media port's callback back
   settings_.reset();
   equipment_.reset();
   wifi_.reset();  // gives the network's callbacks back
@@ -173,6 +175,7 @@ void AppController::open_home_after_setup() {
                                             [this, alive] {
                                               if (!alive.expired()) open_wifi();
                                             }});
+  music_ = std::make_unique<MusicController>(ports_);
   show_tab(app_shell::AppTab::home);
   post_clock_tick();
 }
@@ -183,7 +186,9 @@ void AppController::open_session(const journal::RecordId& routine_id, int32_t va
                                                      SessionController::Hooks{.on_home = [this, alive] {
                                                        if (!alive.expired()) close_session();
                                                      }});
-  if (!session->open()) return;
+  // The session screen takes the media port's callback: MUSIC, when the pill is tapped there, gives it back first.
+  music_->release();
+  if (!session->open()) return music_->resume();
   session_ = std::move(session);
   adopt_screen();  // the frame goes, and HOME with it
 }
@@ -311,11 +316,13 @@ void AppController::show_tab(app_shell::AppTab tab) {
   home_->show(nullptr);  // the old content goes with its screen; the pill's words are read for the new frame
   routines_->show(nullptr);
   settings_->show(nullptr);
+  music_->show(nullptr);
   content_ = app_shell::make_frame(make_frame_view());
   // The other tabs' content areas are empty: their screens come with their features.
   if (tab == app_shell::AppTab::home) home_->show(content_);
   if (tab == app_shell::AppTab::routines) routines_->show(content_);
   if (tab == app_shell::AppTab::settings) settings_->show(content_);
+  if (tab == app_shell::AppTab::music) music_->show(content_);
   lv_screen_load(lv_obj_get_screen(content_));
   adopt_screen();
 }
@@ -331,6 +338,7 @@ void AppController::adopt_screen() {
     if (home_) home_->show(nullptr);
     if (routines_) routines_->show(nullptr);
     if (settings_) settings_->show(nullptr);
+    if (music_) music_->show(nullptr);
   }
 }
 

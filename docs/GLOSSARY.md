@@ -59,7 +59,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Dumbbell view | The drawing, on tap of a dumbbell exercise's weight, of one dumbbell with the weight chips to load on each side. The weight is per dumbbell. Titled DUMBBELL LOAD on screen; it also offers the other load the owned chips make (USE). | |
 | How-to layer | The layer behind the session screen's how-to button: the exercise's picture and its note. | |
 | Session screen | The screen for logging sets: the session's exercise list with one shared form beside it, for the selected exercise. | Session |
-| Media bar | The 56 px strip at the foot of the session screen, a line over it, for the music controls (empty until they come). | Status bar |
+| Media bar | The 56 px strip at the foot of the session screen, a line over it, with the music controls: previous, play/pause (ringed by the track position), next, and the song. | Status bar |
 | Session pill | The status bar's `● ROUTINE B · B1`, shown on every tab while a session runs; a tap goes back to it. | Status word |
 | Layer | A box over the screen, one of three kinds (DESIGN-LANGUAGE "Close or back"): a look or quick choice (a frame with × as its only exit), an edit page (a full page with ‹ BACK and a button that says its effect), a confirm box (CANCEL and the named action). | Menu |
 | Toggle | An outlined button that stays on or off, several of a group at once (the exercise editor's secondary groups). | Switch row |

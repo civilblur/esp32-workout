@@ -15,6 +15,7 @@ namespace app::ui {
 
 class EquipmentController;
 class HomeController;
+class MusicController;
 class RoutineEditController;
 class RoutinesController;
 class SessionController;
@@ -64,6 +65,7 @@ class AppController {
   std::unique_ptr<SettingsController> settings_;  // once the frame is up
   std::unique_ptr<EquipmentController> equipment_;  // while one of its pages is up
   std::unique_ptr<WifiSettingsController> wifi_;    // while the Wi-Fi page or its join screens are up
+  std::unique_ptr<MusicController> music_;          // once the frame is up
   lv_obj_t* page_bar_ = nullptr;  // the status bar of a page over a tab (About, equipment, Wi-Fi, routine)
   lv_obj_t* screen_ = nullptr;   // the screen the app owns now
   lv_obj_t* content_ = nullptr;  // the frame's content area while a tab shows (else nullptr)
