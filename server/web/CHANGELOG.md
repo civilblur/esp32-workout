@@ -4,6 +4,7 @@
 
 ### Added
 
+- The API client (`src/api`), and `npm run test:server`, which runs it against a real `workoutd`.
 - The server serves the build, embedded; PWA manifest, icon and service worker; `scripts/check-dist.ts` fails a
   build whose bundle holds a test secret or the showcase, or whose worker is not a classic script.
 - `SbListRow` `truncate` and `size`, `SbReadout` `descriptionTone`. A list row draws a line above the first of its

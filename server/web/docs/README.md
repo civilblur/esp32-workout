@@ -70,4 +70,4 @@ the app works offline from the third load, and again only after one more online 
 ## Commands
 
 `npm run dev`, `npm run check` (typecheck, lint, tests), `npm run build` (ends with `scripts/check-dist.ts`), `npm run tokens` (after a token source change).
-`npm run test:server` works once its config exists.
+`npm run test:server` builds `workoutd` and tests the API client against it: its own server on `127.0.0.1:18789` with a temporary data folder, one run at a time.
