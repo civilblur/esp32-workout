@@ -336,6 +336,10 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
   - **Edit** (keyboard for the Wi-Fi password or server token, number entry): a full page with `‹ BACK` and a button
     that says its effect (`JOIN`, `SAVE`). No ×, so typed input is never thrown away by accident.
   - **Confirm** (end session, unpair, reset): a small box with `CANCEL` and the action named (`UNPAIR`). No ×.
+  - **Web: an editor panel or the menu** (owner 2026-12-26, RESPONSIVE.md "Tablet"): a layer at the window's edge, full
+    height. It has a × (and Escape, and a press on the scrim beside it), because an editor panel's ×, like leaving
+    the page, asks first through the unsaved-changes guard: typed input is not thrown away by accident. Its SAVE is
+    in its foot. The menu layer closes when an item is picked.
 - **Header rule.** A page with a title has the Pairing header: a `‹` chevron in a 48 px target, then the title in
   `item`. A page without a title has the Keyboard header: `‹ BACK`, no title. The first-run Wi-Fi list has no back:
   its title starts at x = 20.
