@@ -1,6 +1,6 @@
 /**
  * The settings (`WebSettings.dc.html`, without Home Assistant and the trigger buttons). Training and the rest alarm are
- * one record, so they share the page's SAVE.
+ * one record, so they share the page's SAVE; devices and accounts act at once.
  */
 import { useState } from 'react';
 
@@ -12,6 +12,8 @@ import { copy } from '../../copy';
 import { hrefOf } from '../../router';
 import { Warning } from '../../ServerBanner';
 import { useLeaveGuard } from '../../useLeaveGuard';
+import { AccountsSection } from './AccountsSection';
+import { DevicesSection } from './DevicesSection';
 import { headsUpMax, TrainingSection } from './TrainingSection';
 
 const words = copy.settings;
@@ -56,7 +58,7 @@ function rebase({ base, draft }: Edit, stored: TrainingSettings): Edit | null {
   return unsaved({ base: stored, draft: next });
 }
 
-export function SettingsPage() {
+export function SettingsPage({ username }: { username: string }) {
   const replica = useReplica();
   const snapshot = useSnapshot();
   const [held, setHeld] = useState(untouched);
@@ -105,6 +107,10 @@ export function SettingsPage() {
         {held.problem && <Warning>{held.problem === 'stale' ? copy.stale : words.saveFailed}</Warning>}
         <SbBox direction="row" gap="lg" align="start" wrap>
           <TrainingSection draft={draft} onChange={change} className="min-w-0 grow-[999] basis-[32rem]" />
+          <SbBox direction="column" gap="lg" className="min-w-0 grow basis-[20rem]">
+            <DevicesSection />
+            <AccountsSection username={username} />
+          </SbBox>
         </SbBox>
       </SbBox>
       {leaveConfirm}

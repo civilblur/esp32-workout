@@ -109,7 +109,7 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
         </SbPage>
       ) : (
         <>
-          <Page route={route} device={device} version={version} onLogOut={logOut} />
+          <Page route={route} username={username} device={device} version={version} onLogOut={logOut} />
           <ServerBanner />
         </>
       )}
@@ -148,6 +148,7 @@ function Foot({ device, username, version, onLogOut }: FootProps) {
 
 interface PageProps {
   route: Route;
+  username: string;
   device: DeviceStatus;
   version: string;
   onLogOut: () => void;
@@ -160,7 +161,7 @@ function wayBack(route: Route) {
 }
 
 /** The pages still to come show their title only. */
-function Page({ route, device, version, onLogOut }: PageProps) {
+function Page({ route, username, device, version, onLogOut }: PageProps) {
   switch (route.name) {
     case 'dashboard':
       return <DashboardPage />;
@@ -175,7 +176,7 @@ function Page({ route, device, version, onLogOut }: PageProps) {
     case 'equipment':
       return <EquipmentPage />;
     case 'settings':
-      return <SettingsPage />;
+      return <SettingsPage username={username} />;
     default: {
       const title = copy.nav[sectionOf(route) as Section];
       return (

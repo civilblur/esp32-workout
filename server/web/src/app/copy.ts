@@ -183,6 +183,8 @@ export const copy = {
     alarms: { off: 'Off', chime: 'Chime', pulse: 'Pulse', bell: 'Bell', triple_beep: 'Triple beep' },
     playAlarm: 'Play the rest alarm',
     saveFailed: 'Not saved. Try again.',
+    /** An action of DEVICES or ACCOUNTS that the server failed. */
+    failed: 'That did not work. Try again.',
     devices: 'DEVICES',
     remove: 'REMOVE',
     removeDevice: (name: string) => `Remove ${name}`,
@@ -202,6 +204,7 @@ export const copy = {
     newPassword: 'NEW PASSWORD',
     savePassword: 'SAVE PASSWORD',
     wrongPassword: 'Wrong password',
+    passwordChanged: 'Password changed. Other browsers are logged out.',
     addUser: 'ADD USER',
     addUserTitle: 'ADD USER',
     createUser: 'CREATE USER',

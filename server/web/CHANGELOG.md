@@ -18,6 +18,8 @@
 
 ### Added
 
+- Settings → DEVICES (the displays with their sync time, REMOVE, PAIR A DEVICE with the code, its countdown and the
+  paired display's name) and ACCOUNTS (change password, ADD USER, REMOVE).
 - The Exercises page: the list with search, the editor (wide beside the list, else its own page), NEW and DELETE.
 - `SbStepper` `size`: `lg` draws 56 × 48 px buttons.
 - `SbStepper` `size`: `xl` draws 56 × 56 px buttons and a 40 px value.
