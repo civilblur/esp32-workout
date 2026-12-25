@@ -1,0 +1,120 @@
+/* The Tailwind mapping of the tokens (hand-written): utilities read `bg-sb-surface`, `p-sb-md`, `text-sb-body-md`.
+   Tailwind's own colours, text sizes, radii and shadows are cleared, so only the design language's exist. */
+@import "tailwindcss";
+@import "./tokens.css";
+
+/* `inline`: the utilities read the --sb- token where they are used, so a theme scope applies. */
+@theme inline {
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+
+  --color-sb-surface: rgb(var(--sb-color-surface));
+  --color-sb-on-surface: rgb(var(--sb-color-on-surface));
+  --color-sb-description: rgb(var(--sb-color-description));
+  --color-sb-outline: rgb(var(--sb-color-outline));
+  --color-sb-accent: rgb(var(--sb-color-accent));
+  --color-sb-accent-strong: rgb(var(--sb-color-accent-strong));
+  --color-sb-accent-container: rgb(var(--sb-color-accent-container));
+  --color-sb-on-accent-container: rgb(var(--sb-color-on-accent-container));
+  --color-sb-warning: rgb(var(--sb-color-warning));
+  --color-sb-disabled: rgb(var(--sb-color-disabled));
+  --color-sb-scrim: rgb(var(--sb-color-scrim) / var(--sb-opacity-scrim));
+
+  --spacing-sb-2xs: var(--sb-space-2xs);
+  --spacing-sb-xs: var(--sb-space-xs);
+  --spacing-sb-sm: var(--sb-space-sm);
+  --spacing-sb-md: var(--sb-space-md);
+  --spacing-sb-lg: var(--sb-space-lg);
+  --spacing-sb-xl: var(--sb-space-xl);
+
+  /* `max-w-sb-page`, `max-w-sb-layer` */
+  --container-sb-page: var(--sb-width-page);
+  --container-sb-layer: var(--sb-width-layer);
+
+  --text-sb-xs: var(--sb-text-xs);
+  --text-sb-sm: var(--sb-text-sm);
+  --text-sb-md: var(--sb-text-md);
+  --text-sb-lg: var(--sb-text-lg);
+  --text-sb-xl: var(--sb-text-xl);
+  --text-sb-2xl: var(--sb-text-2xl);
+  --text-sb-3xl: var(--sb-text-3xl);
+}
+
+@utility text-sb-label-xs {
+  font-size: var(--sb-type-label-xs-size);
+  font-weight: var(--sb-type-label-xs-weight);
+  line-height: var(--sb-type-label-xs-leading);
+  letter-spacing: var(--sb-type-label-xs-tracking);
+  text-transform: var(--sb-type-label-xs-case);
+}
+
+@utility text-sb-label-sm {
+  font-size: var(--sb-type-label-sm-size);
+  font-weight: var(--sb-type-label-sm-weight);
+  line-height: var(--sb-type-label-sm-leading);
+  letter-spacing: var(--sb-type-label-sm-tracking);
+  text-transform: var(--sb-type-label-sm-case);
+}
+
+@utility text-sb-body-md {
+  font-size: var(--sb-type-body-md-size);
+  font-weight: var(--sb-type-body-md-weight);
+  line-height: var(--sb-type-body-md-leading);
+  letter-spacing: var(--sb-type-body-md-tracking);
+  text-transform: var(--sb-type-body-md-case);
+}
+
+@utility text-sb-title-lg {
+  font-size: var(--sb-type-title-lg-size);
+  font-weight: var(--sb-type-title-lg-weight);
+  line-height: var(--sb-type-title-lg-leading);
+  letter-spacing: var(--sb-type-title-lg-tracking);
+  text-transform: var(--sb-type-title-lg-case);
+}
+
+@utility text-sb-headline-xl {
+  font-size: var(--sb-type-headline-xl-size);
+  font-weight: var(--sb-type-headline-xl-weight);
+  line-height: var(--sb-type-headline-xl-leading);
+  letter-spacing: var(--sb-type-headline-xl-tracking);
+  text-transform: var(--sb-type-headline-xl-case);
+}
+
+@utility text-sb-display-2xl {
+  font-size: var(--sb-type-display-2xl-size);
+  font-weight: var(--sb-type-display-2xl-weight);
+  line-height: var(--sb-type-display-2xl-leading);
+  letter-spacing: var(--sb-type-display-2xl-tracking);
+  text-transform: var(--sb-type-display-2xl-case);
+  font-variant-numeric: tabular-nums;
+}
+
+@utility text-sb-display-3xl {
+  font-size: var(--sb-type-display-3xl-size);
+  font-weight: var(--sb-type-display-3xl-weight);
+  line-height: var(--sb-type-display-3xl-leading);
+  letter-spacing: var(--sb-type-display-3xl-tracking);
+  text-transform: var(--sb-type-display-3xl-case);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Native controls (select, dialog, inputs, caret, scrollbars) draw themselves for the theme. */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+html {
+  background: rgb(var(--sb-color-surface));
+  color: rgb(var(--sb-color-on-surface));
+  font-family: var(--sb-font-family);
+}

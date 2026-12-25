@@ -1,0 +1,76 @@
+/* The mockups' fields: 44 px, outlined, transparent. */
+@layer components {
+  [data-component="SbField"] [data-part="control"] {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    /* approved-override: the 44 px control */
+    height: 44px;
+    padding-inline: var(--sb-space-sm);
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid rgb(var(--sb-color-outline));
+    background-color: transparent;
+    color: rgb(var(--sb-color-on-surface));
+    font-family: inherit;
+    font-size: var(--sb-type-body-md-size);
+    line-height: var(--sb-type-body-md-leading);
+  }
+
+  @media (pointer: coarse) {
+    [data-component="SbField"] [data-part="control"] {
+      /* approved-override: iOS zooms into a focused field under 16 px */
+      font-size: 16px;
+    }
+  }
+
+  [data-component="SbField"] [data-part="control"]::placeholder {
+    color: rgb(var(--sb-color-description));
+  }
+
+  [data-component="SbField"] input[type="password"] {
+    /* approved-override: the login mockup's spaced dots */
+    letter-spacing: 0.12em;
+  }
+
+  [data-component="SbField"] textarea[data-part="control"] {
+    height: auto;
+    /* approved-override: the mockup's 10 px, centring a line in 44 px */
+    padding-block: 10px;
+    resize: vertical;
+  }
+
+  [data-component="SbField"] [data-part="select"] {
+    position: relative;
+    display: block;
+    color: rgb(var(--sb-color-description));
+  }
+
+  [data-component="SbField"] [data-part="select"] > select {
+    appearance: none;
+    /* approved-override: room for the 16 px chevron, 12 px from the end */
+    padding-inline-end: 36px;
+  }
+
+  [data-component="SbField"] [data-part="select"] > svg {
+    position: absolute;
+    top: 50%;
+    inset-inline-end: var(--sb-space-sm);
+    translate: 0 -50%;
+    pointer-events: none;
+  }
+
+  [data-component="SbField"] [data-part="control"][aria-invalid="true"] {
+    border-color: rgb(var(--sb-color-warning));
+  }
+
+  [data-component="SbField"] [data-part="control"]:disabled {
+    border-color: rgb(var(--sb-color-disabled));
+    color: rgb(var(--sb-color-disabled));
+  }
+
+  [data-component="SbField"] [data-part="control"]:focus-visible {
+    /* approved-override: the focus ring's 2 px line and 2 px offset */
+    outline: 2px solid rgb(var(--sb-color-accent));
+    outline-offset: 2px;
+  }
+}

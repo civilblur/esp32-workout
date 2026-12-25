@@ -1,0 +1,24 @@
+/* A modal dialog fills the viewport and draws the scrim itself; its box is a child. No click on the scrim closes it.
+   `[open]`: a closed dialog stays hidden. */
+@layer components {
+  dialog.sb-modal[open] {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    background-color: rgb(var(--sb-color-scrim) / var(--sb-opacity-scrim));
+    color: rgb(var(--sb-color-on-surface));
+    text-align: start;
+  }
+
+  dialog.sb-modal::backdrop {
+    background-color: transparent;
+  }
+}

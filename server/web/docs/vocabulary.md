@@ -1,0 +1,185 @@
+# Vocabulary registry
+
+Every name is built from these terms. Add a term here, with its meaning, in the change that first uses it. A term's
+meaning never changes.
+
+## Grammar
+
+- Token: `--sb-{category}-{role}[-{variant}][-{state}][-{property}]`; component token
+  `--sb-{component}[-{part}]-{property}`.
+- Prop: `[function][region…][bound][Base][target]`, or a standalone state adjective.
+- Component `Sb{Noun}`; its props `Sb{Component}Props`; a shared union `Sb{Noun}`; a prop mixin `Sb{Concern}Props`.
+- Files: `components/SbX/` holds `SbX.tsx`, `SbX.css`, `index.ts`, `README.md`, `SbX.test.tsx`, `SbX.examples.tsx`.
+- DOM: `data-component="SbX"`, `data-part="{part}"`, `data-{state}` present or absent.
+- Utility: `{css-property}-sb-{token suffix}` (`p-sb-md`, `bg-sb-surface`, `text-sb-body-md`).
+
+## Token categories
+
+| Term | Meaning |
+| --- | --- |
+| `color` | A colour role |
+| `space` | A spacing step (utilities use it as Tailwind `spacing`) |
+| `text` | A text size step |
+| `type` | A typography role: size, weight, leading, tracking, case |
+| `gradient` | One of the allowed gradients |
+| `duration` | A motion duration |
+| `width` | The widest a page (`page`) or a layer (`layer`) grows |
+| `opacity` | An alpha a colour is mixed with |
+| `font` | The font family |
+
+## Token properties
+
+`size`, `weight`, `leading` (line height), `tracking` (letter spacing), `case` (`uppercase` or `none`), `family` (of
+`font`).
+
+## Text steps (ruling W4)
+
+One scale, in rem; a type role's step is the text size of that name. `md` is 15 px here, not 16.
+Tailwind's default text sizes are cleared.
+
+| `xs` | `sm` | `md` | `lg` | `xl` | `2xl` | `3xl` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 12 px | 14 px | 15 px | 18 px | 32 px | 40 px | 72 px |
+
+## Type roles
+
+| Name | Meaning | Size / weight, case |
+| --- | --- | --- |
+| `label-xs` | Label | 12 / 500, UPPERCASE, 0.14em |
+| `label-sm` | Button | 14 / 500, UPPERCASE, 0.12em |
+| `body-md` | Details, sublines | 15 / 400 |
+| `title-lg` | List row title | 18 / 400 |
+| `headline-xl` | Page title | 32 / 300, UPPERCASE, 0.04em |
+| `display-2xl` | Readout | 40 / 300, tabular |
+| `display-3xl` | Hero number | 72 / 300, tabular |
+
+## Space steps (ruling W5)
+
+| `2xs` | `xs` | `sm` | `md` | `lg` | `xl` |
+| --- | --- | --- | --- | --- | --- |
+| 4 px | 8 px | 12 px | 16 px | 24 px | 32 px |
+
+## Duration steps
+
+`short` (150 ms), `medium` (300 ms).
+
+## Token roles
+
+| Term | Meaning |
+| --- | --- |
+| `surface` | The page background |
+| `on-surface` | Primary text on `surface` (`on-X`: a foreground that meets contrast on `X`) |
+| `description` | Dim text |
+| `outline` | Lines and dividers |
+| `accent` | What matters now: marks and fills |
+| `strong` | Variant: the form of a role that is safe for text (`accent-strong`) |
+| `container` | Variant: the tinted fill of a role (`accent-container`) |
+| `warning` | A reminder, refusal or error |
+| `disabled` | Unavailable: tracks, disabled marks, scroll thumb |
+| `hover` | A pointer over a control (`opacity-hover`: the state layer's tint) |
+| `scrim` | The veil behind a layer |
+| `group` | A muscle group's colour; the key follows (`color-group-chest`) |
+| `gradient` | See the categories |
+| `fade` | An angled fade of a fill (`gradient-accent-fade`) |
+| `area` | The top-down fill under a chart line (`gradient-accent-area`) |
+
+## Group keys
+
+`shoulders`, `traps`, `chest`, `back`, `core`, `glutes`, `forearms`, `calves`, `biceps`, `triceps`, `quads`,
+`hamstrings`: the muscle groups. Their hues (`blue`, `orange`, `violet`, `yellow`, `magenta`, `green`) are source
+names only and never appear in a token name.
+
+## Layers
+
+| Term | Owns |
+| --- | --- |
+| `foundation` | Tokens, types, mixins, contexts, overlays |
+| `primitives` | Exactly one token family each |
+| `elements` | One interactive or indicating job |
+| `shells` | A slot grammar; presentation and visual states only |
+| `composites` | Behaviour: selection, keyboard, focus, open state |
+| `layouts` | Page geometry and app chrome |
+
+## Props
+
+**Bases:** `size`, `variant`, `color`, `radius`, `elevation`, `gap`, `align`, `justify`, `direction`, `orientation`,
+`overflow`, `wordBreak`, `width`, `height`, `label`, `description`, `title`, `value`, `open`, `checked`, `expanded`,
+`pressed`, `placement`, `layout`, `tone`, `cut`, `fill`, `outline`, `axis`, `level`, `name`, `icon`, `error`, `unit`,
+`options`, `chevron`, `step`, `format`, `footer`, `caption`, `columns`, `rows`, `action`.
+
+| Term | Meaning |
+| --- | --- |
+| `variant` | Visual style or emphasis, never behaviour |
+| `size` | Dimensional step, never a width limit |
+| `direction` | Flex flow of a container's children |
+| `orientation` | The component's own axis |
+| `layout` | With a region: how two inner regions relate |
+| `placement` | With a region: where a sub-element sits (`start`, `end`, `top`) |
+| `align`, `justify` | Cross-axis, main-axis alignment (`SbActionGroup` `align`: where the actions sit along the row) |
+| `tone` | Which colour role a text takes (`default`, `description`, `accent`, `warning`, or `inherit`: the colour of the control around it) |
+| `cut` | The 45° cut corner of a surface, on or off |
+| `fill` | A surface's background: none, the accent container or the accent fade |
+| `outline` | As a prop: a surface's 1 px line, on or off |
+| `axis` | Which way a region scrolls: `y`, `x` or `both` |
+| `level` | A heading's rank in the page's outline: 1, 2 or 3 |
+| `name` | Which icon (on a form control it is HTML's `name`) |
+| `icon` | The icon a control shows; `iconStart`: the one before its text; `iconSize`: its size step |
+| `ariaLabel` | The read-out name, where the visible label is not enough |
+| `error` | What is wrong with a field's value |
+| `unit` | The small word or sign after a value |
+| `options` | A select's choices (`SbOptionItem`) |
+| `chevron` | The `›` of a row that opens something |
+| `step` | How far one press of a stepper goes |
+| `format` | A function turning a value into its text |
+| `caption` | A table's read-out name |
+| `columns`, `rows` | A table's columns (`SbTableColumn`) and data |
+| `rowKey` | A function giving a row's identity |
+| `key`, `header`, `primary` | A column's identity, header text, and whether it is the row's main value |
+| `footer` | The free slot fixed under a layer's body |
+| `lessLabel`, `moreLabel`, `confirmLabel` | The names of the −, + and action buttons (regions `less`, `more`, `confirm`) |
+
+**Icon size steps:** `sm` 16 px, `md` 20 px, `lg` 24 px. **Icon names:** `SbIcon/paths.ts`.
+
+**Component tokens:** `--sb-surface-cut-size` (the cut corner's side), `--sb-card-px` (a card's side padding, which its
+rows reach across).
+
+**Containers:** `sb-shell`: the app shell's width; shells pad more from 600 px of it.
+
+**Field parts:** `control` (the input, select or text area), `select` (the select and its chevron), `content`, `value`
+and `body`, `header`, `title` (a row's and a card's regions).
+
+**Composite parts:** `segment` (one of a segmented switch), `row`, `primary`, `action` (a stacked table row's).
+
+**Parts:** `frame` (a cut surface's line layer), `face` (the layer 1 px inside it). **Regions of a scroller:**
+`viewport` (the element that scrolls; `viewportRef`).
+
+**HTML's own names**, kept as they are: `as`, `className`, `ref`, `htmlFor`, `dateTime`, `type`,
+`onClick`, `name` and `value` of a form control.
+
+**State layer:** the class `sb-state-layer` (hover, pressed and focus of a control).
+
+**Mixin props:** `p` (padding) and `m` (margin), followed by nothing (all), `x` or `y` (axis), `t`, `b`, `s` or `e`
+(side: top, bottom, start, end); `wrap` (children go to more lines), `grow` (takes the free space), `gap`, `width`,
+`maxWidth`. `page` and `layer` are the two `maxWidth` limits.
+
+**Provider and examples:** `theme` (`dark`, `light`, or `system`: follow the preference), `messages` (overrides of the
+catalog's texts), `children` (the free slot), `examples` (what a component shows in the showcase), `internal` (not
+exported by the barrel), `showcase` (the development page rendering every example).
+
+**Regions:** the component's own slot and part names (`label`, `description`, `content`, `header`, `footer`, `menu`,
+`trigger`, `badge`, `action`, `start`, `end`, …).
+
+**Bounds:** `min`, `max`. **Targets:** `Background`, `Text`, `Border`. Positions are logical: `start`, `end`.
+
+**Functions:** `default` (uncontrolled initial value), `on{Base}Change` (state callback), `on{Noun}{Event}` (other
+callbacks), `show` (opt-in visibility), `reserve` (keep space while empty), `render` (render override).
+
+**Row sizes:** `size` of `SbListRow`: `md` 16 px label (the exercise list), `lg` 18 px. **Row tag:** `badgeLabel`, part
+`badge`, plain text.
+
+**Hidden:** `labelHidden` (read out, not shown).
+
+**Data shapes:** `Sb{Noun}Item`.
+
+**States:** `disabled`, `loading`, `busy` (`SbConfirm`: its action is running), `active`, `selected`, `dimmed`, `required`, `readOnly`, `interactive`, `truncate`
+(one line, cut with an ellipsis), `tabular` (digits of equal width).

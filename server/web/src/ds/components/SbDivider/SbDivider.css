@@ -1,0 +1,21 @@
+/* One 1 px line in the outline colour. */
+@layer components {
+  [data-component="SbDivider"] {
+    margin: 0;
+    border: 0;
+    flex-shrink: 0;
+    background-color: rgb(var(--sb-color-outline));
+  }
+
+  [data-component="SbDivider"][data-orientation="horizontal"] {
+    /* approved-override: a hairline's 1 px */
+    height: 1px;
+  }
+
+  [data-component="SbDivider"][data-orientation="vertical"] {
+    /* approved-override: a hairline's 1 px */
+    width: 1px;
+    height: auto;
+    align-self: stretch;
+  }
+}
