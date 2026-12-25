@@ -59,19 +59,21 @@ function playingEntrances(element: Element | null): Animation[] {
 }
 
 /**
- * A closed layer's exit, with motion on: a copy of it, already closed, fades out over the page for the short duration
- * and is then removed. The copy is only a picture: it takes no pointer, no focus and is not read out, so the page
- * takes input at once, however the layer was closed or unmounted. It goes in `body`, not where the layer was: a cut
- * card the layer was opened from would clip it to its own shape.
+ * A closed layer's exit, with motion on: a closed copy of its dialog alone (its scrim is the dialog's own background;
+ * the box is gone at once) fades out over the page for the short duration and is then removed. The copy takes no
+ * pointer, no focus and is not read out, so the page takes input at once, however the layer was closed or unmounted.
+ * It goes in `body`, not where the layer was (a cut card the layer was opened from would clip it), or in the open
+ * dialog the layer was opened from, so it shows over that one. A layer that fills the screen (`data-phone`) came in at
+ * once and goes at once: no copy.
  */
 export function leaveGhost(element: HTMLElement): void {
-  if (!prefersMotion()) return;
-  const ghost = element.cloneNode(true) as HTMLElement;
-  ghost.removeAttribute('open');
-  for (const named of [ghost, ...ghost.querySelectorAll('[id]')]) named.removeAttribute('id');
+  if (!prefersMotion() || element.hasAttribute('data-phone')) return;
+  const ghost = element.cloneNode(false) as HTMLElement;
+  for (const name of ['open', 'id', 'aria-labelledby', 'aria-describedby']) ghost.removeAttribute(name);
   ghost.setAttribute('data-leaving', '');
   ghost.setAttribute('aria-hidden', 'true');
   ghost.inert = true;
-  element.ownerDocument.body.appendChild(ghost);
+  const host = element.parentElement?.closest('dialog[open]') ?? element.ownerDocument.body;
+  host.appendChild(ghost);
   setTimeout(() => ghost.remove(), durationValues.short);
 }

@@ -78,16 +78,37 @@ test('a closed layer leaves a copy of its dialog alone in body with motion on, a
   const ghost = document.querySelector<HTMLElement>('[data-leaving]')!;
   // Over the page, not inside what held the layer (a cut card would clip it).
   expect(ghost.parentElement).toBe(document.body);
-  // A picture only: closed, out of reach and of the reading order, without ids that would clash.
+  // Its scrim only: no box, closed, out of reach and of the reading order, without an id that would clash.
+  expect(ghost.childNodes).toHaveLength(0);
   expect(ghost).not.toHaveAttribute('open');
   expect(ghost.inert).toBe(true);
   expect(ghost).toHaveAttribute('aria-hidden', 'true');
-  expect(ghost.querySelector('[id]')).toBeNull();
   expect(ghost.id).toBe('');
-  expect(ghost).toHaveTextContent('Pair a device');
+  expect(ghost).not.toHaveAttribute('aria-labelledby');
   act(() => vi.advanceTimersByTime(durationValues.short - 1));
   expect(ghost.isConnected).toBe(true);
   act(() => vi.advanceTimersByTime(1));
   expect(ghost.isConnected).toBe(false);
   parent.remove();
+});
+
+test('a closed copy goes in the open dialog the layer was opened from; a full-screen layer leaves none', () => {
+  setPrefersMotion(true);
+  const outer = document.createElement('dialog');
+  outer.setAttribute('open', '');
+  const inner = document.createElement('dialog');
+  inner.setAttribute('open', '');
+  outer.append(inner);
+  document.body.append(outer);
+  leaveGhost(inner);
+  expect(outer.querySelector('[data-leaving]')?.parentElement).toBe(outer);
+
+  const full = document.createElement('dialog');
+  full.setAttribute('data-phone', '');
+  document.body.append(full);
+  leaveGhost(full);
+  expect(document.body.querySelectorAll(':scope > [data-leaving]')).toHaveLength(0);
+  act(() => vi.advanceTimersByTime(durationValues.short));
+  outer.remove();
+  full.remove();
 });
