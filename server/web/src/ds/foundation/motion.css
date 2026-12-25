@@ -1,0 +1,135 @@
+/* The shared motions (DESIGN-LANGUAGE "Motion"): fades and line draws, each 150–300 ms, played once when a part
+   appears; nothing loops. A component uses them only inside `prefers-reduced-motion: no-preference`, so with reduced
+   motion, or with no answer, every part simply is where it ends. Only transforms, opacity, colour and a line's own
+   paint move: nothing changes a box's size or place in the layout.
+
+   `--sb-page-section-delay` is the page's stagger (SbPage sets it on each section while the page enters); a part inside a
+   section starts with it. */
+
+/* The figure a readout counts up through (SbReadout). */
+@property --sb-readout-count {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+
+/* A section comes in: a fade and a small rise. */
+@keyframes sb-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--sb-space-xs));
+  }
+}
+
+@keyframes sb-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sb-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* The focus ring settles onto its control (the ring's own offset is the end). */
+@keyframes sb-focus-in {
+  from {
+    /* approved-override: 3 px further out than the ring's 2 px offset */
+    outline-offset: 5px;
+    outline-color: rgb(var(--sb-color-accent) / 0);
+  }
+}
+
+/* A line draws from its start (set `transform-origin`). */
+@keyframes sb-draw-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes sb-draw-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* A shape is uncovered from its start to its end (the area under a chart's line, with the line). */
+@keyframes sb-reveal-x {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+/* A cut surface's line: the frame's paint grows from the start; the face hides all but its 1 px edge. */
+@keyframes sb-draw-frame {
+  from {
+    background-size: 0% 100%;
+  }
+}
+
+/* A layer's box. */
+@keyframes sb-layer-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes sb-layer-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+/* A readout's figure counts from 0 to its value (`--sb-readout-count`'s value), shown by the counter while the figure
+   itself is clear: it keeps the figure's width, so nothing beside it moves. */
+@keyframes sb-count {
+  from {
+    --sb-readout-count: 0;
+  }
+}
+
+@keyframes sb-count-hide {
+  from,
+  to {
+    color: transparent;
+  }
+}
+
+@keyframes sb-count-show {
+  from,
+  to {
+    visibility: visible;
+  }
+}
+
+/* A chart's line draws along its length (`--sb-chart-line-length`). */
+@keyframes sb-draw-line {
+  from {
+    stroke-dashoffset: var(--sb-chart-line-length);
+  }
+}
+
+/* The one-shot scan line (SbAppShell): top to bottom of its box (the content's), fading in and out. */
+@keyframes sb-scan {
+  from {
+    transform: translateY(0);
+    opacity: 0;
+  }
+
+  10% {
+    opacity: 1;
+  }
+
+  80% {
+    opacity: 1;
+  }
+
+  to {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}

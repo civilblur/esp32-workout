@@ -1,0 +1,65 @@
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { setPrefersMotion } from '../../../test/setup';
+import { durationValues } from '../tokens/values';
+import { leaveGhost, prefersMotion, useSbEntering } from './motion';
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test('motion is off unless the system has no preference', () => {
+  expect(prefersMotion()).toBe(false);
+  setPrefersMotion(true);
+  expect(prefersMotion()).toBe(true);
+});
+
+test('entering lasts its window once, and only with motion', () => {
+  expect(renderHook(() => useSbEntering(500)).result.current).toBe(false);
+
+  setPrefersMotion(true);
+  const { result, rerender } = renderHook(() => useSbEntering(500));
+  expect(result.current).toBe(true);
+  act(() => vi.advanceTimersByTime(499));
+  rerender();
+  expect(result.current).toBe(true);
+  act(() => vi.advanceTimersByTime(1));
+  expect(result.current).toBe(false);
+  // A render later starts nothing again.
+  rerender();
+  act(() => vi.advanceTimersByTime(1000));
+  expect(result.current).toBe(false);
+});
+
+test('a closed layer leaves a fading copy with motion on, and none without', () => {
+  const parent = document.createElement('div');
+  document.body.append(parent);
+  const layer = document.createElement('dialog');
+  layer.setAttribute('open', '');
+  layer.id = 'layer';
+  layer.innerHTML = '<h2 id="title">Pair a device</h2><button>×</button>';
+  parent.append(layer);
+
+  leaveGhost(layer, parent);
+  expect(parent.querySelector('[data-leaving]')).toBeNull();
+
+  setPrefersMotion(true);
+  leaveGhost(layer, parent);
+  const ghost = parent.querySelector<HTMLElement>('[data-leaving]')!;
+  // A picture only: closed, out of reach and of the reading order, without ids that would clash.
+  expect(ghost).not.toHaveAttribute('open');
+  expect(ghost.inert).toBe(true);
+  expect(ghost).toHaveAttribute('aria-hidden', 'true');
+  expect(ghost.querySelector('[id]')).toBeNull();
+  expect(ghost.id).toBe('');
+  expect(ghost).toHaveTextContent('Pair a device');
+  act(() => vi.advanceTimersByTime(durationValues.short - 1));
+  expect(ghost.isConnected).toBe(true);
+  act(() => vi.advanceTimersByTime(1));
+  expect(ghost.isConnected).toBe(false);
+  parent.remove();
+});

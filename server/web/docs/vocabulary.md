@@ -164,6 +164,12 @@ row over the content), `media`.
 **Component tokens:** `--sb-surface-cut-size` (the cut corner's side), `--sb-card-px` (a card's side padding, which its
 rows reach across).
 
+**Motion's custom properties** (set while a part moves): `--sb-page-section-delay` (a section's place in the page's
+stagger; the parts inside start with it), `--sb-chart-wave` (a column's or square's step in a chart's wave),
+`--sb-chart-along` (how far along the plot a point is, 0 to 1), `--sb-chart-line-length` (a chart line's length),
+`--sb-readout-count` (the figure a count-up shows) and `--sb-readout-count-end` (its value),
+`--sb-app-shell-marker-offset` and `--sb-app-shell-marker-size` (the menu marker's place and size along the list).
+
 **Containers:** `sb-shell`: the app shell's width; shells pad more from 600 px of it.
 
 **Field parts:** `control` (the input, select or text area), `select` (the select and its chevron), `content`, `value`
@@ -177,7 +183,13 @@ and `body`, `header`, `title` (a row's and a card's regions).
 **HTML's own names**, kept as they are: `as`, `className`, `ref`, `htmlFor`, `dateTime`, `type`,
 `onClick`, `name` and `value` of a form control.
 
-**State layer:** the class `sb-state-layer` (hover, pressed and focus of a control).
+**State layer:** the class `sb-state-layer` (hover, pressed and focus of a control); `sb-state-line` adds the hover
+line (a 1 px accent line along a hovered or focused control's bottom edge).
+
+**Motion:** `entering` (`data-entering`: a part's entrance runs), `leaving` (`data-leaving`: the closed copy of a
+layer, fading out), `countUp` (a readout's whole number counts up from 0 when it first shows). Parts: `marker` (the
+menu's sliding current mark), `scan` (the one-shot scan line), `count` and `figure` (a counting readout's counter and
+its figure), `value` (a chart's value label).
 
 **Mixin props:** `p` (padding) and `m` (margin), followed by nothing (all), `x` or `y` (axis), `t`, `b`, `s` or `e`
 (side: top, bottom, start, end); `wrap` (children go to more lines), `grow` (takes the free space), `gap`, `width`,
