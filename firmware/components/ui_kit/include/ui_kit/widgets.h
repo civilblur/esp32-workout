@@ -214,6 +214,9 @@ void place_in_bar(lv_obj_t* obj, BarPlace place);
 // or back (true).
 void set_button_enabled(lv_obj_t* button, bool is_enabled);
 
+// A make_button button's words (one without an icon), changed in place; the button keeps its width.
+void set_button_text(lv_obj_t* button, std::string_view words);
+
 // Keeps a button in its pressed look, outline and words in the accent (a mode that is on), or lets it back.
 void set_button_latched(lv_obj_t* button, bool is_latched);
 

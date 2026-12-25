@@ -30,6 +30,7 @@ HaView::ErrorPlace get_error_place(LoginErrorKind kind) {
     case LoginErrorKind::not_allowed:
     case LoginErrorKind::expired:
     case LoginErrorKind::refused:
+    case LoginErrorKind::failed:
     case LoginErrorKind::storage_failed:
       break;
   }
@@ -72,6 +73,7 @@ std::string to_login_error_text(const LoginError& error) {
     case LoginErrorKind::not_allowed: return get_words(CopyId::ha_not_allowed);
     case LoginErrorKind::expired: return get_words(CopyId::ha_login_expired);
     case LoginErrorKind::storage_failed: return get_words(CopyId::ha_save_failed);
+    case LoginErrorKind::failed: return get_words(CopyId::ha_login_failed);
     case LoginErrorKind::refused: break;
   }
   const std::array<std::string_view, 1> values{error.reason};

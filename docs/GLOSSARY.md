@@ -71,7 +71,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Volume bar | MUSIC's row of 24 rising segments, lit up to the volume; a tap or a drag sets it. | Level bars |
 | Session pill | The status bar's `● ROUTINE B · B1`, shown on every tab while a session runs; a tap goes back to it. | Status word |
 | Code boxes | The row of one box per digit that shows a code being typed (the pairing code): filled, the caret box (where the next digit goes), empty, or all marked wrong. | Text field |
-| Number pad | The on-screen digit keys (1–9, then 0 and delete) under the code boxes. | Keyboard |
+| Number pad | The on-screen digit keys (1–9, then 0 and delete) under the code boxes or the code field. The empty cell left of the 0 can hold an action key (VERIFY on the Home Assistant page's two-factor step). | Keyboard |
 | Layer | A box over the screen, one of three kinds (DESIGN-LANGUAGE "Close or back"): a look or quick choice (a frame with × as its only exit), an edit page (a full page with ‹ BACK and a button that says its effect), a confirm box (CANCEL and the named action). | Menu |
 | Toggle | An outlined button that stays on or off, several of a group at once (the exercise editor's secondary groups). | Switch row |
 | Drag handle | The grip (six dots) at the right end of a row in the routine editor's REORDER mode. A press on it lifts the row at once (a long press anywhere on the row too): the lifted row follows the finger, the others slide to open the gap where it would land, the list scrolls by itself near the page's top or bottom edge, and the release drops it there. Each row moves within its own list (the main list with the variant block, or its variant). | Handle |

@@ -40,14 +40,15 @@ HaController::HaController(const AppPorts& ports, Hooks hooks) : ports_(ports), 
   previous_on_login_outcome_ = std::move(service.on_login_outcome);
   service.on_login_outcome = [this, alive = std::weak_ptr<bool>(alive_)](const LoginOutcome& outcome) {
     if (alive.expired()) return;
-    ports_.scheduler.post_job([this, alive, number = login_number_, outcome] {
-      if (!alive.expired() && number == login_number_ && entry_.is_waiting) apply_outcome(outcome);
+    ports_.scheduler.post_job([this, alive, outcome] {
+      if (!alive.expired() && entry_.is_waiting) apply_outcome(outcome);
     });
   };
 }
 
 HaController::~HaController() {
   *alive_ = false;
+  if (is_login_pending()) ports_.home_assistant.cancel_login();  // left: its reply stores nothing
   ports_.home_assistant.on_login_outcome = std::move(previous_on_login_outcome_);
   wipe(password_);
   wipe(entry_.code);
@@ -255,7 +256,7 @@ void HaController::verify() {
 }
 
 void HaController::leave_two_factor() {
-  ++login_number_;
+  ports_.home_assistant.cancel_login();
   entry_.is_waiting = false;
   wipe(entry_.code);
   last_.reset();
@@ -273,12 +274,15 @@ void HaController::log_out() {
   is_logging_out_ = true;
   const shared::Result<void> result = ports_.home_assistant.log_out();
   is_logging_out_ = false;
-  ++login_number_;
   clear_password();
   entry_ = {};
   entry_.has_erase_failed = !result;
   last_.reset();
   show();
+}
+
+bool HaController::is_login_pending() const {
+  return entry_.is_waiting || (last_ && last_->kind == LoginOutcomeKind::needs_two_factor) || is_wrong_code(last_);
 }
 
 void HaController::clear_password() {

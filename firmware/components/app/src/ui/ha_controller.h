@@ -2,8 +2,10 @@
 // Settings' Home Assistant page (internal to the app slice; GLOSSARY "Home Assistant page") and the typing pages behind
 // its fields. It lives from the row's tap until back leaves the page. While it lives it holds HaService's
 // on_login_outcome (given back after). Every page change runs from a posted job, never inside the tap's own event; an
-// answer (a login's outcome, FIND's search) is posted as a job too, and one for a login or a search the page has left
-// is dropped. The password is held only until LOG IN sends it, then cleared; neither it, a token nor a two-factor code
+// answer (a login's outcome, FIND's search) is posted as a job too. A login the page leaves (‹ on the two-factor step,
+// the page closed while a login or its code step is pending) is cancelled in the service (HaService::cancel_login), so
+// its reply stores nothing; an answer already posted is dropped as no login is waiting. A search the page has left is
+// dropped too. The password is held only until LOG IN sends it, then cleared; neither it, a token nor a two-factor code
 // is ever logged. Runs on the main loop.
 #include <cstdint>
 #include <functional>
@@ -57,6 +59,7 @@ class HaController {
   void ask_log_out();
   void log_out();
   void clear_password();
+  bool is_login_pending() const;  // a login on its way, or its two-factor step on show
 
   AppPorts ports_;
   Hooks hooks_;
@@ -67,7 +70,6 @@ class HaController {
   home_assistant::HaEntry entry_;
   std::string password_;  // typed, until LOG IN: a secret
   std::optional<home_assistant::LoginOutcome> last_;  // the newest answer to this page's login
-  uint32_t login_number_ = 0;  // bumped when the page leaves a login: its answer is dropped
   uint32_t find_number_ = 0;   // bumped per search, and when the form is left: an older answer is dropped
   bool is_logging_out_ = false;  // log_out's own status change rebuilds nothing
   std::function<void(const home_assistant::LoginOutcome&)> previous_on_login_outcome_;

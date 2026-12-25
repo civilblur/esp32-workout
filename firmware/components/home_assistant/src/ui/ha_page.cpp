@@ -87,8 +87,6 @@ void build_form(HaPage& page, const ui_kit::Page& made, const HaPageCallbacks& c
   lv_obj_t* foot = add_foot(page.screen);
   page.log_in = ui_kit::make_button(foot, {get_words(CopyId::ha_log_in), {}}, ui_kit::ButtonStyle::filled,
                                     callbacks.on_log_in);
-  page.logging_in = ui_kit::make_button(foot, {get_words(CopyId::ha_logging_in), {}}, ui_kit::ButtonStyle::filled, {});
-  ui_kit::set_button_enabled(page.logging_in, false);
 }
 
 void update_form(const HaPage& page, const HaView& view) {
@@ -113,8 +111,7 @@ void update_form(const HaPage& page, const HaView& view) {
   ui_kit::set_field_error(page.username, is_credentials);
   ui_kit::set_field_error(page.password, is_credentials);
 
-  set_shown(page.log_in, !view.is_busy);
-  set_shown(page.logging_in, view.is_busy);
+  ui_kit::set_button_text(page.log_in, view.log_in_text);  // LOG IN, or Logging in… (off) while busy
   ui_kit::set_button_enabled(page.log_in, view.can_log_in);
 }
 

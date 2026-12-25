@@ -131,8 +131,8 @@ LoginError make_login_error(shared::Error error, std::string_view error_code) {
   if (error_code == "invalid_code") return {LoginErrorKind::wrong_code};
   if (error_code == "user_not_allowed" || error_code == "not_allowed") return {LoginErrorKind::not_allowed};
   if (error_code == "login_expired" || error_code == "invalid_flow") return {LoginErrorKind::expired};
-  const std::string_view reason = error_code.empty() ? shared::to_error_name(error) : error_code;
-  return {LoginErrorKind::refused, std::string{reason}};
+  if (error_code.empty()) return {LoginErrorKind::failed};  // to_error_name is for logs, never for a screen
+  return {LoginErrorKind::refused, std::string{error_code}};
 }
 
 bool is_ha_url_error(LoginErrorKind kind) {

@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/src/service/ha_service.cpp at a4cb6b61; changed: log member; shared::WsClient; no pattern lock, `session` migration, templates, streamed resources, time zone, home location or server time; session writes and log-out fail closed; post_resource, log_out (revoke), the outgoing gate, the message cap and the quiet window added; a failed login's LoginError; a refused refresh backs off on every path
+// Copied from esp32-music-display components/home_assistant/src/service/ha_service.cpp at a4cb6b61; changed: log member; shared::WsClient; no pattern lock, `session` migration, templates, streamed resources, time zone, home location or server time; session writes and log-out fail closed; post_resource, log_out (revoke), the outgoing gate, the message cap and the quiet window added; a failed login's LoginError; cancel_login; a refused refresh backs off on every path
 #include "home_assistant/service/ha_service.h"
 
 #include <algorithm>
@@ -148,10 +148,14 @@ void HaService::send_two_factor_code(std::string code) {
   send_login_step(encode_login_two_factor(code), {});
 }
 
-shared::Result<void> HaService::erase_session() {
-  ++login_count_;  // a reply still on its way must not log in again
+void HaService::cancel_login() {
+  ++login_count_;  // a reply still on its way is the cancelled login's
   login_flow_id_.clear();
   login_ha_url_.clear();  // off the outgoing allowlist
+}
+
+shared::Result<void> HaService::erase_session() {
+  cancel_login();  // a reply still on its way must not log in again
   return drop_session();
 }
 

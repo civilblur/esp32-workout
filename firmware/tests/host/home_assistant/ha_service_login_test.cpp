@@ -1,4 +1,4 @@
-// Copied from esp32-music-display tests/host/home_assistant/ha_service_login_test.cpp at a4cb6b61; changed: this repo's fakes, no pattern lock or `session` migration; 401, one refresh at a time, 403 page and log tests added; status connecting during the boot refresh; login errors as kinds
+// Copied from esp32-music-display tests/host/home_assistant/ha_service_login_test.cpp at a4cb6b61; changed: this repo's fakes, no pattern lock or `session` migration; 401, one refresh at a time, 403 page and log tests added; status connecting during the boot refresh; login errors as kinds; cancel_login
 #include "home_assistant/service/ha_service.h"
 
 #include <doctest/doctest.h>
@@ -362,4 +362,44 @@ TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a refresh whose tokens write 
   CHECK(service.has_session());
   CHECK(ws.start_count == 1);
   CHECK(log_lines.size() == 2);  // the failed write, then "token refreshed"
+}
+
+TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a reply after cancel_login stores no tokens and changes no status") {
+  service.start();
+  std::vector<HaStatus> statuses;
+  service.on_status_changed = [&statuses](HaStatus status) { statuses.push_back(status); };
+  service.start_login("homeassistant.local", "caw", "pw");
+  http.send_reply(0, 200, kInitForm);
+  service.cancel_login();
+  CHECK(service.get_login_ha_url().empty());
+  http.send_reply(1, 200, R"({"type":"create_entry","result":"c0de"})");
+  CHECK(http.pending.size() == 2);  // no code exchange sent
+  CHECK_FALSE(last_outcome.has_value());
+  CHECK_FALSE(service.has_session());
+  CHECK_FALSE(store.read_string("tokens").has_value());
+  CHECK(statuses.empty());
+  CHECK(service.get_status() == HaStatus::logged_out);
+}
+
+TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a code exchange answered after cancel_login stores no tokens") {
+  send_login_to_exchange("homeassistant.local");
+  service.cancel_login();
+  http.send_reply(2, 200, R"({"access_token":"A","expires_in":1800,"refresh_token":"R","token_type":"Bearer"})");
+  CHECK_FALSE(service.has_session());
+  CHECK_FALSE(store.read_string("tokens").has_value());
+  CHECK(ws.start_count == 0);
+}
+
+TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: an existing session survives cancel_login") {
+  write_session(1'000'000);
+  service.start();
+  ws.open();
+  ws.receive(R"({"type":"auth_required"})");
+  ws.receive(R"({"type":"auth_ok"})");
+  REQUIRE(service.get_status() == HaStatus::connected);
+  service.cancel_login();
+  CHECK(service.has_session());
+  CHECK(service.get_status() == HaStatus::connected);
+  CHECK(store.read_string("tokens").has_value());
+  CHECK(service.get_ha_url() == "http://homeassistant.local:8123");
 }

@@ -48,7 +48,7 @@ COPY(server_address_hint, "192.168.1.20:8787", "192.168.1.20:8787", "192.168.1.2
 COPY(address_invalid, "Not a server address", "Not a server address", "Not a server address")
 // Settings → Home Assistant (GLOSSARY "Home Assistant page", HomeAssistant.dc.html): the row, the login form, the
 // two-factor step, the logged-in page and its log-out confirm; the Home Assistant status words. ha_refused's {0} is
-// Home Assistant's own reason, as it sends it. The label above the status is sync_status.
+// Home Assistant's own reason, as it sends it (only when it sent one; else ha_login_failed). The label above the status is sync_status.
 COPY(home_assistant, "Home Assistant", "Home Assistant", "Home Assistant")
 COPY(ha_not_logged_in, "Not logged in", "Not logged in", "Not logged in")
 COPY(ha_url, "URL", "URL", "URL")
@@ -74,8 +74,9 @@ COPY(ha_wrong_code, "Wrong code", "Wrong code", "Wrong code")
 COPY(ha_not_allowed, "User isn't allowed to log in", "User isn't allowed to log in", "User isn't allowed to log in")
 COPY(ha_login_expired, "Login took too long. Try again.", "Login took too long. Try again.", "Login took too long. Try again.")
 COPY(ha_refused, "Home Assistant refused the login: {0}", "Home Assistant refused the login: {0}", "Home Assistant refused the login: {0}")
+COPY(ha_login_failed, "Login failed. Try again.", "Login failed. Try again.", "Login failed. Try again.")
 COPY(ha_save_failed, "Couldn't save the login. Try again.", "Couldn't save the login. Try again.", "Couldn't save the login. Try again.")
-COPY(ha_erase_failed, "Couldn't erase the login. Try again.", "Couldn't erase the login. Try again.", "Couldn't erase the login. Try again.")
+COPY(ha_erase_failed, "Logged out. The stored login couldn't be erased.", "Logged out. The stored login couldn't be erased.", "Logged out. The stored login couldn't be erased.")
 // The page under Allmänt with "Börja om" (GLOSSARY "Reset page"), as iOS's "Överför eller återställ".
 COPY(reset, "Återställ", "重設", "Reset")
 COPY(done, "Klar", "完成", "Done")

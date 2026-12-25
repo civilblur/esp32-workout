@@ -92,7 +92,7 @@ TEST_CASE("make_login_error names the cause") {
   CHECK_FALSE(home_assistant::is_ha_url_error(LoginErrorKind::wrong_code));
 }
 
-TEST_CASE("make_login_error gives known abort reasons their kind, and names an unknown one") {
+TEST_CASE("make_login_error gives known abort reasons their kind, names an unknown one, and only Home Assistant's") {
   using home_assistant::LoginErrorKind;
   using home_assistant::make_login_error;
   using shared::Error;
@@ -101,7 +101,12 @@ TEST_CASE("make_login_error gives known abort reasons their kind, and names an u
   const home_assistant::LoginError odd = make_login_error(Error::remote_rejected, "odd_reason");
   CHECK(odd.kind == LoginErrorKind::refused);
   CHECK(odd.reason == "odd_reason");
-  CHECK(make_login_error(Error::remote_rejected, "").reason == "remote_rejected");
+  // Without Home Assistant's own code: no internal error name for a screen.
+  for (const Error error : {Error::remote_rejected, Error::protocol_invalid, Error::too_large, Error::outgoing_refused}) {
+    const home_assistant::LoginError plain = make_login_error(error, "");
+    CHECK(plain.kind == LoginErrorKind::failed);
+    CHECK(plain.reason.empty());
+  }
 }
 
 TEST_CASE("encode_login_start sends this device's client id") {

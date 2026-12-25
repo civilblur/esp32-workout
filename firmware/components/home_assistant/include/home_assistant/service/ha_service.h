@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/include/home_assistant/service/ha_service.h at a4cb6b61; changed: shared::WsClient; log member; no pattern lock, `session` migration, templates, streamed resources, time zone, home location or server time; post_resource, log_out, the outgoing gate (server address), the message cap, the quiet window (is_resent); a failed login's LoginError
+// Copied from esp32-music-display components/home_assistant/include/home_assistant/service/ha_service.h at a4cb6b61; changed: shared::WsClient; log member; no pattern lock, `session` migration, templates, streamed resources, time zone, home location or server time; post_resource, log_out, the outgoing gate (server address), the message cap, the quiet window (is_resent); a failed login's LoginError; cancel_login
 #pragma once
 
 #include <array>
@@ -62,6 +62,9 @@ class HaService final : public HaConnection {
   void set_network_up(bool is_up);
   void start_login(std::string ha_url_input, std::string username, std::string password);
   void send_two_factor_code(std::string code);
+  // The owner left a login (‹ on the two-factor step, the page closed): a reply still on its way is dropped (stores no
+  // tokens, changes no status) and the login's URL leaves the outgoing allowlist. A session already there stays.
+  void cancel_login();
   // The user's log out: cancels a login in progress, erases the login and the tokens, stops the socket, logged_out.
   // An error means the store may still hold them (the tokens emptied if it could); the session is gone either way.
   shared::Result<void> erase_session();

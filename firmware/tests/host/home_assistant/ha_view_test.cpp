@@ -156,6 +156,9 @@ TEST_CASE_FIXTURE(ViewFixture, "ha_view: the other refusals read as the spec's w
   CHECK(make_ha_view(service, &outcome).error_place == HaView::ErrorPlace::form);
   outcome = make_failure(Error::storage_failed);
   CHECK(make_ha_view(service, &outcome).error == "Couldn't save the login. Try again.");
+  outcome = make_failure(Error::remote_rejected);  // no code from Home Assistant: no internal error name
+  CHECK(make_ha_view(service, &outcome).error == "Login failed. Try again.");
+  CHECK(make_ha_view(service, &outcome).error_place == HaView::ErrorPlace::form);
 }
 
 TEST_CASE_FIXTURE(ViewFixture, "ha_view: an error waits while a new login is on its way") {
@@ -172,7 +175,7 @@ TEST_CASE_FIXTURE(ViewFixture, "ha_view: a log-out that could not erase the logi
   entry.has_erase_failed = true;
   const HaView view = make_ha_view(service, nullptr, entry);
   CHECK(view.mode == HaView::Mode::form);
-  CHECK(view.error == "Couldn't erase the login. Try again.");
+  CHECK(view.error == "Logged out. The stored login couldn't be erased.");
   CHECK(view.error_place == HaView::ErrorPlace::form);
 }
 

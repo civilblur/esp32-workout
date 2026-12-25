@@ -21,8 +21,7 @@ struct HaPage {
   lv_obj_t* find = nullptr;
   lv_obj_t* url_line = nullptr;  // under URL: the search, or a URL error
   lv_obj_t* error = nullptr;     // under PASSWORD
-  lv_obj_t* log_in = nullptr;    // one of the two shows
-  lv_obj_t* logging_in = nullptr;
+  lv_obj_t* log_in = nullptr;    // its words: view.log_in_text
   // The two-factor step.
   lv_obj_t* code = nullptr;
   lv_obj_t* code_line = nullptr;

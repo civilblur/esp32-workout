@@ -59,7 +59,10 @@ lv_obj_t* open_text_entry_page(const TextEntrySpec& spec) {
   ReturnKey done{spec.return_word,
                  [textarea, on_done = spec.on_done] {
                    if (!on_done) return;
-                   run_later([on_done, typed = std::string(lv_textarea_get_text(textarea))] { on_done(typed); });
+                   // Moved on, never copied: a password typed here has no copy left behind in this closure.
+                   run_later([on_done, typed = std::string(lv_textarea_get_text(textarea))]() mutable {
+                     on_done(std::move(typed));
+                   });
                  },
                  [max_bytes, allows_empty](std::string_view typed) {
                    return typed.size() <= max_bytes && (allows_empty || !typed.empty());
