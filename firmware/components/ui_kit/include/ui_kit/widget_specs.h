@@ -30,6 +30,14 @@ struct HeatMapSpec {
 // One progress mark (a set of an exercise): logged, the one up next, or still to do.
 enum class MarkTone { done, next, open };
 
+// The boxes a code of digits is typed into (GLOSSARY "Code boxes"), length of them.
+struct CodeBoxesSpec {
+  std::string digits;
+  int32_t length = 6;
+  bool is_wrong = false;  // the code was refused: every box in warn, no caret
+  bool has_caret = true;  // the box after the digits shows where the next one goes
+};
+
 // One weight chip on a side of the dumbbell drawing.
 struct DumbbellChip {
   int32_t weight_g = 0;

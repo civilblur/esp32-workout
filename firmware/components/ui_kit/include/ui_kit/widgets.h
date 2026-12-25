@@ -356,6 +356,20 @@ struct TextEntrySpec {
 // screen; its first child is the status bar.
 lv_obj_t* open_text_entry_page(const TextEntrySpec& spec);
 
+// ---- Code entry ----
+
+// One box per digit in a full-width row, Size::code_box tall, Gap::in_line apart and twice that in the middle
+// (Pairing.dc.html).
+lv_obj_t* make_code_boxes(lv_obj_t* parent, const CodeBoxesSpec& spec);
+// Shows spec in the boxes; their number stays the one they were made with.
+void update_code_boxes(lv_obj_t* boxes, const CodeBoxesSpec& spec);
+
+// The number pad (GLOSSARY): 1-9, then an empty cell, 0 and delete, in rows of 3 outlined keys Size::touch tall,
+// Gap::in_line apart; full width.
+lv_obj_t* make_number_pad(lv_obj_t* parent, std::function<void(char digit)> on_digit, std::function<void()> on_delete);
+// false: every key is drawn off and dim and takes no tap; true: normal again. May be called from a key's own tap.
+void set_number_pad_enabled(lv_obj_t* pad, bool is_enabled);
+
 // ---- Frames and layers (DESIGN-LANGUAGE "Close or back") ----
 
 // A box with a 1 px separator outline whose top-right corner is cut at 45 degrees over 16 px (the corner filled with

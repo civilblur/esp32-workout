@@ -10,6 +10,7 @@
 //   ui_kit.confirm           the confirm box
 //   ui_kit.session_parts     the session's bar, heat map, progress marks and line, steppers and split button
 //   ui_kit.set_menu          the same with the split button's menu open
+//   ui_kit.code_entry        code boxes (3 digits and the caret; a wrong code) over the number pad
 #include <array>
 #include <cstdio>
 #include <string>
@@ -863,6 +864,151 @@ void open_set_menu_screen() {
   tap_centre(get_last_child(session_split));
 }
 
+// ---- Code boxes and the number pad (plan 4 task 10) ----
+
+lv_obj_t* get_pad_key(lv_obj_t* pad, int32_t row, int32_t column) { return get_child(get_child(pad, row), column); }
+
+// 6 boxes of one width on one row, Size::code_box tall, 8 px apart and 16 before the 4th; digits fills them in turn,
+// the caret box after them (not when wrong). Child 0 of a box is its digit, child 1 its caret line.
+lv_obj_t* get_code_box(lv_obj_t* boxes, int32_t index) { return get_child(get_child(boxes, index / 3), index % 3); }
+
+void check_code_boxes(lv_obj_t* screen, lv_obj_t* boxes, std::string_view digits, bool is_wrong) {
+  lv_obj_update_layout(screen);
+  const std::string what = std::string(is_wrong ? "wrong " : "") + "code box ";
+  const bool is_in_halves = lv_obj_get_child_count(boxes) == 2 &&
+                            lv_obj_get_child_count(get_child(boxes, 0)) == 3 &&
+                            lv_obj_get_child_count(get_child(boxes, 1)) == 3;
+  expect(is_in_halves, what + "count is not two halves of 3");
+  if (!is_in_halves) return;
+  const lv_area_t first = get_area(get_code_box(boxes, 0));
+  // The boxes fill the width between the screen's insets.
+  expect_px(first.x1, 20, what + "0's x1");
+  expect_px(get_area(get_code_box(boxes, 5)).x2, 459, what + "5's x2");
+  for (int32_t index = 0; index < 6; ++index) {
+    const std::string name = what + std::to_string(index);
+    lv_obj_t* box = get_code_box(boxes, index);
+    const lv_area_t area = get_area(box);
+    expect_px(area.y1, first.y1, name + "'s y1");
+    expect_px(lv_area_get_height(&area), 52, name + "'s height");
+    // They share the width: a remainder of the division makes some 1 px wider.
+    expect(std::abs(lv_area_get_width(&area) - lv_area_get_width(&first)) <= 1, name + " is not the first's width");
+    if (index > 0) {
+      expect_px(area.x1 - get_area(get_code_box(boxes, index - 1)).x2 - 1, index == 3 ? 16 : 8, "the gap before " + name);
+    }
+    const bool is_filled = static_cast<size_t>(index) < digits.size();
+    const bool is_caret = !is_wrong && static_cast<size_t>(index) == digits.size();
+    const lv_color_t border = is_wrong    ? ui_kit::kColorWarn
+                              : is_caret  ? ui_kit::kColorAccent
+                              : is_filled ? ui_kit::kColorSecondaryLabel
+                                          : ui_kit::kColorSeparator;
+    expect_colour(lv_obj_get_style_border_color(box, LV_PART_MAIN), border, name + "'s outline");
+    expect_px(lv_obj_get_style_border_width(box, LV_PART_MAIN), 1, name + "'s outline width");
+    const std::string shown = lv_label_get_text(get_child(box, 0));
+    expect(shown == (is_filled ? std::string(1, digits[static_cast<size_t>(index)]) : std::string()),
+           name + " shows \"" + shown + "\"");
+    lv_obj_t* caret = get_child(box, 1);
+    expect(lv_obj_has_flag(caret, LV_OBJ_FLAG_HIDDEN) != is_caret, name + (is_caret ? " has no caret" : " has a caret"));
+    if (!is_caret) continue;
+    const lv_area_t line = get_area(caret);
+    expect_px(lv_area_get_width(&line), 1, "the caret's width");
+    expect_px(lv_area_get_height(&line), 24, "the caret's height");
+    expect_px(line.y1 - area.y1, 14, "the caret's top in its box");
+    expect(std::abs((line.x1 - area.x1) - (area.x2 - line.x2)) <= 1, "the caret is not centred");
+    expect_pixel(screen, line.x1, line.y1, ui_kit::kColorAccent, "the caret's pixel");
+  }
+}
+
+void open_code_entry_screen() {
+  static std::string typed;
+  static int32_t deletes = 0;
+  typed.clear();
+  deletes = 0;
+  lv_obj_t* screen = ui_kit::make_screen();
+  lv_obj_set_flex_flow(screen, LV_FLEX_FLOW_COLUMN);
+  ui_kit::make_nav_bar(screen, plain("Pair with the server"), [] {}, to_bilingual(CopyId::back, {copy::Language::en, {}}));
+  lv_obj_t* column = ui_kit::make_scroll_column(screen);
+  lv_obj_set_height(column, 0);
+  lv_obj_set_flex_grow(column, 1);
+  lv_obj_t* boxes = ui_kit::make_code_boxes(column, {.digits = "417"});
+  lv_obj_t* wrong = ui_kit::make_code_boxes(column, {.digits = "417209", .is_wrong = true});
+  lv_obj_t* pad = ui_kit::make_number_pad(column, [](char digit) { typed += digit; }, [] { ++deletes; });
+  lv_screen_load(screen);
+  ui_kit::settle_layout(screen);
+
+  check_code_boxes(screen, boxes, "417", false);
+  check_code_boxes(screen, wrong, "417209", true);
+  ui_kit::update_code_boxes(boxes, {.digits = ""});
+  check_code_boxes(screen, boxes, "", false);
+  ui_kit::update_code_boxes(boxes, {.digits = "41720", .has_caret = false});
+  lv_obj_update_layout(screen);
+  expect(lv_obj_has_flag(get_child(get_code_box(boxes, 5), 1), LV_OBJ_FLAG_HIDDEN), "a caret without has_caret");
+  expect_colour(lv_obj_get_style_border_color(get_code_box(boxes, 5), LV_PART_MAIN), ui_kit::kColorSeparator,
+                "the empty box's outline without has_caret");
+  ui_kit::update_code_boxes(boxes, {.digits = "417209", .is_wrong = true});
+  check_code_boxes(screen, boxes, "417209", true);
+  ui_kit::update_code_boxes(boxes, {.digits = "417"});
+  check_code_boxes(screen, boxes, "417", false);
+
+  // The pad: 4 rows of 3 cells on one grid, 48 px rows, 8 px apart; the bottom left cell is empty.
+  expect_px(static_cast<int32_t>(lv_obj_get_child_count(pad)), 4, "the pad's rows");
+  if (lv_obj_get_child_count(pad) != 4) return;
+  for (int32_t row = 0; row < 4; ++row) {
+    expect_px(static_cast<int32_t>(lv_obj_get_child_count(get_child(pad, row))), 3, "a pad row's cells");
+    for (int32_t column_index = 0; column_index < 3; ++column_index) {
+      const std::string name = "pad cell " + std::to_string(row) + "/" + std::to_string(column_index);
+      const lv_area_t area = get_area(get_pad_key(pad, row, column_index));
+      const lv_area_t top = get_area(get_pad_key(pad, 0, column_index));
+      expect_px(area.x1, top.x1, name + "'s x1");
+      expect_px(area.x2, top.x2, name + "'s x2");
+      expect_px(lv_area_get_height(&area), 48, name + "'s height");
+      if (row > 0) {
+        expect_px(area.y1 - get_area(get_pad_key(pad, row - 1, column_index)).y2 - 1, 8, "the row gap over " + name);
+      }
+      if (column_index > 0) {
+        expect_px(area.x1 - get_area(get_pad_key(pad, row, column_index - 1)).x2 - 1, 8, "the gap left of " + name);
+      }
+    }
+  }
+  lv_obj_t* empty = get_pad_key(pad, 3, 0);
+  expect(!lv_obj_has_flag(empty, LV_OBJ_FLAG_CLICKABLE) && lv_obj_get_child_count(empty) == 0 &&
+             lv_obj_get_style_border_width(empty, LV_PART_MAIN) == 0,
+         "the bottom left cell is not empty");
+
+  constexpr std::array<std::array<int32_t, 2>, 10> kDigitCells{
+      {{0, 0}, {0, 1}, {0, 2}, {1, 0}, {1, 1}, {1, 2}, {2, 0}, {2, 1}, {2, 2}, {3, 1}}};
+  lv_obj_t* seven = get_pad_key(pad, 2, 0);
+  lv_obj_t* erase = get_pad_key(pad, 3, 2);
+  tap_centre(seven);
+  expect(typed == "7", "a tap on 7 typed \"" + typed + "\"");
+  typed.clear();
+  for (const auto& cell : kDigitCells) tap_centre(get_pad_key(pad, cell[0], cell[1]));
+  expect(typed == "1234567890", "the digit keys typed \"" + typed + "\"");
+  tap_centre(erase);
+  expect_px(deletes, 1, "on_delete's calls");
+  tap_centre(empty);
+  expect(typed == "1234567890" && deletes == 1, "the empty cell acted");
+
+  hold(seven);
+  expect_colour(lv_obj_get_style_bg_color(seven, LV_PART_MAIN), ui_kit::kColorAccentFill, "a pressed key");
+  typed.clear();
+  ui_kit::set_number_pad_enabled(pad, false);  // under the held finger
+  release();
+  expect(typed.empty(), "a key disabled under the finger acted");
+  tap_centre(seven);
+  tap_centre(erase);
+  expect(typed.empty() && deletes == 1, "a disabled pad took a tap");
+  expect_colour(lv_obj_get_style_border_color(seven, LV_PART_MAIN), ui_kit::kColorOff, "a disabled key's outline");
+  expect_colour(lv_obj_get_style_text_color(get_child(seven, 0), LV_PART_MAIN), ui_kit::kColorSecondaryLabel,
+                "a disabled key's digit");
+  expect_colour(lv_obj_get_style_text_color(get_child(erase, 0), LV_PART_MAIN), ui_kit::kColorSecondaryLabel,
+                "a disabled delete key's icon");
+  ui_kit::set_number_pad_enabled(pad, true);
+  expect_colour(lv_obj_get_style_border_color(seven, LV_PART_MAIN), ui_kit::kColorSeparator, "a key's outline");
+  expect_colour(lv_obj_get_style_text_color(get_child(seven, 0), LV_PART_MAIN), ui_kit::kColorLabel, "a key's digit");
+  tap_centre(seven);
+  expect(typed == "7", "an enabled pad again typed \"" + typed + "\"");
+}
+
 }  // namespace
 
 void add_sim_scenarios_ui_kit(std::vector<SimScenario>& scenarios) {
@@ -893,6 +1039,7 @@ void add_sim_scenarios_ui_kit(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "ui_kit.confirm", open_confirm_screen);
   add_sim_scenario(scenarios, "ui_kit.session_parts", open_session_parts_screen);
   add_sim_scenario(scenarios, "ui_kit.set_menu", open_set_menu_screen);
+  add_sim_scenario(scenarios, "ui_kit.code_entry", open_code_entry_screen);
 }
 
 }  // namespace sim

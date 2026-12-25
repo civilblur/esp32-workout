@@ -66,6 +66,8 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Play ring | The round play/pause button, ringed by the track position: ticks round a 76 px disc on MUSIC, a plain ring in the media bar. | Media bar |
 | Volume bar | MUSIC's row of 24 rising segments, lit up to the volume; a tap or a drag sets it. | Level bars |
 | Session pill | The status bar's `● ROUTINE B · B1`, shown on every tab while a session runs; a tap goes back to it. | Status word |
+| Code boxes | The row of one box per digit that shows a code being typed (the pairing code): filled, the caret box (where the next digit goes), empty, or all marked wrong. | Text field |
+| Number pad | The on-screen digit keys (1–9, then 0 and delete) under the code boxes. | Keyboard |
 | Layer | A box over the screen, one of three kinds (DESIGN-LANGUAGE "Close or back"): a look or quick choice (a frame with × as its only exit), an edit page (a full page with ‹ BACK and a button that says its effect), a confirm box (CANCEL and the named action). | Menu |
 | Toggle | An outlined button that stays on or off, several of a group at once (the exercise editor's secondary groups). | Switch row |
 | Split button | A button in two parts: the main action, and a chevron that opens a menu of the rarer actions for the same thing. | |

@@ -85,6 +85,7 @@ enum class Size {
   figure_title,  // 48: the muscle figures beside the exercise editor's title
   picture,       // 232: the how-to picture
   note_field,    // 86: a three-line text field
+  code_box,      // 52: one digit of a code being typed
 };
 
 int32_t gap(Gap gap);
