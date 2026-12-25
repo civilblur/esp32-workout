@@ -118,3 +118,10 @@ export function groupWeeksByMonth<W extends { start: string }>(
   }
   return groups;
 }
+
+/** A polyline's length, for drawing it along itself. */
+export function lineLength(xs: number[], ys: number[]): number {
+  let length = 0;
+  for (let i = 1; i < xs.length; i++) length += Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!);
+  return Math.ceil(length);
+}

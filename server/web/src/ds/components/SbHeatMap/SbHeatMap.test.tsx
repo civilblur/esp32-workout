@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { setTestWidth } from '../../../../test/setup';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { setPrefersMotion, setTestWidth } from '../../../../test/setup';
+import { CHART_ENTER_MS } from '../../foundation/motion';
 import { heatMapWidth, SbHeatMap, type SbHeatWeek } from './SbHeatMap';
 
 const none = [false, false, false, false, false, false, false];
@@ -107,4 +108,24 @@ test('heatMapWidth is the narrowest map that shows every week', () => {
   const width = heatMapWidth(mondays(13));
   expect(shownAt(width)).toBe(13);
   expect(shownAt(width - 1)).toBe(12);
+});
+
+test('with motion the squares fill in one wave once: oldest week first, top to bottom', () => {
+  vi.useFakeTimers();
+  setPrefersMotion(true);
+  render(<SbHeatMap label={label} weeks={weeks} />);
+  const root = document.querySelector('[data-component="SbHeatMap"]')!;
+  expect(root).toHaveAttribute('data-entering');
+  const wave = (week: string) => cells(week).map((c) => (c as SVGElement).style.getPropertyValue('--sb-chart-wave'));
+  expect(wave('2026-09-28')).toEqual(['0', '1', '2', '3', '4', '5', '6']);
+  expect(wave('2026-10-12')).toEqual(['2', '3', '4']);
+  act(() => vi.advanceTimersByTime(CHART_ENTER_MS));
+  expect(root).not.toHaveAttribute('data-entering');
+  expect(wave('2026-09-28')).toEqual(['', '', '', '', '', '', '']);
+  vi.useRealTimers();
+});
+
+test('without motion nothing enters', () => {
+  render(<SbHeatMap label={label} weeks={weeks} />);
+  expect(document.querySelector('[data-component="SbHeatMap"]')).not.toHaveAttribute('data-entering');
 });

@@ -5,6 +5,7 @@ import { formatValue } from '../../foundation/chart/format';
 import { useChartCursor } from '../../foundation/chart/useChartCursor';
 import { useElementWidth } from '../../foundation/chart/useElementWidth';
 import { cx } from '../../foundation/cx';
+import { CHART_ENTER_MS, useSbEntering, WAVE_COLUMNS } from '../../foundation/motion';
 import { useSbMessages } from '../../foundation/SbProvider';
 import type { SbGroupKey } from '../../tokens/source';
 import { SbBox } from '../SbBox';
@@ -47,13 +48,15 @@ const TOTAL_BAR = 12;
 const barName = (bar: SbBarItem, months: readonly string[]): string =>
   bar.label ?? (/^\d{4}-\d{2}-\d{2}$/.test(bar.key) ? formatDay(bar.key, months) : bar.key);
 
-/** A row of small bars, one a week (WebStats' muscle groups). */
+/** A row of small bars, one a week (WebStats' muscle groups). When it appears its bars grow from the baseline in a
+ * quick wave, oldest first (with motion on). */
 export function SbBars({ label, bars, average, max, colorGroup, className, style, ...rest }: SbBarsProps) {
   const messages = useSbMessages().chart;
   const gradientId = useId();
   const averageId = useId();
   const { ref: plotRef, width } = useElementWidth();
   const { active, hover, markProps } = useChartCursor(bars.length);
+  const entering = useSbEntering(CHART_ENTER_MS);
 
   const slot = width / bars.length;
   // Never wider than its slot less a 2 px gap, never under 1 px.
@@ -81,6 +84,7 @@ export function SbBars({ label, bars, average, max, colorGroup, className, style
     // The series colour is the caller's group, one of twelve tokens.
     style: colorGroup ? ({ ...style, '--sb-chart-series': `var(--sb-color-group-${colorGroup})` } as CSSProperties) : style,
     'data-component': 'SbBars',
+    'data-entering': entering || undefined,
   };
   if (bars.length === 0) {
     return (
@@ -116,6 +120,7 @@ export function SbBars({ label, bars, average, max, colorGroup, className, style
                   className="sb-chart-mark"
                   data-key={bar.key}
                   data-active={i === active || undefined}
+                  style={entering ? ({ '--sb-chart-wave': Math.min(i, WAVE_COLUMNS) } as CSSProperties) : undefined}
                   role="img"
                   aria-label={`${barName(bar, messages.months)}: ${[formatValue(bar.main), ...notes(bar)].join(', ')}`}
                   onPointerEnter={() => hover(i)}

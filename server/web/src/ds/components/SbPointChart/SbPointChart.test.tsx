@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { setTestWidth } from '../../../../test/setup';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { setPrefersMotion, setTestWidth } from '../../../../test/setup';
+import { CHART_ENTER_MS } from '../../foundation/motion';
 import { SbPointChart, type SbChartPoint } from './SbPointChart';
 
 const points: SbChartPoint[] = [
@@ -229,4 +230,22 @@ test('valueText and dayText are read in place of the value, its label and the da
   expect(row).toHaveTextContent('OCT 202652.5 KG × 8Routine A');
   // The label over the point stays.
   expect(document.querySelector('svg')).toHaveTextContent('×8');
+});
+
+test('with motion the line draws along its length once, each point as the line reaches it', () => {
+  vi.useFakeTimers();
+  setPrefersMotion(true);
+  render(<SbPointChart {...props} />);
+  const root = document.querySelector('[data-component="SbPointChart"]')!;
+  expect(root).toHaveAttribute('data-entering');
+  const line = document.querySelector<SVGElement>('[data-part="line"]')!;
+  expect(Number(line.style.getPropertyValue('--sb-chart-line-length'))).toBeGreaterThan(0);
+  const along = [...circles()].map((c) => Number((c as SVGElement).style.getPropertyValue('--sb-chart-along')));
+  expect(along[0]).toBe(0);
+  expect(along[2]).toBe(1);
+  expect(along[1]).toBeCloseTo(1 / 3);
+  act(() => vi.advanceTimersByTime(CHART_ENTER_MS));
+  expect(root).not.toHaveAttribute('data-entering');
+  expect(line.style.getPropertyValue('--sb-chart-line-length')).toBe('');
+  vi.useRealTimers();
 });

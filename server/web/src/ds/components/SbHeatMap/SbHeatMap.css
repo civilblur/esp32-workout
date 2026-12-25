@@ -22,3 +22,14 @@
     stroke-width: 1px;
   }
 }
+
+/* Motion: while the map enters, its squares fill in one quick wave (each the short fade, `--sb-chart-wave` steps after the
+   first), after its section's stagger. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-component="SbHeatMap"][data-entering] [data-state] {
+      animation: sb-fade-in var(--sb-duration-short) var(--sb-easing-enter)
+        calc(var(--sb-page-section-delay, 0ms) + var(--sb-chart-wave, 0) * var(--sb-delay-wave)) backwards;
+    }
+  }
+}

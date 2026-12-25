@@ -64,3 +64,25 @@
     cursor: pointer;
   }
 }
+
+/* Motion: while the chart enters, its line draws from the first point to the last (the medium duration, at an even
+   pace), the area under it is uncovered with it, and each point and value shows as the line reaches it (`--sb-chart-along`, 0 to
+   1). The grid and the axes stand still. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-component="SbPointChart"][data-entering] [data-part="line"] {
+      stroke-dasharray: var(--sb-chart-line-length);
+      animation: sb-draw-line var(--sb-duration-medium) linear var(--sb-page-section-delay, 0ms) backwards;
+    }
+
+    [data-component="SbPointChart"][data-entering] [data-part="area"] {
+      animation: sb-reveal-x var(--sb-duration-medium) linear var(--sb-page-section-delay, 0ms) backwards;
+    }
+
+    [data-component="SbPointChart"][data-entering] circle,
+    [data-component="SbPointChart"][data-entering] [data-part="value"] {
+      animation: sb-fade-in var(--sb-duration-short) var(--sb-easing-enter)
+        calc(var(--sb-page-section-delay, 0ms) + var(--sb-chart-along, 0) * var(--sb-duration-medium)) backwards;
+    }
+  }
+}

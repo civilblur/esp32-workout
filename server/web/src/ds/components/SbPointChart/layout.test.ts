@@ -1,4 +1,4 @@
-import { dayNumber, formatDay, groupWeeksByMonth, monthTicks, niceTicks, scaleX, thinTicks } from './layout';
+import { dayNumber, formatDay, groupWeeksByMonth, lineLength, monthTicks, niceTicks, scaleX, thinTicks } from './layout';
 
 test('days are counted from 1970-01-01', () => {
   expect(dayNumber('1970-01-01')).toBe(0);
@@ -47,4 +47,10 @@ test('weeks group by the month of their Monday', () => {
 
 test('a day reads as day, month and year', () => {
   expect(formatDay('2026-11-20')).toBe('20 Nov 2026');
+});
+
+test("a line's length, rounded up, for drawing it along itself", () => {
+  expect(lineLength([0, 3, 3], [0, 4, 10])).toBe(11);
+  expect(lineLength([0, 1], [0, 1])).toBe(2);
+  expect(lineLength([5], [5])).toBe(0);
 });
