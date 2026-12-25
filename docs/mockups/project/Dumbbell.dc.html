@@ -68,7 +68,7 @@ button{font-family:inherit;cursor:pointer}
 
     <div style="margin-top: auto; padding-top: 12px; display: flex; flex-direction: column; gap: 12px">
       <sc-if value="{{short}}" hint-placeholder-val="{{ false }}">
-        <div style="padding: 8px 12px; border: 1px solid {{c.warn}}; color: {{c.warn}}; font-size: 16px; line-height: 20px">Short of 0.5 kg chips: need 8, you own 6</div>
+        <div style="padding: 8px 12px; border: 1px solid {{c.warn}}; color: {{c.warn}}; font-size: 16px; line-height: 20px">Short of 0.5 kg plates: need 8, you own 6</div>
       </sc-if>
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
         <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
@@ -94,24 +94,24 @@ class Component extends DCLogic {
 
     // Side view of one dumbbell in a 440 x 124 box; the right side mirrors the left.
     const W = 440, cy = 52, gripL = 170, gripW = 100;
-    const chipW = (kg) => kg >= 2.5 ? 26 : kg >= 1.25 ? 22 : 18;
-    const chipH = (kg) => Math.round(32 + kg * 28);
+    const plateW = (kg) => kg >= 2.5 ? 26 : kg >= 1.25 ? 22 : 18;
+    const plateH = (kg) => Math.round(32 + kg * 28);
     const side = [2.5, 0.5, 0.5]; // heaviest nearest the grip
     const solid = (x, y, w, h) => ({ x, y, w, h, border: c.dim, style: 'solid', bg: c.bg });
     const innerCollar = solid(gripL - 8, cy - 14, 8, 28);
-    const chips = [];
-    const chipLabels = [];
+    const plates = [];
+    const plateLabels = [];
     let cur = innerCollar.x - 2;
     side.forEach((kg) => {
-      const w = chipW(kg), h = chipH(kg), x = cur - w;
+      const w = plateW(kg), h = plateH(kg), x = cur - w;
       const missing = short && kg === 0.5;
-      chips.push({
+      plates.push({
         x, y: Math.round(cy - h / 2), w, h,
         border: missing ? c.warn : c.accent,
         style: missing ? 'dashed' : 'solid',
         bg: missing ? c.bg : 'linear-gradient(' + c.accentFill + ', ' + c.accentFill + '), ' + c.bg
       });
-      chipLabels.push({ x: x - 6, w: w + 12, text: String(kg), color: missing ? c.warn : c.fg });
+      plateLabels.push({ x: x - 6, w: w + 12, text: String(kg), color: missing ? c.warn : c.fg });
       cur = x - 4;
     });
     const endCollar = solid(cur - 6, cy - 11, 6, 22);
@@ -119,10 +119,10 @@ class Component extends DCLogic {
     const sleeve = solid(sleeveStart, cy - 4, innerCollar.x - sleeveStart, 8);
     const grip = solid(gripL, cy - 5, gripW, 10);
     const mirror = (p) => Object.assign({}, p, { x: W - p.x - p.w });
-    // Sleeves first, so the chips (filled with the background) sit on top of them.
+    // Sleeves first, so the plates (filled with the background) sit on top of them.
     const parts = [sleeve, mirror(sleeve), grip, endCollar, mirror(endCollar), innerCollar, mirror(innerCollar)]
-      .concat(chips, chips.map(mirror));
-    const labels = chipLabels.concat(chipLabels.map(mirror), [{ x: gripL, w: gripW, text: '1.25', color: c.dim }]);
+      .concat(plates, plates.map(mirror));
+    const labels = plateLabels.concat(plateLabels.map(mirror), [{ x: gripL, w: gripW, text: '1.25', color: c.dim }]);
 
     const loadedColor = short ? c.fg : c.accentText;
     const alt = short

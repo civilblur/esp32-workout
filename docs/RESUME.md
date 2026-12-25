@@ -163,7 +163,7 @@ on the Wi-Fi network the board was paired on?
 - Dashboard: with no training yet the year reads "0 of 51" (weeks before you started count).
 - Look: the light theme's faded-button contrasts below AA (pinned in `tokens.test.ts`); hover tint 0.06 has no design
   source; the exercise list's 16 px; the top bar title 18 vs 20 px; the side menu cuts a long user name; the
-  calculator's 56 × 56 stepper; same-weight chips merge as on the device.
+  calculator's 56 × 56 stepper; same-weight plates merge as on the device.
 - Firmware carry: the device's new routine short name is the first word cut to 5 letters, the web's the first letter
   (spec); the device should match.
 
@@ -178,7 +178,7 @@ on the Wi-Fi network the board was paired on?
 - With a read-only journal the rest countdown is hidden (fix planned in the final wave).
 - Log a real set and reboot: it is still there.
 - The rest timer.
-- The dumbbell layer's loads vs your real chips.
+- The dumbbell layer's loads vs your real plates.
 - Log the entered or the loaded dumbbell weight (8 kg or 8.25 kg)? (open question 1 below)
 - Boot screen: confirm the glow/red/gradient exception (docs/DESIGN-LANGUAGE.md, "Boot screen exception").
 - Safe start: add SHOW LOG once a log viewer exists?

@@ -62,9 +62,9 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Theme | DARK or LIGHT, a device setting kept in NVS; the web app has its own. | |
 | Reminder | The notice that it has been X days since the last session. | Heads-up |
 | Heads-up | The earlier notice that the reminder day is near (default 1 day before X). | Reminder |
-| Weight chip | One removable plate for a dumbbell handle (owner's word), defined by you: its weight and how many you own. | |
-| Handle | The dumbbell bar the chips slide onto, defined by you like the chips: name, weight, how many you own; one is the default. Its weight counts in the exercise weight. | |
-| Dumbbell view | The drawing, on tap of a dumbbell exercise's weight, of one dumbbell with the weight chips to load on each side. The weight is per dumbbell. Titled DUMBBELL LOAD on screen; it also offers the other load the owned chips make (USE). | |
+| Weight plate | One removable plate for a dumbbell handle (owner's word), defined by you: its weight and how many you own. Its record type and data keys on the wire, and in the server's database, keep the older name `weight_chip` (`protocol/README.md`), so devices and records from before keep syncing; `chip` otherwise means the ESP32 silicon or a UI chip. | |
+| Handle | The dumbbell bar the plates slide onto, defined by you like the plates: name, weight, how many you own; one is the default. Its weight counts in the exercise weight. | |
+| Dumbbell view | The drawing, on tap of a dumbbell exercise's weight, of one dumbbell with the weight plates to load on each side. The weight is per dumbbell. Titled DUMBBELL LOAD on screen; it also offers the other load the owned plates make (USE). | |
 | How-to layer | The look layer behind the session screen's how-to button and the exercise editor's How to row, headed HOW TO · the exercise's name (two lines before a long name is cut): the exercise's picture with its note beside it (NOTE), then its how-to (STEPS) at full width, a step a line, its typed number hanging left of its wrapped lines; without a note, STEPS stands beside the picture. The body scrolls, a 2 px thumb at its right. | Exercise how-to |
 | Session screen | The screen for logging sets: the session's exercise list with one shared form beside it, for the selected exercise. | Session |
 | Session page | The web app's session screen (`/session`; a routine not started yet: `/session?routine=<id>&variant=<n>`): the session's exercise list with one shared form, beside it on a wide page, under it on a phone. Opened from the dashboard's split bar, OTHER ROUTINE or the session pill; like the device it starts nothing until the first LOG SET. Not the login cookie ("Web session"). | Web session |
@@ -96,7 +96,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Term | Meaning | Not to be confused with |
 | --- | --- | --- |
 | Journal | The device's durable record store on its flash: every exercise, routine, session and set, as records with ids. | Event log |
-| Seed data | The owner's exercises, Routines A and B, the rotation, the settings, the default dumbbell handle and the two weight chips, with fixed ids in `protocol/seed.json`, applied by the server on every start (an edit or hide wins) and by the device on its first start; editable like any record. | |
+| Seed data | The owner's exercises, Routines A and B, the rotation, the settings, the default dumbbell handle and the two weight plates, with fixed ids in `protocol/seed.json`, applied by the server on every start (an edit or hide wins) and by the device on its first start; editable like any record. | |
 | Account | A web app login: user name and password; all accounts see the same data. | Device |
 | Pairing code | The 6 digits the web app shows for 10 minutes; typed on the device, traded once for a device token. It dies with the web session that asked for it. | |
 | Device token | The device's secret for the sync API; the server keeps only its hash; revoked from the web app. | |

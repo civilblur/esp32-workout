@@ -58,15 +58,15 @@ button{cursor:pointer}
 
       <div style="display: flex; flex-wrap: wrap; align-items: stretch; gap: 24px">
 
-        <section aria-labelledby="h-chips" style="flex: 1 1 21.5rem; min-width: 0; display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+        <section aria-labelledby="h-plates" style="flex: 1 1 21.5rem; min-width: 0; display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
           <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px 24px 24px">
-            <h2 id="h-chips" style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">WEIGHT CHIPS</h2>
+            <h2 id="h-plates" style="margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">WEIGHT PLATES</h2>
             <div style="overflow-x: auto">
               <div style="min-width: 18.5rem">
                 <div style="display: grid; grid-template-columns: 96px 136px 44px; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid {{c.line}}; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">
                   <span style="text-align: right">WEIGHT</span><span>OWNED</span><span></span>
                 </div>
-                <sc-for list="{{chips}}" as="k" hint-placeholder-count="3">
+                <sc-for list="{{plates}}" as="k" hint-placeholder-count="3">
                   <div style="display: grid; grid-template-columns: 96px 136px 44px; justify-content: space-between; align-items: center; gap: 8px; min-height: 64px; border-bottom: 1px solid {{c.line}}">
                     <span style="text-align: right; font-size: 18px; font-variant-numeric: tabular-nums">{{k.w}}<span style="font-size: 15px; color: {{c.dim}}"> KG</span></span>
                     <div style="display: flex; align-items: center; justify-content: space-between; border: 1px solid {{c.line}}">
@@ -79,7 +79,7 @@ button{cursor:pointer}
                 </sc-for>
               </div>
             </div>
-            <button type="button" style="align-self: flex-start; margin-top: auto; min-height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>ADD CHIP</button>
+            <button type="button" style="align-self: flex-start; margin-top: auto; min-height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>ADD PLATE</button>
           </div>
         </section>
 
@@ -138,7 +138,7 @@ button{cursor:pointer}
             </div>
 
             <div style="flex: 2.4 1 22rem; min-width: 0; border-left: 1px solid {{c.line}}; padding: 4px 0 4px 24px">
-              <svg viewBox="0 0 520 196" width="100%" role="img" aria-label="One dumbbell: a 1.25 kg handle with 2.5, 0.5 and 0.5 kg chips on each side, heaviest nearest the grip" style="display: block; max-height: 18rem; font-family: Saira, sans-serif">
+              <svg viewBox="0 0 520 196" width="100%" role="img" aria-label="One dumbbell: a 1.25 kg handle with 2.5, 0.5 and 0.5 kg plates on each side, heaviest nearest the grip" style="display: block; max-height: 18rem; font-family: Saira, sans-serif">
                 <text x="163" y="20" text-anchor="middle" font-size="12" font-weight="500" letter-spacing="1.7" fill="{{c.dim}}">3.5 KG</text>
                 <text x="357" y="20" text-anchor="middle" font-size="12" font-weight="500" letter-spacing="1.7" fill="{{c.dim}}">3.5 KG</text>
                 <path d="M137 32v-4h52v4M331 32v-4h52v4" fill="none" stroke="{{c.line}}" stroke-width="1"></path>
@@ -147,7 +147,7 @@ button{cursor:pointer}
                 <path d="M215 93v14M230 93v14M245 93v14M260 93v14M275 93v14M290 93v14M305 93v14" stroke="{{c.off}}" stroke-width="1"></path>
                 <rect x="192" y="84" width="8" height="32" fill="{{c.bg}}" stroke="{{c.fg}}" stroke-width="1"></rect>
                 <rect x="320" y="84" width="8" height="32" fill="{{c.bg}}" stroke="{{c.fg}}" stroke-width="1"></rect>
-                <sc-for list="{{plates}}" as="p" hint-placeholder-count="6">
+                <sc-for list="{{drawn}}" as="p" hint-placeholder-count="6">
                   <rect x="{{p.x}}" y="{{p.y}}" width="{{p.w}}" height="{{p.h}}" fill="{{c.accentFill}}" stroke="{{c.accentText}}" stroke-width="1"></rect>
                   <text x="{{p.cx}}" y="186" text-anchor="middle" font-size="12" font-weight="500" fill="{{c.fg}}" style="font-variant-numeric: tabular-nums">{{p.label}}</text>
                 </sc-for>
@@ -190,14 +190,14 @@ button{cursor:pointer}
 
   <main style="flex-grow: 1; box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 24px">
 
-    <section aria-labelledby="hp-chips" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+    <section aria-labelledby="hp-plates" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
       <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 16px">
-        <h2 id="hp-chips" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">WEIGHT CHIPS</h2>
+        <h2 id="hp-plates" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">WEIGHT PLATES</h2>
         <div>
           <div style="display: grid; grid-template-columns: minmax(0, 1fr) 138px 44px; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid {{c.line}}; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">
             <span>WEIGHT</span><span>OWNED</span><span></span>
           </div>
-          <sc-for list="{{chips}}" as="k" hint-placeholder-count="3">
+          <sc-for list="{{plates}}" as="k" hint-placeholder-count="3">
             <div style="display: grid; grid-template-columns: minmax(0, 1fr) 138px 44px; align-items: center; gap: 12px; min-height: 64px; border-bottom: 1px solid {{c.line}}">
               <span style="font-size: 18px; line-height: 24px; font-variant-numeric: tabular-nums">{{k.w}}<span style="font-size: 15px; color: {{c.dim}}"> KG</span></span>
               <div role="group" aria-label="{{k.owned}}" style="display: flex; align-items: center; justify-content: space-between; border: 1px solid {{c.line}}">
@@ -209,7 +209,7 @@ button{cursor:pointer}
             </div>
           </sc-for>
         </div>
-        <button type="button" style="align-self: flex-start; height: 44px; box-sizing: border-box; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>ADD CHIP</button>
+        <button type="button" style="align-self: flex-start; height: 44px; box-sizing: border-box; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>ADD PLATE</button>
       </div>
     </section>
 
@@ -273,7 +273,7 @@ button{cursor:pointer}
           </div>
         </div>
 
-        <svg viewBox="100 0 320 196" width="100%" role="img" aria-label="One dumbbell: a 1.25 kg handle with 2.5, 0.5 and 0.5 kg chips on each side, heaviest nearest the grip" style="display: block; font-family: Saira, sans-serif">
+        <svg viewBox="100 0 320 196" width="100%" role="img" aria-label="One dumbbell: a 1.25 kg handle with 2.5, 0.5 and 0.5 kg plates on each side, heaviest nearest the grip" style="display: block; font-family: Saira, sans-serif">
           <text x="163" y="20" text-anchor="middle" font-size="12" font-weight="500" letter-spacing="1.7" fill="{{c.dim}}">3.5 KG</text>
           <text x="357" y="20" text-anchor="middle" font-size="12" font-weight="500" letter-spacing="1.7" fill="{{c.dim}}">3.5 KG</text>
           <path d="M137 32v-4h52v4M331 32v-4h52v4" fill="none" stroke="{{c.line}}" stroke-width="1"></path>
@@ -282,7 +282,7 @@ button{cursor:pointer}
           <path d="M215 93v14M230 93v14M245 93v14M260 93v14M275 93v14M290 93v14M305 93v14" stroke="{{c.off}}" stroke-width="1"></path>
           <rect x="192" y="84" width="8" height="32" fill="{{c.bg}}" stroke="{{c.fg}}" stroke-width="1"></rect>
           <rect x="320" y="84" width="8" height="32" fill="{{c.bg}}" stroke="{{c.fg}}" stroke-width="1"></rect>
-          <sc-for list="{{plates}}" as="p" hint-placeholder-count="6">
+          <sc-for list="{{drawn}}" as="p" hint-placeholder-count="6">
             <rect x="{{p.x}}" y="{{p.y}}" width="{{p.w}}" height="{{p.h}}" fill="{{c.accentFill}}" stroke="{{c.accentText}}" stroke-width="1"></rect>
             <text x="{{p.cx}}" y="186" text-anchor="middle" font-size="12" font-weight="500" fill="{{c.fg}}" style="font-variant-numeric: tabular-nums">{{p.label}}</text>
           </sc-for>
@@ -360,9 +360,9 @@ class Component extends DCLogic {
       current: label === 'MORE' ? 'true' : 'false'
     }));
 
-    const chips = [['2.5', 4], ['1.25', 4], ['0.5', 8]].map(([w, n]) => ({
-      w, n: String(n), owned: w + ' kg chips owned',
-      less: 'One fewer ' + w + ' kg chip', more: 'One more ' + w + ' kg chip', remove: 'Remove the ' + w + ' kg chip'
+    const plates = [['2.5', 4], ['1.25', 4], ['0.5', 8]].map(([w, n]) => ({
+      w, n: String(n), owned: w + ' kg plates owned',
+      less: 'One fewer ' + w + ' kg plate', more: 'One more ' + w + ' kg plate', remove: 'Remove the ' + w + ' kg plate'
     }));
     const handles = [['Dumbbell handle', '1.25', 2, true], ['EZ bar', '4.5', 1, false]].map(([name, w, n, def]) => ({
       name, w, n: String(n), owned: name + ', number owned',
@@ -373,19 +373,19 @@ class Component extends DCLogic {
       less: 'One fewer ' + name, more: 'One more ' + name, remove: 'Remove ' + name
     }));
 
-    // one side, from the grip outward; mirrored on the other side. Height grows with chip weight.
+    // one side, from the grip outward; mirrored on the other side. Height grows with plate weight.
     const side = [{ kg: 2.5, w: 16, h: 120 }, { kg: 0.5, w: 10, h: 64 }, { kg: 0.5, w: 10, h: 64 }];
-    const plates = [];
+    const drawn = [];
     let left = 189, right = 331;
     side.forEach(p => {
       const lx = left - p.w, rx = right;
       const y = 100 - p.h / 2;
-      plates.push({ x: lx, y, w: p.w, h: p.h, cx: lx + p.w / 2, label: String(p.kg) });
-      plates.push({ x: rx, y, w: p.w, h: p.h, cx: rx + p.w / 2, label: String(p.kg) });
+      drawn.push({ x: lx, y, w: p.w, h: p.h, cx: lx + p.w / 2, label: String(p.kg) });
+      drawn.push({ x: rx, y, w: p.w, h: p.h, cx: rx + p.w / 2, label: String(p.kg) });
       left = lx - 8; right = rx + p.w + 8;
     });
 
-    return { c, wide, phone, tabs, menu, chips, handles, plates };
+    return { c, wide, phone, tabs, menu, plates, handles, drawn };
   }
 }
 </script>

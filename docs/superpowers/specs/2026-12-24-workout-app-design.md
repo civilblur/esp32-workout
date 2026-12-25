@@ -88,7 +88,7 @@ Revised 2026-12-24 after an independent review (data-loss risks fixed; version c
   service, light as the owner asked. The firmware's C++ isn't shared: the server only stores records, answers sync and
   runs the graph queries; the suggestion and reminders live on the device. `protocol/fixtures/` keeps both sides in
   step.
-- **Web app (owner, 2026-12-24):** the full interface (edit exercises, routines, weight chips, settings; graphs); the
+- **Web app (owner, 2026-12-24):** the full interface (edit exercises, routines, weight plates, settings; graphs); the
   device is the simplified one. Served by the same binary: a **React + TypeScript** app (owner, 2026-12-24; Vite build, embedded with `rust-embed`), built as a design system with the `new-component-framework` skill (see "Web app framework" below),
   the same design language as the device, dark and light *(my call: the stack)*. Plain HTTP on the LAN at first;
   built PWA-ready (manifest, service worker), so putting HTTPS in front later (a reverse proxy) makes it installable
@@ -148,21 +148,21 @@ Owner, 2026-12-24: the server computes the data points; the device reads them an
 
 ## Dumbbell view
 
-Owner, 2026-12-24: you define your own weight chips; tapping a dumbbell exercise's weight shows how to load one
+Owner, 2026-12-24: you define your own weight plates; tapping a dumbbell exercise's weight shows how to load one
 dumbbell for it. The weight is **per dumbbell** (8 kg = one 8 kg dumbbell, not the total).
 
-- Settings, both user-defined (owner): **weight chips** (weight, how many you own) and **handles** (name, weight, how
+- Settings, both user-defined (owner): **weight plates** (weight, how many you own) and **handles** (name, weight, how
   many you own; one marked default). A dumbbell exercise may name its handle, else the default is used. The weight
   includes the handle (owner: 8 kg with a 1 kg handle = 3.5 kg each side). An exercise uses 2 dumbbells unless set
   otherwise *(my call)*.
-- Per side: `(weight − handle) / 2`, made from the chips, fewest chips first, heaviest nearest the grip; enough only
-  if you own the handles and chips for every dumbbell the exercise uses.
-- **Rounded (owner, 2026-12-24):** the handle and chips rarely make the exact weight (a 1.25 kg handle never gives
+- Per side: `(weight − handle) / 2`, made from the plates, fewest plates first, heaviest nearest the grip; enough only
+  if you own the handles and plates for every dumbbell the exercise uses.
+- **Rounded (owner, 2026-12-24):** the handle and plates rarely make the exact weight (a 1.25 kg handle never gives
   exactly 8 kg), so the view picks the nearest weight they can make and shows it: `7.75 kg ≈ 8`. A tie goes to the
   lighter load, and the next heavier one is shown small beside it. The logged weight stays what you entered
   *(my calls)*.
-- Drawn as a side view: the handle in the middle, chips as bars whose height grows with their weight, each labelled.
-  Small search (a few chip types), done on the device.
+- Drawn as a side view: the handle in the middle, plates as bars whose height grows with their weight, each labelled.
+  Small search (a few plate types), done on the device.
 
 ## Variants (UX)
 

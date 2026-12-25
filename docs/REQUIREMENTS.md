@@ -37,8 +37,8 @@ that dims and sleeps with the room.
 | E4 | The muscle group list is fixed, built in and simple: chest, back, shoulders, biceps, triceps, forearms, abs/core, quads, hamstrings, glutes, calves, traps; with the synergy and antagonist pairs from section 6. | Owner (2026-12-24: "we don't need overly complex or detailed muscle groups") |
 | E5 | An exercise records its equipment (dumbbell, barbell, bodyweight, machine), so the dumbbell view (E7) knows when it applies. | Proposed |
 | E6 | Weight in kg. A dumbbell exercise's weight is **per dumbbell**, not the total (8 kg = one dumbbell of 8 kg). | Owner (2026-12-24) |
-| E7 | **Dumbbell view:** tapping a dumbbell exercise's weight shows a drawing of the dumbbell with the weight chips to load on each side, made from the chips you own. | Owner |
-| E8 | **Weight chips are user-defined:** you list your own weight chips (weight, how many you own). | Owner |
+| E7 | **Dumbbell view:** tapping a dumbbell exercise's weight shows a drawing of the dumbbell with the weight plates to load on each side, made from the plates you own. | Owner |
+| E8 | **Weight plates are user-defined:** you list your own weight plates (weight, how many you own). | Owner |
 | E13 | An exercise has an optional short name (up to 5 letters, e.g. DEADS, CURL) for the session's exercise strip; default: the first word cut to 5 letters. | Proposed (mockups, 2026-12-24) |
 | E14 | **Exercise note:** the owner's own short reminder per exercise (e.g. "Seat at 4", "Grab the 8 kg pair"), up to 160 bytes, shown under NOTE in the session's how-to layer and edited on the device (keyboard) or the web app. How the movement is done is not the note: that is E17. | Owner (2026-12-24); meaning narrowed 2026-12-25 (E17) |
 | E15 | **Exercise image:** each exercise has a picture of the movement. Built-in pictograms for the owner's exercises, one consistent style (wireframe, owner 2026-12-24: dashed start pose, accent end pose, the weight as a target; side view, sideways moves from the feet end); the web app can replace one with an uploaded image, which the server converts for the device. No gradients on the device. | Owner (2026-12-24); style Proposed |
@@ -46,10 +46,10 @@ that dims and sleeps with the room.
 | E17 | **Exercise how-to (owner, 2026-12-25: "add description on how to perform each exercise"):** every exercise has its steps (STEPS on screen; `how` in the record): how to do it, one step per line, up to 600 bytes of plain text. Every seeded exercise comes with its steps (seed revision 1). Edited in the web app (Exercises page, the routine editor); read on the board in the session's how-to layer and from the exercise editor's How to row. Design: `docs/superpowers/specs/2026-12-25-exercise-how-design.md`. | Owner (2026-12-25) |
 | E12 | **Muscle group icons:** every exercise and routine shows an icon of the muscle groups it trains, so a back + biceps day and a chest + triceps day are told apart at a glance. | Owner (2026-12-24) |
 | E12a | The icon is a small body map: front or back figure, primary group solid, secondary groups faint; a routine shows front and back together with all its exercises' groups. | Proposed |
-| E9 | **Handles are user-defined too:** you list your handles (name, weight, how many you own). The exercise weight includes the handle: 8 kg with a 1 kg handle = 3.5 kg of chips on each side. | Owner (2026-12-24) |
-| E9a | A dumbbell exercise can name its handle; otherwise the view uses your default handle. Chips split evenly on both sides, heaviest nearest the grip. | Proposed |
-| E10 | The view loads as many dumbbells as the exercise uses (default 2) and checks you own enough handles and chips for all of them. | Proposed |
-| E11 | **Rounded load:** the chips often can't make the exact weight (a 1.25 kg handle never gives exactly 8 kg), so the view rounds to the nearest weight the handle and chips can make and shows it (`7.75 kg ≈ 8`). | Owner (2026-12-24) |
+| E9 | **Handles are user-defined too:** you list your handles (name, weight, how many you own). The exercise weight includes the handle: 8 kg with a 1 kg handle = 3.5 kg of plates on each side. | Owner (2026-12-24) |
+| E9a | A dumbbell exercise can name its handle; otherwise the view uses your default handle. Plates split evenly on both sides, heaviest nearest the grip. | Proposed |
+| E10 | The view loads as many dumbbells as the exercise uses (default 2) and checks you own enough handles and plates for all of them. | Proposed |
+| E11 | **Rounded load:** the plates often can't make the exact weight (a 1.25 kg handle never gives exactly 8 kg), so the view rounds to the nearest weight the handle and plates can make and shows it (`7.75 kg ≈ 8`). | Owner (2026-12-24) |
 | E11a | A tie goes to the lighter load; the next heavier load is shown small beside it. The logged weight stays what you entered (8 kg) *(my call)*. | Proposed |
 
 ## 4. Routines
@@ -166,7 +166,7 @@ web app through the server's own login). A1 stays as written. Design: `docs/supe
 | Q1 | ~~Where do you define exercises and routines?~~ Answered 2026-12-24: device and web app (Y5, Y7). |
 | Q2 | ~~Graphs where?~~ Answered 2026-12-24: the server computes points, the device draws them (H1a). |
 | Q3 | ~~Muscle groups?~~ Answered 2026-12-24: the fixed simple list (E4). |
-| Q4 | ~~kg?~~ Answered 2026-12-24: kg, per dumbbell, user-defined weight chips (E6–E8). The weight includes the handle (E9). |
+| Q4 | ~~kg?~~ Answered 2026-12-24: kg, per dumbbell, user-defined weight plates (E6–E8). The weight includes the handle (E9). |
 | Q5 | ~~Variants?~~ Answered 2026-12-24: inside the routine, with a good UX (R4). |
 | Q6 | ~~Rest timer?~~ Answered 2026-12-24: per exercise, starts after a set is logged (S5). |
 | Q7 | ~~Reminders to the phone?~~ Answered 2026-12-24: yes, plus small stats in Home Assistant (T5, T7); the notify action is picked in settings (A12). |
