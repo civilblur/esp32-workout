@@ -1,0 +1,117 @@
+/* Generated from source.ts by `npm run tokens`. Never edit. */
+
+:root {
+  --sb-text-xs: 0.75rem;
+  --sb-text-sm: 0.875rem;
+  --sb-text-md: 0.9375rem;
+  --sb-text-lg: 1.125rem;
+  --sb-text-xl: 2rem;
+  --sb-text-2xl: 2.5rem;
+  --sb-text-3xl: 4.5rem;
+  --sb-space-2xs: 4px;
+  --sb-space-xs: 8px;
+  --sb-space-sm: 12px;
+  --sb-space-md: 16px;
+  --sb-space-lg: 24px;
+  --sb-space-xl: 32px;
+  --sb-type-label-xs-size: var(--sb-text-xs);
+  --sb-type-label-xs-weight: 500;
+  --sb-type-label-xs-leading: 1.4;
+  --sb-type-label-xs-tracking: 0.14em;
+  --sb-type-label-xs-case: uppercase;
+  --sb-type-label-sm-size: var(--sb-text-sm);
+  --sb-type-label-sm-weight: 500;
+  --sb-type-label-sm-leading: 1.4;
+  --sb-type-label-sm-tracking: 0.12em;
+  --sb-type-label-sm-case: uppercase;
+  --sb-type-body-md-size: var(--sb-text-md);
+  --sb-type-body-md-weight: 400;
+  --sb-type-body-md-leading: 1.4;
+  --sb-type-body-md-tracking: 0;
+  --sb-type-body-md-case: none;
+  --sb-type-title-lg-size: var(--sb-text-lg);
+  --sb-type-title-lg-weight: 400;
+  --sb-type-title-lg-leading: 1.4;
+  --sb-type-title-lg-tracking: 0;
+  --sb-type-title-lg-case: none;
+  --sb-type-headline-xl-size: var(--sb-text-xl);
+  --sb-type-headline-xl-weight: 300;
+  --sb-type-headline-xl-leading: 1.2;
+  --sb-type-headline-xl-tracking: 0.04em;
+  --sb-type-headline-xl-case: uppercase;
+  --sb-type-display-2xl-size: var(--sb-text-2xl);
+  --sb-type-display-2xl-weight: 300;
+  --sb-type-display-2xl-leading: 1.2;
+  --sb-type-display-2xl-tracking: 0;
+  --sb-type-display-2xl-case: none;
+  --sb-type-display-3xl-size: var(--sb-text-3xl);
+  --sb-type-display-3xl-weight: 300;
+  --sb-type-display-3xl-leading: 1.2;
+  --sb-type-display-3xl-tracking: 0;
+  --sb-type-display-3xl-case: none;
+  --sb-duration-short: 150ms;
+  --sb-duration-medium: 300ms;
+  --sb-font-family: 'Saira Variable', 'Saira', system-ui, sans-serif;
+}
+
+:root,
+[data-theme="dark"] {
+  --sb-color-surface: 11 16 22;
+  --sb-color-on-surface: 242 245 247;
+  --sb-color-description: 154 158 162;
+  --sb-color-outline: 36 75 84;
+  --sb-color-accent: 95 212 230;
+  --sb-color-accent-strong: 95 212 230;
+  --sb-color-accent-container: 21 40 47;
+  --sb-color-on-accent-container: 95 212 230;
+  --sb-color-warning: 230 179 95;
+  --sb-color-disabled: 62 66 72;
+  --sb-color-scrim: 11 16 22;
+  --sb-opacity-scrim: 0.8;
+  --sb-color-group-shoulders: 61 155 255;
+  --sb-color-group-traps: 115 182 253;
+  --sb-color-group-chest: 255 111 31;
+  --sb-color-group-back: 251 151 96;
+  --sb-color-group-core: 165 140 255;
+  --sb-color-group-glutes: 188 172 253;
+  --sb-color-group-forearms: 255 191 26;
+  --sb-color-group-calves: 251 207 92;
+  --sb-color-group-biceps: 255 77 154;
+  --sb-color-group-triceps: 251 127 182;
+  --sb-color-group-quads: 38 209 88;
+  --sb-color-group-hamstrings: 99 220 136;
+}
+
+[data-theme="light"] {
+  --sb-color-surface: 255 255 255;
+  --sb-color-on-surface: 10 10 10;
+  --sb-color-description: 103 103 103;
+  --sb-color-outline: 128 206 223;
+  --sb-color-accent: 0 157 191;
+  --sb-color-accent-strong: 0 128 156;
+  --sb-color-accent-container: 224 243 247;
+  --sb-color-on-accent-container: 0 128 156;
+  --sb-color-warning: 154 100 23;
+  --sb-color-disabled: 201 201 201;
+  --sb-color-scrim: 255 255 255;
+  --sb-opacity-scrim: 0.8;
+  --sb-color-group-shoulders: 0 102 230;
+  --sb-color-group-traps: 3 74 164;
+  --sb-color-group-chest: 232 85 0;
+  --sb-color-group-back: 165 63 3;
+  --sb-color-group-core: 91 46 230;
+  --sb-color-group-glutes: 67 35 164;
+  --sb-color-group-forearms: 201 133 0;
+  --sb-color-group-calves: 144 96 3;
+  --sb-color-group-biceps: 200 0 106;
+  --sb-color-group-triceps: 143 3 77;
+  --sb-color-group-quads: 0 168 50;
+  --sb-color-group-hamstrings: 3 121 38;
+}
+
+:root,
+[data-theme="dark"],
+[data-theme="light"] {
+  --sb-gradient-accent-fade: linear-gradient(135deg, rgb(var(--sb-color-accent) / 0.32) 0px, rgb(var(--sb-color-accent) / 0.24) 24px, rgb(var(--sb-color-accent) / 0.16) 64px, rgb(var(--sb-color-accent) / 0.1) 120px, rgb(var(--sb-color-accent) / 0.06) 200px, rgb(var(--sb-color-accent) / 0.06) 100%);
+  --sb-gradient-accent-area: linear-gradient(180deg, rgb(var(--sb-color-accent) / 0.2) 0%, rgb(var(--sb-color-accent) / 0) 100%);
+}

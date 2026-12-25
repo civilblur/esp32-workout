@@ -1,5 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fontsource-variable/saira';
+import './ds/tokens/theme.css';
 import { AppRoot } from './app/AppRoot';
 
 const root = document.getElementById('root');

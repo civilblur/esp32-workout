@@ -26,6 +26,11 @@ meaning never changes.
 | `opacity` | An alpha a colour is mixed with |
 | `font` | The font family |
 
+## Token properties
+
+`size`, `weight`, `leading` (line height), `tracking` (letter spacing), `case` (`uppercase` or `none`), `family` (of
+`font`).
+
 ## Text steps (ruling W4)
 
 One scale, in rem; a type role's step is the text size of that name. `md` is 15 px here, not 16.
@@ -71,10 +76,16 @@ Tailwind's default text sizes are cleared.
 | `warning` | A reminder, refusal or error |
 | `disabled` | Unavailable: tracks, disabled marks, scroll thumb |
 | `scrim` | The veil behind a layer |
-| `group` | A muscle group's colour |
+| `group` | A muscle group's colour; the key follows (`color-group-chest`) |
 | `gradient` | See the categories |
 | `fade` | An angled fade of a fill (`gradient-accent-fade`) |
 | `area` | The top-down fill under a chart line (`gradient-accent-area`) |
+
+## Group keys
+
+`shoulders`, `traps`, `chest`, `back`, `core`, `glutes`, `forearms`, `calves`, `biceps`, `triceps`, `quads`,
+`hamstrings`: the muscle groups. Their hues (`blue`, `orange`, `violet`, `yellow`, `magenta`, `green`) are source
+names only and never appear in a token name.
 
 ## Layers
 

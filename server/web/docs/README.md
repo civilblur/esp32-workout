@@ -28,7 +28,7 @@ Folders appear as they get their first file.
 | --- | --- | --- | --- |
 | Build a page | `../../../docs/mockups/` (the page's mockup, `RESPONSIVE.md`) | `vocabulary.md`, `anti-patterns.md` | `src/app/`, `src/ds/index.ts` |
 | Create a component | `vocabulary.md` (layers, props) | `anti-patterns.md` | `src/ds/components/`, `src/ds/index.ts` |
-| Add a token | `vocabulary.md` (grammar, steps, roles) | `../../../docs/DESIGN-LANGUAGE.md` | `src/ds/tokens/`, `scripts/` |
+| Add a token | `tokens.md`, `vocabulary.md` (grammar, steps, roles) | `../../../docs/DESIGN-LANGUAGE.md` | `src/ds/tokens/`, `scripts/` |
 | Style something | `anti-patterns.md` | `vocabulary.md` | the component's `.css`, `src/ds/tokens/` |
 | Build a form | `../../../docs/DESIGN-LANGUAGE.md` ("Saving edits") | `vocabulary.md` | `src/app/`, `src/ds/components/` |
 
@@ -62,5 +62,5 @@ Folders appear as they get their first file.
 
 ## Commands
 
-`npm run dev`, `npm run check` (typecheck, lint, tests), `npm run build`. `npm run tokens` and `npm run test:server`
-work once their scripts exist.
+`npm run dev`, `npm run check` (typecheck, lint, tests), `npm run build`, `npm run tokens` (after a token source change).
+`npm run test:server` works once its config exists.
