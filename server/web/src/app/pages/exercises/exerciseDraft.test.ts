@@ -93,6 +93,14 @@ test('names and notes keep to the device limits', () => {
   });
 });
 
+test('the steps keep to 600 bytes', () => {
+  const draft = { ...newExerciseDraft(), name: 'a', primary: 'chest' as const };
+  expect(draft.how).toBe('');
+  expect(validateExercise({ ...draft, how: 'a'.repeat(600) })).toEqual({});
+  expect(validateExercise({ ...draft, how: 'ä'.repeat(300) })).toEqual({});
+  expect(validateExercise({ ...draft, how: `${'ä'.repeat(300)}a` })).toEqual({ how: copy.exercises.stepsError });
+});
+
 test('the equipment select names the handles', () => {
   expect(equipmentOptions(withHandles).map((o) => o.label)).toEqual([
     'Dumbbell, default handle',

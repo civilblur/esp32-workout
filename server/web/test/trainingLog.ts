@@ -64,6 +64,7 @@ export class TrainingLog {
       reps: 10,
       restS: 90,
       note: '',
+      how: '',
       picture: null,
       handleId: null,
     });

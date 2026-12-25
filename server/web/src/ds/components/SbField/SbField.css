@@ -39,6 +39,12 @@
     resize: vertical;
   }
 
+  [data-component="SbField"] textarea[data-part="control"][data-grows] {
+    field-sizing: content;
+    /* approved-override: rows lines, the 10 px above and below and the 1 px lines */
+    min-block-size: calc(var(--sb-field-rows) * 1lh + 22px);
+  }
+
   [data-component="SbField"] [data-part="select"] {
     position: relative;
     display: block;

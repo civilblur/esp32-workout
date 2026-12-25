@@ -20,6 +20,8 @@ const words = copy.exercises;
 
 const NAME_BYTES = 40;
 const NOTE_BYTES = 160;
+/** The server refuses more (`bad_how`). */
+const HOW_BYTES = 600;
 const SHORT_LETTERS = 5;
 
 export type ExerciseDraft = Exercise;
@@ -43,17 +45,24 @@ export function newExerciseDraft(): ExerciseDraft {
     reps: 10,
     restS: 90,
     note: '',
+    how: '',
     picture: null,
     handleId: null,
   };
 }
 
-export function validateExercise(d: ExerciseDraft): { name?: string; primary?: string; note?: string } {
+export function validateExercise(d: ExerciseDraft): {
+  name?: string;
+  primary?: string;
+  note?: string;
+  how?: string;
+} {
   const length = utf8Length(d.name.trim());
   return {
     ...(length < 1 || length > NAME_BYTES ? { name: words.nameError } : {}),
     ...(d.primary === null ? { primary: words.primaryError } : {}),
     ...(utf8Length(d.note) > NOTE_BYTES ? { note: words.noteError } : {}),
+    ...(utf8Length(d.how) > HOW_BYTES ? { how: words.stepsError } : {}),
   };
 }
 

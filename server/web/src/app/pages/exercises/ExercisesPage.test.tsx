@@ -120,6 +120,32 @@ test('the form edits groups, equipment, rest and note', async () => {
   });
 });
 
+test('NOTE comes before STEPS, and the steps are edited and saved as written', async () => {
+  const { user, api } = await open(`/exercises/${idOf('Shoulder press')}`);
+  const note = screen.getByRole('textbox', { name: words.note });
+  const steps = screen.getByRole('textbox', { name: words.steps });
+  expect(note.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(note).toHaveAttribute('placeholder', words.notePlaceholder);
+  expect(steps).toHaveAccessibleDescription(words.stepsHelp);
+  // The seeded exercise comes with its steps, one per line.
+  expect((steps as HTMLTextAreaElement).value).toMatch(/^1\. .*\n2\. /);
+  await user.clear(steps);
+  await user.type(steps, '1. Up.{Enter}2. Down.');
+  await user.click(save());
+  expect(written(api)[0]![0]!.data).toMatchObject({ how: '1. Up.\n2. Down.', note: '' });
+});
+
+test('steps over 600 bytes are said under their field, and nothing is written', async () => {
+  const { user, api } = await open(`/exercises/${idOf('Shoulder press')}`);
+  const steps = () => screen.getByRole('textbox', { name: words.steps });
+  await user.clear(steps());
+  await user.click(steps());
+  await user.paste('x'.repeat(601));
+  await user.click(save());
+  expect(steps()).toHaveAccessibleDescription(`${words.stepsHelp} ${words.stepsError}`);
+  expect(api.writeRecords).not.toHaveBeenCalled();
+});
+
 test('save_stale_keeps_the_draft', async () => {
   const writeRecords = vi.fn<ApiClient['writeRecords']>();
   const { user, backend } = await open(`/exercises/${idOf('Shoulder press')}`, 1280, { writeRecords });

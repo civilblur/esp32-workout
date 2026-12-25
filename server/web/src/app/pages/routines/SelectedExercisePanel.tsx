@@ -9,7 +9,7 @@ import { copy } from '../../copy';
 import { MuscleIcon } from '../../graphics/MuscleIcon';
 import { Warning } from '../../ServerBanner';
 import { groupsLine, validateExercise } from '../exercises/exerciseDraft';
-import { EquipmentField, MuscleFields, NoteField, PictureField } from '../exercises/exerciseFields';
+import { EquipmentField, MuscleFields, NoteField, PictureField, StepsField } from '../exercises/exerciseFields';
 
 const words = copy.routines;
 
@@ -31,6 +31,7 @@ export function SelectedExerciseFields({ snapshot, exercise, tried, onChange }: 
       <MuscleFields draft={exercise} onChange={onChange} error={errors.primary} />
       <EquipmentField draft={exercise} onChange={onChange} snapshot={snapshot} />
       <NoteField draft={exercise} onChange={onChange} error={errors.note} />
+      <StepsField draft={exercise} onChange={onChange} error={errors.how} />
       <PictureField draft={exercise} />
     </>
   );

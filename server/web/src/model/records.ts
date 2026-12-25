@@ -52,6 +52,8 @@ export interface Exercise extends Base {
   reps: number;
   restS: number;
   note: string;
+  /** GLOSSARY "Exercise how-to": one step per line; empty when the record has none. */
+  how: string;
   picture: string | null;
   handleId: string | null;
 }
@@ -213,6 +215,7 @@ export function parseRecord(r: PulledRecord): Parsed | null {
           reps: take('reps', whole, 10),
           restS: take('rest_s', whole, 90),
           note: take('note', text, ''),
+          how: take('how', text, ''),
           picture: take('picture', orNull(text), null),
           handleId: take('handle_id', orNull(text), null),
         },
@@ -316,6 +319,7 @@ export function exerciseWrite(e: Exercise, hidden = e.hidden): WebWrite {
     reps: e.reps,
     rest_s: e.restS,
     note: e.note,
+    how: e.how,
     picture: e.picture,
     handle_id: e.handleId,
   });

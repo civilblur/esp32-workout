@@ -346,6 +346,31 @@ test('the selected exercise is edited for every routine, saved with the routine'
   );
 });
 
+test("the selected exercise's steps are edited in the panel, after its note, and saved with the routine", async () => {
+  const { user, api } = await openB();
+  const panel = () => screen.getByRole('region', { name: words.selected });
+  await user.click(screen.getByRole('button', { name: /^Shoulder press/ }));
+  const note = within(panel()).getByRole('textbox', { name: copy.exercises.note });
+  const steps = within(panel()).getByRole('textbox', { name: copy.exercises.steps });
+  expect(note.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await user.clear(steps);
+  await user.type(steps, '1. Press.');
+  await user.click(save());
+  const writes = written(api)[0]!;
+  expect(writes.map((w) => w.id)).toEqual([exercise('Shoulder press')]);
+  expect(data(writes, exercise('Shoulder press')).how).toBe('1. Press.');
+});
+
+test('steps too long show under their field in the panel, and nothing is written', async () => {
+  const { user, api } = await openB();
+  const steps = () => screen.getByRole('textbox', { name: copy.exercises.steps });
+  await user.click(steps());
+  await user.paste('x'.repeat(601));
+  await user.click(save());
+  expect(steps()).toHaveAccessibleDescription(`${copy.exercises.stepsHelp} ${copy.exercises.stepsError}`);
+  expect(api.writeRecords).not.toHaveBeenCalled();
+});
+
 test('a note too long shows under its field, and nothing is written', async () => {
   const { user, api } = await openB();
   const note = () => screen.getByRole('textbox', { name: copy.exercises.note });

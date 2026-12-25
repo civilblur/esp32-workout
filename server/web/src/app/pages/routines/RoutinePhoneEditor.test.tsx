@@ -207,6 +207,18 @@ test('the sub-view edits the exercise itself too, and SAVE there writes both', a
   expect(screen.getByRole('heading', { level: 1, name: 'Skull crushers' })).toBeInTheDocument();
 });
 
+test("the sub-view edits the exercise's steps, after its note", async () => {
+  const { user, api } = await openB();
+  await user.click(row('Skull crushers'));
+  const note = screen.getByRole('textbox', { name: copy.exercises.note });
+  const steps = screen.getByRole('textbox', { name: copy.exercises.steps });
+  expect(note.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await user.clear(steps);
+  await user.type(steps, '1. Lower to the forehead.');
+  await user.click(save());
+  expect(data(written(api)[0]!, exercise('Skull crushers')).how).toBe('1. Lower to the forehead.');
+});
+
 test('the sub-view removes the exercise from the routine', async () => {
   const { user } = await openB();
   await user.click(row('Shoulder press'));

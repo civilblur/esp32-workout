@@ -88,6 +88,7 @@ test('a missing or wrong-typed field takes the default', () => {
     reps: 10,
     restS: 90,
     note: '',
+    how: '',
     picture: null,
     handleId: null,
   });
@@ -95,6 +96,27 @@ test('a missing or wrong-typed field takes the default', () => {
   expect(exercise.extra).toEqual({ name: 7, primary: 'neck', equipment: 'band', sets: '3', reps: 8.5 });
   expect(exerciseWrite(exercise).data).toMatchObject({ equipment: 'machine', sets: 3, reps: 10 });
   expect(exerciseWrite(exercise).data).not.toHaveProperty('dumbbells');
+});
+
+test('the exercise how-to reads, writes, and is empty when absent or not text', () => {
+  const record = fixture('exercise');
+  const exercise = parsed(record, 'exercise');
+  expect(exercise.how).toBe('1. Sit tall, dumbbells at shoulder height.\n2. Press straight up.\n3. Lower in 2 s.');
+  expect(exerciseWrite({ ...exercise, how: '1. Up.\n2. Down.' }).data.how).toBe('1. Up.\n2. Down.');
+  const older = Object.fromEntries(Object.entries(record.data).filter(([key]) => key !== 'how'));
+  expect(parsed({ ...record, data: older }, 'exercise').how).toBe('');
+  // A record from before the how-to is written with an empty one, as the device writes it.
+  expect(exerciseWrite(parsed({ ...record, data: older }, 'exercise')).data.how).toBe('');
+  expect(parsed({ ...record, data: { ...older, how: 7 } }, 'exercise').how).toBe('');
+});
+
+test('every seeded exercise says how to do it', () => {
+  for (const record of seedRecords.filter((r) => r.kind === 'exercise')) {
+    const exercise = parsed(record, 'exercise');
+    expect(exercise.how, exercise.name).toMatch(/^1\. /);
+    expect(utf8Length(exercise.how)).toBeLessThanOrEqual(600);
+    expect(exercise.note).toBe('');
+  }
 });
 
 test('a set the device and the server do not count is not parsed', () => {

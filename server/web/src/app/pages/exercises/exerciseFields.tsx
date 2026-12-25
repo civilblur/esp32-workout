@@ -93,6 +93,21 @@ export function NoteField({ draft, onChange, error }: FieldProps & { error: stri
   );
 }
 
+/** The exercise how-to (GLOSSARY): one step per line, after the note. */
+export function StepsField({ draft, onChange, error }: FieldProps & { error: string | undefined }) {
+  return (
+    <SbField label={words.steps} description={words.stepsHelp} error={error}>
+      <SbField.TextArea
+        rows={10}
+        grows
+        placeholder={words.stepsPlaceholder}
+        value={draft.how}
+        onValueChange={(how) => onChange({ ...draft, how })}
+      />
+    </SbField>
+  );
+}
+
 export function PictureField({ draft }: { draft: ExerciseDraft }) {
   return (
     <Group label={words.picture}>
