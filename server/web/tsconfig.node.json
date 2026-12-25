@@ -13,5 +13,5 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
-  "include": ["vite.config.ts", "vitest*.config.ts", "eslint.config.js", "scripts", "test/server", "test/fakeFetch.ts"]
+  "include": ["vite.config.ts", "vitest*.config.ts", "eslint.config.js", "scripts", "test/server", "test/fakeFetch.ts", "e2e", "src/api/types.ts", "src/app/copy.ts", "src/model/kg.ts"]
 }

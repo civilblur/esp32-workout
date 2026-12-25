@@ -1,0 +1,300 @@
+/**
+ * The walk, in order, on one tab: FIRST ACCOUNT, every page, one save on each page that writes (checked through the
+ * API and after a reload), LOG OUT, a wrong password, LOG IN, and a session that the server has ended. Every word it
+ * looks for comes from the copy table.
+ */
+import { randomBytes } from 'node:crypto';
+
+import { expect, request, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+
+import type { ChangesPage, PulledRecord } from '../src/api/types';
+import { copy } from '../src/app/copy';
+import { formatKg } from '../src/model/kg';
+import { SIZES } from './sizes';
+
+test.describe.configure({ mode: 'serial' });
+
+const USERNAME = 'e2e';
+/** A throwaway, for a server that lives as long as the run. */
+const PASSWORD = randomBytes(12).toString('hex');
+
+let page: Page;
+let api: APIRequestContext;
+let phone = false;
+const pageErrors: string[] = [];
+
+test.beforeAll(async ({ browser }, info) => {
+  phone = info.project.name === 'phone';
+  const context = await browser.newContext(info.project.use);
+  page = await context.newPage();
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  api = await request.newContext({ baseURL: info.project.use.baseURL });
+});
+
+// Playwright wants the fixtures' pattern, empty as it is.
+// eslint-disable-next-line no-empty-pattern
+test.afterEach(async ({}, info) => {
+  if (info.status !== info.expectedStatus) await shot(`failed-${info.title.replaceAll(/[^a-z0-9]+/gi, '-')}`);
+  expect.soft(pageErrors.splice(0), 'errors thrown in the page').toEqual([]);
+});
+
+test.afterAll(async () => {
+  await api?.dispose();
+  await page?.context().close();
+});
+
+/** Kept after the run, unlike a test's own output folder: `test-results/screens/<size>/`. */
+async function shot(name: string) {
+  const { outputDir, name: size } = test.info().project;
+  await page.screenshot({ path: `${outputDir}/screens/${size}/${name}.png`, fullPage: true });
+}
+
+const heading = (name: string, level = 1) => page.getByRole('heading', { level, name, exact: true });
+const button = (name: string) => page.getByRole('button', { name, exact: true });
+const field = (name: string) => page.getByRole('textbox', { name, exact: true });
+const spin = (name: string) => page.getByRole('spinbutton', { name, exact: true });
+const navLink = (name: string) =>
+  page.getByRole('navigation', { name: copy.nav.main }).getByRole('link', { name, exact: true });
+
+type NavPage = 'dashboard' | 'stats' | 'routines' | 'exercises' | 'equipment' | 'settings';
+
+/** Through the menu, as a user would: the phone reaches Equipment and Settings through MORE. */
+async function open(to: NavPage) {
+  if (phone && (to === 'equipment' || to === 'settings')) {
+    await navLink(copy.nav.more).click();
+    await expect(heading(copy.nav.more)).toBeVisible();
+    await page.getByRole('main').getByRole('link', { name: copy.nav[to], exact: true }).click();
+  } else {
+    await navLink(phone && to === 'dashboard' ? copy.nav.home : copy.nav[to]).click();
+  }
+  await expect(heading(copy.nav[to])).toBeVisible();
+}
+
+async function logOut() {
+  if (phone) {
+    await navLink(copy.nav.more).click();
+  }
+  await button(copy.frame.logOut).click();
+  await expect(heading(copy.login.title)).toBeVisible();
+}
+
+async function logIn(password: string) {
+  await field(copy.login.username).fill(USERNAME);
+  await page.getByLabel(copy.login.password, { exact: true }).fill(password);
+  await button(copy.login.logIn).click();
+}
+
+/** The stored record, asked over the API's own session. */
+async function stored(wanted: (record: PulledRecord) => boolean): Promise<PulledRecord> {
+  const response = await api.get('/api/v1/changes?since=0&limit=500');
+  expect(response.ok()).toBe(true);
+  const found = ((await response.json()) as ChangesPage).records.find(wanted);
+  if (found === undefined) throw new Error('the record is not stored');
+  return found;
+}
+
+const byId = (id: string) => stored((record) => record.id === id);
+
+/** SAVE, then wait until the server holds `expected` and the page has nothing unsaved; then load the page anew. */
+async function save(control: Locator, read: () => Promise<unknown>, expected: unknown) {
+  await control.click();
+  await expect.poll(read).toEqual(expected);
+  await expect(control).toBeDisabled();
+  await page.reload();
+}
+
+// Playwright wants the fixtures' pattern, empty as it is.
+// eslint-disable-next-line no-empty-pattern
+test('first account', async ({}, info) => {
+  const size = SIZES.find((each) => each.name === info.project.name)!;
+  const token = process.env[size.tokenVar];
+  expect(token !== undefined && token !== '', 'the setup token was read').toBe(true);
+
+  await page.goto('/');
+  await expect(heading(copy.login.firstAccount)).toBeVisible();
+  await shot('first-account');
+  await field(copy.login.username).fill(USERNAME);
+  await page.getByLabel(copy.login.password, { exact: true }).fill(PASSWORD);
+  // A failed fill would quote the token in Playwright's call log.
+  await field(copy.login.setupToken)
+    .fill(token!)
+    .catch(() => {
+      throw new Error('the setup token field could not be filled');
+    });
+  await button(copy.login.createAccount).click();
+  await expect(heading(copy.dashboard.title)).toBeVisible();
+
+  const login = await api.post('/api/v1/login', { data: { username: USERNAME, password: PASSWORD } });
+  expect(login.status()).toBe(200);
+});
+
+test('dashboard', async () => {
+  const words = copy.dashboard;
+  for (const name of [words.thisWeek, words.next, words.lastSession, words.trainingDays]) {
+    await expect(page.getByRole('region', { name, exact: true })).toBeVisible();
+  }
+  await expect(page.getByText(words.ofTarget(2), { exact: true })).toBeVisible();
+  await expect(page.getByText(words.noSession)).toBeVisible();
+  await shot('dashboard');
+});
+
+test('every page in the menu', async () => {
+  await open('stats');
+  await expect(heading(copy.stats.consistency, 2)).toBeVisible();
+  await shot('stats');
+
+  await open('routines');
+  await expect(page.getByRole('list', { name: copy.routines.list }).getByRole('link')).toHaveCount(2);
+  await shot('routines');
+
+  await open('exercises');
+  await expect(page.getByRole('searchbox', { name: copy.exercises.search, exact: true })).toBeVisible();
+  await shot('exercises');
+
+  await open('equipment');
+  await expect(heading(copy.equipment.chips, 2)).toBeVisible();
+  await shot('equipment');
+
+  await open('settings');
+  for (const name of [copy.settings.training, copy.settings.devices, copy.settings.accounts]) {
+    await expect(heading(name, 2)).toBeVisible();
+  }
+  await expect(page.getByRole('main').getByText(copy.settings.you)).toBeVisible();
+  await expect(page.getByRole('main').getByText(copy.frame.noDevice)).toBeVisible();
+  await shot('settings');
+
+  if (phone) {
+    await navLink(copy.nav.more).click();
+    await expect(heading(copy.nav.more)).toBeVisible();
+    await shot('more');
+  }
+  await open('dashboard');
+});
+
+test('an exercise is renamed and renamed back', async () => {
+  const record = await stored((each) => each.kind === 'exercise' && !each.hidden);
+  const before = record.data.name as string;
+  const after = `${before} e2e`;
+  const name = async () => (await byId(record.id)).data.name;
+
+  await open('exercises');
+  await page.locator(`a[href="/exercises/${record.id}"]`).click();
+  const input = field(copy.exercises.name);
+  await expect(input).toHaveValue(before);
+  if (phone) {
+    // One field under the other: no field takes a height of its own.
+    const equipment = (await page.getByRole('combobox', { name: copy.exercises.equipment, exact: true }).boundingBox())!;
+    const rest = (await page.getByRole('group', { name: copy.exercises.rest, exact: true }).boundingBox())!;
+    expect(rest.y - (equipment.y + equipment.height)).toBeLessThan(32);
+  }
+  await shot('exercise');
+
+  await input.fill(after);
+  // Named after the stored exercise, so it changes with each save.
+  await button(copy.exercises.saveLabel(before)).click();
+  await expect.poll(name).toBe(after);
+  await expect(button(copy.exercises.saveLabel(after))).toBeDisabled();
+  await page.reload();
+  await expect(input).toHaveValue(after);
+
+  await input.fill(before);
+  await button(copy.exercises.saveLabel(after)).click();
+  await expect.poll(name).toBe(before);
+  await expect(button(copy.exercises.saveLabel(before))).toBeDisabled();
+  await page.reload();
+  await expect(input).toHaveValue(before);
+});
+
+test("a routine's rest is changed", async () => {
+  type Item = { exercise_id?: string; rest_s?: number };
+  const routine = await stored((each) => each.kind === 'routine' && !each.hidden);
+  const first = (routine.data.items as Item[]).find((item) => item.exercise_id !== undefined)!;
+  const exercise = (await byId(first.exercise_id!)).data.name as string;
+  const name = routine.data.name as string;
+  const before = first.rest_s!;
+  const after = before + 15;
+  const rest = async () =>
+    ((await byId(routine.id)).data.items as Item[]).find((item) => item.exercise_id === first.exercise_id)!.rest_s;
+  const control = button(copy.routines.saveLabel(name));
+
+  await open('routines');
+  await page.locator(`a[href="/routines/${routine.id}"]`).click();
+  await expect(heading(name)).toBeVisible();
+  await shot('routine');
+
+  if (phone) {
+    // The exercise's own sub-view, which a reload keeps open.
+    await page.locator(`[data-row="main:${first.exercise_id}:0"]`).click();
+    await expect(heading(exercise)).toBeVisible();
+    // The routine's rest comes before the exercise's own, which has the same names.
+    await button(copy.exercises.restLonger).first().click();
+    await expect(spin(copy.routines.rest).first()).toHaveAttribute('aria-valuenow', String(after));
+    await shot('routine-exercise');
+    await save(control, rest, after);
+    await expect(spin(copy.routines.rest).first()).toHaveAttribute('aria-valuenow', String(after));
+  } else {
+    const input = field(copy.routines.restLabel(exercise));
+    await input.fill(String(after));
+    await input.press('Enter');
+    await save(control, rest, after);
+    await expect(input).toHaveValue(String(after));
+  }
+});
+
+test("a chip's count is changed", async () => {
+  const chip = await stored((each) => each.kind === 'weight_chip' && !each.hidden);
+  const chipName = copy.equipment.kgValue(formatKg(chip.data.weight_g as number));
+  const after = (chip.data.count as number) + 1;
+  const count = spin(copy.equipment.chipsOwned(chipName));
+
+  await open('equipment');
+  await button(copy.equipment.moreChips(chipName)).click();
+  await expect(count).toHaveAttribute('aria-valuenow', String(after));
+  await save(button(copy.equipment.saveLabel), async () => (await byId(chip.id)).data.count, after);
+  await expect(count).toHaveAttribute('aria-valuenow', String(after));
+  await shot('equipment-saved');
+});
+
+test('the weekly target is changed', async () => {
+  const target = async () => (await stored((each) => each.kind === 'settings')).data.weekly_target;
+  const after = ((await target()) as number) + 1;
+  const value = spin(copy.settings.weeklyTarget);
+
+  await open('settings');
+  await button(copy.settings.raiseTarget).click();
+  await expect(value).toHaveAttribute('aria-valuenow', String(after));
+  await save(button(copy.save), target, after);
+  await expect(value).toHaveAttribute('aria-valuenow', String(after));
+  await shot('settings-saved');
+
+  await open('dashboard');
+  await expect(page.getByText(copy.dashboard.ofTarget(after), { exact: true })).toBeVisible();
+});
+
+test('log out, a wrong password, log in', async () => {
+  await logOut();
+  await shot('log-in');
+
+  await logIn(`${PASSWORD}x`);
+  await expect(page.getByRole('alert')).toHaveText(copy.login.wrongLogin);
+  await shot('wrong-password');
+
+  await logIn(PASSWORD);
+  await expect(heading(copy.dashboard.title)).toBeVisible();
+});
+
+test('a session the server has ended lands on LOG IN', async () => {
+  const cookies = await page.context().cookies();
+  const other = await request.newContext({
+    baseURL: test.info().project.use.baseURL,
+    extraHTTPHeaders: { cookie: cookies.map(({ name, value }) => `${name}=${value}`).join('; ') },
+  });
+  expect((await other.post('/api/v1/logout')).status()).toBe(204);
+  await other.dispose();
+
+  await navLink(copy.nav.stats).click();
+  await expect(heading(copy.login.title)).toBeVisible();
+  await page.reload();
+  await expect(heading(copy.login.title)).toBeVisible();
+  await shot('session-lost');
+});
