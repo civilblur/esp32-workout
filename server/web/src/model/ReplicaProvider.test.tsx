@@ -81,6 +81,15 @@ test('a failed refresh is left to the next one', async () => {
   expect(changes).toHaveBeenCalledTimes(2);
 });
 
+test('a page that renders again stays subscribed', () => {
+  const { replica, wrapper } = setup();
+  const subscribe = vi.spyOn(replica, 'subscribe');
+  const view = renderHook(() => useSnapshot(), { wrapper });
+  view.rerender();
+  view.rerender();
+  expect(subscribe).toHaveBeenCalledTimes(1);
+});
+
 test('the hooks need the provider', () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   expect(() => renderHook(() => useReplica())).toThrow('ReplicaProvider');

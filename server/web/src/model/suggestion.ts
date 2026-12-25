@@ -3,7 +3,7 @@
  * `suggestion/src/model/suggestion.cpp`, with its order of checks and its ties. Days are the browser's (W11), and "list
  * order" is the snapshot's.
  */
-import { countedSessions } from './counted';
+import { countedSessions, hasStoredName } from './counted';
 import { daysBetween, localDay, weekStart } from './days';
 import type { ExerciseItem, MuscleGroup, Routine, Session } from './records';
 import type { Snapshot } from './replica';
@@ -64,7 +64,7 @@ interface Candidate {
 }
 
 function findShown(s: Snapshot, item: ExerciseItem) {
-  return s.exercises.find((e) => e.id === item.exerciseId && !e.hidden);
+  return s.exercises.find((e) => e.id === item.exerciseId && !e.hidden && hasStoredName(e));
 }
 
 const entries = (routine: Routine) => routine.items.filter((item) => item.kind === 'exercise');
@@ -84,7 +84,7 @@ function sessionItems(routine: Routine, variantIndex: number): ExerciseItem[] {
 
 function readPast(s: Snapshot, nowMs: number): Past {
   const counted = new Map(countedSessions(s).map((session) => [session.id, session]));
-  const exercises = new Map(s.exercises.map((e) => [e.id, e]));
+  const exercises = new Map(s.exercises.filter(hasStoredName).map((e) => [e.id, e]));
   const monday = weekStart(localDay(nowMs));
   const done = new Map<string, DoneSession>();
   const groupLast = new Map<MuscleGroup, GroupLast>();

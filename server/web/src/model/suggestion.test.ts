@@ -148,6 +148,19 @@ describe('suggestion', () => {
     expect(suggest(log, decemberMs(24, 7))?.reason).toEqual(rested(4, 'chest'));
   });
 
+  // The device reads no exercise from a record without a name.
+  test('an exercise without a stored name is none', () => {
+    const log = TrainingLog.bare();
+    const nameless = log.addRoutine('chest');
+    log.state.exercises[0]!.raw = {};
+    expect(suggest(log)).toBeNull();
+
+    const press = log.addRoutine('chest');
+    log.addDone(nameless, -1, NOW - HOUR); // its set trains no group
+    log.addDone(press, -1, decemberMs(21));
+    expect(suggest(log)).toMatchObject({ routineId: press, reason: rested(3, 'chest') });
+  });
+
   test('no_reason_when_nothing_is_rested', () => {
     const log = TrainingLog.bare();
     const press = log.addRoutine('chest');

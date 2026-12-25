@@ -80,3 +80,20 @@ test('counted sessions come by id', () => {
   const s = snapshotOf({ sessions: [session('b'), session('a')] });
   expect(countedSessions(s).map((c) => c.id)).toEqual(['a', 'b']);
 });
+
+test('a set of an exercise without a stored name does not count, as on the device and the server', () => {
+  const hidden = session('b', { hidden: true, changedAtMs: 2000 });
+  for (const raw of [{}, { name: 7 }, { name: null }]) {
+    const s = snapshotOf({
+      exercises: [{ ...exercise, name: '', raw }],
+      sessions: [session('a'), hidden],
+      sets: [set('1', 'a'), set('2', 'b', { changedAtMs: 3000 })],
+    });
+    for (const each of s.sets) expect(isSetCounted(s, each)).toBe(false);
+    // Nor does it bring a deleted session back.
+    expect(isSessionCounted(s, hidden)).toBe(false);
+  }
+  // An empty name is still a name.
+  const s = snapshotOf({ exercises: [{ ...exercise, raw: { name: '' } }], sessions: [session('a')], sets: [set('1', 'a')] });
+  expect(isSetCounted(s, s.sets[0]!)).toBe(true);
+});

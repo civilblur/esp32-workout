@@ -1,5 +1,5 @@
 /** Gives the pages the replica, and keeps it fresh while the app is open (W7). */
-import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 
 import type { Replica, Snapshot } from './replica';
 
@@ -33,6 +33,6 @@ export function useReplica(): Replica {
 
 export function useSnapshot(): Snapshot {
   const replica = useReplica();
-  const subscribe = (listener: () => void) => replica.subscribe(listener);
+  const subscribe = useCallback((listener: () => void) => replica.subscribe(listener), [replica]);
   return useSyncExternalStore(subscribe, () => replica.snapshot());
 }
