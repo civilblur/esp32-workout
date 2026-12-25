@@ -1,12 +1,15 @@
 /** Unsaved changes are never dropped without asking (ruling W34). */
-import { createElement, useLayoutEffect, useState, type ReactNode } from 'react';
+import { createElement, useCallback, useLayoutEffect, useState, type ReactNode } from 'react';
 
 import { SbConfirm } from '../ds';
 import { copy } from './copy';
 import { block } from './router';
 
-/** While `dirty`, leaving in the app asks first, and so does the browser on reload or close. Render `confirm`. */
-export function useLeaveGuard(dirty: boolean): { confirm: ReactNode } {
+/**
+ * While `dirty`, leaving in the app asks first, and so does the browser on reload or close. Render `confirm`. `ask`
+ * does the same for what drops the changes without leaving, such as closing a layer.
+ */
+export function useLeaveGuard(dirty: boolean): { confirm: ReactNode; ask: (action: () => void) => void } {
   const [pending, setPending] = useState<(() => void) | null>(null);
 
   useLayoutEffect(() => {
@@ -21,6 +24,14 @@ export function useLeaveGuard(dirty: boolean): { confirm: ReactNode } {
     };
   }, [dirty]);
 
+  const ask = useCallback(
+    (action: () => void) => {
+      if (dirty) setPending(() => action);
+      else action();
+    },
+    [dirty],
+  );
+
   const confirm = createElement(SbConfirm, {
     open: pending !== null,
     title: copy.leave.title,
@@ -31,5 +42,5 @@ export function useLeaveGuard(dirty: boolean): { confirm: ReactNode } {
     },
     onCancel: () => setPending(null),
   });
-  return { confirm };
+  return { confirm, ask };
 }

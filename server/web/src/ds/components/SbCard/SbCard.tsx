@@ -15,6 +15,8 @@ export interface SbCardProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> 
   action?: ReactNode;
   /** The 45° cut corner. @default true */
   cut?: boolean;
+  /** `none`: no padding above and below the body, for a card that holds nothing but rows. @default undefined */
+  bodyPy?: 'none';
   /** The element rendered. @default 'section' */
   as?: 'section' | 'div';
   /** The root element. @default undefined */
@@ -23,7 +25,7 @@ export interface SbCardProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> 
   children?: ReactNode;
 }
 
-export function SbCard({ title, description, action, cut = true, as = 'section', className, children, ...rest }: SbCardProps) {
+export function SbCard({ title, description, action, cut = true, bodyPy, as = 'section', className, children, ...rest }: SbCardProps) {
   const titleId = useId();
   const hasHeader = Boolean(title || description || action);
   return (
@@ -32,6 +34,7 @@ export function SbCard({ title, description, action, cut = true, as = 'section',
       {...rest}
       as={as}
       data-component="SbCard"
+      data-body-py={bodyPy}
       className={cx('flex min-w-0 flex-col', className)}
     >
       <SbSurface cut={cut} className="grow">

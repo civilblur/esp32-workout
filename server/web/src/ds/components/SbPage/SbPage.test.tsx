@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { setTestWidth } from '../../../../test/setup';
 import { SbButton } from '../SbButton';
+import { SbCard } from '../SbCard';
 import { SbPage, type SbPageProps } from './SbPage';
 
 const back = { label: 'ROUTINES', href: '/routines' };
@@ -82,6 +83,25 @@ test("titlePlacement 'body' puts the headline over the content", () => {
   expect(part('body')).toContainElement(heading());
   expect(heading()).toHaveAttribute('data-variant', 'headline');
   expect(screen.getAllByRole('heading')).toHaveLength(1);
+});
+
+// A card's header has the same part name: the page's line under its header must not reach it.
+test("the header's styles stay off a card's header inside the page", () => {
+  const { container } = render(
+    <SbPage title="Routine B">
+      <SbCard title="Handles">body</SbCard>
+    </SbPage>,
+  );
+  const css = readFileSync(join(import.meta.dirname, 'SbPage.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const selectors = [...css.matchAll(/([^{}]+)\{/g)]
+    .map(([, selector]) => selector!.trim())
+    .filter((selector) => selector.startsWith('[data-component="SbPage"]'));
+  const card = container.querySelector('[data-component="SbCard"]')!;
+  for (const element of card.querySelectorAll('*')) {
+    expect(selectors.filter((selector) => element.matches(selector))).toEqual([]);
+  }
+  const header = container.querySelector('[data-part="header"]')!;
+  expect(selectors.some((selector) => header.matches(selector))).toBe(true);
 });
 
 test('the content keeps its state across widths', async () => {

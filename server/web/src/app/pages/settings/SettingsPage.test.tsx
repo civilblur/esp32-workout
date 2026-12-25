@@ -292,7 +292,7 @@ test('a failed SAVE says so and keeps the draft', async () => {
   });
   await user.click(button(words.raiseTarget));
   await user.click(save());
-  expect(screen.getByText(words.saveFailed)).toBeInTheDocument();
+  expect(screen.getByText(copy.saveFailed)).toBeInTheDocument();
   expect(reads(words.weeklyTarget)).toBe('3 days');
 });
 

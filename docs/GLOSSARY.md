@@ -28,7 +28,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Draft | An editor's unsaved copy of a routine and the exercises it changed; written on SAVE only. | Record |
 | Session | One time you did a routine (or a free set of exercises): when it started, which routine and variant, and the sets you logged. The first logged set starts it and 2 h without a logged set ends it; there is no start or finish button. "Haven't worked out in X days" counts days since the last session. | Exercise |
 | Set | One logged set within a session: exercise, weight, reps, and when. | |
-| Counted | A set or session that stats, days and rules see: a session counts when it is not deleted, or a set of it changed after the delete; a set counts when it is not deleted, its session counts and its exercise has a record (a deleted exercise still has one). Only such a set brings a deleted session back. | Set, Session |
+| Counted | A set or session that stats, days and rules see: a session counts when it is not deleted, or a set of it changed after the delete; a set counts when it is not deleted, its session counts and its exercise has a record the device can read: a `name`, a known `primary` group and `equipment`, and no unknown group in `secondary` (a deleted exercise still has its record). Only such a set brings a deleted session back. | Set, Session |
 | Running session | The session of the newest counted set while that set is less than 2 h old; the next set of the same routine joins it. | Session |
 | Record time | The time a record gets: the clock's when it is set, else an approximate one (the newest time known at the start plus uptime). | Session |
 | Carried weight | The weight an exercise starts at: what you last logged for it, in any routine. The exercise's own weight is used only before its first session. | |
@@ -40,7 +40,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Group bar | A muscle group's bar in the muscles view: last week's main sets, then its helping sets, and a mark at the range's average. | Sets per muscle group |
 | Bucket | How a per-exercise series groups its points: per session, or per calendar month past 100 points. | Batch |
 | Rest timer | The countdown that starts by itself when a set is logged; its length is set per exercise. | |
-| Rest alarm | The sound the web app plays once when a rest runs out (Off, Chime, Pulse, Bell, Triple beep), kept in the `settings` record as `rest_alarm`; the device has no speaker. | Rest timer |
+| Rest alarm | The sound for the end of a rest (Off, Chime, Pulse, Bell, Triple beep), kept in the `settings` record as `rest_alarm`. Today the web app plays it only from Settings, where it is picked; playing it when a rest runs out comes with logging on the web (plan 5b). The device has no speaker: at the end of a rest its readout counts up. | Rest timer |
 | Heat map | The home screen when not training: one dot per day, lit if you trained that day, columns of weeks; a week with the target's number of lit dots is fulfilled. Binary, no shades. | Graph |
 | Fulfilled week | A week with at least as many training days as the weekly target. | |
 | Trigger button | A button that runs a Home Assistant script, scene, automation or button you pick (from esp32-music-display). | |

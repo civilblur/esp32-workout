@@ -7,7 +7,7 @@ import type { Snapshot } from '../../../model/replica';
 import { copy } from '../../copy';
 import { ExercisePicture } from '../../graphics/ExercisePicture';
 import { pictureLayers } from '../../graphics/pictures';
-import { equipmentOptions, equipmentValue, setEquipment, type ExerciseDraft } from './exerciseDraft';
+import { equipmentOptions, equipmentValue, groupsLine, setEquipment, type ExerciseDraft } from './exerciseDraft';
 
 const words = copy.exercises;
 
@@ -103,7 +103,7 @@ export function PictureField({ draft }: { draft: ExerciseDraft }) {
             primary={draft.primary}
             secondary={draft.secondary}
             size={120}
-            label={draft.name}
+            label={draft.primary === null ? draft.name : copy.trains(groupsLine(draft))}
           />
         </SbBox>
         <SbText variant="body" tone="description">

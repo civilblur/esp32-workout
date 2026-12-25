@@ -150,7 +150,7 @@ names only and never appear in a token name.
 `navLabel`, `foot` (the free slot at the side menu's bottom), `current` (the item of the page shown), `href`,
 `onNavigate` (a plain click on an internal link; `SbNavigate`), `back`, `breadcrumb` (`SbPageLink`), `status` (what is
 so about the page), `actions` (its free slot), `titlePlacement` (`hidden`, `bar`, `body`), `media` (a free slot for a picture or icon beside the title), `description` (the line
-under the title), `bodyPx` (the body's side padding). Parts: `side`,
+under the title), `bodyPx` (the body's side padding), `bodyPy` (a card body's padding above and below; `none`). Parts: `side`,
 `side-body`, `brand`, `nav`, `item`, `foot`, `tabs`, `content`, `bar`, `back`, `body`, `column`, `heading`,
 `breadcrumb`, `end`, `status`, `titles` (the title with what stands above and under it), `headline` (the large title's
 row over the content), `media`.

@@ -49,3 +49,12 @@ test('a plain row in a card has no mark space, and only the card\'s own body is 
   expect(css).toMatch(/:not\(\[data-interactive\], \[data-selected\]\) \{\s*padding-inline: 0;\s*border-inline-start: 0;/);
   expect(css).not.toContain('[data-component="SbCard"] [data-part="body"]');
 });
+
+test("bodyPy 'none' runs a card's rows to its own lines, which replace the rows' outer ones", () => {
+  const { container } = render(<SbCard bodyPy="none">rows</SbCard>);
+  expect(container.firstElementChild).toHaveAttribute('data-body-py', 'none');
+  const css = readFileSync(join(import.meta.dirname, 'SbCard.css'), 'utf8');
+  expect(css).toMatch(/\[data-body-py="none"\][^{]*\[data-part="body"\][^{]*\{\s*padding-block: 0;/);
+  expect(css).toMatch(/li:first-child > \[data-component="SbListRow"\] \{\s*border-top-width: 0;/);
+  expect(css).toMatch(/li:last-child > \[data-component="SbListRow"\] \{\s*border-bottom-width: 0;/);
+});

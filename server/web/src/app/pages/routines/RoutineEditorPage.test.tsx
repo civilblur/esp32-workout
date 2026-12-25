@@ -295,7 +295,7 @@ test('a failed save says so', async () => {
   const { user } = await openB({ writeRecords: () => Promise.reject(new ApiError(422, 'invalid_record', '')) });
   await user.type(field(words.name), '!');
   await user.click(save());
-  expect(screen.getByText(words.saveFailed)).toBeInTheDocument();
+  expect(screen.getByText(copy.saveFailed)).toBeInTheDocument();
   expect(field(words.name)).toHaveValue('Routine B!');
 });
 
@@ -572,4 +572,27 @@ test('a change taken back during the save is kept, of the routine and of an exer
   const writes = written(page.api).at(-1)!;
   expect(data(writes, B).name).toBe('Routine B');
   expect(data(writes, exercise('Deadlifts')).note).toBe(note);
+});
+
+test('closing the rotation layer with a changed order asks first', async () => {
+  const { user, api } = await openB();
+  await openRotation(user);
+  await user.click(screen.getByRole('button', { name: words.moveUpLabel('Routine B') }));
+  const close = () => user.click(within(screen.getByRole('dialog', { name: words.editRotation })).getByRole('button', { name: 'Close' }));
+  const question = () => screen.getByRole('alertdialog', { name: copy.leave.title });
+  await close();
+  await user.click(within(question()).getByRole('button', { name: 'CANCEL' }));
+  expect(screen.getByRole('dialog', { name: words.editRotation })).toBeInTheDocument();
+  await close();
+  await user.click(within(question()).getByRole('button', { name: copy.leave.leave }));
+  expect(screen.queryByRole('dialog', { name: words.editRotation })).not.toBeInTheDocument();
+  expect(api.writeRecords).not.toHaveBeenCalled();
+});
+
+test('an unchanged order closes without asking', async () => {
+  const { user } = await openB();
+  const dialog = await openRotation(user);
+  await user.click(dialog.getByRole('button', { name: 'Close' }));
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog', { name: words.editRotation })).not.toBeInTheDocument();
 });

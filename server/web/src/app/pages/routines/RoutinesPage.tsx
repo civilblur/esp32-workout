@@ -60,7 +60,7 @@ export function RoutinesPage() {
           </SbText>
         </SbBox>
       ) : wide ? (
-        <SbCard>{rows}</SbCard>
+        <SbCard bodyPy="none">{rows}</SbCard>
       ) : (
         rows
       )}

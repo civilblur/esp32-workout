@@ -104,7 +104,7 @@ export function SettingsPage({ username }: { username: string }) {
       actions={<SbButton label={copy.save} variant="primary" disabled={!dirty} loading={held.busy} onClick={save} />}
     >
       <SbBox direction="column" gap="lg">
-        {held.problem && <Warning>{held.problem === 'stale' ? copy.stale : words.saveFailed}</Warning>}
+        {held.problem && <Warning>{held.problem === 'stale' ? copy.stale : copy.saveFailed}</Warning>}
         <SbBox direction="row" gap="lg" align="start" wrap>
           <TrainingSection draft={draft} onChange={change} className="min-w-0 grow-[999] basis-[32rem]" />
           <SbBox direction="column" gap="lg" className="min-w-0 grow basis-[20rem]">

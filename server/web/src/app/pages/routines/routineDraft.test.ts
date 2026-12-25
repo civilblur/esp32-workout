@@ -1,7 +1,7 @@
-import { snapshotOf } from '../../../../test/snapshot';
+import { seedRecords, snapshotOf } from '../../../../test/snapshot';
 import type { WebWrite } from '../../../api/types';
 import { SEED_ROTATION_ID, type Exercise, type Routine } from '../../../model/records';
-import type { Snapshot } from '../../../model/replica';
+import { buildSnapshot, type Snapshot } from '../../../model/replica';
 import { copy } from '../../copy';
 import {
   addExercise,
@@ -249,6 +249,13 @@ test('delete routine leaves the rotation', () => {
   const outside = snapshotOf({ rotation: { ...seed.rotation!, routineIds: [a.id] } });
   expect(deleteRoutineWrites(outside, b.id)).toHaveLength(1);
   expect(deleteRoutineWrites(seed, 'f'.repeat(32))).toEqual([]);
+});
+
+// The only rotation record hidden: a write from base 0 would be stale every time.
+test('a hidden rotation is written over, from its base', () => {
+  const hidden = seedRecords.map((r) => (r.kind === 'rotation' ? { ...r, hidden: true, change_no: 41 } : r));
+  const [write] = rotationWrites(buildSnapshot(hidden), [a.id]);
+  expect(write).toMatchObject({ id: SEED_ROTATION_ID, hidden: false, base_change_no: 41, data: { routine_ids: [a.id] } });
 });
 
 test('the rotation is written over the stored one, else a new seed record', () => {

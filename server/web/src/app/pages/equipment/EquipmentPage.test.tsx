@@ -216,7 +216,7 @@ test('a failed SAVE says so and keeps the draft', async () => {
   const { user } = await open(1280, { writeRecords: () => Promise.reject(new ApiError(500, 'internal', 'failed')) });
   await user.click(button('One more 2.5 kg chip'));
   await user.click(save());
-  expect(screen.getByText(words.saveFailed)).toBeInTheDocument();
+  expect(screen.getByText(copy.saveFailed)).toBeInTheDocument();
   expect(owned('2.5 kg chips owned')).toHaveTextContent('5');
 });
 

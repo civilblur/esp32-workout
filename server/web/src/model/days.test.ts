@@ -1,9 +1,6 @@
 import {
   addDays,
   daysBetween,
-  formatDayMonth,
-  formatDayShort,
-  formatTime,
   isDay,
   isoWeek,
   localDay,
@@ -41,11 +38,4 @@ test('iso weeks', () => {
 test('a day is a date that exists', () => {
   expect(isDay('2028-02-29')).toBe(true);
   for (const text of ['2026-02-29', '2026-13-01', '2026-1-01', '2026-01-01T00', '']) expect(isDay(text)).toBe(false);
-});
-
-test('formats', () => {
-  expect(formatDayShort('2026-11-20')).toBe('FRI 20 NOV');
-  expect(formatDayShort('2027-01-03')).toBe('SUN 3 JAN');
-  expect(formatDayMonth('2026-11-20')).toBe('20 Nov');
-  expect(formatTime(Date.UTC(2026, 11, 25, 6, 5))).toBe('07:05');
 });

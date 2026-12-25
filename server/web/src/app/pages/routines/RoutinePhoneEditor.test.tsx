@@ -193,7 +193,7 @@ test('a failed save says so in the sub-view', async () => {
   await user.click(row('Deadlifts'));
   await user.click(press(words.setsMore));
   await user.click(save());
-  expect(screen.getByText(words.saveFailed)).toBeInTheDocument();
+  expect(screen.getByText(copy.saveFailed)).toBeInTheDocument();
 });
 
 test('ADD EXERCISE, ADD TO a variant and ADD VARIANT', async () => {

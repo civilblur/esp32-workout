@@ -93,7 +93,7 @@ export function EquipmentPage() {
       }
     >
       <SbBox direction="column" gap="lg">
-        {held.problem && <Warning>{held.problem === 'stale' ? copy.stale : words.saveFailed}</Warning>}
+        {held.problem && <Warning>{held.problem === 'stale' ? copy.stale : copy.saveFailed}</Warning>}
         <SbBox direction="row" gap="lg" align="stretch" wrap>
           <ChipsCard draft={draft} errors={errors} onChange={change} />
           <HandlesCard draft={draft} errors={errors} onChange={change} />

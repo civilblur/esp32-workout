@@ -1,5 +1,6 @@
 /** Every word on a web screen (ruling W30). */
 export const copy = {
+  saveFailed: 'Not saved. Try again.',
   brand: 'SIBYL SYSTEM OS',
   /** `home` is the dashboard's short name on the phone's tab; `main` names the navigation when read out. */
   nav: {
@@ -119,7 +120,6 @@ export const copy = {
     saveLabel: (name: string) => `Save ${name}`,
     saveNewLabel: 'Save the new routine',
     newStatus: 'New routine, not saved',
-    saveFailed: 'Not saved. Try again.',
     deleteFailed: 'Not deleted. Try again.',
     nameError: 'Name: 1 to 40 characters',
     shortError: 'Short name: up to 5 characters',
@@ -222,7 +222,6 @@ export const copy = {
     minutes: (n: number) => `${n} min`,
     noDuration: '—',
     routineVariant: (routine: string, variant: string) => (variant ? `${routine} · ${variant}` : routine),
-    saveFailed: 'Not saved. Try again.',
     free: 'Free session',
   },
   exercises: {
@@ -266,7 +265,6 @@ export const copy = {
     saveLabel: (name: string) => `Save ${name.toLowerCase()}`,
     saveNewLabel: 'Save the new exercise',
     newStatus: 'New exercise, not saved',
-    saveFailed: 'Not saved. Try again.',
     deleteFailed: 'Not deleted. Try again.',
     nameError: 'Name: 1 to 40 characters',
     noteError: 'Note: up to 160 characters',
@@ -331,7 +329,6 @@ export const copy = {
     drawingHandle: 'HANDLE',
     drawingSide: (kg: string) => `${kg} KG`,
     saveLabel: 'Save the equipment',
-    saveFailed: 'Not saved. Try again.',
   },
   settings: {
     title: 'SETTINGS',
@@ -351,7 +348,6 @@ export const copy = {
     restAlarm: 'REST ALARM',
     alarms: { off: 'Off', chime: 'Chime', pulse: 'Pulse', bell: 'Bell', triple_beep: 'Triple beep' },
     playAlarm: 'Play the rest alarm',
-    saveFailed: 'Not saved. Try again.',
     /** An action of DEVICES or ACCOUNTS that the server failed. */
     failed: 'That did not work. Try again.',
     devices: 'DEVICES',

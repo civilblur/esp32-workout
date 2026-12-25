@@ -51,7 +51,7 @@ const start = (at: string): Held => ({
   busy: false,
 });
 
-const problems = { stale: copy.stale, saveFailed: words.saveFailed, deleteFailed: words.deleteFailed };
+const problems = { stale: copy.stale, saveFailed: copy.saveFailed, deleteFailed: words.deleteFailed };
 
 /** The draft on top of what is stored now: the next SAVE replaces it, its unknown keys kept (W8). */
 function rebase(draft: ExerciseDraft, s: Snapshot): ExerciseDraft {

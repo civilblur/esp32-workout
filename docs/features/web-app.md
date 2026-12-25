@@ -35,7 +35,8 @@ Docker container serves it on port 8787. Mockups: `docs/mockups/project/Web*.dc.
 - The routine, exercise, equipment and settings editors hold a **draft** until SAVE. Leaving a page with unsaved
   changes asks first. Devices, accounts, EDIT ROTATION and HIDE act at once.
 - **Changed elsewhere.** A SAVE over a record that changed since it was read is refused whole. The page keeps the
-  draft and says so; SAVE again replaces the other change.
+  draft and says so; SAVE again replaces the other change. In Settings and Equipment a field not typed here takes the
+  other writer's value, so the second SAVE replaces only what was typed.
 - **Later change wins** between the device and the web (the conflict rule). A device edit of an exercise or routine
   made offline before a web save of the same record is dropped.
 - A write keeps the fields the web app does not know, so it never strips what the device or a newer version added.

@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 import type { ExerciseSeriesReply } from '../../../api/types';
 import { SbBox, SbHeading, SbIconButton, SbPointChart, SbSegmented, SbText, useSbWidth } from '../../../ds';
-import { formatDayShort } from '../../../model/days';
+import { formatDayShort } from '../../dates';
 import { formatKg } from '../../../model/kg';
 import { useSnapshot } from '../../../model/ReplicaProvider';
 import { copy } from '../../copy';

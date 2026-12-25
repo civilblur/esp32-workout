@@ -9,6 +9,13 @@
 
 ### Fixed
 
+- An exercise the device cannot read (`name`, `primary`, `secondary` or `equipment`) counts no sets, as on the device.
+- `SbPage`'s header line no longer shows under the title of every card inside a page.
+- The dumbbell drawing's chip labels take two lines where they would run into each other. The Routines card's rows
+  meet its lines (`SbCard` `bodyPy="none"`). An exercise's muscle icon in the editor is named by its groups.
+- Closing EDIT ROTATION with a changed order asks first, and a hidden rotation record can be written again.
+- The pairing countdown also counts the time the computer slept. The stats are asked for again only when the records
+  changed, a read failed or the day turned.
 - The pairing countdown no longer trusts the browser's clock, and an expired code is dropped. A removal the server
   answered `not_found` for a name it still lists says it failed. User names made only of dots are refused.
 - Typing while the routine editor's SAVE is out no longer brings back a routine name (or anything else) another device

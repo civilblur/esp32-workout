@@ -1,4 +1,4 @@
-import { closeMark, hrefOf, navigate, openMark, parseRoute, redirect, replaceMark, type Route } from './router';
+import { block, closeMark, hrefOf, navigate, openMark, parseRoute, redirect, replaceMark, type Route } from './router';
 
 afterEach(() => history.replaceState(null, '', '/'));
 
@@ -72,4 +72,28 @@ test('a marked entry is the same page: closing it goes back once', async () => {
   closeMark(then);
   closeMark(then);
   expect(then).not.toHaveBeenCalled();
+});
+
+test('every blocker is asked, the newest first, and leaving it keeps the older one', () => {
+  redirect('/routines');
+  const asked: string[] = [];
+  let proceed = () => {};
+  const blocker = (name: string) => (next: () => void) => {
+    asked.push(name);
+    proceed = next;
+  };
+  const older = block(blocker('page'));
+  const newer = block(blocker('layer'));
+  navigate('/stats');
+  proceed();
+  expect(location.pathname).toBe('/routines');
+  proceed();
+  expect(location.pathname).toBe('/stats');
+  expect(asked).toEqual(['layer', 'page']);
+  newer();
+  navigate('/settings');
+  expect(asked).toEqual(['layer', 'page', 'page']);
+  older();
+  navigate('/settings');
+  expect(location.pathname).toBe('/settings');
 });

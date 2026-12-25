@@ -13,6 +13,12 @@ const LEFT_COLLAR = 189;
 const RIGHT_COLLAR = 331;
 const GAP = 8;
 const SHAFT_END = 112;
+/** The labels under the plates: the mockup's line, or two lines where neighbours would run into each other. */
+const LABEL_Y = 186;
+const LABEL_ROWS = [174, 190] as const;
+/** About one character's width at 12 px, and the space between two labels. */
+const CHAR_WIDTH = 7;
+const LABEL_SPACE = 4;
 /** The phone's drawing is the middle 320 units, so it comes out at the mockup's size. */
 const PHONE_EDGE = 100;
 
@@ -23,21 +29,43 @@ interface Plate {
   width: number;
   height: number;
   label: string;
+  labelY: number;
+}
+
+/** A height per label of one side, from the grip outwards: each takes the first line with room for it. */
+function labelHeights(labels: { center: number; text: string }[]): number[] {
+  const last: ({ center: number; text: string } | undefined)[] = [];
+  const rows = labels.map((label) => {
+    const free = LABEL_ROWS.findIndex((_, row) => {
+      const before = last[row];
+      if (before === undefined) return true;
+      const needed = ((before.text.length + label.text.length) / 2) * CHAR_WIDTH + LABEL_SPACE;
+      return Math.abs(label.center - before.center) >= needed;
+    });
+    const row = Math.max(free, 0);
+    last[row] = label;
+    return row;
+  });
+  return rows.some((row) => row > 0) ? rows.map((row) => LABEL_ROWS[row]!) : rows.map(() => LABEL_Y);
 }
 
 /** One side from the grip outwards, mirrored: heavier chips are taller and thicker. */
 function plates(sideChipsG: number[]): Plate[] {
   let out = 0;
-  return sideChipsG.flatMap((g) => {
+  const side = sideChipsG.map((g) => {
     const kg = g / 1000;
     const width = kg >= 2.5 ? 16 : kg >= 1 ? 13 : 10;
-    const size = { width, height: Math.min(120, 50 + 28 * kg), label: formatKg(g) };
-    const pair = [
-      { x: LEFT_COLLAR - out - width, ...size },
+    const plate = { out, width, height: Math.min(120, 50 + 28 * kg), label: formatKg(g) };
+    out += width + GAP;
+    return plate;
+  });
+  const heights = labelHeights(side.map((p) => ({ center: p.out + p.width / 2, text: p.label })));
+  return side.flatMap(({ out, ...plate }, i) => {
+    const size = { ...plate, labelY: heights[i]! };
+    return [
+      { x: LEFT_COLLAR - out - size.width, ...size },
       { x: RIGHT_COLLAR + out, ...size },
     ];
-    out += width + GAP;
-    return pair;
   });
 }
 
@@ -98,7 +126,7 @@ export function DumbbellDrawing({ handleG, sideChipsG }: { handleG: number; side
             className="fill-sb-accent stroke-sb-accent-strong"
             style={{ fillOpacity: 'var(--sb-opacity-picture-fill)' }}
           />
-          <text x={p.x + p.width / 2} y={186} textAnchor="middle" fontSize={12} fontWeight={500} className="fill-sb-on-surface tabular-nums">
+          <text x={p.x + p.width / 2} y={p.labelY} textAnchor="middle" fontSize={12} fontWeight={500} className="fill-sb-on-surface tabular-nums">
             {p.label}
           </text>
         </g>

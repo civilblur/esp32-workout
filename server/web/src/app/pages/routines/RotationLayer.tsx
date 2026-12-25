@@ -6,6 +6,7 @@ import { useReplica, useSnapshot } from '../../../model/ReplicaProvider';
 import { StaleError } from '../../../model/replica';
 import { copy } from '../../copy';
 import { Warning } from '../../ServerBanner';
+import { useLeaveGuard } from '../../useLeaveGuard';
 import { rotationWrites } from './routineDraft';
 
 const words = copy.routines;
@@ -22,6 +23,8 @@ export function RotationLayer({ onClose }: { onClose: () => void }) {
   const [problem, setProblem] = useState<string | null>(null);
   // An unchanged order is not written: it would beat a change still on the device (W6).
   const unchanged = JSON.stringify(ids) === JSON.stringify(stored);
+  // A changed order is not dropped without asking (W34).
+  const { confirm, ask } = useLeaveGuard(!unchanged);
 
   const nameOf = (id: string) => visible.find((routine) => routine.id === id)?.name ?? '';
   // A hidden or unknown routine does not show, and keeps its place. One held twice has a row for each.
@@ -40,57 +43,60 @@ export function RotationLayer({ onClose }: { onClose: () => void }) {
       const stale = error instanceof StaleError;
       // On top of the newer record now: the next SAVE replaces it.
       if (stale) setTaken(replica.snapshot().rotation);
-      setProblem(stale ? copy.stale : words.saveFailed);
+      setProblem(stale ? copy.stale : copy.saveFailed);
     });
   };
 
   return (
-    <SbLayer
-      open
-      title={words.editRotation}
-      onClose={onClose}
-      footer={
-        <SbButton variant="primary" label={words.rotationSave} disabled={unchanged} loading={busy} onClick={save} />
-      }
-    >
-      {problem && <Warning>{problem}</Warning>}
-      <SbBox as="ul" direction="column" gap="2xs">
-        {rows.map((row, i) => (
-          <SbBox as="li" key={row.key} direction="row" gap="2xs" align="center">
-            <SbText variant="title" truncate className="min-w-0 grow">
-              {nameOf(row.id)}
-            </SbText>
-            <SbIconButton
-              icon="up"
-              label={words.moveUpLabel(nameOf(row.id))}
-              aria-disabled={i === 0}
-              onClick={() => swap(row.index, rows[i - 1]!.index)}
-            />
-            <SbIconButton
-              icon="down"
-              label={words.moveDownLabel(nameOf(row.id))}
-              aria-disabled={i === rows.length - 1}
-              onClick={() => swap(row.index, rows[i + 1]!.index)}
-            />
-            <SbIconButton
-              icon="close"
-              tone="description"
-              label={words.removeLabel(nameOf(row.id))}
-              onClick={() => setIds(ids.filter((_, at) => at !== row.index))}
-            />
-          </SbBox>
-        ))}
-      </SbBox>
-      <SbField label={words.addToRotation}>
-        <SbField.Select
-          value=""
-          options={[
-            { value: '', label: words.pickRoutine },
-            ...visible.filter((r) => !ids.includes(r.id)).map((r) => ({ value: r.id, label: r.name })),
-          ]}
-          onValueChange={(id) => setIds([...ids, id])}
-        />
-      </SbField>
-    </SbLayer>
+    <>
+      <SbLayer
+        open
+        title={words.editRotation}
+        onClose={() => ask(onClose)}
+        footer={
+          <SbButton variant="primary" label={words.rotationSave} disabled={unchanged} loading={busy} onClick={save} />
+        }
+      >
+        {problem && <Warning>{problem}</Warning>}
+        <SbBox as="ul" direction="column" gap="2xs">
+          {rows.map((row, i) => (
+            <SbBox as="li" key={row.key} direction="row" gap="2xs" align="center">
+              <SbText variant="title" truncate className="min-w-0 grow">
+                {nameOf(row.id)}
+              </SbText>
+              <SbIconButton
+                icon="up"
+                label={words.moveUpLabel(nameOf(row.id))}
+                aria-disabled={i === 0}
+                onClick={() => swap(row.index, rows[i - 1]!.index)}
+              />
+              <SbIconButton
+                icon="down"
+                label={words.moveDownLabel(nameOf(row.id))}
+                aria-disabled={i === rows.length - 1}
+                onClick={() => swap(row.index, rows[i + 1]!.index)}
+              />
+              <SbIconButton
+                icon="close"
+                tone="description"
+                label={words.removeLabel(nameOf(row.id))}
+                onClick={() => setIds(ids.filter((_, at) => at !== row.index))}
+              />
+            </SbBox>
+          ))}
+        </SbBox>
+        <SbField label={words.addToRotation}>
+          <SbField.Select
+            value=""
+            options={[
+              { value: '', label: words.pickRoutine },
+              ...visible.filter((r) => !ids.includes(r.id)).map((r) => ({ value: r.id, label: r.name })),
+            ]}
+            onValueChange={(id) => setIds([...ids, id])}
+          />
+        </SbField>
+      </SbLayer>
+      {confirm}
+    </>
   );
 }

@@ -24,7 +24,8 @@
     gap: var(--sb-space-xl);
   }
 
-  [data-component="SbPage"] [data-part="header"] {
+  /* By its place: a card inside the page has a `header` part of its own. */
+  [data-component="SbPage"] [data-part="column"] > [data-part="header"] {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;

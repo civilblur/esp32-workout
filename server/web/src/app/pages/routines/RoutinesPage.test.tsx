@@ -31,3 +31,11 @@ test('a type the web does not know shows as its own text', async () => {
   await act(() => replica.refresh());
   expect(rows()[0]).toHaveTextContent('conditioning · 7 exercises');
 });
+
+test('wide, the rows run to the card\'s own lines', async () => {
+  await open('/routines');
+  expect(screen.getByRole('list', { name: words.list }).closest('[data-component="SbCard"]')).toHaveAttribute(
+    'data-body-py',
+    'none',
+  );
+});

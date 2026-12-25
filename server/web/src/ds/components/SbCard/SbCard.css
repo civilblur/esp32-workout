@@ -29,6 +29,20 @@
     }
   }
 
+  /* A card of nothing but rows: they meet its lines, which stand in for the first and last row's own. Twice the
+     attribute: it has to beat the wider card's padding above. */
+  [data-component="SbCard"][data-body-py="none"][data-body-py] [data-part="body"] {
+    padding-block: 0;
+  }
+
+  [data-component="SbCard"][data-body-py="none"] li:first-child > [data-component="SbListRow"] {
+    border-top-width: 0;
+  }
+
+  [data-component="SbCard"][data-body-py="none"] li:last-child > [data-component="SbListRow"] {
+    border-bottom-width: 0;
+  }
+
   /* approved-override: a card's rows, tuned by their parent. A button, link or selected row runs edge to edge, so its
      fill and mark meet the card's line (the exercise list); a plain row sits inside the padding (the device list). */
   [data-component="SbCard"] [data-component="SbListRow"]:is([data-interactive], [data-selected]) {

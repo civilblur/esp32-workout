@@ -73,7 +73,8 @@ export function hrefOf(route: Route): string {
 /** Asked before the page is left; it calls `proceed`, now or never. */
 type Blocker = (proceed: () => void) => void;
 
-let blocker: Blocker | null = null;
+/** Newest last: a layer's over its page's. */
+let blockers: Blocker[] = [];
 const listeners = new Set<() => void>();
 /** The page shown. While a back or forward is being asked about, the address bar is briefly ahead of it. */
 let shown = '';
@@ -106,14 +107,14 @@ function onPopState(): void {
   const steps = entryIndex() - shownIndex;
   const closed = closing;
   closing = null;
-  if (replaying || blocker === null || steps === 0 || address() === shown) {
+  if (replaying || blockers.length === 0 || steps === 0 || address() === shown) {
     replaying = false;
     show();
     closed?.();
     return;
   }
   history.go(-steps);
-  blocker(() => {
+  leave(() => {
     replaying = true;
     history.go(steps);
   });
@@ -168,18 +169,21 @@ export function closeMark(then: () => void = () => {}): void {
   history.back();
 }
 
-/** One blocker at a time: the page's. */
 export function block(next: Blocker): () => void {
-  blocker = next;
+  blockers = [...blockers, next];
   return () => {
-    if (blocker === next) blocker = null;
+    blockers = blockers.filter((each) => each !== next);
   };
 }
 
-/** Runs what would drop the page, after asking when it holds unsaved changes. */
+/** Runs what would drop the page, after asking everything that holds unsaved changes. */
 export function leave(action: () => void): void {
-  if (blocker) blocker(action);
-  else action();
+  const ask = (rest: Blocker[]) => {
+    const top = rest.at(-1);
+    if (top) top(() => ask(rest.slice(0, -1)));
+    else action();
+  };
+  ask(blockers);
 }
 
 export function navigate(href: string): void {

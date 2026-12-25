@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react';
 
 import type { DeviceRow } from '../api/types';
-import { formatDayMonth, formatTime, localDay } from '../model/days';
+import { localDay } from '../model/days';
+import { formatDayMonth, formatTime } from './dates';
 import { useReplica } from '../model/ReplicaProvider';
 import { useApi, useNow } from './context';
 import { copy } from './copy';

@@ -108,7 +108,7 @@ export function SessionLog({ first, last }: { first: string; last: string }) {
       />
       {failed && (
         <SbText as="p" variant="body" tone="warning" role="alert">
-          {words.saveFailed}
+          {copy.saveFailed}
         </SbText>
       )}
       {log.length > count && <SbButton label={words.showMore} onClick={() => setCount(count + PAGE)} />}

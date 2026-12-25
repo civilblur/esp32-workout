@@ -81,7 +81,7 @@ const start = (at: string, snapshot: Snapshot): Held => ({
   busy: false,
 });
 
-const problems = { stale: copy.stale, saveFailed: words.saveFailed, deleteFailed: words.deleteFailed };
+const problems = { stale: copy.stale, saveFailed: copy.saveFailed, deleteFailed: words.deleteFailed };
 
 /** Whether the draft holds anything the record does not: more than `isRoutineDirty`, which drops an empty variant. */
 function differs(d: RoutineDraft, s: Snapshot): boolean {

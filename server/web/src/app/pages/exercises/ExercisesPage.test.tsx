@@ -150,7 +150,7 @@ test('a save that fails says so and keeps the draft', async () => {
   });
   await user.type(nameField(), '!');
   await user.click(save());
-  expect(screen.getByRole('alert')).toHaveTextContent(words.saveFailed);
+  expect(screen.getByRole('alert')).toHaveTextContent(copy.saveFailed);
   expect(nameField()).toHaveValue('Shoulder press!');
   expect(save()).toBeEnabled();
 });
@@ -246,4 +246,12 @@ test('the phone has a list page and an editor page', async () => {
 test('an address without an exercise goes to the list', async () => {
   await open(`/exercises/${'0'.repeat(32)}`, 390);
   expect(location.pathname).toBe('/exercises');
+});
+
+test("an exercise without a picture draws its muscles, named by its groups", async () => {
+  const { user } = await open('/exercises/new');
+  await user.selectOptions(screen.getByRole('combobox', { name: words.primary }), 'Forearms');
+  expect(within(screen.getByRole('group', { name: words.picture })).getByRole('img')).toHaveAccessibleName(
+    copy.trains('Forearms'),
+  );
 });

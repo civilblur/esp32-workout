@@ -94,11 +94,27 @@ test.each([-600_000, 600_000])('a browser clock %i ms off still counts ten minut
     issuePairingCode: () => Promise.resolve({ code: '417902', expires_at_ms: NOW + skew + 600_000 }),
   });
   expect(within(layer()).getByText(words.expiresIn('10:00'))).toBeInTheDocument();
-  // Setting the clock while the code is shown changes nothing either.
-  vi.setSystemTime(NOW - skew);
   await tick(19_000);
   expect(within(layer()).getByText(words.expiresIn('9:41'))).toBeInTheDocument();
   await tick(581_000);
+  expect(within(layer()).getByText(words.expired)).toBeInTheDocument();
+});
+
+test('a clock set back while the code is shown changes nothing', async () => {
+  await pair(server().api);
+  vi.setSystemTime(NOW - 600_000);
+  await tick(19_000);
+  expect(within(layer()).getByText(words.expiresIn('9:41'))).toBeInTheDocument();
+});
+
+// `performance.now()` may stand still while the computer sleeps; the wall clock does not.
+test('time asleep counts', async () => {
+  await pair(server().api);
+  vi.setSystemTime(NOW + 300_000);
+  await tick(1000);
+  expect(within(layer()).getByText(words.expiresIn('4:59'))).toBeInTheDocument();
+  vi.setSystemTime(NOW + 600_000);
+  await tick(1000);
   expect(within(layer()).getByText(words.expired)).toBeInTheDocument();
 });
 

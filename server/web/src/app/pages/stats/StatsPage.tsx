@@ -44,6 +44,10 @@ function useStats(range: StatsRange) {
 
   useEffect(() => {
     let asked = 0;
+    /** What the last asking was for, and whether it failed. */
+    let askedOf = replica.snapshot();
+    let askedOn = '';
+    let failed = false;
     const read = async (): Promise<Stats> => {
       const query = { range, today: localDay(now()) };
       // The weeks and groups count one week further back than the range's own reply (W44).
@@ -71,17 +75,25 @@ function useStats(range: StatsRange) {
     };
     const ask = () => {
       const turn = ++asked;
+      askedOf = replica.snapshot();
+      askedOn = localDay(now());
+      failed = false;
       void read().then(
         (stats) => {
           if (turn === asked) setState({ stats, failed: false });
         },
         () => {
-          if (turn === asked) setState((held) => ({ stats: held.stats, failed: true }));
+          if (turn !== asked) return;
+          failed = true;
+          setState((held) => ({ stats: held.stats, failed: true }));
         },
       );
     };
     ask();
-    const stop = replica.subscribeExchanges(ask);
+    // An exchange that brought nothing changes no number; after a failure or on a new day it asks all the same.
+    const stop = replica.subscribeExchanges(() => {
+      if (failed || replica.snapshot() !== askedOf || localDay(now()) !== askedOn) ask();
+    });
     return () => {
       // No answer lands after this.
       asked = Infinity;

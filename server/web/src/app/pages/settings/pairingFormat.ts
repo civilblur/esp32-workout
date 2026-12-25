@@ -1,4 +1,7 @@
 /** How the pairing layer shows a code and the time it has left (ruling W32). */
+/** How long a code lives: the server's `pairing::CODE_MS` (W43). */
+export const CODE_MS = 600_000;
+
 export function formatPairingCode(code: string): string {
   return `${code.slice(0, 3)} ${code.slice(3)}`;
 }

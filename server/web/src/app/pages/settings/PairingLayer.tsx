@@ -9,23 +9,29 @@ import { useApi } from '../../context';
 import { copy } from '../../copy';
 import { Warning } from '../../ServerBanner';
 import { codeOf, failureText } from './failureText';
-import { formatCountdown, formatPairingCode } from './pairingFormat';
+import { CODE_MS, formatCountdown, formatPairingCode } from './pairingFormat';
 
 const words = copy.settings;
 
 /** How often the devices are read while the layer waits. */
 const POLL_MS = 3000;
 
-/**
- * How long a code lives: the server's `pairing::CODE_MS`. Counted from the reply's arrival on `performance.now()`, so
- * a browser clock that is off changes nothing (W43).
- */
-const CODE_MS = 600_000;
+/** When the reply with the code arrived, on both of the browser's clocks. */
+interface Arrival {
+  steady: number;
+  wall: number;
+}
 
 interface Offer {
   code: string;
-  arrivedAt: number;
+  arrivedAt: Arrival;
 }
+
+/**
+ * Counted from the arrival, so a browser clock that is off changes nothing (W43). The larger of the two: the steady
+ * clock may stand still while the computer sleeps, the wall clock may be set back.
+ */
+const msSince = ({ steady, wall }: Arrival) => Math.max(performance.now() - steady, Date.now() - wall);
 
 interface LayerProps {
   onClose: () => void;
@@ -52,7 +58,7 @@ export function PairingLayer({ onClose, onPaired }: LayerProps) {
       const { code } = await api.issuePairingCode();
       if (!live) return;
       setLeft(CODE_MS);
-      setOffer({ code, arrivedAt: performance.now() });
+      setOffer({ code, arrivedAt: { steady: performance.now(), wall: Date.now() } });
     };
     ask().catch((error: unknown) => {
       if (live) setProblem(failureText(codeOf(error)));
@@ -66,7 +72,7 @@ export function PairingLayer({ onClose, onPaired }: LayerProps) {
   useEffect(() => {
     if (arrivedAt === null) return;
     const clock = setInterval(() => {
-      const rest = CODE_MS - (performance.now() - arrivedAt);
+      const rest = CODE_MS - msSince(arrivedAt);
       setLeft(rest);
       if (rest <= 0) setOffer('expired');
     }, 1000);

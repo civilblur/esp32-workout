@@ -263,7 +263,7 @@ test('an exercise that leaves the range stays closed when it comes back', async 
   expect(screen.queryByRole('region', { name: 'Deadlifts' })).toBeNull();
 });
 
-test('each exchange reads again, a failed read keeps the numbers, RETRY asks once more', async () => {
+test('a change pulled reads again, a failed read keeps the numbers, RETRY asks once more', async () => {
   let fail = false;
   const list = vi.fn(({ range }: StatsQuery) =>
     fail
@@ -273,7 +273,16 @@ test('each exchange reads again, a failed read keeps the numbers, RETRY asks onc
           exercises: [{ exercise_id: deadlifts.id, name: 'Deadlifts', sessions: 3, last: null }],
         }),
   );
-  const { user, replica } = await open({ api: { exerciseList: list } });
+  // Each pull brings Deadlifts changed once more.
+  let changeNo = 9999;
+  const changes = (since: number) =>
+    Promise.resolve({
+      records: since === 0 ? [...seedRecords, b2Session] : [{ ...deadlifts, change_no: ++changeNo }],
+      next: changeNo,
+      more: false,
+      db_id: 'd',
+    });
+  const { user, replica } = await open({ api: { exerciseList: list, changes } });
   await act(() => replica.refresh());
   expect(list).toHaveBeenCalledTimes(2);
   fail = true;
@@ -300,4 +309,15 @@ test('a failed stats read offers RETRY', async () => {
 test('a year with a short history still spans its 52 weeks', async () => {
   await open({ path: '/stats?range=1y', first: '2026-09-28' });
   expect(screen.getByText('29 Dec 2025 to 23 Dec 2026')).toBeInTheDocument();
+});
+
+test('an exchange that changed nothing asks the server for nothing', async () => {
+  const { api, replica } = await open({
+    api: {
+      changes: (since: number) =>
+        Promise.resolve({ records: since === 0 ? [...seedRecords, b2Session] : [], next: 9999, more: false, db_id: 'd' }),
+    },
+  });
+  await act(() => replica.refresh());
+  expect(api.exerciseSeries).toHaveBeenCalledTimes(2);
 });

@@ -7,6 +7,7 @@ import type { PulledRecord, WebWrite } from '../api/types';
 import {
   defaultSettings,
   parseRecord,
+  SEED_ROTATION_ID,
   SEED_SETTINGS_ID,
   type Exercise,
   type Handle,
@@ -69,15 +70,21 @@ function fallbackSettings(held: TrainingSettings | undefined): TrainingSettings 
   };
 }
 
+/** The rotation when its only record is hidden: an empty one, written over that record from its base. */
+function fallbackRotation(held: Rotation | undefined): Rotation | null {
+  return held === undefined ? null : { ...held, routineIds: [], hidden: false };
+}
+
 export function buildSnapshot(records: Iterable<PulledRecord>): Snapshot {
   const parsed = Array.from(records, parseRecord);
   const of = <K extends Parsed['kind']>(kind: K): Value<K>[] =>
     parsed.flatMap((p) => (p?.kind === kind ? [p.value as Value<K>] : []));
   const settings = of('settings');
+  const rotations = of('rotation');
   return {
     exercises: byName(of('exercise')),
     routines: byName(of('routine')),
-    rotation: latest(of('rotation')) ?? null,
+    rotation: latest(rotations) ?? fallbackRotation(rotations.find((r) => r.id === SEED_ROTATION_ID)),
     settings: latest(settings) ?? fallbackSettings(settings.find((s) => s.id === SEED_SETTINGS_ID)),
     sessions: of('session'),
     sets: of('set'),
