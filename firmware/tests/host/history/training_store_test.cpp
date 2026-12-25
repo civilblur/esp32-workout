@@ -487,6 +487,19 @@ TEST_CASE("training_store.store_pulled_drops_what_is_kept") {
   CHECK(device.store.get_state().find_exercise(seed.id)->name == "Kept");
 }
 
+TEST_CASE("training_store.store_pulled_with_nothing_newer_takes_no_journal_job") {
+  MemoryJournalFiles files;
+  Device device{files};
+  const Record seed = get_seed_exercise();
+  device.store.apply(make_version(seed, kNow, false, "Kept"));
+  std::optional<shared::Result<int32_t>> answer;
+  device.store.store_pulled({seed}, [&](shared::Result<int32_t> result) { answer = result; });
+  CHECK_FALSE(device.store.is_writing());  // LOG stays on
+  REQUIRE(answer.has_value());             // answered at once: there is no job to wait for
+  REQUIRE(answer->has_value());
+  CHECK(**answer == 0);
+}
+
 TEST_CASE("training_store.store_pulled_leaves_out_unknown_kinds") {
   MemoryJournalFiles files;
   Device device{files};

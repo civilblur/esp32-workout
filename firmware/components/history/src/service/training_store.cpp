@@ -238,7 +238,10 @@ void TrainingStore::store_pulled(std::vector<journal::Record> records,
       newer[place->second] = std::move(record);
     }
   }
-  // An empty append writes nothing; it still answers as a main-loop job, as every write does.
+  if (newer.empty()) {  // no journal job: it would take a queue slot and grey LOG
+    on_done(0);
+    return;
+  }
   writer_.append(std::move(newer), journal::AppendKind::pulled,
                  [this, on_done = std::move(on_done)](shared::Result<std::vector<journal::Record>> written) {
                    if (!written) {

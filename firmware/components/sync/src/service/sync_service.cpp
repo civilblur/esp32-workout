@@ -401,7 +401,8 @@ void SyncService::store_chunk() {
     finish_page();
     return;
   }
-  // A busy answer comes at once, inside this call; the handler only posts then.
+  // Busy, and a chunk with nothing newer, are answered at once, inside this call: the handler then posts, or goes on
+  // to the next chunk (at most a page's records deep).
   ports_.training.store_pulled(chunks_->get_chunk(),
                                in_cycle([this](shared::Result<int32_t> stored) { on_chunk_stored(stored); }));
 }

@@ -17,7 +17,8 @@ namespace history {
 // The state changes only after the writer says the records are on flash: a set in the state is a saved set.
 //
 // One write at a time. A write while one is in flight answers busy, and one that names a record that is not there
-// answers not_found, both at once; every other answer comes later, as a main-loop job. A failed write changes nothing.
+// answers not_found, both at once, as is a store_pulled with nothing to write; every other answer comes later, as a
+// main-loop job. A failed write changes nothing.
 // The store and its writer must outlive the jobs.
 class TrainingStore {
  public:
@@ -52,7 +53,8 @@ class TrainingStore {
   // AppendKind::pulled append and applied; of two versions of one id the newer is kept. Kind `other` and records their
   // codec refuses are left out and counted in get_ignored_count() (they never enter the kept versions, so writing
   // them would write them again at every pull). No R9 bump: the times are the server's. on_done gets the count
-  // written (0: nothing appended), or the append's error; a failed append applies nothing.
+  // written, or the append's error; a failed append applies nothing. Nothing newer: 0 at once, inside the call, with no
+  // journal job (so LOG never greys for it).
   void store_pulled(std::vector<journal::Record> records, std::function<void(shared::Result<int32_t>)> on_done);
 
   std::function<void()> on_changed;  // after a write is applied, before its on_done
