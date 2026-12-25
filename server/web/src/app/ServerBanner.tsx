@@ -26,11 +26,17 @@ export function OfflineNotice({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+/** The server did not answer the replica: the banner is up. */
+export function useServerOffline(): boolean {
+  const replica = useReplica();
+  const subscribe = useCallback((listener: () => void) => replica.subscribeExchanges(listener), [replica]);
+  return useSyncExternalStore(subscribe, () => replica.offline());
+}
+
 /** Stays at the foot of the page while the server does not answer the replica. */
 export function ServerBanner() {
   const replica = useReplica();
-  const subscribe = useCallback((listener: () => void) => replica.subscribeExchanges(listener), [replica]);
-  const offline = useSyncExternalStore(subscribe, () => replica.offline());
+  const offline = useServerOffline();
   if (!offline) return null;
   return (
     <SbBox px="md" py="xs" className="sticky bottom-0 z-[1] border-t border-sb-outline bg-sb-surface">

@@ -16,6 +16,8 @@
 
 ### Added
 
+- The dashboard (`src/app/pages/DashboardPage.tsx`): this week, the next routine, the last session, the training-days
+  map and the year's fulfilled weeks.
 - The app's frame (`src/app`): the router, the first account and the login, the shell with its navigation and the
   device status, the phone's MORE page, the banner for an unreached server and the guard for unsaved changes. The
   replica says whether the server answered it (`offline`, `subscribeExchanges`).

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SbAppShell, SbBox, SbButton, SbDivider, SbPage, SbText, useSbWidth, type SbNavItem } from '../ds';
 import { useApi } from './context';
 import { copy } from './copy';
+import { DashboardPage } from './pages/DashboardPage';
 import { DeviceSummary, MorePage } from './pages/MorePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { hrefOf, leave, openInApp, redirect, useRoute, type Route } from './router';
@@ -131,6 +132,8 @@ interface PageProps {
 function Page({ route, device, version, onLogOut }: PageProps) {
   const toMore = { label: copy.nav.more, href: hrefOf({ name: 'more' }) };
   switch (route.name) {
+    case 'dashboard':
+      return <DashboardPage />;
     case 'more':
       return <MorePage device={device} version={version} onLogOut={onLogOut} />;
     case 'not_found':
