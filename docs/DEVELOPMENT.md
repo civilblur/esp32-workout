@@ -204,3 +204,29 @@ curl -s http://127.0.0.1:8787/api/v1/health            # "ok":true
 
 Never test against it: records are never removed, so a fixture push or a throwaway account stays in the owner's history
 and reaches the board. Tests use `smoke.sh` (its own container, volume and port 18787) or `cargo run` on a temp folder.
+
+## Web app
+
+`server/web/` (what it does: `docs/features/web-app.md`; its components and rules: `server/web/docs/README.md`).
+Node 26.13 or newer, npm only. Run these in `server/web`:
+
+| Command | What it does |
+| --- | --- |
+| `npm ci` | the pinned packages |
+| `npm run dev` | Vite's dev server; it passes `/api` to `127.0.0.1:18788`. The showcase of the design system is at `/__showcase` |
+| `npm run check` | typecheck, lint and tests (jsdom, no browser) |
+| `npm run test:server` | builds `workoutd`, runs it on `127.0.0.1:18789` with a temp data folder and tests the API client against it; one run at a time |
+| `npm run build` | into `dist/`, which the server embeds, then `scripts/check-dist.ts` |
+| `npm run tokens` | after a change to the token source |
+
+The server behind `npm run dev`, from `server/`:
+
+```
+WORKOUT_DATA_DIR=$(mktemp -d) WORKOUT_LISTEN=127.0.0.1:18788 cargo run --locked
+```
+
+An empty data folder has no account: the page asks for the SETUP TOKEN that this run prints. Never point it at the
+owner's server or its data (port 8787, above).
+
+**Never open an external browser** (no `open <url>`, Chrome, Safari, devtools, Playwright). Web pages are opened only
+in Orca's built-in browser through the `orca` CLI, and subagents open none (CLAUDE.md).

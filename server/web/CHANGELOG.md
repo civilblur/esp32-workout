@@ -87,3 +87,4 @@
 - Framework phase 0: architecture index, vocabulary registry, anti-patterns.
 - Layer check (no import up a layer, no cycle inside one) and style check (no raw colours, no scrolling outside
   `SbScroll`), both run with the tests.
+- `docs/features/web-app.md` (repo root): the web app's pages, data flow, and how to run and test it.
