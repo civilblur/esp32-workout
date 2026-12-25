@@ -12,7 +12,10 @@ and how-to layers. Terms: GLOSSARY "Session screen", "Running session", "Rest ti
   (the record is hidden, not deleted). A variant change is saved on the running session.
 - The rest timer counts from the last set's record time, so it survives a restart. +1 MIN is saved too.
 - WEIGHT's dumbbell layer shows the chips to load on one dumbbell and what is short; USE takes the other load it
-  offers. The how-to layer shows the exercise picture and its note.
+  offers. The how-to layer (HOW TO · the exercise's name) shows the exercise picture (120 px) with the owner's note
+  beside it (NOTE), then the exercise's how-to (STEPS, GLOSSARY "Exercise how-to") at full width, as written; without a
+  note the steps stand beside the picture, without steps it says "No steps yet. Add them in the web app." The body
+  scrolls. The seeded exercises come with their steps (seed revision 1, `protocol/README.md` "Seed data").
 - The media bar at the foot controls the music (`docs/features/music.md`).
 
 ## Files
@@ -31,12 +34,13 @@ stepper, dumbbell drawing). Host tests: `tests/host/session/`.
   variant tags are off too.
 - A session runs until 2 h after its last set. Past the planned sets the label reads "Set 4", without "of 3".
 - Every word comes from the copy table.
-- Opening the how-to layer logs `app: how to drawn in <n> ms`. Measured on the board (first seed exercise): 126 ms.
+- Opening the how-to layer logs `app: how to drawn in <n> ms`. Measured on the board (first seed exercise, with the earlier 232 px picture): 126 ms.
 
 ## Sim scenarios
 
 `session`, `session.rest`, `session.rest_over`, `session.menu`, `session.double_tap`, `session.busy_variant`,
 `session.journal_unavailable`, `session.journal_read_only`, `session.other_write`, `session.other_write_tap`, `session.full`, `session.ended`, `session.hidden_exercise`,
 `session.long_name`, `session.dumbbell`, `session.dumbbell_short`, `session.dumbbell_heavy`,
-`session.dumbbell_no_handle`, `session.howto`, `session.howto_no_picture`, `session.media`,
+`session.dumbbell_no_handle`, `session.howto`, `session.howto_no_note`, `session.howto_scroll`, `session.howto_no_steps`,
+`session.howto_long_name`, `session.howto_no_picture`, `session.media`,
 `session.media_unavailable`.
