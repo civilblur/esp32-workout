@@ -8,6 +8,7 @@
 
 #include "copy/copy.h"
 #include "exercises/model/exercise.h"
+#include "journal/model/record.h"
 #include "session/model/rest_timer.h"
 #include "ui_kit/widget_specs.h"
 
@@ -91,6 +92,8 @@ struct SessionModelInput {
   int32_t reps = 0;
   RestView rest;
   std::optional<copy::CopyId> error;
+  // Unavailable or read-only: LOG and the menu are off from the start, and the form says why.
+  journal::JournalState journal_state = journal::JournalState::ok;
   bool is_busy = false;  // a write in flight, or the hold-off after a saved set
   std::optional<SessionLastSet> undo;
   std::vector<std::string> variant_tags;

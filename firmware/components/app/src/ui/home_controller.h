@@ -35,6 +35,7 @@ class HomeController {
   void refresh();
 
   const std::string& get_pill_text() const { return pill_text_; }
+  bool can_open_pill() const { return can_open_pill_; }  // false: the pill takes no tap
   void open_running_session();
 
  private:
@@ -49,6 +50,7 @@ class HomeController {
   lv_obj_t* content_ = nullptr;
   std::string shown_key_;  // what HOME on show says
   std::string pill_text_;
+  bool can_open_pill_ = false;
   ui_kit::Layer layer_{nullptr, nullptr};
   uint32_t tick_ = 0;  // the newest posted tick; older ones do nothing
 };

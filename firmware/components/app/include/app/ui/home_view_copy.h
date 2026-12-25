@@ -23,6 +23,13 @@ history::ui::HomeView make_home_view(const history::HomeSummary& summary,
                                      const reminder::ReminderView& reminder, const journal::JournalStatus& journal,
                                      const history::TrainingState& state);
 
+// Everything the view says and opens, as one text: an equal one is on show already.
+std::string get_home_view_key(const history::ui::HomeView& view);
+
+// Whether the running session has a screen to open: its routine is here and has an exercise to show (a web-made
+// session or a routine not received yet has none).
+bool can_open_running(const history::HomeSummary& summary, const history::TrainingState& state);
+
 // "Routine B · B1" for the running session; empty while none runs.
 std::string make_pill_text(const history::HomeSummary& summary, const history::TrainingState& state);
 

@@ -68,30 +68,31 @@ void build_load(lv_obj_t* top, const DumbbellView& view) {
   ui_kit::text(count, Role::body, view.dumbbells);
 }
 
-// The shortage, and the other load with its USE button.
-void build_choice(lv_obj_t* foot, const ui_kit::Layer& layer, const DumbbellView& view, std::function<void()> on_use) {
-  if (view.shortage) {
-    lv_obj_t* box = ui_kit::make_outline_box(foot, Tone::warn, true);
-    lv_obj_set_width(box, LV_PCT(100));
-    ui_kit::paragraph(box, Role::body, *view.shortage, Tone::warn);
-  }
-  if (view.use_label.empty()) return;
-  lv_obj_t* row = add_spread_row(foot, LV_FLEX_ALIGN_CENTER);
+void build_shortage(lv_obj_t* foot, const std::string& shortage) {
+  lv_obj_t* box = ui_kit::make_outline_box(foot, Tone::warn, true);
+  lv_obj_set_width(box, LV_PCT(100));
+  ui_kit::paragraph(box, Role::body, shortage, Tone::warn);
+}
+
+// The other load with its USE button.
+void build_choice(lv_obj_t* parent, const ui_kit::Layer& layer, const DumbbellView& view,
+                  std::function<void()> on_use) {
+  lv_obj_t* row = add_spread_row(parent, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_height(row, LV_SIZE_CONTENT);
   lv_obj_t* other = ui_kit::stack(row, Gap::tight);
   lv_obj_set_height(other, LV_SIZE_CONTENT);
   grow_in_row(other);
   ui_kit::text(other, Role::label, view.other_label);
   ui_kit::paragraph(other, Role::body, view.other_detail);
-  lv_obj_t* use = ui_kit::make_button(
+  ui_kit::make_button(
       row, {view.use_label, {}}, view.is_use_primary ? ui_kit::ButtonStyle::filled : ui_kit::ButtonStyle::plain,
       [layer, on_use = std::move(on_use)] {
         ui_kit::Layer held = layer;
         const std::function<void()> call = on_use;
         ui_kit::close_layer(held);
         if (call) call();
-      });
-  const int32_t sides = 2 * (ui_kit::gap(Gap::columns) + lv_obj_get_style_border_width(use, LV_PART_MAIN));
-  lv_obj_set_width(use, ui_kit::text_width(Role::button, view.use_label) + sides);
+      },
+      nullptr, true);
 }
 
 }  // namespace
@@ -102,19 +103,30 @@ void open_dumbbell_layer(lv_obj_t* screen, const DumbbellView& view, std::functi
     ui_kit::paragraph(layer.body, Role::body, view.no_handle);
     return;
   }
-  lv_obj_t* content = ui_kit::stack(layer.body, Gap::under_header);
+  // The load and its shortage scroll; USE stays under them, inside the layer however tall the load is.
+  lv_obj_t* page = ui_kit::stack(layer.body, Gap::in_group);
+  lv_obj_set_height(page, LV_PCT(100));
+  lv_obj_t* scroll = ui_kit::make_scroll_column(page);
+  lv_obj_set_height(scroll, 0);
+  lv_obj_set_flex_grow(scroll, 1);
+  lv_obj_set_style_pad_all(scroll, 0, 0);
+  lv_obj_t* content = ui_kit::stack(scroll, Gap::under_header);
   lv_obj_set_height(content, LV_SIZE_CONTENT);
   lv_obj_t* top = ui_kit::stack(content, Gap::paragraph);
   lv_obj_set_height(top, LV_SIZE_CONTENT);
-  lv_obj_t* foot = ui_kit::stack(content, Gap::in_group);
-  lv_obj_set_height(foot, LV_SIZE_CONTENT);
   build_load(top, view);
-  build_choice(foot, layer, view, std::move(on_use));
+  lv_obj_t* foot = nullptr;
+  if (view.shortage) {
+    foot = ui_kit::stack(content, Gap::in_group);
+    lv_obj_set_height(foot, LV_SIZE_CONTENT);
+    build_shortage(foot, *view.shortage);
+  }
+  if (!view.use_label.empty()) build_choice(page, layer, view, std::move(on_use));
 
-  // With room to spare the choice stands at the layer's foot; a load too tall for the layer scrolls.
+  // With room to spare the shortage stands at the foot, by the choice.
   lv_obj_update_layout(layer.body);
-  const int32_t room = lv_obj_get_content_height(layer.body);
-  if (lv_obj_get_height(content) >= room) return;
+  const int32_t room = lv_obj_get_content_height(scroll);
+  if (foot == nullptr || lv_obj_get_height(content) >= room) return;
   lv_obj_set_height(content, room);
   lv_obj_set_flex_align(content, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
 }

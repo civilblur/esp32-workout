@@ -105,6 +105,12 @@ std::optional<DumbbellPlan> plan_dumbbell(int32_t entered_g, const Handle& handl
   const auto every = [](int32_t) { return true; };
   // The handle alone is always makeable, so there is a nearest load.
   plan.ideal = *find_nearest(entered_g, handle.weight_g, types, make_sides(types, any, max_steps), every);
+  const auto sides = make_sides(types, per_dumbbell_side, max_steps);
+  // The owned chips may make the same load with smaller ones: then that is the load, and nothing is short (E7).
+  const int32_t ideal_steps = (plan.ideal.loaded_g - handle.weight_g) / (2 * kStepG);
+  if (const std::optional<Side>& owned_side = sides[static_cast<size_t>(ideal_steps)]) {
+    plan.ideal = make_load(handle.weight_g, types, *owned_side, ideal_steps);
+  }
   for (const ChipType& type : types) {
     const int32_t per_side = static_cast<int32_t>(
         std::ranges::count(plan.ideal.side_chips_g, type.steps * kStepG));
@@ -112,7 +118,6 @@ std::optional<DumbbellPlan> plan_dumbbell(int32_t entered_g, const Handle& handl
     if (needed > type.owned) plan.shortages.push_back({type.steps * kStepG, needed, type.owned});
   }
 
-  const auto sides = make_sides(types, per_dumbbell_side, max_steps);
   if (!plan.shortages.empty()) {
     plan.other = find_nearest(entered_g, handle.weight_g, types, sides, every);
   } else if (plan.ideal.loaded_g != entered_g) {

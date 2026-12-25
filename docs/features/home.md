@@ -8,6 +8,9 @@ the next routine or the running session.
 - The card shows the suggested routine and variant with its muscle groups and reason (rotation, else the most rested;
   core due), with OPEN and OTHER ROUTINE. With a session running it is IN PROGRESS, and the status bar shows the
   session pill; both lead back to the session screen.
+- A running session whose routine is missing or has no exercise to show: the card says IN PROGRESS with its sets and
+  no button, and the pill takes no tap.
+- A routine without a visible exercise is never suggested, listed under OTHER ROUTINE or shown in the rotation line.
 - One notice at most: a storage problem first, else the reminder or its heads-up.
 
 ## Files
@@ -26,4 +29,5 @@ the next routine or the running session.
 ## Sim scenarios
 
 `home`, `home.running`, `home.reminder`, `home.empty`, `home.no_clock`, `home.journal_full`,
-`home.journal_unavailable`, `home.other_routine`, `home.notices`.
+`home.journal_unavailable`, `home.other_routine`, `home.long_name`, `home.no_routine_session`, `home.empty_routine`,
+`home.notices`.

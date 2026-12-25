@@ -199,10 +199,10 @@ void set_button_enabled(lv_obj_t* button, bool is_enabled);
 // Keeps a button in its pressed look, outline and words in the accent (a mode that is on), or lets it back.
 void set_button_latched(lv_obj_t* button, bool is_latched);
 
-// A full-width button, 48 px tall. Set a width to make it narrower. icon (ui_kit/icons.h, may be nullptr): an icon
+// A full-width button, 48 px tall; is_content_width: as wide as its words and Gap::columns beside them. icon (ui_kit/icons.h, may be nullptr): an icon
 // before the words (Gap::icon_text), in their colour, centred with them.
 lv_obj_t* make_button(lv_obj_t* parent, const BilingualText& text, ButtonStyle style, std::function<void()> on_tap,
-                      const char* icon = nullptr);
+                      const char* icon = nullptr, bool is_content_width = false);
 
 // An editor page's "Unsaved changes" (dim) and SAVE (filled, as wide as its word), pinned at the right end of the
 // page's header. It starts clean: no words and SAVE disabled, until update_save_group says there are changes.
@@ -222,6 +222,9 @@ void update_save_group(lv_obj_t* group, bool is_dirty, bool can_save);
 lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items, int32_t selected,
                          std::function<void(int32_t)> on_change, std::span<const char* const> icons = {},
                          bool is_content_width = false, bool is_compact = false);
+// Disabled: the off outline, every segment's words secondary_label and no segment tappable; the picked one keeps its
+// fill. Or back.
+void set_segmented_enabled(lv_obj_t* segmented, bool is_enabled);
 
 // The wheels below: rows in the title font, the middle one (label colour, on an accent_fill band) selected, the others
 // secondary_label.
@@ -423,9 +426,11 @@ struct MenuItem {
 };
 // A menu above anchor (8 px), as wide as it, Size::row rows in a separator outline; the page stays visible. A row's
 // tap, a tap outside the menu and a tap on the anchor close it: on_closed, then the row's on_tap. An anchor deleted
-// while its menu is open takes the menu with it, without on_closed. While open the anchor has one more child (hidden, of no
+// while its menu is open takes the menu with it, without on_closed. A shown `over` that the menu's top edge would cut
+// is covered whole: the menu starts at its top. While open the anchor has one more child (hidden, of no
 // size), so it may be opened from the anchor's own tap.
-void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<void()> on_closed);
+void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<void()> on_closed,
+               lv_obj_t* over = nullptr);
 
 // A plain button as wide as its words, Size::control tall, touched over 48: one beside a figure (+1 MIN).
 lv_obj_t* make_compact_button(lv_obj_t* parent, std::string_view words, std::function<void()> on_tap);

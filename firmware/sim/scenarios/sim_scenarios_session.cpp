@@ -2,19 +2,22 @@
 //   session             Routine B · B1 from OPEN B1: the list, the form, the variant tags; B2 and back
 //   session.rest        one set logged: the rest counts down, +1 MIN makes it longer and HOME and back keeps that
 //   session.rest_over   past the rest: the time over it, no +1 MIN
-//   session.menu        the split button's menu and UNDO
-//   session.double_tap  two taps on LOG log one set
-//   session.busy_variant  a variant tap while the first LOG is being written changes nothing
+//   session.menu        the split button's menu (over +1 MIN whole) and UNDO
+//   session.double_tap  two taps on LOG log one set, also with HOME and back between them
+//   session.busy_variant  while the first LOG is being written the variant tags are off and a tap changes nothing
+//   session.journal_unavailable  a journal that can't be read: LOG off from the start, the storage line
 //   session.full        a full journal: the refusal, the form's values kept
 //   session.ended       2 h after the last set the screen starts again
 //   session.long_name   a name of two lines during a rest (Routine A · A2)
 //   session.dumbbell        WEIGHT: the dumbbell layer for 8 kg; USE puts 7.25 in the form
 //   session.dumbbell_short  too few 0.5 kg chips
-//   session.dumbbell_heavy      39 kg: a side longer than the sleeve
+//   session.dumbbell_heavy      39 kg: a side longer than the sleeve, narrowed; USE stays inside the layer
 //   session.dumbbell_no_handle  too few handles
 //   session.howto           the how-to button: the picture and the note; × closes
 //   session.howto_no_picture  an exercise without a picture: its muscle icon
 //   session.hidden_exercise   a deleted exercise has no row
+#include <algorithm>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -32,6 +35,7 @@
 #include "sim_scenarios.h"
 #include "sim_text_check.h"
 #include "ui_kit/icons.h"
+#include "ui_kit/layout_tags.h"
 #include "ui_kit/tokens.h"
 
 namespace sim {
@@ -219,6 +223,13 @@ void open_menu_and_undo() {
   settle();
   tap(ui_kit::kIconExpandLess);
   expect_text("Undo set 1");
+  // No sliver of +1 MIN above the menu.
+  lv_obj_t* menu = get_child(lv_obj_get_child(lv_screen_active(), -1), {0});
+  lv_obj_t* add_minute = get_child(get_foot(), {0, 0, 1});
+  expect(!lv_obj_has_flag(add_minute, LV_OBJ_FLAG_HIDDEN), "no +1 MIN under the menu");
+  expect(get_area(menu).y1 <= get_area(add_minute).y1,
+         "+1 MIN shows above the menu: it starts at y " + std::to_string(get_area(add_minute).y1) + ", the menu at " +
+             std::to_string(get_area(menu).y1));
 }
 
 // The centre of the split button's main part.
@@ -255,8 +266,24 @@ void open_double_tap() {
   expect(count_sets() == before + 3, "a tap a second later did not log");
   // Three of three done: one more can be.
   expect_text("Log set 4");
+  // HOME and back inside the hold-off: the screen is new, the hold-off is not over.
+  advance_sim_app(1'000);
+  settle();
   expect_text("Set 4");
-  expect_no_text("Set 4 of 3");
+  run_sim_walk(std::span<const SimStep>(&once, 1));
+  settle();
+  expect(count_sets() == before + 4, "the fourth set was not logged");
+  tap("HOME");
+  tap("Back to session");
+  run_sim_walk(std::span<const SimStep>(&once, 1));
+  settle();
+  expect(count_sets() == before + 4, "a tap after HOME and back logged inside the hold-off");
+  advance_sim_app(1'000);
+  settle();
+  run_sim_walk(std::span<const SimStep>(&once, 1));
+  settle();
+  expect(count_sets() == before + 5, "the hold-off did not end on the new screen");
+  expect(!is_shown("Set 4 of 3"), "past the plan the label says 'of'");
 }
 
 // The session record is written with the variant of the tap on LOG: a tag tapped before the answer must not move the
@@ -266,8 +293,15 @@ void open_busy_variant() {
   const size_t before = count_sets();
   lv_obj_t* variants = lv_obj_get_child(lv_obj_get_child(get_page(), 0), -1);
   lv_obj_send_event(lv_obj_get_child(get_split(), 0), LV_EVENT_CLICKED, nullptr);
-  expect(lv_obj_has_state(lv_obj_get_child(variants, 1), LV_STATE_DISABLED), "B2 takes taps while LOG is written");
-  // Sent past the disabled state: the controller refuses it too.
+  for (const int32_t index : {0, 1}) {
+    lv_obj_t* segment = lv_obj_get_child(variants, index);
+    expect(!lv_obj_has_flag(segment, LV_OBJ_FLAG_CLICKABLE), "a tag takes taps while LOG is written");
+    const lv_color_t words = lv_obj_get_style_text_color(get_child(segment, {0, 0}), LV_PART_MAIN);
+    expect(lv_color_eq(words, ui_kit::kColorSecondaryLabel), "a tag's words are not dim while LOG is written");
+  }
+  expect(lv_color_eq(lv_obj_get_style_border_color(variants, LV_PART_MAIN), ui_kit::kColorOff),
+         "the tags' outline is not off while LOG is written");
+  // Sent past the missing flag: the controller refuses it too.
   lv_obj_send_event(lv_obj_get_child(variants, 1), LV_EVENT_CLICKED, nullptr);
   settle();
   expect(count_sets() == before + 1, "the set was not logged");
@@ -281,11 +315,34 @@ void open_busy_variant() {
   // After the hold-off the tags work again, and the record follows.
   advance_sim_app(1'000);
   settle();
+  variants = lv_obj_get_child(lv_obj_get_child(get_page(), 0), -1);
+  expect(lv_obj_has_flag(lv_obj_get_child(variants, 1), LV_OBJ_FLAG_CLICKABLE), "B2 stays off after the hold-off");
+  expect(lv_color_eq(lv_obj_get_style_border_color(variants, LV_PART_MAIN), ui_kit::kColorSeparator),
+         "the tags' outline stays off");
   tap("B2");
   expect_text("Decline press");
   session = state.find_session(state.sets.back().session_id);
   expect(session != nullptr && session->variant_index == 1, "the session record did not follow to B2");
   check_state("session busy variant");
+}
+
+// HOME's button is off, so the screen is reached over OTHER ROUTINE: to look, not to log.
+void open_journal_unavailable() {
+  start_sim_app({.is_journal_unavailable = true});
+  tap("Other routine");
+  tap("Routine B");
+  expect_text("Can't read the log. Nothing was erased");
+  expect(lv_color_eq(lv_obj_get_style_text_color(get_error(), LV_PART_MAIN), ui_kit::kColorWarn),
+         "the storage line is not in warn");
+  lv_obj_t* main_part = lv_obj_get_child(get_split(), 0);
+  lv_obj_t* menu_part = lv_obj_get_child(get_split(), -1);
+  expect(!lv_obj_has_flag(main_part, LV_OBJ_FLAG_CLICKABLE), "LOG takes a tap without a journal");
+  expect(!lv_obj_has_flag(menu_part, LV_OBJ_FLAG_CLICKABLE), "the menu opens without a journal");
+  // A tag still shows the other variant.
+  tap("B2");
+  expect_text("Decline press");
+  expect_text("Can't read the log. Nothing was erased");
+  check_state("session journal unavailable");
 }
 
 // A refused set keeps what the form was set to, not the prefill, also after another row was looked at.
@@ -418,6 +475,63 @@ void open_dumbbell_short() {
   expect_text("Use 7.25 kg");
 }
 
+// The first object under obj that `is_wanted` accepts.
+lv_obj_t* find_under(lv_obj_t* obj, const std::function<bool(lv_obj_t*)>& is_wanted) {
+  if (is_wanted(obj)) return obj;
+  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
+    if (lv_obj_t* found = find_under(lv_obj_get_child(obj, static_cast<int32_t>(index)), is_wanted)) return found;
+  }
+  return nullptr;
+}
+
+constexpr int32_t kDrawingWidth = 405;  // ui_kit's dumbbell drawing
+constexpr int32_t kSleevePx = 134;      // a side's room for chips
+constexpr int32_t kHeavySideChips = 10;  // 7 x 2.5 and 3 x 0.5
+
+// Ten chips a side narrowed into the sleeve: the seven tall (missing, warn) ones stay within it, and not every chip
+// is named.
+void check_narrowed_drawing() {
+  lv_obj_t* drawing = find_under(lv_obj_get_child(lv_screen_active(), -1),
+                                 [](lv_obj_t* obj) { return lv_obj_get_width(obj) == kDrawingWidth; });
+  expect(drawing != nullptr, "no dumbbell drawing");
+  if (drawing == nullptr) return;
+  lv_refr_now(nullptr);
+  const lv_area_t area = get_area(drawing);
+  const auto warn = lv_color_to_u16(ui_kit::kColorWarn);
+  int32_t first = area.x2, last = area.x1;
+  // Above the small chips only the tall ones are drawn.
+  for (int32_t y = area.y1 + 4; y < area.y1 + 24; ++y) {
+    for (int32_t x = area.x1; x < area.x1 + kDrawingWidth / 2; ++x) {
+      const auto pixel = read_sim_pixel(x, y);
+      if (!pixel || lv_color_to_u16(lv_color_hex(*pixel)) != warn) continue;
+      first = std::min(first, x);
+      last = std::max(last, x);
+    }
+  }
+  const int32_t stack = last - first + 1;
+  expect(stack > 0 && stack <= kSleevePx, "the tall chips are " + std::to_string(stack) + " px wide");
+  // Each named weight stands on both sides; the handle's label is the one more.
+  const auto named = static_cast<int32_t>(lv_obj_get_child_count(drawing) - 1) / 2;
+  expect(named > 0 && named < kHeavySideChips, std::to_string(named) + " weights named a side");
+}
+
+// A load too tall for the layer scrolls; USE does not scroll with it.
+void check_use_inside_layer() {
+  lv_obj_t* layer = lv_obj_get_child(lv_screen_active(), -1);
+  lv_obj_t* use = find_under(layer, [](lv_obj_t* obj) {
+    return lv_obj_check_type(obj, &lv_label_class) && std::string_view(lv_label_get_text(obj)).starts_with("USE ");
+  });
+  expect(use != nullptr, "no USE");
+  if (use == nullptr) return;
+  lv_obj_t* button = use;
+  while (button != nullptr && !lv_obj_has_flag(button, LV_OBJ_FLAG_CLICKABLE)) button = lv_obj_get_parent(button);
+  expect(button != nullptr, "USE takes no tap");
+  if (button == nullptr) return;
+  const lv_area_t frame = get_area(lv_obj_get_child(layer, 0));
+  const lv_area_t at = get_area(button);
+  expect(at.y2 < frame.y2 && at.y2 - at.y1 + 1 == 48, "USE ends at y " + std::to_string(at.y2) + ", past the layer");
+}
+
 // Far past what the chips make: a side too long for every weight to be named.
 void open_dumbbell_heavy() {
   open_session({});
@@ -427,6 +541,8 @@ void open_dumbbell_heavy() {
   settle();
   tap("Weight");
   expect_text("Nearest you can load");
+  check_narrowed_drawing();
+  check_use_inside_layer();
 }
 
 void open_dumbbell_no_handle() {
@@ -464,10 +580,19 @@ void open_how_to() {
 }
 
 void open_how_to_no_picture() {
-  open_session(with_shoulder_press("", false));
+  const std::string note = "Slow on the way down.";
+  open_session(with_shoulder_press(note, false));
   tap("Shoulder press");
   tap(ui_kit::kIconHowTo);
-  expect_text("No note yet");
+  expect_text(note);
+  lv_obj_t* picture = find_under(lv_obj_get_child(lv_screen_active(), -1), [](lv_obj_t* obj) {
+    const ui_kit::tags::Tag* tag = ui_kit::tags::get_tag(obj);
+    return tag != nullptr && tag->layout_key == "muscle_picture";
+  });
+  expect(picture != nullptr && lv_obj_get_child_count(picture) == 1, "no muscle icon for the picture");
+  if (picture == nullptr) return;
+  const lv_area_t icon = get_area(lv_obj_get_child(picture, 0));
+  expect(lv_area_get_width(&icon) > 0 && lv_area_get_height(&icon) > 0, "the muscle icon has no size");
 }
 
 // A deleted exercise leaves the list of a routine that still names it.
@@ -495,6 +620,7 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.menu", open_menu_and_undo);
   add_sim_scenario(scenarios, "session.double_tap", open_double_tap);
   add_sim_scenario(scenarios, "session.busy_variant", open_busy_variant);
+  add_sim_scenario(scenarios, "session.journal_unavailable", open_journal_unavailable);
   add_sim_scenario(scenarios, "session.full", open_full);
   add_sim_scenario(scenarios, "session.ended", open_ended);
   add_sim_scenario(scenarios, "session.long_name", open_long_name);

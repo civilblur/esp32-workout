@@ -15,33 +15,6 @@ namespace {
 
 constexpr int64_t kMinuteMs = 60'000;
 
-// Everything the view says, as one text: an equal one is on show already.
-std::string make_view_key(const history::ui::HomeView& view) {
-  std::string key;
-  const auto add = [&key](const std::string& word) { key += word + '\n'; };
-  for (const std::string* word : {&view.week_value, &view.week_unit, &view.last_value, &view.last_unit}) add(*word);
-  if (view.notice) add(view.notice->label + view.notice->text);
-  for (const ui_kit::HeatGroup& group : view.heat_map.groups) {
-    add(group.label);
-    for (const ui_kit::HeatColumn& column : group.columns) {
-      for (const ui_kit::HeatCell cell : column.cells) key += static_cast<char>('0' + static_cast<int>(cell));
-      key += column.is_fulfilled ? 'f' : '-';
-    }
-  }
-  if (view.card) {
-    const history::ui::HomeCard& card = *view.card;
-    for (const std::string* word : {&card.label, &card.routine_name, &card.variant_tag, &card.detail, &card.action}) {
-      add(*word);
-    }
-    for (const auto group : card.primary) key += static_cast<char>('a' + static_cast<int>(group));
-    key += '/';
-    for (const auto group : card.secondary) key += static_cast<char>('a' + static_cast<int>(group));
-    key += card.has_other ? 'o' : '-';
-    key += card.is_action_enabled ? 'e' : '-';
-  }
-  return key;
-}
-
 }  // namespace
 
 HomeController::HomeController(const AppPorts& ports, Hooks hooks) : ports_(ports), hooks_(std::move(hooks)) {
@@ -79,20 +52,13 @@ void HomeController::update(bool is_forced) {
     history::ui::HomeView view = make_home_view(summary, next,
                                                 reminder::get_reminder(last_day, summary.today, state.settings),
                                                 ports_.training.get_status(), state);
-    std::string key = make_view_key(view);
+    std::string key = get_home_view_key(view);
     // Only when it says something else: a rebuild takes a button from under a finger.
     if (is_forced || key != shown_key_) {
       shown_key_ = std::move(key);
       const std::weak_ptr<bool> alive = alive_;
-      std::optional<journal::RecordId> routine_id;
-      int32_t variant_index = -1;
-      if (summary.running) {
-        routine_id = summary.running->routine_id;
-        variant_index = summary.running->variant_index;
-      } else if (next) {
-        routine_id = next->routine_id;
-        variant_index = next->variant_index;
-      }
+      const std::optional<journal::RecordId> routine_id = view.card ? view.card->routine_id : std::nullopt;
+      const int32_t variant_index = view.card ? view.card->variant_index : -1;
       view.on_action = [this, alive, routine_id, variant_index] {
         if (!alive.expired() && routine_id) open_session(*routine_id, variant_index);
       };
@@ -105,8 +71,10 @@ void HomeController::update(bool is_forced) {
   }
 
   std::string pill = make_pill_text(summary, state);
-  if (pill != pill_text_) {
+  const bool can_open = can_open_running(summary, state);
+  if (pill != pill_text_ || can_open != can_open_pill_) {
     pill_text_ = std::move(pill);
+    can_open_pill_ = can_open;
     if (hooks_.on_pill_changed) hooks_.on_pill_changed();
   }
   post_tick(summary, now.unix_ms);

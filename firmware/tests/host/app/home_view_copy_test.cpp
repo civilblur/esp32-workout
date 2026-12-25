@@ -143,3 +143,56 @@ TEST_CASE("home_view: the reason line") {
   add_done(state, chest, -1, now - 3 * 60 * kMinuteMs);
   CHECK(build(state, now).card->detail.empty());
 }
+
+TEST_CASE("home_view: one day without training is singular") {
+  const auto view = build(make_seed_state(), make_december_ms(24), make_status(),
+                          {reminder::Notice::reminder, 1, -1});
+  REQUIRE(view.notice);
+  CHECK(view.notice->text == "1 day without training");
+}
+
+TEST_CASE("home_view: the key names the routine and the variant the button opens") {
+  const history::TrainingState state = make_seed_state();
+  const auto view = build(state, make_december_ms(24));
+  REQUIRE(view.card);
+  CHECK(view.card->routine_id == state.routines.front().id);
+  CHECK(view.card->variant_index == 0);
+  const std::string key = app::ui::get_home_view_key(view);
+  CHECK(app::ui::get_home_view_key(view) == key);
+  auto other = view;
+  other.card->routine_id = state.routines[1].id;
+  CHECK(app::ui::get_home_view_key(other) != key);
+  other = view;
+  other.card->variant_index = 1;
+  CHECK(app::ui::get_home_view_key(other) != key);
+}
+
+TEST_CASE("home_view: a running session without a routine has no action") {
+  history::TrainingState state = make_seed_state();
+  const int64_t now = make_december_ms(24);
+  const auto routine = state.routines[1];
+  const auto session = add_session(state, now - 20 * kMinuteMs, routine.id, 0);
+  add_set(state, session, routine.entries.front().exercise_id, now - 12 * kMinuteMs);
+  const auto summary = [&] { return history::make_home_summary(state, {now, false}); };
+  CHECK(app::ui::can_open_running(summary(), state));
+
+  std::erase_if(state.routines, [&](const auto& each) { return each.id == routine.id; });  // not received yet
+  const auto view = build(state, now);
+  REQUIRE(view.card);
+  CHECK(view.card->label == "In progress");
+  CHECK(view.card->detail == "1 set logged · 12 min ago");
+  CHECK(view.card->routine_name.empty());
+  CHECK(view.card->action.empty());
+  CHECK_FALSE(app::ui::can_open_running(summary(), state));
+  CHECK(app::ui::make_pill_text(summary(), state) == "Back to session");
+}
+
+TEST_CASE("home_view: a routine emptied in the editor is not offered") {
+  history::TrainingState state = make_seed_state();
+  auto& first = state.routines.front();
+  first.entries.clear();
+  first.variants.clear();
+  const auto view = build(state, make_december_ms(24));
+  REQUIRE(view.card);
+  CHECK(view.card->routine_id == state.routines[1].id);
+}

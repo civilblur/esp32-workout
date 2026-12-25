@@ -3,6 +3,7 @@
 // HOME selected (HomeController fills it; each tab's controller fills its content); a tap on a tab selects it. The
 // session screen (SessionController) takes the frame's place until ‹ HOME. In a safe start: the one safe-start screen
 // and nothing else (no Wi-Fi, no setup). Everything runs on the main loop (the LVGL lock held on the device).
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -61,6 +62,7 @@ class AppController {
   std::unique_ptr<SetupController> setup_;
   std::unique_ptr<HomeController> home_;  // once the frame is up
   std::unique_ptr<SessionController> session_;  // while its screen is up
+  int64_t hold_off_until_ms_ = 0;  // uptime; LOG's hold-off outlives the session screen
   std::unique_ptr<RoutinesController> routines_;  // once the frame is up
   std::unique_ptr<RoutineEditController> editor_;  // while the routine editor is up
   std::unique_ptr<SettingsController> settings_;  // once the frame is up

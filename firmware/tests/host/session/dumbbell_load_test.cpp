@@ -88,3 +88,29 @@ TEST_CASE("dumbbell_load: no chips, and hidden ones do not count") {
   for (auto& chip : chips) chip.is_hidden = true;
   CHECK(plan_dumbbell(8000, kHandle, chips, 2)->ideal == DumbbellLoad{1250, {}});
 }
+
+TEST_CASE("dumbbell_load: smaller owned chips that make the nearest load are no shortage") {
+  auto chips = with_small_chips(28);
+  for (auto& chip : chips) {
+    if (chip.weight_g == 2500) chip.count = 0;
+  }
+  const auto plan = plan_dumbbell(8000, kHandle, chips, 2);
+  REQUIRE(plan);
+  CHECK(plan->ideal == DumbbellLoad{8250, {500, 500, 500, 500, 500, 500, 500}});
+  CHECK(plan->shortages.empty());
+  CHECK(plan->other == DumbbellLoad{7250, {500, 500, 500, 500, 500, 500}});
+  CHECK(plan->is_other_lighter);
+
+  for (auto& chip : chips) {
+    if (chip.weight_g == 500) chip.count = 20;
+  }
+  const auto one = plan_dumbbell(8000, kHandle, chips, 1);  // twenty are enough for one dumbbell
+  REQUIRE(one);
+  CHECK(one->ideal == plan->ideal);
+  CHECK(one->shortages.empty());
+  // Not for two: the chips it would take with any number of each are named short.
+  const auto two = plan_dumbbell(8000, kHandle, chips, 2);
+  REQUIRE(two);
+  CHECK(two->ideal == DumbbellLoad{8250, {2500, 500, 500}});
+  CHECK(two->shortages == std::vector<ChipShortage>{{2500, 4, 0}});
+}

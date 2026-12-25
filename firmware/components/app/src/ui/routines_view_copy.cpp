@@ -59,9 +59,12 @@ std::string get_tag(const Routine& routine, int32_t variant_index) {
   return routine.short_name.empty() ? routine.name : routine.short_name;
 }
 
-// One round per variant of the routine with the most (at least one); a routine with fewer starts over.
-void set_rotation_tags(routines::ui::RoutinesView& view, const std::vector<const Routine*>& rotation,
+// One round per variant of the routine with the most (at least one); a routine with fewer starts over. A routine
+// without an exercise to show is never suggested, so it has no tag here.
+void set_rotation_tags(routines::ui::RoutinesView& view, const history::TrainingState& state,
+                       std::vector<const Routine*> rotation,
                        const std::optional<suggestion::Suggestion>& suggestion) {
+  std::erase_if(rotation, [&](const Routine* routine) { return !suggestion::is_startable(state, *routine); });
   size_t rounds = 1;
   for (const Routine* routine : rotation) rounds = std::max(rounds, routine->variants.size());
   for (size_t round = 0; round < rounds; ++round) {
@@ -142,7 +145,7 @@ routines::ui::RoutinesView make_routines_view(const history::TrainingState& stat
                                               calendar::Date today) {
   routines::ui::RoutinesView view;
   std::vector<const Routine*> shown = get_rotation(state);
-  set_rotation_tags(view, shown, suggestion);
+  set_rotation_tags(view, state, shown, suggestion);
 
   const size_t in_rotation = shown.size();
   for (const Routine& routine : state.routines) {

@@ -14,8 +14,8 @@ constexpr int32_t kSegmentMinWidth = 64;
 constexpr int32_t kSegmentPadHor = kSpace12;
 
 // The words of a segment (and its icon): accent_text when selected, secondary_label otherwise.
-void set_segment_look(lv_obj_t* segment, bool is_selected) {
-  const lv_color_t color = is_selected ? kColorAccentText : kColorSecondaryLabel;
+void set_segment_look(lv_obj_t* segment, bool is_selected, bool is_enabled = true) {
+  const lv_color_t color = is_selected && is_enabled ? kColorAccentText : kColorSecondaryLabel;
   lv_obj_t* first = lv_obj_get_child(segment, 0);
   const tags::Tag* tag = tags::get_tag(first);
   if (tag != nullptr && !tag->is_column) {  // an icon line
@@ -100,6 +100,20 @@ lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items,
     });
   }
   return track;
+}
+
+void set_segmented_enabled(lv_obj_t* segmented, bool is_enabled) {
+  lv_obj_set_style_border_color(segmented, is_enabled ? kColorSeparator : kColorOff, 0);
+  for (uint32_t index = 0; index < lv_obj_get_child_count(segmented); ++index) {
+    lv_obj_t* segment = lv_obj_get_child(segmented, static_cast<int32_t>(index));
+    set_segment_look(segment, lv_obj_has_state(segment, LV_STATE_CHECKED), is_enabled);
+    if (is_enabled) {
+      lv_obj_add_flag(segment, LV_OBJ_FLAG_CLICKABLE);
+    } else {
+      lv_obj_remove_flag(segment, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_remove_state(segment, LV_STATE_PRESSED);
+    }
+  }
 }
 
 }  // namespace ui_kit

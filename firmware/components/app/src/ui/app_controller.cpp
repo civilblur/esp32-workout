@@ -185,10 +185,15 @@ void AppController::open_home_after_setup() {
 
 void AppController::open_session(const journal::RecordId& routine_id, int32_t variant_index) {
   const std::weak_ptr<bool> alive = alive_;
-  auto session = std::make_unique<SessionController>(ports_, routine_id, variant_index,
-                                                     SessionController::Hooks{.on_home = [this, alive] {
-                                                       if (!alive.expired()) close_session();
-                                                     }});
+  SessionController::Hooks hooks;
+  hooks.on_home = [this, alive] {
+    if (!alive.expired()) close_session();
+  };
+  hooks.on_hold_off = [this, alive](int64_t until_uptime_ms) {
+    if (!alive.expired()) hold_off_until_ms_ = until_uptime_ms;
+  };
+  auto session = std::make_unique<SessionController>(ports_, routine_id, variant_index, hold_off_until_ms_,
+                                                     std::move(hooks));
   // The session screen takes the media port's callback: MUSIC, when the pill is tapped there, gives it back first.
   music_->release();
   if (!session->open()) return music_->resume();
@@ -306,9 +311,12 @@ app_shell::FrameView AppController::make_frame_view() {
     show_tab(picked);
   };
   if (home_) view.running_text = home_->get_pill_text();
-  view.on_running = [this, alive] {
-    if (!alive.expired() && home_) home_->open_running_session();
-  };
+  // A session without a routine shows its words and takes no tap.
+  if (home_ && home_->can_open_pill()) {
+    view.on_running = [this, alive] {
+      if (!alive.expired() && home_) home_->open_running_session();
+    };
+  }
   return view;
 }
 

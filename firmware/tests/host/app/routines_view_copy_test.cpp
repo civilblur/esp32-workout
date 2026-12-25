@@ -163,3 +163,13 @@ TEST_CASE("routines_view: a row's muscles are the entries' and every variant's, 
   CHECK(row.primary == std::vector{MuscleGroup::chest, MuscleGroup::biceps, MuscleGroup::core});
   CHECK(row.secondary == std::vector{MuscleGroup::forearms});
 }
+
+TEST_CASE("routines_view: a routine without a visible exercise is out of the rotation line, not of the list") {
+  history::TrainingState state = make_seed_state();
+  auto& first = state.routines.front();
+  first.entries.clear();
+  first.variants.clear();
+  const auto view = build(state);
+  CHECK(view.rotation_tags == std::vector<std::string>{"B1", "B2"});
+  CHECK(view.rows.size() == 2);
+}

@@ -120,17 +120,9 @@ void build_variants(const std::shared_ptr<ScreenState>& state) {
   ui_kit::place_in_bar(state->variants, ui_kit::BarPlace::end);
 }
 
-// The tags take no tap while LOG takes none.
+// The tags take no tap while LOG is busy, and look it.
 void update_variants(ScreenState& state) {
-  if (state.variants == nullptr) return;
-  for (uint32_t index = 0; index < lv_obj_get_child_count(state.variants); ++index) {
-    lv_obj_t* segment = lv_obj_get_child(state.variants, static_cast<int32_t>(index));
-    if (state.view.can_switch_variant) {
-      lv_obj_remove_state(segment, LV_STATE_DISABLED);
-    } else {
-      lv_obj_add_state(segment, LV_STATE_DISABLED);
-    }
-  }
+  if (state.variants != nullptr) ui_kit::set_segmented_enabled(state.variants, state.view.can_switch_variant);
 }
 
 // The rows share the list's height, between 48 and 56 px; more than fit are 56 and the list scrolls.
@@ -201,7 +193,7 @@ void open_set_menu(const std::shared_ptr<ScreenState>& state) {
     held->is_menu_open = false;
     const SessionForm& now = held->view.form;
     ui_kit::update_split_button(held->split, now.log_label, now.is_log_enabled, false);
-  });
+  }, state->add_minute);
 }
 
 // A row of the form's grid: the field's name at the left, its stepper at the right.

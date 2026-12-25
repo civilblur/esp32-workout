@@ -1,12 +1,14 @@
 #pragma once
 // What the HOME screen shows (Home.dc.html): plain words and data, chosen by app::ui::make_home_view, and what its
 // buttons do (set by the controller).
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "exercises/model/muscle_group.h"
+#include "journal/model/record.h"
 #include "ui_kit/widget_specs.h"
 
 namespace history::ui {
@@ -27,6 +29,8 @@ struct HomeCard {
   std::string action;                             // empty: no button
   bool has_other = false;                         // OTHER ROUTINE beside the action
   bool is_action_enabled = true;
+  std::optional<journal::RecordId> routine_id;  // what the action opens, and its variant
+  int32_t variant_index = -1;
 };
 
 struct HomeView {

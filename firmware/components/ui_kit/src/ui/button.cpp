@@ -50,7 +50,7 @@ void show_pressed(lv_obj_t* button, bool is_pressed) {
 }  // namespace
 
 lv_obj_t* make_button(lv_obj_t* parent, const BilingualText& text, ButtonStyle style, std::function<void()> on_tap,
-                      const char* icon) {
+                      const char* icon, bool is_content_width) {
   lv_obj_t* button = internal::make_box(parent);
   lv_obj_set_width(button, LV_PCT(100));
   lv_obj_set_height(button, kButtonHeight);
@@ -75,6 +75,11 @@ lv_obj_t* make_button(lv_obj_t* parent, const BilingualText& text, ButtonStyle s
   lv_obj_t* label = make_bilingual_label(holder, text, Role::button);
   if (icon != nullptr) internal::fit_bilingual_to_text(label);
   lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+
+  if (is_content_width) {
+    const int32_t icon_px = icon != nullptr ? size(Size::icon) + gap(Gap::icon_text) : 0;
+    lv_obj_set_width(button, text_width(Role::button, text.primary) + icon_px + 2 * (gap(Gap::columns) + kSeparatorPx));
+  }
 
   apply_look(button, get_look(style, true));
   internal::set_on_enabled_tap(button, std::move(on_tap));

@@ -107,6 +107,12 @@ void set_status_pill(lv_obj_t* status_line, std::string_view words, std::functio
     return;
   }
   lv_obj_remove_flag(pill, LV_OBJ_FLAG_HIDDEN);
+  if (on_tap) {
+    lv_obj_add_flag(pill, LV_OBJ_FLAG_CLICKABLE);
+  } else {
+    lv_obj_remove_flag(pill, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_state(pill, LV_STATE_PRESSED);
+  }
   static_cast<PillState*>(lv_obj_get_user_data(pill))->on_tap = std::move(on_tap);
   lv_obj_t* label = lv_obj_get_child(pill, 1);
   lv_obj_set_width(label, std::min(text_width(Role::label, words), get_pill_words_room(status_line)));

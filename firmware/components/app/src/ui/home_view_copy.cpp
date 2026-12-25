@@ -114,8 +114,10 @@ std::optional<history::ui::HomeNotice> make_notice(const journal::JournalStatus&
   }
   switch (reminder.notice) {
     case reminder::Notice::reminder:
-      return history::ui::HomeNotice{get_word(CopyId::reminder),
-                                     format_word(CopyId::reminder_days, {std::to_string(reminder.days_since)})};
+      return history::ui::HomeNotice{
+          get_word(CopyId::reminder),
+          reminder.days_since == 1 ? get_word(CopyId::reminder_days_one)
+                                   : format_word(CopyId::reminder_days, {std::to_string(reminder.days_since)})};
     case reminder::Notice::heads_up:
       return history::ui::HomeNotice{
           get_word(CopyId::heads_up),
@@ -146,16 +148,23 @@ void set_routine(history::ui::HomeCard& card, const history::TrainingState& stat
   }
 }
 
+bool is_openable(const history::RunningSummary& running, const history::TrainingState& state) {
+  const routines::Routine* routine = running.routine_id ? state.find_routine(*running.routine_id) : nullptr;
+  return routine != nullptr && suggestion::is_startable(state, *routine);
+}
+
 history::ui::HomeCard make_running_card(const history::RunningSummary& running, const history::TrainingState& state) {
   history::ui::HomeCard card;
   card.label = get_word(CopyId::in_progress);
   const routines::Routine* routine = running.routine_id ? state.find_routine(*running.routine_id) : nullptr;
   if (routine != nullptr) set_routine(card, state, *routine, running.variant_index);
+  card.routine_id = running.routine_id;
+  card.variant_index = running.variant_index;
   const std::string minutes = std::to_string(running.minutes_since_last_set);
   card.detail = running.set_count == 1
                     ? format_word(CopyId::running_detail_one, {minutes})
                     : format_word(CopyId::running_detail, {std::to_string(running.set_count), minutes});
-  card.action = get_word(CopyId::back_to_session);
+  if (is_openable(running, state)) card.action = get_word(CopyId::back_to_session);
   return card;
 }
 
@@ -169,6 +178,8 @@ history::ui::HomeCard make_next_card(const std::optional<suggestion::Suggestion>
     return card;
   }
   set_routine(card, state, *routine, suggestion->variant_index);
+  card.routine_id = suggestion->routine_id;
+  card.variant_index = suggestion->variant_index;
   card.detail = make_reason(*suggestion);
   card.action = card.variant_tag.empty() ? get_word(CopyId::open)
                                          : format_word(CopyId::open_variant, {card.variant_tag});
@@ -203,6 +214,39 @@ history::ui::HomeView make_home_view(const history::HomeSummary& summary,
   view.card->is_action_enabled = journal.state == journal::JournalState::ok;
   view.other_label = get_word(CopyId::other_routine);
   return view;
+}
+
+std::string get_home_view_key(const history::ui::HomeView& view) {
+  std::string key;
+  const auto add = [&key](const std::string& word) { key += word + '\n'; };
+  for (const std::string* word : {&view.week_value, &view.week_unit, &view.last_value, &view.last_unit}) add(*word);
+  if (view.notice) add(view.notice->label + view.notice->text);
+  for (const ui_kit::HeatGroup& group : view.heat_map.groups) {
+    add(group.label);
+    for (const ui_kit::HeatColumn& column : group.columns) {
+      for (const ui_kit::HeatCell cell : column.cells) key += static_cast<char>('0' + static_cast<int>(cell));
+      key += column.is_fulfilled ? 'f' : '-';
+    }
+  }
+  if (view.card) {
+    const history::ui::HomeCard& card = *view.card;
+    for (const std::string* word : {&card.label, &card.routine_name, &card.variant_tag, &card.detail, &card.action}) {
+      add(*word);
+    }
+    // Two routines may say the same words.
+    add(card.routine_id ? card.routine_id->to_hex() : std::string());
+    add(std::to_string(card.variant_index));
+    for (const auto group : card.primary) key += static_cast<char>('a' + static_cast<int>(group));
+    key += '/';
+    for (const auto group : card.secondary) key += static_cast<char>('a' + static_cast<int>(group));
+    key += card.has_other ? 'o' : '-';
+    key += card.is_action_enabled ? 'e' : '-';
+  }
+  return key;
+}
+
+bool can_open_running(const history::HomeSummary& summary, const history::TrainingState& state) {
+  return summary.running && is_openable(*summary.running, state);
 }
 
 std::string make_pill_text(const history::HomeSummary& summary, const history::TrainingState& state) {

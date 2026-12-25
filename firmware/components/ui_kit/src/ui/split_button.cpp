@@ -148,7 +148,8 @@ void update_split_button(lv_obj_t* split_button, std::string_view words, bool is
   set_enabled(split_button, split, is_enabled);
 }
 
-void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<void()> on_closed) {
+void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<void()> on_closed,
+               lv_obj_t* over) {
   lv_obj_t* screen = lv_obj_get_screen(anchor);
   lv_obj_update_layout(screen);
   lv_area_t at;
@@ -178,7 +179,13 @@ void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<
   lv_obj_t* menu = internal::make_box(cover);
   const auto height = static_cast<int32_t>(items.size()) * size(Size::row) + 2 * kSeparatorPx;
   lv_obj_set_size(menu, lv_area_get_width(&at), height);
-  lv_obj_set_pos(menu, at.x1, at.y1 - kMenuGapPx - height);
+  int32_t top = at.y1 - kMenuGapPx - height;
+  if (over != nullptr && lv_obj_is_visible(over)) {
+    lv_area_t under;
+    lv_obj_get_coords(over, &under);
+    if (under.y1 < top && under.y2 >= top) top = under.y1;  // no sliver of it above the menu
+  }
+  lv_obj_set_pos(menu, at.x1, top);
   lv_obj_add_flag(menu, LV_OBJ_FLAG_CLICKABLE);  // its outline is not "outside"
   lv_obj_set_style_bg_color(menu, kColorBackground, 0);
   lv_obj_set_style_bg_opa(menu, LV_OPA_COVER, 0);

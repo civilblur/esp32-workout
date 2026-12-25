@@ -72,13 +72,10 @@ void add_title(lv_obj_t* column, const HomeCard& card) {
   lv_obj_set_width(name, std::min(ui_kit::text_width(Role::title, card.routine_name), room));
 }
 
-// A button as wide as its words, its sides Gap::columns wide.
+// A button as wide as its words.
 lv_obj_t* add_button(lv_obj_t* row, const std::string& words, ui_kit::ButtonStyle style,
                      const std::function<void()>& on_tap) {
-  lv_obj_t* button = ui_kit::make_button(row, {words, {}}, style, on_tap);
-  const int32_t sides = 2 * (ui_kit::gap(Gap::columns) + lv_obj_get_style_border_width(button, LV_PART_MAIN));
-  lv_obj_set_width(button, ui_kit::text_width(Role::button, words) + sides);
-  return button;
+  return ui_kit::make_button(row, {words, {}}, style, on_tap, nullptr, true);
 }
 
 void add_card(lv_obj_t* parent, const HomeView& view) {

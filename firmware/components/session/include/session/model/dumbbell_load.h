@@ -28,7 +28,9 @@ struct ChipShortage {
 struct DumbbellPlan {
   int32_t entered_g = 0;
   int32_t handle_g = 0;
-  DumbbellLoad ideal;  // the makeable load nearest the entered weight, however many chips are owned (a tie: lighter)
+  // The makeable load nearest the entered weight, however many chips are owned (a tie: lighter); made from the owned
+  // chips when they can make it, with smaller ones if need be.
+  DumbbellLoad ideal;
   std::vector<ChipShortage> shortages;  // what `ideal` needs beyond the owned chips, heaviest first
   // Another load the owned chips make: without shortages the nearest on the other side of the entered weight (none
   // when `ideal` is exact or there is none on that side), with shortages the nearest (a tie: lighter).

@@ -23,10 +23,11 @@ constexpr uint32_t kRestTickMs = 1000;
 }  // namespace
 
 SessionController::SessionController(const AppPorts& ports, const journal::RecordId& routine_id, int32_t variant_index,
-                                     Hooks hooks)
+                                     int64_t hold_off_until_ms, Hooks hooks)
     : ports_(ports),
       routine_id_(routine_id),
       variant_index_(variant_index),
+      hold_off_until_ms_(hold_off_until_ms),
       hooks_(std::move(hooks)),
       media_hold_(ports.media) {
   // A rest made longer before a restart.
@@ -55,6 +56,8 @@ bool SessionController::open() {
   // The first exercise with sets left.
   const auto open_item = std::ranges::find_if(now.items, [](const Item& item) { return item.done < item.entry.sets; });
   selected_ = (open_item != now.items.end() ? *open_item : now.items.front()).exercise->id;
+  const int64_t left_ms = hold_off_until_ms_ - ports_.wall_clock.get_uptime_ms();
+  if (left_ms > 0) hold_off(left_ms);
   screen_ = session::ui::open_session_screen(make_view(now));
   lv_obj_add_event_cb(
       screen_,
@@ -179,6 +182,7 @@ session::ui::SessionView SessionController::make_view(const Now& now) {
     input.rest = session::get_rest(now.last->logged_at_ms, get_rest_s(now), extra, now.time.unix_ms);
   }
   input.error = error_;
+  input.journal_state = ports_.training.get_status().state;
   input.is_busy = ports_.training.is_writing() || is_holding_off_;
   for (size_t index = 0; index < now.routine->variants.size(); ++index) {
     input.variant_tags.push_back(routines::get_variant_tag(*now.routine, static_cast<int32_t>(index)));
@@ -240,6 +244,15 @@ void SessionController::post_tick(const Now& now, bool has_rest) {
   });
 }
 
+void SessionController::hold_off(int64_t ms) {
+  is_holding_off_ = true;
+  ports_.scheduler.post_delayed_job(static_cast<uint32_t>(ms), [this, alive = std::weak_ptr<bool>(alive_)] {
+    if (alive.expired()) return;
+    is_holding_off_ = false;
+    update();
+  });
+}
+
 void SessionController::select(int32_t index) {
   const Now now = read();
   if (index < 0 || static_cast<size_t>(index) >= now.items.size()) return;
@@ -255,7 +268,8 @@ void SessionController::set_variant(int32_t variant_index) {
   const int32_t previous = variant_index_;
   variant_index_ = variant_index;
   error_.reset();
-  if (now.session_id) {
+  // A journal that takes nothing: the tags only change what is looked at.
+  if (now.session_id && ports_.training.get_status().state == journal::JournalState::ok) {
     ports_.training.set_session_variant(
         *now.session_id, variant_index, now.time,
         [this, alive = std::weak_ptr<bool>(alive_), previous](shared::Result<void> written) {
@@ -296,16 +310,15 @@ void SessionController::log_set() {
        .exercise_id = exercise_id,
        .weight_g = values.weight_g,
        .reps = values.reps},
-      now.time, [this, alive = std::weak_ptr<bool>(alive_), exercise_id](shared::Result<session::LoggedSet> written) {
+      now.time,
+      [this, alive = std::weak_ptr<bool>(alive_), exercise_id, on_hold_off = hooks_.on_hold_off,
+       clock = &ports_.wall_clock](shared::Result<session::LoggedSet> written) {
+        // Before the check: ‹ HOME and back inside the hold-off must still hold off.
+        if (written && on_hold_off) on_hold_off(clock->get_uptime_ms() + kLogHoldOffMs);
         if (alive.expired()) return;
         if (!written) return fail(written.error());
         values_.erase(exercise_id);  // the next set starts at its own prefill
-        is_holding_off_ = true;
-        ports_.scheduler.post_delayed_job(kLogHoldOffMs, [this, alive] {
-          if (alive.expired()) return;
-          is_holding_off_ = false;
-          update();
-        });
+        hold_off(kLogHoldOffMs);
         update();
       });
   update();  // LOG is inert while the write is in flight

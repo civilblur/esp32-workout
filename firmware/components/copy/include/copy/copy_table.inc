@@ -59,6 +59,7 @@ COPY(heads_up_tomorrow, "Train by tomorrow", "Train by tomorrow", "Train by tomo
 COPY(heads_up_days, "Train within {0} days", "Train within {0} days", "Train within {0} days")
 COPY(reminder, "Reminder", "Reminder", "Reminder")
 COPY(reminder_days, "{0} days without training", "{0} days without training", "{0} days without training")
+COPY(reminder_days_one, "1 day without training", "1 day without training", "1 day without training")
 COPY(storage, "Storage", "Storage", "Storage")
 COPY(storage_used, "The training log is {0} % full", "The training log is {0} % full", "The training log is {0} % full")
 COPY(storage_full, "Log full. New sets can't be saved", "Log full. New sets can't be saved", "Log full. New sets can't be saved")

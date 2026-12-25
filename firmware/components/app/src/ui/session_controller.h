@@ -26,9 +26,13 @@ class SessionController {
  public:
   struct Hooks {
     std::function<void()> on_home;  // ‹ HOME; may free the controller
+    // A set was saved: LOG holds off until this uptime. Called even when the screen is closed by then.
+    std::function<void(int64_t until_uptime_ms)> on_hold_off;
   };
 
-  SessionController(const AppPorts& ports, const journal::RecordId& routine_id, int32_t variant_index, Hooks hooks);
+  // hold_off_until_ms: the uptime until which LOG stays inert after a set saved on an earlier screen (0: none).
+  SessionController(const AppPorts& ports, const journal::RecordId& routine_id, int32_t variant_index,
+                    int64_t hold_off_until_ms, Hooks hooks);
   ~SessionController();
   SessionController(const SessionController&) = delete;
   SessionController& operator=(const SessionController&) = delete;
@@ -67,6 +71,7 @@ class SessionController {
   void add_media_bar();
   void update_media();
   void post_tick(const Now& now, bool has_rest);
+  void hold_off(int64_t ms);
 
   void select(int32_t index);
   void set_variant(int32_t variant_index);
@@ -84,6 +89,7 @@ class SessionController {
   AppPorts ports_;
   journal::RecordId routine_id_;
   int32_t variant_index_;
+  int64_t hold_off_until_ms_;
   Hooks hooks_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   lv_obj_t* screen_ = nullptr;  // until it is deleted

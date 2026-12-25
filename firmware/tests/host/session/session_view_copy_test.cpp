@@ -138,3 +138,20 @@ TEST_CASE("session_view: the rest, running and over") {
   CHECK(view.rest.is_over);
   CHECK(view.rest.time == "+0:08");
 }
+
+TEST_CASE("session_view: a journal that can't take a set disables LOG and the menu, and says why") {
+  Input given;
+  given.input.journal_state = journal::JournalState::unavailable;
+  auto view = make_session_view(given.input);
+  CHECK_FALSE(view.form.is_log_enabled);
+  CHECK_FALSE(view.form.can_undo);
+  CHECK(view.form.error == std::optional<std::string>("Can't read the log. Nothing was erased"));
+
+  given.input.journal_state = journal::JournalState::read_only;
+  given.input.error = copy::CopyId::log_failed;  // the storage line says more than a refused write
+  view = make_session_view(given.input);
+  CHECK_FALSE(view.form.is_log_enabled);
+  CHECK_FALSE(view.form.can_undo);
+  CHECK(view.form.error == std::optional<std::string>("Newer log version. Nothing is saved"));
+  CHECK(view.can_switch_variant);  // to look
+}

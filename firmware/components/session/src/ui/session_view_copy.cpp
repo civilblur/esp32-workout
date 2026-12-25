@@ -69,14 +69,18 @@ SessionView make_session_view(const SessionModelInput& input) {
   form.can_more_weight = input.weight_g < kMaxWeightG;
   form.can_less_reps = input.reps > 0;
   form.can_more_reps = input.reps < kMaxReps;
-  form.is_log_enabled = !input.is_busy;
-  form.can_undo = input.undo.has_value() && !input.is_busy;
+  const bool can_write = input.journal_state == journal::JournalState::ok;
+  form.is_log_enabled = can_write && !input.is_busy;
+  form.can_undo = can_write && input.undo.has_value() && !input.is_busy;
   form.undo_label = format_word(CopyId::undo_set, {std::to_string(input.undo ? input.undo->set_number : 1)});
   if (input.undo) {
     form.undo_detail = format_word(CopyId::set_detail, {exercises::to_kg_text(input.undo->weight_g),
                                                         std::to_string(input.undo->reps)});
   }
   if (input.error) form.error = get_word(*input.error);
+  // HOME's words: "Try again" after a tap would never work here.
+  if (input.journal_state == journal::JournalState::unavailable) form.error = get_word(CopyId::storage_unreadable);
+  if (input.journal_state == journal::JournalState::read_only) form.error = get_word(CopyId::storage_read_only);
 
   view.rest.is_shown = input.rest.is_shown;
   view.rest.is_over = input.rest.is_over;

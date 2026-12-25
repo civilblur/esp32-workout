@@ -4,11 +4,17 @@
 //                             HOME coming back; 2 h after its last set both are gone
 //   home.reminder             the heads-up, two days after the last session
 //   home.empty                no session yet
-//   home.no_clock             the clock not set and no link: HOME at once, from the approximate day
+//   home.no_clock             the clock not set and no link: the setup waits 20 s for the join, then HOME from the
+//                             approximate day
 //   home.journal_full         no room for a set: the warning
 //   home.journal_unavailable  the journal can't be read: the warning, and no session can be opened
-//   home.other_routine        OTHER ROUTINE's layer, closed by its glyph and opened again
+//   home.other_routine        OTHER ROUTINE's layer (each routine's next variant), closed by its glyph and opened again
+//   home.long_name            a 60-byte routine name: the title and the pill end in …, nothing overlaps
+//   home.no_routine_session   a running session whose routine is not here: no button, the pill takes no tap
+//   home.empty_routine        a routine emptied in the editor is neither suggested nor in OTHER ROUTINE
 //   home.notices              every warning's words fit beside the readouts, one screen after another
+#include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -20,6 +26,9 @@
 #include "history/model/home_summary.h"
 #include "history/service/training_store.h"
 #include "history/ui/home_screen.h"
+#include "routines/model/routine_record.h"
+#include "routines/model/seed_routines.h"
+#include "session/model/session_record.h"
 #include "suggestion/model/suggestion.h"
 #include "sim_app.h"
 #include "sim_display.h"
@@ -93,13 +102,29 @@ void check_heat_map() {
   expect(first_x >= 44, "the first square is at x " + std::to_string(first_x));
 }
 
-// Every square of the map is the empty colour or not there yet.
+// Every square of the map, 16 columns of 7, is the empty colour or not there yet (the background).
 void check_heat_map_empty() {
   const lv_area_t map = get_area(get_heat_map());
-  const auto first = read_sim_pixel(map.x1 + 32 + 5, map.y1 + 25);
-  for (int32_t row = 0; row < 7; ++row) {
-    const auto pixel = read_sim_pixel(map.x1 + 32 + 5, map.y1 + 25 + row * 14);
-    expect(pixel == first, "a square of an empty heat map is lit");
+  const auto background = lv_color_to_u16(ui_kit::kColorBackground);
+  const auto is_background = [&](std::optional<uint32_t> pixel) {
+    return pixel && lv_color_to_u16(lv_color_hex(*pixel)) == background;
+  };
+  const auto empty = read_sim_pixel(map.x1 + 32 + 5, map.y1 + 25);
+  expect(!is_background(empty), "no first square on the heat map");
+  std::vector<int32_t> columns;  // each square's left edge, from the Monday row
+  bool is_on_square = false;
+  for (int32_t x = map.x1 + 32; x <= map.x2; ++x) {
+    const bool is_square = !is_background(read_sim_pixel(x, map.y1 + 25));
+    if (is_square && !is_on_square) columns.push_back(x);
+    is_on_square = is_square;
+  }
+  expect(columns.size() == 16, "the empty heat map has " + std::to_string(columns.size()) + " columns, not 16");
+  for (const int32_t x : columns) {
+    for (int32_t row = 0; row < 7; ++row) {
+      const auto pixel = read_sim_pixel(x + 5, map.y1 + 25 + row * 14);
+      expect(pixel == empty || is_background(pixel),
+             "a square of an empty heat map is lit at x " + std::to_string(x) + ", row " + std::to_string(row));
+    }
   }
 }
 
@@ -217,12 +242,106 @@ void open_journal_unavailable() {
   expect(!lv_obj_has_flag(find_action(), LV_OBJ_FLAG_CLICKABLE), "the action takes a tap without a journal");
 }
 
+// A label under obj whose words are text.
+bool has_label(lv_obj_t* obj, std::string_view text) {
+  if (lv_obj_check_type(obj, &lv_label_class) && lv_label_get_text(obj) == text) return true;
+  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
+    if (has_label(lv_obj_get_child(obj, static_cast<int32_t>(index)), text)) return true;
+  }
+  return false;
+}
+
+// The first label under obj that was cut (LVGL writes the dots into its text).
+lv_obj_t* find_cut_label(lv_obj_t* obj) {
+  if (lv_obj_check_type(obj, &lv_label_class) && std::string_view(lv_label_get_text(obj)).ends_with("\xE2\x80\xA6")) return obj;
+  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
+    if (lv_obj_t* found = find_cut_label(lv_obj_get_child(obj, static_cast<int32_t>(index)))) return found;
+  }
+  return nullptr;
+}
+
+// Routine B with `change` made to it.
+journal::Record make_newer_b(const std::function<void(routines::Routine&)>& change) {
+  routines::Routine routine;
+  for (const routines::Routine& seed : routines::make_seed_routines()) {
+    if (seed.short_name == "B") routine = seed;
+  }
+  change(routine);
+  journal::Record record;
+  record.id = routine.id;
+  record.kind = journal::RecordKind::routine;
+  record.changed_at_ms = 1;
+  record.data = routines::encode_routine_data(routine);
+  return record;
+}
+
+void open_long_name() {
+  const std::string name = "Posterior chain, shoulders and grip work with calves at last";
+  expect(name.size() == 60, "the name is " + std::to_string(name.size()) + " bytes");
+  start_sim_app({.running_minutes_ago = 12,
+                 .extra_records = {make_newer_b([&name](routines::Routine& routine) { routine.name = name; })}});
+  lv_obj_update_layout(lv_screen_active());
+  check_tab_layout("home long name layout");
+  lv_obj_t* title = find_cut_label(get_card());
+  expect(title != nullptr, "the card's title is not cut");
+  lv_obj_t* bar = lv_obj_get_child(lv_screen_active(), 0);
+  expect(lv_obj_get_child_count(bar) == 3, "the status bar holds no pill");
+  if (title == nullptr || lv_obj_get_child_count(bar) != 3) return;
+  lv_obj_t* pill = lv_obj_get_child(bar, 2);
+  expect(find_cut_label(pill) != nullptr, "the pill's words are not cut");
+  // The tag stays beside the title, inside the card; the pill between the clock and the status word.
+  const lv_area_t tag = get_area(lv_obj_get_child(lv_obj_get_parent(title), 1));
+  expect(get_area(title).x2 < tag.x1 && tag.x2 <= get_area(get_card()).x2, "the title overlaps its tag");
+  const lv_area_t at = get_area(pill);
+  expect(get_area(lv_obj_get_child(bar, 0)).x2 < at.x1 && at.x2 < get_area(lv_obj_get_child(bar, 1)).x1,
+         "the pill overlaps the clock or the status word");
+}
+
+// The running session's routine as a web-made one is until it arrives: the record names a routine not here.
+void open_no_routine_session() {
+  start_sim_app({.running_minutes_ago = 12});
+  history::TrainingStore& training = *get_sim_training();
+  session::Session running = *training.get_state().find_session(training.get_state().sets.back().session_id);
+  running.routine_id = journal::RecordId::parse_hex("0123456789abcdef0123456789abcdef");
+  journal::Record record;
+  record.id = running.id;
+  record.kind = journal::RecordKind::session;
+  record.changed_at_ms = running.started_at_ms + 60 * kMinuteMs;
+  record.data = session::encode_session_data(running);
+  training.save({record}, [](shared::Result<void> saved) { expect(saved.has_value(), "the session was not saved"); });
+  advance_sim_app(100);
+  lv_obj_update_layout(lv_screen_active());
+  check_tab_layout("home no routine session layout");
+  expect_text("In progress");
+  expect_text("Back to session");  // the pill's words; the card has no button
+  expect(!has_label(get_card(), "BACK TO SESSION"), "the card has a button");
+  lv_obj_t* bar = lv_obj_get_child(lv_screen_active(), 0);
+  expect(lv_obj_get_child_count(bar) == 3 && !lv_obj_has_flag(lv_obj_get_child(bar, 2), LV_OBJ_FLAG_CLICKABLE),
+         "the pill takes a tap");
+}
+
+void open_empty_routine() {
+  start_sim_app({.extra_records = {make_newer_b([](routines::Routine& routine) {
+    routine.entries.clear();
+    routine.variants.clear();
+  })}});
+  lv_obj_update_layout(lv_screen_active());
+  expect_text("Routine A");
+  if (!tap_sim_text("Other routine")) return;
+  advance_sim_app(100);
+  lv_obj_t* layer = lv_obj_get_child(lv_screen_active(), -1);
+  expect(has_label(layer, "Routine A"), "Routine A is not offered");
+  expect(!has_label(layer, "Routine B"), "an empty routine is offered");
+}
+
 void open_other_routine() {
   start_sim_app({});
   if (!tap_sim_text("Other routine")) return;
   advance_sim_app(100);
   expect_text("Routine A");
   expect_text("Routine B");
+  lv_obj_t* layer = lv_obj_get_child(lv_screen_active(), -1);
+  expect(has_label(layer, "A2") && has_label(layer, "B1"), "the rows are not tagged A2 and B1");
   if (!tap_sim_text(ui_kit::kIconClose)) return;
   advance_sim_app(100);
   expect_no_text("Routine A");
@@ -257,9 +376,9 @@ void open_notices() {
       {{JournalState::ok, 0, kTotal}, {Notice::heads_up, 2, 7}},
   };
   for (const auto& [status, due] : cases) {
-    // The widest figures too: a two-digit count of days since.
+    // The widest readout too: the last session today.
     history::HomeSummary summary = history::make_home_summary(state, {now_ms, false});
-    summary.days_since_last = 28;
+    summary.days_since_last = 0;
     // With the suggestion's whole card under it, so a warning too tall pushes the buttons out.
     const history::ui::HomeView view =
         app::ui::make_home_view(summary, suggestion::suggest_next(state, now_ms), due, status, state);
@@ -294,6 +413,9 @@ void add_sim_scenarios_home(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "home.journal_full", open_journal_full);
   add_sim_scenario(scenarios, "home.journal_unavailable", open_journal_unavailable);
   add_sim_scenario(scenarios, "home.other_routine", open_other_routine);
+  add_sim_scenario(scenarios, "home.long_name", open_long_name);
+  add_sim_scenario(scenarios, "home.no_routine_session", open_no_routine_session);
+  add_sim_scenario(scenarios, "home.empty_routine", open_empty_routine);
   add_sim_scenario(scenarios, "home.notices", open_notices);
 }
 
