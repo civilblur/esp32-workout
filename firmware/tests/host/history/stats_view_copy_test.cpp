@@ -244,3 +244,15 @@ TEST_CASE("stats_view: the bar's scale grows with the largest value") {
   CHECK(back.bar.main_permille == 1000);
   CHECK(back.bar.average_permille == 83);  // 24 sets over 12 weeks: 2 of 24
 }
+
+TEST_CASE("stats_view: same content") {
+  const StatsView view = view_of_sessions(3, StatsRange::weeks_12);
+  StatsView other = view_of_sessions(3, StatsRange::weeks_12);
+  other.on_picker = [] {};  // callbacks are not content
+  CHECK(history::ui::has_same_content(view, other));
+  CHECK_FALSE(history::ui::has_same_content(view, view_of_sessions(4, StatsRange::weeks_12)));
+  CHECK_FALSE(history::ui::has_same_content(view, view_of_sessions(3, StatsRange::year_1)));
+  REQUIRE(other.chart);
+  other.chart->points.back().y += 1;
+  CHECK_FALSE(history::ui::has_same_content(view, other));
+}

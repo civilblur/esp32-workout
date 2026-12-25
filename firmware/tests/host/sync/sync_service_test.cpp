@@ -262,6 +262,27 @@ TEST_CASE("sync.pull_applies_web_changes") {
   CHECK(rig.get_marks().pull_cursor == rig.server.get_last_change_no());
 }
 
+// The app holds back its redraws while this is true: one per pull, not one per appended chunk.
+TEST_CASE("sync.is_pulling_only_while_pages_come") {
+  SyncRig rig;
+  rig.add_web(1, 150);  // two pages
+  std::vector<bool> at_pull;
+  std::vector<bool> at_push;
+  rig.http.after_reply = [&](const std::string& line) {
+    if (line.starts_with("GET /api/v1/changes")) at_pull.push_back(rig.service->is_pulling());
+    if (line.starts_with("POST /api/v1/sync")) at_push.push_back(rig.service->is_pulling());
+  };
+  CHECK_FALSE(rig.service->is_pulling());
+  rig.add_own(1);
+  rig.set_address();
+  rig.link_up();
+  REQUIRE(rig.pair() == server_sync::PairResult::paired);
+  rig.advance(3'000);
+  CHECK(at_pull == std::vector<bool>{true, true});
+  CHECK(at_push == std::vector<bool>{false});
+  CHECK_FALSE(rig.service->is_pulling());
+}
+
 TEST_CASE("sync.second_pull_writes_nothing") {
   SyncRig rig;
   rig.pair_and_sync();

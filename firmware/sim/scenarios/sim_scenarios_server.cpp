@@ -10,7 +10,9 @@
 //   pairing.wrong          a wrong code
 //   pairing.no_server      no server: SET ADDRESS in the header
 //   pairing.done           PAIR, the address, the code: paired, then synced
-//   server.pull_shows      what a pull brings shows on ROUTINES and STATS at once
+//   server.pull_shows      what a pull brings shows on ROUTINES and STATS when it ends
+//   server.pull_big        STATS through a pull of four pages: built once for it, and a press held across it taps
+#include <array>
 #include <string>
 #include <vector>
 
@@ -24,7 +26,9 @@
 #include "routines/model/seed_routines.h"
 #include "session/model/session_record.h"
 #include "sim_app.h"
+#include "shared/port/kv_store.h"
 #include "sim_display.h"
+#include "sim_finger.h"
 #include "sim_layout_check.h"
 #include "sim_scenarios.h"
 #include "sim_tab_check.h"
@@ -432,6 +436,87 @@ void open_pull_shows() {
   check_tab_layout("server pull shows layout");
 }
 
+// The web app's sessions of routine B on the ten days up to yesterday, the oldest first: the last page's are newer than
+// the demo's last session, so what STATS shows changes to the end of the pull.
+void add_web_history(int32_t session_count, int32_t sets_each) {
+  const routines::Routine routine = routines::make_seed_routines().at(1);
+  const journal::RecordId exercise = routines::get_session_items(routine, 0).front().entry.exercise_id;
+  int32_t number = 0;
+  const auto next_id = [&number] {
+    const std::string digits = std::to_string(++number);
+    return "2222222222222222222222222" + std::string(7 - digits.size(), '0') + digits;
+  };
+  for (int32_t at = 0; at < session_count; ++at) {
+    session::Session session;
+    session.id = *journal::RecordId::parse_hex(next_id());
+    session.routine_id = routine.id;
+    session.started_at_ms = 1798106400000 - (session_count - at) * 86'400'000LL;
+    session.day = {2026, 12, 24 - session_count + at};
+    get_sim_sync_server()->add_web_record(make_web_record(
+        session.id.to_hex(), journal::RecordKind::session, session::encode_session_data(session)));
+    for (int32_t set_number = 1; set_number <= sets_each; ++set_number) {
+      session::LoggedSet set;
+      set.session_id = session.id;
+      set.exercise_id = exercise;
+      set.set_number = set_number;
+      set.weight_g = 90'000;
+      set.reps = 5;
+      set.logged_at_ms = session.started_at_ms;
+      get_sim_sync_server()->add_web_record(
+          make_web_record(next_id(), journal::RecordKind::set, session::encode_set_data(set)));
+    }
+  }
+}
+
+size_t count_pulls() {
+  size_t count = 0;
+  for (const std::string& line : get_sim_sync_server()->get_request_lines()) {
+    count += line.starts_with("GET /api/v1/changes") ? 1 : 0;
+  }
+  return count;
+}
+
+void open_pull_big() {
+  start_sim_app({.sync = {.is_paired = true, .is_reachable = false, .is_acked = true}});
+  tap("STATS");
+  // The tab's builds: each one's first child.
+  static int32_t builds;
+  builds = 0;
+  lv_obj_t* content = get_child(lv_screen_active(), 1);
+  lv_obj_add_event_cb(
+      content,
+      [](lv_event_t* e) {
+        // The event comes from deeper down too.
+        auto* child = static_cast<lv_obj_t*>(lv_event_get_param(e));
+        if (lv_obj_get_parent(child) == lv_event_get_current_target(e) && lv_obj_get_index(child) == 0) ++builds;
+      },
+      LV_EVENT_CHILD_CREATED, nullptr);
+  add_web_history(10, 32);  // 330 records after the 22 seeds: four pages
+  get_sim_sync_server()->is_reachable = true;
+  get_sim_sync_server()->reply_delay_ms = 1'500;  // room for a finger between two pages
+  for (int32_t step = 0; step < 2'000 && count_pulls() < 2; ++step) settle(20);
+  expect(count_pulls() == 2, "the pull's second page was not asked for");
+  // A finger down on 4W with the first page stored, held while the second comes, and up with the pull still going.
+  const auto at = app::find_label_centre("4W");
+  if (!at) return expect(false, "no 4W");
+  SimStep press{.drag_text = "4W", .wait_ms = 1'500};
+  press.drag = std::array<int32_t, 4>{0, 0, 0, 0};
+  press.is_held = true;
+  SimStep release{.wait_ms = 100};
+  release.is_release = true;
+  const std::vector<SimStep> steps{press, release};
+  if (!run_sim_walk(steps)) return;
+  expect(count_pulls() == 3, "the finger did not lift between the second page and the end: " +
+                                 std::to_string(count_pulls()));
+  settle(kFirstSyncMs);
+  expect(count_pulls() == 4, "not four pages: " + std::to_string(count_pulls()));
+  const shared::Result<std::string> range = get_sim_app_store()->read_string("stats_range");
+  expect(range && *range == "4w", "the press held across the pull did not tap");
+  // One for the tap, one for the whole pull.
+  expect(builds == 2, "STATS was built " + std::to_string(builds) + " times");
+  check_tab_layout("server pull big layout");
+}
+
 }  // namespace
 
 void add_sim_scenarios_server(std::vector<SimScenario>& scenarios) {
@@ -447,6 +532,7 @@ void add_sim_scenarios_server(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "pairing.no_server", open_no_server);
   add_sim_scenario(scenarios, "pairing.done", open_done);
   add_sim_scenario(scenarios, "server.pull_shows", open_pull_shows);
+  add_sim_scenario(scenarios, "server.pull_big", open_pull_big);
 }
 
 }  // namespace sim

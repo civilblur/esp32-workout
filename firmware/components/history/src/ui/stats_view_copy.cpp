@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <initializer_list>
 #include <string_view>
+#include <tuple>
 
 #include "copy/copy.h"
 #include "exercises/model/muscle_colours.h"
@@ -168,6 +169,15 @@ void fill_muscles(StatsView& view, const TrainingState& state, StatsRange range,
 }
 
 }  // namespace
+
+bool has_same_content(const StatsView& a, const StatsView& b) {
+  const auto get_content = [](const StatsView& view) {
+    return std::tie(view.modes, view.ranges, view.mode, view.range, view.message, view.exercise_name, view.figures,
+                    view.no_sets, view.chart, view.reps_legend, view.best_legend, view.sets_header, view.main_legend,
+                    view.helping_legend, view.last_header, view.average_header, view.muscles);
+  };
+  return get_content(a) == get_content(b);
+}
 
 StatsView make_stats_view(const TrainingState& state, const StatsChoice& choice, const calendar::Date& today,
                           bool is_light) {

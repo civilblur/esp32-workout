@@ -24,7 +24,7 @@ COPY(sync_refused, "Refused by the server", "Refused by the server", "Refused by
 COPY(sync_journal_full, "Journal full", "Journal full", "Journal full")
 COPY(sync_synced_at, "Synced {0}", "Synced {0}", "Synced {0}")
 COPY(sync_synced, "Synced", "Synced", "Synced")
-// Settings → Server, pairing and the server address page; records_refused's {0} is the count.
+// Settings → Server, pairing and the server address page; records_refused's {0} is the count (2 and up).
 COPY(server, "Server", "Server", "Server")
 COPY(server_address, "Address", "Address", "Address")
 COPY(sync_status, "Status", "Status", "Status")
@@ -33,6 +33,7 @@ COPY(pair, "Pair", "Pair", "Pair")
 COPY(unpair, "Unpair", "Unpair", "Unpair")
 COPY(unpair_confirm, "Unpair this screen? Changes not yet sent stay on it.", "Unpair this screen? Changes not yet sent stay on it.", "Unpair this screen? Changes not yet sent stay on it.")
 COPY(pairing_ended, "The server no longer accepts this screen. Pair it again.", "The server no longer accepts this screen. Pair it again.", "The server no longer accepts this screen. Pair it again.")
+COPY(records_refused_one, "1 change was refused by the server and stays on this screen.", "1 change was refused by the server and stays on this screen.", "1 change was refused by the server and stays on this screen.")
 COPY(records_refused, "{0} changes were refused by the server and stay on this screen.", "{0} changes were refused by the server and stay on this screen.", "{0} changes were refused by the server and stay on this screen.")
 COPY(pair_title, "Pair with the server", "Pair with the server", "Pair with the server")
 COPY(pairing_code, "Pairing code", "Pairing code", "Pairing code")

@@ -310,6 +310,7 @@ TEST_CASE("sync_rules.pair_replies") {
   CHECK(paired.result == PairResult::paired);
   CHECK(paired.token == kToken);
   CHECK(server_sync::judge_pair(make_reply(201, R"({"token":"short","device_id":1})")).result == PairResult::failed);
+  // 401 bad_code is the server's one answer for a wrong, expired, used or missing code (protocol/README.md).
   CHECK(server_sync::judge_pair(make_reply(401, R"({"error":"bad_code","detail":"x"})")).result ==
         PairResult::wrong_code);
   CHECK(server_sync::judge_pair(make_reply(422, R"({"error":"bad_name","detail":"x"})")).result ==

@@ -3,9 +3,9 @@
 
 #include <utility>
 
-#include "server_controller.h"
 #include "settings/ui/settings_page.h"
 #include "sync/ui/sync_status_text.h"
+#include "synced_clock_text.h"
 #include "ui_kit/tokens.h"
 #include "ui_kit/version_text.h"
 

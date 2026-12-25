@@ -59,12 +59,16 @@ struct ChartPoint {
   int32_t y = 0;
   std::string label;
   bool is_marked = false;
+
+  bool operator==(const ChartPoint&) const = default;
 };
 
 // A word of an axis, at a y value or a day.
 struct ChartAxisLabel {
   int32_t value = 0;
   std::string text;
+
+  bool operator==(const ChartAxisLabel&) const = default;
 };
 
 // GLOSSARY "Point chart".
@@ -77,6 +81,8 @@ struct PointChartSpec {
   std::vector<ChartAxisLabel> y_labels;  // one grid line each
   std::vector<ChartAxisLabel> x_labels;
   bool shows_point_labels = false;
+
+  bool operator==(const PointChartSpec&) const = default;
 };
 
 // GLOSSARY "Group bar": parts of the track's width, in thousandths.
@@ -86,6 +92,8 @@ struct GroupBarSpec {
   int32_t average_permille = 0;
   uint32_t main_rgb = 0;
   uint32_t helping_rgb = 0;
+
+  bool operator==(const GroupBarSpec&) const = default;
 };
 
 }  // namespace ui_kit

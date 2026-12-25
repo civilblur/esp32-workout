@@ -29,6 +29,7 @@ namespace app::ui {
 namespace {
 
 constexpr uint32_t kClockTickMs = 60'000;
+constexpr uint32_t kPullWaitMs = 250;  // how often a waiting redraw asks whether the pull has ended
 
 shared::LinkState to_link_state(const network::WifiLink& link) {
   switch (link.status) {
@@ -224,10 +225,9 @@ void AppController::open_home() {
   stats_ = std::make_unique<StatsController>(ports_);
   // Posted: the write that changed the store may come from a widget's own event.
   ports_.training.on_changed = [this, alive] {
-    if (alive.expired()) return;
-    ports_.scheduler.post_job([this, alive] {
-      if (!alive.expired()) apply_training_change();
-    });
+    if (alive.expired() || is_training_change_posted_) return;  // the waiting job reads this change too
+    is_training_change_posted_ = true;
+    post_training_change(0);
   };
   show_tab(app_shell::AppTab::home);
   post_clock_tick();
@@ -382,7 +382,22 @@ void AppController::apply_sync_status() {
   if (server_) server_->refresh();
 }
 
+// A pull appends chunk by chunk: the tabs are read again once, when it has ended. A tab opened meanwhile is built
+// from the store as it is then.
+void AppController::post_training_change(uint32_t delay_ms) {
+  ports_.scheduler.post_delayed_job(delay_ms, [this, alive = std::weak_ptr<bool>(alive_)] {
+    if (alive.expired()) return;
+    if (ports_.sync.is_pulling()) {
+      post_training_change(kPullWaitMs);
+      return;
+    }
+    is_training_change_posted_ = false;
+    apply_training_change();
+  });
+}
+
 void AppController::apply_training_change() {
+  if (settings_) settings_->refresh();
   if (home_) home_->refresh();
   if (routines_) routines_->refresh();
   if (stats_) stats_->update_data();

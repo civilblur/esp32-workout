@@ -233,6 +233,7 @@ void SyncService::begin_cycle() {
 
 void SyncService::stop_cycle() {
   is_cycle_running_ = false;
+  is_pulling_ = false;
   ++cycle_number_;
   end_attempt(cycle_attempt_);
   batch_.clear();
@@ -256,6 +257,7 @@ void SyncService::post_in_cycle(uint32_t delay_ms, std::function<void()> step) {
 // ---- Push ----
 
 void SyncService::push() {
+  is_pulling_ = false;  // also a full resend after a pull found another database
   ports_.journal.read_outbox(marks_.acked_seq, kPushBatchMax,
                              in_cycle([this](shared::Result<std::vector<journal::Record>> read) {
                                on_outbox(std::move(read));
@@ -347,6 +349,7 @@ void SyncService::pull() {
     end_cycle(SyncState::synced);
     return;
   }
+  is_pulling_ = true;
   const std::string path = make_changes_path(marks_.pull_cursor, pull_limit_, ports_.journal.get_writer());
   shared::HttpRequest request = make_request(shared::HttpMethod::get, path, kChangesReplyMaxBytes);
   request.bearer_token = token_;

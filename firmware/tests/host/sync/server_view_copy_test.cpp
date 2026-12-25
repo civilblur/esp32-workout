@@ -42,6 +42,9 @@ TEST_CASE("server_view_copy.notices") {
   status.state = SyncState::synced;
   view = server_sync::make_server_view(status, std::nullopt, {});
   CHECK(view.notice == "2 changes were refused by the server and stay on this screen.");
+  status.refused_record_count = 1;
+  view = server_sync::make_server_view(status, std::nullopt, {});
+  CHECK(view.notice == "1 change was refused by the server and stays on this screen.");
 }
 
 TEST_CASE("server_view_copy.pairing_steps") {

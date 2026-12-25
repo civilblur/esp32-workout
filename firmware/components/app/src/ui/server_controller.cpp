@@ -4,8 +4,7 @@
 #include <utility>
 
 #include "copy/copy.h"
-#include "copy/time_text.h"
-#include "local_time/model/stockholm_time.h"
+#include "synced_clock_text.h"
 
 namespace app::ui {
 namespace {
@@ -13,11 +12,6 @@ namespace {
 std::string get_words(copy::CopyId id) { return std::string(copy::get_copy(id, copy::Language::en)); }
 
 }  // namespace
-
-std::string get_synced_clock_text(const server_sync::SyncStatus& status) {
-  if (!status.synced_at_unix_s) return {};
-  return copy::to_clock_text(local_time::to_stockholm(*status.synced_at_unix_s).minute_of_day);
-}
 
 ServerController::ServerController(const AppPorts& ports, Hooks hooks) : ports_(ports), hooks_(std::move(hooks)) {}
 

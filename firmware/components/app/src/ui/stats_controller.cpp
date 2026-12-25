@@ -52,7 +52,7 @@ StatsController::~StatsController() { *alive_ = false; }
 
 void StatsController::show(lv_obj_t* content) {
   content_ = content;
-  if (content_ != nullptr) history::ui::fill_stats(content_, make_view());
+  if (content_ != nullptr) fill(make_view());
 }
 
 void StatsController::refresh() {
@@ -102,9 +102,23 @@ void StatsController::post_rebuild() {
 
 void StatsController::rebuild() {
   if (content_ == nullptr) return;
-  const history::ui::StatsView view = make_view();
+  history::ui::StatsView view = make_view();
   lv_obj_clean(content_);
-  history::ui::fill_stats(content_, view);
+  fill(std::move(view));
+}
+
+void StatsController::fill(history::ui::StatsView view) {
+  shown_ = std::move(view);
+  history::ui::fill_stats(content_, shown_);
+}
+
+// A rebuild takes a control from under a finger: none when nothing shown changed.
+void StatsController::update_data() {
+  if (content_ == nullptr) return;
+  history::ui::StatsView view = make_view();
+  if (history::ui::has_same_content(view, shown_)) return;
+  lv_obj_clean(content_);
+  fill(std::move(view));
 }
 
 void StatsController::open_picker() {

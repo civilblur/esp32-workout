@@ -48,7 +48,9 @@ next digit starts again. The address page's SAVE is ready only for text `parse_s
 different address forgets the token. A page change runs from a posted job, and an answer for a page no longer shown is
 dropped. The code and the token are never logged.
 
-A pull's records show on HOME, ROUTINES and STATS at once: the app takes `TrainingStore::on_changed` and passes it on.
+A pull's records show on HOME, ROUTINES, STATS and SETTINGS when it ends: the app takes `TrainingStore::on_changed`,
+keeps one redraw job at a time and holds it while `SyncService::is_pulling`, so a pull is one redraw and no control
+goes from under a finger. STATS and ROUTINES are built again only when what they show changed.
 
 ## The schedule
 

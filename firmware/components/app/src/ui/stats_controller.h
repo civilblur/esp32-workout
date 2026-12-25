@@ -25,8 +25,8 @@ class StatsController {
   void show(lv_obj_t* content);
   // Built again on a new day: the ranges move with it.
   void refresh();
-  // Built again: the training store changed.
-  void update_data() { rebuild(); }
+  // The training store changed: built again when it says something else.
+  void update_data();
 
  private:
   history::ui::StatsView make_view();
@@ -34,6 +34,7 @@ class StatsController {
   // Not inside the tap's own event: what was tapped goes with the old content.
   void post_rebuild();
   void rebuild();
+  void fill(history::ui::StatsView view);  // into the empty content
   void open_picker();
   void set_mode(int32_t index);
   void set_range(int32_t index);
@@ -46,6 +47,7 @@ class StatsController {
   history::ui::StatsChoice choice_;  // exercise_id: the one picked, which the view may not be able to show
   std::vector<journal::RecordId> exercises_;  // the picker's, as last shown
   std::optional<journal::RecordId> shown_exercise_;
+  history::ui::StatsView shown_;  // what the tab was built from
   int32_t shown_day_ = 0;
   ui_kit::Layer picker_{};
 };

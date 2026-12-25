@@ -52,6 +52,8 @@ class SyncService {
   void set_link_up(bool is_up);  // up: a cycle after kLinkUpDelayMs
   void sync_now();               // a cycle at once when one may start (ends a backoff)
   SyncStatus get_status() const { return status_; }
+  // The server's pages are coming in: the store changes once per appended chunk until this is false again.
+  bool is_pulling() const { return is_pulling_; }
   std::optional<ServerAddress> get_server_address() const { return address_; }
   // A different address forgets the token (a token is one server's); the same one changes nothing.
   shared::Result<void> set_server_address(const ServerAddress& address);
@@ -126,6 +128,7 @@ class SyncService {
   // The running cycle.
   bool is_cycle_running_ = false;
   uint32_t cycle_number_ = 0;  // a job of an older cycle does nothing
+  bool is_pulling_ = false;
   int32_t cycle_db_change_count_ = 0;
   std::vector<journal::Record> batch_;
   int32_t pull_limit_ = kPullLimit;

@@ -27,6 +27,8 @@ struct StatsFigure {
   std::string label;
   std::string value;
   bool is_gain = false;  // in the accent
+
+  bool operator==(const StatsFigure&) const = default;
 };
 
 struct MuscleRow {
@@ -35,6 +37,8 @@ struct MuscleRow {
   ui_kit::GroupBarSpec bar;
   std::string last;
   std::string average;
+
+  bool operator==(const MuscleRow&) const = default;
 };
 
 struct StatsView {
@@ -60,6 +64,9 @@ struct StatsView {
   std::function<void(int32_t)> on_range = {};
   std::function<void()> on_picker = {};
 };
+
+// Whether two views show the same: everything but the callbacks (the tab is built again only when not).
+bool has_same_content(const StatsView& a, const StatsView& b);
 
 // The view without its callbacks. is_light: the muscle groups' colours of that appearance.
 StatsView make_stats_view(const TrainingState& state, const StatsChoice& choice, const calendar::Date& today,

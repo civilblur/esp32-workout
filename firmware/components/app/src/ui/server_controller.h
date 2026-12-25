@@ -15,9 +15,6 @@
 
 namespace app::ui {
 
-// The clock time of the last full sync ("09:41"), or empty: what the sync state's words take.
-std::string get_synced_clock_text(const server_sync::SyncStatus& status);
-
 class ServerController {
  public:
   struct Hooks {

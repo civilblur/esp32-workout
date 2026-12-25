@@ -33,7 +33,9 @@ ServerView make_server_view(const SyncStatus& status, std::optional<ServerAddres
   view.is_paired = status.state != SyncState::not_paired;
   if (status.is_rejected) {
     view.notice = get_words(CopyId::pairing_ended);
-  } else if (status.refused_record_count > 0) {
+  } else if (status.refused_record_count == 1) {
+    view.notice = get_words(CopyId::records_refused_one);
+  } else if (status.refused_record_count > 1) {
     const std::string count = std::to_string(status.refused_record_count);
     const std::array<std::string_view, 1> values{count};
     view.notice = copy::format_copy(CopyId::records_refused, copy::Language::en, values);
