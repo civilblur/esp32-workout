@@ -27,6 +27,17 @@ lost or stored twice: the server applies R9 to every version, and the device mov
   `{0, new id, 0}`, the whole journal goes again and the pull starts from 0. The first `db_id` a device sees is
   adopted without a reset; a device that has only pulled learns it from the pull, so it notices a restore too.
 
+## On screen and in the app
+
+The status bar's word (GLOSSARY "Status word") is `make_status_word` of the service's status, on every tab and on the
+pages over a tab; it changes in place when the status does. The session screen has no status bar, and nothing on it
+listens to sync: an ack never touches LOG. A pulled page's append is a write like any other, so a tap on LOG while it
+is written greys LOG until it ends.
+
+The app (`AppPorts::sync`) starts the service in a normal start and passes it the link; a safe start never starts it,
+so nothing is sent. The device sends over `EspHttpClient`'s worker task, under the name `read_default_device_name`
+gives; the simulator talks to `demo::DemoSyncServer` as `SIBYL-SIM`.
+
 ## The schedule
 
 - A cycle 2 s after the link comes up (`kLinkUpDelayMs`), every 15 min (`kCycleEveryMs`) and at once on `sync_now`

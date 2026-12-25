@@ -28,6 +28,9 @@
 #include "exercises/model/exercise_record.h"
 #include "exercises/model/seed_exercises.h"
 #include "history/service/training_store.h"
+#include "journal/port/journal_writer.h"
+#include "routines/model/routine_record.h"
+#include "routines/model/seed_routines.h"
 #include "session/model/session_record.h"
 #include "lvgl.h"
 #include "src/widgets/span/lv_span_private.h"
@@ -423,6 +426,55 @@ void open_other_write_tap() {
   expect(count_sets() == before + 1, "the set was not logged");
 }
 
+// A newer version of a seed routine, as the web app's edit comes over a pull.
+journal::Record make_pulled_routine() {
+  const routines::Routine routine = routines::make_seed_routines().front();
+  journal::Record record;
+  record.id = routine.id;
+  record.kind = journal::RecordKind::routine;
+  record.changed_at_ms = 1;
+  record.data = routines::encode_routine_data(routine);
+  return record;
+}
+
+// Sync's writes under the session screen. Its ack (the marks) is no write LOG waits for: LOG stays on and logs. A
+// pulled page's append is one: a tap on LOG while it is written logs nothing, LOG goes off to say so, and comes back
+// by itself (the same path as open_other_write_tap, through the store call SyncService makes).
+void open_sync_write() {
+  open_session({.running_minutes_ago = 1, .sync = {.is_paired = true}});
+  advance_sim_app(10'000);  // the demo journal's first sync cycle
+  settle();
+  journal::JournalWriter& writer = *get_sim_journal_writer();
+  expect(writer.get_sync_marks().acked_seq == writer.get_last_seq(), "the sets were not sent");
+  lv_obj_t* main_part = lv_obj_get_child(get_split(), 0);
+  size_t before = count_sets();
+  bool is_marked = false;
+  writer.write_sync_marks(writer.get_sync_marks(), [&is_marked](shared::Result<void>) { is_marked = true; });
+  expect(!is_marked && !get_sim_training()->is_writing(), "a marks write makes the store busy");
+  lv_obj_send_event(main_part, LV_EVENT_CLICKED, nullptr);
+  expect(get_sim_training()->is_writing(), "a tap on LOG during the ack's write logged nothing");
+  settle();
+  expect(is_marked && count_sets() == before + 1, "the set was not logged");
+  advance_sim_app(1'000);  // the hold-off
+  settle();
+
+  before = count_sets();
+  int32_t stored = 0;
+  get_sim_training()->store_pulled({make_pulled_routine()},
+                                   [&stored](shared::Result<int32_t> result) { stored = result.value_or(-1); });
+  expect(get_sim_training()->is_writing(), "no pulled append in flight");
+  expect(lv_obj_has_flag(main_part, LV_OBJ_FLAG_CLICKABLE), "LOG is not drawn on as the pull starts");
+  lv_obj_send_event(main_part, LV_EVENT_CLICKED, nullptr);
+  expect(!lv_obj_has_flag(main_part, LV_OBJ_FLAG_CLICKABLE), "LOG stays on after a tap that logged nothing");
+  advance_sim_app(500);
+  settle();
+  expect(stored == 1 && count_sets() == before, "the pull stored " + std::to_string(stored) + ", or LOG logged");
+  expect(lv_obj_has_flag(main_part, LV_OBJ_FLAG_CLICKABLE), "LOG stays off after the pull's write");
+  lv_obj_send_event(main_part, LV_EVENT_CLICKED, nullptr);
+  settle();
+  expect(count_sets() == before + 1, "the set was not logged after the pull");
+}
+
 // A refused set keeps what the form was set to, not the prefill, also after another row was looked at.
 void open_full() {
   open_session({.is_journal_full = true});
@@ -698,6 +750,7 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.menu", open_menu_and_undo);
   add_sim_scenario(scenarios, "session.double_tap", open_double_tap);
   add_sim_scenario(scenarios, "session.busy_variant", open_busy_variant);
+  add_sim_scenario(scenarios, "session.sync_write", open_sync_write);
   add_sim_scenario(scenarios, "session.journal_unavailable", open_journal_unavailable);
   add_sim_scenario(scenarios, "session.journal_read_only", open_journal_read_only);
   add_sim_scenario(scenarios, "session.other_write", open_other_write);

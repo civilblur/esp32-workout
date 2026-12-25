@@ -12,6 +12,7 @@
 #include "app_shell/model/app_tabs.h"
 #include "copy/copy.h"
 #include "demo/demo_media_source.h"
+#include "demo/demo_sync_server.h"
 #include "demo/demo_system_time.h"
 #include "demo/demo_training.h"
 #include "demo/demo_wifi_radio.h"
@@ -30,6 +31,8 @@
 #include "sim_main_loop.h"
 #include "sim_memory_kv_store.h"
 #include "sim_tab_check.h"
+#include "sync/model/server_address.h"
+#include "sync/service/sync_service.h"
 #include "ui_kit/tokens.h"
 
 namespace sim {
@@ -37,15 +40,18 @@ namespace {
 
 constexpr int32_t kSettleMs = 3'000;
 constexpr int32_t kRunningSetCount = 4;
+constexpr std::string_view kSyncServerAddress = "192.168.8.178:8787";
+constexpr uint32_t kSyncReplyDelayMs = 300;
 
 journal::WriterId make_sim_writer_id() {
   return journal::RecordId::parse_hex("5157515751575157515751575157aaaa").value();
 }
 
-// What a restart keeps: the NVS namespaces and the journal's files.
+// What a restart keeps: the NVS namespaces, the journal's files, and the sync server (it is not on the device).
 struct SimDisks {
-  SimMemoryKvStore app, network, clock;
+  SimMemoryKvStore app, network, clock, sync;
   demo::MemoryJournalFiles journal_files;
+  demo::DemoSyncServer server{SimMainLoop::get()};
 };
 std::shared_ptr<SimDisks> last_disks;
 
@@ -61,9 +67,11 @@ struct AppRun {
   SimMemoryKvStore& app = disks->app;
   SimMemoryKvStore& network = disks->network;
   SimMemoryKvStore& clock = disks->clock;
+  SimMemoryKvStore& sync_values = disks->sync;
   demo::MemoryJournalFiles& journal_files = disks->journal_files;
   // What a safe start hands out instead, as app_main does.
-  shared::ReadOnlyKvStore app_read_only{app}, network_read_only{network}, clock_read_only{clock};
+  shared::ReadOnlyKvStore app_read_only{app}, network_read_only{network}, clock_read_only{clock},
+      sync_read_only{sync_values};
   shared::KvStore* app_store = &app;
   std::unique_ptr<journal::Journal> journal;
   std::unique_ptr<journal::InlineJournalWriter> journal_writer;
@@ -74,6 +82,7 @@ struct AppRun {
   std::unique_ptr<network::NetworkService> network_service;
   std::unique_ptr<local_time::ClockService> clock_service;
   std::unique_ptr<media::MediaSource> media;
+  std::unique_ptr<server_sync::SyncService> sync;
   std::vector<std::string> log;
   std::string stores_at_start;
   int32_t record_count = 0;  // the journal's records at the start (the boot screen's TRAINING LOG)
@@ -85,7 +94,9 @@ std::vector<std::string> last_log;  // kept after stop_sim_app, for a check that
 void write_demo_journal(demo::MemoryJournalFiles& files, const AppStart& start, int64_t now_ms) {
   const bool has_history = start.history == AppStart::History::demo;
   const bool has_year = start.history == AppStart::History::year;
-  if (!has_history && !has_year && !start.running_minutes_ago && start.extra_records.empty()) return;
+  if (!has_history && !has_year && !start.running_minutes_ago && start.extra_records.empty() && !start.sync.is_acked) {
+    return;
+  }
   journal::Journal journal{files, false};
   journal::InlineJournalWriter writer{journal, SimMainLoop::get()};
   history::TrainingStore store{writer};
@@ -99,6 +110,9 @@ void write_demo_journal(demo::MemoryJournalFiles& files, const AppStart& start, 
   }
   if (!start.extra_records.empty() && !journal.append(start.extra_records, journal::AppendKind::edit)) {
     set_sim_scenario_failed("sim app: the extra records were not written");
+  }
+  if (start.sync.is_acked && !journal.write_sync_marks({.acked_seq = journal.get_last_seq()})) {
+    set_sim_scenario_failed("sim app: the sync marks were not written");
   }
 }
 
@@ -150,6 +164,17 @@ void start_sim_app(const AppStart& start) {
   run.radio = std::make_unique<demo::DemoWifiRadio>(loop);
   run.radio->set_router_down(!start.has_wifi);
   for (const network::AccessPoint& extra : start.extra_networks) run.radio->add_network(extra);
+  demo::DemoSyncServer& server = run.disks->server;
+  server.reply_delay_ms = kSyncReplyDelayMs;
+  server.is_reachable = start.sync.is_reachable;
+  server.server_time_ms = start_s * 1000;
+  if (!keeps_stores && start.sync.is_paired) {
+    const auto address = server_sync::parse_server_address(kSyncServerAddress);
+    if (!address || !run.sync_values.write_string("server", server_sync::to_shown_text(*address)) ||
+        !run.sync_values.write_string("token", server.issue_token())) {
+      set_sim_scenario_failed("sim app: the pairing was not written");
+    }
+  }
   if (!keeps_stores) write_demo_journal(run.journal_files, start, start_s * 1000);
   run.stores_at_start = describe_sim_stores();
   // One source for "read-only", the journal's too, as app_main.
@@ -169,6 +194,19 @@ void start_sim_app(const AppStart& start) {
   } else {
     run.media = std::make_unique<media::NoMediaSource>();
   }
+  const auto log_line = [](std::string_view line) {
+    if (app_run) app_run->log.emplace_back(line);
+  };
+  const auto record_time = app::make_record_time_source(*run.clock_service, *run.time, *run.journal_writer);
+  shared::KvStore& sync_store = is_read_only ? static_cast<shared::KvStore&>(run.sync_read_only) : run.sync_values;
+  run.sync = std::make_unique<server_sync::SyncService>(server_sync::SyncPorts{.http = server,
+                                                                               .journal = *run.journal_writer,
+                                                                               .training = *run.training,
+                                                                               .store = sync_store,
+                                                                               .scheduler = loop,
+                                                                               .record_time = record_time,
+                                                                               .device_name = "SIBYL-SIM",
+                                                                               .log = log_line});
   app::show_boot_screen({.is_safe_start = start.is_safe_start, .crashes_in_a_row = start.is_safe_start ? 3 : 0});
   if (start.stops_at_boot_screen) return;
   app::start_app({.network = *run.network_service,
@@ -180,11 +218,10 @@ void start_sim_app(const AppStart& start) {
                   .wall_clock = *run.time,
                   .training = *run.training,
                   .media = *run.media,
-                  .record_time = app::make_record_time_source(*run.clock_service, *run.time, *run.journal_writer),
+                  .sync = *run.sync,
+                  .record_time = record_time,
                   .restart = [] {},
-                  .log = [](std::string_view line) {
-                    if (app_run) app_run->log.emplace_back(line);
-                  },
+                  .log = log_line,
                   .record_count = run.record_count});
   advance_sim_app(start.settle_ms.value_or(kSettleMs));
 }
@@ -207,6 +244,10 @@ history::TrainingStore* get_sim_training() { return app_run ? app_run->training.
 
 media::MediaSource* get_sim_media() { return app_run ? app_run->media.get() : nullptr; }
 
+demo::DemoSyncServer* get_sim_sync_server() { return app_run ? &app_run->disks->server : nullptr; }
+
+journal::JournalWriter* get_sim_journal_writer() { return app_run ? app_run->journal_writer.get() : nullptr; }
+
 void set_sim_network_store_refusing(bool is_refusing) {
   if (app_run) app_run->network.set_refusing(is_refusing);
 }
@@ -216,13 +257,15 @@ SimStores get_sim_stores() {
   return {.app = &app_run->app,
           .network = &app_run->network,
           .clock = &app_run->clock,
+          .sync = &app_run->sync_values,
           .journal = &app_run->journal_files};
 }
 
 std::string describe_sim_stores() {
   if (!app_run) return {};
   std::string held;
-  for (const SimMemoryKvStore* store : {&app_run->app, &app_run->network, &app_run->clock}) {
+  for (const SimMemoryKvStore* store :
+       {&app_run->app, &app_run->network, &app_run->clock, &app_run->sync_values}) {
     held += "[nvs]";
     for (const auto& [key, value] : store->get_values()) held += " " + key + "=" + value;
   }

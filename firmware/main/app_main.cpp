@@ -50,10 +50,12 @@
 #include "network/service/network_store.h"
 #include "sdkconfig.h"
 #include "settings/model/settings_rules.h"
+#include "shared/adapter/esp_http_client.h"
 #include "shared/adapter/main_loop.h"
 #include "shared/adapter/nvs_kv_store.h"
 #include "shared/adapter/system_clock.h"
 #include "shared/service/read_only_kv_store.h"
+#include "sync/service/sync_service.h"
 #include "ui_kit/tokens.h"
 #include "ui_kit/ui/boot_screen.h"
 
@@ -197,6 +199,7 @@ struct Device {
         app_store("app", is_stores_read_only),
         network_store("network", is_stores_read_only),
         clock_store("clock", is_stores_read_only),
+        sync_store("sync", is_stores_read_only),
         journal(opened_journal) {}
   network::WifiRadio& get_radio() {
     if (wifi_radio != nullptr) return *wifi_radio;
@@ -212,11 +215,24 @@ struct Device {
   AppNvsStore app_store;
   AppNvsStore network_store;
   AppNvsStore clock_store;
+  AppNvsStore sync_store;  // the server's address and the device token
   local_time::ClockService clock_service{clock_source, loop, clock_store.get(), sntp};
   network::NetworkService network_service{get_radio(), network_store.get(), loop};
   journal::Journal& journal;
   journal::WorkerJournalWriter journal_writer{journal, loop};
   history::TrainingStore training{journal_writer};
+  // Its worker task takes the requests off the main loop. Nothing is sent in a safe start (sync is never started).
+  shared::EspHttpClient http;
+  server_sync::SyncService sync{{
+      .http = http,
+      .journal = journal_writer,
+      .training = training,
+      .store = sync_store.get(),
+      .scheduler = loop,
+      .record_time = app::make_record_time_source(clock_service, clock_source, journal_writer),
+      .device_name = network::read_default_device_name(),
+      .log = log_app_line,
+  }};
 };
 
 // Loads the seeds and the journal into the training store, on app_main before anything is queued, then hands the
@@ -315,7 +331,8 @@ void post_health_job(bool is_safe_start) {
 int32_t erase_user_data() {
   int32_t failed_count = 0;
   // The command is the way out of a bad stored value, so it erases in a safe start too: past the read-only wrappers.
-  for (shared::NvsKvStore* store : {&device->app_store.nvs, &device->network_store.nvs, &device->clock_store.nvs}) {
+  for (shared::NvsKvStore* store : {&device->app_store.nvs, &device->network_store.nvs, &device->clock_store.nvs,
+                                    &device->sync_store.nvs}) {
     if (!store->erase_all_keys()) ++failed_count;
   }
   return failed_count;
@@ -401,6 +418,7 @@ extern "C" void app_main() {
                     .wall_clock = device->clock_source,
                     .training = device->training,
                     .media = no_media,
+                    .sync = device->sync,
                     .record_time = app::make_record_time_source(device->clock_service, device->clock_source,
                                                                 device->journal_writer),
                     .restart = [] { esp_restart(); },

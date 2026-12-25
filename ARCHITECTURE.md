@@ -77,6 +77,7 @@ Built so far (firmware base, look, domain and screens; features: `docs/features/
 | `app_shell` | The status bar, content area and five-tab bar (home, routines, stats, music, settings) |
 | `setup` | First-run Wi-Fi setup screens |
 | `app` | Start plan (crash count, safe start), the boot sequence (the boot screen, the Wi-Fi join on it, the training coefficient), page stack, serial commands, record times, the setup, session and tab controllers (HOME, ROUTINES and its editors, STATS, MUSIC, SETTINGS and its pages), the media slot's hold; `app::start_app` |
+| `sync` | The server address, the wire codec, the sync rules, the sync state and its words, pairing and the sync cycle (`docs/features/sync.md`) |
 | `demo` | Fakes for the simulator and tests: radio, time, stores, journal files, the demo history |
 
-Other folders under `firmware/components/` (`sync`, …) are placeholders for later plans.
+Any other folder under `firmware/components/` is a placeholder for a later plan.

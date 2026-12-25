@@ -13,12 +13,17 @@
 #include "sim_memory_kv_store.h"
 
 namespace demo {
+class DemoSyncServer;
 class DemoWifiRadio;
 class MemoryJournalFiles;
 }
 
 namespace history {
 class TrainingStore;
+}
+
+namespace journal {
+class JournalWriter;
 }
 
 namespace media {
@@ -30,6 +35,13 @@ namespace sim {
 // Stops the app a scenario started (app::stop_app, then its pending jobs dropped): every scenario's open calls it
 // first (sim_scenarios.cpp), so the app never draws over another scenario.
 void stop_sim_app();
+
+// The sync server (demo::DemoSyncServer, on the home network) as a start finds it.
+struct SyncStart {
+  bool is_paired = false;     // the address 192.168.8.178:8787 and a token of the server's in the `sync` store
+  bool is_reachable = true;   // false: every request is network_unreachable
+  bool is_acked = false;      // the sync marks say the server has every record written before the start
+};
 
 struct AppStart {
   bool has_saved_network = true;  // "Hemma" saved (false: nothing saved, so the Wi-Fi list opens)
@@ -54,6 +66,8 @@ struct AppStart {
   std::vector<journal::Record> extra_records = {};
   // How long the app runs at once after start_app (no frames drawn); none: 3 s. The boot scenarios run less.
   std::optional<int64_t> settle_ms = {};
+  // is_paired and is_acked are the stores' (a keeps_stores start keeps what it has), is_reachable the server's.
+  SyncStart sync = {};
 };
 
 // Starts the app on the demo sources, Thursday 24 December 2026, 09:41 Stockholm time.
@@ -73,6 +87,9 @@ demo::DemoWifiRadio* get_sim_radio();
 shared::KvStore* get_sim_app_store();
 history::TrainingStore* get_sim_training();
 media::MediaSource* get_sim_media();  // AppPorts::media
+demo::DemoSyncServer* get_sim_sync_server();  // the server behind AppPorts::sync
+// The writer the app's journal jobs go through (a sync job put in flight by a scenario).
+journal::JournalWriter* get_sim_journal_writer();
 
 // Every write to the `network` namespace refused (a failing flash), or taken again.
 void set_sim_network_store_refusing(bool is_refusing);
@@ -82,6 +99,7 @@ struct SimStores {
   const SimMemoryKvStore* app = nullptr;
   const SimMemoryKvStore* network = nullptr;
   const SimMemoryKvStore* clock = nullptr;
+  const SimMemoryKvStore* sync = nullptr;
   const demo::MemoryJournalFiles* journal = nullptr;
 };
 SimStores get_sim_stores();

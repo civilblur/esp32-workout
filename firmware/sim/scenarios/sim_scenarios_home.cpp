@@ -1,5 +1,9 @@
 // HOME (history/ui/home_screen.h) in the real app on the demo journal (Thursday 24 December, 09:41):
-//   home                      the readouts, the heat map and the next routine's card
+//   home                      the readouts, the heat map and the next routine's card; NOT PAIRED
+//   home.synced               paired with the sync server: everything sent, SYNCED, on the tab and a page over it
+//   home.waiting              paired, the server not reachable: <n> WAITING
+//   home.sync_offline         paired, nothing to send, the server not reachable: OFFLINE
+//   home.sync_stopped         the server refuses: SYNC STOPPED, a long pill making room for it
 //   home.running              a session 12 min old: the pill and IN PROGRESS, both opening the session screen and
 //                             HOME coming back; 2 h after its last set both are gone
 //   home.reminder             the heads-up, two days after the last session
@@ -23,9 +27,11 @@
 #include "app/ui/home_view_copy.h"
 #include "app_shell/frame.h"
 #include "copy/copy.h"
+#include "demo/demo_sync_server.h"
 #include "history/model/home_summary.h"
 #include "history/service/training_store.h"
 #include "history/ui/home_screen.h"
+#include "journal/port/journal_writer.h"
 #include "routines/model/routine_record.h"
 #include "routines/model/seed_routines.h"
 #include "session/model/session_record.h"
@@ -43,6 +49,8 @@ namespace sim {
 namespace {
 
 constexpr int64_t kMinuteMs = 60'000;
+// The demo journal's first cycle: some 640 records at 50 a push, then the pull, each reply 300 ms away.
+constexpr int64_t kFirstSyncMs = 10'000;
 
 bool is_shown(std::string_view text) { return app::find_label_centre(text).has_value(); }
 
@@ -77,6 +85,33 @@ lv_area_t get_area(lv_obj_t* obj) {
   lv_area_t area;
   lv_obj_get_coords(obj, &area);
   return area;
+}
+
+// The status bar shows word at its right end, past the clock and the pill.
+void check_status_word(const std::string& word) {
+  lv_obj_update_layout(lv_screen_active());
+  lv_obj_t* bar = lv_obj_get_child(lv_screen_active(), 0);
+  const auto centre = app::find_label_centre(word);
+  if (!centre) return set_sim_scenario_failed("home: no status word '" + word + "'");
+  const lv_area_t at = get_area(lv_obj_get_child(bar, 1));
+  expect(centre->x >= at.x1 && centre->x <= at.x2 && centre->y >= at.y1 && centre->y <= at.y2,
+         "'" + word + "' is not the status bar's word");
+  expect(at.x1 > 240 && at.x2 <= 460, "the status word is at x " + std::to_string(at.x1) + " to " + std::to_string(at.x2));
+  if (lv_obj_get_child_count(bar) < 3 || lv_obj_has_flag(lv_obj_get_child(bar, 2), LV_OBJ_FLAG_HIDDEN)) return;
+  const lv_area_t pill = get_area(lv_obj_get_child(bar, 2));
+  expect(get_area(lv_obj_get_child(bar, 0)).x2 < pill.x1 && pill.x2 < at.x1,
+         "the pill overlaps the clock or '" + word + "'");
+}
+
+std::string get_waiting_word() {
+  return std::to_string(get_sim_journal_writer()->get_last_seq()) + " WAITING";
+}
+
+bool has_requested(std::string_view prefix) {
+  for (const std::string& line : get_sim_sync_server()->get_request_lines()) {
+    if (line.starts_with(prefix)) return true;
+  }
+  return false;
 }
 
 // The squares on the Monday row, counted from the drawn pixels.
@@ -144,10 +179,12 @@ void open_home() {
   expect_text("Last session");
   expect_text("Open B1");
   expect_text("Other routine");
+  check_status_word("NOT PAIRED");
+  expect(get_sim_sync_server()->get_request_lines().empty(), "a device that isn't paired asked the server");
 }
 
 void open_running() {
-  start_sim_app({.running_minutes_ago = 12});
+  start_sim_app({.running_minutes_ago = 12, .sync = {.is_paired = true}});
   lv_obj_update_layout(lv_screen_active());
   check_tab_layout("home running layout");
   expect_text("Routine B · B1");
@@ -159,6 +196,8 @@ void open_running() {
   if (lv_obj_get_child_count(bar) != 3) return;
   const lv_area_t pill = get_area(lv_obj_get_child(bar, 2));
   expect(std::abs(pill.x1 + pill.x2 - 479) <= 1, "the pill is not centred: x " + std::to_string(pill.x1));
+  advance_sim_app(kFirstSyncMs);
+  check_status_word("SYNCED");
   // The pill takes a finger below the 32 px bar.
   lv_point_t below{240, 36};
   expect(lv_indev_search_obj(lv_screen_active(), &below) == lv_obj_get_child(bar, 2), "no touch under the pill");
@@ -191,7 +230,8 @@ void open_running() {
   for (const std::string& line : get_sim_app_log()) opened += line == "app: open session B B1" ? 1 : 0;
   expect(opened == 3, "the pill and the button asked for the session " + std::to_string(opened) + " times, not 3");
   // The shot: the running state again.
-  start_sim_app({.running_minutes_ago = 12});
+  start_sim_app({.running_minutes_ago = 12, .sync = {.is_paired = true}});
+  advance_sim_app(kFirstSyncMs);
 }
 
 void open_reminder() {
@@ -274,6 +314,64 @@ journal::Record make_newer_b(const std::function<void(routines::Routine&)>& chan
   record.changed_at_ms = 1;
   record.data = routines::encode_routine_data(routine);
   return record;
+}
+
+void open_synced() {
+  start_sim_app({.sync = {.is_paired = true}});
+  advance_sim_app(kFirstSyncMs);
+  check_tab_layout("home synced layout");
+  check_status_word("SYNCED");
+  const journal::JournalWriter& writer = *get_sim_journal_writer();
+  expect(writer.get_last_seq() > 0 && writer.get_sync_marks().acked_seq == writer.get_last_seq(),
+         "acked " + std::to_string(writer.get_sync_marks().acked_seq) + " of " + std::to_string(writer.get_last_seq()));
+  expect(has_requested("POST /api/v1/sync") && has_requested("GET /api/v1/changes"), "no push or no pull");
+  // A page over a tab has the word too, and a change reaches it there: a record the server can't be told about.
+  if (!tap_sim_text(copy::get_copy(copy::CopyId::tab_settings, copy::Language::en))) return;
+  advance_sim_app(100);
+  lv_obj_update_layout(lv_screen_active());
+  lv_obj_t* list = lv_obj_get_child(get_content(), 0);  // the CONNECTIONS rows are below the fold
+  lv_obj_scroll_to_y(list, lv_obj_get_scroll_y(list) + lv_obj_get_scroll_bottom(list), LV_ANIM_OFF);
+  if (!tap_sim_text("Wi-Fi")) return;
+  advance_sim_app(100);
+  expect_text("SYNCED");
+  get_sim_sync_server()->is_reachable = false;
+  get_sim_training()->save({make_newer_b([](routines::Routine& routine) { routine.name = "Pull day"; })},
+                           [](shared::Result<void> saved) { expect(saved.has_value(), "the routine was not saved"); });
+  // The outbox check, 30 s after the start: before the minute's tick redraws the bar.
+  advance_sim_app(30'000);
+  expect_text("1 WAITING");
+  start_sim_app({.sync = {.is_paired = true}});  // the shot
+  advance_sim_app(kFirstSyncMs);
+  check_status_word("SYNCED");
+}
+
+void open_waiting() {
+  start_sim_app({.sync = {.is_paired = true, .is_reachable = false}});
+  check_tab_layout("home waiting layout");
+  expect(get_sim_journal_writer()->get_last_seq() > 0, "the demo journal is empty");
+  check_status_word(get_waiting_word());
+  advance_sim_app(3'000);
+  check_status_word(get_waiting_word());
+}
+
+void open_sync_offline() {
+  start_sim_app({.sync = {.is_paired = true, .is_reachable = false, .is_acked = true}});
+  advance_sim_app(3'000);
+  check_tab_layout("home sync offline layout");
+  check_status_word("OFFLINE");
+}
+
+void open_sync_stopped() {
+  start_sim_app({.running_minutes_ago = 12,
+                 .extra_records = {make_newer_b([](routines::Routine& routine) {
+                   routine.name = "Posterior chain, shoulders and grip work with calves at last";
+                 })},
+                 .settle_ms = 0,
+                 .sync = {.is_paired = true}});
+  get_sim_sync_server()->fail_next(1, 400);
+  advance_sim_app(6'000);
+  check_tab_layout("home sync stopped layout");
+  check_status_word("SYNC STOPPED");
 }
 
 void open_long_name() {
@@ -407,6 +505,10 @@ void open_notices() {
 
 void add_sim_scenarios_home(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "home", open_home);
+  add_sim_scenario(scenarios, "home.synced", open_synced);
+  add_sim_scenario(scenarios, "home.waiting", open_waiting);
+  add_sim_scenario(scenarios, "home.sync_offline", open_sync_offline);
+  add_sim_scenario(scenarios, "home.sync_stopped", open_sync_stopped);
   add_sim_scenario(scenarios, "home.running", open_running);
   add_sim_scenario(scenarios, "home.reminder", open_reminder);
   add_sim_scenario(scenarios, "home.empty", open_empty);

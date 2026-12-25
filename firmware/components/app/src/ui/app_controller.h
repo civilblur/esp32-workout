@@ -53,6 +53,7 @@ class AppController {
   void close_to_routines();
   void close_to_settings();  // from a page over the tab, back to where the list was
   void set_page_status();    // the status bar of a page over the tab
+  void refresh_status_bar();  // the status bar on show: the clock and the status word, in place
   void adopt_screen();  // the screen just loaded is the app's; the one it replaces is freed
   void apply_link(const network::WifiLink& link);
   app_shell::FrameView make_frame_view();
@@ -60,6 +61,7 @@ class AppController {
   void refresh_frame();  // the status bar, in place
   void post_clock_tick();
   std::string get_clock_text() const;
+  std::string get_status_word() const;  // sync's (GLOSSARY "Status word")
   void log(std::string_view line) const;
 
   AppPorts ports_;

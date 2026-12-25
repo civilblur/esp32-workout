@@ -17,6 +17,7 @@
 #include "shared/port/clock.h"
 #include "shared/port/kv_store.h"
 #include "shared/port/scheduler.h"
+#include "sync/service/sync_service.h"
 
 namespace app {
 
@@ -34,6 +35,8 @@ struct AppPorts {
   history::TrainingStore& training;
   // The music player behind MUSIC and the session's media bar.
   media::MediaSource& media;
+  // Sync with the server (the status bar's word); start_app starts it and tells it the link. A safe start doesn't.
+  server_sync::SyncService& sync;
   // The time a new record gets (app/model/record_time_source.h).
   std::function<journal::RecordTime()> record_time;
   // The board's restart (the safe start's "Start again" and its 30 min retry). Empty: none.

@@ -20,6 +20,7 @@
 #include "settings_controller.h"
 #include "setup_controller.h"
 #include "stats_controller.h"
+#include "sync/ui/sync_status_text.h"
 #include "ui_kit/version_text.h"
 #include "wifi_settings_controller.h"
 
@@ -67,6 +68,7 @@ AppController::~AppController() {
   ports_.network.on_link_changed = {};
   ports_.clock.on_time_known = {};
   ports_.clock.on_clock_set = {};
+  ports_.sync.on_status_changed = {};
   if (screen_ != nullptr) lv_obj_delete_async(screen_);
 }
 
@@ -126,6 +128,11 @@ void AppController::start_normal() {
     if (!alive.expired()) log(line);
   };
   boot_ = std::make_unique<BootController>(ports_, std::move(hooks));
+  // Before the network: the link it reports goes on to sync.
+  ports_.sync.on_status_changed = [this, alive] {
+    if (!alive.expired()) refresh_status_bar();
+  };
+  ports_.sync.start();
   ports_.clock.start();
   ports_.network.start();
   boot_->start(ports_.network.has_credentials());
@@ -326,12 +333,21 @@ void AppController::close_to_settings() {
 void AppController::set_page_status() {
   if (page_bar_ == nullptr) return;
   ui_kit::set_status_clock(page_bar_, get_clock_text());
-  ui_kit::set_status_word(page_bar_, copy::get_copy(copy::CopyId::status_not_paired, copy::Language::en));
+  ui_kit::set_status_word(page_bar_, get_status_word());
+}
+
+std::string AppController::get_status_word() const { return server_sync::make_status_word(ports_.sync.get_status()); }
+
+// The bar on show: a page's, or the frame's.
+void AppController::refresh_status_bar() {
+  set_page_status();
+  refresh_frame();
 }
 
 app_shell::FrameView AppController::make_frame_view() {
   app_shell::FrameView view;
   view.clock_text = get_clock_text();
+  view.status_word = get_status_word();
   view.selected_tab = tab_;
   const std::weak_ptr<bool> alive = alive_;
   view.on_tab = [this, alive](app_shell::AppTab picked) {
@@ -389,6 +405,7 @@ void AppController::apply_link(const network::WifiLink& link) {
   log(std::string("link: ") + (state == shared::LinkState::up ? "up" : state == shared::LinkState::joining ? "joining" : "lost"));
   ports_.event_log.note_link(state);
   ports_.clock.set_link_up(state == shared::LinkState::up);
+  ports_.sync.set_link_up(state == shared::LinkState::up);
   if (boot_) boot_->on_link_changed(link);
   if (settings_) settings_->refresh();  // the Wi-Fi row names the joined network
 }
@@ -406,9 +423,8 @@ void AppController::refresh_frame() {
 
 // The clock is set or a minute on: the clock line, and what HOME reads from the time.
 void AppController::refresh_clock() {
-  set_page_status();
+  refresh_status_bar();
   if (content_ == nullptr || setup_ || boot_) return;
-  refresh_frame();
   if (home_) home_->refresh();
   if (routines_) routines_->refresh();
   if (stats_) stats_->refresh();

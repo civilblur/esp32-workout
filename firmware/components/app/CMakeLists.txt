@@ -10,4 +10,4 @@ idf_component_register(
   SRCS ${sources}
   INCLUDE_DIRS "include"
   REQUIRES app_shell calendar copy history journal local_time logbook network setup shared ui_kit lvgl
-           exercises routines session suggestion reminder settings media)
+           exercises routines session suggestion reminder settings media sync)
