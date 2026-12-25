@@ -1,4 +1,4 @@
-import { useMemo, type HTMLAttributes, type Ref } from 'react';
+import { useEffect, useMemo, type HTMLAttributes, type Ref } from 'react';
 import { ChartTable } from '../../foundation/chart/ChartTable';
 import { ChartTooltip } from '../../foundation/chart/ChartTooltip';
 import { useChartCursor } from '../../foundation/chart/useChartCursor';
@@ -28,6 +28,8 @@ export interface SbHeatMapProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
   label: string;
   /** The weeks, oldest first. */
   weeks: SbHeatWeek[];
+  /** How many of the newest weeks are shown, for a caption that names them. @default undefined */
+  onShownWeeksChange?: (count: number) => void;
   /** The root element. @default undefined */
   ref?: Ref<HTMLDivElement>;
 }
@@ -77,24 +79,33 @@ function layOut(weeks: SbHeatWeek[], width: number, months: readonly string[]) {
   });
 }
 
+type ChartMessages = ReturnType<typeof useSbMessages>['chart'];
+
+const trainedDays = (week: SbHeatWeek, messages: ChartMessages) =>
+  messages.weekdays.filter((_, day) => week.days[day]).join(', ') || messages.none;
+
+const targetText = (week: SbHeatWeek, messages: ChartMessages) =>
+  week.fulfilled ? messages.targetMet : messages.targetMissed;
+
 /** Training days as squares, a column a week, grouped by month. */
-export function SbHeatMap({ label, weeks, className, ...rest }: SbHeatMapProps) {
+export function SbHeatMap({ label, weeks, onShownWeeksChange, className, ...rest }: SbHeatMapProps) {
   const messages = useSbMessages().chart;
   const { ref: plotRef, width } = useElementWidth();
   const groups = useMemo(() => layOut(weeks, width, messages.months), [weeks, width, messages]);
   const shown = useMemo(() => groups.flatMap((group) => group.weeks), [groups]);
   const { active, hover, markProps } = useChartCursor(shown.length);
 
-  const trained = (week: SbHeatWeek) =>
-    messages.weekdays.filter((_, day) => week.days[day]).join(', ') || messages.none;
-  const target = (week: SbHeatWeek) => (week.fulfilled ? messages.targetMet : messages.targetMissed);
+  useEffect(() => {
+    if (width > 0) onShownWeeksChange?.(shown.length);
+  }, [shown.length, width, onShownWeeksChange]);
+
   const title = (week: SbHeatWeek) => messages.weekOf(formatDay(week.start, messages.months));
   const rows = useMemo(
     () =>
       weeks.map((week) => [
         formatDay(week.start, messages.months),
-        messages.weekdays.filter((_, day) => week.days[day]).join(', ') || messages.none,
-        week.fulfilled ? messages.targetMet : messages.targetMissed,
+        trainedDays(week, messages),
+        targetText(week, messages),
       ]),
     [weeks, messages],
   );
@@ -138,7 +149,7 @@ export function SbHeatMap({ label, weeks, className, ...rest }: SbHeatMapProps) 
               data-week={week.start}
               data-active={index === active || undefined}
               role="img"
-              aria-label={`${title(week)}: ${[trained(week), target(week), week.current && messages.thisWeek]
+              aria-label={`${title(week)}: ${[trainedDays(week, messages), targetText(week, messages), week.current && messages.thisWeek]
                 .filter(Boolean)
                 .join(', ')}`}
               onPointerEnter={() => hover(index)}
@@ -165,8 +176,10 @@ export function SbHeatMap({ label, weeks, className, ...rest }: SbHeatMapProps) 
           x={looked.x + SQUARE / 2}
           chartWidth={width}
           title={title(looked.week)}
-          value={trained(looked.week)}
-          notes={looked.week.current ? [messages.thisWeek, target(looked.week)] : [target(looked.week)]}
+          value={trainedDays(looked.week, messages)}
+          notes={[looked.week.current && messages.thisWeek, targetText(looked.week, messages)].filter(
+            (note): note is string => Boolean(note),
+          )}
         />
       )}
       <ChartTable caption={label} headers={[messages.week, messages.trainingDays, messages.target]} rows={rows} />

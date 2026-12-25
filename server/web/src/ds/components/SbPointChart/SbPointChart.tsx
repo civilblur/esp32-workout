@@ -8,7 +8,7 @@ import { cx } from '../../foundation/cx';
 import { useSbMessages } from '../../foundation/SbProvider';
 import { SbBox } from '../SbBox';
 import { SbText } from '../SbText';
-import { formatDay, monthTicks, niceTicks, scaleX, thinTicks } from './layout';
+import { formatDay, formatWeekday, monthTicks, niceTicks, scaleX, thinTicks } from './layout';
 import './SbPointChart.css';
 
 export interface SbChartPoint {
@@ -23,6 +23,8 @@ export interface SbChartPoint {
   marked?: boolean;
   /** This week: in the accent. @default false */
   current?: boolean;
+  /** The page's own line about the point (`Routine B, variant B2`): tooltip, name and table. @default undefined */
+  detail?: string;
 }
 
 export interface SbPointChartProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'onSelect'> {
@@ -36,7 +38,7 @@ export interface SbPointChartProps extends Omit<HTMLAttributes<HTMLDivElement>, 
   last: string;
   /** The values' unit (`KG`). */
   unit: string;
-  /** `sm`: the line in a card. `lg`: with y ticks, value labels and the area under the line. */
+  /** `sm`: the line in a card. `lg`: with the unit, y ticks and value labels. */
   size: 'sm' | 'lg';
   /** A value as text. @default at most two decimals */
   yFormat?: (value: number) => string;
@@ -44,6 +46,13 @@ export interface SbPointChartProps extends Omit<HTMLAttributes<HTMLDivElement>, 
   selectedKey?: string | null;
   /** A point was picked, or (`null`) put down again; with it, points are buttons. @default undefined */
   onPointSelect?: (key: string | null) => void;
+  /**
+   * `false`: only a picture named by `label` (no focus, pointer handlers, tooltip or table), in `span`s, so it can sit
+   * inside a card that is one button. @default true
+   */
+  interactive?: boolean;
+  /** No built-in tooltip, where the page shows the point's facts itself. @default false */
+  tooltipHidden?: boolean;
   /** The root element. @default undefined */
   ref?: Ref<HTMLDivElement>;
 }
@@ -54,12 +63,23 @@ const SIZES = {
   sm: { plot: 48, left: 4, top: 8, radius: 3.25 },
   lg: { plot: 240, left: 32, top: 32, radius: 4 },
 } as const;
+/** The room one character of a y label may take, and the air beside it. */
+const CHARACTER = 8;
+const LABEL_AIR = 4;
 const RIGHT = 8;
 const AXIS = 24;
 /** The closest two month names or two value labels may stand. */
 const MONTH_GAP = 48;
 const VALUE_GAP = 28;
 const Y_TICKS = 4;
+
+type ChartMessages = ReturnType<typeof useSbMessages>['chart'];
+
+/** What is said about a point besides its day and value. */
+const pointNotes = (point: SbChartPoint, messages: ChartMessages): string[] =>
+  [point.valueLabel, point.marked && messages.newBest, point.current && messages.thisWeek, point.detail].filter(
+    (note): note is string => Boolean(note),
+  );
 
 /** A line through points placed by date (WebStats). */
 export function SbPointChart({
@@ -72,6 +92,8 @@ export function SbPointChart({
   yFormat = formatValue,
   selectedKey = null,
   onPointSelect,
+  interactive = true,
+  tooltipHidden = false,
   className,
   ...rest
 }: SbPointChartProps) {
@@ -79,10 +101,9 @@ export function SbPointChart({
   const gradientId = useId();
   const { ref: plotRef, width } = useElementWidth();
   const selected = points.findIndex((point) => point.key === selectedKey);
-  const { active, hover, markProps } = useChartCursor(points.length, selected);
+  const { active, hover, restore, markProps } = useChartCursor(points.length, selected);
   const lg = size === 'lg';
-  const { plot, left, top, radius } = SIZES[size];
-  const inner = Math.max(0, width - left - RIGHT);
+  const { plot, top, radius } = SIZES[size];
   const base = top + plot;
 
   // A fifth of the range above and below, never under zero for values that are not.
@@ -91,6 +112,11 @@ export function SbPointChart({
   const pad = (highest - lowest) * 0.2 || 1;
   const low = lowest >= 0 ? Math.max(0, lowest - pad) : lowest - pad;
   const high = highest + pad;
+  const yTicks = lg && points.length > 0 ? niceTicks(low, high, Y_TICKS) : [];
+  // Wider than the mockup's 32 px once the values are long (volume).
+  const longest = Math.max(0, ...yTicks.map((tick) => yFormat(tick).length));
+  const left = lg ? Math.max(SIZES.lg.left, longest * CHARACTER + LABEL_AIR) : SIZES.sm.left;
+  const inner = Math.max(0, width - left - RIGHT);
   const yOf = (value: number) => base - ((value - low) / (high - low)) * plot;
   const xs = points.map((point) => left + scaleX(point.day, first, last, inner));
   const line = points.map((point, i) => `${xs[i]},${yOf(point.value)}`).join(' ');
@@ -108,23 +134,22 @@ export function SbPointChart({
   }
 
   const valueText = (point: SbChartPoint) => `${yFormat(point.value)} ${unit}`;
-  const notes = (point: SbChartPoint) =>
-    [point.valueLabel, point.marked && messages.newBest, point.current && messages.thisWeek].filter(
-      (note): note is string => Boolean(note),
-    );
   const rows = useMemo(
     () =>
       points.map((point) => [
         formatDay(point.day, messages.months),
         `${yFormat(point.value)} ${unit}`,
-        [point.valueLabel, point.marked && messages.newBest, point.current && messages.thisWeek]
-          .filter(Boolean)
-          .join(', '),
+        pointNotes(point, messages).join(', '),
       ]),
     [points, unit, yFormat, messages],
   );
 
-  const select = (i: number) => onPointSelect?.(i === selected ? null : points[i]!.key);
+  const selectable = interactive && onPointSelect !== undefined;
+
+  function select(i: number) {
+    restore();
+    onPointSelect?.(i === selected ? null : points[i]!.key);
+  }
 
   function nearest(event: MouseEvent<SVGSVGElement>): number {
     const x = event.clientX - event.currentTarget.getBoundingClientRect().left;
@@ -134,49 +159,61 @@ export function SbPointChart({
   function onMarkKeyDown(event: KeyboardEvent, i: number) {
     markProps(i).onKeyDown(event);
     if (event.key === 'Escape') onPointSelect?.(null);
-    if (onPointSelect && (event.key === 'Enter' || event.key === ' ')) {
+    if (selectable && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       select(i);
     }
   }
 
-  const root = { ...rest, className: cx('sb-chart', className), 'data-component': 'SbPointChart', 'data-size': size };
+  const Root = interactive ? 'div' : 'span';
+  const root = {
+    ...rest,
+    as: Root,
+    className: cx('sb-chart', className),
+    'data-component': 'SbPointChart',
+    'data-size': size,
+  } as const;
   if (points.length === 0) {
     return (
       <SbBox {...root}>
-        <SbText as="p" variant="body" tone="description">
+        <SbText as={interactive ? 'p' : 'span'} variant="body" tone="description">
           {messages.noData}
         </SbText>
       </SbBox>
     );
   }
 
-  const shown = points[active];
+  const shown = interactive ? points[active] : undefined;
+  const Plot = Root;
 
   return (
     <SbBox {...root}>
-      <div ref={plotRef} role="group" aria-label={label}>
+      <Plot ref={plotRef} className="sb-chart-plot" {...(interactive && { role: 'group', 'aria-label': label })}>
         <svg
           height={base + AXIS}
-          onPointerMove={(event) => hover(nearest(event))}
-          onPointerLeave={() => hover(-1)}
-          onClick={(event) => select(nearest(event))}
+          {...(interactive
+            ? {
+                onPointerMove: (event: MouseEvent<SVGSVGElement>) => hover(nearest(event)),
+                onPointerLeave: () => hover(-1),
+              }
+            : { role: 'img', 'aria-label': label })}
+          onClick={selectable ? (event) => select(nearest(event)) : undefined}
         >
           {width > 0 && (
             <>
               <g aria-hidden="true">
+                <defs>
+                  <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1="0" y1={top} x2="0" y2={base}>
+                    <stop offset="0" data-part="area-start" />
+                    <stop offset="1" data-part="area-end" />
+                  </linearGradient>
+                </defs>
                 {lg && (
                   <>
-                    <defs>
-                      <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1="0" y1={top} x2="0" y2={base}>
-                        <stop offset="0" data-part="area-start" />
-                        <stop offset="1" data-part="area-end" />
-                      </linearGradient>
-                    </defs>
                     <text className="sb-chart-text" x={0} y={12}>
                       {unit}
                     </text>
-                    {niceTicks(low, high, Y_TICKS).map((tick) => (
+                    {yTicks.map((tick) => (
                       <g key={tick}>
                         <line data-part="grid" x1={left} x2={left + inner} y1={yOf(tick)} y2={yOf(tick)} />
                         <text className="sb-chart-text" x={left - 8} y={yOf(tick) + 4} textAnchor="end">
@@ -184,13 +221,13 @@ export function SbPointChart({
                         </text>
                       </g>
                     ))}
-                    <polygon
-                      data-part="area"
-                      points={`${xs[0]},${base} ${line} ${xs.at(-1)},${base}`}
-                      fill={`url(#${gradientId})`}
-                    />
                   </>
                 )}
+                <polygon
+                  data-part="area"
+                  points={`${xs[0]},${base} ${line} ${xs.at(-1)},${base}`}
+                  fill={`url(#${gradientId})`}
+                />
                 {ticks.map((tick) => {
                   const x = left + scaleX(tick.day, first, last, inner);
                   return (
@@ -223,41 +260,54 @@ export function SbPointChart({
                 return (
                   <circle
                     key={point.key}
-                    {...markProps(i)}
-                    className="sb-chart-mark"
+                    {...(interactive && {
+                      ...markProps(i),
+                      className: 'sb-chart-mark',
+                      role: selectable ? 'button' : 'img',
+                      'aria-pressed': selectable ? i === selected : undefined,
+                      'aria-label': [
+                        formatDay(point.day, messages.months),
+                        valueText(point),
+                        ...pointNotes(point, messages),
+                      ].join(', '),
+                      onKeyDown: (event: KeyboardEvent) => onMarkKeyDown(event, i),
+                    })}
                     data-key={point.key}
                     data-marked={point.marked || undefined}
                     data-current={point.current || undefined}
                     cx={xs[i]}
                     cy={yOf(point.value)}
                     r={r}
-                    role={onPointSelect ? 'button' : 'img'}
-                    aria-pressed={onPointSelect ? i === selected : undefined}
-                    aria-label={[formatDay(point.day, messages.months), valueText(point), ...notes(point)].join(', ')}
-                    onKeyDown={(event) => onMarkKeyDown(event, i)}
-                    onClick={(event) => {
-                      // A screen reader's click has no place: the point clicked is the one picked, not the nearest.
-                      event.stopPropagation();
-                      select(i);
-                    }}
+                    onClick={
+                      selectable
+                        ? (event) => {
+                            // A screen reader's click has no place: the point clicked is the one picked, not the
+                            // nearest.
+                            event.stopPropagation();
+                            select(i);
+                          }
+                        : undefined
+                    }
                   />
                 );
               })}
             </>
           )}
         </svg>
-      </div>
-      {shown && width > 0 && (
+      </Plot>
+      {shown && !tooltipHidden && width > 0 && (
         <ChartTooltip
           x={xs[active]!}
           y={lg ? yOf(shown.value) + 16 : base + AXIS}
           chartWidth={width}
-          title={formatDay(shown.day, messages.months)}
+          title={formatWeekday(shown.day, first.slice(0, 4) !== last.slice(0, 4), messages)}
           value={valueText(shown)}
-          notes={notes(shown)}
+          notes={pointNotes(shown, messages)}
         />
       )}
-      <ChartTable caption={label} headers={[messages.date, messages.value, messages.note]} rows={rows} />
+      {interactive && (
+        <ChartTable caption={label} headers={[messages.date, messages.value, messages.note]} rows={rows} />
+      )}
     </SbBox>
   );
 }

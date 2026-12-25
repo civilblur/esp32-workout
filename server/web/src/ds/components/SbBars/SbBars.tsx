@@ -13,8 +13,10 @@ import { SbText } from '../SbText';
 import './SbBars.css';
 
 export interface SbBarItem {
-  /** Tells the bars apart and names each to the reader; a `YYYY-MM-DD` key reads as a date. */
+  /** Tells the bars apart; without a `label` it names the bar too, a `YYYY-MM-DD` key as a date. */
   key: string;
+  /** The bar's name (`W51`). @default the key */
+  label?: string;
   main: number;
   /** Stacked on `main` at half strength. @default 0 */
   helping?: number;
@@ -42,6 +44,9 @@ const HEIGHT = 32;
 const GROUP_BAR = 6;
 const TOTAL_BAR = 12;
 
+const barName = (bar: SbBarItem, months: readonly string[]): string =>
+  bar.label ?? (/^\d{4}-\d{2}-\d{2}$/.test(bar.key) ? formatDay(bar.key, months) : bar.key);
+
 /** A row of small bars, one a week (WebStats' muscle groups). */
 export function SbBars({ label, bars, average, max, colorGroup, className, style, ...rest }: SbBarsProps) {
   const messages = useSbMessages().chart;
@@ -54,8 +59,6 @@ export function SbBars({ label, bars, average, max, colorGroup, className, style
   // Never wider than its slot less a 2 px gap, never under 1 px.
   const barWidth = Math.max(1, Math.min(colorGroup ? GROUP_BAR : TOTAL_BAR, slot - 2));
   const tall = (value: number) => (max > 0 ? Math.min(1, value / max) * HEIGHT : 0);
-  const name = (bar: SbBarItem) =>
-    /^\d{4}-\d{2}-\d{2}$/.test(bar.key) ? formatDay(bar.key, messages.months) : bar.key;
   const notes = (bar: SbBarItem) =>
     [bar.helping ? messages.helpingValue(formatValue(bar.helping)) : '', bar.current ? messages.highlighted : ''].filter(
       Boolean,
@@ -64,7 +67,7 @@ export function SbBars({ label, bars, average, max, colorGroup, className, style
   const rows = useMemo(
     () =>
       bars.map((bar) => [
-        /^\d{4}-\d{2}-\d{2}$/.test(bar.key) ? formatDay(bar.key, messages.months) : bar.key,
+        barName(bar, messages.months),
         formatValue(bar.main),
         formatValue(bar.helping ?? 0),
         bar.current ? messages.highlighted : '',
@@ -114,7 +117,7 @@ export function SbBars({ label, bars, average, max, colorGroup, className, style
                   data-key={bar.key}
                   data-active={i === active || undefined}
                   role="img"
-                  aria-label={`${name(bar)}: ${[formatValue(bar.main), ...notes(bar)].join(', ')}`}
+                  aria-label={`${barName(bar, messages.months)}: ${[formatValue(bar.main), ...notes(bar)].join(', ')}`}
                   onPointerEnter={() => hover(i)}
                   onPointerLeave={() => hover(-1)}
                 >
@@ -151,7 +154,7 @@ export function SbBars({ label, bars, average, max, colorGroup, className, style
         <ChartTooltip
           x={(active + 0.5) * slot}
           chartWidth={width}
-          title={name(looked)}
+          title={barName(looked, messages.months)}
           value={formatValue(looked.main)}
           notes={averageText ? [...notes(looked), averageText] : notes(looked)}
         />

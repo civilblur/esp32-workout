@@ -31,6 +31,9 @@ export function useChartCursor(count: number, restIndex = -1) {
     marks.current.get(Math.min(count - 1, Math.max(0, next)))?.focus();
   }
 
+  /** Brings back a tooltip Escape put away, when the mark is picked again. */
+  const restore = () => setDismissed(false);
+
   /** What a mark's element takes. */
   const markProps = (index: number) => ({
     ref: (element: SVGElement | null) => {
@@ -47,5 +50,5 @@ export function useChartCursor(count: number, restIndex = -1) {
     onKeyDown: (event: KeyboardEvent) => onKeyDown(event, index),
   });
 
-  return { active: dismissed ? -1 : looked, hover, markProps };
+  return { active: dismissed ? -1 : looked, hover, restore, markProps };
 }

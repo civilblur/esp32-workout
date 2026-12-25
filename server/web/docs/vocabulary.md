@@ -184,6 +184,7 @@ callbacks), `show` (opt-in visibility), `reserve` (keep space while empty), `ren
 
 **Charts:** `weeks`, `points`, `bars` (a chart's data), `first`, `last` (a date axis's ends), `average`, `yFormat`
 (`format` on the y axis), `selectedKey`, `onPointSelect`, `colorGroup` (the muscle group whose colour it takes).
+`tooltipHidden`, `interactive` (`false`: a picture only), `onShownWeeksChange`; item fields `detail` and `label`.
 Item fields: `start`, `days`, `fulfilled`, `futureFrom`, `current`, `marked`, `day`, `valueLabel`, `main`, `helping`.
 Parts: `area`, `area-start`, `area-end`, `fill-start`, `fill-end`, `grid`, `baseline`, `cursor`, `line`, `average`,
 `band`, `hit` (the larger pointer target), `helping`, `main`.

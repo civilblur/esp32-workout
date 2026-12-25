@@ -1,6 +1,11 @@
 /* What the three charts share: their frame, the text in them and the tooltip (WebStats). Text takes text tokens,
    never a series colour. */
 @layer components {
+  .sb-chart,
+  .sb-chart-plot {
+    display: block;
+  }
+
   .sb-chart {
     position: relative;
     width: 100%;

@@ -56,7 +56,7 @@ test('the table alternative has a row per bar, dates read as dates', () => {
   const rows = within(screen.getByRole('table', { name: label })).getAllByRole('row');
   expect(rows).toHaveLength(2);
   expect(rows[1]).toHaveTextContent('14 Dec 2026');
-  expect(rows[1]).toHaveTextContent('current');
+  expect(rows[1]).toHaveTextContent('highlighted');
 });
 
 test('520 weeks draw one bar each, inside the width', () => {
@@ -72,4 +72,10 @@ test('520 weeks draw one bar each, inside the width', () => {
 test('no bars says so', () => {
   render(<SbBars label={label} bars={[]} max={0} />);
   expect(screen.getByText('No data in this range')).toBeInTheDocument();
+});
+
+test('a bar says the label the page gives it', () => {
+  render(<SbBars label={label} bars={[{ key: '2026-12-14', label: 'W51', main: 9 }]} max={12} />);
+  expect(screen.getByRole('img')).toHaveAccessibleName('W51: 9');
+  expect(within(screen.getByRole('table')).getByRole('rowheader')).toHaveTextContent('W51');
 });

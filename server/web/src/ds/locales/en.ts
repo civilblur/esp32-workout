@@ -50,7 +50,7 @@ export const sbMessagesEn: SbMessages = {
     helping: 'Helping',
     newBest: 'new best',
     thisWeek: 'this week',
-    highlighted: 'current',
+    highlighted: 'highlighted',
     weekOf: (day) => `Week of ${day}`,
     helpingValue: (value) => `helping ${value}`,
     average: (value) => `Average ${value}`,

@@ -85,3 +85,13 @@ test('no weeks says so', () => {
   render(<SbHeatMap label={label} weeks={[]} />);
   expect(screen.getByText('No data in this range')).toBeInTheDocument();
 });
+
+test('says how many weeks it shows, again as the width changes', () => {
+  const shown = vi.fn();
+  render(<SbHeatMap label={label} weeks={mondays(60)} onShownWeeksChange={shown} />);
+  const count = () => document.querySelectorAll('[data-week]').length;
+  expect(shown).toHaveBeenLastCalledWith(count());
+  setTestWidth(200);
+  expect(shown).toHaveBeenLastCalledWith(count());
+  expect(count()).toBeLessThan(12);
+});

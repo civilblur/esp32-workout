@@ -24,5 +24,9 @@ export const examples: SbExample[] = [
       <SbPointChart {...range} size="lg" label="Deadlifts, selectable" selectedKey="5" onPointSelect={() => {}} />
     ),
   },
+  {
+    name: 'a picture, for a card that is one button',
+    render: () => <SbPointChart {...range} size="sm" label="Deadlifts, picture" interactive={false} />,
+  },
   { name: 'no data', render: () => <SbPointChart {...range} points={[]} size="sm" label="Sit-ups" /> },
 ];

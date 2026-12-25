@@ -150,12 +150,13 @@ test('step 2 is the hue 30 % toward the text colour', () => {
 
 test('chart opacities per theme (heat map, bar band, area)', () => {
   const css = renderTokensCss();
-  expect(css).toContain('--sb-opacity-heat-day: 0.5;');
-  expect(css).toContain('--sb-opacity-heat-day: 0.78;');
-  expect(css).toContain('--sb-opacity-heat-empty: 0.12;');
-  expect(css).toContain('--sb-opacity-heat-empty: 0.08;');
-  expect(css).toContain('--sb-opacity-band: 0.06;');
-  expect(css).toContain('--sb-opacity-area: 0.2;');
+  const dark = rule(css, ':root,\n[data-theme="dark"]');
+  const light = rule(css, '[data-theme="light"]');
+  const chart = (theme: Record<string, string>) =>
+    ['heat-day', 'heat-empty', 'band'].map((name) => theme[`--sb-opacity-${name}`]);
+  expect(chart(dark)).toEqual(['0.5', '0.12', '0.08']);
+  expect(chart(light)).toEqual(['0.78', '0.08', '0.06']);
+  expect(rule(css, ':root')['--sb-opacity-area']).toBe('0.2');
 });
 
 test('token names follow the grammar', () => {

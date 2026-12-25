@@ -25,10 +25,12 @@ test('point chart calls onPointSelect with the point key', () => {
   render(<SbPointChart {...props} onPointSelect={select} />);
   fireEvent.click(mark(/^12 Oct 2026/));
   expect(select).toHaveBeenLastCalledWith('b');
+  select.mockClear();
   fireEvent.keyDown(mark(/^26 Oct 2026/), { key: 'Enter' });
-  expect(select).toHaveBeenLastCalledWith('c');
+  expect(select).toHaveBeenCalledExactlyOnceWith('c');
+  select.mockClear();
   fireEvent.keyDown(mark(/^26 Oct 2026/), { key: ' ' });
-  expect(select).toHaveBeenLastCalledWith('c');
+  expect(select).toHaveBeenCalledExactlyOnceWith('c');
 });
 
 test('selecting the selected point again clears it, and Escape does too', () => {
@@ -38,8 +40,9 @@ test('selecting the selected point again clears it, and Escape does too', () => 
   expect(screen.getByRole('tooltip')).toHaveTextContent('55 KG');
   fireEvent.click(mark(/^12 Oct/));
   expect(select).toHaveBeenLastCalledWith(null);
+  select.mockClear();
   fireEvent.keyDown(mark(/^12 Oct/), { key: 'Escape' });
-  expect(select).toHaveBeenLastCalledWith(null);
+  expect(select).toHaveBeenCalledExactlyOnceWith(null);
 });
 
 test('one tab stop, arrows move between points, focus shows the tooltip', () => {
@@ -48,7 +51,7 @@ test('one tab stop, arrows move between points, focus shows the tooltip', () => 
   expect(marks.map((m) => m.getAttribute('tabindex'))).toEqual(['-1', '-1', '0']);
   expect(screen.queryByRole('tooltip')).toBeNull();
   fireEvent.focus(marks[2]!);
-  expect(screen.getByRole('tooltip')).toHaveTextContent('26 Oct 2026');
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Mon 26 Oct');
   fireEvent.keyDown(marks[2]!, { key: 'ArrowLeft' });
   expect(marks[1]).toHaveFocus();
   expect(screen.getByRole('tooltip')).toHaveTextContent('55 KG');
@@ -62,9 +65,9 @@ test('hovering the plot picks the nearest point by x', () => {
   setTestWidth(250);
   render(<SbPointChart {...props} />);
   fireEvent.pointerMove(document.querySelector('svg')!, { clientX: 40 });
-  expect(screen.getByRole('tooltip')).toHaveTextContent('5 Oct 2026');
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Mon 5 Oct');
   fireEvent.pointerMove(document.querySelector('svg')!, { clientX: 240 });
-  expect(screen.getByRole('tooltip')).toHaveTextContent('26 Oct 2026');
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Mon 26 Oct');
   fireEvent.pointerLeave(document.querySelector('svg')!);
   expect(screen.queryByRole('tooltip')).toBeNull();
 });
@@ -91,7 +94,7 @@ test('the text alternative names every point; colour is never the only mark', ()
   expect(screen.getByRole('group', { name: props.label })).toBeInTheDocument();
 });
 
-test('lg draws value labels, y ticks and the area; sm does not', () => {
+test('lg draws value labels and y ticks, sm does not; both draw the area', () => {
   const { unmount } = render(<SbPointChart {...props} />);
   const texts = () => [...document.querySelectorAll('svg text')].map((t) => t.textContent);
   expect(texts()).toEqual(expect.arrayContaining(['KG', '×6', '55', '60']));
@@ -100,7 +103,7 @@ test('lg draws value labels, y ticks and the area; sm does not', () => {
   render(<SbPointChart {...props} size="sm" />);
   expect(texts()).not.toContain('×6');
   expect(texts()).not.toContain('KG');
-  expect(document.querySelector('[data-part="area"]')).toBeNull();
+  expect(document.querySelector('[data-part="area"]')).not.toBeNull();
 });
 
 test('121 monthly points draw one mark each, and labels and ticks thin out', () => {
@@ -136,4 +139,78 @@ test('data that arrives after an empty first render is measured and drawn', () =
   const { rerender } = render(<SbPointChart {...props} points={[]} />);
   rerender(<SbPointChart {...props} />);
   expect(circles()).toHaveLength(3);
+});
+
+test('not interactive: a picture with a name, nothing to focus, safe inside a card button', () => {
+  const open = vi.fn();
+  render(
+    <button type="button" onClick={open}>
+      <SbPointChart {...props} size="sm" interactive={false} />
+    </button>,
+  );
+  const svg = document.querySelector('svg')!;
+  expect(screen.getByRole('button', { name: props.label })).toBeInTheDocument();
+  expect(svg).toHaveAttribute('role', 'img');
+  expect(svg).toHaveAccessibleName(props.label);
+  expect(circles()).toHaveLength(3);
+  expect(screen.getByRole('button').querySelector('[tabindex], table, div, p')).toBeNull();
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  fireEvent.pointerMove(svg, { clientX: 40 });
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  fireEvent.click(circles()[1]!);
+  expect(open).toHaveBeenCalledOnce();
+});
+
+test('without onPointSelect a click on a point or the plot reaches what is around', () => {
+  const open = vi.fn();
+  render(
+    <div onClick={open}>
+      <SbPointChart {...props} />
+    </div>,
+  );
+  fireEvent.click(circles()[1]!);
+  fireEvent.click(document.querySelector('svg')!);
+  expect(open).toHaveBeenCalledTimes(2);
+});
+
+test('a point says its detail in the tooltip, its name and the table', () => {
+  const detailed = points.map((p) => (p.key === 'b' ? { ...p, detail: 'Routine B, variant B2' } : p));
+  render(<SbPointChart {...props} points={detailed} />);
+  const point = screen.getByRole('img', { name: /^12 Oct 2026.*Routine B, variant B2/ });
+  fireEvent.focus(point);
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Mon 12 Oct');
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Routine B, variant B2');
+  expect(within(screen.getByRole('table')).getAllByRole('row')[2]).toHaveTextContent('Routine B, variant B2');
+});
+
+test('the tooltip says the year once the range crosses years', () => {
+  render(<SbPointChart {...props} first="2025-12-01" />);
+  fireEvent.focus(screen.getAllByRole('img')[0]!);
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Mon 5 Oct 2026');
+});
+
+test('tooltipHidden leaves the detail to the page, selection and hover included', () => {
+  render(<SbPointChart {...props} selectedKey="b" onPointSelect={() => {}} tooltipHidden />);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  fireEvent.focus(mark(/^26 Oct/));
+  fireEvent.pointerMove(document.querySelector('svg')!, { clientX: 40 });
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  expect(document.querySelector('[data-part="cursor"]')).not.toBeNull();
+});
+
+test('after Escape, picking the point again brings the tooltip back', () => {
+  render(<SbPointChart {...props} onPointSelect={() => {}} />);
+  const point = mark(/^26 Oct/);
+  fireEvent.focus(point);
+  fireEvent.keyDown(point, { key: 'Escape' });
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  fireEvent.keyDown(point, { key: 'Enter' });
+  expect(screen.getByRole('tooltip')).toBeInTheDocument();
+});
+
+test('long values get room left of the plot', () => {
+  const volume = points.map((p) => ({ ...p, value: p.value * 200 }));
+  render(<SbPointChart {...props} points={volume} unit="KG" />);
+  const baseline = document.querySelector('[data-part="baseline"]')!;
+  expect(Number(baseline.getAttribute('x1'))).toBeGreaterThan(40);
 });

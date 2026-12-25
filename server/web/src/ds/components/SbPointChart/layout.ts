@@ -20,6 +20,18 @@ export function formatDay(day: string, months: readonly string[] = sbMessagesEn.
   return `${date} ${months[month - 1]} ${year}`;
 }
 
+/** `Fri 20 Nov`, as a tooltip's title; `withYear` where the axis crosses years. */
+export function formatWeekday(
+  day: string,
+  withYear: boolean,
+  { weekdays, months }: Pick<typeof sbMessagesEn.chart, 'weekdays' | 'months'> = sbMessagesEn.chart,
+): string {
+  const [year, month, date] = parts(day);
+  // 1970-01-01 was a Thursday; the list starts on Monday.
+  const weekday = weekdays[(dayNumber(day) + 3) % 7];
+  return `${weekday} ${date} ${months[month - 1]}${withYear ? ` ${year}` : ''}`;
+}
+
 /** By date, never evenly spaced; a range of one day sits in the middle. */
 export function scaleX(day: string, first: string, last: string, width: number): number {
   const span = dayNumber(last) - dayNumber(first);
