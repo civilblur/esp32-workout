@@ -87,7 +87,10 @@ BootState make_boot_state(bool is_safe_start, int64_t now_ms) {
 BootState next_boot_state(BootState state, const BootEvent& event, int64_t now_ms) {
   if (state.is_safe_start) return state;
   apply_timeouts(state, now_ms);
-  std::visit(Overloaded{[&](const BootTrainingLoaded& loaded) { state.record_count = loaded.record_count; },
+  std::visit(Overloaded{[&](const BootTrainingLoaded& loaded) {
+                          state.record_count = loaded.record_count;
+                          state.is_log_unreadable = loaded.is_unreadable;
+                        },
                         [&](const BootNetworkStarted& started) {
                           if (state.network != BootNetwork::waiting) return;
                           state.network = started.has_saved_network ? BootNetwork::searching : BootNetwork::not_set_up;

@@ -7,6 +7,7 @@
 //   boot.clouded      6 days ago: 200, CLOUDED (amber), ENFORCEMENT MODE: TRAINING, "6 days without training"
 //   boot.cant_join    the router down 15 s: NETWORK CAN'T JOIN (warn), CLOCK SKIPPED, no verdict; then HOME (the
 //                     saved network's rule), never the Wi-Fi list
+//   boot.log_unreadable  the journal's files fail to mount: TRAINING LOG, "Can't read" under it (warn), no count
 //   boot.not_set_up   nothing saved: NETWORK NOT SET UP, "Choose your network"; then the Wi-Fi list
 //   boot.safe_start   3 crashes in a row: RESTARTS 3 IN A ROW (red-magenta), the lines after TOUCH SKIPPED, "Your
 //                     settings are saved.", SAFE START, START AGAIN; nothing moves
@@ -118,6 +119,14 @@ void open_cant_join() {
   if (!is_boot_up()) fail("the boot screen left before CAN'T JOIN was held");
 }
 
+void open_log_unreadable() {
+  start_sim_app({.has_wifi = false, .is_journal_unavailable = true, .settle_ms = 0});
+  run_sim_frames(1'800);
+  expect_first_lines();
+  expect_shown(word(CopyId::boot_cant_read));
+  expect_hidden("0");
+}
+
 void open_not_set_up() {
   start_sim_app({.has_saved_network = false, .settle_ms = 0});
   run_sim_frames(1'500);
@@ -151,6 +160,7 @@ void add_sim_scenarios_boot(std::vector<SimScenario>& scenarios) {
   });
   add_sim_scenario(scenarios, "boot.clouded", open_clouded, kShotAfterMs);
   add_sim_scenario(scenarios, "boot.cant_join", open_cant_join, kShotAfterMs);
+  add_sim_scenario(scenarios, "boot.log_unreadable", open_log_unreadable, kShotAfterMs);
   add_sim_scenario(scenarios, "boot.not_set_up", open_not_set_up, kShotAfterMs);
   add_sim_scenario(scenarios, "boot.safe_start", open_safe_start, kShotAfterMs);
 }

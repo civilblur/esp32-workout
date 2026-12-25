@@ -15,7 +15,7 @@ enum class BootTone { clear, clouded, safe };
 enum class BootLook { done, pending, skipped, warn };
 
 struct BootLine {
-  std::string name;    // DISPLAY; empty: the network's name row under NETWORK
+  std::string name;    // DISPLAY; empty: a row under the line above (the network's name, "Can't read")
   std::string status;  // OK, 1284, JOINING; the name row: the network's name as given (never upper-cased)
   BootLook look = BootLook::done;
 };

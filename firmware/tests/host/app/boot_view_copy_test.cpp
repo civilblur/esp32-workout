@@ -251,3 +251,17 @@ TEST_CASE("the safe start: red-magenta, the restarts in a row, the rest skipped,
   CHECK(view.retry == "Start again");
   CHECK(view.clock == "--:--");
 }
+
+// A journal that can't be read has no record count: "0" would read as an empty log.
+TEST_CASE("an unreadable training log says so instead of a count") {
+  BootState state = app::make_boot_state(false, 0);
+  state = apply(state, app::BootTrainingLoaded{.record_count = 0, .is_unreadable = true}, 10);
+  const BootView view = app::ui::make_boot_view(state, {});
+  // On its own row, as the network's name: the words don't fit beside TRAINING LOG.
+  REQUIRE(view.lines.size() == 4);
+  CHECK(view.lines[2].name == "Training log");
+  CHECK(view.lines[2].status.empty());
+  CHECK(view.lines[3].name.empty());
+  CHECK(view.lines[3].status == "Can't read");
+  CHECK(view.lines[3].look == BootLook::warn);
+}

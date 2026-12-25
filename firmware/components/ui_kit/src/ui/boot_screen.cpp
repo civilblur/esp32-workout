@@ -361,6 +361,7 @@ void show_row(const BootScreen& state, Row& row, bool is_typing) {
   const size_t name_chars = count_chars(row.name_text);
   if (row.is_name_row) {
     set_text_if_new(row.name, take_chars(row.status_text, row.typed));
+    set_color(row.name, get_look_color(state.view, row.look));
   } else {
     set_text_if_new(row.name, take_chars(row.name_text, std::min(row.typed, name_chars)));
     set_text_if_new(row.status, take_chars(row.status_text, row.typed > name_chars ? row.typed - name_chars : 0));
@@ -413,7 +414,8 @@ Row make_row(BootScreen& state, const BootLine& line, int32_t y) {
   lv_obj_set_size(row.box, kLinesWidth, get_row_height(row));
   lv_obj_set_pos(row.box, 0, y);
   if (row.is_name_row) {
-    // The network's name as given (the body role never upper-cases), cut with "…" when too long.
+    // The network's name as given (the body role never upper-cases), cut with "…" when too long; or what a line
+    // above can't hold (CAN'T READ).
     row.name = text_cut(row.box, Role::body, "", Tone::label);
     lv_obj_align(row.name, LV_ALIGN_LEFT_MID, 0, 0);
   } else {

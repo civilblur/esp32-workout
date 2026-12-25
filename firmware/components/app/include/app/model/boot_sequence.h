@@ -3,7 +3,8 @@
 // pure, so every path through it is host-tested. The screen and the services are BootController's (app/src/ui).
 //
 //   DISPLAY, TOUCH                       OK as the screen shows (it is the display; the board started touch first)
-//   TRAINING LOG                         pending until the training store is loaded, then its record count
+//   TRAINING LOG                         pending until the training store is loaded, then its record count, or
+//                                        "Can't read" under it when the journal is unavailable
 //   NETWORK  a saved network:            SEARCHING → JOINING (the link joins) → CONNECTED
 //                                        searching 10 s or joining 15 s without a link: CAN'T JOIN
 //            no saved network:           NOT SET UP, then (1 s) the Wi-Fi setup pages (the list)
@@ -54,6 +55,7 @@ struct BootState {
   bool is_safe_start = false;
   int64_t shown_ms = 0;                 // uptime when the screen came up
   std::optional<int32_t> record_count;  // the TRAINING LOG line: none while it loads
+  bool is_log_unreadable = false;       // the journal is unavailable: the line says so instead of the count
   BootNetwork network = BootNetwork::waiting;
   BootClock clock = BootClock::waiting;
   bool is_clock_known = false;          // the clock service knows the time (the CLOCK line may not be shown yet)
@@ -63,6 +65,7 @@ struct BootState {
 
 struct BootTrainingLoaded {
   int32_t record_count = 0;
+  bool is_unreadable = false;
 };
 struct BootNetworkStarted {
   bool has_saved_network = false;

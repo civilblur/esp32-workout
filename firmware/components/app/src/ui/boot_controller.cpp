@@ -48,7 +48,9 @@ BootController::BootController(const AppPorts& ports, Hooks hooks) : ports_(port
 BootController::~BootController() { *alive_ = false; }
 
 void BootController::start(bool has_saved_network) {
-  apply(BootTrainingLoaded{ports_.record_count});
+  // The writer's cached state (journal.h's thread rule), not Journal's.
+  const bool is_unreadable = ports_.training.get_status().state == journal::JournalState::unavailable;
+  apply(BootTrainingLoaded{.record_count = ports_.record_count, .is_unreadable = is_unreadable});
   apply(BootNetworkStarted{has_saved_network});
   on_link_changed(ports_.network.get_link());
   if (ports_.clock.is_known()) on_clock_known();

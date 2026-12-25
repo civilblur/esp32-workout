@@ -52,6 +52,10 @@ std::vector<BootLine> make_lines(const BootState& state, const BootFacts& facts)
                               make_line(CopyId::boot_touch, CopyId::boot_ok, BootLook::done)};
   if (state.is_safe_start) {
     lines.push_back(make_line(CopyId::boot_training_log, CopyId::boot_skipped, BootLook::skipped));
+  } else if (state.is_log_unreadable) {
+    // The words don't fit beside TRAINING LOG: a row of their own, as the network's name.
+    lines.push_back({get_word(CopyId::boot_training_log), "", BootLook::warn});
+    lines.push_back({"", get_word(CopyId::boot_cant_read), BootLook::warn});
   } else if (state.record_count) {
     lines.push_back({get_word(CopyId::boot_training_log), std::to_string(*state.record_count), BootLook::done});
   } else {
