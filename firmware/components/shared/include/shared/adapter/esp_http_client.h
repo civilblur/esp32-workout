@@ -6,7 +6,7 @@
 // is_wanted() is false is dropped unsent (no reply). https verifies the server against the ESP-IDF CA bundle. Connect
 // and each read wait at most 10 s, a whole request 20 s; a body over max_bytes is too_large; redirects are not followed
 // (a 3xx is a response). One connection per host stays open 75 s after its last reply, so the 60 s refresh reuses it; a
-// request to a host goes at least 1 s after the previous one to it ended (shared/model/request_gap.h). The reply's Date
+// request to a host goes at least 2 s after the previous one to it ended (shared/model/request_gap.h). The reply's Date
 // and Retry-After headers are read. on_reply runs on the worker (it parses, then posts to the main loop); the worker
 // never takes the LVGL lock. Logs `http: <host> <status> <bytes> B, parse <ms> ms`: hosts only, never a path's query, a
 // header, the token or a body.

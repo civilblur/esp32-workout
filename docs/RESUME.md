@@ -35,17 +35,21 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
 
 1. On the Mac, from the repo root, read the setup token: `docker compose -f server/compose.yaml logs workoutd`
    (`setup token: …`; a restart before the account exists makes a new one).
-2. Make the account and get a pairing code (put your own values in the `<…>`; the code lasts 10 minutes):
+2. Make the account and get a pairing code (the code lasts 10 minutes). The block asks for your name, a password and
+   the setup token, so neither secret lands in the shell history (don't use `"` or `\` in them):
 
    ```
    jar=$(mktemp)
-   curl -c "$jar" -H 'content-type: application/json' \
-     -d '{"username":"<name>","password":"<password>","setup_token":"<token>"}' http://127.0.0.1:8787/api/v1/setup
+   printf 'Name: '; read -r name
+   printf 'Password: '; read -rs password; echo
+   printf 'Setup token: '; read -rs token; echo
+   printf '{"username":"%s","password":"%s","setup_token":"%s"}' "$name" "$password" "$token" |
+     curl -c "$jar" -H 'content-type: application/json' --data-binary @- http://127.0.0.1:8787/api/v1/setup
    curl -b "$jar" -X POST http://127.0.0.1:8787/api/v1/pairing-codes
-   rm "$jar"
+   rm "$jar"; unset password token
    ```
 
-   Once the account exists, a later code needs `/api/v1/login` with the name and password instead of `/setup`.
+   Once the account exists, a later code needs `/api/v1/login` with `{"username":…,"password":…}` instead of `/setup`.
 3. On the board, Settings → Server: type `<Mac's LAN address>:8787` (`ipconfig getifaddr en0` prints the address), then
    PAIR and the code.
 4. Log a set, then leave the session (the session screen has no status bar). The status word reads `SYNCED` (it may
@@ -58,6 +62,9 @@ After pairing, for the next session:
   about 30 ms, move `judge_pull` onto the HTTP worker's `on_reply`.
 - Also not yet run on the board: the HTTP worker's stack during a real push and pull, batch encoding on the main loop,
   and the journal task's stack while pulled pages are written.
+- Revoke the paired device while about 50 records wait: the word must go `NOT PAIRED` (the 401 under a large push).
+- Read the first pairing's serial log: no token or `Authorization` line (tags `HTTP_CLIENT`, `HTTP_AUTH`,
+  `transport_ws` stay at INFO).
 
 Owner item: the device token crosses the home network in plain HTTP. TLS or request signing (HMAC) later, or sync only
 on the Wi-Fi network the board was paired on?
