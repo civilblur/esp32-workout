@@ -1,17 +1,24 @@
 # HOME
 
-The first tab: this week's training days against the target, days since the last session, the 16-week heat map, and
-the next routine or the running session.
+The first tab: this week's training days against the target (the big figure), days since the last session, the
+heat map (as many weeks as reach the right margin), and the split bar with the next routine or the running session (DESIGN-LANGUAGE "Home screen").
 
 ## What it does
 
-- The card shows the suggested routine and variant with its muscle groups and reason (rotation, else the most rested;
-  core due), with OPEN and OTHER ROUTINE. With a session running it is IN PROGRESS, and the status bar shows the
+- The split bar shows the suggested routine and variant and, when it says more than NEXT, its reason (rotation with
+  core added, else the most rested; core due). A tap on it opens the session; its chevron part opens OTHER ROUTINE.
+  With a session running it is IN PROGRESS with the session's sets (no chevron part), and the status bar shows the
   session pill; both lead back to the session screen.
-- A running session whose routine is missing or has no exercise to show: the card says IN PROGRESS with its sets and
-  no button, and the pill takes no tap.
+- A running session whose routine is missing or has no exercise to show: the bar says IN PROGRESS with its sets and
+  takes no tap, and the pill takes no tap.
+- A journal that can't take a set (unreadable, newer version): the bar's main part is dim and takes no tap; its
+  chevron part still opens OTHER ROUTINE, to look at the session screen (it refuses to log there).
+- OTHER ROUTINE lists the other startable routines with their next variant, never the bar's own; without one the
+  chevron part isn't there.
+- A reason too long for the bar's label line gives its one-group form ("Abs / core rested 100 days"), else none.
 - A routine without a visible exercise is never suggested, listed under OTHER ROUTINE or shown in the rotation line.
-- One notice at most: a storage problem first, else the reminder or its heads-up.
+- One notice at most, under LAST SESSION: a storage problem first, else the reminder or its heads-up. A due reminder
+  also turns LAST SESSION's figure warn; its notice says what to do (REMINDER / "Train today"), not the days again.
 
 ## Files
 
@@ -30,4 +37,4 @@ the next routine or the running session.
 
 `home`, `home.running`, `home.reminder`, `home.empty`, `home.no_clock`, `home.journal_full`,
 `home.journal_unavailable`, `home.other_routine`, `home.long_name`, `home.no_routine_session`, `home.empty_routine`,
-`home.notices`.
+`home.notices`, `home.long_reason`.

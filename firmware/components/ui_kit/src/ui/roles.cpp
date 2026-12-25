@@ -68,7 +68,6 @@ constexpr int32_t kControlPx = 44;       // the mockups' button grid
 constexpr int32_t kSessionListPx = 184;  // SessionSet.dc.html
 constexpr int32_t kMuscleNamePx = 104;   // Stats.dc.html
 constexpr int32_t kMuscleValuePx = 40;   // "LAST" in the label role
-constexpr int32_t kFigureCardPx = 38;
 constexpr int32_t kFigureRoutinePx = 29;  // Routines.dc.html: its MuscleIcon of size 48
 constexpr int32_t kFigureChoicePx = 22;  // RoutineEdit.dc.html: its MuscleIcon of size 36
 constexpr int32_t kFigureTitlePx = 48;   // ExerciseEdit.dc.html: its MuscleIcon of size 80
@@ -218,8 +217,6 @@ int32_t size(Size size) {
     case Size::split_chevron:
     case Size::log_button:
       return kRowHeight;
-    case Size::figure_card:
-      return kFigureCardPx;
     case Size::figure_row:
       return kSpace24;
     case Size::figure_routine:

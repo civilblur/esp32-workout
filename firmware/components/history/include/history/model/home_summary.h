@@ -22,6 +22,10 @@ struct RunningSummary {
   int64_t ends_at_ms = 0;              // when it stops running without another set
 };
 
+// HOME's heat map: more weeks than its width holds; it shows the newest that fit (DESIGN-LANGUAGE "Heat map": more
+// room shows more weeks, never larger squares). 24 weeks of 14 px with month gaps are wider than 440 px.
+inline constexpr int32_t kHomeHeatWeeks = 24;
+
 struct HomeSummary {
   calendar::Date today;
   int32_t this_week_count = 0;  // training days since Monday

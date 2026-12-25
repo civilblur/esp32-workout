@@ -277,7 +277,7 @@ void open_session_media() {
   settle();
   expect(!get_sim_media()->on_changed, "the callback is still held after leaving the session");
   get_sim_media()->next();
-  tap_sim_text("Back to session");
+  tap_sim_text("Routine B");
   settle();
   expect_text("Reunion");
   get_sim_media()->previous();
@@ -290,7 +290,7 @@ void open_session_media() {
 
 void open_session_media_unavailable() {
   start_sim_app({.has_media = false});
-  tap_sim_text("Open B1");
+  tap_sim_text("Routine B");
   settle();
   expect_text("Music controls come with Home Assistant");
   expect_no_text("Midnight City");

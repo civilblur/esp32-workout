@@ -25,33 +25,40 @@ button{font-family:inherit;cursor:pointer}
     <span>SYNCED</span>
   </div>
 
-  <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 12px 20px 8px; display: flex; flex-direction: column">
+  <!-- One composed screen (owner 2026-12-25: "a lot more tidy"; DESIGN-LANGUAGE "Home screen"): the week as the hero,
+       the last session and the one notice beside it, the heat map across to the right margin, the next routine as one
+       split bar at the foot. -->
+  <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 12px 20px 0; display: flex; flex-direction: column">
 
     <div style="display: flex; gap: 32px; align-items: flex-start">
       <div style="flex-shrink: 0; display: flex; flex-direction: column; gap: 4px">
         <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">THIS WEEK</span>
-        <span style="font-size: 44px; font-weight: 300; line-height: 44px; font-variant-numeric: tabular-nums; color: {{c.accentText}}">1<span style="font-size: 16px; font-weight: 400; color: {{c.dim}}"> / 2</span></span>
+        <span style="font-size: 96px; font-weight: 300; line-height: 96px; font-variant-numeric: tabular-nums; color: {{c.accentText}}">1<span style="font-size: 16px; font-weight: 400; line-height: 22px; color: {{c.dim}}"> / 2</span></span>
       </div>
-      <div style="flex-shrink: 0; display: flex; flex-direction: column; gap: 4px">
-        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">LAST SESSION</span>
-        <span style="font-size: 44px; font-weight: 300; line-height: 44px; font-variant-numeric: tabular-nums">2<span style="font-size: 16px; font-weight: 400; color: {{c.dim}}"> DAYS AGO</span></span>
-      </div>
-      <sc-if value="{{reminder}}" hint-placeholder-val="{{ false }}">
-        <div style="min-width: 0; display: flex; flex-direction: column; gap: 4px; color: {{c.warn}}">
-          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em">HEADS-UP</span>
-          <span style="font-size: 16px; font-weight: 400; line-height: 22px">Train by tomorrow to keep 2 this week</span>
+      <!-- 8 px: LAST SESSION and a one-line notice stay within the hero's height, so the heat map never moves. -->
+      <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">LAST SESSION</span>
+          <!-- Reminder due: the days in the warning colour, and the notice says what to do, not the days again. -->
+          <span style="font-size: 44px; font-weight: 300; line-height: 44px; font-variant-numeric: tabular-nums; color: {{lastColor}}">{{lastDays}}<span style="font-size: 16px; font-weight: 400; color: {{c.dim}}"> DAYS AGO</span></span>
         </div>
-      </sc-if>
+        <sc-if value="{{notice}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 4px; color: {{c.warn}}">
+            <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em">{{notice.label}}</span>
+            <span style="font-size: 16px; font-weight: 400; line-height: 22px">{{notice.text}}</span>
+          </div>
+        </sc-if>
+      </div>
     </div>
 
-    <div style="margin-top: 8px; display: flex; gap: 8px">
+    <div style="margin-top: 24px; display: flex; gap: 8px">
       <div aria-hidden="true" style="width: 24px; flex-shrink: 0; padding-top: 20px; display: flex; flex-direction: column">
         <sc-for list="{{rowLabels}}" as="r" hint-placeholder-count="7">
           <div style="height: 14px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 14px; color: {{c.dim}}">{{r}}</div>
         </sc-for>
       </div>
-      <div role="img" aria-label="Training days, last 16 weeks by month, Monday first." style="flex-grow: 1; min-width: 0; display: flex; gap: 24px">
-        <sc-for list="{{months}}" as="m" hint-placeholder-count="4">
+      <div role="img" aria-label="Training days, the last 21 weeks by month, Monday first." style="flex-grow: 1; min-width: 0; display: flex; gap: 24px">
+        <sc-for list="{{months}}" as="m" hint-placeholder-count="5">
           <div style="display: flex; flex-direction: column; gap: 4px">
             <div aria-hidden="true" style="height: 16px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}">{{m.label}}</div>
             <div style="display: flex; gap: 4px">
@@ -60,6 +67,7 @@ button{font-family:inherit;cursor:pointer}
                   <sc-for list="{{col.cells}}" as="d" hint-placeholder-count="7">
                     <div style="width: 10px; height: 10px; background: {{d.fill}}"></div>
                   </sc-for>
+                  <div style="margin-top: 0; width: 10px; height: 2px; background: {{col.mark}}"></div>
                 </div>
               </sc-for>
             </div>
@@ -67,25 +75,30 @@ button{font-family:inherit;cursor:pointer}
         </sc-for>
       </div>
     </div>
+  </div>
 
-    <div style="margin-top: 12px; flex-grow: 1; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); display: flex">
-      <div style="flex-grow: 1; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); box-sizing: border-box; padding: 12px 16px; display: flex; flex-direction: column">
-        <div style="display: flex; gap: 16px; align-items: flex-start">
-          <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
-            <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">{{card.label}}</span>
-            <span style="font-size: 28px; font-weight: 300; line-height: 32px; letter-spacing: 0.04em">ROUTINE B <span style="color: {{c.accentText}}">B1</span></span>
-            <span style="font-size: 16px; font-weight: 400; line-height: 22px; color: {{c.dim}}">{{card.sub}}</span>
-          </div>
-          <dc-import name="MuscleIcon" primary="back,hamstrings,shoulders" secondary="glutes,calves,traps" view="both" size="64" theme="{{theme}}" active="{{ true }}" hint-size="77px,64px"></dc-import>
-        </div>
-        <div style="margin-top: auto; padding-top: 8px; display: flex; gap: 8px; justify-content: flex-end">
-          <sc-if value="{{card.other}}" hint-placeholder-val="{{ true }}">
-            <button type="button" style="height: 48px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">OTHER ROUTINE</button>
-          </sc-if>
-          <button type="button" style="height: 48px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{c.accent}}; background: {{c.accentFill}}; color: {{c.accentText}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">{{card.action}}</button>
-        </div>
-      </div>
-    </div>
+  <!-- The split bar (GLOSSARY): the whole main part opens the routine; the chevron part (a picker's down chevron: a
+       choice opens), after a divider, opens OTHER ROUTINE, which lists the other routines (not the bar's own; without
+       one the part isn't there). A journal that can't take a set dims the name and the main part takes no tap. A
+       reason too long for the label line gives its one-group form, else none. It sits 8 px above the tab bar. -->
+  <div style="margin-bottom: 8px; height: 73px; flex-shrink: 0; box-sizing: border-box; border-top: 1px solid {{c.line}}; display: flex">
+    <button type="button" aria-label="{{card.aria}}" style="flex-grow: 1; min-width: 0; padding: 0 {{card.pad}} 0 20px; background: none; border: none; color: {{c.fg}}; display: flex; align-items: center; text-align: left">
+      <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+        <!-- The label and, at the line's end, the reason or the session's sets: both label-sized, so the name has the
+             whole width below. -->
+        <span style="height: 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">
+          <span>{{card.label}}</span>
+          <span>{{card.sub}}</span>
+        </span>
+        <span style="overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 20px; font-weight: 400; line-height: 26px">Routine B <span style="color: {{c.accentText}}">B1</span></span>
+      </span>
+    </button>
+    <sc-if value="{{card.other}}" hint-placeholder-val="{{ true }}">
+      <span aria-hidden="true" style="width: 1px; margin: 12px 0; background: {{c.line}}"></span>
+      <button type="button" aria-label="Other routine" style="width: 56px; flex-shrink: 0; background: none; border: none; color: {{c.dim}}; display: flex; align-items: center; justify-content: center">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+      </button>
+    </sc-if>
   </div>
 
   <nav style="height: 56px; flex-shrink: 0; box-sizing: border-box; border-top: 1px solid {{c.line}}; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
@@ -98,7 +111,7 @@ button{font-family:inherit;cursor:pointer}
   </nav>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"session":{"editor":"boolean","default":false},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"reminder":{"editor":"boolean","default":false},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"session":{"editor":"boolean","default":false},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"reminder":{"editor":"boolean","default":false},"overdue":{"editor":"boolean","default":false},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -108,8 +121,9 @@ class Component extends DCLogic {
     const theme = dark ? 'dark' : 'light';
     // Marks use the accent in both modes (light: #009DBF, 3.2:1 on white).
     const mark = c.accent;
-    // Last 16 weeks, Monday first; the last column is this week (today = Wednesday).
-    const pattern = ['0,3','1,4','0,3','3','1,5','0,3','1,4','0,2,4','2,5','','1,4','0,3','1,5','0,3','1,4','0'];
+    // The weeks that reach the right margin (21 here: a first month too narrow for its name is left out whole,
+    // DESIGN-LANGUAGE "Home screen"), Monday first; the last column is this week (today = Wednesday).
+    const pattern = ['2,5','1,4','0,3','2','1,5','0,3','1,4','0,3','3','1,5','0,3','1,4','0,2,4','2,5','','1,4','0,3','1,5','0,3','1,4','0'];
     const today = 2;
     const faint = dark ? 'rgba(242,245,247,0.12)' : 'rgba(10,10,10,0.08)';
     // Past training days: softer than full text colour, still clearly apart from the empty squares.
@@ -123,11 +137,12 @@ class Component extends DCLogic {
         const future = current && d > today;
         cells.push({ fill: lit ? (current ? mark : past) : (future ? 'transparent' : faint) });
       }
-      return { cells };
+      // A fulfilled week (2 or more days) has its accent line under it.
+      return { cells, mark: days.length >= 2 ? mark : 'transparent' };
     });
     // Weeks grouped by the month their Monday falls in.
     let start = 0;
-    const months = [['SEP', 4], ['OCT', 4], ['NOV', 5], ['DEC', 3]].map(([label, n]) => { const weeks = cols.slice(start, start + n); start += n; return { label, weeks }; });
+    const months = [['AUG', 5], ['SEP', 4], ['OCT', 4], ['NOV', 5], ['DEC', 3]].map(([label, n]) => { const weeks = cols.slice(start, start + n); start += n; return { label, weeks }; });
     const rowLabels = ['M', '', 'W', '', 'F', '', ''];
 
     const icons = {
@@ -141,9 +156,15 @@ class Component extends DCLogic {
     const tabs = Object.keys(icons).map((label, i) => ({ label, icon: icons[label], color: i === active ? c.accentText : c.dim, mark: i === active ? c.accent : 'transparent' }));
     const running = this.props.session ?? false;
     const card = running
-      ? { label: 'IN PROGRESS', sub: '4 sets logged · 12 min ago', other: false, action: 'BACK TO SESSION' }
-      : { label: 'NEXT', sub: 'Next in rotation', other: true, action: 'OPEN B1' };
-    return { card, running, c, theme, mark, tabs, months, rowLabels, reminder: this.props.reminder ?? false };
+      ? { label: 'IN PROGRESS', sub: '4 SETS LOGGED · 12 MIN AGO', other: false, pad: '20px', aria: 'Back to session, Routine B, B1' }
+      : { label: 'NEXT', sub: '', other: true, pad: '12px', aria: 'Open Routine B, B1' };
+    const overdue = this.props.overdue ?? false;
+    const lastDays = overdue ? '3' : '2';
+    const lastColor = overdue ? c.warn : c.fg;
+    // One notice at most: the reminder (with the days in warn) or its heads-up.
+    const notice = overdue ? { label: 'REMINDER', text: 'Train today' }
+      : (this.props.reminder ?? false) ? { label: 'HEADS-UP', text: 'Train by tomorrow' } : null;
+    return { card, running, lastDays, lastColor, notice, c, theme, mark, tabs, months, rowLabels };
   }
 }
 </script>

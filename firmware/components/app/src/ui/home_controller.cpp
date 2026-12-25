@@ -48,6 +48,7 @@ void HomeController::update(bool is_forced) {
       const std::weak_ptr<bool> alive = alive_;
       const std::optional<journal::RecordId> routine_id = view.card ? view.card->routine_id : std::nullopt;
       const int32_t variant_index = view.card ? view.card->variant_index : -1;
+      shown_routine_ = routine_id;
       view.on_action = [this, alive, routine_id, variant_index] {
         if (!alive.expired() && routine_id) open_session(*routine_id, variant_index);
       };
@@ -86,7 +87,8 @@ void HomeController::open_other() {
   std::vector<history::ui::RoutineRow> rows;
   std::vector<std::pair<journal::RecordId, int32_t>> picks;
   for (const routines::Routine& routine : state.routines) {
-    if (routine.is_hidden || !suggestion::is_startable(state, routine)) continue;
+    // The bar's own routine is no other one.
+    if (routine.is_hidden || routine.id == shown_routine_ || !suggestion::is_startable(state, routine)) continue;
     const int32_t variant = suggestion::get_next_variant(state, routine);
     rows.push_back({routine.name, routines::get_variant_tag(routine, variant)});
     picks.emplace_back(routine.id, variant);

@@ -1,5 +1,6 @@
 #pragma once
-// HOME's widgets (Home.dc.html), built from a HomeView, and its OTHER ROUTINE layer.
+// HOME's widgets (Home.dc.html), built from a HomeView: the readouts, the heat map and the split bar; and its OTHER
+// ROUTINE layer.
 #include <functional>
 #include <span>
 #include <string>

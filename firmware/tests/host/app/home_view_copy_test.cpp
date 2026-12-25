@@ -37,19 +37,25 @@ TEST_CASE("home_view: the week and the last session") {
   CHECK(view.last_unit == "days ago");
   CHECK(build(state, make_december_ms(23)).last_unit == "day ago");
 
+  CHECK(view.is_last_figure);
+  // Today is a word, not a figure: it takes the words' size, so only numbers are read as big as THIS WEEK.
   const auto today = build(state, make_december_ms(22, 13));
-  CHECK(today.last_value == "TODAY");
+  CHECK(today.last_value == "Today");
   CHECK(today.last_unit.empty());
+  CHECK_FALSE(today.is_last_figure);
 }
 
 TEST_CASE("home_view: no session yet") {
   const auto view = build(make_seed_state(), make_december_ms(24));
   CHECK_FALSE(view.has_last);
+  CHECK_FALSE(view.is_last_figure);
   CHECK(view.last_value == "None yet");
   CHECK(view.week_value == "0");
   REQUIRE(view.card);
   CHECK(view.card->label == "Next");
-  CHECK(view.card->detail == "Next in rotation");
+  // The plain rotation says nothing NEXT doesn't: no reason line.
+  CHECK(view.card->detail.empty());
+  CHECK(view.card->can_open);
   CHECK(view.card->has_other);
 }
 
@@ -71,18 +77,37 @@ TEST_CASE("home_view: the notice by priority") {
   CHECK(text(make_status(JournalState::ok, total - journal::kSetReserveBytes + 1), due) ==
         "Storage: Log full. New sets can't be saved");
   CHECK(text(make_status(JournalState::ok, total * 80 / 100 + 1), due) == "Storage: The training log is 80 % full");
-  CHECK(text(make_status(), due) == "Reminder: 4 days without training");
+  // The reminder says what to do, not the days again: LAST SESSION shows those, in the warning colour.
+  CHECK(text(make_status(), due) == "Reminder: Train today");
   CHECK(text(make_status(), {reminder::Notice::heads_up, 2, 1}) == "Heads-up: Train by tomorrow");
   CHECK(text(make_status(), {reminder::Notice::heads_up, 2, 3}) == "Heads-up: Train within 3 days");
   CHECK(text(make_status(), {}).empty());
 }
 
-TEST_CASE("home_view: a journal that can't be written disables the action") {
+TEST_CASE("home_view: a journal that can't be written disables the bar's main part") {
   const history::TrainingState state = make_seed_state();
   const int64_t now = make_december_ms(24);
-  CHECK(build(state, now).card->is_action_enabled);
-  CHECK_FALSE(build(state, now, make_status(journal::JournalState::unavailable)).card->is_action_enabled);
-  CHECK_FALSE(build(state, now, make_status(journal::JournalState::read_only)).card->is_action_enabled);
+  CHECK(build(state, now).card->is_enabled);
+  CHECK_FALSE(build(state, now, make_status(journal::JournalState::unavailable)).card->is_enabled);
+  CHECK_FALSE(build(state, now, make_status(journal::JournalState::read_only)).card->is_enabled);
+}
+
+TEST_CASE("home_view: a due reminder marks the last session overdue") {
+  history::TrainingState state = make_seed_state();
+  add_done(state, state.routines.front().id, 0, make_december_ms(20));
+  const int64_t now = make_december_ms(24);
+  CHECK_FALSE(build(state, now).is_last_overdue);
+  CHECK_FALSE(build(state, now, make_status(), {reminder::Notice::heads_up, 4, 1}).is_last_overdue);
+  const auto due = build(state, now, make_status(), {reminder::Notice::reminder, 4, -1});
+  CHECK(due.is_last_overdue);
+  REQUIRE(due.notice);
+  CHECK(due.notice->text == "Train today");
+  // A storage problem still shows, and the days stay marked.
+  const auto both = build(state, now, make_status(journal::JournalState::unavailable), {reminder::Notice::reminder, 4, -1});
+  REQUIRE(both.notice);
+  CHECK(both.notice->label == "Storage");
+  CHECK(both.is_last_overdue);
+  CHECK(app::ui::get_home_view_key(due) != app::ui::get_home_view_key(build(state, now)));
 }
 
 TEST_CASE("home_view: the next routine") {
@@ -92,11 +117,24 @@ TEST_CASE("home_view: the next routine") {
   REQUIRE(view.card);
   CHECK(view.card->routine_name == routine.name);
   CHECK(view.card->variant_tag == routines::get_variant_tag(routine, 0));
-  CHECK(view.card->action == "Open " + view.card->variant_tag);
-  CHECK_FALSE(view.card->primary.empty());
-  for (const auto group : view.card->secondary) {
-    CHECK(std::ranges::find(view.card->primary, group) == view.card->primary.end());
-  }
+  CHECK(view.card->can_open);
+  CHECK(view.card->has_other);
+}
+
+TEST_CASE("home_view: OTHER ROUTINE only with another routine to start") {
+  history::TrainingState state = make_seed_state();
+  REQUIRE(state.routines.size() == 2);
+  CHECK(build(state, make_december_ms(24)).card->has_other);
+  // The one left is the suggestion itself: nothing other to offer.
+  state.routines[1].is_hidden = true;
+  const auto alone = build(state, make_december_ms(24));
+  CHECK(alone.card->routine_id == state.routines.front().id);
+  CHECK_FALSE(alone.card->has_other);
+  // An emptied routine can't be started, so it is no other one either.
+  state.routines[1].is_hidden = false;
+  state.routines[1].entries.clear();
+  state.routines[1].variants.clear();
+  CHECK_FALSE(build(state, make_december_ms(24)).card->has_other);
 }
 
 TEST_CASE("home_view: the running session") {
@@ -111,7 +149,7 @@ TEST_CASE("home_view: the running session") {
   REQUIRE(view.card);
   CHECK(view.card->label == "In progress");
   CHECK(view.card->detail == "4 sets logged · 12 min ago");
-  CHECK(view.card->action == "Back to session");
+  CHECK(view.card->can_open);
   CHECK_FALSE(view.card->has_other);
   CHECK(app::ui::make_pill_text(history::make_home_summary(state, {now, false}), state) ==
         routine.name + " · " + routines::get_variant_tag(routine, 0));
@@ -126,7 +164,7 @@ TEST_CASE("home_view: no routines") {
   const auto view = build(state, make_december_ms(24));
   REQUIRE(view.card);
   CHECK(view.card->detail == "No routines yet");
-  CHECK(view.card->action.empty());
+  CHECK_FALSE(view.card->can_open);
   CHECK_FALSE(view.card->has_other);
   CHECK(app::ui::make_pill_text(history::make_home_summary(state, {make_december_ms(24), false}), state).empty());
 }
@@ -144,11 +182,26 @@ TEST_CASE("home_view: the reason line") {
   CHECK(build(state, now).card->detail.empty());
 }
 
-TEST_CASE("home_view: one day without training is singular") {
-  const auto view = build(make_seed_state(), make_december_ms(24), make_status(),
-                          {reminder::Notice::reminder, 1, -1});
-  REQUIRE(view.notice);
-  CHECK(view.notice->text == "1 day without training");
+TEST_CASE("home_view: a long reason has a short form for a narrow bar") {
+  history::TrainingState state = make_seed_state();
+  state.routines.clear();
+  state.rotation = {};
+  const auto routine = add_routine(state, {exercises::MuscleGroup::core, exercises::MuscleGroup::hamstrings});
+  suggestion::Suggestion longest{.routine_id = routine, .variant_index = -1,
+                                 .reason = suggestion::Reason::rested,
+                                 .rested_groups = {exercises::MuscleGroup::core, exercises::MuscleGroup::hamstrings},
+                                 .rested_days = 100};
+  const auto view = make_home_view(history::make_home_summary(state, {make_december_ms(24), false}), longest, {},
+                                   make_status(), state);
+  REQUIRE(view.card);
+  CHECK(view.card->detail == "Abs / core and hamstrings rested 100 days");
+  CHECK(view.card->short_detail == "Abs / core rested 100 days");
+  // One group: nothing shorter to say.
+  longest.rested_groups.pop_back();
+  const auto one = make_home_view(history::make_home_summary(state, {make_december_ms(24), false}), longest, {},
+                                  make_status(), state);
+  CHECK(one.card->detail == "Abs / core rested 100 days");
+  CHECK(one.card->short_detail.empty());
 }
 
 TEST_CASE("home_view: the key names the routine and the variant the button opens") {
@@ -182,7 +235,7 @@ TEST_CASE("home_view: a running session without a routine has no action") {
   CHECK(view.card->label == "In progress");
   CHECK(view.card->detail == "1 set logged · 12 min ago");
   CHECK(view.card->routine_name.empty());
-  CHECK(view.card->action.empty());
+  CHECK_FALSE(view.card->can_open);
   CHECK_FALSE(app::ui::can_open_running(summary(), state));
   CHECK(app::ui::make_pill_text(summary(), state) == "Back to session");
 }
@@ -207,5 +260,5 @@ TEST_CASE("home_view: a running variant with nothing to show has no action") {
   routine.variants[0].clear();  // the other variant still has its own
   const auto summary = history::make_home_summary(state, {now, false});
   CHECK_FALSE(app::ui::can_open_running(summary, state));
-  CHECK(build(state, now).card->action.empty());
+  CHECK_FALSE(build(state, now).card->can_open);
 }

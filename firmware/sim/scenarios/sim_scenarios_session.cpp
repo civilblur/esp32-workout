@@ -1,5 +1,5 @@
 // The session screen (session/ui/session_screen.h) in the real app on the demo journal, opened from HOME:
-//   session             Routine B · B1 from OPEN B1: the list, the form, the variant tags; B2 and back
+//   session             Routine B · B1 from HOME's split bar: the list, the form, the variant tags; B2 and back
 //   session.rest        one set logged: the rest counts down, +1 MIN makes it longer and HOME and back keeps that
 //   session.rest_over   past the rest: the time over it, no +1 MIN
 //   session.menu        the split button's menu (over +1 MIN whole) and UNDO
@@ -112,7 +112,7 @@ size_t count_sets() {
 
 void open_session(const AppStart& start) {
   start_sim_app(start);
-  tap(start.running_minutes_ago ? "Back to session" : "Open B1");
+  tap("Routine B");  // HOME's split bar: NEXT, or IN PROGRESS while one runs
 }
 
 // The form's figures: each stepper's value is a text_line whose first span is the figure.
@@ -197,8 +197,8 @@ void open_rest() {
   expect_text("1:59");
   // HOME and back: the longer rest is kept.
   tap("HOME");
-  expect_text("Back to session");
-  tap("Back to session");
+  expect_text("In progress");
+  tap("Routine B");
   expect_text("1:59");
 }
 
@@ -287,7 +287,7 @@ void open_double_tap() {
   settle();
   expect(count_sets() == before + 4, "the fourth set was not logged");
   tap("HOME");
-  tap("Back to session");
+  tap("Routine B");
   run_sim_walk(std::span<const SimStep>(&once, 1));
   settle();
   expect(count_sets() == before + 4, "a tap after HOME and back logged inside the hold-off");
@@ -339,10 +339,10 @@ void open_busy_variant() {
   check_state("session busy variant");
 }
 
-// HOME's button is off, so the screen is reached over OTHER ROUTINE: to look, not to log.
+// HOME's split bar is off, so the screen is reached over OTHER ROUTINE: to look, not to log.
 void open_journal_unavailable() {
   start_sim_app({.is_journal_unavailable = true});
-  tap("Other routine");
+  tap(ui_kit::kIconExpandMore);  // the split bar's chevron part: OTHER ROUTINE
   tap("Routine B");
   expect_text("Log unreadable. Nothing erased");
   expect(lv_color_eq(lv_obj_get_style_text_color(get_error(), LV_PART_MAIN), ui_kit::kColorWarn),
@@ -387,7 +387,7 @@ void open_other_write() {
   settle();
   // No time passes from here: leaving the tab starts the write, and its answer is still due.
   tap_sim_text("HOME");
-  tap_sim_text("Open B1");
+  tap_sim_text("Routine B");
   expect(get_sim_training()->is_writing(), "no write in flight");
   lv_obj_t* main_part = lv_obj_get_child(get_split(), 0);
   expect(!lv_obj_has_flag(main_part, LV_OBJ_FLAG_CLICKABLE), "LOG takes a tap during another write");
@@ -543,7 +543,7 @@ void open_ended() {
 
 void open_long_name() {
   start_sim_app({});
-  tap("Other routine");
+  tap(ui_kit::kIconExpandMore);  // the split bar's chevron part: OTHER ROUTINE
   tap("Routine A");
   tap("A2");
   tap("Log set 1");

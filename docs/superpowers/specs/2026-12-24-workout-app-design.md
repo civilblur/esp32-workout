@@ -215,7 +215,7 @@ Owner, 2026-12-24: each exercise has a rest time; the timer runs by itself after
 Owner, 2026-12-24: when not working out the home screen shows a binary heat map; the goal is two lit dots each week.
 
 - Columns are weeks, rows the 7 days, Monday first (owner, 2026-12-24: "seven dots per week, monday starts"); a dot is lit if you trained that day, dim otherwise;
-  no shades. Mockup (2026-12-24): last 16 weeks grouped by month (24 px between months). Past training days at half
+  no shades. Mockup (2026-12-24): the last weeks grouped by month, as many as fit (device HOME: to the right margin, 2026-12-25) (24 px between months). Past training days at half
   strength (owner: "less harsh"): dark mode 50 % white, light mode 78 % black; this week's days in the accent; empty days faint.
 - A week with lit dots ≥ the weekly target (default 2) is **fulfilled**: its column gets an accent line under it. The
   current week shows its count (`1 / 2`).

@@ -46,6 +46,7 @@
 #include "sim_tab_check.h"
 #include "sim_text_check.h"
 #include "sim_walk_steps.h"
+#include "ui_kit/icons.h"
 #include "ui_kit/tokens.h"
 #include "ui_kit/widgets.h"
 
@@ -479,15 +480,6 @@ void open_editor_new() {
   check_page("routine_edit.new");
 }
 
-// Whether a label under obj shows exactly this text.
-bool has_label(lv_obj_t* obj, std::string_view text) {
-  if (lv_obj_check_type(obj, &lv_label_class) && text == lv_label_get_text(obj)) return true;
-  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
-    if (has_label(lv_obj_get_child(obj, static_cast<int32_t>(index)), text)) return true;
-  }
-  return false;
-}
-
 void open_editor_delete() {
   open_editor("Routine A");
   const size_t routines_before = count_records("routine");
@@ -508,13 +500,8 @@ void open_editor_delete() {
   tap("HOME");
   expect_text("Routine B");
   expect(!is_shown("Routine A"), "HOME offers the deleted routine");
-  tap("Other routine");
-  expect(!is_shown("Routine A"), "OTHER ROUTINE offers the deleted routine");
-  // The layer is up and offers what is left: Routine B alone.
-  lv_obj_t* layer = lv_obj_get_child(lv_screen_active(), -1);
-  expect(has_label(layer, "OTHER ROUTINE"), "OTHER ROUTINE opened no layer");
-  expect(has_label(layer, "Routine B"), "OTHER ROUTINE does not offer Routine B");
-  expect(!has_label(layer, "Routine A"), "the layer offers the deleted routine");
+  // Routine B is all that is left, and it is the bar's own: no OTHER ROUTINE to open.
+  expect(find_sim_tap_target(ui_kit::kIconExpandMore) == nullptr, "OTHER ROUTINE offers the deleted routine");
   // For the screenshot: ROUTINES without it.
   start_sim_app({.keeps_stores = true});
   tap("ROUTINES");
@@ -784,7 +771,7 @@ void open_exercise_edit_delete() {
   expect(find_exercise("Shoulder press")->is_hidden, "the exercise is not hidden");
   expect(count_logged() == logged, "the delete touched logged sets");
   tap("HOME");
-  tap("Open B1");
+  tap("Routine B");
   expect_text("Deadlifts");
   expect(!is_shown("Shoulder press"), "the session offers the deleted exercise");
 }

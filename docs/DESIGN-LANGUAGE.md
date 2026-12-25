@@ -48,6 +48,27 @@ Hex values are a first proposal; contrast is checked on the board (the panel sho
 - Motion: fades and line draws, 150–300 ms; nothing loops while idle (saves redraws, see
   `docs/foundations/rendering.md`). The boot screen's rings are the one exception (below).
 
+## Home screen (owner 2026-12-25: "a lot more tidy … caring about the full picture")
+
+One composed screen, top to bottom (mockup `Home.dc.html`):
+
+- **THIS WEEK** is HOME's `hero` (96 px, accent, the target `/ 2` as its unit): the number the screen exists for.
+- **LAST SESSION** beside it in `readout` (a figure; the words "Today" and "None yet" in `item`, so only figures read
+  big), and under it, 8 px apart, the one notice: a storage problem first, else the reminder or its heads-up (label
+  over a one-line text, warn). The column stays within the hero's height, so the heat map never moves. A due reminder
+  turns LAST SESSION's figure warn (its unit stays dim) and its notice says what to do, REMINDER / "Train today",
+  never the days again.
+- **Heat map** across the width, 24 px under the readouts: as many weeks as reach the right margin (21 with the demo
+  on 24 December), squares stay 10 px; a first month left narrower than its name is left out whole.
+- **Split bar** (GLOSSARY) at the foot, full width with its line over it, 72 px, 8 px above the tab bar: the label
+  (NEXT, IN PROGRESS) with the reason or the running session's sets at that line's end (label style, dim; a reason
+  too long for the line gives its one-group form, else none: our words are never cut), over the routine in `item` and
+  its variant tag in accent. No chevron on the main part: the whole part is the target. After a divider, a 56 px part
+  with the down chevron (STATS' picker glyph: a choice opens) opens OTHER ROUTINE, which lists the other startable
+  routines, never the bar's own; without one the part isn't there. A journal that can't take a set dims the name and
+  the main part takes no tap; the chevron part still opens OTHER ROUTINE (to look at the session screen). No muscle
+  figures, no button words.
+
 ## Boot screen exception
 
 The boot screen (GLOSSARY "Boot screen", mockup `Boot.dc.html`) is the one place that may break the rules above, for
@@ -95,7 +116,7 @@ mockups used 16 sizes from 9 to 96 px. From now on only these:
 | `button` | 15 px / 500 | UPPERCASE, 0.12em | Button text; buttons 48 px tall |
 | `title` | 28 px / 300 | UPPERCASE, 0.04em | One per screen: the routine or exercise name |
 | `readout` | 44 px / 300 | Tabular digits | Key numbers (this week, last session, reps) |
-| `hero` | 96 px / 300 | Tabular digits | The one number a screen exists for (the set's weight, the rest countdown). At most one per screen. |
+| `hero` | 96 px / 300 | Tabular digits | The one number a screen exists for (the set's weight, the rest countdown, HOME's THIS WEEK). At most one per screen. |
 
 Units sit on the number's baseline in `body` size, `c.dim` (`8 KG`, `2 DAYS AGO`).
 

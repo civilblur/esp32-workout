@@ -173,7 +173,7 @@ class Component extends DCLogic {
     const tabs = ['DASHBOARD', 'STATS', 'ROUTINES', 'EXERCISES', 'MORE'].map(item).map(t => ({ ...t, label: t.label === 'DASHBOARD' ? 'HOME' : t.label }));
 
     // Training days in 2026, ISO weeks W1 (Mon 29 Dec 2025) to W52 (this week, Mon 21 Dec), Monday first.
-    // The last 16 weeks are the device's (Home.dc.html). Today = Wednesday.
+    // The device's HOME shows as many weeks as reach its right margin (Home.dc.html); here the last 16. Today = Wednesday.
     const early = ['0,3','1,4','2','0,3','1,4','0,3','','1,4','0,3','2,5','1','0,3','3','0,2,4','3','1,4','0,3','1,5','','0,3','5','2,5','0,3','4','1,4','0,3','1,4','2','0,3','0','0,3','','1,4','0,3','1','2,5'];
     const device = ['0,3','1,4','0,3','3','1,5','0,3','1,4','0,2,4','2,5','','1,4','0,3','1,5','0,3','1,4','0'];
     const pattern = early.concat(device).map(p => p === '' ? [] : p.split(',').map(Number));

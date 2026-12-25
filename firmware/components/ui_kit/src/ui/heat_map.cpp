@@ -1,4 +1,5 @@
 // make_heat_map: one object that draws every square (DESIGN-LANGUAGE "Heat map"), its labels as children.
+#include <algorithm>
 #include <memory>
 #include <string>
 
@@ -78,9 +79,38 @@ void add_label(lv_obj_t* map, const std::string& words, int32_t x, int32_t y) {
   lv_obj_set_pos(text(map, Role::label, words), x, y);
 }
 
+// How far the map reaches: its squares, or a month label past its group's last square.
+int32_t get_reach(const HeatMapSpec& spec) {
+  int32_t x = kRowLabelPx + kLabelGapPx;
+  int32_t reach = x;
+  for (const HeatGroup& group : spec.groups) {
+    const int32_t label = group.label.empty() ? 0 : text_width(Role::label, group.label);
+    reach = std::max(reach, x + std::max(get_group_width(group), label));
+    x += get_group_width(group) + kGroupGapPx;
+  }
+  return reach;
+}
+
+// The spec with its oldest weeks left out until it fits max_width (a month left with no week goes too, and so does a
+// month left narrower than its name).
+HeatMapSpec fit_weeks(HeatMapSpec spec) {
+  while (spec.max_width > 0 && !spec.groups.empty() && get_reach(spec) > spec.max_width) {
+    auto& columns = spec.groups.front().columns;
+    if (!columns.empty()) columns.erase(columns.begin());
+    if (columns.empty()) spec.groups.erase(spec.groups.begin());
+  }
+  // A month cut down to a week or two is narrower than its name: an unnamed stray column, so it goes whole.
+  if (spec.max_width > 0 && spec.groups.size() > 1) {
+    const HeatGroup& first = spec.groups.front();
+    if (text_width(Role::label, first.label) > get_group_width(first)) spec.groups.erase(spec.groups.begin());
+  }
+  return spec;
+}
+
 }  // namespace
 
-lv_obj_t* make_heat_map(lv_obj_t* parent, const HeatMapSpec& spec) {
+lv_obj_t* make_heat_map(lv_obj_t* parent, const HeatMapSpec& whole) {
+  const HeatMapSpec spec = fit_weeks(whole);
   lv_obj_t* map = internal::make_box(parent);
   tags::tag(map, tags::Kind::widget);
   int32_t width = kRowLabelPx + kLabelGapPx;
