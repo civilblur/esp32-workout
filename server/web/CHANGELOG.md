@@ -4,6 +4,8 @@
 
 ### Added
 
+- The server serves the build, embedded; PWA manifest, icon and service worker; `scripts/check-dist.ts` fails a
+  build whose bundle holds a test secret or the showcase, or whose worker is not a classic script.
 - `SbListRow` `truncate` and `size`, `SbReadout` `descriptionTone`. A list row draws a line above the first of its
   list and shows its tag as plain text; its `onClick` gets the click event. A field's control keeps the caller's
   `aria-describedby` and `aria-invalid`.

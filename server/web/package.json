@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && tsx scripts/check-dist.ts",
     "test": "TZ=Europe/Stockholm vitest run",
     "test:server": "TZ=Europe/Stockholm vitest run --config vitest.server.config.ts",
     "typecheck": "tsc -b",

@@ -4,6 +4,7 @@ import '@fontsource-variable/saira';
 import './ds/tokens/theme.css';
 import { AppRoot } from './app/AppRoot';
 import { SbProvider } from './ds';
+import { registerServiceWorker } from './pwa/register';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('index.html has no #root');
@@ -20,3 +21,5 @@ if (import.meta.env.DEV && location.pathname === '/__showcase') {
     </SbProvider>,
   );
 }
+
+registerServiceWorker();

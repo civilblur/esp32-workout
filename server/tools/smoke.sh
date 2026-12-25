@@ -57,6 +57,17 @@ docker run -d --name "$name" --pull=never -p 127.0.0.1:18787:8787 -v "$volume:/d
   -e WORKOUTD_SETUP_TOKEN sibyl-workoutd:local >/dev/null
 wait_health
 
+# The embedded web app, not the placeholder: its root element, its script, and no page under /api.
+page=$(api "$base/")
+[[ "$page" == *'<div id="root">'* ]] || fail "GET /: no <div id=\"root\">"
+echo "ok: GET / is the web app"
+script=$(grep -o '/assets/[^"]*\.js' <<<"$page" | head -n 1) || fail "GET /: names no /assets/*.js"
+got=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code} %{content_type}' "$base$script")
+[[ "$got" =~ ^200\ (text|application)/javascript ]] || fail "GET $script: got '$got'"
+echo "ok: the script is served as JavaScript"
+got=$(curl -sS --max-time 10 -o "$tmp/nope.json" -w '%{http_code} %{content_type}' "$base/api/v1/nope")
+expect "GET /api/v1/nope" "$got $(jq -r .error "$tmp/nope.json")" "404 application/json not_found"
+
 # Request bodies and credentials travel by stdin and 0600 files, not by arguments.
 umask 077
 user=$(jq -n '{username: "smoke", password: "secret1", setup_token: env.WORKOUTD_SETUP_TOKEN}' |

@@ -1,7 +1,8 @@
 # server
 
 The sync server `workoutd` and graphs page: one Docker container on the home network. Built: store, seed data,
-accounts, pairing, sync API, stats data points, a placeholder page, daily backups. The web app is plan 5.
+accounts, pairing, sync API, stats data points, daily backups, and serving the web app (`web/dist`, embedded in the
+binary; without a build, a placeholder page). The web app's pages are plan 5.
 
 Rust (owner, 2026-12-24): axum, serde, rusqlite (SQLite bundled); the web app in React + TypeScript (owner,
 2026-12-24), embedded in the binary. Design spec → "Server". API contract: `protocol/README.md`.
@@ -21,7 +22,8 @@ From the repo root:
 
 ```
 server/tools/vendor.sh
-server/tools/docker-build.sh          # builds sibyl-workoutd:local with the network off; never `compose build`
+(cd server/web && npm ci)             # the web app's packages
+server/tools/docker-build.sh          # builds the web app, then sibyl-workoutd:local with the network off; never `compose build`
 docker compose -f server/compose.yaml up -d
 ```
 

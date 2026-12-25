@@ -1,6 +1,6 @@
 # Web app: architecture index
 
-The web app of `workoutd`: React + TypeScript, built with Vite, later embedded in the server binary. Its components are
+The web app of `workoutd`: React + TypeScript, built with Vite, embedded in the server binary. Its components are
 a small design system, prefix `Sb`, token namespace `sb`. Plan: `../../../docs/superpowers/plans/2026-12-25-web-app.md`.
 
 ## What lives where
@@ -16,6 +16,8 @@ a small design system, prefix `Sb`, token namespace `sb`. Plan: `../../../docs/s
 | `src/api/` | HTTP client |
 | `src/model/` | Records, replica and rules |
 | `src/app/` | Copy, router, pages, app graphics |
+| `src/pwa/` | The service worker (`sw.ts`, built to `/sw.js`; it imports only from here) and its registration |
+| `public/` | Web app manifest and icon |
 | `scripts/` | Token generator and checks |
 | `test/` | Test setup and the server harness |
 | `docs/` | These docs |
@@ -64,5 +66,5 @@ The showcase is at `/__showcase` under `npm run dev`; a build leaves it out.
 
 ## Commands
 
-`npm run dev`, `npm run check` (typecheck, lint, tests), `npm run build`, `npm run tokens` (after a token source change).
+`npm run dev`, `npm run check` (typecheck, lint, tests), `npm run build` (ends with `scripts/check-dist.ts`), `npm run tokens` (after a token source change).
 `npm run test:server` works once its config exists.
