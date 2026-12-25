@@ -213,10 +213,11 @@ a front-view group and its back-view partner, which takes the hue's second step.
 - Side view (facing right) for moves that go up, down or forward. **Sideways moves** (flies, lateral raises, reverse
   raises, Russian twists) and shrugs are drawn **from the front or the feet end**, so the movement shows; the side
   view hides it.
-- Sizes: 232 px in the device's HOW TO layer, 120 px in the web editor and the web session layer.
-- Where it shows: the session's HOW TO layer (the note button next to the set count opens it: picture + note; a look
-  layer, × only exit). Where it's set: the web routine editor's SELECTED EXERCISE (built-in, or UPLOAD IMAGE); the
-  device can't upload, so its exercise editor only has the Note row (keyboard).
+- Sizes: 120 px everywhere: the device's HOW TO layer (beside the note), the web editor and the web session layer.
+- Where it shows: the session's HOW TO layer (the how-to button next to the set count opens it: picture, note and
+  steps; a look layer, × only exit), also opened read only from the exercise editor's How to row. Where it's set: the
+  web routine editor's SELECTED EXERCISE (built-in, or UPLOAD IMAGE); the device can't upload, so its exercise editor
+  has no picture row.
 - Mockups: `ExercisePicture.dc.html` (component), board `ExercisePictures.dc.html`.
 
 ## A running session (owner, 2026-12-24)

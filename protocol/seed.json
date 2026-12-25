@@ -3,7 +3,7 @@
   {
    "id": "3dc2b587efdd71d81810a42c910d4fd0",
    "kind": "exercise",
-   "changed_at_ms": 0,
+   "changed_at_ms": 1,
    "approx": false,
    "writer": "00000000000000000000000000000000",
    "hidden": false,
@@ -21,13 +21,14 @@
     "reps": 8,
     "rest_s": 90,
     "note": "",
+    "how": "1. Rest the bar on the front of your shoulders, elbows high, hands just outside them. Feet shoulder width, toes a little out.\n2. Brace your core and sit straight down between your heels, knees tracking over your toes.\n3. Go as deep as you can while your chest stays up and your back flat.\n4. Drive up through the whole foot, leading with the elbows.\n5. Avoid letting the elbows drop: it tips you forward.",
     "picture": "front-squats"
    }
   },
   {
    "id": "5c016a58ce1d999617508ed35b900bf6",
    "kind": "exercise",
-   "changed_at_ms": 0,
+   "changed_at_ms": 1,
    "approx": false,
    "writer": "00000000000000000000000000000000",
    "hidden": false,
@@ -45,13 +46,14 @@
     "reps": 10,
     "rest_s": 90,
     "note": "",
+    "how": "1. Lie with your eyes under the bar, feet flat, shoulder blades squeezed back and down.\n2. Grip a little wider than your shoulders, wrists straight over the elbows.\n3. Lower the bar under control to the lower chest, elbows about 45 degrees from your body.\n4. Press up and slightly back until the bar is over your shoulders.\n5. Avoid bouncing the bar off your chest or lifting your hips. Use safety arms or a spotter for heavy sets.",
     "picture": "bench-press"
    }
   },
   {
    "id": "1371fd0d84a7c91a54f3972893e88e57",
    "kind": "exercise",
-   "changed_at_ms": 0,
+   "changed_at_ms": 1,
    "approx": false,
    "writer": "00000000000000000000000000000000",
    "hidden": false,
@@ -69,13 +71,14 @@
     "reps": 10,
     "rest_s": 90,
     "note": "",
+    "how": "1. Hold the dumbbells and hinge at the hips until your torso is about 45 degrees, knees soft, back flat.\n2. Let your arms hang, then pull the dumbbells to your hips, elbows close to your body.\n3. Squeeze your shoulder blades together at the top, then lower slowly.\n4. Keep your neck in line with your back.\n5. Avoid rounding your back or jerking your torso up to move the weight.",
     "picture": "bent-over-rows"
    }
   },
   {
    "id": "49e268f12242c80274f4e7106a45c33b",
    "kind": "exercise",
-   "changed_at_ms": 0,
+   "changed_at_ms": 1,
    "approx": false,
    "writer": "00000000000000000000000000000000",
    "hidden": false,
@@ -90,13 +93,14 @@
     "reps": 15,
     "rest_s": 90,
     "note": "",
+    "how": "1. Stand tall with a dumbbell in each hand, the balls of your feet on a step or the floor.\n2. Rise as high as you can onto your toes and hold for a second.\n3. Lower slowly until your heels are below your toes (on a step) for a full stretch.\n4. Keep your knees straight but not locked.\n5. Avoid fast, bouncing half reps.",
     "picture": "calf-raises"
    }
   },
   {
    "id": "f85a5714fb28f81b36e8d89512ce4fb2",
    "kind": "exercise",
-   "changed_at_ms": 0,
+   "changed_at_ms": 1,
    "approx": false,
    "writer": "00000000000000000000000000000000",
    "hidden": false,
@@ -113,13 +117,14 @@
     "reps": 10,
     "rest_s": 90,
     "note": "",
+    "how": "1. Stand tall, dumbbells at your sides, palms facing forward.\n2. Keep your elbows at your sides and curl the weights up to your shoulders.\n3. Squeeze at the top, then lower slowly until your arms are straight.\n4. Avoid swinging your body or letting your elbows drift forward.",
     "picture": "biceps-curls"
    }
   },
   {
    "id": "86fe1096c274e8ad1cdeb6abccac9a5e",
    "kind": "exercise",
-   "changed_at_ms": 0,
+   "changed_at_ms": 1,
    "approx": false,
    "writer": "00000000000000000000000000000000",
    "hidden": false,
@@ -136,13 +141,14 @@
     "reps": 12,
     "rest_s": 90,
     "note": "",
+    "how": "1. Stand tall, dumbbells at your sides, a slight bend in the elbows.\n2. Raise your arms out to the sides until they are level with your shoulders, leading with the elbows.\n3. Hold for a moment, then lower slowly, about 2 s down.\n4. Keep your shoulders down, away from your ears.\n5. Avoid going too heavy and swinging the weights up.",
     "picture": "lateral-raises"
    }
   },
   {
    "id": "2857d3625818dc8a9d0f65143fe96a03",
    "kind": "exercise",
-   "changed_at_ms": 0,
+   "changed_at_ms": 1,
    "approx": false,
    "writer": "00000000000000000000000000000000",
    "hidden": false,
@@ -157,13 +163,14 @@
     "reps": 15,
     "rest_s": 90,
     "note": "",
+    "how": "1. Lie on your back, knees bent, feet flat (tucked under something if needed).\n2. Cross your arms on your chest, or touch your fingertips behind your ears.\n3. Brace your abs and curl up, chest toward your knees, until you sit upright.\n4. Lower yourself slowly, one part of your back at a time.\n5. Avoid pulling on your neck with your hands.",
     "picture": "sit-ups"
    }
   },
   {
    "id": "61d200e4085fe9c6063e6270c0f99a9f",
    "kind": "exercise",
-   "changed_at_ms": 0,
+   "changed_at_ms": 1,
    "approx": false,
    "writer": "00000000000000000000000000000000",
    "hidden": false,
@@ -180,13 +187,14 @@
     "reps": 12,
     "rest_s": 90,
     "note": "",
+    "how": "1. Stand tall, dumbbells at your sides, palms facing in.\n2. Lift your shoulders straight up toward your ears, as high as they go.\n3. Hold for a second, then lower slowly.\n4. Keep your arms straight: they only hold the weight.\n5. Avoid rolling your shoulders in circles.",
     "picture": "shrugs"
    }
   },
   {
    "id": "31b6e9817a326156cdd5d508dbb82ff5",
    "kind": "exercise",
-   "changed_at_ms": 0,
+   "changed_at_ms": 1,
    "approx": false,
    "writer": "00000000000000000000000000000000",
    "hidden": false,
@@ -203,13 +211,14 @@
     "reps": 12,
     "rest_s": 90,
     "note": "",
+    "how": "1. Lie on a decline bench, feet secured, dumbbells above your chest, palms facing each other.\n2. Keep a slight, fixed bend in your elbows and open your arms wide in an arc.\n3. Lower until you feel a stretch across your chest, about level with your body.\n4. Bring the dumbbells back together over your chest along the same arc.\n5. Avoid bending your elbows more as you lower, which turns it into a press.",
     "picture": "decline-fly"
    }
   },
   {
    "id": "ce68dd0c262217333f28c5beb9fc3c3e",
    "kind": "exercise",
-   "changed_at_ms": 0,
+   "changed_at_ms": 1,
    "approx": false,
    "writer": "00000000000000000000000000000000",
    "hidden": false,
@@ -224,13 +233,14 @@
     "reps": 20,
     "rest_s": 90,
     "note": "",
+    "how": "1. Sit with your knees bent, heels on the floor, and lean back about 45 degrees with a straight back.\n2. Hold your hands together (or a weight) in front of your chest.\n3. Turn your torso to one side, then the other, moving from the ribs, not just the arms.\n4. Breathe out on each turn and keep your core braced.\n5. Avoid rounding your back. Lift your heels only when it gets easy.",
     "picture": "russian-twists"
    }
   },
   {
    "id": "7f6db4d370618c2a31f406ace3ceb0b4",
    "kind": "exercise",
-   "changed_at_ms": 0,
+   "changed_at_ms": 1,
    "approx": false,
    "writer": "00000000000000000000000000000000",
    "hidden": false,
@@ -249,13 +259,14 @@
     "reps": 8,
     "rest_s": 90,
     "note": "",
+    "how": "1. Feet hip width, the bar over the middle of your feet. Hinge and grip just outside your legs.\n2. Bring your shins to the bar, chest up, back flat, and pull the slack out of the bar.\n3. Brace and push the floor away, keeping the bar close to your legs.\n4. Stand tall with hips and knees straightening together; do not lean back. Lower by pushing your hips back first.\n5. Avoid rounding your lower back.",
     "picture": "deadlifts"
    }
   },
   {
    "id": "e75c82f3c33f217157114e9adbcd6c45",
    "kind": "exercise",
-   "changed_at_ms": 0,
+   "changed_at_ms": 1,
    "approx": false,
    "writer": "00000000000000000000000000000000",
    "hidden": false,
@@ -272,13 +283,14 @@
     "reps": 10,
     "rest_s": 90,
     "note": "",
+    "how": "1. Sit or stand tall, dumbbells at shoulder height, palms forward, elbows under your wrists.\n2. Brace your core and press straight up until your arms are straight overhead.\n3. Lower under control to shoulder height, about 2 s down.\n4. Keep your ribs down and your lower back still.\n5. Avoid arching your back to push the weight up.",
     "picture": "shoulder-press"
    }
   },
   {
    "id": "0cb82e176f1962bf8738af278916ae50",
    "kind": "exercise",
-   "changed_at_ms": 0,
+   "changed_at_ms": 1,
    "approx": false,
    "writer": "00000000000000000000000000000000",
    "hidden": false,
@@ -296,13 +308,14 @@
     "reps": 10,
     "rest_s": 90,
     "note": "",
+    "how": "1. Lie on a decline bench, feet secured, dumbbells beside your lower chest.\n2. Squeeze your shoulder blades back and down, wrists straight over your elbows.\n3. Press up until your arms are straight over your lower chest.\n4. Lower slowly, elbows about 45 degrees from your body.\n5. Avoid letting the dumbbells drift toward your face.",
     "picture": "decline-press"
    }
   },
   {
    "id": "afaec42cabf74af1ee1dab56054f608e",
    "kind": "exercise",
-   "changed_at_ms": 0,
+   "changed_at_ms": 1,
    "approx": false,
    "writer": "00000000000000000000000000000000",
    "hidden": false,
@@ -319,13 +332,14 @@
     "reps": 12,
     "rest_s": 90,
     "note": "",
+    "how": "1. Hinge forward at the hips with a flat back, dumbbells hanging under your chest, palms facing in.\n2. Keep a slight bend in your elbows and raise your arms out to the sides until they are level with your body.\n3. Squeeze between your shoulder blades, then lower slowly.\n4. Keep your neck in line with your back and your torso still.\n5. Avoid swinging or shrugging the weight up.",
     "picture": "reverse-raises"
    }
   },
   {
    "id": "3c4f3e0f8bfe72f5c6bfe113f0676abb",
    "kind": "exercise",
-   "changed_at_ms": 0,
+   "changed_at_ms": 1,
    "approx": false,
    "writer": "00000000000000000000000000000000",
    "hidden": false,
@@ -340,6 +354,7 @@
     "reps": 10,
     "rest_s": 90,
     "note": "",
+    "how": "1. Lie on a flat bench, dumbbells straight above your shoulders, palms facing each other.\n2. Keep your upper arms still and bend at the elbows to lower the dumbbells beside your head.\n3. Stop at a comfortable stretch, then straighten your arms back up.\n4. Keep your elbows pointing up and close together.\n5. Avoid letting your elbows flare out or your upper arms swing.",
     "picture": "skull-crushers"
    }
   },

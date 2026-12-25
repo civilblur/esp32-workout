@@ -11,6 +11,7 @@ import {
   renameExercise,
   setEquipment,
   usedIn,
+  unseenOnBoard,
   validateExercise,
   visibleExercises,
 } from './exerciseDraft';
@@ -91,6 +92,19 @@ test('names and notes keep to the device limits', () => {
   expect(validateExercise({ ...draft, name: 'a', note: 'a'.repeat(161) })).toEqual({
     note: copy.exercises.noteError,
   });
+});
+
+test('the steps keep to 600 bytes', () => {
+  const draft = { ...newExerciseDraft(), name: 'a', primary: 'chest' as const };
+  expect(draft.how).toBe('');
+  expect(validateExercise({ ...draft, how: 'a'.repeat(600) })).toEqual({});
+  expect(validateExercise({ ...draft, how: 'ä'.repeat(300) })).toEqual({});
+  expect(validateExercise({ ...draft, how: `${'ä'.repeat(300)}a` })).toEqual({ how: copy.exercises.stepsError(600) });
+});
+
+test("the characters the board's font cannot draw, each once", () => {
+  expect(unseenOnBoard('1. Up.\n2. Down, 2 s – ändå… ×')).toEqual([]);
+  expect(unseenOnBoard('💪 Lift 漢 💪\t')).toEqual(['💪', '漢', '\t']);
 });
 
 test('the equipment select names the handles', () => {

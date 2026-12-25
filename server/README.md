@@ -30,6 +30,9 @@ docker compose -f server/compose.yaml up -d
 The build tags `sibyl-workoutd:<short sha>`. `sibyl-workoutd:local`, the tag compose runs, comes only from a clean
 tree at main's commit.
 
+A change of the seed (`protocol/README.md` "Seed data") ships with the server: restart the server with the new
+image before the board is flashed, or with it, never after.
+
 The container `server-workoutd-1` (service `workoutd`) listens on port 8787 and restarts unless stopped. It runs as uid 10001.
 
 Plain HTTP on the LAN by design (the board can't do TLS here); for remote use go through Tailscale, which encrypts the

@@ -181,7 +181,7 @@
     "SessionHowTo.dc.html": {
       "h": 480,
       "page": "device",
-      "title": "Session · how to (picture + note)",
+      "title": "Session · how to (picture, note, steps)",
       "w": 480,
       "x": 3360,
       "y": 260
@@ -254,7 +254,7 @@
     },
     "WebExercises.dc.html": {
       "expand": "fill",
-      "h": 1300,
+      "h": 1500,
       "page": "web",
       "title": "Exercises",
       "w": 1280,
@@ -262,7 +262,7 @@
       "y": 3640
     },
     "WebExercisesEditPhone.dc.html": {
-      "h": 1110,
+      "h": 1420,
       "page": "web",
       "title": "Edit exercise · phone",
       "w": 390,
@@ -386,6 +386,22 @@
       "w": 390,
       "x": 4080,
       "y": 260
+    },
+    "SessionHowToSteps.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Session · how to (no note)",
+      "w": 480,
+      "x": 3360,
+      "y": 1120
+    },
+    "WebRoutineEditorExercisePhone.dc.html": {
+      "h": 1400,
+      "page": "web",
+      "title": "Routine editor · one exercise · phone",
+      "w": 390,
+      "x": 9250,
+      "y": 260
     }
   },
   "createdOnFiles": {
@@ -479,6 +495,7 @@
     "WebStats.dc.html",
     "WebStatsPhone.dc.html",
     "WebRoutineEditorPhone.dc.html",
+    "WebRoutineEditorExercisePhone.dc.html",
     "WebEquipmentPhone.dc.html",
     "ExercisePictures.dc.html",
     "WebDashboardPhone.dc.html",
@@ -491,6 +508,7 @@
     "WebSessionOverPhone.dc.html",
     "ExercisePicture.dc.html",
     "SessionHowTo.dc.html",
+    "SessionHowToSteps.dc.html",
     "WebExercises.dc.html",
     "WebExercisesPhone.dc.html",
     "WebExercisesEditPhone.dc.html",

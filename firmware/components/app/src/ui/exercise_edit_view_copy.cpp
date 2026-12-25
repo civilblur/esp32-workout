@@ -80,6 +80,11 @@ std::optional<exercises::ui::ExerciseEditView> make_exercise_edit_view(const rou
   view.primary_name = get_word(get_group_copy(exercise->primary));
   view.note_label = get_word(CopyId::note_row);
   view.note = exercise->note;
+  view.how_label = get_word(CopyId::how_to);
+  const int32_t steps = exercises::count_steps(exercise->how);
+  view.how = steps == 0   ? get_word(CopyId::steps_none)
+             : steps == 1 ? get_word(CopyId::steps_one)
+                          : format_word(CopyId::steps_count, std::to_string(steps));
   view.secondary_section = get_word(CopyId::secondary_groups);
   for (int32_t index = 0; index < exercises::kMuscleGroupCount; ++index) {
     const auto group = static_cast<MuscleGroup>(index);
@@ -93,6 +98,13 @@ std::optional<exercises::ui::ExerciseEditView> make_exercise_edit_view(const rou
   view.delete_question = format_word(CopyId::delete_exercise_question, exercise->name);
   view.delete_action = get_word(CopyId::delete_action);
   return view;
+}
+
+exercises::ui::HowToView make_how_to_view(const Exercise& exercise) {
+  return {.title = format_word(CopyId::how_to_title, exercise.name),
+          .note_label = get_word(CopyId::note_row),
+          .steps_label = get_word(CopyId::steps),
+          .no_steps = get_word(CopyId::no_steps)};
 }
 
 exercises::ui::ChoiceView make_equipment_choices(const Exercise& exercise) {

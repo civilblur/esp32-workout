@@ -3,7 +3,7 @@
 mod common;
 use common::*;
 use serde_json::{Value, json};
-use workoutd::protocol::{MAX_DATA_DEPTH, WebWriteRequest, data_depth};
+use workoutd::protocol::{MAX_DATA_DEPTH, MAX_HOW_BYTES, WebWriteRequest, data_depth};
 use workoutd::store::{self, records};
 
 /// The seed's Bench press (`sibyl-seed/exercise/bench-press`).
@@ -366,6 +366,38 @@ async fn bad_writes_are_refused_with_their_index() {
             ),
         ),
         ("data_too_deep", wr(&hex_id(905), "exercise", deep, 0)),
+        (
+            "bad_how",
+            wr(
+                &hex_id(905),
+                "exercise",
+                json!({"name": "x", "how": "x".repeat(MAX_HOW_BYTES + 1)}),
+                0,
+            ),
+        ),
+        // Bytes, not characters: 300 two-byte letters and one more.
+        (
+            "bad_how",
+            wr(
+                &hex_id(905),
+                "exercise",
+                json!({"name": "x", "how": "\u{e4}".repeat(MAX_HOW_BYTES / 2) + "a"}),
+                0,
+            ),
+        ),
+        (
+            "bad_how",
+            wr(&hex_id(905), "exercise", json!({"name": "x", "how": 7}), 0),
+        ),
+        (
+            "bad_how",
+            wr(
+                &hex_id(905),
+                "exercise",
+                json!({"name": "x", "how": ["1. Up"]}),
+                0,
+            ),
+        ),
         ("bad_base", wr(&hex_id(905), "exercise", json!({}), -1)),
         ("duplicate_id", good()),
     ];
@@ -699,4 +731,54 @@ async fn write_that_cannot_win_rolls_back_the_whole_batch() {
     assert_eq!(count(&app), n);
     assert_eq!(max_no(&app), max);
     assert_eq!(stored(&app, &id), before);
+}
+
+#[tokio::test]
+async fn an_exercise_how_to_is_stored_and_pulled() {
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let before = stored(&app, BENCH);
+    let mut data = before.record.data;
+    let how = "1. Lie down.\n2. Press up.\n3. Avoid bouncing.";
+    data["how"] = json!(how);
+    let r = write(
+        &app,
+        &cookie,
+        vec![wr(BENCH, "exercise", data, before.change_no)],
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json["records"][0]["data"]["how"], how);
+    let token = app.pair_with_cookie(&cookie, "Board").await;
+    let page = pull(&app, &Auth::Bearer(token), before.change_no, None).await;
+    assert_eq!(page.status, 200, "{}", page.text);
+    let pulled = page.json["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == BENCH)
+        .expect("the edit is pulled");
+    assert_eq!(pulled["data"]["how"], how);
+}
+
+#[tokio::test]
+async fn a_how_to_within_the_cap_or_none_is_a_plain_write() {
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let cases = [
+        json!({"name": "a", "how": "x".repeat(MAX_HOW_BYTES)}),
+        json!({"name": "b", "how": "\u{e4}".repeat(MAX_HOW_BYTES / 2)}),
+        json!({"name": "c", "how": ""}),
+        json!({"name": "d", "how": null}),
+        json!({"name": "e"}),
+    ];
+    for (n, data) in cases.into_iter().enumerate() {
+        let id = hex_id(950 + n as u32);
+        let r = write(&app, &cookie, vec![wr(&id, "exercise", data, 0)]).await;
+        assert_eq!(r.status, 200, "{n}: {}", r.text);
+    }
+    // Only an exercise's `how` is read: another kind's is its own business.
+    let other = json!({"how": "x".repeat(MAX_HOW_BYTES + 1)});
+    let r = write(&app, &cookie, vec![wr(&hex_id(960), "routine", other, 0)]).await;
+    assert_eq!(r.status, 200, "{}", r.text);
 }

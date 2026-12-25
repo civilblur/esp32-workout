@@ -11,5 +11,7 @@ Exercise definitions, muscle groups, synergistic and antagonistic pairs.
 - `ui/muscle_icon.h`: the muscle icon and the exercise picture as widgets.
 - `ui/exercise_edit_view.h` (pure), `ui/exercise_edit_page.h`: the exercise editor and its Equipment, Handle and Primary
   group layers. Words: `app/ui/exercise_edit_view_copy.h`; the controller is in the app slice.
+- `ui/how_to_layer.h`: the how-to layer (picture, note, steps), from the session screen and the exercise editor's How
+  to row. Words: `make_how_to_view` in `app/ui/exercise_edit_view_copy.h`.
 
 Host tests: `tests/host/exercises/`.

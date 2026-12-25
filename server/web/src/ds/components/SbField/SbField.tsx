@@ -146,17 +146,21 @@ export interface SbFieldTextAreaProps extends Omit<
   onValueChange: (value: string) => void;
   /** Lines shown. @default 3 */
   rows?: number;
+  /** Its height follows its text, from `rows` lines up (where the browser sizes fields to their content). @default false */
+  grows?: boolean;
   /** The `textarea` element. @default undefined */
   ref?: Ref<HTMLTextAreaElement>;
 }
 
-function SbFieldTextArea({ value, onValueChange, rows = 3, ...rest }: SbFieldTextAreaProps) {
+function SbFieldTextArea({ value, onValueChange, rows = 3, grows = false, style, ...rest }: SbFieldTextAreaProps) {
   const field = useSbFieldControl(rest);
   return (
     <textarea
       {...rest}
       {...field}
       rows={rows}
+      data-grows={grows || undefined}
+      style={grows ? { ...style, ['--sb-field-rows' as string]: rows } : style}
       value={value}
       onChange={(event) => onValueChange(event.currentTarget.value)}
       data-part="control"

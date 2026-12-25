@@ -20,7 +20,8 @@ TEST_CASE("seed_records.every_seed_decodes") {
     ++counts[record.kind];
     ids.insert(record.id.to_hex());
     CHECK(record.writer == journal::WriterId{});
-    CHECK(record.changed_at_ms == 0);
+    // The seed revision (protocol/README.md "Seed data"): the exercises' second version brought their how-to.
+    CHECK(record.changed_at_ms == (record.kind == RecordKind::exercise ? 1 : 0));
     CHECK(record.seq == 0);
     CHECK_FALSE(record.is_approx);
     CHECK_FALSE(record.is_hidden);

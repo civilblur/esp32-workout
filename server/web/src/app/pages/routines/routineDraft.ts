@@ -252,7 +252,7 @@ export function validateRoutine(d: RoutineDraft): {
   const length = utf8Length(d.routine.name.trim());
   const exercises = editedExercises(d).flatMap((exercise) => {
     const errors = validateExercise(exercise);
-    const error = errors.name ?? errors.primary ?? errors.note;
+    const error = errors.name ?? errors.primary ?? errors.note ?? errors.how;
     return error === undefined ? [] : [[exercise.id, error] as const];
   });
   return {
