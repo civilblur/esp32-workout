@@ -66,7 +66,10 @@ test.afterAll(async () => {
   await browser?.close();
 });
 
-/** Every element that scrolls up and down now (overflow auto or scroll, more content than room), and the document. */
+/**
+ * Every element that scrolls up and down now (overflow auto or scroll, more content than room), and the document. One
+ * inside an open layer (an editor panel over its list) is marked `layer`: the layer is a scroll of its own over the page.
+ */
 const SCROLLERS = `(() => {
   const found = [];
   const root = document.scrollingElement;
@@ -75,7 +78,8 @@ const SCROLLERS = `(() => {
     const overflow = getComputedStyle(element).overflowY;
     if ((overflow === 'auto' || overflow === 'scroll') && element.clientHeight > 0 && element.scrollHeight > element.clientHeight + 1) {
       const where = element.closest('[data-component]')?.getAttribute('data-component') ?? element.tagName;
-      found.push(where + ' ' + element.scrollHeight + '/' + element.clientHeight);
+      const layer = element.closest('dialog[open]') ? 'layer ' : '';
+      found.push(layer + where + ' ' + element.scrollHeight + '/' + element.clientHeight);
     }
   }
   return found;
@@ -92,7 +96,11 @@ for (const size of SIZES) {
       await page.waitForLoadState('networkidle');
       const scrollers = await page.evaluate<string[]>(SCROLLERS);
       expect(scrollers.filter((s) => s.startsWith('the document')), `${path}: the document scrolls`).toEqual([]);
-      expect(scrollers.length, `${path}: ${scrollers.join(', ')}`).toBeLessThanOrEqual(1);
+      // One for the page, and one for a layer over it.
+      const layer = scrollers.filter((s) => s.startsWith('layer '));
+      const own = scrollers.filter((s) => !s.startsWith('layer '));
+      expect(own.length, `${path}: ${own.join(', ')}`).toBeLessThanOrEqual(1);
+      expect(layer.length, `${path}: ${layer.join(', ')}`).toBeLessThanOrEqual(1);
     }
     await context.close();
   });
