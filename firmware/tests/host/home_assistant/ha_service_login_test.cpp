@@ -346,3 +346,18 @@ TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a new session's refresh does 
   http.send_reply(4, 200, R"({"access_token":"B","expires_in":1800})");
   CHECK(http.pending.back().request.bearer_token == "B");
 }
+
+TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a refresh whose tokens write fails keeps the stored session") {
+  write_session(1030);
+  const std::string login = store.read_string("login").value();
+  const std::string tokens = store.read_string("tokens").value();
+  store.failing_write_key = "tokens";
+  service.start();
+  log_lines.clear();
+  http.send_reply(0, 200, R"({"access_token":"B","expires_in":1800})");
+  CHECK(store.read_string("login").value() == login);
+  CHECK(store.read_string("tokens").value() == tokens);
+  CHECK(service.has_session());
+  CHECK(ws.start_count == 1);
+  CHECK(log_lines.size() == 2);  // the failed write, then "token refreshed"
+}

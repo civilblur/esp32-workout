@@ -71,10 +71,11 @@ class HaService final : public HaConnection {
   void send_login_step(std::string body, std::string password);
   void apply_login_step(const LoginStep& step, std::string password);
   void send_code_exchange(std::string auth_code);
-  // Stored fail closed: the old tokens are erased first, so tokens never sit next to another session's login.
-  shared::Result<void> write_records(const HaSession& session);  // the login, then the tokens, each read back
+  shared::Result<void> write_checked(std::string_view key, const std::string& value);  // written and read back
+  // A login's records. The caller erases the old tokens first, so they never sit next to another session's login.
+  shared::Result<void> write_records(const HaSession& session);
   shared::Result<void> erase_stored_session();  // tokens that can't be erased are emptied
-  void save_refreshed_session();
+  void write_refreshed_tokens();  // same login: overwritten in place, the old tokens stay if it fails
   shared::Result<void> drop_session();          // logged out; a login in progress goes on (revocation)
   void fail_refresh_waiters();                  // the session they wait for is gone
   void start_connection();             // refreshes first when the token is stale

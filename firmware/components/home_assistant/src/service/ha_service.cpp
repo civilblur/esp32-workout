@@ -51,13 +51,14 @@ void HaService::read_stored_session() {
   }
 }
 
+shared::Result<void> HaService::write_checked(std::string_view key, const std::string& value) {
+  return store_.write_string(key, value).and_then([&]() -> shared::Result<void> {
+    if (store_.read_string(key).value_or("") != value) return std::unexpected(shared::Error::storage_failed);
+    return {};
+  });
+}
+
 shared::Result<void> HaService::write_records(const HaSession& session) {
-  const auto write_checked = [this](std::string_view key, const std::string& value) {
-    return store_.write_string(key, value).and_then([&]() -> shared::Result<void> {
-      if (store_.read_string(key).value_or("") != value) return std::unexpected(shared::Error::storage_failed);
-      return {};
-    });
-  };
   shared::Result<void> result = write_checked(kLoginKey, encode_login_record(session)).and_then([&] {
     return write_checked(kTokensKey, encode_token_record(session));
   });
@@ -78,13 +79,11 @@ shared::Result<void> HaService::erase_stored_session() {
   return result;
 }
 
-// A failure keeps the session in memory, which is still good; the store then holds it whole or not at all.
-void HaService::save_refreshed_session() {
-  if (const shared::Result<void> erased = store_.erase_key(kTokensKey); !erased) {
-    write_log("ha: session not written: " + std::string(shared::to_error_name(erased.error())));
-    return;
+// A failure is only logged: the session in memory is good, and the stored tokens are for the same login.
+void HaService::write_refreshed_tokens() {
+  if (const shared::Result<void> written = write_checked(kTokensKey, encode_token_record(*session_)); !written) {
+    write_log("ha: tokens not written: " + std::string(shared::to_error_name(written.error())));
   }
-  if (!write_records(*session_)) (void)erase_stored_session();
 }
 
 void HaService::start() {
@@ -438,7 +437,7 @@ void HaService::apply_refresh_reply(uint32_t session_count, shared::Result<HttpR
     refreshed = std::unexpected(shared::Error::remote_rejected);
   } else if (auto next = apply_refresh_response(*session_, to_body_text(*reply), clock_.get_unix_s())) {
     session_ = std::move(*next);
-    save_refreshed_session();
+    write_refreshed_tokens();
     write_log("ha: token refreshed");
   } else {
     refreshed = std::unexpected(next.error());
