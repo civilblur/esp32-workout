@@ -115,6 +115,7 @@ test('phone REORDER shows a drag handle on each row, which the arrow keys move',
   await user.keyboard('{ArrowDown}');
   expect(order(main()).slice(0, 2)).toEqual(['Shoulder press', 'Deadlifts']);
   expect(press(words.moveLabel('Deadlifts'))).toHaveFocus();
+  expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(words.movedTo('Deadlifts', 2, 5));
   expect(screen.getByRole('status')).toHaveTextContent(copy.unsaved);
   // Past the variant block, one entry of the list.
   await user.keyboard('{ArrowDown}');
@@ -125,6 +126,7 @@ test('phone REORDER shows a drag handle on each row, which the arrow keys move',
   act(() => press(words.moveLabel('Russian twists')).focus());
   await user.keyboard('{ArrowUp}');
   expect(order(variantGroup('B1'))).toEqual(['Skull crushers', 'Russian twists', 'Biceps curls']);
+  expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(words.movedTo('Russian twists', 2, 3));
   await user.click(press(words.done));
   expect(row('Deadlifts')).toBeInTheDocument();
   await user.click(save());

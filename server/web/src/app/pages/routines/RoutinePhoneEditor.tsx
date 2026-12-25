@@ -38,8 +38,8 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
   const { routine } = draft;
   const [editing, setEditing] = useState<InfoField | null>(null);
   const [reordering, setReordering] = useState(false);
-  /** The row last moved: its name stays in the accent, so the eye can follow it. */
-  const [moved, setMoved] = useState<string | null>(null);
+  /** Read out after a move: the row's name and its new place. */
+  const [announced, setAnnounced] = useState('');
 
   // The focus follows a row that moved or closed, and goes where the page says.
   const [focus, setFocus] = useState<{ key: string } | null>(null);
@@ -58,9 +58,9 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
   const names = routine.variants.map((_, i) => draftVariantName(routine, i));
   const next = routine.variants.length > 0 ? nextVariant(snapshot, routine) : -1;
 
-  const move = (key: string, changed: RoutineDraft) => {
-    setMoved(key);
+  const move = (key: string, changed: RoutineDraft, said: string) => {
     setFocus({ key: `move:${key}` });
+    setAnnounced(said);
     onChange(changed);
   };
 
@@ -137,16 +137,22 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
       <SbBox as="span" aria-hidden="true">
         {icon}
       </SbBox>
-      <SbText variant="title" tone={moved === key ? 'accent' : 'default'} truncate className="min-w-0 grow">
+      <SbText variant="title" truncate className="min-w-0 grow">
         {name}
       </SbText>
       <SbIconButton
         icon="drag"
-        variant="secondary"
+        tone="description"
+        iconSize="md"
         label={label}
         aria-describedby={ids.hint}
         data-row={`move:${key}`}
-        {...drag({ places, at: list.index, onMove: (to) => move(key, moveTo(draft, list, to)) })}
+        {...drag({
+          places,
+          at: list.index,
+          onMove: (to, position) =>
+            move(key, moveTo(draft, list, to), words.movedTo(name, position + 1, places.length)),
+        })}
       />
     </SbBox>
   );
@@ -210,6 +216,9 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
       <SbText variant="body" id={ids.hint} className="sr-only">
         {words.moveHint}
       </SbText>
+      <SbBox aria-live="polite" className="sr-only">
+        {announced}
+      </SbBox>
       <SbBox as="section" aria-labelledby={ids.routine} direction="column" gap="2xs">
         <SbHeading level={2} id={ids.routine}>
           {words.routine}
@@ -232,7 +241,6 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
             label={reordering ? words.done : words.reorder}
             onClick={() => {
               setReordering(!reordering);
-              setMoved(null);
             }}
           />
         </SbBox>

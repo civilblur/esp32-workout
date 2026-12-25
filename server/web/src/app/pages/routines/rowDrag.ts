@@ -66,11 +66,11 @@ export function keyPosition(key: string, at: number, count: number): number | nu
 export const DRAG_ROW = 'data-drag-row';
 
 /**
- * The classes of a row that can be dragged: lifted, it draws over the others with the accent's line; the others
- * glide aside, unless less motion is asked for.
+ * The classes of a row that can be dragged: lifted, it draws over the others in the accent's fill inside the accent's
+ * line (no shadows), a mark nothing else wears; the others glide aside, unless less motion is asked for.
  */
 export const DRAG_ROW_CLASS =
-  'data-[drag=lifted]:relative data-[drag=lifted]:z-10 data-[drag=lifted]:bg-sb-surface ' +
+  'data-[drag=lifted]:relative data-[drag=lifted]:z-10 data-[drag=lifted]:bg-sb-accent-container ' +
   'data-[drag=lifted]:outline data-[drag=lifted]:outline-1 data-[drag=lifted]:-outline-offset-1 ' +
   'data-[drag=lifted]:outline-sb-accent data-[drag=aside]:transition-transform ' +
   'data-[drag=aside]:duration-[var(--sb-duration-short)] motion-reduce:transition-none';
@@ -80,8 +80,8 @@ export interface RowDragOptions {
   places: number[];
   /** This row's index in the list. */
   at: number;
-  /** The row goes to the list's index `to`. */
-  onMove: (to: number) => void;
+  /** The row goes to the list's index `to`, which is its `position` (from 0) among the rows that show. */
+  onMove: (to: number, position: number) => void;
 }
 
 /** The element that scrolls the list up and down: the nearest that scrolls on y, or the page. */
@@ -114,7 +114,7 @@ export function useRowDrag() {
       const to = keyPosition(event.key, places.indexOf(at), places.length);
       if (to === undefined) return;
       event.preventDefault();
-      if (to !== null) onMove(places[to]!);
+      if (to !== null) onMove(places[to]!, to);
     },
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
       if (!event.isPrimary || event.button !== 0 || active.current) return;
@@ -195,7 +195,7 @@ export function useRowDrag() {
           each.removeAttribute('data-drag');
           each.style.transform = '';
         });
-        if (drop && to !== from) onMove(places[to]!);
+        if (drop && to !== from) onMove(places[to]!, to);
       };
       active.current = end;
     },

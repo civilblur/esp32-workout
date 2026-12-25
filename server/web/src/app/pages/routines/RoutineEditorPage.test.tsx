@@ -30,6 +30,8 @@ const variantNames = () =>
     .getAllByRole('button', { name: /^Remove / })
     .map((button) => button.getAttribute('aria-label')!.slice('Remove '.length));
 const tab = (name: string) => screen.getByRole('radio', { name });
+/** What a screen reader is told after a move. */
+const announced = () => document.querySelector<HTMLElement>('[aria-live="polite"]')!;
 const data = (writes: WebWrite[], id: string) => writes.find((w) => w.id === id)!.data;
 const itemIds = (writes: WebWrite[]) =>
   (data(writes, B).items as { exercise_id?: string }[]).map((i) => i.exercise_id ?? 'block');
@@ -144,6 +146,7 @@ test('the handle moves an exercise with the arrow keys and keeps the focus', asy
   await user.keyboard('{ArrowDown}');
   expect(names().slice(0, 2)).toEqual(['Shoulder press', 'Deadlifts']);
   expect(handle('Deadlifts')).toHaveFocus();
+  expect(announced()).toHaveTextContent(words.movedTo('Deadlifts', 2, 5));
   // Past the variant block, which is one entry of the list.
   await user.keyboard('{ArrowDown}');
   expect(names()).toEqual(['Shoulder press', ...SESSION_B1.slice(2, 5), 'Deadlifts', ...SESSION_B1.slice(5)]);
@@ -165,11 +168,16 @@ test('the handle moves a variant’s exercise within its variant', async () => {
 
 test('dragging a row by its handle drops it at another place of the same list', async () => {
   const { user, api } = await openB();
+  // Shoulder press chosen: focus in its row selects it.
+  act(() => sets('Shoulder press').focus());
   // The main list: Deadlifts, Shoulder press, the variant block, Dumbbell reverse raises, Standing calf raises.
   const shown = dragBy(handle('Standing calf raises'), -4 * 64);
   expect(shown).toEqual({ lifted: 'lifted', shown: 'translateY(-256px)' });
   expect(names()[0]).toBe('Standing calf raises');
   expect(handle('Standing calf raises')).toHaveFocus();
+  expect(announced()).toHaveTextContent(words.movedTo('Standing calf raises', 1, 5));
+  // Moving a row is not choosing it: the selected exercise stays.
+  expect(screen.getByRole('region', { name: words.selected })).toHaveTextContent('Shoulder press');
   expect(handle('Standing calf raises').closest('li')).not.toHaveAttribute('data-drag');
   // A variant's exercise stays in its variant, however far it goes.
   const before = names();

@@ -63,11 +63,13 @@ export function RoutineTable(props: RoutineTableProps) {
 
   // A moved row may lose the focus when its element is moved: give it back to its handle.
   const [moved, setMoved] = useState<{ key: string } | null>(null);
+  /** Read out after a move: the row's name and its new place. */
+  const [announced, setAnnounced] = useState('');
   useLayoutEffect(() => {
     if (moved) root.current?.querySelector<HTMLElement>(`[data-move="${CSS.escape(moved.key)}"]`)?.focus();
   }, [moved]);
 
-  const handle = ({ ref, places }: Mover, key: string, label: string) => ({
+  const handle = ({ ref, places }: Mover, key: string, label: string, name: string) => ({
     icon: 'drag' as const,
     tone: 'description' as const,
     label,
@@ -76,8 +78,9 @@ export function RoutineTable(props: RoutineTableProps) {
     ...drag({
       places,
       at: ref.index,
-      onMove: (to) => {
+      onMove: (to, position) => {
         setMoved({ key });
+        setAnnounced(words.movedTo(name, position + 1, places.length));
         onChange(moveTo(draft, ref, to));
       },
     }),
@@ -100,10 +103,13 @@ export function RoutineTable(props: RoutineTableProps) {
         as="li"
         key={row.key}
         data-drag-row=""
-        onFocus={() => props.onSelect(exercise.id)}
+        // Moving a row is not choosing it: the drag handle's focus leaves the selection.
+        onFocus={(event) => {
+          if (!event.target.hasAttribute('data-move')) props.onSelect(exercise.id);
+        }}
         className={`${COLUMNS} min-h-16 border-b border-sb-outline py-sb-xs ${DRAG_ROW_CLASS} ${dashed ? 'border-dashed' : ''}`}
       >
-        <SbIconButton {...handle({ ref, places }, row.key, words.moveLabel(exercise.name))} />
+        <SbIconButton {...handle({ ref, places }, row.key, words.moveLabel(exercise.name), exercise.name)} />
         <MuscleIcon
           primary={exercise.primary}
           secondary={exercise.secondary}
@@ -152,7 +158,12 @@ export function RoutineTable(props: RoutineTableProps) {
       <SbBox direction="row" gap="xs" align="center" className="min-h-16 py-sb-xs">
         {blockAt >= 0 && (
           <SbIconButton
-            {...handle({ ref: { list: 'main', index: blockAt }, places: mainPlaces }, BLOCK_KEY, words.moveBlock)}
+            {...handle(
+              { ref: { list: 'main', index: blockAt }, places: mainPlaces },
+              BLOCK_KEY,
+              words.moveBlock,
+              words.variant,
+            )}
           />
         )}
         <SbBox direction="row" gap="lg" align="center" wrap>
@@ -200,6 +211,9 @@ export function RoutineTable(props: RoutineTableProps) {
       <SbText variant="body" id={hintId} className="sr-only">
         {words.moveHint}
       </SbText>
+      <SbBox aria-live="polite" className="sr-only">
+        {announced}
+      </SbBox>
       <SbScroll axis="x">
         <SbBox ref={root} direction="column" className="min-w-[32rem]">
           <SbBox aria-hidden="true" className={`${COLUMNS} border-b border-sb-outline pb-sb-xs`}>

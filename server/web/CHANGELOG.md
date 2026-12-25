@@ -11,7 +11,9 @@
 
 - The routine editor's rows are dragged by their drag handle with a finger, a pen or a mouse, on both widths: the row
   lifts and follows, the others make room, the page scrolls near its edge, Escape puts it back. On a phone, REORDER
-  shows each row's drag handle in place of move up and move down; the arrow keys on a handle still move its row.
+  shows each row's drag handle in place of move up and move down; the arrow keys on a handle still move its row, and
+  each move is read out ("Deadlifts, 2 of 5"). A lifted row wears the accent's fill inside its line; no accent stays on
+  a moved row. Focusing a drag handle no longer selects its exercise.
 
 ### Fixed
 

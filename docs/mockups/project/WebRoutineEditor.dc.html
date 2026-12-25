@@ -335,7 +335,7 @@ button{cursor:pointer}
             </div>
           </sc-if>
           <sc-if value="{{r.move}}" hint-placeholder-val="{{ false }}">
-            <div style="min-height: 64px; box-sizing: border-box; padding: 8px 0; border-bottom: 1px solid {{c.line}}; outline: {{r.liftOutline}}; outline-offset: -1px; background: {{c.bg}}; position: relative; z-index: {{r.liftZ}}; transform: {{r.liftShift}}; display: flex; align-items: center; gap: 12px">
+            <div style="min-height: 64px; box-sizing: border-box; padding: 8px 0; border-bottom: 1px solid {{c.line}}; outline: {{r.liftOutline}}; outline-offset: -1px; background-color: {{c.bg}}; background-image: linear-gradient({{r.liftBg}}, {{r.liftBg}}); position: relative; z-index: {{r.liftZ}}; transform: {{r.liftShift}}; display: flex; align-items: center; gap: 12px">
               <sc-if value="{{r.icon}}" hint-placeholder-val="{{ true }}">
                 <dc-import name="MuscleIcon" primary="{{r.pri}}" secondary="{{r.sec}}" size="40" theme="{{theme}}" hint-size="22px,40px"></dc-import>
               </sc-if>
@@ -343,7 +343,7 @@ button{cursor:pointer}
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M3 12h6M9 12l5-6h7M9 12l5 6h7"></path></svg>
               </sc-if>
               <span style="flex: 1 1 auto; min-width: 0; font-size: 18px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{r.nameColor}}">{{r.name}}</span>
-              <button type="button" aria-label="{{r.moveAria}}" style="flex-shrink: 0; width: 44px; height: 44px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; cursor: grab; touch-action: none; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.4"></circle><circle cx="15" cy="6" r="1.4"></circle><circle cx="9" cy="12" r="1.4"></circle><circle cx="15" cy="12" r="1.4"></circle><circle cx="9" cy="18" r="1.4"></circle><circle cx="15" cy="18" r="1.4"></circle></svg></button>
+              <button type="button" aria-label="{{r.moveAria}}" style="flex-shrink: 0; width: 44px; height: 44px; border: none; background: none; color: {{c.dim}}; cursor: grab; touch-action: none; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.4"></circle><circle cx="15" cy="6" r="1.4"></circle><circle cx="9" cy="12" r="1.4"></circle><circle cx="15" cy="12" r="1.4"></circle><circle cx="9" cy="18" r="1.4"></circle><circle cx="15" cy="18" r="1.4"></circle></svg></button>
             </div>
           </sc-if>
         </sc-for>
@@ -378,7 +378,7 @@ button{cursor:pointer}
                 <div style="min-height: 64px; box-sizing: border-box; padding: 8px 0; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px">
                   <dc-import name="MuscleIcon" primary="{{r.pri}}" secondary="{{r.sec}}" size="40" theme="{{theme}}" hint-size="22px,40px"></dc-import>
                   <span style="flex: 1 1 auto; min-width: 0; font-size: 18px; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{r.nameColor}}">{{r.name}}</span>
-                  <button type="button" aria-label="{{r.moveAria}}" style="flex-shrink: 0; width: 44px; height: 44px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; cursor: grab; touch-action: none; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.4"></circle><circle cx="15" cy="6" r="1.4"></circle><circle cx="9" cy="12" r="1.4"></circle><circle cx="15" cy="12" r="1.4"></circle><circle cx="9" cy="18" r="1.4"></circle><circle cx="15" cy="18" r="1.4"></circle></svg></button>
+                  <button type="button" aria-label="{{r.moveAria}}" style="flex-shrink: 0; width: 44px; height: 44px; border: none; background: none; color: {{c.dim}}; cursor: grab; touch-action: none; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.4"></circle><circle cx="15" cy="6" r="1.4"></circle><circle cx="9" cy="12" r="1.4"></circle><circle cx="15" cy="12" r="1.4"></circle><circle cx="9" cy="18" r="1.4"></circle><circle cx="15" cy="18" r="1.4"></circle></svg></button>
                 </div>
               </sc-if>
             </sc-for>
@@ -504,9 +504,10 @@ class Component extends DCLogic {
     });
 
     // Phone (RESPONSIVE.md): one column of rows like the device editor. In REORDER mode each row shows its drag handle
-    // (GLOSSARY) at the end, under the thumb: held and dragged with a finger, the row lifts (the accent's line) and the
-    // others make room; the arrow keys on a handle move it one place. The `dragging` tweak shows Reverse raises lifted
-    // halfway up past Variant. Both variant blocks show; the variant tweak is for wide only.
+    // (GLOSSARY) at the end, under the thumb: held and dragged with a finger, the row lifts (the accent's fill inside its
+    // line, a mark nothing else wears) and the others make room; the arrow keys on a handle move it one place. The
+    // `dragging` tweak shows Reverse raises lifted halfway up past Variant. Both variant blocks show; the variant tweak
+    // is for wide only.
     const viewport = this.props.viewport === 'phone' ? 'phone' : 'wide';
     const order = viewport === 'phone' && (this.props.reorder === true || this.props.reorder === 'true');
     const dragging = order && (this.props.dragging === true || this.props.dragging === 'true');
@@ -525,7 +526,7 @@ class Component extends DCLogic {
       { label: 'Short name', value: 'B', aria: 'Change the short name, now B' },
       { label: 'Type', value: 'Full body', aria: 'Change the type, now full body' }
     ];
-    // The row last moved keeps its name in the accent, so the eye can follow it after the drop (as on the device).
+    // The row the `dragging` tweak lifts. No accent stays on a row after its drop: the accent means selected.
     const moved = 'Reverse raises';
     const pRow = (item) => {
       const isVar = !!item.variant;
@@ -536,9 +537,10 @@ class Component extends DCLogic {
         name, pri: isVar ? '' : item.pri, sec: isVar ? '' : item.sec,
         plan: isVar ? 'B1 or B2, one per session' : item.sets + ' × ' + item.reps + ' · rest ' + item.rest + ' s',
         aria: isVar ? '' : name + ', ' + item.sets + ' sets of ' + item.reps + ', rest ' + item.rest + ' seconds. Edit',
-        nameColor: name === moved ? c.accentText : c.fg,
+        nameColor: c.fg,
         moveAria: isVar ? 'Move the variant block' : 'Move ' + name,
         liftOutline: dragging && name === moved ? '1px solid ' + c.accent : 'none',
+        liftBg: dragging && name === moved ? c.accentFill : 'transparent',
         liftZ: dragging && name === moved ? 1 : 0,
         liftShift: !dragging ? 'none' : name === moved ? 'translateY(-36px)' : isVar ? 'translateY(64px)' : 'none'
       };
