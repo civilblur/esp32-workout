@@ -118,7 +118,7 @@ const computed = (selector: string, property: string, pseudo = '') =>
     `[...new Set(Array.from(document.querySelectorAll(${JSON.stringify(selector)}), (e) => getComputedStyle(e, ${JSON.stringify(pseudo || null)}).getPropertyValue(${JSON.stringify(property)})))]`,
   );
 
-test('the dashboard enters once: staggered sections, drawn lines, a count and a wave, then all at rest', async () => {
+test('the dashboard enters once: staggered sections, drawn lines and a wave, then all at rest', async () => {
   await page.goto('/');
   await expect(heading(copy.dashboard.title)).toBeVisible();
   // It moves: the page enters, with its parts' own motions.
@@ -134,12 +134,9 @@ test('the dashboard enters once: staggered sections, drawn lines, a count and a 
   expect(await computed('[data-component="SbPage"] [data-part="column"] > *', 'transform')).toEqual(['none']);
   expect(await computed('[data-component="SbHeatMap"] [data-state]', 'opacity')).toEqual(['1']);
   expect(await computed('[data-component="SbDivider"], [data-component="SbPage"] > *', 'transform')).toEqual(['none']);
-  // THIS WEEK's figure shows itself, not the counter.
+  // THIS WEEK does not count: a count from 0 would show a false figure beside its line.
   const week = page.getByRole('region', { name: copy.dashboard.thisWeek, exact: true });
-  const count = week.locator('[data-part="count"]');
-  await expect(count).toHaveCount(1);
-  expect(await computed('[data-part="count"]', 'visibility', '::after')).toEqual(['hidden']);
-  expect(await computed('[data-part="figure"]', 'color')).not.toContain('rgba(0, 0, 0, 0)');
+  await expect(week.locator('[data-part="count"]')).toHaveCount(0);
   // Nothing loops while idle.
   await page.waitForTimeout(1_000);
   expect(await running()).toBe(0);
@@ -161,6 +158,10 @@ test('stats: the lines draw, the bars grow, the figures count, and all end at re
   expect(await computed('[data-component="SbPointChart"] [data-part="area"]', 'clip-path')).toEqual(['none']);
   expect(await computed('[data-component="SbPointChart"] circle', 'opacity')).toEqual(['1']);
   expect(await computed('[data-component="SbBars"] [data-key]', 'transform')).toEqual(['none']);
+  // The consistency figures counted; at rest each shows its own figure, not the counter.
+  await expect(page.locator('[data-part="count"]')).toHaveCount(3);
+  expect(await computed('[data-part="count"]', 'visibility', '::after')).toEqual(['hidden']);
+  expect(await computed('[data-part="count"] [data-part="figure"]', 'color')).not.toContain('rgba(0, 0, 0, 0)');
 });
 
 test("the menu's marker slides onto the item opened", async () => {

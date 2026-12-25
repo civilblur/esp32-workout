@@ -114,7 +114,6 @@ function ThisWeek({ reply, today }: { reply: TrainingDaysReply | null; today: st
       value={String(count)}
       unit={words.ofTarget(target)}
       tone="accent"
-      countUp
       description={count < target ? words.moreDays(target - count) : words.targetMet}
     />
   );
