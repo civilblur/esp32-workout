@@ -159,6 +159,14 @@ test('chart opacities per theme (heat map, bar band, area)', () => {
   expect(rule(css, ':root')['--sb-opacity-area']).toBe('0.2');
 });
 
+test('exercise picture opacities per theme', () => {
+  const css = renderTokensCss();
+  const picture = (selectors: string) =>
+    ['fill', 'grid', 'ghost'].map((name) => rule(css, selectors)[`--sb-opacity-picture-${name}`]);
+  expect(picture(':root,\n[data-theme="dark"]')).toEqual(['0.16', '0.1', '0.55']);
+  expect(picture('[data-theme="light"]')).toEqual(['0.14', '0.12', '0.5']);
+});
+
 test('token names follow the grammar', () => {
   const names = [...renderTokensCss().matchAll(/(--[\w-]+):/g)].map((match) => match[1]!);
   const grammar = /^--sb-(color|text|space|type|gradient|duration|opacity|font|width)-[a-z0-9]+(-[a-z0-9]+)*$/;

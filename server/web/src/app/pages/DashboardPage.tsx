@@ -8,10 +8,11 @@ import type { TrainingDaysReply } from '../../api/types';
 import { SbBox, SbHeading, SbHeatMap, SbPage, SbReadout, SbText, useSbWidth, type SbHeatWeek } from '../../ds';
 import { addDays, localDay, weekday, weekStart } from '../../model/days';
 import { useReplica, useSnapshot } from '../../model/ReplicaProvider';
-import { suggestNext, variantName, type SuggestionReason } from '../../model/suggestion';
+import { sessionMuscles, suggestNext, variantName, type SuggestionReason } from '../../model/suggestion';
 import { fulfilledThisYear, lastSession, thisWeek, type LastSession } from '../../model/summary';
 import { useApi, useNow } from '../context';
 import { copy } from '../copy';
+import { MuscleIcon } from '../graphics/MuscleIcon';
 import { OfflineNotice, useServerOffline } from '../ServerBanner';
 
 const words = copy.dashboard;
@@ -19,6 +20,9 @@ const words = copy.dashboard;
 /** The weeks the map is given; it draws as many of the newest as fit. */
 const MAP_WEEKS = 52;
 const PHONE_MAP_WEEKS = 16;
+
+/** WebDashboard draws size 72, which its component turns into figures of 0.6 of that. */
+const NEXT_ICON_SIZE = 43;
 
 const columns = {
   wide: 'grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)]',
@@ -125,29 +129,41 @@ function Next() {
   const suggestion = suggestNext(snapshot, now());
   const routine = suggestion && snapshot.routines.find((r) => r.id === suggestion.routineId);
   const reason = suggestion && reasonText(suggestion.reason);
+  const muscles = routine ? sessionMuscles(snapshot, routine, suggestion.variantIndex) : null;
+  const trained = muscles ? [...muscles.primary, ...muscles.secondary] : [];
   return (
-    <SbBox direction="column" gap="2xs">
-      <Label text={words.next} />
-      {!suggestion || !routine ? (
-        <SbText variant="body" tone="description">
-          {words.noRoutine}
-        </SbText>
-      ) : (
-        <>
-          <SbBox direction="row" gap="xs" align="center" wrap>
-            <SbText variant="headline">{routine.name}</SbText>
-            {suggestion.variantIndex >= 0 && (
-              <SbText variant="headline" tone="accent">
-                {variantName(routine, suggestion.variantIndex)}
+    <SbBox direction="row" gap="md" align="start" justify="between">
+      <SbBox direction="column" gap="2xs" className="min-w-0">
+        <Label text={words.next} />
+        {!suggestion || !routine ? (
+          <SbText variant="body" tone="description">
+            {words.noRoutine}
+          </SbText>
+        ) : (
+          <>
+            <SbBox direction="row" gap="xs" align="center" wrap>
+              <SbText variant="headline">{routine.name}</SbText>
+              {suggestion.variantIndex >= 0 && (
+                <SbText variant="headline" tone="accent">
+                  {variantName(routine, suggestion.variantIndex)}
+                </SbText>
+              )}
+            </SbBox>
+            {reason && (
+              <SbText variant="body" tone="description">
+                {reason}
               </SbText>
             )}
-          </SbBox>
-          {reason && (
-            <SbText variant="body" tone="description">
-              {reason}
-            </SbText>
-          )}
-        </>
+          </>
+        )}
+      </SbBox>
+      {muscles && trained.length > 0 && (
+        <MuscleIcon
+          {...muscles}
+          view="both"
+          size={NEXT_ICON_SIZE}
+          label={copy.trains(trained.map((group) => copy.groups[group]).join(', '))}
+        />
       )}
     </SbBox>
   );

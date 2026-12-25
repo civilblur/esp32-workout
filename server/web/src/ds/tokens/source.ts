@@ -132,6 +132,12 @@ const chartOpacity: Record<SbTheme, Record<'heat-day' | 'heat-empty' | 'band', n
   light: { 'heat-day': 0.78, 'heat-empty': 0.08, band: 0.06 },
 };
 
+/** ExercisePicture.dc.html: the end pose's fill, the grid and the dashed start pose. */
+const pictureOpacity: Record<SbTheme, Record<'picture-fill' | 'picture-grid' | 'picture-ghost', number>> = {
+  dark: { 'picture-fill': 0.16, 'picture-grid': 0.1, 'picture-ghost': 0.55 },
+  light: { 'picture-fill': 0.14, 'picture-grid': 0.12, 'picture-ghost': 0.5 },
+};
+
 const FONT_FAMILY = "'Saira Variable', 'Saira', system-ui, sans-serif";
 
 /** The type roles (ruling W4); each takes the text step of the same name. */
@@ -204,7 +210,7 @@ function themeColors(theme: SbTheme): string[] {
   for (const [key, hex] of Object.entries(groupColors(theme))) {
     lines.push(`--sb-color-group-${key}: ${channels(hex).join(' ')}`);
   }
-  for (const [name, value] of Object.entries(chartOpacity[theme])) {
+  for (const [name, value] of Object.entries({ ...chartOpacity[theme], ...pictureOpacity[theme] })) {
     lines.push(`--sb-opacity-${name}: ${value}`);
   }
   return lines;

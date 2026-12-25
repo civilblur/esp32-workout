@@ -7,6 +7,7 @@ import { seedRecords } from '../../../test/snapshot';
 import { ApiError, type ApiClient } from '../../api/client';
 import type { PulledRecord, TrainingDaysReply } from '../../api/types';
 import { SbProvider } from '../../ds';
+import type { MuscleGroup } from '../../model/records';
 import { Replica } from '../../model/replica';
 import { ReplicaProvider } from '../../model/ReplicaProvider';
 import { AppServicesProvider } from '../context';
@@ -112,6 +113,33 @@ test('the mockup numbers', async () => {
   expect(block('LAST SESSION')).toHaveTextContent('Routine A · A1');
 });
 
+test('the next routine shows the muscles of its next session, front and back', async () => {
+  await open({ records: [...seedRecords, ...session21Dec()] });
+  const icon = within(block('NEXT')).getByRole('img');
+  // Primary groups first, each once; a group that is primary anywhere is not listed again.
+  const next = seedOf('routine', 'Routine B').data as {
+    items: { exercise_id?: string }[];
+    variants: { exercise_id: string }[][];
+  };
+  // The session's order: the variant sits where the variant block is.
+  const listed = next.items.flatMap((item) => (item.exercise_id ? [item] : next.variants[0]!));
+  const trained = listed.flatMap((item) => {
+    const exercise = seedRecords.find((r) => r.id === item.exercise_id)?.data;
+    return exercise ? [exercise as { primary: MuscleGroup; secondary: MuscleGroup[] }] : [];
+  });
+  const primary = [...new Set(trained.map((e) => e.primary))];
+  const all = [...new Set([...primary, ...trained.flatMap((e) => e.secondary)])];
+  expect(icon).toHaveAccessibleName(`Trains ${all.map((group) => copy.groups[group]).join(', ')}`);
+  const svgs = [...icon.querySelectorAll('svg')];
+  expect(svgs.map((svg) => svg.getAttribute('data-view'))).toEqual(['front', 'back']);
+  // WebDashboard draws size 72, which its component turns into figures of 0.6 of that.
+  expect(svgs.map((svg) => svg.getAttribute('height'))).toEqual(['43', '43']);
+  const solid = [...icon.querySelectorAll<SVGPathElement>('path')].filter(
+    (path) => path.style.fill !== 'none' && path.style.fillOpacity === '',
+  );
+  expect(new Set(solid.map((path) => path.dataset.region))).toEqual(new Set(primary));
+});
+
 test('an empty database', async () => {
   await open({ api: { trainingDays: () => Promise.resolve(reply(week('2026-12-21'))) } });
   expect(block('LAST SESSION')).toHaveTextContent('No session yet');
@@ -125,6 +153,7 @@ test('an empty database', async () => {
 test('no routine at all', async () => {
   await open({ records: [] });
   expect(block('NEXT')).toHaveTextContent('No routines yet');
+  expect(within(block('NEXT')).queryByRole('img')).not.toBeInTheDocument();
 });
 
 test('the target met, and a session today or yesterday', async () => {

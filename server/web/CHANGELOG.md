@@ -18,6 +18,8 @@
 
 ### Added
 
+- App graphics (`src/app/graphics`): `MuscleIcon`, `ExercisePicture` with the 15 seed drawings, the
+  `--sb-opacity-picture-*` tokens, and the muscle icon of the dashboard's next routine.
 - The dashboard (`src/app/pages/DashboardPage.tsx`): this week, the next routine, the last session, the training-days
   map and the year's fulfilled weeks.
 - The app's frame (`src/app`): the router, the first account and the login, the shell with its navigation and the

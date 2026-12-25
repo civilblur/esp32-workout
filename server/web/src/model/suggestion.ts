@@ -82,6 +82,14 @@ export function sessionItems(routine: Routine, variantIndex: number): ExerciseIt
   return items;
 }
 
+/** What a session on that variant trains, each group once; a group that is primary anywhere is not secondary. */
+export function sessionMuscles(s: Snapshot, routine: Routine, variantIndex: number) {
+  const trained = sessionItems(routine, variantIndex).flatMap((item) => findShown(s, item) ?? []);
+  const primary = [...new Set(trained.flatMap((e) => e.primary ?? []))];
+  const secondary = [...new Set(trained.flatMap((e) => e.secondary))].filter((group) => !primary.includes(group));
+  return { primary, secondary };
+}
+
 function readPast(s: Snapshot, nowMs: number): Past {
   const counted = new Map(countedSessions(s).map((session) => [session.id, session]));
   const exercises = new Map(s.exercises.filter(hasStoredName).map((e) => [e.id, e]));

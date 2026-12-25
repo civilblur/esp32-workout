@@ -28,6 +28,8 @@ export const copy = {
     calves: 'Calves',
     traps: 'Traps',
   },
+  /** What a muscle icon says: the groups it colours. */
+  trains: (groups: string) => `Trains ${groups}`,
   dashboard: {
     title: 'DASHBOARD',
     thisWeek: 'THIS WEEK',

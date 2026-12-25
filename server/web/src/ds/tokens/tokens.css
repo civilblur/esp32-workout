@@ -87,6 +87,9 @@
   --sb-opacity-heat-day: 0.5;
   --sb-opacity-heat-empty: 0.12;
   --sb-opacity-band: 0.08;
+  --sb-opacity-picture-fill: 0.16;
+  --sb-opacity-picture-grid: 0.1;
+  --sb-opacity-picture-ghost: 0.55;
 }
 
 [data-theme="light"] {
@@ -117,6 +120,9 @@
   --sb-opacity-heat-day: 0.78;
   --sb-opacity-heat-empty: 0.08;
   --sb-opacity-band: 0.06;
+  --sb-opacity-picture-fill: 0.14;
+  --sb-opacity-picture-grid: 0.12;
+  --sb-opacity-picture-ghost: 0.5;
 }
 
 :root,

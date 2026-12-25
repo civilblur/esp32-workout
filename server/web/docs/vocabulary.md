@@ -81,6 +81,9 @@ Tailwind's default text sizes are cleared.
 | `heat-day` | A training day's share of `on-surface` in the heat map |
 | `heat-empty` | A day without training, likewise |
 | `band` | The tint behind the highlighted bar |
+| `picture-fill` | The fill of an exercise picture's end pose (share of `accent`) |
+| `picture-grid` | An exercise picture's grid, likewise |
+| `picture-ghost` | An exercise picture's dashed start pose (share of `on-surface`) |
 | `group` | A muscle group's colour; the key follows (`color-group-chest`) |
 | `gradient` | See the categories |
 | `fade` | An angled fade of a fill (`gradient-accent-fade`) |
