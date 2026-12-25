@@ -221,6 +221,18 @@ eviction accepted; permission hardening stops at 0700/0600 + umask + exact names
 
 ## Carry into plan 6 (Home Assistant), from plan 3c Task 10's review
 
+- Light follow (REQUIREMENTS A5-A8): built in esp32-music-display (main 22202d58) as RELATIVE BRIGHTNESS. Copy the
+  logic only (read-only repo; our screens are our own): the pure rule
+  `components/screen_schedule/include/screen_schedule/model/relative_brightness.h` + `src/model/relative_brightness.cpp`
+  (screen = least + min(light/strongest, 1) × (BRIGHTNESS − least), 5 % steps; light off counts only sunset to sunrise;
+  unavailable keeps the last value), tests `tests/host/screen_schedule/relative_brightness_test.cpp`; the backlight
+  rules in `src/service/schedule_service.cpp` + `.h` (followed level replaces fixed brightness; auto-dim compares
+  against the followed level; 1 s follow fade separate from the dim fade; alert wake vs touch wake; light on = arrival;
+  a touch while dark wakes for 30 s); HA watch + wiring in `main/app_start.cpp` (search relative_brightness) and the
+  light domain in `components/home_assistant/include/home_assistant/model/entity_domains.h`. Why and traps:
+  `docs/research/relative-brightness.md`, `docs/features/screen_schedule.md` → "Relative brightness" (a group reports
+  the mean of its lamps that are on, so turning off its dimmest lamp makes the screen brighter).
+
 - MUSIC redraws on every `on_changed`: send real changes only, and measure the ring on the board.
 - Titles with glyphs outside the fonts draw blank.
 
