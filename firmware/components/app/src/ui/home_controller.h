@@ -12,6 +12,7 @@
 #include "history/model/home_summary.h"
 #include "history/ui/home_screen.h"
 #include "lvgl.h"
+#include "reminder/model/reminder.h"
 #include "ui_kit/widgets.h"
 
 namespace app::ui {
@@ -56,6 +57,7 @@ class HomeController {
   bool can_open_pill_ = false;
   ui_kit::Layer layer_{nullptr, nullptr};
   uint32_t tick_ = 0;  // the newest posted tick; older ones do nothing
+  std::optional<reminder::Notice> shown_notice_;  // the banner HOME on show has; none before its first update
 };
 
 }  // namespace app::ui

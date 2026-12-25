@@ -48,7 +48,10 @@ SessionController::SessionController(const AppPorts& ports, const std::optional<
   }
 }
 
-SessionController::~SessionController() { *alive_ = false; }
+SessionController::~SessionController() {
+  *alive_ = false;
+  if (is_keeping_screen_on_) ports_.screen.set_kept_on(false);
+}
 
 void SessionController::log(std::string_view line) const {
   if (ports_.log) ports_.log(line);
@@ -72,6 +75,10 @@ bool SessionController::open() {
       },
       LV_EVENT_DELETE, new std::pair<std::weak_ptr<bool>, SessionController*>(alive_, this));
   add_media_bar();
+  // GLOSSARY "Kept on": while this screen shows, the screen neither sleeps, times out nor dims (a rest is never cut
+  // short by a dark screen). ‹ HOME lets go.
+  is_keeping_screen_on_ = true;
+  ports_.screen.set_kept_on(true);
   update();  // posts the tick
   return true;
 }
@@ -257,6 +264,10 @@ void SessionController::update() {
   }
   const session::ui::SessionView view = make_view(now);
   session::ui::update_session_screen(screen_, view);
+  // The rest ran out: an alert wake (GLOSSARY), the brightness until a touch.
+  const bool is_rest_over = view.rest.is_shown && view.rest.is_over;
+  if (is_rest_over && !was_rest_over_) ports_.screen.start_alert_wake();
+  was_rest_over_ = is_rest_over;
   post_tick(now, view.rest.is_shown);
 }
 

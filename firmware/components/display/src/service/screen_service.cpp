@@ -35,6 +35,8 @@ ScreenService::ScreenService(shared::KvStore& store, shared::Clock& clock, share
       get_local_minute_(std::move(get_local_minute)) {}
 
 void ScreenService::start() {
+  if (is_started_) return;  // one tick chain
+  is_started_ = true;
   schedule_ = DisplaySchedule{settings_.read_setting(kScheduleEnabledSetting),
                               read_minute(settings_, kScheduleOffMinuteSetting),
                               read_minute(settings_, kScheduleOnMinuteSetting),

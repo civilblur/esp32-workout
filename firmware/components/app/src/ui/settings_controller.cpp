@@ -3,6 +3,8 @@
 
 #include <utility>
 
+#include "display/model/screen_timeout.h"
+#include "display/ui/screen_views.h"
 #include "settings/ui/settings_page.h"
 #include "sync/ui/sync_status_text.h"
 #include "synced_clock_text.h"
@@ -57,6 +59,14 @@ settings::ui::SettingsView SettingsController::make_view() {
   input.server_value = server_sync::make_server_value(sync, get_synced_clock_text(sync));
   // The appearance on show: it holds also when the theme could not be saved.
   input.theme = ui_kit::get_appearance() == ui_kit::Appearance::light ? settings::Theme::light : settings::Theme::dark;
+  const display::ui::ScreenRows screen = display::ui::make_screen_rows(ports_.screen);
+  input.screen = {.brightness = screen.brightness,
+                  .auto_dim = screen.auto_dim,
+                  .timeout = screen.timeout,
+                  .can_shorten_timeout = screen.can_shorten_timeout,
+                  .can_lengthen_timeout = screen.can_lengthen_timeout,
+                  .sleep = screen.sleep,
+                  .notice = screen.notice};
   input.version = ui_kit::get_version_text();
   input.has_failed = has_failed_;
   input.journal_state = ports_.training.get_status().state;
@@ -82,6 +92,26 @@ settings::ui::SettingsView SettingsController::make_view() {
         case RowId::heads_up:
           row.on_less = stepper(SettingKey::heads_up, -1);
           row.on_more = stepper(SettingKey::heads_up, 1);
+          break;
+        case RowId::brightness:
+        case RowId::auto_dim:
+        case RowId::sleep: {
+          const display::ui::ScreenPage page = row.id == RowId::brightness ? display::ui::ScreenPage::brightness
+                                               : row.id == RowId::auto_dim ? display::ui::ScreenPage::auto_dim
+                                                                           : display::ui::ScreenPage::sleep;
+          row.on_tap = [this, alive, page] {
+            if (alive.expired() || !hooks_.open_screen_page) return;
+            open_page([open = hooks_.open_screen_page, page] { open(page); });
+          };
+          break;
+        }
+        case RowId::screen_off_after:
+          row.on_less = [this, alive] {
+            if (!alive.expired()) step_timeout(-1);
+          };
+          row.on_more = [this, alive] {
+            if (!alive.expired()) step_timeout(1);
+          };
           break;
         case RowId::theme:
           row.on_select = [this, alive](int32_t index) {
@@ -128,6 +158,12 @@ void SettingsController::step(SettingKey key, int32_t delta) {
     ++edit_;
     post_write();
   }
+  refresh();
+}
+
+// Screen off after: stored in NVS `display` at once (a device setting, not a record).
+void SettingsController::step_timeout(int32_t delta) {
+  ports_.screen.write_timeout_s(display::step_timeout_s(ports_.screen.get_timeout_s(), delta));
   refresh();
 }
 

@@ -47,7 +47,7 @@ class ScreenService final : public ScreenControl {
                 std::function<void(float pct)> set_backlight, std::function<int64_t()> get_touch_idle_ms,
                 std::function<bool()> is_clock_known, std::function<int32_t()> get_local_minute);
 
-  // Reads the settings, applies the brightness, ticks every kScheduleTickMs.
+  // Reads the settings, applies the brightness, ticks every kScheduleTickMs. Once; a second call does nothing.
   void start();
 
   void write_schedule(const DisplaySchedule& schedule);
@@ -123,6 +123,7 @@ class ScreenService final : public ScreenControl {
   int32_t auto_dim_s_ = 0;
   int32_t dim_by_pct_ = 0;
   bool is_dim_in_sleep_hours_only_ = false;
+  bool is_started_ = false;
   bool is_kept_on_ = false;
   int64_t wake_until_ms_ = 0;
   bool has_presence_sensor_ = false;

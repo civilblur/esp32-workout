@@ -101,6 +101,8 @@ class SessionController {
   std::map<journal::RecordId, Values> values_;  // what the form was set to, per exercise, until logged
   std::optional<copy::CopyId> error_;
   bool is_holding_off_ = false;
+  bool is_keeping_screen_on_ = false;  // set_kept_on(true) was called: the destructor lets go
+  bool was_rest_over_ = false;         // the last update's rest had run out (the alert wakes once)
   std::optional<journal::RecordId> extra_set_id_;  // the set whose rest +1 MIN made longer
   int32_t extra_s_ = 0;
   uint32_t tick_ = 0;  // the newest posted tick; older ones do nothing

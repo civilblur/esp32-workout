@@ -15,6 +15,7 @@
 #include "music_controller.h"
 #include "routine_edit_controller.h"
 #include "routines_controller.h"
+#include "screen_settings_controller.h"
 #include "server_controller.h"
 #include "session_controller.h"
 #include "settings/ui/settings_page.h"
@@ -23,6 +24,7 @@
 #include "stats_controller.h"
 #include "sync/ui/sync_status_text.h"
 #include "ui_kit/version_text.h"
+#include "wake_overlay.h"
 #include "wifi_settings_controller.h"
 
 namespace app::ui {
@@ -68,6 +70,10 @@ AppController::~AppController() {
   equipment_.reset();
   wifi_.reset();  // gives the network's callbacks back
   server_.reset();
+  screen_settings_.reset();
+  ports_.screen.on_backlight_changed = {};
+  ports_.screen.log = {};
+  wake_overlay_.reset();
   ports_.training.on_changed = {};
   ports_.network.on_link_changed = {};
   ports_.clock.on_time_known = {};
@@ -177,6 +183,7 @@ void AppController::open_home() {
   setup_.reset();
   boot_.reset();
   log("app: home");
+  start_screen();
   const std::weak_ptr<bool> alive = alive_;
   home_ = std::make_unique<HomeController>(
       ports_, HomeController::Hooks{.on_pill_changed =
@@ -221,6 +228,10 @@ void AppController::open_home() {
                                         .open_server =
                                             [this, alive] {
                                               if (!alive.expired()) open_server();
+                                            },
+                                        .open_screen_page =
+                                            [this, alive](display::ui::ScreenPage page) {
+                                              if (!alive.expired()) open_screen_page(page);
                                             }});
   music_ = std::make_unique<MusicController>(ports_);
   stats_ = std::make_unique<StatsController>(ports_);
@@ -326,6 +337,43 @@ void AppController::open_server() {
   server_->open();
 }
 
+// The screen's rules from the first HOME on (the boot screen and the first-run setup stay lit): the wake overlay
+// follows the backlight, and a touch on it only wakes the screen.
+void AppController::start_screen() {
+  const std::weak_ptr<bool> alive = alive_;
+  wake_overlay_ = std::make_unique<WakeOverlay>([this, alive] {
+    // Not inside the overlay's own event: the wake deletes it.
+    ports_.scheduler.post_job([this, alive] {
+      if (alive.expired()) return;
+      log("screen: woken by a touch");
+      ports_.screen.start_wake();
+    });
+  });
+  ports_.screen.log = [this, alive](std::string_view line) {
+    if (!alive.expired()) log(line);
+  };
+  ports_.screen.on_backlight_changed = [this, alive](bool is_on) {
+    if (!alive.expired() && wake_overlay_) wake_overlay_->set_backlight_on(is_on);
+  };
+  ports_.screen.start();
+}
+
+void AppController::open_screen_page(display::ui::ScreenPage page) {
+  const std::weak_ptr<bool> alive = alive_;
+  ScreenSettingsController::Hooks hooks;
+  hooks.on_page = [this, alive](lv_obj_t* status_bar) {
+    if (alive.expired()) return;
+    adopt_screen();  // the frame goes
+    page_bar_ = status_bar;
+    set_page_status();
+  };
+  hooks.on_close = [this, alive] {
+    if (!alive.expired()) close_to_settings();
+  };
+  screen_settings_ = std::make_unique<ScreenSettingsController>(ports_, std::move(hooks));
+  screen_settings_->open(page);
+}
+
 void AppController::open_routine(std::optional<journal::RecordId> routine_id) {
   const std::weak_ptr<bool> alive = alive_;
   RoutineEditController::Hooks hooks;
@@ -358,6 +406,7 @@ void AppController::close_to_settings() {
   equipment_.reset();
   wifi_.reset();
   server_.reset();
+  screen_settings_.reset();
   show_tab(app_shell::AppTab::settings);
   settings_->restore_scroll();
 }

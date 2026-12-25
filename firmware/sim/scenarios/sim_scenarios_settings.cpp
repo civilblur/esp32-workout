@@ -151,7 +151,7 @@ void open_bottom() {
 void show_theme_row() {
   lv_obj_scroll_to_y(get_list(), 0, LV_ANIM_OFF);
   settle();
-  lv_obj_scroll_to_view_recursive(get_row(2, 0), LV_ANIM_OFF);
+  lv_obj_scroll_to_view_recursive(get_row(2, 4), LV_ANIM_OFF);  // Theme, under the screen's rules
   settle();
 }
 

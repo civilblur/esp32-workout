@@ -64,12 +64,24 @@ SettingsView make_settings_view(const SettingsInput& input) {
        .rows = {make_link_row(RowId::weight_plates, CopyId::weight_plates,
                               format_text(CopyId::plates_count, std::to_string(input.plate_count))),
                 make_link_row(RowId::handles, CopyId::handles, handles)}});
-  view.sections.push_back({.label = get_text(CopyId::settings_screen),
-                           .rows = {{.id = RowId::theme,
-                                     .kind = RowKind::segmented,
-                                     .label = get_text(CopyId::theme),
-                                     .options = {get_text(CopyId::theme_dark), get_text(CopyId::theme_light)},
-                                     .selected = input.theme == Theme::light ? 1 : 0}}});
+  const ScreenValues& screen = input.screen;
+  view.sections.push_back(
+      {.label = get_text(CopyId::settings_screen),
+       .rows = {make_link_row(RowId::brightness, CopyId::brightness, screen.brightness),
+                make_link_row(RowId::auto_dim, CopyId::auto_dim, screen.auto_dim),
+                {.id = RowId::screen_off_after,
+                 .kind = RowKind::stepper,
+                 .label = get_text(CopyId::screen_off_after),
+                 .value = screen.timeout,
+                 .can_less = screen.can_shorten_timeout,
+                 .can_more = screen.can_lengthen_timeout},
+                make_link_row(RowId::sleep, CopyId::sleep, screen.sleep),
+                {.id = RowId::theme,
+                 .kind = RowKind::segmented,
+                 .label = get_text(CopyId::theme),
+                 .options = {get_text(CopyId::theme_dark), get_text(CopyId::theme_light)},
+                 .selected = input.theme == Theme::light ? 1 : 0}},
+       .notice = screen.notice});
   view.sections.push_back(
       {.label = get_text(CopyId::settings_connections),
        .rows = {make_link_row(RowId::wifi, CopyId::setup_wifi_title,
