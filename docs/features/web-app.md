@@ -10,13 +10,29 @@ Docker container serves it on port 8787. Mockups: `docs/mockups/project/Web*.dc.
 | Page | Address | What it does |
 | --- | --- | --- |
 | Log in, First account | any, before the app | While no account exists, the first account is made here; it asks for the SETUP TOKEN, which is in the server's log at start (`server/README.md`, "First account"). Otherwise LOG IN |
-| Dashboard | `/` | This week against the weekly target, the next routine with its reason, the last session, the training-days map and the year's fulfilled weeks |
+| Dashboard | `/` | This week against the weekly target, the last session, the training-days map and the year's fulfilled weeks, then the next routine (below) |
 | Stats | `/stats`, `?range=4w`, `6m`, `1y`, `all` (12W without one) | A card per exercise that opens a large chart (TOP SET or VOLUME); muscle groups per week (Sets or Volume); consistency; the session log with HIDE and UNHIDE |
 | Routines | `/routines`, `/routines/:id` (`new`) | The list, and the editor: name, short name, type, the exercises in session order with sets, reps and rest, variants, reordering (below), the selected exercise's panel, EDIT ROTATION, DELETE ROUTINE |
 | Exercises | `/exercises`, `/exercises/:id` (`new`) | The list with search, and the editor: name, muscle groups, equipment and handle, rest, note, the picture; DELETE EXERCISE |
 | Equipment | `/equipment` | Weight chips and handles, and LOAD A DUMBBELL, which draws one dumbbell from what is typed |
 | Settings | `/settings` | TRAINING (weekly target, reminder after, heads-up, REST ALARM), DEVICES (remove, PAIR A DEVICE), ACCOUNTS (change password, ADD USER, REMOVE) |
 | MORE | `/more` | Below 900 px: the way to Equipment and Settings, the device status and LOG OUT |
+
+## Dashboard
+
+One composed page, as the device's HOME (DESIGN-LANGUAGE "Home screen"; mockups `WebDashboard.dc.html` and
+`WebDashboardPhone.dc.html`): THIS WEEK is the one big number (72 px, accent, the target `/ 2` beside it, the days
+still to go under it), LAST SESSION beside it in a smaller figure with the routine and variant done, TRAINING DAYS
+across the page with the year's fulfilled weeks, and NEXT at the foot as one slim split bar (GLOSSARY): a line over
+it, the label with the reason at that line's end (none for the plain rotation: NEXT says it already), over the
+routine and its variant in accent. No muscle figures and no button words. The whole bar is one link, to the routine's
+editor, so it ends in the web's forward chevron (a page opens) rather than taking the device's look for starting a
+session. A reason too long for the label line goes under NEXT rather than being cut. The bar's text lines up with the
+page's edge and its line runs past it, to the screen's edges on a phone. On a phone THIS WEEK's line wraps under the
+number so LAST SESSION keeps its room.
+
+The device's OTHER ROUTINE part and IN PROGRESS wait for the web session (plan 5b): until then the web starts no
+session, so the bar has no chevron part, and ROUTINES in the menu lists the others.
 
 ## Reordering a routine
 
