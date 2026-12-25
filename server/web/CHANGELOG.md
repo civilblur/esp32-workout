@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- On a phone, the exercise editor's EQUIPMENT and REST no longer take a height of their own, which left a blank gap.
 - An exercise the device cannot read (`name`, `primary`, `secondary` or `equipment`) counts no sets, as on the device.
 - `SbPage`'s header line no longer shows under the title of every card inside a page.
 - The dumbbell drawing's chip labels take two lines where they would run into each other. The Routines card's rows
