@@ -365,6 +365,7 @@ struct TextEntrySpec {
   size_t max_bytes = 0;
   bool allows_empty = false;  // the return key is ready for an empty text
   bool is_multi_line = false;  // three lines (Size::note_field)
+  bool is_password = false;    // a password field (dots, SHOW / HIDE), never multi-line
   std::string return_word;
   std::function<void(std::string)> on_done;  // from the main loop's next pass, never inside the key's event
   std::function<void()> on_back;
@@ -386,7 +387,15 @@ void update_code_boxes(lv_obj_t* boxes, const CodeBoxesSpec& spec);
 // Gap::in_line apart; full width.
 lv_obj_t* make_number_pad(lv_obj_t* parent, std::function<void(char digit)> on_digit, std::function<void()> on_delete);
 // false: every key is drawn off and dim and takes no tap; true: normal again. May be called from a key's own tap.
+// An action key (add_number_pad_action) is left alone: set_button_enabled it.
 void set_number_pad_enabled(lv_obj_t* pad, bool is_enabled);
+// Puts a filled button with these words into the pad's empty cell, left of the 0 (VERIFY). Returns the button.
+lv_obj_t* add_number_pad_action(lv_obj_t* pad, std::string_view words, std::function<void()> on_tap);
+
+// One field for a code of any length (a two-factor code): Size::code_box tall, full width, the digits centred in
+// Role::title, an accent outline (where the typing goes), warn when the code was refused.
+lv_obj_t* make_code_field(lv_obj_t* parent);
+void update_code_field(lv_obj_t* field, std::string_view digits, bool is_wrong);
 
 // ---- Frames and layers (DESIGN-LANGUAGE "Close or back") ----
 
@@ -421,9 +430,11 @@ struct LayerParts {
 LayerParts split_layer_body(const Layer& layer);
 
 // A confirm box (GLOSSARY "Layer"): a small cut frame in the middle with text (Role::body), CANCEL and the named
-// action side by side; no close glyph. Either button closes it, then calls its callback.
+// action side by side; no close glyph. Either button closes it, then calls its callback. detail (may be empty): a
+// second paragraph under the text, dim, that says what the action stops.
 void open_confirm(lv_obj_t* screen, std::string_view text, std::string_view action, ButtonStyle action_style,
-                  std::function<void()> on_action, std::function<void()> on_cancel = {});
+                  std::function<void()> on_action, std::function<void()> on_cancel = {},
+                  std::string_view detail = {});
 
 // ---- Steppers and the split button ----
 

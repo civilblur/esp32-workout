@@ -51,6 +51,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Core due | Fewer than 2 sessions this week had a set with abs/core as its main group. | |
 | Wi-Fi page | Settings → Wi-Fi: the joined network (tap: forget it), the other saved networks (tap: join) and JOIN ANOTHER NETWORK, which opens the setup's network list with a back. | Setup |
 | Server page | Settings → Server: the address, the sync state, PAIR or UNPAIR. | Wi-Fi page |
+| Home Assistant page | Settings → Home Assistant: logged out, the login form (URL with FIND, user name, password, LOG IN; then the two-factor code when Home Assistant asks); logged in, the URL, the user name, the Home Assistant status and LOG OUT. | Server page |
 | Joined network | The network the device is connected to now. | Saved network |
 | Saved network | A network that joined before and whose password the device keeps; it joins one by itself. FORGET removes it. | Joined network |
 | Weekly target | How many training days a week you aim for (default 2; adjustable). Owner's words: "2 full body workouts a week", then "two lighted dots for each week". | |

@@ -110,7 +110,7 @@ void close_layer(Layer& layer) {
 }
 
 void open_confirm(lv_obj_t* screen, std::string_view text, std::string_view action, ButtonStyle action_style,
-                  std::function<void()> on_action, std::function<void()> on_cancel) {
+                  std::function<void()> on_action, std::function<void()> on_cancel, std::string_view detail) {
   lv_obj_t* root = make_backdrop(screen);
   lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(root, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -119,6 +119,7 @@ void open_confirm(lv_obj_t* screen, std::string_view text, std::string_view acti
   lv_obj_set_style_pad_row(frame, gap(Gap::between_cards), 0);
   tags::tag(frame, tags::Kind::container).gap = Gap::between_cards;
   paragraph(frame, Role::body, text);
+  if (!detail.empty()) paragraph(frame, Role::body, detail, Tone::quiet);
 
   lv_obj_t* buttons = line(frame, Gap::in_line);
   lv_obj_set_width(buttons, LV_PCT(100));

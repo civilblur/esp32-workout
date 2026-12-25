@@ -1,4 +1,4 @@
-// Copied from esp32-music-display tests/host/home_assistant/ha_service_login_test.cpp at a4cb6b61; changed: this repo's fakes, no pattern lock or `session` migration; 401, one refresh at a time, 403 page and log tests added; status connecting during the boot refresh
+// Copied from esp32-music-display tests/host/home_assistant/ha_service_login_test.cpp at a4cb6b61; changed: this repo's fakes, no pattern lock or `session` migration; 401, one refresh at a time, 403 page and log tests added; status connecting during the boot refresh; login errors as kinds
 #include "home_assistant/service/ha_service.h"
 
 #include <doctest/doctest.h>
@@ -17,6 +17,7 @@
 #include "home_assistant/model/ha_session.h"
 
 using home_assistant::HaStatus;
+using home_assistant::LoginErrorKind;
 using home_assistant::LoginOutcome;
 using home_assistant::LoginOutcomeKind;
 using shared::Error;
@@ -110,7 +111,7 @@ TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: asks for a two-factor code wh
   CHECK(http.pending.back().request.body.find("\"code\":\"123456\"") != std::string::npos);
   http.send_reply(2, 200, R"({"type":"form","flow_id":"f1","step_id":"mfa","errors":{"base":"invalid_code"}})");
   CHECK(last_outcome->kind == LoginOutcomeKind::failed);
-  CHECK(last_outcome->error_text == "Wrong code");
+  CHECK(last_outcome->error.kind == LoginErrorKind::wrong_code);
 }
 
 TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: reports wrong credentials") {
@@ -118,14 +119,14 @@ TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: reports wrong credentials") {
   http.send_reply(0, 200, kInitForm);
   http.send_reply(1, 200, R"({"type":"form","flow_id":"f1","step_id":"init","errors":{"base":"invalid_auth"}})");
   CHECK(last_outcome->kind == LoginOutcomeKind::failed);
-  CHECK(last_outcome->error_text == "Wrong username or password");
+  CHECK(last_outcome->error.kind == LoginErrorKind::wrong_credentials);
 }
 
 TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: reports an unreachable Home Assistant") {
   service.start_login("homeassistant.local", "caw", "pw");
   http.send_failure(0, Error::network_unreachable);
   CHECK(last_outcome->kind == LoginOutcomeKind::failed);
-  CHECK(last_outcome->error_text == "Can't reach Home Assistant");
+  CHECK(last_outcome->error.kind == LoginErrorKind::unreachable);
 }
 
 TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a reply to an older login is dropped") {

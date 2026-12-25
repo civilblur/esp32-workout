@@ -8,6 +8,7 @@
 
 #include "app/model/start_plan.h"
 #include "history/service/training_store.h"
+#include "home_assistant/service/ha_service.h"
 #include "journal/model/record_time.h"
 #include "local_time/service/clock_service.h"
 #include "logbook/port/event_log.h"
@@ -37,6 +38,8 @@ struct AppPorts {
   media::MediaSource& media;
   // Sync with the server (the status bar's word); start_app starts it and tells it the link. A safe start doesn't.
   server_sync::SyncService& sync;
+  // Home Assistant: the Settings row and the Home Assistant page show its status and make or end its login.
+  ::home_assistant::HaService& home_assistant;  // qualified: the member's name is the namespace's
   // The time a new record gets (app/model/record_time_source.h).
   std::function<journal::RecordTime()> record_time;
   // The board's restart (the safe start's "Start again" and its 30 min retry). Empty: none.

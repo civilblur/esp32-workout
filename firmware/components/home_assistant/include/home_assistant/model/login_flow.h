@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/include/home_assistant/model/login_flow.h at a4cb6b61; changed: this device's client id
+// Copied from esp32-music-display components/home_assistant/include/home_assistant/model/login_flow.h at a4cb6b61; changed: this device's client id; login errors as kinds, not English (the page maps them to copy rows)
 #pragma once
 
 #include <string>
@@ -33,16 +33,28 @@ std::string encode_code_exchange(std::string_view auth_code);
 std::string encode_token_refresh(std::string_view refresh_token);
 std::string encode_form_value(std::string_view value);  // RFC 3986 unreserved kept, the rest %XX
 
-// The login form's errors that are about the Home Assistant URL; the form marks and focuses that field instead of
-// repeating the URL.
-inline constexpr std::string_view kUnreachableErrorText = "Can't reach Home Assistant";
-inline constexpr std::string_view kCertificateErrorText = "Home Assistant's certificate isn't trusted";
+// Why a login failed, for the login form's error line (the page maps it to a copy row). Known Home Assistant abort
+// reasons get their own kind; an unknown one is refused, named as given.
+enum class LoginErrorKind {
+  unreachable,        // can't reach Home Assistant (the URL is wrong, or it is down)
+  certificate,        // Home Assistant's certificate isn't trusted
+  wrong_credentials,  // invalid_auth
+  wrong_code,         // invalid_code: the two-factor step may be tried again
+  not_allowed,        // user_not_allowed, not_allowed
+  expired,            // login_expired, invalid_flow
+  refused,            // anything else: `reason` says what
+  storage_failed,     // logged in, but the session could not be stored
+};
 
-// The login screen's error line, from the spec's Copy table (and the UI brief's copy delta). Known Home Assistant
-// abort reasons read as plain English; an unknown one is named as given.
-std::string make_login_error_text(shared::Error error, std::string_view error_code);
+struct LoginError {
+  LoginErrorKind kind = LoginErrorKind::refused;
+  std::string reason = {};  // refused: Home Assistant's error code or abort reason, else the error's name
+};
 
-// Whether an error from make_login_error_text is about the Home Assistant URL (can't reach it, untrusted certificate).
-bool is_ha_url_error_text(std::string_view error_text);
+LoginError make_login_error(shared::Error error, std::string_view error_code);
+
+// Whether a login error is about the Home Assistant URL (can't reach it, untrusted certificate): the form marks that
+// field instead of the credentials.
+bool is_ha_url_error(LoginErrorKind kind);
 
 }  // namespace home_assistant

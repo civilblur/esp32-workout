@@ -157,10 +157,10 @@ void open_server_row() {
   const auto check_rows = [] {
     lv_obj_t* list = get_child(get_child(lv_screen_active(), 1), 0);
     lv_obj_t* block = get_child(list, 3 * 3 + 1);
-    expect(lv_obj_get_child_count(block) == 2, "CONNECTIONS has no two rows");
-    if (lv_obj_get_child_count(block) != 2) return;
+    expect(lv_obj_get_child_count(block) == 3, "CONNECTIONS has no three rows");
+    if (lv_obj_get_child_count(block) != 3) return;
     lv_obj_t* wifi = get_child(block, 0);
-    lv_obj_t* server = get_child(block, 1);
+    lv_obj_t* server = get_child(block, 2);  // after Home Assistant
     expect(get_area(get_child(server, -1)).x2 == 459, "the Server row's chevron does not end at x 459");
     expect(get_area(get_child(server, 1)).x2 == get_area(get_child(wifi, 1)).x2,
            "the Server value is not right-aligned as Wi-Fi's");

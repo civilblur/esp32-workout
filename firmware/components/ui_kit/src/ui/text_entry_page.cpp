@@ -38,10 +38,21 @@ lv_obj_t* open_text_entry_page(const TextEntrySpec& spec) {
   lv_obj_set_scroll_dir(page.column, LV_DIR_NONE);  // the keyboard stays pinned; the page does not move
 
   text(page.column, Role::label, spec.label);
-  lv_obj_t* field = make_text_field(page.column, spec.text, {});
+  lv_obj_t* field = nullptr;
+  lv_obj_t* textarea = nullptr;
+  if (spec.is_password) {
+    const auto words = [](copy::CopyId id) {
+      return BilingualText{std::string(copy::get_copy(id, copy::Language::en)), {}};
+    };
+    field = make_password_field(page.column, spec.text, words(copy::CopyId::show_password),
+                                words(copy::CopyId::hide_password), false);
+    textarea = get_password_field_textarea(field);
+  } else {
+    field = make_text_field(page.column, spec.text, {});
+    textarea = get_text_field_textarea(field);
+    if (spec.is_multi_line) make_multi_line(field, textarea);
+  }
   set_gap_before(field, Gap::tight);
-  lv_obj_t* textarea = get_text_field_textarea(field);
-  if (spec.is_multi_line) make_multi_line(field, textarea);
 
   const size_t max_bytes = spec.max_bytes;
   const bool allows_empty = spec.allows_empty;

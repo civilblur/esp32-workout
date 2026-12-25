@@ -18,6 +18,7 @@ namespace app::ui {
 
 class BootController;
 class EquipmentController;
+class HaController;
 class HomeController;
 class MusicController;
 class RoutineEditController;
@@ -51,6 +52,7 @@ class AppController {
   void open_equipment(bool is_handles);  // Weight chips or Handles, over the SETTINGS tab
   void open_wifi();                      // the Wi-Fi page, over the SETTINGS tab
   void open_server();                    // the Server page, over the SETTINGS tab
+  void open_home_assistant();            // the Home Assistant page, over the SETTINGS tab
   void open_routine(std::optional<journal::RecordId> routine_id);  // the editor, over ROUTINES; none: a new one
   void close_to_routines();
   void close_to_settings();  // from a page over the tab, back to where the list was
@@ -59,6 +61,7 @@ class AppController {
   void adopt_screen();  // the screen just loaded is the app's; the one it replaces is freed
   void apply_link(const network::WifiLink& link);
   void apply_sync_status();
+  void apply_ha_status();  // the Settings row and the Home Assistant page follow
   // The store changed: one job at a time reads it again, after the pull when one is coming in.
   void post_training_change(uint32_t delay_ms);
   void apply_training_change();  // SETTINGS, HOME, ROUTINES and STATS read the store again
@@ -85,6 +88,7 @@ class AppController {
   std::unique_ptr<EquipmentController> equipment_;  // while one of its pages is up
   std::unique_ptr<WifiSettingsController> wifi_;    // while the Wi-Fi page or its join screens are up
   std::unique_ptr<ServerController> server_;        // while the Server page or a page behind it is up
+  std::unique_ptr<HaController> ha_;                // while the Home Assistant page or a typing page is up
   std::unique_ptr<MusicController> music_;          // once the frame is up
   lv_obj_t* page_bar_ = nullptr;  // the status bar of a page over a tab (About, equipment, Wi-Fi, routine)
   lv_obj_t* screen_ = nullptr;   // the screen the app owns now

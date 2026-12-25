@@ -1,4 +1,4 @@
-// Copied from esp32-music-display tests/host/home_assistant/login_flow_test.cpp at a4cb6b61; changed: this device's client id, and a case that checks it
+// Copied from esp32-music-display tests/host/home_assistant/login_flow_test.cpp at a4cb6b61; changed: this device's client id, and a case that checks it; login errors as kinds
 #include "home_assistant/model/login_flow.h"
 
 #include <doctest/doctest.h>
@@ -79,27 +79,29 @@ TEST_CASE("encode_form_value keeps unreserved characters only") {
   CHECK(home_assistant::encode_form_value("a&b=c/é") == "a%26b%3Dc%2F%C3%A9");
 }
 
-TEST_CASE("make_login_error_text names the cause") {
+TEST_CASE("make_login_error names the cause") {
+  using home_assistant::LoginErrorKind;
+  using home_assistant::make_login_error;
   using shared::Error;
-  CHECK(home_assistant::make_login_error_text(Error::network_unreachable, "") == "Can't reach Home Assistant");
-  CHECK(home_assistant::make_login_error_text(Error::tls_rejected, "") ==
-        "Home Assistant's certificate isn't trusted");
-  CHECK(home_assistant::make_login_error_text(Error::auth_rejected, "invalid_auth") == "Wrong username or password");
-  CHECK(home_assistant::make_login_error_text(Error::auth_rejected, "invalid_code") == "Wrong code");
-  CHECK(home_assistant::is_ha_url_error_text(home_assistant::make_login_error_text(Error::tls_rejected, "")));
-  CHECK_FALSE(home_assistant::is_ha_url_error_text("Wrong code"));
+  CHECK(make_login_error(Error::network_unreachable, "").kind == LoginErrorKind::unreachable);
+  CHECK(make_login_error(Error::tls_rejected, "").kind == LoginErrorKind::certificate);
+  CHECK(make_login_error(Error::storage_failed, "").kind == LoginErrorKind::storage_failed);
+  CHECK(make_login_error(Error::auth_rejected, "invalid_auth").kind == LoginErrorKind::wrong_credentials);
+  CHECK(make_login_error(Error::auth_rejected, "invalid_code").kind == LoginErrorKind::wrong_code);
+  CHECK(home_assistant::is_ha_url_error(make_login_error(Error::tls_rejected, "").kind));
+  CHECK_FALSE(home_assistant::is_ha_url_error(LoginErrorKind::wrong_code));
 }
 
-TEST_CASE("make_login_error_text puts known abort reasons in plain English") {
+TEST_CASE("make_login_error gives known abort reasons their kind, and names an unknown one") {
+  using home_assistant::LoginErrorKind;
+  using home_assistant::make_login_error;
   using shared::Error;
-  CHECK(home_assistant::make_login_error_text(Error::remote_rejected, "user_not_allowed") ==
-        "User isn't allowed to log in");
-  CHECK(home_assistant::make_login_error_text(Error::remote_rejected, "login_expired") ==
-        "Login took too long, try again");
-  CHECK(home_assistant::make_login_error_text(Error::remote_rejected, "odd_reason") ==
-        "Home Assistant refused the login: odd_reason");
-  CHECK(home_assistant::make_login_error_text(Error::remote_rejected, "") ==
-        "Home Assistant refused the login: remote_rejected");
+  CHECK(make_login_error(Error::remote_rejected, "user_not_allowed").kind == LoginErrorKind::not_allowed);
+  CHECK(make_login_error(Error::remote_rejected, "login_expired").kind == LoginErrorKind::expired);
+  const home_assistant::LoginError odd = make_login_error(Error::remote_rejected, "odd_reason");
+  CHECK(odd.kind == LoginErrorKind::refused);
+  CHECK(odd.reason == "odd_reason");
+  CHECK(make_login_error(Error::remote_rejected, "").reason == "remote_rejected");
 }
 
 TEST_CASE("encode_login_start sends this device's client id") {

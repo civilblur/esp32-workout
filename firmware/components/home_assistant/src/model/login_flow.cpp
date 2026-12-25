@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/src/model/login_flow.cpp at a4cb6b61; changed: nothing
+// Copied from esp32-music-display components/home_assistant/src/model/login_flow.cpp at a4cb6b61; changed: login errors as kinds, not English; storage_failed
 #include "home_assistant/model/login_flow.h"
 
 #include <array>
@@ -116,26 +116,27 @@ std::string encode_form_value(std::string_view value) {
   return encoded;
 }
 
-std::string make_login_error_text(shared::Error error, std::string_view error_code) {
+LoginError make_login_error(shared::Error error, std::string_view error_code) {
   switch (error) {
     case shared::Error::network_unreachable:
-      return std::string{kUnreachableErrorText};
+      return {LoginErrorKind::unreachable};
     case shared::Error::tls_rejected:
-      return std::string{kCertificateErrorText};
+      return {LoginErrorKind::certificate};
+    case shared::Error::storage_failed:
+      return {LoginErrorKind::storage_failed};
     default:
       break;
   }
-  // Each fits one form error line (30 characters).
-  if (error_code == "invalid_auth") return "Wrong username or password";
-  if (error_code == "invalid_code") return "Wrong code";
-  if (error_code == "user_not_allowed" || error_code == "not_allowed") return "User isn't allowed to log in";
-  if (error_code == "login_expired" || error_code == "invalid_flow") return "Login took too long, try again";
+  if (error_code == "invalid_auth") return {LoginErrorKind::wrong_credentials};
+  if (error_code == "invalid_code") return {LoginErrorKind::wrong_code};
+  if (error_code == "user_not_allowed" || error_code == "not_allowed") return {LoginErrorKind::not_allowed};
+  if (error_code == "login_expired" || error_code == "invalid_flow") return {LoginErrorKind::expired};
   const std::string_view reason = error_code.empty() ? shared::to_error_name(error) : error_code;
-  return "Home Assistant refused the login: " + std::string{reason};
+  return {LoginErrorKind::refused, std::string{reason}};
 }
 
-bool is_ha_url_error_text(std::string_view error_text) {
-  return error_text == kUnreachableErrorText || error_text == kCertificateErrorText;
+bool is_ha_url_error(LoginErrorKind kind) {
+  return kind == LoginErrorKind::unreachable || kind == LoginErrorKind::certificate;
 }
 
 }  // namespace home_assistant

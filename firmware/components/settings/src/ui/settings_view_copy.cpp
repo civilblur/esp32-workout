@@ -74,6 +74,11 @@ SettingsView make_settings_view(const SettingsInput& input) {
       {.label = get_text(CopyId::settings_connections),
        .rows = {make_link_row(RowId::wifi, CopyId::setup_wifi_title,
                               input.wifi_name.empty() ? get_text(CopyId::not_connected) : input.wifi_name),
+                {.id = RowId::home_assistant,
+                 .kind = RowKind::link,
+                 .label = get_text(CopyId::home_assistant),
+                 .value = input.ha_value,
+                 .is_value_warn = input.is_ha_warn},
                 make_link_row(RowId::server, CopyId::server, input.server_value)}});
   view.sections.push_back(
       {.label = get_text(CopyId::settings_system),

@@ -17,9 +17,13 @@ with its backoff, entity watches (one `subscribe_entities`, sent again after eac
 are `is_resent`), actions, `fetch_resource` / `post_resource`, LOG OUT with the refresh token's revocation, and the
 outgoing allowlist (`shared/service/outgoing_gate.h`: Home Assistant's URL, a login in progress, the server address).
 
-Device adapters (`adapter/`, not wired into the app yet): `EspHttpClient` (worker `ha_http`) and `MdnsHaDiscovery`;
-the WebSocket one is `shared/adapter/esp_ws_client.h`.
+Device adapters (`adapter/`): `EspHttpClient` (worker `ha_http`) and `MdnsHaDiscovery`; the WebSocket one is
+`shared/adapter/esp_ws_client.h`. `firmware/main` makes them and the service; nothing starts the connection yet
+(plan 6a Task 9).
 
-Not built yet: the pages. The login error words
-(`make_login_error_text`) are still the source's English text, not copy rows; no screen shows them yet. Spec:
+Pages (`ui/`): the Home Assistant page (`ui/ha_page.h`, HomeAssistant.dc.html; GLOSSARY "Home Assistant page"), built
+from `ui/ha_view.h` (`make_ha_view`, pure and host-tested; also the Settings row's value, `make_ha_row_value`). A
+login's error is a `LoginError` kind (`model/login_flow.h`); `ui/ha_view_copy.cpp` gives it its copy row. The page's
+controller is `app/src/ui/ha_controller.h`; sim scenarios `ha.*` (sim/scenarios/sim_scenarios_home_assistant.cpp) on
+`demo::DemoHomeAssistant`. Not built yet: the entity picker (Task 8) and the non-administrator notice. Spec:
 `docs/superpowers/specs/2026-12-25-home-assistant-design.md` → "6a".

@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/src/service/ha_service.cpp at a4cb6b61; changed: log member; shared::WsClient; no pattern lock, `session` migration, templates, streamed resources, time zone, home location or server time; session writes and log-out fail closed; post_resource, log_out (revoke), the outgoing gate, the message cap and the quiet window added; a refused refresh backs off on every path
+// Copied from esp32-music-display components/home_assistant/src/service/ha_service.cpp at a4cb6b61; changed: log member; shared::WsClient; no pattern lock, `session` migration, templates, streamed resources, time zone, home location or server time; session writes and log-out fail closed; post_resource, log_out (revoke), the outgoing gate, the message cap and the quiet window added; a failed login's LoginError; a refused refresh backs off on every path
 #include "home_assistant/service/ha_service.h"
 
 #include <algorithm>
@@ -296,7 +296,7 @@ void HaService::set_login_failed(shared::Error error, std::string_view error_cod
   login_flow_id_.clear();
   write_log("ha: login failed: " + std::string(shared::to_error_name(error)));
   if (on_login_outcome) {
-    on_login_outcome({LoginOutcomeKind::failed, make_login_error_text(error, error_code)});
+    on_login_outcome({LoginOutcomeKind::failed, make_login_error(error, error_code)});
   }
 }
 

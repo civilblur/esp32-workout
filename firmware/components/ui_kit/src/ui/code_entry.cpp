@@ -49,6 +49,9 @@ void make_code_box(lv_obj_t* row) {
   lv_obj_set_style_bg_opa(caret, LV_OPA_COVER, 0);
 }
 
+// The cell left of the 0: empty, or holding add_number_pad_action's button.
+lv_obj_t* get_spare_cell(lv_obj_t* pad) { return lv_obj_get_child(lv_obj_get_child(pad, -1), 0); }
+
 // A key: an outlined box that shows one child (a digit or an icon).
 lv_obj_t* make_key(lv_obj_t* row, std::function<void()> on_tap) {
   lv_obj_t* key = internal::make_box(row);
@@ -130,11 +133,12 @@ lv_obj_t* make_number_pad(lv_obj_t* parent, std::function<void(char digit)> on_d
 }
 
 void set_number_pad_enabled(lv_obj_t* pad, bool is_enabled) {
+  lv_obj_t* spare = get_spare_cell(pad);
   for (uint32_t row_index = 0; row_index < lv_obj_get_child_count(pad); ++row_index) {
     lv_obj_t* row = lv_obj_get_child(pad, static_cast<int32_t>(row_index));
     for (uint32_t column = 0; column < lv_obj_get_child_count(row); ++column) {
       lv_obj_t* key = lv_obj_get_child(row, static_cast<int32_t>(column));
-      if (lv_obj_get_child_count(key) == 0) continue;  // the empty cell
+      if (key == spare) continue;  // the empty cell, or the action in it
       lv_obj_set_style_border_color(key, is_enabled ? kColorSeparator : kColorOff, 0);
       lv_obj_set_style_text_color(lv_obj_get_child(key, 0), is_enabled ? kColorLabel : kColorSecondaryLabel, 0);
       if (is_enabled) {
@@ -145,6 +149,34 @@ void set_number_pad_enabled(lv_obj_t* pad, bool is_enabled) {
       }
     }
   }
+}
+
+lv_obj_t* add_number_pad_action(lv_obj_t* pad, std::string_view words, std::function<void()> on_tap) {
+  lv_obj_t* cell = get_spare_cell(pad);
+  lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_COLUMN);
+  lv_obj_t* button = make_button(cell, BilingualText{std::string(words), {}}, ButtonStyle::filled, std::move(on_tap));
+  lv_obj_set_width(button, LV_PCT(100));
+  return button;
+}
+
+lv_obj_t* make_code_field(lv_obj_t* parent) {
+  lv_obj_t* field = internal::make_box(parent);
+  lv_obj_set_width(field, LV_PCT(100));
+  lv_obj_set_height(field, size(Size::code_box));
+  lv_obj_set_style_border_width(field, kSeparatorPx, 0);
+  lv_obj_set_flex_flow(field, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(field, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  tags::tag(field, tags::Kind::widget).is_centred = true;
+  text(field, Role::title, "");
+  update_code_field(field, {}, false);
+  return field;
+}
+
+void update_code_field(lv_obj_t* field, std::string_view digits, bool is_wrong) {
+  lv_obj_set_style_border_color(field, is_wrong ? kColorWarn : kColorAccent, 0);
+  lv_obj_t* shown = lv_obj_get_child(field, 0);
+  set_text(shown, digits);
+  set_hidden(shown, digits.empty());
 }
 
 }  // namespace ui_kit

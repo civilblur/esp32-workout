@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/include/home_assistant/service/ha_service.h at a4cb6b61; changed: shared::WsClient; log member; no pattern lock, `session` migration, templates, streamed resources, time zone, home location or server time; post_resource, log_out, the outgoing gate (server address), the message cap, the quiet window (is_resent)
+// Copied from esp32-music-display components/home_assistant/include/home_assistant/service/ha_service.h at a4cb6b61; changed: shared::WsClient; log member; no pattern lock, `session` migration, templates, streamed resources, time zone, home location or server time; post_resource, log_out, the outgoing gate (server address), the message cap, the quiet window (is_resent); a failed login's LoginError
 #pragma once
 
 #include <array>
@@ -43,7 +43,7 @@ enum class LoginOutcomeKind { needs_two_factor, logged_in, failed };
 
 struct LoginOutcome {
   LoginOutcomeKind kind;
-  std::string error_text;  // set when failed, from make_login_error_text
+  LoginError error = {};  // set when failed (make_login_error)
 };
 
 // The home_assistant slice's public face: login, session tokens, the WebSocket connection and REST fetches.

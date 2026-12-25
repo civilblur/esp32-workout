@@ -83,3 +83,20 @@ TEST_CASE("settings_view.a_stored_target_above_the_limit") {
   CHECK_FALSE(row.can_more);
   CHECK(row.can_less);
 }
+
+TEST_CASE("settings_view.home_assistant_row_between_wifi_and_server") {
+  SettingsInput input = make_input();
+  input.ha_value = "Unreachable";
+  input.is_ha_warn = true;
+  const SettingsView view = make_settings_view(input);
+  const std::vector<SettingsRow>& rows = view.sections[3].rows;
+  REQUIRE(rows.size() == 3);
+  CHECK(rows[0].id == RowId::wifi);
+  CHECK(rows[1].id == RowId::home_assistant);
+  CHECK(rows[1].label == "Home Assistant");
+  CHECK(rows[1].kind == RowKind::link);
+  CHECK(rows[1].value == "Unreachable");
+  CHECK(rows[1].is_value_warn);
+  CHECK(rows[2].id == RowId::server);
+  CHECK_FALSE(rows[2].is_value_warn);
+}

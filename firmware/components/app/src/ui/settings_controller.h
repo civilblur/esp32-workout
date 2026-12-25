@@ -23,6 +23,7 @@ class SettingsController {
     std::function<void()> open_handles = {};  // and Handles
     std::function<void()> open_wifi = {};     // and Wi-Fi
     std::function<void()> open_server = {};   // and Server
+    std::function<void()> open_home_assistant = {};  // and Home Assistant
   };
 
   SettingsController(const AppPorts& ports, Hooks hooks);

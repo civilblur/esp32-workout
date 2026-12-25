@@ -10,6 +10,7 @@
 #include "copy/copy.h"
 #include "copy/time_text.h"
 #include "equipment_controller.h"
+#include "ha_controller.h"
 #include "home_controller.h"
 #include "local_time/model/stockholm_time.h"
 #include "music_controller.h"
@@ -68,6 +69,8 @@ AppController::~AppController() {
   equipment_.reset();
   wifi_.reset();  // gives the network's callbacks back
   server_.reset();
+  ha_.reset();  // gives HaService's on_login_outcome back
+  ports_.home_assistant.on_status_changed = {};
   ports_.training.on_changed = {};
   ports_.network.on_link_changed = {};
   ports_.clock.on_time_known = {};
@@ -137,6 +140,9 @@ void AppController::start_normal() {
     if (!alive.expired()) apply_sync_status();
   };
   ports_.sync.start();
+  ports_.home_assistant.on_status_changed = [this, alive](home_assistant::HaStatus) {
+    if (!alive.expired()) apply_ha_status();
+  };
   ports_.clock.start();
   ports_.network.start();
   boot_->start(ports_.network.has_credentials());
@@ -220,6 +226,10 @@ void AppController::open_home() {
                                         .open_server =
                                             [this, alive] {
                                               if (!alive.expired()) open_server();
+                                            },
+                                        .open_home_assistant =
+                                            [this, alive] {
+                                              if (!alive.expired()) open_home_assistant();
                                             }});
   music_ = std::make_unique<MusicController>(ports_);
   stats_ = std::make_unique<StatsController>(ports_);
@@ -325,6 +335,22 @@ void AppController::open_server() {
   server_->open();
 }
 
+void AppController::open_home_assistant() {
+  const std::weak_ptr<bool> alive = alive_;
+  HaController::Hooks hooks;
+  hooks.on_page = [this, alive](lv_obj_t* status_bar) {
+    if (alive.expired()) return;
+    adopt_screen();  // the frame goes, or the page before
+    page_bar_ = status_bar;
+    set_page_status();
+  };
+  hooks.on_close = [this, alive] {
+    if (!alive.expired()) close_to_settings();
+  };
+  ha_ = std::make_unique<HaController>(ports_, std::move(hooks));
+  ha_->open();
+}
+
 void AppController::open_routine(std::optional<journal::RecordId> routine_id) {
   const std::weak_ptr<bool> alive = alive_;
   RoutineEditController::Hooks hooks;
@@ -357,6 +383,7 @@ void AppController::close_to_settings() {
   equipment_.reset();
   wifi_.reset();
   server_.reset();
+  ha_.reset();
   show_tab(app_shell::AppTab::settings);
   settings_->restore_scroll();
 }
@@ -380,6 +407,11 @@ void AppController::apply_sync_status() {
   refresh_status_bar();
   if (settings_) settings_->refresh();
   if (server_) server_->refresh();
+}
+
+void AppController::apply_ha_status() {
+  if (settings_) settings_->refresh();
+  if (ha_) ha_->refresh();
 }
 
 // A pull appends chunk by chunk: the tabs are read again once, when it has ended. A tab opened meanwhile is built

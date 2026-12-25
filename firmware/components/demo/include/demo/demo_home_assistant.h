@@ -1,0 +1,92 @@
+#pragma once
+// Home Assistant in memory, for the simulator: its login flow, its token endpoint, its WebSocket and its mDNS answer,
+// behind HaService's three ports. It answers at kDemoHaUrl only (anything else is network_unreachable), after
+// reply_delay_ms, on the scheduler: POST /auth/login_flow (start, credentials, the two-factor code), /auth/token (code
+// exchange and refresh), /auth/revoke; the socket's auth_required → auth_ok and a success for every command. The
+// credentials are kDemoHaUsername / kDemoHaPassword, the code kDemoHaCode. Nothing here logs; request lines hold no
+// body.
+
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "home_assistant/port/ha_discovery.h"
+#include "home_assistant/port/http_client.h"
+#include "shared/port/scheduler.h"
+#include "shared/port/ws_client.h"
+
+namespace demo {
+
+inline constexpr std::string_view kDemoHaUrl = "http://192.168.1.20:8123";
+inline constexpr std::string_view kDemoHaUsername = "anna";
+inline constexpr std::string_view kDemoHaPassword = "workout";
+inline constexpr std::string_view kDemoHaCode = "417209";
+
+class DemoHomeAssistant {
+ public:
+  explicit DemoHomeAssistant(shared::Scheduler& scheduler);
+  DemoHomeAssistant(const DemoHomeAssistant&) = delete;
+  DemoHomeAssistant& operator=(const DemoHomeAssistant&) = delete;
+
+  home_assistant::HttpClient& get_http() { return http_; }
+  shared::WsClient& get_ws() { return ws_; }
+  home_assistant::HaDiscovery& get_discovery() { return discovery_; }
+
+  bool is_reachable = true;       // false: every request and socket fails as an unreachable host would
+  bool asks_two_factor = false;   // the right credentials get the `mfa` step
+  bool is_discoverable = true;    // mDNS finds kDemoHaUrl (else nothing)
+  uint32_t reply_delay_ms = 300;  // each HTTP reply and socket message
+  uint32_t search_ms = 1500;      // FIND's search
+
+  // "POST /auth/login_flow", … in order (no bodies: they hold the password and the tokens).
+  const std::vector<std::string>& get_request_lines() const { return request_lines_; }
+
+ private:
+  class Http final : public home_assistant::HttpClient {
+   public:
+    explicit Http(DemoHomeAssistant& owner) : owner_(owner) {}
+    void send_request(home_assistant::HttpRequest request,
+                      std::function<void(shared::Result<home_assistant::HttpResponse>)> on_done) override;
+    void send_streamed_request(home_assistant::HttpRequest request, home_assistant::BodyStreamCallback on_body_streamed,
+                               std::function<void(shared::Result<home_assistant::HttpResponse>)> on_done) override;
+
+   private:
+    DemoHomeAssistant& owner_;
+  };
+
+  class Ws final : public shared::WsClient {
+   public:
+    explicit Ws(DemoHomeAssistant& owner) : owner_(owner) {}
+    void start_socket(std::string url, std::string bearer_token = {}) override;
+    void stop_socket() override;
+    void send_text(std::string text) override;
+
+   private:
+    void post(std::function<void()> then);  // dropped when the socket is stopped or started again meanwhile
+    DemoHomeAssistant& owner_;
+    uint32_t socket_count_ = 0;
+  };
+
+  class Discovery final : public home_assistant::HaDiscovery {
+   public:
+    explicit Discovery(DemoHomeAssistant& owner) : owner_(owner) {}
+    void fetch_discovered_url(std::function<void(std::optional<std::string>)> on_done) override;
+
+   private:
+    DemoHomeAssistant& owner_;
+  };
+
+  home_assistant::HttpResponse answer(const home_assistant::HttpRequest& request, std::string_view path);
+  home_assistant::HttpResponse answer_login_step(std::string_view body);
+
+  shared::Scheduler& scheduler_;
+  Http http_{*this};
+  Ws ws_{*this};
+  Discovery discovery_{*this};
+  std::vector<std::string> request_lines_;
+};
+
+}  // namespace demo

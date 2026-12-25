@@ -37,6 +37,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "history/service/load_training.h"
+#include "home_assistant/adapter/esp_http_client_adapter.h"
+#include "home_assistant/adapter/mdns_ha_discovery.h"
+#include "home_assistant/service/ha_service.h"
 #include "journal/adapter/journal_partition.h"
 #include "journal/adapter/littlefs_journal_files.h"
 #include "journal/adapter/worker_journal_writer.h"
@@ -51,6 +54,7 @@
 #include "sdkconfig.h"
 #include "settings/model/settings_rules.h"
 #include "shared/adapter/esp_http_client.h"
+#include "shared/adapter/esp_ws_client.h"
 #include "shared/adapter/main_loop.h"
 #include "shared/adapter/nvs_kv_store.h"
 #include "shared/adapter/system_clock.h"
@@ -200,7 +204,10 @@ struct Device {
         network_store("network", is_stores_read_only),
         clock_store("clock", is_stores_read_only),
         sync_store("sync", is_stores_read_only),
-        journal(opened_journal) {}
+        home_assistant_store("home_assistant", is_stores_read_only),
+        journal(opened_journal) {
+    ha_service.log = log_app_line;
+  }
   network::WifiRadio& get_radio() {
     if (wifi_radio != nullptr) return *wifi_radio;
     return no_radio;
@@ -216,6 +223,7 @@ struct Device {
   AppNvsStore network_store;
   AppNvsStore clock_store;
   AppNvsStore sync_store;  // the server's address and the device token
+  AppNvsStore home_assistant_store;  // the Home Assistant session (GLOSSARY "Home Assistant session")
   local_time::ClockService clock_service{clock_source, loop, clock_store.get(), sntp};
   network::NetworkService network_service{get_radio(), network_store.get(), loop};
   journal::Journal& journal;
@@ -233,6 +241,12 @@ struct Device {
       .device_name = network::read_default_device_name(),
       .log = log_app_line,
   }};
+  // Home Assistant: its own HTTP worker (D3: never behind the server's), its WebSocket and mDNS. Made for the
+  // Settings page's login; nothing connects until the session starts (plan 6a Task 9 starts it at the first link up).
+  home_assistant::EspHttpClient ha_http{loop};
+  shared::EspWsClient ha_ws{loop};
+  home_assistant::MdnsHaDiscovery ha_discovery{loop};
+  home_assistant::HaService ha_service{ha_http, ha_ws, ha_discovery, home_assistant_store.get(), clock_source, loop};
 };
 
 // Loads the seeds and the journal into the training store, on app_main before anything is queued, then hands the
@@ -332,7 +346,7 @@ int32_t erase_user_data() {
   int32_t failed_count = 0;
   // The command is the way out of a bad stored value, so it erases in a safe start too: past the read-only wrappers.
   for (shared::NvsKvStore* store : {&device->app_store.nvs, &device->network_store.nvs, &device->clock_store.nvs,
-                                    &device->sync_store.nvs}) {
+                                    &device->sync_store.nvs, &device->home_assistant_store.nvs}) {
     if (!store->erase_all_keys()) ++failed_count;
   }
   return failed_count;
@@ -419,6 +433,7 @@ extern "C" void app_main() {
                     .training = device->training,
                     .media = no_media,
                     .sync = device->sync,
+                    .home_assistant = device->ha_service,
                     .record_time = app::make_record_time_source(device->clock_service, device->clock_source,
                                                                 device->journal_writer),
                     .restart = [] { esp_restart(); },
