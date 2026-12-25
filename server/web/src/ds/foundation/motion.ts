@@ -13,10 +13,11 @@ const MOTION_QUERY = '(prefers-reduced-motion: no-preference)';
 export const WAVE_COLUMNS = 60;
 
 /**
- * How long a chart's entrance may take: the page's last stagger, the wave across its columns, then one draw. A chart
- * that enters keeps `data-entering` for this long.
+ * How long a chart's entrance may take: the page's last stagger, the short step into its section's fade, the wave
+ * across its columns, then one draw. A chart that enters keeps `data-entering` for this long.
  */
-export const CHART_ENTER_MS = 7 * delayValues.stagger + WAVE_COLUMNS * delayValues.wave + durationValues.medium;
+export const CHART_ENTER_MS =
+  7 * delayValues.stagger + durationValues.short + WAVE_COLUMNS * delayValues.wave + durationValues.medium;
 
 /** Motion is on only when the system asks for no reduction; without an answer (jsdom) it is off. */
 export function prefersMotion(): boolean {

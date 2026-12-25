@@ -49,7 +49,7 @@
   }
 }
 
-/* A shape is uncovered from its start to its end (the area under a chart's line, with the line). */
+/* A shape is uncovered from its start to its end (a chart's line and the area under it, together). */
 @keyframes sb-reveal-x {
   from {
     clip-path: inset(0 100% 0 0);
@@ -101,13 +101,6 @@
   from,
   to {
     visibility: visible;
-  }
-}
-
-/* A chart's line draws along its length (`--sb-chart-line-length`). */
-@keyframes sb-draw-line {
-  from {
-    stroke-dashoffset: var(--sb-chart-line-length);
   }
 }
 

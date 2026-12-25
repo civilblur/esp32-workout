@@ -17,7 +17,7 @@ import { CHART_ENTER_MS, useSbEntering } from '../../foundation/motion';
 import { useSbMessages } from '../../foundation/SbProvider';
 import { SbBox } from '../SbBox';
 import { SbText } from '../SbText';
-import { formatDay, formatWeekday, lineLength, monthTicks, niceTicks, scaleX, thinTicks } from './layout';
+import { formatDay, formatWeekday, monthTicks, niceTicks, scaleX, thinTicks } from './layout';
 import './SbPointChart.css';
 
 export interface SbChartPoint {
@@ -262,11 +262,7 @@ export function SbPointChart({
                 })}
                 <line data-part="baseline" x1={left} x2={left + inner} y1={base} y2={base} />
                 {shown && <line data-part="cursor" x1={xs[active]} x2={xs[active]} y1={top} y2={base} />}
-                <polyline
-                  data-part="line"
-                  points={line}
-                  style={motion({ '--sb-chart-line-length': lineLength(xs, points.map((point) => yOf(point.value))) })}
-                />
+                <polyline data-part="line" points={line} />
                 {[...labelled].map((i) => (
                   <text
                     key={points[i]!.key}
