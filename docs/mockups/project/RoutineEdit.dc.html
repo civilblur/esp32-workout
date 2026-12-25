@@ -25,9 +25,9 @@ button{font-family:inherit;cursor:pointer}
   <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px 0 8px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid {{c.line}}">
     <button type="button" aria-label="Back to routines" style="height: 48px; padding: 0 8px 0 4px; background: none; border: none; color: {{c.fg}}; display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>ROUTINES</button>
     <sc-if value="{{unsaved}}" hint-placeholder-val="{{ false }}">
-      <span role="status" style="margin-left: auto; margin-right: 16px; font-size: 16px; line-height: 20px; color: {{c.dim}}">Unsaved changes</span>
+      <span role="status" style="margin-left: auto; margin-right: 8px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">UNSAVED CHANGES</span>
     </sc-if>
-    <button type="button" aria-label="Save Routine B" style="height: 48px; box-sizing: border-box; padding: 0 24px; border: 1px solid {{c.accent}}; background: {{c.accentFill}}; color: {{c.accentText}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">SAVE</button>
+    <button type="button" aria-label="Save Routine B" aria-disabled="{{save.off}}" style="height: 48px; box-sizing: border-box; padding: 0 24px; border: 1px solid {{save.border}}; background: {{save.bg}}; color: {{save.color}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">SAVE</button>
   </div>
 
   <div style="flex-grow: 1; min-height: 0; position: relative; overflow: hidden">
@@ -261,8 +261,12 @@ class Component extends DCLogic {
       ['Deadlifts', 'back', 'hamstrings,glutes,traps'], ['Decline fly', 'chest', 'shoulders'], ['Decline press', 'chest', 'triceps,shoulders'],
       ['Dumbbell shrugs', 'traps', 'forearms']
     ].map(([name, pri, sec]) => ({ name, pri, sec, tag: inB.includes(name) ? 'IN B' : '', color: inB.includes(name) ? c.dim : c.fg, aria: 'Add ' + name + (inB.includes(name) ? ', already in Routine B' : '') }));
+    // SAVE (the shared save group): outlined while there is nothing to save, filled with "UNSAVED CHANGES" beside it.
     const unsaved = state === 'order';
-    return { c, theme, info, main, lifted, blocks, reorder, scroll, adding, addList, unsaved };
+    const save = unsaved
+      ? { off: 'false', border: c.accent, bg: c.accentFill, color: c.accentText }
+      : { off: 'true', border: c.line, bg: 'none', color: c.dim };
+    return { c, theme, info, main, lifted, blocks, reorder, scroll, adding, addList, unsaved, save };
   }
 }
 </script>
