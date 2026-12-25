@@ -93,9 +93,10 @@ class Component extends DCLogic {
         link('Weight plates', '16 plates'),
         link('Handles', '2 handles') ] },
       { label: 'SCREEN', rows: [
-        link('Brightness', 'Follows light'),
-        step('Dim after', '2 min', 'Dim a minute sooner', 'Dim a minute later'),
-        link('Sleep', '23:00–06:30'),
+        link('Brightness', '75 %'),
+        link('Auto-dim', '30 s'),
+        step('Screen off after', '10 min', 'Turn off sooner', 'Turn off later'),
+        link('Sleep', '23:00–07:00'),
         link('Wake on presence', 'Living room'),
         seg('Theme', ['DARK', 'LIGHT'], dark ? 'DARK' : 'LIGHT') ] },
       { label: 'HOME ASSISTANT', rows: [
@@ -109,9 +110,9 @@ class Component extends DCLogic {
       { label: 'SYSTEM', rows: [
         link('About', 'V1.0.0', 'About SIBYL SYSTEM OS, version 1.0.0') ] }
     ];
-    // 12 top + 6 sections × (16 label + 4 + 1 line) + 17 rows × 56 + 5 gaps × 20 + 24 bottom.
+    // 12 top + 6 sections × (16 label + 4 + 1 line) + 18 rows × 56 + 5 gaps × 20 + 24 bottom.
     const visible = 392;
-    const total = 12 + 6 * 21 + 17 * 56 + 5 * 20 + 24;
+    const total = 12 + 6 * 21 + 18 * 56 + 5 * 20 + 24;
     const atBottom = (this.props.scroll ?? 'top') === 'bottom';
     const thumbH = Math.round(visible / total * visible);
     const scroll = { y: atBottom ? visible - total : 0, thumbH, thumbTop: atBottom ? visible - thumbH : 0 };

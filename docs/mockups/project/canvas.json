@@ -419,6 +419,30 @@
       "w": 390,
       "x": 9720,
       "y": 260
+    },
+    "ScreenBrightness.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Brightness",
+      "w": 480,
+      "x": 3920,
+      "y": 1120
+    },
+    "AutoDim.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Auto-dim",
+      "w": 480,
+      "x": 4480,
+      "y": 1120
+    },
+    "Sleep.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Sleep",
+      "w": 480,
+      "x": 5040,
+      "y": 1120
     }
   },
   "createdOnFiles": {
@@ -531,7 +555,10 @@
     "WebExercisesEditPhone.dc.html",
     "RoutineEditAdd.dc.html",
     "WebSessionDetail.dc.html",
-    "WebSessionDetailPhone.dc.html"
+    "WebSessionDetailPhone.dc.html",
+    "ScreenBrightness.dc.html",
+    "AutoDim.dc.html",
+    "Sleep.dc.html"
   ],
   "pages": [
     {

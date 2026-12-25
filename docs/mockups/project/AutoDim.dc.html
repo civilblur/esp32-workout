@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device: auto-dim</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="height: 32px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; border-bottom: 1px solid {{c.line}}">
+    <span style="font-variant-numeric: tabular-nums; color: {{c.fg}}">07:42</span>
+    <span>SYNCED</span>
+  </div>
+
+  <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; padding: 0 20px 0 8px; gap: 4px">
+    <button type="button" aria-label="Back to settings" style="width: 48px; height: 48px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
+    <span style="flex-grow: 1; font-size: 20px; line-height: 24px">Auto-dim</span>
+  </div>
+
+  <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 16px 20px; display: flex; flex-direction: column">
+    <div style="border-top: 1px solid {{c.line}}">
+      <sc-for list="{{steps}}" as="r" hint-placeholder-count="2">
+        <div style="height: 56px; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px; color: {{r.color}}">
+          <span style="flex-grow: 1; min-width: 0; font-size: 16px; line-height: 20px; white-space: nowrap">{{r.label}}</span>
+          <div style="display: grid; grid-template-columns: 44px 76px 44px; align-items: center; column-gap: 4px">
+            <button type="button" aria-label="{{r.less}}" style="width: 44px; height: 44px; border: 1px solid {{r.edge}}; background: none; color: {{r.color}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+            <span style="text-align: center; font-size: 16px; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap">{{r.value}}</span>
+            <button type="button" aria-label="{{r.more}}" style="width: 44px; height: 44px; border: 1px solid {{r.edge}}; background: none; color: {{r.color}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+          </div>
+        </div>
+      </sc-for>
+      <label style="position: relative; height: 56px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid {{c.line}}; color: {{only.color}}; cursor: pointer">
+        <span style="flex-grow: 1; font-size: 16px; line-height: 20px">Sleep hours only</span>
+        <input type="checkbox" aria-label="Sleep hours only" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
+        <span style="position: relative; display: block; flex-shrink: 0; width: 44px; height: 24px; box-sizing: border-box; border: 1px solid {{only.edge}}"><span style="position: absolute; top: 3px; left: {{only.knobLeft}}px; width: 16px; height: 16px; background: {{only.edge}}"></span></span>
+      </label>
+    </div>
+    <span style="margin-top: 12px; font-size: 16px; line-height: 20px; color: {{note.color}}">{{note.text}}</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["dims","never","off first","sleep off"],"default":"dims"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'dark') === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    const theme = dark ? 'dark' : 'light';
+    // DIM AFTER: Never, 15 s, 30 s, 60 s, 5 min, 10 min. DIM BY (owner's words on esp32-music-display): 25 %, 50 %,
+    // 75 % of the brightness taken away, or Lowest (5 %). Brightness 75 %, by 50 %: 37.5 down to a step, 35 %.
+    // never: DIM AFTER Never, the other two rows dimmed. off first: DIM AFTER 10 min with Screen off after 5 min.
+    // sleep off: SLEEP HOURS ONLY on while the sleep schedule is off.
+    const state = this.props.state ?? 'dims';
+    const isNever = state === 'never';
+    const live = { color: c.fg, edge: c.line };
+    const faded = { color: c.dim, edge: c.off };
+    const steps = [
+      Object.assign({ label: 'Dim after', value: isNever ? 'Never' : state === 'off first' ? '10 min' : '30 s', less: 'Dim sooner', more: 'Dim later' }, live),
+      Object.assign({ label: 'Dim by', value: '50 %', less: 'Dim less', more: 'Dim more' }, isNever ? faded : live)
+    ];
+    const isOnlyOn = state === 'sleep off';
+    const only = isNever ? { color: c.dim, edge: c.off, knobLeft: 3 }
+      : isOnlyOn ? { color: c.fg, edge: c.fg, knobLeft: 23 } : { color: c.fg, edge: c.dim, knobLeft: 3 };
+    const notes = {
+      dims: { text: 'Fades to 35 % over a minute.', color: c.dim },
+      never: { text: 'The screen never dims.', color: c.dim },
+      'off first': { text: 'The screen turns off before it would dim.', color: c.warn },
+      'sleep off': { text: 'Sleep is off, so the screen never dims.', color: c.warn }
+    };
+    const note = notes[state];
+    // Heights: status 32 + header 56 + 16 + 3 rows x 56 (+1 line) + 12 + note 20 = 305 of 480.
+    return { c, theme, steps, only, note };
+  }
+}
+</script>
+</body>
+</html>

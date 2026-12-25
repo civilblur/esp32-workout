@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device: sleep</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="height: 32px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; border-bottom: 1px solid {{c.line}}">
+    <span style="font-variant-numeric: tabular-nums; color: {{c.fg}}">{{clock}}</span>
+    <span>SYNCED</span>
+  </div>
+
+  <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; padding: 0 20px 0 8px; gap: 4px">
+    <button type="button" aria-label="Back to settings" style="width: 48px; height: 48px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
+    <span style="flex-grow: 1; font-size: 20px; line-height: 24px">Sleep</span>
+  </div>
+
+  <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 16px 20px; display: flex; flex-direction: column">
+    <label style="position: relative; height: 56px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; border-top: 1px solid {{c.line}}; border-bottom: 1px solid {{c.line}}; cursor: pointer">
+      <span style="flex-grow: 1; font-size: 16px; line-height: 20px">Sleep schedule</span>
+      <input type="checkbox" aria-label="Sleep schedule" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
+      <span style="position: relative; display: block; flex-shrink: 0; width: 44px; height: 24px; box-sizing: border-box; border: 1px solid {{sw.edge}}"><span style="position: absolute; top: 3px; left: {{sw.knobLeft}}px; width: 16px; height: 16px; background: {{sw.edge}}"></span></span>
+    </label>
+
+    <div style="margin-top: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px">
+      <sc-for list="{{ends}}" as="e" hint-placeholder-count="2">
+        <div role="group" aria-label="{{e.aria}}" style="display: flex; flex-direction: column">
+          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">{{e.label}}</span>
+          <div style="margin-top: 4px; position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr))">
+            <div style="position: absolute; left: 0; right: 0; top: 44px; height: 44px; background: {{c.accentFill}}" aria-hidden="true"></div>
+            <sc-for list="{{e.wheels}}" as="w" hint-placeholder-count="2">
+              <div style="position: relative; display: flex; flex-direction: column; align-items: center">
+                <sc-for list="{{w.rows}}" as="row" hint-placeholder-count="3">
+                  <span style="height: 44px; display: flex; align-items: center; font-size: 28px; font-weight: 300; line-height: 32px; font-variant-numeric: tabular-nums; color: {{row.color}}">{{row.text}}</span>
+                </sc-for>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </sc-for>
+    </div>
+
+    <span style="margin-top: 12px; font-size: 16px; line-height: 20px; color: {{note.color}}">{{note.text}}</span>
+
+    <sc-if value="{{hasSensor}}" hint-placeholder-val="{{ true }}">
+      <label style="margin-top: 12px; position: relative; height: 56px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; border-top: 1px solid {{c.line}}; border-bottom: 1px solid {{c.line}}; cursor: pointer">
+        <span style="flex-grow: 1; font-size: 16px; line-height: 20px">Stay on while someone is there</span>
+        <input type="checkbox" aria-label="Stay on while someone is there" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
+        <span style="position: relative; display: block; flex-shrink: 0; width: 44px; height: 24px; box-sizing: border-box; border: 1px solid {{c.dim}}"><span style="position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: {{c.dim}}"></span></span>
+      </label>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["on","off","clock not set","no presence sensor"],"default":"on"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'dark') === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    const theme = dark ? 'dark' : 'light';
+    const state = this.props.state ?? 'on';
+    const sw = state !== 'off' ? { edge: c.fg, knobLeft: 23 } : { edge: c.dim, knobLeft: 3 };
+    const clock = state === 'clock not set' ? '' : '07:42';
+    // The wheels turn in whole minutes (as the sibling projects' time wheels, owner 2026-12-13); the middle row is the
+    // choice, on the accent_fill band. Off 23:00, on 07:00.
+    const wheel = (value, max) => ({ rows: [-1, 0, 1].map((d) => ({
+      text: String((value + d + max) % max).padStart(2, '0'),
+      color: d === 0 ? c.fg : c.dim })) });
+    const ends = [
+      { label: 'OFF FROM', aria: 'Off from 23:00', wheels: [wheel(23, 24), wheel(0, 60)] },
+      { label: 'TO', aria: 'To 07:00', wheels: [wheel(7, 24), wheel(0, 60)] }
+    ];
+    const note = state === 'clock not set'
+      ? { text: 'The schedule starts once the clock is set.', color: c.warn }
+      : { text: 'A tap lights the screen for 30 s.', color: c.dim };
+    // STAY ON WHILE SOMEONE IS THERE shows only with a presence sensor (Settings → Wake on presence, plan 6b).
+    const hasSensor = state !== 'no presence sensor';
+    // Heights: status 32 + header 56 + 16 + switch 56 + 16 + label 16 + 4 + wheels 132 + 12 + note 20 + 12 + row 56
+    // = 428 of 480.
+    return { c, theme, sw, clock, ends, note, hasSensor };
+  }
+}
+</script>
+</body>
+</html>
