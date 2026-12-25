@@ -40,8 +40,11 @@ export function AccountsSection({ username }: { username: string }) {
       await api.removeAccount(name);
       await reload();
     } catch (error) {
-      if (codeOf(error) === 'not_found') await reload();
-      else setProblem(failureText(codeOf(error)));
+      if (codeOf(error) === 'not_found') {
+        // Gone already, unless the new list still has the name: then the request never reached it.
+        const listed = await reload();
+        if (!listed || listed.includes(name)) setProblem(words.failed);
+      } else setProblem(failureText(codeOf(error)));
     }
     sending.current = false;
     setBusy(false);

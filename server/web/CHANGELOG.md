@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- The pairing countdown no longer trusts the browser's clock, and an expired code is dropped. A removal the server
+  answered `not_found` for a name it still lists says it failed. User names made only of dots are refused.
 - Logout and a lost session drop the replica's records from memory (`Replica.clear`). The login focuses the field
   that is wrong, says why a first-account form went away, and posts its form.
 - `SbStepper` is 136 px at its narrowest, as the web mockups' columns (was 154), takes PageUp and PageDown, and can be

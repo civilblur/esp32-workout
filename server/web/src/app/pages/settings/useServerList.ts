@@ -6,7 +6,8 @@ export interface ServerList<T> {
   items: T[] | null;
   /** The last read failed. What was shown stays. */
   failed: boolean;
-  reload: () => Promise<void>;
+  /** Gives what this read got, or `null` when it failed. */
+  reload: () => Promise<T[] | null>;
 }
 
 /** `read` must be the same function from render to render. */
@@ -20,9 +21,11 @@ export function useServerList<T>(read: () => Promise<T[]>): ServerList<T> {
     return read().then(
       (items) => {
         if (at === newest.current) setState({ items, failed: false });
+        return items;
       },
       () => {
         if (at === newest.current) setState((held) => ({ ...held, failed: true }));
+        return null;
       },
     );
   }, [read]);

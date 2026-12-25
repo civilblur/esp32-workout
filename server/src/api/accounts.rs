@@ -35,7 +35,7 @@ fn check_credentials(c: &Credentials) -> Result<String, ApiError> {
     if !name_is_possible(&name) {
         return Err(unprocessable(
             "bad_username",
-            "user name: 1-32 characters of a-z, 0-9, _, . or -",
+            "user name: 1-32 characters of a-z, 0-9, _, . or -, not only dots",
         ));
     }
     check_password(&c.password)?;
@@ -152,12 +152,14 @@ fn bad_login() -> ApiError {
     )
 }
 
-/// R24's user-name shape; a name that fails it cannot exist.
+/// R24's user-name shape; a name that fails it cannot exist. Not dots only: a browser folds `.` and `..` out of
+/// `/accounts/{name}`, so such an account could not be removed (W43).
 fn name_is_possible(name: &str) -> bool {
     (1..=32).contains(&name.chars().count())
         && name
             .chars()
             .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || "_.-".contains(ch))
+        && name.chars().any(|ch| ch != '.')
 }
 
 pub async fn login(

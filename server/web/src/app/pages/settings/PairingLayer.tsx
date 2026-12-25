@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { SbBox, SbButton, SbLayer, SbReadout, SbText } from '../../../ds';
-import { useApi, useNow } from '../../context';
+import { useApi } from '../../context';
 import { copy } from '../../copy';
 import { Warning } from '../../ServerBanner';
 import { codeOf, failureText } from './failureText';
@@ -16,9 +16,15 @@ const words = copy.settings;
 /** How often the devices are read while the layer waits. */
 const POLL_MS = 3000;
 
+/**
+ * How long a code lives: the server's `pairing::CODE_MS`. Counted from the reply's arrival on `performance.now()`, so
+ * a browser clock that is off changes nothing (W43).
+ */
+const CODE_MS = 600_000;
+
 interface Offer {
   code: string;
-  expiresAt: number;
+  arrivedAt: number;
 }
 
 interface LayerProps {
@@ -28,11 +34,11 @@ interface LayerProps {
 
 export function PairingLayer({ onClose, onPaired }: LayerProps) {
   const api = useApi();
-  const now = useNow();
-  const [offer, setOffer] = useState<Offer | null>(null);
+  /** `expired`: the code ran out and is dropped. */
+  const [offer, setOffer] = useState<Offer | 'expired' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [paired, setPaired] = useState<string | null>(null);
-  const [time, setTime] = useState(now);
+  const [left, setLeft] = useState(CODE_MS);
   const [attempt, setAttempt] = useState(0);
   /** The devices there at the opening: any other one has just paired. */
   const known = useRef<Set<number> | null>(null);
@@ -43,10 +49,10 @@ export function PairingLayer({ onClose, onPaired }: LayerProps) {
       // The devices first, so none can pair before they are known.
       known.current ??= new Set((await api.devices()).map((device) => device.id));
       if (!live) return;
-      const { code, expires_at_ms } = await api.issuePairingCode();
+      const { code } = await api.issuePairingCode();
       if (!live) return;
-      setTime(now());
-      setOffer({ code, expiresAt: expires_at_ms });
+      setLeft(CODE_MS);
+      setOffer({ code, arrivedAt: performance.now() });
     };
     ask().catch((error: unknown) => {
       if (live) setProblem(failureText(codeOf(error)));
@@ -54,16 +60,25 @@ export function PairingLayer({ onClose, onPaired }: LayerProps) {
     return () => {
       live = false;
     };
-  }, [api, now, attempt]);
+  }, [api, attempt]);
 
-  const left = offer ? offer.expiresAt - time : 0;
-  const expired = offer !== null && left <= 0;
+  const arrivedAt = offer !== null && offer !== 'expired' ? offer.arrivedAt : null;
+  useEffect(() => {
+    if (arrivedAt === null) return;
+    const clock = setInterval(() => {
+      const rest = CODE_MS - (performance.now() - arrivedAt);
+      setLeft(rest);
+      if (rest <= 0) setOffer('expired');
+    }, 1000);
+    return () => clearInterval(clock);
+  }, [arrivedAt]);
+
+  const expired = offer === 'expired';
   const waiting = offer !== null && paired === null;
 
   useEffect(() => {
     if (!waiting) return;
     let live = true;
-    const clock = setInterval(() => setTime(now()), 1000);
     // Also after the code ran out: a device may have used it in its last seconds.
     const poll = setInterval(() => {
       api.devices().then(
@@ -81,10 +96,9 @@ export function PairingLayer({ onClose, onPaired }: LayerProps) {
     }, POLL_MS);
     return () => {
       live = false;
-      clearInterval(clock);
       clearInterval(poll);
     };
-  }, [api, now, onPaired, waiting]);
+  }, [api, onPaired, waiting]);
 
   const newCode = useCallback(() => {
     setOffer(null);
@@ -94,7 +108,7 @@ export function PairingLayer({ onClose, onPaired }: LayerProps) {
 
   return (
     <SbLayer open title={words.pair} onClose={onClose}>
-      {offer && !expired && (
+      {offer !== null && offer !== 'expired' && (
         <SbBox direction="column" gap="2xs">
           <SbReadout label={words.pairingCode} value={formatPairingCode(offer.code)} tone="accent" />
           <SbText variant="body">{words.typeOnDevice}</SbText>

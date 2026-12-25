@@ -211,6 +211,10 @@ async fn credentials_rules() {
         ("a b", "secret1", "bad_username"),
         ("", "secret1", "bad_username"),
         (long_name.as_str(), "secret1", "bad_username"),
+        // A browser folds `.` and `..` out of a path, so such an account could never be removed.
+        (".", "secret1", "bad_username"),
+        ("..", "secret1", "bad_username"),
+        ("...", "secret1", "bad_username"),
     ] {
         let r = app
             .call("POST", "/api/v1/accounts", creds(u, p), &auth)
@@ -894,4 +898,40 @@ async fn a_removed_account_cannot_finish_adding_one() {
     assert_eq!(error_of(&r), (401, Some("unauthorized")));
     let names = accounts::list(&app.state.store.lock()).unwrap();
     assert_eq!(names, ["owner"]);
+}
+
+/// The first account goes through the same name check.
+#[tokio::test]
+async fn the_first_account_cannot_be_named_with_dots_only() {
+    let app = TestApp::new();
+    for name in [".", "..", "..."] {
+        let body =
+            json!({"username": name, "password": "secret1", "setup_token": app.setup_token()});
+        let r = app
+            .call("POST", "/api/v1/setup", Some(body), &Auth::None)
+            .await;
+        assert_eq!(
+            (r.status, r.json["error"].as_str()),
+            (422, Some("bad_username")),
+            "{name:?}"
+        );
+    }
+    let r = app.call("GET", "/api/v1/setup", None, &Auth::None).await;
+    assert_eq!(r.json, json!({"needs_setup": true}));
+}
+
+/// What a browser makes of `/accounts/.` and `/accounts/..`: neither removes anything.
+#[tokio::test]
+async fn a_folded_delete_path_removes_nothing() {
+    let app = TestApp::new();
+    let auth = Auth::Cookie(app.account_cookie().await);
+    app.call("POST", "/api/v1/accounts", creds("sam", "secret1"), &auth)
+        .await;
+    let before = app.call("GET", "/api/v1/accounts", None, &auth).await.json;
+    for path in ["/api/v1/accounts/", "/api/v1/", "/api/v1/accounts"] {
+        let r = app.call("DELETE", path, None, &auth).await;
+        assert!(matches!(r.status, 404 | 405), "{path}: {}", r.status);
+    }
+    let after = app.call("GET", "/api/v1/accounts", None, &auth).await.json;
+    assert_eq!(before, after);
 }

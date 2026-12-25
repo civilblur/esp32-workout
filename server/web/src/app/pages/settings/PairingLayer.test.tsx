@@ -29,7 +29,7 @@ function server(devices: DeviceRow[] = []) {
 
 // Only the intervals and the clock are faked, so user-event's own waits run.
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date', 'performance'] });
   vi.setSystemTime(NOW);
 });
 afterEach(() => vi.useRealTimers());
@@ -84,6 +84,35 @@ test('pairing code is grouped and counts down', async () => {
   expect(within(layer()).getByText(words.expiresIn('10:00'))).toBeInTheDocument();
   await tick(19_000);
   expect(within(layer()).getByText(words.expiresIn('9:41'))).toBeInTheDocument();
+});
+
+// The server's clock against the browser's: ten minutes behind it, or ahead.
+test.each([-600_000, 600_000])('a browser clock %i ms off still counts ten minutes', async (skew) => {
+  const { api } = server();
+  await pair({
+    ...api,
+    issuePairingCode: () => Promise.resolve({ code: '417902', expires_at_ms: NOW + skew + 600_000 }),
+  });
+  expect(within(layer()).getByText(words.expiresIn('10:00'))).toBeInTheDocument();
+  // Setting the clock while the code is shown changes nothing either.
+  vi.setSystemTime(NOW - skew);
+  await tick(19_000);
+  expect(within(layer()).getByText(words.expiresIn('9:41'))).toBeInTheDocument();
+  await tick(581_000);
+  expect(within(layer()).getByText(words.expired)).toBeInTheDocument();
+});
+
+test('the countdown starts when the reply arrives', async () => {
+  let answer = () => {};
+  const { api } = server();
+  await pair({
+    ...api,
+    issuePairingCode: () =>
+      new Promise((resolve) => (answer = () => resolve({ code: '417902', expires_at_ms: NOW + 600_000 }))),
+  });
+  await tick(30_000);
+  await act(async () => answer());
+  expect(within(layer()).getByText(words.expiresIn('10:00'))).toBeInTheDocument();
 });
 
 test('an expired code offers a new one', async () => {

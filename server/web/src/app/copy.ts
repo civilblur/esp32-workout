@@ -225,7 +225,7 @@ export const copy = {
     wrongLogin: 'Wrong user name or password',
     rateLimited: 'Too many tries. Wait 15 minutes and try again.',
     wrongSetupToken: "Wrong setup token. It is in the server's log.",
-    badUsername: 'User name: 1 to 32 of a–z, 0–9, _ . or -',
+    badUsername: 'User name: 1 to 32 of a–z, 0–9, _ . or -, not only dots',
     badPassword: 'Password: 6 to 128 characters',
     busy: 'The server is busy. Try again.',
     alreadySetUp: 'An account already exists. Log in.',

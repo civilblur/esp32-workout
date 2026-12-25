@@ -1,7 +1,7 @@
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { ApiError, type ApiClient } from '../../../api/client';
+import { ApiError, createApiClient, type ApiClient } from '../../../api/client';
 import { copy } from '../../copy';
 import { openSettings } from './renderSettings.test-helper';
 
@@ -56,6 +56,37 @@ test('an account already removed elsewhere just goes', async () => {
   await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: words.remove }));
   expect(rows()).toHaveLength(1);
   expect(within(card()).queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('a removal answered not_found that leaves the name says it failed', async () => {
+  const { user } = await open({ removeAccount: () => Promise.reject(new ApiError(404, 'not_found', '')) });
+  await user.click(button(words.removeUser('sam')));
+  await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: words.remove }));
+  expect(within(card()).getByRole('alert')).toHaveTextContent(words.failed);
+  expect(rows()).toHaveLength(2);
+});
+
+test('a removal answered not_found with no list to check says it failed', async () => {
+  const accounts = vi
+    .fn<ApiClient['accounts']>()
+    .mockResolvedValueOnce(['alex', 'sam'])
+    .mockRejectedValue(new ApiError(0, 'offline', ''));
+  const { user } = await open({ accounts, removeAccount: () => Promise.reject(new ApiError(404, 'not_found', '')) });
+  await user.click(button(words.removeUser('sam')));
+  await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: words.remove }));
+  expect(within(card()).getByRole('alert')).toHaveTextContent(words.failed);
+});
+
+test('a wrong current password does not end this session', async () => {
+  const onUnauthorized = vi.fn();
+  const client = createApiClient({
+    fetch: () => Promise.resolve(new Response('{"error":"bad_login","detail":""}', { status: 401 })),
+    onUnauthorized,
+  });
+  const { user } = await open({ changePassword: client.changePassword });
+  await changePassword(user);
+  expect(field(words.currentPassword)).toHaveAccessibleDescription(words.wrongPassword);
+  expect(onUnauthorized).not.toHaveBeenCalled();
 });
 
 test('accounts that cannot be read say so, with RETRY', async () => {
