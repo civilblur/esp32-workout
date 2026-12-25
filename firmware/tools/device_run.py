@@ -6,7 +6,8 @@ a short summary (design "Device checks without the user"). tools/device.sh run <
   python -I tools/device_run.py --port /dev/cu.usbserial-16 "tap-text Svenska" "tap-text Fortsätt" "watch 10"
 
 Opening the port restarts the board (macOS, the USB bridge), so every run starts with a fresh boot and waits for
-`app started` (and, after a normal start, for the start-up screen to hand over to the tab: `start-up: over`). Steps
+`app started` and, after a normal start, for the boot screen to hand over (`boot: home` or `boot: wifi setup`), so the
+first tap lands on HOME or the Wi-Fi list. Steps
 (each one argument):
   watch <s>           read the log for s seconds, printing the lines that matter
   wifi-wait <s>       wait up to s seconds for `wifi: connected` (the board's saved network); else `skipped: no Wi-Fi
@@ -25,7 +26,8 @@ Opening the port restarts the board (macOS, the USB bridge), so every run starts
                       serial line only: never printed, logged, or put in argv
   crash               (test builds) a deliberate panic; waits for the next start
   anything else       a serial command (app/model/serial_command.h) sent as is: tap X Y, drag X0 Y0 X1 Y1 MS,
-                      tap-text TEXT, type TEXT, memory, log-dump, erase-user-data;
+                      tap-text TEXT, type TEXT (keys of the keyboard or, on the pairing page, the number pad
+                      shown), memory, log-dump, erase-user-data;
                       waits for its answer `serial: <word>: …`
 What the run prints never names a Wi-Fi network, shows typed text or the setup token (run.log keeps the first two, never
 the token: it shows as <token> in both): a network
@@ -56,18 +58,21 @@ ANSWER_WAIT_S = 15
 RESTART_WAIT_S = 60
 SKIP_LINE = "skipped: no Wi-Fi on the board"
 START_LINE = "app started;"  # not "memory app started:", which comes right after it
-# The start-up screen (H6): logged before `app started` when it opens; the steps run once a tab shows, at most 60 s on
-# (the start-up's limit) plus its fade.
-START_UP_SHOWN = "app: start-up: shown"
-START_UP_ENDS = ("app: start-up: over", "app: start-up: no Wi-Fi")
-START_UP_WAIT_S = 65
+# The boot screen (app/model/boot_sequence.h) shows from `app started` until it hands over to HOME or the Wi-Fi list:
+# a tap before that lands on it ("label not shown"). Its longest run: SEARCHING 10 s, JOINING 15 s, CLOCK 10 s, the
+# count-up, fade and verdict about 2.3 s; then the next screen loads from the main loop. A safe start keeps it (START
+# AGAIN is a step's to tap).
+BOOT_ENDS = ("app: boot: home", "app: boot: wifi setup")
+SAFE_START = "app: safe start"
+BOOT_WAIT_S = 45
+BOOT_SETTLE_S = 0.5  # the next screen is loaded by a posted job after the boot line
 NET_STEPS = ("watch-net", "refresh", "qr-url", "http-get", "http-post")
 FAILED_ANSWERS = ("not shown", "no key", "not saved", "no app running", "not a network", "not erased", "the clock is not",
                   "not in this build", "no such day", "already running")
 SHOWN_KEYS = ("serial:", "app: wifi:", "network:", "saved Wi-Fi", "app started", "safe start", "reset reason",
               "setup step", "app: boot:", "crash", "Guru", "abort()", "slow job", " E (", "app: memory", "health",
               "before the display started", "log-dump:", "app: clock:",
-              "http:", "sntp:", "app: start-up:")
+              "http:", "sntp:")
 DUMP_END = "log-dump: end"  # logbook::print_log_dump's last line
 WIFI_LINE = re.compile(r"\bwifi: (connected|joining|no saved|wrong password|unreachable|off)")
 # Where a line names a Wi-Fi network: the adapter's quoted join, the app's link lines, ESP-IDF's own connect line.
@@ -273,14 +278,17 @@ class Session:
         if "before the display started" in found:
             self.say("the board waits 30 min before its display (crashes before the display)")
             return True
-        # The start-up screen shows first: a tap now would land on it, so wait for the tab (review Minor 7).
+        # The boot screen shows first: a tap now would land on it, so wait for HOME or the Wi-Fi list.
         mark = 0 if start is None else start
-        if any(START_UP_SHOWN in text for text in self.lines[mark:]):
-            ended = self.wait_for(START_UP_ENDS, START_UP_WAIT_S, mark)
-            if ended is None:
-                self.say(f"the start-up screen did not end within {START_UP_WAIT_S} s")
-                return False
-            self.say("start-up: the tab shows")
+        ended = self.wait_for(BOOT_ENDS + (SAFE_START,), BOOT_WAIT_S, mark)
+        if ended is None:
+            self.say(f"the boot screen did not hand over within {BOOT_WAIT_S} s")
+            return False
+        if SAFE_START in ended:
+            self.say("safe start: the boot screen stays")
+            return True
+        self.pump(BOOT_SETTLE_S)
+        self.say("boot: " + ("HOME shows" if BOOT_ENDS[0] in ended else "the Wi-Fi list shows"))
         return True
 
     def run_command(self, step):
