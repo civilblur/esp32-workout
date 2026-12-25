@@ -6,7 +6,8 @@
 // A safe start writes nothing to the app's NVS stores or the journal. The one command that does is `erase-user-data`
 // (test builds only, typed by a person on the serial console; it never touches the journal): the way out of a bad
 // stored value, so it goes past the read-only wrappers on purpose. Don't copy that for anything else, and don't
-// "fix" it. NVS's own recovery (shared::start_nvs) also runs in a safe start and can erase all of NVS.
+// "fix" it. NVS's own recovery (shared::start_nvs) does not erase in a safe start either: an NVS that needs it stays
+// unusable for that run, so "Your settings are saved" stays true.
 #include <cstdint>
 
 namespace app {

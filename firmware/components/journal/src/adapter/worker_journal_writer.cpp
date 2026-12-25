@@ -6,13 +6,11 @@
 #include <utility>
 
 #include "esp_log.h"
-#include "freertos/task.h"
 
 namespace journal {
 namespace {
 
 constexpr const char* kLogTag = "journal";
-constexpr uint32_t kTaskStackBytes = 8 * 1024;  // internal RAM (xTaskCreate): a task that writes flash
 constexpr UBaseType_t kTaskPriority = 1;        // below the main loop
 constexpr UBaseType_t kQueueLength = 8;
 
@@ -21,7 +19,7 @@ constexpr UBaseType_t kQueueLength = 8;
 WorkerJournalWriter::WorkerJournalWriter(Journal& journal, shared::Scheduler& main_loop)
     : journal_(journal), main_loop_(main_loop) {
   queue_ = xQueueCreate(kQueueLength, sizeof(PendingAppend*));
-  if (queue_ != nullptr && xTaskCreate(run_task, "journal", kTaskStackBytes, this, kTaskPriority, nullptr) == pdPASS) {
+  if (queue_ != nullptr && xTaskCreate(run_task, "journal", kTaskStackBytes, this, kTaskPriority, &task_) == pdPASS) {
     return;
   }
   ESP_LOGE(kLogTag, "writer task not created: every append fails");

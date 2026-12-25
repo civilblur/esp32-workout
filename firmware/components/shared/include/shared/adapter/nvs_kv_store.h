@@ -11,7 +11,9 @@ namespace shared {
 // nvs_flash_init on the default nvs partition, once, before any NvsKvStore is used. A partition it cannot read
 // (ESP_ERR_NVS_NO_FREE_PAGES, ESP_ERR_NVS_NEW_VERSION_FOUND: a new partition table, a newer NVS format) is erased and
 // initialised again, logged `nvs: erased and re-initialised (new partition table)`. storage_failed when it still fails.
-Result<void> start_nvs();
+// may_erase false (a safe start): nothing is erased; such a partition stays unusable for this run, logged
+// `nvs: unreadable, not erased (safe start)`, and storage_failed.
+Result<void> start_nvs(bool may_erase);
 
 class NvsKvStore final : public KvStore {
  public:

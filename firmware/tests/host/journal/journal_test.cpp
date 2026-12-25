@@ -510,3 +510,17 @@ TEST_CASE("journal.writer_cache_keeps_newer_values_over_a_refused_append") {
   CHECK(cache.get().status.state == JournalState::ok);
   CHECK_FALSE(cache.is_busy());
 }
+
+// esp_littlefs_info walks the file system: an append asks once, for the reserve check and the status.
+TEST_CASE("journal.one_usage_read_per_append") {
+  MemoryJournalFiles files;
+  Journal journal{files, false};
+  REQUIRE(open(journal).result.has_value());
+  const int32_t after_open = files.get_usage_read_count();
+  CHECK(after_open == 1);
+  REQUIRE(append_set(journal, 1));
+  CHECK(files.get_usage_read_count() == after_open + 1);
+  // The status still counts the appended bytes.
+  CHECK(journal.get_status().used_bytes == files.get_usage()->total_bytes - files.get_usage()->free_bytes);
+  CHECK(journal.get_status().total_bytes == 4 * 1024 * 1024);
+}

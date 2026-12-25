@@ -36,10 +36,14 @@ bool is_name_valid(std::string_view name) { return !name.empty() && name.size() 
 
 }  // namespace
 
-Result<void> start_nvs() {
+Result<void> start_nvs(bool may_erase) {
   esp_err_t result = nvs_flash_init();
   if (result == ESP_ERR_NVS_NO_FREE_PAGES || result == ESP_ERR_NVS_NEW_VERSION_FOUND) {
     // Never on a board whose NVS reads: the saved Wi-Fi and settings stay.
+    if (!may_erase) {  // a safe start says the settings are saved: they stay as they are
+      ESP_LOGE(kLogTag, "unreadable, not erased (safe start)");
+      return std::unexpected(Error::storage_failed);
+    }
     if (nvs_flash_erase() != ESP_OK) return std::unexpected(Error::storage_failed);
     result = nvs_flash_init();
     if (result == ESP_OK) ESP_LOGW(kLogTag, "erased and re-initialised (new partition table)");

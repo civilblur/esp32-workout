@@ -37,6 +37,8 @@ class MemoryKvStore final : public shared::KvStore {
     return {};
   }
   bool is_empty() const override { return values_.empty(); }
+  // Everything held, for a check that nothing was written.
+  const std::map<std::string, std::string, std::less<>>& get_values() const { return values_; }
 
  private:
   std::map<std::string, std::string, std::less<>> values_;

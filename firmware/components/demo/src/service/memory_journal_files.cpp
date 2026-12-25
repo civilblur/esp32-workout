@@ -49,11 +49,10 @@ shared::Result<void> MemoryJournalFiles::replace_file(std::string_view name, std
   return {};
 }
 
-shared::Result<int64_t> MemoryJournalFiles::get_free_bytes() const {
-  return std::max<int64_t>(capacity_ - get_used_bytes(), 0);
+shared::Result<journal::Usage> MemoryJournalFiles::get_usage() const {
+  ++usage_read_count_;
+  return journal::Usage{.total_bytes = capacity_, .free_bytes = std::max<int64_t>(capacity_ - get_used_bytes(), 0)};
 }
-
-shared::Result<int64_t> MemoryJournalFiles::get_total_bytes() const { return capacity_; }
 
 void MemoryJournalFiles::cut_file(std::string_view name, size_t size) {
   const auto found = files_.find(name);

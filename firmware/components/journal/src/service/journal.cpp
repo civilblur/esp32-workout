@@ -159,10 +159,12 @@ shared::Result<std::vector<Record>> Journal::append(std::vector<Record> records,
     newest_change_ms = std::max(newest_change_ms, record.changed_at_ms);
   }
 
-  const auto free_bytes = files_.get_free_bytes();
-  if (!free_bytes) return std::unexpected(shared::Error::storage_failed);
+  // One read per append (get_usage walks the whole file system): the reserve check, and the status after the write.
+  const auto usage = files_.get_usage();
+  if (!usage) return std::unexpected(shared::Error::storage_failed);
   const int64_t reserve = kind == AppendKind::set ? kSetReserveBytes : kEditReserveBytes;
-  if (*free_bytes - static_cast<int64_t>(bytes.size()) < reserve) return std::unexpected(shared::Error::storage_full);
+  const int64_t free_after = usage->free_bytes - static_cast<int64_t>(bytes.size());
+  if (free_after < reserve) return std::unexpected(shared::Error::storage_full);
 
   const std::string name = to_month_file(records.front().changed_at_ms);
   size_t& size = file_sizes_[name];
@@ -176,7 +178,8 @@ shared::Result<std::vector<Record>> Journal::append(std::vector<Record> records,
   size += bytes.size();
   last_seq_ = seq;
   newest_change_ms_ = newest_change_ms;
-  refresh_usage();
+  // The appended bytes, not the blocks they took: the next append reads those.
+  set_usage({.total_bytes = usage->total_bytes, .free_bytes = free_after});
   return records;
 }
 
@@ -194,11 +197,12 @@ shared::Result<void> Journal::write_meta() {
 }
 
 void Journal::refresh_usage() {
-  const auto total = files_.get_total_bytes();
-  const auto free_bytes = files_.get_free_bytes();
-  if (!total || !free_bytes) return;
-  status_.total_bytes = *total;
-  status_.used_bytes = std::max<int64_t>(*total - *free_bytes, 0);
+  if (const auto usage = files_.get_usage()) set_usage(*usage);
+}
+
+void Journal::set_usage(const Usage& usage) {
+  status_.total_bytes = usage.total_bytes;
+  status_.used_bytes = std::max<int64_t>(usage.total_bytes - usage.free_bytes, 0);
 }
 
 }  // namespace journal

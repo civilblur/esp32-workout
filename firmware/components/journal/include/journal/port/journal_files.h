@@ -10,6 +10,12 @@
 
 namespace journal {
 
+// The file system's size and what of it is still free, in bytes.
+struct Usage {
+  int64_t total_bytes = 0;
+  int64_t free_bytes = 0;
+};
+
 // The journal's one folder; names are without a path.
 class JournalFiles {
  public:
@@ -22,8 +28,7 @@ class JournalFiles {
   virtual shared::Result<void> truncate_file(std::string_view name, size_t size) = 0;
   // Writes a temporary file, syncs it and renames it over `name`: the old content or the new, never a mix.
   virtual shared::Result<void> replace_file(std::string_view name, std::string_view bytes) = 0;
-  virtual shared::Result<int64_t> get_free_bytes() const = 0;
-  virtual shared::Result<int64_t> get_total_bytes() const = 0;
+  virtual shared::Result<Usage> get_usage() const = 0;  // both from one read: on the device it walks the blocks
 };
 
 }  // namespace journal

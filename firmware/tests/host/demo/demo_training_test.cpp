@@ -102,6 +102,17 @@ TEST_CASE("demo_training: the newest session can be moved to some days ago") {
   CHECK(history::get_training_days(device.state()).size() == 29);
 }
 
+// 12 days ago is before the pattern's last sessions: those give way, so the moved one stays the newest.
+TEST_CASE("demo_training: a session moved far back keeps the sessions in time order") {
+  Device device;
+  demo::fill_demo_history(device.journal, device.store, kNow, 12);
+
+  CHECK(history::make_home_summary(device.state(), {kNow, false}).days_since_last == 12);
+  CHECK(history::get_training_days(device.state()).back() == calendar::to_day_number({2026, 12, 12}));
+  // In the order they were written: each session after the one before it.
+  CHECK(std::ranges::is_sorted(device.state().sessions, std::ranges::less_equal{}, &session::Session::started_at_ms));
+}
+
 TEST_CASE("demo_training: a running Routine B1 session, its last set some minutes ago") {
   Device device;
   demo::fill_demo_history(device.journal, device.store, kNow);

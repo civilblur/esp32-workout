@@ -75,6 +75,7 @@ struct AppRun {
   std::unique_ptr<local_time::ClockService> clock_service;
   std::unique_ptr<media::MediaSource> media;
   std::vector<std::string> log;
+  std::string stores_at_start;
 };
 std::unique_ptr<AppRun> app_run;
 std::vector<std::string> last_log;  // kept after stop_sim_app, for a check that reads it
@@ -101,13 +102,17 @@ void write_demo_journal(demo::MemoryJournalFiles& files, const AppStart& start, 
 }
 
 // The journal and the training store the app gets, with the start's faults.
-void open_sim_training(AppRun& run, const AppStart& start) {
+void open_sim_training(AppRun& run, const AppStart& start, bool is_read_only) {
   demo::MemoryJournalFiles& files = run.journal_files;
   if (start.is_journal_full) {
-    files.set_capacity(*files.get_total_bytes() - *files.get_free_bytes());
+    // Full once a journal has been made there (meta.json written), so it is full, not unavailable, without a history
+    // too; then opened again, so its status says so.
+    journal::Journal first{files, false};
+    (void)first.open(make_sim_writer_id, [](const journal::Record&) {});
+    files.set_capacity(files.get_usage()->total_bytes - files.get_usage()->free_bytes);
   }
   files.set_unreadable(start.is_journal_unavailable);
-  run.journal = std::make_unique<journal::Journal>(files, start.is_safe_start || start.is_journal_read_only);
+  run.journal = std::make_unique<journal::Journal>(files, is_read_only || start.is_journal_read_only);
   run.journal_writer = std::make_unique<journal::InlineJournalWriter>(*run.journal, SimMainLoop::get());
   run.training = std::make_unique<history::TrainingStore>(*run.journal_writer);
   // An unreadable journal stays unavailable; the store keeps the seeds.
@@ -145,9 +150,11 @@ void start_sim_app(const AppStart& start) {
   run.radio->set_router_down(!start.has_wifi);
   for (const network::AccessPoint& extra : start.extra_networks) run.radio->add_network(extra);
   if (!keeps_stores) write_demo_journal(run.journal_files, start, start_s * 1000);
-  open_sim_training(run, start);
+  run.stores_at_start = describe_sim_stores();
+  // One source for "read-only", the journal's too, as app_main.
   const bool is_read_only =
       app::make_start_plan({.is_safe_start = start.is_safe_start}).is_stores_read_only;
+  open_sim_training(run, start, is_read_only);
   if (is_read_only) run.app_store = &run.app_read_only;
   shared::KvStore& network_store = is_read_only ? static_cast<shared::KvStore&>(run.network_read_only) : run.network;
   shared::KvStore& clock_store = is_read_only ? static_cast<shared::KvStore&>(run.clock_read_only) : run.clock;
@@ -200,6 +207,24 @@ SimStores get_sim_stores() {
           .network = &app_run->network,
           .clock = &app_run->clock,
           .journal = &app_run->journal_files};
+}
+
+std::string describe_sim_stores() {
+  if (!app_run) return {};
+  std::string held;
+  for (const SimMemoryKvStore* store : {&app_run->app, &app_run->network, &app_run->clock}) {
+    held += "[nvs]";
+    for (const auto& [key, value] : store->get_values()) held += " " + key + "=" + value;
+  }
+  for (const std::string& name : app_run->journal_files.list_files().value_or(std::vector<std::string>{})) {
+    held += " [" + name + "] " + app_run->journal_files.read_file(name).value_or("unreadable");
+  }
+  return held;
+}
+
+const std::string& get_sim_stores_at_start() {
+  static const std::string kNone;
+  return app_run ? app_run->stores_at_start : kNone;
 }
 
 const std::vector<std::string>& get_sim_app_log() { return app_run ? app_run->log : last_log; }

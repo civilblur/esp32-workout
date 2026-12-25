@@ -1,7 +1,7 @@
 #include "session/model/session_rules.h"
 
 #include <algorithm>
-#include <tuple>
+#include <ranges>
 
 #include "local_time/model/stockholm_time.h"
 
@@ -11,12 +11,6 @@ namespace {
 const Session* find_session(std::span<const Session> sessions, const journal::RecordId& id) {
   const auto found = std::ranges::find(sessions, id, &Session::id);
   return found == sessions.end() ? nullptr : &*found;
-}
-
-// The order sets were logged in.
-bool is_logged_after(const LoggedSet& set, const LoggedSet* other) {
-  return other == nullptr ||
-         std::tie(set.logged_at_ms, set.seq) >= std::tie(other->logged_at_ms, other->seq);
 }
 
 }  // namespace
@@ -37,13 +31,13 @@ bool is_set_counted(const LoggedSet& set, std::span<const Session> sessions, std
 std::optional<journal::RecordId> find_running_session(std::span<const Session> sessions,
                                                       std::span<const LoggedSet> sets, int64_t now_ms,
                                                       int64_t gap_ms) {
-  const LoggedSet* newest = nullptr;
-  for (const LoggedSet& set : sets) {
-    // The order test first: the counting one searches the spans.
-    if (is_logged_after(set, newest) && is_set_counted(set, sessions, sets)) newest = &set;
+  // From the newest back: with a long history, only the first counted set is looked at.
+  for (const LoggedSet& set : std::views::reverse(sets)) {
+    if (!is_set_counted(set, sessions, sets)) continue;
+    if (now_ms - set.logged_at_ms >= gap_ms) return std::nullopt;
+    return set.session_id;
   }
-  if (newest == nullptr || now_ms - newest->logged_at_ms >= gap_ms) return std::nullopt;
-  return newest->session_id;
+  return std::nullopt;
 }
 
 LogSetPlan plan_log_set(std::span<const Session> sessions, std::span<const LoggedSet> sets,
@@ -86,24 +80,27 @@ SetPrefill get_prefill(std::span<const Session> sessions, std::span<const Logged
   const auto is_of_exercise = [&](const LoggedSet& set) { return set.exercise_id == exercise.id; };
 
   const LoggedSet* newest_other = nullptr;    // the newest set of the exercise outside this session
-  const LoggedSet* newest_current = nullptr;  // and in it
-  for (const LoggedSet& set : sets) {
-    if (!is_of_exercise(set)) continue;
-    const LoggedSet*& newest = current_session == set.session_id ? newest_current : newest_other;
-    if (is_logged_after(set, newest) && is_set_counted(set, sessions, sets)) newest = &set;
+  const LoggedSet* newest_current = nullptr;  // and in it, when newer than that (else it is not asked for)
+  for (const LoggedSet& set : std::views::reverse(sets)) {
+    if (!is_of_exercise(set) || !is_set_counted(set, sessions, sets)) continue;
+    if (current_session != set.session_id) {
+      newest_other = &set;
+      break;
+    }
+    if (newest_current == nullptr) newest_current = &set;
   }
 
   const LoggedSet* source = newest_current;
   if (newest_other != nullptr) {
+    source = newest_other;
     // Every visible set of a counted session counts.
-    const LoggedSet* same_number = nullptr;
-    for (const LoggedSet& set : sets) {
+    for (const LoggedSet& set : std::views::reverse(sets)) {
       if (is_of_exercise(set) && !set.is_hidden && set.session_id == newest_other->session_id &&
-          set.set_number == set_number && is_logged_after(set, same_number)) {
-        same_number = &set;
+          set.set_number == set_number) {
+        source = &set;
+        break;
       }
     }
-    source = same_number != nullptr ? same_number : newest_other;
   }
   if (source != nullptr) return {.weight_g = source->weight_g, .reps = source->reps};
   return {.weight_g = exercise.weight_g, .reps = entry != nullptr ? entry->reps : exercise.reps};

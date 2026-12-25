@@ -79,6 +79,13 @@ struct SimStores {
 };
 SimStores get_sim_stores();
 
+// Every key, value and journal file behind those stores, as one text.
+std::string describe_sim_stores();
+
+// describe_sim_stores() as the latest start found them: after the demo journal was written, before the app's journal
+// was opened.
+const std::string& get_sim_stores_at_start();
+
 // The lines the app logged since it started (`setup step wifi_list`, `app: tab routines` …).
 const std::vector<std::string>& get_sim_app_log();
 

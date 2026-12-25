@@ -130,7 +130,11 @@ void fill_demo_history(journal::Journal& journal, history::TrainingStore& store,
                        std::optional<int32_t> last_session_days_ago) {
   std::vector<int32_t> days = get_days(kWeeks, now_ms);
   if (last_session_days_ago) {
-    days.back() = calendar::to_day_number(local_time::to_stockholm(now_ms / 1000).date) - *last_session_days_ago;
+    // The newest session moves there; the pattern's sessions from that day on give way, so time order holds.
+    const int32_t day = calendar::to_day_number(local_time::to_stockholm(now_ms / 1000).date) - *last_session_days_ago;
+    days.pop_back();
+    std::erase_if(days, [day](int32_t other) { return other >= day; });
+    days.push_back(day);
   }
   fill_days(journal, store, days);
 }

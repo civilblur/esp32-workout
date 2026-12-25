@@ -125,8 +125,6 @@ TEST_CASE("session_rules.the_newest_session_is_the_running_one") {
   log.log(kT);
   const auto second = log.log(kT + 1000, 8000, 10, kRoutineB);
   CHECK(log.running(kT + 2000) == second.session_id);
-  std::swap(log.sets[0], log.sets[1]);  // the order of the spans does not matter
-  CHECK(log.running(kT + 2000) == second.session_id);
   CHECK_FALSE(log.running(kT + 1000 + kGap).has_value());
 }
 
@@ -224,4 +222,17 @@ TEST_CASE("session_rules.session_day_past_midnight") {
   CHECK(set.session_id == log.sessions[0].id);
   CHECK(log.sessions.size() == 1);
   CHECK(session::get_session_day(log.sessions[0]) == calendar::Date{2026, 12, 28});
+}
+
+// The sets come in the order they were logged and are walked from the newest back.
+TEST_CASE("session_rules.a_hidden_newest_set_gives_way_to_the_one_before") {
+  Log log;
+  exercises::Exercise curl;
+  curl.id = kCurl;
+  const auto older = log.log(kT, 6000, 11);
+  const auto newer = log.log(kT + 1000, 7000, 6, kRoutineB);
+  log.sets[1].is_hidden = true;
+  CHECK(log.running(kT + 2000) == older.session_id);
+  CHECK(log.running(kT + 2000) != newer.session_id);
+  CHECK(session::get_prefill(log.sessions, log.sets, curl, nullptr, {}, 1).weight_g == 6000);
 }

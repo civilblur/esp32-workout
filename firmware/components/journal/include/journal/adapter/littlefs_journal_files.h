@@ -17,8 +17,7 @@ class LittlefsJournalFiles final : public JournalFiles {
   shared::Result<void> append_and_sync(std::string_view name, std::string_view bytes) override;
   shared::Result<void> truncate_file(std::string_view name, size_t size) override;
   shared::Result<void> replace_file(std::string_view name, std::string_view bytes) override;
-  shared::Result<int64_t> get_free_bytes() const override;
-  shared::Result<int64_t> get_total_bytes() const override;
+  shared::Result<Usage> get_usage() const override;
 };
 
 }  // namespace journal

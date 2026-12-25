@@ -36,19 +36,6 @@ shared::Result<void> write_and_sync(const std::string& path, const char* mode, s
   return {};
 }
 
-struct Usage {
-  size_t total_bytes = 0;
-  size_t used_bytes = 0;
-};
-
-shared::Result<Usage> read_usage() {
-  Usage usage;
-  if (esp_littlefs_info(kJournalPartitionLabel, &usage.total_bytes, &usage.used_bytes) != ESP_OK) {
-    return make_failure();
-  }
-  return usage;
-}
-
 }  // namespace
 
 shared::Result<std::vector<std::string>> LittlefsJournalFiles::list_files() const {
@@ -108,17 +95,12 @@ shared::Result<void> LittlefsJournalFiles::replace_file(std::string_view name, s
   return {};
 }
 
-shared::Result<int64_t> LittlefsJournalFiles::get_free_bytes() const {
-  const auto usage = read_usage();
-  if (!usage) return std::unexpected(usage.error());
-  if (usage->used_bytes >= usage->total_bytes) return 0;
-  return static_cast<int64_t>(usage->total_bytes - usage->used_bytes);
-}
-
-shared::Result<int64_t> LittlefsJournalFiles::get_total_bytes() const {
-  const auto usage = read_usage();
-  if (!usage) return std::unexpected(usage.error());
-  return static_cast<int64_t>(usage->total_bytes);
+shared::Result<Usage> LittlefsJournalFiles::get_usage() const {
+  size_t total_bytes = 0;
+  size_t used_bytes = 0;
+  if (esp_littlefs_info(kJournalPartitionLabel, &total_bytes, &used_bytes) != ESP_OK) return make_failure();
+  return Usage{.total_bytes = static_cast<int64_t>(total_bytes),
+               .free_bytes = used_bytes >= total_bytes ? 0 : static_cast<int64_t>(total_bytes - used_bytes)};
 }
 
 }  // namespace journal

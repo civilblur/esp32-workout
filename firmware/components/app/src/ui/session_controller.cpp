@@ -3,10 +3,10 @@
 
 #include <algorithm>
 #include <charconv>
+#include <ranges>
 #include <string_view>
 #include <utility>
 
-#include "history/model/home_summary.h"
 #include "routines/model/routine.h"
 #include "session/model/dumbbell_load.h"
 #include "session/model/rest_timer.h"
@@ -19,6 +19,7 @@ namespace {
 
 constexpr std::string_view kRestExtraKey = "rest_extra";  // "<set id> <seconds>"
 constexpr uint32_t kRestTickMs = 1000;
+constexpr int64_t kMinuteMs = 60'000;
 
 }  // namespace
 
@@ -93,11 +94,11 @@ SessionController::Now SessionController::read() const {
   const history::TrainingState& state = ports_.training.get_state();
   now.routine = state.find_routine(routine_id_);
   if (now.routine == nullptr) return now;
-  const history::HomeSummary summary = history::make_home_summary(state, now.time);
-  if (summary.running && summary.running->routine_id == routine_id_) {
-    now.session_id = summary.running->session_id;
-    now.session_ends_at_ms = summary.running->ends_at_ms;
-  }
+  // Not HOME's whole summary: this runs at every tap and every second of a rest.
+  const int64_t gap_ms = state.settings.session_gap_min * kMinuteMs;
+  const auto running = session::find_running_session(state.sessions, state.sets, now.time.unix_ms, gap_ms);
+  const session::Session* session = running ? state.find_session(*running) : nullptr;
+  if (session != nullptr && session->routine_id == routine_id_) now.session_id = running;
   for (const routines::SessionItem& item : routines::get_session_items(*now.routine, variant_index_)) {
     const exercises::Exercise* exercise = state.find_exercise(item.entry.exercise_id);
     // A deleted exercise is offered no more; the sets it has still count.
@@ -108,9 +109,12 @@ SessionController::Now SessionController::read() const {
   }
   if (now.session_id) {
     // The sets are in the order they were logged.
-    for (const session::LoggedSet& set : state.sets) {
-      if (set.session_id == *now.session_id && !set.is_hidden) now.last = &set;
+    for (const session::LoggedSet& set : std::views::reverse(state.sets)) {
+      if (set.session_id != *now.session_id || set.is_hidden) continue;
+      now.last = &set;
+      break;
     }
+    if (now.last != nullptr) now.session_ends_at_ms = now.last->logged_at_ms + gap_ms;
   }
   return now;
 }

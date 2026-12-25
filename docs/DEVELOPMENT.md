@@ -130,8 +130,10 @@ LittleFS, the logged sets waiting for the server) and `log` (1 MB event log at `
 After 3 crashes in a row the firmware starts safe (GLOSSARY "Safe start"): no Wi-Fi, and the app's NVS stores and the
 journal are read-only. The one exception is the serial command `erase-user-data`: test builds only, typed by a person,
 and it never touches the journal. It erases the app's NVS namespaces past the read-only wrappers, because it is the way
-out of a bad stored value. Don't copy it for anything else and don't "fix" it. (NVS's own recovery is separate: at
-start, an NVS with no free pages or a newer format is erased, safe start or not.)
+out of a bad stored value. Don't copy it for anything else and don't "fix" it. NVS's own recovery (at start, an NVS with
+no free pages or a newer format is erased) does not run in a safe start either: that NVS stays unusable for the run
+(logged `nvs: unreadable, not erased (safe start)`), so "Your settings are saved" stays true, and the next normal start
+erases it.
 
 ## The journal partition
 

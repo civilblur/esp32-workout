@@ -1,5 +1,6 @@
 #pragma once
-// What counts, which session is running, what logging a set does, and what a new set starts at.
+// What counts, which session is running, what logging a set does, and what a new set starts at. `sets` is in the order
+// the sets were logged (history::TrainingState::sets): the newest is looked for from the back.
 #include <cstdint>
 #include <functional>
 #include <optional>

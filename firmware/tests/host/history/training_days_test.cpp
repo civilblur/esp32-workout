@@ -64,3 +64,12 @@ TEST_CASE("training_days.set_without_exercise_never_counts") {
   CHECK_FALSE(history::is_set_counted(state, state.sets[1]));
   CHECK(history::get_training_days(state).empty());
 }
+
+// 00:30 in Stockholm is still the day before in UTC: the session is the new day's.
+TEST_CASE("training_days.just_after_local_midnight") {
+  auto state = make_seed_state();
+  const auto at = make_december_ms(24, 0, 30);
+  add_set(state, add_session(state, at), state.exercises.front().id, at);
+  CHECK(history::get_training_days(state) == std::vector<int32_t>{day(24)});
+  CHECK(history::count_days_since(day(24), {2026, 12, 24}) == 0);
+}

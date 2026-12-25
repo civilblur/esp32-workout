@@ -47,6 +47,7 @@ class Journal {
  private:
   shared::Result<void> write_meta();
   void refresh_usage();
+  void set_usage(const Usage& usage);
 
   JournalFiles& files_;
   const bool is_read_only_;

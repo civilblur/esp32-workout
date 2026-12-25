@@ -227,7 +227,8 @@ void open_no_clock() {
 }
 
 void open_journal_full() {
-  start_sim_app({.is_journal_full = true});
+  // No history: a journal that is full, not one that could not be made.
+  start_sim_app({.history = AppStart::History::none, .is_journal_full = true});
   lv_obj_update_layout(lv_screen_active());
   check_tab_layout("home journal full layout");
   expect_text("Storage");

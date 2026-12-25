@@ -257,6 +257,13 @@ void log_saved_networks() {
   }
 }
 
+// The journal writer task's least free stack so far, with each settle line.
+void log_journal_task_stack() {
+  ESP_LOGI(kLogTag, "journal task: stack %u of %u B never used",
+           static_cast<unsigned>(device->journal_writer.get_unused_stack_bytes()),
+           static_cast<unsigned>(journal::WorkerJournalWriter::kTaskStackBytes));
+}
+
 // The health line's Wi-Fi part (design "Crashes and watchdogs"): the signal while connected.
 void log_wifi_health() {
   if (device->wifi_radio == nullptr) return;
@@ -279,6 +286,7 @@ void post_settled_memory_job(int32_t line) {
     const shared::JobTime job_time = device->loop.take_job_time();
     ESP_LOGI(kLogTag, "loop %s: %u jobs, busy %u ms, longest %u ms", when, static_cast<unsigned>(job_time.job_count),
              static_cast<unsigned>(job_time.busy_ms), static_cast<unsigned>(job_time.longest_ms));
+    log_journal_task_stack();
     if (line < kSettledMemoryLines) post_settled_memory_job(line + 1);
   });
 }
@@ -330,7 +338,7 @@ extern "C" void app_main() {
     ESP_LOGW(kLogTag, "safe start (%d crashes)", static_cast<int>(crash_start.crashes_in_a_row));
   }
   board::wait_after_crashes_before_display();
-  if (!shared::start_nvs()) ESP_LOGE(kLogTag, "NVS unusable: every setting read and write fails this run");
+  if (!shared::start_nvs(!crash_start.is_safe_start)) ESP_LOGE(kLogTag, "NVS unusable: every setting read and write fails this run");
   start_json_memory();
   board::start_board();
   {  // the theme before the first screen (the boot screen)
@@ -356,7 +364,7 @@ extern "C" void app_main() {
   const bool is_stores_read_only =
       app::make_start_plan({.is_safe_start = crash_start.is_safe_start}).is_stores_read_only;
   const int64_t journal_started_us = esp_timer_get_time();
-  const journal::JournalMount mount = journal::mount_journal(!crash_start.is_safe_start);
+  const journal::JournalMount mount = journal::mount_journal(!is_stores_read_only);
   // The journal, made here and nowhere else (once per start, never freed); a safe start writes nothing to it.
   auto* journal_files = new journal::LittlefsJournalFiles;
   auto* journal = new journal::Journal(*journal_files, is_stores_read_only);

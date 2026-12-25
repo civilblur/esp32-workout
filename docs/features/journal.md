@@ -21,6 +21,8 @@ and `load_training.h`, `firmware/tools/device.sh journal-init`. Host tests: `tes
 - No line it has confirmed is deleted or rewritten. It cuts only a torn tail and the bytes of a failed append.
 - The partition is formatted only when its first two 4 KB blocks are blank. Otherwise it is left as it is and the
   journal is unavailable.
+- A replay that fails part way (a month file that can't be read) keeps what was read on screen: the seeds and the
+  records before the error. The journal is unavailable, so nothing is written.
 - A safe start opens it read-only. `erase-user-data` never touches it.
 - A full journal refuses edits first (they must leave `kEditReserveBytes`, 64 KiB, free) and logged sets, undo and
   the variant switch last (`kSetReserveBytes`, 16 KiB); nothing is deleted. HOME warns from `kWarnUsedPercent` (80 %)

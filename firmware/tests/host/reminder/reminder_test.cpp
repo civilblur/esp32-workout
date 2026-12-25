@@ -2,6 +2,8 @@
 
 #include <doctest/doctest.h>
 
+#include "local_time/model/stockholm_time.h"
+
 using reminder::get_reminder;
 using reminder::Notice;
 
@@ -51,4 +53,15 @@ TEST_CASE("reminder.no_history") {
   CHECK(view.notice == Notice::none);
   CHECK(view.days_since == 0);
   CHECK(view.days_left == 0);
+}
+
+// 00:30 in Stockholm is 23:30 the day before in UTC: the days count from the local today.
+TEST_CASE("reminder.just_after_local_midnight") {
+  const int64_t now_s = local_time::from_stockholm({2027, 1, 1}, 30, 0, 0);
+  const calendar::Date today = local_time::to_stockholm(now_s).date;
+  CHECK(today == kToday);
+  const auto view = get_reminder(days_ago(2), today, make_settings(3, 1));
+  CHECK(view.notice == Notice::heads_up);
+  CHECK(view.days_since == 2);
+  CHECK(view.days_left == 1);
 }
