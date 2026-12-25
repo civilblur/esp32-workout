@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- The routine editor's SAVE and SAVE ROTATION write only what differs from the stored records, so an unchanged one
+  never beats a change still on the device. A wrong edit of an exercise no longer in the routine no longer blocks SAVE.
 - A routine's SAVE never writes a blank short name (the first letter instead), and refuses one over 5 characters.
 - Logout and a lost session drop the replica's records from memory (`Replica.clear`). The login focuses the field
   that is wrong, says why a first-account form went away, and posts its form.

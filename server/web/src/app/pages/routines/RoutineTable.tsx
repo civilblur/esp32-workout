@@ -2,7 +2,7 @@
  * The exercises in session order (`WebRoutineEditor.dc.html`): the Variant row at its place holds the variants' tabs
  * and the shown one's rows. A row moves by its handle: dragged, or with the arrow keys.
  */
-import { useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 
 import { SbBox, SbButton, SbCard, SbField, SbIconButton, SbListRow, SbScroll, SbSegmented, SbText } from '../../../ds';
 import type { Snapshot } from '../../../model/replica';
@@ -268,9 +268,20 @@ interface NumberCellProps {
 function NumberCell({ label, value, className, onCommit, onTyping }: NumberCellProps) {
   const [text, setText] = useState<string | null>(null);
 
+  // A row can go while a number is in it (a sync hid its exercise): nothing is being typed then.
+  const pending = useRef(false);
+  const forget = useRef(onTyping);
+  useEffect(
+    () => () => {
+      if (pending.current) forget.current(false);
+    },
+    [],
+  );
+
   const commit = () => {
     if (text === null) return;
     setText(null);
+    pending.current = false;
     onTyping(false);
     if (/^\d+$/.test(text.trim())) onCommit(Number(text));
   };
@@ -282,7 +293,8 @@ function NumberCell({ label, value, className, onCommit, onTyping }: NumberCellP
         value={text ?? String(value)}
         onValueChange={(next) => {
           setText(next);
-          onTyping(next !== String(value));
+          pending.current = next !== String(value);
+          onTyping(pending.current);
         }}
         onBlur={commit}
         onKeyDown={(event) => {

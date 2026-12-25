@@ -100,6 +100,7 @@ export const copy = {
     editRotation: 'EDIT ROTATION',
     rotationSave: 'SAVE ROTATION',
     addToRotation: 'Add a routine',
+    pickRoutine: 'Pick a routine',
     reorder: 'REORDER',
     done: 'DONE',
     deleteRoutine: 'DELETE ROUTINE',

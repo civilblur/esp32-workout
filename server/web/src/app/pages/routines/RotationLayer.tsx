@@ -14,26 +14,33 @@ export function RotationLayer({ onClose }: { onClose: () => void }) {
   const replica = useReplica();
   const snapshot = useSnapshot();
   const visible = snapshot.routines.filter((routine) => !routine.hidden);
-  const [ids, setIds] = useState(() =>
-    (snapshot.rotation?.routineIds ?? []).filter((id) => visible.some((routine) => routine.id === id)),
-  );
+  // The rotation this order started from: its base number goes with the write, so a change elsewhere is `stale`.
+  const [taken, setTaken] = useState(snapshot.rotation);
+  const stored = taken?.routineIds ?? [];
+  const [ids, setIds] = useState(stored);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // An unchanged order is not written: it would beat a change still on the device (W6).
+  const unchanged = JSON.stringify(ids) === JSON.stringify(stored);
 
   const nameOf = (id: string) => visible.find((routine) => routine.id === id)?.name ?? '';
-  const move = (from: number, to: number) => {
-    const next = [...ids];
-    next.splice(to, 0, ...next.splice(from, 1));
-    setIds(next);
-  };
+  // A hidden or unknown routine does not show, and keeps its place. One held twice has a row for each.
+  const rows = ids.flatMap((id, index) =>
+    visible.some((routine) => routine.id === id)
+      ? [{ id, index, key: `${id}:${ids.slice(0, index).filter((each) => each === id).length}` }]
+      : [],
+  );
+  const swap = (a: number, b: number) => setIds(ids.map((id, i) => (i === a ? ids[b]! : i === b ? ids[a]! : id)));
   const save = () => {
-    if (busy) return;
+    if (busy || unchanged) return;
     setBusy(true);
     setProblem(null);
-    replica.save(rotationWrites(replica.snapshot(), ids)).then(onClose, (error: unknown) => {
+    replica.save(rotationWrites({ ...replica.snapshot(), rotation: taken }, ids)).then(onClose, (error: unknown) => {
       setBusy(false);
-      // The replica holds the newer record now: the next SAVE replaces it.
-      setProblem(error instanceof StaleError ? copy.stale : words.saveFailed);
+      const stale = error instanceof StaleError;
+      // On top of the newer record now: the next SAVE replaces it.
+      if (stale) setTaken(replica.snapshot().rotation);
+      setProblem(stale ? copy.stale : words.saveFailed);
     });
   };
 
@@ -42,32 +49,34 @@ export function RotationLayer({ onClose }: { onClose: () => void }) {
       open
       title={words.editRotation}
       onClose={onClose}
-      footer={<SbButton variant="primary" label={words.rotationSave} loading={busy} onClick={save} />}
+      footer={
+        <SbButton variant="primary" label={words.rotationSave} disabled={unchanged} loading={busy} onClick={save} />
+      }
     >
       {problem && <Warning>{problem}</Warning>}
       <SbBox as="ul" direction="column" gap="2xs">
-        {ids.map((id, i) => (
-          <SbBox as="li" key={id} direction="row" gap="2xs" align="center">
+        {rows.map((row, i) => (
+          <SbBox as="li" key={row.key} direction="row" gap="2xs" align="center">
             <SbText variant="title" truncate className="min-w-0 grow">
-              {nameOf(id)}
+              {nameOf(row.id)}
             </SbText>
             <SbIconButton
               icon="up"
-              label={words.moveUpLabel(nameOf(id))}
+              label={words.moveUpLabel(nameOf(row.id))}
               aria-disabled={i === 0}
-              onClick={() => move(i, i - 1)}
+              onClick={() => swap(row.index, rows[i - 1]!.index)}
             />
             <SbIconButton
               icon="down"
-              label={words.moveDownLabel(nameOf(id))}
-              aria-disabled={i === ids.length - 1}
-              onClick={() => move(i, i + 1)}
+              label={words.moveDownLabel(nameOf(row.id))}
+              aria-disabled={i === rows.length - 1}
+              onClick={() => swap(row.index, rows[i + 1]!.index)}
             />
             <SbIconButton
               icon="close"
               tone="description"
-              label={words.removeLabel(nameOf(id))}
-              onClick={() => setIds(ids.filter((each) => each !== id))}
+              label={words.removeLabel(nameOf(row.id))}
+              onClick={() => setIds(ids.filter((_, at) => at !== row.index))}
             />
           </SbBox>
         ))}
@@ -76,7 +85,7 @@ export function RotationLayer({ onClose }: { onClose: () => void }) {
         <SbField.Select
           value=""
           options={[
-            { value: '', label: words.addToRotation },
+            { value: '', label: words.pickRoutine },
             ...visible.filter((r) => !ids.includes(r.id)).map((r) => ({ value: r.id, label: r.name })),
           ]}
           onValueChange={(id) => setIds([...ids, id])}

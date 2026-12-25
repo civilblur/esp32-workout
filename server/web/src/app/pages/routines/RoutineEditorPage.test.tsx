@@ -4,6 +4,7 @@ import { ApiError, type ApiClient } from '../../../api/client';
 import type { WebWrite } from '../../../api/types';
 import { copy } from '../../copy';
 import { idOf, open } from './pageTest';
+import { seedRecords } from '../../../../test/snapshot';
 
 const words = copy.routines;
 const A = idOf('routine', 'Routine A');
@@ -205,7 +206,8 @@ test('the selected exercise is edited for every routine, saved with the routine'
   await user.type(within(panel()).getByRole('textbox', { name: copy.exercises.note }), ' Slow.');
   await user.click(save());
   const writes = written(api)[0]!;
-  expect(writes.map((w) => w.id)).toEqual([B, exercise('Shoulder press')]);
+  // The routine is untouched and not written.
+  expect(writes.map((w) => w.id)).toEqual([exercise('Shoulder press')]);
   expect(data(writes, exercise('Shoulder press'))).toEqual(
     expect.objectContaining({ equipment: 'barbell', dumbbells: 1, secondary: expect.arrayContaining(['chest']) }),
   );
@@ -335,7 +337,8 @@ test('the rotation shows each session in turn, NEXT on the suggested one', async
 });
 
 test('rotation layer saves the new order at once', async () => {
-  const { user, api } = await openB();
+  const { user, api, replica } = await openB();
+  const rotationBase = replica.snapshot().rotation!.changeNo;
   await user.click(screen.getByRole('button', { name: words.editRotation }));
   const dialog = () => screen.getByRole('dialog', { name: words.editRotation });
   await user.click(within(dialog()).getByRole('button', { name: words.moveUpLabel('Routine B') }));
@@ -343,7 +346,7 @@ test('rotation layer saves the new order at once', async () => {
   expect(written(api)).toEqual([
     [expect.objectContaining({ kind: 'rotation', data: { routine_ids: [B, A] } })],
   ]);
-  expect(vi.mocked(api.writeRecords).mock.calls[0]![0][0]!.base_change_no).toBeGreaterThan(0);
+  expect(written(api)[0]![0]!.base_change_no).toBe(rotationBase);
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(rotation()[0]).toHaveTextContent('B1');
   // The routine itself has no change to save.
@@ -365,4 +368,141 @@ test('an unknown address goes to the list', async () => {
   await open('/routines/nope');
   await act(async () => {});
   expect(location.pathname).toBe('/routines');
+});
+
+const openRotation = async (user: Awaited<ReturnType<typeof openB>>['user']) => {
+  await user.click(screen.getByRole('button', { name: words.editRotation }));
+  return within(screen.getByRole('dialog', { name: words.editRotation }));
+};
+const rotationSave = () => screen.getByRole('button', { name: words.rotationSave });
+/** Another writer's change to any record, pulled. */
+const elsewhere = async (
+  { backend, replica }: Awaited<ReturnType<typeof openB>>,
+  id: string,
+  change: (data: Record<string, unknown>) => Record<string, unknown>,
+  hidden = false,
+) => {
+  const record = backend.held.get(id)!;
+  await backend.writeRecords([
+    { id, kind: record.kind, hidden, data: change(record.data), base_change_no: record.change_no },
+  ]);
+  await act(() => replica.refresh());
+};
+const rotationId = () => seedRecords.find((r) => r.kind === 'rotation')!.id;
+
+test('SAVE ROTATION writes nothing while the order is the stored one', async () => {
+  const { user, api } = await openB();
+  const dialog = await openRotation(user);
+  expect(rotationSave()).toBeDisabled();
+  await user.click(dialog.getByRole('button', { name: words.moveUpLabel('Routine B') }));
+  expect(rotationSave()).toBeEnabled();
+  await user.click(dialog.getByRole('button', { name: words.moveDownLabel('Routine B') }));
+  expect(rotationSave()).toBeDisabled();
+  await user.click(rotationSave());
+  expect(api.writeRecords).not.toHaveBeenCalled();
+});
+
+test('a rotation changed elsewhere while the layer is open is not overwritten unasked', async () => {
+  const page = await openB();
+  const writes: WebWrite[][] = [];
+  const dialog = await openRotation(page.user);
+  await elsewhere(page, rotationId(), () => ({ routine_ids: [B] }));
+  // Nothing was changed here, so there is nothing to write.
+  expect(rotationSave()).toBeDisabled();
+  await page.user.click(dialog.getByRole('button', { name: words.moveUpLabel('Routine B') }));
+  vi.mocked(page.api.writeRecords).mockImplementationOnce((batch) => {
+    writes.push(batch);
+    return Promise.reject(new ApiError(409, 'stale', '', 0));
+  });
+  await page.user.click(rotationSave());
+  expect(dialog.getByText(copy.stale)).toBeInTheDocument();
+  await page.user.click(rotationSave());
+  expect(written(page.api).at(-1)![0]!.data).toEqual({ routine_ids: [B, A] });
+});
+
+test('the rotation keeps the routines it does not show, and a doubled one can be removed alone', async () => {
+  const page = await openB();
+  const unknown = 'f'.repeat(32);
+  await elsewhere(page, rotationId(), () => ({ routine_ids: [A, unknown, B, A] }));
+  const dialog = await openRotation(page.user);
+  await page.user.click(dialog.getByRole('button', { name: words.moveUpLabel('Routine B') }));
+  await page.user.click(dialog.getAllByRole('button', { name: words.removeLabel('Routine A') })[1]!);
+  await page.user.click(rotationSave());
+  expect(written(page.api).at(-1)![0]!.data).toEqual({ routine_ids: [B, unknown, A] });
+});
+
+test('SAVE writes nothing when a number is typed back to what it was', async () => {
+  const { user, api } = await openB();
+  for (const typed of ['03', 'x']) {
+    await user.clear(sets('Deadlifts'));
+    await user.type(sets('Deadlifts'), typed);
+    await user.click(save());
+  }
+  expect(api.writeRecords).not.toHaveBeenCalled();
+  expect(save()).toBeDisabled();
+});
+
+const addNote = (user: Awaited<ReturnType<typeof openB>>['user']) =>
+  user.type(screen.getByRole('textbox', { name: copy.exercises.note }), ' Slow.');
+
+test('an edit of an exercise alone does not rewrite the routine, changed elsewhere or not', async () => {
+  const page = await openB();
+  await addNote(page.user);
+  await elsewhere(page, B, (data) => ({ ...data, name: 'From the device' }));
+  await page.user.click(save());
+  expect(written(page.api).at(-1)!.map((w) => w.id)).toEqual([exercise('Deadlifts')]);
+  expect(field(words.name)).toHaveValue('From the device');
+});
+
+test('after a stale SAVE only what was changed here is written again', async () => {
+  const page = await openB();
+  await addNote(page.user);
+  await elsewhere(page, B, (data) => ({ ...data, name: 'From the device' }));
+  await elsewhere(page, exercise('Deadlifts'), (data) => ({ ...data, note: 'Theirs' }));
+  vi.mocked(page.api.writeRecords).mockImplementationOnce(() => Promise.reject(new ApiError(409, 'stale', '', 0)));
+  await page.user.click(save());
+  expect(field(words.name)).toHaveValue('From the device');
+  await page.user.click(save());
+  expect(written(page.api).at(-1)!.map((w) => w.id)).toEqual([exercise('Deadlifts')]);
+});
+
+test('a wrong exercise edit does not block SAVE once the exercise is out of the routine', async () => {
+  const { user, api } = await openB();
+  await user.click(screen.getByRole('textbox', { name: copy.exercises.note }));
+  await user.paste('x'.repeat(200));
+  await user.click(screen.getByRole('button', { name: words.removeLabel('Deadlifts') }));
+  await user.click(save());
+  expect(written(api)[0]!.map((w) => w.id)).toEqual([B]);
+});
+
+test('a SAVE refused by an exercise of the other variant shows it', async () => {
+  const { user, api } = await openB();
+  await user.click(tab('B2'));
+  await user.click(screen.getByRole('button', { name: /^Sit-ups/ }));
+  await user.click(screen.getByRole('textbox', { name: copy.exercises.note }));
+  await user.paste('x'.repeat(200));
+  await user.click(tab('B1'));
+  await user.click(save());
+  expect(tab('B2')).toBeChecked();
+  expect(screen.getByRole('textbox', { name: copy.exercises.note })).toHaveAccessibleDescription(
+    copy.exercises.noteError,
+  );
+  expect(api.writeRecords).not.toHaveBeenCalled();
+});
+
+test('a number being typed in a row that goes away is forgotten', async () => {
+  const page = await openB();
+  await page.user.clear(sets('Deadlifts'));
+  await page.user.type(sets('Deadlifts'), '5');
+  await elsewhere(page, exercise('Deadlifts'), (data) => data, true);
+  expect(screen.queryByRole('textbox', { name: words.setsLabel('Deadlifts') })).toBeNull();
+  expect(save()).toBeDisabled();
+});
+
+test('a failed DELETE says so and stays', async () => {
+  const { user } = await openB({ writeRecords: () => Promise.reject(new ApiError(500, 'internal', '')) });
+  await user.click(screen.getByRole('button', { name: words.deleteRoutine }));
+  await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: words.deleteRoutine }));
+  expect(screen.getByText(words.deleteFailed)).toBeInTheDocument();
+  expect(location.pathname).toBe(`/routines/${B}`);
 });

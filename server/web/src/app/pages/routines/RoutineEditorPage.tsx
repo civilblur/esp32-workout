@@ -5,7 +5,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useId, useState, type MouseEvent } from 'react';
 
-import { SbBox, SbButton, SbCard, SbConfirm, SbField, SbHeading, SbPage, SbSegmented, useSbWidth } from '../../../ds';
+import { SbBox, SbButton, SbCard, SbConfirm, SbField, SbHeading, SbPage, SbSegmented, SbText, useSbWidth } from '../../../ds';
 import { routineWrite, type Exercise } from '../../../model/records';
 import { useReplica, useSnapshot } from '../../../model/ReplicaProvider';
 import { StaleError, type Snapshot } from '../../../model/replica';
@@ -16,8 +16,6 @@ import { MuscleIcon } from '../../graphics/MuscleIcon';
 import { hrefOf, redirect } from '../../router';
 import { Warning } from '../../ServerBanner';
 import { useLeaveGuard } from '../../useLeaveGuard';
-import { validateExercise } from '../exercises/exerciseDraft';
-import { Group } from '../exercises/exerciseFields';
 import { ExercisePickerLayer } from './ExercisePickerLayer';
 import { RotationLayer } from './RotationLayer';
 import { RotationTurns } from './RotationTurns';
@@ -31,6 +29,7 @@ import {
   setRoutineField,
   startRoutineDraft,
   validateRoutine,
+  withoutUntouched,
   type RoutineDraft,
 } from './routineDraft';
 import { RoutineItemSubview } from './RoutineItemSubview';
@@ -188,14 +187,22 @@ export function RoutineEditorPage({ id }: { id: string }) {
     const wrong = validateRoutine(draft);
     if (Object.keys(wrong).length > 0) {
       // The panel shows the errors of the selected one only.
-      const exercise = Object.values(draft.exercises).find((e) => Object.keys(validateExercise(e)).length > 0);
+      const exercise = draft.exercises[Object.keys(wrong.exercises ?? {})[0] ?? ''];
       const row = exercise && rowsOf(draft, view).find((each) => each.exercise.id === exercise.id);
       // Below 900 px: to the exercise's sub-view, else back to the routine's rows.
-      return patch({ tried: true, opened: row?.key ?? null, ...(exercise ? { selected: exercise.id } : {}) });
+      return patch({
+        tried: true,
+        opened: row?.key ?? null,
+        ...(exercise ? { selected: exercise.id } : {}),
+        ...(row?.ref.list === 'variant' ? { variant: row.ref.variant } : {}),
+      });
     }
-    patch({ busy: true, problem: null });
     const sent = draft;
-    replica.save(routineDraftWrites(sent)).then(
+    const writes = routineDraftWrites(sent, replica.snapshot());
+    // Nothing differs from what is stored: a write would only beat a change still on the device (W6).
+    if (writes.length === 0) return patch({ edit: null, typing: false, tried: false, problem: null });
+    patch({ busy: true, problem: null });
+    replica.save(writes).then(
       () => {
         // What was typed while the answer was out is still unsaved.
         const newer = (h: Held) => (h.edit === null || h.edit === sent ? null : rebase(h.edit, replica.snapshot()));
@@ -211,7 +218,8 @@ export function RoutineEditorPage({ id }: { id: string }) {
         const stale = error instanceof StaleError;
         setHeld((h) => {
           if (h.at !== id) return h;
-          const edit = stale && h.edit ? rebase(h.edit, replica.snapshot()) : h.edit;
+          const now = replica.snapshot();
+          const edit = stale && h.edit ? rebase(withoutUntouched(h.edit, now), now) : h.edit;
           return { ...h, busy: false, edit, problem: stale ? 'stale' : 'saveFailed' };
         });
       },
@@ -296,14 +304,18 @@ export function RoutineEditorPage({ id }: { id: string }) {
                   onValueChange={(value) => change(setRoutineField(draft, 'short', value))}
                 />
               </SbField>
-              <Group label={words.type}>
+              <SbBox direction="column" gap="2xs">
+                {/* The switch is named; the caption is for the eye. */}
+                <SbText variant="label" tone="description" aria-hidden="true">
+                  {words.type}
+                </SbText>
                 <SbSegmented
                   label={words.type}
                   value={routine.type}
                   options={[...ROUTINE_TYPES, ...type].map((value) => ({ value, label: typeLabel(value) }))}
                   onValueChange={(value) => change(setRoutineField(draft, 'type', value))}
                 />
-              </Group>
+              </SbBox>
             </SbBox>
             <RoutineTable
               draft={draft}

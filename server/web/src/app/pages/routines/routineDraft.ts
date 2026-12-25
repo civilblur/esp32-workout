@@ -7,6 +7,7 @@ import { newId } from '../../../model/ids';
 import {
   exerciseWrite,
   hiddenWrite,
+  parseRecord,
   rotationWrite,
   routineWrite,
   SEED_ROTATION_ID,
@@ -185,22 +186,61 @@ export function editExercise(d: RoutineDraft, s: Snapshot, exerciseId: string, p
 }
 
 /** As a SAVE stores it. A blank short is the name's first letter, as both screens name its variants. */
-function toStore(d: RoutineDraft): Routine {
-  const name = d.routine.name.trim();
+function toStore(routine: Routine): Routine {
+  const name = routine.name.trim();
   const initial = (Array.from(name)[0] ?? '').toUpperCase();
-  const short = d.routine.short?.trim() || initial || null;
-  return dropEmptyVariants({ ...d.routine, name, short });
+  const short = routine.short?.trim() || initial || null;
+  return dropEmptyVariants({ ...routine, name, short });
+}
+
+const routineData = (routine: Routine) => JSON.stringify(routineWrite(routine).data);
+
+/** A record as the draft took it: its pulled data, parsed anew. */
+function asTaken<K extends 'routine' | 'exercise'>(kind: K, base: Routine | Exercise) {
+  const { id, hidden, raw, changeNo, changedAtMs } = base;
+  const pulled = { id, kind, hidden, data: raw, change_no: changeNo, changed_at_ms: changedAtMs };
+  return parseRecord({ ...pulled, approx: false, writer: '' })!.value as K extends 'routine' ? Routine : Exercise;
+}
+
+/** The routine was changed here: a new one, or one that no longer reads as it was taken. */
+function isRoutineChanged(d: RoutineDraft): boolean {
+  return d.isNew || routineData(toStore(d.routine)) !== routineData(toStore(asTaken('routine', d.routine)));
+}
+
+/** Changed here, and not what is stored now: what another writer did to an untouched one is no edit. */
+function isExerciseChanged(exercise: Exercise, s: Snapshot): boolean {
+  const taken = { ...s, exercises: [asTaken('exercise', exercise)] };
+  return isExerciseDirty(exercise, s) && (exercise.changeNo === 0 || isExerciseDirty(exercise, taken));
+}
+
+/**
+ * The edited exercises a SAVE is about. One that is wrong and no longer in the routine is left out: its error could
+ * not be shown, and it would block the SAVE for good.
+ */
+function editedExercises(d: RoutineDraft): Exercise[] {
+  const { items, variants } = d.routine;
+  const held = new Set([...items, ...variants.flat()].flatMap((i) => (i.kind === 'exercise' ? [i.exerciseId] : [])));
+  return Object.values(d.exercises).filter((e) => held.has(e.id) || Object.keys(validateExercise(e)).length === 0);
+}
+
+/** The draft without what was not changed here: the stored versions show, and are not written back. */
+export function withoutUntouched(d: RoutineDraft, s: Snapshot): RoutineDraft {
+  const stored = s.routines.find((routine) => routine.id === d.routine.id);
+  return {
+    ...d,
+    routine: stored && !isRoutineChanged(d) ? stored : d.routine,
+    exercises: Object.fromEntries(
+      Object.entries(d.exercises).filter(([, exercise]) => isExerciseChanged(exercise, s)),
+    ),
+  };
 }
 
 export function isRoutineDirty(d: RoutineDraft, s: Snapshot): boolean {
-  const record = s.routines.find((routine) => routine.id === d.routine.id);
-  const before: RoutineDraft = {
-    routine: record ?? blankRoutine(d.routine.id),
-    exercises: {},
-    isNew: record === undefined,
-  };
-  const stored = (draft: RoutineDraft) => JSON.stringify(routineWrite(toStore(draft)).data);
-  return stored(d) !== stored(before) || Object.values(d.exercises).some((e) => isExerciseDirty(e, s));
+  if (!d.isNew) return routineDraftWrites(d, s).length > 0;
+  return (
+    routineData(toStore(d.routine)) !== routineData(toStore(blankRoutine(d.routine.id))) ||
+    editedExercises(d).some((exercise) => isExerciseDirty(exercise, s))
+  );
 }
 
 export function validateRoutine(d: RoutineDraft): {
@@ -210,10 +250,10 @@ export function validateRoutine(d: RoutineDraft): {
 } {
   const short = Array.from(d.routine.short?.trim() ?? '').length;
   const length = utf8Length(d.routine.name.trim());
-  const exercises = Object.entries(d.exercises).flatMap(([id, exercise]) => {
+  const exercises = editedExercises(d).flatMap((exercise) => {
     const errors = validateExercise(exercise);
     const error = errors.name ?? errors.primary ?? errors.note;
-    return error === undefined ? [] : [[id, error] as const];
+    return error === undefined ? [] : [[exercise.id, error] as const];
   });
   return {
     ...(length < 1 || length > NAME_BYTES ? { name: copy.routines.nameError } : {}),
@@ -222,10 +262,16 @@ export function validateRoutine(d: RoutineDraft): {
   };
 }
 
-export function routineDraftWrites(d: RoutineDraft): WebWrite[] {
+/** Only what differs from the stored records (W6): an unchanged record is never written again. */
+export function routineDraftWrites(d: RoutineDraft, s: Snapshot): WebWrite[] {
+  const routine = toStore(d.routine);
+  const stored = s.routines.find((each) => each.id === routine.id);
+  const writeRoutine = isRoutineChanged(d) && (!stored || routineData(routine) !== routineData(toStore(stored)));
   return [
-    routineWrite(toStore(d)),
-    ...Object.values(d.exercises).map((exercise) => exerciseWrite({ ...exercise, name: exercise.name.trim() })),
+    ...(writeRoutine ? [routineWrite(routine)] : []),
+    ...editedExercises(d)
+      .filter((exercise) => isExerciseChanged(exercise, s))
+      .map((exercise) => exerciseWrite({ ...exercise, name: exercise.name.trim() })),
   ];
 }
 

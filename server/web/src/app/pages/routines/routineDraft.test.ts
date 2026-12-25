@@ -31,7 +31,7 @@ const startB = (s: Snapshot = seed) => startRoutineDraft(s, b.id);
 const main = (index: number): ItemRef => ({ list: 'main', index });
 const variant = (v: number, index: number): ItemRef => ({ list: 'variant', variant: v, index });
 const data = (write: WebWrite) => write.data as { items: Record<string, unknown>[]; variants: unknown[][] };
-const saved = (d: RoutineDraft) => data(routineDraftWrites(d)[0]!);
+const saved = (d: RoutineDraft) => data(routineDraftWrites(d, seed)[0]!);
 const blockAt = (r: Routine) => r.items.findIndex((item) => item.kind === 'variant_block');
 const emptied = (d: RoutineDraft, v: number) =>
   d.routine.variants[v]!.reduce((draft) => removeItem(draft, variant(v, 0)), d);
@@ -51,16 +51,17 @@ test('a new draft', () => {
 
 test('a web-made routine gets a short', () => {
   const d = setRoutineField(startRoutineDraft(seed, 'new'), 'name', '  legs day ');
-  const [write] = routineDraftWrites(d);
+  const [write] = routineDraftWrites(d, seed);
   expect(write).toMatchObject({ kind: 'routine', base_change_no: 0, data: { name: 'legs day', short: 'L' } });
-  expect(routineDraftWrites(setRoutineField(d, 'short', 'LD'))[0]!.data).toMatchObject({ short: 'LD' });
+  expect(routineDraftWrites(setRoutineField(d, 'short', 'LD'), seed)[0]!.data).toMatchObject({ short: 'LD' });
 });
 
 test('a blank short is written as the first letter, of a stored routine too', () => {
   const none = snapshotOf({ routines: [{ ...b, short: null }] });
-  expect(routineDraftWrites(startB(none))[0]!.data).toMatchObject({ short: 'R' });
+  expect(routineDraftWrites(setRoutineField(startB(none), 'name', 'Legs'), none)[0]!.data).toMatchObject({ short: 'L' });
+  expect(routineDraftWrites(startB(none), none)).toEqual([]);
   for (const blank of ['', '   ']) {
-    expect(routineDraftWrites(setRoutineField(startB(), 'short', blank))[0]!.data).toMatchObject({ short: 'R' });
+    expect(routineDraftWrites(setRoutineField(startB(), 'short', blank), seed)[0]!.data).toMatchObject({ short: 'R' });
   }
   // Stored without one, unchanged: nothing to save.
   expect(isRoutineDirty(startB(none), none)).toBe(false);
@@ -80,7 +81,10 @@ test('fields are set and an untouched draft is clean', () => {
     expect(changed.routine[field]).toBe('x');
     expect(isRoutineDirty(changed, seed)).toBe(true);
   }
-  expect(routineDraftWrites(d)[0]).toMatchObject({ id: b.id, base_change_no: b.changeNo, hidden: false });
+  // Untouched, nothing is written (W6).
+  expect(routineDraftWrites(d, seed)).toEqual([]);
+  const renamed = routineDraftWrites(setRoutineField(d, 'name', 'Legs'), seed);
+  expect(renamed[0]).toMatchObject({ id: b.id, base_change_no: b.changeNo, hidden: false });
 });
 
 test('routine_items_keep_unknown_keys', () => {
@@ -188,9 +192,10 @@ test('add variant to a routine without one', () => {
 test('exercise edits save with the routine', () => {
   const d = editExercise(startB(), seed, raises.id, { note: 'Deep' });
   expect(isRoutineDirty(d, seed)).toBe(true);
-  const writes = routineDraftWrites(d);
-  expect(writes.map((w) => w.kind)).toEqual(['routine', 'exercise']);
-  expect(writes[1]).toMatchObject({ id: raises.id, base_change_no: raises.changeNo, data: { note: 'Deep' } });
+  const writes = routineDraftWrites(d, seed);
+  // The routine itself is as stored: only the exercise is written.
+  expect(writes.map((w) => w.kind)).toEqual(['exercise']);
+  expect(writes[0]).toMatchObject({ id: raises.id, base_change_no: raises.changeNo, data: { note: 'Deep' } });
   const again = editExercise(d, seed, raises.id, { reps: 6 });
   expect(again.exercises[raises.id]).toMatchObject({ note: 'Deep', reps: 6 });
 });
@@ -214,7 +219,7 @@ test('exercise edits follow the exercise editor rules', () => {
   expect(edited({ primary: 'back', secondary: ['back', 'core'] }).secondary).toEqual(['core']);
   expect(edited({ note: 'x', id: 'f'.repeat(32) }).id).toBe(raises.id);
   const spaced = editExercise(startB(), seed, raises.id, { name: ' Lunges ' });
-  expect(routineDraftWrites(spaced)[1]!.data).toMatchObject({ name: 'Lunges' });
+  expect(routineDraftWrites(spaced, seed)[0]!.data).toMatchObject({ name: 'Lunges' });
 });
 
 test('names and edited exercises are validated', () => {
@@ -226,8 +231,13 @@ test('names and edited exercises are validated', () => {
   expect(named(` ${'x'.repeat(40)} `)).toEqual({});
   expect(named('x'.repeat(41))).toEqual({ name: nameError });
   expect(named('å'.repeat(21))).toEqual({ name: nameError });
-  const bad = editExercise(d, seed, raises.id, { name: '' });
-  expect(validateRoutine(bad)).toEqual({ exercises: { [raises.id]: copy.exercises.nameError } });
+  const held = exercise('Deadlifts');
+  const bad = editExercise(d, seed, held.id, { name: '' });
+  expect(validateRoutine(bad)).toEqual({ exercises: { [held.id]: copy.exercises.nameError } });
+  // Out of the routine, its error could not be shown: it is not written and blocks nothing.
+  const gone = removeItem(bad, main(0));
+  expect(validateRoutine(gone)).toEqual({});
+  expect(routineDraftWrites(gone, seed).map((w) => w.kind)).toEqual(['routine']);
 });
 
 test('delete routine leaves the rotation', () => {
