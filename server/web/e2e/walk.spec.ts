@@ -159,12 +159,21 @@ async function expectBackOnOneLine() {
   expect(await backLabel(), 'the back label').toEqual({ lines: 1, broken: [] });
 }
 
+/**
+ * Loads the page anew and waits until the app is in: past the boot check (its brand heading alone), the app frame with
+ * its menu. That wait has no time of its own, only the test's: a busy machine can make the boot slow.
+ */
+async function reload() {
+  await page.reload();
+  await expect(page.getByRole('navigation', { name: copy.nav.main })).toBeVisible({ timeout: 0 });
+}
+
 /** SAVE, then wait until the server holds `expected` and the page has nothing unsaved; then load the page anew. */
 async function save(control: Locator, read: () => Promise<unknown>, expected: unknown) {
   await control.click();
   await expect.poll(read).toEqual(expected);
   await expect(control).toBeDisabled();
-  await page.reload();
+  await reload();
 }
 
 // Playwright wants the fixtures' pattern, empty as it is.
@@ -345,14 +354,14 @@ test('an exercise is renamed and renamed back', async () => {
   await button(copy.exercises.saveLabel(before)).click();
   await expect.poll(name).toBe(after);
   await expect(button(copy.exercises.saveLabel(after))).toBeDisabled();
-  await page.reload();
+  await reload();
   await expect(input).toHaveValue(after);
 
   await input.fill(before);
   await button(copy.exercises.saveLabel(after)).click();
   await expect.poll(name).toBe(before);
   await expect(button(copy.exercises.saveLabel(before))).toBeDisabled();
-  await page.reload();
+  await reload();
   await expect(input).toHaveValue(before);
 });
 
@@ -377,7 +386,7 @@ test("an exercise's steps are read, changed and put back", async () => {
   await steps.fill(after);
   await button(copy.exercises.saveLabel(record.data.name as string)).click();
   await expect.poll(how).toBe(after);
-  await page.reload();
+  await reload();
   await expect(steps).toHaveValue(after);
 
   await steps.fill(before);
@@ -443,7 +452,7 @@ test("a routine's rest is changed", async () => {
       await button(copy.routines.saveLabel(current)).click();
       await expect.poll(async () => (await byId(routine.id)).data.name).toBe(long);
       await expect(button(copy.routines.saveLabel(long))).toBeDisabled();
-      await page.reload();
+      await reload();
       current = long;
       await page.locator(`[data-row="main:${first.exercise_id}:0"]`).click();
       await button(copy.exercises.restLonger).first().click();
@@ -663,7 +672,7 @@ test('the dashboard bar with a long name: a reason, then a running session', asy
     ...doneAt(a, Date.now() - 5 * 86_400_000),
     ...doneAt(b, Date.now() - 3 * 3_600_000),
   ]);
-  await page.reload();
+  await reload();
   const next = page.getByRole('region', { name: words.next, exact: true });
   await expect(next.getByText(long)).toBeVisible();
   // The reason, on the label line or under NEXT, never cut.
@@ -672,7 +681,7 @@ test('the dashboard bar with a long name: a reason, then a running session', asy
   await shot('dashboard-reason');
 
   await write(doneAt(a, Date.now()));
-  await page.reload();
+  await reload();
   const running = page.getByRole('region', { name: words.inProgress, exact: true });
   await expect(running.getByText(words.setsLogged(1), { exact: true })).toBeVisible();
   await expect(running.getByText(long)).toBeVisible();
