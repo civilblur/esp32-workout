@@ -150,8 +150,12 @@ test('a reason that says more than NEXT is on its label line', async () => {
   // Without a rotation the most rested routine is picked; Routine B was never done.
   const records = [...seedRecords, ...session21Dec()].filter((record) => record.kind !== 'rotation');
   await open({ records });
-  expect(within(block('NEXT')).getByText('Routine B')).toBeInTheDocument();
-  expect(within(block('NEXT')).getByText(copy.dashboard.reasonNew)).toBeInTheDocument();
+  const next = block('NEXT');
+  const name = within(next).getByText('Routine B');
+  const reason = within(next).getByText(copy.dashboard.reasonNew);
+  // One line with the label, above the routine.
+  expect(reason.parentElement).toBe(within(next).getByText(copy.dashboard.next).parentElement);
+  expect(reason.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 describe('a running session (GLOSSARY): IN PROGRESS in place of NEXT', () => {
