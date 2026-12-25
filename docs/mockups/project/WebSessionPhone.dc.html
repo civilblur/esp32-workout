@@ -16,11 +16,11 @@ body{margin:0}
 <dc-import name="WebSession" viewport="phone" state="{{state}}" theme="{{theme}}" hint-size="390px,844px"></dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["log","rest","over","menu","note","dumbbell"],"default":"log"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["log","rest","over","menu","howto","dumbbell","start","waiting","variant"],"default":"log"},"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark';
-    const states = ['log', 'rest', 'over', 'menu', 'note', 'dumbbell'];
+    const states = ['log', 'rest', 'over', 'menu', 'howto', 'dumbbell', 'start', 'waiting', 'variant'];
     const state = states.includes(this.props.state) ? this.props.state : 'log';
     return { theme, state };
   }

@@ -149,12 +149,16 @@ button{cursor:pointer}
                 <div style="width: 120px; height: 120px; box-sizing: border-box; border: 1px solid {{c.line}}; display: flex; align-items: center; justify-content: center; overflow: hidden">
                   <sc-if value="{{ed.pic}}" hint-placeholder-val="{{ true }}"><dc-import name="ExercisePicture" exercise="{{ed.key}}" size="118" theme="{{theme}}" hint-size="118px,118px"></dc-import></sc-if>
                   <sc-if value="{{ed.noPic}}" hint-placeholder-val="{{ false }}"><dc-import name="MuscleIcon" primary="{{ed.pri}}" secondary="{{ed.sec}}" size="96" theme="{{theme}}" hint-size="54px,96px"></dc-import></sc-if>
+                  <sc-if value="{{ed.upload}}" hint-placeholder-val="{{ false }}"><svg width="118" height="118" viewBox="0 0 118 118" role="img" aria-label="Uploaded picture of shoulder press" style="display: block"><rect width="118" height="118" fill="{{c.accentFill}}"></rect><circle cx="59" cy="34" r="12" fill="none" stroke="{{c.dim}}" stroke-width="1.5"></circle><path d="M40 104V66q0-14 19-14t19 14v38M28 52h18M72 52h18M28 46v12M90 46v12" fill="none" stroke="{{c.dim}}" stroke-width="1.5"></path></svg></sc-if>
                 </div>
-                <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px">
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px">
                   <span style="color: {{c.dim}}">{{ed.picLabel}}</span>
-                  <button type="button" style="min-height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em; white-space: nowrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path></svg>UPLOAD IMAGE</button>
+                  <button type="button" aria-describedby="e-pic-help" style="min-height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em; white-space: nowrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path></svg>CHOOSE PICTURE</button>
+                  <sc-if value="{{ed.upload}}" hint-placeholder-val="{{ false }}"><button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em; white-space: nowrap">{{ed.removeWord}}</button></sc-if>
                 </div>
               </div>
+              <span id="e-pic-help" style="font-size: 12px; line-height: 16px; color: {{c.dim}}">A photo or image up to 20 MB, cut to a square.</span>
+              <sc-if value="{{ed.upload}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; line-height: 16px; color: {{c.dim}}">The display keeps its own picture.</span></sc-if>
             </div>
             <sc-if value="{{ed.existing}}" hint-placeholder-val="{{ true }}">
               <div style="display: flex; flex-direction: column; gap: 4px; padding-top: 16px; border-top: 1px solid {{c.line}}">
@@ -275,12 +279,16 @@ button{cursor:pointer}
           <div style="width: 120px; height: 120px; flex-shrink: 0; box-sizing: border-box; border: 1px solid {{c.line}}; display: flex; align-items: center; justify-content: center; overflow: hidden">
             <sc-if value="{{ed.pic}}" hint-placeholder-val="{{ true }}"><dc-import name="ExercisePicture" exercise="{{ed.key}}" size="118" theme="{{theme}}" hint-size="118px,118px"></dc-import></sc-if>
             <sc-if value="{{ed.noPic}}" hint-placeholder-val="{{ false }}"><dc-import name="MuscleIcon" primary="{{ed.pri}}" secondary="{{ed.sec}}" size="96" theme="{{theme}}" hint-size="54px,96px"></dc-import></sc-if>
+                  <sc-if value="{{ed.upload}}" hint-placeholder-val="{{ false }}"><svg width="118" height="118" viewBox="0 0 118 118" role="img" aria-label="Uploaded picture of shoulder press" style="display: block"><rect width="118" height="118" fill="{{c.accentFill}}"></rect><circle cx="59" cy="34" r="12" fill="none" stroke="{{c.dim}}" stroke-width="1.5"></circle><path d="M40 104V66q0-14 19-14t19 14v38M28 52h18M72 52h18M28 46v12M90 46v12" fill="none" stroke="{{c.dim}}" stroke-width="1.5"></path></svg></sc-if>
           </div>
-          <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px">
-            <span style="color: {{c.dim}}">{{ed.picLabel}}</span>
-            <button type="button" style="min-height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em; white-space: nowrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path></svg>UPLOAD</button>
-          </div>
-        </div>
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px">
+                  <span style="color: {{c.dim}}">{{ed.picLabel}}</span>
+                  <button type="button" aria-describedby="pe-pic-help" style="min-height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em; white-space: nowrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path></svg>CHOOSE PICTURE</button>
+                  <sc-if value="{{ed.upload}}" hint-placeholder-val="{{ false }}"><button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em; white-space: nowrap">{{ed.removeWord}}</button></sc-if>
+                </div>
+              </div>
+              <span id="pe-pic-help" style="font-size: 12px; line-height: 16px; color: {{c.dim}}">A photo or image up to 20 MB, cut to a square.</span>
+              <sc-if value="{{ed.upload}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; line-height: 16px; color: {{c.dim}}">The display keeps its own picture.</span></sc-if>
       </div>
       <sc-if value="{{ed.existing}}" hint-placeholder-val="{{ true }}">
         <div style="display: flex; flex-direction: column; gap: 4px; padding-top: 16px; border-top: 1px solid {{c.line}}">
@@ -303,7 +311,7 @@ button{cursor:pointer}
 </div>
 </sc-if>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"screen":{"editor":"enum","options":["edit","new","list","confirm"],"default":"edit"},"$preview":{"width":1280,"height":1500}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"screen":{"editor":"enum","options":["edit","new","list","confirm","uploaded"],"default":"edit"},"$preview":{"width":1280,"height":1500}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark';
@@ -318,7 +326,9 @@ class Component extends DCLogic {
 
     // viewport: wide = side menu (page >= 900 px); phone = top bar + bottom tab bar (page < 600 px)
     const phone = (this.props.viewport ?? 'wide') === 'phone';
-    // screen: edit = shoulder press selected; new = NEW EXERCISE (empty editor); list = phone list page; confirm = DELETE asked
+    // screen: edit = shoulder press selected; new = NEW EXERCISE (empty editor); list = phone list page; confirm = DELETE asked;
+    // uploaded = edit after CHOOSE PICTURE: the browser cut the image to a square JPEG and the draft shows it (SAVE stores it);
+    // REMOVE PICTURE goes back to the built-in picture (or the muscle icon). The board keeps its drawing (plan 5b).
     const screen = this.props.screen ?? 'edit';
     const isNew = screen === 'new';
 
@@ -371,8 +381,8 @@ class Component extends DCLogic {
 
     const cur = ex.find((e) => e[0] === 'Shoulder press');
     const ed = isNew
-      ? { name: '', key: '', pri: '', sec: '', rest: '1:30', note: '', how: '', howUsed: 0, pic: false, noPic: true, picLabel: 'No picture yet', existing: false }
-      : { name: cur[0], key: cur[1], pri: cur[2], sec: cur[3].join(','), rest: '1:30', note: 'Bench back at notch 5. Grab the 8 kg pair.', how: '1. Sit or stand tall, dumbbells at shoulder height, palms forward, elbows under your wrists.\n2. Brace your core and press straight up until your arms are straight overhead.\n3. Lower under control to shoulder height, about 2 s down.\n4. Keep your ribs down and your lower back still.\n5. Avoid arching your back to push the weight up.', howUsed: 331, pic: true, noPic: false, picLabel: 'Built-in', existing: true, used: cur[5], deleteAria: 'Delete shoulder press' };
+      ? { name: '', key: '', pri: '', sec: '', rest: '1:30', note: '', how: '', howUsed: 0, pic: false, noPic: true, upload: false, picLabel: 'No picture yet', removeWord: 'REMOVE PICTURE', existing: false }
+      : { name: cur[0], key: cur[1], pri: cur[2], sec: cur[3].join(','), rest: '1:30', note: 'Bench back at notch 5. Grab the 8 kg pair.', how: '1. Sit or stand tall, dumbbells at shoulder height, palms forward, elbows under your wrists.\n2. Brace your core and press straight up until your arms are straight overhead.\n3. Lower under control to shoulder height, about 2 s down.\n4. Keep your ribs down and your lower back still.\n5. Avoid arching your back to push the weight up.', howUsed: 331, pic: screen !== 'uploaded', noPic: false, upload: screen === 'uploaded', picLabel: screen === 'uploaded' ? 'New picture, not saved yet' : 'Built-in picture', removeWord: 'USE BUILT-IN', existing: true, used: cur[5], deleteAria: 'Delete shoulder press' };
     const priSel = isNew ? '' : 'shoulders';
     const groupOptions = [{ label: isNew ? 'Pick a group' : 'Shoulders', selected: 'selected' }].concat(Object.keys(names).filter((g) => g !== priSel).map((g) => ({ label: names[g] })));
     const chips = Object.keys(names).filter((g) => g !== priSel).map((g) => {

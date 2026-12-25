@@ -590,6 +590,11 @@ Branch `plan-6c-music-triggers`, after 6b.
 
 Branch `plan-6d-realtime`. Needs 6a Tasks 2 and 5 on `main` (the WebSocket port and adapter); independent of 6b and 6c.
 
+Plan 5b (`docs/superpowers/plans/2026-12-25-web-session.md`, spec "Order with plan 6d") goes first and takes over
+6d-1 (5b Task 1), 6d-3 widened (5b Task 2: also a session's `variant` and a set's `hidden`, and repeated writes) and
+6d-7's server clock (5b Task 4). Skip those here once 5b is on `main`; 6d-7 keeps the stream, which replaces 5b's 15 s
+session-page refresh.
+
 ## Review Focus (6d)
 
 - A slow or stalled client must not grow memory on the server → Task 6d-2 `stalled client gets only the latest`
@@ -603,6 +608,8 @@ Branch `plan-6d-realtime`. Needs 6a Tasks 2 and 5 on `main` (the WebSocket port 
   newer local `+1 MIN` → Task 6d-6 `pulled rest end moves the countdown`, `older rest loses by R9`.
 
 ### Task 6d-1: Server time on every reply
+
+Taken over by plan 5b Task 1.
 
 **Files:**
 - Modify: `server/src/api/mod.rs` (a `map_response` layer adding `X-Server-Time-Ms` from `AppState`'s `Clock`), `protocol/README.md` (Conventions: the header)
@@ -639,6 +646,8 @@ Branch `plan-6d-realtime`. Needs 6a Tasks 2 and 5 on `main` (the WebSocket port 
 - [ ] **Step 5: Commit** `feat(server): the changes channel`.
 
 ### Task 6d-3: The rest end in the session record (protocol and server)
+
+Taken over and widened by plan 5b Task 2.
 
 **Files:**
 - Modify: `protocol/README.md` (`session` gains optional `rest` `{"set_id","ends_at_ms"}`; the web-write rule), `protocol/fixtures/records/session.json` (a second fixture `session-rest.json`), `server/src/store/records.rs` (`logged_record_kept`: a stored session may change `data.rest` and `hidden` only)
@@ -714,6 +723,8 @@ Branch `plan-6d-realtime`. Needs 6a Tasks 2 and 5 on `main` (the WebSocket port 
 - [ ] **Step 3: Commit** `feat(session): the rest end synced with the session`.
 
 ### Task 6d-7: The web app's channel and server clock
+
+The server clock (`serverClock.ts`, the client reading the header) is plan 5b Task 4; this task keeps the stream.
 
 **Files:**
 - Create: `server/web/src/api/stream.ts`, `server/web/src/model/serverClock.ts`
@@ -881,6 +892,8 @@ Dashboard under NEXT, per the spec's pick 2, provisional, controller's pick 2026
 - [ ] **Step 3: Commit** `feat(web): Home Assistant settings`.
 
 ### Task 6e-7: The web media bar and trigger buttons
+
+Plan 5b ruling WS22: the media bar goes on the session page (`WebSession.dc.html`'s `music` slot), not the Dashboard.
 
 **Files:**
 - Create: `server/web/src/ds/components/SbMediaBar/` (component, css, examples, test), `server/web/src/app/pages/dashboard/MusicPanel.tsx` (+ test), `server/web/src/model/useHaLive.ts` (+ test)

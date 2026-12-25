@@ -402,6 +402,23 @@
       "w": 390,
       "x": 9250,
       "y": 260
+    },
+    "WebSessionDetail.dc.html": {
+      "expand": "fill",
+      "h": 1100,
+      "page": "web",
+      "title": "Session detail: set corrections",
+      "w": 1280,
+      "x": 1360,
+      "y": 3640
+    },
+    "WebSessionDetailPhone.dc.html": {
+      "h": 1400,
+      "page": "web",
+      "title": "Session detail · phone",
+      "w": 390,
+      "x": 9720,
+      "y": 260
     }
   },
   "createdOnFiles": {
@@ -512,7 +529,9 @@
     "WebExercises.dc.html",
     "WebExercisesPhone.dc.html",
     "WebExercisesEditPhone.dc.html",
-    "RoutineEditAdd.dc.html"
+    "RoutineEditAdd.dc.html",
+    "WebSessionDetail.dc.html",
+    "WebSessionDetailPhone.dc.html"
   ],
   "pages": [
     {
