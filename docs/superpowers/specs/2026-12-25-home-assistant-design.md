@@ -108,9 +108,10 @@ concern (8 MB). Measured at each sub-plan's checkpoint (`device.sh monitor`, the
 
 **Pages** (new; our look, not NERV's screens): Settings → CONNECTIONS → `Home Assistant` (row value: the host, or
 `Not logged in`) opens the Home Assistant page: logged out, the login form (URL with FIND, user name, password, LOG
-IN; then TWO-FACTOR CODE when asked); logged in, URL, user, status, LOG OUT (asks). The entity picker page: search,
-domain segments when more than one domain has entities, rows of name, entity id and state, a pinned first row for
-NONE where the choice can be empty. Rules copied from NERV OS's `features/home_assistant.md` → "The entity picker".
+IN; then TWO-FACTOR CODE when asked); logged in, URL, user, status, LOG OUT (asks). The entity picker is a layer
+(DESIGN-LANGUAGE "Close or back"): search, domain segments when more than one domain has entities, rows of name,
+entity id and state (no state for action entities: it says nothing there), a pinned first row for `None` where the
+choice can be empty. Rules copied from NERV OS's `features/home_assistant.md` → "The entity picker".
 Mockups first (6a Task 6).
 
 ## 6b. Device screen rules (slice `display`)
@@ -168,7 +169,7 @@ light is off*). The entity choices and the reference max are in the Home Assista
 `Auto-dim` (page: AFTER, DIM BY, SLEEP HOURS ONLY; the mockup's `Dim after` stepper can't hold A3's level;
 pick 3, provisional, controller's pick 2026-12-25, owner to confirm), `Screen off after` (stepper over 30 S … 120 MIN, ALWAYS ON), `Sleep` (page: on/off, OFF FROM, TO in 5 min
 steps, STAY ON WHILE SOMEONE IS THERE when a sensor is set), `Wake on presence` (page: the sensor via the picker,
-NEVER pinned). The light follow page as `LightFollow.dc.html`: REFERENCE LIGHT, REFERENCE MAX, SCREEN FLOOR, SCREEN
+which pins `None`; the row's own value may read `Never`). The light follow page as `LightFollow.dc.html`: REFERENCE LIGHT, REFERENCE MAX, SCREEN FLOOR, SCREEN
 CEILING, *Screen off when the light is off*, the chart and the live `LIGHT 35 % → SCREEN 58 %` readout.
 
 ## 6c. Device music, trigger buttons, settings records, notifications
