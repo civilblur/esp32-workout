@@ -43,6 +43,9 @@
 
 ### Fixed
 
+- At a window just over 900 px (or 600 px), the layout no longer switches back and forth between wide and medium (or
+  medium and phone): going up a size takes 16 px past the threshold, so a scrollbar that comes with the wider layout
+  cannot flip it.
 - At a medium width (600–899 px) the dashboard bar's text starts at the page's edge, as THIS WEEK does, not 8 px
   left of it.
 - The dashboard's IN PROGRESS turns back to NEXT 2 h after the session's newest counted set, also when a set the

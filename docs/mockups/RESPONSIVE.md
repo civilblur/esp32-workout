@@ -14,6 +14,12 @@ Every web page follows these rules. The mockups show two widths: **wide** (1280)
 The real app decides by the page's width (CSS container or media queries). The mockups pick a layout with a
 `viewport` tweak (`wide` | `phone`), so both can be checked on the canvas.
 
+**No switching back and forth** (owner, 2026-12-25: at 908 px "it switches back and forth between desktop and mobile
+size and constantly flickers"). The app's width (`SbWidthProvider`) goes down a size as soon as the page is under the
+threshold, and up only 16 px past it (from medium, wide from 916 px; from phone, medium from 616 px). Anything that
+narrows the page only in the wider layout, such as a 15 px scrollbar, then cannot flip it for good. The page itself
+never scrolls (one scroll per page, below), so no scrollbar narrows it in the first place.
+
 ## Phone navigation
 
 - **Top bar, 56 px:** the page title on the left (item size, 20 px), at most one page action on the right (e.g.

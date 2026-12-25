@@ -56,3 +56,33 @@ test('a report of no width (hidden, or not laid out yet) keeps the width', () =>
   setTestWidth(390);
   expect(screen.getByText('phone')).toBeInTheDocument();
 });
+
+test.each([
+  // A scrollbar that comes and goes with the layout narrows the element by 15 px, around each threshold.
+  [908, 893, 'wide', 'medium'],
+  [604, 589, 'medium', 'phone'],
+])('widths alternating around a threshold (%i, %i px) switch once and stay: no flip-flop', (over, under, wider, narrower) => {
+  setTestWidth(over);
+  show();
+  expect(screen.getByText(wider)).toBeInTheDocument();
+  const seen: string[] = [];
+  for (let round = 0; round < 6; round++) {
+    setTestWidth(round % 2 === 0 ? under : over);
+    seen.push(screen.getByText(/^(phone|medium|wide)$/).textContent!);
+  }
+  expect(seen).toEqual(Array(6).fill(narrower));
+});
+
+test('going up to a wider size takes the threshold and a margin; going down takes the threshold', () => {
+  setTestWidth(893);
+  show();
+  expect(screen.getByText('medium')).toBeInTheDocument();
+  setTestWidth(915);
+  expect(screen.getByText('medium')).toBeInTheDocument();
+  setTestWidth(916);
+  expect(screen.getByText('wide')).toBeInTheDocument();
+  setTestWidth(900);
+  expect(screen.getByText('wide')).toBeInTheDocument();
+  setTestWidth(899);
+  expect(screen.getByText('medium')).toBeInTheDocument();
+});
