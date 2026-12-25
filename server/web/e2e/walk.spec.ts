@@ -231,6 +231,13 @@ test('dashboard', async () => {
   await expect(region(words.next).getByRole('img')).toHaveCount(0);
   const barBox = (await bar.boundingBox())!;
   expect(barBox.height).toBeGreaterThanOrEqual(72);
+  // Its text lines up with the page's edge at every width (web-app.md).
+  const barLabel = bar.getByText(words.next, { exact: true });
+  const textEdge = async () => [(await barLabel.boundingBox())!.x, (await region(words.thisWeek).boundingBox())!.x];
+  {
+    const [label, edge] = await textEdge();
+    expect(label, "the bar's text starts at the page edge").toBe(edge);
+  }
   if (phone) {
     expect(barBox.x).toBe(0);
     expect(barBox.width).toBe(page.viewportSize()!.width);
@@ -244,6 +251,8 @@ test('dashboard', async () => {
     await expect(page.locator('[data-component="SbPage"]')).toHaveAttribute('data-width', 'medium');
     const medium = (await region(words.next).boundingBox())!;
     expect([medium.x, medium.width], 'the line at 700 px').toEqual([0, 700]);
+    const [label, edge] = await textEdge();
+    expect(label, "the bar's text starts at the page edge at 700 px").toBe(edge);
     await page.setViewportSize(size);
     await expect(page.locator('[data-component="SbPage"]')).toHaveAttribute('data-width', 'wide');
   }
