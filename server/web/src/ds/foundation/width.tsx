@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useLayoutEffect,
   useRef,
@@ -89,4 +90,31 @@ export function useSbWidth(): SbWidth {
   const measured = useContext(WidthContext);
   const viewport = useSyncExternalStore(subscribeViewport, viewportWidth);
   return measured ?? viewport;
+}
+
+/**
+ * Whether `minPx` fits in the element's width: a list and its editor side by side (RESPONSIVE.md "Tablet"), else the
+ * editor is a panel. Measured before the first paint and on every resize; as with the width's names, it turns false
+ * under `minPx` and true again only from `minPx` + `UP_MARGIN`, so a scrollbar that comes with one layout cannot flip
+ * it. Until it is measured it is `null`: decide nothing yet (it is measured before the first paint).
+ */
+export function useSbFits(minPx: number): {
+  ref: (element: HTMLElement | null) => (() => void) | undefined;
+  fits: boolean | null;
+} {
+  const [fits, setFits] = useState<boolean | null>(null);
+  const ref = useCallback(
+    (element: HTMLElement | null) => {
+      if (!element) return undefined;
+      const take = (px: number) => {
+        if (px > 0) setFits((held) => (held === false ? px >= minPx + UP_MARGIN : px >= minPx));
+      };
+      take(element.getBoundingClientRect().width);
+      const observer = new ResizeObserver(([entry]) => entry && take(entry.contentRect.width));
+      observer.observe(element);
+      return () => observer.disconnect();
+    },
+    [minPx],
+  );
+  return { ref, fits };
 }
