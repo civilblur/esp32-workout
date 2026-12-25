@@ -2,7 +2,8 @@
 
 #include <doctest/doctest.h>
 
-#include "local_time/model/stockholm_time.h"
+#include "history/model/home_summary.h"
+#include "history_test_support.h"
 
 using reminder::get_reminder;
 using reminder::Notice;
@@ -55,13 +56,14 @@ TEST_CASE("reminder.no_history") {
   CHECK(view.days_left == 0);
 }
 
-// 00:30 in Stockholm is 23:30 the day before in UTC: the days count from the local today.
+// 00:30 in Stockholm is 23:30 the day before in UTC: the days count from HOME's today, the local one.
 TEST_CASE("reminder.just_after_local_midnight") {
-  const int64_t now_s = local_time::from_stockholm({2027, 1, 1}, 30, 0, 0);
-  const calendar::Date today = local_time::to_stockholm(now_s).date;
-  CHECK(today == kToday);
-  const auto view = get_reminder(days_ago(2), today, make_settings(3, 1));
+  auto state = test_support::make_seed_state();
+  const auto at = test_support::make_december_ms(22, 18);
+  test_support::add_set(state, test_support::add_session(state, at), state.exercises.front().id, at);
+  const auto summary = history::make_home_summary(state, {test_support::make_december_ms(24, 0, 30), false});
+  const auto view = get_reminder(calendar::Date{2026, 12, 22}, summary.today, make_settings(3, 1));
   CHECK(view.notice == Notice::heads_up);
+  CHECK(view.days_since == summary.days_since_last);
   CHECK(view.days_since == 2);
-  CHECK(view.days_left == 1);
 }

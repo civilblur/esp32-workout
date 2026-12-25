@@ -236,3 +236,11 @@ TEST_CASE("session_rules.a_hidden_newest_set_gives_way_to_the_one_before") {
   CHECK(log.running(kT + 2000) != newer.session_id);
   CHECK(session::get_prefill(log.sessions, log.sets, curl, nullptr, {}, 1).weight_g == 6000);
 }
+
+// 00:30 in Stockholm is 23:30 the day before in UTC: the session is the local day's.
+TEST_CASE("session_rules.a_set_logged_after_local_midnight_belongs_to_the_new_day") {
+  Log log;
+  log.log(local_time::from_stockholm({2026, 12, 24}, 30, 0, 0) * 1000);
+  REQUIRE(log.sessions.size() == 1);
+  CHECK(session::get_session_day(log.sessions[0]) == calendar::Date{2026, 12, 24});
+}
