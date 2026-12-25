@@ -18,6 +18,8 @@
 
 - The model (`src/model`): the records, the replica of them and its React provider, record ids, kg, local days and
   what counts.
+- The rules (`src/model`), with the device's answers: the next-routine suggestion, the dumbbell plan, the dashboard's
+  summary and what an edit leaves of a routine's variants.
 - The API client (`src/api`), and `npm run test:server`, which runs it against a real `workoutd`.
 - The server serves the build, embedded; PWA manifest, icon and service worker; `scripts/check-dist.ts` fails a
   build whose bundle holds a test secret or the showcase, or whose worker is not a classic script.
