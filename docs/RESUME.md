@@ -1,6 +1,6 @@
 # Resume point
 
-Updated 2026-12-25: plan 5 merged, board paired, tidy HOME and web e2e merged.
+Updated 2026-12-25: plan 5 merged, board paired, tidy HOME, web e2e and drag reorder merged.
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH";
 merge to main + push when a plan is done and reviewed; up to 3 agents; small flash/monitor on
 `/dev/cu.usbserial-16` may go direct).
@@ -53,6 +53,14 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   its own ports, 18/18 at 1280 and 390. Phone fixes: REST gap, page header no longer cuts text, long routine names and
   short back labels fit the top bar. `server/web/CLAUDE.md` allows Playwright. npm check 843.
 
+- **Drag and drop reorder: on main and pushed** (owner asked "make reorder drag and drop instead, for exercises").
+  Board (merge 0b69647): REORDER mode shows a drag handle per row; press the handle (or long-press the row) to lift,
+  the others slide to open the gap, edge auto-scroll within the row's own list, release drops; one drag per list; no
+  handle on a one-row list. Host 748, sims 159×2. On the board as **V4.2.1** (boot home, Synced). Web (merge 6284311):
+  one pointer drag (mouse, touch, pen) for the wide and phone editors; arrow keys on the handle; phone REORDER has
+  screen-reader-only Move up / Move down (controller's ruling, reversible). npm check 860, e2e 22/22. Server restarted
+  on image 488d94d1. Each reviewed (opus), one fix wave, scoped re-review.
+
 ## Follow-ups (not started)
 
 - Web Dashboard NEXT still shows muscle icons: give it the same split-bar look as the board's HOME.
@@ -60,6 +68,9 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   size role); label→item gap on the bar (M4, needs its own spacing role); `home.long_reason` check should measure
   against the column edge, not the main part's (R1); the storage notice stays under LAST SESSION and does not say what
   to do; the session pill says BACK TO SESSION but does nothing when the running session's routine is gone.
+- Drag follow-ups (minor): web lifted row lags the pointer one step during auto-scroll; web screen-reader buttons take
+  Tab stops at phone width; one fixed 120 ms sleep in a web test; board one-row list's value out of line; a board doc
+  line says a refused press "waits". For the owner: DONE and SAVE look alike while changes are unsaved (shared style).
 - Not yet proven: a logged set reaching the server, a web edit reaching the board.
 - `device_run` `type` cannot press the pairing page's number pad (use `tap X Y`).
 
