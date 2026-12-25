@@ -95,7 +95,7 @@ board). A saved network that does not join (10 s searching or 15 s joining): `ap
 later; the network keeps retrying in the background. The log never carries a network name or password.
 
 Boot scenarios (`sim.sh shot 'boot*'`): `boot.scanning`, `boot.clear`, `boot.clear.home`, `boot.clouded`,
-`boot.cant_join`, `boot.not_set_up`, `boot.safe_start`; `start_up` checks the shown heading and its placement.
+`boot.cant_join`, `boot.log_unreadable`, `boot.not_set_up`, `boot.safe_start`; `start_up` checks the shown heading and its placement.
 
 ## Muscle map and exercise pictures
 
