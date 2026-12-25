@@ -169,13 +169,13 @@ function useBarContent(): BarContent | null {
  * the web's forward chevron (a page opens, no session starts). A detail too long for the label line goes under the
  * label. Its OTHER ROUTINE part waits for the web session (plan 5b): the web has nothing to start yet.
  *
- * Its line is as wide as the header's: the screen's on a phone, where the section runs to the screen's edges, and the
- * page's otherwise, where only the hover runs past.
+ * Its line is as wide as the header's: the screen's below 900 px, where the section runs to the screen's edges (by the
+ * page's padding), and the page's when wide, where only the hover runs past.
  */
 function NextBar({ width }: { width: SbWidth }) {
   const content = useBarContent();
-  const bleed = width === 'phone' ? '-mx-sb-md' : '';
-  const hoverBleed = width === 'phone' ? '' : '-mx-sb-md';
+  const bleed = { phone: '-mx-sb-md', medium: '-mx-sb-lg', wide: '' }[width];
+  const hoverBleed = width === 'wide' ? '-mx-sb-md' : '';
   const box = `flex min-h-[72px] items-center gap-sb-md px-sb-md py-sb-sm ${hoverBleed}`;
   const text = (label: string, detail: string | null, below: ReactNode) => (
     <SbBox direction="column" gap="2xs" className="min-w-0 grow">

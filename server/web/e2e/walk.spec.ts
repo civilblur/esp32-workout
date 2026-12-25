@@ -238,6 +238,14 @@ test('dashboard', async () => {
     // Its line keeps to the page's edges, as the header's does; only the hover runs past them.
     expect(next!.x, 'the line starts at the page edge').toBe(week!.x);
     expect(barBox.x).toBeLessThan(next!.x);
+    // At a medium width the top bar's line spans the window, and so does the bar's.
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 700, height: size.height });
+    await expect(page.locator('[data-component="SbPage"]')).toHaveAttribute('data-width', 'medium');
+    const medium = (await region(words.next).boundingBox())!;
+    expect([medium.x, medium.width], 'the line at 700 px').toEqual([0, 700]);
+    await page.setViewportSize(size);
+    await expect(page.locator('[data-component="SbPage"]')).toHaveAttribute('data-width', 'wide');
   }
   for (const text of await bar.locator('[data-component="SbText"]').all()) await expectWhole(text);
   // Nothing is wider than the window.
