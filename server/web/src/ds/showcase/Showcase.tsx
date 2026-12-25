@@ -29,7 +29,7 @@ export function Showcase({ modules = componentModules }: { modules?: ShowcaseMod
 
   return (
     <SbProvider theme={theme}>
-      <main className="flex flex-col gap-sb-lg p-sb-lg">
+      <main className="@container/sb-shell flex flex-col gap-sb-lg p-sb-lg">
         <fieldset className="flex gap-sb-md">
           <legend className="text-sb-label-xs text-sb-description">theme</legend>
           {THEMES.map((value) => (

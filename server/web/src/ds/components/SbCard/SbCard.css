@@ -1,0 +1,40 @@
+/* The padded section: the mockups' panels. `sb-shell` is the container the app's shell declares; 600 px and up is not
+   phone (RESPONSIVE.md). */
+@layer components {
+  [data-component="SbCard"] {
+    --sb-card-px: var(--sb-space-md);
+  }
+
+  /* The body fills a stretched card, so a last row can sit at the bottom. */
+  [data-component="SbCard"] > [data-component="SbSurface"]:not([data-cut]),
+  [data-component="SbCard"] > [data-component="SbSurface"] > [data-part="face"] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  [data-component="SbCard"] [data-part="body"] {
+    flex: 1;
+    padding: var(--sb-space-md) var(--sb-card-px);
+  }
+
+  @container sb-shell (min-width: 600px) {
+    [data-component="SbCard"] {
+      --sb-card-px: var(--sb-space-lg);
+    }
+
+    [data-component="SbCard"] [data-part="body"] {
+      padding-bottom: var(--sb-space-lg);
+    }
+  }
+
+  /* approved-override: a card's rows, tuned by their parent. A button, link or selected row runs edge to edge, so its
+     fill and mark meet the card's line (the exercise list); a plain row sits inside the padding (the device list). */
+  [data-component="SbCard"] [data-component="SbListRow"]:is([data-interactive], [data-selected]) {
+    width: calc(100% + 2 * var(--sb-card-px));
+    margin-inline: calc(-1 * var(--sb-card-px));
+  }
+
+  [data-component="SbCard"] [data-component="SbListRow"]:not([data-interactive], [data-selected]) {
+    padding-inline: 0;
+  }
+}

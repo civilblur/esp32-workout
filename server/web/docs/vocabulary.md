@@ -104,7 +104,8 @@ names only and never appear in a token name.
 
 **Bases:** `size`, `variant`, `color`, `radius`, `elevation`, `gap`, `align`, `justify`, `direction`, `orientation`,
 `overflow`, `wordBreak`, `width`, `height`, `label`, `description`, `title`, `value`, `open`, `checked`, `expanded`,
-`pressed`, `placement`, `layout`, `tone`, `cut`, `fill`, `outline`, `axis`, `level`, `name`, `icon`.
+`pressed`, `placement`, `layout`, `tone`, `cut`, `fill`, `outline`, `axis`, `level`, `name`, `icon`, `error`, `unit`,
+`options`, `chevron`.
 
 | Term | Meaning |
 | --- | --- |
@@ -114,7 +115,7 @@ names only and never appear in a token name.
 | `orientation` | The component's own axis |
 | `layout` | With a region: how two inner regions relate |
 | `placement` | With a region: where a sub-element sits (`start`, `end`, `top`) |
-| `align`, `justify` | Cross-axis, main-axis alignment |
+| `align`, `justify` | Cross-axis, main-axis alignment (`SbActionGroup` `align`: where the actions sit along the row) |
 | `tone` | Which colour role a text takes (`default`, `description`, `accent`, `warning`, or `inherit`: the colour of the control around it) |
 | `cut` | The 45° cut corner of a surface, on or off |
 | `fill` | A surface's background: none, the accent container or the accent fade |
@@ -124,10 +125,20 @@ names only and never appear in a token name.
 | `name` | Which icon (on a form control it is HTML's `name`) |
 | `icon` | The icon a control shows; `iconStart`: the one before its text |
 | `ariaLabel` | The read-out name, where the visible label is not enough |
+| `error` | What is wrong with a field's value |
+| `unit` | The small word or sign after a value |
+| `options` | A select's choices (`SbOptionItem`) |
+| `chevron` | The `›` of a row that opens something |
 
 **Icon size steps:** `sm` 16 px, `md` 20 px, `lg` 24 px. **Icon names:** `SbIcon/paths.ts`.
 
-**Component tokens:** `--sb-surface-cut-size` (the cut corner's side).
+**Component tokens:** `--sb-surface-cut-size` (the cut corner's side), `--sb-card-px` (a card's side padding, which its
+rows reach across).
+
+**Containers:** `sb-shell`: the app shell's width; shells pad more from 600 px of it.
+
+**Field parts:** `control` (the input, select or text area), `select` (the select and its chevron), `content`, `value`
+and `body`, `header`, `title` (a row's and a card's regions).
 
 **Parts:** `frame` (a cut surface's line layer), `face` (the layer 1 px inside it). **Regions of a scroller:**
 `viewport` (the element that scrolls; `viewportRef`).
@@ -152,6 +163,10 @@ exported by the barrel), `showcase` (the development page rendering every exampl
 
 **Functions:** `default` (uncontrolled initial value), `on{Base}Change` (state callback), `on{Noun}{Event}` (other
 callbacks), `show` (opt-in visibility), `reserve` (keep space while empty), `render` (render override).
+
+**Hidden:** `labelHidden` (read out, not shown).
+
+**Data shapes:** `Sb{Noun}Item`.
 
 **States:** `disabled`, `loading`, `active`, `selected`, `dimmed`, `required`, `readOnly`, `interactive`, `truncate`
 (one line, cut with an ellipsis), `tabular` (digits of equal width).

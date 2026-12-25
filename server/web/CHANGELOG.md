@@ -4,6 +4,8 @@
 
 ### Added
 
+- Shells: `SbCard`, `SbListRow`, `SbField` (with `SbOptionItem`), `SbReadout`, `SbActionGroup`; the `sb-shell`
+  container name.
 - Elements: `SbButton`, `SbIconButton`, `SbChip`, `SbRadio`, `SbBadge`; the shared state layer
   (`foundation/stateLayer.css`), the `--sb-opacity-hover` token and the text tone `inherit`.
 - Primitives: `SbBox`, `SbSurface` (internal), `SbScroll`, `SbText`, `SbHeading`, `SbIcon`, `SbDivider`, their

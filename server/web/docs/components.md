@@ -16,6 +16,11 @@ The layer of each is declared in its examples file and checked; a README in its 
 | `SbChip` | elements | The toggle (`aria-pressed`) | yes |
 | `SbRadio` | elements | One native radio, ring and dot | yes |
 | `SbBadge` | elements | The outlined tag | yes |
+| `SbCard` | shells | The padded section: heading, line, action, content | yes |
+| `SbListRow` | shells | A list row: its slots; static, button or link | yes |
+| `SbField` | shells | Field chrome: label, input, select, text area, description, error | yes |
+| `SbReadout` | shells | A label over a big number | yes |
+| `SbActionGroup` | shells | A wrapping row of actions | yes |
 
 Hover, pressed and focus of the controls come from one state layer, `src/ds/foundation/stateLayer.css` (class
 `sb-state-layer`); no component draws its own.
