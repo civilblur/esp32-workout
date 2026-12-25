@@ -1,9 +1,9 @@
 import { snapshotOf } from '../../../../test/snapshot';
 import { formatKg } from '../../../model/kg';
 import { planDumbbell } from '../../../model/dumbbell';
-import type { Handle, WeightChip } from '../../../model/records';
+import type { Handle, WeightPlate } from '../../../model/records';
 import {
-  addChip,
+  addPlate,
   addHandle,
   equipmentErrors,
   equipmentWrites,
@@ -13,7 +13,7 @@ import {
   removeRow,
   setDefaultHandle,
   startEquipmentDraft,
-  updateChip,
+  updatePlate,
   updateHandle,
   type EquipmentDraft,
 } from './equipmentDraft';
@@ -30,7 +30,7 @@ const handle = (id: string, grams: number, more: Partial<Handle> = {}): Handle =
   isDefault: false,
   ...more,
 });
-const chip = (id: string, grams: number, count = 4, more: Partial<WeightChip> = {}): WeightChip => ({
+const plate = (id: string, grams: number, count = 4, more: Partial<WeightPlate> = {}): WeightPlate => ({
   ...base,
   id,
   weightG: grams,
@@ -39,16 +39,16 @@ const chip = (id: string, grams: number, count = 4, more: Partial<WeightChip> = 
 });
 
 const defaults = (d: EquipmentDraft) => d.handles.filter((h) => h.isDefault && !h.removed).map((h) => h.name);
-const chipId = (d: EquipmentDraft, text: string) => d.chips.find((c) => c.weightText === text)!.id;
-const lastChip = (d: EquipmentDraft) => d.chips.at(-1)!;
+const plateId = (d: EquipmentDraft, text: string) => d.plates.find((c) => c.weightText === text)!.id;
+const lastPlate = (d: EquipmentDraft) => d.plates.at(-1)!;
 
-test('starts with the visible chips heaviest first and the visible handles by name', () => {
+test('starts with the visible plates heaviest first and the visible handles by name', () => {
   const snapshot = snapshotOf({
-    chips: [chip('a', 500), chip('b', 2500), chip('c', 1000, 2, { hidden: true })],
+    plates: [plate('a', 500), plate('b', 2500), plate('c', 1000, 2, { hidden: true })],
     handles: [handle('EZ bar', 4500), handle('Dumbbell handle', 1250), handle('Old', 1000, { hidden: true })],
   });
   const draft = startEquipmentDraft(snapshot);
-  expect(draft.chips.map((c) => c.weightText)).toEqual(['2.5', '0.5']);
+  expect(draft.plates.map((c) => c.weightText)).toEqual(['2.5', '0.5']);
   expect(draft.handles.map((h) => h.name)).toEqual(['Dumbbell handle', 'EZ bar']);
   expect(isEquipmentDirty(draft)).toBe(false);
   expect(equipmentWrites(draft, snapshot)).toEqual([]);
@@ -56,7 +56,7 @@ test('starts with the visible chips heaviest first and the visible handles by na
 
 test('load line matches the mockup', () => {
   const byDefault = seed.handles.find((h) => h.isDefault)!;
-  expect(loadLine(planDumbbell(8000, byDefault, seed.chips, 2)!, 2)).toEqual({
+  expect(loadLine(planDumbbell(8000, byDefault, seed.plates, 2)!, 2)).toEqual({
     loaded: '8.25 KG LOADED · 3.5 EACH SIDE: 2.5 + 0.5 + 0.5',
     next: '7.25 kg',
     nextDetail: '(3.0 each side: 2.5 + 0.5)',
@@ -103,22 +103,22 @@ test('removing the default hands it to the heaviest other', () => {
   ]);
 });
 
-test('a removed chip is hidden on save; a removed new one is dropped', () => {
-  const stored = chip('a', 2500, 4, { raw: { weight_g: 2500, count: 4, colour: 'red' } });
-  const snapshot = snapshotOf({ chips: [stored], handles: [] });
-  let draft = addChip(startEquipmentDraft(snapshot));
-  draft = updateChip(draft, lastChip(draft).id, { weightText: '1' });
-  draft = removeRow(draft, lastChip(draft).id);
+test('a removed plate is hidden on save; a removed new one is dropped', () => {
+  const stored = plate('a', 2500, 4, { raw: { weight_g: 2500, count: 4, colour: 'red' } });
+  const snapshot = snapshotOf({ plates: [stored], handles: [] });
+  let draft = addPlate(startEquipmentDraft(snapshot));
+  draft = updatePlate(draft, lastPlate(draft).id, { weightText: '1' });
+  draft = removeRow(draft, lastPlate(draft).id);
   draft = removeRow(draft, 'a');
   expect(equipmentWrites(draft, snapshot)).toEqual([
     { id: 'a', kind: 'weight_chip', hidden: true, data: stored.raw, base_change_no: 1 },
   ]);
 });
 
-test('chip weight must be a quarter kg', () => {
-  const start = addChip(startEquipmentDraft(seed));
-  const { id } = lastChip(start);
-  const error = (weightText: string) => equipmentErrors(updateChip(start, id, { weightText }))[id];
+test('plate weight must be a quarter kg', () => {
+  const start = addPlate(startEquipmentDraft(seed));
+  const { id } = lastPlate(start);
+  const error = (weightText: string) => equipmentErrors(updatePlate(start, id, { weightText }))[id];
   for (const bad of ['', '0', '0.3', '25.25', 'x']) expect(error(bad)).toBe('Use steps of 0.25 kg');
   for (const good of ['0.25', '2,5', '25']) expect(error(good)).toBeUndefined();
 });
@@ -136,19 +136,19 @@ test('a handle needs a name of 1 to 30 bytes and a weight up to 10 kg', () => {
 });
 
 test('a stored value nobody touched does not block SAVE', () => {
-  const snapshot = snapshotOf({ chips: [chip('a', 30_000)], handles: [] });
+  const snapshot = snapshotOf({ plates: [plate('a', 30_000)], handles: [] });
   expect(equipmentErrors(startEquipmentDraft(snapshot))).toEqual({});
 });
 
 test('SAVE writes the changed rows', () => {
   const snapshot = snapshotOf({
-    chips: [chip('a', 2500, 4, { extra: { colour: 'red' } }), chip('b', 500, 8)],
+    plates: [plate('a', 2500, 4, { extra: { colour: 'red' } }), plate('b', 500, 8)],
     handles: [handle('h', 1250, { isDefault: true })],
   });
-  let draft = updateChip(startEquipmentDraft(snapshot), 'a', { count: 6 });
+  let draft = updatePlate(startEquipmentDraft(snapshot), 'a', { count: 6 });
   draft = updateHandle(draft, 'h', { name: ' Bar ', weightText: '1,5' });
-  draft = addChip(draft);
-  draft = updateChip(draft, lastChip(draft).id, { weightText: '1.25', count: 2 });
+  draft = addPlate(draft);
+  draft = updatePlate(draft, lastPlate(draft).id, { weightText: '1.25', count: 2 });
   expect(isEquipmentDirty(draft)).toBe(true);
   const writes = equipmentWrites(draft, snapshot);
   expect(writes).toEqual([
@@ -160,7 +160,7 @@ test('SAVE writes the changed rows', () => {
       base_change_no: 1,
     },
     {
-      id: lastChip(draft).id,
+      id: lastPlate(draft).id,
       kind: 'weight_chip',
       hidden: false,
       data: { weight_g: 1250, count: 2 },
@@ -174,41 +174,41 @@ test('SAVE writes the changed rows', () => {
       base_change_no: 1,
     },
   ]);
-  expect(lastChip(draft).id).toMatch(/^[0-9a-f]{32}$/);
+  expect(lastPlate(draft).id).toMatch(/^[0-9a-f]{32}$/);
 });
 
-test('a new chip of a weight already there adds to it, as on the device', () => {
-  const snapshot = snapshotOf({ chips: [chip('a', 2500, 39), chip('z', 1000, 3, { hidden: true })], handles: [] });
+test('a new plate of a weight already there adds to it, as on the device', () => {
+  const snapshot = snapshotOf({ plates: [plate('a', 2500, 39), plate('z', 1000, 3, { hidden: true })], handles: [] });
   const add = (d: EquipmentDraft, weightText: string, count: number) => {
-    const next = addChip(d);
-    return updateChip(next, lastChip(next).id, { weightText, count });
+    const next = addPlate(d);
+    return updatePlate(next, lastPlate(next).id, { weightText, count });
   };
   const draft = add(add(startEquipmentDraft(snapshot), '2.5', 4), '1', 2);
   expect(equipmentWrites(draft, snapshot)).toMatchObject([
     { id: 'a', data: { count: 40 }, base_change_no: 1 },
     { id: 'z', hidden: false, data: { weight_g: 1000, count: 2 }, base_change_no: 1 },
   ]);
-  const again = add(removeRow(startEquipmentDraft(snapshot), chipId(startEquipmentDraft(snapshot), '2.5')), '2.5', 2);
+  const again = add(removeRow(startEquipmentDraft(snapshot), plateId(startEquipmentDraft(snapshot), '2.5')), '2.5', 2);
   expect(equipmentWrites(again, snapshot)).toMatchObject([{ id: 'a', hidden: false, data: { count: 2 } }]);
 });
 
 test('a stale draft keeps what was typed and takes what was not', () => {
   const before = snapshotOf({
-    chips: [chip('a', 2500), chip('b', 500, 8)],
+    plates: [plate('a', 2500), plate('b', 500, 8)],
     handles: [handle('h', 1250, { isDefault: true }), handle('i', 2000)],
   });
-  let draft = updateChip(startEquipmentDraft(before), 'a', { count: 6 });
+  let draft = updatePlate(startEquipmentDraft(before), 'a', { count: 6 });
   draft = setDefaultHandle(draft, 'i');
   const after = snapshotOf({
-    chips: [
-      chip('a', 2500, 2, { changeNo: 7, extra: { colour: 'red' } }),
-      chip('b', 500, 10, { changeNo: 8 }),
-      chip('c', 1000, 2, { changeNo: 9 }),
+    plates: [
+      plate('a', 2500, 2, { changeNo: 7, extra: { colour: 'red' } }),
+      plate('b', 500, 10, { changeNo: 8 }),
+      plate('c', 1000, 2, { changeNo: 9 }),
     ],
     handles: [handle('h', 1500, { isDefault: true, changeNo: 10 }), handle('i', 2000)],
   });
   const merged = rebaseEquipment(draft, after);
-  expect(merged.chips.map((c) => [formatKg(c.source!.weightG), c.count])).toEqual([
+  expect(merged.plates.map((c) => [formatKg(c.source!.weightG), c.count])).toEqual([
     ['2.5', 6],
     ['1', 2],
     ['0.5', 10],
@@ -222,54 +222,54 @@ test('a stale draft keeps what was typed and takes what was not', () => {
 });
 
 test('too few handles are short too', () => {
-  const line = loadLine(planDumbbell(8000, { weightG: 1250, count: 2 }, seed.chips, 2)!, 2, 1);
+  const line = loadLine(planDumbbell(8000, { weightG: 1250, count: 2 }, seed.plates, 2)!, 2, 1);
   expect(line.enough).toBe(false);
   expect(line.short).toBe('Short: 1 handle');
 });
 
-test('a chip at none is hidden, as the device writes it; a new one at none is not written', () => {
-  const snapshot = snapshotOf({ chips: [chip('a', 2500), chip('z', 1000, 0, { hidden: true })], handles: [] });
-  let draft = updateChip(startEquipmentDraft(snapshot), 'a', { count: 0 });
-  draft = addChip(draft);
-  draft = updateChip(draft, lastChip(draft).id, { weightText: '0.5', count: 0 });
-  draft = addChip(draft);
-  draft = updateChip(draft, lastChip(draft).id, { weightText: '1', count: 0 });
+test('a plate at none is hidden, as the device writes it; a new one at none is not written', () => {
+  const snapshot = snapshotOf({ plates: [plate('a', 2500), plate('z', 1000, 0, { hidden: true })], handles: [] });
+  let draft = updatePlate(startEquipmentDraft(snapshot), 'a', { count: 0 });
+  draft = addPlate(draft);
+  draft = updatePlate(draft, lastPlate(draft).id, { weightText: '0.5', count: 0 });
+  draft = addPlate(draft);
+  draft = updatePlate(draft, lastPlate(draft).id, { weightText: '1', count: 0 });
   expect(equipmentWrites(draft, snapshot)).toEqual([
     { id: 'a', kind: 'weight_chip', hidden: true, data: { weight_g: 2500, count: 0 }, base_change_no: 1 },
   ]);
 });
 
 test('after SAVE a row hidden at none goes, though something else was typed meanwhile', () => {
-  const before = snapshotOf({ chips: [chip('a', 2500), chip('b', 500, 8)], handles: [] });
-  const sent = updateChip(startEquipmentDraft(before), 'a', { count: 0 });
+  const before = snapshotOf({ plates: [plate('a', 2500), plate('b', 500, 8)], handles: [] });
+  const sent = updatePlate(startEquipmentDraft(before), 'a', { count: 0 });
   const after = snapshotOf({
-    chips: [chip('a', 2500, 0, { hidden: true, changeNo: 2 }), chip('b', 500, 8)],
+    plates: [plate('a', 2500, 0, { hidden: true, changeNo: 2 }), plate('b', 500, 8)],
     handles: [],
   });
-  const newer = rebaseEquipment(updateChip(sent, 'b', { count: 9 }), after, sent);
-  expect(newer.chips.map((c) => c.id)).toEqual(['b']);
+  const newer = rebaseEquipment(updatePlate(sent, 'b', { count: 9 }), after, sent);
+  expect(newer.plates.map((c) => c.id)).toEqual(['b']);
   // Stepped up again meanwhile: it stays, and the next SAVE shows it again.
-  const again = rebaseEquipment(updateChip(sent, 'a', { count: 2 }), after, sent);
+  const again = rebaseEquipment(updatePlate(sent, 'a', { count: 2 }), after, sent);
   expect(equipmentWrites(again, after)).toMatchObject([{ id: 'a', hidden: false, data: { count: 2 } }]);
 });
 
 test('a new row at none that was not stored stays once it is stepped up', () => {
-  const snapshot = snapshotOf({ chips: [], handles: [] });
-  let sent = addChip(startEquipmentDraft(snapshot));
-  const { id } = lastChip(sent);
-  sent = updateChip(sent, id, { weightText: '1', count: 0 });
-  expect(rebaseEquipment(sent, snapshot, sent).chips).toEqual([]);
-  expect(rebaseEquipment(updateChip(sent, id, { count: 2 }), snapshot, sent).chips).toMatchObject([{ id, count: 2 }]);
+  const snapshot = snapshotOf({ plates: [], handles: [] });
+  let sent = addPlate(startEquipmentDraft(snapshot));
+  const { id } = lastPlate(sent);
+  sent = updatePlate(sent, id, { weightText: '1', count: 0 });
+  expect(rebaseEquipment(sent, snapshot, sent).plates).toEqual([]);
+  expect(rebaseEquipment(updatePlate(sent, id, { count: 2 }), snapshot, sent).plates).toMatchObject([{ id, count: 2 }]);
 });
 
 test('a handle removed here that became the default elsewhere hands it on', () => {
   const before = snapshotOf({
-    chips: [],
+    plates: [],
     handles: [handle('a', 1250, { isDefault: true }), handle('b', 2000), handle('c', 500)],
   });
   const draft = removeRow(startEquipmentDraft(before), 'c');
   const after = snapshotOf({
-    chips: [],
+    plates: [],
     handles: [handle('a', 1250), handle('b', 2000), handle('c', 500, { isDefault: true, changeNo: 5 })],
   });
   expect(defaults(rebaseEquipment(draft, after))).toEqual(['b']);

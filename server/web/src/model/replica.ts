@@ -17,7 +17,7 @@ import {
   type Routine,
   type Session,
   type TrainingSettings,
-  type WeightChip,
+  type WeightPlate,
 } from './records';
 
 /** Every record by kind, hidden ones included. Never changed in place: a change makes a new one. */
@@ -28,7 +28,7 @@ export interface Snapshot {
   settings: TrainingSettings;
   sessions: Session[];
   sets: LoggedSet[];
-  chips: WeightChip[];
+  plates: WeightPlate[];
   handles: Handle[];
 }
 
@@ -88,7 +88,7 @@ export function buildSnapshot(records: Iterable<PulledRecord>): Snapshot {
     settings: latest(settings) ?? fallbackSettings(settings.find((s) => s.id === SEED_SETTINGS_ID)),
     sessions: of('session'),
     sets: of('set'),
-    chips: of('weight_chip'),
+    plates: of('weight_chip'),
     handles: of('handle'),
   };
 }

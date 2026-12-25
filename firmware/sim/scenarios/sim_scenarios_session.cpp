@@ -13,7 +13,7 @@
 //   session.ended       2 h after the last set the screen starts again
 //   session.long_name   a name of two lines during a rest (Routine A · A2)
 //   session.dumbbell        WEIGHT: the dumbbell layer for 8 kg; USE puts 7.25 in the form
-//   session.dumbbell_short  too few 0.5 kg chips
+//   session.dumbbell_short  too few 0.5 kg plates
 //   session.dumbbell_heavy      39 kg: a side longer than the sleeve, narrowed; USE stays inside the layer
 //   session.dumbbell_no_handle  too few handles
 //   session.howto           the how-to button: HOW TO · SHOULDER PRESS, the picture, NOTE beside it, STEPS under it;
@@ -601,12 +601,12 @@ void open_dumbbell() {
 }
 
 void open_dumbbell_short() {
-  session::WeightChip chip = session::make_seed_chips().at(1);
-  chip.count = 6;
-  open_shoulder_press_at_8({.extra_records = {make_newer(chip.id, journal::RecordKind::weight_chip,
-                                                         session::encode_weight_chip_data(chip))}});
+  session::WeightPlate plate = session::make_seed_plates().at(1);
+  plate.count = 6;
+  open_shoulder_press_at_8({.extra_records = {make_newer(plate.id, journal::RecordKind::weight_plate,
+                                                         session::encode_weight_plate_data(plate))}});
   tap("Weight");
-  expect_text("Short of 0.5 kg chips: need 8, you own 6");
+  expect_text("Short of 0.5 kg plates: need 8, you own 6");
   expect_text("Nearest you can load");
   expect_text("Use 7.25 kg");
 }
@@ -621,10 +621,10 @@ lv_obj_t* find_under(lv_obj_t* obj, const std::function<bool(lv_obj_t*)>& is_wan
 }
 
 constexpr int32_t kDrawingWidth = 405;  // ui_kit's dumbbell drawing
-constexpr int32_t kSleevePx = 134;      // a side's room for chips
-constexpr int32_t kHeavySideChips = 10;  // 7 x 2.5 and 3 x 0.5
+constexpr int32_t kSleevePx = 134;      // a side's room for plates
+constexpr int32_t kHeavySidePlates = 10;  // 7 x 2.5 and 3 x 0.5
 
-// Ten chips a side narrowed into the sleeve: the seven tall (missing, warn) ones stay within it, and not every chip
+// Ten plates a side narrowed into the sleeve: the seven tall (missing, warn) ones stay within it, and not every plate
 // is named.
 void check_narrowed_drawing() {
   lv_obj_t* drawing = find_under(lv_obj_get_child(lv_screen_active(), -1),
@@ -635,7 +635,7 @@ void check_narrowed_drawing() {
   const lv_area_t area = get_area(drawing);
   const auto warn = lv_color_to_u16(ui_kit::kColorWarn);
   int32_t first = area.x2, last = area.x1;
-  // Above the small chips only the tall ones are drawn.
+  // Above the small plates only the tall ones are drawn.
   for (int32_t y = area.y1 + 4; y < area.y1 + 24; ++y) {
     for (int32_t x = area.x1; x < area.x1 + kDrawingWidth / 2; ++x) {
       const auto pixel = read_sim_pixel(x, y);
@@ -645,10 +645,10 @@ void check_narrowed_drawing() {
     }
   }
   const int32_t stack = last - first + 1;
-  expect(stack > 0 && stack <= kSleevePx, "the tall chips are " + std::to_string(stack) + " px wide");
+  expect(stack > 0 && stack <= kSleevePx, "the tall plates are " + std::to_string(stack) + " px wide");
   // Each named weight stands on both sides; the handle's label is the one more.
   const auto named = static_cast<int32_t>(lv_obj_get_child_count(drawing) - 1) / 2;
-  expect(named > 0 && named < kHeavySideChips, std::to_string(named) + " weights named a side");
+  expect(named > 0 && named < kHeavySidePlates, std::to_string(named) + " weights named a side");
 }
 
 // A load too tall for the layer scrolls; USE does not scroll with it.
@@ -668,7 +668,7 @@ void check_use_inside_layer() {
   expect(at.y2 < frame.y2 && at.y2 - at.y1 + 1 == 48, "USE ends at y " + std::to_string(at.y2) + ", past the layer");
 }
 
-// Far past what the chips make: a side too long for every weight to be named.
+// Far past what the plates make: a side too long for every weight to be named.
 void open_dumbbell_heavy() {
   open_session({});
   tap("Shoulder press");
@@ -688,7 +688,7 @@ void open_dumbbell_no_handle() {
                                              session::encode_handle_data(handle))}});
   tap("Shoulder press");
   tap("Weight");
-  expect_text("Add your handles and weight chips in Settings");
+  expect_text("Add your handles and weight plates in Settings");
 }
 
 // The shoulder press with its seeded steps, its note and picture as given.

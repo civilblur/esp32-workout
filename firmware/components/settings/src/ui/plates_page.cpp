@@ -1,10 +1,10 @@
-// open_chips_page, open_add_chip_layer: see settings/ui/equipment_pages.h.
+// open_plates_page, open_add_plate_layer: see settings/ui/equipment_pages.h.
 #include "equipment_parts.h"
 #include "ui_kit/icons.h"
 
 namespace settings::ui {
 
-EquipmentPage open_chips_page(const EquipmentView& view) {
+EquipmentPage open_plates_page(const EquipmentView& view) {
   EquipmentPage page = parts::make_equipment_page(view);
   if (!view.rows.empty()) {
     lv_obj_t* list = ui_kit::make_grouped_list(page.column);
@@ -15,8 +15,8 @@ EquipmentPage open_chips_page(const EquipmentView& view) {
   return page;
 }
 
-AddChipLayer open_add_chip_layer(lv_obj_t* screen, const AddChipView& view) {
-  AddChipLayer made{.layer = ui_kit::open_layer(screen, view.title, {})};
+AddPlateLayer open_add_plate_layer(lv_obj_t* screen, const AddPlateView& view) {
+  AddPlateLayer made{.layer = ui_kit::open_layer(screen, view.title, {})};
   lv_obj_set_flex_align(made.layer.body, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   made.stepper = ui_kit::make_stepper(made.layer.body, {.value = view.weight,
                                                         .unit = {},

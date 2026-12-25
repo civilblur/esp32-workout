@@ -1,4 +1,4 @@
-/** LOAD A DUMBBELL: how the draft's handles and chips make a weight, for two dumbbells (W27). */
+/** LOAD A DUMBBELL: how the draft's handles and plates make a weight, for two dumbbells (W27). */
 import { useState, type ReactNode } from 'react';
 
 import { SbBox, SbCard, SbField, SbIcon, SbStepper, SbText, useSbWidth } from '../../../ds';
@@ -26,14 +26,14 @@ export function LoadCard({ draft }: { draft: EquipmentDraft }) {
   const [picked, setPicked] = useState<string | null>(null);
   const handles = draft.handles.filter((row) => !row.removed);
   const handle = handles.find((row) => row.id === picked) ?? handles.find((row) => row.isDefault) ?? handles[0];
-  // A chip of which none are owned is hidden on SAVE, so it is not loaded now either.
-  const chips = draft.chips
+  // A plate of which none are owned is hidden on SAVE, so it is not loaded now either.
+  const plates = draft.plates
     .filter((row) => !row.removed && row.count > 0)
     .map((row) => ({ weightG: gramsOf(row), count: row.count }));
   // Planned as if the handles were there: too few of them is said beside what is short (E10).
   const plan =
     handle &&
-    planDumbbell(weightG, { weightG: gramsOf(handle), count: Math.max(handle.count, DUMBBELLS) }, chips, DUMBBELLS);
+    planDumbbell(weightG, { weightG: gramsOf(handle), count: Math.max(handle.count, DUMBBELLS) }, plates, DUMBBELLS);
   const line = handle && plan ? loadLine(plan, DUMBBELLS, handle.count) : null;
   // After the next load's weight, on the same line.
   const nextDetail = line?.nextDetail && ` ${line.nextDetail}`;
@@ -69,7 +69,7 @@ export function LoadCard({ draft }: { draft: EquipmentDraft }) {
           </SbBox>
           {plan && (
             <SbBox className={`min-w-0 grow-[2.4] basis-[22rem] ${wide ? 'border-l border-sb-outline ps-sb-lg' : ''}`}>
-              <DumbbellDrawing handleG={plan.handleG} sideChipsG={plan.ideal.sideChipsG} />
+              <DumbbellDrawing handleG={plan.handleG} sidePlatesG={plan.ideal.sidePlatesG} />
             </SbBox>
           )}
         </SbBox>

@@ -50,8 +50,8 @@ bool can_decode(const journal::Record& record) {
       return routines::decode_rotation(record).has_value();
     case journal::RecordKind::settings:
       return decode_settings(record).has_value();
-    case journal::RecordKind::weight_chip:
-      return session::decode_weight_chip(record).has_value();
+    case journal::RecordKind::weight_plate:
+      return session::decode_weight_plate(record).has_value();
     case journal::RecordKind::handle:
       return session::decode_handle(record).has_value();
     case journal::RecordKind::session:
@@ -108,8 +108,8 @@ bool TrainingStore::apply_data(const journal::Record& record) {
       return put(state_.rotation, routines::decode_rotation(record));
     case journal::RecordKind::settings:
       return put(state_.settings, decode_settings(record));
-    case journal::RecordKind::weight_chip:
-      return put(state_.chips, session::decode_weight_chip(record));
+    case journal::RecordKind::weight_plate:
+      return put(state_.plates, session::decode_weight_plate(record));
     case journal::RecordKind::handle:
       return put(state_.handles, session::decode_handle(record));
     case journal::RecordKind::session:

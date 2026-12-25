@@ -61,8 +61,8 @@ SettingsView make_settings_view(const SettingsInput& input) {
        .notice = input.has_failed ? get_not_saved_text(input.journal_state) : std::string()});
   view.sections.push_back(
       {.label = get_text(CopyId::settings_equipment),
-       .rows = {make_link_row(RowId::weight_chips, CopyId::weight_chips,
-                              format_text(CopyId::chips_count, std::to_string(input.chip_count))),
+       .rows = {make_link_row(RowId::weight_plates, CopyId::weight_plates,
+                              format_text(CopyId::plates_count, std::to_string(input.plate_count))),
                 make_link_row(RowId::handles, CopyId::handles, handles)}});
   view.sections.push_back({.label = get_text(CopyId::settings_screen),
                            .rows = {{.id = RowId::theme,

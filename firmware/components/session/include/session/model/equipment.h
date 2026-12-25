@@ -1,5 +1,5 @@
 #pragma once
-// The owner's handles and weight chips (GLOSSARY "Handle", "Weight chip").
+// The owner's handles and weight plates (GLOSSARY "Handle", "Weight plate").
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -8,14 +8,14 @@
 
 namespace session {
 
-struct WeightChip {
+struct WeightPlate {
   journal::RecordId id;
   int32_t weight_g = 0;
   int32_t count = 0;
   bool is_hidden = false;
   std::string other_keys = "{}";
 
-  bool operator==(const WeightChip&) const = default;
+  bool operator==(const WeightPlate&) const = default;
 };
 
 struct Handle {
@@ -30,7 +30,7 @@ struct Handle {
   bool operator==(const Handle&) const = default;
 };
 
-std::vector<WeightChip> make_seed_chips();  // protocol/seed.json's
+std::vector<WeightPlate> make_seed_plates();  // protocol/seed.json's
 std::vector<Handle> make_seed_handles();
 
 }  // namespace session

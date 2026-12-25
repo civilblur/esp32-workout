@@ -1,5 +1,5 @@
 #pragma once
-// What the Weight chips, Handles and Handle pages show, as plain data: no LVGL.
+// What the Weight plates, Handles and Handle pages show, as plain data: no LVGL.
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -14,7 +14,7 @@ enum class EquipmentRowKind { stepper, link, segmented };
 
 struct EquipmentRow {
   EquipmentRowKind kind;
-  std::string label;   // a chip's weight, a handle's name or a setting's name
+  std::string label;   // a plate's weight, a handle's name or a setting's name
   std::string value = {};
   std::string tag = {};  // a handle's "Default"
   bool can_less = false;
@@ -46,8 +46,8 @@ struct EquipmentView {
   std::function<void()> on_action = {};
 };
 
-// The layer behind ADD CHIP.
-struct AddChipView {
+// The layer behind ADD PLATE.
+struct AddPlateView {
   std::string title;
   std::string weight;
   std::string add;
@@ -58,9 +58,9 @@ struct AddChipView {
   std::function<void()> on_add = {};
 };
 
-EquipmentView make_chips_view(const ChipsDraft& draft);             // the rows as the draft's chips
+EquipmentView make_plates_view(const PlatesDraft& draft);             // the rows as the draft's plates
 EquipmentView make_handles_view(const history::TrainingState& state);  // the rows as the shown handles
 EquipmentView make_handle_view(const HandleDraft& draft);           // Name, Weight, Count, Default
-AddChipView make_add_chip_view(int32_t weight_g);
+AddPlateView make_add_plate_view(int32_t weight_g);
 
 }  // namespace settings::ui

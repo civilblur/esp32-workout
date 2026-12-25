@@ -105,7 +105,7 @@ export interface LoggedSet extends Base {
   loggedAtMs: number;
 }
 
-export interface WeightChip extends Base {
+export interface WeightPlate extends Base {
   weightG: number;
   count: number;
 }
@@ -124,7 +124,7 @@ export type Parsed =
   | { kind: 'settings'; value: TrainingSettings }
   | { kind: 'session'; value: Session }
   | { kind: 'set'; value: LoggedSet }
-  | { kind: 'weight_chip'; value: WeightChip }
+  | { kind: 'weight_chip'; value: WeightPlate }
   | { kind: 'handle'; value: Handle };
 
 export const SEED_SETTINGS_ID = 'e4e53ab7f7349569bc7546f9eccb9f85';
@@ -352,7 +352,7 @@ export function settingsWrite(s: TrainingSettings, hidden = s.hidden): WebWrite 
   });
 }
 
-export function chipWrite(c: WeightChip, hidden = c.hidden): WebWrite {
+export function plateWrite(c: WeightPlate, hidden = c.hidden): WebWrite {
   return write('weight_chip', c, hidden, { ...c.extra, weight_g: c.weightG, count: c.count });
 }
 

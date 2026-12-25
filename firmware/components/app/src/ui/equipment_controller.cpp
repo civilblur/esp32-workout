@@ -10,7 +10,7 @@
 namespace app::ui {
 namespace {
 
-constexpr int32_t kNewChipG = 1250;  // where ADD CHIP's stepper starts
+constexpr int32_t kNewPlateG = 1250;  // where ADD PLATE's stepper starts
 
 }  // namespace
 
@@ -64,94 +64,95 @@ void EquipmentController::leave(const settings::ui::EquipmentView& view, bool is
                        });
 }
 
-// ---- Weight chips ----
+// ---- Weight plates ----
 
-void EquipmentController::open_chips() {
-  chips_ = settings::start_chips(ports_.training.get_state());
+void EquipmentController::open_plates() {
+  plates_ = settings::start_plates(ports_.training.get_state());
   has_failed_ = false;
-  show_chips();
+  show_plates();
 }
 
-settings::ui::EquipmentView EquipmentController::make_chips() {
-  settings::ui::EquipmentView view = settings::ui::make_chips_view(chips_);
+settings::ui::EquipmentView EquipmentController::make_plates() {
+  settings::ui::EquipmentView view = settings::ui::make_plates_view(plates_);
   view.has_failed = has_failed_;
   view.failed = settings::ui::get_not_saved_text(ports_.training.get_status().state);
   for (size_t index = 0; index < view.rows.size(); ++index) {
-    view.rows[index].on_less = guard([this, index] { step_chip(index, -1); });
-    view.rows[index].on_more = guard([this, index] { step_chip(index, 1); });
+    view.rows[index].on_less = guard([this, index] { step_plate(index, -1); });
+    view.rows[index].on_more = guard([this, index] { step_plate(index, 1); });
   }
-  view.on_action = guard([this] { open_add_chip(); });
-  view.on_save = guard([this] { save_chips(); });
-  view.on_back = guard([this] { leave(make_chips(), chips_.is_dirty, hooks_.on_close); });
+  view.on_action = guard([this] { open_add_plate(); });
+  view.on_save = guard([this] { save_plates(); });
+  view.on_back = guard([this] { leave(make_plates(), plates_.is_dirty, hooks_.on_close); });
   return view;
 }
 
-void EquipmentController::show_chips() {
-  page_ = settings::ui::open_chips_page(make_chips());
+void EquipmentController::show_plates() {
+  page_ = settings::ui::open_plates_page(make_plates());
   adopt(page_.screen);
 }
 
-void EquipmentController::step_chip(size_t index, int32_t delta) {
+void EquipmentController::step_plate(size_t index, int32_t delta) {
   has_failed_ = false;
-  settings::set_chip_count(chips_, index, chips_.chips[index].count + delta);
+  settings::set_plate_count(plates_, index, plates_.plates[index].count + delta);
   // The same page, so the same callbacks: only what shows changes.
-  settings::ui::EquipmentView view = settings::ui::make_chips_view(chips_);
+  settings::ui::EquipmentView view = settings::ui::make_plates_view(plates_);
   settings::ui::update_equipment_page(page_, view);
 }
 
-settings::ui::AddChipView EquipmentController::make_add_chip() {
-  settings::ui::AddChipView view = settings::ui::make_add_chip_view(new_chip_g_);
+settings::ui::AddPlateView EquipmentController::make_add_plate() {
+  settings::ui::AddPlateView view = settings::ui::make_add_plate_view(new_plate_g_);
   const std::weak_ptr<bool> alive = alive_;
   view.on_less = [this, alive] {
-    if (!alive.expired()) step_new_chip(-1);
+    if (!alive.expired()) step_new_plate(-1);
   };
   view.on_more = [this, alive] {
-    if (!alive.expired()) step_new_chip(1);
+    if (!alive.expired()) step_new_plate(1);
   };
   view.on_add = [this, alive] {
-    if (!alive.expired()) add_new_chip();
+    if (!alive.expired()) add_new_plate();
   };
   return view;
 }
 
-void EquipmentController::open_add_chip() {
-  new_chip_g_ = kNewChipG;
-  layer_ = settings::ui::open_add_chip_layer(page_.screen, make_add_chip());
+void EquipmentController::open_add_plate() {
+  new_plate_g_ = kNewPlateG;
+  layer_ = settings::ui::open_add_plate_layer(page_.screen, make_add_plate());
 }
 
-void EquipmentController::step_new_chip(int32_t delta) {
-  new_chip_g_ = settings::step_within(new_chip_g_, delta * settings::kWeightStepG, settings::get_chip_weight_limits());
-  const settings::ui::AddChipView view = settings::ui::make_add_chip_view(new_chip_g_);
+void EquipmentController::step_new_plate(int32_t delta) {
+  new_plate_g_ =
+      settings::step_within(new_plate_g_, delta * settings::kWeightStepG, settings::get_plate_weight_limits());
+  const settings::ui::AddPlateView view = settings::ui::make_add_plate_view(new_plate_g_);
   ui_kit::update_stepper(layer_.stepper, view.weight, view.can_less, view.can_more);
 }
 
-void EquipmentController::add_new_chip() {
+void EquipmentController::add_new_plate() {
   if (layer_.layer.root == nullptr) return;  // a second tap on ADD
   ui_kit::close_layer(layer_.layer);
   has_failed_ = false;
-  settings::add_chip(chips_, new_chip_g_, [this] { return ports_.training.make_record_id(); });
+  settings::add_plate(plates_, new_plate_g_, [this] { return ports_.training.make_record_id(); });
   post([this] {
     const int32_t scroll = lv_obj_get_scroll_y(page_.column);
-    show_chips();
+    show_plates();
     lv_obj_update_layout(page_.screen);
     lv_obj_scroll_to_y(page_.column, scroll, LV_ANIM_OFF);
   });
 }
 
-void EquipmentController::save_chips() {
-  if (!chips_.is_dirty) return;
+void EquipmentController::save_plates() {
+  if (!plates_.is_dirty) return;
   save(
-      settings::to_chip_records(chips_, ports_.training.get_state(), ports_.record_time()),
+      settings::to_plate_records(plates_, ports_.training.get_state(), ports_.record_time()),
       [this] {
         post([this] {
           const int32_t scroll = lv_obj_get_scroll_y(page_.column);
-          chips_ = settings::start_chips(ports_.training.get_state());
-          show_chips();
+          plates_ = settings::start_plates(ports_.training.get_state());
+          show_plates();
           lv_obj_update_layout(page_.screen);
           lv_obj_scroll_to_y(page_.column, scroll, LV_ANIM_OFF);
         });
       },
-      [this] { settings::ui::update_equipment_page(page_, make_chips()); });
+      [this] { settings::ui::update_equipment_page(page_, make_plates()); });
 }
 
 // ---- Handles ----

@@ -515,18 +515,18 @@ class Component extends DCLogic {
 
     // dumbbell drawing (Dumbbell.dc.html), side view of one dumbbell; narrower on the phone so 12 px labels stay 12 px
     const W = phone ? 330 : 440, gripW = phone ? 80 : 100, gripL = (W - gripW) / 2, cy = 52;
-    const chipW = (kg) => kg >= 2.5 ? 26 : kg >= 1.25 ? 22 : 18;
-    const chipH = (kg) => Math.round(32 + kg * 28);
+    const plateW = (kg) => kg >= 2.5 ? 26 : kg >= 1.25 ? 22 : 18;
+    const plateH = (kg) => Math.round(32 + kg * 28);
     const side = [2.5, 0.5, 0.5]; // heaviest nearest the grip
     const solid = (x, y, w, h) => ({ x, y, w, h, border: c.dim, bg: c.bg });
     const innerCollar = solid(gripL - 8, cy - 14, 8, 28);
-    const chips = [];
-    const chipLabels = [];
+    const plates = [];
+    const plateLabels = [];
     let cur = innerCollar.x - 2;
     side.forEach((kg) => {
-      const w = chipW(kg), h = chipH(kg), x = cur - w;
-      chips.push({ x, y: Math.round(cy - h / 2), w, h, border: c.accent, bg: 'linear-gradient(' + c.accentFill + ', ' + c.accentFill + '), ' + c.bg });
-      chipLabels.push({ x: x - 6, w: w + 12, text: String(kg), color: c.fg });
+      const w = plateW(kg), h = plateH(kg), x = cur - w;
+      plates.push({ x, y: Math.round(cy - h / 2), w, h, border: c.accent, bg: 'linear-gradient(' + c.accentFill + ', ' + c.accentFill + '), ' + c.bg });
+      plateLabels.push({ x: x - 6, w: w + 12, text: String(kg), color: c.fg });
       cur = x - 4;
     });
     const endCollar = solid(cur - 6, cy - 11, 6, 22);
@@ -536,8 +536,8 @@ class Component extends DCLogic {
     const mirror = (p) => Object.assign({}, p, { x: W - p.x - p.w });
     const db = {
       w: W,
-      parts: [sleeve, mirror(sleeve), grip, endCollar, mirror(endCollar), innerCollar, mirror(innerCollar)].concat(chips, chips.map(mirror)),
-      labels: chipLabels.concat(chipLabels.map(mirror), [{ x: gripL, w: gripW, text: '1.25', color: c.dim }])
+      parts: [sleeve, mirror(sleeve), grip, endCollar, mirror(endCollar), innerCollar, mirror(innerCollar)].concat(plates, plates.map(mirror)),
+      labels: plateLabels.concat(plateLabels.map(mirror), [{ x: gripL, w: gripW, text: '1.25', color: c.dim }])
     };
     // phone: the device's frame, 12 px from the screen edges, height by content; wide: a dialog centred on the page
     const box = phone

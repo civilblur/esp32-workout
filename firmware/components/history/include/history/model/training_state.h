@@ -16,7 +16,7 @@ struct TrainingState {
   std::vector<routines::Routine> routines;
   routines::Rotation rotation;
   TrainingSettings settings;
-  std::vector<session::WeightChip> chips;
+  std::vector<session::WeightPlate> plates;
   std::vector<session::Handle> handles;
   std::vector<session::Session> sessions;
   std::vector<session::LoggedSet> sets;  // by logged_at_ms, then seq

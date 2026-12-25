@@ -12,7 +12,7 @@
 namespace settings::ui {
 
 enum class RowKind { stepper, link, segmented };
-enum class RowId { weekly_target, remind_after, heads_up, weight_chips, handles, theme, wifi, server, about };
+enum class RowId { weekly_target, remind_after, heads_up, weight_plates, handles, theme, wifi, server, about };
 
 struct SettingsRow {
   RowId id;
@@ -41,7 +41,7 @@ struct SettingsView {
 
 struct SettingsInput {
   history::TrainingSettings settings;
-  int32_t chip_count = 0;    // weight chips owned
+  int32_t plate_count = 0;    // weight plates owned
   int32_t handle_count = 0;  // handles owned
   std::string wifi_name;     // the joined network's; empty: not connected
   std::string server_value;  // the sync state's words

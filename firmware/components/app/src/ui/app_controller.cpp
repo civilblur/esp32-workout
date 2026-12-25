@@ -206,7 +206,7 @@ void AppController::open_home() {
                                             [this, alive] {
                                               if (!alive.expired()) open_about();
                                             },
-                                        .open_chips =
+                                        .open_plates =
                                             [this, alive] {
                                               if (!alive.expired()) open_equipment(false);
                                             },
@@ -287,7 +287,7 @@ void AppController::open_equipment(bool is_handles) {
   if (is_handles) {
     equipment_->open_handles();
   } else {
-    equipment_->open_chips();
+    equipment_->open_plates();
   }
 }
 
