@@ -1,6 +1,6 @@
 # Resume point
 
-Updated 2026-12-25, after plan 3c Task 14 (screens on the board).
+Updated 2026-12-25, after plan 3c merged to main.
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH";
 merge to main + push when a plan is done and reviewed; up to 3 agents; small flash/monitor on
 `/dev/cu.usbserial-16` may go direct).
@@ -18,15 +18,14 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   as V2.0.3: power-on boot, 0 crashes, empty journal `ok` in 114 ms, joins, HOME, clock synced.
 - **Sibyl boot screen: DONE, on main and pushed** (merged into `firmware-screens`). `journal-init` is done on this
   board.
-- **Plan 3c, firmware screens: built on branch `firmware-screens`, not on main** (ROUTINES and editors, STATS,
+- **Plan 3c, firmware screens: DONE, on main and pushed** (572c34a; 14 tasks, final opus review, one fix wave) (ROUTINES and editors, STATS,
   SETTINGS with equipment and Wi-Fi, MUSIC over a media port, the 3a/3b carry-overs; `docs/features/`). On the board
   as **V3.0.2**: power-on, 0 crashes, journal `ok`, 0 records, 125 ms, HOME; longest main-loop job
   77 ms (first 30 s); journal task 7136 of 8192 B never used.
-  **Next: the final review's fix wave is in; merge to main and push.**
 - **Plan 4, firmware sync: under way** in the worktree `/Users/caw/git/esp32-workout-sync`, branch `firmware-sync`
   (tip c40d64e; plan `docs/superpowers/plans/2026-12-24-firmware-sync.md`, progress in that worktree's
   `.superpowers/sdd/`). Tasks 1–3 and 5–10 are done and reviewed (Task 4's `store_pulled` was built early inside
-  Task 9; its 121-point pins remain). Tasks 4, 11 and 12 wait for plan 3c's merge into main, then 13 on the board.
+  Task 9; its 121-point pins remain). Next: rebase `firmware-sync` onto main, then Tasks 4, 11 and 12, then 13 on the board.
   A resuming session continues it there, never restarts it.
 
 ## 👉 Owner: look at the board
