@@ -11,10 +11,10 @@
 
   [data-component="SbStepper"] > [data-part="value"] {
     display: flex;
-    align-items: baseline;
+    /* As high as the buttons; the number and its unit (`text`, on one baseline) sit in the middle of it. */
+    align-items: center;
     justify-content: center;
     align-self: stretch;
-    column-gap: var(--sb-space-2xs);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
     cursor: default;

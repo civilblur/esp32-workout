@@ -99,14 +99,16 @@ export function SbStepper({
         aria-disabled={disabled || undefined}
         onKeyDown={handleKeyDown}
       >
-        <SbText variant="title" tone="inherit">
-          {text}
-        </SbText>
-        {unit && (
-          <SbText variant="body" tone={disabled ? 'inherit' : 'description'}>
-            {unit}
+        <SbBox as="span" data-part="text" direction="row" gap="2xs" align="baseline">
+          <SbText variant="title" tone="inherit">
+            {text}
           </SbText>
-        )}
+          {unit && (
+            <SbText variant="body" tone={disabled ? 'inherit' : 'description'}>
+              {unit}
+            </SbText>
+          )}
+        </SbBox>
       </div>
       {button(moreLabel, 'plus', step, max)}
     </SbBox>
