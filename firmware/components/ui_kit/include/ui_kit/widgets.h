@@ -215,7 +215,8 @@ void place_in_bar(lv_obj_t* obj, BarPlace place);
 // or back (true).
 void set_button_enabled(lv_obj_t* button, bool is_enabled);
 
-// Keeps a button in its pressed look, outline and words in the accent (a mode that is on), or lets it back.
+// Keeps a button on (a mode that is on), outlined in the on look: accent outline, accent_text words, no fill, so the
+// filled button stays the screen's one main action; or lets it back.
 void set_button_latched(lv_obj_t* button, bool is_latched);
 
 // A full-width button, 48 px tall. Set a width to make it narrower, or is_content_width: as wide as its words and

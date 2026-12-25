@@ -41,8 +41,11 @@ void apply_look(lv_obj_t* button, const ButtonLook& look) {
 void show_pressed(lv_obj_t* button, bool is_pressed) {
   const auto style = static_cast<ButtonStyle>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(button)));
   const bool is_latched = lv_obj_has_state(button, LV_STATE_CHECKED);
-  // A latched button looks as a filled one, whatever its style.
-  ButtonLook look = get_look(is_latched ? ButtonStyle::filled : style, lv_obj_has_flag(button, LV_OBJ_FLAG_CLICKABLE));
+  const bool is_enabled = lv_obj_has_flag(button, LV_OBJ_FLAG_CLICKABLE);
+  // A latched button is outlined in the on look: accent outline and words, no fill, so it never reads as the
+  // screen's one filled action (the routine editor's DONE beside SAVE).
+  ButtonLook look = is_latched && is_enabled ? ButtonLook{kColorAccent, kColorAccentText, kColorBackground, false}
+                                             : get_look(style, is_enabled);
   if (is_pressed && style == ButtonStyle::filled) look.words = kColorBackground;
   apply_look(button, look);
 }

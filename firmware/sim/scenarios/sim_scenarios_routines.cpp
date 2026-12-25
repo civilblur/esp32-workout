@@ -388,6 +388,12 @@ void open_editor_order() {
   expect(get_row_name(2).starts_with("Dumbbell reverse"), "the row did not land one up");
   expect(is_shown("Unsaved changes"), "a drop is no unsaved change");
   expect(is_save_enabled(), "SAVE is not ready after a drop");
+  // SAVE is the one filled action; DONE is outlined in the on look: accent outline and words, no fill.
+  lv_obj_t* done = lv_obj_get_child(lv_obj_get_child(get_section(1), 0), 1);
+  expect(lv_obj_get_style_bg_opa(get_save_button(), LV_PART_MAIN) == LV_OPA_COVER, "SAVE is not filled");
+  expect(lv_obj_get_style_bg_opa(done, LV_PART_MAIN) == LV_OPA_TRANSP &&
+             lv_color_eq(lv_obj_get_style_border_color(done, LV_PART_MAIN), ui_kit::kColorAccent),
+         "DONE is filled, as SAVE is");
   expect(lv_obj_get_scroll_y(get_column()) == 165, "the drop lost the scroll");
   lv_obj_t* name = lv_obj_get_child(lv_obj_get_child(get_edit_row(1, 2), 1), 0);
   expect(lv_color_eq(lv_obj_get_style_text_color(name, LV_PART_MAIN), ui_kit::kColorLabel),
