@@ -4,6 +4,7 @@
  * server's log and handed to the tests through the environment; it is never printed.
  */
 import { execFileSync, spawn } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -14,6 +15,8 @@ import { SIZES } from './sizes';
 
 const SERVER_DIR = fileURLToPath(new URL('../../', import.meta.url));
 const START_TIMEOUT_MS = 10_000;
+/** How long a server has to stop on SIGTERM before it is killed. */
+const STOP_TIMEOUT_MS = 5_000;
 const TOKEN_LINE = /^setup token: (\S+)$/m;
 
 /** Fails when something already listens: the walk would talk to it instead of its own server. */
@@ -38,19 +41,35 @@ async function startServer(port: number, env: NodeJS.ProcessEnv) {
     server.once('exit', () => resolve());
     server.once('error', () => resolve());
   });
-  const killOnExit = () => server.kill('SIGKILL');
+  // The last resort, for a run that ends without its teardown: at its exit, or killed with its terminal or job.
+  const killOnExit = () => {
+    server.kill('SIGKILL');
+    rmSync(dataDir, { recursive: true, force: true });
+  };
+  const signals = ['SIGTERM', 'SIGHUP'] as const;
+  const killOnSignal = (signal: NodeJS.Signals) => {
+    killOnExit();
+    process.off(signal, killOnSignal);
+    // With no other listener, the signal has to be sent again to end the process as it would have.
+    if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
+  };
   process.once('exit', killOnExit);
+  for (const signal of signals) process.on(signal, killOnSignal);
   const stop = async () => {
     server.kill('SIGTERM');
+    const stuck = setTimeout(() => server.kill('SIGKILL'), STOP_TIMEOUT_MS);
     await exited;
+    clearTimeout(stuck);
     process.off('exit', killOnExit);
+    for (const signal of signals) process.off(signal, killOnSignal);
     await rm(dataDir, { recursive: true, force: true });
   };
 
   const end = Date.now() + START_TIMEOUT_MS;
   while (Date.now() < end && server.exitCode === null && server.signalCode === null) {
     const token = TOKEN_LINE.exec(log)?.[1];
-    if (token !== undefined) {
+    // The token is printed before the port is bound: until this server says it listens, another one may answer.
+    if (token !== undefined && log.includes(`listening on 127.0.0.1:${port},`)) {
       const up = await fetch(`http://127.0.0.1:${port}/api/v1/health`, { signal: AbortSignal.timeout(1_000) }).then(
         (response) => response.ok,
         () => false,
