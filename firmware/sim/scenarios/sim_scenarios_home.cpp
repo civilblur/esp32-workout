@@ -19,7 +19,8 @@
 //                             the bar's own), closed by its glyph and opened again
 //   home.long_name            a 60-byte routine name: the bar's name and the pill end in …, nothing overlaps
 //   home.no_routine_session   a running session whose routine is not here: the pill and the bar (BACK TO SESSION) open
-//                             the session screen with what it logged; a set logged there joins it
+//                             the session screen with what it logged; a set logged there joins it; HOME comes back
+//                             when the session ends
 //   home.empty_routine        a routine emptied in the editor is neither suggested nor in OTHER ROUTINE (no chevron
 //                             part: the one left is the bar's; with a third routine the layer offers only that one)
 //   home.notices              every warning's words fit under LAST SESSION's figure (its tallest case), within THIS
@@ -493,6 +494,14 @@ void open_no_routine_session() {
   if (!tap_sim_text(home)) return;
   advance_sim_app(100);
   expect_text("In progress");
+  // Open on the session screen when the session ends (the gap passes): with nothing left to log, HOME comes back
+  // instead of a list whose LOG does nothing.
+  if (!tap_sim_text("Back to session")) return;
+  advance_sim_app(100);
+  expect_text(log_word(3));
+  advance_sim_app(121 * kMinuteMs);
+  expect_no_text(log_word(3));  // the session screen is gone
+  expect_text("Next");
 }
 
 // Routine A as a third routine, Routine C, outside the rotation.

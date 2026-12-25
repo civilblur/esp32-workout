@@ -247,7 +247,14 @@ session::ui::SessionView SessionController::make_view(const Now& now) {
 void SessionController::update() {
   if (screen_ == nullptr) return;
   const Now now = read();
-  if (now.routine == nullptr && now.items.empty()) return;
+  if (now.routine == nullptr && now.items.empty()) {
+    // The routine gone and its session ended (or emptied by an undo): nothing left to log here, so HOME comes back.
+    // Posted: on_home deletes this controller and its screen.
+    ports_.scheduler.post_job([alive = std::weak_ptr<bool>(alive_), on_home = hooks_.on_home] {
+      if (!alive.expired() && on_home) on_home();
+    });
+    return;
+  }
   const session::ui::SessionView view = make_view(now);
   session::ui::update_session_screen(screen_, view);
   post_tick(now, view.rest.is_shown);
