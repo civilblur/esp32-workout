@@ -1,4 +1,5 @@
 // Generated from source.ts by `npm run tokens`. Never edit.
+import type { SbSpacing, SbTextSize } from '../foundation/types';
 import type { SbColorRole, SbGroupKey, SbTheme } from './source';
 
 export const colorValues: Record<SbTheme, Record<SbColorRole, string>> = {
@@ -61,7 +62,7 @@ export const groupColorValues: Record<SbTheme, Record<SbGroupKey, string>> = {
   }
 };
 
-export const textValues: Record<string, number> = {
+export const textValues: Record<SbTextSize, number> = {
   "xs": 12,
   "sm": 14,
   "md": 15,
@@ -71,7 +72,7 @@ export const textValues: Record<string, number> = {
   "3xl": 72
 };
 
-export const spaceValues: Record<string, number> = {
+export const spaceValues: Record<Exclude<SbSpacing, 'none'>, number> = {
   "2xs": 4,
   "xs": 8,
   "sm": 12,
@@ -80,7 +81,7 @@ export const spaceValues: Record<string, number> = {
   "xl": 32
 };
 
-export const durationValues: Record<string, number> = {
+export const durationValues: Record<'short' | 'medium', number> = {
   "short": 150,
   "medium": 300
 };

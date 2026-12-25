@@ -48,8 +48,13 @@ Tailwind's colours, text sizes, radii and shadows are cleared, so `bg-red-500`, 
 
 ## Scopes
 
-Themes change values, never names. Dark is `:root` and `[data-theme="dark"]`; light is `[data-theme="light"]`. The
+Themes change values, never names, and set `color-scheme` for the native controls. Dark is `:root` and `[data-theme="dark"]`; light is `[data-theme="light"]`. The
 attribute is set on `<html>`. There are no surface levels.
+
+## Contrast below AA (owner's colours, pinned in `tokens.test.ts`)
+
+On the accent fade, light `accent-strong` is 3.20–4.30:1 and `description` is 3.32:1 (dark) and 3.94:1 (light) at the
+bright corner. Do not put `description` text on the fade.
 
 ## Adding a token
 

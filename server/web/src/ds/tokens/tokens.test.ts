@@ -42,6 +42,11 @@ function rule(css: string, selector: string): Record<string, string> {
   return declarations;
 }
 
+/** The body of the compiled rule of one utility class. */
+function utility(css: string, name: string): string {
+  return new RegExp(`\\.${name} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+}
+
 async function utilities(candidates: string[]): Promise<string> {
   const tailwind = createRequire(resolve('package.json')).resolve('tailwindcss/index.css');
   const themePath = resolve('src/ds/tokens/theme.css');
@@ -80,6 +85,35 @@ test('accent text on the accent fill', () => {
   expect(ratio('dark')).toBeGreaterThanOrEqual(4.5);
   // Owner's light values give 4.01:1 (open item for the owner, plan end); pinned so a change is seen.
   expect(ratio('light')).toBeGreaterThanOrEqual(4.0);
+});
+
+/** Contrast of a text role over the accent fade on `surface`, at each of the fade's stops. */
+function fadeRatios(theme: SbTheme, fg: SbColorRole): number[] {
+  const fade = /--sb-gradient-accent-fade: ([^;]+);/.exec(renderTokensCss())![1]!;
+  const { surface, accent } = colorSource[theme];
+  return [...fade.matchAll(/\/ ([\d.]+)\)/g)].map(([, alpha]) =>
+    Number(contrastRatio(colorSource[theme][fg], mixHex(surface, accent, Number(alpha))).toFixed(2)),
+  );
+}
+
+// The fade's stops are at 0, 24, 64, 120 and 200 px, then 100 %. The colours are the owner's (owner items, plan end):
+// these ratios are pinned as measured, not as wanted, so that a change to them is deliberate.
+test('accent text on the accent fade (primary button)', () => {
+  // Dark passes AA everywhere; light is under 4.5 at every stop.
+  expect(fadeRatios('dark', 'accent-strong')).toEqual([5.14, 6.47, 8.03, 9.16, 9.95, 9.95]);
+  expect(fadeRatios('light', 'accent-strong')).toEqual([3.2, 3.5, 3.84, 4.11, 4.3, 4.3]);
+});
+
+test('dim text on the accent fade', () => {
+  // Under 4.5 near the bright corner in both themes: `description` text does not belong there.
+  expect(fadeRatios('dark', 'description')).toEqual([3.32, 4.18, 5.19, 5.92, 6.43, 6.43]);
+  expect(fadeRatios('light', 'description')).toEqual([3.94, 4.3, 4.72, 5.06, 5.29, 5.29]);
+});
+
+test('native controls follow the theme', () => {
+  const css = readFileSync('src/ds/tokens/theme.css', 'utf8');
+  expect(css).toContain(':root,\n[data-theme="dark"] {\n  color-scheme: dark;\n}');
+  expect(css).toContain('[data-theme="light"] {\n  color-scheme: light;\n}');
 });
 
 test('marks and group colours reach 3:1', () => {
@@ -186,16 +220,23 @@ test('theme.css maps the tokens to utilities and clears the Tailwind defaults', 
     expect(css).toContain(`background-color: rgb(var(--sb-color-${role}));`);
   }
   expect(css).toContain('background-color: rgb(var(--sb-color-scrim) / var(--sb-opacity-scrim));');
-  expect(css).toContain('color: rgb(var(--sb-color-on-surface));');
+  expect(utility(css, 'text-sb-on-surface')).toContain('color: rgb(var(--sb-color-on-surface));');
   for (const step of ['2xs', 'xs', 'sm', 'md', 'lg', 'xl']) expect(css).toContain(`padding: var(--sb-space-${step});`);
   expect(css).toContain('gap: var(--sb-space-sm);');
   expect(css).toContain('max-width: var(--sb-width-page);');
   for (const step of ['xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl']) {
     expect(css).toContain(`font-size: var(--sb-text-${step});`);
   }
+  const bundle = {
+    'font-size': 'size',
+    'font-weight': 'weight',
+    'line-height': 'leading',
+    'letter-spacing': 'tracking',
+    'text-transform': 'case',
+  };
   for (const role of TYPE_ROLES) {
-    for (const property of ['size', 'weight', 'leading', 'tracking', 'case']) {
-      expect(css).toContain(`var(--sb-type-${role}-${property})`);
+    for (const [property, token] of Object.entries(bundle)) {
+      expect(utility(css, `text-sb-${role}`)).toContain(`${property}: var(--sb-type-${role}-${token});`);
     }
   }
   expect(css.match(/font-variant-numeric: tabular-nums;/g)).toHaveLength(2);

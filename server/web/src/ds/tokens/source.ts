@@ -1,5 +1,7 @@
 // The token source: every value of docs/DESIGN-LANGUAGE.md the web app uses. `npm run tokens` writes tokens.css and
 // values.ts from here; neither is edited by hand. Components never import this file.
+import type { SbSpacing, SbTextSize } from '../foundation/types';
+
 export type SbTheme = 'dark' | 'light';
 
 export type SbColorRole =
@@ -30,8 +32,7 @@ export type SbGroupKey =
   | 'hamstrings';
 
 type GroupHueName = 'blue' | 'orange' | 'violet' | 'yellow' | 'magenta' | 'green';
-type TextStep = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
-type SpaceStep = '2xs' | 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+type SpaceStep = Exclude<SbSpacing, 'none'>;
 
 /** Opaque `#rrggbb`; the scrim is `#rrggbbaa`. */
 export const colorSource: Record<SbTheme, Record<SbColorRole, string>> = {
@@ -102,7 +103,7 @@ export const groupHue: Record<SbGroupKey, { hue: GroupHueName; step: 1 | 2 }> = 
 const GROUP_STEP_MIX = 0.3;
 
 /** px, written as rem (ruling W4). */
-export const textSteps: Record<TextStep, number> = {
+export const textSteps: Record<SbTextSize, number> = {
   xs: 12,
   sm: 14,
   md: 15,
@@ -124,7 +125,7 @@ const durationSteps = { short: 150, medium: 300 };
 const FONT_FAMILY = "'Saira Variable', 'Saira', system-ui, sans-serif";
 
 /** The type roles (ruling W4); each takes the text step of the same name. */
-const typeRoles: { role: string; step: TextStep; weight: number; leading: number; tracking: string; upper: boolean }[] =
+const typeRoles: { role: string; step: SbTextSize; weight: number; leading: number; tracking: string; upper: boolean }[] =
   [
     { role: 'label', step: 'xs', weight: 500, leading: 1.4, tracking: '0.14em', upper: true },
     { role: 'label', step: 'sm', weight: 500, leading: 1.4, tracking: '0.12em', upper: true },
@@ -240,14 +241,15 @@ export function renderValuesTs(): string {
     `export const ${name}: ${type} = ${JSON.stringify(value, null, 2)};\n`;
   return [
     '// Generated from source.ts by `npm run tokens`. Never edit.\n' +
+      "import type { SbSpacing, SbTextSize } from '../foundation/types';\n" +
       "import type { SbColorRole, SbGroupKey, SbTheme } from './source';\n",
     constant('colorValues', 'Record<SbTheme, Record<SbColorRole, string>>', colorSource),
     constant('groupColorValues', 'Record<SbTheme, Record<SbGroupKey, string>>', {
       dark: groupColors('dark'),
       light: groupColors('light'),
     }),
-    constant('textValues', 'Record<string, number>', textSteps),
-    constant('spaceValues', 'Record<string, number>', spaceSteps),
-    constant('durationValues', 'Record<string, number>', durationSteps),
+    constant('textValues', 'Record<SbTextSize, number>', textSteps),
+    constant('spaceValues', "Record<Exclude<SbSpacing, 'none'>, number>", spaceSteps),
+    constant('durationValues', "Record<'short' | 'medium', number>", durationSteps),
   ].join('\n');
 }

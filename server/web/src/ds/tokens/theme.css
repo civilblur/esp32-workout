@@ -103,6 +103,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Native controls (select, dialog, inputs, caret, scrollbars) draw themselves for the theme. */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}
+
 html {
   background: rgb(var(--sb-color-surface));
   color: rgb(var(--sb-color-on-surface));
