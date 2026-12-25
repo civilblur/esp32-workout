@@ -77,7 +77,7 @@ function Card({ stats, open, first, last, today, onPress }: CardProps) {
         </SbBox>
         <SbBox as="span" direction="row" gap="md">
           <Figure label={words.topSet} value={card.big} unit={mid} tail={card.reps} className="flex-[1.3_1_0]" />
-          <Figure label={words.change} value={card.change} unit={` ${card.changeUnit}`} className="flex-1" />
+          <Figure label={words.change} value={card.change} unit={card.changeUnit && ` ${card.changeUnit}`} className="flex-1" />
           <Figure label={words.sessions} value={card.count} className="flex-1 items-end" />
         </SbBox>
         <span aria-hidden="true" className="block">

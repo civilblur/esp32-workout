@@ -20,6 +20,8 @@
 
 - The stats page (`src/app/pages/stats`): one range for the page, a card per exercise and its large chart (top set or
   volume, a point's routine and variant).
+- `SbPointChart`: a point's `valueText` and `dayText` replace its value and date as read in the tooltip, name and
+  table.
 - The Exercises page: the list with search, the editor (wide beside the list, else its own page), NEW and DELETE.
 - `SbStepper` `size`: `lg` draws 56 × 48 px buttons.
 - `SbStepper` `size`: `xl` draws 56 × 56 px buttons and a 40 px value.

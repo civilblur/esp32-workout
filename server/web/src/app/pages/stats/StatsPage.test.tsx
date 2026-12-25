@@ -114,7 +114,7 @@ async function open({
     </SbProvider>,
   );
   await act(async () => {});
-  return { api, user: userEvent.setup() };
+  return { api, replica, user: userEvent.setup() };
 }
 
 const card = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
@@ -176,8 +176,8 @@ test('point detail names routine and variant', async () => {
   await user.unhover(picked);
   const tooltip = within(detail()).getByRole('tooltip');
   expect(tooltip).toHaveTextContent('Fri 20 Nov');
-  expect(tooltip).toHaveTextContent('57.5 KG');
-  expect(tooltip).toHaveTextContent('×7');
+  expect(within(tooltip).getByText('57.5 KG × 7')).toBeInTheDocument();
+  expect(within(tooltip).queryByText('×7')).toBeNull();
   expect(tooltip).toHaveTextContent('Routine B, variant B2');
 });
 
@@ -186,7 +186,7 @@ test('the phone shows the picked point under the chart, its reps in the point na
   await user.click(card('Deadlifts'));
   const box = within(detail()).getByRole('status');
   expect(box).toBeEmptyDOMElement();
-  await user.click(within(detail()).getByRole('button', { name: /^20 Nov 2026.*×7.*Routine B, variant B2/ }));
+  await user.click(within(detail()).getByRole('button', { name: /^20 Nov 2026, 57.5 KG × 7, Routine B, variant B2$/ }));
   expect(box).toHaveTextContent('FRI 20 NOV');
   expect(box).toHaveTextContent('57.5 KG × 7');
   expect(box).toHaveTextContent('Routine B, variant B2');
@@ -210,6 +210,9 @@ test('a range over two years labels January with the year', async () => {
   await user.click(card('Deadlifts'));
   expect(screen.getByText('3 Nov 2025 to 23 Dec 2026')).toBeInTheDocument();
   expect(within(detail()).getByText('2026')).toBeInTheDocument();
+  expect(
+    within(detail()).getByRole('group', { name: /top set per session from 3 Nov 2025 to 23 Dec 2026/ }),
+  ).toBeInTheDocument();
 });
 
 test('a month point says it stands for the month', async () => {
@@ -220,10 +223,67 @@ test('a month point says it stands for the month', async () => {
     series: { [deadlifts.id]: [point('2026-12-01', 60_000, 8, { session_id: null })] },
   });
   await user.click(card('Deadlifts'));
-  await user.click(within(detail()).getByRole('button', { name: /^1 Dec 2026/ }));
+  await user.click(within(detail()).getByRole('button', { name: /^DEC 2026, 60 KG × 8, Best set of the month$/ }));
   const box = within(detail()).getByRole('status');
   expect(box).toHaveTextContent('DEC 2026');
   expect(box).toHaveTextContent('Best set of the month');
+});
+
+test('month points carry no reps over them, and the chart is named per month', async () => {
+  const { user } = await open({
+    path: '/stats?range=all',
+    bucket: 'month',
+    series: { [deadlifts.id]: [point('2026-12-01', 60_000, 8, { session_id: null })] },
+  });
+  await user.click(card('Deadlifts'));
+  const chart = within(detail()).getByRole('group', { name: /top set per month/ });
+  expect(chart.querySelector('svg')).not.toHaveTextContent('×8');
+  await user.click(within(detail()).getByRole('radio', { name: 'VOLUME' }));
+  expect(within(detail()).getByRole('group', { name: /volume per month/ })).toBeInTheDocument();
+});
+
+test('an exercise that leaves the range stays closed when it comes back', async () => {
+  const { user } = await open({
+    api: {
+      exerciseList: ({ range }: StatsQuery) =>
+        Promise.resolve({
+          range,
+          exercises: [
+            { exercise_id: deadlifts.id, name: 'Deadlifts', sessions: range === '4w' ? 0 : 3, last: null },
+          ],
+        }),
+    },
+  });
+  await user.click(card('Deadlifts'));
+  await user.click(screen.getByRole('radio', { name: '4W' }));
+  await act(async () => {});
+  await user.click(screen.getByRole('radio', { name: '12W' }));
+  await act(async () => {});
+  expect(card('Deadlifts')).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.queryByRole('region', { name: 'Deadlifts' })).toBeNull();
+});
+
+test('each exchange reads again, a failed read keeps the numbers, RETRY asks once more', async () => {
+  let fail = false;
+  const list = vi.fn(({ range }: StatsQuery) =>
+    fail
+      ? Promise.reject(new ApiError(500, 'internal', 'x'))
+      : Promise.resolve({
+          range,
+          exercises: [{ exercise_id: deadlifts.id, name: 'Deadlifts', sessions: 3, last: null }],
+        }),
+  );
+  const { user, replica } = await open({ api: { exerciseList: list } });
+  await act(() => replica.refresh());
+  expect(list).toHaveBeenCalledTimes(2);
+  fail = true;
+  await act(() => replica.refresh());
+  expect(card('Deadlifts')).toHaveTextContent('60 KG × 8');
+  fail = false;
+  await user.click(screen.getByRole('button', { name: 'RETRY' }));
+  await act(async () => {});
+  expect(list).toHaveBeenCalledTimes(4);
+  expect(screen.queryByRole('button', { name: 'RETRY' })).toBeNull();
 });
 
 test('no sessions in the range', async () => {

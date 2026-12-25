@@ -39,12 +39,13 @@ test('exercise card numbers', () => {
 });
 
 test('a dumbbell card reads KG EACH', () => {
-  expect(exerciseCard(series([point('2026-12-21', 14_000, 12)]), 'dumbbell')).toMatchObject({
-    big: '14',
-    unit: 'KG EACH',
-    change: '+0',
-    changeUnit: 'KG',
-  });
+  const two = series([point('2026-09-28', 14_000, 10), point('2026-12-21', 14_000, 12)]);
+  expect(exerciseCard(two, 'dumbbell')).toMatchObject({ big: '14', unit: 'KG EACH', change: '+0', changeUnit: 'KG' });
+});
+
+test('one point has no change', () => {
+  const card = exerciseCard(series([point('2026-12-21', 14_000, 12)]), 'dumbbell');
+  expect(card).toMatchObject({ change: '–', changeUnit: '' });
 });
 
 test('a lighter latest set shows a minus change', () => {

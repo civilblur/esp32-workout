@@ -9,14 +9,19 @@ import { copy } from '../../copy';
 
 const words = copy.stats;
 
+const year = (day: string) => day.slice(0, 4);
+
+/** Two days as `3 Nov` and `23 Dec`, each with its year where the years differ. */
+export function spanDays(first: string, last: string): [string, string] {
+  const text = (day: string) =>
+    year(first) === year(last) ? formatDayMonth(day) : `${formatDayMonth(day)} ${year(day)}`;
+  return [text(first), text(last)];
+}
+
 /** `28 Sep to 23 Dec 2026`; both years where they differ. */
 export function rangeLabel(_range: StatsRange, today: string, firstWeek: string): string {
-  const year = (day: string) => day.slice(0, 4);
-  const first = formatDayMonth(firstWeek);
-  return words.span(
-    year(firstWeek) === year(today) ? first : `${first} ${year(firstWeek)}`,
-    `${formatDayMonth(today)} ${year(today)}`,
-  );
+  const [first, last] = spanDays(firstWeek, today);
+  return words.span(first, year(firstWeek) === year(today) ? `${last} ${year(today)}` : last);
 }
 
 export interface CardNumbers {
@@ -29,7 +34,7 @@ export interface CardNumbers {
 }
 
 /**
- * The latest point against the first in the range; `null` without points. A bodyweight exercise never loaded counts
+ * The latest point against the first in the range (none with one point, as on the device); `null` without points. A bodyweight exercise never loaded counts
  * reps: `big` holds them, `reps` is empty and both units read `REPS`.
  */
 export function exerciseCard(series: ExerciseSeriesReply, equipment: Equipment | null): CardNumbers | null {
@@ -39,12 +44,13 @@ export function exerciseCard(series: ExerciseSeriesReply, equipment: Equipment |
   const inReps = equipment === 'bodyweight' && series.points.every((point) => point.weight_g === 0);
   const difference = inReps ? latest.reps - first.reps : latest.weight_g - first.weight_g;
   const amount = Math.abs(difference);
+  const changed = series.points.length > 1;
   return {
     big: inReps ? String(latest.reps) : formatKg(latest.weight_g),
     unit: inReps ? words.reps : equipment === 'dumbbell' ? words.kgEach : words.kg,
     reps: inReps ? '' : String(latest.reps),
-    change: `${difference < 0 ? '−' : '+'}${inReps ? amount : formatKg(amount)}`,
-    changeUnit: inReps ? words.reps : words.kg,
+    change: changed ? `${difference < 0 ? '−' : '+'}${inReps ? amount : formatKg(amount)}` : words.noValue,
+    changeUnit: !changed ? '' : inReps ? words.reps : words.kg,
     count: String(series.sessions),
   };
 }

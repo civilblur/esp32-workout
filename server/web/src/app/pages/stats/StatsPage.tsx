@@ -150,6 +150,10 @@ export function StatsPage({ range }: { range: StatsRange }) {
   const { stats, failed } = useStats(range);
   const [openId, setOpenId] = useState<string | null>(null);
   const wide = width === 'wide';
+  // One that left the range stays closed: coming back must not reopen it and take the focus.
+  if (openId !== null && stats && !stats.exercises.some(({ series }) => series.exercise_id === openId)) {
+    setOpenId(null);
+  }
   const dates = stats ? rangeLabel(stats.range, stats.today, stats.firstWeek) : undefined;
 
   const rangeSwitch = (

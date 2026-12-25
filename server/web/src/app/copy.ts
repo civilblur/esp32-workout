@@ -63,6 +63,7 @@ export const copy = {
     span: (first: string, last: string) => `${first} to ${last}`,
     exercises: 'EXERCISES',
     noSessions: 'No sessions in this range',
+    noValue: '–',
     topSet: 'TOP SET',
     newBest: 'NEW BEST',
     thisWeek: 'THIS WEEK',
@@ -81,10 +82,12 @@ export const copy = {
     monthBest: 'Best set of the month',
     monthVolume: 'Volume of the month',
     cardChart: (name: string) => `${name}, top set over the range`,
-    topSetChart: (name: string, first: string, last: string, from: string, to: string) =>
-      `${name}, top set per session from ${first} to ${last}: ${from} to ${to}`,
-    volumeChart: (name: string, first: string, last: string, from: string, to: string) =>
-      `${name}, volume per session from ${first} to ${last}: ${from} to ${to}`,
+    perSession: 'per session',
+    perMonth: 'per month',
+    topSetChart: (name: string, per: string, first: string, last: string, from: string, to: string) =>
+      `${name}, top set ${per} from ${first} to ${last}: ${from} to ${to}`,
+    volumeChart: (name: string, per: string, first: string, last: string, from: string, to: string) =>
+      `${name}, volume ${per} from ${first} to ${last}: ${from} to ${to}`,
     muscleGroups: 'MUSCLE GROUPS',
     mainSets: 'MAIN SETS',
     helpingSets: 'HELPING SETS, NOT COUNTED',

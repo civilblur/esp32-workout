@@ -28,5 +28,20 @@ export const examples: SbExample[] = [
     name: 'a picture, for a card that is one button',
     render: () => <SbPointChart {...range} size="sm" label="Deadlifts, picture" interactive={false} />,
   },
+  {
+    name: 'the page’s own readings',
+    render: () => (
+      <SbPointChart
+        {...range}
+        points={[
+          { key: 'sep', day: '2026-09-01', value: 52.5, dayText: 'SEP 2026', valueText: '52.5 KG × 8' },
+          { key: 'oct', day: '2026-10-01', value: 55, dayText: 'OCT 2026', valueText: '55 KG × 7' },
+        ]}
+        first="2026-09-01"
+        size="lg"
+        label="Deadlifts, best set per month"
+      />
+    ),
+  },
   { name: 'no data', render: () => <SbPointChart {...range} points={[]} size="sm" label="Sit-ups" /> },
 ];

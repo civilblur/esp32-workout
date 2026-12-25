@@ -3,12 +3,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 import type { ExerciseSeriesReply } from '../../../api/types';
 import { SbBox, SbHeading, SbIconButton, SbPointChart, SbSegmented, SbText, useSbWidth } from '../../../ds';
-import { formatDayMonth, formatDayShort } from '../../../model/days';
+import { formatDayShort } from '../../../model/days';
 import { formatKg } from '../../../model/kg';
 import { useSnapshot } from '../../../model/ReplicaProvider';
 import { copy } from '../../copy';
 import { chartPoints, type ChartMetric } from './chartPoints';
-import { pointDetail, type CardNumbers } from './statsModel';
+import { pointDetail, spanDays, type CardNumbers } from './statsModel';
 
 const words = copy.stats;
 
@@ -66,16 +66,6 @@ export function ExerciseDetail({ stats: { series, card }, first, last, today, on
     if (!monthly) return pointDetail(snapshot, point.session_id);
     return metric === 'volume' ? words.monthVolume : words.monthBest;
   };
-  const points = chartPoints(series, metric, today).map((chartPoint, i) => {
-    const point = series.points[i]!;
-    const reps = metric === 'top' ? `×${point.reps}` : undefined;
-    const routine = routineOf(point);
-    // The phone has no room for reps over the points: they join the point's own line.
-    return phone
-      ? { ...chartPoint, detail: [reps, routine].filter(Boolean).join(', ') || undefined }
-      : { ...chartPoint, valueLabel: reps, detail: routine };
-  });
-
   const reading = (point: Point) => {
     if (metric === 'reps') return { value: String(point.reps), unit: ` ${words.reps}` };
     if (metric === 'volume') return { value: formatKg(point.volume_g), unit: ` ${words.kg}` };
@@ -85,19 +75,31 @@ export function ExerciseDetail({ stats: { series, card }, first, last, today, on
     const { value, unit: after, tail = '' } = reading(point);
     return `${value}${after}${tail}`;
   };
+  const monthText = (day: string) => `${copy.months[Number(day.slice(5, 7)) - 1]!.toUpperCase()} ${day.slice(0, 4)}`;
+
+  const points = chartPoints(series, metric, today).map((chartPoint, i) => {
+    const point = series.points[i]!;
+    return {
+      ...chartPoint,
+      // Reps belong to one session, and the phone has no room for them over the points (as the device and mockup).
+      valueLabel: metric === 'top' && !monthly && !phone ? `×${point.reps}` : undefined,
+      valueText: readingText(point),
+      dayText: monthly ? monthText(point.day) : undefined,
+      detail: routineOf(point),
+    };
+  });
   const chartName = (metric === 'volume' ? words.volumeChart : words.topSetChart)(
     series.name,
-    formatDayMonth(first),
-    formatDayMonth(today),
+    monthly ? words.perMonth : words.perSession,
+    ...spanDays(first, today),
     readingText(series.points[0]!),
     readingText(series.points.at(-1)!),
   );
 
   const picked = series.points[points.findIndex((point) => point.key === selected)];
   const pickedDay = (day: string) => {
-    const year = day.slice(0, 4);
-    if (monthly) return `${copy.months[Number(day.slice(5, 7)) - 1]!.toUpperCase()} ${year}`;
-    return first.slice(0, 4) === last.slice(0, 4) ? formatDayShort(day) : `${formatDayShort(day)} ${year}`;
+    if (monthly) return monthText(day);
+    return first.slice(0, 4) === last.slice(0, 4) ? formatDayShort(day) : `${formatDayShort(day)} ${day.slice(0, 4)}`;
   };
 
   const metricSwitch = !inReps && (
@@ -133,7 +135,7 @@ export function ExerciseDetail({ stats: { series, card }, first, last, today, on
       {phone && metricSwitch}
       <SbBox className={phone ? 'grid grid-cols-2 gap-sb-md' : 'flex flex-wrap gap-x-sb-xl gap-y-sb-md'}>
         <Readout label={words.latestTopSet} value={card.big} unit={mid} tail={card.reps} />
-        <Readout label={words.change} value={card.change} unit={` ${card.changeUnit}`} />
+        <Readout label={words.change} value={card.change} unit={card.changeUnit && ` ${card.changeUnit}`} />
         <Readout label={words.sessions} value={card.count} />
       </SbBox>
       <SbPointChart
