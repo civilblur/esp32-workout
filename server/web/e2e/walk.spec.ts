@@ -556,6 +556,70 @@ test('the weekly target is changed', async () => {
   await expect(page.getByText(copy.dashboard.ofTarget(after), { exact: true })).toBeVisible();
 });
 
+/** Records written over the API, all new or each over the version it read. */
+async function write(records: { id: string; kind: string; hidden?: boolean; data: unknown; base?: number }[]) {
+  const response = await api.post('/api/v1/records', {
+    data: {
+      records: records.map(({ id, kind, hidden = false, data, base = 0 }) => ({ id, kind, hidden, data, base_change_no: base })),
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+/** A session of the routine whose one set was logged at `atMs`, as the device writes it. */
+function doneAt(routine: PulledRecord, atMs: number) {
+  const id = randomBytes(16).toString('hex');
+  const at = new Date(atMs);
+  const day = [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  const exercise = (routine.data.items as { exercise_id?: string }[]).find((item) => item.exercise_id)!.exercise_id;
+  return [
+    { id, kind: 'session', data: { routine_id: routine.id, variant: 1, started_at_ms: atMs, day } },
+    {
+      id: randomBytes(16).toString('hex'),
+      kind: 'set',
+      data: { session_id: id, exercise_id: exercise, set_no: 1, weight_g: 10_000, reps: 10, logged_at_ms: atMs },
+    },
+  ];
+}
+
+/** The bar's words are whole and it stays inside the window. */
+async function expectBarWhole(bar: Locator) {
+  const box = (await bar.boundingBox())!;
+  expect(box.x + box.width, 'the bar leaves the window').toBeLessThanOrEqual(page.viewportSize()!.width);
+  for (const text of await bar.locator('[data-component="SbText"]').all()) await expectWhole(text);
+}
+
+test('the dashboard bar with a long name: a reason, then a running session', async () => {
+  const words = copy.dashboard;
+  const long = 'Heavy upper body and posterior chain day';
+  // Routine A may have a long name already (the phone's routine walk gives it one).
+  const b = await stored((r) => r.kind === 'routine' && !r.hidden && r.data.name === 'Routine B');
+  const a = await stored((r) => r.kind === 'routine' && !r.hidden && r.id !== b.id);
+  const rotation = await stored((r) => r.kind === 'rotation');
+  // Without the rotation the most rested routine is next, with its reason: A, done 5 days ago, after B 3 h ago.
+  await write([
+    { id: a.id, kind: 'routine', data: { ...a.data, name: long }, base: a.change_no },
+    { id: rotation.id, kind: 'rotation', hidden: true, data: rotation.data, base: rotation.change_no },
+    ...doneAt(a, Date.now() - 5 * 86_400_000),
+    ...doneAt(b, Date.now() - 3 * 3_600_000),
+  ]);
+  await page.reload();
+  const next = page.getByRole('region', { name: words.next, exact: true });
+  await expect(next.getByText(long)).toBeVisible();
+  // The reason, on the label line or under NEXT, never cut.
+  await expect(next.getByText(/rested \d+ days$/)).toBeVisible();
+  await expectBarWhole(next);
+  await shot('dashboard-reason');
+
+  await write(doneAt(a, Date.now()));
+  await page.reload();
+  const running = page.getByRole('region', { name: words.inProgress, exact: true });
+  await expect(running.getByText(words.setsLogged(1), { exact: true })).toBeVisible();
+  await expect(running.getByText(long)).toBeVisible();
+  await expectBarWhole(running);
+  await shot('dashboard-running');
+});
+
 test('log out, a wrong password, log in', async () => {
   await logOut();
   await shot('log-in');
