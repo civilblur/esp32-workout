@@ -1,6 +1,6 @@
 # Resume point
 
-Updated 2026-12-25, after plan 4's last task (on the board).
+Updated 2026-12-25, after plan 5 (the web app) was merged.
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH";
 merge to main + push when a plan is done and reviewed; up to 3 agents; small flash/monitor on
 `/dev/cu.usbserial-16` may go direct).
@@ -27,10 +27,31 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   On the board as **V4.0.1**: power-on, 0 crashes, journal `ok`, 0 records, 126 ms, HOME; not paired, so no sync ran.
   Memory at 30 s: internal free 132463 B (lowest 123999); longest main-loop job 83 ms; journal task 7360 of 8192 B
   never used. Server smoke test (with the `db_id` checks) passed.
+- **Plan 5, the web app: DONE, on main and pushed** (26 tasks + 22b, 24b, 25b; per-task reviews, final opus review,
+  one fix wave; plan `docs/superpowers/plans/2026-12-25-web-app.md`, rulings W1–W44; `docs/features/web-app.md`).
+  `workoutd` serves a React app (`server/web/`): first account and login, Dashboard, Stats, Routines (+ editor wide and
+  phone), Exercises, Equipment, Settings (training, rest alarm, devices and pairing, accounts). Server additions:
+  web record writes (never a set; a session only `hidden`), password change, account removal, pairing codes bound to
+  the issuing session (W42), stats additions, safe image tags (`:local` only from a clean main). Checks at merge:
+  cargo 146, npm 843, real-server tests 9, Docker smoke OK. Seen in Orca's browser at 1280 and 390 with seed data
+  (no logged sets: charts with points, heat-map days and the session log not yet seen with data).
 - **The real server runs** on the Mac (`docker compose -f server/compose.yaml up -d`, port 8787, volume
-  `server_workout-data`): empty, no account yet.
+  `server_workout-data`): empty, no account yet. It still runs the plan 4 image (no web app). `sibyl-workoutd:local`
+  is rebuilt from main after the merge, so the next `docker compose -f server/compose.yaml up -d` starts the web app
+  (the owner's step: it restarts the real server).
 
-## 👉 Owner: pair the board with the server
+## 👉 Owner: start the web app and pair the board
+
+1. Restart the real server on the new image: `docker compose -f server/compose.yaml up -d` (repo root).
+2. Open `http://<Mac's LAN address>:8787` (`ipconfig getifaddr en0`) and make the first account: the setup token is in
+   `docker compose -f server/compose.yaml logs workoutd` (`setup token: …`).
+3. Settings → DEVICES → PAIR A DEVICE shows a code for 10 minutes. On the board, Settings → Server: type
+   `<Mac's LAN address>:8787`, then PAIR and the code.
+4. Log a set on the board, leave the session: the status word reads `SYNCED`, and the web Dashboard shows the session.
+
+The curl way below still works if the page can't be reached.
+
+## Pairing by curl (fallback)
 
 1. On the Mac, from the repo root, read the setup token: `docker compose -f server/compose.yaml logs workoutd`
    (`setup token: …`; a restart before the account exists makes a new one).
@@ -70,6 +91,28 @@ After pairing, for the next session:
 Owner item: the device token crosses the home network in plain HTTP. TLS or request signing (HMAC) later, or sync only
 on the Wi-Fi network the board was paired on?
 
+## 👉 Owner: look at the web app (decided provisionally in plan 5)
+
+- Every page vs its mockup at desktop and phone width, dark and light, with real sessions (Stats charts, heat map,
+  session log, the dashboard's NEXT icon at 43 px).
+- Copy to word: "An account already exists. Log in.", "Can't load your data.", "Not saved. Try again.",
+  "Not deleted. Try again.", "Password changed. Other browsers are logged out.", "That did not work. Try again.",
+  "No routines yet"; the one offline banner says "Can't reach the server." on a server error too.
+- Account removal: any account can remove any other, the first included, with no password asked (spec Y10/R24/W19).
+  Keep, or require the password / protect the first account? Your own account can't be removed.
+- Routines: no list mockup (built like the Exercises list); TYPE as a segmented switch; the panel has no NAME field;
+  REORDER reads DONE while on; short name capped at 5 characters, a blank one becomes the first letter; phone reorder
+  by ↑/↓ only; try the phone back button/swipe on a real phone in the routine's sub-view.
+- Stats: TOP SET is the latest point, not the heaviest; bodyweight exercises never show NEW BEST (the server marks
+  only heavier weights); consistency and the session log count the last N complete weeks plus this one, so they start
+  a week before the date line (W44).
+- Dashboard: with no training yet the year reads "0 of 51" (weeks before you started count).
+- Look: the light theme's faded-button contrasts below AA (pinned in `tokens.test.ts`); hover tint 0.06 has no design
+  source; the exercise list's 16 px; the top bar title 18 vs 20 px; the side menu cuts a long user name; the
+  calculator's 56 × 56 stepper; same-weight chips merge as on the device.
+- Firmware carry: the device's new routine short name is the first word cut to 5 letters, the web's the first letter
+  (spec); the device should match.
+
 ## 👉 Owner: look at the board
 
 - Every tab on the board vs the mockups.
@@ -86,12 +129,12 @@ on the Wi-Fi network the board was paired on?
 - Boot screen: confirm the glow/red/gradient exception (docs/DESIGN-LANGUAGE.md, "Boot screen exception").
 - Safe start: add SHOW LOG once a log viewer exists?
 
-## Carry into plan 5 (web app), from plan 2's, plan 3b's and plan 4's reviews
+## Carried from plan 2/3b/4 reviews (plan 5 took the web parts; firmware parts remain)
 
 Plan 2's list with file:line: `docs/superpowers/plans/2026-12-24-server-core-final-review.md`. Plan 4 settled its items:
 a `db_id` in `/sync` and `/changes`; no device-to-writer binding; a refused record is skipped and counted; 121 monthly
-points; the record-id counter is persisted with the sync marks. Left for plan 5: a changed seed record under the same id
-never reaches an existing database; STATS ALL over many years labels months without the year; a device rewrite of a
+points; the record-id counter is persisted with the sync marks. Still open: a changed seed record under the same id
+never reaches an existing database; the device's STATS ALL labels months without the year (the web shows years, W26); a device rewrite of a
 routine drops an item's unknown keys (`routines/src/model/routine_record.cpp:14`) and items whose ids don't parse
 (`:114`). Rulings in force: plain HTTP on the LAN (remote via Tailscale); the username-existence tell via limiter
 eviction accepted; permission hardening stops at 0700/0600 + umask + exact names + no symlinks.
@@ -133,6 +176,12 @@ eviction accepted; permission hardening stops at 0700/0600 + umask + exact names
 - Seed equipment: front squats, bench press, deadlifts seeded as **barbell**, Russian twists bodyweight, shrugs and
   reverse raises dumbbell (from OWNER-ROUTINE's names). Confirm; editable on device/web (E16).
 - Keyboard without å ä ö (Keyboard mockup). Calf raises with or without dumbbells.
+
+## Next plans
+
+- Plan 5b, web session: the session page, rest timer and alarm, wake lock, a local outbox, set corrections,
+  picture upload (plan 5's "Not in this plan").
+- Plan 6, Home Assistant (below).
 
 ## Carry into plan 6 (Home Assistant), from plan 3c Task 10's review
 
