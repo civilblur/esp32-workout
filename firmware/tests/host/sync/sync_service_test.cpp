@@ -486,7 +486,9 @@ TEST_CASE("sync.read_only_journal_pushes_but_never_pulls") {
   CHECK(rig.http.count("GET /api/v1/changes") == 0);
   CHECK(rig.count_own_on_server() == 2);
   const auto status = rig.service->get_status();
-  CHECK(status.state == SyncState::synced);
+  CHECK(status.state == SyncState::paired);  // nothing was pulled, so it never says SYNCED
+  CHECK(server_sync::make_status_word(status).empty());
+  CHECK_FALSE(status.synced_at_unix_s.has_value());
   CHECK(status.waiting_count == 0);  // the ack stays in memory
   CHECK(rig.get_marks().acked_seq == 0);
   rig.advance(60'000);

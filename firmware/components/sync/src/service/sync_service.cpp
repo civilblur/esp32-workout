@@ -378,9 +378,9 @@ void SyncService::check_paired(std::string code) {
 // ---- Pull ----
 
 void SyncService::pull() {
-  // A read-only journal can't take pulled records: it only sends.
+  // A read-only journal can't take pulled records: it only sends, so the cycle ends as paired, never SYNCED.
   if (ports_.journal.get_status().state != journal::JournalState::ok) {
-    end_cycle(SyncState::synced);
+    end_cycle(SyncState::paired);
     return;
   }
   is_pulling_ = true;
@@ -443,7 +443,7 @@ void SyncService::store_chunk() {
 
 void SyncService::on_chunk_stored(const shared::Result<int32_t>& stored) {
   if (!stored && stored.error() == shared::Error::unsupported) {  // the journal became read-only meanwhile
-    end_cycle(SyncState::synced);
+    end_cycle(SyncState::paired);
     return;
   }
   if (stored) page_stored_count_ += *stored;
@@ -564,8 +564,11 @@ void SyncService::end_cycle(SyncState state, std::string_view code) {
       failure_count_ = 0;
       schedule_cycle(kCycleEveryMs, false);
       break;
+    case SyncState::paired:  // a read-only journal: sent, not pulled
+      failure_count_ = 0;
+      schedule_cycle(kCycleEveryMs, false);
+      break;
     case SyncState::not_paired:
-    case SyncState::paired:
       break;
   }
   refresh_waiting();

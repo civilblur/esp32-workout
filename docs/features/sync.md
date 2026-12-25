@@ -25,7 +25,8 @@ lost or stored twice: the server applies R9 to every version, and the device mov
     again one record at a time and the refused one is skipped (its id logged), so the pull never stalls. Only after the
     page's records are on flash the cursor moves to the page's `next`. A page that can't be read is asked again with
     half the limit, down to 1, then refused.
-  - A read-only journal still pushes (its marks stay in memory for the run) and never pulls.
+  - A read-only journal still pushes (its marks stay in memory for the run) and never pulls; its cycle ends as
+    `paired`, never `SYNCED`: no status word, `Paired` on the Server page.
 - **Another database** (a restored backup: the reply's `db_id` differs from the marks'): the marks become
   `{0, new id, 0}`, the whole journal goes again and the pull starts from 0. The first `db_id` a device sees is
   adopted without a reset; a device that has only pulled learns it from the pull, so it notices a restore too.

@@ -8,7 +8,7 @@ namespace server_sync {
 
 enum class SyncState {
   not_paired,    // no token, or the server said 401
-  paired,        // a token, and no cycle has ended this run
+  paired,        // a token, and no cycle has ended this run (or only one that could not pull)
   synced,        // the last cycle ended with everything sent and pulled
   offline,       // the last cycle couldn't reach the server
   refused,       // the server refuses what the device sends or asks
