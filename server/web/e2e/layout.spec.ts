@@ -4,7 +4,8 @@
  * checks are about), at the tablet and desktop sizes as well as the walk's two:
  * - one scroll per page (RESPONSIVE.md): the document never scrolls, and at most one element does;
  * - the width never switches back and forth just over a threshold (908 and 604 px);
- * - an editor's SAVE stays in view, and takes a click, however far the editor is scrolled.
+ * - an editor's SAVE stays in view, and takes a click, however far the editor is scrolled;
+ * - on a tablet the menu rail's menu opens and closes, and an editor is in view beside or over its list.
  *
  * The page's own code is run as strings: the e2e files are typed for Node, without the DOM's names.
  */
@@ -12,6 +13,7 @@ import { chromium, expect, test, type Browser, type BrowserContext } from '@play
 
 import type { ChangesPage, PulledRecord } from '../src/api/types';
 import { copy } from '../src/app/copy';
+import { sbMessagesEn } from '../src/ds/locales/en';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -167,6 +169,58 @@ for (const size of [
         await name.fill(held);
         await expect(save).toBeDisabled();
       }
+    }
+    await context.close();
+  });
+}
+
+for (const size of [
+  { width: 1024, height: 1366 },
+  { width: 908, height: 1000 },
+]) {
+  test(`at ${size.width} × ${size.height} the menu rail and the editors (RESPONSIVE.md "Tablet")`, async () => {
+    const context = await signedIn(size);
+    const page = await context.newPage();
+    await page.goto('/exercises');
+    await page.waitForLoadState('networkidle');
+
+    // The menu rail: its MENU opens the side menu itself, and Escape closes it, the focus back on MENU.
+    const menu = page.getByRole('button', { name: sbMessagesEn.shell.openMenu });
+    await expect(menu).toBeVisible();
+    await menu.click();
+    const layer = page.getByRole('dialog', { name: sbMessagesEn.shell.menu });
+    await expect(layer.getByRole('link', { name: copy.nav.settings, exact: true })).toBeInViewport();
+    await page.keyboard.press('Escape');
+    await expect(layer).toHaveCount(0);
+    await expect(menu).toBeFocused();
+
+    // The exercises and their editor do not fit side by side here: a row opens the editor as a panel, in view.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const row = page.getByRole('list', { name: copy.exercises.list }).getByRole('link').nth(3);
+    await row.click();
+    const panel = page.getByRole('dialog');
+    await expect(panel.getByRole('textbox', { name: copy.exercises.name, exact: true })).toBeInViewport();
+    await expect(panel.getByRole('button').filter({ hasText: new RegExp(`^${copy.save}$`) })).toBeInViewport();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/exercises$/);
+
+    // A routine: at 1024 its rows and the selected exercise fit side by side; at 908 the exercise is a panel.
+    await page.goto(paths.find((path) => path.startsWith('/routines/'))!);
+    await page.waitForLoadState('networkidle');
+    const name = page.locator('main li [data-component="SbListRow"]').first();
+    await name.click();
+    if (size.width >= 1000) {
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByText(copy.routines.selected, { exact: true })).toBeInViewport();
+    } else {
+      const exercise = page.getByRole('dialog');
+      await expect(exercise.getByText(copy.routines.appliesEverywhere)).toBeInViewport();
+      await expect(exercise.getByRole('button').filter({ hasText: new RegExp(`^${copy.save}$`) })).toBeInViewport();
+      // Back closes it (an entry of the page), the focus back on its row.
+      await page.goBack();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(name).toBeFocused();
     }
     await context.close();
   });
