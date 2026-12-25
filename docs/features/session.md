@@ -34,7 +34,7 @@ stepper, dumbbell drawing). Host tests: `tests/host/session/`.
   variant tags are off too.
 - A session runs until 2 h after its last set. Past the planned sets the label reads "Set 4", without "of 3".
 - Every word comes from the copy table.
-- Opening the how-to layer logs `app: how to drawn in <n> ms`. Measured on the board (first seed exercise, with the earlier 232 px picture): 126 ms.
+- Opening the how-to layer logs `app: how to drawn in <n> ms`. Measured on the board with the earlier layer (232 px picture, no steps): 126 ms. The layer with the steps (a row per step, up to 600 bytes): to measure on the board after the flash (the simulator's tick does not move while it draws, so it cannot time it).
 
 ## Sim scenarios
 
