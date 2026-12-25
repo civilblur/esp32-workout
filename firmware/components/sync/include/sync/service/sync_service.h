@@ -1,0 +1,142 @@
+#pragma once
+// Sync on the main loop: pairing, and the sync cycle (push the outbox, then pull the server's changes) on a schedule,
+// driving the pure rules of sync/model/sync_rules.h over the HTTP client and the journal writer's jobs. A logged set
+// is never lost or sent twice to no effect: the ack moves only on a reply the rules read as acked (or past one
+// refused record), the pull cursor only after the page's records are on flash (REQUIREMENTS P1, Y3). Feature doc:
+// docs/features/sync.md.
+//
+// Never logs a token, a pairing code or a response body. Every reply and job is guarded by a weak alive token, and a
+// reply also by its attempt number: a late reply, one from before an unpair, an address change or a new pairing, is
+// dropped. on_status_changed and pair's on_done always run from a posted job, never inside the call that caused them.
+
+#include <atomic>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "history/service/training_store.h"
+#include "journal/model/record_time.h"
+#include "journal/model/sync_marks.h"
+#include "journal/port/journal_writer.h"
+#include "shared/port/http_client.h"
+#include "shared/port/kv_store.h"
+#include "shared/port/scheduler.h"
+#include "sync/model/server_address.h"
+#include "sync/model/sync_rules.h"
+#include "sync/model/sync_status.h"
+
+namespace server_sync {
+
+struct SyncPorts {
+  shared::HttpClient& http;
+  journal::JournalWriter& journal;
+  history::TrainingStore& training;
+  shared::KvStore& store;  // NVS `sync`: `server` (to_shown_text), `token` (64 hex)
+  shared::Scheduler& scheduler;
+  std::function<journal::RecordTime()> record_time;  // sent_at_ms
+  std::string device_name;                           // the /pair name
+  std::function<void(std::string_view)> log = {};
+};
+
+class SyncService {
+ public:
+  explicit SyncService(SyncPorts ports);
+  SyncService(const SyncService&) = delete;
+  SyncService& operator=(const SyncService&) = delete;
+
+  void start();                  // reads the store and the marks; nothing goes out before set_link_up(true)
+  void set_link_up(bool is_up);  // up: a cycle after kLinkUpDelayMs
+  void sync_now();               // a cycle at once when one may start (ends a backoff)
+  SyncStatus get_status() const { return status_; }
+  std::optional<ServerAddress> get_server_address() const { return address_; }
+  // A different address forgets the token (a token is one server's); the same one changes nothing.
+  shared::Result<void> set_server_address(const ServerAddress& address);
+  void pair(std::string_view code, std::function<void(PairResult)> on_done);  // no address: failed
+  shared::Result<void> unpair();  // forgets the token; the journal and its marks stay
+
+  std::function<void()> on_status_changed;
+
+ private:
+  // One kind of request in flight at a time: its attempt number, shared with the HTTP worker's is_wanted. 0: none.
+  struct Attempt {
+    std::shared_ptr<std::atomic<uint32_t>> current = std::make_shared<std::atomic<uint32_t>>(0);
+    uint32_t last = 0;
+  };
+  using ReplyHandler = std::function<void(const shared::Result<shared::HttpResponse>&)>;
+
+  void send(Attempt& attempt, shared::HttpRequest request, ReplyHandler on_reply);
+  static void end_attempt(Attempt& attempt) { attempt.current->store(0); }
+  shared::HttpRequest make_request(shared::HttpMethod method, std::string path, size_t max_bytes) const;
+
+  bool may_start_cycle() const;
+  void begin_cycle();
+  void stop_cycle();  // ends the running cycle without a verdict: its replies and jobs are dropped
+  void schedule_cycle(uint32_t delay_ms, bool is_backoff);
+  void cancel_schedule() { ++schedule_number_; }
+  void post_outbox_check();
+  void check_outbox();
+
+  void push();
+  void on_outbox(shared::Result<std::vector<journal::Record>> read);
+  void post_batch(size_t count);
+  void on_push_reply(const shared::Result<shared::HttpResponse>& reply, size_t count);
+  void pull();
+  void on_pull_reply(const shared::Result<shared::HttpResponse>& reply);
+  void store_chunk();
+  void on_chunk_stored(const shared::Result<int32_t>& stored);
+  void finish_page();
+  void change_db(const std::string& db_id, std::function<void()> then);
+  void write_marks(std::function<void()> then);
+  void end_cycle(SyncState state, std::string_view code = {});
+  void reject();
+
+  void forget_token();  // in memory: the store's key is the caller's
+  void finish_pair(const shared::Result<shared::HttpResponse>& reply, const std::function<void(PairResult)>& on_done);
+  void refresh_waiting();
+  void announce();
+  void post_in_cycle(uint32_t delay_ms, std::function<void()> step);
+  template <class F>
+  auto in_cycle(F step);
+  void log(std::string_view line) const;
+
+  SyncPorts ports_;
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+  std::optional<ServerAddress> address_;
+  std::string token_;  // a secret, never logged
+  SyncStatus status_;
+  SyncStatus announced_;
+  bool is_started_ = false;
+  bool is_link_up_ = false;
+
+  // The marks of this run: written to the journal at each change, kept here when a write fails (or the journal is
+  // read-only).
+  journal::SyncMarks marks_;
+  uint64_t last_seq_at_marks_write_ = 0;  // must_write_marks_before_push's: 0 at the start
+
+  // The schedule.
+  uint32_t schedule_number_ = 0;  // a scheduled cycle whose number is no longer this one does nothing
+  bool is_backing_off_ = false;   // the scheduled cycle is a retry after a failure: the outbox check waits for it
+  int32_t failure_count_ = 0;     // cycles in a row that couldn't reach the server
+  int32_t db_change_count_ = 0;   // database changes in a row, with no acked push or pulled page between them
+
+  // The running cycle.
+  bool is_cycle_running_ = false;
+  uint32_t cycle_number_ = 0;  // a job of an older cycle does nothing
+  int32_t cycle_db_change_count_ = 0;
+  std::vector<journal::Record> batch_;
+  int32_t pull_limit_ = kPullLimit;
+  std::optional<PulledChunks> chunks_;
+  ChangesPage page_;  // the page being stored, without its records (chunks_ has them)
+  int32_t page_record_count_ = 0;
+  int32_t page_stored_count_ = 0;
+
+  Attempt cycle_attempt_;
+  Attempt pair_attempt_;
+  std::function<void(PairResult)> pair_done_;
+};
+
+}  // namespace server_sync

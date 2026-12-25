@@ -85,6 +85,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Record | One entry in the journal: an id (128 bits; the device's ids are its writer id's first 8 bytes and a counter, not random per record), a kind, its data, its change time (maybe flagged approximate), its writer id and its journal sequence number. The later change time wins. | |
 | Outbox | The journal's records the server hasn't confirmed yet (sequence number above the acknowledged one). Never deleted; only acknowledged months may be dropped when the journal fills. | |
 | Sync | One exchange with the server: the device sends its outbox, the server stores it and confirms up to a sequence number. | |
+| Sync cycle | One run of sync on the device: the outbox pushed in batches, then the server's changes pulled page by page; one at a time, at link up, 30 s after an append and every 15 min. | Sync |
 | Server | The Docker container on the home network that stores everything and serves the graphs page. | Home Assistant |
 | Writer id | The 128-bit id of one journal or of the server: a journal's is random, made when the journal is created, and its first 8 bytes start every record id it makes. In a change-time tie, the higher writer id wins. | Device id |
 | Sequence number | A writer's own counter, one per record version it writes; it only goes up. | Server change number |

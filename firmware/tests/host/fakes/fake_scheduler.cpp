@@ -39,3 +39,15 @@ void FakeScheduler::advance_ms(uint32_t ms) {
   }
   now_ms_ = target;
 }
+
+bool FakeScheduler::has_due() const {
+  return std::any_of(pending_.begin(), pending_.end(), [this](const Entry& entry) { return entry.due_ms <= now_ms_; });
+}
+
+std::optional<uint64_t> FakeScheduler::get_next_due_ms() const {
+  std::optional<uint64_t> next;
+  for (const Entry& entry : pending_) {
+    if (!next || entry.due_ms < *next) next = entry.due_ms;
+  }
+  return next;
+}

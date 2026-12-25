@@ -1,0 +1,86 @@
+# Sync
+
+The device sends its own records to the server and takes the web app's changes back, so a logged set reaches the
+server minutes after it is logged (REQUIREMENTS P1) and the web app's sets reach the device (Y11). Nothing is ever
+lost or stored twice: the server applies R9 to every version, and the device moves its marks only on replies it read.
+
+## What it does
+
+- **Pairing.** The owner types the server address and the 6-digit pairing code; `POST /api/v1/pair` (interactive)
+  trades the code for a device token, kept in NVS namespace `sync`, key `token` (the address: key `server`, as
+  `to_shown_text`). A different address forgets the token (a token is one server's); unpairing forgets it too. The
+  journal and its marks always stay.
+- **The sync cycle** (GLOSSARY "Sync cycle"), one at a time, when paired, not rejected, the link up and the journal
+  not unavailable:
+  - push: the outbox from the acknowledged sequence number in batches of at most 50 (`POST /api/v1/sync`), each
+    judged by `judge_push`: acked → the ack moves to the batch's last seq and the next batch goes; a record fault at
+    index i > 0 → the first i records go alone first; at index 0 → that record is refused (GLOSSARY "Refused
+    record": logged, counted, the ack moves past it, it stays in the journal); another database → see below; 401 →
+    not paired (`is_rejected`); no reply, 429 or 5xx → offline; any other refusal → refused.
+  - pull: `GET /api/v1/changes` from the pull cursor, 100 records a page, without this device's own records. The page
+    goes to `TrainingStore::store_pulled` in chunks of at most 25 (`PulledChunks`): a chunk the journal refuses goes
+    again one record at a time and the refused one is skipped (its id logged), so the pull never stalls. Only after the
+    page's records are on flash the cursor moves to the page's `next`. A page that can't be read is asked again with
+    half the limit, down to 1, then refused.
+  - A read-only journal still pushes (its marks stay in memory for the run) and never pulls.
+- **Another database** (a restored backup: the reply's `db_id` differs from the marks'): the marks become
+  `{0, new id, 0}`, the whole journal goes again and the pull starts from 0. The first `db_id` a device sees is
+  adopted without a reset; a device that has only pulled learns it from the pull, so it notices a restore too.
+
+## The schedule
+
+- A cycle 2 s after the link comes up (`kLinkUpDelayMs`), every 15 min (`kCycleEveryMs`) and at once on `sync_now`
+  (which ends a backoff) or after a pairing.
+- Every 30 s (`kOutboxCheckMs`) the waiting count is computed (`last_seq − acked_seq`); records waiting and no cycle
+  or backoff → a cycle. So a logged set goes within 30 s.
+- Offline: the next cycle after 30 s, 60 s, 120 s, 300 s, then 900 s (`get_retry_delay_ms`). Refused: after 15 min
+  (`kRefusedRetryMs`). Journal full: the pull stops; the next cycle in 15 min, and a logged set still goes at the next
+  outbox check. Not paired after a 401: nothing until a new pairing.
+- Each request has a 60 s deadline (`kReplyDeadlineMs`); past it the attempt ends as no reply and a late reply is
+  dropped. A busy journal (LOG writing) gets the same chunk or outbox read again after 1 s.
+
+## The marks
+
+`meta.json`'s acknowledged sequence number, database id and pull cursor (GLOSSARY "Sync marks"), written together
+after each change, and before a push whose records came after the last marks write (so the record-id counter is on
+flash before ids leave: `must_write_marks_before_push`). A failed write is logged and the marks stay in memory for the
+run: the next start sends the same batch again, which the server keeps (`kept`) without a change.
+
+## Rulings
+
+- Task 7: the ack moves only on `acked`, or past one record on `skip_first`; a short ack or a `next` that doesn't
+  move is a backoff, never a tight loop; the status word puts SYNC STOPPED (refused, journal full) before N WAITING.
+- Task 9: sync runs at link up, 30 s after an append and every 15 min, not after every finished session (a set reaches
+  the server minutes after it is logged; the 15 min pull brings the web app's sets). A read-only journal still pushes
+  (it gets the sets off a failing flash; its ack can't be saved, so it resends each run). Home Assistant options
+  (`PUT /api/v1/ha-options`) are not sent in plan 4.
+- Task 9: a second database change in one cycle refuses (`db_id_unstable`): two servers answering at one address
+  would otherwise resend the whole journal in a loop. Changes in a row across cycles wait `get_db_change_delay_ms`.
+- Task 9: unpairing, a changed address and a new pairing end the running cycle and drop its replies, so a 401 or a
+  `db_id` of the old token or server never rejects the new pairing or lands in the marks.
+- Task 9: `on_status_changed` and `pair`'s answer always run from a posted job (they are called from LVGL events).
+
+## Log lines
+
+`sync: paired`, `sync: pairing refused`, `sync: no server`, `sync: pairing failed`, `sync: token not saved: <error>`,
+`sync: outbox not read: <error>`, `sync: pushed <n>, acked <seq>, stored <s>, kept <k>`,
+`sync: <n> ahead of the server's clock`, `sync: record <seq> refused: <code>`,
+`sync: server database changed: sending everything again`, `sync: pulled <n>, stored <m>, cursor <next>`,
+`sync: pulled record <id> not stored`, `sync: <n> pulled records not read`,
+`sync: journal full: pulled records not stored`, `sync: marks not saved: <error>`,
+`sync: unreachable (<error or status>), next in <s> s`, `sync: token refused: not paired`, `sync: refused (<code>)`.
+No line holds a token, a pairing code, an `Authorization` header or a record's data.
+
+## Files
+
+`firmware/components/sync/` (`model/sync_wire.h`, `model/server_address.h`, `model/sync_rules.h`,
+`model/sync_status.h`, `ui/sync_status_text.h`, `service/sync_service.h`), `history/service/training_store.h`
+(`store_pulled`), `journal/port/journal_writer.h` (outbox and marks jobs), `demo/demo_sync_server.h` (the server in
+memory). Host tests: `tests/host/sync/` (`sync_service_test.cpp` on `tests/host/sync_test_support.h`),
+`tests/host/demo/demo_sync_server_test.cpp`.
+
+## Known limits
+
+- The HTTP worker waits 2 s between two requests to one host (`shared/model/request_gap.h`), so a full resend of a
+  large journal takes minutes (about 2 s per 50 records).
+- The refused-record count lives for the run only; the log line names each refused seq.
