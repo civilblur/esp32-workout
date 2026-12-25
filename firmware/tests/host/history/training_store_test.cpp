@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "demo/memory_journal_files.h"
+#include "exercises/model/exercise_record.h"
 #include "fakes/fake_scheduler.h"
 #include "journal/model/seed_records.h"
 #include "journal/service/inline_journal_writer.h"
@@ -566,4 +567,71 @@ TEST_CASE("training_store.store_pulled_full_journal_applies_nothing") {
   REQUIRE_FALSE(stored);
   CHECK(stored.error() == shared::Error::storage_full);
   CHECK(device.store.get_state().exercises == before);
+}
+
+namespace {
+
+// Writes records into the device's journal as they are, as an older firmware would have (no newer-than check).
+void append_as_is(Device& device, std::vector<Record> records, journal::AppendKind kind) {
+  bool is_written = false;
+  device.writer.append(std::move(records), kind, [&](shared::Result<std::vector<Record>> written) {
+    REQUIRE(written);
+    is_written = true;
+  });
+  device.scheduler.run_due();
+  REQUIRE(is_written);
+}
+
+// The seed exercise as it was at seed revision 0: no steps.
+Record make_revision_0(Record seed) {
+  exercises::Exercise exercise = exercises::decode_exercise(seed).value();
+  exercise.how.clear();
+  seed.changed_at_ms = 0;
+  seed.data = exercises::encode_exercise_data(exercise);
+  const auto at = seed.data.find(",\"how\":\"\"");
+  if (at != std::string::npos) seed.data.erase(at, 9);  // revision 0 had no how key at all
+  return seed;
+}
+
+}  // namespace
+
+TEST_CASE("training_store.seed_revision_1_beats_a_pulled_revision_0_at_start_up") {
+  MemoryJournalFiles files;
+  const Record seed = get_seed_exercise();
+  REQUIRE(seed.changed_at_ms == 1);
+  const Record old = make_revision_0(seed);
+  REQUIRE(old.data.find("\"how\"") == std::string::npos);
+  {
+    Device before{files};
+    append_as_is(before, {old}, journal::AppendKind::pulled);
+  }
+  // The next start: the built-in seeds, then the journal with revision 0 in it.
+  Device device{files};
+  CHECK(std::ranges::any_of(device.replayed, [&](const Record& r) { return r.id == seed.id && r.changed_at_ms == 0; }));
+  const exercises::Exercise* exercise = nullptr;
+  for (const auto& each : device.store.get_state().exercises) {
+    if (each.id == seed.id) exercise = &each;
+  }
+  REQUIRE(exercise != nullptr);
+  CHECK(exercise->how == exercises::decode_exercise(seed).value().how);
+  CHECK_FALSE(exercise->how.empty());
+}
+
+TEST_CASE("training_store.an_own_edit_at_the_build_floor_beats_seed_revision_1") {
+  MemoryJournalFiles files;
+  const Record seed = get_seed_exercise();
+  // The owner's edit before revision 1 existed: a real time (the build floor at least), no steps.
+  Record edit = make_version(make_revision_0(seed), journal::kBuildFloorUnixMs, true, "Mine");
+  {
+    Device before{files};
+    append_as_is(before, {edit}, journal::AppendKind::edit);
+  }
+  Device device{files};
+  const exercises::Exercise* exercise = nullptr;
+  for (const auto& each : device.store.get_state().exercises) {
+    if (each.id == seed.id) exercise = &each;
+  }
+  REQUIRE(exercise != nullptr);
+  CHECK(exercise->name == "Mine");
+  CHECK(exercise->how.empty());  // the edit stays the owner's; the seed's steps do not overwrite it
 }

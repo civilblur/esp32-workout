@@ -83,7 +83,7 @@ enum class Size {
   figure_routine,  // 29: the muscle figure in a routine's row
   figure_choice,  // 22: the muscle figure in a layer's row
   figure_title,  // 48: the muscle figures beside the exercise editor's title
-  picture,       // 232: the how-to picture
+  picture,       // 120: the how-to picture
   note_field,    // 86: a three-line text field
   code_box,      // 52: one digit of a code being typed
 };

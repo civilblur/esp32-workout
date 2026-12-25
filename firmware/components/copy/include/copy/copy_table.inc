@@ -160,7 +160,14 @@ COPY(session_log_unreadable, "Log unreadable. Nothing erased", "Log unreadable. 
 COPY(session_log_newer, "Newer log. Nothing is saved", "Newer log. Nothing is saved", "Newer log. Nothing is saved")
 // The dumbbell and how-to layers.
 COPY(how_to, "How to", "How to", "How to")
-COPY(no_note, "No note yet", "No note yet", "No note yet")
+// The how-to layer (GLOSSARY "How-to layer"): its title's {0} is the exercise's name; the field is STEPS wherever it is
+// labelled, "How to" names only the layer and what opens it. The exercise editor's How to row counts the steps.
+COPY(how_to_title, "How to · {0}", "How to · {0}", "How to · {0}")
+COPY(steps, "Steps", "Steps", "Steps")
+COPY(no_steps, "No steps yet. Add them in the web app.", "No steps yet. Add them in the web app.", "No steps yet. Add them in the web app.")
+COPY(steps_count, "{0} steps", "{0} steps", "{0} steps")
+COPY(steps_one, "1 step", "1 step", "1 step")
+COPY(steps_none, "None", "None", "None")
 COPY(dumbbell_load, "Dumbbell load", "Dumbbell load", "Dumbbell load")
 COPY(entered, "Entered", "Entered", "Entered")
 COPY(loaded, "Loaded", "Loaded", "Loaded")

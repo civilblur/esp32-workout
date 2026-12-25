@@ -13,7 +13,7 @@ Built so far:
 
 - `ui/session_view.h` (no LVGL, `src/ui/session_view_copy.cpp`) and `ui/session_screen.h`: the session screen. Its
   controller is `components/app/src/ui/session_controller.cpp`.
-- `ui/dumbbell_view.h` (no LVGL): the dumbbell layer's words. The dumbbell and how-to layers are opened with the
-  functions in `ui/session_screen.h` (`dumbbell_layer.cpp`, `how_to_layer.cpp`).
+- `ui/dumbbell_view.h` (no LVGL): the dumbbell layer's words. The dumbbell layer is opened with the function in
+  `ui/session_screen.h` (`dumbbell_layer.cpp`); the how-to layer is the exercises slice's (`ui/how_to_layer.h`).
 
 Host tests: `tests/host/session/`.

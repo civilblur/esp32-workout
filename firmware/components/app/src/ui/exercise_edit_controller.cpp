@@ -6,6 +6,7 @@
 
 #include "app/ui/exercise_edit_view_copy.h"
 #include "copy/copy.h"
+#include "exercises/ui/how_to_layer.h"
 #include "ui_kit/widgets.h"
 
 namespace app::ui {
@@ -76,6 +77,10 @@ exercises::ui::ExerciseEditView ExerciseEditController::make_view() {
   };
   view.on_name = guard([this] { post([this] { open_name(); }); });
   view.on_note = guard([this] { post([this] { open_note(); }); });
+  view.on_how = guard([this] {
+    const Exercise* exercise = find_exercise();
+    if (exercise != nullptr) exercises::ui::open_how_to_layer(page_.screen, *exercise, make_how_to_view(*exercise));
+  });
   view.on_equipment = guard([this] {
     const Exercise* exercise = find_exercise();
     if (exercise == nullptr) return;

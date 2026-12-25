@@ -1,5 +1,6 @@
 /** The rules of an exercise's editor, as the device's (`exercise.cpp`, rulings W23, W24, W39, W40). */
 import type { WebWrite } from '../../../api/types';
+import { BOARD_TEXT_RANGES } from '../../../model/boardGlyphs';
 import { newId } from '../../../model/ids';
 import {
   exerciseWrite,
@@ -16,10 +17,13 @@ import { withoutExercise } from '../../../model/routineRules';
 import { variantName } from '../../../model/suggestion';
 import { copy } from '../../copy';
 
+
 const words = copy.exercises;
 
 const NAME_BYTES = 40;
 const NOTE_BYTES = 160;
+/** The server refuses more (`bad_how`). */
+export const HOW_BYTES = 600;
 const SHORT_LETTERS = 5;
 
 export type ExerciseDraft = Exercise;
@@ -43,17 +47,30 @@ export function newExerciseDraft(): ExerciseDraft {
     reps: 10,
     restS: 90,
     note: '',
+    how: '',
     picture: null,
     handleId: null,
   };
 }
 
-export function validateExercise(d: ExerciseDraft): { name?: string; primary?: string; note?: string } {
+/** The characters of text the board's font cannot draw (it leaves them out), each once, in order. */
+export function unseenOnBoard(text: string): string[] {
+  const drawn = (code: number) => code === 0x0a || BOARD_TEXT_RANGES.some(([from, to]) => code >= from && code <= to);
+  return [...new Set(Array.from(text).filter((ch) => !drawn(ch.codePointAt(0)!)))];
+}
+
+export function validateExercise(d: ExerciseDraft): {
+  name?: string;
+  primary?: string;
+  note?: string;
+  how?: string;
+} {
   const length = utf8Length(d.name.trim());
   return {
     ...(length < 1 || length > NAME_BYTES ? { name: words.nameError } : {}),
     ...(d.primary === null ? { primary: words.primaryError } : {}),
     ...(utf8Length(d.note) > NOTE_BYTES ? { note: words.noteError } : {}),
+    ...(utf8Length(d.how) > HOW_BYTES ? { how: words.stepsError(HOW_BYTES) } : {}),
   };
 }
 

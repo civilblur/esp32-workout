@@ -141,6 +141,13 @@ test('phone REORDER has Move up and Move down for a screen reader, hidden from s
   const down = press(words.moveDownLabel('Deadlifts'));
   expect(down).toHaveClass('sr-only');
   expect(press(words.moveUpLabel('Deadlifts'))).toHaveAttribute('aria-disabled', 'true');
+  // A screen reader's swipe reaches them; Tab does not, so a sighted keyboard never lands on a hidden button. It has
+  // the arrow keys on the drag handle.
+  expect(down).toHaveAttribute('tabindex', '-1');
+  const handles = screen.getAllByRole('button', { name: /^Move / }).filter((each) => !each.classList.contains('sr-only'));
+  act(() => handles[0]!.focus());
+  await user.tab();
+  expect(handles[1]).toHaveFocus();
   await user.click(down);
   expect(order(main()).slice(0, 2)).toEqual(['Shoulder press', 'Deadlifts']);
   expect(press(words.moveDownLabel('Deadlifts'))).toHaveFocus();
@@ -205,6 +212,18 @@ test('the sub-view edits the exercise itself too, and SAVE there writes both', a
   expect((data(writes, B).variants as { sets: number }[][])[0]![0]!.sets).toBe(4);
   // The sub-view stays open.
   expect(screen.getByRole('heading', { level: 1, name: 'Skull crushers' })).toBeInTheDocument();
+});
+
+test("the sub-view edits the exercise's steps, after its note", async () => {
+  const { user, api } = await openB();
+  await user.click(row('Skull crushers'));
+  const note = screen.getByRole('textbox', { name: copy.exercises.note });
+  const steps = screen.getByRole('textbox', { name: copy.exercises.steps });
+  expect(note.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await user.clear(steps);
+  await user.type(steps, '1. Lower to the forehead.');
+  await user.click(save());
+  expect(data(written(api)[0]!, exercise('Skull crushers')).how).toBe('1. Lower to the forehead.');
 });
 
 test('the sub-view removes the exercise from the routine', async () => {

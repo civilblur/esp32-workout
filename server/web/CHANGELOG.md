@@ -9,21 +9,27 @@
 
 ### Changed
 
+- The dashboard is composed as the device's HOME: THIS WEEK is the one big number, LAST SESSION a smaller one beside it,
+  the training days across, and NEXT at the foot as one slim bar (the reason on its label line, the routine and its
+  variant in accent) that opens the routine. NEXT no longer shows the muscle figures, nor the plain rotation's reason.
+  While a session runs on the device (its newest set under 2 h old), the bar reads IN PROGRESS with the session's sets
+  and its routine and variant, and turns back to NEXT when the 2 h pass.
 - The routine editor's rows are dragged by their drag handle with a finger, a pen or a mouse, on both widths: the row
   lifts and follows, the others make room, the page scrolls near its edge, Escape puts it back. On a phone, REORDER
   shows each row's drag handle in place of move up and move down; the arrow keys on a handle still move its row, and
   each move is read out ("Deadlifts, 2 of 5"). For a screen reader on a phone, REORDER keeps Move up and Move down on
-  each row, hidden from sight. A lifted row wears the accent's fill inside its line; no accent stays on
-  a moved row. Focusing a drag handle no longer selects its exercise. A tap on a handle moves and scrolls nothing (a drag starts
-  after 8 px); while a drag runs the arrow keys do nothing and another finger puts the row back.
+  each row, hidden from sight and out of the Tab order. A lifted row wears the accent's fill inside its line; no accent
+  stays on a moved row. Focusing a drag handle no longer selects its exercise. A tap on a handle moves and scrolls
+  nothing (a drag starts after 8 px); while a drag runs the arrow keys do nothing and another finger puts the row back.
+  During the auto-scroll the lifted row stays under the pointer.
 
 ### Fixed
 
 - `SbWidthProvider` keeps its width when its element reports a width of 0 (hidden or not laid out), instead of
   switching to the phone layout.
 - On a phone, an exercise's name in a routine and "Unsaved changes" are no longer cut with an ellipsis: `SbPage`'s
-  headline wraps, and so does the status in its top bar. A routine with a long name no longer draws "Unsaved changes" over SAVE or
-  pushes SAVE off the screen: the back link takes two lines.
+  headline wraps, and so does the status in its top bar. A routine with a long name no longer draws "Unsaved changes"
+  over SAVE or pushes SAVE off the screen: the back link takes two lines.
 - On a phone, the exercise editor's EQUIPMENT and REST no longer take a height of their own, which left a blank gap.
 - An exercise the device cannot read (`name`, `primary`, `secondary` or `equipment`) counts no sets, as on the device.
 - `SbPage`'s header line no longer shows under the title of every card inside a page.
@@ -48,6 +54,9 @@
 
 ### Added
 
+- STEPS, the exercise's how-to (one step per line, up to 600 bytes), on the Exercises page and in the routine
+  editor's selected-exercise panel and phone sub-view, after NOTE; saved as `how`. NOTE's placeholder now says it is
+  your own reminder.
 - Settings → DEVICES (the displays with their sync time, REMOVE, PAIR A DEVICE with the code, its countdown and the
   paired display's name) and ACCOUNTS (change password, ADD USER, REMOVE).
 - The Routines list (`/routines`) and the routine editor (`/routines/:id`): the session-ordered table with variants,

@@ -12,11 +12,11 @@
 body{margin:0}
 </style>
 </helmet>
-<div style="width: 390px; height: 1110px; overflow: hidden">
-<dc-import name="WebExercises" viewport="phone" screen="edit" theme="{{theme}}" hint-size="390px,1110px"></dc-import>
+<div style="width: 390px; height: 1420px; overflow: hidden">
+<dc-import name="WebExercises" viewport="phone" screen="edit" theme="{{theme}}" hint-size="390px,1420px"></dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":1110}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":1420}}'>
 class Component extends DCLogic {
   renderVals() {
     return { theme: (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark' };

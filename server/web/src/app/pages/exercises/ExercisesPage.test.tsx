@@ -7,6 +7,7 @@ import { setTestWidth } from '../../../../test/setup';
 import { seedRecords } from '../../../../test/snapshot';
 import { ApiError, type ApiClient } from '../../../api/client';
 import { SbProvider } from '../../../ds';
+import { utf8Length } from '../../../model/records';
 import { Replica } from '../../../model/replica';
 import { ReplicaProvider } from '../../../model/ReplicaProvider';
 import { AppFrame } from '../../AppFrame';
@@ -118,6 +119,53 @@ test('the form edits groups, equipment, rest and note', async () => {
     rest_s: 105,
     note: 'Slow',
   });
+});
+
+test('NOTE comes before STEPS, and the steps are edited and saved as written', async () => {
+  const { user, api } = await open(`/exercises/${idOf('Shoulder press')}`);
+  const note = screen.getByRole('textbox', { name: words.note });
+  const steps = screen.getByRole('textbox', { name: words.steps });
+  expect(note.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(note).toHaveAttribute('placeholder', words.notePlaceholder);
+  expect(steps).toHaveAccessibleDescription(words.stepsHelp(utf8Length((steps as HTMLTextAreaElement).value), 600));
+  // The seeded exercise comes with its steps, one per line.
+  expect((steps as HTMLTextAreaElement).value).toMatch(/^1\. .*\n2\. /);
+  await user.clear(steps);
+  await user.type(steps, '1. Up.{Enter}2. Down.');
+  await user.click(save());
+  expect(written(api)[0]![0]!.data).toMatchObject({ how: '1. Up.\n2. Down.', note: '' });
+});
+
+test('under STEPS, the part of the limit used, counted as the server counts it', async () => {
+  const { user } = await open(`/exercises/${idOf('Shoulder press')}`);
+  const steps = screen.getByRole('textbox', { name: words.steps });
+  await user.clear(steps);
+  expect(steps).toHaveAccessibleDescription(words.stepsHelp(0, 600));
+  await user.type(steps, '1. Lyft ändå');
+  // ä and å are two bytes each.
+  expect(steps).toHaveAccessibleDescription(words.stepsHelp(14, 600));
+});
+
+test('under STEPS, what the board cannot draw, without blocking SAVE', async () => {
+  const { user, api } = await open(`/exercises/${idOf('Shoulder press')}`);
+  const steps = screen.getByRole('textbox', { name: words.steps });
+  await user.clear(steps);
+  await user.type(steps, '1. Lyft ändå 💪 漢');
+  const used = utf8Length('1. Lyft ändå 💪 漢');
+  expect(steps).toHaveAccessibleDescription(`${words.stepsHelp(used, 600)}. ${words.stepsUnseen('💪 漢')}`);
+  await user.click(save());
+  expect(written(api)[0]![0]!.data).toMatchObject({ how: '1. Lyft ändå 💪 漢' });
+});
+
+test('steps over 600 bytes are said under their field, and nothing is written', async () => {
+  const { user, api } = await open(`/exercises/${idOf('Shoulder press')}`);
+  const steps = () => screen.getByRole('textbox', { name: words.steps });
+  await user.clear(steps());
+  await user.click(steps());
+  await user.paste('x'.repeat(601));
+  await user.click(save());
+  expect(steps()).toHaveAccessibleDescription(`${words.stepsHelp(601, 600)} ${words.stepsError(600)}`);
+  expect(api.writeRecords).not.toHaveBeenCalled();
 });
 
 test('save_stale_keeps_the_draft', async () => {

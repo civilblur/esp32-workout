@@ -14,7 +14,8 @@ The ROUTINES tab, the routine editor and the exercise editor. Terms: GLOSSARY "D
   main list with the variant block, or its variant), the others slide to open the gap, the page scrolls by itself near
   its top or bottom edge, and the release drops it there (DESIGN-LANGUAGE "Reorder by drag").
 - Exercise editor (a tap on an exercise): sets, reps and rest in this routine; name, equipment, handle (dumbbells),
-  primary and secondary groups, note; REMOVE FROM this routine; DELETE EXERCISE (asks; it is hidden everywhere but
+  primary and secondary groups, note; How to (the steps' count, or None, and the how-to icon), which opens the how-to
+  layer to read the steps (they are edited in the web app); REMOVE FROM this routine; DELETE EXERCISE (asks; it is hidden everywhere but
   the STATS picker, its logged sets stay).
 - The rotation is shown, not edited (the web app will). A new routine joins no rotation.
 
@@ -43,4 +44,4 @@ The ROUTINES tab, the routine editor and the exercise editor. Terms: GLOSSARY "D
 `routines`, `routines.empty_rotation`, `routines.next_day`, `routines.many`, `routine_edit` and `routine_edit.*`
 (`bottom`, `order`, `drag`, `drag_scroll`, `drag_variant`, `drag_cancel`, `reorder_one`, `add`, `type`, `discard`,
 `save`, `save_failed`, `read_only`, `new`, `delete`), `exercise_edit` and `exercise_edit.*` (`bottom`, `primary`,
-`equipment`, `note`, `delete`, `new`, `long_names`).
+`equipment`, `note`, `howto`, `delete`, `new`, `long_names`).

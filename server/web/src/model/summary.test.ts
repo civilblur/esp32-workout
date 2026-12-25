@@ -1,8 +1,8 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { decemberMs, TrainingLog } from '../../test/trainingLog';
 import type { TrainingDaysReply } from '../api/types';
 import { addDays } from './days';
-import { fulfilledThisYear, lastSession, thisWeek } from './summary';
+import { fulfilledThisYear, lastSession, runningSession, thisWeek } from './summary';
 
 test('last session two days ago', () => {
   const log = new TrainingLog();
@@ -87,4 +87,48 @@ test('weeks before the first training day count too', () => {
   // `all` starts at the first training week: here the week before 30 December.
   const reply: TrainingDaysReply = { range: 'all', target: 2, weeks: weeks('2026-12-21', 2, 1) };
   expect(fulfilledThisYear(reply, '2026-12-30')).toEqual({ fulfilled: 1, weeks: 52 });
+});
+
+describe('the running session (GLOSSARY)', () => {
+  test('the session of the newest counted set while that set is less than the gap old', () => {
+    const log = new TrainingLog();
+    const b = log.state.routines[1]!.id;
+    log.addDone(log.state.routines[0]!.id, 0, decemberMs(21, 18));
+    const session = log.addDone(b, 0, decemberMs(23, 18));
+    const sets = log.state.sets.filter((set) => set.sessionId === session.id).length;
+    expect(runningSession(log.snapshot(), decemberMs(23, 19, 30))).toEqual({
+      sessionId: session.id,
+      routineId: b,
+      variantIndex: 0,
+      setCount: sets,
+      endsAtMs: decemberMs(23, 20),
+    });
+    // At 2 h it has stopped running (the device's `>=`).
+    expect(runningSession(log.snapshot(), decemberMs(23, 20))).toBeNull();
+  });
+
+  test('a hidden set neither runs a session nor counts', () => {
+    const log = new TrainingLog();
+    const exercise = log.state.exercises[0]!.id;
+    const old = log.addSession(decemberMs(23, 17));
+    log.addSet(old, exercise, decemberMs(23, 17));
+    const newer = log.addSession(decemberMs(23, 18));
+    log.addSet(newer, exercise, decemberMs(23, 18)).hidden = true;
+    log.addSet(old, exercise, decemberMs(23, 17, 10)).hidden = true;
+    expect(runningSession(log.snapshot(), decemberMs(23, 18, 30))).toMatchObject({
+      sessionId: old.id,
+      routineId: null,
+      variantIndex: -1,
+      setCount: 1,
+    });
+  });
+
+  test('the gap is the settings\' session gap, and none without a set', () => {
+    const log = new TrainingLog();
+    expect(runningSession(log.snapshot(), decemberMs(23))).toBeNull();
+    log.addDone(log.state.routines[0]!.id, 0, decemberMs(23, 18));
+    log.state.settings = { ...log.state.settings, sessionGapMin: 30 };
+    expect(runningSession(log.snapshot(), decemberMs(23, 18, 29))).not.toBeNull();
+    expect(runningSession(log.snapshot(), decemberMs(23, 18, 30))).toBeNull();
+  });
 });

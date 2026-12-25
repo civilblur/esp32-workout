@@ -194,12 +194,75 @@ test('first account', async ({}, info) => {
 
 test('dashboard', async () => {
   const words = copy.dashboard;
+  const region = (name: string) => page.getByRole('region', { name, exact: true });
   for (const name of [words.thisWeek, words.next, words.lastSession, words.trainingDays]) {
-    await expect(page.getByRole('region', { name, exact: true })).toBeVisible();
+    await expect(region(name)).toBeVisible();
   }
   await expect(page.getByText(words.ofTarget(2), { exact: true })).toBeVisible();
   await expect(page.getByText(words.noSession)).toBeVisible();
+  await expect(region(words.trainingDays).getByRole('group')).toBeVisible();
+
+  // One composed page, as the device's HOME: THIS WEEK and LAST SESSION side by side, the training days under them,
+  // NEXT at the foot.
+  const [week, last, days, next] = await Promise.all(
+    [words.thisWeek, words.lastSession, words.trainingDays, words.next].map(async (name) => (await region(name).boundingBox())!),
+  );
+  expect(last!.x, 'LAST SESSION is beside THIS WEEK').toBeGreaterThanOrEqual(week!.x + week!.width);
+  expect(Math.abs(last!.y - week!.y), 'both start on one line').toBeLessThan(1);
+  expect(days!.y, 'the training days are under both').toBeGreaterThanOrEqual(
+    Math.max(week!.y + week!.height, last!.y + last!.height),
+  );
+  expect(next!.y, 'NEXT is at the foot').toBeGreaterThanOrEqual(days!.y + days!.height);
+
+  // THIS WEEK is the one big number (a new server has no session, so LAST SESSION shows words, not a figure).
+  const hero = await region(words.thisWeek)
+    .locator('[data-component="SbText"][data-variant="display"]')
+    .evaluate((element) => {
+      // The walk is typed for Node, without the DOM's own names.
+      const { getComputedStyle } = globalThis as unknown as { getComputedStyle(e: unknown): { fontSize: string } };
+      return parseFloat(getComputedStyle(element).fontSize);
+    });
+  expect(hero).toBe(72);
+
+  // The bar: one slim link, its words whole; on a phone it runs to the screen's edges.
+  const bar = region(words.next).getByRole('link');
+  await expect(bar).toHaveCount(1);
+  await expect(region(words.next).getByRole('button')).toHaveCount(0);
+  await expect(region(words.next).getByRole('img')).toHaveCount(0);
+  const barBox = (await bar.boundingBox())!;
+  expect(barBox.height).toBeGreaterThanOrEqual(72);
+  if (phone) {
+    expect(barBox.x).toBe(0);
+    expect(barBox.width).toBe(page.viewportSize()!.width);
+  } else {
+    // Its line keeps to the page's edges, as the header's does; only the hover runs past them.
+    expect(next!.x, 'the line starts at the page edge').toBe(week!.x);
+    expect(barBox.x).toBeLessThan(next!.x);
+    // At a medium width the top bar's line spans the window, and so does the bar's.
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 700, height: size.height });
+    await expect(page.locator('[data-component="SbPage"]')).toHaveAttribute('data-width', 'medium');
+    const medium = (await region(words.next).boundingBox())!;
+    expect([medium.x, medium.width], 'the line at 700 px').toEqual([0, 700]);
+    await page.setViewportSize(size);
+    await expect(page.locator('[data-component="SbPage"]')).toHaveAttribute('data-width', 'wide');
+  }
+  for (const text of await bar.locator('[data-component="SbText"]').all()) await expectWhole(text);
+  // Nothing is wider than the window.
+  const sideways = await page.evaluate(() => {
+    const { document } = globalThis as unknown as {
+      document: { querySelectorAll(s: string): ArrayLike<{ scrollWidth: number; clientWidth: number }> };
+    };
+    return Array.from(document.querySelectorAll('[data-component="SbScroll"]'), (e) => e.scrollWidth - e.clientWidth);
+  });
+  expect(Math.max(0, ...sideways), 'the page scrolls sideways').toBe(0);
   await shot('dashboard');
+
+  // The bar opens its routine.
+  await bar.click();
+  await expect(page).toHaveURL(/\/routines\/[0-9a-f]{32}$/);
+  await page.goBack();
+  await expect(heading(words.title)).toBeVisible();
 });
 
 test('every page in the menu', async () => {
@@ -282,6 +345,49 @@ test('an exercise is renamed and renamed back', async () => {
   await expect(button(copy.exercises.saveLabel(before))).toBeDisabled();
   await page.reload();
   await expect(input).toHaveValue(before);
+});
+
+test("an exercise's steps are read, changed and put back", async () => {
+  const record = await stored(
+    (each) => each.kind === 'exercise' && !each.hidden && typeof each.data.how === 'string' && each.data.how !== '',
+  );
+  const before = record.data.how as string;
+  const after = `${before}\n6. Breathe out on the way up.`;
+  const how = async () => (await byId(record.id)).data.how;
+
+  await open('exercises');
+  await page.locator(`a[href="/exercises/${record.id}"]`).click();
+  const steps = field(copy.exercises.steps);
+  // The seeded steps arrive from the server, one per line, after the note.
+  await expect(steps).toHaveValue(before);
+  const note = (await field(copy.exercises.note).boundingBox())!;
+  expect((await steps.boundingBox())!.y).toBeGreaterThan(note.y);
+  await steps.scrollIntoViewIfNeeded();
+  await shot('exercise-steps', { fullPage: false });
+
+  await steps.fill(after);
+  await button(copy.exercises.saveLabel(record.data.name as string)).click();
+  await expect.poll(how).toBe(after);
+  await page.reload();
+  await expect(steps).toHaveValue(after);
+
+  await steps.fill(before);
+  await button(copy.exercises.saveLabel(record.data.name as string)).click();
+  await expect.poll(how).toBe(before);
+
+  // The routine editor shows a routine's exercise's steps after its note: the wide panel, the phone's sub-view.
+  type Item = { exercise_id?: string };
+  const routine = await stored((each) => each.kind === 'routine' && !each.hidden);
+  const first = (routine.data.items as Item[]).find((item) => item.exercise_id !== undefined)!;
+  const exercise = await byId(first.exercise_id!);
+  await open('routines');
+  await page.locator(`a[href="/routines/${routine.id}"]`).click();
+  await expect(heading(routine.data.name as string)).toBeVisible();
+  if (phone) await page.locator(`[data-row="main:${first.exercise_id}:0"]`).click();
+  const routineSteps = field(copy.exercises.steps);
+  await expect(routineSteps).toHaveValue(exercise.data.how as string);
+  await routineSteps.scrollIntoViewIfNeeded();
+  await shot('routine-steps', { fullPage: false });
 });
 
 test("a routine's rest is changed", async () => {
@@ -499,6 +605,70 @@ test('the weekly target is changed', async () => {
 
   await open('dashboard');
   await expect(page.getByText(copy.dashboard.ofTarget(after), { exact: true })).toBeVisible();
+});
+
+/** Records written over the API, all new or each over the version it read. */
+async function write(records: { id: string; kind: string; hidden?: boolean; data: unknown; base?: number }[]) {
+  const response = await api.post('/api/v1/records', {
+    data: {
+      records: records.map(({ id, kind, hidden = false, data, base = 0 }) => ({ id, kind, hidden, data, base_change_no: base })),
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+/** A session of the routine whose one set was logged at `atMs`, as the device writes it. */
+function doneAt(routine: PulledRecord, atMs: number) {
+  const id = randomBytes(16).toString('hex');
+  const at = new Date(atMs);
+  const day = [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  const exercise = (routine.data.items as { exercise_id?: string }[]).find((item) => item.exercise_id)!.exercise_id;
+  return [
+    { id, kind: 'session', data: { routine_id: routine.id, variant: 1, started_at_ms: atMs, day } },
+    {
+      id: randomBytes(16).toString('hex'),
+      kind: 'set',
+      data: { session_id: id, exercise_id: exercise, set_no: 1, weight_g: 10_000, reps: 10, logged_at_ms: atMs },
+    },
+  ];
+}
+
+/** The bar's words are whole and it stays inside the window. */
+async function expectBarWhole(bar: Locator) {
+  const box = (await bar.boundingBox())!;
+  expect(box.x + box.width, 'the bar leaves the window').toBeLessThanOrEqual(page.viewportSize()!.width);
+  for (const text of await bar.locator('[data-component="SbText"]').all()) await expectWhole(text);
+}
+
+test('the dashboard bar with a long name: a reason, then a running session', async () => {
+  const words = copy.dashboard;
+  const long = 'Heavy upper body and posterior chain day';
+  // Routine A may have a long name already (the phone's routine walk gives it one).
+  const b = await stored((r) => r.kind === 'routine' && !r.hidden && r.data.name === 'Routine B');
+  const a = await stored((r) => r.kind === 'routine' && !r.hidden && r.id !== b.id);
+  const rotation = await stored((r) => r.kind === 'rotation');
+  // Without the rotation the most rested routine is next, with its reason: A, done 5 days ago, after B 3 h ago.
+  await write([
+    { id: a.id, kind: 'routine', data: { ...a.data, name: long }, base: a.change_no },
+    { id: rotation.id, kind: 'rotation', hidden: true, data: rotation.data, base: rotation.change_no },
+    ...doneAt(a, Date.now() - 5 * 86_400_000),
+    ...doneAt(b, Date.now() - 3 * 3_600_000),
+  ]);
+  await page.reload();
+  const next = page.getByRole('region', { name: words.next, exact: true });
+  await expect(next.getByText(long)).toBeVisible();
+  // The reason, on the label line or under NEXT, never cut.
+  await expect(next.getByText(/rested \d+ days$/)).toBeVisible();
+  await expectBarWhole(next);
+  await shot('dashboard-reason');
+
+  await write(doneAt(a, Date.now()));
+  await page.reload();
+  const running = page.getByRole('region', { name: words.inProgress, exact: true });
+  await expect(running.getByText(words.setsLogged(1), { exact: true })).toBeVisible();
+  await expect(running.getByText(long)).toBeVisible();
+  await expectBarWhole(running);
+  await shot('dashboard-running');
 });
 
 test('log out, a wrong password, log in', async () => {
