@@ -38,6 +38,18 @@ The app (`AppPorts::sync`) starts the service in a normal start and passes it th
 so nothing is sent. The device sends over `EspHttpClient`'s worker task, under the name `read_default_device_name`
 gives; the simulator talks to `demo::DemoSyncServer` as `SIBYL-SIM`.
 
+## Settings → Server
+
+The CONNECTIONS row `Server` shows the sync state's words and opens the Server page: Address (tap: type it), Status, the
+notice (the server took the token back, or it refused records) and PAIR or UNPAIR (UNPAIR asks first). Both follow a
+status change in place, so an open question stays. PAIR without an address asks for it first. The pairing page pairs on
+the 6th digit; a wrong code, no server (SET ADDRESS appears in the header) or a failure is said under the boxes, and the
+next digit starts again. The address page's SAVE is ready only for text `parse_server_address` takes; saving a
+different address forgets the token. A page change runs from a posted job, and an answer for a page no longer shown is
+dropped. The code and the token are never logged.
+
+A pull's records show on HOME, ROUTINES and STATS at once: the app takes `TrainingStore::on_changed` and passes it on.
+
 ## The schedule
 
 - A cycle 2 s after the link comes up (`kLinkUpDelayMs`), every 15 min (`kCycleEveryMs`) and at once on `sync_now`
@@ -90,9 +102,10 @@ long text must not forge or flood it); with no error body it is `status <n>`.
 
 `firmware/components/sync/` (`model/sync_wire.h`, `model/server_address.h`, `model/sync_rules.h`,
 `model/sync_status.h`, `ui/sync_status_text.h`, `service/sync_service.h`), `history/service/training_store.h`
-(`store_pulled`), `journal/port/journal_writer.h` (outbox and marks jobs), `demo/demo_sync_server.h` (the server in
+(`store_pulled`), `ui/server_view.h`, `ui/server_page.h`, `model/pairing_entry.h`,
+`app/src/ui/server_controller.{h,cpp}`, `journal/port/journal_writer.h` (outbox and marks jobs), `demo/demo_sync_server.h` (the server in
 memory). Host tests: `tests/host/sync/` (`sync_service_test.cpp` on `tests/host/sync_test_support.h`),
-`tests/host/demo/demo_sync_server_test.cpp`.
+`tests/host/demo/demo_sync_server_test.cpp`. Sim: `sim/scenarios/sim_scenarios_server.cpp`.
 
 ## Known limits
 

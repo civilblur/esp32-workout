@@ -3,7 +3,9 @@
 
 #include <utility>
 
+#include "server_controller.h"
 #include "settings/ui/settings_page.h"
+#include "sync/ui/sync_status_text.h"
 #include "ui_kit/tokens.h"
 #include "ui_kit/version_text.h"
 
@@ -51,6 +53,8 @@ settings::ui::SettingsView SettingsController::make_view() {
   for (const session::WeightChip& chip : state.chips) input.chip_count += chip.is_hidden ? 0 : chip.count;
   for (const session::Handle& handle : state.handles) input.handle_count += handle.is_hidden ? 0 : handle.count;
   input.wifi_name = ports_.network.get_current_ssid();
+  const server_sync::SyncStatus sync = ports_.sync.get_status();
+  input.server_value = server_sync::make_server_value(sync, get_synced_clock_text(sync));
   // The appearance on show: it holds also when the theme could not be saved.
   input.theme = ui_kit::get_appearance() == ui_kit::Appearance::light ? settings::Theme::light : settings::Theme::dark;
   input.version = ui_kit::get_version_text();
@@ -102,6 +106,11 @@ settings::ui::SettingsView SettingsController::make_view() {
         case RowId::wifi:
           row.on_tap = [this, alive] {
             if (!alive.expired()) open_page(hooks_.open_wifi);
+          };
+          break;
+        case RowId::server:
+          row.on_tap = [this, alive] {
+            if (!alive.expired()) open_page(hooks_.open_server);
           };
           break;
       }

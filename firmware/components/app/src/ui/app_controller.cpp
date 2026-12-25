@@ -15,6 +15,7 @@
 #include "music_controller.h"
 #include "routine_edit_controller.h"
 #include "routines_controller.h"
+#include "server_controller.h"
 #include "session_controller.h"
 #include "settings/ui/settings_page.h"
 #include "settings_controller.h"
@@ -65,6 +66,8 @@ AppController::~AppController() {
   stats_.reset();
   equipment_.reset();
   wifi_.reset();  // gives the network's callbacks back
+  server_.reset();
+  ports_.training.on_changed = {};
   ports_.network.on_link_changed = {};
   ports_.clock.on_time_known = {};
   ports_.clock.on_clock_set = {};
@@ -130,7 +133,7 @@ void AppController::start_normal() {
   boot_ = std::make_unique<BootController>(ports_, std::move(hooks));
   // Before the network: the link it reports goes on to sync.
   ports_.sync.on_status_changed = [this, alive] {
-    if (!alive.expired()) refresh_status_bar();
+    if (!alive.expired()) apply_sync_status();
   };
   ports_.sync.start();
   ports_.clock.start();
@@ -212,9 +215,20 @@ void AppController::open_home() {
                                         .open_wifi =
                                             [this, alive] {
                                               if (!alive.expired()) open_wifi();
+                                            },
+                                        .open_server =
+                                            [this, alive] {
+                                              if (!alive.expired()) open_server();
                                             }});
   music_ = std::make_unique<MusicController>(ports_);
   stats_ = std::make_unique<StatsController>(ports_);
+  // Posted: the write that changed the store may come from a widget's own event.
+  ports_.training.on_changed = [this, alive] {
+    if (alive.expired()) return;
+    ports_.scheduler.post_job([this, alive] {
+      if (!alive.expired()) apply_training_change();
+    });
+  };
   show_tab(app_shell::AppTab::home);
   post_clock_tick();
 }
@@ -295,6 +309,22 @@ void AppController::open_wifi() {
   wifi_->open();
 }
 
+void AppController::open_server() {
+  const std::weak_ptr<bool> alive = alive_;
+  ServerController::Hooks hooks;
+  hooks.on_page = [this, alive](lv_obj_t* status_bar) {
+    if (alive.expired()) return;
+    adopt_screen();  // the frame goes, or the page before
+    page_bar_ = status_bar;
+    set_page_status();
+  };
+  hooks.on_close = [this, alive] {
+    if (!alive.expired()) close_to_settings();
+  };
+  server_ = std::make_unique<ServerController>(ports_, std::move(hooks));
+  server_->open();
+}
+
 void AppController::open_routine(std::optional<journal::RecordId> routine_id) {
   const std::weak_ptr<bool> alive = alive_;
   RoutineEditController::Hooks hooks;
@@ -326,6 +356,7 @@ void AppController::close_to_settings() {
   if (page_bar_ == nullptr) return;  // a second tap on back
   equipment_.reset();
   wifi_.reset();
+  server_.reset();
   show_tab(app_shell::AppTab::settings);
   settings_->restore_scroll();
 }
@@ -342,6 +373,19 @@ std::string AppController::get_status_word() const { return server_sync::make_st
 void AppController::refresh_status_bar() {
   set_page_status();
   refresh_frame();
+}
+
+// The status word, and what names the sync state.
+void AppController::apply_sync_status() {
+  refresh_status_bar();
+  if (settings_) settings_->refresh();
+  if (server_) server_->refresh();
+}
+
+void AppController::apply_training_change() {
+  if (home_) home_->refresh();
+  if (routines_) routines_->refresh();
+  if (stats_) stats_->update_data();
 }
 
 app_shell::FrameView AppController::make_frame_view() {

@@ -202,7 +202,7 @@ void open_about() {
   lv_obj_t* header = lv_obj_get_child(lv_screen_active(), 1);
   lv_obj_send_event(lv_obj_get_child(header, 0), LV_EVENT_CLICKED, nullptr);
   settle();
-  expect_text("Weight chips");
+  expect_text("Wi-Fi");
   expect(lv_obj_get_scroll_y(get_list()) == scroll, "back did not return to the same place");
   tap_sim_text("About");
   settle();

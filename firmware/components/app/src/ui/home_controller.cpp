@@ -17,20 +17,9 @@ constexpr int64_t kMinuteMs = 60'000;
 
 }  // namespace
 
-HomeController::HomeController(const AppPorts& ports, Hooks hooks) : ports_(ports), hooks_(std::move(hooks)) {
-  // Posted: the write that changed the store may come from a widget's own event.
-  ports_.training.on_changed = [this, alive = std::weak_ptr<bool>(alive_)] {
-    if (alive.expired()) return;
-    ports_.scheduler.post_job([this, alive] {
-      if (!alive.expired()) refresh();
-    });
-  };
-}
+HomeController::HomeController(const AppPorts& ports, Hooks hooks) : ports_(ports), hooks_(std::move(hooks)) {}
 
-HomeController::~HomeController() {
-  *alive_ = false;
-  ports_.training.on_changed = {};
-}
+HomeController::~HomeController() { *alive_ = false; }
 
 void HomeController::show(lv_obj_t* content) {
   content_ = content;

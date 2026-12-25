@@ -48,6 +48,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Rested | A muscle group not trained as a main group for 48 hours or more (or never). Without a rotation, the routine with the most rested groups is suggested. | |
 | Core due | Fewer than 2 sessions this week had a set with abs/core as its main group. | |
 | Wi-Fi page | Settings → Wi-Fi: the joined network (tap: forget it), the other saved networks (tap: join) and JOIN ANOTHER NETWORK, which opens the setup's network list with a back. | Setup |
+| Server page | Settings → Server: the address, the sync state, PAIR or UNPAIR. | Wi-Fi page |
 | Joined network | The network the device is connected to now. | Saved network |
 | Saved network | A network that joined before and whose password the device keeps; it joins one by itself. FORGET removes it. | Joined network |
 | Weekly target | How many training days a week you aim for (default 2; adjustable). Owner's words: "2 full body workouts a week", then "two lighted dots for each week". | |
@@ -99,6 +100,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Database id | `db_id`: the random id of a server's database, made new whenever the server opens a restored backup copy; a device that meets another one sends its journal again and pulls from 0. | Writer id |
 | Pull cursor | The server change number a device has pulled up to, `since` in `meta.json`. | Sequence number |
 | Sync marks | `meta.json`'s acknowledged sequence number, pull cursor and database id, written together. | |
+| Server address | The server's host and port as typed on the device; plain HTTP. | |
 | Refused record | An own record the server refuses with `invalid_record` at the batch's first place: the device skips it (its acknowledged sequence number moves past it), keeps it in the journal and counts it on the Server page. | |
 | Hidden flag | A record's delete: the record is kept, hidden from lists, and decided by change time like any edit. | |
 | Event log | The device's own diagnostic log in its log partition (as in the sibling projects). Not training data. | Journal |

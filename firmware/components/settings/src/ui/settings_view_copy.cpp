@@ -73,7 +73,8 @@ SettingsView make_settings_view(const SettingsInput& input) {
   view.sections.push_back(
       {.label = get_text(CopyId::settings_connections),
        .rows = {make_link_row(RowId::wifi, CopyId::setup_wifi_title,
-                              input.wifi_name.empty() ? get_text(CopyId::not_connected) : input.wifi_name)}});
+                              input.wifi_name.empty() ? get_text(CopyId::not_connected) : input.wifi_name),
+                make_link_row(RowId::server, CopyId::server, input.server_value)}});
   view.sections.push_back(
       {.label = get_text(CopyId::settings_system),
        .rows = {make_link_row(RowId::about, CopyId::about, format_text(CopyId::version_value, input.version))}});

@@ -23,7 +23,7 @@ class HomeController {
     std::function<void(const journal::RecordId& routine_id, int32_t variant_index)> open_session;
   };
 
-  // Takes the store's on_changed until destroyed. The clock service must be started (record_time).
+  // The clock service must be started (record_time). The app calls refresh when the training store changes.
   HomeController(const AppPorts& ports, Hooks hooks);
   ~HomeController();
   HomeController(const HomeController&) = delete;

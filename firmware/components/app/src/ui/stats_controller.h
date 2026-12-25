@@ -25,6 +25,8 @@ class StatsController {
   void show(lv_obj_t* content);
   // Built again on a new day: the ranges move with it.
   void refresh();
+  // Built again: the training store changed.
+  void update_data() { rebuild(); }
 
  private:
   history::ui::StatsView make_view();

@@ -41,6 +41,7 @@ struct SyncStart {
   bool is_paired = false;     // the address 192.168.8.178:8787 and a token of the server's in the `sync` store
   bool is_reachable = true;   // false: every request is network_unreachable
   bool is_acked = false;      // the sync marks say the server has every record written before the start
+  bool has_address = false;   // the address alone, without a token: typed, not paired (is_paired writes it too)
 };
 
 struct AppStart {

@@ -22,6 +22,7 @@ class HomeController;
 class MusicController;
 class RoutineEditController;
 class RoutinesController;
+class ServerController;
 class SessionController;
 class SettingsController;
 class StatsController;
@@ -49,6 +50,7 @@ class AppController {
   void open_about();     // the About page, over the SETTINGS tab
   void open_equipment(bool is_handles);  // Weight chips or Handles, over the SETTINGS tab
   void open_wifi();                      // the Wi-Fi page, over the SETTINGS tab
+  void open_server();                    // the Server page, over the SETTINGS tab
   void open_routine(std::optional<journal::RecordId> routine_id);  // the editor, over ROUTINES; none: a new one
   void close_to_routines();
   void close_to_settings();  // from a page over the tab, back to where the list was
@@ -56,6 +58,8 @@ class AppController {
   void refresh_status_bar();  // the status bar on show: the clock and the status word, in place
   void adopt_screen();  // the screen just loaded is the app's; the one it replaces is freed
   void apply_link(const network::WifiLink& link);
+  void apply_sync_status();
+  void apply_training_change();  // HOME, ROUTINES and STATS read the store again
   app_shell::FrameView make_frame_view();
   void refresh_clock();
   void refresh_frame();  // the status bar, in place
@@ -77,6 +81,7 @@ class AppController {
   std::unique_ptr<StatsController> stats_;        // once the frame is up
   std::unique_ptr<EquipmentController> equipment_;  // while one of its pages is up
   std::unique_ptr<WifiSettingsController> wifi_;    // while the Wi-Fi page or its join screens are up
+  std::unique_ptr<ServerController> server_;        // while the Server page or a page behind it is up
   std::unique_ptr<MusicController> music_;          // once the frame is up
   lv_obj_t* page_bar_ = nullptr;  // the status bar of a page over a tab (About, equipment, Wi-Fi, routine)
   lv_obj_t* screen_ = nullptr;   // the screen the app owns now

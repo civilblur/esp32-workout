@@ -168,10 +168,10 @@ void start_sim_app(const AppStart& start) {
   server.reply_delay_ms = kSyncReplyDelayMs;
   server.is_reachable = start.sync.is_reachable;
   server.server_time_ms = start_s * 1000;
-  if (!keeps_stores && start.sync.is_paired) {
+  if (!keeps_stores && (start.sync.is_paired || start.sync.has_address)) {
     const auto address = server_sync::parse_server_address(kSyncServerAddress);
     if (!address || !run.sync_values.write_string("server", server_sync::to_shown_text(*address)) ||
-        !run.sync_values.write_string("token", server.issue_token())) {
+        (start.sync.is_paired && !run.sync_values.write_string("token", server.issue_token()))) {
       set_sim_scenario_failed("sim app: the pairing was not written");
     }
   }
