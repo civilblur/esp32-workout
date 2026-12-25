@@ -48,6 +48,13 @@ class TrainingStore {
   // Edits. Each record's changed_at_ms and is_approx are its "now"; the store raises the time past the kept version's.
   void save(std::vector<journal::Record> records, Done on_done);
 
+  // Records pulled from the server (sync). Of `records`, those newer (R9) than the kept version are written in one
+  // AppendKind::pulled append and applied; of two versions of one id the newer is kept. Kind `other` and records their
+  // codec refuses are left out and counted in get_ignored_count() (they never enter the kept versions, so writing
+  // them would write them again at every pull). No R9 bump: the times are the server's. on_done gets the count
+  // written (0: nothing appended), or the append's error; a failed append applies nothing.
+  void store_pulled(std::vector<journal::Record> records, std::function<void(shared::Result<int32_t>)> on_done);
+
   std::function<void()> on_changed;  // after a write is applied, before its on_done
 
  private:
@@ -58,6 +65,7 @@ class TrainingStore {
   };
 
   bool apply_data(const journal::Record& record);  // false: the codec refused it
+  bool is_newer_than_kept(const journal::Record& record) const;
   void put_set(session::LoggedSet set);
   // Stamps the records (R9's bump), appends them and applies what was written.
   void write(std::vector<journal::Record> records, journal::AppendKind kind,

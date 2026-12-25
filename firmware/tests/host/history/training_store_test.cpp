@@ -410,3 +410,147 @@ TEST_CASE("training_store.make_record_id gives the writer's ids") {
   const journal::WriterId writer = make_writer();
   CHECK(std::equal(first.bytes.begin(), first.bytes.begin() + 8, writer.bytes.begin()));
 }
+
+namespace {
+
+const RecordId kWebWriter = RecordId::parse_hex("e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5").value();
+
+RecordId make_web_id(uint8_t number) {
+  RecordId id = kWebWriter;
+  id.bytes[15] = number;
+  return id;
+}
+
+// A set as the web app writes it: the web writer, no seq.
+Record make_web_set(const session::LoggedSet& logged, uint8_t number, int64_t logged_at_ms) {
+  session::LoggedSet set = logged;
+  set.id = make_web_id(number);
+  set.set_number = 2;
+  set.logged_at_ms = logged_at_ms;
+  return {.id = set.id,
+          .kind = RecordKind::set,
+          .changed_at_ms = logged_at_ms,
+          .writer = kWebWriter,
+          .data = session::encode_set_data(set)};
+}
+
+shared::Result<int32_t> store_pulled(Device& device, std::vector<Record> records) {
+  std::optional<shared::Result<int32_t>> answer;
+  device.store.store_pulled(std::move(records), [&](shared::Result<int32_t> result) { answer = result; });
+  device.scheduler.run_due();
+  REQUIRE(answer.has_value());
+  return *answer;
+}
+
+}  // namespace
+
+TEST_CASE("training_store.store_pulled_writes_and_applies_a_newer_record") {
+  MemoryJournalFiles files;
+  Device device{files};
+  const auto logged = device.log({kNow, false});
+  REQUIRE(logged);
+  int changed = 0;
+  device.store.on_changed = [&] { ++changed; };
+  // Logged before the device's own set: it goes before it.
+  const auto stored = store_pulled(device, {make_web_set(*logged, 1, kNow - kMinute)});
+  REQUIRE(stored);
+  CHECK(*stored == 1);
+  CHECK(changed == 1);
+  const auto& sets = device.store.get_state().sets;
+  REQUIRE(sets.size() == 2);
+  CHECK(sets[0].id == make_web_id(1));
+  CHECK(sets[1].id == logged->id);
+  const std::string month = device.read_month();
+  const size_t at = month.find(make_web_id(1).to_hex());
+  REQUIRE(at != std::string::npos);
+  const size_t start = month.rfind('\n', at) + 1;  // npos + 1: the first line
+  const std::string line = month.substr(start, month.find('\n', at) - start);
+  CHECK(line.find("\"writer\":\"" + kWebWriter.to_hex() + "\"") != std::string::npos);
+  CHECK(line.find("\"seq\"") == std::string::npos);
+}
+
+TEST_CASE("training_store.store_pulled_drops_what_is_kept") {
+  MemoryJournalFiles files;
+  Device device{files};
+  const Record seed = get_seed_exercise();
+  device.store.apply(make_version(seed, kNow, false, "Kept"));
+  const auto before = device.read_month();
+  int changed = 0;
+  device.store.on_changed = [&] { ++changed; };
+  Record older = make_version(seed, kNow - kMinute, false, "Older");
+  older.writer = kWebWriter;
+  const auto stored = store_pulled(device, {seed, older});
+  REQUIRE(stored);
+  CHECK(*stored == 0);
+  CHECK(changed == 0);
+  CHECK(device.read_month() == before);
+  CHECK(device.store.get_state().find_exercise(seed.id)->name == "Kept");
+}
+
+TEST_CASE("training_store.store_pulled_leaves_out_unknown_kinds") {
+  MemoryJournalFiles files;
+  Device device{files};
+  const auto stored = store_pulled(device, {{.id = make_web_id(1),
+                                             .kind = RecordKind::other,
+                                             .kind_name = "trigger",
+                                             .changed_at_ms = kNow,
+                                             .writer = kWebWriter}});
+  REQUIRE(stored);
+  CHECK(*stored == 0);
+  CHECK(device.read_month().empty());
+}
+
+TEST_CASE("training_store.store_pulled_leaves_out_what_its_codec_refuses") {
+  MemoryJournalFiles files;
+  Device device{files};
+  const Record bad{.id = make_web_id(1), .kind = RecordKind::set, .changed_at_ms = kNow, .writer = kWebWriter};
+  const int32_t ignored = device.store.get_ignored_count();
+  const auto stored = store_pulled(device, {bad});
+  REQUIRE(stored);
+  CHECK(*stored == 0);
+  CHECK(device.store.get_ignored_count() == ignored + 1);
+  const auto again = store_pulled(device, {bad});
+  REQUIRE(again);
+  CHECK(*again == 0);
+  CHECK(device.read_month().empty());
+}
+
+TEST_CASE("training_store.store_pulled_keeps_the_newer_of_two_in_one_call") {
+  MemoryJournalFiles files;
+  Device device{files};
+  const Record seed = get_seed_exercise();
+  Record newer = make_version(seed, kNow + kMinute, false, "Newer");
+  Record older = make_version(seed, kNow, false, "Older");
+  newer.writer = older.writer = kWebWriter;
+  const auto stored = store_pulled(device, {newer, older});
+  REQUIRE(stored);
+  CHECK(*stored == 1);
+  CHECK(device.store.get_state().find_exercise(seed.id)->name == "Newer");
+  Device reopened{files};
+  CHECK(reopened.store.get_state().find_exercise(seed.id)->name == "Newer");
+}
+
+TEST_CASE("training_store.store_pulled_is_busy_while_writing") {
+  MemoryJournalFiles files;
+  Device device{files};
+  device.store.log_set(device.request(), {kNow, false}, [](shared::Result<LoggedSet>) {});
+  std::optional<shared::Result<int32_t>> answer;
+  device.store.store_pulled({make_version(get_seed_exercise(), kNow, false, "Web")},
+                            [&](shared::Result<int32_t> result) { answer = result; });
+  REQUIRE(answer.has_value());  // at once
+  CHECK(answer->error() == shared::Error::busy);
+  device.scheduler.run_due();
+}
+
+TEST_CASE("training_store.store_pulled_full_journal_applies_nothing") {
+  MemoryJournalFiles files;
+  Device device{files};
+  files.set_capacity(journal::kEditReserveBytes);
+  const auto before = device.store.get_state().exercises;
+  Record web = make_version(get_seed_exercise(), kNow, false, "Web");
+  web.writer = kWebWriter;
+  const auto stored = store_pulled(device, {web});
+  REQUIRE_FALSE(stored);
+  CHECK(stored.error() == shared::Error::storage_full);
+  CHECK(device.store.get_state().exercises == before);
+}

@@ -39,23 +39,52 @@ bool put(T& kept, shared::Result<T> value) {
   return true;
 }
 
+// apply_data's check, without applying.
+bool can_decode(const journal::Record& record) {
+  switch (record.kind) {
+    case journal::RecordKind::exercise:
+      return exercises::decode_exercise(record).has_value();
+    case journal::RecordKind::routine:
+      return routines::decode_routine(record).has_value();
+    case journal::RecordKind::rotation:
+      return routines::decode_rotation(record).has_value();
+    case journal::RecordKind::settings:
+      return decode_settings(record).has_value();
+    case journal::RecordKind::weight_chip:
+      return session::decode_weight_chip(record).has_value();
+    case journal::RecordKind::handle:
+      return session::decode_handle(record).has_value();
+    case journal::RecordKind::session:
+      return session::decode_session(record).has_value();
+    case journal::RecordKind::set:
+      return session::decode_set(record).has_value();
+    case journal::RecordKind::other:
+      break;
+  }
+  return false;
+}
+
 }  // namespace
 
 TrainingStore::TrainingStore(journal::JournalWriter& writer) : writer_(writer) {}
+
+bool TrainingStore::is_newer_than_kept(const journal::Record& record) const {
+  const auto kept = versions_.find(record.id);
+  if (kept == versions_.end()) return true;
+  journal::Record old;  // the parts of the kept version the conflict rule reads
+  old.changed_at_ms = kept->second.changed_at_ms;
+  old.is_approx = kept->second.is_approx;
+  old.writer = kept->second.writer;
+  return journal::is_newer(record, old);
+}
 
 void TrainingStore::apply(const journal::Record& record) {
   if (record.kind == journal::RecordKind::other) {
     ++ignored_count_;
     return;
   }
+  if (!is_newer_than_kept(record)) return;
   const auto kept = versions_.find(record.id);
-  if (kept != versions_.end()) {
-    journal::Record old;  // the parts of the kept version the conflict rule reads
-    old.changed_at_ms = kept->second.changed_at_ms;
-    old.is_approx = kept->second.is_approx;
-    old.writer = kept->second.writer;
-    if (!journal::is_newer(record, old)) return;
-  }
   // A set that is new here needs no search for an earlier version: the replay stays linear in the sets.
   if (record.kind == journal::RecordKind::set && kept != versions_.end()) {
     const auto found = std::find_if(state_.sets.rbegin(), state_.sets.rend(),
@@ -185,6 +214,41 @@ void TrainingStore::save(std::vector<journal::Record> records, Done on_done) {
         [on_done = std::move(on_done)](shared::Result<std::vector<journal::Record>> written) {
           on_done(written.transform([](const auto&) {}));
         });
+}
+
+void TrainingStore::store_pulled(std::vector<journal::Record> records,
+                                 std::function<void(shared::Result<int32_t>)> on_done) {
+  if (is_writing()) {
+    on_done(std::unexpected(shared::Error::busy));
+    return;
+  }
+  std::vector<journal::Record> newer;
+  std::map<journal::RecordId, size_t> places;  // id → its place in `newer`
+  for (journal::Record& record : records) {
+    if (record.kind == journal::RecordKind::other || !can_decode(record)) {
+      ++ignored_count_;
+      continue;
+    }
+    if (!is_newer_than_kept(record)) continue;
+    const auto place = places.find(record.id);
+    if (place == places.end()) {
+      places.emplace(record.id, newer.size());
+      newer.push_back(std::move(record));
+    } else if (journal::is_newer(record, newer[place->second])) {
+      newer[place->second] = std::move(record);
+    }
+  }
+  // An empty append writes nothing; it still answers as a main-loop job, as every write does.
+  writer_.append(std::move(newer), journal::AppendKind::pulled,
+                 [this, on_done = std::move(on_done)](shared::Result<std::vector<journal::Record>> written) {
+                   if (!written) {
+                     on_done(std::unexpected(written.error()));
+                     return;
+                   }
+                   for (const journal::Record& record : *written) apply(record);
+                   if (!written->empty() && on_changed) on_changed();
+                   on_done(static_cast<int32_t>(written->size()));
+                 });
 }
 
 void TrainingStore::stamp(std::vector<journal::Record>& records) const {

@@ -12,7 +12,8 @@ Built so far:
 - `ui/stats_view.h`, `ui/stats_screen.h`: the STATS tab (its view and words in `stats_view_copy.cpp`) and its
   exercise picker; the chart and the bars are ui_kit widgets.
 - `service/training_store.h`: the state on the main loop and every write. The state changes only after the journal
-  confirmed the write; one write at a time (`busy`).
+  confirmed the write; one write at a time (`busy`). `store_pulled` writes and applies the records sync pulled
+  from the server that are newer than the kept ones (one `pulled` append, no R9 bump).
 - `service/load_training.h`: the seeds and the journal into the training store, once at the start.
 - `ui/home_view.h`, `ui/home_screen.h`: the HOME screen and its OTHER ROUTINE layer (the words come from
   `app/ui/home_view_copy.h`).
