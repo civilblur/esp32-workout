@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import mockup from '../../../../../docs/mockups/project/MuscleIcon.dc.html?raw';
 import { figures, FIGURE_UNITS } from './bodyMap';
 import { MuscleIcon } from './MuscleIcon';
+import { MUSCLE_GROUPS } from '../../model/records';
 import { evalMockup } from './mockup.test-helper';
 
 const region = (name: string, view = 'front') =>
@@ -73,4 +74,17 @@ test('the figures are the mockup’s', () => {
     expect(figures[view].map(([, d]) => d)).toEqual(vals[view].map((part) => part.d));
   }
   expect(mockup).toContain(`viewBox="0 0 ${FIGURE_UNITS} ${FIGURE_UNITS}"`);
+});
+
+test.each(MUSCLE_GROUPS)('%s colours the parts the mockup colours', (group) => {
+  // The mockup calls the core `abs`.
+  const vals = evalMockup(mockup, { view: 'both', primary: group === 'core' ? 'abs' : group, secondary: '' }) as Record<
+    'front' | 'back',
+    { d: string; fill: string }[]
+  >;
+  render(<MuscleIcon primary={group} secondary={[]} view="both" label="x" />);
+  for (const view of ['front', 'back'] as const) {
+    const painted = [...document.querySelectorAll<SVGPathElement>(`[data-view="${view}"] path`)];
+    expect(painted.map((path) => path.style.fill !== 'none')).toEqual(vals[view].map((part) => part.fill !== 'none'));
+  }
 });

@@ -195,31 +195,19 @@ function side(
   ];
 }
 
-/** The first three drawings of the mockup: the dashed pose lies under the arc, and the arc hangs off the wrists. */
-function wire(a: SidePose, b: SidePose): Layer[] {
-  const limbs = (p: SidePose) =>
-    seg(p.sh, p.elb) +
-    seg(p.elb, p.wr) +
-    seg(p.hip, p.knee) +
-    seg(p.knee, p.ank) +
-    seg(p.ank, [p.ank[0] + 9, p.ank[1]]);
+/** The arc of the mockup's first three drawings: its control point stays level with the wrists, not the weights. */
+function wristArc(a: SidePose, b: SidePose): Arc {
   const wa = held(a);
   const wb = held(b);
   return [
-    ...frame(),
-    layer(limbs(a), ghost),
-    layer(torso(a), ghost),
-    layer(hexagon(a.head[0], a.head[1], 7), ghost),
-    layer(circle(wa[0], wa[1], 6), ghost),
-    // Its control point stays level with the wrists, not the weights.
-    ...arrow([wa[0] + 7, wa[1]], [Math.max(a.wr[0], b.wr[0]) + 14, (a.wr[1] + b.wr[1]) / 2], [wb[0] + 7, wb[1]]),
-    layer(torso(b), solid),
-    layer(limbs(b), limb),
-    layer(hexagon(b.head[0], b.head[1], 7), solid),
-    layer(joints(b), joint),
-    ...target(wb),
+    [wa[0] + 7, wa[1]],
+    [Math.max(a.wr[0], b.wr[0]) + 14, (a.wr[1] + b.wr[1]) / 2],
+    [wb[0] + 7, wb[1]],
   ];
 }
+
+/** `side` with that arc. */
+const lift = (a: SidePose, b: SidePose) => side(a, b, { arc: wristArc(a, b) });
 
 /** Both arms, both legs. `wa`, `wb`: the start and end weights. */
 function front(a: FrontPose, b: FrontPose, o: { wa: Point[]; wb: Point[]; arcs: Arc[] }): Layer[] {
@@ -394,12 +382,12 @@ const reverseArc: Arc = [
 /** By the seed records' `picture` slug. */
 const drawings: Record<string, () => Layer[]> = {
   deadlifts: () =>
-    wire(
+    lift(
       { head: [81, 53], sh: [72, 60], hip: [44, 74], knee: [60, 90], ank: [54, 112], elb: [72, 76], wr: [72, 91] },
       { ...stand, elb: [56, 56], wr: [56, 71] },
     ),
-  'shoulder-press': () => wire({ ...stand, elb: [63, 54], wr: [69, 41] }, { ...stand, elb: [63, 25], wr: [68, 11] }),
-  'biceps-curls': () => wire({ ...stand, elb: [57, 56], wr: [58, 71] }, { ...stand, elb: [57, 56], wr: [70, 46] }),
+  'shoulder-press': () => lift({ ...stand, elb: [63, 54], wr: [69, 41] }, { ...stand, elb: [63, 25], wr: [68, 11] }),
+  'biceps-curls': () => lift({ ...stand, elb: [57, 56], wr: [58, 71] }, { ...stand, elb: [57, 56], wr: [70, 46] }),
   'decline-fly': declineFly,
   'front-squats': () =>
     side(

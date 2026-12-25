@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { decemberMs, itemOf, TrainingLog } from '../../test/trainingLog';
 import { lastSession } from './summary';
-import { isStartable, nextVariant, suggestNext, variantName } from './suggestion';
+import { isStartable, nextVariant, sessionMuscles, suggestNext, variantName } from './suggestion';
 
 const HOUR = 3_600_000;
 const NOW = decemberMs(24);
@@ -248,4 +248,21 @@ test('a variant is named by the short name, else the first letter', () => {
   expect(variantName({ ...routine, short: null, name: 'pull' }, 0)).toBe('P1');
   expect(variantName({ ...routine, short: '', name: 'Ärm' }, 2)).toBe('Ä3');
   expect(variantName(routine, -1)).toBe('');
+});
+
+test('a session’s muscles leave out hidden and deleted exercises', () => {
+  const log = TrainingLog.bare();
+  const id = log.addRoutine('chest', 'back', 'quads');
+  const [chest, back, quads] = log.state.exercises;
+  chest!.secondary = ['triceps', 'back'];
+  back!.secondary = ['biceps'];
+  quads!.secondary = ['glutes'];
+  quads!.hidden = true;
+  const routine = log.state.routines.find((r) => r.id === id)!;
+  routine.items.push(itemOf('gone'));
+  // Back is primary, so chest's helping back is not listed again.
+  expect(sessionMuscles(log.snapshot(), routine, -1)).toEqual({
+    primary: ['chest', 'back'],
+    secondary: ['triceps', 'biceps'],
+  });
 });
