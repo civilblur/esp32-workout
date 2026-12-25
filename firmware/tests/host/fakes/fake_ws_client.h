@@ -1,6 +1,7 @@
-// Copied from esp32-music-display tests/host/fakes/fake_ws_client.h at a4cb6b61; changed: shared::WsClient; keeps the last URL and token; open, close, refuse, receive
+// Copied from esp32-music-display tests/host/fakes/fake_ws_client.h at a4cb6b61; changed: shared::WsClient; keeps the last URL and token, counts starts; open, close, refuse, receive
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -14,10 +15,12 @@ class FakeWsClient final : public shared::WsClient {
  public:
   std::string started_url;  // of the last start_socket
   std::string bearer_token;
+  size_t start_count = 0;  // start_socket calls
   std::vector<std::string> sent_texts;
   bool is_open = false;  // between start_socket and stop_socket, close or refuse
 
   void start_socket(std::string url, std::string token = {}) override {
+    ++start_count;
     started_url = std::move(url);
     bearer_token = std::move(token);
     is_open = true;
