@@ -196,7 +196,7 @@ function toStore(routine: Routine): Routine {
 const routineData = (routine: Routine) => JSON.stringify(routineWrite(routine).data);
 
 /** A record as the draft took it: its pulled data, parsed anew. */
-function asTaken<K extends 'routine' | 'exercise'>(kind: K, base: Routine | Exercise) {
+export function asTaken<K extends 'routine' | 'exercise'>(kind: K, base: Routine | Exercise) {
   const { id, hidden, raw, changeNo, changedAtMs } = base;
   const pulled = { id, kind, hidden, data: raw, change_no: changeNo, changed_at_ms: changedAtMs };
   return parseRecord({ ...pulled, approx: false, writer: '' })!.value as K extends 'routine' ? Routine : Exercise;

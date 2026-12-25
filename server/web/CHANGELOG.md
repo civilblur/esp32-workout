@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- Typing while the routine editor's SAVE is out no longer brings back a routine name (or anything else) another device
+  changed, nor drops a change taken back meanwhile.
 - The routine editor's SAVE and SAVE ROTATION write only what differs from the stored records, so an unchanged one
   never beats a change still on the device. A wrong edit of an exercise no longer in the routine no longer blocks SAVE.
 - A routine's SAVE never writes a blank short name (the first letter instead), and refuses one over 5 characters.

@@ -506,3 +506,70 @@ test('a failed DELETE says so and stays', async () => {
   expect(screen.getByText(words.deleteFailed)).toBeInTheDocument();
   expect(location.pathname).toBe(`/routines/${B}`);
 });
+
+/** The page with a write that is answered only on `answer()`. */
+const withPendingSave = async () => {
+  const page = await openB();
+  let answer = () => Promise.resolve();
+  vi.mocked(page.api.writeRecords).mockImplementationOnce(
+    (writes) =>
+      new Promise((resolve) => {
+        answer = async () => {
+          const reply = await page.backend.writeRecords(writes);
+          await act(async () => resolve(reply));
+        };
+      }),
+  );
+  return { ...page, answer: () => answer() };
+};
+const noteField = () => screen.getByRole('textbox', { name: copy.exercises.note });
+const storedRoutine = (page: Awaited<ReturnType<typeof openB>>) =>
+  page.replica.snapshot().routines.find((r) => r.id === B)!;
+
+/** A note edited, the routine renamed on the device and pulled, then SAVE with its answer still out. */
+const renamedThenSaving = async () => {
+  const page = await withPendingSave();
+  const taken = storedRoutine(page).changeNo;
+  await addNote(page.user);
+  await elsewhere(page, B, (data) => ({ ...data, name: 'From the device' }));
+  await page.user.click(save());
+  return { ...page, taken };
+};
+
+test('typing during a save does not bring back a routine name changed elsewhere', async () => {
+  const page = await renamedThenSaving();
+  await page.user.type(noteField(), ' More.');
+  await page.answer();
+  expect(field(words.name)).toHaveValue('From the device');
+  await page.user.click(save());
+  expect(written(page.api).at(-1)!.map((w) => w.id)).toEqual([exercise('Deadlifts')]);
+});
+
+test('the routine edited during such a save keeps its old base, so the next SAVE is stale', async () => {
+  const page = await renamedThenSaving();
+  await page.user.clear(field(words.short));
+  await page.user.type(field(words.short), 'Z');
+  await page.answer();
+  await page.user.click(save());
+  const routine = written(page.api).at(-1)!.find((w) => w.id === B)!;
+  // The server refuses it: the other change is said, not overwritten unasked.
+  expect(routine.base_change_no).toBe(page.taken);
+});
+
+test('a change taken back during the save is kept, of the routine and of an exercise', async () => {
+  const page = await withPendingSave();
+  const note = (noteField() as HTMLTextAreaElement).value;
+  await page.user.type(field(words.name), '!');
+  await addNote(page.user);
+  await page.user.click(save());
+  await page.user.type(field(words.name), '{Backspace}');
+  await page.user.clear(noteField());
+  if (note) await page.user.type(noteField(), note);
+  await page.answer();
+  expect(field(words.name)).toHaveValue('Routine B');
+  expect(noteField()).toHaveValue(note);
+  await page.user.click(save());
+  const writes = written(page.api).at(-1)!;
+  expect(data(writes, B).name).toBe('Routine B');
+  expect(data(writes, exercise('Deadlifts')).note).toBe(note);
+});

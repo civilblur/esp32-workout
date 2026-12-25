@@ -21,6 +21,7 @@ import { RotationLayer } from './RotationLayer';
 import { RotationTurns } from './RotationTurns';
 import {
   addExercise,
+  asTaken,
   deleteRoutineWrites,
   editExercise,
   isRoutineDirty,
@@ -121,6 +122,30 @@ function rebase(d: RoutineDraft, s: Snapshot): RoutineDraft {
   return { routine, exercises, isNew: false };
 }
 
+/**
+ * What is left unsaved of the draft once `sent` is stored, given the `written` ids. A written record keeps what was
+ * done to it since. One that was not written takes the stored version unless it was changed here, and then keeps its
+ * old base, so that a change made elsewhere is `stale` at the next SAVE instead of being written over (W6).
+ */
+function afterSave(edit: RoutineDraft, sent: RoutineDraft, written: Set<string>, s: Snapshot): RoutineDraft {
+  // An exercise taken back to what it was has no copy left: it was that of the record the sent one came from.
+  const takenBack = Object.values(sent.exercises)
+    .filter((e) => written.has(e.id) && !edit.exercises[e.id])
+    .map((e) => [e.id, asTaken('exercise', e)] as const);
+  const all = { ...edit, exercises: { ...edit.exercises, ...Object.fromEntries(takenBack) } };
+  const own = withoutUntouched(all, s);
+  const onStored = rebase(all, s);
+  const exercises = Object.keys(all.exercises).flatMap((key) => {
+    const exercise = written.has(key) ? onStored.exercises[key] : own.exercises[key];
+    return exercise ? [[key, exercise] as const] : [];
+  });
+  return {
+    routine: written.has(all.routine.id) ? onStored.routine : own.routine,
+    exercises: Object.fromEntries(exercises),
+    isNew: onStored.isNew,
+  };
+}
+
 /** Every row of the main list and of the variants. */
 const allRows = (d: RoutineDraft, s: Snapshot) =>
   (['main', ...d.routine.variants.map((_, i) => i)] as const).flatMap((list) => exerciseRows(d, s, list));
@@ -177,7 +202,9 @@ export function RoutineEditorPage({ id }: { id: string }) {
 
   const { routine } = draft;
   const patch = (change: Partial<Held>) => setHeld((h) => (h.at === id ? { ...h, ...change } : h));
-  const change = (next: RoutineDraft) => patch({ edit: differs(next, replica.snapshot()) ? next : null });
+  // While a SAVE is out, what reads as stored may be a change taken back: it is kept until the answer.
+  const change = (next: RoutineDraft) =>
+    patch({ edit: held.busy || differs(next, replica.snapshot()) ? next : null });
 
   const view = draftSnapshot(draft, snapshot);
   const variant = Math.min(held.variant, Math.max(routine.variants.length - 1, 0));
@@ -223,7 +250,13 @@ export function RoutineEditorPage({ id }: { id: string }) {
     replica.save(writes).then(
       () => {
         // What was typed while the answer was out is still unsaved.
-        const newer = (h: Held) => (h.edit === null || h.edit === sent ? null : rebase(h.edit, replica.snapshot()));
+        const written = new Set(writes.map((write) => write.id));
+        const newer = (h: Held) => {
+          if (h.edit === null || h.edit === sent) return null;
+          const stored = replica.snapshot();
+          const next = afterSave(h.edit, sent, written, stored);
+          return differs(next, stored) ? next : null;
+        };
         if (id !== 'new') {
           setHeld((h) => (h.at === id ? { ...h, busy: false, tried: false, edit: newer(h) } : h));
         } else if (shown.current === id) {
