@@ -22,7 +22,7 @@
 //   home.empty_routine        a routine emptied in the editor is neither suggested nor in OTHER ROUTINE (no chevron
 //                             part: the one left is the bar's; with a third routine the layer offers only that one)
 //   home.notices              every warning's words fit under LAST SESSION's figure (its tallest case), within THIS
-//                             WEEK's height, one screen after another
+//                             WEEK's height, one screen after another; the notice stands where it does under a word
 //   home.long_reason          the longest reason (two long group names, 100 days): whole, or its one-group form, never
 //                             past the bar's column (12 px before the divider)
 #include <functional>
@@ -174,6 +174,26 @@ void check_heat_map_empty() {
   }
 }
 
+// LAST SESSION's label starts where a heat-map month's label does (DESIGN-LANGUAGE "Home screen").
+void check_last_on_month() {
+  lv_obj_t* last = lv_obj_get_child(lv_obj_get_child(lv_obj_get_child(get_readouts(), 1), 0), 0);
+  const int32_t x = get_area(last).x1;
+  lv_obj_t* map = get_heat_map();
+  bool is_on_month = false;
+  for (uint32_t index = 0; index < lv_obj_get_child_count(map); ++index) {
+    const lv_area_t label = get_area(lv_obj_get_child(map, static_cast<int32_t>(index)));
+    is_on_month = is_on_month || (label.y1 == get_area(map).y1 && label.x1 == x);
+  }
+  expect(is_on_month, "LAST SESSION starts at x " + std::to_string(x) + ", on no month of the heat map");
+}
+
+// The notice's label under LAST SESSION: its top.
+int32_t get_notice_top() {
+  lv_obj_t* side = lv_obj_get_child(get_readouts(), 1);
+  if (lv_obj_get_child_count(side) < 2) return -1;
+  return get_area(lv_obj_get_child(lv_obj_get_child(side, 1), 0)).y1;
+}
+
 void open_home() {
   start_sim_app({});
   lv_obj_update_layout(lv_screen_active());
@@ -192,6 +212,7 @@ void open_home() {
   const lv_area_t map = get_area(get_heat_map());
   expect(map.x1 == 20 && map.x2 <= 459, "the heat map spans x " + std::to_string(map.x1) + " to " + std::to_string(map.x2));
   check_heat_map();
+  check_last_on_month();
   expect_text("This week");
   expect_text("Last session");
   expect_text("Next");
@@ -560,19 +581,30 @@ void open_notices() {
       {{JournalState::ok, 0, kTotal}, {Notice::heads_up, 2, 7}},
   };
   for (const auto& [status, due] : cases) {
-    // The tallest LAST SESSION: a figure (44 px) with the notice under it, against THIS WEEK's height.
-    history::HomeSummary summary = history::make_home_summary(state, {now_ms, false});
-    summary.days_since_last = 3;
-    // With the suggestion's bar under it, so a warning too tall pushes the heat map onto it.
-    const history::ui::HomeView view =
-        app::ui::make_home_view(summary, suggestion::suggest_next(state, now_ms), due, status, state);
-    const std::string name = view.notice->text;
-    lv_obj_t* content = app_shell::make_frame({.clock_text = "09:41"});
-    history::ui::fill_home(content, view);
-    lv_obj_t* old = lv_screen_active();
-    lv_screen_load(lv_obj_get_screen(content));
-    lv_obj_delete(old);
-    lv_obj_update_layout(lv_screen_active());
+    // days_since_last 0: LAST SESSION is a word; 3: a figure (44 px), the tallest, against THIS WEEK's height. The
+    // notice keeps one place either way; the figure's screen is checked and kept.
+    int32_t word_notice_top = -1;
+    std::string name;
+    for (const int32_t days : {0, 3}) {
+      history::HomeSummary summary = history::make_home_summary(state, {now_ms, false});
+      summary.days_since_last = days;
+      // With the suggestion's bar under it, so a warning too tall pushes the heat map onto it.
+      const history::ui::HomeView view =
+          app::ui::make_home_view(summary, suggestion::suggest_next(state, now_ms), due, status, state);
+      name = view.notice->text;
+      lv_obj_t* content = app_shell::make_frame({.clock_text = "09:41"});
+      history::ui::fill_home(content, view);
+      lv_obj_t* old = lv_screen_active();
+      lv_screen_load(lv_obj_get_screen(content));
+      lv_obj_delete(old);
+      lv_obj_update_layout(lv_screen_active());
+      if (days == 0) word_notice_top = get_notice_top();
+    }
+    if (get_notice_top() != word_notice_top) {
+      set_sim_scenario_failed("home: '" + name + "' is at y " + std::to_string(word_notice_top) + " under a word, " +
+                              std::to_string(get_notice_top()) + " under a figure");
+    }
+    check_last_on_month();
     check_tab_layout(name.c_str());
     // The notice under LAST SESSION stays within THIS WEEK's height: the heat map never moves.
     const lv_area_t week = get_area(lv_obj_get_child(get_readouts(), 0));

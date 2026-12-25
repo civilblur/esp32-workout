@@ -1,7 +1,8 @@
-// make_heat_map: one object that draws every square (DESIGN-LANGUAGE "Heat map"), its labels as children.
+// make_heat_map, get_heat_map_month_lefts: one object that draws every square (DESIGN-LANGUAGE "Heat map"), its labels as children.
 #include <algorithm>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "ui_kit/widgets.h"
 #include "widget_internal.h"
@@ -108,6 +109,16 @@ HeatMapSpec fit_weeks(HeatMapSpec spec) {
 }
 
 }  // namespace
+
+std::vector<int32_t> get_heat_map_month_lefts(const HeatMapSpec& whole) {
+  std::vector<int32_t> lefts;
+  int32_t x = kRowLabelPx + kLabelGapPx;
+  for (const HeatGroup& group : fit_weeks(whole).groups) {
+    lefts.push_back(x);
+    x += get_group_width(group) + kGroupGapPx;
+  }
+  return lefts;
+}
 
 lv_obj_t* make_heat_map(lv_obj_t* parent, const HeatMapSpec& whole) {
   const HeatMapSpec spec = fit_weeks(whole);

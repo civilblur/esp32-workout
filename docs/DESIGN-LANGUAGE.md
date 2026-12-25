@@ -56,7 +56,9 @@ One composed screen, top to bottom (mockup `Home.dc.html`):
 
 - **THIS WEEK** is HOME's `hero` (96 px, accent, the target `/ 2` as its unit): the number the screen exists for.
 - **LAST SESSION** beside it in `readout` (a figure; the words "Today" and "None yet" in `item`, so only figures read
-  big), and under it, 8 px apart, the one notice: a storage problem first, else the reminder or its heads-up (label
+  big, on the figure's baseline in its 44 px line, so the notice under them stands where it does under a figure). Its
+  column starts on the first heat-map month at least 32 px right of the hero (SEP with the demo), so LAST SESSION's
+  label lines up with that month's; with no month that far, 32 px after the hero. Under it, 8 px apart, the one notice: a storage problem first, else the reminder or its heads-up (label
   over a one-line text, warn). The column stays within the hero's height, so the heat map never moves. A due reminder
   turns LAST SESSION's figure warn (its unit stays dim) and its notice says what to do, REMINDER / "Train today",
   never the days again.

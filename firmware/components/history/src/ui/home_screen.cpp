@@ -30,13 +30,21 @@ void add_figure(lv_obj_t* column, Role role, const std::string& value, const std
   ui_kit::text_line(column, role, parts);
 }
 
-// THIS WEEK as the screen's one big figure; beside it LAST SESSION and, under that, the one notice.
-void add_readouts(lv_obj_t* parent, const HomeView& view) {
+// THIS WEEK as the screen's one big figure; beside it LAST SESSION and, under that, the one notice. LAST SESSION starts
+// on the first heat-map month (month_lefts, from the map's left edge, which is the row's) at least between_sections
+// past the big figure: its label lines up with that month's.
+void add_readouts(lv_obj_t* parent, const HomeView& view, const std::vector<int32_t>& month_lefts) {
   lv_obj_t* row = ui_kit::line(parent, Gap::between_sections);
   lv_obj_set_width(row, LV_PCT(100));
   lv_obj_set_height(row, LV_SIZE_CONTENT);
   lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-  add_figure(make_readout_column(row, view.week_label), Role::numeral, view.week_value, view.week_unit, Tone::accent);
+  lv_obj_t* week = make_readout_column(row, view.week_label);
+  add_figure(week, Role::numeral, view.week_value, view.week_unit, Tone::accent);
+  lv_obj_update_layout(week);
+  const int32_t gap = ui_kit::gap(Gap::between_sections);
+  const int32_t first_left = lv_obj_get_width(week) + gap;
+  const auto month = std::ranges::find_if(month_lefts, [first_left](int32_t left) { return left >= first_left; });
+  if (month != month_lefts.end()) lv_obj_set_width(week, *month - gap);
 
   // in_group: LAST SESSION and a one-line notice stay within the big figure's height, so the heat map never moves.
   lv_obj_t* side = ui_kit::stack(row, Gap::in_group);
@@ -48,8 +56,10 @@ void add_readouts(lv_obj_t* parent, const HomeView& view) {
     add_figure(last, Role::readout, view.last_value, ui_kit::to_upper_latin1(view.last_unit),
                view.is_last_overdue ? Tone::warn : Tone::normal);
   } else {
-    // Words ("Today", "None yet") in the words' size: only figures read as big as THIS WEEK.
-    ui_kit::text(last, Role::item, view.last_value, view.has_last ? Tone::normal : Tone::quiet);
+    // Words ("Today", "None yet") in the words' size: only figures read as big as THIS WEEK. They sit on a figure's
+    // baseline in its line box, so the notice under them keeps its place.
+    const std::vector<TextPart> parts{{view.last_value, view.has_last ? Tone::normal : Tone::quiet, Role::item}};
+    ui_kit::text_line(last, Role::readout, parts);
   }
   if (!view.notice) return;
   lv_obj_t* notice = ui_kit::stack(side, Gap::tight);
@@ -117,11 +127,11 @@ void fill_home(lv_obj_t* content, const HomeView& view) {
   ui_kit::set_inset_sides(home, ui_kit::Inset::screen);
   lv_obj_set_height(home, 0);
   lv_obj_set_flex_grow(home, 1);
-  add_readouts(home, view);
   // As many weeks as reach the right margin.
   lv_obj_update_layout(home);
   ui_kit::HeatMapSpec heat_map = view.heat_map;
   heat_map.max_width = lv_obj_get_content_width(home);
+  add_readouts(home, view, ui_kit::get_heat_map_month_lefts(heat_map));
   ui_kit::make_heat_map(home, heat_map);
   if (view.card) add_bar(content, view);
 }

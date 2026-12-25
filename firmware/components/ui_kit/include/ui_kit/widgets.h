@@ -518,6 +518,9 @@ void set_side_row_selected(lv_obj_t* row, bool is_selected);
 // left, the month labels above; an accent line 4 px under a fulfilled week. As large as its spec, or with
 // spec.max_width the newest weeks that fit it (a first month left narrower than its name is left out whole).
 lv_obj_t* make_heat_map(lv_obj_t* parent, const HeatMapSpec& spec);
+// Where each month shown starts (its first square and its label), from the map's left edge, as make_heat_map draws spec
+// (its weeks fitted to max_width first): another column can line up with one.
+std::vector<int32_t> get_heat_map_month_lefts(const HeatMapSpec& spec);
 
 // One mark per tone in a row: 14 x 3 px, 3 apart; large: 20 x 4, 4 apart. done: the text colour; next: accent;
 // open: off.
