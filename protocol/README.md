@@ -187,7 +187,14 @@ older seed version in every database and on every device (the server bumps its c
 and still loses to any real edit or hide. A change under the same revision would be a full tie and reach no database
 that already holds the record, so never change a seed record without raising its revision. Revisions so far: every
 record 0; the 15 exercises 1 (2026-12-25: they gained `how`, `docs/superpowers/specs/2026-12-25-exercise-how-design.md`).
-A device stores seed records as pulled records, never in its outbox, so any real edit (later time) wins. Exercises have `weight_g` 0 (the first set fixes the carried weight), `rest_s` 90
+A device stores seed records as pulled records, never in its outbox, so any real edit (later time) wins.
+
+**Deploy order for a seed revision:** rebuild and restart the server before the board is flashed, or with it. A
+board flashed first shows its built-in new revision, while the old server still holds the older one; a web edit of a
+seeded record in that window is a real edit without the new fields, beats the new revision everywhere, and the record
+never gets them (for the 2026-12-25 revision: that exercise's steps would have to be pasted back).
+
+Exercises have `weight_g` 0 (the first set fixes the carried weight), `rest_s` 90
 and `sets` × `reps` from the mockups, `note` empty and `how` written for each (3 to 5 numbered steps, ASCII); routines are type `full_body` with one `{"variant_block":true}` item (Routine
 A at the end, Routine B after the shoulder press).
 
