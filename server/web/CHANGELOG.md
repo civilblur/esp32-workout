@@ -19,14 +19,15 @@
   each row, hidden from sight and out of the Tab order. A lifted row wears the accent's fill inside its line; no accent
   stays on a moved row. Focusing a drag handle no longer selects its exercise. A tap on a handle moves and scrolls
   nothing (a drag starts after 8 px); while a drag runs the arrow keys do nothing and another finger puts the row back.
+  During the auto-scroll the lifted row stays under the pointer.
 
 ### Fixed
 
 - `SbWidthProvider` keeps its width when its element reports a width of 0 (hidden or not laid out), instead of
   switching to the phone layout.
 - On a phone, an exercise's name in a routine and "Unsaved changes" are no longer cut with an ellipsis: `SbPage`'s
-  headline wraps, and so does the status in its top bar. A routine with a long name no longer draws "Unsaved changes" over SAVE or
-  pushes SAVE off the screen: the back link takes two lines.
+  headline wraps, and so does the status in its top bar. A routine with a long name no longer draws "Unsaved changes"
+  over SAVE or pushes SAVE off the screen: the back link takes two lines.
 - On a phone, the exercise editor's EQUIPMENT and REST no longer take a height of their own, which left a blank gap.
 - An exercise the device cannot read (`name`, `primary`, `secondary` or `equipment`) counts no sets, as on the device.
 - `SbPage`'s header line no longer shows under the title of every card inside a page.
