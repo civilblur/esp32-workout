@@ -63,7 +63,8 @@ replies and records, `conflicts.json`), read by the server's tests and the firmw
 | `pwa/` | The service worker and its registration |
 
 Beside it in `server/web/`: `scripts/` (token generator, layer, style and build checks), `test/` (setup, fakes and the
-server harness), `public/` (manifest and icon), `placeholder/` (the page served without a build).
+server harness), `e2e/` (the end-to-end walk in Playwright), `public/` (manifest and icon), `placeholder/` (the page
+served without a build).
 
 ## Firmware components
 
