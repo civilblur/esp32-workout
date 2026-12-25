@@ -73,8 +73,18 @@ Layer open_layer(lv_obj_t* screen, std::string_view title, std::function<void()>
   return {root, body, is_alive, words};
 }
 
-void set_layer_title_sl_text(const Layer& layer) {
-  if (layer.title != nullptr) lv_obj_add_flag(layer.title, kSlTextFlag);
+void set_layer_title_two_lines(Layer& layer, std::string_view title) {
+  if (layer.title == nullptr) return;
+  lv_obj_t* header = lv_obj_get_parent(layer.title);
+  lv_obj_update_layout(header);
+  const int32_t room = lv_obj_get_width(layer.title);
+  lv_obj_t* words = paragraph(header, Role::button, fit_lines(Role::button, title, room, 2), Tone::label);
+  lv_obj_set_width(words, 0);
+  lv_obj_set_flex_grow(words, 1);
+  lv_obj_add_flag(words, kSlTextFlag);
+  lv_obj_move_to_index(words, 0);
+  lv_obj_delete(layer.title);
+  layer.title = words;
 }
 
 LayerParts split_layer_body(const Layer& layer) {

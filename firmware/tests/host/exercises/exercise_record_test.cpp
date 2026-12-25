@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <string>
+#include <vector>
 
 #include "exercises/model/seed_exercises.h"
 #include "record_test_support.h"
@@ -130,6 +131,19 @@ TEST_CASE("exercise_record.seeds") {
     // ASCII only (and line breaks), so the board's fonts draw every character of it.
     CHECK(std::ranges::all_of(seed.how, [](char byte) { return byte == '\n' || (byte >= ' ' && byte <= '~'); }));
   }
+}
+
+TEST_CASE("exercise_record.split_steps_keeps_the_numbers_as_written") {
+  using exercises::HowToStep;
+  CHECK(exercises::split_steps("").empty());
+  CHECK(exercises::split_steps("1. Up.\r\n\n  2)  Down. \nBreathe out.\n10. Again.\n3.No space\n123. Too long") ==
+        std::vector<HowToStep>{{"1.", "Up."},
+                               {"2)", "Down."},
+                               {"", "Breathe out."},
+                               {"10.", "Again."},
+                               {"", "3.No space"},
+                               {"", "123. Too long"}});
+  CHECK(exercises::split_steps("4. ") == std::vector<HowToStep>{{"", "4."}});
 }
 
 TEST_CASE("exercise_record.count_steps_counts_the_lines_with_words") {

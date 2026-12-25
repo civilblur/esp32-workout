@@ -253,7 +253,8 @@ export const copy = {
     notePlaceholder: 'Your own reminder, e.g. seat at 4',
     steps: 'STEPS',
     stepsPlaceholder: '1. Setup\n2. The movement\n3. Key cues',
-    stepsHelp: 'One step per line, up to 600 characters',
+    /** Under STEPS: how much of the limit is used, counted as the server counts it (UTF-8 bytes). */
+    stepsHelp: (used: number) => `One step per line · ${used} / 600`,
     picture: 'PICTURE',
     builtIn: 'Built-in',
     noPicture: 'No picture yet',

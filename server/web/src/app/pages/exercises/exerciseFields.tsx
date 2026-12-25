@@ -2,7 +2,7 @@
 import { useId, type ReactNode } from 'react';
 
 import { SbBox, SbChip, SbField, SbText } from '../../../ds';
-import { MUSCLE_GROUPS, type MuscleGroup } from '../../../model/records';
+import { MUSCLE_GROUPS, utf8Length, type MuscleGroup } from '../../../model/records';
 import type { Snapshot } from '../../../model/replica';
 import { copy } from '../../copy';
 import { ExercisePicture } from '../../graphics/ExercisePicture';
@@ -96,7 +96,7 @@ export function NoteField({ draft, onChange, error }: FieldProps & { error: stri
 /** The exercise how-to (GLOSSARY): one step per line, after the note. */
 export function StepsField({ draft, onChange, error }: FieldProps & { error: string | undefined }) {
   return (
-    <SbField label={words.steps} description={words.stepsHelp} error={error}>
+    <SbField label={words.steps} description={words.stepsHelp(utf8Length(draft.how))} error={error}>
       <SbField.TextArea
         rows={10}
         grows

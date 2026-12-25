@@ -21,7 +21,7 @@
 //   session.howto_no_note   no note: no NOTE, STEPS beside the picture
 //   session.howto_scroll    the longest note and 600 bytes of steps: the body scrolled to its end, the 2 px thumb
 //   session.howto_no_steps  a note and no steps: "No steps yet. Add them in the web app."
-//   session.howto_long_name  the exercise's longest name is cut in the layer's title
+//   session.howto_long_name  the exercise's longest name: the layer's title on two lines
 //   session.howto_no_picture  an exercise without a picture: its muscle icon
 //   session.hidden_exercise   a deleted exercise has no row
 #include <algorithm>
@@ -745,7 +745,7 @@ void open_how_to() {
   expect_text(kPressNote);
   lv_obj_t* note_label = find_layer_label("Note");
   lv_obj_t* steps_label = find_layer_label("Steps");
-  lv_obj_t* steps = find_layer_label(press.how);
+  lv_obj_t* steps = find_layer_label(exercises::split_steps(press.how).front().text);
   expect(note_label != nullptr && steps_label != nullptr && steps != nullptr, "no NOTE, STEPS or steps in the layer");
   if (has_sim_failure()) return;
   lv_obj_t* box = find_picture_box(note_label);
@@ -762,7 +762,8 @@ void open_how_to_no_note() {
   open_press_how_to(press);
   expect(find_layer_label("Note") == nullptr, "a NOTE block without a note");
   lv_obj_t* steps_label = find_layer_label("Steps");
-  expect(steps_label != nullptr && find_layer_label(press.how) != nullptr, "no STEPS or steps in the layer");
+  expect(steps_label != nullptr && find_layer_label(exercises::split_steps(press.how).front().text) != nullptr,
+         "no STEPS or steps in the layer");
   if (has_sim_failure()) return;
   expect(get_area(steps_label).x1 > get_area(find_picture_box(steps_label)).x2, "STEPS is not beside the picture");
 }
@@ -804,8 +805,10 @@ void open_how_to_long_name() {
   settle();
   tap(ui_kit::kIconHowTo);
   settle();
+  // Two lines, so the name's end still shows.
   lv_obj_t* title = find_layer_label("How to · Seated single arm shoulder press machine");
-  expect(title == nullptr, "the long title is not cut");
+  expect(title != nullptr && lv_obj_get_height(title) == 2 * ui_kit::line_box(ui_kit::Role::button),
+         "the long title is not whole on two lines");
   expect_text(kPressNote);
 }
 

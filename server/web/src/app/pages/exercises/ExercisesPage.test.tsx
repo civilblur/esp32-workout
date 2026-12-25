@@ -7,6 +7,7 @@ import { setTestWidth } from '../../../../test/setup';
 import { seedRecords } from '../../../../test/snapshot';
 import { ApiError, type ApiClient } from '../../../api/client';
 import { SbProvider } from '../../../ds';
+import { utf8Length } from '../../../model/records';
 import { Replica } from '../../../model/replica';
 import { ReplicaProvider } from '../../../model/ReplicaProvider';
 import { AppFrame } from '../../AppFrame';
@@ -126,13 +127,23 @@ test('NOTE comes before STEPS, and the steps are edited and saved as written', a
   const steps = screen.getByRole('textbox', { name: words.steps });
   expect(note.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(note).toHaveAttribute('placeholder', words.notePlaceholder);
-  expect(steps).toHaveAccessibleDescription(words.stepsHelp);
+  expect(steps).toHaveAccessibleDescription(words.stepsHelp(utf8Length((steps as HTMLTextAreaElement).value)));
   // The seeded exercise comes with its steps, one per line.
   expect((steps as HTMLTextAreaElement).value).toMatch(/^1\. .*\n2\. /);
   await user.clear(steps);
   await user.type(steps, '1. Up.{Enter}2. Down.');
   await user.click(save());
   expect(written(api)[0]![0]!.data).toMatchObject({ how: '1. Up.\n2. Down.', note: '' });
+});
+
+test('under STEPS, the part of the limit used, counted as the server counts it', async () => {
+  const { user } = await open(`/exercises/${idOf('Shoulder press')}`);
+  const steps = screen.getByRole('textbox', { name: words.steps });
+  await user.clear(steps);
+  expect(steps).toHaveAccessibleDescription(words.stepsHelp(0));
+  await user.type(steps, '1. Lyft ändå');
+  // ä and å are two bytes each.
+  expect(steps).toHaveAccessibleDescription(words.stepsHelp(14));
 });
 
 test('steps over 600 bytes are said under their field, and nothing is written', async () => {
@@ -142,7 +153,7 @@ test('steps over 600 bytes are said under their field, and nothing is written', 
   await user.click(steps());
   await user.paste('x'.repeat(601));
   await user.click(save());
-  expect(steps()).toHaveAccessibleDescription(`${words.stepsHelp} ${words.stepsError}`);
+  expect(steps()).toHaveAccessibleDescription(`${words.stepsHelp(601)} ${words.stepsError}`);
   expect(api.writeRecords).not.toHaveBeenCalled();
 });
 

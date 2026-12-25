@@ -21,7 +21,7 @@ const words = copy.exercises;
 const NAME_BYTES = 40;
 const NOTE_BYTES = 160;
 /** The server refuses more (`bad_how`). */
-const HOW_BYTES = 600;
+export const HOW_BYTES = 600;
 const SHORT_LETTERS = 5;
 
 export type ExerciseDraft = Exercise;

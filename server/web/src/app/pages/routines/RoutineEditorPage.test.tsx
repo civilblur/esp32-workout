@@ -364,10 +364,11 @@ test("the selected exercise's steps are edited in the panel, after its note, and
 test('steps too long show under their field in the panel, and nothing is written', async () => {
   const { user, api } = await openB();
   const steps = () => screen.getByRole('textbox', { name: copy.exercises.steps });
+  await user.clear(steps());
   await user.click(steps());
   await user.paste('x'.repeat(601));
   await user.click(save());
-  expect(steps()).toHaveAccessibleDescription(`${copy.exercises.stepsHelp} ${copy.exercises.stepsError}`);
+  expect(steps()).toHaveAccessibleDescription(`${copy.exercises.stepsHelp(601)} ${copy.exercises.stepsError}`);
   expect(api.writeRecords).not.toHaveBeenCalled();
 });
 

@@ -77,6 +77,26 @@ editor's panel edits STEPS, not read only (3); no NOTE block without a note (4);
 How to row's icon and count (6); the 2 px thumb (7); the phone sub-view mocked (8); a 10-row STEPS area (9); the
 layer's header names the exercise (10).
 
+### Review of the built screens (2026-12-25)
+
+`caw-ux-review` on the board's sim shots (dark, light) and the web walk's screens at 1280 and 390. Fixed:
+
+- The layer's steps were one block of text: each step is now its own line, 8 px apart, its number (as written:
+  `split_steps` reads "1." or "1)" off the line's start, nothing is renumbered) hanging left of its wrapped lines.
+- The layer's title cut a long name's end ("SHOULDE…"): it now takes two lines before it is cut.
+- The web's "up to 600 characters" hid that the limit counts bytes: under STEPS a live count, "One step per line ·
+  331 / 600", counted as the server counts it.
+
+Dismissed, with reasons:
+
+- Number the steps by their place instead of typing "1.": the field is shown as written (above); the owner may write
+  a line without a number, and a renumbering board would show numbers the web text area does not. The count is of
+  lines, and the board hangs the typed number, so a stale number shows as typed, not hidden.
+- Label the editor's row "Steps": ruling 1 keeps "How to" for the controls that open the layer; the value ("5 steps")
+  says what is in it.
+- STEPS always under the picture: ruling 4 puts it beside the picture when there is no note, so the layer has no
+  empty half.
+
 ## Not here
 
 Editing `how` on the board; pictures or video per step; the web session's how-to layer (plan 5b builds the web
