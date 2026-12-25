@@ -107,7 +107,7 @@ test('the sizes are the mockups', () => {
   for (const rule of [
     'height: 56px;',
     'padding: var(--sb-space-lg) var(--sb-space-xl) var(--sb-space-xl);',
-    'padding: var(--sb-space-md);',
+    'padding: var(--sb-space-md) var(--sb-space-md) var(--sb-space-lg);',
     'position: sticky;',
   ]) {
     expect(css).toContain(rule);
@@ -119,4 +119,50 @@ test("the bar title's lettering beats its type utility", () => {
   const unlayered = readFileSync(join(import.meta.dirname, 'SbPage.css'), 'utf8').split(/^}$/m).slice(1).join();
   expect(unlayered).toContain('letter-spacing: 0.04em;');
   expect(unlayered).toContain('text-transform: uppercase;');
+});
+
+const media = <svg role="img" aria-label="muscles" />;
+const range = '28 Sep to 23 Dec 2026';
+
+test('wide draws the media before the title block, and the description under the title', () => {
+  render(page({ media, description: range, breadcrumb: back }));
+  const slot = part('media')!;
+  expect(within(slot).getByRole('img', { name: 'muscles' })).toBeInTheDocument();
+  expect(part('heading')!.firstElementChild).toBe(slot);
+  const description = screen.getByText(range);
+  expect(description).toHaveClass('text-sb-description', 'tabular-nums');
+  expect(heading().nextElementSibling).toBe(description);
+  expect(part('titles')).toContainElement(description);
+});
+
+test("titlePlacement 'body' draws the media at the end of the headline's row", () => {
+  setTestWidth(390);
+  render(page({ media, description: range, back, titlePlacement: 'body' }));
+  const row = part('headline')!;
+  expect(part('body')).toContainElement(row);
+  expect(row).toContainElement(heading());
+  expect(row.lastElementChild).toBe(part('media'));
+  expect(heading().nextElementSibling).toBe(screen.getByText(range));
+  expect(heading()).toHaveClass('truncate');
+});
+
+test.each(['hidden', 'bar'] as const)("a title placed '%s' has no media or description with it", (titlePlacement) => {
+  setTestWidth(390);
+  render(page({ media, description: range, back, titlePlacement }));
+  expect(screen.queryByRole('img')).toBeNull();
+  expect(screen.queryByText(range)).toBeNull();
+});
+
+test.each([390, 700])("bodyPx 'none' runs the body edge to edge at %i px", (width) => {
+  setTestWidth(width);
+  render(page({ bodyPx: 'none' }));
+  expect(part('body')).toHaveClass('px-0');
+});
+
+test('bodyPx leaves the wide page alone, and is unset by default', () => {
+  const { rerender } = render(page({ bodyPx: 'none' }));
+  expect(part('body')).not.toHaveClass('px-0');
+  setTestWidth(390);
+  rerender(page());
+  expect(part('body')).not.toHaveAttribute('class');
 });

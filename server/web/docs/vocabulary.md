@@ -146,9 +146,11 @@ names only and never appear in a token name.
 **Layouts:** `brand` (the product's name), `nav` (the side menu's items; `SbNavItem`), `phoneNav` (the tab bar's),
 `navLabel`, `foot` (the free slot at the side menu's bottom), `current` (the item of the page shown), `href`,
 `onNavigate` (a plain click on an internal link; `SbNavigate`), `back`, `breadcrumb` (`SbPageLink`), `status` (what is
-so about the page), `actions` (its free slot), `titlePlacement` (`hidden`, `bar`, `body`). Parts: `side`,
+so about the page), `actions` (its free slot), `titlePlacement` (`hidden`, `bar`, `body`), `media` (a free slot for a picture or icon beside the title), `description` (the line
+under the title), `bodyPx` (the body's side padding). Parts: `side`,
 `side-body`, `brand`, `nav`, `item`, `foot`, `tabs`, `content`, `bar`, `back`, `body`, `column`, `heading`,
-`breadcrumb`, `end`, `status`.
+`breadcrumb`, `end`, `status`, `titles` (the title with what stands above and under it), `headline` (the large title's
+row over the content), `media`.
 
 **Icon size steps:** `sm` 16 px, `md` 20 px, `lg` 24 px. **Icon names:** `SbIcon/paths.ts`.
 

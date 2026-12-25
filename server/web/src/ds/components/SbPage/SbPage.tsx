@@ -1,6 +1,8 @@
 import type { HTMLAttributes, ReactNode, Ref } from 'react';
 import { cx } from '../../foundation/cx';
 import { useSbNavigate } from '../../foundation/navigation';
+import { resolvePadding } from '../../foundation/props';
+import type { SbSpacing } from '../../foundation/types';
 import '../../foundation/stateLayer.css';
 import { useSbWidth } from '../../foundation/width';
 import { SbHeading } from '../SbHeading';
@@ -23,6 +25,14 @@ export interface SbPageProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   /** Where the title goes when `back` has its place: read out only, centred in the bar, or a headline over the
    * content. @default 'hidden' */
   titlePlacement?: SbPageTitlePlacement;
+  /** A free slot beside the large title: before it in the wide header, at its row's end with `titlePlacement`
+   * `body`. The top bar has none. @default undefined */
+  media?: ReactNode;
+  /** A line under the large title (a date range), wherever `media` also shows. @default undefined */
+  description?: string;
+  /** Medium and phone: the body's side padding; `none` runs rows to the screen's edges. Wide ignores it.
+   * @default undefined */
+  bodyPx?: SbSpacing;
   /** Wide: the link above the title. Medium and phone leave it out. @default undefined */
   breadcrumb?: SbPageLink;
   /** What is so about the page ("Unsaved changes"), announced when it changes. @default undefined */
@@ -43,6 +53,9 @@ export function SbPage({
   breadcrumb,
   status,
   actions,
+  media,
+  description,
+  bodyPx,
   className,
   children,
   ...rest
@@ -70,6 +83,13 @@ export function SbPage({
     </SbHeading>
   );
 
+  const descriptionText = description && (
+    <SbText as="p" variant="body" tone="description" className="tabular-nums">
+      {description}
+    </SbText>
+  );
+  const mediaSlot = media && <div data-part="media">{media}</div>;
+
   // `children` keeps its place in every form, so the page is never mounted anew when the width changes.
   return (
     <div {...rest} data-component="SbPage" data-width={width} className={cx(className)}>
@@ -90,26 +110,40 @@ export function SbPage({
           {end}
         </header>
       )}
-      <div data-part="body">
+      <div data-part="body" className={(!wide && resolvePadding({ px: bodyPx })) || undefined}>
         <div data-part="column" className="max-w-sb-page">
           {wide && (
             <header data-part="header">
               <div data-part="heading">
-                {breadcrumb && (
-                  <a href={breadcrumb.href} onClick={navigate(breadcrumb.href)} data-part="breadcrumb" className="sb-state-layer">
-                    <SbText variant="label" tone="inherit">
-                      {breadcrumb.label}
-                      <span aria-hidden> /</span>
-                    </SbText>
-                  </a>
-                )}
-                <SbHeading level={1}>{title}</SbHeading>
+                {mediaSlot}
+                <div data-part="titles">
+                  {breadcrumb && (
+                    <a href={breadcrumb.href} onClick={navigate(breadcrumb.href)} data-part="breadcrumb" className="sb-state-layer">
+                      <SbText variant="label" tone="inherit">
+                        {breadcrumb.label}
+                        <span aria-hidden> /</span>
+                      </SbText>
+                    </a>
+                  )}
+                  <SbHeading level={1}>{title}</SbHeading>
+                  {descriptionText}
+                </div>
               </div>
               {end}
             </header>
           )}
           {placement === 'bar' && statusText}
-          {placement === 'body' && <SbHeading level={1} variant="headline">{title}</SbHeading>}
+          {placement === 'body' && (
+            <div data-part="headline">
+              <div data-part="titles">
+                <SbHeading level={1} variant="headline" className="truncate">
+                  {title}
+                </SbHeading>
+                {descriptionText}
+              </div>
+              {mediaSlot}
+            </div>
+          )}
           {children}
         </div>
       </div>

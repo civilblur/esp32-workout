@@ -16,6 +16,8 @@
 
 ### Added
 
+- `SbPage` `media`, `description` and `bodyPx`; a phone page has 24 px under its content; focus scrolls clear of the
+  top bar.
 - Layouts: `SbAppShell` (with `SbNavItem`) and `SbPage`; the shell is the app's `sb-shell` container and width
   provider; `foundation/navigation.ts`.
 - Charts (composites): `SbHeatMap`, `SbPointChart` (with its pure date axis, `SbPointChart/layout.ts`), `SbBars`;

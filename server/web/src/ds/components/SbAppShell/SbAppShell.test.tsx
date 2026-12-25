@@ -146,7 +146,7 @@ test('at 1280 px it gets the wide forms', () => {
 
 test('the sizes are the mockups', () => {
   const css = readFileSync(join(import.meta.dirname, 'SbAppShell.css'), 'utf8');
-  for (const rule of ['height: 100dvh;', 'width: 220px;', 'height: 64px;', 'letter-spacing: 0.04em;']) {
+  for (const rule of ['height: 100dvh;', 'width: 220px;', 'height: 64px;']) {
     expect(css).toContain(rule);
   }
 });
@@ -155,4 +155,20 @@ test('the sizes are the mockups', () => {
 test("the tab label's tracking beats its type utility", () => {
   const css = readFileSync(join(import.meta.dirname, 'SbAppShell.css'), 'utf8');
   expect(css.split(/^}$/m).slice(1).join()).toContain('letter-spacing: 0.04em;');
+});
+
+test('a tab goes to onNavigate; a middle click is left to the browser', async () => {
+  setTestWidth(390);
+  const onNavigate = vi.fn((_href: string, event: { preventDefault: () => void }) => event.preventDefault());
+  render(shell({ onNavigate }));
+  const tab = screen.getByRole('link', { name: 'MORE' });
+  await userEvent.pointer({ keys: '[MouseMiddle]', target: tab });
+  expect(onNavigate).not.toHaveBeenCalled();
+  await userEvent.click(tab);
+  expect(onNavigate).toHaveBeenCalledExactlyOnceWith('/more', expect.anything());
+});
+
+test('under a top bar, focus scrolls clear of it', () => {
+  const css = readFileSync(join(import.meta.dirname, 'SbAppShell.css'), 'utf8');
+  expect(css).toMatch(/:not\(\[data-width="wide"\]\)[^{]*SbScroll[^{]*\{[^}]*scroll-padding-block-start: 56px;/);
 });

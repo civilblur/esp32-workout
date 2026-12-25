@@ -2,7 +2,7 @@
    stays at the top of the shell's scroller. */
 @layer components {
   [data-component="SbPage"] > [data-part="body"] {
-    padding: var(--sb-space-md);
+    padding: var(--sb-space-md) var(--sb-space-md) var(--sb-space-lg);
   }
 
   [data-component="SbPage"][data-width="medium"] > [data-part="body"] {
@@ -35,12 +35,40 @@
     border-bottom: 1px solid rgb(var(--sb-color-outline));
   }
 
+  /* The wide header's media and title block, bottom to bottom. */
   [data-component="SbPage"] [data-part="heading"] {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--sb-space-md);
+    min-width: 0;
+  }
+
+  /* The headline over the content: media at the row's end. */
+  [data-component="SbPage"] [data-part="headline"] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sb-space-md);
+    /* approved-override: WebRoutineEditor's 48 px title row */
+    min-height: 48px;
+  }
+
+  [data-component="SbPage"] [data-part="media"] {
+    display: flex;
+    flex: none;
+  }
+
+  [data-component="SbPage"] [data-part="titles"] {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: var(--sb-space-2xs);
     min-width: 0;
+  }
+
+  /* So a long headline cuts with an ellipsis. */
+  [data-component="SbPage"] [data-part="titles"] > * {
+    max-width: 100%;
   }
 
   [data-component="SbPage"] [data-part="breadcrumb"] {

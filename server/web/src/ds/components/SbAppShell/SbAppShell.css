@@ -17,6 +17,12 @@
     min-height: 0;
   }
 
+  /* The page's top bar stays over the scroller: a control scrolled to on focus stops under it. */
+  [data-component="SbAppShell"]:not([data-width="wide"]) > [data-part="content"] > [data-component="SbScroll"] {
+    /* approved-override: SbPage's 56 px bar */
+    scroll-padding-block-start: 56px;
+  }
+
   [data-component="SbAppShell"] > [data-part="side"] {
     flex: none;
     /* approved-override: the side menu's 220 px */
