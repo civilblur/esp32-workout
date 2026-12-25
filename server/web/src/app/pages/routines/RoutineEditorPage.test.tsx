@@ -1,9 +1,10 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 
 import { ApiError, type ApiClient } from '../../../api/client';
 import type { WebWrite } from '../../../api/types';
 import { copy } from '../../copy';
-import { dragBy, idOf, open } from './pageTest';
+import { setTestWidth } from '../../../../test/setup';
+import { dragBy, grab, idOf, open } from './pageTest';
 import { seedRecords } from '../../../../test/snapshot';
 
 const words = copy.routines;
@@ -196,6 +197,119 @@ test('Escape during a drag puts the row back', async () => {
   expect(names()).toEqual(SESSION_B1);
   expect(handle('Deadlifts').closest('li')!.style.transform).toBe('');
   expect(save()).toBeDisabled();
+});
+
+test('a tap on a drag handle, or a press that barely moves, moves nothing', async () => {
+  await openB();
+  grab(handle('Deadlifts')).up(0);
+  const barely = grab(handle('Deadlifts'));
+  barely.move(5);
+  barely.up(5);
+  expect(names()).toEqual(SESSION_B1);
+  expect(save()).toBeDisabled();
+});
+
+test('the rows between make room while a row is dragged', async () => {
+  await openB();
+  const drag = grab(handle('Deadlifts'));
+  drag.move(40);
+  // Deadlifts, Shoulder press, the variant block, Dumbbell reverse raises, Standing calf raises.
+  expect(drag.rows.map((row) => row.style.transform)).toEqual(['translateY(40px)', 'translateY(-64px)', '', '', '']);
+  expect(drag.rows.map((row) => row.getAttribute('data-drag'))).toEqual(['lifted', 'aside', 'aside', 'aside', 'aside']);
+  drag.up(40);
+  expect(names().slice(0, 2)).toEqual(['Shoulder press', 'Deadlifts']);
+  expect(drag.rows.map((row) => row.style.transform)).toEqual(['', '', '', '', '']);
+});
+
+test('a drop takes the point where the row is let go', async () => {
+  await openB();
+  const drag = grab(handle('Deadlifts'));
+  drag.move(10);
+  drag.up(140);
+  expect(names()).toEqual(['Shoulder press', ...SESSION_B1.slice(2, 5), 'Deadlifts', ...SESSION_B1.slice(5)]);
+});
+
+test('a cancelled pointer, another pointer or a layout change puts the row back', async () => {
+  await openB();
+  const cancelled = grab(handle('Deadlifts'));
+  cancelled.move(130);
+  cancelled.cancel();
+  expect(cancelled.row).not.toHaveAttribute('data-drag');
+  expect(cancelled.row.style.transform).toBe('');
+  cancelled.up(130);
+  expect(names()).toEqual(SESSION_B1);
+
+  // A second finger, on DONE or anything else.
+  const second = grab(handle('Deadlifts'));
+  second.move(130);
+  fireEvent.pointerDown(save(), { pointerId: 2, isPrimary: false, button: 0 });
+  expect(second.row).not.toHaveAttribute('data-drag');
+  second.up(130);
+  expect(names()).toEqual(SESSION_B1);
+
+  // The wide table goes for the phone's rows mid-drag: nothing moves, nothing is left listening.
+  const gone = grab(handle('Deadlifts'));
+  gone.move(130);
+  setTestWidth(390);
+  gone.move(200);
+  gone.up(200);
+  expect(document.querySelector('[data-drag]')).toBeNull();
+  expect(save()).toBeDisabled();
+});
+
+test('the arrow keys move nothing while a drag runs', async () => {
+  await openB();
+  const drag = grab(handle('Deadlifts'));
+  fireEvent.keyDown(handle('Deadlifts'), { key: 'ArrowDown' });
+  expect(names()).toEqual(SESSION_B1);
+  drag.up(0);
+});
+
+describe('scrolling during a drag', () => {
+  let scrollTop = 0;
+  beforeEach(() => {
+    scrollTop = 0;
+    Object.defineProperty(document.documentElement, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = Math.max(0, value);
+        window.dispatchEvent(new Event('scroll'));
+      },
+    });
+  });
+  afterEach(() => {
+    delete (document.documentElement as { scrollTop?: number }).scrollTop;
+  });
+  const frames = () => act(() => new Promise((resolve) => setTimeout(resolve, 120)));
+
+  test('the dragged row stays under the pointer when the page scrolls', async () => {
+    await openB();
+    const drag = grab(handle('Deadlifts'));
+    drag.move(10);
+    act(() => {
+      document.documentElement.scrollTop = 50;
+    });
+    expect(drag.row.style.transform).toBe('translateY(60px)');
+    fireEvent.keyDown(window, { key: 'Escape' });
+  });
+
+  test('near the edge the page scrolls, but only once the press is a drag', async () => {
+    await openB();
+    // The bottom band of the window (768 px in jsdom).
+    const still = grab(handle('Deadlifts'), 760);
+    await frames();
+    expect(scrollTop).toBe(0);
+    still.up(0);
+    expect(names()).toEqual(SESSION_B1);
+
+    const dragged = grab(handle('Deadlifts'), 700);
+    dragged.move(60);
+    await frames();
+    expect(scrollTop).toBeGreaterThan(0);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(names()).toEqual(SESSION_B1);
+  });
 });
 
 test('removing an exercise', async () => {

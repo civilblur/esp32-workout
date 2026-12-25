@@ -65,6 +65,12 @@ export function keyPosition(key: string, at: number, count: number): number | nu
 /** Marks a row the handle inside it moves; its list is its parent, whose marked children are its places. */
 export const DRAG_ROW = 'data-drag-row';
 
+/** The props that mark a row with `DRAG_ROW`. */
+export const dragRowProps = { [DRAG_ROW]: '' } as const;
+
+/** How far, in px, the pointer goes before a press is a drag. */
+export const DRAG_THRESHOLD = 8;
+
 /**
  * The classes of a row that can be dragged: lifted, it draws over the others in the accent's fill inside the accent's
  * line (no shadows), a mark nothing else wears; the others glide aside, unless less motion is asked for.
@@ -84,25 +90,30 @@ export interface RowDragOptions {
   onMove: (to: number, position: number) => void;
 }
 
+/** The page's own scroller. */
+const pageScroller = (): HTMLElement =>
+  (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+
 /** The element that scrolls the list up and down: the nearest that scrolls on y, or the page. */
 function scrollerOf(element: HTMLElement): HTMLElement {
   for (let at = element.parentElement; at; at = at.parentElement) {
     if (/auto|scroll/.test(getComputedStyle(at).overflowY) && at.scrollHeight > at.clientHeight) return at;
   }
-  return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+  return pageScroller();
 }
 
 /** The scroller's visible band, under what sticks over its top (its scroll padding, as the top bar). */
 function viewOf(scroller: HTMLElement): { top: number; bottom: number } {
-  if (scroller === document.scrollingElement) return { top: 0, bottom: window.innerHeight };
+  if (scroller === pageScroller()) return { top: 0, bottom: window.innerHeight };
   const box = scroller.getBoundingClientRect();
   const padding = Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
   return { top: box.top + padding, bottom: box.bottom };
 }
 
 /**
- * The props of a drag handle, from `useRowDrag()`: put them on a button inside a row marked with `DRAG_ROW`. A drag
- * in progress is put back if the page goes.
+ * The props of a drag handle, from `useRowDrag()`: put them on a button inside a row marked with `dragRowProps`.
+ * While a drag runs the arrow keys do nothing, and another pointer (a second finger on DONE, say) puts the row back
+ * first, so a drop never lands on an order that changed under it. A drag in progress is put back if the page goes.
  */
 export function useRowDrag() {
   const active = useRef<((drop: boolean) => void) | null>(null);
@@ -114,7 +125,7 @@ export function useRowDrag() {
       const to = keyPosition(event.key, places.indexOf(at), places.length);
       if (to === undefined) return;
       event.preventDefault();
-      if (to !== null) onMove(places[to]!, to);
+      if (to !== null && !active.current) onMove(places[to]!, to);
     },
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
       if (!event.isPrimary || event.button !== 0 || active.current) return;
@@ -132,6 +143,8 @@ export function useRowDrag() {
       handle.setPointerCapture?.(pointer);
 
       const scroller = scrollerOf(row);
+      // The page's scroll events come to the window.
+      const scrolls: HTMLElement | Window = scroller === pageScroller() ? window : scroller;
       const scrolled0 = scroller.scrollTop;
       const slots = rows.map((each) => {
         const box = each.getBoundingClientRect();
@@ -140,9 +153,12 @@ export function useRowDrag() {
       const y0 = event.clientY;
       let y = y0;
       let to = from;
+      /** Past the threshold: a press that stays put is a tap, which neither scrolls nor moves the row. */
+      let armed = false;
       rows.forEach((each) => each.setAttribute('data-drag', each === row ? 'lifted' : 'aside'));
 
       const layout = () => {
+        armed ||= Math.abs(y - y0) >= DRAG_THRESHOLD;
         const dy = clampDrag(slots, from, y - y0 + scroller.scrollTop - scrolled0);
         to = dropPosition(slots, from, dy);
         const shifts = gapShifts(slots, from, to);
@@ -153,12 +169,8 @@ export function useRowDrag() {
       };
       let frame = 0;
       const tick = () => {
-        const step = edgeScroll(y, viewOf(scroller));
-        if (step !== 0) {
-          const before = scroller.scrollTop;
-          scroller.scrollTop += step;
-          if (scroller.scrollTop !== before) layout();
-        }
+        // A scroll calls `layout` through its event.
+        if (armed) scroller.scrollTop += edgeScroll(y, viewOf(scroller));
         frame = requestAnimationFrame(tick);
       };
       frame = requestAnimationFrame(tick);
@@ -168,8 +180,15 @@ export function useRowDrag() {
         y = e.clientY;
         layout();
       };
-      const up = (e: globalThis.PointerEvent) => e.pointerId === pointer && end(true);
+      // Where it is let go, which a quick flick can put past the last move.
+      const up = (e: globalThis.PointerEvent) => {
+        if (e.pointerId !== pointer) return;
+        y = e.clientY;
+        layout();
+        end(true);
+      };
       const cancel = (e: globalThis.PointerEvent) => e.pointerId === pointer && end(false);
+      const other = (e: globalThis.PointerEvent) => e.pointerId !== pointer && end(false);
       const escape = (e: globalThis.KeyboardEvent) => {
         if (e.key !== 'Escape') return;
         e.preventDefault();
@@ -180,7 +199,10 @@ export function useRowDrag() {
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up);
       window.addEventListener('pointercancel', cancel);
+      window.addEventListener('pointerdown', other, true);
       window.addEventListener('keydown', escape, true);
+      // A wheel, or the page scrolled another way: the row stays under the pointer and the gap follows.
+      scrolls.addEventListener('scroll', layout, { passive: true });
 
       const end = (drop: boolean) => {
         active.current = null;
@@ -188,14 +210,17 @@ export function useRowDrag() {
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
         window.removeEventListener('pointercancel', cancel);
+        window.removeEventListener('pointerdown', other, true);
         window.removeEventListener('keydown', escape, true);
+        scrolls.removeEventListener('scroll', layout);
         if (handle.hasPointerCapture?.(pointer)) handle.releasePointerCapture(pointer);
         // The glide goes first, so the rows do not glide back from where they were shown.
         rows.forEach((each) => {
           each.removeAttribute('data-drag');
           each.style.transform = '';
         });
-        if (drop && to !== from) onMove(places[to]!, to);
+        // A handle gone with its mode (DONE) leaves the order as it was.
+        if (drop && armed && to !== from && handle.isConnected) onMove(places[to]!, to);
       };
       active.current = end;
     },

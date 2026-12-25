@@ -11,7 +11,7 @@ import { copy } from '../../copy';
 import { MuscleIcon } from '../../graphics/MuscleIcon';
 import { groupsLine } from '../exercises/exerciseDraft';
 import { addVariant, removeItem, setItemNumber, type ItemRef, type RoutineDraft } from './routineDraft';
-import { DRAG_ROW_CLASS, useRowDrag } from './rowDrag';
+import { DRAG_ROW_CLASS, dragRowProps, useRowDrag } from './rowDrag';
 import { draftVariantName, exerciseRows, mainPlaces as placesOf, moveTo, type Row } from './routineView';
 
 const words = copy.routines;
@@ -102,7 +102,7 @@ export function RoutineTable(props: RoutineTableProps) {
       <SbBox
         as="li"
         key={row.key}
-        data-drag-row=""
+        {...dragRowProps}
         // Moving a row is not choosing it: the drag handle's focus leaves the selection.
         onFocus={(event) => {
           if (!event.target.hasAttribute('data-move')) props.onSelect(exercise.id);
@@ -152,7 +152,7 @@ export function RoutineTable(props: RoutineTableProps) {
     <SbBox
       as="li"
       key={BLOCK_KEY}
-      data-drag-row={blockAt >= 0 ? '' : undefined}
+      {...(blockAt >= 0 ? dragRowProps : {})}
       className={`border-b border-sb-outline ${DRAG_ROW_CLASS}`}
     >
       <SbBox direction="row" gap="xs" align="center" className="min-h-16 py-sb-xs">

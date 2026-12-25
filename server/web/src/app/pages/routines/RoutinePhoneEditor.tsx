@@ -11,7 +11,7 @@ import { nextVariant } from '../../../model/suggestion';
 import { copy } from '../../copy';
 import { MuscleIcon } from '../../graphics/MuscleIcon';
 import { addVariant, ROUTINE_TYPES, setRoutineField, type RoutineDraft } from './routineDraft';
-import { DRAG_ROW_CLASS, useRowDrag } from './rowDrag';
+import { DRAG_ROW_CLASS, dragRowProps, useRowDrag } from './rowDrag';
 import { draftVariantName, exerciseRows, mainPlaces, moveTo, typeLabel, type Row } from './routineView';
 
 const words = copy.routines;
@@ -128,7 +128,7 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
     <SbBox
       as="li"
       key={key}
-      data-drag-row=""
+      {...dragRowProps}
       direction="row"
       gap="sm"
       align="center"

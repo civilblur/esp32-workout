@@ -13,7 +13,8 @@
   lifts and follows, the others make room, the page scrolls near its edge, Escape puts it back. On a phone, REORDER
   shows each row's drag handle in place of move up and move down; the arrow keys on a handle still move its row, and
   each move is read out ("Deadlifts, 2 of 5"). A lifted row wears the accent's fill inside its line; no accent stays on
-  a moved row. Focusing a drag handle no longer selects its exercise.
+  a moved row. Focusing a drag handle no longer selects its exercise. A tap on a handle moves and scrolls nothing (a drag starts
+  after 8 px); while a drag runs the arrow keys do nothing and another finger puts the row back.
 
 ### Fixed
 
