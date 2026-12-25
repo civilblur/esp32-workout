@@ -13,6 +13,7 @@ constexpr int32_t kDividerInsetPx = kSpace12;  // the divider from the bar's lin
 
 struct Bar {
   lv_obj_t* main = nullptr;
+  bool has_main = false;  // made with on_main: only then may the main part take a tap
 };
 
 // A part of the bar: full height, accent_fill while pressed.
@@ -55,6 +56,7 @@ SplitBar make_split_bar(lv_obj_t* parent, std::function<void()> on_main, std::fu
   lv_obj_set_width(column, 0);
   lv_obj_set_flex_grow(column, 1);
   lv_obj_set_height(column, LV_SIZE_CONTENT);
+  bar->has_main = static_cast<bool>(on_main);
   internal::set_on_enabled_tap(bar->main, std::move(on_main));
 
   if (on_more) {
@@ -75,7 +77,7 @@ SplitBar make_split_bar(lv_obj_t* parent, std::function<void()> on_main, std::fu
 
 void set_split_bar_main_enabled(lv_obj_t* split_bar, bool is_enabled) {
   auto& bar = *static_cast<Bar*>(lv_obj_get_user_data(split_bar));
-  if (is_enabled) {
+  if (is_enabled && bar.has_main) {
     lv_obj_add_flag(bar.main, LV_OBJ_FLAG_CLICKABLE);
   } else {
     lv_obj_remove_flag(bar.main, LV_OBJ_FLAG_CLICKABLE);

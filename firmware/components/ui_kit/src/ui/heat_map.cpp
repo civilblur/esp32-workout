@@ -91,18 +91,18 @@ int32_t get_reach(const HeatMapSpec& spec) {
   return reach;
 }
 
-// The spec with its oldest weeks left out until it fits max_width (a month left with no week goes too, and a month
-// left narrower than its name loses the name).
+// The spec with its oldest weeks left out until it fits max_width (a month left with no week goes too, and so does a
+// month left narrower than its name).
 HeatMapSpec fit_weeks(HeatMapSpec spec) {
   while (spec.max_width > 0 && !spec.groups.empty() && get_reach(spec) > spec.max_width) {
     auto& columns = spec.groups.front().columns;
     if (!columns.empty()) columns.erase(columns.begin());
     if (columns.empty()) spec.groups.erase(spec.groups.begin());
   }
-  // A month cut down to a week or two is narrower than its name: the name would crowd the next one's, so it goes.
-  if (spec.max_width > 0 && !spec.groups.empty()) {
-    HeatGroup& first = spec.groups.front();
-    if (text_width(Role::label, first.label) > get_group_width(first)) first.label.clear();
+  // A month cut down to a week or two is narrower than its name: an unnamed stray column, so it goes whole.
+  if (spec.max_width > 0 && spec.groups.size() > 1) {
+    const HeatGroup& first = spec.groups.front();
+    if (text_width(Role::label, first.label) > get_group_width(first)) spec.groups.erase(spec.groups.begin());
   }
   return spec;
 }
