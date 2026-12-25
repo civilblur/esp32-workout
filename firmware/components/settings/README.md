@@ -12,4 +12,5 @@ The SETTINGS tab (Settings.dc.html), its About page and the equipment pages (Wei
 - The controller is the app slice's (`components/app/src/ui/settings_controller.cpp`): a step shows at once and one
   record is written 1.5 s after the last tap; a theme change repaints the screen.
 - The equipment pages' controller is `components/app/src/ui/equipment_controller.cpp`.
-- Wi-Fi shows its value; its page comes with plan 3c Task 3.
+- `ui/wifi_view.h`, `ui/wifi_page.h`: the Wi-Fi page; its controller is
+  `components/app/src/ui/wifi_settings_controller.cpp`. See `docs/features/settings.md`.

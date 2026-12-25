@@ -1,6 +1,7 @@
 # Resume point
 
-Updated 2026-12-24, after plan 3b's final fix wave. Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH";
+Updated 2026-12-25, after plan 3c Task 14 (screens on the board).
+Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH";
 merge to main + push when a plan is done and reviewed; up to 3 agents; small flash/monitor on
 `/dev/cu.usbserial-16` may go direct).
 
@@ -15,14 +16,24 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   wave. Not deployed yet (owner: `docker compose up` in `server/`, see server/README.md).
 - **Plan 3b, firmware domain: DONE, on main and pushed** (b19d2c2; 12 tasks, final review, one fix wave). On the board
   as V2.0.3: power-on boot, 0 crashes, empty journal `ok` in 114 ms, joins, HOME, clock synced.
-- **Next: the Sibyl boot screen** (owner's ask: Psycho-Pass look, Wi-Fi join folded into it). Mockup on the Design
-  canvas https://claude.ai/artifact/1AhV9mc49XRd9wKwUDYcow (source `docs/mockups/project/Boot.dc.html`, uncommitted
-  until the owner approves). Then plan 3c. `journal-init` is done on this board.
-  Next: merge to main and push; then the SIBYL boot screen's own plan and plan 3c (`…-firmware-screens.md`, 11 tasks).
+- **Sibyl boot screen: DONE, on main and pushed** (merged into `firmware-screens`). `journal-init` is done on this
+  board.
+- **Plan 3c, firmware screens: built on branch `firmware-screens`, not on main** (ROUTINES and editors, STATS,
+  SETTINGS with equipment and Wi-Fi, MUSIC over a media port, the 3a/3b carry-overs; `docs/features/`). On the board
+  as **V3.0.0**: power-on, 0 crashes, journal `ok`, 0 records, 131 ms, joins, clock synced, HOME; longest main-loop job
+  76 ms (first 30 s); journal task 7136 of 8192 B never used.
+  **Next: the final review and its one fix wave, then merge to main and push.** After it: plan 4 (firmware sync,
+  `docs/superpowers/plans/2026-12-24-firmware-sync.md`).
 
 ## 👉 Owner: look at the board
 
-- HOME and the session screen on the board vs the mockups.
+- Every tab on the board vs the mockups.
+- Try the routine and exercise editors and the theme; look at STATS after a few sessions.
+- "Shoulder press" on two lines, and LOG drawn grey for 1 s after a set: fine as they are?
+- The status word (plan 4): `N WAITING` is shown before OFFLINE and SYNC STOPPED. OK?
+- REMOVE FROM on a routine's last exercise leaves SAVE off: disable REMOVE FROM there instead?
+- A deleted exercise with sets, none in the range, stays in the STATS picker (the server drops it). OK?
+- With a read-only journal the rest countdown is hidden (fix planned in the final wave).
 - Log a real set and reboot: it is still there.
 - The rest timer.
 - The dumbbell layer's loads vs your real chips.
@@ -42,27 +53,22 @@ it); a changed seed record under the same id never reaches an existing DB; `is_b
 on the server — persist the largest acked id counter in `meta.json` with the ack. Rulings in force: plain HTTP on the LAN (remote via Tailscale); the username-existence tell
 via limiter eviction accepted; permission hardening stops at 0700/0600 + umask + exact names + no symlinks.
 
-## Carry into plan 3c (screens)
+## Carry into plan 3c's final fix wave
 
-Full routing of plan 3b's open minors (3c / plan 4 / plan 5 / tools), each with file:line:
-`docs/superpowers/plans/2026-12-24-firmware-domain-final-review.md` ("Triage"); per-task reviews are git-ignored.
-Still open from plan 3a: the open network's "Joining…" row is kept by index (wrong row after a re-scan); no multibyte
-UTF-8 case in the `is_wpa_password` tests. Variant tags are inert while LOG is busy but don't turn grey (needs a ui_kit
-segmented disabled style).
+- Keep the rest countdown when the journal is read-only (`session/src/ui/session_view_copy.cpp`, a one-line storage
+  string).
+- MUSIC's play glyph is smaller than the mockup's (needs a new icon font size).
+- Build warnings "missing initializer" in `ui_kit/src/ui/point_chart.cpp:148`.
 
-From plan 3b's reviews (paths under `firmware/components/`):
+## Open after plan 3c
 
-- Journal open time with real data is unmeasured; it does not yield inside one month's file (`journal/src/service/journal.cpp:76`).
-- Done (plan 3c Task 12): history cost. The running session and the prefill walk from the newest set back, the session
-  screen no longer builds HOME's summary, an append reads the file system's usage once. Still to measure on the board:
-  the timings with real data and the journal task's stack (logged with each settle line).
-- LOG on an unavailable or read-only journal says "Not saved. Try again", which never works: `app/src/ui/session_controller.cpp:380`.
-- Done (plan 3c Task 12): a safe start no longer erases NVS (`shared::start_nvs(may_erase)`).
-- Done (plan 3c Task 12): a partial replay stays on screen, the journal unavailable (`docs/features/journal.md`).
+(Paths under `firmware/components/`.)
 
-From plan 3a's reviews:
-
-- Boot lane: the boot checks measure "1.2.3", not the shown version string (the other 3a items are done in 3b and 3c).
+- Not measured on the board with real data: journal open time (it does not yield inside one month's file,
+  `journal/src/service/journal.cpp:76`), the history timings, STATS, the journal task's stack.
+- The boot screen's frame timing while its rings turn is not logged, so not measured.
+- Full routing of plan 3b's minors (plan 4 / plan 5 / tools):
+  `docs/superpowers/plans/2026-12-24-firmware-domain-final-review.md` ("Triage").
 - Plan 3a rulings worth knowing: accented capitals (À É …) may clip ≤3 px at the top in `title` (titles only show the
   app's own English); network names never go in label/button/title roles (they upper-case); a disabled keyboard is
   non-clickable while joining.
@@ -104,7 +110,7 @@ From plan 3a's reviews:
 
 - Exercise pictures: all 15 drawn (wireframe, feet-end view for sideways moves). Weakest: russian-twists,
   reverse-raises. Open: calf raises with or without dumbbells.
-- Routine editor open questions (worker): ask before leaving with unsaved changes? pick lists (add exercise, type, equipment, primary group) not drawn; device leaves out short names, dumbbell count, removing a variant; DELETE ROUTINE needs a confirm. Web dashboard heat map still in the old dot style.
+- Built in 3c as decided provisionally, confirm: unsaved changes and DELETE ROUTINE ask first; the pick lists (add exercise, type, equipment, primary group) were not drawn; the device leaves out short names and the dumbbell count; a variant goes when it is left empty. Web dashboard heat map still in the old dot style.
 
 
 - Stats audit APPROVED and built: device `Stats.dc.html`, web `WebStats.dc.html` (dashboard now overview only). Device editing built: `RoutineEdit`, `ExerciseEdit`, `Keyboard` (iOS layout as esp32-commute-simple). Audit: `docs/mockups/STATS-AUDIT.md` (findings + assumed stats views).

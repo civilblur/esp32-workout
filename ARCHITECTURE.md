@@ -53,7 +53,7 @@ replies and records, `conflicts.json`), read by the server's tests and later by 
 Each `firmware/components/<slice>/README.md` says what the slice is; the table with sources is in the design spec,
 "Firmware slices".
 
-Built so far (firmware base, look and domain; features: `docs/features/`):
+Built so far (firmware base, look, domain and screens; features: `docs/features/`):
 
 | Component | What |
 | --- | --- |
@@ -65,17 +65,18 @@ Built so far (firmware base, look and domain; features: `docs/features/`):
 | `logbook` | The event log (diagnostics) |
 | `network` | Wi-Fi, saved networks |
 | `journal` | The logged sets on LittleFS: records, month files, the writer task (device only) |
-| `exercises` | Exercises, muscle groups and pairs, the `exercise` record, kg text, muscle icons and exercise pictures |
-| `routines` | Routines, variants, rotation and their records |
+| `exercises` | Exercises, muscle groups and pairs, the `exercise` record, kg text, muscle icons and exercise pictures, the exercise editor |
+| `routines` | Routines, variants, rotation and their records, the routine draft, the ROUTINES tab and the routine editor |
 | `session` | Sessions, logged sets, handles and weight chips and their records, the rest timer, dumbbell loads, the session screen and its layers |
 | `media` | The media port (the player), the MUSIC tab and the session's media bar |
-| `history` | Training settings (the `settings` record), training days, the heat map, the home summary, the HOME screen |
+| `history` | Training settings (the `settings` record), training days, the heat map, the home summary, the HOME screen, the stats model and the STATS tab |
+| `settings` | The SETTINGS tab, About, weight chips, handles, the Wi-Fi page and the theme |
 | `suggestion` | The next routine and its reason |
 | `reminder` | Reminder and heads-up |
 | `board` | Panel, touch, backlight, crash count in RTC memory, serial reader (device only) |
 | `app_shell` | The status bar, content area and five-tab bar (home, routines, stats, music, settings) |
 | `setup` | First-run Wi-Fi setup screens |
-| `app` | Start plan (crash count, safe start), the boot sequence (the boot screen, the Wi-Fi join on it, the training coefficient), page stack, serial commands, record times, the setup, HOME, session and MUSIC controllers, the media slot's hold; `app::start_app` |
+| `app` | Start plan (crash count, safe start), the boot sequence (the boot screen, the Wi-Fi join on it, the training coefficient), page stack, serial commands, record times, the setup, session and tab controllers (HOME, ROUTINES and its editors, STATS, MUSIC, SETTINGS and its pages), the media slot's hold; `app::start_app` |
 | `demo` | Fakes for the simulator and tests: radio, time, stores, journal files, the demo history |
 
 Other folders under `firmware/components/` (`sync`, …) are placeholders for later plans.

@@ -51,7 +51,8 @@ Setup scenarios (`sim.sh list`): `setup`, `setup.long_name`, `setup.non_latin`, 
 
 App scenarios: `home*` and `session*` run the real app on a journal in memory holding the demo history (16 weeks up
 to Monday 21 December 2026, `demo/demo_training.h`), on Thursday 24 December, 09:41. The list: `docs/features/home.md`
-and `session.md`.
+and `session.md`. The tabs' scenarios (`routines*`, `routine_edit*`, `exercise_edit*`, `stats*`, `settings*`, `music*`)
+run the same app: `docs/features/{routines,stats,settings,music}.md`.
 
 ## Fonts
 
