@@ -199,6 +199,8 @@ A at the end, Routine B after the shoulder press).
 | `GET /api/v1/me` | web | → `{"username"}` | |
 | `GET /api/v1/accounts` | web | → `{"accounts":["guest","owner"]}` | |
 | `POST /api/v1/accounts` | web | `{"username","password"}` → 201 `{"username"}` | 422 `bad_username`, `bad_password`; 409 `username_taken` |
+| `POST /api/v1/password` | web | `{"current_password","new_password"}` → 204; ends the account's other sessions | in this order: 429 `rate_limited` (the login's limiter); 401 `bad_login` (wrong current password); 422 `bad_password` (the new one) |
+| `DELETE /api/v1/accounts/{username}` | web | → 204; ends its sessions and drops the open pairing code; paired devices stay | 409 `cannot_remove_self`; 404 `not_found` |
 | `POST /api/v1/pairing-codes` | web | → 201 `{"code":"042917","expires_at_ms"}` | |
 | `POST /api/v1/pair` | none | `{"code","name"}` → 201 `{"token","device_id"}` | in this order: 422 `bad_name` (not 1–64 characters; the code is not tried); 401 `bad_code` (wrong, expired, used or none; the 5th wrong one voids the code) |
 | `GET /api/v1/device` | device | → `{"device_id","name"}` (the device checks it is still paired) | |
@@ -233,13 +235,13 @@ Auth is checked before the query and the body.
 | 400 | `bad_json` | the body is not JSON |
 | 422 | `bad_json` | the body is JSON of the wrong shape (a missing field, a wrong type) |
 | 415 | `not_json` | a body route without a JSON `Content-Type` |
-| 413 | `too_large` | body over the route's limit: 4 KiB for `POST` `/setup`, `/login`, `/accounts`; 256 KiB for `PUT /ha-options`; 2 MiB for `/pair` |
+| 413 | `too_large` | body over the route's limit: 4 KiB for `POST` `/setup`, `/login`, `/accounts`, `/password`; 256 KiB for `PUT /ha-options`; 2 MiB for `/pair` |
 | 413 | `batch_too_large` | `/sync` and `/records` only: body over 1 MiB or more than 100 records |
+| 405 | `method_not_allowed` | a known path with the wrong method |
 | 404 | `not_found` | unknown `/api` path, a non-`GET` of any other path, or no such thing |
 | 500 | `internal` | the server failed; safe to retry a `/sync` batch |
 
-One exception to the body shape: a known path with the wrong method answers 405 with an empty body. A `GET` outside
-`/api` serves the web page.
+A known path with the wrong method answers 405 `method_not_allowed`. A `GET` outside `/api` serves the web page.
 
 ### Stats replies
 

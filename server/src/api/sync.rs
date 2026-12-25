@@ -135,7 +135,11 @@ pub async fn get_ha_options(
     let row = ha_options::get(&state.store.lock())?;
     Ok(Json(match row {
         Some((body, at)) => {
-            let options: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let Ok(options) = serde_json::from_str::<Value>(&body) else {
+                // Never the body: it names the home's devices.
+                eprintln!("ha-options body does not parse");
+                return Err(ApiError::internal());
+            };
             json!({"options": options, "updated_at_ms": at})
         }
         None => json!({"options": null, "updated_at_ms": null}),

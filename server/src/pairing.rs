@@ -44,6 +44,11 @@ impl Pairing {
         (code, expires)
     }
 
+    /// Drops the active code, if any.
+    pub fn void(&self) {
+        *self.active.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
     /// True consumes the code. A wrong code counts; the 5th wrong one voids the code.
     pub fn redeem(&self, code: &str, now_ms: i64) -> bool {
         let mut a = self.active.lock().unwrap_or_else(|e| e.into_inner());

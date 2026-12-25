@@ -1,10 +1,12 @@
 use crate::auth::LoginLimiter;
 use crate::clock::Clock;
+use crate::error::ApiError;
 use crate::pairing::Pairing;
 use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES};
 use crate::store::Store;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
+use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use std::sync::{Arc, Mutex};
 
@@ -54,6 +56,14 @@ impl AppState {
     }
 }
 
+async fn method_not_allowed() -> ApiError {
+    ApiError::new(
+        StatusCode::METHOD_NOT_ALLOWED,
+        "method_not_allowed",
+        "method not allowed on this path",
+    )
+}
+
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/health", get(health::health))
@@ -74,6 +84,11 @@ pub fn router(state: AppState) -> Router {
             get(accounts::list)
                 .post(accounts::create)
                 .layer(DefaultBodyLimit::max(CREDENTIALS_LIMIT)),
+        )
+        .route("/api/v1/accounts/{username}", delete(accounts::remove))
+        .route(
+            "/api/v1/password",
+            post(accounts::change_password).layer(DefaultBodyLimit::max(CREDENTIALS_LIMIT)),
         )
         .route("/api/v1/pairing-codes", post(pairing::issue_code))
         .route("/api/v1/pair", post(pairing::pair))
@@ -100,5 +115,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/stats/exercises", get(stats::exercises))
         .route("/api/v1/stats/exercises/{id}", get(stats::exercise))
         .fallback(web::fallback)
+        // After the routes: it covers only those already added.
+        .method_not_allowed_fallback(method_not_allowed)
         .with_state(state)
 }

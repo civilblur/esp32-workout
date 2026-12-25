@@ -12,6 +12,7 @@ use axum::http::{HeaderMap, header};
 use rand::RngCore;
 use std::collections::HashMap;
 use std::sync::Mutex;
+use tokio::sync::Semaphore;
 
 pub const SESSION_COOKIE: &str = "sibyl_session";
 pub const SESSION_MS: i64 = 2_592_000_000;
@@ -47,6 +48,37 @@ pub fn verify_password(pw: &str, phc: &str) -> bool {
             .is_ok(),
         Err(_) => false,
     }
+}
+
+/// Argon2 runs at most this many at a time: each takes 19 MiB and a core, and the blocking pool alone would let
+/// a burst of logins start hundreds.
+static ARGON2_SLOTS: Semaphore = Semaphore::const_new(4);
+
+/// Runs an argon2 call on the blocking pool, so it never stalls the async workers. The slot goes with the call:
+/// a request that is dropped keeps it until its hash is done.
+async fn off_worker<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, ApiError> {
+    let slot = ARGON2_SLOTS.acquire().await.map_err(hash_failed)?;
+    tokio::task::spawn_blocking(move || {
+        let _slot = slot;
+        work()
+    })
+    .await
+    .map_err(hash_failed)
+}
+
+fn hash_failed(e: impl std::fmt::Display) -> ApiError {
+    eprintln!("password hashing failed: {e}");
+    ApiError::internal()
+}
+
+pub async fn hash_password_blocking(pw: String) -> Result<String, ApiError> {
+    off_worker(move || hash_password(&pw)).await
+}
+
+pub async fn verify_password_blocking(pw: String, phc: String) -> Result<bool, ApiError> {
+    off_worker(move || verify_password(&pw, &phc)).await
 }
 
 static DUMMY: std::sync::OnceLock<String> = std::sync::OnceLock::new();

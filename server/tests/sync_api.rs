@@ -387,3 +387,17 @@ async fn ha_options_keep_the_latest() {
         (401, Some("unauthorized"))
     );
 }
+
+#[tokio::test]
+async fn unparsable_ha_options_is_a_500() {
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    workoutd::store::ha_options::put(&app.state.store.lock(), "{not json", T0).unwrap();
+    let r = app
+        .call("GET", "/api/v1/ha-options", None, &Auth::Cookie(cookie))
+        .await;
+    assert_eq!(
+        (r.status, r.json["error"].as_str()),
+        (500, Some("internal"))
+    );
+}
