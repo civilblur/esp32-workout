@@ -172,3 +172,29 @@ test('under a top bar, focus scrolls clear of it', () => {
   const css = readFileSync(join(import.meta.dirname, 'SbAppShell.css'), 'utf8');
   expect(css).toMatch(/:not\(\[data-width="wide"\]\)[^{]*SbScroll[^{]*\{[^}]*scroll-padding-block-start: 56px;/);
 });
+
+test('the marker slides to a new current item, and jumps with the items on a resize', () => {
+  setTestWidth(1280);
+  // jsdom lays nothing out: the current item's top is what the test says.
+  let top = 40;
+  const offsetTop = vi
+    .spyOn(HTMLElement.prototype, 'offsetTop', 'get')
+    .mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('aria-current') === 'page' ? top : 0;
+    });
+  const { rerender } = render(shell());
+  const marker = () => document.querySelector<HTMLElement>('[data-part="marker"]')!;
+  expect(marker().style.getPropertyValue('--sb-app-shell-marker-offset')).toBe('40px');
+  expect(marker()).not.toHaveAttribute('data-instant');
+  // The list resizes and the item moves: the marker jumps with it.
+  top = 52;
+  setTestWidth(1280);
+  expect(marker().style.getPropertyValue('--sb-app-shell-marker-offset')).toBe('52px');
+  expect(marker()).toHaveAttribute('data-instant');
+  // Another item opened: it slides.
+  top = 100;
+  rerender(shell({ nav: nav.map((entry) => ({ ...entry, current: entry.label === 'ROUTINES' })) }));
+  expect(marker().style.getPropertyValue('--sb-app-shell-marker-offset')).toBe('100px');
+  expect(marker()).not.toHaveAttribute('data-instant');
+  offsetTop.mockRestore();
+});

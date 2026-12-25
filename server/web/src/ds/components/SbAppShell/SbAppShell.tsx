@@ -111,12 +111,17 @@ interface MarkerBox {
   size: number;
   crossAt: number;
   crossSize: number;
+  /** Placed by a resize: it jumps with the items rather than sliding behind them. */
+  instant: boolean;
 }
+
+const sameBox = (a: MarkerBox | null, b: Omit<MarkerBox, 'instant'>) =>
+  a !== null && a.at === b.at && a.size === b.size && a.crossAt === b.crossAt && a.crossSize === b.crossSize;
 
 /**
  * The current item's mark as one marker that slides between items (with motion on): down the side menu (the item's
- * whole box: its fill and its line), along the tab bar (its line). It is placed after each render that changes the
- * current item and when the list resizes; its first placement does not slide.
+ * whole box: its fill and its line), along the tab bar (its line). It slides when the current item changes; when the
+ * list resizes (a window resize, a rotation) it jumps with the items; its first placement does not slide.
  */
 function useMarker(part: NavListProps['part'], current: string | undefined) {
   const ref = useRef<HTMLElement>(null);
@@ -128,14 +133,16 @@ function useMarker(part: NavListProps['part'], current: string | undefined) {
       setBox(null);
       return;
     }
-    const place = () =>
-      setBox(
+    const place = (instant: boolean) => {
+      const next =
         part === 'nav'
           ? { at: item.offsetTop, size: item.offsetHeight, crossAt: item.offsetLeft, crossSize: item.offsetWidth }
-          : { at: item.offsetLeft, size: item.offsetWidth, crossAt: 0, crossSize: 0 },
-      );
-    place();
-    const observer = new ResizeObserver(place);
+          : { at: item.offsetLeft, size: item.offsetWidth, crossAt: 0, crossSize: 0 };
+      // Unchanged (the observer's first call), it stays as it is, so a slide under way runs on.
+      setBox((previous) => (sameBox(previous, next) ? previous : { ...next, instant }));
+    };
+    place(false);
+    const observer = new ResizeObserver(() => place(true));
     observer.observe(nav);
     return () => observer.disconnect();
   }, [part, current]);
@@ -151,6 +158,7 @@ function NavList({ part, items, label, iconSize }: NavListProps) {
       {box && (
         <span
           data-part="marker"
+          data-instant={box.instant || undefined}
           aria-hidden
           style={
             {

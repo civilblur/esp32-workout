@@ -155,6 +155,10 @@
       transition: transform var(--sb-duration-medium) var(--sb-easing-move);
     }
 
+    [data-component="SbAppShell"] [data-part="marker"][data-instant] {
+      transition: none;
+    }
+
     [data-component="SbAppShell"] [data-part="nav"] > [data-part="marker"] {
       width: var(--sb-app-shell-marker-cross-size);
       height: var(--sb-app-shell-marker-size);
