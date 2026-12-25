@@ -15,7 +15,8 @@ Built so far:
   confirmed the write; one write at a time (`busy`). `store_pulled` writes and applies the records sync pulled
   from the server that are newer than the kept ones (one `pulled` append, no R9 bump).
 - `service/load_training.h`: the seeds and the journal into the training store, once at the start.
-- `ui/home_view.h`, `ui/home_screen.h`: the HOME screen and its OTHER ROUTINE layer (the words come from
+- `ui/home_view.h`, `ui/home_screen.h`: the HOME screen (the readouts, the heat map, the split bar) and its OTHER
+  ROUTINE layer (the words come from
   `app/ui/home_view_copy.h`).
 
 Host tests: `tests/host/history/`.

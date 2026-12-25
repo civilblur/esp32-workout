@@ -23,7 +23,12 @@ TEST_CASE("home_summary.no_history") {
   CHECK(summary.this_week_count == 0);
   CHECK(summary.weekly_target == 2);
   CHECK_FALSE(summary.days_since_last.has_value());
-  CHECK(summary.heat_map.size() == 4);
+  // HOME's 24 weeks (more than its width shows: the heat map keeps the newest that fit): from Monday 13 July.
+  CHECK(summary.heat_map.size() == 6);
+  size_t weeks = 0;
+  for (const auto& month : summary.heat_map) weeks += month.weeks.size();
+  CHECK(weeks == history::kHomeHeatWeeks);
+  CHECK(history::kHomeHeatWeeks == 24);
   CHECK_FALSE(summary.running.has_value());
 }
 

@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <array>
 
-#include "exercises/ui/muscle_icon.h"
 #include "ui_kit/text_case.h"
 
 namespace history::ui {
@@ -12,7 +11,6 @@ namespace {
 
 using ui_kit::Gap;
 using ui_kit::Role;
-using ui_kit::Size;
 using ui_kit::TextPart;
 using ui_kit::Tone;
 
@@ -25,105 +23,98 @@ lv_obj_t* make_readout_column(lv_obj_t* row, const std::string& label) {
   return column;
 }
 
-// The figure and, small and dim on its baseline, its unit.
-void add_readout(lv_obj_t* column, const std::string& value, const std::string& unit, Tone tone) {
+// The figure in role and, small on its baseline, its unit (dim, or the figure's warning).
+void add_figure(lv_obj_t* column, Role role, const std::string& value, const std::string& unit, Tone tone) {
   std::vector<TextPart> parts{{value, tone}};
-  if (!unit.empty()) parts.push_back({" " + unit, Tone::quiet, Role::body});
-  ui_kit::text_line(column, Role::readout, parts);
+  if (!unit.empty()) parts.push_back({" " + unit, tone == Tone::warn ? Tone::warn : Tone::quiet, Role::body});
+  ui_kit::text_line(column, role, parts);
 }
 
+// THIS WEEK as the screen's one big figure; beside it LAST SESSION and, under that, the one notice.
 void add_readouts(lv_obj_t* parent, const HomeView& view) {
   lv_obj_t* row = ui_kit::line(parent, Gap::between_sections);
   lv_obj_set_width(row, LV_PCT(100));
   lv_obj_set_height(row, LV_SIZE_CONTENT);
   lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  add_figure(make_readout_column(row, view.week_label), Role::numeral, view.week_value, view.week_unit, Tone::accent);
 
-  add_readout(make_readout_column(row, view.week_label), view.week_value, view.week_unit, Tone::accent);
-  lv_obj_t* last = make_readout_column(row, view.last_label);
-  if (view.has_last) {
-    add_readout(last, view.last_value, ui_kit::to_upper_latin1(view.last_unit), Tone::normal);
+  // in_group: LAST SESSION and a one-line notice stay within the big figure's height, so the heat map never moves.
+  lv_obj_t* side = ui_kit::stack(row, Gap::in_group);
+  lv_obj_set_width(side, 0);
+  lv_obj_set_flex_grow(side, 1);
+  lv_obj_set_height(side, LV_SIZE_CONTENT);
+  lv_obj_t* last = make_readout_column(side, view.last_label);
+  if (view.is_last_figure) {
+    add_figure(last, Role::readout, view.last_value, ui_kit::to_upper_latin1(view.last_unit),
+               view.is_last_overdue ? Tone::warn : Tone::normal);
   } else {
-    ui_kit::text(last, Role::item, view.last_value, Tone::quiet);
+    // Words ("Today", "None yet") in the words' size: only figures read as big as THIS WEEK.
+    ui_kit::text(last, Role::item, view.last_value, view.has_last ? Tone::normal : Tone::quiet);
   }
-
   if (!view.notice) return;
-  lv_obj_t* notice = ui_kit::stack(row, Gap::tight);
-  lv_obj_set_width(notice, 0);
-  lv_obj_set_flex_grow(notice, 1);
+  lv_obj_t* notice = ui_kit::stack(side, Gap::tight);
   lv_obj_set_height(notice, LV_SIZE_CONTENT);
   ui_kit::text(notice, Role::label, view.notice->label, Tone::warn);
   ui_kit::paragraph(notice, Role::body, view.notice->text, Tone::warn);
 }
 
-// The routine's name in title and its variant's tag in the accent; a name too long for column is cut.
-void add_title(lv_obj_t* column, const HomeCard& card) {
+// The label (NEXT, IN PROGRESS) and at the line's end the reason or the session's sets, both label-sized and dim, so
+// the name's line below has the whole width.
+void add_head(lv_obj_t* column, const HomeCard& card) {
+  lv_obj_t* head = ui_kit::line(column, Gap::columns);
+  lv_obj_set_width(head, LV_PCT(100));
+  lv_obj_set_height(head, ui_kit::line_box(Role::label));
+  lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  ui_kit::text(head, Role::label, card.label);
+  if (!card.detail.empty()) ui_kit::text(head, Role::label, card.detail);
+}
+
+// The routine's name and its variant's tag in the accent (both dim when the bar can't open); a name too long for the
+// line is cut.
+void add_name(lv_obj_t* column, const HomeCard& card) {
   lv_obj_t* row = ui_kit::line(column, Gap::in_line);
   lv_obj_set_width(row, LV_PCT(100));
-  lv_obj_set_height(row, ui_kit::line_box(Role::title));
-  lv_obj_t* name = ui_kit::text_cut(row, Role::title, card.routine_name);
+  lv_obj_set_height(row, ui_kit::line_box(Role::item));
+  lv_obj_t* name = ui_kit::text_cut(row, Role::item, card.routine_name, card.is_enabled ? Tone::normal : Tone::quiet);
   int32_t tag_width = 0;
   if (!card.variant_tag.empty()) {
-    lv_obj_t* tag = ui_kit::text(row, Role::title, card.variant_tag, Tone::accent);
+    lv_obj_t* tag = ui_kit::text(row, Role::item, card.variant_tag, card.is_enabled ? Tone::accent : Tone::quiet);
     lv_obj_update_layout(tag);
     tag_width = lv_obj_get_width(tag) + ui_kit::gap(Gap::in_line);
   }
   lv_obj_update_layout(column);
   const int32_t room = lv_obj_get_content_width(column) - tag_width;
-  lv_obj_set_width(name, std::min(ui_kit::text_width(Role::title, card.routine_name), room));
+  lv_obj_set_width(name, std::max<int32_t>(0, std::min(ui_kit::text_width(Role::item, card.routine_name), room)));
 }
 
-// A button as wide as its words.
-lv_obj_t* add_button(lv_obj_t* row, const std::string& words, ui_kit::ButtonStyle style,
-                     const std::function<void()>& on_tap) {
-  return ui_kit::make_button(row, {words, {}}, style, on_tap, nullptr, true);
-}
-
-void add_card(lv_obj_t* parent, const HomeView& view) {
+// The split bar: the head over the routine. The whole main part opens it; the chevron part, OTHER ROUTINE.
+void add_bar(lv_obj_t* parent, const HomeView& view) {
   const HomeCard& card = *view.card;
-  lv_obj_t* frame = ui_kit::make_cut_frame(parent);
-  lv_obj_set_height(frame, 0);
-  lv_obj_set_flex_grow(frame, 1);
-
-  // The words and the muscle figure; it takes the room, so the buttons sit at the card's foot.
-  lv_obj_t* top = ui_kit::line(frame, Gap::columns);
-  lv_obj_set_width(top, LV_PCT(100));
-  lv_obj_set_height(top, 0);
-  lv_obj_set_flex_grow(top, 1);
-  lv_obj_set_flex_align(top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-  lv_obj_t* words = ui_kit::stack(top, Gap::tight);
-  lv_obj_set_width(words, 0);
-  lv_obj_set_flex_grow(words, 1);
-  lv_obj_set_height(words, LV_SIZE_CONTENT);
-  if (!card.primary.empty() || !card.secondary.empty()) {
-    exercises::make_muscle_icon(top, card.primary, card.secondary, exercises::BodyView::both,
-                                ui_kit::size(Size::figure_card));
-  }
-  ui_kit::text(words, Role::label, card.label);
-  if (!card.routine_name.empty()) add_title(words, card);
-  if (!card.detail.empty()) ui_kit::text(words, Role::body, card.detail, Tone::quiet);
-
-  if (card.action.empty()) return;
-  lv_obj_t* buttons = ui_kit::line(frame, Gap::in_line);
-  lv_obj_set_width(buttons, LV_PCT(100));
-  lv_obj_set_height(buttons, LV_SIZE_CONTENT);
-  lv_obj_set_flex_align(buttons, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  if (card.has_other) add_button(buttons, view.other_label, ui_kit::ButtonStyle::plain, view.on_other);
-  lv_obj_t* action = add_button(buttons, card.action, ui_kit::ButtonStyle::filled, view.on_action);
-  if (!card.is_action_enabled) ui_kit::set_button_enabled(action, false);
+  const ui_kit::SplitBar bar = ui_kit::make_split_bar(parent, card.can_open ? view.on_action : std::function<void()>{},
+                                                      card.has_other ? view.on_other : std::function<void()>{});
+  add_head(bar.column, card);
+  if (!card.routine_name.empty()) add_name(bar.column, card);
+  if (!card.is_enabled) ui_kit::set_split_bar_main_enabled(bar.root, false);
 }
 
 }  // namespace
 
 void fill_home(lv_obj_t* content, const HomeView& view) {
-  // Two groups under_header apart, not a margin on the card: LVGL leaves a margin out of a growing child's share.
-  lv_obj_t* home = ui_kit::stack(content, Gap::under_header);
+  // The split bar spans the screen's width: the frame's side insets move onto the readouts' group. Its foot keeps the
+  // frame's under_bar above the tab bar.
+  lv_obj_set_style_pad_left(content, 0, 0);
+  lv_obj_set_style_pad_right(content, 0, 0);
+  lv_obj_t* home = ui_kit::stack(content, Gap::between_groups);
+  ui_kit::set_inset_sides(home, ui_kit::Inset::screen);
   lv_obj_set_height(home, 0);
   lv_obj_set_flex_grow(home, 1);
-  lv_obj_t* history_group = ui_kit::stack(home, Gap::in_group);
-  lv_obj_set_height(history_group, LV_SIZE_CONTENT);
-  add_readouts(history_group, view);
-  ui_kit::make_heat_map(history_group, view.heat_map);
-  if (view.card) add_card(home, view);
+  add_readouts(home, view);
+  // As many weeks as reach the right margin.
+  lv_obj_update_layout(home);
+  ui_kit::HeatMapSpec heat_map = view.heat_map;
+  heat_map.max_width = lv_obj_get_content_width(home);
+  ui_kit::make_heat_map(home, heat_map);
+  if (view.card) add_bar(content, view);
 }
 
 ui_kit::Layer open_other_routines(lv_obj_t* screen, std::string_view title, std::span<const RoutineRow> routines,

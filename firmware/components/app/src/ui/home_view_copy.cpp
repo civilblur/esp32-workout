@@ -8,7 +8,6 @@
 
 #include "copy/copy.h"
 #include "routines/model/routine.h"
-#include "ui_kit/text_case.h"
 
 namespace app::ui {
 
@@ -33,7 +32,6 @@ copy::CopyId get_group_copy(exercises::MuscleGroup group) {
 namespace {
 
 using copy::CopyId;
-using exercises::MuscleGroup;
 
 constexpr std::array<CopyId, 12> kMonths{CopyId::month_1, CopyId::month_2,  CopyId::month_3,  CopyId::month_4,
                                          CopyId::month_5, CopyId::month_6,  CopyId::month_7,  CopyId::month_8,
@@ -53,10 +51,10 @@ std::string to_lower(std::string words) {
   return words;
 }
 
-// Empty for Reason::none: no reason line.
+// Empty for Reason::none and the plain rotation (NEXT says it already): no reason line.
 std::string make_reason(const suggestion::Suggestion& suggestion) {
   switch (suggestion.reason) {
-    case suggestion::Reason::next_in_rotation: return get_word(CopyId::reason_rotation);
+    case suggestion::Reason::next_in_rotation: break;
     case suggestion::Reason::next_in_rotation_add_core: return get_word(CopyId::reason_rotation_core);
     case suggestion::Reason::not_done_yet: return get_word(CopyId::reason_new);
     case suggestion::Reason::core_due: return get_word(CopyId::reason_core);
@@ -97,7 +95,8 @@ ui_kit::HeatMapSpec make_heat_spec(const std::vector<history::HeatMonth>& months
 
 history::ui::HomeNotice make_storage_notice(CopyId id) { return {get_word(CopyId::storage), get_word(id)}; }
 
-// One warning: a storage problem first, else the reminder or its heads-up.
+// One warning: a storage problem first, else the reminder (what to do: LAST SESSION already shows the days, in the
+// warning colour) or its heads-up.
 std::optional<history::ui::HomeNotice> make_notice(const journal::JournalStatus& journal,
                                                    const reminder::ReminderView& reminder) {
   if (journal.state == journal::JournalState::unavailable) return make_storage_notice(CopyId::storage_unreadable);
@@ -113,39 +112,22 @@ std::optional<history::ui::HomeNotice> make_notice(const journal::JournalStatus&
     }
   }
   switch (reminder.notice) {
-    case reminder::Notice::reminder:
-      return history::ui::HomeNotice{
-          get_word(CopyId::reminder),
-          reminder.days_since == 1 ? get_word(CopyId::reminder_days_one)
-                                   : format_word(CopyId::reminder_days, {std::to_string(reminder.days_since)})};
     case reminder::Notice::heads_up:
       return history::ui::HomeNotice{
           get_word(CopyId::heads_up),
           reminder.days_left <= 1 ? get_word(CopyId::heads_up_tomorrow)
                                   : format_word(CopyId::heads_up_days, {std::to_string(reminder.days_left)})};
+    case reminder::Notice::reminder:
+      return history::ui::HomeNotice{get_word(CopyId::reminder), get_word(CopyId::reminder_today)};
     case reminder::Notice::none: break;
   }
   return std::nullopt;
 }
 
-// The routine's name, the variant's tag and the muscle groups of that session.
-void set_routine(history::ui::HomeCard& card, const history::TrainingState& state, const routines::Routine& routine,
-                 int32_t variant_index) {
+// The routine's name and the variant's tag.
+void set_routine(history::ui::HomeCard& card, const routines::Routine& routine, int32_t variant_index) {
   card.routine_name = routine.name;
   card.variant_tag = routines::get_variant_tag(routine, variant_index);
-  const auto add = [](std::vector<MuscleGroup>& groups, MuscleGroup group) {
-    if (std::ranges::find(groups, group) == groups.end()) groups.push_back(group);
-  };
-  std::vector<MuscleGroup> secondary;
-  for (const routines::SessionItem& item : routines::get_session_items(routine, variant_index)) {
-    const exercises::Exercise* exercise = state.find_exercise(item.entry.exercise_id);
-    if (exercise == nullptr || exercise->is_hidden) continue;
-    add(card.primary, exercise->primary);
-    for (const MuscleGroup group : exercise->secondary) add(secondary, group);
-  }
-  for (const MuscleGroup group : secondary) {
-    if (std::ranges::find(card.primary, group) == card.primary.end()) card.secondary.push_back(group);
-  }
 }
 
 bool is_openable(const history::RunningSummary& running, const history::TrainingState& state) {
@@ -163,14 +145,14 @@ history::ui::HomeCard make_running_card(const history::RunningSummary& running, 
   history::ui::HomeCard card;
   card.label = get_word(CopyId::in_progress);
   const routines::Routine* routine = running.routine_id ? state.find_routine(*running.routine_id) : nullptr;
-  if (routine != nullptr) set_routine(card, state, *routine, running.variant_index);
+  if (routine != nullptr) set_routine(card, *routine, running.variant_index);
   card.routine_id = running.routine_id;
   card.variant_index = running.variant_index;
   const std::string minutes = std::to_string(running.minutes_since_last_set);
   card.detail = running.set_count == 1
                     ? format_word(CopyId::running_detail_one, {minutes})
                     : format_word(CopyId::running_detail, {std::to_string(running.set_count), minutes});
-  if (is_openable(running, state)) card.action = get_word(CopyId::back_to_session);
+  card.can_open = is_openable(running, state);
   return card;
 }
 
@@ -183,13 +165,14 @@ history::ui::HomeCard make_next_card(const std::optional<suggestion::Suggestion>
     card.detail = get_word(CopyId::no_routines);
     return card;
   }
-  set_routine(card, state, *routine, suggestion->variant_index);
+  set_routine(card, *routine, suggestion->variant_index);
   card.routine_id = suggestion->routine_id;
   card.variant_index = suggestion->variant_index;
   card.detail = make_reason(*suggestion);
-  card.action = card.variant_tag.empty() ? get_word(CopyId::open)
-                                         : format_word(CopyId::open_variant, {card.variant_tag});
-  card.has_other = true;
+  card.can_open = true;
+  card.has_other = std::ranges::any_of(state.routines, [&](const routines::Routine& other) {
+    return other.id != routine->id && !other.is_hidden && suggestion::is_startable(state, other);
+  });
   return card;
 }
 
@@ -208,17 +191,17 @@ history::ui::HomeView make_home_view(const history::HomeSummary& summary,
   if (!view.has_last) {
     view.last_value = get_word(CopyId::none_yet);
   } else if (*summary.days_since_last == 0) {
-    // The readout font has capitals only.
-    view.last_value = ui_kit::to_upper_latin1(get_word(CopyId::today));
+    view.last_value = get_word(CopyId::today);
   } else {
+    view.is_last_figure = true;
     view.last_value = std::to_string(*summary.days_since_last);
     view.last_unit = get_word(*summary.days_since_last == 1 ? CopyId::unit_day_ago : CopyId::unit_days_ago);
   }
+  view.is_last_overdue = reminder.notice == reminder::Notice::reminder;
   view.notice = make_notice(journal, reminder);
   view.heat_map = make_heat_spec(summary.heat_map);
   view.card = summary.running ? make_running_card(*summary.running, state) : make_next_card(suggestion, state);
-  view.card->is_action_enabled = journal.state == journal::JournalState::ok;
-  view.other_label = get_word(CopyId::other_routine);
+  view.card->is_enabled = journal.state == journal::JournalState::ok;
   return view;
 }
 
@@ -226,6 +209,8 @@ std::string get_home_view_key(const history::ui::HomeView& view) {
   std::string key;
   const auto add = [&key](const std::string& word) { key += word + '\n'; };
   for (const std::string* word : {&view.week_value, &view.week_unit, &view.last_value, &view.last_unit}) add(*word);
+  key += view.is_last_overdue ? 'w' : '-';
+  key += view.is_last_figure ? 'f' : '-';
   if (view.notice) add(view.notice->label + view.notice->text);
   for (const ui_kit::HeatGroup& group : view.heat_map.groups) {
     add(group.label);
@@ -236,17 +221,15 @@ std::string get_home_view_key(const history::ui::HomeView& view) {
   }
   if (view.card) {
     const history::ui::HomeCard& card = *view.card;
-    for (const std::string* word : {&card.label, &card.routine_name, &card.variant_tag, &card.detail, &card.action}) {
+    for (const std::string* word : {&card.label, &card.routine_name, &card.variant_tag, &card.detail}) {
       add(*word);
     }
     // Two routines may say the same words.
     add(card.routine_id ? card.routine_id->to_hex() : std::string());
     add(std::to_string(card.variant_index));
-    for (const auto group : card.primary) key += static_cast<char>('a' + static_cast<int>(group));
-    key += '/';
-    for (const auto group : card.secondary) key += static_cast<char>('a' + static_cast<int>(group));
+    key += card.can_open ? 'c' : '-';
     key += card.has_other ? 'o' : '-';
-    key += card.is_action_enabled ? 'e' : '-';
+    key += card.is_enabled ? 'e' : '-';
   }
   return key;
 }

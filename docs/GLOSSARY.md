@@ -45,7 +45,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Fulfilled week | A week with at least as many training days as the weekly target. | |
 | Trigger button | A button that runs a Home Assistant script, scene, automation or button you pick (from esp32-music-display). | |
 | Workout music | The trigger button tied to your Home Assistant script for the Plex workout playlist. | Media player |
-| Suggestion | The routine (and variant) the device proposes next, with a one-line reason. | Reminder |
+| Suggestion | The routine (and variant) the device proposes next, with a one-line reason (none for the plain rotation: NEXT says it). | Reminder |
 | Rested | A muscle group not trained as a main group for 48 hours or more (or never). Without a rotation, the routine with the most rested groups is suggested. | |
 | Core due | Fewer than 2 sessions this week had a set with abs/core as its main group. | |
 | Wi-Fi page | Settings → Wi-Fi: the joined network (tap: forget it), the other saved networks (tap: join) and JOIN ANOTHER NETWORK, which opens the setup's network list with a back. | Setup |
@@ -73,6 +73,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Layer | A box over the screen, one of three kinds (DESIGN-LANGUAGE "Close or back"): a look or quick choice (a frame with × as its only exit), an edit page (a full page with ‹ BACK and a button that says its effect), a confirm box (CANCEL and the named action). | Menu |
 | Toggle | An outlined button that stays on or off, several of a group at once (the exercise editor's secondary groups). | Switch row |
 | Split button | A button in two parts: the main action, and a chevron that opens a menu of the rarer actions for the same thing. | |
+| Split bar | HOME's full-width foot bar, a line over it: the main part shows the suggestion (NEXT, the routine, its variant) or the running session (IN PROGRESS) and opens it; after a divider a narrow chevron part opens OTHER ROUTINE. The split button's pattern as a bar. | Split button |
 | Web app | The server's web page: the full interface for editing and graphs. The device is the simplified one. | Server |
 | Side menu | The web app's 220 px navigation on wide pages, with the device status and the account at its foot. | Tab bar |
 | Tab bar | The web app's five bottom tabs below 900 px (HOME, STATS, ROUTINES, EXERCISES, MORE). | Side menu |

@@ -440,6 +440,18 @@ lv_obj_t* make_split_button(lv_obj_t* parent, std::string_view text, std::functi
 // is_enabled false: the whole button grey, neither part tappable. is_menu_open: the chevron points down.
 void update_split_button(lv_obj_t* split_button, std::string_view text, bool is_enabled, bool is_menu_open);
 
+// The split bar (GLOSSARY): full width, a 1 px separator line (child 0) over a Size::row_two_line row (child 1) of the
+// parts. Its main part holds a column for the caller to fill (from the screen's margin), tapped as a whole when on_main
+// is set; with on_more, a divider and a Size::split_chevron part with the expand_more glyph (a choice opens, as a
+// picker's) follow it. Each part with a callback is accent_fill while pressed.
+struct SplitBar {
+  lv_obj_t* root;
+  lv_obj_t* column;
+};
+SplitBar make_split_bar(lv_obj_t* parent, std::function<void()> on_main, std::function<void()> on_more);
+// is_enabled false: the main part takes no tap (the caller dims its words); the chevron part stays as it is. Or back.
+void set_split_bar_main_enabled(lv_obj_t* split_bar, bool is_enabled);
+
 struct MenuItem {
   std::string text;    // Role::button
   std::string detail;  // at the right, Role::body, dim
@@ -484,7 +496,8 @@ void set_side_row_selected(lv_obj_t* row, bool is_selected);
 // ---- Heat map and progress ----
 
 // The heat map (DESIGN-LANGUAGE "Heat map"): 10 px squares 4 px apart, 24 px between months, the row labels at the
-// left, the month labels above; an accent line 4 px under a fulfilled week. As large as its spec.
+// left, the month labels above; an accent line 4 px under a fulfilled week. As large as its spec, or with
+// spec.max_width the newest weeks that fit it (the first month unnamed when it is left narrower than its name).
 lv_obj_t* make_heat_map(lv_obj_t* parent, const HeatMapSpec& spec);
 
 // One mark per tone in a row: 14 x 3 px, 3 apart; large: 20 x 4, 4 apart. done: the text colour; next: accent;

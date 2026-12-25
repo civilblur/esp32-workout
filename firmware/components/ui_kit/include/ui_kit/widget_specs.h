@@ -25,6 +25,7 @@ struct HeatGroup {
 struct HeatMapSpec {
   std::vector<HeatGroup> groups;
   std::array<std::string, 7> row_labels;  // left of the rows, Monday first; empty: none
+  int32_t max_width = 0;  // > 0: the oldest weeks that don't fit this width (month labels too) are left out
 };
 
 // One progress mark (a set of an exercise): logged, the one up next, or still to do.

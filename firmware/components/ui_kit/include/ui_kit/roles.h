@@ -25,7 +25,8 @@ enum class Role {
   button,   // buttons and the back label: 15/20, 500, +2, UPPER, accent
   title,    // a screen's one message: 28/32, 300, +1, UPPER
   readout,  // a big figure: 44/44, 300, tabular digits
-  numeral,  // the boot screen's coefficient: 96/96, 300, tabular digits and "-" only
+  numeral,  // DESIGN-LANGUAGE's hero: the boot screen's coefficient, HOME's THIS WEEK; 96/96, 300, tabular digits and
+            // "-" only
   tag,      // a Japanese tag beside a label (DESIGN-LANGUAGE "Bilingual labels"): 12/16, Noto Sans JP 400, secondary
 };
 
@@ -78,7 +79,6 @@ enum class Size {
   muscle_row,    // 24: a muscle group's row on STATS
   muscle_name,   // 104: its name
   muscle_value,  // 40: its LAST and AVG
-  figure_card,   // 38: the muscle figure on HOME's card
   figure_row,    // 24: the muscle figure in a session row
   figure_routine,  // 29: the muscle figure in a routine's row
   figure_choice,  // 22: the muscle figure in a layer's row

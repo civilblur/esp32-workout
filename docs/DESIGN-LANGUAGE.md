@@ -48,6 +48,20 @@ Hex values are a first proposal; contrast is checked on the board (the panel sho
 - Motion: fades and line draws, 150–300 ms; nothing loops while idle (saves redraws, see
   `docs/foundations/rendering.md`). The boot screen's rings are the one exception (below).
 
+## Home screen (owner 2026-12-25: "a lot more tidy … caring about the full picture")
+
+One composed screen, top to bottom (mockup `Home.dc.html`):
+
+- **THIS WEEK** is HOME's `hero` (96 px, accent, the target `/ 2` as its unit): the number the screen exists for.
+- **LAST SESSION** beside it in `readout`, and under it, 8 px apart, the one notice (a storage problem or the
+  heads-up; label over a one-line text, warn). The column stays within the hero's height, so the heat map never moves.
+  A due reminder is no notice: LAST SESSION's days turn warn instead of a second line repeating them.
+- **Heat map** across the width, 24 px under the readouts: 20 weeks (as many as fit, squares stay 10 px).
+- **Split bar** (GLOSSARY) at the foot, full width with its line over it, 72 px: the label (NEXT, IN PROGRESS) over
+  the routine in `item` and its variant tag in accent; the reason or the running session's sets at the line's end,
+  dim; the list rows' chevron `›`. After a divider, a 56 px part with the split button's `^` opens OTHER ROUTINE. No
+  muscle figures, no button words: the whole bar is the target.
+
 ## Boot screen exception
 
 The boot screen (GLOSSARY "Boot screen", mockup `Boot.dc.html`) is the one place that may break the rules above, for
@@ -95,7 +109,7 @@ mockups used 16 sizes from 9 to 96 px. From now on only these:
 | `button` | 15 px / 500 | UPPERCASE, 0.12em | Button text; buttons 48 px tall |
 | `title` | 28 px / 300 | UPPERCASE, 0.04em | One per screen: the routine or exercise name |
 | `readout` | 44 px / 300 | Tabular digits | Key numbers (this week, last session, reps) |
-| `hero` | 96 px / 300 | Tabular digits | The one number a screen exists for (the set's weight, the rest countdown). At most one per screen. |
+| `hero` | 96 px / 300 | Tabular digits | The one number a screen exists for (the set's weight, the rest countdown, HOME's THIS WEEK). At most one per screen. |
 
 Units sit on the number's baseline in `body` size, `c.dim` (`8 KG`, `2 DAYS AGO`).
 

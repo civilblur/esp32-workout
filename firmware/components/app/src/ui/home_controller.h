@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -49,6 +50,7 @@ class HomeController {
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   lv_obj_t* content_ = nullptr;
   std::string shown_key_;  // what HOME on show says
+  std::optional<journal::RecordId> shown_routine_;  // the routine the split bar opens: OTHER ROUTINE leaves it out
   std::string pill_text_;
   bool can_open_pill_ = false;
   ui_kit::Layer layer_{nullptr, nullptr};

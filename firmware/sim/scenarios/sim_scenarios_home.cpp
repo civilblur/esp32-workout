@@ -1,22 +1,26 @@
 // HOME (history/ui/home_screen.h) in the real app on the demo journal (Thursday 24 December, 09:41):
-//   home                      the readouts, the heat map and the next routine's card; NOT PAIRED
+//   home                      THIS WEEK's big figure, LAST SESSION (3 days: the reminder is due, so its days are in
+//                             the warning colour and no notice shows), the 20-week heat map and the split bar;
+//                             NOT PAIRED
 //   home.synced               paired with the sync server: everything sent, SYNCED, on the tab and a page over it
 //   home.waiting              paired, the server not reachable: <n> WAITING
 //   home.sync_offline         paired, nothing to send, the server not reachable: OFFLINE
 //   home.sync_stopped         the server refuses: SYNC STOPPED, a long pill making room for it
-//   home.running              a session 12 min old: the pill and IN PROGRESS, both opening the session screen and
+//   home.running              a session 12 min old: the pill and the IN PROGRESS bar, both opening the session screen and
 //                             HOME coming back; 2 h after its last set both are gone
 //   home.reminder             the heads-up, two days after the last session
 //   home.empty                no session yet
 //   home.no_clock             the clock not set and no link: the setup waits 20 s for the join, then HOME from the
 //                             approximate day
 //   home.journal_full         no room for a set: the warning
-//   home.journal_unavailable  the journal can't be read: the warning, and no session can be opened
-//   home.other_routine        OTHER ROUTINE's layer (each routine's next variant), closed by its glyph and opened again
-//   home.long_name            a 60-byte routine name: the title and the pill end in …, nothing overlaps
-//   home.no_routine_session   a running session whose routine is not here: no button, the pill takes no tap
-//   home.empty_routine        a routine emptied in the editor is neither suggested nor in OTHER ROUTINE
-//   home.notices              every warning's words fit beside the readouts, one screen after another
+//   home.journal_unavailable  the journal can't be read: the warning, and neither part of the bar takes a tap
+//   home.other_routine        OTHER ROUTINE's layer (from the bar's chevron part; each other routine's next variant, not
+//                             the bar's own), closed by its glyph and opened again
+//   home.long_name            a 60-byte routine name: the bar's name and the pill end in …, nothing overlaps
+//   home.no_routine_session   a running session whose routine is not here: the bar takes no tap, nor does the pill
+//   home.empty_routine        a routine emptied in the editor is neither suggested nor in OTHER ROUTINE (no chevron
+//                             part: the one left is the bar's)
+//   home.notices              every warning's words fit under LAST SESSION, one screen after another
 #include <functional>
 #include <optional>
 #include <string>
@@ -69,17 +73,17 @@ void expect(bool is_ok, const std::string& what) {
 lv_obj_t* get_content() { return lv_obj_get_child(lv_screen_active(), 1); }
 lv_obj_t* get_home() { return lv_obj_get_child(get_content(), 0); }
 
-// fill_home's parts: the readouts and the heat map in the first group, the card under them.
-lv_obj_t* get_readouts() { return lv_obj_get_child(lv_obj_get_child(get_home(), 0), 0); }
-lv_obj_t* get_heat_map() { return lv_obj_get_child(lv_obj_get_child(get_home(), 0), 1); }
-lv_obj_t* get_card() { return lv_obj_get_child(get_home(), 1); }
-
-// The action button: the last one in the card's foot.
-lv_obj_t* find_action() {
-  lv_obj_t* card = get_card();
-  lv_obj_t* buttons = lv_obj_get_child(card, -1);
-  return lv_obj_get_child(buttons, -1);
+// fill_home's parts: the readouts and the heat map in the first group, the split bar under it.
+lv_obj_t* get_readouts() { return lv_obj_get_child(get_home(), 0); }
+lv_obj_t* get_heat_map() { return lv_obj_get_child(get_home(), 1); }
+lv_obj_t* get_bar() { return lv_obj_get_child(get_content(), 1); }
+// The bar's main part, and its chevron part (nullptr without one: no divider and part after the main one).
+lv_obj_t* get_bar_row() { return lv_obj_get_child(get_bar(), 1); }
+lv_obj_t* get_bar_main() { return lv_obj_get_child(get_bar_row(), 0); }
+lv_obj_t* get_bar_more() {
+  return lv_obj_get_child_count(get_bar_row()) == 3 ? lv_obj_get_child(get_bar_row(), 2) : nullptr;
 }
+
 
 lv_area_t get_area(lv_obj_t* obj) {
   lv_area_t area;
@@ -133,11 +137,13 @@ void check_heat_map() {
     }
     is_on_square = is_square;
   }
-  expect(count == 16, "the heat map has " + std::to_string(count) + " columns, not 16");
+  // As many weeks as fit: the next older one (14 px, or 34 past a month's gap) would cross the right margin.
+  expect(count >= 20 && count < history::kHomeHeatWeeks, "the heat map has " + std::to_string(count) + " columns");
+  expect(map.x2 > 459 - 34, "the heat map ends at x " + std::to_string(map.x2) + ", short of the margin");
   expect(first_x >= 44, "the first square is at x " + std::to_string(first_x));
 }
 
-// Every square of the map, 16 columns of 7, is the empty colour or not there yet (the background).
+// Every square of the map, a column of 7 per week shown, is the empty colour or not there yet (the background).
 void check_heat_map_empty() {
   const lv_area_t map = get_area(get_heat_map());
   const auto background = lv_color_to_u16(ui_kit::kColorBackground);
@@ -153,7 +159,7 @@ void check_heat_map_empty() {
     if (is_square && !is_on_square) columns.push_back(x);
     is_on_square = is_square;
   }
-  expect(columns.size() == 16, "the empty heat map has " + std::to_string(columns.size()) + " columns, not 16");
+  expect(columns.size() >= 20, "the empty heat map has " + std::to_string(columns.size()) + " columns");
   for (const int32_t x : columns) {
     for (int32_t row = 0; row < 7; ++row) {
       const auto pixel = read_sim_pixel(x + 5, map.y1 + 25 + row * 14);
@@ -172,13 +178,23 @@ void open_home() {
     const lv_area_t area = get_area(lv_obj_get_child(week, static_cast<int32_t>(index)));
     expect(area.x1 == 20, "a week readout starts at x " + std::to_string(area.x1));
   }
-  const lv_area_t card = get_area(get_card());
-  expect(card.x2 == 459, "the card ends at x " + std::to_string(card.x2));
+  // The bar spans the screen, under_bar above the tab bar; the heat map stays inside the margins.
+  const lv_area_t bar = get_area(get_bar());
+  const lv_area_t tabs = get_area(app_shell::get_frame_tab_bar(get_content()));
+  expect(bar.x1 == 0 && bar.x2 == 479, "the bar spans x " + std::to_string(bar.x1) + " to " + std::to_string(bar.x2));
+  expect(bar.y2 + 1 + ui_kit::gap(ui_kit::Gap::under_bar) == tabs.y1, "the bar ends at y " + std::to_string(bar.y2) + ", the tab bar starts at " +
+                                    std::to_string(tabs.y1));
+  const lv_area_t map = get_area(get_heat_map());
+  expect(map.x1 == 20 && map.x2 <= 459, "the heat map spans x " + std::to_string(map.x1) + " to " + std::to_string(map.x2));
   check_heat_map();
   expect_text("This week");
   expect_text("Last session");
-  expect_text("Open B1");
-  expect_text("Other routine");
+  expect_text("Next");
+  expect_text("Routine B");
+  expect_text("B1");
+  expect_no_text("3 days without training");  // the days are LAST SESSION's, in the warning colour
+  expect(get_bar_more() != nullptr, "the bar has no chevron part");
+  expect(find_sim_tap_target("Routine B") == get_bar_main(), "the routine's name is not the bar's main part");
   check_status_word("NOT PAIRED");
   expect(get_sim_sync_server()->get_request_lines().empty(), "a device that isn't paired asked the server");
 }
@@ -189,8 +205,8 @@ void open_running() {
   check_tab_layout("home running layout");
   expect_text("Routine B · B1");
   expect_text("In progress");
-  expect_text("Back to session");
-  expect_no_text("Other routine");
+  expect_text("Routine B");
+  expect(get_bar_more() == nullptr, "the IN PROGRESS bar has a chevron part");
   lv_obj_t* bar = lv_obj_get_child(lv_screen_active(), 0);
   expect(lv_obj_get_child_count(bar) == 3, "the status bar holds no pill");
   if (lv_obj_get_child_count(bar) != 3) return;
@@ -202,7 +218,7 @@ void open_running() {
   lv_point_t below{240, 36};
   expect(lv_indev_search_obj(lv_screen_active(), &below) == lv_obj_get_child(bar, 2), "no touch under the pill");
 
-  // The pill and the button open the session screen; ‹ HOME comes back, the session still running.
+  // The pill and the bar open the session screen; ‹ HOME comes back, the session still running.
   const std::string home = std::string(copy::get_copy(copy::CopyId::tab_home, copy::Language::en));
   const auto open_and_return = [&home](std::string_view word) {
     if (!tap_sim_text(word)) return false;
@@ -210,12 +226,12 @@ void open_running() {
     expect_text("Set 2 of 3");
     if (!tap_sim_text(home)) return false;
     advance_sim_app(100);
-    expect_text("Back to session");
+    expect_text("In progress");
     expect_text("Routine B · B1");
     return true;
   };
   if (!open_and_return("Routine B · B1")) return;
-  if (!open_and_return("Back to session")) return;
+  if (!open_and_return("Routine B")) return;
   // Every tab has the pill.
   if (!tap_sim_text(copy::get_copy(copy::CopyId::tab_stats, copy::Language::en))) return;
   advance_sim_app(100);
@@ -225,10 +241,10 @@ void open_running() {
   lv_obj_update_layout(lv_screen_active());
   expect_no_text("Routine B · B1");
   expect_text("Next");
-  expect_text("Other routine");
+  expect(get_bar_more() != nullptr, "the NEXT bar has no chevron part");
   int32_t opened = 0;
   for (const std::string& line : get_sim_app_log()) opened += line == "app: open session B B1" ? 1 : 0;
-  expect(opened == 3, "the pill and the button asked for the session " + std::to_string(opened) + " times, not 3");
+  expect(opened == 3, "the pill and the bar asked for the session " + std::to_string(opened) + " times, not 3");
   // The shot: the running state again.
   start_sim_app({.running_minutes_ago = 12, .sync = {.is_paired = true}});
   advance_sim_app(kFirstSyncMs);
@@ -249,7 +265,7 @@ void open_empty() {
   expect_text("None yet");
   expect_text("Routine A");
   expect_text("A1");
-  expect_text("Next in rotation");
+  expect_no_text("Next in rotation");  // NEXT says it already
   check_heat_map_empty();
 }
 
@@ -280,7 +296,10 @@ void open_journal_unavailable() {
   lv_obj_update_layout(lv_screen_active());
   check_tab_layout("home journal unavailable layout");
   expect_text("Can't read the log. Nothing was erased");
-  expect(!lv_obj_has_flag(find_action(), LV_OBJ_FLAG_CLICKABLE), "the action takes a tap without a journal");
+  expect(!lv_obj_has_flag(get_bar_main(), LV_OBJ_FLAG_CLICKABLE), "the bar takes a tap without a journal");
+  // OTHER ROUTINE still opens a session screen, to look (session.journal_unavailable).
+  expect(get_bar_more() != nullptr && lv_obj_has_flag(get_bar_more(), LV_OBJ_FLAG_CLICKABLE),
+         "the chevron part takes no tap without a journal");
 }
 
 // A label under obj whose words are text.
@@ -381,16 +400,16 @@ void open_long_name() {
                  .extra_records = {make_newer_b([&name](routines::Routine& routine) { routine.name = name; })}});
   lv_obj_update_layout(lv_screen_active());
   check_tab_layout("home long name layout");
-  lv_obj_t* title = find_cut_label(get_card());
-  expect(title != nullptr, "the card's title is not cut");
+  lv_obj_t* title = find_cut_label(get_bar());
+  expect(title != nullptr, "the bar's name is not cut");
   lv_obj_t* bar = lv_obj_get_child(lv_screen_active(), 0);
   expect(lv_obj_get_child_count(bar) == 3, "the status bar holds no pill");
   if (title == nullptr || lv_obj_get_child_count(bar) != 3) return;
   lv_obj_t* pill = lv_obj_get_child(bar, 2);
   expect(find_cut_label(pill) != nullptr, "the pill's words are not cut");
-  // The tag stays beside the title, inside the card; the pill between the clock and the status word.
+  // The tag stays beside the name, inside the bar's margin; the pill between the clock and the status word.
   const lv_area_t tag = get_area(lv_obj_get_child(lv_obj_get_parent(title), 1));
-  expect(get_area(title).x2 < tag.x1 && tag.x2 <= get_area(get_card()).x2, "the title overlaps its tag");
+  expect(get_area(title).x2 < tag.x1 && tag.x2 <= 459, "the name overlaps its tag or passes the margin");
   const lv_area_t at = get_area(pill);
   expect(get_area(lv_obj_get_child(bar, 0)).x2 < at.x1 && at.x2 < get_area(lv_obj_get_child(bar, 1)).x1,
          "the pill overlaps the clock or the status word");
@@ -412,8 +431,8 @@ void open_no_routine_session() {
   lv_obj_update_layout(lv_screen_active());
   check_tab_layout("home no routine session layout");
   expect_text("In progress");
-  expect_text("Back to session");  // the pill's words; the card has no button
-  expect(!has_label(get_card(), "BACK TO SESSION"), "the card has a button");
+  expect_text("Back to session");  // the pill's words
+  expect(!lv_obj_has_flag(get_bar_main(), LV_OBJ_FLAG_CLICKABLE), "the bar takes a tap");
   lv_obj_t* bar = lv_obj_get_child(lv_screen_active(), 0);
   expect(lv_obj_get_child_count(bar) == 3 && !lv_obj_has_flag(lv_obj_get_child(bar, 2), LV_OBJ_FLAG_CLICKABLE),
          "the pill takes a tap");
@@ -426,25 +445,22 @@ void open_empty_routine() {
   })}});
   lv_obj_update_layout(lv_screen_active());
   expect_text("Routine A");
-  if (!tap_sim_text("Other routine")) return;
-  advance_sim_app(100);
-  lv_obj_t* layer = lv_obj_get_child(lv_screen_active(), -1);
-  expect(has_label(layer, "Routine A"), "Routine A is not offered");
-  expect(!has_label(layer, "Routine B"), "an empty routine is offered");
+  // Routine A is the bar's own, and the emptied one can't be started: no OTHER ROUTINE.
+  expect(get_bar_more() == nullptr, "OTHER ROUTINE offers the empty routine");
 }
 
 void open_other_routine() {
   start_sim_app({});
-  if (!tap_sim_text("Other routine")) return;
+  if (!tap_sim_text(ui_kit::kIconExpandMore)) return;
   advance_sim_app(100);
-  expect_text("Routine A");
-  expect_text("Routine B");
+  // The bar's own Routine B is no other one.
   lv_obj_t* layer = lv_obj_get_child(lv_screen_active(), -1);
-  expect(has_label(layer, "A2") && has_label(layer, "B1"), "the rows are not tagged A2 and B1");
+  expect(has_label(layer, "Routine A") && has_label(layer, "A2"), "Routine A is not offered with A2");
+  expect(!has_label(layer, "Routine B"), "the bar's own routine is offered");
   if (!tap_sim_text(ui_kit::kIconClose)) return;
   advance_sim_app(100);
   expect_no_text("Routine A");
-  if (!tap_sim_text("Other routine")) return;
+  if (!tap_sim_text(ui_kit::kIconExpandMore)) return;
   advance_sim_app(100);
   if (!tap_sim_text("Routine A")) return;
   advance_sim_app(100);
@@ -455,7 +471,7 @@ void open_other_routine() {
   expect_text("Front squats");
   if (!tap_sim_text("HOME")) return;
   advance_sim_app(100);
-  if (!tap_sim_text("Other routine")) return;  // the shot
+  if (!tap_sim_text(ui_kit::kIconExpandMore)) return;  // the shot
   advance_sim_app(100);
 }
 
@@ -478,25 +494,32 @@ void open_notices() {
     // The widest readout too: the last session today.
     history::HomeSummary summary = history::make_home_summary(state, {now_ms, false});
     summary.days_since_last = 0;
-    // With the suggestion's whole card under it, so a warning too tall pushes the buttons out.
+    // With the suggestion's bar under it, so a warning too tall pushes the heat map onto it.
     const history::ui::HomeView view =
         app::ui::make_home_view(summary, suggestion::suggest_next(state, now_ms), due, status, state);
+    const std::string name = view.notice->text;
     lv_obj_t* content = app_shell::make_frame({.clock_text = "09:41"});
     history::ui::fill_home(content, view);
     lv_obj_t* old = lv_screen_active();
     lv_screen_load(lv_obj_get_screen(content));
     lv_obj_delete(old);
     lv_obj_update_layout(lv_screen_active());
-    check_tab_layout(view.notice->text.c_str());
-    // Two lines of warning at most: a third one takes the card's room, and its words go under the buttons.
+    check_tab_layout(name.c_str());
+    // The notice under LAST SESSION stays within THIS WEEK's height: the heat map never moves.
+    const lv_area_t week = get_area(lv_obj_get_child(get_readouts(), 0));
     const lv_area_t readouts = get_area(get_readouts());
-    const int32_t height = readouts.y2 - readouts.y1 + 1;
-    if (height > 64) {
-      set_sim_scenario_failed("home: '" + view.notice->text + "' makes the readouts " + std::to_string(height) +
-                              " px tall, not 64");
+    if (readouts.y2 != week.y2) {
+      set_sim_scenario_failed("home: '" + name + "' makes the readouts end at y " + std::to_string(readouts.y2) +
+                              ", not " + std::to_string(week.y2));
     }
-    if (!has_sim_failure()) check_text_layout(view.notice->text);
-    if (!has_sim_failure()) check_layout_system(view.notice->text);
+    const lv_area_t map = get_area(get_heat_map());
+    const lv_area_t bar = get_area(get_bar());
+    if (map.y2 + ui_kit::gap(ui_kit::Gap::under_header) > bar.y1) {
+      set_sim_scenario_failed("home: '" + name + "' ends the heat map at y " + std::to_string(map.y2) +
+                              ", the bar starts at " + std::to_string(bar.y1));
+    }
+    if (!has_sim_failure()) check_text_layout(name);
+    if (!has_sim_failure()) check_layout_system(name);
     if (has_sim_failure()) return;
   }
 }
