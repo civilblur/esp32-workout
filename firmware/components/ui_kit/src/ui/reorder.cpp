@@ -2,7 +2,10 @@
 // "Reorder by drag"; started from esp32-commute-simple's ui_kit/ui/reorder.cpp). The sums are ui_kit/reorder_plan.h's;
 // here only the rows' translate_y and the page's scroll move per frame.
 #include <algorithm>
+#include <array>
 #include <cstddef>
+#include <map>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -21,6 +24,7 @@ constexpr int32_t kLiftedOutlinePx = kSpace2;
 struct Reorder {
   std::function<void(size_t, size_t)> on_move;
   lv_obj_t* list = nullptr;
+  std::shared_ptr<ReorderGuard> guard;  // the list's: one drag at a time among all its groups
   std::vector<lv_obj_t*> rows;     // in their order when the drag began
   std::vector<lv_obj_t*> handles;  // each row's handle glyph
   // A drag: the lifted row, the object the finger pressed (the row or its handle: it scrolls nothing while lifted),
@@ -45,6 +49,22 @@ struct Reorder {
   bool is_settling = false;
   bool is_settle_cancelled = false;
 };
+
+// Each list's guard, shared by its groups' Reorders while the list lives (on_list_deleted forgets it).
+std::map<const lv_obj_t*, std::weak_ptr<ReorderGuard>>& get_guards() {
+  static std::map<const lv_obj_t*, std::weak_ptr<ReorderGuard>> guards;
+  return guards;
+}
+
+std::shared_ptr<ReorderGuard> get_guard(const lv_obj_t* list) {
+  std::weak_ptr<ReorderGuard>& kept = get_guards()[list];
+  std::shared_ptr<ReorderGuard> guard = kept.lock();
+  if (guard == nullptr) {
+    guard = std::make_shared<ReorderGuard>();
+    kept = guard;
+  }
+  return guard;
+}
 
 void set_translate_y(void* obj, int32_t value) { lv_obj_set_style_translate_y(static_cast<lv_obj_t*>(obj), value, 0); }
 
@@ -90,9 +110,8 @@ void show_slot(Reorder& reorder) {
 }
 
 void lift(Reorder& reorder, lv_obj_t* row, lv_obj_t* pressed) {
-  if (reorder.lifted != nullptr || reorder.is_settling) return;
   const auto found = std::ranges::find(reorder.rows, row);
-  if (found == reorder.rows.end()) return;
+  if (found == reorder.rows.end() || !reorder.guard->try_start(&reorder)) return;  // held until finish
   reorder.lifted = row;
   reorder.pressed = pressed;
   reorder.from = static_cast<size_t>(found - reorder.rows.begin());
@@ -145,7 +164,12 @@ void scroll_near_edge(Reorder& reorder, int32_t finger_y) {
   lv_area_t list;
   lv_obj_get_coords(reorder.scroller, &view);
   lv_obj_get_coords(reorder.list, &list);
-  const AutoScrollFrame frame{.view_top = view.y1, .view_bottom = view.y2, .list_top = list.y1, .list_bottom = list.y2};
+  // The lifted row's own rows, not the whole list: a variant's rows share the list with the other variants'.
+  const ReorderRow& last = reorder.layout.back();
+  const AutoScrollFrame frame{.view_top = view.y1,
+                              .view_bottom = view.y2,
+                              .list_top = list.y1 + reorder.layout.front().top,
+                              .list_bottom = list.y1 + last.top + last.height - 1};
   const int32_t px = get_auto_scroll_px(finger_y, reorder.press_y, frame, elapsed_ms);
   if (px != 0) lv_obj_scroll_by_bounded(reorder.scroller, 0, -px, LV_ANIM_OFF);
 }
@@ -188,8 +212,9 @@ void finish(Reorder& reorder, bool is_cancelled) {
   reorder.others.clear();
   lv_obj_remove_state(row, kLiftedState);
   lv_obj_set_style_text_color(handle, kColorSecondaryLabel, 0);
-  lv_obj_add_flag(reorder.pressed, LV_OBJ_FLAG_SCROLL_CHAIN);
+  if (reorder.pressed == row) lv_obj_add_flag(row, LV_OBJ_FLAG_SCROLL_CHAIN);  // a handle never scrolls
   reorder.pressed = nullptr;
+  reorder.guard->end(&reorder);
   lv_obj_set_height(reorder.list, LV_SIZE_CONTENT);
   lv_obj_invalidate(reorder.list);
   if (move && reorder.on_move) reorder.on_move(move->first, move->second);
@@ -222,14 +247,13 @@ lv_obj_t* get_row(const Reorder& reorder, lv_obj_t* target) {
   return nullptr;
 }
 
+// The drag's events, the only ones on_event is added for. The list's LV_EVENT_DELETE frees its Reorder before its rows
+// and handles get theirs (lv_obj_tree.c); none of these come after.
+constexpr std::array<lv_event_code_t, 6> kDragCodes{LV_EVENT_PRESSED,  LV_EVENT_LONG_PRESSED, LV_EVENT_PRESSING,
+                                                    LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST,   LV_EVENT_INDEV_RESET};
+
 void on_event(lv_event_t* event) {
-  // Only the drag's events touch the list's state. The list's LV_EVENT_DELETE frees it before its rows and handles get
-  // theirs (lv_obj_tree.c), so any other event, LV_EVENT_DELETE above all, returns first.
   const lv_event_code_t code = lv_event_get_code(event);
-  if (code != LV_EVENT_PRESSED && code != LV_EVENT_LONG_PRESSED && code != LV_EVENT_PRESSING &&
-      code != LV_EVENT_RELEASED && code != LV_EVENT_PRESS_LOST) {
-    return;
-  }
   auto* reorder = static_cast<Reorder*>(lv_event_get_user_data(event));
   auto* target = static_cast<lv_obj_t*>(lv_event_get_current_target(event));
   lv_obj_t* row = get_row(*reorder, target);
@@ -249,6 +273,7 @@ void on_event(lv_event_t* event) {
       if (reorder->lifted == row) drop(*reorder, false);  // wherever the finger is: the gap shows where it lands
       break;
     case LV_EVENT_PRESS_LOST:
+    case LV_EVENT_INDEV_RESET:  // lv_indev_reset: the press ends without a release
       if (reorder->lifted == row) drop(*reorder, true);
       break;
     default: break;
@@ -279,6 +304,7 @@ void draw_gap(lv_event_t* event) {
 void on_list_deleted(lv_event_t* event) {
   auto* reorder = static_cast<Reorder*>(lv_event_get_user_data(event));
   for (lv_obj_t* row : reorder->rows) lv_anim_delete(row, nullptr);  // a settle's callback never runs on a dead list
+  get_guards().erase(reorder->list);  // a later list at the same address gets a guard of its own
   delete reorder;
 }
 
@@ -318,21 +344,26 @@ void style_lifted(lv_obj_t* row) {
       LV_EVENT_DRAW_POST, nullptr);
 }
 
+void add_drag_events(lv_obj_t* obj, Reorder* reorder) {
+  for (const lv_event_code_t code : kDragCodes) lv_obj_add_event_cb(obj, on_event, code, reorder);
+}
+
 }  // namespace
 
 void make_reorderable(std::span<lv_obj_t* const> rows, std::function<void(size_t from, size_t to)> on_move) {
-  if (rows.empty()) return;
-  auto* reorder = new Reorder{.on_move = std::move(on_move), .list = lv_obj_get_parent(rows.front())};
+  if (!is_reorderable(rows.size())) return;  // one row: no handle, nothing to drag
+  lv_obj_t* list = lv_obj_get_parent(rows.front());
+  auto* reorder = new Reorder{.on_move = std::move(on_move), .list = list, .guard = get_guard(list)};
   lv_obj_add_event_cb(reorder->list, on_list_deleted, LV_EVENT_DELETE, reorder);
   lv_obj_add_event_cb(reorder->list, draw_gap, LV_EVENT_DRAW_MAIN_END, reorder);
   for (lv_obj_t* row : rows) {
     reorder->rows.push_back(row);
     lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);  // for the long press; it takes no tap
     style_lifted(row);
-    lv_obj_add_event_cb(row, on_event, LV_EVENT_ALL, reorder);
+    add_drag_events(row, reorder);
     lv_obj_t* glyph = make_handle(row);
     reorder->handles.push_back(glyph);
-    lv_obj_add_event_cb(lv_obj_get_parent(glyph), on_event, LV_EVENT_ALL, reorder);
+    add_drag_events(lv_obj_get_parent(glyph), reorder);
   }
 }
 
