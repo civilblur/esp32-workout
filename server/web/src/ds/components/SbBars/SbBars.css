@@ -1,0 +1,41 @@
+/* WebStats' muscle rows: the group's colour, fading a little toward the base; helping sets at half; a band behind the
+   week the number is about. */
+@layer components {
+  [data-component="SbBars"] [data-part^="fill-"] {
+    stop-color: rgb(var(--sb-chart-series, var(--sb-color-on-surface)));
+  }
+
+  [data-component="SbBars"] [data-part="fill-end"] {
+    /* approved-override: the mockup's bar fades to 70 % */
+    stop-opacity: 0.7;
+  }
+
+  [data-component="SbBars"] [data-part="helping"] {
+    /* approved-override: DESIGN-LANGUAGE's helping sets at 50 % */
+    fill: rgb(var(--sb-chart-series, var(--sb-color-on-surface)) / 0.5);
+  }
+
+  [data-component="SbBars"] [data-part="hit"] {
+    fill: transparent;
+  }
+
+  [data-component="SbBars"] [data-part="band"],
+  [data-component="SbBars"] [data-active] [data-part="hit"] {
+    fill: rgb(var(--sb-color-on-surface) / var(--sb-opacity-band));
+  }
+
+  [data-component="SbBars"] line {
+    /* approved-override: a hairline's 1 px */
+    stroke-width: 1px;
+  }
+
+  [data-component="SbBars"] [data-part="baseline"] {
+    stroke: rgb(var(--sb-color-outline));
+  }
+
+  [data-component="SbBars"] [data-part="average"] {
+    stroke: rgb(var(--sb-color-description));
+    stroke-dasharray: 3 3;
+    pointer-events: none;
+  }
+}

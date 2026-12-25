@@ -1,0 +1,104 @@
+# Changelog
+
+## Unreleased
+
+### Breaking Changes
+
+- The framework's layer type `SbLayer` is now `SbComponentLayer` (`SbLayer` is the layer component):
+  `export const layer: SbLayer` → `export const layer: SbComponentLayer`.
+
+### Fixed
+
+- An exercise the device cannot read (`name`, `primary`, `secondary` or `equipment`) counts no sets, as on the device.
+- `SbPage`'s header line no longer shows under the title of every card inside a page.
+- The dumbbell drawing's chip labels take two lines where they would run into each other. The Routines card's rows
+  meet its lines (`SbCard` `bodyPy="none"`). An exercise's muscle icon in the editor is named by its groups.
+- Closing EDIT ROTATION with a changed order asks first, and a hidden rotation record can be written again.
+- The pairing countdown also counts the time the computer slept. The stats are asked for again only when the records
+  changed, a read failed or the day turned.
+- The pairing countdown no longer trusts the browser's clock, and an expired code is dropped. A removal the server
+  answered `not_found` for a name it still lists says it failed. User names made only of dots are refused.
+- Typing while the routine editor's SAVE is out no longer brings back a routine name (or anything else) another device
+  changed, nor drops a change taken back meanwhile.
+- The routine editor's SAVE and SAVE ROTATION write only what differs from the stored records, so an unchanged one
+  never beats a change still on the device. A wrong edit of an exercise no longer in the routine no longer blocks SAVE.
+- A routine's SAVE never writes a blank short name (the first letter instead), and refuses one over 5 characters.
+- Logout and a lost session drop the replica's records from memory (`Replica.clear`). The login focuses the field
+  that is wrong, says why a first-account form went away, and posts its form.
+- `SbStepper` is 136 px at its narrowest, as the web mockups' columns (was 154), takes PageUp and PageDown, and can be
+  named by `aria-labelledby`. `useSbWidth` follows the viewport without a provider, and `SbWidthProvider` paints first
+  with its own width. The page behind a dialog does not scroll. `SbTable` cells stay on one line. The layer check does
+  not read names imported from `foundation/` as components.
+
+### Added
+
+- Settings → DEVICES (the displays with their sync time, REMOVE, PAIR A DEVICE with the code, its countdown and the
+  paired display's name) and ACCOUNTS (change password, ADD USER, REMOVE).
+- The Routines list (`/routines`) and the routine editor (`/routines/:id`): the session-ordered table with variants,
+  reordering by drag or arrow keys, the exercise picker, the selected exercise's panel, the rotation and its layer,
+  DELETE ROUTINE.
+- `SbIcon` `drag`: the six-dot handle.
+- The routine editor below 900 px: rows that open in place or in a sub-view of one exercise, both variants at once,
+  and REORDER mode with move up / move down. Back (browser or phone) closes the sub-view and stays in the editor.
+- `SbIcon` `branch`: the Variant row.
+- The routine editor's draft (`src/app/pages/routines/routineDraft.ts`): edits, checks and the writes of SAVE,
+  DELETE ROUTINE and the rotation.
+- The stats page (`src/app/pages/stats`): one range for the page, a card per exercise and its large chart (top set or
+  volume, a point's routine and variant).
+- The stats page's muscle groups (sets or volume a week), consistency (heat map, fulfilled weeks) and session log with
+  HIDE and UNHIDE. Muscle groups and consistency count the device's weeks, and both wrap as the mockup.
+- `heatMapWidth(weeks)`: the width at which `SbHeatMap` shows all of them.
+- `SbPointChart`: a point's `valueText` and `dayText` replace its value and date as read in the tooltip, name and
+  table.
+- The Exercises page: the list with search, the editor (wide beside the list, else its own page), NEW and DELETE.
+- `SbStepper` `size`: `lg` draws 56 × 48 px buttons.
+- `SbStepper` `size`: `xl` draws 56 × 56 px buttons and a 40 px value.
+- App graphics (`src/app/graphics`): `MuscleIcon`, `ExercisePicture` with the 15 seed drawings, the
+  `--sb-opacity-picture-*` tokens, and the muscle icon of the dashboard's next routine.
+- The dashboard (`src/app/pages/DashboardPage.tsx`): this week, the next routine, the last session, the training-days
+  map and the year's fulfilled weeks.
+- The app's frame (`src/app`): the router, the first account and the login, the shell with its navigation and the
+  device status, the phone's MORE page, the banner for an unreached server and the guard for unsaved changes. The
+  replica says whether the server answered it (`offline`, `subscribeExchanges`; 5xx counts) and whether it has loaded
+  (`loaded`, `loadError`). Until it has, a page that shows records gives way to "Can't load your data." with RETRY.
+- The model (`src/model`): the records, the replica of them and its React provider, record ids, kg, local days and
+  what counts.
+- The rules (`src/model`), with the device's answers: the next-routine suggestion, the dumbbell plan, the dashboard's
+  summary and what an edit leaves of a routine's variants.
+- The API client (`src/api`), and `npm run test:server`, which runs it against a real `workoutd`.
+- The server serves the build, embedded; PWA manifest, icon and service worker; `scripts/check-dist.ts` fails a
+  build whose bundle holds a test secret or the showcase, or whose worker is not a classic script.
+- `SbPage` `media`, `description` and `bodyPx`; a phone page has 24 px under its content; focus scrolls clear of the
+  top bar.
+- Layouts: `SbAppShell` (with `SbNavItem`) and `SbPage`; the shell is the app's `sb-shell` container and width
+  provider; `foundation/navigation.ts`.
+- Charts (composites): `SbHeatMap`, `SbPointChart` (with its pure date axis, `SbPointChart/layout.ts`), `SbBars`;
+  their shared parts in `foundation/chart/`; the `--sb-opacity-heat-day`, `-heat-empty`, `-band` and `-area` tokens;
+  the chart words in the catalog. `SbGroupKey` is exported by the barrel.
+- `SbPointChart` `interactive`, `tooltipHidden` and `detail`, the area at both sizes, the weekday in its tooltip;
+  `SbBars` item `label`; `SbHeatMap` `onShownWeeksChange`.
+- `SbListRow` `truncate` and `size`, `SbReadout` `descriptionTone`. A list row draws a line above the first of its
+  list and shows its tag as plain text; its `onClick` gets the click event. A field's control keeps the caller's
+  `aria-describedby` and `aria-invalid`.
+- Composites: `SbStepper`, `SbSegmented`, `SbLayer`, `SbConfirm`, `SbTable` (with `SbTableColumn`);
+  `SbWidthProvider` and `useSbWidth`; `foundation/useModalDialog.ts`.
+- Shells: `SbCard`, `SbListRow`, `SbField` (with `SbOptionItem`), `SbReadout`, `SbActionGroup`; the `sb-shell`
+  container name.
+- Elements: `SbButton`, `SbIconButton`, `SbChip`, `SbRadio`, `SbBadge`; the shared state layer
+  (`foundation/stateLayer.css`), the `--sb-opacity-hover` token and the text tone `inherit`. `SbIconButton` draws a
+  16 px on-surface icon (`tone`, `iconSize`); the neutral `SbBadge` border is the disabled grey.
+- Primitives: `SbBox`, `SbSurface` (internal), `SbScroll`, `SbText`, `SbHeading`, `SbIcon`, `SbDivider`, their
+  examples and READMEs, `docs/components.md`. The examples test now fails a component without examples or one missing
+  from the barrel.
+- Framework foundation: shared types, padding, margin, layout and dimension mixins, `SbProvider` (theme and built-in
+  text), the English catalog, the barrel, the development showcase at `/__showcase`, `docs/props.md`, the
+  `--sb-width-page` and `--sb-width-layer` tokens. The app renders under the provider, so it follows the light
+  preference.
+- Design tokens (framework phase 1): colours for both themes, muscle group colours, text, space, type, gradient and
+  duration tokens generated from `src/ds/tokens/source.ts`; the Tailwind mapping (`theme.css`); the Saira font;
+  `docs/tokens.md`.
+- Web scaffold: Vite, React, TypeScript, Tailwind 4, Vitest, ESLint (copy-table rule on `src/app`).
+- Framework phase 0: architecture index, vocabulary registry, anti-patterns.
+- Layer check (no import up a layer, no cycle inside one) and style check (no raw colours, no scrolling outside
+  `SbScroll`), both run with the tests.
+- `docs/features/web-app.md` (repo root): the web app's pages, data flow, and how to run and test it.

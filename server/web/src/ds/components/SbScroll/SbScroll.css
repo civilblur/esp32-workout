@@ -1,0 +1,7 @@
+/* The native scrollbar, its thumb in the "disabled" colour, as DESIGN-LANGUAGE's `off`. */
+@layer components {
+  [data-component="SbScroll"] {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--sb-color-disabled)) transparent;
+  }
+}

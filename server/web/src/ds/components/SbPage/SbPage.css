@@ -1,0 +1,148 @@
+/* The web mockups' page: padding by width (RESPONSIVE.md), the header row when wide, else the 56 px top bar, which
+   stays at the top of the shell's scroller. */
+@layer components {
+  [data-component="SbPage"] > [data-part="body"] {
+    padding: var(--sb-space-md) var(--sb-space-md) var(--sb-space-lg);
+  }
+
+  [data-component="SbPage"][data-width="medium"] > [data-part="body"] {
+    padding: var(--sb-space-lg);
+  }
+
+  [data-component="SbPage"][data-width="wide"] > [data-part="body"] {
+    padding: var(--sb-space-lg) var(--sb-space-xl) var(--sb-space-xl);
+  }
+
+  [data-component="SbPage"] [data-part="column"] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-space-lg);
+    margin-inline: auto;
+  }
+
+  [data-component="SbPage"][data-width="wide"] [data-part="column"] {
+    gap: var(--sb-space-xl);
+  }
+
+  /* By its place: a card inside the page has a `header` part of its own. */
+  [data-component="SbPage"] [data-part="column"] > [data-part="header"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--sb-space-xs) var(--sb-space-lg);
+    padding-bottom: var(--sb-space-md);
+    /* approved-override: a hairline's 1 px */
+    border-bottom: 1px solid rgb(var(--sb-color-outline));
+  }
+
+  /* The wide header's media and title block, bottom to bottom. */
+  [data-component="SbPage"] [data-part="heading"] {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--sb-space-md);
+    min-width: 0;
+  }
+
+  /* The headline over the content: media at the row's end. */
+  [data-component="SbPage"] [data-part="headline"] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sb-space-md);
+    /* approved-override: WebRoutineEditor's 48 px title row */
+    min-height: 48px;
+  }
+
+  [data-component="SbPage"] [data-part="media"] {
+    display: flex;
+    flex: none;
+  }
+
+  [data-component="SbPage"] [data-part="titles"] {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sb-space-2xs);
+    min-width: 0;
+  }
+
+  /* So a long headline cuts with an ellipsis. */
+  [data-component="SbPage"] [data-part="titles"] > * {
+    max-width: 100%;
+  }
+
+  [data-component="SbPage"] [data-part="breadcrumb"] {
+    display: inline-flex;
+    align-items: center;
+    /* approved-override: the 44 px control */
+    min-height: 44px;
+    color: rgb(var(--sb-color-description));
+  }
+
+  [data-component="SbPage"] [data-part="end"] {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--sb-space-md);
+    min-width: 0;
+    margin-inline-start: auto;
+  }
+
+  [data-component="SbPage"] > [data-part="bar"] {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sb-space-sm);
+    /* approved-override: the 56 px top bar, its line included */
+    height: 56px;
+    padding-inline: var(--sb-space-md);
+    border-bottom: 1px solid rgb(var(--sb-color-outline));
+    background: rgb(var(--sb-color-surface));
+  }
+
+  [data-component="SbPage"] > [data-part="bar"][data-back] {
+    padding-inline-start: var(--sb-space-xs);
+  }
+
+  /* The centred title: equal room on both sides of it. */
+  [data-component="SbPage"] > [data-part="bar"][data-title-placement="bar"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  [data-component="SbPage"] > [data-part="bar"][data-title-placement="bar"] > [data-part="back"] {
+    justify-self: start;
+  }
+
+  [data-component="SbPage"] > [data-part="bar"] [data-part="title"] {
+    min-width: 0;
+  }
+
+  [data-component="SbPage"] [data-part="back"] {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sb-space-2xs);
+    /* approved-override: the 44 px control */
+    min-height: 44px;
+    padding-inline: var(--sb-space-2xs) var(--sb-space-xs);
+    color: rgb(var(--sb-color-on-surface));
+  }
+
+  [data-component="SbPage"] > [data-part="bar"] [data-part="status"] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* Outside the layer: the type utility on the same element would win. */
+[data-component="SbPage"] > [data-part="bar"] [data-part="title"] {
+  /* approved-override: the bar title as the mockups letter it */
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}

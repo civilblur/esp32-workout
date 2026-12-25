@@ -51,3 +51,24 @@ async fn non_get_on_a_page_path_is_json_404() {
         (404, Some("not_found"))
     );
 }
+
+#[tokio::test]
+async fn wrong_method_gets_the_error_shape() {
+    let app = TestApp::new();
+    for (method, path) in [
+        ("DELETE", "/api/v1/health"),
+        ("GET", "/api/v1/login"),
+        ("PUT", "/api/v1/password"),
+        ("GET", "/api/v1/accounts/guest"),
+    ] {
+        let r = app.call(method, path, None, &Auth::None).await;
+        assert_eq!(
+            (r.status, r.json),
+            (
+                405,
+                json!({"error": "method_not_allowed", "detail": "method not allowed on this path"})
+            ),
+            "{method} {path}"
+        );
+    }
+}

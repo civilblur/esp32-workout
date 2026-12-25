@@ -28,7 +28,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Draft | An editor's unsaved copy of a routine and the exercises it changed; written on SAVE only. | Record |
 | Session | One time you did a routine (or a free set of exercises): when it started, which routine and variant, and the sets you logged. The first logged set starts it and 2 h without a logged set ends it; there is no start or finish button. "Haven't worked out in X days" counts days since the last session. | Exercise |
 | Set | One logged set within a session: exercise, weight, reps, and when. | |
-| Counted | A set or session that stats, days and rules see: a session counts when it is not deleted, or a set of it changed after the delete; a set counts when it is not deleted, its session counts and its exercise has a record (a deleted exercise still has one). Only such a set brings a deleted session back. | Set, Session |
+| Counted | A set or session that stats, days and rules see: a session counts when it is not deleted, or a set of it changed after the delete; a set counts when it is not deleted, its session counts and its exercise has a record the device can read: a `name`, a known `primary` group and `equipment`, and no unknown group in `secondary` (a deleted exercise still has its record). Only such a set brings a deleted session back. | Set, Session |
 | Running session | The session of the newest counted set while that set is less than 2 h old; the next set of the same routine joins it. | Session |
 | Record time | The time a record gets: the clock's when it is set, else an approximate one (the newest time known at the start plus uptime). | Session |
 | Carried weight | The weight an exercise starts at: what you last logged for it, in any routine. The exercise's own weight is used only before its first session. | |
@@ -40,6 +40,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Group bar | A muscle group's bar in the muscles view: last week's main sets, then its helping sets, and a mark at the range's average. | Sets per muscle group |
 | Bucket | How a per-exercise series groups its points: per session, or per calendar month past 100 points. | Batch |
 | Rest timer | The countdown that starts by itself when a set is logged; its length is set per exercise. | |
+| Rest alarm | The sound for the end of a rest (Off, Chime, Pulse, Bell, Triple beep), kept in the `settings` record as `rest_alarm`. Today the web app plays it only from Settings, where it is picked; playing it when a rest runs out comes with logging on the web (plan 5b). The device has no speaker: at the end of a rest its readout counts up. | Rest timer |
 | Heat map | The home screen when not training: one dot per day, lit if you trained that day, columns of weeks; a week with the target's number of lit dots is fulfilled. Binary, no shades. | Graph |
 | Fulfilled week | A week with at least as many training days as the weekly target. | |
 | Trigger button | A button that runs a Home Assistant script, scene, automation or button you pick (from esp32-music-display). | |
@@ -73,6 +74,10 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Toggle | An outlined button that stays on or off, several of a group at once (the exercise editor's secondary groups). | Switch row |
 | Split button | A button in two parts: the main action, and a chevron that opens a menu of the rarer actions for the same thing. | |
 | Web app | The server's web page: the full interface for editing and graphs. The device is the simplified one. | Server |
+| Side menu | The web app's 220 px navigation on wide pages, with the device status and the account at its foot. | Tab bar |
+| Tab bar | The web app's five bottom tabs below 900 px (HOME, STATS, ROUTINES, EXERCISES, MORE). | Side menu |
+| MORE page | The phone's list of EQUIPMENT, SETTINGS and LOG OUT under the device status. | Settings (the tab) |
+| Replica | The web app's in-memory copy of every record, pulled with `/changes`; pages read it, edits go to the server first. | Training store |
 | Graph points | The numbers behind a graph, computed by the server; the device draws them. | |
 
 ## Data and sync
@@ -82,7 +87,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Journal | The device's durable record store on its flash: every exercise, routine, session and set, as records with ids. | Event log |
 | Seed data | The owner's exercises, Routines A and B, the rotation, the settings, the default dumbbell handle and the two weight chips, with fixed ids in `protocol/seed.json`, applied by the server on every start (an edit or hide wins) and by the device on its first start; editable like any record. | |
 | Account | A web app login: user name and password; all accounts see the same data. | Device |
-| Pairing code | The 6 digits the web app shows for 10 minutes; typed on the device, traded once for a device token. | |
+| Pairing code | The 6 digits the web app shows for 10 minutes; typed on the device, traded once for a device token. It dies with the web session that asked for it. | |
 | Device token | The device's secret for the sync API; the server keeps only its hash; revoked from the web app. | |
 | Web session | The 30-day login cookie `sibyl_session`. | |
 | Record | One entry in the journal: an id (128 bits; the device's ids are its writer id's first 8 bytes and a counter, not random per record), a kind, its data, its change time (maybe flagged approximate), its writer id and its journal sequence number. The later change time wins. | |
@@ -100,6 +105,8 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Database id | `db_id`: the random id of a server's database, made new whenever the server opens a restored backup copy; a device that meets another one sends its journal again and pulls from 0. | Writer id |
 | Pull cursor | The server change number a device has pulled up to, `since` in `meta.json`. | Sequence number |
 | Pulled record | A record the server sent in a pull, stored in the journal with its writer's id and no sequence number (`AppendKind::pulled`); never pushed back. | |
+| Web write | A record version the web app sends with `POST /api/v1/records`; the server gives it its own writer id and a time later than the stored one. | Pulled record |
+| Logged record | A stored `set` or `session` as a web write sees it: a set is never replaced, a session only hidden or shown with its stored data; anything else is refused (`logged_record`). | Pulled record |
 | Sync marks | `meta.json`'s acknowledged sequence number, pull cursor and database id, written together. | |
 | Server address | The server's host and port as typed on the device; plain HTTP. | |
 | Refused record | An own record the server refuses with `invalid_record` at the batch's first place: the device skips it (its acknowledged sequence number moves past it), keeps it in the journal and counts it on the Server page. | |

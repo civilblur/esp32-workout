@@ -84,3 +84,38 @@ pub fn purge_expired_sessions(c: &Connection, now_ms: i64) -> Result<(), StoreEr
     )?;
     Ok(())
 }
+
+pub fn password_hash(c: &Connection, account_id: i64) -> Result<Option<String>, StoreError> {
+    Ok(c.query_row(
+        "SELECT password_hash FROM accounts WHERE id = ?1",
+        [account_id],
+        |r| r.get(0),
+    )
+    .optional()?)
+}
+
+pub fn set_password(c: &Connection, account_id: i64, phc: &str) -> Result<(), StoreError> {
+    c.execute(
+        "UPDATE accounts SET password_hash = ?1 WHERE id = ?2",
+        params![phc, account_id],
+    )?;
+    Ok(())
+}
+
+/// Ends every session of the account but the one with `keep_hash`; returns how many.
+pub fn delete_other_sessions(
+    c: &Connection,
+    account_id: i64,
+    keep_hash: &str,
+) -> Result<usize, StoreError> {
+    Ok(c.execute(
+        "DELETE FROM web_sessions WHERE account_id = ?1 AND token_hash <> ?2",
+        params![account_id, keep_hash],
+    )?)
+}
+
+/// False when no account has this (lowercased) name. Its sessions go with it (ON DELETE CASCADE). The id may be
+/// given to the next account made: whoever held it across an `.await` checks again before writing.
+pub fn remove(c: &Connection, username: &str) -> Result<bool, StoreError> {
+    Ok(c.execute("DELETE FROM accounts WHERE username = ?1", [username])? > 0)
+}

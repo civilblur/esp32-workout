@@ -5,7 +5,9 @@ use super::extract::{JsonBody, QueryParams};
 use crate::auth::{AnyAuth, DeviceAuth};
 use crate::error::ApiError;
 use crate::ids::is_id;
-use crate::protocol::{ChangesResponse, PULL_DEFAULT, PULL_MAX, PushRequest, PushResponse};
+use crate::protocol::{
+    ChangesResponse, Invalid, PULL_DEFAULT, PULL_MAX, PushRequest, PushResponse,
+};
 use crate::store::{self, ha_options, records};
 use axum::Json;
 use axum::extract::State;
@@ -13,7 +15,8 @@ use axum::http::StatusCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-fn too_large(e: ApiError) -> ApiError {
+/// A body over 1 MiB on a batch route (`/sync`, `/records`).
+pub(super) fn too_large(e: ApiError) -> ApiError {
     if e.code == "too_large" {
         ApiError::new(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -25,19 +28,22 @@ fn too_large(e: ApiError) -> ApiError {
     }
 }
 
+/// A batch fault as `{"error":code}`, a record fault as `invalid_record` with the code and index.
+pub(super) fn invalid(inv: Invalid) -> ApiError {
+    let status = StatusCode::from_u16(inv.status).unwrap_or(StatusCode::UNPROCESSABLE_ENTITY);
+    match inv.index {
+        Some(i) => ApiError::new(status, "invalid_record", inv.code).with_index(i),
+        None => ApiError::new(status, inv.code, inv.detail),
+    }
+}
+
 pub async fn push(
     _auth: DeviceAuth,
     State(state): State<AppState>,
     body: Result<JsonBody<PushRequest>, ApiError>,
 ) -> Result<Json<PushResponse>, ApiError> {
     let JsonBody(req) = body.map_err(too_large)?;
-    if let Err(inv) = req.validate() {
-        let status = StatusCode::from_u16(inv.status).unwrap_or(StatusCode::UNPROCESSABLE_ENTITY);
-        return Err(match inv.index {
-            Some(i) => ApiError::new(status, "invalid_record", inv.code).with_index(i),
-            None => ApiError::new(status, inv.code, inv.detail),
-        });
-    }
+    req.validate().map_err(invalid)?;
     let now = state.clock.now_ms();
     // The reply is built only after apply_batch has committed (R42).
     let (out, db_id) = {
@@ -129,7 +135,11 @@ pub async fn get_ha_options(
     let row = ha_options::get(&state.store.lock())?;
     Ok(Json(match row {
         Some((body, at)) => {
-            let options: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            let Ok(options) = serde_json::from_str::<Value>(&body) else {
+                // Never the body: it names the home's devices.
+                eprintln!("ha-options body does not parse");
+                return Err(ApiError::internal());
+            };
             json!({"options": options, "updated_at_ms": at})
         }
         None => json!({"options": null, "updated_at_ms": null}),

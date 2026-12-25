@@ -1,7 +1,10 @@
 mod common;
-use common::{Auth, TestApp, cookie_pair};
+use common::{Auth, T0, TestApp, cookie_pair};
 use serde_json::json;
+use std::future::Future;
+use std::sync::atomic::{AtomicU64, Ordering};
 use workoutd::auth::SESSION_MS;
+use workoutd::store::accounts;
 
 fn creds(u: &str, p: &str) -> Option<serde_json::Value> {
     Some(json!({"username": u, "password": p}))
@@ -208,6 +211,10 @@ async fn credentials_rules() {
         ("a b", "secret1", "bad_username"),
         ("", "secret1", "bad_username"),
         (long_name.as_str(), "secret1", "bad_username"),
+        // A browser folds `.` and `..` out of a path, so such an account could never be removed.
+        (".", "secret1", "bad_username"),
+        ("..", "secret1", "bad_username"),
+        ("...", "secret1", "bad_username"),
     ] {
         let r = app
             .call("POST", "/api/v1/accounts", creds(u, p), &auth)
@@ -515,4 +522,416 @@ async fn unknown_names_never_evict_an_accounts_lockout() {
     assert_eq!((unknown.status, unknown.text), (known.status, known.text));
     app.clock.advance(900_001);
     assert_eq!(login("owner", "secret1").await.status, 200);
+}
+
+async fn guest_cookie(app: &TestApp, owner: &Auth) -> String {
+    let r = app
+        .call("POST", "/api/v1/accounts", creds("guest", "secret1"), owner)
+        .await;
+    assert_eq!(r.status, 201, "{}", r.text);
+    login_cookie(app, "guest", "secret1").await
+}
+
+async fn login_cookie(app: &TestApp, user: &str, password: &str) -> String {
+    let r = app
+        .call("POST", "/api/v1/login", creds(user, password), &Auth::None)
+        .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    cookie_pair(&r.headers)
+}
+
+fn change(current: &str, new: &str) -> Option<serde_json::Value> {
+    Some(json!({"current_password": current, "new_password": new}))
+}
+
+fn error_of(r: &common::Resp) -> (u16, Option<&str>) {
+    (r.status, r.json["error"].as_str())
+}
+
+async fn me_status(app: &TestApp, cookie: &str) -> u16 {
+    app.call("GET", "/api/v1/me", None, &Auth::Cookie(cookie.to_string()))
+        .await
+        .status
+}
+
+#[tokio::test]
+async fn password_change_needs_the_current_password() {
+    let app = TestApp::new();
+    let auth = Auth::Cookie(app.account_cookie().await);
+    let send = async |body| app.call("POST", "/api/v1/password", body, &auth).await;
+    let r = send(change("wrong1", "secret2")).await;
+    assert_eq!(error_of(&r), (401, Some("bad_login")));
+    // the current password is checked before the new one
+    let r = send(change("wrong1", "abc")).await;
+    assert_eq!(error_of(&r), (401, Some("bad_login")));
+    for bad in ["abc".to_string(), "p".repeat(129)] {
+        let r = send(change("secret1", &bad)).await;
+        assert_eq!(error_of(&r), (422, Some("bad_password")));
+    }
+    let r = send(change("secret1", "secret2")).await;
+    assert_eq!(r.status, 204, "{}", r.text);
+    assert_eq!(app.state.login_limiter.len(), 0);
+    login_cookie(&app, "owner", "secret2").await;
+    let r = app
+        .call(
+            "POST",
+            "/api/v1/login",
+            creds("owner", "secret1"),
+            &Auth::None,
+        )
+        .await;
+    assert_eq!(error_of(&r), (401, Some("bad_login")));
+    let r = app
+        .call(
+            "POST",
+            "/api/v1/password",
+            change("secret2", "secret1"),
+            &Auth::None,
+        )
+        .await;
+    assert_eq!(error_of(&r), (401, Some("unauthorized")));
+}
+
+#[tokio::test]
+async fn password_change_ends_other_sessions() {
+    let app = TestApp::new();
+    let c1 = app.account_cookie().await;
+    let c2 = login_cookie(&app, "owner", "secret1").await;
+    let guest = guest_cookie(&app, &Auth::Cookie(c1.clone())).await;
+    let r = app
+        .call(
+            "POST",
+            "/api/v1/password",
+            change("secret1", "secret2"),
+            &Auth::Cookie(c1.clone()),
+        )
+        .await;
+    assert_eq!(r.status, 204, "{}", r.text);
+    assert_eq!(me_status(&app, &c1).await, 200);
+    assert_eq!(me_status(&app, &c2).await, 401);
+    assert_eq!(me_status(&app, &guest).await, 200);
+}
+
+#[tokio::test]
+async fn wrong_current_passwords_are_rate_limited() {
+    let app = TestApp::new();
+    let auth = Auth::Cookie(app.account_cookie().await);
+    let send = async |body| app.call("POST", "/api/v1/password", body, &auth).await;
+    for _ in 0..5 {
+        let r = send(change("wrong1", "secret2")).await;
+        assert_eq!(error_of(&r), (401, Some("bad_login")));
+    }
+    let r = send(change("secret1", "secret2")).await;
+    assert_eq!(error_of(&r), (429, Some("rate_limited")));
+    // the same limiter guards the login
+    let r = app
+        .call(
+            "POST",
+            "/api/v1/login",
+            creds("owner", "secret1"),
+            &Auth::None,
+        )
+        .await;
+    assert_eq!(error_of(&r), (429, Some("rate_limited")));
+}
+
+#[tokio::test]
+async fn a_refused_new_password_is_not_a_wrong_guess() {
+    let app = TestApp::new();
+    let auth = Auth::Cookie(app.account_cookie().await);
+    for _ in 0..8 {
+        let r = app
+            .call("POST", "/api/v1/password", change("secret1", "abc"), &auth)
+            .await;
+        assert_eq!(error_of(&r), (422, Some("bad_password")));
+    }
+}
+
+#[tokio::test]
+async fn password_change_needs_json() {
+    let app = TestApp::new();
+    let auth = Auth::Cookie(app.account_cookie().await);
+    let body = serde_json::to_vec(&change("secret1", "secret2")).unwrap();
+    for content_type in ["text/plain", "application/x-www-form-urlencoded", ""] {
+        let r = app
+            .call_raw(
+                "POST",
+                "/api/v1/password",
+                content_type,
+                body.clone(),
+                &auth,
+            )
+            .await;
+        assert_eq!(error_of(&r), (415, Some("not_json")), "{content_type}");
+    }
+    let r = app
+        .call(
+            "POST",
+            "/api/v1/password",
+            change("secret1", &"x".repeat(5000)),
+            &auth,
+        )
+        .await;
+    assert_eq!(error_of(&r), (413, Some("too_large")));
+    login_cookie(&app, "owner", "secret1").await;
+}
+
+#[tokio::test]
+async fn remove_account() {
+    let app = TestApp::new();
+    let owner = Auth::Cookie(app.account_cookie().await);
+    let guest = guest_cookie(&app, &owner).await;
+    let guest2 = login_cookie(&app, "guest", "secret1").await;
+    let r = app
+        .call("DELETE", "/api/v1/accounts/guest", None, &owner)
+        .await;
+    assert_eq!(r.status, 204, "{}", r.text);
+    let r = app.call("GET", "/api/v1/accounts", None, &owner).await;
+    assert_eq!(r.json, json!({"accounts": ["owner"]}));
+    assert_eq!(me_status(&app, &guest).await, 401);
+    assert_eq!(me_status(&app, &guest2).await, 401);
+    let r = app.call("GET", "/api/v1/me", None, &owner).await;
+    assert_eq!(r.json, json!({"username": "owner"}));
+    // a new account under the removed id inherits no session
+    let r = app
+        .call("POST", "/api/v1/accounts", creds("late", "secret1"), &owner)
+        .await;
+    assert_eq!(r.status, 201);
+    assert_eq!(me_status(&app, &guest).await, 401);
+}
+
+#[tokio::test]
+async fn cannot_remove_yourself() {
+    let app = TestApp::new();
+    let owner = Auth::Cookie(app.account_cookie().await);
+    for path in ["/api/v1/accounts/owner", "/api/v1/accounts/Owner"] {
+        let r = app.call("DELETE", path, None, &owner).await;
+        assert_eq!(error_of(&r), (409, Some("cannot_remove_self")), "{path}");
+    }
+    let r = app.call("GET", "/api/v1/me", None, &owner).await;
+    assert_eq!(r.status, 200);
+}
+
+#[tokio::test]
+async fn removing_an_unknown_account_is_404() {
+    let app = TestApp::new();
+    let owner = Auth::Cookie(app.account_cookie().await);
+    let r = app
+        .call("DELETE", "/api/v1/accounts/nobody", None, &owner)
+        .await;
+    assert_eq!(error_of(&r), (404, Some("not_found")));
+    let r = app
+        .call("DELETE", "/api/v1/accounts/owner", None, &Auth::None)
+        .await;
+    assert_eq!(error_of(&r), (401, Some("unauthorized")));
+}
+
+/// On the single test worker a task that only yields runs many times while a hash runs elsewhere (from dozens on a
+/// loaded machine to thousands), and not at all when the hash blocks the worker.
+async fn yields_during<T>(work: impl Future<Output = T>) -> (T, u64) {
+    let n = Arc::new(AtomicU64::new(0));
+    let counter = n.clone();
+    let ticker = tokio::spawn(async move {
+        loop {
+            counter.fetch_add(1, Ordering::SeqCst);
+            tokio::task::yield_now().await;
+        }
+    });
+    let out = work.await;
+    ticker.abort();
+    (out, n.load(Ordering::SeqCst))
+}
+
+#[tokio::test]
+async fn argon2_runs_off_the_async_worker() {
+    let app = TestApp::new();
+    let token = app.setup_token();
+    let (r, n) = yields_during(app.call(
+        "POST",
+        "/api/v1/setup",
+        Some(json!({"username": "owner", "password": "secret1", "setup_token": token})),
+        &Auth::None,
+    ))
+    .await;
+    assert_eq!(r.status, 201);
+    assert!(n > 10, "setup: {n}");
+    let auth = Auth::Cookie(cookie_pair(&r.headers));
+    for (what, path, body, want) in [
+        ("login", "/api/v1/login", creds("owner", "secret1"), 200),
+        (
+            "unknown name",
+            "/api/v1/login",
+            creds("nobody", "secret1"),
+            401,
+        ),
+        (
+            "impossible name",
+            "/api/v1/login",
+            creds("a b", "secret1"),
+            401,
+        ),
+        ("create", "/api/v1/accounts", creds("guest", "secret1"), 201),
+        (
+            "change",
+            "/api/v1/password",
+            change("secret1", "secret2"),
+            204,
+        ),
+    ] {
+        let (r, n) = yields_during(app.call("POST", path, body, &auth)).await;
+        assert_eq!(r.status, want, "{what}: {}", r.text);
+        assert!(n > 10, "{what}: {n}");
+    }
+}
+
+/// Runs `change_store` while the request is waiting for its hash: `join!` polls the request first, which runs up
+/// to the hand-off to the blocking pool.
+async fn during_the_hash(
+    request: impl Future<Output = common::Resp>,
+    change_store: impl FnOnce(),
+) -> common::Resp {
+    tokio::join!(request, async { change_store() }).0
+}
+
+/// Removes `name` and creates `late`, which SQLite gives the same id.
+fn replace_account(app: &TestApp, name: &str) {
+    let conn = app.state.store.lock();
+    let (old, _) = accounts::find(&conn, name).unwrap().unwrap();
+    assert!(accounts::remove(&conn, name).unwrap());
+    let new = accounts::create(&conn, "late", "no-such-hash", T0).unwrap();
+    assert_eq!(new, Some(old), "the id is reused");
+}
+
+fn sessions_of(app: &TestApp, name: &str) -> i64 {
+    app.state
+        .store
+        .lock()
+        .query_row(
+            "SELECT COUNT(*) FROM web_sessions s JOIN accounts a ON a.id = s.account_id \
+             WHERE a.username = ?1",
+            [name],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_login_in_flight_gets_no_session_on_another_account() {
+    let app = TestApp::new();
+    let owner = Auth::Cookie(app.account_cookie().await);
+    guest_cookie(&app, &owner).await;
+    let r = during_the_hash(
+        app.call(
+            "POST",
+            "/api/v1/login",
+            creds("guest", "secret1"),
+            &Auth::None,
+        ),
+        || replace_account(&app, "guest"),
+    )
+    .await;
+    assert_eq!(error_of(&r), (401, Some("bad_login")));
+    assert_eq!(sessions_of(&app, "late"), 0);
+}
+
+#[tokio::test]
+async fn a_login_in_flight_does_not_outlive_a_password_change() {
+    let app = TestApp::new();
+    app.account_cookie().await;
+    let r = during_the_hash(
+        app.call(
+            "POST",
+            "/api/v1/login",
+            creds("owner", "secret1"),
+            &Auth::None,
+        ),
+        || {
+            let conn = app.state.store.lock();
+            let (id, _) = accounts::find(&conn, "owner").unwrap().unwrap();
+            accounts::set_password(&conn, id, "another-hash").unwrap();
+        },
+    )
+    .await;
+    assert_eq!(error_of(&r), (401, Some("bad_login")));
+    assert_eq!(sessions_of(&app, "owner"), 1);
+}
+
+#[tokio::test]
+async fn a_password_change_in_flight_never_touches_another_account() {
+    let app = TestApp::new();
+    let owner = Auth::Cookie(app.account_cookie().await);
+    let guest = Auth::Cookie(guest_cookie(&app, &owner).await);
+    let r = during_the_hash(
+        app.call(
+            "POST",
+            "/api/v1/password",
+            change("secret1", "secret2"),
+            &guest,
+        ),
+        || replace_account(&app, "guest"),
+    )
+    .await;
+    assert_eq!(error_of(&r), (401, Some("unauthorized")));
+    let (_, phc) = accounts::find(&app.state.store.lock(), "late")
+        .unwrap()
+        .unwrap();
+    assert_eq!(phc, "no-such-hash");
+}
+
+#[tokio::test]
+async fn a_removed_account_cannot_finish_adding_one() {
+    let app = TestApp::new();
+    let owner = Auth::Cookie(app.account_cookie().await);
+    let guest = Auth::Cookie(guest_cookie(&app, &owner).await);
+    let r = during_the_hash(
+        app.call(
+            "POST",
+            "/api/v1/accounts",
+            creds("backdoor", "secret1"),
+            &guest,
+        ),
+        || {
+            accounts::remove(&app.state.store.lock(), "guest").unwrap();
+        },
+    )
+    .await;
+    assert_eq!(error_of(&r), (401, Some("unauthorized")));
+    let names = accounts::list(&app.state.store.lock()).unwrap();
+    assert_eq!(names, ["owner"]);
+}
+
+/// The first account goes through the same name check.
+#[tokio::test]
+async fn the_first_account_cannot_be_named_with_dots_only() {
+    let app = TestApp::new();
+    for name in [".", "..", "..."] {
+        let body =
+            json!({"username": name, "password": "secret1", "setup_token": app.setup_token()});
+        let r = app
+            .call("POST", "/api/v1/setup", Some(body), &Auth::None)
+            .await;
+        assert_eq!(
+            (r.status, r.json["error"].as_str()),
+            (422, Some("bad_username")),
+            "{name:?}"
+        );
+    }
+    let r = app.call("GET", "/api/v1/setup", None, &Auth::None).await;
+    assert_eq!(r.json, json!({"needs_setup": true}));
+}
+
+/// What a browser makes of `/accounts/.` and `/accounts/..`: neither removes anything.
+#[tokio::test]
+async fn a_folded_delete_path_removes_nothing() {
+    let app = TestApp::new();
+    let auth = Auth::Cookie(app.account_cookie().await);
+    app.call("POST", "/api/v1/accounts", creds("sam", "secret1"), &auth)
+        .await;
+    let before = app.call("GET", "/api/v1/accounts", None, &auth).await.json;
+    for path in ["/api/v1/accounts/", "/api/v1/", "/api/v1/accounts"] {
+        let r = app.call("DELETE", path, None, &auth).await;
+        assert!(matches!(r.status, 404 | 405), "{path}: {}", r.status);
+    }
+    let after = app.call("GET", "/api/v1/accounts", None, &auth).await.json;
+    assert_eq!(before, after);
 }

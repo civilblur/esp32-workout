@@ -127,7 +127,7 @@ with the background and clipped the same way (corner 15 px). Never `border` + `c
 
 ## Muscle group icons (owner, 2026-12-24)
 
-A body map in the same thin-line style: an angular figure, front or back view (40 × 72 units). The exercise's
+A body map in the same thin-line style: an angular figure, front or back view (36 × 36 units). The exercise's
 primary group is filled solid in its group colour (below), secondary groups in the same colour at 50 % with a solid
 outline, the rest outlined. One exercise: the view that holds its primary group. A routine: front and back side
 by side. Mockup component: `docs/mockups/project/MuscleIcon.dc.html`; sheet: `MuscleIcons.dc.html`.

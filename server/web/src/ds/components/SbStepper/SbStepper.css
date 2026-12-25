@@ -1,0 +1,59 @@
+/* The web mockups' stepper: one outline around − value +, 136 px at its narrowest (WebEquipment's OWNED column); the
+   value takes what a wider place gives (WebSettings). */
+@layer components {
+  [data-component="SbStepper"] {
+    display: inline-grid;
+    /* approved-override: the 44 px buttons and the mockups' 46 px value */
+    grid-template-columns: 44px minmax(46px, 1fr) 44px;
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid rgb(var(--sb-color-outline));
+  }
+
+  [data-component="SbStepper"][data-size="lg"] {
+    /* approved-override: WebExercises' phone editor, 56 px buttons */
+    grid-template-columns: 56px minmax(46px, 1fr) 56px;
+  }
+
+  [data-component="SbStepper"][data-size="lg"] > [data-component="SbIconButton"] {
+    /* approved-override: WebExercises' phone editor, 56 px buttons */
+    width: 56px;
+    /* approved-override: and 48 px high */
+    height: 48px;
+  }
+
+  [data-component="SbStepper"][data-size="xl"] {
+    /* approved-override: WebEquipment's calculator, 56 px buttons */
+    grid-template-columns: 56px minmax(46px, 1fr) 56px;
+  }
+
+  [data-component="SbStepper"][data-size="xl"] > [data-component="SbIconButton"] {
+    /* approved-override: WebEquipment's calculator, 56 px buttons */
+    width: 56px;
+    /* approved-override: and as high */
+    height: 56px;
+  }
+
+  [data-component="SbStepper"] > [data-part="value"] {
+    display: flex;
+    /* As high as the buttons; the number and its unit (`text`, on one baseline) sit in the middle of it. */
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    cursor: default;
+  }
+
+  /* The value is focusable but not pressable: the state layer's ring, no tint. */
+  [data-component="SbStepper"] > [data-part="value"]::before {
+    content: none;
+  }
+
+  [data-component="SbStepper"][data-disabled] {
+    border-color: rgb(var(--sb-color-disabled));
+  }
+
+  [data-component="SbStepper"][data-disabled] > [data-part="value"] {
+    color: rgb(var(--sb-color-disabled));
+  }
+}

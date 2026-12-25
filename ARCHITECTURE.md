@@ -9,7 +9,7 @@ The general rules the firmware follows (feature slices, layers, purity, one main
 | Folder | What |
 | --- | --- |
 | `firmware/` | The ESP-IDF project for the device (`firmware/README.md`) |
-| `server/` | The sync server and graphs page, one Docker container (`server/README.md`) |
+| `server/` | The sync server and its web app, one Docker container (`server/README.md`) |
 | `protocol/` | The sync API contract and JSON fixtures shared by both sides (`protocol/README.md`) |
 | `docs/` | Everything below |
 
@@ -42,11 +42,28 @@ The general rules the firmware follows (feature slices, layers, purity, one main
 | `seed` | Applies `protocol/seed.json` on every start (an edit or hide wins) |
 | `auth`, `pairing`, `ids`, `clock` | Password and token hashing, the login limiter, pairing codes, random ids, the time source |
 | `api/` | HTTP handlers and the router; `extract` gives rejections the API's error shape |
+| `api/records` | `POST /api/v1/records`, the web app's edits (web writes) |
+| `api/web` | Serves the web app embedded from `web/dist`, or the placeholder page without a build |
 | `stats/` | The data points behind the graphs |
 | `error` | Store and API errors |
 
 `protocol/`: `README.md` (the contract), `seed.json` (the seed data for both sides), `fixtures/` (example requests,
 replies and records, `conflicts.json`), read by the server's tests and the firmware's host tests.
+
+## Web app
+
+`server/web/src/` (`docs/features/web-app.md`; the design system's own index: `server/web/docs/README.md`).
+
+| Folder | What |
+| --- | --- |
+| `ds/` | The design system, prefix `Sb`: `foundation/`, `tokens/`, `locales/`, `components/SbX/`, the development `showcase/`; `index.ts` is the only entry the app imports |
+| `api/` | The typed HTTP client |
+| `model/` | Records, the replica and the rules (suggestion, dumbbell plan, summary, days, kg) |
+| `app/` | Copy, router, login, the frame, pages and app graphics |
+| `pwa/` | The service worker and its registration |
+
+Beside it in `server/web/`: `scripts/` (token generator, layer, style and build checks), `test/` (setup, fakes and the
+server harness), `public/` (manifest and icon), `placeholder/` (the page served without a build).
 
 ## Firmware components
 

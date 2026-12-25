@@ -8,6 +8,8 @@ pub enum StoreError {
     Sqlite(rusqlite::Error),
     Migration(String),
     Io(std::io::Error),
+    /// A store invariant broke (such as a web write that cannot win); answered as 500 `internal`.
+    Internal(String),
 }
 
 impl From<rusqlite::Error> for StoreError {
@@ -22,6 +24,7 @@ impl std::fmt::Display for StoreError {
             StoreError::Sqlite(e) => write!(f, "sqlite: {e}"),
             StoreError::Migration(m) => write!(f, "migration: {m}"),
             StoreError::Io(e) => write!(f, "io: {e}"),
+            StoreError::Internal(m) => write!(f, "internal: {m}"),
         }
     }
 }
@@ -49,6 +52,14 @@ impl ApiError {
         self.index = Some(i);
         self
     }
+    /// The cause is for the log, never for the reply.
+    pub fn internal() -> ApiError {
+        ApiError::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            "internal error",
+        )
+    }
     pub fn unauthorized() -> ApiError {
         ApiError::new(
             StatusCode::UNAUTHORIZED,
@@ -71,10 +82,6 @@ impl IntoResponse for ApiError {
 impl From<StoreError> for ApiError {
     fn from(e: StoreError) -> Self {
         eprintln!("internal error: {e}");
-        ApiError::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "internal",
-            "internal error",
-        )
+        ApiError::internal()
     }
 }

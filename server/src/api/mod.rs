@@ -1,10 +1,12 @@
 use crate::auth::LoginLimiter;
 use crate::clock::Clock;
+use crate::error::ApiError;
 use crate::pairing::Pairing;
 use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES};
 use crate::store::Store;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
+use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use std::sync::{Arc, Mutex};
 
@@ -12,6 +14,7 @@ pub mod accounts;
 pub mod extract;
 pub mod health;
 pub mod pairing;
+pub mod records;
 pub mod stats;
 pub mod sync;
 pub mod web;
@@ -53,6 +56,14 @@ impl AppState {
     }
 }
 
+async fn method_not_allowed() -> ApiError {
+    ApiError::new(
+        StatusCode::METHOD_NOT_ALLOWED,
+        "method_not_allowed",
+        "method not allowed on this path",
+    )
+}
+
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/health", get(health::health))
@@ -74,6 +85,11 @@ pub fn router(state: AppState) -> Router {
                 .post(accounts::create)
                 .layer(DefaultBodyLimit::max(CREDENTIALS_LIMIT)),
         )
+        .route("/api/v1/accounts/{username}", delete(accounts::remove))
+        .route(
+            "/api/v1/password",
+            post(accounts::change_password).layer(DefaultBodyLimit::max(CREDENTIALS_LIMIT)),
+        )
         .route("/api/v1/pairing-codes", post(pairing::issue_code))
         .route("/api/v1/pair", post(pairing::pair))
         .route("/api/v1/device", get(pairing::device))
@@ -85,6 +101,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/changes", get(sync::changes))
         .route(
+            "/api/v1/records",
+            post(records::write).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
+        )
+        .route(
             "/api/v1/ha-options",
             get(sync::get_ha_options)
                 .put(sync::put_ha_options)
@@ -95,5 +115,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/stats/exercises", get(stats::exercises))
         .route("/api/v1/stats/exercises/{id}", get(stats::exercise))
         .fallback(web::fallback)
+        // After the routes: it covers only those already added.
+        .method_not_allowed_fallback(method_not_allowed)
         .with_state(state)
 }

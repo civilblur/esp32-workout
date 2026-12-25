@@ -1,0 +1,257 @@
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { fakeApi } from '../../../../test/fakeApi';
+import { fakeServer } from '../../../../test/fakeServer';
+import { setTestWidth } from '../../../../test/setup';
+import { seedRecords } from '../../../../test/snapshot';
+import { ApiError, type ApiClient } from '../../../api/client';
+import { SbProvider } from '../../../ds';
+import { Replica } from '../../../model/replica';
+import { ReplicaProvider } from '../../../model/ReplicaProvider';
+import { AppFrame } from '../../AppFrame';
+import { AppServicesProvider } from '../../context';
+import { copy } from '../../copy';
+
+const words = copy.exercises;
+const idOf = (name: string) => seedRecords.find((r) => r.kind === 'exercise' && r.data.name === name)!.id;
+
+async function open(path: string, width = 1280, overrides: Partial<ApiClient> = {}) {
+  setTestWidth(width);
+  history.replaceState(null, '', path);
+  const backend = fakeServer();
+  const api = fakeApi({ changes: backend.changes, writeRecords: backend.writeRecords, ...overrides });
+  const replica = new Replica(api);
+  await replica.load();
+  render(
+    <SbProvider>
+      <AppServicesProvider api={api} now={() => 0}>
+        <ReplicaProvider replica={replica}>
+          <AppFrame username="alex" onLogOut={() => {}} />
+        </ReplicaProvider>
+      </AppServicesProvider>
+    </SbProvider>,
+  );
+  await act(async () => {});
+  return { user: userEvent.setup(), api, replica, backend };
+}
+
+afterEach(() => history.replaceState(null, '', '/'));
+
+const nameField = () => screen.getByRole('textbox', { name: words.name });
+const save = () => screen.getByRole('button', { name: /^Save / });
+const rows = () => within(screen.getByRole('list', { name: words.list })).getAllByRole('link');
+const row = (name: string) => rows().find((r) => r.getAttribute('aria-label')!.startsWith(`${name},`))!;
+const written = (api: ApiClient) => vi.mocked(api.writeRecords).mock.calls.map(([writes]) => writes);
+
+test('wide lists the exercises beside the first one', async () => {
+  await open('/exercises');
+  expect(location.pathname).toBe(`/exercises/${idOf('Bench press')}`);
+  expect(rows()).toHaveLength(15);
+  expect(screen.getByText(words.count(15))).toBeInTheDocument();
+  expect(row('Bench press')).toHaveAttribute('aria-current', 'true');
+  expect(row('Shoulder press')).toHaveAccessibleName('Shoulder press, Shoulders, used in Routine B');
+  expect(row('Shoulder press')).toHaveTextContent('Shoulders + triceps');
+  expect(row('Biceps curls')).toHaveTextContent('Routine A (A1), Routine B (B1)');
+  expect(row('Biceps curls')).toHaveTextContent('Dumbbell');
+  expect(nameField()).toHaveValue('Bench press');
+  expect(save()).toBeDisabled();
+});
+
+test('search filters by name', async () => {
+  const { user } = await open('/exercises');
+  await user.type(screen.getByRole('searchbox', { name: words.search }), 'PRESS');
+  expect(rows().map((r) => r.getAttribute('aria-label')!.split(',')[0])).toEqual([
+    'Bench press',
+    'Decline press',
+    'Shoulder press',
+  ]);
+  // The search stays while another row is opened.
+  await user.click(row('Shoulder press'));
+  expect(nameField()).toHaveValue('Shoulder press');
+  expect(rows()).toHaveLength(3);
+});
+
+test('editing and saving writes one record with its base', async () => {
+  const { user, api, replica } = await open(`/exercises/${idOf('Shoulder press')}`);
+  const before = replica.snapshot().exercises.find((e) => e.name === 'Shoulder press')!;
+  await user.clear(nameField());
+  await user.type(nameField(), 'Overhead press ');
+  expect(screen.getByRole('status')).toHaveTextContent(copy.unsaved);
+  await user.click(save());
+  expect(written(api)).toEqual([
+    [
+      expect.objectContaining({
+        id: before.id,
+        kind: 'exercise',
+        hidden: false,
+        base_change_no: before.changeNo,
+        data: expect.objectContaining({ name: 'Overhead press', picture: 'shoulder-press' }),
+      }),
+    ],
+  ]);
+  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  expect(nameField()).toHaveValue('Overhead press');
+  expect(save()).toBeDisabled();
+});
+
+test('the form edits groups, equipment, rest and note', async () => {
+  const { user, api } = await open(`/exercises/${idOf('Shoulder press')}`);
+  const chips = () => within(screen.getByRole('group', { name: words.secondary })).getAllByRole('button');
+  expect(chips()).toHaveLength(11);
+  expect(chips().map((c) => c.textContent)).not.toContain('Shoulders');
+  await user.selectOptions(screen.getByRole('combobox', { name: words.primary }), 'Triceps');
+  // The primary group leaves the secondary ones.
+  expect(chips().map((c) => c.textContent)).not.toContain('Triceps');
+  await user.click(screen.getByRole('button', { name: 'Chest' }));
+  await user.selectOptions(screen.getByRole('combobox', { name: words.equipment }), 'Barbell');
+  expect(screen.getByRole('spinbutton', { name: words.rest })).toHaveTextContent('1:30');
+  await user.click(screen.getByRole('button', { name: words.restLonger }));
+  await user.type(screen.getByRole('textbox', { name: words.note }), 'Slow');
+  await user.click(save());
+  expect(written(api)[0]![0]!.data).toMatchObject({
+    primary: 'triceps',
+    secondary: ['chest'],
+    equipment: 'barbell',
+    dumbbells: 1,
+    handle_id: null,
+    rest_s: 105,
+    note: 'Slow',
+  });
+});
+
+test('save_stale_keeps_the_draft', async () => {
+  const writeRecords = vi.fn<ApiClient['writeRecords']>();
+  const { user, backend } = await open(`/exercises/${idOf('Shoulder press')}`, 1280, { writeRecords });
+  const id = idOf('Shoulder press');
+  writeRecords.mockImplementationOnce(() => {
+    backend.change(id, { rest_s: 30, from_device: 7 });
+    return Promise.reject(new ApiError(409, 'stale', '', 0));
+  });
+  writeRecords.mockImplementation(backend.writeRecords);
+  await user.clear(nameField());
+  await user.type(nameField(), 'Overhead press');
+  await user.click(save());
+  expect(screen.getByRole('alert')).toHaveTextContent(copy.stale);
+  expect(nameField()).toHaveValue('Overhead press');
+  await user.click(save());
+  const [[second]] = writeRecords.mock.calls[1]!;
+  expect(second).toMatchObject({
+    base_change_no: seedRecords.length + 1,
+    // The later change wins; the other writer's unknown key stays.
+    data: { name: 'Overhead press', rest_s: 90, from_device: 7 },
+  });
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('a save that fails says so and keeps the draft', async () => {
+  const { user } = await open(`/exercises/${idOf('Shoulder press')}`, 1280, {
+    writeRecords: () => Promise.reject(new ApiError(422, 'invalid_record', '', 0)),
+  });
+  await user.type(nameField(), '!');
+  await user.click(save());
+  expect(screen.getByRole('alert')).toHaveTextContent(copy.saveFailed);
+  expect(nameField()).toHaveValue('Shoulder press!');
+  expect(save()).toBeEnabled();
+});
+
+test('a change from the device shows while nothing is edited', async () => {
+  const { replica, backend } = await open(`/exercises/${idOf('Shoulder press')}`);
+  backend.change(idOf('Shoulder press'), { note: 'From the device' });
+  await act(() => replica.refresh());
+  expect(screen.getByRole('textbox', { name: words.note })).toHaveValue('From the device');
+});
+
+test('a new exercise needs a name and a group, then opens as stored', async () => {
+  const { user, api } = await open('/exercises');
+  await user.click(screen.getByRole('button', { name: words.newExercise }));
+  expect(location.pathname).toBe('/exercises/new');
+  expect(screen.getByRole('status')).toHaveTextContent(words.newStatus);
+  expect(screen.queryByRole('button', { name: words.delete })).not.toBeInTheDocument();
+  expect(screen.getByText(words.noPicture)).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: words.saveNewLabel }));
+  expect(screen.getByText(words.nameError)).toBeInTheDocument();
+  expect(screen.getByText(words.primaryError)).toBeInTheDocument();
+  expect(api.writeRecords).not.toHaveBeenCalled();
+  await user.type(nameField(), "Farmer's walk");
+  await user.selectOptions(screen.getByRole('combobox', { name: words.primary }), 'Forearms');
+  await user.click(screen.getByRole('button', { name: words.saveNewLabel }));
+  const write = written(api)[0]![0];
+  expect(write).toMatchObject({ kind: 'exercise', base_change_no: 0, data: { name: "Farmer's walk", dumbbells: 2 } });
+  expect(location.pathname).toBe(`/exercises/${write!.id}`);
+  expect(nameField()).toHaveValue("Farmer's walk");
+  expect(rows()).toHaveLength(16);
+  expect(row("Farmer's walk")).toHaveTextContent(words.notInRoutine);
+});
+
+test('leaving with changes asks first', async () => {
+  const { user } = await open(`/exercises/${idOf('Shoulder press')}`);
+  await user.type(nameField(), '!');
+  await user.click(row('Bench press'));
+  const dialog = screen.getByRole('alertdialog', { name: copy.leave.title });
+  await user.click(within(dialog).getByRole('button', { name: copy.leave.leave }));
+  expect(nameField()).toHaveValue('Bench press');
+  await user.click(row('Shoulder press'));
+  expect(nameField()).toHaveValue('Shoulder press');
+});
+
+test('delete asks first and names the routines', async () => {
+  const { user, api } = await open(`/exercises/${idOf('Shoulder press')}`);
+  await user.click(screen.getByRole('button', { name: 'Delete shoulder press' }));
+  const dialog = screen.getByRole('alertdialog', { name: 'Delete shoulder press?' });
+  expect(dialog).toHaveTextContent('It leaves Routine B. The sets you logged with it stay in your history.');
+  expect(api.writeRecords).not.toHaveBeenCalled();
+  await user.click(within(dialog).getByRole('button', { name: words.deleteConfirm }));
+  expect(written(api)).toHaveLength(1);
+  expect(written(api)[0]!.map((w) => [w.kind, w.hidden])).toEqual([
+    ['exercise', true],
+    ['routine', false],
+  ]);
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(rows()).toHaveLength(14);
+  expect(nameField()).toHaveValue('Bench press');
+});
+
+test('a delete that fails says so', async () => {
+  const { user } = await open(`/exercises/${idOf('Shoulder press')}`, 1280, {
+    writeRecords: () => Promise.reject(new ApiError(409, 'stale', '', 0)),
+  });
+  await user.click(screen.getByRole('button', { name: 'Delete shoulder press' }));
+  await user.click(screen.getByRole('button', { name: words.deleteConfirm }));
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent(words.deleteFailed);
+  expect(rows()).toHaveLength(15);
+});
+
+test('the phone has a list page and an editor page', async () => {
+  const { user } = await open('/exercises', 390);
+  expect(location.pathname).toBe('/exercises');
+  expect(screen.queryByRole('textbox', { name: words.name })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: words.newExercise })).toHaveTextContent(words.newShort);
+  expect(document.querySelector('[data-component="SbPage"] > [data-part="body"]')).toHaveClass('px-0');
+  expect(row('Bench press')).toHaveAttribute('data-size', 'md');
+  expect(row('Bench press')).toHaveAttribute('data-truncate');
+  await user.click(row('Shoulder press'));
+  expect(location.pathname).toBe(`/exercises/${idOf('Shoulder press')}`);
+  expect(screen.queryByRole('list', { name: words.list })).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Shoulder press');
+  expect(document.querySelector('[data-component="SbStepper"]')).toHaveAttribute('data-size', 'lg');
+  // The bar's link; the EXERCISES tab has the same name.
+  await user.click(within(screen.getByRole('banner')).getByRole('link', { name: words.back }));
+  expect(location.pathname).toBe('/exercises');
+  await user.click(screen.getByRole('button', { name: words.newExercise }));
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(words.newExercise);
+});
+
+test('an address without an exercise goes to the list', async () => {
+  await open(`/exercises/${'0'.repeat(32)}`, 390);
+  expect(location.pathname).toBe('/exercises');
+});
+
+test("an exercise without a picture draws its muscles, named by its groups", async () => {
+  const { user } = await open('/exercises/new');
+  await user.selectOptions(screen.getByRole('combobox', { name: words.primary }), 'Forearms');
+  expect(within(screen.getByRole('group', { name: words.picture })).getByRole('img')).toHaveAccessibleName(
+    copy.trains('Forearms'),
+  );
+});

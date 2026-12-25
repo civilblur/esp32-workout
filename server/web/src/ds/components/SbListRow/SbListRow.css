@@ -1,0 +1,99 @@
+/* The mockups' list rows: a line above the first and under each, a 2 px mark at the start of the chosen one. The mark's
+   place is always there, so choosing moves nothing. */
+@layer components {
+  [data-component="SbListRow"] {
+    display: flex;
+    align-items: center;
+    gap: var(--sb-space-md);
+    width: 100%;
+    /* approved-override: the 56 px row from DESIGN-LANGUAGE */
+    min-height: 56px;
+    padding-block: var(--sb-space-xs);
+    /* approved-override: the 2 px mark is part of the padding */
+    padding-inline: calc(var(--sb-space-md) - 2px) var(--sb-space-md);
+    border: 0;
+    /* approved-override: the 2 px mark */
+    border-inline-start: 2px solid transparent;
+    /* approved-override: a hairline's 1 px */
+    border-bottom: 1px solid rgb(var(--sb-color-outline));
+    background-color: transparent;
+    color: rgb(var(--sb-color-on-surface));
+    text-align: start;
+  }
+
+  @container sb-shell (min-width: 600px) {
+    [data-component="SbListRow"] {
+      /* approved-override: the 2 px mark is part of the padding */
+      padding-inline: calc(var(--sb-space-lg) - 2px) var(--sb-space-lg);
+    }
+  }
+
+  /* A list opens with a line: a row with no row before it, its own or its list item's. */
+  [data-component="SbListRow"]:not([data-component="SbListRow"] + *, li + li > *) {
+    /* approved-override: a hairline's 1 px */
+    border-top: 1px solid rgb(var(--sb-color-outline));
+  }
+
+  [data-component="SbListRow"][data-selected] {
+    border-inline-start-color: rgb(var(--sb-color-accent));
+    background-image: var(--sb-gradient-accent-fade);
+  }
+
+  /* Inside the row: a ring outside it would be cut off by a card's corner. */
+  [data-component="SbListRow"].sb-state-layer:focus-visible {
+    /* approved-override: the focus ring's 2 px, drawn inwards */
+    outline-offset: -2px;
+  }
+
+  [data-component="SbListRow"] > [data-part="content"] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  [data-component="SbListRow"] [data-part="title"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--sb-space-xs);
+  }
+
+  /* One line: the tag stays whole and the label gives way. */
+  [data-component="SbListRow"][data-truncate] [data-part="title"] {
+    flex-wrap: nowrap;
+  }
+
+  [data-component="SbListRow"] [data-part="badge"] {
+    flex-shrink: 0;
+  }
+
+  [data-component="SbListRow"] > [data-part="start"],
+  [data-component="SbListRow"] > [data-part="end"] {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--sb-space-xs);
+  }
+
+  [data-component="SbListRow"] > [data-part="value"] {
+    min-width: 0;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  [data-component="SbListRow"][data-truncate] > [data-part="value"] {
+    /* approved-override: a long cut value leaves the label its room */
+    max-width: 40%;
+  }
+}
+
+/* In the utilities layer: it has to beat the label's type utility. */
+@layer utilities {
+  [data-component="SbListRow"][data-size="md"] [data-part="label"] {
+    /* approved-override: the exercise list's 16/22 name (WebExercises), between the scale's 15 and 18 */
+    font-size: 1rem;
+    line-height: 22px;
+  }
+}

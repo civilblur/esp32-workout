@@ -36,6 +36,8 @@ pub struct Point {
     pub reps: i64,
     pub volume_g: i64,
     pub best: bool,
+    /// The point's session; `None` for a month, which has several.
+    pub session_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -69,7 +71,6 @@ fn sessions_of(h: &History, id: &str) -> Vec<SessionTop> {
     let Some(ex) = h.exercises.get(id) else {
         return Vec::new();
     };
-    let n = ex.multiplier();
     let mut by_session: BTreeMap<&str, Vec<&CountedSet>> = BTreeMap::new();
     for s in h.sets.iter().filter(|s| s.exercise_id == id) {
         by_session.entry(&s.session_id).or_default().push(s);
@@ -88,10 +89,9 @@ fn sessions_of(h: &History, id: &str) -> Vec<SessionTop> {
                 first_logged_ms: sets.iter().map(|s| s.logged_at_ms).min().unwrap_or(0),
                 session_id: sid.to_string(),
                 top: (top.weight_g, top.reps, top.logged_at_ms),
-                // Weights and reps are whatever a device sent: saturate, never wrap.
-                volume_g: sets.iter().fold(0i64, |sum, s| {
-                    sum.saturating_add(s.weight_g.saturating_mul(s.reps).saturating_mul(n))
-                }),
+                volume_g: sets
+                    .iter()
+                    .fold(0i64, |sum, s| sum.saturating_add(ex.set_volume_g(s))),
                 best: false,
             }
         })
@@ -161,6 +161,7 @@ pub fn exercise_series(h: &History, id: &str, range: Range, today: Day) -> Optio
                 reps: 0,
                 volume_g: 0,
                 best: false,
+                session_id: None,
             });
             p.volume_g = p.volume_g.saturating_add(s.volume_g);
             p.best |= s.best;
@@ -183,6 +184,7 @@ pub fn exercise_series(h: &History, id: &str, range: Range, today: Day) -> Optio
                 reps: s.top.1,
                 volume_g: s.volume_g,
                 best: s.best,
+                session_id: Some(s.session_id.clone()),
             })
             .collect()
     };

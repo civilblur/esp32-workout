@@ -1,0 +1,55 @@
+/* The mockups' segmented switch: one outline, the chosen segment in the accent fade. Each segment is a native radio,
+   unseen, over its label. */
+@layer components {
+  [data-component="SbSegmented"] {
+    display: flex;
+    flex-wrap: wrap;
+    max-width: 100%;
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid rgb(var(--sb-color-outline));
+  }
+
+  [data-component="SbSegmented"][data-width="full"] {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  [data-component="SbSegmented"] > [data-part="segment"] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    /* approved-override: the 44 px control */
+    min-height: 44px;
+    /* approved-override: WebStats' 56 px segment */
+    min-width: 56px;
+    padding-inline: var(--sb-space-sm);
+    text-align: center;
+    color: rgb(var(--sb-color-description));
+  }
+
+  [data-component="SbSegmented"][data-width="full"] > [data-part="segment"] {
+    min-width: 0;
+    padding-inline: var(--sb-space-2xs);
+  }
+
+  [data-component="SbSegmented"] > [data-part="segment"][data-selected] {
+    background-image: var(--sb-gradient-accent-fade);
+    color: rgb(var(--sb-color-accent-strong));
+  }
+
+  [data-component="SbSegmented"] > [data-part="segment"][data-disabled] {
+    background-image: none;
+    color: rgb(var(--sb-color-disabled));
+  }
+
+  [data-component="SbSegmented"] input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+}

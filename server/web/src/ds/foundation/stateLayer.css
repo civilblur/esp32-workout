@@ -1,0 +1,42 @@
+/* The one source of hover, pressed and focus for controls: class `sb-state-layer`. The hover and pressed tint is a
+   layer behind the content and above the control's own background, so text is never tinted. A wrapper of a native
+   input (SbRadio) takes its child's focus and disabled state. A busy or disabled control does not react. */
+@layer components {
+  .sb-state-layer {
+    position: relative;
+    isolation: isolate;
+    cursor: pointer;
+  }
+
+  .sb-state-layer::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    transition: background-color var(--sb-duration-short);
+  }
+
+  @media (hover: hover) {
+    .sb-state-layer:not(:disabled, [aria-busy="true"], [data-disabled]):hover::before {
+      background-color: rgb(var(--sb-color-on-surface) / var(--sb-opacity-hover));
+    }
+  }
+
+  .sb-state-layer:not(:disabled, [aria-busy="true"], [data-disabled]):active::before {
+    background-color: rgb(var(--sb-color-accent-container));
+  }
+
+  .sb-state-layer:focus-visible,
+  .sb-state-layer:has(> :focus-visible) {
+    /* approved-override: the focus ring's 2 px line and 2 px offset */
+    outline: 2px solid rgb(var(--sb-color-accent));
+    outline-offset: 2px;
+  }
+
+  .sb-state-layer:disabled,
+  .sb-state-layer[aria-busy="true"],
+  .sb-state-layer[data-disabled] {
+    cursor: default;
+  }
+}

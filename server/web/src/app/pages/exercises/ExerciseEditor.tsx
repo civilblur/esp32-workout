@@ -1,0 +1,102 @@
+/** One exercise's form (`WebExercises.dc.html`): a panel beside the list, or the phone's page. */
+import { SbBox, SbButton, SbCard, SbDivider, SbField, SbStepper, SbText } from '../../../ds';
+import type { Exercise } from '../../../model/records';
+import type { Snapshot } from '../../../model/replica';
+import { copy } from '../../copy';
+import { Warning } from '../../ServerBanner';
+import { renameExercise, usedIn, type ExerciseDraft, type validateExercise } from './exerciseDraft';
+import { EquipmentField, Group, MuscleFields, NoteField, PictureField } from './exerciseFields';
+
+const words = copy.exercises;
+
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+interface EditorProps {
+  snapshot: Snapshot;
+  draft: ExerciseDraft;
+  /** The record the draft is of; a new exercise has none. */
+  record: Exercise | undefined;
+  errors: ReturnType<typeof validateExercise>;
+  /** What went wrong with the last SAVE or DELETE. */
+  problem: string | null;
+  onChange: (draft: ExerciseDraft) => void;
+  onDelete: () => void;
+  wide: boolean;
+  /** Wide: the panel's title. */
+  title: string;
+}
+
+export function ExerciseEditor({ wide, title, ...form }: EditorProps) {
+  if (!wide) {
+    return (
+      <SbBox direction="column" gap="md">
+        <Form wide={false} {...form} />
+      </SbBox>
+    );
+  }
+  return (
+    <SbCard title={title} className="grow basis-[22rem]">
+      <Form wide {...form} />
+    </SbCard>
+  );
+}
+
+function Form({ snapshot, draft, record, errors, problem, onChange, onDelete, wide }: Omit<EditorProps, 'title'>) {
+  // Derived from the stored name, so typing through a name that happens to fit does not take a chosen short name.
+  const setName = (name: string) =>
+    onChange({ ...draft, name, short: record ? renameExercise(record, name).short : draft.short });
+
+  const rest = (
+    <Group label={words.rest} className="grow basis-36">
+      <SbStepper
+        label={words.rest}
+        value={draft.restS}
+        onValueChange={(restS) => onChange({ ...draft, restS })}
+        min={0}
+        max={600}
+        step={15}
+        format={mmss}
+        size={wide ? 'md' : 'lg'}
+        lessLabel={words.restShorter}
+        moreLabel={words.restLonger}
+      />
+    </Group>
+  );
+  const equipment = (
+    <EquipmentField draft={draft} onChange={onChange} snapshot={snapshot} className="grow-[2] basis-48" />
+  );
+
+  return (
+    <>
+      {problem && <Warning>{problem}</Warning>}
+      <SbField label={words.name} error={errors.name}>
+        <SbField.Input placeholder={words.namePlaceholder} value={draft.name} onValueChange={setName} />
+      </SbField>
+      <MuscleFields draft={draft} onChange={onChange} error={errors.primary} />
+      {wide ? (
+        <SbBox direction="row" gap="md" wrap>
+          {equipment}
+          {rest}
+        </SbBox>
+      ) : (
+        <>
+          {equipment}
+          {rest}
+        </>
+      )}
+      <NoteField draft={draft} onChange={onChange} error={errors.note} />
+      <PictureField draft={draft} />
+      {record && (
+        <>
+          <SbDivider />
+          <Group label={words.usedIn}>
+            <SbText variant="body">{usedIn(snapshot, record.id) ?? words.notInRoutine}</SbText>
+          </Group>
+          <SbBox>
+            <SbButton label={words.delete} ariaLabel={words.deleteLabel(record.name)} onClick={onDelete} />
+          </SbBox>
+        </>
+      )}
+    </>
+  );
+}

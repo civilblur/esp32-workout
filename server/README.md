@@ -1,7 +1,8 @@
 # server
 
-The sync server `workoutd` and graphs page: one Docker container on the home network. Built: store, seed data,
-accounts, pairing, sync API, stats data points, a placeholder page, daily backups. The web app is plan 5.
+The sync server `workoutd` and its web app: one Docker container on the home network. Built: store, seed data,
+accounts, pairing, sync API, web writes, stats data points, daily backups, and the web app (`web/dist`, embedded in the
+binary; without a build, a placeholder page). What the web app does: `docs/features/web-app.md`.
 
 Rust (owner, 2026-12-24): axum, serde, rusqlite (SQLite bundled); the web app in React + TypeScript (owner,
 2026-12-24), embedded in the binary. Design spec → "Server". API contract: `protocol/README.md`.
@@ -13,7 +14,7 @@ Rust (owner, 2026-12-24): axum, serde, rusqlite (SQLite bundled); the web app in
 | `tests/` | `cargo test` integration tests |
 | `tools/` | `vendor.sh`, `docker-build.sh`, `smoke.sh` |
 | `docker/` | The cargo config used inside the image build |
-| `web/` | The web app (React + TypeScript, Vite; built with the `new-component-framework` skill), plan 5 |
+| `web/` | The web app (React + TypeScript, Vite; built with the `new-component-framework` skill) |
 
 ## Run
 
@@ -21,9 +22,13 @@ From the repo root:
 
 ```
 server/tools/vendor.sh
-server/tools/docker-build.sh          # builds sibyl-workoutd:local with the network off; never `compose build`
+(cd server/web && npm ci)             # the web app's packages
+server/tools/docker-build.sh          # on a clean main: builds the web app, then the image with the network off; never `compose build`
 docker compose -f server/compose.yaml up -d
 ```
+
+The build tags `sibyl-workoutd:<short sha>`. `sibyl-workoutd:local`, the tag compose runs, comes only from a clean
+tree at main's commit.
 
 The container `server-workoutd-1` (service `workoutd`) listens on port 8787 and restarts unless stopped. It runs as uid 10001.
 
@@ -73,8 +78,11 @@ accepted again (revoke it again) and one paired since then has to be paired agai
 
 ## First account
 
-Until the web app's setup page exists (plan 5), use curl. The server prints `setup token: …` once per start while no
-account exists (`docker compose -f server/compose.yaml logs workoutd`).
+Open `http://<server>:8787`: while no account exists the page asks for a user name, a password and the SETUP TOKEN.
+The server prints `setup token: …` once per start while no account exists
+(`docker compose -f server/compose.yaml logs workoutd`). More accounts: Settings → ACCOUNTS.
+
+Without a browser, curl does the same:
 
 ```
 curl -c cookies.txt -H 'content-type: application/json' \
@@ -83,7 +91,8 @@ curl -c cookies.txt -H 'content-type: application/json' \
 
 ## Pairing a device
 
-A logged-in user asks for a code (6 digits, 10 minutes, single use); the device sends it and gets its token.
+A logged-in user asks for a code (6 digits, 10 minutes, single use); the device sends it and gets its token. In the
+web app: Settings → DEVICES → PAIR A DEVICE, and REMOVE revokes one. With curl:
 
 ```
 curl -b cookies.txt -X POST http://<server>:8787/api/v1/pairing-codes      # {"code":"…","expires_at_ms":…}
@@ -99,6 +108,14 @@ cd server
 cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
 cargo fmt --check
+```
+
+The web app, in `server/web` (after `npm ci`; more in `docs/DEVELOPMENT.md`, "Web app"):
+
+```
+npm run check          # typecheck, lint, tests
+npm run test:server    # the API client against a real workoutd on 127.0.0.1:18789, temp data folder
+npm run build          # into web/dist, then scripts/check-dist.ts
 ```
 
 Host builds use the normal cargo registry with `--locked` (R2): `vendor/` is not needed. `tools/vendor.sh` makes the

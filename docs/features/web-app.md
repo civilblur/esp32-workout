@@ -1,0 +1,74 @@
+# Web app
+
+The web page of `workoutd`: the full interface for editing and graphs, where the device is the simplified one
+(GLOSSARY "Web app"). React + TypeScript in `server/web`, built by Vite and embedded in the server binary, so the one
+Docker container serves it on port 8787. Mockups: `docs/mockups/project/Web*.dc.html`, widths in
+`docs/mockups/RESPONSIVE.md`: wide from 900 px (side menu), medium 600–899, phone below 600 (tab bar).
+
+## Pages
+
+| Page | Address | What it does |
+| --- | --- | --- |
+| Log in, First account | any, before the app | While no account exists, the first account is made here; it asks for the SETUP TOKEN, which is in the server's log at start (`server/README.md`, "First account"). Otherwise LOG IN |
+| Dashboard | `/` | This week against the weekly target, the next routine with its reason, the last session, the training-days map and the year's fulfilled weeks |
+| Stats | `/stats`, `?range=4w`, `6m`, `1y`, `all` (12W without one) | A card per exercise that opens a large chart (TOP SET or VOLUME); muscle groups per week (Sets or Volume); consistency; the session log with HIDE and UNHIDE |
+| Routines | `/routines`, `/routines/:id` (`new`) | The list, and the editor: name, short name, type, the exercises in session order with sets, reps and rest, variants, reordering, the selected exercise's panel, EDIT ROTATION, DELETE ROUTINE |
+| Exercises | `/exercises`, `/exercises/:id` (`new`) | The list with search, and the editor: name, muscle groups, equipment and handle, rest, note, the picture; DELETE EXERCISE |
+| Equipment | `/equipment` | Weight chips and handles, and LOAD A DUMBBELL, which draws one dumbbell from what is typed |
+| Settings | `/settings` | TRAINING (weekly target, reminder after, heads-up, REST ALARM), DEVICES (remove, PAIR A DEVICE), ACCOUNTS (change password, ADD USER, REMOVE) |
+| MORE | `/more` | Below 900 px: the way to Equipment and Settings, the device status and LOG OUT |
+
+## Data flow
+
+- **Records.** Each tab keeps a **replica** (GLOSSARY "Replica"), in memory only: every record, pulled with
+  `GET /api/v1/changes` in pages of 500 after login, then what changed when the tab becomes visible again and every
+  60 s. A database with a new `db_id` (a restored backup) is pulled again from the start. Pages read the replica.
+- **Edits** go to the server first (`POST /api/v1/records`, `protocol/README.md` "Web writes"), and the replica takes
+  the stored versions. The device gets them with its next pull.
+- **Stats** and the training days come from the server's stats routes, with the browser's local date as `today`. The
+  Stats page asks one series per exercise with sessions in the range, and asks again after each exchange of the
+  replica.
+- **Devices, accounts and pairing codes** are read from and written to their own routes, not records.
+
+## Saving and deleting
+
+- The routine, exercise, equipment and settings editors hold a **draft** until SAVE. Leaving a page with unsaved
+  changes asks first. Devices, accounts, EDIT ROTATION and HIDE act at once.
+- **Changed elsewhere.** A SAVE over a record that changed since it was read is refused whole. The page keeps the
+  draft and says so; SAVE again replaces the other change. In Settings and Equipment a field not typed here takes the
+  other writer's value, so the second SAVE replaces only what was typed.
+- **Later change wins** between the device and the web (the conflict rule). A device edit of an exercise or routine
+  made offline before a web save of the same record is dropped.
+- A write keeps the fields the web app does not know, so it never strips what the device or a newer version added.
+- DELETE EXERCISE and DELETE ROUTINE ask first and only hide the record. A deleted exercise leaves every routine that
+  is not itself deleted; a deleted routine leaves the rotation. Sets and sessions stay.
+- **No logged set is replaced.** The server refuses a write to a stored `set`, and lets a stored `session` change only
+  `hidden` (`logged_record`).
+
+## Accounts, devices and other rules a reader meets
+
+- Every account sees the same data. Any account can remove any other; no password is asked again. Devices already
+  paired stay paired.
+- A pairing code lasts 10 minutes and is good only while the web session that asked for it is. The layer counts it
+  down and shows the name of the display that paired.
+- The **rest alarm** (Off, Chime, Pulse, Bell, Triple beep) is kept in the `settings` record and made with Web Audio;
+  here it is picked and played.
+- The theme follows the system's dark or light preference; there is no switch.
+- Every word on a screen is in `server/web/src/app/copy.ts`, or `server/web/src/ds/locales/en.ts` for the design
+  system's own.
+
+## Offline and installing
+
+The app has a manifest and a service worker (`/sw.js`), which is registered only in a secure context: HTTPS (such as
+`tailscale serve`) or `localhost`, not plain HTTP to a LAN address. The worker keeps the app's own files, never
+`/api/`. Records are not stored in the browser, so without the server the app can open but shows no data.
+
+## Not here yet
+
+Logging sets (the web session, with the rest timer and the alarm at the end of a rest) is plan 5b, as are editing or
+deleting single sets and uploading pictures. Home Assistant pickers and trigger buttons are plan 6.
+
+## Run and test
+
+`docs/DEVELOPMENT.md`, "Web app". The design system and its rules: `server/web/docs/README.md`. Plan and rulings:
+`docs/superpowers/plans/2026-12-25-web-app.md`.

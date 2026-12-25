@@ -13,6 +13,8 @@ pub const FUTURE_MS: i64 = 300_000;
 pub const PULL_DEFAULT: usize = 200;
 pub const PULL_MAX: usize = 500;
 pub const MAX_HA_OPTIONS_BYTES: usize = 262_144;
+/// How deep a web write's `data` may nest (`data_depth`).
+pub const MAX_DATA_DEPTH: usize = 16;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Record {
@@ -59,6 +61,29 @@ pub struct PulledRecord {
     #[serde(flatten)]
     pub record: Record,
     pub change_no: i64,
+}
+
+/// One record version the web app sends (W6). The server sets writer, time and approx itself.
+#[derive(Debug, Clone, Deserialize)]
+pub struct WebWrite {
+    pub id: String,
+    pub kind: String,
+    pub hidden: bool,
+    pub data: Value,
+    /// The `change_no` the page read; 0 for a new record.
+    pub base_change_no: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct WebWriteRequest {
+    pub records: Vec<WebWrite>,
+}
+
+/// The stored versions of a web write, with their change numbers.
+#[derive(Debug, Clone, Serialize)]
+pub struct WebWriteResponse {
+    pub records: Vec<PulledRecord>,
+    pub db_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -164,6 +189,64 @@ impl PushRequest {
             }
             if r.data.to_string().len() > MAX_DATA_BYTES {
                 return Err(Invalid::record(i, "data_too_large", "data is over 16 KiB"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// How deep a JSON value nests: an object or array is 1 + its deepest child; a scalar is 0.
+pub fn data_depth(v: &Value) -> usize {
+    match v {
+        Value::Object(m) => 1 + m.values().map(data_depth).max().unwrap_or(0),
+        Value::Array(a) => 1 + a.iter().map(data_depth).max().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+impl WebWriteRequest {
+    /// Checks in order: record count, then each record in index order (id, kind, data, data size,
+    /// data depth, base, an id earlier in the batch); the first fault is returned.
+    pub fn validate(&self) -> Result<(), Invalid> {
+        if self.records.is_empty() {
+            return Err(Invalid::batch(422, "empty_batch", "no records"));
+        }
+        if self.records.len() > MAX_BATCH {
+            return Err(Invalid::batch(
+                413,
+                "batch_too_large",
+                "more than 100 records",
+            ));
+        }
+        for (i, r) in self.records.iter().enumerate() {
+            if !is_id(&r.id) {
+                return Err(Invalid::record(i, "bad_id", "id is not 32 lowercase hex"));
+            }
+            if !is_kind(&r.kind) {
+                return Err(Invalid::record(i, "bad_kind", "kind is not [a-z_]{1,32}"));
+            }
+            if !r.data.is_object() {
+                return Err(Invalid::record(i, "bad_data", "data is not an object"));
+            }
+            if r.data.to_string().len() > MAX_DATA_BYTES {
+                return Err(Invalid::record(i, "data_too_large", "data is over 16 KiB"));
+            }
+            if data_depth(&r.data) > MAX_DATA_DEPTH {
+                return Err(Invalid::record(
+                    i,
+                    "data_too_deep",
+                    "data nests more than 16 deep",
+                ));
+            }
+            if r.base_change_no < 0 {
+                return Err(Invalid::record(i, "bad_base", "base_change_no is negative"));
+            }
+            if self.records[..i].iter().any(|e| e.id == r.id) {
+                return Err(Invalid::record(
+                    i,
+                    "duplicate_id",
+                    "the id is earlier in the batch",
+                ));
             }
         }
         Ok(())

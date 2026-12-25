@@ -2,7 +2,7 @@
 
 use crate::conflict::wins;
 use crate::error::StoreError;
-use crate::protocol::{FUTURE_MS, PulledRecord, PushRequest, Record};
+use crate::protocol::{FUTURE_MS, PulledRecord, PushRequest, Record, WebWrite};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use serde_json::Value;
 
@@ -161,6 +161,89 @@ pub fn apply_records_in(
         }
     }
     Ok((stored, kept))
+}
+
+/// What became of a web write batch (W6).
+#[derive(Debug, Clone, PartialEq)]
+pub enum WebWriteOutcome {
+    /// All of it stored; the versions as stored, in batch order.
+    Stored(Vec<PulledRecord>),
+    /// The record at `index` changed since the page read it; nothing stored.
+    Stale { index: usize },
+    /// The record at `index` is stored with another kind; nothing stored.
+    KindMismatch { index: usize },
+    /// The record at `index` is a stored `set`, or a stored `session` whose `data` would change; nothing
+    /// stored (P1, W41).
+    LoggedRecord { index: usize },
+}
+
+/// May a web write replace `stored` with `w`? A stored set never; a stored session only to hide or show it
+/// with its stored `data` (W41). A new set or session (none stored) is free.
+fn logged_record_kept(stored: &Record, w: &WebWrite) -> bool {
+    match stored.kind.as_str() {
+        "set" => false,
+        "session" => stored.data == w.data,
+        _ => true,
+    }
+}
+
+/// Applies a validated web batch in one transaction, all or nothing (W6). Each write must name the
+/// `change_no` it read (0 = new); it gets `writer`, exact time `max(now, stored + 1)` and no `seq`, so it
+/// beats every version the server holds.
+pub fn apply_web_writes(
+    c: &mut Connection,
+    writes: &[WebWrite],
+    writer: &str,
+    now_ms: i64,
+) -> Result<WebWriteOutcome, StoreError> {
+    let tx = c.transaction()?;
+    let mut records = Vec::with_capacity(writes.len());
+    for (index, w) in writes.iter().enumerate() {
+        let stored = get(&tx, &w.id)?;
+        let current = stored.as_ref().map_or(0, |s| s.change_no);
+        // Dropping `tx` rolls back.
+        if current != w.base_change_no {
+            return Ok(WebWriteOutcome::Stale { index });
+        }
+        if let Some(s) = &stored
+            && s.record.kind != w.kind
+        {
+            return Ok(WebWriteOutcome::KindMismatch { index });
+        }
+        if let Some(s) = &stored
+            && !logged_record_kept(&s.record, w)
+        {
+            return Ok(WebWriteOutcome::LoggedRecord { index });
+        }
+        let after = stored
+            .as_ref()
+            .map_or(i64::MIN, |s| s.record.changed_at_ms.saturating_add(1));
+        records.push(Record {
+            id: w.id.clone(),
+            kind: w.kind.clone(),
+            changed_at_ms: now_ms.max(after),
+            approx: false,
+            writer: writer.to_string(),
+            seq: None,
+            hidden: w.hidden,
+            data: w.data.clone(),
+        });
+    }
+    let (_, kept) = apply_records_in(&tx, &records, now_ms)?;
+    if kept != 0 {
+        // Only a stored time of i64::MAX can beat a web write; refuse rather than report a lost save.
+        return Err(StoreError::Internal(
+            "a web write lost to a stored version at the end of time".into(),
+        ));
+    }
+    tx.commit()?;
+    let mut out = Vec::with_capacity(records.len());
+    for r in &records {
+        out.push(get(c, &r.id)?.ok_or_else(|| {
+            StoreError::Internal(format!("web write {} not found after commit", r.id))
+        })?);
+    }
+    Ok(WebWriteOutcome::Stored(out))
 }
 
 /// Rows after `since` by change number. The page is `limit` scanned rows; excluded rows

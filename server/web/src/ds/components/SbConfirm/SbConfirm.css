@@ -1,0 +1,13 @@
+/* The mockups' small box (WebExercises), in the middle of the screen, scrolling never: a title, a line, two buttons. */
+@layer components {
+  dialog[data-component="SbConfirm"][open] {
+    justify-content: center;
+    padding: var(--sb-space-lg);
+  }
+
+  [data-component="SbConfirm"] > [data-component="SbSurface"] {
+    width: 100%;
+    /* approved-override: WebExercises' 28rem box */
+    max-width: 28rem;
+  }
+}

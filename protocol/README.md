@@ -68,8 +68,8 @@ lowercase hex, equal to numeric) wins; if all three are equal the stored version
 Checks run in this order and the first fault is returned:
 
 1. the device token (401 `unauthorized`);
-2. the body: over 1 MiB → 413 `batch_too_large`; not sent as JSON → 415 `not_json`; not JSON (400) or not the shape
-   above, such as a missing field or a wrong type (422) → `bad_json`;
+2. the body: not sent as JSON → 415 `not_json` (checked before the body is read); over 1 MiB → 413 `batch_too_large`;
+   not JSON (400) or not the shape above, such as a missing field or a wrong type (422) → `bad_json`;
 3. record count;
 4. the batch writer is an id and not the seed writer;
 5. each record by index: `id`, `kind`, `changed_at_ms`, `writer`, `seq`, seq order, `data`;
@@ -114,6 +114,58 @@ it), or `since` when none; `more` says rows beyond this page exist. `exclude_wri
 version that writer wrote. `change_no` is bumped only when a stored column really changes (R13). Faults: 400 `bad_query` (a number that isn't one), then `bad_since`
 (`since` < 0), `bad_limit` (outside 1–500), `bad_writer` (`exclude_writer` is not an id).
 
+## Web writes (W6)
+
+`POST /api/v1/records` (web auth) with `{"records":[{"id","kind","hidden","data","base_change_no"}]}`: the web app's
+edits. A batch is 1–100 records, the body ≤ 1 MiB, each `data` a JSON object ≤ 16 KiB serialized that nests at most
+16 deep (an object or array is 1 + its deepest child). It is validated whole, then stored all or nothing in one
+transaction.
+
+- `base_change_no` is the `change_no` the page read, 0 for a new record. When the stored record's `change_no` (0 when
+  none is stored) differs, the batch is refused with 409 `stale` and that record's `index`, and nothing is stored: the
+  page refreshes, keeps its draft and lets the user save again.
+- A record's kind never changes: an id stored with another kind is 422 `invalid_record` `kind_mismatch`.
+- The server writes each version itself: `writer` = its own writer id (R16), `approx` false, no `seq`,
+  `changed_at_ms` = `max(now, stored.changed_at_ms + 1)`. So the edit the user saw and saved beats every version the
+  server holds, even one stamped ahead by a wrong device clock ("the server never rewrites a time" is about pushed
+  records; here the server makes the time). This is the conflict rule as it stands: a device version still unpushed
+  when the web saves competes by its own time when it arrives. Made before the save, it loses (counted in `kept`) and
+  the device takes the web version on its next pull; made after the save, it wins.
+- A logged set is never replaced (P1, W41): a write to a **stored** `set` is refused, and a write to a stored
+  `session` may change only `hidden` (its `data` must equal the stored `data`); either is 422 `invalid_record`
+  `logged_record`. A new `set` or `session` (base 0) is a plain web write.
+- Web writes reach the devices through the normal pull: a device's `exclude_writer` is its own writer, never the
+  server's.
+
+Reply: `{"records":[…+change_no],"db_id"}`, the stored versions in batch order, sent after the commit.
+
+A stored version the web write cannot beat (only one at `changed_at_ms` = 2^63 − 1, from a device clock at the end
+of time) is a 500 `internal` with nothing stored; unlike a `/sync` 500 a retry fails the same way.
+
+Checks run in this order and the first fault is returned:
+
+1. the web session (401 `unauthorized`; a device token is the wrong kind);
+2. the body: not sent as JSON → 415 `not_json` (a `text/plain` or form body from another page on the same host stores
+   nothing; checked before the body is read, so also when it is over 1 MiB); over 1 MiB → 413 `batch_too_large`; not
+   JSON (400) or not the shape above (422) → `bad_json`;
+3. record count: 0 → 422 `empty_batch`; more than 100 → 413 `batch_too_large`;
+4. each record by index: `bad_id`, `bad_kind`, `bad_data`, `data_too_large`, `data_too_deep`, `bad_base`,
+   `duplicate_id`, as 422 `{"error":"invalid_record","detail":"<code>","index":N}`;
+5. against the store, by index: 409 `{"error":"stale","detail":"the record changed since it was read","index":N}`;
+   422 `invalid_record` `kind_mismatch`, then `logged_record`, with `index`.
+
+| code in `detail` | meaning |
+| --- | --- |
+| `bad_id` | record id is not 32 lowercase hex |
+| `bad_kind` | kind is not `^[a-z_]{1,32}$` |
+| `bad_data` | `data` is not an object |
+| `data_too_large` | `data` over 16 KiB |
+| `data_too_deep` | `data` nests more than 16 deep |
+| `bad_base` | `base_change_no` < 0 |
+| `duplicate_id` | the id is earlier in the batch |
+| `kind_mismatch` | the id is stored with another kind |
+| `logged_record` | the id is a stored `set`, or a stored `session` whose `data` would change |
+
 ## Database id
 
 `db_id`, in both the `/sync` and the `/changes` reply, is the database's random id (32 hex); every backup copy gets a
@@ -147,13 +199,16 @@ A at the end, Routine B after the shoulder press).
 | `GET /api/v1/me` | web | → `{"username"}` | |
 | `GET /api/v1/accounts` | web | → `{"accounts":["guest","owner"]}` | |
 | `POST /api/v1/accounts` | web | `{"username","password"}` → 201 `{"username"}` | 422 `bad_username`, `bad_password`; 409 `username_taken` |
-| `POST /api/v1/pairing-codes` | web | → 201 `{"code":"042917","expires_at_ms"}` | |
-| `POST /api/v1/pair` | none | `{"code","name"}` → 201 `{"token","device_id"}` | in this order: 422 `bad_name` (not 1–64 characters; the code is not tried); 401 `bad_code` (wrong, expired, used or none; the 5th wrong one voids the code) |
+| `POST /api/v1/password` | web | `{"current_password","new_password"}` → 204; ends the account's other sessions | in this order: 429 `rate_limited` (the login's limiter); 401 `bad_login` (wrong current password); 422 `bad_password` (the new one) |
+| `DELETE /api/v1/accounts/{username}` | web | → 204; ends its sessions (and so their pairing codes); paired devices stay | 409 `cannot_remove_self`; 404 `not_found` |
+| `POST /api/v1/pairing-codes` | web | → 201 `{"code":"042917","expires_at_ms"}`; the code is good only while the session that asked for it is (logout, password change from another session or removal of the account end it) | |
+| `POST /api/v1/pair` | none | `{"code","name"}` → 201 `{"token","device_id"}` | in this order: 422 `bad_name` (not 1–64 characters; the code is not tried); 401 `bad_code` (wrong, expired, used, its session ended, or none; the 5th wrong one voids the code) |
 | `GET /api/v1/device` | device | → `{"device_id","name"}` (the device checks it is still paired) | |
 | `GET /api/v1/devices` | web | → `{"devices":[{"id","name","created_at_ms","last_seen_ms","revoked"}]}` | |
 | `DELETE /api/v1/devices/{id}` | web | → 204 (also when already revoked) | 404 `not_found` |
 | `POST /api/v1/sync` | device | `{"writer","sent_at_ms","records":[…]}` → `{"acked_seq","stored","kept","future","server_time_ms","db_id"}` | see "Push" |
 | `GET /api/v1/changes?since&limit&exclude_writer` | either | → `{"records":[…+change_no],"next","more","db_id"}` | 400 `bad_since`, `bad_limit`, `bad_writer`; see "Pull" |
+| `POST /api/v1/records` | web | `{"records":[{"id","kind","hidden","data","base_change_no"}]}` → `{"records":[…+change_no],"db_id"}` | see "Web writes" |
 | `PUT /api/v1/ha-options` | device | a JSON object, body ≤ 256 KiB → 204 | 413 `too_large`; 422 `bad_options` (JSON, but not an object) |
 | `GET /api/v1/ha-options` | either | → `{"options":{…},"updated_at_ms"}` (`{"options":null,"updated_at_ms":null}` before the first PUT) | |
 | `GET /api/v1/stats/training-days?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
@@ -180,30 +235,37 @@ Auth is checked before the query and the body.
 | 400 | `bad_json` | the body is not JSON |
 | 422 | `bad_json` | the body is JSON of the wrong shape (a missing field, a wrong type) |
 | 415 | `not_json` | a body route without a JSON `Content-Type` |
-| 413 | `too_large` | body over the route's limit: 4 KiB for `POST` `/setup`, `/login`, `/accounts`; 256 KiB for `PUT /ha-options`; 2 MiB for `/pair` |
-| 413 | `batch_too_large` | `/sync` only: body over 1 MiB or more than 100 records |
+| 413 | `too_large` | body over the route's limit: 4 KiB for `POST` `/setup`, `/login`, `/accounts`, `/password`; 256 KiB for `PUT /ha-options`; 2 MiB for `/pair` |
+| 413 | `batch_too_large` | `/sync` and `/records` only: body over 1 MiB or more than 100 records |
+| 405 | `method_not_allowed` | a known path with the wrong method |
 | 404 | `not_found` | unknown `/api` path, a non-`GET` of any other path, or no such thing |
+| 503 | `busy` | a route that checks or sets a password waited 5 s for its turn to hash; try again |
 | 500 | `internal` | the server failed; safe to retry a `/sync` batch |
 
-One exception to the body shape: a known path with the wrong method answers 405 with an empty body. A `GET` outside
-`/api` serves the web page.
+A known path with the wrong method answers 405 `method_not_allowed`. A `GET` outside `/api` serves the web page.
 
 ### Stats replies
 
 Query for all four: `range` = `4w`, `12w` (default), `6m` (26 weeks), `1y` (52 weeks) or `all` (from the week of the
 first training day, at most 520 weeks ending with the current week; older sessions are outside the range); unknown → 400 `bad_range`. `today` = `YYYY-MM-DD` (default: the server's UTC date); bad → 400
 `bad_today`. Weeks start on Monday and the range ends with the current week; days are the writer's local dates.
-A set counts when it is not hidden, its `weight_g` and `reps` are integers and its session and exercise exist;
+A set counts when it is not hidden, its `weight_g` and `reps` are integers, its session exists and its exercise is one
+the device can read (`name` a string, `primary` a group key, `secondary` absent or a list of group keys, `equipment` one
+of its four values);
 a hidden session counts again if one of its sets changed after it (R22).
+`volume_g` in `muscle-groups` and `session_id` in `exercises/{id}` were added later; the additions change no other key, so
+older clients ignore them.
 
 - `training-days`: `{"range":"12w","target":2,"weeks":[{"start":"2026-10-05","count":0,"fulfilled":false,"days":[]}]}`;
   one entry per week, oldest first, `count` = distinct training days, `fulfilled` = `count >= target`.
-- `muscle-groups`: `{"range","weeks":[{"start","groups":{"chest":{"main":3,"helping":0}}}]}`; only non-zero groups,
-  only the 12 group keys; `main` counts sets whose exercise's `primary` is the group, `helping` those where it is `secondary`.
+- `muscle-groups`: `{"range","weeks":[{"start","groups":{"chest":{"main":3,"helping":0,"volume_g":1440000}}}]}`; only non-zero groups,
+  only the 12 group keys; `main` counts sets whose exercise's `primary` is the group, `helping` those where it is `secondary`;
+  `volume_g` is the volume (as under `exercises/{id}`) of the `main` sets only.
 - `exercises`: `{"range","exercises":[{"exercise_id","name","sessions":6,"last":{"day","weight_g","reps"}}]}` sorted by
   name; `last` is the top set of the latest session in the range, `null` when none. Hidden exercises appear only with
   sessions in the range.
-- `exercises/{id}`: `{"exercise_id","name","range","sessions","bucket":"session"|"month","points":[{"day","weight_g","reps","volume_g","best"}]}`.
+- `exercises/{id}`: `{"exercise_id","name","range","sessions","bucket":"session"|"month","points":[{"day","weight_g","reps","volume_g","best","session_id"}]}`.
+  `session_id` is the point's session in `bucket` `session`, `null` in `bucket` `month`.
   A session's top set is the heaviest, then most reps, then earliest; `volume_g` = Σ `weight_g` × `reps` × dumbbells (R45);
   `best` = heavier than every earlier session's top set (the first is not one). More than 100 sessions in the range →
   `bucket` `month`: one point per calendar month (`day` = its first day, top set of the month, summed volume, `best`
