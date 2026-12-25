@@ -40,6 +40,8 @@ class RoutineEditController {
   void post(std::function<void()> then);
   // The model changed: the rows again, from the main loop.
   void changed();
+  // The page built again from the draft, from the main loop (changed() without clearing the refused save's line).
+  void rebuild();
 
   routines::ui::RoutineEditView make_view();
   void show();  // the editor, on a new screen
