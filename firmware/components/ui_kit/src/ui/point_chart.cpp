@@ -145,7 +145,8 @@ lv_obj_t* make_point_chart(lv_obj_t* parent, const PointChartSpec& spec) {
   lv_obj_t* chart = internal::make_box(parent);
   lv_obj_set_width(chart, LV_PCT(100));
   tags::tag(chart, tags::Kind::widget).is_whole = true;
-  auto data = std::make_shared<Chart>(Chart{.spec = spec});
+  auto data = std::make_shared<Chart>();
+  data->spec = spec;
   for (const ChartAxisLabel& label : spec.y_labels) data->y_words.push_back(text(chart, Role::label, label.text));
   for (const ChartAxisLabel& label : spec.x_labels) data->x_words.push_back(text(chart, Role::label, label.text));
   if (spec.shows_point_labels) {
