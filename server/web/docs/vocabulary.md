@@ -1,0 +1,118 @@
+# Vocabulary registry
+
+Every name is built from these terms. Add a term here, with its meaning, in the change that first uses it. A term's
+meaning never changes.
+
+## Grammar
+
+- Token: `--sb-{category}-{role}[-{variant}][-{state}][-{property}]`; component token
+  `--sb-{component}[-{part}]-{property}`.
+- Prop: `[function][region…][bound][Base][target]`, or a standalone state adjective.
+- Component `Sb{Noun}`; its props `Sb{Component}Props`; a shared union `Sb{Noun}`; a prop mixin `Sb{Concern}Props`.
+- Files: `components/SbX/` holds `SbX.tsx`, `SbX.css`, `index.ts`, `README.md`, `SbX.test.tsx`, `SbX.examples.tsx`.
+- DOM: `data-component="SbX"`, `data-part="{part}"`, `data-{state}` present or absent.
+- Utility: `{css-property}-sb-{token suffix}` (`p-sb-md`, `bg-sb-surface`, `text-sb-body-md`).
+
+## Token categories
+
+| Term | Meaning |
+| --- | --- |
+| `color` | A colour role |
+| `space` | A spacing step (utilities use it as Tailwind `spacing`) |
+| `text` | A text size step |
+| `type` | A typography role: size, weight, leading, tracking, case |
+| `gradient` | One of the allowed gradients |
+| `duration` | A motion duration |
+| `opacity` | An alpha a colour is mixed with |
+| `font` | The font family |
+
+## Text steps (ruling W4)
+
+One scale, in rem; a type role's step is the text size of that name. `md` is 15 px here, not 16.
+Tailwind's default text sizes are cleared.
+
+| `xs` | `sm` | `md` | `lg` | `xl` | `2xl` | `3xl` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 12 px | 14 px | 15 px | 18 px | 32 px | 40 px | 72 px |
+
+## Type roles
+
+| Name | Meaning | Size / weight, case |
+| --- | --- | --- |
+| `label-xs` | Label | 12 / 500, UPPERCASE, 0.14em |
+| `label-sm` | Button | 14 / 500, UPPERCASE, 0.12em |
+| `body-md` | Details, sublines | 15 / 400 |
+| `title-lg` | List row title | 18 / 400 |
+| `headline-xl` | Page title | 32 / 300, UPPERCASE, 0.04em |
+| `display-2xl` | Readout | 40 / 300, tabular |
+| `display-3xl` | Hero number | 72 / 300, tabular |
+
+## Space steps (ruling W5)
+
+| `2xs` | `xs` | `sm` | `md` | `lg` | `xl` |
+| --- | --- | --- | --- | --- | --- |
+| 4 px | 8 px | 12 px | 16 px | 24 px | 32 px |
+
+## Duration steps
+
+`short` (150 ms), `medium` (300 ms).
+
+## Token roles
+
+| Term | Meaning |
+| --- | --- |
+| `surface` | The page background |
+| `on-surface` | Primary text on `surface` (`on-X`: a foreground that meets contrast on `X`) |
+| `description` | Dim text |
+| `outline` | Lines and dividers |
+| `accent` | What matters now: marks and fills |
+| `strong` | Variant: the form of a role that is safe for text (`accent-strong`) |
+| `container` | Variant: the tinted fill of a role (`accent-container`) |
+| `warning` | A reminder, refusal or error |
+| `disabled` | Unavailable: tracks, disabled marks, scroll thumb |
+| `scrim` | The veil behind a layer |
+| `group` | A muscle group's colour |
+| `gradient` | See the categories |
+| `fade` | An angled fade of a fill (`gradient-accent-fade`) |
+| `area` | The top-down fill under a chart line (`gradient-accent-area`) |
+
+## Layers
+
+| Term | Owns |
+| --- | --- |
+| `foundation` | Tokens, types, mixins, contexts, overlays |
+| `primitives` | Exactly one token family each |
+| `elements` | One interactive or indicating job |
+| `shells` | A slot grammar; presentation and visual states only |
+| `composites` | Behaviour: selection, keyboard, focus, open state |
+| `layouts` | Page geometry and app chrome |
+
+## Props
+
+**Bases:** `size`, `variant`, `color`, `radius`, `elevation`, `gap`, `align`, `justify`, `direction`, `orientation`,
+`overflow`, `wordBreak`, `width`, `height`, `label`, `description`, `title`, `value`, `open`, `checked`, `expanded`,
+`pressed`, `placement`, `layout`, `tone`, `cut`, `fill`.
+
+| Term | Meaning |
+| --- | --- |
+| `variant` | Visual style or emphasis, never behaviour |
+| `size` | Dimensional step, never a width limit |
+| `direction` | Flex flow of a container's children |
+| `orientation` | The component's own axis |
+| `layout` | With a region: how two inner regions relate |
+| `placement` | With a region: where a sub-element sits (`start`, `end`, `top`) |
+| `align`, `justify` | Cross-axis, main-axis alignment |
+| `tone` | Which colour role a text takes (`default`, `description`, `accent`, `warning`) |
+| `cut` | The 45° cut corner of a surface, on or off |
+| `fill` | A surface's background: none, the accent container or the accent fade |
+
+**Regions:** the component's own slot and part names (`label`, `description`, `content`, `header`, `footer`, `menu`,
+`trigger`, `badge`, `action`, `start`, `end`, …).
+
+**Bounds:** `min`, `max`. **Targets:** `Background`, `Text`, `Border`. Positions are logical: `start`, `end`.
+
+**Functions:** `default` (uncontrolled initial value), `on{Base}Change` (state callback), `on{Noun}{Event}` (other
+callbacks), `show` (opt-in visibility), `reserve` (keep space while empty), `render` (render override).
+
+**States:** `disabled`, `loading`, `active`, `selected`, `dimmed`, `required`, `readOnly`, `interactive`, `truncate`
+(one line, cut with an ellipsis), `tabular` (digits of equal width).
