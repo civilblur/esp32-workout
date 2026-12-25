@@ -2,15 +2,15 @@
 // layer is what each examples file declares, not a path.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { SbLayer } from '../src/ds/foundation/layers';
+import type { SbComponentLayer } from '../src/ds/foundation/layers';
 
 export interface LayerNode {
   component: string;
-  layer: SbLayer;
+  layer: SbComponentLayer;
   imports: string[];
 }
 
-const RANK: Record<SbLayer, number> = {
+const RANK: Record<SbComponentLayer, number> = {
   foundation: 0,
   primitives: 1,
   elements: 2,
@@ -62,7 +62,7 @@ function findCycles(byName: Map<string, LayerNode>): string[] {
   return [...cycles];
 }
 
-const LAYER_DECLARATION = /export const layer(?:\s*:\s*SbLayer)?\s*=\s*['"](\w+)['"]/;
+const LAYER_DECLARATION = /export const layer(?:\s*:\s*SbComponentLayer)?\s*=\s*['"](\w+)['"]/;
 // The whole statement, so both the named bindings and the specifier are read; only relative specifiers count.
 const RELATIVE_IMPORT = /\b(?:import|export)\b[^'";]*?\(?\s*['"](\.[^'"]*)['"]/g;
 
@@ -82,13 +82,13 @@ export function collectLayerGraph(componentsDir: string): LayerNode[] {
   });
 }
 
-function readLayer(folder: string, component: string): SbLayer {
+function readLayer(folder: string, component: string): SbComponentLayer {
   const examples = join(folder, `${component}.examples.tsx`);
   const layer = existsSync(examples) ? LAYER_DECLARATION.exec(readFileSync(examples, 'utf8'))?.[1] : undefined;
   if (!layer || !Object.hasOwn(RANK, layer)) {
     throw new Error(`${component}: ${component}.examples.tsx must declare \`export const layer\` with a known layer`);
   }
-  return layer as SbLayer;
+  return layer as SbComponentLayer;
 }
 
 /** The components this folder's source files import; tests may render any layer, so they don't count. */
@@ -97,7 +97,7 @@ function readImports(folder: string, self: string, components: string[]): string
   for (const file of readdirSync(folder)) {
     if (!/\.tsx?$/.test(file) || /\.test\.tsx?$/.test(file)) continue;
     for (const [statement, specifier] of readFileSync(join(folder, file), 'utf8').matchAll(RELATIVE_IMPORT)) {
-      // The foundation holds no component: its `SbLayer` type is not the component of that name.
+      // The foundation holds no component, so nothing imported from it is one, whatever its name.
       if (specifier!.includes('/foundation/')) continue;
       for (const [name] of statement.matchAll(/\bSb[A-Z]\w*/g)) {
         if (name !== self && components.includes(name)) found.add(name);

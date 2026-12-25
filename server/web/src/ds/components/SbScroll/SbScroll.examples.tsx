@@ -1,9 +1,9 @@
-import type { SbExample, SbLayer } from '../../foundation/types';
+import type { SbComponentLayer, SbExample } from '../../foundation/types';
 import { SbBox } from '../SbBox';
 import { SbText } from '../SbText';
 import { SbScroll } from './SbScroll';
 
-export const layer: SbLayer = 'primitives';
+export const layer: SbComponentLayer = 'primitives';
 
 const rows = Array.from({ length: 20 }, (_, i) => (
   <SbText key={i} as="p" variant="body">

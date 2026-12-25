@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import type { SbExample, SbLayer } from '../../foundation/types';
+import type { SbComponentLayer, SbExample } from '../../foundation/types';
 import { SbBox } from '../SbBox';
 import { SbRadio } from './SbRadio';
 
-export const layer: SbLayer = 'elements';
+export const layer: SbComponentLayer = 'elements';
 
 // Each theme's showcase run renders its own group, so the name is per example.
 function Choice({ name, disabled }: { name: string; disabled?: boolean }) {

@@ -95,8 +95,32 @@ test('a disabled stepper does nothing and leaves the tab order', async () => {
   expect(onValueChange).not.toHaveBeenCalled();
 });
 
-test('the buttons and the value share the 44 | 64 | 44 grid', () => {
-  expect(readFileSync(join(import.meta.dirname, 'SbStepper.css'), 'utf8')).toContain(
-    'grid-template-columns: 44px minmax(64px, 1fr) 44px;',
+test('fits the mockups\' 136 px columns: 44, a value of at least 46, 44, and the outline', () => {
+  const css = readFileSync(join(import.meta.dirname, 'SbStepper.css'), 'utf8');
+  const columns = /grid-template-columns: (\d+)px minmax\((\d+)px, 1fr\) (\d+)px;/.exec(css)!.slice(1).map(Number);
+  const outline = 2 * Number(/border: (\d+)px solid/.exec(css)![1]);
+  expect(columns).toEqual([44, 46, 44]);
+  expect(columns.reduce((sum, px) => sum + px, outline)).toBeLessThanOrEqual(136);
+  expect(css).not.toContain('flex-wrap'); // a value and its unit stay on one line
+});
+
+test('PageUp and PageDown go ten steps, within the bounds', async () => {
+  const onValueChange = vi.fn();
+  render(<Held initial={90} min={0} max={600} step={15} onValueChange={onValueChange} />);
+  screen.getByRole('spinbutton').focus();
+  await userEvent.keyboard('{PageUp}');
+  expect(onValueChange).toHaveBeenLastCalledWith(240);
+  await userEvent.keyboard('{PageDown}{PageDown}');
+  expect(onValueChange).toHaveBeenLastCalledWith(0);
+});
+
+test('a visible label can name the value', () => {
+  render(
+    <>
+      <span id="rest">REST</span>
+      <SbStepper {...words} aria-labelledby="rest" value={90} min={0} max={600} onValueChange={() => {}} />
+    </>,
   );
+  expect(screen.getByRole('spinbutton', { name: 'REST' })).toBeInTheDocument();
+  expect(document.querySelector('[data-component="SbStepper"]')).not.toHaveAttribute('aria-labelledby');
 });

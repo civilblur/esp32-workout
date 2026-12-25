@@ -1,9 +1,9 @@
-import type { SbExample, SbLayer } from '../../foundation/types';
+import type { SbComponentLayer, SbExample } from '../../foundation/types';
 import { SbBox } from '../SbBox';
 import { SbText } from '../SbText';
 import { SbSurface, type SbSurfaceProps } from './SbSurface';
 
-export const layer: SbLayer = 'primitives';
+export const layer: SbComponentLayer = 'primitives';
 export const internal = true;
 
 const surface = (props: SbSurfaceProps) => (

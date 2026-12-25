@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import type { SbExample, SbLayer as SbLayerName } from '../../foundation/types';
+import type { SbComponentLayer, SbExample } from '../../foundation/types';
 import { SbActionGroup } from '../SbActionGroup';
 import { SbButton } from '../SbButton';
 import { SbText } from '../SbText';
 import { SbLayer } from './SbLayer';
 
-// No annotation: `SbLayer` here is the component.
-export const layer = 'composites' satisfies SbLayerName;
+export const layer: SbComponentLayer = 'composites';
 
 function Opened({ footer }: { footer?: boolean }) {
   const [open, setOpen] = useState(false);

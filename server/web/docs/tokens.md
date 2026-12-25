@@ -32,6 +32,8 @@ Every value comes from `../../../docs/DESIGN-LANGUAGE.md`; nothing is re-picked.
 - Colours are RGB channels: `rgb(var(--sb-color-accent))`, with an alpha `rgb(var(--sb-color-accent) / 0.5)`.
 - `--sb-opacity-hover` (0.06 of on-surface, the state layer's hover tint) is not from the mockups or the design
   language: they draw no hover. It takes the accent fade's faintest step.
+- `--sb-opacity-heat-day`, `-heat-empty` (DESIGN-LANGUAGE "Heat map") and `-band` (WebStats) are per theme;
+  `--sb-opacity-area` is the area gradient's top, for SVG stops.
 - The scrim has its alpha in a token of its own: `rgb(var(--sb-color-scrim) / var(--sb-opacity-scrim))`.
 - A muscle group's colour is `--sb-color-group-{key}`; back-view groups are their hue mixed 30 % toward `on-surface`.
 

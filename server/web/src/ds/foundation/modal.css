@@ -18,6 +18,15 @@
     text-align: start;
   }
 
+  /* `showModal` makes the page inert but lets it scroll under the dialog. */
+  html:has(dialog.sb-modal[open]) {
+    overflow: hidden;
+  }
+
+  dialog.sb-modal [data-component="SbScroll"] {
+    overscroll-behavior: contain;
+  }
+
   dialog.sb-modal::backdrop {
     background-color: transparent;
   }

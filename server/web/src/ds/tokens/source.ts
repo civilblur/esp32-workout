@@ -125,6 +125,13 @@ const durationSteps = { short: 150, medium: 300 };
 /** How much `on-surface` the state layer lays over a hovered control: the accent fade's faintest step. */
 const HOVER_OPACITY = 0.06;
 
+/** DESIGN-LANGUAGE "Heat map" and WebStats: how much `on-surface` a training day, an empty day and the highlighted
+ * bar's band take. */
+const chartOpacity: Record<SbTheme, Record<'heat-day' | 'heat-empty' | 'band', number>> = {
+  dark: { 'heat-day': 0.5, 'heat-empty': 0.12, band: 0.08 },
+  light: { 'heat-day': 0.78, 'heat-empty': 0.08, band: 0.06 },
+};
+
 const FONT_FAMILY = "'Saira Variable', 'Saira', system-ui, sans-serif";
 
 /** The type roles (ruling W4); each takes the text step of the same name. */
@@ -197,6 +204,9 @@ function themeColors(theme: SbTheme): string[] {
   for (const [key, hex] of Object.entries(groupColors(theme))) {
     lines.push(`--sb-color-group-${key}: ${channels(hex).join(' ')}`);
   }
+  for (const [name, value] of Object.entries(chartOpacity[theme])) {
+    lines.push(`--sb-opacity-${name}: ${value}`);
+  }
   return lines;
 }
 
@@ -222,6 +232,8 @@ export function renderTokensCss(): string {
     }),
     ...Object.entries(durationSteps).map(([step, ms]) => `--sb-duration-${step}: ${ms}ms`),
     `--sb-opacity-hover: ${HOVER_OPACITY}`,
+    // The top of the area under a line, for SVG stops (the CSS gradient token cannot paint a shape).
+    `--sb-opacity-area: ${ACCENT_AREA[0]![0]}`,
     `--sb-font-family: ${FONT_FAMILY}`,
   ];
   return [

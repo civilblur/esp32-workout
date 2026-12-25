@@ -6,6 +6,7 @@ export { SbWidthProvider, useSbWidth } from './foundation/width';
 export type { SbWidthProviderProps } from './foundation/width';
 export type {
   SbAlign,
+  SbComponentLayer,
   SbDirection,
   SbExample,
   SbJustify,
@@ -16,6 +17,7 @@ export type {
   SbWidth,
 } from './foundation/types';
 export type { SbMessages } from './locales/en';
+export type { SbGroupKey } from './tokens/source';
 
 // Primitives. SbSurface is internal and stays out.
 export { SbBox } from './components/SbBox/SbBox';
@@ -63,13 +65,26 @@ export { SbReadout } from './components/SbReadout/SbReadout';
 export type { SbReadoutProps } from './components/SbReadout/SbReadout';
 
 // Composites.
+export { SbBars } from './components/SbBars/SbBars';
+export type { SbBarItem, SbBarsProps } from './components/SbBars/SbBars';
 export { SbConfirm } from './components/SbConfirm/SbConfirm';
 export type { SbConfirmProps } from './components/SbConfirm/SbConfirm';
+export { SbHeatMap } from './components/SbHeatMap/SbHeatMap';
+export type { SbHeatMapProps, SbHeatWeek } from './components/SbHeatMap/SbHeatMap';
 export { SbLayer } from './components/SbLayer/SbLayer';
 export type { SbLayerProps } from './components/SbLayer/SbLayer';
+export { SbPointChart } from './components/SbPointChart/SbPointChart';
+export type { SbChartPoint, SbPointChartProps } from './components/SbPointChart/SbPointChart';
 export { SbSegmented } from './components/SbSegmented/SbSegmented';
 export type { SbSegmentedProps } from './components/SbSegmented/SbSegmented';
 export { SbStepper } from './components/SbStepper/SbStepper';
 export type { SbStepperProps } from './components/SbStepper/SbStepper';
 export { SbTable } from './components/SbTable/SbTable';
 export type { SbTableColumn, SbTableProps } from './components/SbTable/SbTable';
+
+// Layouts.
+export { SbAppShell } from './components/SbAppShell/SbAppShell';
+export type { SbAppShellProps, SbNavItem } from './components/SbAppShell/SbAppShell';
+export { SbPage } from './components/SbPage/SbPage';
+export type { SbPageLink, SbPageProps, SbPageTitlePlacement } from './components/SbPage/SbPage';
+export type { SbNavigate } from './foundation/navigation';

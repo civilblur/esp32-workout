@@ -1,9 +1,9 @@
-import type { SbExample, SbLayer } from '../../foundation/types';
+import type { SbComponentLayer, SbExample } from '../../foundation/types';
 import { SbButton } from '../SbButton';
 import { SbText } from '../SbText';
 import { SbActionGroup } from './SbActionGroup';
 
-export const layer: SbLayer = 'shells';
+export const layer: SbComponentLayer = 'shells';
 
 export const examples: SbExample[] = (['start', 'end', 'between'] as const).map((align) => ({
   name: align,

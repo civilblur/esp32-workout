@@ -1,0 +1,57 @@
+/* What the three charts share: their frame, the text in them and the tooltip (WebStats). Text takes text tokens,
+   never a series colour. */
+@layer components {
+  .sb-chart,
+  .sb-chart-plot {
+    display: block;
+  }
+
+  .sb-chart {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sb-chart svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+
+  .sb-chart-text {
+    fill: rgb(var(--sb-color-description));
+    font-size: var(--sb-type-label-xs-size);
+    font-weight: var(--sb-type-label-xs-weight);
+    letter-spacing: var(--sb-type-label-xs-tracking);
+  }
+
+  .sb-chart-mark:focus {
+    outline: none;
+  }
+
+  .sb-chart-mark:focus-visible {
+    /* approved-override: the focus ring's 2 px */
+    outline: 2px solid rgb(var(--sb-color-accent));
+  }
+
+  .sb-chart-tooltip {
+    position: absolute;
+    z-index: 1;
+    width: max-content;
+    /* approved-override: WebStats' 10rem box */
+    min-width: 10rem;
+    pointer-events: none;
+    background: rgb(var(--sb-color-surface));
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid rgb(var(--sb-color-on-surface));
+  }
+
+  .sb-chart-tooltip[data-placement="end"] {
+    margin-inline-start: var(--sb-space-md);
+  }
+
+  .sb-chart-tooltip[data-placement="start"] {
+    margin-inline-end: var(--sb-space-md);
+  }
+}

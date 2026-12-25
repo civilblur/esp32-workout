@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, useState } from 'react';
@@ -118,4 +120,10 @@ test('framed with the cut corner, and the whole screen on a phone', () => {
   expect(dialog).toHaveAttribute('data-phone', 'true');
   expect(surface()).not.toHaveAttribute('data-cut');
   expect(surface()).not.toHaveAttribute('data-outline');
+});
+
+test('the page behind does not scroll', () => {
+  const modal = readFileSync(join(import.meta.dirname, '../../foundation/modal.css'), 'utf8');
+  expect(modal).toMatch(/html:has\(dialog\.sb-modal\[open\]\) \{\s+overflow: hidden;/);
+  expect(modal).toContain('overscroll-behavior: contain;');
 });

@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import type { SbExample, SbLayer } from '../../foundation/types';
+import type { SbComponentLayer, SbExample } from '../../foundation/types';
 import { SbBox } from '../SbBox';
 import { SbField } from './SbField';
 
-export const layer: SbLayer = 'shells';
+export const layer: SbComponentLayer = 'shells';
 
 const types = [
   { value: 'full_body', label: 'Full body' },

@@ -78,6 +78,9 @@ Tailwind's default text sizes are cleared.
 | `disabled` | Unavailable: tracks, disabled marks, scroll thumb |
 | `hover` | A pointer over a control (`opacity-hover`: the state layer's tint) |
 | `scrim` | The veil behind a layer |
+| `heat-day` | A training day's share of `on-surface` in the heat map |
+| `heat-empty` | A day without training, likewise |
+| `band` | The tint behind the highlighted bar |
 | `group` | A muscle group's colour; the key follows (`color-group-chest`) |
 | `gradient` | See the categories |
 | `fade` | An angled fade of a fill (`gradient-accent-fade`) |
@@ -99,6 +102,8 @@ names only and never appear in a token name.
 | `shells` | A slot grammar; presentation and visual states only |
 | `composites` | Behaviour: selection, keyboard, focus, open state |
 | `layouts` | Page geometry and app chrome |
+
+`SbComponentLayer` is the type of these names. A "layer" on screen is `SbLayer`, the component.
 
 ## Props
 
@@ -137,6 +142,15 @@ names only and never appear in a token name.
 | `key`, `header`, `primary` | A column's identity, header text, and whether it is the row's main value |
 | `footer` | The free slot fixed under a layer's body |
 | `lessLabel`, `moreLabel`, `confirmLabel` | The names of the −, + and action buttons (regions `less`, `more`, `confirm`) |
+
+**Layouts:** `brand` (the product's name), `nav` (the side menu's items; `SbNavItem`), `phoneNav` (the tab bar's),
+`navLabel`, `foot` (the free slot at the side menu's bottom), `current` (the item of the page shown), `href`,
+`onNavigate` (a plain click on an internal link; `SbNavigate`), `back`, `breadcrumb` (`SbPageLink`), `status` (what is
+so about the page), `actions` (its free slot), `titlePlacement` (`hidden`, `bar`, `body`), `media` (a free slot for a picture or icon beside the title), `description` (the line
+under the title), `bodyPx` (the body's side padding). Parts: `side`,
+`side-body`, `brand`, `nav`, `item`, `foot`, `tabs`, `content`, `bar`, `back`, `body`, `column`, `heading`,
+`breadcrumb`, `end`, `status`, `titles` (the title with what stands above and under it), `headline` (the large title's
+row over the content), `media`.
 
 **Icon size steps:** `sm` 16 px, `md` 20 px, `lg` 24 px. **Icon names:** `SbIcon/paths.ts`.
 
@@ -177,9 +191,16 @@ callbacks), `show` (opt-in visibility), `reserve` (keep space while empty), `ren
 **Row sizes:** `size` of `SbListRow`: `md` 16 px label (the exercise list), `lg` 18 px. **Row tag:** `badgeLabel`, part
 `badge`, plain text.
 
+**Charts:** `weeks`, `points`, `bars` (a chart's data), `first`, `last` (a date axis's ends), `average`, `yFormat`
+(`format` on the y axis), `selectedKey`, `onPointSelect`, `colorGroup` (the muscle group whose colour it takes).
+`tooltipHidden`, `interactive` (`false`: a picture only), `onShownWeeksChange`; item fields `detail` and `label`.
+Item fields: `start`, `days`, `fulfilled`, `futureFrom`, `current`, `marked`, `day`, `valueLabel`, `main`, `helping`.
+Parts: `area`, `area-start`, `area-end`, `fill-start`, `fill-end`, `grid`, `baseline`, `cursor`, `line`, `average`,
+`band`, `hit` (the larger pointer target), `helping`, `main`.
+
 **Hidden:** `labelHidden` (read out, not shown).
 
 **Data shapes:** `Sb{Noun}Item`.
 
-**States:** `disabled`, `loading`, `busy` (`SbConfirm`: its action is running), `active`, `selected`, `dimmed`, `required`, `readOnly`, `interactive`, `truncate`
-(one line, cut with an ellipsis), `tabular` (digits of equal width).
+**States:** `disabled`, `loading`, `busy` (`SbConfirm`: its action is running), `active`, `selected`, `dimmed`,
+`required`, `readOnly`, `interactive`, `truncate` (one line, cut with an ellipsis), `tabular` (digits of equal width).

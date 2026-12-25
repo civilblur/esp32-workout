@@ -1,10 +1,10 @@
-import type { SbExample, SbLayer } from '../../foundation/types';
+import type { SbComponentLayer, SbExample } from '../../foundation/types';
 import { SbWidthProvider } from '../../foundation/width';
 import { SbBox } from '../SbBox';
 import { SbButton } from '../SbButton';
 import { SbTable, type SbTableColumn } from './SbTable';
 
-export const layer: SbLayer = 'composites';
+export const layer: SbComponentLayer = 'composites';
 
 const rows = [
   { date: '23 Dec', routine: 'Routine B', sets: 18, duration: '48 min' },

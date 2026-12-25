@@ -2,11 +2,32 @@
 
 ## Unreleased
 
+### Breaking Changes
+
+- The framework's layer type `SbLayer` is now `SbComponentLayer` (`SbLayer` is the layer component):
+  `export const layer: SbLayer` → `export const layer: SbComponentLayer`.
+
+### Fixed
+
+- `SbStepper` is 136 px at its narrowest, as the web mockups' columns (was 154), takes PageUp and PageDown, and can be
+  named by `aria-labelledby`. `useSbWidth` follows the viewport without a provider, and `SbWidthProvider` paints first
+  with its own width. The page behind a dialog does not scroll. `SbTable` cells stay on one line. The layer check does
+  not read names imported from `foundation/` as components.
+
 ### Added
 
 - The API client (`src/api`), and `npm run test:server`, which runs it against a real `workoutd`.
 - The server serves the build, embedded; PWA manifest, icon and service worker; `scripts/check-dist.ts` fails a
   build whose bundle holds a test secret or the showcase, or whose worker is not a classic script.
+- `SbPage` `media`, `description` and `bodyPx`; a phone page has 24 px under its content; focus scrolls clear of the
+  top bar.
+- Layouts: `SbAppShell` (with `SbNavItem`) and `SbPage`; the shell is the app's `sb-shell` container and width
+  provider; `foundation/navigation.ts`.
+- Charts (composites): `SbHeatMap`, `SbPointChart` (with its pure date axis, `SbPointChart/layout.ts`), `SbBars`;
+  their shared parts in `foundation/chart/`; the `--sb-opacity-heat-day`, `-heat-empty`, `-band` and `-area` tokens;
+  the chart words in the catalog. `SbGroupKey` is exported by the barrel.
+- `SbPointChart` `interactive`, `tooltipHidden` and `detail`, the area at both sizes, the weekday in its tooltip;
+  `SbBars` item `label`; `SbHeatMap` `onShownWeeksChange`.
 - `SbListRow` `truncate` and `size`, `SbReadout` `descriptionTone`. A list row draws a line above the first of its
   list and shows its tag as plain text; its `onClick` gets the click event. A field's control keeps the caller's
   `aria-describedby` and `aria-invalid`.

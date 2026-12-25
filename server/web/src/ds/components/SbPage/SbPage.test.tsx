@@ -1,0 +1,168 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createRef } from 'react';
+import { setTestWidth } from '../../../../test/setup';
+import { SbButton } from '../SbButton';
+import { SbPage, type SbPageProps } from './SbPage';
+
+const back = { label: 'ROUTINES', href: '/routines' };
+
+function page(props: Partial<SbPageProps> = {}) {
+  return (
+    <SbPage title="Routine B" actions={<SbButton label="SAVE" />} {...props}>
+      <input aria-label="draft" />
+    </SbPage>
+  );
+}
+
+const part = (name: string) => document.querySelector<HTMLElement>(`[data-part="${name}"]`);
+const heading = () => screen.getByRole('heading', { level: 1, name: 'Routine B' });
+
+test('wide draws the header row: breadcrumb, title, status and actions', () => {
+  render(page({ breadcrumb: back, back, status: 'Unsaved changes' }));
+  const header = part('header')!;
+  expect(within(header).getByRole('link', { name: 'ROUTINES' })).toHaveAttribute('href', '/routines');
+  expect(header).toHaveTextContent('ROUTINES /');
+  expect(screen.getAllByRole('link')).toHaveLength(1);
+  expect(header).toContainElement(heading());
+  expect(heading()).toHaveAttribute('data-variant', 'headline');
+  expect(within(header).getByRole('button', { name: 'SAVE' })).toBeInTheDocument();
+  expect(part('bar')).toBeNull();
+});
+
+test('status text sits beside the actions', () => {
+  render(page({ status: 'Unsaved changes' }));
+  const status = screen.getByRole('status');
+  expect(status).toHaveTextContent('Unsaved changes');
+  expect(status).toHaveClass('text-sb-description');
+  expect(status.parentElement).toBe(screen.getByRole('button').parentElement);
+});
+
+test.each([1280, 390])('the status region is there before there is a status (%i px)', (width) => {
+  setTestWidth(width);
+  const { rerender } = render(page());
+  const status = screen.getByRole('status');
+  expect(status).toBeEmptyDOMElement();
+  rerender(page({ status: 'Saved' }));
+  expect(screen.getByRole('status')).toBe(status);
+});
+
+test.each([390, 700])('%i px draws the top bar with the title', (width) => {
+  setTestWidth(width);
+  render(page({ breadcrumb: back }));
+  const bar = part('bar')!;
+  expect(bar).toContainElement(heading());
+  expect(heading()).toHaveAttribute('data-variant', 'title');
+  expect(within(bar).getByRole('button', { name: 'SAVE' })).toBeInTheDocument();
+  expect(part('header')).toBeNull();
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+test('phone page shows the back link instead of the title', () => {
+  setTestWidth(390);
+  render(page({ back }));
+  expect(within(part('bar')!).getByRole('link', { name: 'ROUTINES' })).toHaveAttribute('href', '/routines');
+  expect(heading()).toHaveClass('sr-only');
+});
+
+test("titlePlacement 'bar' also centres the title, with the status under the bar", () => {
+  setTestWidth(390);
+  render(page({ back, titlePlacement: 'bar', status: 'Unsaved changes' }));
+  expect(part('bar')).toContainElement(heading());
+  expect(heading()).not.toHaveClass('sr-only');
+  expect(part('bar')).toHaveAttribute('data-title-placement', 'bar');
+  expect(part('body')).toContainElement(screen.getByRole('status'));
+});
+
+test("titlePlacement 'body' puts the headline over the content", () => {
+  setTestWidth(390);
+  render(page({ back, titlePlacement: 'body' }));
+  expect(part('body')).toContainElement(heading());
+  expect(heading()).toHaveAttribute('data-variant', 'headline');
+  expect(screen.getAllByRole('heading')).toHaveLength(1);
+});
+
+test('the content keeps its state across widths', async () => {
+  render(page({ back }));
+  const input = screen.getByRole('textbox');
+  await userEvent.type(input, 'abc');
+  setTestWidth(390);
+  expect(screen.getByRole('textbox')).toBe(input);
+  expect(input).toHaveValue('abc');
+});
+
+test('it takes className, ref and attributes', () => {
+  const ref = createRef<HTMLDivElement>();
+  render(page({ ref, className: 'own', id: 'p' }));
+  expect(ref.current).toHaveAttribute('data-component', 'SbPage');
+  expect(ref.current).toHaveClass('own');
+  expect(ref.current).toHaveAttribute('id', 'p');
+  expect(ref.current).toHaveAttribute('data-width', 'wide');
+});
+
+test('the sizes are the mockups', () => {
+  const css = readFileSync(join(import.meta.dirname, 'SbPage.css'), 'utf8');
+  for (const rule of [
+    'height: 56px;',
+    'padding: var(--sb-space-lg) var(--sb-space-xl) var(--sb-space-xl);',
+    'padding: var(--sb-space-md) var(--sb-space-md) var(--sb-space-lg);',
+    'position: sticky;',
+  ]) {
+    expect(css).toContain(rule);
+  }
+});
+
+// A rule inside `@layer components` loses to the type utility on the same element.
+test("the bar title's lettering beats its type utility", () => {
+  const unlayered = readFileSync(join(import.meta.dirname, 'SbPage.css'), 'utf8').split(/^}$/m).slice(1).join();
+  expect(unlayered).toContain('letter-spacing: 0.04em;');
+  expect(unlayered).toContain('text-transform: uppercase;');
+});
+
+const media = <svg role="img" aria-label="muscles" />;
+const range = '28 Sep to 23 Dec 2026';
+
+test('wide draws the media before the title block, and the description under the title', () => {
+  render(page({ media, description: range, breadcrumb: back }));
+  const slot = part('media')!;
+  expect(within(slot).getByRole('img', { name: 'muscles' })).toBeInTheDocument();
+  expect(part('heading')!.firstElementChild).toBe(slot);
+  const description = screen.getByText(range);
+  expect(description).toHaveClass('text-sb-description', 'tabular-nums');
+  expect(heading().nextElementSibling).toBe(description);
+  expect(part('titles')).toContainElement(description);
+});
+
+test("titlePlacement 'body' draws the media at the end of the headline's row", () => {
+  setTestWidth(390);
+  render(page({ media, description: range, back, titlePlacement: 'body' }));
+  const row = part('headline')!;
+  expect(part('body')).toContainElement(row);
+  expect(row).toContainElement(heading());
+  expect(row.lastElementChild).toBe(part('media'));
+  expect(heading().nextElementSibling).toBe(screen.getByText(range));
+  expect(heading()).toHaveClass('truncate');
+});
+
+test.each(['hidden', 'bar'] as const)("a title placed '%s' has no media or description with it", (titlePlacement) => {
+  setTestWidth(390);
+  render(page({ media, description: range, back, titlePlacement }));
+  expect(screen.queryByRole('img')).toBeNull();
+  expect(screen.queryByText(range)).toBeNull();
+});
+
+test.each([390, 700])("bodyPx 'none' runs the body edge to edge at %i px", (width) => {
+  setTestWidth(width);
+  render(page({ bodyPx: 'none' }));
+  expect(part('body')).toHaveClass('px-0');
+});
+
+test('bodyPx leaves the wide page alone, and is unset by default', () => {
+  const { rerender } = render(page({ bodyPx: 'none' }));
+  expect(part('body')).not.toHaveClass('px-0');
+  setTestWidth(390);
+  rerender(page());
+  expect(part('body')).not.toHaveAttribute('class');
+});
