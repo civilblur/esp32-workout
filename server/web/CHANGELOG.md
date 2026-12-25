@@ -25,6 +25,8 @@
 
 ### Fixed
 
+- The dashboard's IN PROGRESS turns back to NEXT 2 h after the session's newest counted set, also when a set the
+  device cannot count (its exercise unreadable) was logged after it.
 - `SbWidthProvider` keeps its width when its element reports a width of 0 (hidden or not laid out), instead of
   switching to the phone layout.
 - On a phone, an exercise's name in a routine and "Unsaved changes" are no longer cut with an ellipsis: `SbPage`'s

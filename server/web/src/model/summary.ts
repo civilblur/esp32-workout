@@ -68,13 +68,13 @@ export function runningSession(s: Snapshot, nowMs: number): RunningSession | nul
   const session = s.sessions.find((each) => each.id === newest.sessionId);
   if (session === undefined) return null;
   const sets = s.sets.filter((set) => !set.hidden && set.sessionId === session.id);
-  const lastMs = Math.max(...sets.map((set) => set.loggedAtMs));
   return {
     sessionId: session.id,
     routineId: session.routineId,
     variantIndex: session.variant === null ? -1 : session.variant - 1,
     setCount: sets.length,
-    endsAtMs: lastMs + gapMs,
+    // The newest counted set, not the newest set: an uncounted one keeps nothing running.
+    endsAtMs: newest.loggedAtMs + gapMs,
   };
 }
 

@@ -131,4 +131,17 @@ describe('the running session (GLOSSARY)', () => {
     expect(runningSession(log.snapshot(), decemberMs(23, 18, 29))).not.toBeNull();
     expect(runningSession(log.snapshot(), decemberMs(23, 18, 30))).toBeNull();
   });
+
+  test('it stops running at the newest counted set plus the gap, a newer uncounted set or not', () => {
+    const log = new TrainingLog();
+    const session = log.addSession(decemberMs(23, 18));
+    log.addSet(session, log.state.exercises[0]!.id, decemberMs(23, 18));
+    // An exercise the device cannot read: the set shows in the count but does not keep the session running.
+    log.addSet(session, 'unreadable-exercise', decemberMs(23, 19));
+    expect(runningSession(log.snapshot(), decemberMs(23, 19, 30))).toMatchObject({
+      setCount: 2,
+      endsAtMs: decemberMs(23, 20),
+    });
+    expect(runningSession(log.snapshot(), decemberMs(23, 20))).toBeNull();
+  });
 });
