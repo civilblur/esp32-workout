@@ -72,7 +72,7 @@ lv_obj_t* add_entry_row(lv_obj_t* list, const RoutineEditView& view, const EditR
 
   lv_obj_t* figure = nullptr;
   if (row.is_variant_block) {
-    figure = ui_kit::icon(item, ui_kit::kIconSwapVert, Role::item, Tone::quiet);
+    figure = ui_kit::icon(item, ui_kit::kIconVariantBlock, Role::item, Tone::quiet);
   } else {
     figure = exercises::make_muscle_icon(item, row.primary, row.secondary, exercises::BodyView::automatic,
                                          ui_kit::size(Size::figure_row));

@@ -38,7 +38,8 @@ inline constexpr const char* kIconSkipPrevious = "\uE045";  // skip_previous: th
 inline constexpr const char* kIconSkipNext = "\uE044";      // skip_next: the next track
 // The routine editor.
 inline constexpr const char* kIconDragHandle = "\uE945";   // drag_indicator: a row's drag handle in REORDER mode
-inline constexpr const char* kIconSwapVert = "\uE8D5";     // swap_vert: the variant block's row, REORDER
+inline constexpr const char* kIconSwapVert = "\uE8D5";     // swap_vert: REORDER
+inline constexpr const char* kIconVariantBlock = "\uEA04"; // arrow_split: the variant block's row (B1 or B2 goes here)
 // The keyboard's keys.
 inline constexpr const char* kIconShift = "\uE5F2";        // shift: the shift key
 inline constexpr const char* kIconBackspace = "\uE14A";    // backspace: the delete key
