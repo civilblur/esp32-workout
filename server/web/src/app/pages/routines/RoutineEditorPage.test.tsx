@@ -270,6 +270,9 @@ describe('scrolling during a drag', () => {
   /** The animation frames asked for and not yet run: each test runs them itself, so no test waits on a clock. */
   let queued = new Map<number, FrameRequestCallback>();
   let lastFrame = 0;
+  // Each restored on its own: `vi.restoreAllMocks` would also restore the setup's console.error guard before the
+  // page unmounts.
+  let frameSpies: { mockRestore(): void }[] = [];
   beforeEach(() => {
     scrollTop = 0;
     queued = new Map();
@@ -281,15 +284,17 @@ describe('scrolling during a drag', () => {
         scrollTop = Math.max(0, value);
       },
     });
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
-      queued.set(++lastFrame, callback);
-      return lastFrame;
-    });
-    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => void queued.delete(id));
+    frameSpies = [
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+        queued.set(++lastFrame, callback);
+        return lastFrame;
+      }),
+      vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => void queued.delete(id)),
+    ];
   });
   afterEach(() => {
     delete (document.documentElement as { scrollTop?: number }).scrollTop;
-    vi.restoreAllMocks();
+    for (const spy of frameSpies) spy.mockRestore();
   });
   /** Runs `count` frames: each runs the callbacks asked for before it began. */
   const frames = (count: number) =>
