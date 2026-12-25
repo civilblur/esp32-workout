@@ -10,8 +10,8 @@ The ROUTINES tab, the routine editor and the exercise editor. Terms: GLOSSARY "D
 - Routine editor: name, type, the exercises with sets × reps, the variants; REORDER, ADD EXERCISE (pick one or NEW
   EXERCISE), ADD VARIANT, DELETE ROUTINE (asks first).
 - Exercise editor (a tap on an exercise): sets, reps and rest in this routine; name, equipment, handle (dumbbells),
-  primary and secondary groups, note; REMOVE FROM this routine; DELETE EXERCISE (asks; it is hidden everywhere, its
-  logged sets stay).
+  primary and secondary groups, note; REMOVE FROM this routine; DELETE EXERCISE (asks; it is hidden everywhere but
+  the STATS picker, its logged sets stay).
 - The rotation is shown, not edited (the web app will). A new routine joins no rotation.
 
 ## Files

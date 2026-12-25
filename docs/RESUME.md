@@ -22,15 +22,20 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   SETTINGS with equipment and Wi-Fi, MUSIC over a media port, the 3a/3b carry-overs; `docs/features/`). On the board
   as **V3.0.0**: power-on, 0 crashes, journal `ok`, 0 records, 131 ms, joins, clock synced, HOME; longest main-loop job
   76 ms (first 30 s); journal task 7136 of 8192 B never used.
-  **Next: the final review and its one fix wave, then merge to main and push.** After it: plan 4 (firmware sync,
-  `docs/superpowers/plans/2026-12-24-firmware-sync.md`).
+  **Next: the final review and its one fix wave, then merge to main and push.**
+- **Plan 4, firmware sync: under way** in the worktree `/Users/caw/git/esp32-workout-sync`, branch `firmware-sync`
+  (tip c40d64e; plan `docs/superpowers/plans/2026-12-24-firmware-sync.md`, progress in that worktree's
+  `.superpowers/sdd/`). Tasks 1–3 and 5–10 are done and reviewed (Task 4's `store_pulled` was built early inside
+  Task 9; its 121-point pins remain). Tasks 4, 11 and 12 wait for plan 3c's merge into main, then 13 on the board.
+  A resuming session continues it there, never restarts it.
 
 ## 👉 Owner: look at the board
 
 - Every tab on the board vs the mockups.
 - Try the routine and exercise editors and the theme; look at STATS after a few sessions.
 - "Shoulder press" on two lines, and LOG drawn grey for 1 s after a set: fine as they are?
-- The status word (plan 4): `N WAITING` is shown before OFFLINE and SYNC STOPPED. OK?
+- The status word (comes with plan 4, not on the board yet): NOT PAIRED, then SYNC STOPPED, `N WAITING`, OFFLINE,
+  SYNCED; the first that applies is shown. OK?
 - REMOVE FROM on a routine's last exercise leaves SAVE off: disable REMOVE FROM there instead?
 - A deleted exercise with sets, none in the range, stays in the STATS picker (the server drops it). OK?
 - With a read-only journal the rest countdown is hidden (fix planned in the final wave).
@@ -88,6 +93,11 @@ via limiter eviction accepted; permission hardening stops at 0700/0600 + umask +
 - `device_run.py` still waits for S's log lines (`wifi-wait` always skips, test fixtures fake).
 - An automated check that the boot log never names a network (today a manual grep).
 - The queue job's `--cmd` holds a serial `type` step's text in the local job file (parked: no secrets go through it).
+
+## Carry into plan 6 (Home Assistant), from plan 3c Task 10's review
+
+- MUSIC redraws on every `on_changed`: send real changes only, and measure the ring on the board.
+- Titles with glyphs outside the fonts draw blank.
 
 ## Carry into plan 5 (web app)
 
