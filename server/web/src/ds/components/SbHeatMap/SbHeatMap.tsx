@@ -48,6 +48,13 @@ const LABELLED_ROWS = [0, 2, 4];
 
 const monthWidth = (weeks: number) => Math.max(MONTH_MIN, weeks * PITCH - (PITCH - SQUARE));
 
+/** The narrowest chart that shows all of `weeks` (oldest first), in px: for a layout that gives it that much. */
+export function heatMapWidth(weeks: SbHeatWeek[]): number {
+  const groups = groupWeeksByMonth(weeks);
+  const months = groups.reduce((sum, group) => sum + monthWidth(group.weeks.length), 0);
+  return ROW_LABELS + months + MONTH_GAP * Math.max(0, groups.length - 1);
+}
+
 /** The newest weeks that fit `width`, grouped by month, each with its x. */
 function layOut(weeks: SbHeatWeek[], width: number, months: readonly string[]) {
   let from = weeks.length;

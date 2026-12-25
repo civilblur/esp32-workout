@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { setTestWidth } from '../../../../test/setup';
-import { SbHeatMap, type SbHeatWeek } from './SbHeatMap';
+import { heatMapWidth, SbHeatMap, type SbHeatWeek } from './SbHeatMap';
 
 const none = [false, false, false, false, false, false, false];
 const on = (...days: number[]) => none.map((_, i) => days.includes(i));
@@ -94,4 +94,17 @@ test('says how many weeks it shows, again as the width changes', () => {
   setTestWidth(200);
   expect(shown).toHaveBeenLastCalledWith(count());
   expect(count()).toBeLessThan(12);
+});
+
+test('heatMapWidth is the narrowest map that shows every week', () => {
+  const shownAt = (width: number) => {
+    setTestWidth(width);
+    const { unmount } = render(<SbHeatMap label={label} weeks={mondays(13)} />);
+    const count = document.querySelectorAll('[data-week]').length;
+    unmount();
+    return count;
+  };
+  const width = heatMapWidth(mondays(13));
+  expect(shownAt(width)).toBe(13);
+  expect(shownAt(width - 1)).toBe(12);
 });

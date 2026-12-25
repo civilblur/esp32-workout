@@ -69,7 +69,7 @@ export { SbBars } from './components/SbBars/SbBars';
 export type { SbBarItem, SbBarsProps } from './components/SbBars/SbBars';
 export { SbConfirm } from './components/SbConfirm/SbConfirm';
 export type { SbConfirmProps } from './components/SbConfirm/SbConfirm';
-export { SbHeatMap } from './components/SbHeatMap/SbHeatMap';
+export { heatMapWidth, SbHeatMap } from './components/SbHeatMap/SbHeatMap';
 export type { SbHeatMapProps, SbHeatWeek } from './components/SbHeatMap/SbHeatMap';
 export { SbLayer } from './components/SbLayer/SbLayer';
 export type { SbLayerProps } from './components/SbLayer/SbLayer';

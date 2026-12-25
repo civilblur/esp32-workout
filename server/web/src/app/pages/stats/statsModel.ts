@@ -102,21 +102,61 @@ interface Amount {
   volume_g: number;
 }
 
+/** The complete weeks a range counts before this one, as the device's `get_muscle_stats` (W44); 6M likewise. */
+const COMPLETE_WEEKS = { '4w': 4, '12w': 12, '6m': 26, '1y': 52 } as const;
+
+/** The range whose reply holds those weeks: the server's own begins one week later, its last week being this one. */
+export const weeksRange: Record<StatsRange, StatsRange> = {
+  '4w': '12w',
+  '12w': '6m',
+  '6m': '1y',
+  '1y': 'all',
+  all: 'all',
+};
+
+/**
+ * The counted weeks of `range` out of a reply for `weeksRange[range]`: its complete ones and this one, those the reply
+ * does not hold as `empty`. ALL is the reply's own, from the first training day's week.
+ */
+export function rangeWeeks<W extends { start: string }>(
+  weeks: W[],
+  range: StatsRange,
+  today: string,
+  empty: (start: string) => W,
+): W[] {
+  if (range === 'all') return weeks;
+  const count = COMPLETE_WEEKS[range];
+  const held = new Map(weeks.map((week) => [week.start, week]));
+  return Array.from({ length: count + 1 }, (_, i) => {
+    const start = addDays(weekStart(today), 7 * (i - count));
+    return held.get(start) ?? empty(start);
+  });
+}
+
+/** `rangeWeeks` of the training days. */
+export function trainingWeeks(reply: TrainingDaysReply, range: StatsRange, today: string) {
+  return rangeWeeks(reply.weeks, range, today, (start) => ({ start, count: 0, fulfilled: false, days: [] }));
+}
+
 /** A week is of the ISO year of its Thursday. */
 const isoYear = (monday: string) => year(addDays(monday, 3));
 
 /**
- * A row a group and one of them all, a bar a complete week: this week is left out of the bars and the average.
+ * A row a group and one of them all, a bar a complete week of the range (`rangeWeeks`): this week is left out of the
+ * bars and the average.
  * `last` is the week before today's. Volume is in whole kg and has no helping part.
  */
 export function muscleRows(
   reply: MuscleGroupsReply,
   metric: MuscleMetric,
   today: string,
+  range: StatsRange,
 ): { total: MuscleRow; rows: MuscleRow[] } {
   const monday = weekStart(today);
   const before = addDays(monday, -7);
-  const weeks = reply.weeks.filter((week) => week.start < monday);
+  const weeks = rangeWeeks<MuscleGroupsReply['weeks'][number]>(reply.weeks, range, today, (start) => ({ start, groups: {} })).filter(
+    (week) => week.start < monday,
+  );
   const years = new Set(weeks.map((week) => isoYear(week.start))).size > 1;
   const labels = weeks.map((week) => {
     const label = words.week(isoWeek(week.start));
@@ -126,7 +166,8 @@ export function muscleRows(
 
   const row = (group: MuscleGroup | null, amounts: Amount[]): MuscleRow => {
     const raw = amounts.map((amount) => (metric === 'sets' ? amount.main : amount.volume_g));
-    const mean = raw.reduce((sum, value) => sum + value, 0) / Math.max(1, raw.length);
+    const sum = raw.reduce((held, value) => held + value, 0);
+    const n = Math.max(1, raw.length);
     const shown = (value: number) => (metric === 'sets' ? value : inKg(value));
     const at = weeks.findIndex((week) => week.start === before);
     return {
@@ -139,7 +180,8 @@ export function muscleRows(
         current: week.start === before,
       })),
       last: String(shown(raw[at] ?? 0)),
-      avg: metric === 'sets' ? mean.toFixed(1) : String(inKg(mean)),
+      // As the device: in whole tenths, a half up.
+      avg: metric === 'sets' ? (Math.floor((sum * 10 + Math.floor(n / 2)) / n) / 10).toFixed(1) : String(inKg(sum / n)),
     };
   };
   const none: Amount = { main: 0, helping: 0, volume_g: 0 };
@@ -220,19 +262,20 @@ export function sessionLog(s: Snapshot, first: string, last: string): SessionRow
 }
 
 /**
- * The range's numbers: the fulfilled weeks of those complete, its training days, and its counted sessions that have a
- * set.
+ * The numbers of the range's counted weeks (`rangeWeeks`): the fulfilled ones of those complete, the training days
+ * and the counted sessions that have a set, this week's included.
  */
-export function consistency(reply: TrainingDaysReply, s: Snapshot, today: string) {
+export function consistency(reply: TrainingDaysReply, s: Snapshot, today: string, range: StatsRange) {
   const monday = weekStart(today);
-  const first = reply.weeks[0]?.start ?? monday;
+  const weeks = trainingWeeks(reply, range, today);
+  const first = weeks[0]?.start ?? monday;
   const last = addDays(monday, 6);
-  const complete = reply.weeks.filter((week) => week.start < monday);
+  const complete = weeks.filter((week) => week.start < monday);
   const trained = new Set(s.sets.filter((set) => isSetCounted(s, set)).map((set) => set.sessionId));
   return {
     fulfilled: complete.filter((week) => week.fulfilled).length,
     completeWeeks: complete.length,
-    trainingDays: reply.weeks.reduce((sum, week) => sum + week.days.length, 0),
+    trainingDays: weeks.reduce((sum, week) => sum + week.days.length, 0),
     sessions: countedSessions(s).filter(({ id, day }) => trained.has(id) && day! >= first && day! <= last).length,
     target: reply.target,
   };

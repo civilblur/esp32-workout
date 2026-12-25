@@ -13,6 +13,7 @@ import {
   muscleRows,
   pointDetail,
   rangeLabel,
+  rangeWeeks,
   sessionLog,
 } from './statsModel';
 
@@ -117,7 +118,7 @@ const threeWeeks = muscles(
 );
 
 test('muscle rows use complete weeks', () => {
-  const { rows, total } = muscleRows(threeWeeks, 'sets', '2026-12-23');
+  const { rows, total } = muscleRows(threeWeeks, 'sets', '2026-12-23', 'all');
   expect(rows.map((row) => row.group).slice(0, 3)).toEqual(['chest', 'back', 'shoulders']);
   expect(rows).toHaveLength(12);
   expect(rows[0]).toEqual({
@@ -135,7 +136,7 @@ test('muscle rows use complete weeks', () => {
 });
 
 test('volume rows read kg', () => {
-  const { rows, total } = muscleRows(threeWeeks, 'volume', '2026-12-23');
+  const { rows, total } = muscleRows(threeWeeks, 'volume', '2026-12-23', 'all');
   expect(rows[0]).toMatchObject({ last: '400', avg: '250' });
   expect(rows[0]!.bars[1]).toMatchObject({ main: 400, helping: 0 });
   expect(total).toMatchObject({ last: '650', avg: '375' });
@@ -143,8 +144,8 @@ test('volume rows read kg', () => {
 
 test('weeks of two years carry the year, and a range of this week alone has no numbers yet', () => {
   const years = muscles(['2026-12-28', {}], ['2027-01-04', {}]);
-  expect(muscleRows(years, 'sets', '2027-01-12').total.bars.map((bar) => bar.label)).toEqual(['W53 2026', 'W1 2027']);
-  expect(muscleRows(muscles(['2026-12-21', {}]), 'sets', '2026-12-23').total).toMatchObject({
+  expect(muscleRows(years, 'sets', '2027-01-12', 'all').total.bars.map((bar) => bar.label)).toEqual(['W53 2026', 'W1 2027']);
+  expect(muscleRows(muscles(['2026-12-21', {}]), 'sets', '2026-12-23', 'all').total).toMatchObject({
     bars: [],
     last: '0',
     avg: '0.0',
@@ -266,11 +267,71 @@ test('consistency counts complete weeks, every training day and the counted sess
     ...logged('before', { day: '2026-12-01' }, 2, 1, 2),
     record('empty', 'session', { day: '2026-12-22' }),
   ]);
-  expect(consistency(reply, snapshot, '2026-12-23')).toEqual({
+  expect(consistency(reply, snapshot, '2026-12-23', 'all')).toEqual({
     fulfilled: 1,
     completeWeeks: 2,
     trainingDays: 5,
     sessions: 2,
     target: 2,
+  });
+});
+
+// As the device (`get_muscle_stats`): the range's count of complete weeks before this one.
+test.each([
+  ['4w', 4, '2026-11-23'],
+  ['12w', 12, '2026-09-28'],
+  ['6m', 26, '2026-06-22'],
+  ['1y', 52, '2025-12-22'],
+] as const)('%s is %i complete weeks and this one', (range, count, first) => {
+  const weeks = rangeWeeks([{ start: '2026-12-21' }], range, '2026-12-23', (start) => ({ start }));
+  expect(weeks).toHaveLength(count + 1);
+  expect(weeks[0]!.start).toBe(first);
+  expect(weeks.at(-1)!.start).toBe('2026-12-21');
+});
+
+// The oldest of the N weeks, one inside, and this week, whose sets count nowhere yet.
+test.each([
+  ['4w', '2026-11-23', '2026-11-16', '2.5'],
+  ['12w', '2026-09-28', '2026-09-21', '0.8'],
+] as const)('the %s average divides by its complete weeks, as the device', (range, oldest, outside, avg) => {
+  const reply = muscles(
+    [outside, { back: sets(50) }],
+    [oldest, { back: sets(4) }],
+    ['2026-12-14', { back: sets(6) }],
+    ['2026-12-21', { back: sets(9) }],
+  );
+  // 10 sets: 10 / 4 = 2.5, 10 / 12 = 0.83.
+  expect(muscleRows(reply, 'sets', '2026-12-23', range).rows[1]).toMatchObject({ last: '6', avg });
+});
+
+test('an average halfway rounds up, as the device', () => {
+  const reply = muscles(
+    ...Array.from({ length: 20 }, (_, i): [string, MuscleGroupsReply['weeks'][number]['groups']] => [
+      new Date(Date.UTC(2026, 7, 3 + 7 * i)).toISOString().slice(0, 10),
+      { back: sets(i === 0 ? 29 : 0) },
+    ]),
+  );
+  // 29 / 20 = 1.45.
+  expect(muscleRows(reply, 'sets', '2026-12-23', 'all').rows[1]!.avg).toBe('1.5');
+});
+
+test.each([
+  ['4w', 4, '2026-11-23'],
+  ['12w', 12, '2026-09-28'],
+] as const)('%s consistency: fulfilled of its complete weeks, days with this week', (range, count, oldest) => {
+  const week = (start: string, days: string[]) => ({ start, days, count: days.length, fulfilled: days.length >= 2 });
+  const reply: TrainingDaysReply = {
+    range: '6m',
+    target: 2,
+    weeks: [
+      week('2026-06-22', ['2026-06-22', '2026-06-23']),
+      week(oldest, [oldest, oldest]),
+      week('2026-12-21', ['2026-12-21', '2026-12-22']),
+    ],
+  };
+  expect(consistency(reply, buildSnapshot(seedRecords), '2026-12-23', range)).toMatchObject({
+    fulfilled: 1,
+    completeWeeks: count,
+    trainingDays: 4,
   });
 });

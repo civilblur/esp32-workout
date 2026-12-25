@@ -34,7 +34,7 @@ function columns(phone: boolean): SbTableColumn<SessionRow>[] {
             {words.routineVariant(row.routine, row.variant)}
           </SbText>
         )}
-        {row.hidden && <SbBadge label={words.hidden} />}
+        {!phone && row.hidden && <SbBadge label={words.hidden} />}
       </SbBox>
     ),
   };
@@ -47,7 +47,18 @@ function columns(phone: boolean): SbTableColumn<SessionRow>[] {
     // On a phone the routine stands beside the date (the mockup).
     ...(phone ? [] : routine),
     { key: 'sets', header: words.sets, align: 'end', render: (row) => <Cell row={row} text={String(row.sets)} /> },
-    { key: 'duration', header: words.duration, align: 'end', render: (row) => <Cell row={row} text={row.duration} /> },
+    {
+      key: 'duration',
+      header: words.duration,
+      align: 'end',
+      render: (row) => (
+        <SbBox as="span" direction="row" gap="sm" align="baseline">
+          <Cell row={row} text={row.duration} />
+          {/* On a phone the badge follows the numbers (the mockup). */}
+          {phone && row.hidden && <SbBadge label={words.hidden} />}
+        </SbBox>
+      ),
+    },
   ];
 }
 
@@ -89,6 +100,7 @@ export function SessionLog({ first, last }: { first: string; last: string }) {
               ariaLabel={row.hidden ? words.unhideSession(row.date) : words.hideSession(row.date)}
               variant={phone ? 'secondary' : 'ghost'}
               loading={saving === row.sessionId}
+              disabled={saving !== null && saving !== row.sessionId}
               onClick={() => void toggle(row)}
             />
           ),

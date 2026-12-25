@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { fakeApi } from '../../../../test/fakeApi';
@@ -129,7 +129,7 @@ test('muscle groups: a named chart for each group and all of them, with last wee
   expect(card).toHaveTextContent('HELPING SETS, NOT COUNTED');
   expect(card).toHaveTextContent('SETS PER WEEK');
   expect(within(card).getAllByRole('group', { name: /main sets in week 51/ })).toHaveLength(13);
-  expect(chart(/^Back: 6 main sets in week 51, average 4.5 a week$/)).toBeInTheDocument();
+  expect(chart(/^Back: 6 main sets in week 51, average 0.8 a week$/)).toBeInTheDocument();
   expect(chart(/^ALL GROUPS: 6 main sets/)).toBeInTheDocument();
   expect(chart(/^Abs \/ core: 0 main sets/)).toBeInTheDocument();
   expect(within(card).getByText('Back')).toBeInTheDocument();
@@ -142,7 +142,7 @@ test('the muscle metric switches to volume', async () => {
   const { user } = await open();
   const metric = within(section('MUSCLE GROUPS')).getByRole('radiogroup', { name: 'METRIC' });
   await user.click(within(metric).getByRole('radio', { name: 'Volume' }));
-  expect(chart(/^Back: 400 kg in week 51, average 250 kg a week$/)).toBeInTheDocument();
+  expect(chart(/^Back: 400 kg in week 51, average 42 kg a week$/)).toBeInTheDocument();
   expect(section('MUSCLE GROUPS')).toHaveTextContent('KG PER WEEK');
   expect(section('MUSCLE GROUPS')).not.toHaveTextContent('HELPING SETS');
 });
@@ -152,12 +152,12 @@ test('consistency: the heat map and its numbers', async () => {
   const card = section('CONSISTENCY');
   expect(card).toHaveTextContent('TRAINED');
   expect(card).toHaveTextContent('THIS WEEK');
-  expect(card).toHaveTextContent('FULFILLED WEEKS1 OF 2Target 2 days a week');
+  expect(card).toHaveTextContent('FULFILLED WEEKS1 OF 12Target 2 days a week');
   expect(card).toHaveTextContent('TRAINING DAYS3');
   expect(card).toHaveTextContent('SESSIONS1');
   expect(
     within(card).getByRole('group', {
-      name: 'Training days from 7 Dec to 23 Dec by month, Monday first: 1 of 2 weeks fulfilled',
+      name: 'Training days from 28 Sep to 23 Dec by month, Monday first: 1 of 12 weeks fulfilled',
     }),
   ).toBeInTheDocument();
 });
@@ -206,8 +206,12 @@ test('the log shows 10 rows, then 10 more', async () => {
 // The reply's first week comes from the counted days, so a hidden session can be older than it.
 test('the log of ALL reaches back past the first week, a fixed range does not', async () => {
   const old = sessions(1).map((r) => (r.kind === 'session' ? { ...r, hidden: true, data: { day: '2026-01-05' } } : r));
+  const unhide = { name: 'Unhide the session of Mon 5 Jan' };
   await open({ records: old, range: 'all' });
-  expect(within(section('SESSIONS')).getByRole('button', { name: 'Unhide the session of Mon 5 Jan' })).toBeInTheDocument();
+  expect(within(section('SESSIONS')).getByRole('button', unhide)).toBeInTheDocument();
+  cleanup();
+  await open({ records: old, range: '12w' });
+  expect(within(section('SESSIONS')).queryByRole('button', unhide)).toBeNull();
 });
 
 test('at phone width the log stacks, the routine beside the date', async () => {
@@ -217,4 +221,77 @@ test('at phone width the log stacks, the routine beside the date', async () => {
   expect(row).toHaveTextContent('SETS2');
   expect(row).toHaveTextContent('DURATION10 min');
   expect(within(row).getByRole('button', { name: 'Hide the session of Tue 22 Dec' })).toBeInTheDocument();
+});
+
+test('the hidden badge of a phone row follows its duration', async () => {
+  const { user } = await open({ width: 390 });
+  await user.click(screen.getByRole('button', { name: 'Hide the session of Tue 22 Dec' }));
+  expect(within(section('SESSIONS')).getByRole('listitem')).toHaveTextContent('DURATION10 minHIDDEN');
+});
+
+test('a hide asks the server stats again', async () => {
+  const { api, user } = await open();
+  expect(api.muscleGroups).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole('button', { name: 'Hide the session of Tue 22 Dec' }));
+  await act(async () => {});
+  expect(api.muscleGroups).toHaveBeenCalledTimes(2);
+  expect(api.trainingDays).toHaveBeenCalledTimes(2);
+});
+
+test('a hidden session that a later set brought back reads as shown, and HIDE hides it again', async () => {
+  const revived = sessions(1).map((r) =>
+    r.kind === 'session' ? { ...r, hidden: true, changed_at_ms: 2 } : { ...r, changed_at_ms: 3 },
+  );
+  const { api, user } = await open({ records: revived });
+  expect(section('SESSIONS')).not.toHaveTextContent('HIDDEN');
+  await user.click(screen.getByRole('button', { name: 'Hide the session of Tue 22 Dec' }));
+  expect(api.writeRecords).toHaveBeenLastCalledWith([expect.objectContaining({ id: 's0', hidden: true })]);
+});
+
+test('while one row saves, the others are disabled', async () => {
+  const { user } = await open({
+    records: sessions(2),
+    api: { writeRecords: () => new Promise<never>(() => {}) },
+  });
+  await user.click(screen.getByRole('button', { name: 'Hide the session of Tue 22 Dec' }));
+  expect(screen.getByRole('button', { name: 'Hide the session of Mon 21 Dec' })).toBeDisabled();
+});
+
+// The N complete weeks of a range are one more than the server's reply for it holds.
+test.each([
+  ['4w', '12w', 4],
+  ['12w', '6m', 12],
+  ['6m', '1y', 26],
+  ['1y', 'all', 52],
+  ['all', 'all', 2],
+] as const)('%s asks the weeks and groups of %s', async (range, asked, count) => {
+  const { api } = await open({ range });
+  expect(api.muscleGroups).toHaveBeenCalledWith({ range: asked, today: '2026-12-23' });
+  expect(api.trainingDays).toHaveBeenCalledWith({ range: asked, today: '2026-12-23' });
+  expect(api.exerciseList).toHaveBeenCalledWith({ range, today: '2026-12-23' });
+  expect(section('CONSISTENCY')).toHaveTextContent(`OF ${count}`);
+});
+
+test('ALL with only this week says there is no complete week to draw', async () => {
+  const thisWeek = { start: '2026-12-21', groups: {} };
+  await open({ range: 'all', api: { muscleGroups: () => Promise.resolve({ range: 'all', weeks: [thisWeek] }) } });
+  const card = section('MUSCLE GROUPS');
+  expect(card).toHaveTextContent('No sessions in this range');
+  expect(within(card).queryByRole('group')).toBeNull();
+});
+
+test.each([900, 1280])('at %i px the two muscle lists wrap to one column when narrow', async (width) => {
+  await open({ width });
+  const lists = within(section('MUSCLE GROUPS')).getByTestId('muscle-lists');
+  expect(lists).toHaveClass('grid-cols-[repeat(auto-fit,minmax(min(26rem,100%),1fr))]');
+  expect(lists.children).toHaveLength(2);
+});
+
+test('the numbers wrap below the map rather than squeeze its weeks', async () => {
+  await open({ width: 900 });
+  const map = within(section('CONSISTENCY')).getByTestId('consistency-map');
+  // 13 weeks in 4 months (Sep 1, Oct 4, Nov 5, Dec 3): 32 + 32 + 60 + 76 + 44 + 3 × 24.
+  expect(map).toHaveStyle({ width: '316px' });
+  expect(map).toHaveClass('max-w-full', 'min-w-0');
+  expect(map.parentElement).toHaveClass('flex', 'flex-wrap');
 });

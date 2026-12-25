@@ -1,16 +1,16 @@
 /** The range's training days as squares, and its numbers (`WebStats.dc.html`). */
-import type { TrainingDaysReply } from '../../../api/types';
-import { SbBox, SbCard, SbHeatMap, SbReadout, SbText, useSbWidth, type SbHeatWeek } from '../../../ds';
+import type { StatsRange, TrainingDaysReply } from '../../../api/types';
+import { heatMapWidth, SbBox, SbCard, SbHeatMap, SbReadout, SbText, useSbWidth, type SbHeatWeek } from '../../../ds';
 import { addDays, weekday, weekStart } from '../../../model/days';
 import { useSnapshot } from '../../../model/ReplicaProvider';
 import { copy } from '../../copy';
-import { consistency, spanDays } from './statsModel';
+import { consistency, spanDays, trainingWeeks } from './statsModel';
 
 const words = copy.stats;
 
-function heatWeeks(reply: TrainingDaysReply, today: string): SbHeatWeek[] {
+function heatWeeks(reply: TrainingDaysReply, range: StatsRange, today: string): SbHeatWeek[] {
   const monday = weekStart(today);
-  return reply.weeks.map((week) => {
+  return trainingWeeks(reply, range, today).map((week) => {
     const current = week.start === monday;
     return {
       start: week.start,
@@ -42,22 +42,31 @@ function Legend() {
   );
 }
 
-export function Consistency({ reply, today }: { reply: TrainingDaysReply; today: string }) {
+interface Props {
+  reply: TrainingDaysReply;
+  range: StatsRange;
+  today: string;
+}
+
+export function Consistency({ reply, range, today }: Props) {
   const width = useSbWidth();
   const snapshot = useSnapshot();
-  const numbers = consistency(reply, snapshot, today);
-  const [first, last] = spanDays(reply.weeks[0]?.start ?? weekStart(today), today);
-  const wide = width === 'wide';
+  const numbers = consistency(reply, snapshot, today, range);
+  const weeks = heatWeeks(reply, range, today);
+  const [first, last] = spanDays(weeks[0]?.start ?? weekStart(today), today);
+  const phone = width === 'phone';
 
   return (
     <SbCard title={words.consistency} action={<Legend />}>
-      <SbBox className={`grid items-start gap-sb-lg ${wide ? 'grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-1'}`}>
-        <SbHeatMap
-          label={words.mapLabel(first, last, numbers.fulfilled, numbers.completeWeeks)}
-          weeks={heatWeeks(reply, today)}
-          className="min-w-0"
-        />
-        <SbBox className={`grid gap-sb-lg ${width === 'phone' ? 'grid-cols-2' : 'grid-flow-col justify-start'}`}>
+      {/* As the mockup: the numbers stand beside the map where it has room for every week, else under it. */}
+      <SbBox className={`flex items-start gap-sb-lg ${phone ? 'flex-col' : 'flex-wrap'}`}>
+        <SbBox data-testid="consistency-map" className="max-w-full min-w-0" style={{ width: heatMapWidth(weeks) }}>
+          <SbHeatMap
+            label={words.mapLabel(first, last, numbers.fulfilled, numbers.completeWeeks)}
+            weeks={weeks}
+          />
+        </SbBox>
+        <SbBox className={phone ? 'grid w-full grid-cols-2 gap-sb-lg' : 'flex flex-wrap gap-sb-lg'}>
           <SbReadout
             label={words.fulfilledWeeks}
             value={String(numbers.fulfilled)}

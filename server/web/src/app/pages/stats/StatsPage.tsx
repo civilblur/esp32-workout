@@ -17,7 +17,7 @@ import { cardId, ExerciseCards } from './ExerciseCards';
 import { ExerciseDetail, type ExerciseStats } from './ExerciseDetail';
 import { MuscleGroups } from './MuscleGroups';
 import { SessionLog } from './SessionLog';
-import { exerciseCard, exerciseOrder, rangeLabel } from './statsModel';
+import { exerciseCard, exerciseOrder, rangeLabel, trainingWeeks, weeksRange } from './statsModel';
 
 const words = copy.stats;
 const ranges = Object.entries(words.ranges).map(([value, label]) => ({ value: value as StatsRange, label }));
@@ -46,9 +46,11 @@ function useStats(range: StatsRange) {
     let asked = 0;
     const read = async (): Promise<Stats> => {
       const query = { range, today: localDay(now()) };
+      // The weeks and groups count one week further back than the range's own reply (W44).
+      const weeks = { ...query, range: weeksRange[range] };
       const [days, muscles, list] = await Promise.all([
-        api.trainingDays(query),
-        api.muscleGroups(query),
+        api.trainingDays(weeks),
+        api.muscleGroups(weeks),
         api.exerciseList(query),
       ]);
       const series = await Promise.all(
@@ -62,7 +64,9 @@ function useStats(range: StatsRange) {
         const card = exerciseCard(one, equipment);
         return card ? [{ series: one, card }] : [];
       });
-      const firstWeek = days.weeks[0]?.start ?? weekStart(query.today);
+      // The range itself is one week shorter than what is counted, which for ALL is the reply's own.
+      const counted = trainingWeeks(days, range, query.today);
+      const firstWeek = counted[range === 'all' ? 0 : 1]?.start ?? weekStart(query.today);
       return { range, today: query.today, firstWeek, days, muscles, exercises };
     };
     const ask = () => {
@@ -204,13 +208,14 @@ export function StatsPage({ range }: { range: StatsRange }) {
       {stats && (
         <>
           <Exercises stats={stats} openId={openId} onOpen={setOpenId} />
-          <MuscleGroups reply={stats.muscles} today={stats.today} />
-          <Consistency reply={stats.days} today={stats.today} />
-          {/* A new range starts at its first rows again. All of it reaches back past the first counted day, so
-              that a hidden session older than that can still be shown again. */}
+          <MuscleGroups reply={stats.muscles} range={stats.range} today={stats.today} />
+          <Consistency reply={stats.days} range={stats.range} today={stats.today} />
+          {/* A new range starts at its first rows again. It lists the sessions of the weeks counted above. ALL
+              reaches back past the first counted day, so that a hidden session older than that can still be shown
+              again. */}
           <SessionLog
             key={stats.range}
-            first={stats.range === 'all' ? '' : stats.firstWeek}
+            first={stats.range === 'all' ? '' : trainingWeeks(stats.days, stats.range, stats.today)[0]!.start}
             last={addDays(weekStart(stats.today), 6)}
           />
         </>

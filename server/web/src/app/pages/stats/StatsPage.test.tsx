@@ -123,7 +123,7 @@ const detail = () => screen.getByRole('region', { name: 'Deadlifts' });
 test('the title, the range dates and a card for each exercise with sessions, in routine order', async () => {
   await open();
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('STATS');
-  expect(screen.getByText('28 Sep to 23 Dec 2026')).toBeInTheDocument();
+  expect(screen.getByText('5 Oct to 23 Dec 2026')).toBeInTheDocument();
   expect(screen.getByRole('radio', { name: '12W' })).toBeChecked();
   expect(card('Deadlifts')).toHaveTextContent('TOP SET60 KG × 8');
   expect(card('Deadlifts')).toHaveTextContent('CHANGE+7.5 KG');
@@ -136,7 +136,7 @@ test('the title, the range dates and a card for each exercise with sessions, in 
 
 test('at phone width the page draws its own date line', async () => {
   await open({ width: 390 });
-  expect(screen.getByText('28 Sep to 23 Dec 2026')).toBeInTheDocument();
+  expect(screen.getByText('5 Oct to 23 Dec 2026')).toBeInTheDocument();
   expect(screen.getByRole('radio', { name: '12W' })).toBeChecked();
 });
 
@@ -294,4 +294,10 @@ test('no sessions in the range', async () => {
 test('a failed stats read offers RETRY', async () => {
   await open({ api: { exerciseList: () => Promise.reject(new ApiError(500, 'internal', 'x')) } });
   expect(screen.getByRole('button', { name: 'RETRY' })).toBeInTheDocument();
+});
+
+// 1Y's replies are ALL's, which begin at the first training day: the range does not.
+test('a year with a short history still spans its 52 weeks', async () => {
+  await open({ path: '/stats?range=1y', first: '2026-09-28' });
+  expect(screen.getByText('29 Dec 2025 to 23 Dec 2026')).toBeInTheDocument();
 });

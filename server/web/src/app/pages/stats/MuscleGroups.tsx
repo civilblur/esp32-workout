@@ -1,7 +1,7 @@
 /** Sets or volume a week of each muscle group and of all of them (`WebStats.dc.html`). */
 import { useState } from 'react';
 
-import type { MuscleGroupsReply } from '../../../api/types';
+import type { MuscleGroupsReply, StatsRange } from '../../../api/types';
 import { SbBars, SbBox, SbCard, SbSegmented, SbText, useSbWidth, type SbBarItem } from '../../../ds';
 import { addDays, isoWeek, weekStart } from '../../../model/days';
 import { copy } from '../../copy';
@@ -89,16 +89,23 @@ function Legend({ metric }: { metric: MuscleMetric }) {
   );
 }
 
-export function MuscleGroups({ reply, today }: { reply: MuscleGroupsReply; today: string }) {
+interface Props {
+  reply: MuscleGroupsReply;
+  range: StatsRange;
+  today: string;
+}
+
+export function MuscleGroups({ reply, range, today }: Props) {
   const width = useSbWidth();
   const [metric, setMetric] = useState<MuscleMetric>('sets');
-  const { total, rows } = muscleRows(reply, metric, today);
+  const { total, rows } = muscleRows(reply, metric, today, range);
   const week = isoWeek(addDays(weekStart(today), -7));
   const phone = width === 'phone';
   const grid = `grid items-center gap-y-sb-xs ${phone ? PHONE_GRID : WIDE_GRID}`;
   const perWeek = metric === 'sets' ? words.setsPerWeek : words.volumePerWeek;
   const max = fullBar(rows);
-  const columns = width === 'wide' ? [rows.slice(0, 6), rows.slice(6)] : [rows];
+  // Two lists that stand side by side only where both have room for their bars (the mockup's 26rem).
+  const columns = phone ? [rows] : [rows.slice(0, 6), rows.slice(6)];
   const lastHead = <Head text={words.week(week)} end />;
 
   return (
@@ -120,6 +127,13 @@ export function MuscleGroups({ reply, today }: { reply: MuscleGroupsReply; today
       }
     >
       <Legend metric={metric} />
+      {total.bars.length === 0 ? (
+        // ALL with only this week: no complete week to draw.
+        <SbText variant="body" tone="description">
+          {words.noSessions}
+        </SbText>
+      ) : (
+        <>
       <SbBox className={`${grid} border-b border-sb-outline pb-sb-md`}>
         {phone ? (
           <Head text={perWeek} className="col-span-3" />
@@ -134,7 +148,10 @@ export function MuscleGroups({ reply, today }: { reply: MuscleGroupsReply; today
         <Head text={words.avg} end />
         <Row row={total} metric={metric} week={week} max={fullBar([total])} />
       </SbBox>
-      <SbBox className={`grid gap-x-sb-xl gap-y-sb-md ${width === 'wide' ? 'grid-cols-2' : 'grid-cols-1'}`}>
+      <SbBox
+        data-testid="muscle-lists"
+        className={`grid gap-x-sb-xl gap-y-sb-md ${phone ? 'grid-cols-1' : 'grid-cols-[repeat(auto-fit,minmax(min(26rem,100%),1fr))]'}`}
+      >
         {columns.map((column) => (
           <SbBox key={column[0]!.group} className={`${grid} content-start`}>
             {phone ? (
@@ -151,21 +168,19 @@ export function MuscleGroups({ reply, today }: { reply: MuscleGroupsReply; today
             {column.map((row) => (
               <Row key={row.group} row={row} metric={metric} week={week} max={max} />
             ))}
-            {total.bars.length > 0 && (
-              <>
-                <span />
-                <span />
-                <SbBox direction="row" justify="between" aria-hidden="true">
-                  <Head text={total.bars[0]!.label!} />
-                  <Head text={total.bars.at(-1)!.label!} />
-                </SbBox>
-                <span />
-                <span />
-              </>
-            )}
+            <span />
+            <span />
+            <SbBox direction="row" justify="between" aria-hidden="true">
+              <Head text={total.bars[0]!.label!} />
+              <Head text={total.bars.at(-1)!.label!} />
+            </SbBox>
+            <span />
+            <span />
           </SbBox>
         ))}
       </SbBox>
+        </>
+      )}
     </SbCard>
   );
 }
