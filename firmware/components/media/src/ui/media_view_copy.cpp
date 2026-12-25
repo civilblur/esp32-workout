@@ -34,6 +34,9 @@ MediaView make_media_view(const MediaState& state) {
   view.volume = copy::format_copy(copy::CopyId::percent, copy::Language::en, values);
   if (!state.is_available) {
     view.unavailable = word(copy::CopyId::music_not_set_up);
+    view.position.clear();  // no numbers that would read as a player's
+    view.duration.clear();
+    view.volume.clear();
     return view;
   }
   view.is_playing = state.is_playing;

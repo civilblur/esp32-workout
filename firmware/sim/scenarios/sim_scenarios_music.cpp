@@ -55,6 +55,7 @@ lv_point_t get_centre(lv_obj_t* obj) {
 
 // MUSIC: the frame's content holds one column: the song, the controls, the volume.
 lv_obj_t* get_music() { return get_child(lv_screen_active(), {1, 0}); }
+lv_obj_t* get_title() { return get_child(get_music(), {0, 1}); }
 lv_obj_t* get_previous() { return get_child(get_music(), {1, 0, 1}); }
 lv_obj_t* get_ring() { return get_child(get_music(), {1, 1}); }
 lv_obj_t* get_next() { return get_child(get_music(), {1, 2, 0}); }
@@ -62,6 +63,7 @@ lv_obj_t* get_volume() { return get_child(get_music(), {2, 1, 0}); }
 
 // The session screen's media bar: page, the media box, its slot, the bar.
 lv_obj_t* get_bar() { return get_child(lv_screen_active(), {0, 2, 1, 0}); }
+lv_obj_t* get_bar_title() { return get_child(get_bar(), {1, 0}); }
 lv_obj_t* get_bar_ring() { return get_child(get_bar(), {0, 1}); }
 lv_obj_t* get_bar_next() { return get_child(get_bar(), {0, 2}); }
 
@@ -125,6 +127,8 @@ int32_t count_lit_segments() {
 
 bool is_tappable(lv_obj_t* obj) { return lv_obj_has_flag(obj, LV_OBJ_FLAG_CLICKABLE); }
 
+std::string get_label(lv_obj_t* label) { return lv_label_get_text(label); }
+
 media::MediaState get_player() { return get_sim_media()->get_state(); }
 
 void open_music(const AppStart& start) {
@@ -136,7 +140,7 @@ void open_music(const AppStart& start) {
 void open_playing() {
   open_music({});
   expect_text("Playing");
-  expect_text("Midnight City");
+  expect(get_label(get_title()) == "MIDNIGHT CITY", "the title is '" + get_label(get_title()) + "', not upper case");
   expect_text("M83");
   expect_text("Volume");
   expect_text("04:03");
@@ -217,6 +221,8 @@ void open_unavailable() {
   expect_no_text("Playing");
   expect_no_text("Paused");
   expect_text("Volume");
+  expect_no_text("00:00");
+  expect_no_text("0 %");
   expect(!is_tappable(get_ring()), "play/pause takes a tap");
   expect(!is_tappable(get_previous()) && !is_tappable(get_next()), "a skip button takes a tap");
   expect(!is_tappable(get_volume()), "the volume takes a tap");
@@ -236,7 +242,7 @@ void open_session_media() {
   settle();
   tap_sim_text("Routine B · B1");
   settle();
-  expect_text("Midnight City");
+  expect(get_label(get_bar_title()) == "Midnight City", "the bar's song is not as given");
   expect_text("M83");
   check_bar_place();
   const lv_area_t ring = get_area(get_bar_ring());

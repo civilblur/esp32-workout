@@ -318,14 +318,9 @@ std::string* internal::get_cut_text(lv_obj_t* label) {
   return nullptr;
 }
 
-std::string internal::shown_text_of(const lv_obj_t* label, std::string_view text) {
-  const tags::Tag* tag = tags::get_tag(label);
-  if (tag != nullptr && tag->is_as_given) return std::string(text);
-  return shown_text(tag != nullptr ? tag->role : Role::item, text);
-}
-
 void internal::set_cut_text(lv_obj_t* label, std::string* whole, std::string_view given) {
-  const std::string text = shown_text_of(label, given);
+  const tags::Tag* tag = tags::get_tag(label);
+  const std::string text = shown_text(tag != nullptr ? tag->role : Role::item, given);
   if (*whole != text) whole->assign(text);
   // Fitted to the label's width once it has one; before its first layout the size-changed event fits it.
   const int32_t width = lv_obj_get_content_width(label);
@@ -364,19 +359,13 @@ lv_obj_t* text_cut(lv_obj_t* parent, Role role, std::string_view text, Tone tone
   return label;
 }
 
-lv_obj_t* text_cut_as_given(lv_obj_t* parent, Role role, std::string_view text, Tone tone) {
-  lv_obj_t* label = text_cut(parent, role, "", tone);
-  tags::tag(label, tags::Kind::text).is_as_given = true;
-  set_text(label, text);
-  return label;
-}
-
 void set_text(lv_obj_t* label, std::string_view text) {
   if (std::string* whole = internal::get_cut_text(label)) {
     internal::set_cut_text(label, whole, text);
     return;
   }
-  lv_label_set_text(label, internal::shown_text_of(label, text).c_str());
+  const tags::Tag* tag = tags::get_tag(label);
+  lv_label_set_text(label, internal::shown_text(tag != nullptr ? tag->role : Role::item, text).c_str());
 }
 
 void set_tone(lv_obj_t* label, Tone tone) {

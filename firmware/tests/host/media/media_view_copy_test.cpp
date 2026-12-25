@@ -61,4 +61,8 @@ TEST_CASE("media view: no player") {
   CHECK(view.unavailable == "Music controls come with Home Assistant");
   CHECK(view.title.empty());
   CHECK(view.position_permille == 0);
+  // No numbers that would read as a player's.
+  CHECK(view.position.empty());
+  CHECK(view.duration.empty());
+  CHECK(view.volume.empty());
 }

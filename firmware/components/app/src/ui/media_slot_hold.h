@@ -1,6 +1,7 @@
 #pragma once
 // Holding the media port's one on_changed slot (media::MediaSource): taken chained to the holder before, given back
 // to it. Also what the media controls do on a port.
+// Holds are given back newest first: give_back restores the holder before, dropping any that took the slot since.
 #include <cstdint>
 #include <functional>
 #include <utility>

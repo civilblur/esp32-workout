@@ -68,7 +68,7 @@ void fill_music(lv_obj_t* content, const MediaView& view, MediaActions actions) 
   lv_obj_set_height(parts->status, ui_kit::line_box(Role::label));
   parts->bars = ui_kit::make_level_bars(parts->status);
   parts->word = ui_kit::text(parts->status, Role::label, view.status);
-  parts->title = ui_kit::text_cut_as_given(song, Role::title, view.title);
+  parts->title = ui_kit::text_cut(song, Role::title, view.title);
   parts->artist = ui_kit::text_cut(song, Role::body, view.artist);
   parts->message = ui_kit::paragraph(song, Role::body, view.unavailable, Tone::quiet);
 

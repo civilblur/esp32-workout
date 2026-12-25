@@ -11,9 +11,9 @@ struct MediaView {
   bool is_available = false;  // else: the controls are disabled and `unavailable` shows
   bool is_playing = false;
   std::string status;  // "Playing" (in the accent) or "Paused" (dim)
-  std::string title;   // the player's own words, shown as given
+  std::string title;   // the player's own words (MUSIC's title role upper-cases it; the media bar keeps it)
   std::string artist;
-  std::string position;  // "02:14"
+  std::string position;  // "02:14"; this, duration and volume are empty without a player
   std::string duration;  // "04:03"
   int32_t position_permille = 0;
   std::string volume_label;

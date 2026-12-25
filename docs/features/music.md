@@ -8,7 +8,7 @@ The MUSIC tab and the session screen's media bar. Terms: GLOSSARY "Media bar", "
   or a drag; sent as the finger lifts). The ring of ticks round play/pause is the track position.
 - The media bar: previous, play/pause (a plain ring shows the position), next, the song and artist.
 - Both are shells over the media port. On the device there is no player until Home Assistant is connected (plan 6), so
-  the controls are off and say so. TRIGGERS and the workout-music button come with it.
+  the controls are off and say so, without times or a volume number. TRIGGERS and the workout-music button come with it.
 
 ## Files
 
@@ -20,7 +20,8 @@ The MUSIC tab and the session screen's media bar. Terms: GLOSSARY "Media bar", "
 
 - `MediaSource::on_changed` is one slot: the screen on show takes it and gives it back. A change updates the screen in
   place.
-- Song and artist are shown as given, never upper-cased, and end in "…" when too long.
+- MUSIC's song title is upper case, as every `title`; the artist and the media bar's words are as given (`body`). All
+  end in "…" when too long.
 - No call on the port blocks the main loop.
 
 ## Sim scenarios

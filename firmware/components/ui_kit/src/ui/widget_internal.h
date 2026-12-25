@@ -38,8 +38,6 @@ void set_on_tap(lv_obj_t* obj, std::function<void()> on_tap);
 // The font and the letter spacing (px) of a role: what a text in the role is drawn with.
 // The text a role shows: upper case for label, button and title, as given otherwise.
 std::string shown_text(Role role, std::string_view text);
-// What label shows of text: shown_text in its role, or as given (text_cut_as_given).
-std::string shown_text_of(const lv_obj_t* label, std::string_view text);
 const lv_font_t* get_role_font(Role role);
 int32_t get_role_letter_space(Role role);
 
