@@ -75,6 +75,7 @@ enum class Size {
   figure_card,   // 38: the muscle figure on HOME's card
   figure_row,    // 24: the muscle figure in a session row
   figure_routine,  // 29: the muscle figure in a routine's row
+  figure_choice,  // 22: the muscle figure in the ADD EXERCISE layer
   picture,       // 232: the how-to picture
   note_field,    // 86: a three-line text field
 };

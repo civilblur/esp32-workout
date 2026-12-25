@@ -10,7 +10,10 @@
 
 namespace app::ui {
 
-RoutinesController::RoutinesController(const AppPorts& ports) : ports_(ports) {}
+RoutinesController::RoutinesController(const AppPorts& ports, Hooks hooks)
+    : ports_(ports), hooks_(std::move(hooks)) {}
+
+RoutinesController::~RoutinesController() { *alive_ = false; }
 
 void RoutinesController::show(lv_obj_t* content) {
   content_ = content;
@@ -34,12 +37,35 @@ void RoutinesController::refresh() {
   routines::ui::set_routines_scroll(content_, scroll);
 }
 
-// on_row and on_add stay empty until the routine editor (plan 3c, Task 6).
-routines::ui::RoutinesView RoutinesController::make_view() const {
+void RoutinesController::restore_scroll() {
+  if (content_ != nullptr) routines::ui::set_routines_scroll(content_, kept_scroll_);
+}
+
+// A second tap finds the tab gone.
+void RoutinesController::open_page(std::function<void()> open) {
+  ports_.scheduler.post_job([this, alive = std::weak_ptr<bool>(alive_), open = std::move(open)] {
+    if (alive.expired() || content_ == nullptr) return;
+    kept_scroll_ = routines::ui::get_routines_scroll(content_);
+    if (open) open();
+  });
+}
+
+routines::ui::RoutinesView RoutinesController::make_view() {
   const history::TrainingState& state = ports_.training.get_state();
   const int64_t now_ms = ports_.record_time().unix_ms;
-  return make_routines_view(state, suggestion::suggest_next(state, now_ms),
-                            local_time::to_stockholm(now_ms / 1000).date);
+  routines::ui::RoutinesView view = make_routines_view(state, suggestion::suggest_next(state, now_ms),
+                                                       local_time::to_stockholm(now_ms / 1000).date);
+  const std::weak_ptr<bool> alive = alive_;
+  view.on_row = [this, alive](journal::RecordId id) {
+    if (alive.expired()) return;
+    open_page([open = hooks_.open_editor, id] {
+      if (open) open(id);
+    });
+  };
+  view.on_add = [this, alive] {
+    if (!alive.expired()) open_page(hooks_.open_new);
+  };
+  return view;
 }
 
 }  // namespace app::ui

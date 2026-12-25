@@ -26,14 +26,16 @@ lv_obj_t* make_save_group(lv_obj_t* header, std::string_view unsaved_words, std:
   return group;
 }
 
-void update_save_group(lv_obj_t* group, bool is_dirty) {
+void update_save_group(lv_obj_t* group, bool is_dirty) { update_save_group(group, is_dirty, is_dirty); }
+
+void update_save_group(lv_obj_t* group, bool is_dirty, bool can_save) {
   lv_obj_t* words = lv_obj_get_child(group, kWords);
   if (is_dirty) {
     lv_obj_remove_flag(words, LV_OBJ_FLAG_HIDDEN);
   } else {
     lv_obj_add_flag(words, LV_OBJ_FLAG_HIDDEN);
   }
-  set_button_enabled(lv_obj_get_child(group, kButton), is_dirty);
+  set_button_enabled(lv_obj_get_child(group, kButton), can_save);
 }
 
 }  // namespace ui_kit

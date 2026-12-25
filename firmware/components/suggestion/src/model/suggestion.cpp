@@ -11,6 +11,16 @@
 #include "session/model/session_rules.h"
 
 namespace suggestion {
+
+bool is_startable(const history::TrainingState& state, const routines::Routine& routine) {
+  const auto is_shown = [&state](const routines::RoutineEntry& entry) {
+    const exercises::Exercise* exercise = state.find_exercise(entry.exercise_id);
+    return exercise != nullptr && !exercise->is_hidden;
+  };
+  return std::ranges::any_of(routine.entries, is_shown) ||
+         std::ranges::any_of(routine.variants, [&](const auto& list) { return std::ranges::any_of(list, is_shown); });
+}
+
 namespace {
 
 using exercises::MuscleGroup;
@@ -107,7 +117,7 @@ Candidate make_candidate(const history::TrainingState& state, const Past& past, 
 
 const Routine* find_visible(const history::TrainingState& state, const journal::RecordId& id) {
   const Routine* routine = state.find_routine(id);
-  return routine != nullptr && !routine->is_hidden ? routine : nullptr;
+  return routine != nullptr && !routine->is_hidden && is_startable(state, *routine) ? routine : nullptr;
 }
 
 // The visible routine after the one of the last session in the rotation; nullptr when the rotation has none.
@@ -207,7 +217,7 @@ int32_t get_next_variant(const history::TrainingState& state, const routines::Ro
 std::optional<Suggestion> suggest_next(const history::TrainingState& state, int64_t now_ms) {
   std::vector<const Routine*> visible;
   for (const Routine& routine : state.routines) {
-    if (!routine.is_hidden) visible.push_back(&routine);
+    if (!routine.is_hidden && is_startable(state, routine)) visible.push_back(&routine);
   }
   if (visible.empty()) return std::nullopt;
 

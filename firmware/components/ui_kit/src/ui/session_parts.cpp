@@ -41,6 +41,18 @@ lv_obj_t* make_glyph_button(lv_obj_t* parent, const char* glyph, std::function<v
   return button;
 }
 
+void set_glyph_button_enabled(lv_obj_t* button, bool is_enabled) {
+  lv_obj_set_style_text_color(lv_obj_get_child(button, 0), is_enabled ? kColorSecondaryLabel : kColorOff, 0);
+  // Off it is still its whole box to the layout check, as a row that takes no tap.
+  tags::tag(button, tags::get_tag(button)->kind).is_whole = !is_enabled;
+  if (is_enabled) {
+    lv_obj_add_flag(button, LV_OBJ_FLAG_CLICKABLE);
+  } else {
+    lv_obj_remove_flag(button, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_state(button, LV_STATE_PRESSED);
+  }
+}
+
 lv_obj_t* make_label_button(lv_obj_t* parent, std::string_view words, const char* glyph, std::function<void()> on_tap) {
   lv_obj_t* button = internal::make_box(parent);
   lv_obj_set_height(button, size(Size::touch));

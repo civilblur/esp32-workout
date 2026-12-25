@@ -129,7 +129,7 @@ void HomeController::open_other() {
   std::vector<history::ui::RoutineRow> rows;
   std::vector<std::pair<journal::RecordId, int32_t>> picks;
   for (const routines::Routine& routine : state.routines) {
-    if (routine.is_hidden) continue;
+    if (routine.is_hidden || !suggestion::is_startable(state, routine)) continue;
     const int32_t variant = suggestion::get_next_variant(state, routine);
     rows.push_back({routine.name, routines::get_variant_tag(routine, variant)});
     picks.emplace_back(routine.id, variant);

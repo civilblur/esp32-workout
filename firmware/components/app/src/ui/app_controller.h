@@ -4,6 +4,7 @@
 // session screen (SessionController) takes the frame's place until ‹ HOME. In a safe start: the one safe-start screen
 // and nothing else (no Wi-Fi, no setup). Everything runs on the main loop (the LVGL lock held on the device).
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "app/app.h"
@@ -14,6 +15,7 @@ namespace app::ui {
 
 class EquipmentController;
 class HomeController;
+class RoutineEditController;
 class RoutinesController;
 class SessionController;
 class SettingsController;
@@ -39,6 +41,8 @@ class AppController {
   void open_about();     // the About page, over the SETTINGS tab
   void open_equipment(bool is_handles);  // Weight chips or Handles, over the SETTINGS tab
   void open_wifi();                      // the Wi-Fi page, over the SETTINGS tab
+  void open_routine(std::optional<journal::RecordId> routine_id);  // the editor, over ROUTINES; none: a new one
+  void close_to_routines();
   void close_to_settings();  // from a page over the tab, back to where the list was
   void set_page_status();    // the status bar of a page over the tab
   void adopt_screen();  // the screen just loaded is the app's; the one it replaces is freed
@@ -56,10 +60,11 @@ class AppController {
   std::unique_ptr<HomeController> home_;  // once the frame is up
   std::unique_ptr<SessionController> session_;  // while its screen is up
   std::unique_ptr<RoutinesController> routines_;  // once the frame is up
+  std::unique_ptr<RoutineEditController> editor_;  // while the routine editor is up
   std::unique_ptr<SettingsController> settings_;  // once the frame is up
   std::unique_ptr<EquipmentController> equipment_;  // while one of its pages is up
   std::unique_ptr<WifiSettingsController> wifi_;    // while the Wi-Fi page or its join screens are up
-  lv_obj_t* page_bar_ = nullptr;  // the status bar of a page over the SETTINGS tab (About, equipment, Wi-Fi)
+  lv_obj_t* page_bar_ = nullptr;  // the status bar of a page over a tab (About, equipment, Wi-Fi, routine)
   lv_obj_t* screen_ = nullptr;   // the screen the app owns now
   lv_obj_t* content_ = nullptr;  // the frame's content area while a tab shows (else nullptr)
   app_shell::AppTab tab_ = app_shell::AppTab::home;

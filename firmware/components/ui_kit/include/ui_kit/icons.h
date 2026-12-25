@@ -31,6 +31,10 @@ inline constexpr const char* kIconExpandMore = "\uE5CF";   // expand_more: the s
 inline constexpr const char* kIconDumbbell = "\uEB43";     // fitness_center: WEIGHT's dumbbell
 inline constexpr const char* kIconHowTo = "\uE873";        // description: the how-to button
 inline constexpr const char* kIconUndo = "\uE166";         // undo: the menu's UNDO
+// The routine editor.
+inline constexpr const char* kIconArrowUp = "\uE5D8";      // arrow_upward: move a row up
+inline constexpr const char* kIconArrowDown = "\uE5DB";    // arrow_downward: move a row down
+inline constexpr const char* kIconSwapVert = "\uE8D5";     // swap_vert: the variant block's row, REORDER
 // The keyboard's keys.
 inline constexpr const char* kIconShift = "\uE5F2";        // shift: the shift key
 inline constexpr const char* kIconBackspace = "\uE14A";    // backspace: the delete key

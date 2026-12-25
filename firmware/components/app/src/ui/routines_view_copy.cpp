@@ -26,6 +26,20 @@ std::string format_word(CopyId id, std::initializer_list<std::string> values) {
   return copy::format_copy(id, copy::Language::en, views);
 }
 
+}  // namespace
+
+std::string get_type_words(const std::string& type) {
+  constexpr std::pair<std::string_view, CopyId> kTypes[] = {
+      {"full_body", CopyId::type_full_body}, {"push", CopyId::type_push},   {"pull", CopyId::type_pull},
+      {"legs", CopyId::type_legs},           {"upper", CopyId::type_upper}, {"lower", CopyId::type_lower}};
+  for (const auto& [key, id] : kTypes) {
+    if (type == key) return get_word(id);
+  }
+  return type;
+}
+
+namespace {
+
 // The routines in the rotation that still show, each once.
 std::vector<const Routine*> get_rotation(const history::TrainingState& state) {
   std::vector<const Routine*> rotation;
@@ -61,16 +75,6 @@ void set_rotation_tags(routines::ui::RoutinesView& view, const std::vector<const
       view.rotation_tags.push_back(get_tag(*routine, variant));
     }
   }
-}
-
-std::string get_type_words(const std::string& type) {
-  constexpr std::pair<std::string_view, CopyId> kTypes[] = {
-      {"full_body", CopyId::type_full_body}, {"push", CopyId::type_push},   {"pull", CopyId::type_pull},
-      {"legs", CopyId::type_legs},           {"upper", CopyId::type_upper}, {"lower", CopyId::type_lower}};
-  for (const auto& [key, id] : kTypes) {
-    if (type == key) return get_word(id);
-  }
-  return type;
 }
 
 // A format whose {0} is the type, without the type's place and its separator when the routine has none.

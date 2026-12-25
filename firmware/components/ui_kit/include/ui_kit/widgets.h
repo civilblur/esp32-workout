@@ -194,6 +194,9 @@ void place_in_bar(lv_obj_t* obj, BarPlace place);
 // or back (true).
 void set_button_enabled(lv_obj_t* button, bool is_enabled);
 
+// Keeps a button in its pressed look, outline and words in the accent (a mode that is on), or lets it back.
+void set_button_latched(lv_obj_t* button, bool is_latched);
+
 // A full-width button, 48 px tall. Set a width to make it narrower. icon (ui_kit/icons.h, may be nullptr): an icon
 // before the words (Gap::icon_text), in their colour, centred with them.
 lv_obj_t* make_button(lv_obj_t* parent, const BilingualText& text, ButtonStyle style, std::function<void()> on_tap,
@@ -204,6 +207,9 @@ lv_obj_t* make_button(lv_obj_t* parent, const BilingualText& text, ButtonStyle s
 lv_obj_t* make_save_group(lv_obj_t* header, std::string_view unsaved_words, std::string_view save_words,
                           std::function<void()> on_save);
 void update_save_group(lv_obj_t* group, bool is_dirty);
+// For a page whose changes may not be savable yet (a routine without an exercise): the words follow is_dirty, SAVE
+// can_save.
+void update_save_group(lv_obj_t* group, bool is_dirty, bool can_save);
 
 // A segmented control: a 1 px outline, full width, one equal segment per item; the selected one is accent_fill with
 // accent_text words, the others secondary_label. on_change gets the index of a newly selected segment. icons (may be
@@ -413,6 +419,8 @@ void open_menu(lv_obj_t* anchor, std::span<const MenuItem> items, std::function<
 lv_obj_t* make_compact_button(lv_obj_t* parent, std::string_view words, std::function<void()> on_tap);
 // A button that is only a glyph (ui_kit/icons.h), quiet, no outline: Size::control square, touched over 48.
 lv_obj_t* make_glyph_button(lv_obj_t* parent, const char* glyph, std::function<void()> on_tap);
+// A make_glyph_button that can't be used now (is_enabled false: its glyph in `off`, untappable), or back.
+void set_glyph_button_enabled(lv_obj_t* button, bool is_enabled);
 // A field's name beside a stepper (Role::label), 48 px tall, as wide as given; with on_tap it is a button, and glyph
 // (may be nullptr) is a 16 px icon after the words, saying so. Without on_tap: plain words at the same place.
 lv_obj_t* make_label_button(lv_obj_t* parent, std::string_view words, const char* glyph, std::function<void()> on_tap);

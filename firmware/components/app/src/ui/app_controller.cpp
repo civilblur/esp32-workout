@@ -12,6 +12,7 @@
 #include "equipment_controller.h"
 #include "home_controller.h"
 #include "local_time/model/stockholm_time.h"
+#include "routine_edit_controller.h"
 #include "routines_controller.h"
 #include "session_controller.h"
 #include "settings/ui/settings_page.h"
@@ -53,6 +54,7 @@ AppController::~AppController() {
   setup_.reset();  // gives the network's callbacks back
   session_.reset();
   home_.reset();   // gives the store's callback back
+  editor_.reset();
   routines_.reset();
   settings_.reset();
   equipment_.reset();
@@ -141,7 +143,15 @@ void AppController::open_home_after_setup() {
                                         [this, alive](const journal::RecordId& routine_id, int32_t variant_index) {
                                           if (!alive.expired()) open_session(routine_id, variant_index);
                                         }});
-  routines_ = std::make_unique<RoutinesController>(ports_);
+  routines_ = std::make_unique<RoutinesController>(
+      ports_, RoutinesController::Hooks{.open_editor =
+                                            [this, alive](const journal::RecordId& routine_id) {
+                                              if (!alive.expired()) open_routine(routine_id);
+                                            },
+                                        .open_new =
+                                            [this, alive] {
+                                              if (!alive.expired()) open_routine(std::nullopt);
+                                            }});
   settings_ = std::make_unique<SettingsController>(
       ports_, SettingsController::Hooks{.rebuild =
                                             [this, alive] {
@@ -234,6 +244,33 @@ void AppController::open_wifi() {
   };
   wifi_ = std::make_unique<WifiSettingsController>(ports_, std::move(hooks));
   wifi_->open();
+}
+
+void AppController::open_routine(std::optional<journal::RecordId> routine_id) {
+  const std::weak_ptr<bool> alive = alive_;
+  RoutineEditController::Hooks hooks;
+  hooks.on_page = [this, alive](lv_obj_t* status_bar) {
+    if (alive.expired()) return;
+    adopt_screen();  // the frame goes, or the page before
+    page_bar_ = status_bar;
+    set_page_status();
+  };
+  hooks.on_close = [this, alive] {
+    if (!alive.expired()) close_to_routines();
+  };
+  editor_ = std::make_unique<RoutineEditController>(ports_, std::move(hooks));
+  if (routine_id) {
+    editor_->open(*routine_id);
+  } else {
+    editor_->open_new();
+  }
+}
+
+void AppController::close_to_routines() {
+  if (page_bar_ == nullptr) return;  // a second tap on back
+  editor_.reset();
+  show_tab(app_shell::AppTab::routines);
+  routines_->restore_scroll();
 }
 
 void AppController::close_to_settings() {

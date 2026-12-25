@@ -32,7 +32,10 @@ struct Suggestion {
 // The variant the routine would be done with next: the one after its last session's; -1 without variants.
 int32_t get_next_variant(const history::TrainingState& state, const routines::Routine& routine);
 
-// None when no routine is visible.
+// Whether a session of it would have an exercise: the entries or a variant name a visible one.
+bool is_startable(const history::TrainingState& state, const routines::Routine& routine);
+
+// None when no routine is visible and startable.
 std::optional<Suggestion> suggest_next(const history::TrainingState& state, int64_t now_ms);
 
 }  // namespace suggestion

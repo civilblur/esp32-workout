@@ -245,3 +245,18 @@ TEST_CASE("suggestion.no_visible_routine") {
   for (auto& routine : seeds.state.routines) routine.is_hidden = true;
   CHECK_FALSE(suggest_next(seeds.state, kNow).has_value());
 }
+
+TEST_CASE("suggestion.a_routine_with_nothing_to_show_is_never_offered") {
+  Seeds seeds;
+  for (auto& exercise : seeds.state.exercises) exercise.is_hidden = true;
+  CHECK_FALSE(suggestion::is_startable(seeds.state, seeds.state.routines[0]));
+  CHECK_FALSE(suggest_next(seeds.state, kNow).has_value());
+
+  auto state = make_bare_state();
+  const auto empty = add_routine(state, {});
+  const auto full = add_routine(state, {MuscleGroup::core});
+  state.rotation.routine_ids = {empty, full};
+  CHECK(suggest_next(state, kNow)->routine_id == full);
+  state.rotation.routine_ids = {empty};
+  CHECK(suggest_next(state, kNow)->routine_id == full);  // most rested, the empty one left out
+}
