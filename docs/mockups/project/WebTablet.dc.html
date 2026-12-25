@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web: tablet (menu rail, editor panel)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button,input,select,textarea{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+
+<!-- One tablet frame per state (RESPONSIVE.md "Tablet"): 900 to 1199 px the side menu is the 64 px menu rail; wherever a
+     list and its editor do not fit side by side the editor is a panel from the right. -->
+<div style="padding: 24px; background: {{c.canvas}}; font-family: Saira, sans-serif">
+<div style="width: {{frameW}}px; height: {{frameH}}px; box-sizing: border-box; border: 1px solid {{c.line}}; background: {{c.bg}}; color: {{c.fg}}; font-size: 15px; display: flex; position: relative; overflow: hidden">
+
+  <!-- ===== the menu rail (900 to 1199 px) ===== -->
+  <sc-if value="{{rail}}" hint-placeholder-val="{{ true }}">
+    <aside style="flex: none; width: 80px; box-sizing: border-box; border-right: 1px solid {{c.line}}; padding: 16px 0; display: flex; flex-direction: column; align-items: center; gap: 16px">
+      <button type="button" aria-label="Open menu" aria-expanded="{{menuOpen}}" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+      </button>
+      <nav aria-label="Main" style="display: flex; flex-direction: column; gap: 4px; width: 100%">
+        <sc-for list="{{menu}}" as="m" hint-placeholder-count="6">
+          <a href="#" aria-current="{{m.current}}" style="min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-left: 2px solid {{m.mark}}; background: {{m.bg}}; color: {{m.color}}; text-decoration: none; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.06em">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{m.icon}}"></path></svg>
+            <span>{{m.short}}</span>
+          </a>
+        </sc-for>
+      </nav>
+    </aside>
+  </sc-if>
+
+  <!-- ===== the side menu (from 1200 px) ===== -->
+  <sc-if value="{{side}}" hint-placeholder-val="{{ false }}">
+    <aside style="flex: none; width: 220px; box-sizing: border-box; border-right: 1px solid {{c.line}}; padding: 24px 16px; display: flex; flex-direction: column; gap: 24px">
+      <span style="padding: 0 12px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em">SIBYL SYSTEM OS</span>
+      <nav aria-label="Main" style="display: flex; flex-direction: column; gap: 4px">
+        <sc-for list="{{menu}}" as="m" hint-placeholder-count="6">
+          <a href="#" aria-current="{{m.current}}" style="min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-left: 2px solid {{m.mark}}; background: {{m.bg}}; color: {{m.color}}; text-decoration: none; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{m.icon}}"></path></svg>
+            <span>{{m.label}}</span>
+          </a>
+        </sc-for>
+      </nav>
+      <div style="margin-top: auto; padding: 0 12px; display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">DEVICE</span>
+        <span>Workout display</span>
+      </div>
+    </aside>
+  </sc-if>
+
+  <!-- ===== the page: one scroll (the content), its header stays at the top ===== -->
+  <main style="flex: 1; min-width: 0; box-sizing: border-box; padding: 24px {{padX}}px; display: flex; flex-direction: column; gap: 24px; overflow: hidden">
+    <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 24px; padding-bottom: 16px; border-bottom: 1px solid {{c.line}}">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <sc-if value="{{routine}}" hint-placeholder-val="{{ true }}"><span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">ROUTINES /</span></sc-if>
+        <h1 style="margin: 0; font-size: 28px; font-weight: 300; letter-spacing: 0.04em">{{title}}</h1>
+      </div>
+      <div style="display: flex; align-items: center; gap: 16px">
+        <span role="status" style="color: {{c.dim}}">{{status}}</span>
+        <sc-if value="{{pageSave}}" hint-placeholder-val="{{ true }}">
+          <button type="button" style="min-height: 44px; padding: 0 24px; border: 1px solid {{c.accent}}; background: {{c.accentFade}}; color: {{c.accentText}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">SAVE</button>
+        </sc-if>
+      </div>
+    </header>
+
+    <div style="display: flex; align-items: flex-start; gap: 24px; min-height: 0">
+      <!-- the list (a routine's rows, or the exercises) -->
+      <section aria-label="{{listLabel}}" style="flex: 999 1 30rem; min-width: 0; border: 1px solid {{c.line}}; display: flex; flex-direction: column">
+        <div style="padding: 16px 24px 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+          <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">{{listLabel}}</span>
+          <sc-if value="{{exercises}}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; gap: 8px">
+              <input type="search" aria-label="Search exercises" placeholder="Search" style="width: 12rem; height: 44px; box-sizing: border-box; padding: 0 12px; background: transparent; border: 1px solid {{c.line}}; color: {{c.fg}}; font-size: 15px">
+              <button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em; white-space: nowrap">+ NEW EXERCISE</button>
+            </div>
+          </sc-if>
+        </div>
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="12">
+          <button type="button" aria-current="{{r.current}}" style="min-height: 56px; padding: 8px 24px 8px 22px; border: none; border-left: 2px solid {{r.mark}}; border-top: 1px solid {{c.line}}; background: {{r.bg}}; color: {{c.fg}}; display: flex; align-items: center; justify-content: space-between; gap: 16px; text-align: left; font-size: 15px">
+            <span style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 16px">{{r.name}}</span><span style="color: {{c.dim}}">{{r.sub}}</span></span>
+            <span style="display: flex; align-items: center; gap: 16px; color: {{c.dim}}; font-variant-numeric: tabular-nums">{{r.end}}<sc-if value="{{chevron}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></sc-if></span>
+          </button>
+        </sc-for>
+      </section>
+      <!-- side by side: the editor beside the list -->
+      <sc-if value="{{inline}}" hint-placeholder-val="{{ true }}">
+        <section aria-label="{{editorLabel}}" style="flex: 1 1 20rem; min-width: 0; border: 1px solid {{c.line}}; padding: 16px 24px; display: flex; flex-direction: column; gap: 16px">
+          <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">{{editorLabel}}</span>
+          <span style="font-size: 20px">{{editorName}}</span>
+          <sc-for list="{{fields}}" as="f" hint-placeholder-count="4">
+            <label style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">{{f.label}}</span><input value="{{f.value}}" style="height: 44px; box-sizing: border-box; padding: 0 12px; background: transparent; border: 1px solid {{c.line}}; color: {{c.fg}}; font-size: 15px"></label>
+          </sc-for>
+        </section>
+      </sc-if>
+    </div>
+  </main>
+
+  <!-- ===== the editor panel: a layer from the right over the list ===== -->
+  <sc-if value="{{panel}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: {{c.scrim}}"></div>
+    <div role="dialog" aria-modal="true" aria-label="{{editorName}}" style="position: absolute; top: 0; right: 0; bottom: 0; width: 28rem; max-width: calc(100% - 64px); box-sizing: border-box; border-left: 1px solid {{c.line}}; background: {{c.bg}}; display: flex; flex-direction: column">
+      <div style="height: 56px; flex: none; display: flex; align-items: center; justify-content: space-between; padding-left: 24px; border-bottom: 1px solid {{c.line}}">
+        <div style="display: flex; flex-direction: column; gap: 2px"><h2 style="margin: 0; font-size: 20px; font-weight: 400">{{editorName}}</h2><sc-if value="{{routinePanel}}" hint-placeholder-val="{{ false }}"><span style="color: {{c.dim}}">Changes apply in every routine</span></sc-if></div>
+        <button type="button" aria-label="Close" style="width: 56px; height: 56px; border: none; border-left: 1px solid {{c.line}}; background: none; color: {{c.fg}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+      </div>
+      <div style="flex: 1; min-height: 0; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+        <sc-for list="{{panelFields}}" as="f" hint-placeholder-count="8">
+          <label style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">{{f.label}}</span><input value="{{f.value}}" style="height: 44px; box-sizing: border-box; padding: 0 12px; background: transparent; border: 1px solid {{c.line}}; color: {{c.fg}}; font-size: 15px"></label>
+        </sc-for>
+      </div>
+      <div style="flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 16px; padding: 16px 24px; border-top: 1px solid {{c.line}}">
+        <span role="status" style="color: {{c.dim}}">Unsaved changes</span>
+        <button type="button" aria-label="{{saveAria}}" style="min-height: 44px; padding: 0 24px; border: 1px solid {{c.accent}}; background: {{c.accentFade}}; color: {{c.accentText}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">SAVE</button>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ===== the menu layer: the whole side menu from the left, over the rail ===== -->
+  <sc-if value="{{menuLayer}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: {{c.scrim}}"></div>
+    <div role="dialog" aria-modal="true" aria-label="Menu" style="position: absolute; top: 0; left: 0; bottom: 0; width: 220px; box-sizing: border-box; border-right: 1px solid {{c.line}}; background: {{c.bg}}; padding: 16px; display: flex; flex-direction: column; gap: 24px">
+      <div style="height: 56px; margin: -16px -16px 0; display: flex; align-items: center; justify-content: space-between; padding-left: 24px; border-bottom: 1px solid {{c.line}}">
+        <h2 style="margin: 0; font-size: 20px; font-weight: 400">MENU</h2>
+        <button type="button" aria-label="Close" style="width: 56px; height: 56px; border: none; border-left: 1px solid {{c.line}}; background: none; color: {{c.fg}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+      </div>
+      <span style="padding: 0 12px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em">SIBYL SYSTEM OS</span>
+      <nav aria-label="Main" style="display: flex; flex-direction: column; gap: 4px">
+        <sc-for list="{{menu}}" as="m" hint-placeholder-count="6">
+          <a href="#" aria-current="{{m.current}}" style="min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-left: 2px solid {{m.mark}}; background: {{m.bg}}; color: {{m.color}}; text-decoration: none; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{m.icon}}"></path></svg>
+            <span>{{m.label}}</span>
+          </a>
+        </sc-for>
+      </nav>
+      <div style="margin-top: auto; padding: 0 12px; display: flex; flex-direction: column; gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">DEVICE</span>
+          <span>Workout display</span>
+          <span style="color: {{c.dim}}; font-variant-numeric: tabular-nums">Synced 07:30</span>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; border-top: 1px solid {{c.line}}; padding-top: 4px">
+          <span>alex</span>
+          <button type="button" style="min-height: 44px; padding: 0 8px; border: none; background: none; color: {{c.dim}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">LOG OUT</button>
+        </div>
+        <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">V1.0.0</span>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["portrait","landscape","panel","routinePanel","menu"],"default":"portrait"},"$preview":{"width":1414,"height":1414}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark';
+    const dark = theme === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', scrim: 'rgba(11,16,22,0.72)', canvas: '#05080B' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', scrim: 'rgba(255,255,255,0.72)', canvas: '#E8ECEF' };
+    c.accentFade = dark
+      ? 'linear-gradient(135deg, rgba(95,212,230,0.32) 0px, rgba(95,212,230,0.16) 64px, rgba(95,212,230,0.06) 200px)'
+      : 'linear-gradient(135deg, rgba(0,157,191,0.32) 0px, rgba(0,157,191,0.16) 64px, rgba(0,157,191,0.06) 200px)';
+
+    // portrait: 1024 x 1366, menu rail (80 px, 24 px page padding: 896 px of content), a routine's rows beside the
+    //   selected exercise (they need 888 px).
+    // landscape: 1366 x 1024, the side menu, the exercises beside the editor (they need 1000 px with whole names).
+    // panel: 1024 x 1366, menu rail, the exercises: the editor does not fit beside them, so it is a panel from the right.
+    // routinePanel: 908 x 1000, menu rail, a routine: the selected exercise as a panel; its SAVE saves the routine.
+    // menu: 908 x 1000, the rail's MENU opened: the side menu itself, over the rail.
+    const state = this.props.state ?? 'portrait';
+    const size = { portrait: [1024, 1366], landscape: [1366, 1024], panel: [1024, 1366], routinePanel: [908, 1000], menu: [908, 1000] }[state];
+    const routine = state === 'portrait' || state === 'routinePanel';
+
+    const icons = {
+      DASHBOARD: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+      STATS: 'M2 18l6-6 4 4 9-9M15 7h6v6',
+      ROUTINES: 'M5 6h14M5 12h14M5 18h9',
+      EXERCISES: 'M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12',
+      EQUIPMENT: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z',
+      SETTINGS: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'
+    };
+    const here = routine ? 'ROUTINES' : 'EXERCISES';
+    const menu = Object.keys(icons).map((label) => ({ label, short: label === 'DASHBOARD' ? 'HOME' : label, icon: icons[label], color: label === here ? c.accentText : c.dim, mark: label === here ? c.accent : 'transparent', bg: label === here ? c.accentFill : 'transparent', current: label === here ? 'page' : 'false' }));
+
+    const selected = routine ? 'Front squats' : 'Shoulder press';
+    const rowsOf = routine
+      ? [['Front squats', 'Quads + glutes, abs/core', '3 × 8 · 90 s'], ['Bench press', 'Chest + triceps, shoulders', '3 × 10 · 90 s'], ['Bent-over rows', 'Back + biceps, traps', '3 × 10 · 90 s'], ['Standing calf raises', 'Calves', '3 × 15 · 90 s'], ['Biceps curls', 'Biceps + forearms · A1', '3 × 10 · 90 s'], ['Lateral raises', 'Shoulders + traps · A1', '3 × 12 · 90 s'], ['Sit-ups', 'Abs/core · A1', '3 × 15 · 90 s']]
+      : [['Bench press', 'Chest + triceps, shoulders', 'Dumbbell'], ['Bent-over rows', 'Back + biceps, traps', 'Dumbbell'], ['Biceps curls', 'Biceps + forearms', 'Dumbbell'], ['Deadlifts', 'Back + hamstrings, glutes, traps', 'Dumbbell'], ['Front squats', 'Quads + glutes, abs/core', 'Dumbbell'], ['Lateral raises', 'Shoulders + traps', 'Dumbbell'], ['Shoulder press', 'Shoulders + triceps', 'Dumbbell'], ['Sit-ups', 'Abs/core', 'Bodyweight'], ['Skull crushers', 'Triceps', 'Dumbbell'], ['Standing calf raises', 'Calves', 'Dumbbell']];
+    const rows = rowsOf.map(([name, sub, end]) => ({ name, sub, end, current: name === selected ? 'true' : 'false', mark: name === selected ? c.accent : 'transparent', bg: name === selected ? c.accentFill : 'transparent' }));
+    const panelFields = routine
+      ? [{ label: 'PRIMARY GROUP', value: 'Quads' }, { label: 'SECONDARY GROUPS', value: 'Glutes, Abs/core' }, { label: 'EQUIPMENT', value: 'Barbell' }, { label: 'NOTE', value: 'Seat at 4' }, { label: 'STEPS', value: '1. Rest the bar on the front of your shoulders...' }, { label: 'PICTURE', value: 'Built-in picture' }]
+      : [{ label: 'NAME', value: 'Shoulder press' }, { label: 'PRIMARY GROUP', value: 'Shoulders' }, { label: 'SECONDARY GROUPS', value: 'Triceps' }, { label: 'EQUIPMENT', value: 'Dumbbell' }, { label: 'REST', value: '1:30' }, { label: 'NOTE', value: 'Bench back at notch 5' }, { label: 'STEPS', value: '1. Sit or stand tall, dumbbells at shoulder height...' }, { label: 'PICTURE', value: 'Built-in picture' }];
+    const fields = routine
+      ? [{ label: 'PRIMARY GROUP', value: 'Quads' }, { label: 'EQUIPMENT', value: 'Barbell' }, { label: 'NOTE', value: 'Seat at 4' }]
+      : [{ label: 'NAME', value: 'Shoulder press' }, { label: 'PRIMARY GROUP', value: 'Shoulders' }, { label: 'EQUIPMENT', value: 'Dumbbell' }, { label: 'REST', value: '1:30' }];
+
+    return {
+      c, theme, frameW: size[0], frameH: size[1],
+      rail: state !== 'landscape', side: state === 'landscape', menuOpen: state === 'menu' ? 'true' : 'false',
+      routine, title: routine ? 'ROUTINE A' : 'EXERCISES',
+      status: state === 'panel' || state === 'menu' ? '' : 'Unsaved changes',
+      pageSave: state === 'portrait' || state === 'landscape' || state === 'routinePanel', exercises: !routine,
+      padX: state === 'landscape' ? 32 : 24, chevron: state === 'routinePanel', routinePanel: state === 'routinePanel',
+      saveAria: routine ? 'Save Routine A' : 'Save shoulder press', panelFields,
+      listLabel: routine ? 'EXERCISES IN SESSION ORDER' : '16 EXERCISES',
+      editorLabel: routine ? 'SELECTED EXERCISE' : 'EXERCISE', editorName: selected,
+      inline: state === 'portrait' || state === 'landscape', panel: state === 'panel' || state === 'routinePanel', menuLayer: state === 'menu',
+      menu, rows, fields
+    };
+  }
+}
+</script>
+</body>
+</html>
