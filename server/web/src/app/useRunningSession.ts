@@ -15,7 +15,9 @@ export function useRedrawAt(atMs: number | undefined): void {
   const [fired, redraw] = useState(0);
   useEffect(() => {
     if (atMs === undefined) return;
-    const timer = setTimeout(() => redraw((n) => n + 1), Math.max(0, atMs - serverNow()));
+    // A longer delay than a timer holds would fire at once, and again each time it is set anew.
+    const wait = Math.min(Math.max(0, atMs - serverNow()), 2 ** 31 - 1);
+    const timer = setTimeout(() => redraw((n) => n + 1), wait);
     return () => clearTimeout(timer);
   }, [atMs, fired]);
 }

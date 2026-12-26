@@ -2,8 +2,7 @@
 import { useState } from 'react';
 
 import { SbBadge, SbBox, SbButton, SbCard, SbTable, SbText, useSbWidth, type SbTableColumn } from '../../../ds';
-import { hiddenWrite } from '../../../model/records';
-import { useReplica, useSnapshot } from '../../../model/ReplicaProvider';
+import { useOutbox, useSnapshot } from '../../../model/ReplicaProvider';
 import { copy } from '../../copy';
 import { sessionLog, type SessionRow } from './statsModel';
 
@@ -64,26 +63,17 @@ function columns(phone: boolean): SbTableColumn<SessionRow>[] {
 
 export function SessionLog({ first, last }: { first: string; last: string }) {
   const phone = useSbWidth() === 'phone';
-  const replica = useReplica();
+  const outbox = useOutbox();
   const snapshot = useSnapshot();
   const [count, setCount] = useState(PAGE);
-  const [saving, setSaving] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
   const log = sessionLog(snapshot, first, last);
 
-  /** One write at a time: a second would be stale. */
-  const toggle = async (row: SessionRow) => {
-    const session = replica.snapshot().sessions.find((held) => held.id === row.sessionId);
-    if (saving !== null || session === undefined) return;
-    setSaving(row.sessionId);
-    setFailed(false);
-    try {
-      await replica.save([hiddenWrite('session', session, !row.hidden)]);
-    } catch {
-      setFailed(true);
-    }
-    setSaving(null);
-  };
+  /** Through the web outbox (WS5): shown at once, sent when the server can be reached. */
+  const toggle = (row: SessionRow) =>
+    outbox
+      .enqueue([{ id: row.sessionId, kind: 'session', patch: {}, hidden: !row.hidden }])
+      // Not stored: the row stays as it was.
+      .catch((error: unknown) => console.warn('web outbox:', error));
 
   return (
     <SbCard title={words.sessionsLog}>
@@ -99,18 +89,11 @@ export function SessionLog({ first, last }: { first: string; last: string }) {
               label={row.hidden ? words.unhide : words.hide}
               ariaLabel={row.hidden ? words.unhideSession(row.date) : words.hideSession(row.date)}
               variant={phone ? 'secondary' : 'ghost'}
-              loading={saving === row.sessionId}
-              disabled={saving !== null && saving !== row.sessionId}
               onClick={() => void toggle(row)}
             />
           ),
         }}
       />
-      {failed && (
-        <SbText as="p" variant="body" tone="warning" role="alert">
-          {copy.saveFailed}
-        </SbText>
-      )}
       {log.length > count && <SbButton label={words.showMore} onClick={() => setCount(count + PAGE)} />}
     </SbCard>
   );

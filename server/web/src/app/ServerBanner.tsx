@@ -2,7 +2,7 @@
 import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
 
 import { SbBox, SbButton, SbIcon, SbText } from '../ds';
-import { useReplica } from '../model/ReplicaProvider';
+import { useOutboxState, useReplica } from '../model/ReplicaProvider';
 import { copy } from './copy';
 
 /** A warning line, announced when it appears. */
@@ -39,14 +39,30 @@ export function LoadFailed() {
   return <OfflineNotice text={copy.load.failed} onRetry={() => void replica.refresh().catch(() => {})} />;
 }
 
-/** Stays at the foot of the page while the server does not answer the replica. */
+/**
+ * Stays at the foot of the page while the server does not answer the replica, saying what waits in this browser, and
+ * while it holds writes the server refused.
+ */
 export function ServerBanner() {
   const replica = useReplica();
   const offline = useServerOffline();
-  if (!offline) return null;
+  const { waiting, refused } = useOutboxState();
+  if (!offline && refused === 0) return null;
   return (
-    <SbBox px="md" py="xs" className="sticky bottom-0 z-[1] flex-none border-t border-sb-outline bg-sb-surface">
-      <OfflineNotice onRetry={() => void replica.refresh().catch(() => {})} />
+    <SbBox
+      direction="column"
+      gap="xs"
+      px="md"
+      py="xs"
+      className="sticky bottom-0 z-[1] flex-none border-t border-sb-outline bg-sb-surface"
+    >
+      {offline && (
+        <OfflineNotice
+          text={waiting > 0 ? copy.banner.waiting(waiting) : copy.banner.offline}
+          onRetry={() => void replica.refresh().catch(() => {})}
+        />
+      )}
+      {refused > 0 && <Warning>{copy.banner.refused(refused)}</Warning>}
     </SbBox>
   );
 }

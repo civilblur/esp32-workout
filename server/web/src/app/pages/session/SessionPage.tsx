@@ -7,7 +7,7 @@
 import { useId, useState } from 'react';
 
 import { SbBox, SbPage, SbSegmented, SbText, useSbWidth } from '../../../ds';
-import { useQuickRefresh } from '../../../model/ReplicaProvider';
+import { useOutboxState, useQuickRefresh } from '../../../model/ReplicaProvider';
 import { copy } from '../../copy';
 import { hrefOf } from '../../router';
 import { DumbbellLayer } from './DumbbellLayer';
@@ -26,6 +26,7 @@ export function SessionPage({ route }: { route: SessionRoute }) {
   const model = useSessionModel(route);
   const wide = useSbWidth() === 'wide';
   useAudioUnlock();
+  const { durable } = useOutboxState();
   // Here, not in the form: a change of width draws the form anew, and must not set the alarm anew.
   const { needsTap } = useRestAlarm(model.rest?.endMs ?? null, model.restAlarm);
   const wakeLock = useWakeLock(model.ready && !model.gone);
@@ -47,7 +48,7 @@ export function SessionPage({ route }: { route: SessionRoute }) {
     opened?.unpin();
     setOpened(null);
   };
-  const formProps = { model, needsTap, maySleep: wakeLock === 'unavailable', layer, onOpenLayer: openLayer };
+  const formProps = { model, needsTap, maySleep: wakeLock === 'unavailable', tabOnly: !durable, layer, onOpenLayer: openLayer };
   return (
     <SbPage
       // A routine the records don't hold (only a running session's can be missing): its state is the title.

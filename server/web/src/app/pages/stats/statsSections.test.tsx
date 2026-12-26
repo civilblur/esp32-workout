@@ -162,7 +162,7 @@ test('consistency: the heat map and its numbers', async () => {
   ).toBeInTheDocument();
 });
 
-test('hide and unhide a session', async () => {
+test('Stats HIDE goes through the outbox, and UNHIDE', async () => {
   const { api, user } = await open();
   const card = section('SESSIONS');
   const stored = { day: '2026-12-22', routine_id: named('Routine B').id, variant: 2, mood: 'ok' };
@@ -183,14 +183,26 @@ test('hide and unhide a session', async () => {
   expect(section('CONSISTENCY')).toHaveTextContent('SESSIONS1');
 });
 
-test('a hide that fails says so and changes nothing', async () => {
-  const { user } = await open({
-    api: { writeRecords: () => Promise.reject(new ApiError(500, 'internal', 'x')) },
+test('a hide the server does not take stays shown as hidden and waits', async () => {
+  const { user, replica } = await open({
+    api: { writeRecords: () => Promise.reject(new ApiError(0, 'offline', 'x')) },
   });
   const card = section('SESSIONS');
   await user.click(within(card).getByRole('button', { name: 'Hide the session of Tue 22 Dec' }));
-  expect(within(card).getByRole('alert')).toHaveTextContent('Not saved. Try again.');
+  expect(card).toHaveTextContent('HIDDEN');
+  expect(await replica.store.outbox()).toEqual([expect.objectContaining({ id: 's0', kind: 'session', hidden: true })]);
+});
+
+test('a hide the browser cannot store changes nothing', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const { user, replica, api } = await open();
+  vi.spyOn(replica.store, 'mergePending').mockRejectedValue(new Error('closed'));
+  const card = section('SESSIONS');
+  await user.click(within(card).getByRole('button', { name: 'Hide the session of Tue 22 Dec' }));
   expect(card).not.toHaveTextContent('HIDDEN');
+  expect(api.writeRecords).not.toHaveBeenCalled();
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
 });
 
 test('the log shows 10 rows, then 10 more', async () => {
@@ -242,19 +254,11 @@ test('a hidden session that a later set brought back reads as shown, and HIDE hi
   const revived = sessions(1).map((r) =>
     r.kind === 'session' ? { ...r, hidden: true, changed_at_ms: 2 } : { ...r, changed_at_ms: 3 },
   );
-  const { api, user } = await open({ records: revived });
+  const { api, user } = await open({ records: revived, api: { writeRecords: vi.fn(() => new Promise<never>(() => {})) } });
   expect(section('SESSIONS')).not.toHaveTextContent('HIDDEN');
   await user.click(screen.getByRole('button', { name: 'Hide the session of Tue 22 Dec' }));
   expect(api.writeRecords).toHaveBeenLastCalledWith([expect.objectContaining({ id: 's0', hidden: true })]);
-});
-
-test('while one row saves, the others are disabled', async () => {
-  const { user } = await open({
-    records: sessions(2),
-    api: { writeRecords: () => new Promise<never>(() => {}) },
-  });
-  await user.click(screen.getByRole('button', { name: 'Hide the session of Tue 22 Dec' }));
-  expect(screen.getByRole('button', { name: 'Hide the session of Mon 21 Dec' })).toBeDisabled();
+  expect(section('SESSIONS')).toHaveTextContent('HIDDEN');
 });
 
 // The N complete weeks of a range are one more than the server's reply for it holds.
@@ -294,4 +298,15 @@ test('the numbers wrap below the map rather than squeeze its weeks', async () =>
   expect(map).toHaveStyle({ width: '316px' });
   expect(map).toHaveClass('max-w-full', 'min-w-0');
   expect(map.parentElement).toHaveClass('flex', 'flex-wrap');
+});
+
+// A session logged with no signal: its own write and its sets still wait when it is hidden.
+test('a hide over sets still waiting reads as hidden', async () => {
+  const { user, replica } = await open({ api: { writeRecords: () => new Promise<never>(() => {}) } });
+  const early = vi.spyOn(Date, 'now').mockReturnValue(1000);
+  await replica.store.mergePending([{ id: 's0', kind: 'session', patch: { variant: 1 } }], 1000);
+  await replica.store.mergePending([{ id: 's0-0', kind: 'set', patch: { reps: 9 } }], 2000);
+  early.mockRestore();
+  await user.click(screen.getByRole('button', { name: 'Hide the session of Tue 22 Dec' }));
+  expect(section('SESSIONS')).toHaveTextContent('HIDDEN');
 });

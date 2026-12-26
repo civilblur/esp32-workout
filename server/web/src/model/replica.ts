@@ -112,6 +112,8 @@ function pendingOver(write: PendingWrite, held: PulledRecord | undefined): Pulle
   const unheld = { id: write.id, changed_at_ms: write.queuedAtMs, approx: false, writer: '', change_no: 0 };
   return {
     ...(held ?? unheld),
+    // A session's hide not yet sent counts as newer than every set, so none brings the session back meanwhile (R22).
+    ...(write.hidden === true && write.kind === 'session' && { changed_at_ms: Number.MAX_SAFE_INTEGER }),
     kind: write.kind,
     hidden: write.hidden ?? held?.hidden ?? false,
     data: { ...held?.data, ...write.patch },
@@ -257,6 +259,12 @@ export class Replica {
     return this.unanswered;
   }
 
+  /** The web outbox's send got no answer: the banner need not wait for the next refresh to say so. */
+  noteUnanswered(): void {
+    this.unanswered = true;
+    this.tellExchange();
+  }
+
   /** A pull has succeeded: until then an empty snapshot says nothing about the database. */
   loaded(): boolean {
     return this.dbId !== null;
@@ -298,6 +306,10 @@ export class Replica {
       this.unanswered = isUnanswered(error);
       this.failedLoad = failure !== undefined && !this.loaded();
     }
+    this.tellExchange();
+  }
+
+  private tellExchange(): void {
     // On their own turn: one that throws must not fail the exchange it is told of.
     for (const listener of this.exchangeListeners) queueMicrotask(listener);
   }

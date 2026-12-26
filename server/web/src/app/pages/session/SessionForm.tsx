@@ -26,12 +26,14 @@ export interface SessionFormProps {
   needsTap: boolean;
   /** No screen wake lock can be had here (plain HTTP). */
   maySleep: boolean;
+  /** This browser keeps no outbox: what waits goes with the tab. */
+  tabOnly: boolean;
   /** The layer open over the page. */
   layer: SessionLayer | null;
   onOpenLayer: (layer: SessionLayer) => void;
 }
 
-export function SessionForm({ model, wide, needsTap, maySleep, layer, onOpenLayer }: SessionFormProps) {
+export function SessionForm({ model, wide, needsTap, maySleep, tabOnly, layer, onOpenLayer }: SessionFormProps) {
   const titleId = useId();
   const weightId = useId();
   const repsId = useId();
@@ -160,6 +162,11 @@ export function SessionForm({ model, wide, needsTap, maySleep, layer, onOpenLaye
           {maySleep && (
             <SbText as="p" variant="body" tone="description">
               {words.screenMaySleep}
+            </SbText>
+          )}
+          {tabOnly && (
+            <SbText as="p" variant="body" tone="description">
+              {words.notKeptOffline}
             </SbText>
           )}
         </SbBox>

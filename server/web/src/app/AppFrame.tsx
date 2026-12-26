@@ -1,8 +1,19 @@
 /** The signed-in app: the shell with its navigation, and the page of the address. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-import { SbAppShell, SbBox, SbButton, SbDivider, SbPage, SbText, useSbWidth, type SbNavItem, type SbPill } from '../ds';
-import { useReplica } from '../model/ReplicaProvider';
+import {
+  SbAppShell,
+  SbBox,
+  SbButton,
+  SbConfirm,
+  SbDivider,
+  SbPage,
+  SbText,
+  useSbWidth,
+  type SbNavItem,
+  type SbPill,
+} from '../ds';
+import { useOutboxState, useReplica } from '../model/ReplicaProvider';
 import { useApi } from './context';
 import { copy } from './copy';
 import { DashboardPage } from './pages/DashboardPage';
@@ -102,7 +113,10 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
   const viewport = useRef<HTMLDivElement>(null);
   const section = sectionOf(route);
   const [path] = hrefOf(route).split('?');
-  const logOut = () => leave(onLogOut);
+  const { waiting } = useOutboxState();
+  // The count LOG OUT was asked with, while the question is up.
+  const [asked, setAsked] = useState<number | null>(null);
+  const logOut = () => (waiting > 0 ? setAsked(waiting) : leave(onLogOut));
 
   // A new page starts at its top; another view of the same one (a stats range) stays.
   useLayoutEffect(() => {
@@ -144,6 +158,17 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
           <ServerBanner />
         </div>
       )}
+      <SbConfirm
+        open={asked !== null}
+        title={copy.frame.logOutWaiting(asked ?? 0)}
+        description={copy.frame.logOutKept}
+        confirmLabel={copy.frame.logOut}
+        onConfirm={() => {
+          setAsked(null);
+          leave(onLogOut);
+        }}
+        onCancel={() => setAsked(null)}
+      />
     </SbAppShell>
   );
 }

@@ -26,3 +26,15 @@ test('the timer is set again while the end has not come by the server time (its 
   expect(running).toBe(false);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+test('an end further off than a timer can wait does not fire at once', () => {
+  vi.useFakeTimers({ now: 0 });
+  resetServerClockForTest();
+  let renders = 0;
+  renderHook(() => {
+    renders += 1;
+    useRedrawAt(2 ** 31 + 1000);
+  });
+  act(() => vi.advanceTimersByTime(1000));
+  expect(renders).toBe(1);
+});

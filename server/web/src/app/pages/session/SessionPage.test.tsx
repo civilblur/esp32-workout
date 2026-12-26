@@ -325,3 +325,13 @@ test('a layer closed again keeps the row that was tapped', async () => {
   await user.click(logButton(3));
   expect(row('Deadlifts, 3 of 3 sets, shown')).toBeInTheDocument();
 });
+
+test('without IndexedDB the session page says "This browser can\'t keep sets while offline."', async () => {
+  await open();
+  expect(screen.getByText("This browser can't keep sets while offline.")).toBeInTheDocument();
+});
+
+test('with IndexedDB it says nothing of it', async () => {
+  await open({ store: { ...memoryStore(), durable: true } });
+  expect(screen.queryByText("This browser can't keep sets while offline.")).not.toBeInTheDocument();
+});

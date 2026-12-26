@@ -1,0 +1,70 @@
+import { act, render, screen } from '@testing-library/react';
+
+import { fakeApi } from '../../test/fakeApi';
+import { ApiError, type ApiClient } from '../api/client';
+import { SbProvider } from '../ds';
+import { memoryStore } from '../model/localStore';
+import { Replica } from '../model/replica';
+import { ReplicaProvider } from '../model/ReplicaProvider';
+import { ServerBanner } from './ServerBanner';
+
+const offline = () => Promise.reject(new ApiError(0, 'offline', 'no'));
+
+const writes = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({ id: String(i + 1).padStart(32, '0'), kind: 'set' as const, patch: {} }));
+
+async function open({ waiting = 0, refused = 0, api = {} as Partial<ApiClient> } = {}) {
+  const store = memoryStore();
+  for (let i = 0; i < refused; i++) {
+    const write = { id: `r${i}`, kind: 'set' as const, patch: {}, rev: 1, queuedAtMs: 1 };
+    await store.refuse({ ...write, error: 'invalid_record', detail: 'bad_set', refusedAtMs: 1 });
+  }
+  await store.mergePending(writes(waiting), 1);
+  const replica = new Replica(fakeApi(api), { store });
+  await replica.load().catch(() => {});
+  render(
+    <SbProvider>
+      <ReplicaProvider replica={replica}>
+        <ServerBanner />
+      </ReplicaProvider>
+    </SbProvider>,
+  );
+  await act(async () => {});
+  return { replica };
+}
+
+const retry = () => screen.queryByRole('button', { name: 'RETRY' });
+
+test('offline with 3 waiting says how many', async () => {
+  await open({ waiting: 3, api: { changes: offline, writeRecords: offline } });
+  expect(screen.getByRole('alert')).toHaveTextContent("Can't reach the server. 3 waiting on this browser.");
+  expect(retry()).toBeInTheDocument();
+});
+
+test('offline with none waiting says it as before', async () => {
+  await open({ api: { changes: offline } });
+  expect(screen.getByRole('alert').textContent).toBe("Can't reach the server.");
+});
+
+test('a send the server does not answer puts the banner up at once', async () => {
+  await open({ waiting: 3, api: { writeRecords: offline } });
+  expect(screen.getByRole('alert')).toHaveTextContent("Can't reach the server. 3 waiting on this browser.");
+});
+
+test('a refused write is said while the server is reached, without RETRY', async () => {
+  await open({ refused: 1 });
+  expect(screen.getByRole('alert')).toHaveTextContent('1 refused by the server, kept on this browser.');
+  expect(retry()).not.toBeInTheDocument();
+});
+
+test('offline with a refused write says both', async () => {
+  await open({ refused: 2, api: { changes: offline } });
+  const [first, second] = screen.getAllByRole('alert');
+  expect(first).toHaveTextContent("Can't reach the server.");
+  expect(second).toHaveTextContent('2 refused by the server, kept on this browser.');
+});
+
+test('reached and nothing refused: no banner', async () => {
+  await open();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});

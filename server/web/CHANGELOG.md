@@ -9,6 +9,9 @@
 
 ### Added
 
+- The web outbox on screen: the offline banner counts what waits in this browser (and comes up as soon as a send gets
+  no answer) and names refused writes, LOG OUT asks first while writes wait, the session page says when the browser
+  can't keep sets offline, and the Stats log's HIDE / UNHIDE go through the outbox.
 - The dashboard's split bar starts a session: its main part opens the session page (no forward chevron), and after a
   divider a chevron part opens OTHER ROUTINE (the other startable routines with their next variant). With a session
   running it opens `/session` and has no chevron part; neither part takes a tap before the outbox's first read.

@@ -442,6 +442,9 @@ export const copy = {
   frame: {
     device: 'DEVICE',
     logOut: 'LOG OUT',
+    /** Asked while writes still wait in this browser. */
+    logOutWaiting: (n: number) => `Log out with ${n} waiting?`,
+    logOutKept: 'They stay on this browser and are sent when you log in again.',
     version: (version: string) => `V${version}`,
     synced: (when: string) => `Synced ${when}`,
     neverSynced: 'Never synced',
@@ -481,6 +484,7 @@ export const copy = {
     restOver: (overS: number, set: number) => `Rest over ${spokenTime(overS)} ago, set ${set} is up`,
     tapForAlarm: 'Tap anywhere to hear the rest alarm.',
     screenMaySleep: 'The screen may sleep. Open the app at its https:// address to keep it on.',
+    notKeptOffline: "This browser can't keep sets while offline.",
     howTo: {
       open: (name: string) => `How to do ${name.toLowerCase()}: picture, note and steps`,
       label: (name: string) => `How to do ${name.toLowerCase()}`,
@@ -515,7 +519,12 @@ export const copy = {
   leave: { title: 'Leave without saving?', leave: 'LEAVE' },
   /** In a page's place when the first load of the records failed. */
   load: { failed: "Can't load your data." },
-  banner: { offline: "Can't reach the server.", retry: 'RETRY' },
+  banner: {
+    offline: "Can't reach the server.",
+    waiting: (n: number) => `Can't reach the server. ${n} waiting on this browser.`,
+    refused: (n: number) => `${n} refused by the server, kept on this browser.`,
+    retry: 'RETRY',
+  },
   stale: 'This changed elsewhere since you opened it. Your changes are kept: SAVE again to replace it.',
   unsaved: 'Unsaved changes',
   save: 'SAVE',

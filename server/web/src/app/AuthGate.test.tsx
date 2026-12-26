@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { fakeApi, session } from '../../test/fakeApi';
@@ -208,13 +208,43 @@ test('a session over when the server is reached again leads to the login', async
 const waiting = { id: 'x', kind: 'set' as const, patch: {}, rev: 1, queuedAtMs: 1 };
 const erased = { records: [], meta: null };
 const logOutButton = () => screen.getByRole('button', { name: copy.frame.logOut });
+const asking = () => screen.queryByRole('alertdialog');
+const inDialog = (name: string) => within(screen.getByRole('alertdialog')).getByRole('button', { name });
+/** The server away, so what waits keeps waiting. */
+const unsent = { writeRecords: offline };
 
-test('LOG OUT empties the cache and keeps the outbox', async () => {
+/** LOG OUT while writes wait: it asks first. */
+async function logOutWaiting(user: ReturnType<typeof userEvent.setup>) {
+  await screen.findByText(/waiting on this browser/);
+  await user.click(logOutButton());
+  await user.click(inDialog('LOG OUT'));
+}
+
+test('LOG OUT with 3 waiting asks first', async () => {
+  const store = await cachedStore();
+  for (const id of ['x', 'y', 'z']) await store.putPending({ ...waiting, id });
+  const api = fakeApi(unsent);
+  const { user } = open(api, store);
+  await screen.findByText(/3 waiting on this browser/);
+  await user.click(logOutButton());
+  expect(asking()).toHaveAccessibleName('Log out with 3 waiting?');
+  expect(asking()).toHaveAccessibleDescription('They stay on this browser and are sent when you log in again.');
+  await user.click(inDialog('CANCEL'));
+  expect(asking()).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: copy.nav.dashboard })).toBeInTheDocument();
+  expect(api.logout).not.toHaveBeenCalled();
+  expect(logoutPending.isSet()).toBe(false);
+  await logOutWaiting(user);
+  await heading(copy.login.title);
+  expect(api.logout).toHaveBeenCalled();
+});
+
+test('LOG OUT keeps the outbox and erases the replica cache', async () => {
   const store = await cachedStore();
   await store.putPending(waiting);
-  const { user } = open(fakeApi(), store);
+  const { user } = open(fakeApi(unsent), store);
   await heading(copy.nav.dashboard);
-  await user.click(logOutButton());
+  await logOutWaiting(user);
   await heading(copy.login.title);
   expect(await store.loadReplica()).toEqual(erased);
   expect(await store.outbox()).toEqual([waiting]);
@@ -226,9 +256,9 @@ test('a LOG OUT the server never got logs out here, and is sent at the next star
   history.replaceState(null, '', '/stats');
   const store = await cachedStore();
   await store.putPending(waiting);
-  const first = open(fakeApi({ logout: offline }), store);
+  const first = open(fakeApi({ ...unsent, logout: offline }), store);
   await heading(copy.nav.stats);
-  await first.user.click(logOutButton());
+  await logOutWaiting(first.user);
   await heading(copy.login.title);
   expect(location.pathname).toBe('/');
   expect(await store.loadReplica()).toEqual(erased);
@@ -269,9 +299,9 @@ test('an erase that fails is said on the login, and the next start does not show
   const store = await cachedStore();
   await store.putPending(waiting);
   vi.spyOn(store, 'clearReplica').mockRejectedValue(new Error('broken'));
-  const { user } = open(fakeApi(), store);
+  const { user } = open(fakeApi(unsent), store);
   await heading(copy.nav.dashboard);
-  await user.click(logOutButton());
+  await logOutWaiting(user);
   await heading(copy.login.title);
   expect(await screen.findByRole('alert')).toHaveTextContent(copy.login.eraseFailed);
   expect(loggedOut.isSet()).toBe(true);
@@ -351,4 +381,24 @@ test('the line about a failed erase does not come back with the next LOG OUT', a
   await user.click(logOutButton());
   await heading(copy.login.title);
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('the next login sends the outbox', async () => {
+  const store = await cachedStore();
+  await store.putPending(waiting);
+  const writeRecords = vi.fn<ApiClient['writeRecords']>().mockRejectedValue(new ApiError(0, 'offline', 'no'));
+  const { user } = open(fakeApi({ writeRecords }), store);
+  await heading(copy.nav.dashboard);
+  await logOutWaiting(user);
+  await heading(copy.login.title);
+  writeRecords.mockReset().mockImplementation((writes) =>
+    Promise.resolve({
+      records: writes.map(({ id, kind, hidden, data }) => ({ ...record, id, kind, hidden, data, change_no: 2 })),
+      db_id: 'd',
+    }),
+  );
+  await logInAgain(user);
+  await heading(copy.nav.dashboard);
+  await vi.waitFor(async () => expect(await store.outbox()).toEqual([]));
+  expect(writeRecords).toHaveBeenCalledWith([expect.objectContaining({ id: 'x', kind: 'set' })]);
 });
