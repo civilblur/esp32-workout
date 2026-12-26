@@ -88,6 +88,7 @@
 
 ### Changed
 
+- A phone's routine editor: REORDER's DONE is a plain button; SAVE is the only filled one.
 - Wide, a page's header (title, status, actions) stays at the top of the content as it scrolls, as the phone's top bar
   does: an editor's SAVE (routine, exercise, equipment, settings) is always in view.
 - A dumbbell's removable weight is called a plate everywhere (WEIGHT PLATES, ADD PLATE). The records keep their wire

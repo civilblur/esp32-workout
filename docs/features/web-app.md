@@ -45,7 +45,7 @@ others.
 ## Reordering a routine
 
 A row of the routine editor moves by its drag handle (GLOSSARY): at each row's start on a wide page, at each row's end
-in REORDER mode on a phone (DONE leaves it). It is dragged with a mouse, a finger or a pen: the row lifts and follows,
+in REORDER mode on a phone (DONE leaves it; SAVE stays the one filled button). It is dragged with a mouse, a finger or a pen: the row lifts and follows,
 the others make room, the page scrolls near its top or bottom edge, and letting go drops it. Only past 8 px does it
 scroll or drop, so a tap moves nothing. Escape, a cancelled touch or a second finger puts it back. Only the handle holds
 the touch, so the page still scrolls from anywhere else. Arrow up and arrow down on a focused handle move its row one
