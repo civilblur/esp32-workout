@@ -11,11 +11,17 @@ namespace ui_kit {
 namespace {
 
 constexpr int32_t kChevronHeight = 16;
-constexpr int32_t kSwitchWidth = 64;
-constexpr int32_t kSwitchHeight = 38;
-constexpr int32_t kSwitchKnobInset = 3;
-constexpr int32_t kSliderTrackPx = 6;
-constexpr int32_t kSliderKnobPx = 28;
+// The SIBYL switch (LightFollow.dc.html, AutoDim.dc.html): a 1 px outlined 44 x 24 box with a 16 px square knob 4 px
+// inside its edge; off, both in the secondary label colour and the knob at the left; on, in the label colour at the
+// right. Radius 0 (DESIGN-LANGUAGE). The row takes the tap.
+constexpr int32_t kSwitchWidth = 44;
+constexpr int32_t kSwitchHeight = 24;
+constexpr int32_t kSwitchKnobInset = 4;
+// The SIBYL slider (ScreenBrightness.dc.html): a 2 px track in the off colour, filled in the label colour up to a
+// 4 x 20 bar knob. Radius 0.
+constexpr int32_t kSliderTrackPx = 2;
+constexpr int32_t kSliderKnobPx = 20;
+constexpr int32_t kSliderKnobWidthPx = 4;
 constexpr int32_t kIconColumnPx = kSpace32;  // a row's icon, centred in a column this wide
 constexpr int32_t kRowTextPadPx = kSpace12;  // above and below a row's text when it is taller than one line
 constexpr const char* kIconColumnKey = "row_icon";
@@ -67,32 +73,23 @@ lv_obj_t* make_row(lv_obj_t* list, const BilingualText& title) {
   return row;
 }
 
-// The knob's edge: a hairline in the separator colour all round (the knob is the background colour).
-// All round, not a shadow below, so the knob's middle stays the control's middle.
-void set_knob_edge(lv_obj_t* control) {
-  lv_obj_set_style_border_width(control, kSeparatorPx, LV_PART_KNOB);
-  lv_obj_set_style_border_color(control, kColorSeparator, LV_PART_KNOB);
-}
-
 lv_obj_t* make_switch(lv_obj_t* row, bool is_on) {
   lv_obj_t* toggle = lv_switch_create(row);
   lv_obj_remove_style_all(toggle);
   lv_obj_remove_flag(toggle, LV_OBJ_FLAG_CLICKABLE);  // the row takes the tap
   lv_obj_set_size(toggle, kSwitchWidth, kSwitchHeight);
   tags::tag(toggle, tags::Kind::widget);
-  lv_obj_set_style_radius(toggle, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_bg_color(toggle, kColorFill, 0);
-  lv_obj_set_style_bg_opa(toggle, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(toggle, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
-  const lv_style_selector_t indicator_on = static_cast<lv_style_selector_t>(LV_PART_INDICATOR) | LV_STATE_CHECKED;
-  lv_obj_set_style_bg_color(toggle, kColorAccent, indicator_on);
-  lv_obj_set_style_bg_opa(toggle, LV_OPA_COVER, indicator_on);
-  lv_obj_set_style_radius(toggle, LV_RADIUS_CIRCLE, LV_PART_KNOB);
-  lv_obj_set_style_bg_color(toggle, kColorOnFill, LV_PART_KNOB);
+  const auto checked = [](lv_part_t part) { return static_cast<lv_style_selector_t>(part) | LV_STATE_CHECKED; };
+  lv_obj_set_style_radius(toggle, 0, 0);
+  lv_obj_set_style_border_width(toggle, kSeparatorPx, 0);
+  lv_obj_set_style_border_color(toggle, kColorSecondaryLabel, 0);
+  lv_obj_set_style_border_color(toggle, kColorLabel, checked(LV_PART_MAIN));
+  lv_obj_set_style_radius(toggle, 0, LV_PART_KNOB);
+  lv_obj_set_style_bg_color(toggle, kColorSecondaryLabel, LV_PART_KNOB);
+  lv_obj_set_style_bg_color(toggle, kColorLabel, checked(LV_PART_KNOB));
   lv_obj_set_style_bg_opa(toggle, LV_OPA_COVER, LV_PART_KNOB);
-  set_knob_edge(toggle);
   lv_obj_set_style_pad_all(toggle, -kSwitchKnobInset, LV_PART_KNOB);
-  lv_obj_set_style_anim_duration(toggle, 200, 0);
+  lv_obj_set_style_anim_duration(toggle, 150, 0);
   if (is_on) lv_obj_add_state(toggle, LV_STATE_CHECKED);
   return toggle;
 }
@@ -260,8 +257,8 @@ lv_obj_t* make_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t ma
   lv_obj_delete(lv_obj_get_child(row, 0));  // no title
   const bool has_icons = low_icon != nullptr && high_icon != nullptr;
   // Without icons the knob's half keeps it inside the row's margin; with them the icons keep a gap's distance.
-  lv_obj_set_style_pad_hor(row, has_icons ? inset(Inset::card) : inset(Inset::card) + kSliderKnobPx / 2, 0);
-  lv_obj_set_style_pad_column(row, gap(Gap::icon_text) + kSliderKnobPx / 2, 0);
+  lv_obj_set_style_pad_hor(row, has_icons ? inset(Inset::card) : inset(Inset::card) + kSliderKnobWidthPx / 2, 0);
+  lv_obj_set_style_pad_column(row, gap(Gap::icon_text) + kSliderKnobWidthPx / 2, 0);
   tags::tag(row, tags::Kind::widget);
   if (has_icons) icon(row, low_icon, Role::body, Tone::quiet);
   lv_obj_t* slider = lv_slider_create(row);
@@ -269,17 +266,18 @@ lv_obj_t* make_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t ma
   lv_obj_set_flex_grow(slider, 1);
   lv_obj_set_height(slider, kSliderTrackPx);
   tags::tag(slider, tags::Kind::widget);
-  lv_obj_set_style_radius(slider, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_radius(slider, 0, 0);
   lv_obj_set_style_bg_color(slider, kColorFill, 0);
   lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(slider, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
-  lv_obj_set_style_bg_color(slider, kColorAccent, LV_PART_INDICATOR);
+  lv_obj_set_style_radius(slider, 0, LV_PART_INDICATOR);
+  lv_obj_set_style_bg_color(slider, kColorLabel, LV_PART_INDICATOR);
   lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, LV_PART_INDICATOR);
-  lv_obj_set_style_radius(slider, LV_RADIUS_CIRCLE, LV_PART_KNOB);
-  lv_obj_set_style_bg_color(slider, kColorOnFill, LV_PART_KNOB);
+  lv_obj_set_style_radius(slider, 0, LV_PART_KNOB);
+  lv_obj_set_style_bg_color(slider, kColorLabel, LV_PART_KNOB);
   lv_obj_set_style_bg_opa(slider, LV_OPA_COVER, LV_PART_KNOB);
-  set_knob_edge(slider);
-  lv_obj_set_style_pad_all(slider, (kSliderKnobPx - kSliderTrackPx) / 2, LV_PART_KNOB);
+  // LVGL's knob is a square the track's height, grown by its padding: 4 wide and 20 tall here.
+  lv_obj_set_style_pad_ver(slider, (kSliderKnobPx - kSliderTrackPx) / 2, LV_PART_KNOB);
+  lv_obj_set_style_pad_hor(slider, (kSliderKnobWidthPx - kSliderTrackPx) / 2, LV_PART_KNOB);
   lv_obj_set_ext_click_area(slider, kMinTouchPx / 2);
   lv_slider_set_range(slider, min, max);
   lv_slider_set_value(slider, value, LV_ANIM_OFF);
@@ -288,10 +286,12 @@ lv_obj_t* make_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t ma
       on_change(lv_slider_get_value(slider));
     });
   }
-  if (on_release) {  // the value the finger leaves it at
-    internal::on_event(slider, LV_EVENT_RELEASED, [slider, on_release = std::move(on_release)](lv_event_t*) {
+  if (on_release) {  // the value the finger leaves it at; a lost press (the finger slid off) counts as a release
+    const auto released = [slider, on_release = std::move(on_release)](lv_event_t*) {
       on_release(lv_slider_get_value(slider));
-    });
+    };
+    internal::on_event(slider, LV_EVENT_RELEASED, released);
+    internal::on_event(slider, LV_EVENT_PRESS_LOST, released);
   }
   if (has_icons) icon(row, high_icon, Role::body, Tone::quiet);
   return row;

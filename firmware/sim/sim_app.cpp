@@ -17,6 +17,7 @@
 #include "demo/demo_training.h"
 #include "demo/demo_wifi_radio.h"
 #include "demo/memory_journal_files.h"
+#include "display/service/screen_service.h"
 #include "history/service/load_training.h"
 #include "journal/service/inline_journal_writer.h"
 #include "journal/service/journal.h"
@@ -49,7 +50,7 @@ journal::WriterId make_sim_writer_id() {
 
 // What a restart keeps: the NVS namespaces, the journal's files, and the sync server (it is not on the device).
 struct SimDisks {
-  SimMemoryKvStore app, network, clock, sync;
+  SimMemoryKvStore app, network, clock, sync, display;
   demo::MemoryJournalFiles journal_files;
   demo::DemoSyncServer server{SimMainLoop::get()};
 };
@@ -68,10 +69,11 @@ struct AppRun {
   SimMemoryKvStore& network = disks->network;
   SimMemoryKvStore& clock = disks->clock;
   SimMemoryKvStore& sync_values = disks->sync;
+  SimMemoryKvStore& display_values = disks->display;
   demo::MemoryJournalFiles& journal_files = disks->journal_files;
   // What a safe start hands out instead, as app_main does.
   shared::ReadOnlyKvStore app_read_only{app}, network_read_only{network}, clock_read_only{clock},
-      sync_read_only{sync_values};
+      sync_read_only{sync_values}, display_read_only{display_values};
   shared::KvStore* app_store = &app;
   std::unique_ptr<journal::Journal> journal;
   std::unique_ptr<journal::InlineJournalWriter> journal_writer;
@@ -83,6 +85,8 @@ struct AppRun {
   std::unique_ptr<local_time::ClockService> clock_service;
   std::unique_ptr<media::MediaSource> media;
   std::unique_ptr<server_sync::SyncService> sync;
+  std::unique_ptr<display::ScreenService> screen;
+  float backlight_pct = 100;  // the level the screen service last gave the board
   std::vector<std::string> log;
   std::string stores_at_start;
   int32_t record_count = 0;  // the journal's records at the start (the boot screen's TRAINING LOG)
@@ -207,6 +211,17 @@ void start_sim_app(const AppStart& start) {
                                                                                .record_time = record_time,
                                                                                .device_name = "SIBYL-SIM",
                                                                                .log = log_line});
+  shared::KvStore& display_store =
+      is_read_only ? static_cast<shared::KvStore&>(run.display_read_only) : run.display_values;
+  // As app_main's: the last touch from LVGL (the finger, the window's mouse), the clock's Stockholm minute.
+  run.screen = std::make_unique<display::ScreenService>(
+      display_store, loop, loop,
+      [](float level_pct) {
+        if (app_run) app_run->backlight_pct = level_pct;
+      },
+      [] { return static_cast<int64_t>(lv_display_get_inactive_time(nullptr)); },
+      [] { return app_run && app_run->clock_service->is_known(); },
+      [] { return app_run ? local_time::to_stockholm(app_run->time->get_unix_s()).minute_of_day : 0; });
   app::show_boot_screen({.is_safe_start = start.is_safe_start, .crashes_in_a_row = start.is_safe_start ? 3 : 0});
   if (start.stops_at_boot_screen) return;
   app::start_app({.network = *run.network_service,
@@ -219,6 +234,7 @@ void start_sim_app(const AppStart& start) {
                   .training = *run.training,
                   .media = *run.media,
                   .sync = *run.sync,
+                  .screen = *run.screen,
                   .record_time = record_time,
                   .restart = [] {},
                   .log = log_line,
@@ -246,6 +262,10 @@ media::MediaSource* get_sim_media() { return app_run ? app_run->media.get() : nu
 
 demo::DemoSyncServer* get_sim_sync_server() { return app_run ? &app_run->disks->server : nullptr; }
 
+display::ScreenService* get_sim_screen() { return app_run ? app_run->screen.get() : nullptr; }
+
+float get_sim_backlight_pct() { return app_run ? app_run->backlight_pct : 100; }
+
 journal::JournalWriter* get_sim_journal_writer() { return app_run ? app_run->journal_writer.get() : nullptr; }
 
 void set_sim_network_store_refusing(bool is_refusing) {
@@ -258,6 +278,7 @@ SimStores get_sim_stores() {
           .network = &app_run->network,
           .clock = &app_run->clock,
           .sync = &app_run->sync_values,
+          .display = &app_run->display_values,
           .journal = &app_run->journal_files};
 }
 
@@ -265,7 +286,7 @@ std::string describe_sim_stores() {
   if (!app_run) return {};
   std::string held;
   for (const SimMemoryKvStore* store :
-       {&app_run->app, &app_run->network, &app_run->clock, &app_run->sync_values}) {
+       {&app_run->app, &app_run->network, &app_run->clock, &app_run->sync_values, &app_run->display_values}) {
     held += "[nvs]";
     for (const auto& [key, value] : store->get_values()) held += " " + key + "=" + value;
   }

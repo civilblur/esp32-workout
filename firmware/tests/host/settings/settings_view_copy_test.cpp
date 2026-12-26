@@ -83,3 +83,34 @@ TEST_CASE("settings_view.a_stored_target_above_the_limit") {
   CHECK_FALSE(row.can_more);
   CHECK(row.can_less);
 }
+
+TEST_CASE("settings_view.screen_rows") {
+  SettingsInput input = make_input();
+  input.screen = {.brightness = "75 %",
+                  .auto_dim = "60 s",
+                  .timeout = "30 s",
+                  .can_shorten_timeout = false,
+                  .can_lengthen_timeout = true,
+                  .sleep = "23:00–07:00",
+                  .notice = "The screen turns off before it would dim.",
+                  .is_auto_dim_warn = true};
+  const SettingsView view = make_settings_view(input);
+  const auto& rows = view.sections[2].rows;
+  REQUIRE(rows.size() == 5);
+  CHECK(rows[0].label == "Brightness");
+  CHECK(rows[0].kind == RowKind::link);
+  CHECK(rows[0].value == "75 %");
+  CHECK(rows[1].label == "Auto-dim");
+  CHECK(rows[1].value == "60 s");
+  CHECK(rows[1].is_value_warn);
+  CHECK_FALSE(rows[0].is_value_warn);
+  CHECK(rows[2].label == "Screen off after");
+  CHECK(rows[2].kind == RowKind::stepper);
+  CHECK(rows[2].value == "30 s");
+  CHECK_FALSE(rows[2].can_less);
+  CHECK(rows[2].can_more);
+  CHECK(rows[3].label == "Sleep");
+  CHECK(rows[3].value == "23:00–07:00");
+  CHECK(rows[4].id == RowId::theme);
+  CHECK(view.sections[2].notice == "The screen turns off before it would dim.");
+}

@@ -8,7 +8,7 @@ The SETTINGS tab, Weight plates, Handles, the Wi-Fi page and About. Terms: GLOSS
 - TRAINING: weekly target (1 to 7), remind after (2 to 14 days), heads-up (off, up to one day less than remind after).
 - EQUIPMENT: Weight plates (how many of each, ADD PLATE) and Handles (name, weight, count, default; ADD HANDLE, DELETE
   HANDLE).
-- SCREEN: theme, dark or light.
+- SCREEN: Brightness, Auto-dim, Screen off after, Sleep (`docs/features/display.md`) and the theme, dark or light.
 - CONNECTIONS: Wi-Fi: the joined and the saved networks, join a saved one, forget the joined one (asks), join another
   (setup's list and password pages). Server: pairing and the address (`docs/features/sync.md`).
 - SYSTEM: About with the version.

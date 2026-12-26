@@ -17,6 +17,7 @@ build, flash or run anything there.
 | `firmware/components/{shared,ui_kit,copy,calendar,local_time,logbook,network,board,setup}`, `firmware/tools/`, `firmware/sim/`, `firmware/tests/host/`, partition table | esp32-commute-simple (adapted: `WORKOUT_` Kconfig prefix, SIBYL look, commute parts removed; `calendar` is the `Date` helpers only) |
 | `firmware/tools/boot_version.py` and its use in `device.sh` | esp32-music-display (adapted to `SIBYL SYSTEM OS`) |
 | `firmware/components/{app,app_shell}` | new, built on the commute `app` pattern (start plan, serial commands) |
+| `firmware/components/display/` (models, `ScreenService`), `shared/model/setting.h`, `board/model/backlight_curve.h`, `set_backlight_level` (11-bit LEDC) | esp32-music-display at 63816ace: `screen_schedule`'s backlight half, its tests and its wake overlay rule (adapted: namespace `display`, NVS `display`, no Home Assistant yet, kept on for the session; pages are ours) |
 
 ## What to skip
 

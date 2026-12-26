@@ -10,7 +10,7 @@ if(NOT ESP_PLATFORM)
 endif()
 idf_component_register(
   SRCS "src/adapter/board.cpp" "src/adapter/crash_count.cpp" "src/adapter/cxx_memory.cpp" "src/adapter/lvgl_memory.cpp"
-       "src/adapter/serial_reader.cpp"
+       "src/adapter/serial_reader.cpp" "src/model/backlight_curve.cpp"
   INCLUDE_DIRS "include"
   PRIV_INCLUDE_DIRS "src/adapter"
   REQUIRES app esp_lvgl_port lvgl

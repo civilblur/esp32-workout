@@ -17,12 +17,14 @@ constexpr int64_t kMinuteMs = 60'000;
 
 }  // namespace
 
-HomeController::HomeController(const AppPorts& ports, Hooks hooks) : ports_(ports), hooks_(std::move(hooks)) {}
+HomeController::HomeController(const AppPorts& ports, Hooks hooks)
+    : ports_(ports), screen_control_(ports.screen), hooks_(std::move(hooks)) {}
 
 HomeController::~HomeController() { *alive_ = false; }
 
 void HomeController::show(lv_obj_t* content) {
   content_ = content;
+  shown_notice_.reset();  // shown by a tap: nothing to wake
   update(true);
 }
 
@@ -38,9 +40,15 @@ void HomeController::update(bool is_forced) {
     const std::vector<int32_t> days = history::get_training_days(state);
     const std::optional<calendar::Date> last_day =
         days.empty() ? std::nullopt : std::optional(calendar::from_day_number(days.back()));
-    history::ui::HomeView view = make_home_view(summary, next,
-                                                reminder::get_reminder(last_day, summary.today, state.settings),
-                                                ports_.training.get_status(), state);
+    const reminder::ReminderView reminder = reminder::get_reminder(last_day, summary.today, state.settings);
+    // A reminder or heads-up banner that comes up by itself (a new day) is an alert wake, outside the sleep hours only
+    // (design spec "Reminder").
+    if (shown_notice_ && *shown_notice_ == reminder::Notice::none && reminder.notice != reminder::Notice::none &&
+        !screen_control_.is_sleep_hours()) {
+      screen_control_.start_alert_wake();
+    }
+    shown_notice_ = reminder.notice;
+    history::ui::HomeView view = make_home_view(summary, next, reminder, ports_.training.get_status(), state);
     std::string key = get_home_view_key(view);
     // Only when it says something else: a rebuild takes a button from under a finger.
     if (is_forced || key != shown_key_) {

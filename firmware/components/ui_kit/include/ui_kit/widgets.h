@@ -1,6 +1,6 @@
 #pragma once
 // The UI kit's widgets: every part of a screen, built from tokens.h. The look is SIBYL: outlines and 1 px lines on the
-// background, radius 0 (only the switch and the slider are still round), no cards or shadows; pressed is accent_fill.
+// background, radius 0 (the switch and the slider too), no cards or shadows; pressed is accent_fill.
 //
 // Every text argument is a BilingualText already chosen for the language mode (to_bilingual); an empty secondary
 // gives one line. The secondary line sits below the primary one in Role::label (I3). Role::label, button and title are
@@ -124,7 +124,8 @@ void set_row_trailing_text(lv_obj_t* row, std::string_view text);
 // The list rows' disclosure chevron on its own, at the end of a line that opens more.
 lv_obj_t* make_disclosure(lv_obj_t* parent);
 
-// A row with a switch at the right. Tapping anywhere on the row flips it and calls on_change with the new state.
+// A row with a switch at the right (a 44 x 24 outline with a square knob: secondary label off, label on). Tapping
+// anywhere on the row flips it and calls on_change with the new state.
 lv_obj_t* add_switch_row(lv_obj_t* list, const BilingualText& title, bool is_on, std::function<void(bool)> on_change);
 
 // Whether the switch of a row from add_switch_row is on.
@@ -136,9 +137,10 @@ void set_switch_row_enabled(lv_obj_t* row, bool is_enabled);
 lv_obj_t* add_check_row(lv_obj_t* list, const BilingualText& title, std::string_view value, bool is_checked,
                         std::function<void()> on_tap);
 
-// A row holding a slider over its full width (brightness), the value min..max; on_change gets the new value,
-// on_release the value the finger leaves it at. With low_icon and high_icon (ui_kit/icons.h), those icons sit at the
-// slider's ends in secondary_label.
+// A row holding a slider over its full width (brightness: a 2 px track, filled in the label colour up to a 4 x 20 bar
+// knob), the value min..max; on_change gets the new value, on_release the value the finger leaves it at (also when
+// the press is lost). With low_icon and high_icon (ui_kit/icons.h), those icons sit at the slider's ends in
+// secondary_label.
 lv_obj_t* add_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t max, std::function<void(int32_t)> on_change,
                          const char* low_icon = nullptr, const char* high_icon = nullptr,
                          std::function<void(int32_t)> on_release = {});

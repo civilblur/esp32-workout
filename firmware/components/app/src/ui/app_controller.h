@@ -12,6 +12,7 @@
 #include "app/app.h"
 #include "app/model/boot_sequence.h"
 #include "app_shell/frame.h"
+#include "display/ui/screen_views.h"
 #include "lvgl.h"
 
 namespace app::ui {
@@ -22,11 +23,13 @@ class HomeController;
 class MusicController;
 class RoutineEditController;
 class RoutinesController;
+class ScreenSettingsController;
 class ServerController;
 class SessionController;
 class SettingsController;
 class StatsController;
 class SetupController;
+class WakeOverlay;
 class WifiSettingsController;
 
 class AppController {
@@ -51,6 +54,8 @@ class AppController {
   void open_equipment(bool is_handles);  // Weight plates or Handles, over the SETTINGS tab
   void open_wifi();                      // the Wi-Fi page, over the SETTINGS tab
   void open_server();                    // the Server page, over the SETTINGS tab
+  void open_screen_page(display::ui::ScreenPage page);  // Brightness, Auto-dim or Sleep, over the SETTINGS tab
+  void start_screen();                   // the screen's rules and the wake overlay, at the first HOME
   void open_routine(std::optional<journal::RecordId> routine_id);  // the editor, over ROUTINES; none: a new one
   void close_to_routines();
   void close_to_settings();  // from a page over the tab, back to where the list was
@@ -85,6 +90,8 @@ class AppController {
   std::unique_ptr<EquipmentController> equipment_;  // while one of its pages is up
   std::unique_ptr<WifiSettingsController> wifi_;    // while the Wi-Fi page or its join screens are up
   std::unique_ptr<ServerController> server_;        // while the Server page or a page behind it is up
+  std::unique_ptr<ScreenSettingsController> screen_settings_;  // while Brightness, Auto-dim or Sleep is up
+  std::unique_ptr<WakeOverlay> wake_overlay_;       // from the first HOME on
   std::unique_ptr<MusicController> music_;          // once the frame is up
   lv_obj_t* page_bar_ = nullptr;  // the status bar of a page over a tab (About, equipment, Wi-Fi, routine)
   lv_obj_t* screen_ = nullptr;   // the screen the app owns now

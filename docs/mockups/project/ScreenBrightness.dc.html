@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device: brightness</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="height: 32px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; border-bottom: 1px solid {{c.line}}">
+    <span style="font-variant-numeric: tabular-nums; color: {{c.fg}}">07:42</span>
+    <span>SYNCED</span>
+  </div>
+
+  <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; padding: 0 20px 0 8px; gap: 4px">
+    <button type="button" aria-label="Back to settings" style="width: 48px; height: 48px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
+    <span style="flex-grow: 1; font-size: 20px; line-height: 24px">Brightness</span>
+  </div>
+
+  <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 16px 20px; display: flex; flex-direction: column">
+    <label for="level" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">LEVEL</label>
+    <span style="margin-top: 4px; font-size: 44px; font-weight: 300; line-height: 44px; font-variant-numeric: tabular-nums">{{level}}<span style="font-size: 16px; font-weight: 400; color: {{c.dim}}"> %</span></span>
+
+    <div style="position: relative; margin-top: 16px; height: 56px; border-top: 1px solid {{c.line}}; border-bottom: 1px solid {{c.line}}; box-sizing: border-box">
+      <div style="position: absolute; left: 0; right: 0; top: 26px; height: 2px; background: {{c.off}}"></div>
+      <div style="position: absolute; left: 0; top: 26px; height: 2px; width: {{fillPct}}%; background: {{c.fg}}"></div>
+      <div style="position: absolute; left: calc({{fillPct}}% - 2px); top: 17px; width: 4px; height: 20px; background: {{c.fg}}"></div>
+      <input id="level" type="range" min="10" max="100" step="5" value="{{level}}" aria-valuetext="{{level}} percent" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
+    </div>
+    <div style="margin-top: 4px; display: flex; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; font-variant-numeric: tabular-nums" aria-hidden="true">
+      <span>10</span>
+      <span>100</span>
+    </div>
+    <sc-if value="{{hasLight}}" hint-placeholder-val="{{ true }}">
+      <button type="button" aria-label="Light follow, now {{light}}" style="margin-top: 16px; width: 100%; height: 56px; box-sizing: border-box; padding: 0; display: flex; align-items: center; gap: 12px; background: none; border: none; border-top: 1px solid {{c.line}}; border-bottom: 1px solid {{c.line}}; color: {{c.fg}}; text-align: left; font-size: 16px; line-height: 20px">
+        <span style="flex-grow: 1; white-space: nowrap">Light follow</span>
+        <span style="color: {{c.dim}}; white-space: nowrap">{{light}}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
+      </button>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["home assistant","no home assistant"],"default":"home assistant"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'dark') === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    const theme = dark ? 'dark' : 'light';
+    // The slider runs 10..100 % in 5 % steps; it applies while it moves and is stored on release (GLOSSARY "Level
+    // preview"). 75 %: (75 - 10) / 90 of the track.
+    const level = 75;
+    const fillPct = Math.round((level - 10) / 90 * 1000) / 10;
+    // Light follow (plan 6b) opens LightFollow.dc.html; its row shows once Home Assistant is logged in. Off: no
+    // reference light picked yet (with one, the light's name).
+    const hasLight = (this.props.state ?? 'home assistant') === 'home assistant';
+    const light = 'Off';
+    // Heights: status 32 + header 56 + 16 + label 16 + 4 + readout 44 + 16 + slider 56 + 4 + range 16 + 16 + row 56
+    // = 332 of 480.
+    return { c, theme, level, fillPct, hasLight, light };
+  }
+}
+</script>
+</body>
+</html>

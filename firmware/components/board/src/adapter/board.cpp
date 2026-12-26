@@ -7,12 +7,14 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
 
+#include "board/model/backlight_curve.h"
 #include "board_pins.h"
 #include "driver/i2c_master.h"
 #include "driver/ledc.h"
@@ -87,8 +89,11 @@ constexpr int kTouchProbeTimeoutMs = 50;
 constexpr uint8_t kTouchPointMax = 5;  // the GT911 tracks up to 5 fingers; LVGL gets the first
 // 25 kHz: above hearing. At 1 kHz (Espressif's example) the backlight whined at any level below 100 % (owner).
 constexpr uint32_t kBacklightPwmHz = 25'000;
-// 8-bit LEDC takes duties 0…256; 256 is fully on, so 100 % never switches (255 left a short off pulse every cycle).
-constexpr uint32_t kBacklightDutyMax = 256;
+// 11 bits, the most the 80 MHz clock gives at 25 kHz (esp32-music-display's): the dim fade needs steps of 1 % of the
+// light at the 5 % level (8 bits: 8 %, visible). LEDC takes duties 0…2048; 2048 is fully on, so 100 % never switches
+// (one less left a short off pulse every cycle).
+constexpr ledc_timer_bit_t kBacklightResolution = LEDC_TIMER_11_BIT;
+constexpr uint32_t kBacklightDutyMax = 1U << kBacklightResolution;
 constexpr uint8_t kBacklightFullPct = 100;
 
 constexpr ledc_mode_t kBacklightSpeedMode = LEDC_LOW_SPEED_MODE;
@@ -142,7 +147,7 @@ void start_log_output_on_core_1() {
 void start_backlight() {
   ledc_timer_config_t timer_config{};
   timer_config.speed_mode = kBacklightSpeedMode;
-  timer_config.duty_resolution = LEDC_TIMER_8_BIT;
+  timer_config.duty_resolution = kBacklightResolution;
   timer_config.timer_num = kBacklightTimer;
   timer_config.freq_hz = kBacklightPwmHz;
   timer_config.clk_cfg = LEDC_AUTO_CLK;
@@ -735,9 +740,12 @@ lv_display_t* start_board() {
   return display;
 }
 
-void set_backlight_pct(uint8_t brightness_pct) {
-  const uint32_t clamped_pct = std::min<uint32_t>(brightness_pct, kBacklightFullPct);
-  const uint32_t duty = clamped_pct * kBacklightDutyMax / kBacklightFullPct;
+void set_backlight_pct(uint8_t brightness_pct) { set_backlight_level(static_cast<float>(brightness_pct)); }
+
+// Copied from esp32-music-display's board::set_backlight_pct(float) at 63816ace.
+void set_backlight_level(float level_pct) {
+  const float power_pct = to_backlight_power_pct(level_pct);  // as the eye sees it (backlight_curve.h)
+  const auto duty = static_cast<uint32_t>(std::lround(power_pct * kBacklightDutyMax / kBacklightFullPct));
   ESP_ERROR_CHECK(ledc_set_duty(kBacklightSpeedMode, kBacklightChannel, duty));
   ESP_ERROR_CHECK(ledc_update_duty(kBacklightSpeedMode, kBacklightChannel));
 }

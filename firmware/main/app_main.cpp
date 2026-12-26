@@ -28,6 +28,8 @@
 #include "board/serial_reader.h"
 #include "bootloader_random.h"
 #include "cJSON.h"
+#include "display/model/display_settings.h"
+#include "display/service/screen_service.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_lvgl_port.h"
@@ -42,6 +44,7 @@
 #include "journal/adapter/worker_journal_writer.h"
 #include "journal/service/journal.h"
 #include "local_time/adapter/sntp_system_time.h"
+#include "local_time/model/stockholm_time.h"
 #include "local_time/service/clock_service.h"
 #include "logbook/adapter/device_logbook.h"
 #include "lvgl.h"
@@ -200,6 +203,7 @@ struct Device {
         network_store("network", is_stores_read_only),
         clock_store("clock", is_stores_read_only),
         sync_store("sync", is_stores_read_only),
+        display_store(display::kDisplayStoreNamespace, is_stores_read_only),
         journal(opened_journal) {}
   network::WifiRadio& get_radio() {
     if (wifi_radio != nullptr) return *wifi_radio;
@@ -216,8 +220,17 @@ struct Device {
   AppNvsStore network_store;
   AppNvsStore clock_store;
   AppNvsStore sync_store;  // the server's address and the device token
+  AppNvsStore display_store;  // the screen's settings (display/model/display_settings.h)
   local_time::ClockService clock_service{clock_source, loop, clock_store.get(), sntp};
   network::NetworkService network_service{get_radio(), network_store.get(), loop};
+  // The screen's rules on the main loop, which holds the LVGL lock (lv_display_get_inactive_time: the last touch).
+  display::ScreenService screen{display_store.get(),
+                                clock_source,
+                                loop,
+                                [](float level_pct) { board::set_backlight_level(level_pct); },
+                                [] { return static_cast<int64_t>(lv_display_get_inactive_time(nullptr)); },
+                                [this] { return clock_service.is_known(); },
+                                [this] { return local_time::to_stockholm(clock_source.get_unix_s()).minute_of_day; }};
   journal::Journal& journal;
   journal::WorkerJournalWriter journal_writer{journal, loop};
   history::TrainingStore training{journal_writer};
@@ -332,7 +345,7 @@ int32_t erase_user_data() {
   int32_t failed_count = 0;
   // The command is the way out of a bad stored value, so it erases in a safe start too: past the read-only wrappers.
   for (shared::NvsKvStore* store : {&device->app_store.nvs, &device->network_store.nvs, &device->clock_store.nvs,
-                                    &device->sync_store.nvs}) {
+                                    &device->sync_store.nvs, &device->display_store.nvs}) {
     if (!store->erase_all_keys()) ++failed_count;
   }
   return failed_count;
@@ -419,6 +432,7 @@ extern "C" void app_main() {
                     .training = device->training,
                     .media = no_media,
                     .sync = device->sync,
+                    .screen = device->screen,
                     .record_time = app::make_record_time_source(device->clock_service, device->clock_source,
                                                                 device->journal_writer),
                     .restart = [] { esp_restart(); },

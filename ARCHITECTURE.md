@@ -92,7 +92,8 @@ Built so far (firmware base, look, domain, screens and sync; features: `docs/fea
 | `settings` | The SETTINGS tab, About, weight plates, handles, the Wi-Fi page and the theme |
 | `suggestion` | The next routine and its reason |
 | `reminder` | Reminder and heads-up |
-| `board` | Panel, touch, backlight, crash count in RTC memory, serial reader (device only) |
+| `display` | The screen's rules: brightness, screen timeout, auto-dim and its fade, sleep schedule, presence input, kept on, alert wakes (`ScreenService`), the SCREEN pages (`docs/features/display.md`) |
+| `board` | Panel, touch, backlight (11-bit LEDC through the backlight curve), crash count in RTC memory, serial reader (device only) |
 | `app_shell` | The status bar, content area and five-tab bar (home, routines, stats, music, settings) |
 | `setup` | First-run Wi-Fi setup screens |
 | `app` | Start plan (crash count, safe start), the boot sequence (the boot screen, the Wi-Fi join on it, the training coefficient), page stack, serial commands, record times, the setup, session and tab controllers (HOME, ROUTINES and its editors, STATS, MUSIC, SETTINGS and its pages), the media slot's hold; `app::start_app` |

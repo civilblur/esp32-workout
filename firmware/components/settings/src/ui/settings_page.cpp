@@ -61,7 +61,7 @@ lv_obj_t* add_row(lv_obj_t* list, const SettingsRow& row) {
       break;
   }
   // Cut when too long: the Wi-Fi row's value is a network's name, shown as given.
-  lv_obj_t* label = ui_kit::text_cut(value, Role::body, row.value, Tone::quiet);
+  lv_obj_t* label = ui_kit::text_cut(value, Role::body, row.value, row.is_value_warn ? Tone::warn : Tone::quiet);
   set_link_value(label, row.value);
   return label;
 }
@@ -111,7 +111,10 @@ void update_settings(lv_obj_t* content, const SettingsView& view) {
     for (const SettingsRow& row : view.sections[at].rows) {
       lv_obj_t* control = parts.controls[index++];
       if (row.kind == RowKind::stepper) ui_kit::update_stepper(control, row.value, row.can_less, row.can_more);
-      if (row.kind == RowKind::link) set_link_value(control, row.value);
+      if (row.kind == RowKind::link) {
+        set_link_value(control, row.value);
+        ui_kit::set_tone(control, row.is_value_warn ? Tone::warn : Tone::quiet);
+      }
     }
     show_notice(parts.notices[at], view.sections[at].notice);
   }

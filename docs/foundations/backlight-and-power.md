@@ -12,10 +12,11 @@ midnight and what to do before the time is known are in [time.md](time.md); the 
 
 ### Run the backlight PWM above hearing, and test every level below full
 
-Drive the backlight with a PWM frequency above the range of human hearing (20–25 kHz with the S3's LEDC timer at 8
-bits fits easily). Vendor examples often use 1 kHz. Listen at every level below 100 %, including the auto-dim level,
-since full brightness and off have almost no edges and stay silent. Make 100 % truly full on: at 8 bits that is a
-duty of 256 out of 256, because 255 leaves a short off pulse every cycle. Dim with the PWM, not with a black layer
+Drive the backlight with a PWM frequency above the range of human hearing (25 kHz with the S3's LEDC timer: its
+80 MHz clock gives up to 11 bits there, 80 MHz / 25 kHz = 3200 counts). Vendor examples often use 1 kHz. Listen at
+every level below 100 %, including the auto-dim level, since full brightness and off have almost no edges and stay
+silent. Make 100 % truly full on: at 11 bits that is a duty of 2048 out of 2048, because one less leaves a short off
+pulse every cycle. Use the full resolution the frequency allows: a fade's steps near the dark end need it (below). Dim with the PWM, not with a black layer
 over the picture. A frequency this high is also far beyond visible flicker and makes banding in camera shots less
 likely; if the lowest levels look uneven at it, step down a little, never into the audible range.
 
@@ -32,8 +33,12 @@ Offer brightness in coarse steps above a floor where the screen is still readabl
 backlight while it is dragged, and store it only on release. Define the dimmed level relative to the chosen
 brightness (a fraction taken away, rounded to a step), never below a lowest level and always at least one step below
 the brightness, so dimming is visible at every setting. Read any stored value that is not one of the steps as the
-default. A linear duty is simple and was enough here; a perceptual curve (more steps at the dark end, where the eye
-is most sensitive) is worth trying if low levels feel like big jumps.
+default. Turn each level into the LED's power on a perceptual curve, not a linear duty: the eye sees light on a curve,
+so at 10 % of the power a screen still looks about a third as bright as full and low settings look too bright. Here:
+power = 5 + 95 × ((level − 5) / 95)^2.2 above a 5 % lowest level, which keeps its power (`board/model/backlight_curve.h`,
+from esp32-music-display, owner 2026-12-25). A fade then runs as a straight line in level, which the curve makes even
+to the eye; at 11 bits no 100 ms step near the dark end takes more than 1.5 % of the light (8 bits gave visible 8 %
+steps there).
 
 **Why:** a fixed dim level is brighter than a low chosen brightness, so "dim" can brighten the screen. Storing on
 every slider step writes flash dozens of times for one gesture.

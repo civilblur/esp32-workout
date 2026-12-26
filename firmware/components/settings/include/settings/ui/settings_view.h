@@ -12,13 +12,28 @@
 namespace settings::ui {
 
 enum class RowKind { stepper, link, segmented };
-enum class RowId { weekly_target, remind_after, heads_up, weight_plates, handles, theme, wifi, server, about };
+enum class RowId {
+  weekly_target,
+  remind_after,
+  heads_up,
+  weight_plates,
+  handles,
+  brightness,
+  auto_dim,
+  screen_off_after,
+  sleep,
+  theme,
+  wifi,
+  server,
+  about
+};
 
 struct SettingsRow {
   RowId id;
   RowKind kind;
   std::string label;
   std::string value = {};  // a stepper's and a link's; the Wi-Fi row's may be a network's name
+  bool is_value_warn = false;  // a link's value in the warning colour (Auto-dim that can never show)
   bool can_less = false;
   bool can_more = false;
   std::vector<std::string> options = {};  // a segmented row's
@@ -39,6 +54,18 @@ struct SettingsView {
   std::vector<SettingsSection> sections;
 };
 
+// SCREEN's values (display/ui/screen_views.h, made by the app: this slice doesn't know the screen's rules).
+struct ScreenValues {
+  std::string brightness;
+  std::string auto_dim;
+  std::string timeout;
+  bool can_shorten_timeout = false;
+  bool can_lengthen_timeout = false;
+  std::string sleep;
+  std::string notice;  // under the section, in warn; empty: none
+  bool is_auto_dim_warn = false;  // the Auto-dim row's value in warn: the screen is off before it would dim
+};
+
 struct SettingsInput {
   history::TrainingSettings settings;
   int32_t plate_count = 0;    // weight plates owned
@@ -46,6 +73,7 @@ struct SettingsInput {
   std::string wifi_name;     // the joined network's; empty: not connected
   std::string server_value;  // the sync state's words
   Theme theme = Theme::dark;
+  ScreenValues screen;
   std::string version;  // "1.2.3"
   bool has_failed = false;  // the last change was not saved
   journal::JournalState journal_state = journal::JournalState::ok;
