@@ -67,13 +67,18 @@ the dim fade.
 | `dim_sleep_only` | SLEEP HOURS ONLY, `1` / `0` (default 0) |
 | `enabled`, `off_minute`, `on_minute` | the sleep schedule (defaults 0, 1380, 420) |
 | `on_if_occupied` | STAY ON WHILE SOMEONE IS THERE (default 0; its row with a sensor, 6b) |
+| `rel_least` | screen floor, 10–100 (default 10) |
+| `rel_light_off` | Screen off when the light is off, `1` / `0` (default 1) |
+| `presence_entity`, `presence_name` | the presence sensor (empty = none; until `ha_settings`, 6c) |
+| `rel_light`, `rel_light_name` | the reference light (empty = none; until `ha_settings`, 6c) |
+| `rel_strongest` | reference max, 1–100 (default 70; until `ha_settings`, 6c) |
 
 Any other stored value reads as the default. `erase-user-data` erases the namespace.
 
 ## Files
 
 `firmware/components/display/`: `model/` (display_brightness, display_schedule, screen_timeout, presence,
-display_settings, option_step), `service/screen_service` (`ScreenService`, `ScreenControl`), `ui/screen_views.h` +
+display_settings, option_step, relative_brightness, ha_choices), `service/screen_service` (`ScreenService`, `ScreenControl`), `ui/screen_views.h` +
 `screen_view_copy.cpp` (texts, host-tested), `ui/screen_pages` (LVGL). `board/model/backlight_curve`,
 `board::set_backlight_level`. App: `screen_settings_controller`, `wake_overlay`, the session controller (kept on, rest
 end), the HOME controller (banner wake), `AppPorts::screen`. Host tests `tests/host/display/`, `board/`, `shared/setting_test.cpp`.
@@ -81,8 +86,8 @@ end), the HOME controller (banner wake), `AppPorts::screen`. Host tests `tests/h
 ## What plan 6b adds
 
 - The presence sensor: its picker (`Wake on presence`), the entity watch calling `ScreenService::apply_presence_state`
-  and `set_has_presence_sensor`, `is_presence_sensor`, the STAY ON WHILE SOMEONE IS THERE row on the Sleep page.
-- Light follow: `relative_brightness`, the light and `sun.sun` watches, rule 2, the follow fade (1 s), the screen floor
+  and `set_has_presence_sensor`, the STAY ON WHILE SOMEONE IS THERE row on the Sleep page.
+- Light follow: the light and `sun.sun` watches, rule 2, the follow fade (1 s), the screen floor
   (`rel_least`, `rel_light_off`), `get_undimmed_pct` from the light, the Brightness page's `Light follow` row and the
   light follow page; the Brightness row's `Follows light`.
 - `HaConnection&` as ScreenService's first argument.
