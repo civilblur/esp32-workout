@@ -109,6 +109,9 @@
 
 ### Fixed
 
+- The session detail page lists the versions of a set corrected more than once from the original on.
+- A refused picture upload frees the decoded picture at once.
+- A change of an exercise's picture status is announced to screen readers.
 - One scroll per page: Stats and the routine editor no longer get a second, outer scrollbar. Visually hidden labels and
   captions far down the content took the page as their containing block and made the document scroll; the scroller
   now contains them, and the shell clips anything past the window.

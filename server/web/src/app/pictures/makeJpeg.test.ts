@@ -5,16 +5,17 @@ const KIB = 1024;
 /** A picture of `width` × `height` whose JPEG at a quality has the given size. */
 function fakeCodec(width: number, height: number, sizes: Record<number, number> = {}) {
   const draw = vi.fn();
+  const close = vi.fn();
   const encoded: { quality: number; side: [number, number]; blob: Blob }[] = [];
   const codec: ImageCodec = {
-    decode: vi.fn(async () => ({ width, height, draw })),
+    decode: vi.fn(async () => ({ width, height, draw, close })),
     encode: async (canvas, quality) => {
       const blob = new Blob([new Uint8Array(sizes[quality] ?? KIB)], { type: 'image/jpeg' });
       encoded.push({ quality, side: [canvas.width, canvas.height], blob });
       return blob;
     },
   };
-  return { codec, draw, encoded };
+  return { codec, draw, close, encoded };
 }
 
 beforeEach(() => {
@@ -39,7 +40,9 @@ test('a small square keeps its size', async () => {
 });
 
 test('under 120 px is refused', async () => {
-  await expect(makeJpeg(file, fakeCodec(119, 800).codec)).rejects.toMatchObject({ code: 'too_small' });
+  const refused = fakeCodec(119, 800);
+  await expect(makeJpeg(file, refused.codec)).rejects.toMatchObject({ code: 'too_small' });
+  expect(refused.close).toHaveBeenCalledOnce();
   await expect(makeJpeg(file, fakeCodec(120, 800).codec)).resolves.toBeInstanceOf(Blob);
 });
 

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { fakeApi } from '../../../../test/fakeApi';
@@ -46,10 +46,9 @@ const records = [
   record(SECOND, 'set', setData(2, 55_000, 7)),
 ];
 
-async function open(path = PATH, width = 1280) {
+async function open(path = PATH, width = 1280, store = memoryStore()) {
   setTestWidth(width);
   history.replaceState(null, '', path);
-  const store = memoryStore();
   const api = fakeApi({
     changes: () => Promise.resolve({ records: [...seedRecords, ...records], next: 9999, more: false, db_id: 'd' }),
     // Never answered: what is written stays a pending write.
@@ -74,6 +73,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
   history.replaceState(null, '', '/');
 });
+
+/** The page's column too narrow for the editor beside the list: at 1000 px it is a panel. */
+const narrowSplit = () =>
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe(target: Element) {
+        const width = target.hasAttribute('data-split') ? 700 : window.innerWidth;
+        this.callback([{ target, contentRect: { width } } as ResizeObserverEntry], this);
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
 
 const button = (name: string) => screen.getByRole('button', { name });
 const correctSecond = words.correct(2, 'Bench press', '55 kg × 7');
@@ -170,18 +184,7 @@ describe('the session detail page', () => {
   });
 
   it('where the editor does not fit beside the list it is a panel, closed by × through the guard', async () => {
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        constructor(private readonly callback: ResizeObserverCallback) {}
-        observe(target: Element) {
-          const width = target.hasAttribute('data-split') ? 700 : window.innerWidth;
-          this.callback([{ target, contentRect: { width } } as ResizeObserverEntry], this);
-        }
-        unobserve() {}
-        disconnect() {}
-      },
-    );
+    narrowSplit();
     const { user } = await open(PATH, 1000);
     await user.click(button(correctSecond));
     const panel = screen.getByRole('dialog', { name: 'Bench press' });
@@ -191,6 +194,64 @@ describe('the session detail page', () => {
     await user.click(within(screen.getByRole('alertdialog', { name: copy.leave.title })).getByRole('button', { name: copy.leave.leave }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(button(correctSecond)).toHaveFocus();
+  });
+
+  it("phone: the sub-view's back asks before it drops unsaved changes", async () => {
+    const { user } = await open(PATH, 390);
+    await user.click(button(correctSecond));
+    await user.click(moreReps());
+    await user.click(screen.getByRole('link', { name: 'TUE 22 DEC' }));
+    const dialog = screen.getByRole('alertdialog', { name: copy.leave.title });
+    await user.click(within(dialog).getByRole('button', { name: /cancel/i }));
+    expect(reps()).toHaveAttribute('aria-valuenow', '8');
+    await user.click(screen.getByRole('link', { name: 'TUE 22 DEC' }));
+    const again = screen.getByRole('alertdialog', { name: copy.leave.title });
+    await user.click(within(again).getByRole('button', { name: copy.leave.leave }));
+    await waitFor(() => expect(button(correctSecond)).toHaveFocus());
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['Escape', (panel: HTMLElement) => fireEvent.keyDown(panel, { key: 'Escape' })],
+    [
+      'the scrim',
+      (panel: HTMLElement) => {
+        fireEvent.pointerDown(panel);
+        fireEvent.click(panel);
+      },
+    ],
+  ])('the panel asks before %s drops unsaved changes', async (_, dismiss) => {
+    narrowSplit();
+    const { user } = await open(PATH, 1000);
+    await user.click(button(correctSecond));
+    const panel = screen.getByRole('dialog', { name: 'Bench press' });
+    await user.click(within(panel).getByRole('button', { name: copy.session.moreReps }));
+    act(() => void dismiss(panel));
+    const dialog = screen.getByRole('alertdialog', { name: copy.leave.title });
+    await user.click(within(dialog).getByRole('button', { name: /cancel/i }));
+    expect(within(panel).getByText(copy.unsaved)).toBeInTheDocument();
+    act(() => void dismiss(panel));
+    await user.click(
+      within(screen.getByRole('alertdialog', { name: copy.leave.title })).getByRole('button', { name: copy.leave.leave }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('a session that waits only in the outbox is not "not found" while the outbox is read, then shows', async () => {
+    const store = memoryStore();
+    const only = 'd'.repeat(32);
+    await store.mergePending(
+      [{ id: only, kind: 'session', patch: { routine_id: null, started_at_ms: AT, day: '2026-12-22' } }],
+      AT,
+    );
+    const read = store.outbox.bind(store);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    vi.spyOn(store, 'outbox').mockImplementation(() => held.then(read));
+    await open(`/sessions/${only}`, 1280, store);
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
+    await act(async () => release());
+    expect(await screen.findByRole('heading', { level: 1, name: 'TUE 22 DEC' })).toBeInTheDocument();
   });
 
   it("the Stats log's date opens the page", async () => {

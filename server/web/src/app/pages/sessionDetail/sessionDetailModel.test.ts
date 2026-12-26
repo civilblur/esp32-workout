@@ -55,6 +55,13 @@ describe('sessionDetail', () => {
     expect(ids([next, old])).toEqual([['old', 'new']]);
   });
 
+  it('lists the versions of a set corrected twice from the original on, whatever order they arrive in', () => {
+    const v1 = set('v1', bench, 1, { hidden: true });
+    const v2 = set('v2', bench, 1, { corrects: 'v1', hidden: true });
+    const v3 = set('v3', bench, 1, { corrects: 'v2', hidden: true });
+    expect(ids([v3, v1, v2])).toEqual([['v1', 'v2', 'v3']]);
+  });
+
   it('is null for a session the records do not hold', () => {
     expect(sessionDetail(seed, 'nothing')).toBeNull();
   });

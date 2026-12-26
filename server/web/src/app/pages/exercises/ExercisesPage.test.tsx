@@ -434,6 +434,11 @@ describe('the picture', () => {
     expect(save()).toBeDisabled();
   });
 
+  test('a change of the picture status is announced', async () => {
+    await open(`/exercises/${idOf('Shoulder press')}`);
+    expect(picture().getByText(words.builtIn).closest('[aria-live]')).toHaveAttribute('aria-live', 'polite');
+  });
+
   test('USE BUILT-IN goes back to the built-in picture', async () => {
     const { user } = await open(`/exercises/${idOf('Shoulder press')}`, 1280, { uploadPicture: uploaded() });
     await user.upload(fileInput(), photo());

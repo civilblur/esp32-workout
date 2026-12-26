@@ -30,9 +30,17 @@ function correctedIds(sets: LoggedSet[]): Set<string> {
   return corrected;
 }
 
-/** First logged first; a correction has its old set's time, and follows it. */
-const byLogged = (a: LoggedSet, b: LoggedSet) =>
-  a.loggedAtMs - b.loggedAtMs || (a.corrects === b.id ? 1 : b.corrects === a.id ? -1 : 0);
+/** First logged first; a correction has its old set's time, and follows it, the original of them all first. */
+function sortByLogged(sets: LoggedSet[]): LoggedSet[] {
+  const byId = new Map(sets.map((set) => [set.id, set]));
+  /** How many sets it corrects, one behind the other; never more than there are. */
+  const depth = (set: LoggedSet) => {
+    let n = 0;
+    for (let id = set.corrects; id !== null && n < sets.length; id = byId.get(id)?.corrects ?? null) n++;
+    return n;
+  };
+  return sets.sort((a, b) => a.loggedAtMs - b.loggedAtMs || depth(a) - depth(b));
+}
 
 function tagOf(s: Snapshot, session: Session, exerciseId: string): string | null {
   const routine = s.routines.find((held) => held.id === session.routineId);
@@ -52,7 +60,7 @@ function tagOf(s: Snapshot, session: Session, exerciseId: string): string | null
 export function sessionDetail(s: Snapshot, sessionId: string): { session: Session; groups: SetGroup[] } | null {
   const session = s.sessions.find((held) => held.id === sessionId);
   if (!session) return null;
-  const sets = s.sets.filter((set) => set.sessionId === sessionId).sort(byLogged);
+  const sets = sortByLogged(s.sets.filter((set) => set.sessionId === sessionId));
   const corrected = correctedIds(sets);
   const groups = new Map<string, SetGroup>();
   for (const set of sets) {

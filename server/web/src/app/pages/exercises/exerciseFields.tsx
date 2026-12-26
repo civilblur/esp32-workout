@@ -187,9 +187,12 @@ function Picture({ draft, onChange }: FieldProps) {
           />
         </SbBox>
         <SbBox direction="column" gap="xs" align="start">
-          <SbText variant="body" tone="description">
-            {status}
-          </SbText>
+          {/* Read out when it changes. Not a second status role: the page's is "Unsaved changes". */}
+          <SbBox aria-live="polite">
+            <SbText variant="body" tone="description">
+              {status}
+            </SbText>
+          </SbBox>
           <SbButton
             label={words.choosePicture}
             iconStart="upload"

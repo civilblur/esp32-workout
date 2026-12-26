@@ -12,6 +12,8 @@ export interface ImageCodec {
     height: number;
     /** The square at (`sx`, `sy`) of `side` px, drawn `size` × `size` from the canvas's corner. */
     draw(ctx: CanvasRenderingContext2D, sx: number, sy: number, side: number, size: number): void;
+    /** Frees the decoded picture. */
+    close(): void;
   }>;
   encode(canvas: HTMLCanvasElement, quality: number): Promise<Blob>;
 }
@@ -35,8 +37,8 @@ const browserCodec: ImageCodec = {
         ctx.fillRect(0, 0, size, size);
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(bitmap, sx, sy, side, side, 0, 0, size, size);
-        bitmap.close();
       },
+      close: () => bitmap.close(),
     };
   },
   encode: (canvas, quality) =>
@@ -51,18 +53,22 @@ export async function makeJpeg(file: Blob, codec: ImageCodec = browserCodec): Pr
   const image = await codec.decode(file).catch(() => {
     throw new MakeJpegError('unreadable');
   });
-  const side = Math.min(image.width, image.height);
-  if (side < MIN_SIDE) throw new MakeJpegError('too_small');
-  const size = Math.min(side, MAX_SIDE);
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new MakeJpegError('unreadable');
-  image.draw(ctx, Math.floor((image.width - side) / 2), Math.floor((image.height - side) / 2), side, size);
-  for (const quality of QUALITIES) {
-    const jpeg = await codec.encode(canvas, quality);
-    if (jpeg.size <= MAX_JPEG_BYTES) return jpeg;
+  try {
+    const side = Math.min(image.width, image.height);
+    if (side < MIN_SIDE) throw new MakeJpegError('too_small');
+    const size = Math.min(side, MAX_SIDE);
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new MakeJpegError('unreadable');
+    image.draw(ctx, Math.floor((image.width - side) / 2), Math.floor((image.height - side) / 2), side, size);
+    for (const quality of QUALITIES) {
+      const jpeg = await codec.encode(canvas, quality);
+      if (jpeg.size <= MAX_JPEG_BYTES) return jpeg;
+    }
+    throw new MakeJpegError('too_large');
+  } finally {
+    image.close();
   }
-  throw new MakeJpegError('too_large');
 }
