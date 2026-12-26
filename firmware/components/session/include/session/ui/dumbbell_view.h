@@ -25,6 +25,9 @@ struct DumbbellView {
   int32_t use_g = 0;      // what USE sets
   bool is_use_primary = false;
   std::string no_handle;  // not empty: there is nothing to draw, and only this shows
+  // ENTERED's - and + (the caller's: find_next_load has a lighter, a heavier load).
+  bool can_less = false;
+  bool can_more = false;
 };
 
 DumbbellView make_dumbbell_view(const DumbbellPlan& plan, const Handle& handle, int32_t dumbbells);
