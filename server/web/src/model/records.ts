@@ -55,6 +55,8 @@ export interface Exercise extends Base {
   /** GLOSSARY "Exercise how-to": one step per line; empty when the record has none. */
   how: string;
   picture: string | null;
+  /** GLOSSARY "Uploaded picture": its picture id. */
+  pictureUpload: string | null;
   handleId: string | null;
 }
 
@@ -226,6 +228,7 @@ export function parseRecord(r: PulledRecord): Parsed | null {
           note: take('note', text, ''),
           how: take('how', text, ''),
           picture: take('picture', orNull(text), null),
+          pictureUpload: take('picture_upload', orNull(text), null),
           handleId: take('handle_id', orNull(text), null),
         },
       };
@@ -332,6 +335,8 @@ export function exerciseWrite(e: Exercise, hidden = e.hidden): WebWrite {
     note: e.note,
     how: e.how,
     picture: e.picture,
+    // Optional on the wire: absent, not null.
+    ...(e.pictureUpload === null ? {} : { picture_upload: e.pictureUpload }),
     handle_id: e.handleId,
   });
 }

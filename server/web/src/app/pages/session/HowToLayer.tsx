@@ -27,6 +27,7 @@ export function HowToLayer({ exercise, open, onClose }: { exercise: Exercise; op
         <div className="flex-none border border-sb-outline">
           <ExercisePicture
             slug={exercise.picture}
+            uploadId={exercise.pictureUpload}
             primary={exercise.primary}
             secondary={exercise.secondary}
             size={120}

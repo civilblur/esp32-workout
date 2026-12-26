@@ -66,6 +66,7 @@ export class TrainingLog {
       note: '',
       how: '',
       picture: null,
+      pictureUpload: null,
       handleId: null,
     });
     return id;

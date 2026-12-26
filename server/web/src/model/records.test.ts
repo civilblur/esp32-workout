@@ -205,6 +205,16 @@ test('unknown_keys_round_trip', () => {
   expect(written.variants[0]![0]!.cue).toBe('fast');
 });
 
+test('picture_upload round-trips and unknown keys stay', () => {
+  const record = fixture('exercise');
+  const exercise = parsed({ ...record, data: { ...record.data, picture_upload: 'ab12', future_field: 1 } }, 'exercise');
+  expect(exercise.pictureUpload).toBe('ab12');
+  expect(exercise.extra).toEqual({ future_field: 1 });
+  expect(exerciseWrite(exercise).data).toMatchObject({ picture_upload: 'ab12', future_field: 1 });
+  expect(exerciseWrite({ ...exercise, pictureUpload: null }).data).not.toHaveProperty('picture_upload');
+  expect(parsed(record, 'exercise').pictureUpload).toBeNull();
+});
+
 test('a write carries the base change number', () => {
   const exercise = parsed(fixture('exercise'), 'exercise');
   expect(exerciseWrite(exercise).base_change_no).toBe(42);

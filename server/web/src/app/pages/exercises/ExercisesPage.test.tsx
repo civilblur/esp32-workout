@@ -364,3 +364,124 @@ test('narrowed from side by side to a panel with nothing unsaved, the list stays
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(location.pathname).toBe('/exercises');
 });
+
+describe('the picture', () => {
+  const ID = '0123456789abcdef0123456789abcdef';
+  let side = 600;
+
+  beforeEach(() => {
+    side = 600;
+    vi.stubGlobal('createImageBitmap', async () => ({ width: side, height: side, close: () => {} }));
+    const context = { fillRect: () => {}, drawImage: () => {} };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) =>
+      done(new Blob(['jpeg'], { type: 'image/jpeg' })),
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const picture = () => within(screen.getByRole('group', { name: words.picture }));
+  const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const photo = () => new File(['photo'], 'photo.png', { type: 'image/png' });
+  const uploaded = () => vi.fn(async () => ({ picture_id: ID }));
+
+  test('CHOOSE PICTURE uploads and shows it as the draft’s', async () => {
+    const uploadPicture = uploaded();
+    const { user, api } = await open(`/exercises/${idOf('Shoulder press')}`, 1280, { uploadPicture });
+    expect(picture().getByText(words.builtIn)).toBeInTheDocument();
+    expect(picture().queryByText(words.pictureBoard)).toBeNull();
+    const choose = picture().getByRole('button', { name: words.choosePicture });
+    expect(choose).toHaveAccessibleDescription(words.pictureHelp);
+    expect(fileInput()).toHaveAttribute('accept', 'image/*');
+
+    await user.upload(fileInput(), photo());
+    expect(uploadPicture).toHaveBeenCalledOnce();
+    expect(await picture().findByText(words.pictureNew)).toBeInTheDocument();
+    expect(picture().getByRole('img', { name: words.uploadedLabel('Shoulder press') })).toHaveAttribute(
+      'src',
+      `/api/v1/pictures/${ID}`,
+    );
+    expect(picture().getByText(words.pictureBoard)).toBeInTheDocument();
+    expect(written(api)).toEqual([]);
+
+    await user.click(save());
+    expect(written(api)[0]![0]!.data).toMatchObject({ picture: 'shoulder-press', picture_upload: ID });
+    expect(await picture().findByText(words.pictureUploaded)).toBeInTheDocument();
+  });
+
+  test('what is typed while the upload is out stays', async () => {
+    let answer: (reply: { picture_id: string }) => void = () => {};
+    const uploadPicture = vi.fn(() => new Promise<{ picture_id: string }>((resolve) => (answer = resolve)));
+    const { user } = await open(`/exercises/${idOf('Shoulder press')}`, 1280, { uploadPicture });
+    await user.upload(fileInput(), photo());
+    await user.type(nameField(), ' two');
+    await act(async () => answer({ picture_id: ID }));
+    expect(nameField()).toHaveValue('Shoulder press two');
+    expect(picture().getByText(words.pictureNew)).toBeInTheDocument();
+  });
+
+  test('an upload for one exercise does not land on another', async () => {
+    let answer: (reply: { picture_id: string }) => void = () => {};
+    const uploadPicture = vi.fn(() => new Promise<{ picture_id: string }>((resolve) => (answer = resolve)));
+    const { user } = await open(`/exercises/${idOf('Shoulder press')}`, 1280, { uploadPicture });
+    await user.upload(fileInput(), photo());
+    await user.click(row('Bench press'));
+    await act(async () => answer({ picture_id: ID }));
+    expect(picture().getByText(words.builtIn)).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+  });
+
+  test('USE BUILT-IN goes back to the built-in picture', async () => {
+    const { user } = await open(`/exercises/${idOf('Shoulder press')}`, 1280, { uploadPicture: uploaded() });
+    await user.upload(fileInput(), photo());
+    await user.click(await picture().findByRole('button', { name: words.useBuiltIn }));
+    expect(picture().getByText(words.builtIn)).toBeInTheDocument();
+    expect(picture().queryByRole('button', { name: words.useBuiltIn })).toBeNull();
+    expect(picture().queryByText(words.pictureBoard)).toBeNull();
+    expect(save()).toBeDisabled();
+  });
+
+  test('an exercise without one says REMOVE PICTURE', async () => {
+    const { user } = await open('/exercises/new', 1280, { uploadPicture: uploaded() });
+    expect(picture().getByText(words.noPicture)).toBeInTheDocument();
+    await user.upload(fileInput(), photo());
+    await user.click(await picture().findByRole('button', { name: words.removePicture }));
+    expect(picture().getByText(words.noPicture)).toBeInTheDocument();
+  });
+
+  test('an unreadable picture says so', async () => {
+    vi.stubGlobal('createImageBitmap', async () => Promise.reject(new Error('no')));
+    const uploadPicture = uploaded();
+    const { user } = await open(`/exercises/${idOf('Shoulder press')}`, 1280, { uploadPicture });
+    await user.upload(fileInput(), photo());
+    expect(await picture().findByRole('alert')).toHaveTextContent(words.pictureErrors.unreadable);
+    expect(uploadPicture).not.toHaveBeenCalled();
+  });
+
+  test('a small or a large picture says so', async () => {
+    const { user } = await open(`/exercises/${idOf('Shoulder press')}`, 1280, { uploadPicture: uploaded() });
+    side = 100;
+    await user.upload(fileInput(), photo());
+    expect(await picture().findByRole('alert')).toHaveTextContent(words.pictureErrors.too_small);
+
+    const large = photo();
+    Object.defineProperty(large, 'size', { value: 20 * 1024 * 1024 + 1 });
+    await user.upload(fileInput(), large);
+    expect(await picture().findByText(words.pictureErrors.too_large)).toBeInTheDocument();
+  });
+
+  test('a failed upload says so, and the next try clears it', async () => {
+    const uploadPicture = vi.fn(async () => ({ picture_id: ID }));
+    uploadPicture.mockRejectedValueOnce(new ApiError(507, 'pictures_full', 'full'));
+    const { user } = await open(`/exercises/${idOf('Shoulder press')}`, 1280, { uploadPicture });
+    await user.upload(fileInput(), photo());
+    expect(await picture().findByRole('alert')).toHaveTextContent(words.pictureErrors.failed);
+    expect(save()).toBeDisabled();
+    await user.upload(fileInput(), photo());
+    expect(await picture().findByText(words.pictureNew)).toBeInTheDocument();
+    expect(picture().queryByRole('alert')).toBeNull();
+  });
+});

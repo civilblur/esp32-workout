@@ -90,7 +90,7 @@ function Form({ snapshot, draft, record, errors, problem, onChange, onDelete, wi
       )}
       <NoteField draft={draft} onChange={onChange} error={errors.note} />
       <StepsField draft={draft} onChange={onChange} error={errors.how} />
-      <PictureField draft={draft} />
+      <PictureField draft={draft} onChange={onChange} />
       {record && (
         <>
           <SbDivider />

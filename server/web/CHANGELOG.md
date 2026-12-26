@@ -9,6 +9,9 @@
 
 ### Added
 
+- Exercise picture upload: CHOOSE PICTURE in the exercise editor (and the routine editor's exercise fields) makes a
+  square JPEG in the browser and uploads it; SAVE writes it as `picture_upload`, USE BUILT-IN / REMOVE PICTURE drop it.
+  The web shows the upload wherever it shows an exercise's picture, the built-in one if it fails to load.
 - The session detail page (`/sessions/<id>`), opened by a date in the Stats log: the sets by exercise with HIDE /
   UNHIDE per set and HIDE SESSION, and set corrections (WEIGHT, REPS, SAVE with "Unsaved changes"; the old set is
   hidden and a new one corrects it) in an editor beside the list, a panel, or a sub-view by width.
