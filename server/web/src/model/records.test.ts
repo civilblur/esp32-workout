@@ -33,9 +33,26 @@ function parsed<K extends Parsed['kind']>(record: PulledRecord, kind: K): Extrac
 }
 
 test('the protocol fixtures parse', () => {
-  const names = readdirSync(FIXTURES).map((file) => file.replace('.json', ''));
-  expect(names).toHaveLength(8);
-  for (const name of names) expect(parseRecord(fixture(name))?.kind).toBe(name);
+  // <kind>.json or <kind>-<variant>.json, at least one of every kind the app reads.
+  const kinds = new Set<string>();
+  for (const file of readdirSync(FIXTURES)) {
+    expect(file).toMatch(/^[a-z_]+(-[a-z0-9_-]+)?\.json$/);
+    const name = file.replace('.json', '');
+    const kind = name.split('-')[0];
+    expect(parseRecord(fixture(name))?.kind).toBe(kind);
+    kinds.add(kind!);
+  }
+  const every: Record<Parsed['kind'], true> = {
+    exercise: true,
+    routine: true,
+    rotation: true,
+    settings: true,
+    session: true,
+    set: true,
+    weight_chip: true,
+    handle: true,
+  };
+  expect([...kinds].sort()).toEqual(Object.keys(every).sort());
   expect(parsed(fixture('exercise'), 'exercise')).toMatchObject({
     name: 'Dumbbell shoulder press',
     short: 'Press',

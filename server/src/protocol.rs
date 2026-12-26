@@ -17,6 +17,9 @@ pub const MAX_HA_OPTIONS_BYTES: usize = 262_144;
 pub const MAX_DATA_DEPTH: usize = 16;
 /// An exercise's how-to (`data.how`), in UTF-8 bytes, as the web app and the device count text.
 pub const MAX_HOW_BYTES: usize = 600;
+/// The most a set logged on the web may weigh, and the most reps it may have (the board's limits).
+pub const MAX_SET_WEIGHT_G: u64 = 500_000;
+pub const MAX_SET_REPS: u64 = 100;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Record {
@@ -208,7 +211,8 @@ pub fn data_depth(v: &Value) -> usize {
 
 impl WebWriteRequest {
     /// Checks in order: record count, then each record in index order (id, kind, data, data size,
-    /// data depth, an exercise's how-to, base, an id earlier in the batch); the first fault is returned.
+    /// data depth, an exercise's how-to, a new set's numbers, base, an id earlier in the batch); the first
+    /// fault is returned.
     pub fn validate(&self) -> Result<(), Invalid> {
         if self.records.is_empty() {
             return Err(Invalid::batch(422, "empty_batch", "no records"));
@@ -247,6 +251,14 @@ impl WebWriteRequest {
                     "how is not text of at most 600 bytes",
                 ));
             }
+            // A stored set's data can't change on the web, and a device may have stored any numbers (R8).
+            if r.kind == "set" && r.base_change_no == 0 && !is_set_in_range(&r.data) {
+                return Err(Invalid::record(
+                    i,
+                    "bad_set",
+                    "weight_g or reps is not a whole number in range",
+                ));
+            }
             if r.base_change_no < 0 {
                 return Err(Invalid::record(i, "bad_base", "base_change_no is negative"));
             }
@@ -269,4 +281,14 @@ fn is_how(how: Option<&Value>) -> bool {
         Some(Value::String(text)) => text.len() <= MAX_HOW_BYTES,
         Some(_) => false,
     }
+}
+
+/// A set's `weight_g` and `reps`: whole numbers from 0 to their maximum.
+fn is_set_in_range(data: &Value) -> bool {
+    let is_up_to = |key: &str, max: u64| {
+        data.get(key)
+            .and_then(Value::as_u64)
+            .is_some_and(|n| n <= max)
+    };
+    is_up_to("weight_g", MAX_SET_WEIGHT_G) && is_up_to("reps", MAX_SET_REPS)
 }

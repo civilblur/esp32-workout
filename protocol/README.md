@@ -35,8 +35,8 @@ Fields the server reads are in bold; others pass through untouched.
 | `routine` | `name`, `short`, `type`, `note`, `items` (`{"exercise_id","sets","reps","rest_s"}` or `{"variant_block":true}`), `variants` (list of item lists; names are `short` + 1-based number) |
 | `rotation` | `routine_ids` (in order) |
 | `settings` | **`weekly_target`**, `remind_after_days`, `heads_up_days`, `session_gap_min` |
-| `session` | `routine_id` (or null), `variant` (1-based or null), `started_at_ms`, **`day`** (`YYYY-MM-DD`, the writer's local date when it started) |
-| `set` | **`session_id`**, **`exercise_id`**, `set_no` (1-based), **`weight_g`**, **`reps`**, **`logged_at_ms`** |
+| `session` | `routine_id` (or null), `variant` (1-based or null), `started_at_ms`, **`day`** (`YYYY-MM-DD`, the writer's local date when it started), `rest` (optional: `{"set_id","ends_at_ms"}`, when the rest after that set ends, written by the web app) |
+| `set` | **`session_id`**, **`exercise_id`**, `set_no` (1-based), **`weight_g`**, **`reps`**, **`logged_at_ms`**, `corrects` (optional: the id of the set this one corrects) |
 | `weight_chip` | `weight_g`, `count` (how many the owner has) |
 | `handle` | `name`, `weight_g`, `count`, `is_default` |
 | `trigger` | reserved name |
@@ -136,9 +136,15 @@ transaction.
   records; here the server makes the time). This is the conflict rule as it stands: a device version still unpushed
   when the web saves competes by its own time when it arrives. Made before the save, it loses (counted in `kept`) and
   the device takes the web version on its next pull; made after the save, it wins.
-- A logged set is never replaced (P1, W41): a write to a **stored** `set` is refused, and a write to a stored
-  `session` may change only `hidden` (its `data` must equal the stored `data`); either is 422 `invalid_record`
-  `logged_record`. A new `set` or `session` (base 0) is a plain web write.
+- **Repeated write:** a write whose kind, `hidden` and `data` equal the stored version's is answered with the stored
+  version and writes nothing (no new `change_no`), whatever its `base_change_no`; it is checked before `stale`. So a
+  write sent again after a lost reply is confirmed, and two tabs sending the same one store it once.
+- A logged set's numbers never change in place (P1, W41): a **stored** `set` may change only `hidden` (its `data` must
+  equal the stored `data`), and a stored `session` only `hidden`, `variant` and `rest` (`routine_id`, `started_at_ms`,
+  `day` and every other key must equal); anything else is 422 `invalid_record` `logged_record`. A correction hides the
+  old set and writes a new one with `corrects`.
+- A **new** `set` (base 0) has a `weight_g` that is an integer 0–500000 and `reps` an integer 0–100, else 422
+  `invalid_record` `bad_set`. Only web writes check this; a device push is never refused for it.
 - Web writes reach the devices through the normal pull: a device's `exclude_writer` is its own writer, never the
   server's.
 
@@ -154,9 +160,9 @@ Checks run in this order and the first fault is returned:
    nothing; checked before the body is read, so also when it is over 1 MiB); over 1 MiB → 413 `batch_too_large`; not
    JSON (400) or not the shape above (422) → `bad_json`;
 3. record count: 0 → 422 `empty_batch`; more than 100 → 413 `batch_too_large`;
-4. each record by index: `bad_id`, `bad_kind`, `bad_data`, `data_too_large`, `data_too_deep`, `bad_how`, `bad_base`,
-   `duplicate_id`, as 422 `{"error":"invalid_record","detail":"<code>","index":N}`;
-5. against the store, by index: 409 `{"error":"stale","detail":"the record changed since it was read","index":N}`;
+4. each record by index: `bad_id`, `bad_kind`, `bad_data`, `data_too_large`, `data_too_deep`, `bad_how`, `bad_set`,
+   `bad_base`, `duplicate_id`, as 422 `{"error":"invalid_record","detail":"<code>","index":N}`;
+5. against the store, by index (a repeated write passes): 409 `{"error":"stale","detail":"the record changed since it was read","index":N}`;
    422 `invalid_record` `kind_mismatch`, then `logged_record`, with `index`.
 
 | code in `detail` | meaning |
@@ -167,10 +173,11 @@ Checks run in this order and the first fault is returned:
 | `data_too_large` | `data` over 16 KiB |
 | `data_too_deep` | `data` nests more than 16 deep |
 | `bad_how` | an `exercise` whose `how` is present and is neither null nor text of at most 600 bytes of UTF-8 (only web writes check it; a device push is never refused for it) |
+| `bad_set` | a new `set` (base 0) whose `weight_g` is not an integer 0–500000 or `reps` not an integer 0–100 |
 | `bad_base` | `base_change_no` < 0 |
 | `duplicate_id` | the id is earlier in the batch |
 | `kind_mismatch` | the id is stored with another kind |
-| `logged_record` | the id is a stored `set`, or a stored `session` whose `data` would change |
+| `logged_record` | the id is a stored `set` whose `data` would change, or a stored `session` whose `data` would change outside `variant` and `rest` |
 
 ## Database id
 
@@ -289,6 +296,6 @@ older clients ignore them.
 
 ## Fixtures
 
-`fixtures/records/*.json` (one valid record per kind), `push-request`, `push-response`, `changes-response`,
+`fixtures/records/*.json` (valid records, at least one per kind, named `<kind>.json` or `<kind>-<variant>.json`), `push-request`, `push-response`, `changes-response`,
 `pair-request`, `pair-response`, `error-invalid-record`, `ha-options` (an example only), and `conflicts.json`.
 All use writer `d1d1…d1` (16 × `d1`); the pair token is an obvious fake.

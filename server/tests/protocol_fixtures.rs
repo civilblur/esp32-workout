@@ -22,7 +22,14 @@ where
 #[test]
 fn every_fixture_parses_and_round_trips() {
     for kind in [
-        "exercise", "routine", "rotation", "settings", "session", "set",
+        "exercise",
+        "routine",
+        "rotation",
+        "settings",
+        "session",
+        "session-rest",
+        "set",
+        "set-corrects",
     ] {
         round_trip::<Record>(&format!("records/{kind}.json"));
     }
