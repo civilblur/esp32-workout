@@ -1,9 +1,10 @@
 /**
- * The web app's in-memory copy of every record (GLOSSARY "Replica"), pulled with `/changes`. Pages read snapshots of
- * it; an edit goes to the server first and the replica takes the stored version.
+ * The web app's in-memory copy of every record (GLOSSARY "Replica"), pulled with `/changes` and kept in the replica
+ * cache. Pages read snapshots of it; an edit goes to the server first and the replica takes the stored version.
  */
 import { ApiError, type ApiClient } from '../api/client';
 import type { PulledRecord, WebWrite } from '../api/types';
+import { memoryStore, type LocalStore } from './localStore';
 import {
   defaultSettings,
   parseRecord,
@@ -19,6 +20,7 @@ import {
   type TrainingSettings,
   type WeightPlate,
 } from './records';
+import { restoreServerOffset, serverOffset } from './serverClock';
 
 /** Every record by kind, hidden ones included. Never changed in place: a change makes a new one. */
 export interface Snapshot {
@@ -44,6 +46,16 @@ export class StaleError extends Error {
 }
 
 const PAGE = 500;
+
+/** The server did not answer, or failed (5xx). */
+export function isUnanswered(error: unknown): boolean {
+  return error instanceof ApiError && (error.code === 'offline' || error.status >= 500);
+}
+
+export interface ReplicaOptions {
+  /** Where the replica cache is kept. */
+  store?: LocalStore;
+}
 
 type Value<K extends Parsed['kind']> = Extract<Parsed, { kind: K }>['value'];
 
@@ -105,13 +117,35 @@ export class Replica {
   private readonly exchangeListeners = new Set<() => void>();
   /** Counts the clears: what was asked for before the last one no longer lands. */
   private epoch = 0;
+  private readonly store: LocalStore;
+  /** Off once a write to the cache failed, until the next `clear`. */
+  private caching = true;
+  /** Who logged in last, kept in the cache for a start without the server. */
+  private username = '';
 
-  constructor(private readonly api: ApiClient) {}
+  constructor(
+    private readonly api: ApiClient,
+    { store = memoryStore() }: ReplicaOptions = {},
+  ) {
+    this.store = store;
+  }
 
-  /** Every record from the start. What was held stays until the last page is in. */
-  load(): Promise<void> {
+  /** Takes what the cache holds, when nothing is held yet, without the server. The cached username, or `null`. */
+  restore(): Promise<string | null> {
     const at = this.epoch;
-    return this.inTurn(at, () => this.pullAll(at));
+    const result = this.queue.then(() => this.readCache(at));
+    this.queue = result;
+    return result;
+  }
+
+  /** The cache first, then what changed since its cursor; without one, every record from the start. */
+  load(username?: string): Promise<void> {
+    const at = this.epoch;
+    return this.inTurn(at, async () => {
+      await this.readCache(at);
+      if (at === this.epoch && username !== undefined) this.username = username;
+      await this.pullNew(at);
+    });
   }
 
   /** What changed since the last pull. */
@@ -120,15 +154,23 @@ export class Replica {
     return this.inTurn(at, () => this.pullNew(at));
   }
 
-  /** Forgets every record, at the end of a session. The next load or refresh pulls from the start. */
-  clear(): void {
+  /**
+   * Forgets every record, here and in the cache, at the end of a session. The next load or refresh pulls from the
+   * start. Resolves when the cache is erased.
+   */
+  clear(): Promise<void> {
     this.epoch += 1;
     this.records = new Map();
     this.cursor = 0;
     this.dbId = null;
     this.unanswered = false;
     this.failedLoad = false;
+    this.username = '';
+    this.caching = true;
+    // Asked for now, so it runs after every write to the cache already under way.
+    const erased = this.store.clearReplica().catch(() => {});
     this.changed();
+    return erased;
   }
 
   /** Writes to the server and takes the stored versions. Throws `StaleError` when a record changed meanwhile. */
@@ -148,8 +190,10 @@ export class Replica {
       if (this.dbId !== null && reply.db_id !== this.dbId) {
         // The write is stored: a failed reload must not look like a failed save.
         await this.pullAll(at).catch(() => {});
-      } else if (this.apply(this.records, reply.records)) {
-        this.changed();
+      } else {
+        if (this.apply(this.records, reply.records)) this.changed();
+        // The cursor stays.
+        if (this.dbId !== null) await this.keep(at, reply.records, this.cursor, this.dbId);
       }
       return reply.records;
     });
@@ -210,11 +254,44 @@ export class Replica {
     // One begun before `clear` says nothing about what is held now.
     if (at === this.epoch) {
       const error = failure?.error;
-      this.unanswered = error instanceof ApiError && (error.code === 'offline' || error.status >= 500);
+      this.unanswered = isUnanswered(error);
       this.failedLoad = failure !== undefined && !this.loaded();
     }
     // On their own turn: one that throws must not fail the exchange it is told of.
     for (const listener of this.exchangeListeners) queueMicrotask(listener);
+  }
+
+  /** Never rejects: a cache that cannot be read is pulled over. */
+  private async readCache(at: number): Promise<string | null> {
+    if (at === this.epoch && this.dbId === null) {
+      try {
+        const { records, meta } = await this.store.loadReplica();
+        if (at === this.epoch && meta !== null) {
+          this.records = new Map(records.map((record) => [record.id, record]));
+          this.cursor = meta.cursor;
+          this.dbId = meta.dbId;
+          this.username = meta.username;
+          if (meta.serverOffsetMs !== null) restoreServerOffset(meta.serverOffsetMs);
+          this.changed();
+        }
+      } catch {
+        // Nothing held: the pull starts from 0.
+      }
+    }
+    return at === this.epoch && this.dbId !== null ? this.username : null;
+  }
+
+  /** Puts a page into the cache with the cursor it brings the records to. Never rejects. */
+  private async keep(at: number, records: PulledRecord[], cursor: number, dbId: string): Promise<void> {
+    if (!this.caching || at !== this.epoch) return;
+    try {
+      await this.store.savePage(records, { cursor, dbId, serverOffsetMs: serverOffset(), username: this.username });
+    } catch {
+      if (at !== this.epoch) return;
+      // A page missing under a later cursor would never be pulled again: cache nothing more.
+      this.caching = false;
+      await this.store.clearReplica().catch(() => {});
+    }
   }
 
   private async pullAll(at: number): Promise<void> {
@@ -223,9 +300,12 @@ export class Replica {
       let page = await this.api.changes(0, PAGE);
       const dbId = page.db_id;
       this.apply(records, page.records);
+      await this.keep(at, page.records, page.next, dbId);
       while (at === this.epoch && page.more && page.db_id === dbId) {
         page = await this.api.changes(page.next, PAGE);
         this.apply(records, page.records);
+        // One of another database came from this one's cursor: it is not the whole of anything.
+        if (page.db_id === dbId) await this.keep(at, page.records, page.next, dbId);
       }
       if (at !== this.epoch) return;
       // A backup restored between two pages: start over.
@@ -249,6 +329,8 @@ export class Replica {
       if (page.db_id !== this.dbId) return this.pullAll(at);
       this.cursor = page.next;
       if (this.apply(this.records, page.records)) this.changed();
+      await this.keep(at, page.records, page.next, page.db_id);
+      if (at !== this.epoch) return;
       more = page.more;
     }
   }

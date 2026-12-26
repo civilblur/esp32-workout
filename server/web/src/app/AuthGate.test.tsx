@@ -4,12 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { fakeApi } from '../../test/fakeApi';
 import { ApiError, type ApiClient } from '../api/client';
 import { SbProvider } from '../ds';
+import { memoryStore } from '../model/localStore';
 import { Replica } from '../model/replica';
 import { AuthGate } from './AuthGate';
 import { AppServicesProvider } from './context';
 import { copy } from './copy';
 
-function open(api: ApiClient) {
+function open(api: ApiClient, store = memoryStore()) {
   const listeners = new Set<() => void>();
   const onSessionLost = (listener: () => void) => {
     listeners.add(listener);
@@ -18,7 +19,7 @@ function open(api: ApiClient) {
     };
   };
   const loseSession = () => act(() => listeners.forEach((listener) => listener()));
-  const replica = new Replica(api);
+  const replica = new Replica(api, { store });
   render(
     <SbProvider>
       <AppServicesProvider api={api}>
@@ -171,4 +172,44 @@ test('a first account made meanwhile: the login says so', async () => {
   await logInAgain(user);
   await heading(copy.login.title);
   expect(screen.getByRole('alert')).toHaveTextContent(copy.login.alreadySetUp);
+});
+
+async function cachedStore() {
+  const store = memoryStore();
+  await store.savePage([record], { cursor: 1, dbId: 'd', serverOffsetMs: null, username: 'alex' });
+  return store;
+}
+
+const offline = () => Promise.reject(new ApiError(0, 'offline', 'no'));
+
+test('server unreachable with a cached replica opens the app offline', async () => {
+  const api = fakeApi({ setupStatus: offline, changes: offline });
+  const { replica } = open(api, await cachedStore());
+  expect(await heading(copy.nav.dashboard)).toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent(copy.banner.offline);
+  expect(replica.snapshot().plates).toHaveLength(1);
+  expect(screen.getByText('alex')).toBeInTheDocument();
+});
+
+test('without a cache it shows the unreached screen as now', async () => {
+  const api = fakeApi({ setupStatus: offline });
+  open(api);
+  expect(await screen.findByRole('alert')).toHaveTextContent(copy.banner.offline);
+  expect(screen.getByRole('heading', { level: 1, name: copy.brand })).toBeInTheDocument();
+  expect(api.changes).not.toHaveBeenCalled();
+});
+
+test('a live session with a cache opens at once, while the pull is under way', async () => {
+  const api = fakeApi({ changes: () => new Promise<never>(() => {}) });
+  open(api, await cachedStore());
+  expect(await heading(copy.nav.dashboard)).toBeInTheDocument();
+  expect(api.changes).toHaveBeenCalledWith(1, 500);
+});
+
+test('a session over when the server is reached again leads to the login', async () => {
+  const store = await cachedStore();
+  const api = fakeApi({ me: unauthorized });
+  open(api, store);
+  await heading(copy.login.title);
+  expect(await store.loadReplica()).toEqual({ records: [], meta: null });
 });

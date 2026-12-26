@@ -9,6 +9,9 @@
 
 ### Added
 
+- The replica cache (IndexedDB `sibyl-workout`; in memory in a browser without it): the app shows its records at once,
+  pulls from the cached cursor, and opens with them when the server can't be reached. LOG OUT erases it.
+  `src/model/localStore.ts` also holds the web outbox's stores.
 - Server time: the API client reads every reply's `X-Server-Time-Ms`, and `src/model/serverClock.ts` gives `serverNow()`
   (the browser's clock plus the median of the last 5 offsets). `ApiClient.uploadPicture`, `pictureUrl`.
 - Tablet (900–1279 px): the side menu folds to a 96 px menu rail (icons over 12 px labels) whose MENU opens the side
