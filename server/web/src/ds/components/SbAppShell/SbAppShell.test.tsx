@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { setTestWidth } from '../../../../test/setup';
@@ -211,8 +211,11 @@ test("the menu rail's MENU opens the side menu itself as a layer; picking an ite
   // Its foot too: the device status and the account.
   expect(within(layer).getByText('alex')).toBeInTheDocument();
   await userEvent.click(within(layer).getByRole('link', { name: 'ROUTINES' }));
-  expect(onNavigate).toHaveBeenCalledWith('/routines', expect.anything());
+  // The layer closes first, the focus back on MENU, and then the shell goes: a leave guard's confirm that the move
+  // opens takes MENU as its opener, not a link that is gone.
   expect(screen.queryByRole('dialog')).toBeNull();
+  expect(menu).toHaveFocus();
+  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('/routines', expect.anything()));
   // Escape closes it as well, the focus back on MENU.
   await userEvent.click(menu);
   await userEvent.keyboard('{Escape}');
@@ -242,4 +245,16 @@ test('the menu layer does not come back by itself after the shell leaves the rai
   expect(screen.queryByRole('dialog')).toBeNull();
   setTestWidth(1024);
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('a modified click on a menu item (a new tab) leaves the menu open and the shell where it is', async () => {
+  setTestWidth(1024);
+  const onNavigate = vi.fn();
+  render(shell({ onNavigate }));
+  await userEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+  const layer = screen.getByRole('dialog', { name: 'MENU' });
+  fireEvent.click(within(layer).getByRole('link', { name: 'ROUTINES' }), { ctrlKey: true });
+  await act(async () => {});
+  expect(screen.getByRole('dialog', { name: 'MENU' })).toBeInTheDocument();
+  expect(onNavigate).not.toHaveBeenCalled();
 });

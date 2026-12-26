@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type Ref } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 import { cx } from '../../foundation/cx';
 import { prefersMotion } from '../../foundation/motion';
 import { SbNavigateContext, useSbNavigate, type SbNavigate } from '../../foundation/navigation';
@@ -187,6 +187,7 @@ function useMarker(part: NavListProps['part'], current: string | undefined) {
 
 function NavList({ part, items, label, iconSize, onPick }: NavListProps) {
   const navigate = useSbNavigate();
+  const go = useContext(SbNavigateContext);
   const { ref, box } = useMarker(part, items.find((item) => item.current)?.key);
   return (
     <nav ref={ref} data-part={part} aria-label={label}>
@@ -212,8 +213,15 @@ function NavList({ part, items, label, iconSize, onPick }: NavListProps) {
           href={item.href}
           aria-current={item.current ? 'page' : undefined}
           onClick={(event) => {
-            navigate(item.href)(event);
-            onPick?.();
+            if (!onPick) return navigate(item.href)(event);
+            // A modified or middle click is the browser's (a new tab): the menu stays.
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            // The menu closes first (the focus back on MENU), then the shell goes: a leave guard's confirm that the
+            // move opens takes MENU as its opener, not this link, which is gone.
+            event.preventDefault();
+            onPick();
+            const plain = { button: 0, preventDefault() {} } as unknown as Parameters<SbNavigate>[1];
+            setTimeout(() => go?.(item.href, plain), 0);
           }}
           data-part="item"
           className={part === 'nav' ? 'sb-state-layer sb-state-line' : 'sb-state-layer'}
