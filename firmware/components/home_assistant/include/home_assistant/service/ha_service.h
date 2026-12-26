@@ -78,8 +78,9 @@ class HaService final : public HaConnection {
   // The session's, else the saved login's (no tokens: the login form opens filled in).
   std::string get_username() const;
   std::string get_ha_url() const;
-  // The URL of the last login started (start_login, as made by make_ha_url): the owner's while it logs in (the
-  // outgoing allowlist). Empty before any, and again after erase_session.
+  // The URL of the login in progress (start_login, as made by make_ha_url): the owner's while it logs in (the
+  // outgoing allowlist). Empty before any, and again after a failed login (but a wrong two-factor code, tried again),
+  // cancel_login and erase_session.
   const std::string& get_login_ha_url() const { return login_ha_url_; }
   std::function<void(const LoginOutcome&)> on_login_outcome;
   std::function<void(std::string_view)> log;  // never given a password, token or reply body
@@ -97,7 +98,8 @@ class HaService final : public HaConnection {
  private:
   void write_log(std::string_view line) const;
   void set_status(HaStatus status);
-  void set_login_failed(shared::Error error, std::string_view error_code);
+  // Ends the login (its flow and URL dropped) unless `is_code_retry`: a wrong two-factor code, tried again on the flow.
+  void set_login_failed(shared::Error error, std::string_view error_code, bool is_code_retry = false);
   // `password` is held only until the credentials step is sent.
   void send_login_step(std::string body, std::string password);
   void apply_login_step(const LoginStep& step, std::string password);
@@ -148,7 +150,8 @@ class HaService final : public HaConnection {
   uint32_t reconnect_token_ = 0;  // counted up by each backoff job posted: only the latest one runs
   bool is_reconnect_waiting_ = false;  // a backoff job is posted and has not run yet; no token refresh meanwhile
   bool is_network_up_ = true;
-  bool is_auth_refreshed_ = false;  // an auth_invalid refreshed the token since the last auth_ok: the next backs off
+  // The socket's token came from a refresh since the last auth_ok: an auth_invalid now backs off (no refresh at once).
+  bool is_auth_refreshed_ = false;
   std::vector<DoneCallback> refresh_waiters_;  // callers waiting for the token refresh in flight
   bool is_started_ = false;                     // start() ran (Wi-Fi is up); REST fetches wait for it
   std::vector<std::function<void()>> waiting_fetches_;  // REST fetches asked for before start(), sent by it

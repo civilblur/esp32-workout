@@ -1,4 +1,4 @@
-// Copied from esp32-music-display tests/host/home_assistant/ha_service_login_test.cpp at a4cb6b61; changed: this repo's fakes, no pattern lock or `session` migration; 401, one refresh at a time, 403 page and log tests added; status connecting during the boot refresh; login errors as kinds; cancel_login
+// Copied from esp32-music-display tests/host/home_assistant/ha_service_login_test.cpp at a4cb6b61; changed: this repo's fakes, no pattern lock or `session` migration; 401, one refresh at a time, 403 page and log tests added; status connecting during the boot refresh; login errors as kinds; cancel_login; a failed login's URL; a restart after a failed log-out
 #include "home_assistant/service/ha_service.h"
 
 #include <doctest/doctest.h>
@@ -112,6 +112,23 @@ TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: asks for a two-factor code wh
   http.send_reply(2, 200, R"({"type":"form","flow_id":"f1","step_id":"mfa","errors":{"base":"invalid_code"}})");
   CHECK(last_outcome->kind == LoginOutcomeKind::failed);
   CHECK(last_outcome->error.kind == LoginErrorKind::wrong_code);
+  CHECK(service.get_login_ha_url() == "http://homeassistant.local:8123");  // kept for the next code
+  service.send_two_factor_code("654321");
+  CHECK(http.pending.back().request.url == "http://homeassistant.local:8123/auth/login_flow/f1");
+}
+
+TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a failed login's URL leaves the outgoing allowlist") {
+  service.start();
+  service.start_login("other.local", "caw", "pw");
+  http.send_reply(0, 200, kInitForm);
+  http.send_reply(1, 200, R"({"type":"form","flow_id":"f1","step_id":"init","errors":{"base":"invalid_auth"}})");
+  CHECK(last_outcome->kind == LoginOutcomeKind::failed);
+  CHECK(service.get_login_ha_url().empty());
+  service.start_login("unreachable.local", "caw", "pw");
+  http.send_failure(2, Error::network_unreachable);
+  CHECK(service.get_login_ha_url().empty());
+  service.start_login("ftp://other.local", "caw", "pw");  // not a Home Assistant URL
+  CHECK(service.get_login_ha_url().empty());
 }
 
 TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: reports wrong credentials") {
@@ -302,6 +319,13 @@ TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a log-out that can't erase em
   CHECK_FALSE(service.has_session());
   CHECK(service.get_status() == HaStatus::logged_out);
   CHECK(log_lines.size() == 1);
+  const size_t start_count = ws.start_count;
+  home_assistant::HaService restarted{http, ws, discovery, store, clock, scheduler};  // the next boot, same store
+  restarted.read_stored_session();
+  CHECK_FALSE(restarted.has_session());  // the emptied tokens are no session
+  restarted.start();
+  CHECK(restarted.get_status() == HaStatus::logged_out);
+  CHECK(ws.start_count == start_count);
 }
 
 TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a log-out cancels a login still waiting") {
@@ -334,6 +358,7 @@ TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a new session's refresh does 
   std::optional<shared::Result<std::vector<uint8_t>>> old_fetch;
   service.fetch_resource("/api/states", 100, [&](auto bytes) { old_fetch = std::move(bytes); });
   CHECK(service.erase_session().has_value());
+  REQUIRE(old_fetch.has_value());
   CHECK(old_fetch->error() == Error::auth_rejected);
   send_login_to_exchange("homeassistant.local");
   http.send_reply(3, 200, kTokenReply);

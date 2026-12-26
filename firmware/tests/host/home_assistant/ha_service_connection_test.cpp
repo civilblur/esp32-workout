@@ -1,4 +1,4 @@
-// Copied from esp32-music-display tests/host/home_assistant/ha_service_connection_test.cpp at a4cb6b61; changed: this repo's fakes and session keys, no templates, time zone or streamed resources; backoff, sent again, message cap, outgoing gate, post, log-out and fetch backoff tests added
+// Copied from esp32-music-display tests/host/home_assistant/ha_service_connection_test.cpp at a4cb6b61; changed: this repo's fakes and session keys, no templates, time zone or streamed resources; backoff, sent again, message cap, outgoing gate, post, log-out and fetch backoff tests added; a rejected token is refreshed first
 #include "home_assistant/service/ha_service.h"
 
 #include <doctest/doctest.h>
@@ -164,8 +164,58 @@ TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: auth_invalid twice 
   CHECK(service.get_status() == HaStatus::unreachable);
   scheduler.advance_ms(999);
   CHECK(ws.start_count == 2);
+  CHECK(http.pending.size() == 1);
   scheduler.advance_ms(1);
-  CHECK(ws.start_count == 3);  // the next socket only after the backoff
+  REQUIRE(http.pending.size() == 2);  // after the backoff: a refresh, never the rejected token again
+  CHECK(http.pending[1].request.url.ends_with("/auth/token"));
+  CHECK(ws.start_count == 2);
+  http.send_reply(1, 200, R"({"access_token":"C","expires_in":1800,"token_type":"Bearer"})");
+  CHECK(ws.start_count == 3);  // the next socket only after the backoff and the refresh
+  ws.open();
+  ws.receive(R"({"type":"auth_required"})");
+  ws.receive(R"({"type":"auth_invalid"})");  // C rejected too
+  CHECK(http.pending.size() == 2);            // no refresh at once
+  CHECK(*scheduler.get_next_due_ms() - scheduler.get_now_ms() == 2000);  // the backoff keeps growing
+}
+
+TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: a rejected token is refreshed before the next socket") {
+  ws.open();
+  ws.receive(R"({"type":"auth_required"})");
+  ws.receive(R"({"type":"auth_invalid"})");
+  REQUIRE(http.pending.size() == 1);
+  CHECK(http.pending[0].request.url.ends_with("/auth/token"));
+  http.send_failure(0, Error::network_unreachable);
+  CHECK(service.get_status() == HaStatus::unreachable);
+  run_next_job();
+  CHECK(ws.start_count == 1);  // no socket with the rejected token A
+  REQUIRE(http.pending.size() == 2);
+  CHECK(http.pending[1].request.url.ends_with("/auth/token"));
+  http.send_reply(1, 200, kFreshTokenReply);
+  CHECK(ws.start_count == 2);
+  ws.open();
+  ws.receive(R"({"type":"auth_required"})");
+  CHECK(ws.sent_texts.back().find("\"access_token\":\"B\"") != std::string::npos);
+  ws.receive(R"({"type":"auth_invalid"})");  // the fresh token rejected: backs off, no refresh at once
+  CHECK(http.pending.size() == 2);
+  CHECK(service.get_status() == HaStatus::unreachable);
+}
+
+TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: a refresh that works resets the backoff") {
+  connect();
+  clock.advance_s(1800);  // the token is stale
+  service.fetch_resource("/api/states", 1024, [](shared::Result<std::vector<uint8_t>>) {});
+  http.send_reply(0, 403, "<html>");
+  run_next_job();
+  service.fetch_resource("/api/states", 1024, [](shared::Result<std::vector<uint8_t>>) {});
+  REQUIRE(http.pending.size() == 2);
+  http.send_reply(1, 403, "<html>");
+  run_next_job();
+  service.fetch_resource("/api/states", 1024, [](shared::Result<std::vector<uint8_t>>) {});
+  REQUIRE(http.pending.size() == 3);
+  CHECK(http.pending[2].request.url.ends_with("/auth/token"));
+  http.send_reply(2, 200, kFreshTokenReply);
+  ws.close(1006);
+  CHECK(*scheduler.get_next_due_ms() - scheduler.get_now_ms() == 1000);
 }
 
 TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: a refused upgrade backs off") {

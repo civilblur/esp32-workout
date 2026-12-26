@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/src/service/ha_service.cpp at a4cb6b61; changed: log member; shared::WsClient; no pattern lock, `session` migration, templates, streamed resources, time zone, home location or server time; session writes and log-out fail closed; post_resource, log_out (revoke), the outgoing gate, the message cap and the quiet window added; a failed login's LoginError; cancel_login; a refused refresh backs off on every path
+// Copied from esp32-music-display components/home_assistant/src/service/ha_service.cpp at a4cb6b61; changed: log member; shared::WsClient; no pattern lock, `session` migration, templates, streamed resources, time zone, home location or server time; session writes and log-out fail closed; post_resource, log_out (revoke), the outgoing gate, the message cap and the quiet window added; a failed login's LoginError, and its URL off the allowlist; cancel_login; a refused refresh backs off on every path; a rejected token is refreshed before the next socket
 #include "home_assistant/service/ha_service.h"
 
 #include <algorithm>
@@ -296,8 +296,11 @@ void HaService::set_status(HaStatus status) {
   }
 }
 
-void HaService::set_login_failed(shared::Error error, std::string_view error_code) {
-  login_flow_id_.clear();
+void HaService::set_login_failed(shared::Error error, std::string_view error_code, bool is_code_retry) {
+  if (!is_code_retry) {
+    login_flow_id_.clear();
+    login_ha_url_.clear();  // off the outgoing allowlist; LOG IN starts a new login
+  }
   write_log("ha: login failed: " + std::string(shared::to_error_name(error)));
   if (on_login_outcome) {
     on_login_outcome({LoginOutcomeKind::failed, make_login_error(error, error_code)});
@@ -342,11 +345,8 @@ void HaService::apply_login_step(const LoginStep& step, std::string password) {
     return;
   }
   if (step.kind == LoginStepKind::aborted || !step.error_code.empty()) {
-    const std::string flow_id = login_flow_id_;
-    set_login_failed(shared::Error::auth_rejected, step.error_code);
-    if (step.kind == LoginStepKind::two_factor) {
-      login_flow_id_ = flow_id;  // a wrong code may be tried again on the same flow
-    }
+    // A wrong code may be tried again on the same flow, at the same URL.
+    set_login_failed(shared::Error::auth_rejected, step.error_code, step.kind == LoginStepKind::two_factor);
     return;
   }
   if (step.kind == LoginStepKind::two_factor) {
@@ -427,8 +427,10 @@ void HaService::start_refreshed_connection() {
       return;  // logged out (revoked) or replaced meanwhile
     }
     if (refreshed) {
+      is_auth_refreshed_ = true;  // the socket's token is fresh: if Home Assistant rejects it, the next backs off
       start_socket();
     } else {
+      is_auth_refreshed_ = false;  // not refreshed; the token stays stale, so the next start refreshes first
       set_status(HaStatus::unreachable);  // the refusal's backoff job (apply_refresh_reply) reconnects
     }
   });
@@ -504,15 +506,16 @@ void HaService::apply_ws_text(std::string_view text) {
       break;
     case WsKind::auth_invalid:
       stop_socket();
+      // A rejected token is never presented again (each one counts as a failed login, and Home Assistant's IP ban
+      // locks the device out): stale in memory, so the next start refreshes before any socket.
+      session_->expires_at_s = 0;
       if (is_auth_refreshed_) {
-        // Rejected again right after a refresh: refreshing once more won't help; try again after the backoff (a
-        // tight loop would also count as failed logins, and Home Assistant's IP ban would lock the device out).
-        write_log("ha: socket auth invalid again; retrying after the backoff");
+        // Rejected right after a refresh: refreshing once more at once won't help; refresh after the backoff.
+        write_log("ha: socket auth invalid again; refreshing after the backoff");
         post_reconnect_job();
         break;
       }
       write_log("ha: socket auth invalid; refreshing the token");
-      is_auth_refreshed_ = true;
       start_refreshed_connection();
       break;
     case WsKind::result:
@@ -710,6 +713,8 @@ void HaService::apply_refresh_reply(uint32_t session_count, shared::Result<HttpR
     session_ = std::move(*next);
     write_refreshed_tokens();
     write_log("ha: token refreshed");
+    // The backoff of earlier refusals is over; a token Home Assistant keeps rejecting keeps backing off longer.
+    if (!is_auth_refreshed_) attempt_count_ = 0;
   } else {
     refreshed = std::unexpected(next.error());
   }
