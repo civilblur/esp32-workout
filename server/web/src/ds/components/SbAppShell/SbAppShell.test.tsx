@@ -232,7 +232,7 @@ test("the rail's labels are the side menu's own: the word seen is the link's nam
   }
   expect(side.querySelector('[data-part="item"] [aria-hidden="true"]:not(svg)')).toBeNull();
   const css = readFileSync(join(__dirname, 'SbAppShell.css'), 'utf8');
-  expect(css).toMatch(/@container sb-shell \(width < 1200px\)/);
+  expect(css).toMatch(/@container sb-shell \(width < 1280px\)/);
   expect(css).not.toContain('clip-path: inset(50%)');
 });
 

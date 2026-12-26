@@ -5,7 +5,8 @@
  * - one scroll per page (RESPONSIVE.md): the document never scrolls, and at most one element does;
  * - the width never switches back and forth just over a threshold (908 and 604 px);
  * - an editor's SAVE stays in view, and takes a click, however far the editor is scrolled;
- * - on a tablet the menu rail's menu opens and closes, and an editor is in view beside or over its list.
+ * - on a tablet (900 to 1279 px) the menu rail's menu opens and closes, and an editor is in view beside or over its
+ *   list.
  *
  * The page's own code is run as strings: the e2e files are typed for Node, without the DOM's names.
  */
@@ -269,5 +270,19 @@ test('at 1280 × 800 a control focused from the keyboard stops below the sticky 
     const box = (await focused.boundingBox())!;
     expect(box.y, `${path}: the focused control is under the header`).toBeGreaterThanOrEqual(header.y + header.height - 1);
   }
+  await context.close();
+});
+
+test('at 1240 × 900 the menu rail is shown and the exercises sit beside their editor (the rail reaches 1279 px)', async () => {
+  const context = await signedIn({ width: 1240, height: 900 });
+  const page = await context.newPage();
+  await page.goto('/exercises');
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByRole('button', { name: sbMessagesEn.shell.openMenu })).toBeVisible();
+  // Side by side: the first exercise opens beside the list, no panel.
+  await expect(page).toHaveURL(/\/exercises\/./);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('textbox', { name: copy.exercises.name, exact: true })).toBeInViewport();
+  await expect(page.getByRole('list', { name: copy.exercises.list })).toBeInViewport();
   await context.close();
 });

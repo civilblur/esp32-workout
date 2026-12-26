@@ -59,7 +59,7 @@ const words = copy.routines;
 /**
  * The two columns side by side: the rows with a variant row's x in view (measured: 611 px of rows card), the gap and
  * the selected exercise's 18rem (RESPONSIVE.md "Tablet"). Under it the rows scrolled sideways, so the exercise is a
- * panel: at 1024 px beside the menu rail, and with the side menu up to 1240 px.
+ * panel: at 1024 px beside the menu rail.
  */
 const SIDE_BY_SIDE_PX = 928;
 /** The history entry of the selected exercise's panel (a row's own key is never this). */

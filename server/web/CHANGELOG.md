@@ -9,7 +9,7 @@
 
 ### Added
 
-- Tablet (900–1199 px): the side menu folds to a 96 px menu rail (icons over 12 px labels) whose MENU opens the side
+- Tablet (900–1279 px): the side menu folds to a 96 px menu rail (icons over 12 px labels) whose MENU opens the side
   menu itself as a layer from the left. Wherever a list and its editor do not fit side by side (the exercises under
   976 px of column, a routine's rows and selected exercise under 928 px) the editor is a panel from the right over the
   list, with its SAVE in its foot, instead of stacking far below it (`WebTablet.dc.html`). `SbLayer` `side`,

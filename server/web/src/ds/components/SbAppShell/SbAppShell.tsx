@@ -74,7 +74,7 @@ function Frame({ brand, nav, phoneNav, foot, navLabel, viewportRef, className, c
   const wide = width === 'wide';
   const { scan, end } = useScan();
   const messages = useSbMessages();
-  // The menu rail's MENU (900 to 1199 px: SbAppShell.css): the side menu itself as a layer from the left.
+  // The menu rail's MENU (900 to 1279 px: SbAppShell.css): the side menu itself as a layer from the left.
   const [menuOpen, setMenuOpen] = useState(false);
   // Below 900 px there is no rail: the menu closes, so it does not come back by itself when the rail does.
   if (!wide && menuOpen) setMenuOpen(false);
