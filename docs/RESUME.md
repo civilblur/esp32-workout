@@ -66,8 +66,15 @@ NVS and journal untouched):
 - Done: the secrets check's greps 1 and 2 on that log print nothing (grep 3 needs the owner's password).
 - Done: mDNS FIND (Settings → Home Assistant → FIND, no login): `ha_mdns: discovered <host>:8123`, 0 crashes, internal
   free unchanged after the search (mDNS freed). App partition 47% free with the adapters linked.
-- Waiting on the owner's login (below): `ha: socket auth ok`, the floor with Home Assistant connected, grep 3, and the
-  socket checks (a real `ws://` connect, the close code, a refused upgrade, a 3xx upgrade → refused).
+- Done after the owner's login (2026-12-26, V6.0.0, `monitor 60`, reset by opening the port): `ha: socket auth ok`
+  8.6 s after power-on, 0 crashes, sync `pulled 0, cursor 42`, clock synced, `boot: home` at 15.4 s. Memory at 30 s
+  with Home Assistant connected: internal free 121347, lowest 116459 (floor 100 KB / 90 KB met). The secrets check's
+  greps 1 and 2 count 0.
+- Still needs the owner: grep 3 (the typed password). A substitute for password, code and token fields counts 0; it
+  does not replace grep 3.
+- Socket checks: a real connect (`websocket_client: Started`, `ws: socket open`, auth ok) passed; the log does not
+  name the URL's scheme. Not observed: the close code (a reset logs no close; needs the server to close the socket
+  while the log is read). Not observable without a fake server: a refused upgrade, a 3xx upgrade → refused.
 
 The steps:
 
