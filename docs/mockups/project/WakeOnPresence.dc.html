@@ -31,8 +31,10 @@ button{font-family:inherit;cursor:pointer}
        (value: the sensor's name, or Off) opens this page, not the picker directly: the page says what the sensor does
        and what state it is in. The PRESENCE SENSOR row opens the picker layer: EntityPicker.dc.html, state "none"
        (title PRESENCE SENSOR; binary_sensor with device class occupancy, presence or motion; None pinned first; each
-       sensor's On / Off; this page says Someone there / No one there). A state kept from before (unavailable,
-       unreachable) is dim. `Not in sleep hours` shows when the sleep schedule is on and STAY ON WHILE SOMEONE IS THERE
+       sensor's On / Off; this page says Someone there / No one there). Sensor unavailable or Home Assistant unreachable:
+       no state is kept (owner 2026-12-26), the state slot reads the picker's `Unknown`, dim, and the screen works as
+       without a sensor. No one there turns the screen off, also on the session screen and with Screen off after Never
+       (then after 30 s). `Not in sleep hours` shows when the sleep schedule is on and STAY ON WHILE SOMEONE IS THERE
        is off. Logged out, the picker is EntityPicker's "loggedout" state with LOG IN; the choice is kept. -->
   <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 0 20px; display: flex; flex-direction: column">
       <button type="button" aria-label="Change the presence sensor, now {{sensorName}}" style="width: 100%; height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0; display: flex; align-items: center; gap: 12px; background: none; border: none; border-bottom: 1px solid {{c.line}}; color: {{c.fg}}; text-align: left">
@@ -60,19 +62,19 @@ class Component extends DCLogic {
     const state = this.props.state ?? 'occupied';
     const never = state === 'never';
     const sensorName = never ? 'None' : 'Living room presence';
-    const kept = state === 'unavailable' || state === 'unreachable';
-    const sensorState = never || state === 'logged out' ? '' : state === 'vacant' || state === 'unavailable' ? 'No one there' : 'Someone there';
-    const stateColor = kept ? c.dim : c.fg;
+    const unknown = state === 'unavailable' || state === 'unreachable';
+    const sensorState = never || state === 'logged out' ? '' : unknown ? 'Unknown' : state === 'vacant' ? 'No one there' : 'Someone there';
+    const stateColor = unknown ? c.dim : c.fg;
     const dim = (text) => ({ text, color: c.dim });
     const warn = (text) => ({ text, color: c.warn });
     // The sleep line carries the schedule's times; the timeout line Screen off after's value (here 10 min).
     const wakes = [dim('The screen wakes when someone comes in.'), dim('Not in sleep hours (23:00–07:00).')];
     const notes = never ? [dim('Pick a sensor to wake the screen when someone comes in.')]
-      : state === 'screen never off' ? wakes.concat(warn('Screen off after is Never, so the screen stays on with no one there.'))
-      : state === 'unavailable' ? wakes.concat(warn('Sensor unavailable. The last state is kept.'))
-      : state === 'unreachable' ? wakes.concat(warn("Can't reach Home Assistant. The last state is kept."))
+      : state === 'screen never off' ? wakes.concat(dim('It turns off after 30 s with no one there, even during a session.'))
+      : state === 'unavailable' ? wakes.concat(warn("Sensor unavailable. Until it's back the screen works as without a sensor."))
+      : state === 'unreachable' ? wakes.concat(warn("Can't reach Home Assistant. Until then the screen works as without a sensor."))
       : state === 'logged out' ? [warn('Log in to Home Assistant first'), dim('Until then the screen works as without a sensor.')]
-      : wakes.concat(dim('It turns off after 10 min with no one there.'));
+      : wakes.concat(dim('It turns off after 10 min with no one there, even during a session.'));
     return { c, theme, sensorName, sensorState, stateColor, notes };
   }
 }

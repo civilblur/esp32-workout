@@ -12,14 +12,18 @@ GLOSSARY "Brightness", "Screen timeout", "Sleep schedule", "Sleep hours", "Auto-
 
 The first rule that applies (spec 6b, esp32-music-display's order):
 
+0. *(6b, owner 2026-12-26)* A vacant room, outside the wake window: off once Screen off after (30 s with Never) has run
+   from the later of going vacant and the last touch, kept on or not.
 1. Sleep hours, outside the wake window: off (not with STAY ON WHILE SOMEONE IS THERE and someone there; 6b).
 2. *(6b)* The reference light off at night with *Screen off when the light is off*: off.
-3. The screen timeout has run out (with a presence sensor: counted from when no one is there): off.
+3. The screen timeout has run out (with a presence sensor: counted from when no one is there; never while occupied;
+   presence unknown: from the last touch): off.
 4. An alert wake, until a touch or 30 s: the brightness, never dimmed.
 5. Auto-dim: the dimmed level, faded over 60 s.
 6. The brightness (6b: the level light follow gives).
 
-**Kept on:** while the session screen shows, rules 1, 2, 3 and 5 don't apply. Leaving it (‹ HOME) keeps the screen lit
+**Kept on:** while the session screen shows, rules 1, 2, 3 and 5 don't apply; rule 0 does (a vacant room turns it off,
+and an alert lights it for the alert wake). Leaving it (‹ HOME) keeps the screen lit
 for the wake window from that touch, so it never goes black under the finger at night.
 
 Worked out every second and on every change; the board is given a level only when it is new, and at each 100 ms step of
@@ -97,9 +101,15 @@ end), the HOME controller (banner wake), `AppPorts::screen`. Host tests `tests/h
   followed level; going dark doesn't fade. The light turning on is an arrival. The light going off (or sunset) just
   after a touch keeps the wake window from that touch.
 - **Sent again** states (`is_resent`) are values, never an arrival.
-- **Home Assistant's status**, read on the 1 s tick and in each entity callback: connecting or unreachable keep the last
-  real presence and light level; logged out runs as without them (presence unknown, the brightness, never rule 2), the
-  choices kept, and a login starts again from fresh states.
+- **Presence** (owner 2026-12-26): unknown while Home Assistant is not connected or the sensor is `unavailable` /
+  `unknown` (no last state kept): the other rules apply. `to_applied_timeout_s` gives the timeout rule 0 and 3 use. A
+  dark screen a vacant room turned off stays dark when presence becomes unknown, until a touch (an alert still lights
+  it for the alert wake). Connected again, the sensor's last state counts (HaService sends again only states that
+  changed); a vacancy then counts from that moment on a lit screen, and from the last touch on a dark one (it stays
+  dark).
+- **Home Assistant's status**, read on the 1 s tick and in each entity callback: connecting or unreachable make presence
+  unknown and keep the light's last real level; logged out runs as without them (presence unknown, the brightness,
+  never rule 2), the choices kept, and a login starts again from fresh states.
 - For the light follow page (Task 6b-5a): `write_screen_floor_pct`, `write_light_off_screen_off`,
   `set_reference_max_preview_pct` (the screen floor slider uses `set_level_preview_pct`), `get_relative_brightness`,
   `get_relative_now`, `on_relative_light_changed`. A new reference max comes through `set_watched`.

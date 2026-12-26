@@ -305,8 +305,9 @@ Branch `plan-6b-screen`, after 6a.
 
 ## Review Focus (6b)
 
-- The presence sensor going `unavailable` must keep the last real state, not turn the screen off → Task 6b-2
-  `presence unavailable keeps occupied`.
+- The presence sensor going `unavailable` must not turn the screen off, and must not keep a last state either (owner
+  2026-12-26): presence is unknown and the timeout runs as without a sensor → Task 6b-2b
+  `presence unavailable falls back to the timeout` (was 6b-2 `presence unavailable keeps occupied`).
 - A light change must use the 1 s follow fade, not the 60 s dim fade, also while auto-dim is set → Task 6b-2
   `light change follows in one second with auto-dim set`.
 - A touch on a dark screen must only wake it, not press what is under it → Task 6b-3 sim walk

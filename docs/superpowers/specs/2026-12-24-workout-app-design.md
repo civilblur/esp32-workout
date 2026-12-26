@@ -277,7 +277,8 @@ light off   → screen off  (setting "Screen off when the light is off", default
 - Changes fade over ~1 s; a touch while the screen is off for this reason wakes it for the screen timeout.
 - Combined with the esp32-music-display rules: the sleep schedule and the screen timeout can still turn it off;
   light follow replaces the fixed brightness; auto-dim uses `min(auto-dim level, light follow level)`.
-- Home Assistant unreachable or the light `unavailable`: keep the last real value (the same rule as presence there).
+- Home Assistant unreachable or the light `unavailable`: keep the last real value (presence is unknown there instead,
+  owner 2026-12-26).
 
 ## Suggestion
 

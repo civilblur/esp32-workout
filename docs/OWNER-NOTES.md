@@ -74,3 +74,9 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   machine is shared with other projects. Heavy runs (full suites, e2e, sim shots, device and Docker builds) go through
   the shared test queue one at a time, never side by side; check the load first (`uptime`; hold over ~20 on its 10
   cores). A load watch (caw-load-watch, over 24 / under 12) reports to the orchestrator.
+- 2026-12-26: the owner logged in to Home Assistant on the board. Presence (their words): "I want to also include the
+  presence sensor ability to sleep the screen using it, the nerv os project has the function built in already, so it
+  has priority over the other, since if no one is at the location anyway, no need to keep the screen on. If home
+  assistant drop out, fallback to the other options and don't just assume the sensor says i'm not present". A real
+  "no one there" turns the screen off and wins over the keep-on rules; Home Assistant gone or the sensor unknown →
+  presence unknown, never absent: the other screen rules apply (plan 6b).
