@@ -14,7 +14,8 @@ spec = importlib.util.spec_from_file_location("device_run", ROOT / "tools" / "de
 device_run = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(device_run)
 
-BOOT = ["I (973) app: reset reason: power on, crashes in a row 0", "I (1322) app: app started; free heap 5439876"]
+BOOT = ["I (973) app: reset reason: power on, crashes in a row 0", "I (1322) app: app started; free heap 5439876",
+        "I (10924) app: boot: home"]
 
 
 class FakeClock:
@@ -110,7 +111,7 @@ def test_network_names_not_shown():
 def test_crash_waits_for_the_next_start():
     name = "crash waits for the next start, not the memory line after the last one"
     crashed = ["E (2644) serial: crash: a deliberate panic (test command)", "I (1103) app: reset reason: panic",
-               "I (1596) app: app started; free heap 4753712"]
+               "I (1596) app: app started; free heap 4753712", "I (11000) app: boot: home"]
     clock = FakeClock()
     # The start's memory line comes only after the step was sent.
     link = FakeLink(clock, BOOT, {"crash": ["I (1324) app: memory app started: internal free 134011"] + crashed})
@@ -205,16 +206,20 @@ def test_redaction_on_every_path():
     os.unlink(sample_table)
 
 
-def test_steps_wait_for_the_start_up_screen():
-    shown = ["I (900) app: start-up: shown", "I (950) app: start-up: step 1 of 3"]
-    boot = BOOT[:1] + shown + BOOT[1:] + ["I (2000) app: start-up: step 3 of 3", "I (2400) app: start-up: over"]
+def test_steps_wait_for_the_boot_screen():
+    started = BOOT[:2] + ["I (1400) app: boot: network searching"]
     answers = {"memory": ["I (5000) app: serial: memory: ok"]}
-    code, out, link, _ = run_fake(["memory"], answers, boot)
-    check("the step runs once the start-up is over", code == 0 and link.written == ["memory"], out)
-    check("the run says the tab shows", "start-up: the tab shows" in out, out)
-    code, out, link, clock = run_fake(["memory"], answers, BOOT[:1] + shown + BOOT[1:])
-    check("a start-up that never ends stops the run", code == 1 and link.written == [], out)
-    check("it waited the start-up's limit", clock.now_s >= device_run.START_UP_WAIT_S, str(clock.now_s))
+    code, out, link, _ = run_fake(["memory"], answers, started + ["I (16000) app: boot: home"])
+    check("the step runs once the boot screen hands over", code == 0 and link.written == ["memory"], out)
+    check("the run says HOME shows", "boot: HOME shows" in out, out)
+    code, out, link, _ = run_fake(["memory"], answers, started + ["I (16000) app: boot: wifi setup"])
+    check("the Wi-Fi list counts too", code == 0 and "boot: the Wi-Fi list shows" in out, out)
+    code, out, link, clock = run_fake(["memory"], answers, started)
+    check("a boot screen that never hands over stops the run", code == 1 and link.written == [], out)
+    check("it waited the boot screen's limit", clock.now_s >= device_run.BOOT_WAIT_S, str(clock.now_s))
+    code, out, link, clock = run_fake(["memory"], answers, BOOT[:2] + ["I (1500) app: safe start"])
+    check("a safe start's steps run on its boot screen", code == 0 and link.written == ["memory"], out)
+    check("a safe start does not wait", clock.now_s < device_run.BOOT_WAIT_S, str(clock.now_s))
 
 
 def test_failed_step_stops_the_run():
@@ -351,7 +356,7 @@ def main():
     test_log_never_holds_typed_text()
     test_other_ports_are_refused()
     test_failed_step_stops_the_run()
-    test_steps_wait_for_the_start_up_screen()
+    test_steps_wait_for_the_boot_screen()
     test_env_from_a_linked_worktree()
     test_http_steps_use_the_token_and_never_show_it()
     test_http_without_an_answer_says_firewall_first()

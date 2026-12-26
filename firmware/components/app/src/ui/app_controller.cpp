@@ -16,6 +16,7 @@
 #include "music_controller.h"
 #include "routine_edit_controller.h"
 #include "routines_controller.h"
+#include "screen_settings_controller.h"
 #include "server_controller.h"
 #include "session_controller.h"
 #include "settings/ui/settings_page.h"
@@ -24,6 +25,7 @@
 #include "stats_controller.h"
 #include "sync/ui/sync_status_text.h"
 #include "ui_kit/version_text.h"
+#include "wake_overlay.h"
 #include "wifi_settings_controller.h"
 
 namespace app::ui {
@@ -72,6 +74,10 @@ AppController::~AppController() {
   server_.reset();
   ha_.reset();  // gives HaService's on_login_outcome back
   ports_.home_assistant.on_status_changed = {};
+  screen_settings_.reset();
+  ports_.screen.on_backlight_changed = {};
+  ports_.screen.log = {};
+  wake_overlay_.reset();
   ports_.training.on_changed = {};
   ports_.network.on_link_changed = {};
   ports_.clock.on_time_known = {};
@@ -185,6 +191,7 @@ void AppController::open_home() {
   setup_.reset();
   boot_.reset();
   log("app: home");
+  start_screen();
   const std::weak_ptr<bool> alive = alive_;
   home_ = std::make_unique<HomeController>(
       ports_, HomeController::Hooks{.on_pill_changed =
@@ -192,7 +199,8 @@ void AppController::open_home() {
                                           if (!alive.expired()) refresh_frame();
                                         },
                                     .open_session =
-                                        [this, alive](const journal::RecordId& routine_id, int32_t variant_index) {
+                                        [this, alive](const std::optional<journal::RecordId>& routine_id,
+                                                      int32_t variant_index) {
                                           if (!alive.expired()) open_session(routine_id, variant_index);
                                         }});
   routines_ = std::make_unique<RoutinesController>(
@@ -213,7 +221,7 @@ void AppController::open_home() {
                                             [this, alive] {
                                               if (!alive.expired()) open_about();
                                             },
-                                        .open_chips =
+                                        .open_plates =
                                             [this, alive] {
                                               if (!alive.expired()) open_equipment(false);
                                             },
@@ -232,6 +240,10 @@ void AppController::open_home() {
                                         .open_home_assistant =
                                             [this, alive] {
                                               if (!alive.expired()) open_home_assistant();
+                                            },
+                                        .open_screen_page =
+                                            [this, alive](display::ui::ScreenPage page) {
+                                              if (!alive.expired()) open_screen_page(page);
                                             }});
   music_ = std::make_unique<MusicController>(ports_);
   stats_ = std::make_unique<StatsController>(ports_);
@@ -245,7 +257,7 @@ void AppController::open_home() {
   post_clock_tick();
 }
 
-void AppController::open_session(const journal::RecordId& routine_id, int32_t variant_index) {
+void AppController::open_session(const std::optional<journal::RecordId>& routine_id, int32_t variant_index) {
   const std::weak_ptr<bool> alive = alive_;
   SessionController::Hooks hooks;
   hooks.on_home = [this, alive] {
@@ -298,7 +310,7 @@ void AppController::open_equipment(bool is_handles) {
   if (is_handles) {
     equipment_->open_handles();
   } else {
-    equipment_->open_chips();
+    equipment_->open_plates();
   }
 }
 
@@ -357,6 +369,46 @@ void AppController::open_home_assistant() {
   ha_->open();
 }
 
+// The screen's rules from the first HOME on (the boot screen and the first-run setup stay lit): the wake overlay
+// follows the backlight, and a touch on it only wakes the screen.
+void AppController::start_screen() {
+  const std::weak_ptr<bool> alive = alive_;
+  wake_overlay_ = std::make_unique<WakeOverlay>([this, alive] {
+    // Not inside the overlay's own event: the wake deletes it.
+    ports_.scheduler.post_job([this, alive] {
+      if (alive.expired()) return;
+      log("screen: woken by a touch");
+      ports_.screen.start_wake();
+    });
+  });
+  ports_.screen.log = [this, alive](std::string_view line) {
+    if (!alive.expired()) log(line);
+  };
+  ports_.screen.on_backlight_changed = [this, alive](bool is_on) {
+    if (!alive.expired() && wake_overlay_) wake_overlay_->set_backlight_on(is_on);
+  };
+  // LVGL counts the time without a touch from the display's start: the boot and a Wi-Fi join take more than a short
+  // Screen off after, so HOME would show dark. HOME showing counts as the last touch.
+  lv_display_trigger_activity(nullptr);
+  ports_.screen.start();
+}
+
+void AppController::open_screen_page(display::ui::ScreenPage page) {
+  const std::weak_ptr<bool> alive = alive_;
+  ScreenSettingsController::Hooks hooks;
+  hooks.on_page = [this, alive](lv_obj_t* status_bar) {
+    if (alive.expired()) return;
+    adopt_screen();  // the frame goes
+    page_bar_ = status_bar;
+    set_page_status();
+  };
+  hooks.on_close = [this, alive] {
+    if (!alive.expired()) close_to_settings();
+  };
+  screen_settings_ = std::make_unique<ScreenSettingsController>(ports_, std::move(hooks));
+  screen_settings_->open(page);
+}
+
 void AppController::open_routine(std::optional<journal::RecordId> routine_id) {
   const std::weak_ptr<bool> alive = alive_;
   RoutineEditController::Hooks hooks;
@@ -390,6 +442,7 @@ void AppController::close_to_settings() {
   wifi_.reset();
   server_.reset();
   ha_.reset();
+  screen_settings_.reset();
   show_tab(app_shell::AppTab::settings);
   settings_->restore_scroll();
 }
@@ -453,7 +506,7 @@ app_shell::FrameView AppController::make_frame_view() {
     show_tab(picked);
   };
   if (home_) view.running_text = home_->get_pill_text();
-  // A session without a routine shows its words and takes no tap.
+  // A session with nothing to show (its routine gone and no exercise it logged left) shows its words, takes no tap.
   if (home_ && home_->can_open_pill()) {
     view.on_running = [this, alive] {
       if (!alive.expired() && home_) home_->open_running_session();

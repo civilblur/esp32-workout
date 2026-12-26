@@ -31,7 +31,9 @@ class SessionController {
   };
 
   // hold_off_until_ms: the uptime until which LOG stays inert after a set saved on an earlier screen (0: none).
-  SessionController(const AppPorts& ports, const journal::RecordId& routine_id, int32_t variant_index,
+  // routine_id: the routine to do, or the running session's (none, unknown here, or with nothing to show: the screen
+  // lists the exercises that session logged, so its sets can still be added to and undone).
+  SessionController(const AppPorts& ports, const std::optional<journal::RecordId>& routine_id, int32_t variant_index,
                     int64_t hold_off_until_ms, Hooks hooks);
   ~SessionController();
   SessionController(const SessionController&) = delete;
@@ -54,7 +56,7 @@ class SessionController {
   };
   struct Now {
     journal::RecordTime time;
-    const routines::Routine* routine = nullptr;
+    const routines::Routine* routine = nullptr;  // nullptr: none or unknown
     std::optional<journal::RecordId> session_id;  // the running session of this routine
     int64_t session_ends_at_ms = 0;
     std::vector<Item> items;
@@ -87,7 +89,9 @@ class SessionController {
   void log(std::string_view line) const;
 
   AppPorts ports_;
-  journal::RecordId routine_id_;
+  // What this screen asks of the screen's rules (plan 6b: the controllers take ScreenControl, so a double can stand in).
+  display::ScreenControl& screen_control_;
+  std::optional<journal::RecordId> routine_id_;
   int32_t variant_index_;
   int64_t hold_off_until_ms_;
   Hooks hooks_;
@@ -99,6 +103,8 @@ class SessionController {
   std::map<journal::RecordId, Values> values_;  // what the form was set to, per exercise, until logged
   std::optional<copy::CopyId> error_;
   bool is_holding_off_ = false;
+  bool is_keeping_screen_on_ = false;  // set_kept_on(true) was called: the destructor lets go
+  bool was_rest_over_ = false;         // the last update's rest had run out (the alert wakes once)
   std::optional<journal::RecordId> extra_set_id_;  // the set whose rest +1 MIN made longer
   int32_t extra_s_ = 0;
   uint32_t tick_ = 0;  // the newest posted tick; older ones do nothing

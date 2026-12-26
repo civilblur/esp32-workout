@@ -1,11 +1,26 @@
 /**
  * One routine (`WebRoutineEditor.dc.html`): name, short name, type and the exercises in session order, beside the
- * selected exercise and the rotation. SAVE writes the routine and the exercises changed here. Below 900 px the same
- * draft shows as `RoutinePhoneEditor`'s rows, with one exercise at a time in a sub-view of this page.
+ * selected exercise and the rotation. Where the two columns do not fit side by side, the selected exercise is a panel
+ * over the rows (`WebTablet.dc.html`), an entry of this page in the history as the phone's sub-view is. SAVE writes the
+ * routine and the exercises changed here. Below 900 px the same draft shows as `RoutinePhoneEditor`'s rows, with one
+ * exercise at a time in a sub-view of this page.
  */
 import { useEffect, useLayoutEffect, useRef, useId, useState, type MouseEvent } from 'react';
 
-import { SbBox, SbButton, SbCard, SbConfirm, SbField, SbHeading, SbPage, SbSegmented, SbText, useSbWidth } from '../../../ds';
+import {
+  SbBox,
+  SbButton,
+  SbCard,
+  SbConfirm,
+  SbField,
+  SbHeading,
+  SbLayer,
+  SbPage,
+  SbSegmented,
+  SbText,
+  useSbFits,
+  useSbWidth,
+} from '../../../ds';
 import { routineWrite, type Exercise } from '../../../model/records';
 import { useReplica, useSnapshot } from '../../../model/ReplicaProvider';
 import { StaleError, type Snapshot } from '../../../model/replica';
@@ -19,6 +34,7 @@ import { useLeaveGuard } from '../../useLeaveGuard';
 import { ExercisePickerLayer } from './ExercisePickerLayer';
 import { RotationLayer } from './RotationLayer';
 import { RotationTurns } from './RotationTurns';
+import { SelectedExerciseBody } from './SelectedExercisePanel';
 import {
   addExercise,
   asTaken,
@@ -40,6 +56,14 @@ import { SelectedExercisePanel } from './SelectedExercisePanel';
 import { draftSnapshot, draftVariantName, exerciseRows, rotationTurns, typeLabel } from './routineView';
 
 const words = copy.routines;
+/**
+ * The two columns side by side: the rows with a variant row's x in view (measured: 611 px of rows card), the gap and
+ * the selected exercise's 18rem (RESPONSIVE.md "Tablet"). Under it the rows scrolled sideways, so the exercise is a
+ * panel: at 1024 px beside the menu rail.
+ */
+const SIDE_BY_SIDE_PX = 928;
+/** The history entry of the selected exercise's panel (a row's own key is never this). */
+const PANEL_MARK = '#panel';
 const LIST = hrefOf({ name: 'routines' });
 
 /** What the page holds for one address. */
@@ -154,6 +178,10 @@ export function RoutineEditorPage({ id }: { id: string }) {
   const replica = useReplica();
   const snapshot = useSnapshot();
   const phone = useSbWidth() !== 'wide';
+  const { ref: splitRef, fits } = useSbFits(SIDE_BY_SIDE_PX);
+  // Until the columns' room is measured (before the first paint) neither, so no history entry is consumed on a guess.
+  const sideBySide = !phone && fits === true;
+  const panelMode = !phone && fits === false;
   const rotationId = useId();
   const now = useNow();
   const [held, setHeld] = useState(() => start(id, snapshot));
@@ -181,8 +209,10 @@ export function RoutineEditorPage({ id }: { id: string }) {
     phone && mark !== null && draft
       ? allRows(draft, draftSnapshot(draft, snapshot)).find((row) => row.key === mark)
       : undefined;
-  // An entry whose row is gone, or left on a wide screen, is consumed.
-  const orphan = mark !== null && draft !== null && !open;
+  const panelOpen = panelMode && mark === PANEL_MARK && draft !== null;
+  // An entry whose row is gone, or left at a width that does not show it, is consumed.
+  const decided = phone || fits !== null;
+  const orphan = decided && mark !== null && draft !== null && !open && !panelOpen;
   useLayoutEffect(() => {
     if (orphan) closeMark();
   }, [orphan]);
@@ -209,7 +239,9 @@ export function RoutineEditorPage({ id }: { id: string }) {
   const view = draftSnapshot(draft, snapshot);
   const variant = Math.min(held.variant, Math.max(routine.variants.length - 1, 0));
   const onScreen = [...exerciseRows(draft, view, 'main'), ...exerciseRows(draft, view, variant)];
-  const selectedId = onScreen.find((row) => row.exercise.id === held.selected)?.exercise.id ?? onScreen[0]?.exercise.id;
+  // As a panel, an exercise is selected only while its panel is open: no row stays marked once it closes.
+  const chosen = onScreen.find((row) => row.exercise.id === held.selected)?.exercise.id;
+  const selectedId = panelMode ? (panelOpen ? chosen : undefined) : (chosen ?? onScreen[0]?.exercise.id);
   const selected = view.exercises.find((e) => e.id === selectedId);
   const errors = held.tried ? validateRoutine(draft) : {};
   const isNew = held.fresh !== null;
@@ -234,6 +266,9 @@ export function RoutineEditorPage({ id }: { id: string }) {
         if (!row) closeMark();
         else if (mark === null) openMark(row.key);
         else replaceMark(row.key);
+      } else if (panelMode && exercise && mark === null) {
+        // As a panel, the wrong exercise's opens.
+        openMark(PANEL_MARK);
       }
       return patch({
         tried: true,
@@ -321,6 +356,24 @@ export function RoutineEditorPage({ id }: { id: string }) {
     }
   };
 
+  const status = isNew ? words.newStatus : unsaved ? copy.unsaved : undefined;
+  // The page's header and the selected exercise's panel (SAVE ROUTINE) share it: it saves the routine and its
+  // exercises.
+  const saveButton = (label: string) => (
+    <SbButton
+      label={label}
+      ariaLabel={isNew ? words.saveNewLabel : words.saveLabel(title)}
+      variant="primary"
+      disabled={!isNew && !unsaved}
+      loading={held.busy && !held.asking}
+      onClick={save}
+    />
+  );
+  const openPanel = (exerciseId: string) => {
+    patch({ selected: exerciseId });
+    if (mark === null) openMark(PANEL_MARK);
+  };
+
   return (
     <SbPage
       ref={page}
@@ -340,84 +393,79 @@ export function RoutineEditorPage({ id }: { id: string }) {
           />
         )
       }
-      status={isNew ? words.newStatus : unsaved ? copy.unsaved : undefined}
-      actions={
-        <SbButton
-          label={copy.save}
-          ariaLabel={isNew ? words.saveNewLabel : words.saveLabel(title)}
-          variant="primary"
-          disabled={!isNew && !unsaved}
-          loading={held.busy && !held.asking}
-          onClick={save}
-        />
-      }
+      status={status}
+      actions={saveButton(copy.save)}
     >
       {phone && held.problem && <Warning>{problems[held.problem]}</Warning>}
       {!phone ? (
-        <SbBox direction="row" gap="lg" align="start" wrap>
-          <SbBox direction="column" gap="lg" className="min-w-0 grow-[999] basis-[34rem]">
-            {held.problem && <Warning>{problems[held.problem]}</Warning>}
-            <SbBox direction="row" gap="md" align="start" wrap>
-              <SbField label={words.name} error={errors.name} className="grow-[2] basis-56">
-                <SbField.Input
-                  value={routine.name}
-                  onValueChange={(value) => change(setRoutineField(draft, 'name', value))}
-                />
-              </SbField>
-              <SbField label={words.short} error={errors.short} className="basis-28">
-                <SbField.Input
-                  value={routine.short ?? ''}
-                  onValueChange={(value) => change(setRoutineField(draft, 'short', value))}
-                />
-              </SbField>
-              <SbBox direction="column" gap="2xs">
-                {/* The switch is named; the caption is for the eye. */}
-                <SbText variant="label" tone="description" aria-hidden="true">
-                  {words.type}
-                </SbText>
-                <SbSegmented
-                  label={words.type}
-                  value={routine.type}
-                  options={[...ROUTINE_TYPES, ...type].map((value) => ({ value, label: typeLabel(value) }))}
-                  onValueChange={(value) => change(setRoutineField(draft, 'type', value))}
-                />
+        // Measured whatever it holds: the page column's own width. As a panel, the rotation comes under the rows.
+        <div ref={splitRef}>
+          <SbBox direction={panelMode ? 'column' : 'row'} gap="lg" align={panelMode ? 'stretch' : 'start'}>
+            <SbBox direction="column" gap="lg" className={panelMode ? 'min-w-0' : 'min-w-0 grow-[999] basis-[34rem]'}>
+              {held.problem && <Warning>{problems[held.problem]}</Warning>}
+              <SbBox direction="row" gap="md" align="start" wrap>
+                <SbField label={words.name} error={errors.name} className="grow-[2] basis-56">
+                  <SbField.Input
+                    value={routine.name}
+                    onValueChange={(value) => change(setRoutineField(draft, 'name', value))}
+                  />
+                </SbField>
+                <SbField label={words.short} error={errors.short} className="basis-28">
+                  <SbField.Input
+                    value={routine.short ?? ''}
+                    onValueChange={(value) => change(setRoutineField(draft, 'short', value))}
+                  />
+                </SbField>
+                <SbBox direction="column" gap="2xs">
+                  {/* The switch is named; the caption is for the eye. */}
+                  <SbText variant="label" tone="description" aria-hidden="true">
+                    {words.type}
+                  </SbText>
+                  <SbSegmented
+                    label={words.type}
+                    value={routine.type}
+                    options={[...ROUTINE_TYPES, ...type].map((value) => ({ value, label: typeLabel(value) }))}
+                    onValueChange={(value) => change(setRoutineField(draft, 'type', value))}
+                  />
+                </SbBox>
               </SbBox>
-            </SbBox>
-            <RoutineTable
-              draft={draft}
-              snapshot={view}
-              variant={variant}
-              selectedId={selectedId}
-              onChange={change}
-              onVariantChange={(next) => patch({ variant: next })}
-              onSelect={(exerciseId) => patch({ selected: exerciseId })}
-              onAdd={(to) => patch({ picking: to })}
-              onTyping={(typing) => patch({ typing })}
-            />
-          </SbBox>
-          <SbBox direction="column" gap="lg" className="min-w-0 grow basis-80">
-            {selected && (
-              <SelectedExercisePanel
-                key={selected.id}
-                snapshot={snapshot}
-                exercise={selected}
-                tried={held.tried}
-                onChange={(exercise) => change(editExercise(draft, snapshot, exercise.id, exercise))}
+              <RoutineTable
+                draft={draft}
+                snapshot={view}
+                variant={variant}
+                selectedId={selectedId}
+                onChange={change}
+                onVariantChange={(next) => patch({ variant: next })}
+                onSelect={(exerciseId) => patch({ selected: exerciseId })}
+                onOpen={panelMode ? openPanel : undefined}
+                onAdd={(to) => patch({ picking: to })}
+                onTyping={(typing) => patch({ typing })}
               />
-            )}
-            <SbCard title={words.rotation}>
-              <RotationTurns turns={turns} />
-              <SbBox>
-                <SbButton label={words.editRotation} onClick={() => patch({ rotating: true })} />
-              </SbBox>
-            </SbCard>
-            {record && (
-              <SbBox>
-                <SbButton variant="ghost" label={words.deleteRoutine} onClick={() => patch({ asking: true })} />
-              </SbBox>
-            )}
+            </SbBox>
+            <SbBox direction="column" gap="lg" className={panelMode ? 'min-w-0' : 'min-w-0 grow basis-72'}>
+              {sideBySide && selected && (
+                <SelectedExercisePanel
+                  key={selected.id}
+                  snapshot={snapshot}
+                  exercise={selected}
+                  tried={held.tried}
+                  onChange={(exercise) => change(editExercise(draft, snapshot, exercise.id, exercise))}
+                />
+              )}
+              <SbCard title={words.rotation}>
+                <RotationTurns turns={turns} />
+                <SbBox>
+                  <SbButton label={words.editRotation} onClick={() => patch({ rotating: true })} />
+                </SbBox>
+              </SbCard>
+              {record && (
+                <SbBox>
+                  <SbButton variant="ghost" label={words.deleteRoutine} onClick={() => patch({ asking: true })} />
+                </SbBox>
+              )}
+            </SbBox>
           </SbBox>
-        </SbBox>
+        </div>
       ) : open ? (
         <RoutineItemSubview
           key={open.key}
@@ -464,6 +512,33 @@ export function RoutineEditorPage({ id }: { id: string }) {
           )}
         </>
       )}
+      <SbLayer
+        open={panelOpen && selected !== undefined}
+        side="end"
+        title={selected?.name ?? ''}
+        // Back to the rows (the entry before the panel's): nothing is thrown away, the draft is the routine's.
+        onClose={() => closeMark()}
+        footer={
+          <SbBox direction="row" gap="md" align="center" justify="end" wrap>
+            {status && (
+              <SbText variant="body" tone="description" role="status">
+                {status}
+              </SbText>
+            )}
+            {saveButton(words.saveRoutine)}
+          </SbBox>
+        }
+      >
+        {selected && (
+          <SelectedExerciseBody
+            key={selected.id}
+            snapshot={snapshot}
+            exercise={selected}
+            tried={held.tried}
+            onChange={(exercise) => change(editExercise(draft, snapshot, exercise.id, exercise))}
+          />
+        )}
+      </SbLayer>
       {held.picking !== null && (
         <ExercisePickerLayer
           title={

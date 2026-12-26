@@ -39,6 +39,9 @@ Fields the server reads are in bold; others pass through untouched.
 | `handle` | `name`, `weight_g`, `count`, `is_default` |
 | `trigger` | reserved name |
 
+`weight_chip` is the wire name of a weight plate (GLOSSARY "Weight plate"; code and screens say `plate`). The kind, its
+keys, the server's stored rows and the seed ids keep it, so devices and records from before the rename keep syncing.
+
 Muscle group keys: `chest back shoulders biceps triceps forearms core quads hamstrings glutes calves traps`.
 
 ## The conflict rule (R9)

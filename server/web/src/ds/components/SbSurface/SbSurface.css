@@ -46,3 +46,17 @@
     background-color: rgb(var(--sb-color-accent-container));
   }
 }
+
+/* Motion: a cut surface's line draws in from the start when it appears, after its section's stagger. The frame's
+   paint is one solid layer that grows across; the face covers all of it but the 1 px edge, so only the line moves. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-component="SbSurface"][data-cut][data-outline] {
+      background-color: transparent;
+      background-image: linear-gradient(rgb(var(--sb-color-outline)), rgb(var(--sb-color-outline)));
+      background-repeat: no-repeat;
+      background-size: 100% 100%;
+      animation: sb-draw-frame var(--sb-duration-medium) var(--sb-easing-enter) var(--sb-page-section-delay, 0ms) backwards;
+    }
+  }
+}

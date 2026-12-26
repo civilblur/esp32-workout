@@ -5,11 +5,11 @@
 //   settings.about           the About page, and back to the list where it was
 //   settings.target          three taps on + write one record; HOME reads it
 //   settings.target_full      a full journal: the row goes back and the section says so
-//   settings.target_read_only, settings.chips.read_only  a journal that takes nothing: the line says why
-//   settings.chips            Weight chips: a row per chip, the steppers on one column
-//   settings.chips.add        ADD CHIP's layer; 1.25 kg becomes a row; SAVE writes one record
-//   settings.chips.discard    back after a change asks: CANCEL keeps it, DISCARD writes nothing
-//   settings.chips.full       a full journal: the page and its change stay, and it says so
+//   settings.target_read_only, settings.plates.read_only  a journal that takes nothing: the line says why
+//   settings.plates           Weight plates: a row per plate, the steppers on one column
+//   settings.plates.add       ADD PLATE's layer; 1.25 kg becomes a row; SAVE writes one record
+//   settings.plates.discard   back after a change asks: CANCEL keeps it, DISCARD writes nothing
+//   settings.plates.full      a full journal: the page and its change stay, and it says so
 //   settings.handles          Handles: the default tagged
 //   settings.handle           a new handle: the name page first, DONE, SAVE
 //   settings.handle.edit      the default: another one, DELETE HANDLE asks and deletes
@@ -114,11 +114,11 @@ void open_list() {
   expect_text("2 days");
   expect_text("3 days");
   expect_text("1 day");
-  expect_text("12 chips");
+  expect_text("12 plates");
   expect_text("2 handles");
   // A tap on a row that takes none presses nothing: tap_sim_text would fail it.
   expect(find_sim_tap_target("Weekly target") == nullptr, "an inert row's words take a tap");
-  expect(find_sim_tap_target("Weight chips") != nullptr, "a link's words take no tap");
+  expect(find_sim_tap_target("Weight plates") != nullptr, "a link's words take no tap");
   check_tab_layout("settings layout");
   check_state("settings");
   expect(get_area(get_row(0, 0)).x1 == 20, "the rows do not start at x 20");
@@ -151,7 +151,7 @@ void open_bottom() {
 void show_theme_row() {
   lv_obj_scroll_to_y(get_list(), 0, LV_ANIM_OFF);
   settle();
-  lv_obj_scroll_to_view_recursive(get_row(2, 0), LV_ANIM_OFF);
+  lv_obj_scroll_to_view_recursive(get_row(2, 4), LV_ANIM_OFF);  // Theme, under the screen's rules
   settle();
 }
 
@@ -314,20 +314,20 @@ void open_equipment(std::string_view row, const AppStart& start = {}) {
   tap(row);
 }
 
-int32_t get_chip_count(int32_t weight_g) {
+int32_t get_plate_count(int32_t weight_g) {
   int32_t count = 0;
-  for (const session::WeightChip& chip : get_sim_training()->get_state().chips) {
-    if (chip.weight_g == weight_g && !chip.is_hidden) count += chip.count;
+  for (const session::WeightPlate& plate : get_sim_training()->get_state().plates) {
+    if (plate.weight_g == weight_g && !plate.is_hidden) count += plate.count;
   }
   return count;
 }
 
-void open_chips() {
-  open_equipment("Weight chips");
-  expect_text("Weight chips");
+void open_plates() {
+  open_equipment("Weight plates");
+  expect_text("Weight plates");
   expect_text("2.5 kg");
   expect_text("0.5 kg");
-  expect_text("Add chip");
+  expect_text("Add plate");
   expect_text("09:41");
   expect_no_text("Unsaved changes");
   expect(!is_save_enabled(), "SAVE is ready with nothing changed");
@@ -336,82 +336,82 @@ void open_chips() {
     const lv_area_t second = get_area(get_step_button(1, button));
     expect(first.x1 == second.x1 && first.x2 == second.x2, "the steppers' buttons don't line up");
   }
-  check_page("settings chips");
+  check_page("settings plates");
 }
 
-void open_chips_add() {
-  open_equipment("Weight chips");
+void open_plates_add() {
+  open_equipment("Weight plates");
   const size_t before = count_records("weight_chip");
-  tap("Add chip");
+  tap("Add plate");
   expect_text("1.25 kg");
-  check_page("settings chips layer");
+  check_page("settings plates layer");
   tap("Add");
   expect_text("1.25 kg");
   expect_text("Unsaved changes");
-  expect(is_save_enabled(), "SAVE is not ready after a new chip");
-  expect(count_records("weight_chip") == before, "a chip was written before SAVE");
-  check_page("settings chips unsaved");
+  expect(is_save_enabled(), "SAVE is not ready after a new plate");
+  expect(count_records("weight_chip") == before, "a plate was written before SAVE");
+  check_page("settings plates unsaved");
   tap("Save");
   expect(count_records("weight_chip") == before + 1, "SAVE did not write one record");
-  expect(get_chip_count(1250) == 1, "the new chip is not stored");
+  expect(get_plate_count(1250) == 1, "the new plate is not stored");
   expect_text("1.25 kg");
   expect_no_text("Unsaved changes");
   // Count 0 and SAVE: hidden, and the row goes; adding the weight brings the same record back.
   tap_page_step(1, 0);
   tap("Save");
   expect_no_text("1.25 kg");
-  expect(get_chip_count(1250) == 0, "a chip at count 0 is still shown");
-  const size_t chips = get_sim_training()->get_state().chips.size();
-  tap("Add chip");
+  expect(get_plate_count(1250) == 0, "a plate at count 0 is still shown");
+  const size_t plates = get_sim_training()->get_state().plates.size();
+  tap("Add plate");
   tap("Add");
   tap("Save");
-  expect(get_sim_training()->get_state().chips.size() == chips, "the weight got a second record");
-  expect(get_chip_count(1250) == 1, "the chip did not come back");
+  expect(get_sim_training()->get_state().plates.size() == plates, "the weight got a second record");
+  expect(get_plate_count(1250) == 1, "the plate did not come back");
   tap_back();
-  expect_text("13 chips");
+  expect_text("13 plates");
 }
 
-void open_chips_discard() {
-  open_equipment("Weight chips");
+void open_plates_discard() {
+  open_equipment("Weight plates");
   const size_t before = count_records("weight_chip");
   tap_page_step(0, 2);
   expect_text("5");
   expect_text("Unsaved changes");
   tap_back();
   expect_text("Discard changes?");
-  check_page("settings chips discard");
+  check_page("settings plates discard");
   tap("Cancel");
   expect_text("5");
   expect_text("Unsaved changes");
   tap_back();
   tap("Discard");
   expect_text("Weekly target");
-  expect_text("12 chips");
+  expect_text("12 plates");
   expect(count_records("weight_chip") == before, "a discarded change was written");
   // And again, for the screenshot.
-  tap("Weight chips");
+  tap("Weight plates");
   tap_page_step(0, 2);
   tap_back();
 }
 
-void open_chips_full() {
-  open_equipment("Weight chips", {.is_journal_full = true});
+void open_plates_full() {
+  open_equipment("Weight plates", {.is_journal_full = true});
   tap_page_step(0, 2);
   expect_no_text("Not saved. Try again");
   tap("Save");
   expect_text("Not saved. Try again");
   expect_text("5");
   expect_text("Unsaved changes");
-  check_page("settings chips full");
+  check_page("settings plates full");
 }
 
-void open_chips_read_only() {
-  open_equipment("Weight chips", {.is_journal_read_only = true});
+void open_plates_read_only() {
+  open_equipment("Weight plates", {.is_journal_read_only = true});
   tap_page_step(0, 2);
   tap("Save");
   expect_text("Newer log version. Nothing is saved");
   expect_no_text("Not saved. Try again");
-  check_page("settings chips read only");
+  check_page("settings plates read only");
 }
 
 void open_handles() {
@@ -475,11 +475,11 @@ void open_handle() {
 }
 
 // The layer and the name page on their own, for the screenshots.
-void open_chips_layer() {
-  open_equipment("Weight chips");
-  tap("Add chip");
+void open_plates_layer() {
+  open_equipment("Weight plates");
+  tap("Add plate");
   expect_text("1.25 kg");
-  check_page("settings chips layer shot");
+  check_page("settings plates layer shot");
 }
 
 void open_handle_name() {
@@ -736,17 +736,17 @@ void add_sim_scenarios_settings(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "settings.target", open_target);
   add_sim_scenario(scenarios, "settings.target_full", open_target_full);
   add_sim_scenario(scenarios, "settings.target_read_only", open_target_read_only);
-  add_sim_scenario(scenarios, "settings.chips", open_chips);
-  add_sim_scenario(scenarios, "settings.chips.add", open_chips_add);
-  add_sim_scenario(scenarios, "settings.chips.discard", open_chips_discard);
-  add_sim_scenario(scenarios, "settings.chips.full", open_chips_full);
-  add_sim_scenario(scenarios, "settings.chips.read_only", open_chips_read_only);
+  add_sim_scenario(scenarios, "settings.plates", open_plates);
+  add_sim_scenario(scenarios, "settings.plates.add", open_plates_add);
+  add_sim_scenario(scenarios, "settings.plates.discard", open_plates_discard);
+  add_sim_scenario(scenarios, "settings.plates.full", open_plates_full);
+  add_sim_scenario(scenarios, "settings.plates.read_only", open_plates_read_only);
   add_sim_scenario(scenarios, "settings.handles", open_handles);
   add_sim_scenario(scenarios, "settings.handle", open_handle);
   add_sim_scenario(scenarios, "settings.handle.edit", open_handle_edit);
   add_sim_scenario(scenarios, "settings.handle.name", open_handle_name);
   add_sim_scenario(scenarios, "settings.handle.new", open_handle_new);
-  add_sim_scenario(scenarios, "settings.chips.layer", open_chips_layer);
+  add_sim_scenario(scenarios, "settings.plates.layer", open_plates_layer);
   add_sim_scenario(scenarios, "settings.wifi", open_wifi_joined);
   add_sim_scenario(scenarios, "settings.wifi.confirm", open_wifi_confirm);
   add_sim_scenario(scenarios, "settings.wifi.join", open_wifi_join);

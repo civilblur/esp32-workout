@@ -117,10 +117,26 @@ export const textSteps: Record<SbTextSize, number> = {
 export const spaceSteps: Record<SpaceStep, number> = { '2xs': 4, xs: 8, sm: 12, md: 16, lg: 24, xl: 32 };
 
 /** The widest a page and a layer grow (RESPONSIVE.md). */
-const widthSteps = { page: '1200px', layer: '26rem' };
+const widthSteps = { page: '1200px', layer: '26rem', panel: '28rem' };
 
-/** ms. */
-const durationSteps = { short: 150, medium: 300 };
+/**
+ * ms. One motion's length (DESIGN-LANGUAGE "Motion": 150–300 ms); `long` is the one-shot scan line's alone, the
+ * named exception.
+ */
+const durationSteps = { short: 150, medium: 300, long: 600 };
+
+/** ms. How far apart the parts of one motion start: a page's sections (`stagger`), a chart's columns (`wave`). */
+const delaySteps = { stagger: 40, wave: 6 };
+
+/**
+ * Cubic Bézier control points: `enter` slows into place, `exit` speeds away, `move` goes from one place to another
+ * (the side menu's marker).
+ */
+const easingSteps: Record<'enter' | 'exit' | 'move', [number, number, number, number]> = {
+  enter: [0.2, 0, 0, 1],
+  exit: [0.4, 0, 1, 1],
+  move: [0.4, 0, 0.2, 1],
+};
 
 /** How much `on-surface` the state layer lays over a hovered control: the accent fade's faintest step. */
 const HOVER_OPACITY = 0.06;
@@ -237,6 +253,8 @@ export function renderTokensCss(): string {
       ];
     }),
     ...Object.entries(durationSteps).map(([step, ms]) => `--sb-duration-${step}: ${ms}ms`),
+    ...Object.entries(delaySteps).map(([step, ms]) => `--sb-delay-${step}: ${ms}ms`),
+    ...Object.entries(easingSteps).map(([step, points]) => `--sb-easing-${step}: cubic-bezier(${points.join(', ')})`),
     `--sb-opacity-hover: ${HOVER_OPACITY}`,
     // The top of the area under a line, for SVG stops (the CSS gradient token cannot paint a shape).
     `--sb-opacity-area: ${ACCENT_AREA[0]![0]}`,
@@ -272,6 +290,8 @@ export function renderValuesTs(): string {
     }),
     constant('textValues', 'Record<SbTextSize, number>', textSteps),
     constant('spaceValues', "Record<Exclude<SbSpacing, 'none'>, number>", spaceSteps),
-    constant('durationValues', "Record<'short' | 'medium', number>", durationSteps),
+    constant('durationValues', "Record<'short' | 'medium' | 'long', number>", durationSteps),
+    constant('delayValues', "Record<'stagger' | 'wave', number>", delaySteps),
+    constant('easingValues', "Record<'enter' | 'exit' | 'move', [number, number, number, number]>", easingSteps),
   ].join('\n');
 }

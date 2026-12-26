@@ -1,5 +1,5 @@
 /**
- * The weight chips and handles (`WebEquipment.dc.html`), with the load of one dumbbell drawn from what is typed.
+ * The weight plates and handles (`WebEquipment.dc.html`), with the load of one dumbbell drawn from what is typed.
  * SAVE writes the changed rows in one batch.
  */
 import { useState } from 'react';
@@ -11,7 +11,7 @@ import { copy } from '../../copy';
 import { hrefOf } from '../../router';
 import { Warning } from '../../ServerBanner';
 import { useLeaveGuard } from '../../useLeaveGuard';
-import { ChipsCard } from './ChipsCard';
+import { PlatesCard } from './PlatesCard';
 import {
   equipmentErrors,
   equipmentWrites,
@@ -95,7 +95,7 @@ export function EquipmentPage() {
       <SbBox direction="column" gap="lg">
         {held.problem && <Warning>{held.problem === 'stale' ? copy.stale : copy.saveFailed}</Warning>}
         <SbBox direction="row" gap="lg" align="stretch" wrap>
-          <ChipsCard draft={draft} errors={errors} onChange={change} />
+          <PlatesCard draft={draft} errors={errors} onChange={change} />
           <HandlesCard draft={draft} errors={errors} onChange={change} />
         </SbBox>
         <LoadCard draft={draft} />

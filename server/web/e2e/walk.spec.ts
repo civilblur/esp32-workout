@@ -15,8 +15,8 @@ import { SIZES } from './sizes';
 test.describe.configure({ mode: 'serial' });
 
 const USERNAME = 'e2e';
-/** A throwaway, for a server that lives as long as the run. */
-const PASSWORD = randomBytes(12).toString('hex');
+/** A throwaway, for a server that lives as long as the run (`servers.ts`); the motion spec logs in with it too. */
+const PASSWORD = process.env.E2E_PASSWORD!;
 
 let page: Page;
 let api: APIRequestContext;
@@ -159,12 +159,21 @@ async function expectBackOnOneLine() {
   expect(await backLabel(), 'the back label').toEqual({ lines: 1, broken: [] });
 }
 
+/**
+ * Loads the page anew and waits until the app is in: past the boot check (its brand heading alone), the app frame with
+ * its menu. That wait has no time of its own, only the test's: a busy machine can make the boot slow.
+ */
+async function reload() {
+  await page.reload();
+  await expect(page.getByRole('navigation', { name: copy.nav.main })).toBeVisible({ timeout: 0 });
+}
+
 /** SAVE, then wait until the server holds `expected` and the page has nothing unsaved; then load the page anew. */
 async function save(control: Locator, read: () => Promise<unknown>, expected: unknown) {
   await control.click();
   await expect.poll(read).toEqual(expected);
   await expect(control).toBeDisabled();
-  await page.reload();
+  await reload();
 }
 
 // Playwright wants the fixtures' pattern, empty as it is.
@@ -231,6 +240,13 @@ test('dashboard', async () => {
   await expect(region(words.next).getByRole('img')).toHaveCount(0);
   const barBox = (await bar.boundingBox())!;
   expect(barBox.height).toBeGreaterThanOrEqual(72);
+  // Its text lines up with the page's edge at every width (web-app.md).
+  const barLabel = bar.getByText(words.next, { exact: true });
+  const textEdge = async () => [(await barLabel.boundingBox())!.x, (await region(words.thisWeek).boundingBox())!.x];
+  {
+    const [label, edge] = await textEdge();
+    expect(label, "the bar's text starts at the page edge").toBe(edge);
+  }
   if (phone) {
     expect(barBox.x).toBe(0);
     expect(barBox.width).toBe(page.viewportSize()!.width);
@@ -244,6 +260,8 @@ test('dashboard', async () => {
     await expect(page.locator('[data-component="SbPage"]')).toHaveAttribute('data-width', 'medium');
     const medium = (await region(words.next).boundingBox())!;
     expect([medium.x, medium.width], 'the line at 700 px').toEqual([0, 700]);
+    const [label, edge] = await textEdge();
+    expect(label, "the bar's text starts at the page edge at 700 px").toBe(edge);
     await page.setViewportSize(size);
     await expect(page.locator('[data-component="SbPage"]')).toHaveAttribute('data-width', 'wide');
   }
@@ -279,7 +297,7 @@ test('every page in the menu', async () => {
   await shot('exercises');
 
   await open('equipment');
-  await expect(heading(copy.equipment.chips, 2)).toBeVisible();
+  await expect(heading(copy.equipment.plates, 2)).toBeVisible();
   await shot('equipment');
 
   await open('settings');
@@ -336,14 +354,14 @@ test('an exercise is renamed and renamed back', async () => {
   await button(copy.exercises.saveLabel(before)).click();
   await expect.poll(name).toBe(after);
   await expect(button(copy.exercises.saveLabel(after))).toBeDisabled();
-  await page.reload();
+  await reload();
   await expect(input).toHaveValue(after);
 
   await input.fill(before);
   await button(copy.exercises.saveLabel(after)).click();
   await expect.poll(name).toBe(before);
   await expect(button(copy.exercises.saveLabel(before))).toBeDisabled();
-  await page.reload();
+  await reload();
   await expect(input).toHaveValue(before);
 });
 
@@ -368,7 +386,7 @@ test("an exercise's steps are read, changed and put back", async () => {
   await steps.fill(after);
   await button(copy.exercises.saveLabel(record.data.name as string)).click();
   await expect.poll(how).toBe(after);
-  await page.reload();
+  await reload();
   await expect(steps).toHaveValue(after);
 
   await steps.fill(before);
@@ -434,7 +452,7 @@ test("a routine's rest is changed", async () => {
       await button(copy.routines.saveLabel(current)).click();
       await expect.poll(async () => (await byId(routine.id)).data.name).toBe(long);
       await expect(button(copy.routines.saveLabel(long))).toBeDisabled();
-      await page.reload();
+      await reload();
       current = long;
       await page.locator(`[data-row="main:${first.exercise_id}:0"]`).click();
       await button(copy.exercises.restLonger).first().click();
@@ -577,16 +595,16 @@ test('a drag near the edge scrolls the page, and a cancel puts the row back', as
   if (phone) await button(copy.routines.done).click();
 });
 
-test("a chip's count is changed", async () => {
-  const chip = await stored((each) => each.kind === 'weight_chip' && !each.hidden);
-  const chipName = copy.equipment.kgValue(formatKg(chip.data.weight_g as number));
-  const after = (chip.data.count as number) + 1;
-  const count = spin(copy.equipment.chipsOwned(chipName));
+test("a plate's count is changed", async () => {
+  const plate = await stored((each) => each.kind === 'weight_chip' && !each.hidden);
+  const plateName = copy.equipment.kgValue(formatKg(plate.data.weight_g as number));
+  const after = (plate.data.count as number) + 1;
+  const count = spin(copy.equipment.platesOwned(plateName));
 
   await open('equipment');
-  await button(copy.equipment.moreChips(chipName)).click();
+  await button(copy.equipment.morePlates(plateName)).click();
   await expect(count).toHaveAttribute('aria-valuenow', String(after));
-  await save(button(copy.equipment.saveLabel), async () => (await byId(chip.id)).data.count, after);
+  await save(button(copy.equipment.saveLabel), async () => (await byId(plate.id)).data.count, after);
   await expect(count).toHaveAttribute('aria-valuenow', String(after));
   await shot('equipment-saved');
 });
@@ -654,7 +672,7 @@ test('the dashboard bar with a long name: a reason, then a running session', asy
     ...doneAt(a, Date.now() - 5 * 86_400_000),
     ...doneAt(b, Date.now() - 3 * 3_600_000),
   ]);
-  await page.reload();
+  await reload();
   const next = page.getByRole('region', { name: words.next, exact: true });
   await expect(next.getByText(long)).toBeVisible();
   // The reason, on the label line or under NEXT, never cut.
@@ -663,7 +681,7 @@ test('the dashboard bar with a long name: a reason, then a running session', asy
   await shot('dashboard-reason');
 
   await write(doneAt(a, Date.now()));
-  await page.reload();
+  await reload();
   const running = page.getByRole('region', { name: words.inProgress, exact: true });
   await expect(running.getByText(words.setsLogged(1), { exact: true })).toBeVisible();
   await expect(running.getByText(long)).toBeVisible();

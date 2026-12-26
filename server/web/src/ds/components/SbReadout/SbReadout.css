@@ -1,0 +1,26 @@
+/* Motion: with `countUp`, the figure counts up from 0 once when it appears, after its section's stagger. The counter
+   is drawn over the figure, which is clear meanwhile and keeps its width, so nothing beside it moves. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-component="SbReadout"] [data-part="count"] {
+      --sb-readout-count: var(--sb-readout-count-end);
+      position: relative;
+      counter-reset: sb-count var(--sb-readout-count);
+      animation: sb-count var(--sb-duration-medium) var(--sb-easing-enter) var(--sb-page-section-delay, 0ms) backwards;
+    }
+
+    [data-component="SbReadout"] [data-part="figure"] {
+      animation: sb-count-hide var(--sb-duration-medium) linear var(--sb-page-section-delay, 0ms) backwards;
+    }
+
+    [data-component="SbReadout"] [data-part="count"]::after {
+      /* Empty alt text: a screen reader reads the figure itself, never the counter over it. */
+      content: counter(sb-count) / "";
+      position: absolute;
+      inset-inline-start: 0;
+      top: 0;
+      visibility: hidden;
+      animation: sb-count-show var(--sb-duration-medium) linear var(--sb-page-section-delay, 0ms) backwards;
+    }
+  }
+}

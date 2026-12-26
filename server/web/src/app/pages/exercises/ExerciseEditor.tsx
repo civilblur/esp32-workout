@@ -1,4 +1,4 @@
-/** One exercise's form (`WebExercises.dc.html`): a panel beside the list, or the phone's page. */
+/** One exercise's form (`WebExercises.dc.html`): a panel beside the list, the editor panel over it, or the phone's page. */
 import { SbBox, SbButton, SbCard, SbDivider, SbField, SbStepper, SbText } from '../../../ds';
 import type { Exercise } from '../../../model/records';
 import type { Snapshot } from '../../../model/replica';
@@ -24,9 +24,12 @@ interface EditorProps {
   wide: boolean;
   /** Wide: the panel's title. */
   title: string;
+  /** In the editor panel (`WebTablet.dc.html`), whose header has the title: no card of its own. @default false */
+  bare?: boolean;
 }
 
-export function ExerciseEditor({ wide, title, ...form }: EditorProps) {
+export function ExerciseEditor({ wide, title, bare = false, ...form }: EditorProps) {
+  if (bare) return <Form wide {...form} />;
   if (!wide) {
     return (
       <SbBox direction="column" gap="md">

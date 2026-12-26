@@ -86,13 +86,14 @@ Built so far (firmware base, look, domain, screens and sync; features: `docs/fea
 | `journal` | The logged sets on LittleFS: records, month files, the writer task (device only) |
 | `exercises` | Exercises, muscle groups and pairs, the `exercise` record, kg text, muscle icons and exercise pictures, the exercise editor |
 | `routines` | Routines, variants, rotation and their records, the routine draft, the ROUTINES tab and the routine editor |
-| `session` | Sessions, logged sets, handles and weight chips and their records, the rest timer, dumbbell loads, the session screen and its layers |
+| `session` | Sessions, logged sets, handles and weight plates and their records, the rest timer, dumbbell loads, the session screen and its layers |
 | `media` | The media port (the player), the MUSIC tab and the session's media bar |
 | `history` | Training settings (the `settings` record), training days, the heat map, the home summary, the HOME screen, the stats model and the STATS tab |
-| `settings` | The SETTINGS tab, About, weight chips, handles, the Wi-Fi page and the theme |
+| `settings` | The SETTINGS tab, About, weight plates, handles, the Wi-Fi page and the theme |
 | `suggestion` | The next routine and its reason |
 | `reminder` | Reminder and heads-up |
-| `board` | Panel, touch, backlight, crash count in RTC memory, serial reader (device only) |
+| `display` | The screen's rules: brightness, screen timeout, auto-dim and its fade, sleep schedule, presence input, kept on, alert wakes (`ScreenService`), the SCREEN pages (`docs/features/display.md`) |
+| `board` | Panel, touch, backlight (11-bit LEDC through the backlight curve), crash count in RTC memory, serial reader (device only) |
 | `app_shell` | The status bar, content area and five-tab bar (home, routines, stats, music, settings) |
 | `setup` | First-run Wi-Fi setup screens |
 | `app` | Start plan (crash count, safe start), the boot sequence (the boot screen, the Wi-Fi join on it, the training coefficient), page stack, serial commands, record times, the setup, session and tab controllers (HOME, ROUTINES and its editors, STATS, MUSIC, SETTINGS and its pages), the media slot's hold, Home Assistant's start (`app/service/ha_start.h`); `app::start_app` |

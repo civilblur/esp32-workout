@@ -149,15 +149,22 @@ panel's SPI stayed active; here that SPI is gone after init.
 | Bus / pixel | 16-bit RGB565 on the bus; panel COLMOD `0x60` (RGB666), colour order RGB | all |
 | ST7701S SPI | 3-wire, 9-bit (D/C bit), mode 0, 500 kHz | Espressif, Sunton board file |
 | GT911 | I2C address 0x5D (0x14 tried as fallback), 400 kHz | Sunton board file, Espressif |
-| Backlight | LEDC 8-bit, 25 kHz, 100 % = duty 256 (fully on) | Espressif used 1 kHz: audible whine below 100 % on this board (owner, 2026-11-15) |
+| Backlight | LEDC 11-bit (the most the 80 MHz clock gives at 25 kHz: 80 MHz / 25 kHz = 3200 counts), 25 kHz, 100 % = duty 2048 (fully on); each level goes through the backlight curve (`board/model/backlight_curve.h`) | Espressif used 1 kHz: audible whine below 100 % on this board (owner, 2026-11-15); 11 bits and the curve from esp32-music-display (2026-12-25) |
 
 **Backlight whine (fixed 2026-11-15, owner: "inaudible now").** At 1 kHz PWM (Espressif's example value) the board
 made a constant high-pitched noise whenever the backlight was below 100 %: silent with the screen off and at 100 %, back
 whenever auto-dim lowered the level (which looked like "after leaving settings" or "after some time"; a tap undimmed it).
 Cause: each PWM edge switches the backlight's LED current, and the inductor and ceramic capacitors in its supply
 vibrate at the PWM frequency and its harmonics; 1 kHz is in the middle of human hearing. At 100 % there were almost no
-edges, so no sound. Fix: 25 kHz (`kBacklightPwmHz`), above hearing; 8-bit LEDC still fits easily. 100 % is now duty 256
-of 256 (fully on: 255 left a short off pulse every cycle). Not chosen: a black overlay for dimming (wastes power,
+edges, so no sound. Fix: 25 kHz (`kBacklightPwmHz`), above hearing. 100 % is duty 2^bits of 2^bits (fully on: one
+less left a short off pulse every cycle).
+
+**11 bits and the curve (2026-12-25, from esp32-music-display, the same board).** The LEDC runs at 11 bits (duty 0 …
+2048), the most its 80 MHz clock allows at 25 kHz. Every level (the brightness, auto-dim, each step of the dim fade)
+is turned into the LED's power by `board::to_backlight_power_pct`: 5 + 95 × ((level − 5) / 95)^2.2 above 5 %; 0, 5
+and 100 % keep theirs (GLOSSARY "Backlight curve"; owner on esp32-music-display: low settings looked too bright on a
+linear duty). Why 11 bits: the dim fade's 100 ms steps near the 5 % end must stay under 1.5 % of the light, and 8 bits
+(steps of 8 % there) showed. Duties: 5 % → 102, 10 % → 105 (5.15 % power), 40 % → about 15 % power, 100 % → 2048. Not chosen: a black overlay for dimming (wastes power,
 loses contrast) and hardware filtering (not needed). If the lowest levels ever look uneven or brighter than expected
 (slow switching at short pulses), ~20 kHz is the fallback; don't go back to an audible frequency.
 

@@ -1,10 +1,19 @@
-import { useId, useMemo, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type Ref } from 'react';
+import {
+  useId,
+  useMemo,
+  type CSSProperties,
+  type HTMLAttributes,
+  type KeyboardEvent,
+  type MouseEvent,
+  type Ref,
+} from 'react';
 import { ChartTable } from '../../foundation/chart/ChartTable';
 import { ChartTooltip } from '../../foundation/chart/ChartTooltip';
 import { formatValue } from '../../foundation/chart/format';
 import { useChartCursor } from '../../foundation/chart/useChartCursor';
 import { useElementWidth } from '../../foundation/chart/useElementWidth';
 import { cx } from '../../foundation/cx';
+import { CHART_ENTER_MS, useSbEntering } from '../../foundation/motion';
 import { useSbMessages } from '../../foundation/SbProvider';
 import { SbBox } from '../SbBox';
 import { SbText } from '../SbText';
@@ -108,6 +117,7 @@ export function SbPointChart({
   const { ref: plotRef, width } = useElementWidth();
   const selected = points.findIndex((point) => point.key === selectedKey);
   const { active, hover, restore, markProps } = useChartCursor(points.length, selected);
+  const entering = useSbEntering(CHART_ENTER_MS);
   const lg = size === 'lg';
   const { plot, top, radius } = SIZES[size];
   const base = top + plot;
@@ -126,6 +136,9 @@ export function SbPointChart({
   const yOf = (value: number) => base - ((value - low) / (high - low)) * plot;
   const xs = points.map((point) => left + scaleX(point.day, first, last, inner));
   const line = points.map((point, i) => `${xs[i]},${yOf(point.value)}`).join(' ');
+  // How far along the plot a point is (0 to 1), for the entrance: it shows when the line reaches it.
+  const along = (i: number) => (inner > 0 ? (xs[i]! - left) / inner : 0);
+  const motion = (style: Record<string, number>) => (entering ? (style as CSSProperties) : undefined);
   // Points closer than their own size shrink, so ten years still read as a line.
   const dense = points.length > 1 && inner / (points.length - 1) < radius * 2;
   const ticks = thinTicks(monthTicks(first, last, messages.months), inner, MONTH_GAP);
@@ -179,6 +192,7 @@ export function SbPointChart({
     className: cx('sb-chart', className),
     'data-component': 'SbPointChart',
     'data-size': size,
+    'data-entering': entering || undefined,
   } as const;
   if (points.length === 0) {
     return (
@@ -256,6 +270,8 @@ export function SbPointChart({
                     x={xs[i]}
                     y={yOf(points[i]!.value) - 12}
                     textAnchor="middle"
+                    data-part="value"
+                    style={motion({ '--sb-chart-along': along(i) })}
                   >
                     {points[i]!.valueLabel}
                   </text>
@@ -285,6 +301,7 @@ export function SbPointChart({
                     cx={xs[i]}
                     cy={yOf(point.value)}
                     r={r}
+                    style={motion({ '--sb-chart-along': along(i) })}
                     onClick={
                       selectable
                         ? (event) => {

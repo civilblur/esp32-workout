@@ -17,7 +17,7 @@ namespace {
 
 SettingsInput make_input() {
   return {.settings = history::make_seed_settings(),
-          .chip_count = 12,
+          .plate_count = 12,
           .handle_count = 1,
           .wifi_name = "Hemma",
           .theme = Theme::dark,
@@ -48,7 +48,7 @@ TEST_CASE("settings_view.sections_and_values") {
   CHECK(find_row(view, RowId::weekly_target).value == "2 days");
   CHECK(find_row(view, RowId::remind_after).value == "3 days");
   CHECK(find_row(view, RowId::heads_up).value == "1 day");
-  CHECK(find_row(view, RowId::weight_chips).value == "12 chips");
+  CHECK(find_row(view, RowId::weight_plates).value == "12 plates");
   CHECK(find_row(view, RowId::handles).value == "1 handle");
   CHECK(find_row(view, RowId::wifi).value == "Hemma");
   CHECK(find_row(view, RowId::about).value == "V0.0.0");
@@ -99,4 +99,35 @@ TEST_CASE("settings_view.home_assistant_row_between_wifi_and_server") {
   CHECK(rows[1].is_value_warn);
   CHECK(rows[2].id == RowId::server);
   CHECK_FALSE(rows[2].is_value_warn);
+}
+
+TEST_CASE("settings_view.screen_rows") {
+  SettingsInput input = make_input();
+  input.screen = {.brightness = "75 %",
+                  .auto_dim = "60 s",
+                  .timeout = "30 s",
+                  .can_shorten_timeout = false,
+                  .can_lengthen_timeout = true,
+                  .sleep = "23:00–07:00",
+                  .notice = "The screen turns off before it would dim.",
+                  .is_auto_dim_warn = true};
+  const SettingsView view = make_settings_view(input);
+  const auto& rows = view.sections[2].rows;
+  REQUIRE(rows.size() == 5);
+  CHECK(rows[0].label == "Brightness");
+  CHECK(rows[0].kind == RowKind::link);
+  CHECK(rows[0].value == "75 %");
+  CHECK(rows[1].label == "Auto-dim");
+  CHECK(rows[1].value == "60 s");
+  CHECK(rows[1].is_value_warn);
+  CHECK_FALSE(rows[0].is_value_warn);
+  CHECK(rows[2].label == "Screen off after");
+  CHECK(rows[2].kind == RowKind::stepper);
+  CHECK(rows[2].value == "30 s");
+  CHECK_FALSE(rows[2].can_less);
+  CHECK(rows[2].can_more);
+  CHECK(rows[3].label == "Sleep");
+  CHECK(rows[3].value == "23:00–07:00");
+  CHECK(rows[4].id == RowId::theme);
+  CHECK(view.sections[2].notice == "The screen turns off before it would dim.");
 }

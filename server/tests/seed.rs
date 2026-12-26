@@ -29,8 +29,8 @@ const ROUTINE_B: &str = "6d2f1c399b65dab6321179a97a869753";
 const ROTATION: &str = "74d6a05d3fc075f17322ad6a1afd22e9";
 const SETTINGS: &str = "e4e53ab7f7349569bc7546f9eccb9f85";
 const HANDLE: &str = "fa55a31ece0774cfa4bb0b35f2e83728";
-const CHIP_25: &str = "4b6aae042a530bc5ea1185759cfcd939";
-const CHIP_05: &str = "428541612856651d83fe18dc85905c1a";
+const PLATE_25: &str = "4b6aae042a530bc5ea1185759cfcd939";
+const PLATE_05: &str = "428541612856651d83fe18dc85905c1a";
 
 fn ex(slug: &str) -> String {
     EXERCISES
@@ -71,8 +71,8 @@ fn seed_ids_follow_the_rule() {
     all.push(("rotation", "main", ROTATION));
     all.push(("settings", "main", SETTINGS));
     all.push(("handle", "default", HANDLE));
-    all.push(("weight_chip", "2.5", CHIP_25));
-    all.push(("weight_chip", "0.5", CHIP_05));
+    all.push(("weight_chip", "2.5", PLATE_25));
+    all.push(("weight_chip", "0.5", PLATE_05));
     assert_eq!(all.len(), 22);
     let recs = seed_records();
     for (kind, slug, id) in all {
@@ -110,8 +110,8 @@ fn equipment_seeds_match_the_device() {
         find(HANDLE).data,
         json!({"name": "Dumbbell handle", "weight_g": 1250, "count": 2, "is_default": true})
     );
-    assert_eq!(find(CHIP_25).data, json!({"weight_g": 2500, "count": 4}));
-    assert_eq!(find(CHIP_05).data, json!({"weight_g": 500, "count": 8}));
+    assert_eq!(find(PLATE_25).data, json!({"weight_g": 2500, "count": 4}));
+    assert_eq!(find(PLATE_05).data, json!({"weight_g": 500, "count": 8}));
 }
 
 #[test]

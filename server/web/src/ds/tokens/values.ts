@@ -81,7 +81,34 @@ export const spaceValues: Record<Exclude<SbSpacing, 'none'>, number> = {
   "xl": 32
 };
 
-export const durationValues: Record<'short' | 'medium', number> = {
+export const durationValues: Record<'short' | 'medium' | 'long', number> = {
   "short": 150,
-  "medium": 300
+  "medium": 300,
+  "long": 600
+};
+
+export const delayValues: Record<'stagger' | 'wave', number> = {
+  "stagger": 40,
+  "wave": 6
+};
+
+export const easingValues: Record<'enter' | 'exit' | 'move', [number, number, number, number]> = {
+  "enter": [
+    0.2,
+    0,
+    0,
+    1
+  ],
+  "exit": [
+    0.4,
+    0,
+    1,
+    1
+  ],
+  "move": [
+    0.4,
+    0,
+    0.2,
+    1
+  ]
 };

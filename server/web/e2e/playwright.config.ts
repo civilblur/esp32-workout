@@ -13,13 +13,32 @@ export default defineConfig({
   reporter: 'list',
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  projects: SIZES.map(({ name, width, height, mobile, port }) => ({
-    name,
-    use: {
-      baseURL: `http://127.0.0.1:${port}`,
-      viewport: { width, height },
-      isMobile: mobile,
-      hasTouch: mobile,
+  // The walk runs with reduced motion, so every frame it looks at is the end state; the motion spec runs after it on
+  // the same server, with motion on.
+  projects: [
+    ...SIZES.flatMap(({ name, width, height, mobile, port }) => {
+      const use = {
+        baseURL: `http://127.0.0.1:${port}`,
+        viewport: { width, height },
+        isMobile: mobile,
+        hasTouch: mobile,
+      };
+      return [
+        { name, testMatch: 'walk.spec.ts', use: { ...use, reducedMotion: 'reduce' as const } },
+        {
+          name: `${name}-motion`,
+          testMatch: 'motion.spec.ts',
+          dependencies: [name],
+          use: { ...use, reducedMotion: 'no-preference' as const },
+        },
+      ];
+    }),
+    // Its own sizes and its own Chromium (with scrollbars), on the desktop server after the motion spec seeded it.
+    {
+      name: 'layout',
+      testMatch: 'layout.spec.ts',
+      dependencies: ['desktop-motion'],
+      use: { baseURL: `http://127.0.0.1:${SIZES[0].port}` },
     },
-  })),
+  ],
 });

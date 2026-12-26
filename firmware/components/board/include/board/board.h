@@ -16,8 +16,13 @@ namespace board {
 // LVGL calls from any other task go between lvgl_port_lock and lvgl_port_unlock (esp_lvgl_port.h).
 lv_display_t* start_board();
 
-// Sets the backlight brightness: 0 = off, 100 = full. Values above 100 count as 100.
+// Sets the backlight brightness: 0 = off, 100 = full. Values above 100 count as 100. The boot's; the display slice
+// sets set_backlight_level.
 void set_backlight_pct(uint8_t brightness_pct);
+// Sets the backlight's level (GLOSSARY "Backlight curve"): 0 = off, 100 = full, a fraction during a fade, at the
+// LEDC's full resolution (steps of about 0.05 %). The level is as the eye sees it: the LED's power follows
+// to_backlight_power_pct (board/model/backlight_curve.h). Values outside 0…100 count as the nearest end.
+void set_backlight_level(float level_pct);
 
 // Turns the picture by rotation_deg (0, 90, 180 or 270; any other value counts as 0) and redraws it all; the touch
 // follows (LVGL turns every point itself once its display is rotated: display::to_panel_point is that turn). Under the

@@ -1,6 +1,8 @@
 // The design system's own words. Text an app supplies arrives as props. A message with values is a function of them.
 export interface SbMessages {
   layer: { close: string };
+  /** The menu rail's button, and the menu layer it opens (its title). */
+  shell: { openMenu: string; menu: string };
   confirm: { cancel: string };
   table: { showMore: (n: number) => string };
   chart: {
@@ -31,6 +33,7 @@ export interface SbMessages {
 
 export const sbMessagesEn: SbMessages = {
   layer: { close: 'Close' },
+  shell: { openMenu: 'Open menu', menu: 'MENU' },
   confirm: { cancel: 'CANCEL' },
   table: { showMore: (n) => `SHOW ${n} MORE` },
   chart: {

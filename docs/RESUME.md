@@ -96,6 +96,36 @@ Not run: another worker owned `/dev/cu.usbserial-16` (ruling R10). Each is prove
   plan 5b (nothing to start on the web yet). Drag follow-ups: the lifted row keeps up during auto-scroll; the
   screen-reader Move up / Move down are out of the Tab order. npm check 871, e2e 24/24.
 
+- **Exercise steps (STEPS): on main and pushed** (merge 77c756c; owner: "add description on how to perform each
+  exercise"). New optional exercise field, one step per line, 600 bytes; seed revision 1 gives all 15 seeded exercises
+  steps; web Exercises page, routine editor panel and phone sub-view edit it and name characters the board cannot
+  draw; the board shows it in a HOW TO layer from the session screen and the exercise editor (drawn in 119 ms on the
+  board). Deploy order: restart the server with the new image before or with a flash.
+- **Firmware follow-ups: on main and pushed** (merge 468e7b5): LAST SESSION on a heat-map month, the split bar's own
+  spacing role, storage notices that say only what holds today, BACK TO SESSION when the routine is gone, REORDER's
+  DONE a plain button (SAVE the only filled one), `device_run` types on the number pad and waits for the boot screen.
+  On the board (boot home, Synced, steps shown).
+- **Plan 6 (Home Assistant) spec and plan: on main** (merge c08eecd): Home Assistant direct on the device; the web app
+  through the server's own login; real-time sync (6d). 5 owner questions answered provisionally by the controller
+  (light off → screen off only at night; web media bar under NEXT; an Auto-dim page; HA unreachable → keep last values;
+  the server's HA login by the login flow): 👉 owner to confirm.
+
+- **Screen settings on the board: on main and pushed** (merge aef9a7a; owner: "there's no brightness adjustment and
+  such?"). Settings → SCREEN: Brightness (10–100 %, live), Auto-dim (Dim after, Dim by, Sleep hours only; 60 s fade),
+  Screen off after (30 s–120 min or Never), Sleep (Off from / To). NERV OS's screen_schedule rules copied (backlight
+  11-bit LEDC at 25 kHz with its curve); a touch on a dark screen only wakes; a session keeps the screen on; rest end
+  and new notices wake it outside sleep hours. Device-only settings (NVS `display`). On the board (dc2a24e build).
+  Plan 6b still adds presence and light follow. 👉 Owner question in docs/features/display.md: auto-dim barely
+  visible at 10 % brightness (NERV's constants). Weight "chip" renamed "plate" (merge 280c3bb; wire `weight_chip`).
+
+- **Web motion and tablet layout: on main and pushed** (merge 8fe9f7a; owner asked for "more animations … so it
+  feels more futuristic", reported the 908 px flicker, the double scroll on a routine, sticky SAVE, and the tablet
+  editor stacking far below its list). One-shot calm motion from tokens (stagger, line draws, count-up for stats,
+  chart/heat-map draw, hover/focus/press, sliding menu marker, layers); reduced motion = none. Width switch can no
+  longer oscillate; one scroll per page; sticky action bars on every editor; at 900–1279 px the side menu is a 96 px
+  rail (MENU opens it as a panel) and an editor that cannot sit beside its list opens as a panel from the right.
+  Checks on the merged commit: npm 919, e2e 54, Docker smoke OK; real server restarted on it.
+
 ## Follow-ups (not started)
 
 - HOME, from its reviews: LAST SESSION column not aligned to a heat-map column (M2, needs a fixed hero width or a new
@@ -107,7 +137,7 @@ Not run: another worker owned `/dev/cu.usbserial-16` (ruling R10). Each is prove
   line says a refused press "waits". For the owner: DONE and SAVE look alike while changes are unsaved (shared style).
 - Sync proven 2026-12-25: a set logged on the board reached the server (that test session is hidden, not counted);
   a web rename of Routine A reached the board and was reverted.
-- `device_run` `type` cannot press the pairing page's number pad (use `tap X Y`).
+- Web REORDER: make DONE a plain button and SAVE the one filled one, as on the board (ruling 2026-12-25).
 
 ## 👉 Owner: start the web app and pair the board
 
@@ -179,7 +209,7 @@ on the Wi-Fi network the board was paired on?
 - Dashboard: with no training yet the year reads "0 of 51" (weeks before you started count).
 - Look: the light theme's faded-button contrasts below AA (pinned in `tokens.test.ts`); hover tint 0.06 has no design
   source; the exercise list's 16 px; the top bar title 18 vs 20 px; the side menu cuts a long user name; the
-  calculator's 56 × 56 stepper; same-weight chips merge as on the device.
+  calculator's 56 × 56 stepper; same-weight plates merge as on the device.
 - Firmware carry: the device's new routine short name is the first word cut to 5 letters, the web's the first letter
   (spec); the device should match.
 
@@ -194,7 +224,7 @@ on the Wi-Fi network the board was paired on?
 - With a read-only journal the rest countdown is hidden (fix planned in the final wave).
 - Log a real set and reboot: it is still there.
 - The rest timer.
-- The dumbbell layer's loads vs your real chips.
+- The dumbbell layer's loads vs your real plates.
 - Log the entered or the loaded dumbbell weight (8 kg or 8.25 kg)? (open question 1 below)
 - Boot screen: confirm the glow/red/gradient exception (docs/DESIGN-LANGUAGE.md, "Boot screen exception").
 - Safe start: add SHOW LOG once a log viewer exists?
@@ -250,7 +280,8 @@ eviction accepted; permission hardening stops at 0700/0600 + umask + exact names
 ## Next plans
 
 - Plan 5b, web session: the session page, rest timer and alarm, wake lock, a local outbox, set corrections,
-  picture upload (plan 5's "Not in this plan").
+  picture upload (plan 5's "Not in this plan"). When it ships, the board's HOME storage notice (copy `storage_used`,
+  `storage_full`, `storage_unreadable`) may send the owner to the web app to log sets; until then it does not.
 - Plan 6, Home Assistant (below).
 
 ## Carry into plan 6 (Home Assistant), from plan 3c Task 10's review

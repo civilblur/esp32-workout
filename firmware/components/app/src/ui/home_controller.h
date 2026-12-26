@@ -12,6 +12,7 @@
 #include "history/model/home_summary.h"
 #include "history/ui/home_screen.h"
 #include "lvgl.h"
+#include "reminder/model/reminder.h"
 #include "ui_kit/widgets.h"
 
 namespace app::ui {
@@ -20,8 +21,9 @@ class HomeController {
  public:
   struct Hooks {
     std::function<void()> on_pill_changed;  // the status bar's pill has other words
-    // HOME, the pill or OTHER ROUTINE asks for the session screen.
-    std::function<void(const journal::RecordId& routine_id, int32_t variant_index)> open_session;
+    // HOME, the pill or OTHER ROUTINE asks for the session screen: a routine's, or the running session's (its routine
+    // may be gone: SessionController).
+    std::function<void(const std::optional<journal::RecordId>& routine_id, int32_t variant_index)> open_session;
   };
 
   // The clock service must be started (record_time). The app calls refresh when the training store changes.
@@ -43,9 +45,11 @@ class HomeController {
   void update(bool is_forced);
   void post_tick(const history::HomeSummary& summary, int64_t now_ms);
   void open_other();
-  void open_session(const journal::RecordId& routine_id, int32_t variant_index);
+  void open_session(const std::optional<journal::RecordId>& routine_id, int32_t variant_index);
 
   AppPorts ports_;
+  // What this screen asks of the screen's rules (plan 6b: the controllers take ScreenControl, so a double can stand in).
+  display::ScreenControl& screen_control_;
   Hooks hooks_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   lv_obj_t* content_ = nullptr;
@@ -55,6 +59,7 @@ class HomeController {
   bool can_open_pill_ = false;
   ui_kit::Layer layer_{nullptr, nullptr};
   uint32_t tick_ = 0;  // the newest posted tick; older ones do nothing
+  std::optional<reminder::Notice> shown_notice_;  // the banner HOME on show has; none before its first update
 };
 
 }  // namespace app::ui

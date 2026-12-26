@@ -19,6 +19,10 @@ class DemoWifiRadio;
 class MemoryJournalFiles;
 }
 
+namespace display {
+class ScreenService;
+}
+
 namespace history {
 class TrainingStore;
 }
@@ -106,6 +110,8 @@ media::MediaSource* get_sim_media();  // AppPorts::media
 demo::DemoSyncServer* get_sim_sync_server();  // the server behind AppPorts::sync
 demo::DemoHomeAssistant* get_sim_home_assistant();  // Home Assistant behind AppPorts::home_assistant
 home_assistant::HaService* get_sim_ha_service();      // AppPorts::home_assistant
+display::ScreenService* get_sim_screen();     // AppPorts::screen
+float get_sim_backlight_pct();                // the level it last gave the board (100 before any)
 // The writer the app's journal jobs go through (a sync job put in flight by a scenario).
 journal::JournalWriter* get_sim_journal_writer();
 
@@ -118,6 +124,7 @@ struct SimStores {
   const SimMemoryKvStore* network = nullptr;
   const SimMemoryKvStore* clock = nullptr;
   const SimMemoryKvStore* sync = nullptr;
+  const SimMemoryKvStore* display = nullptr;
   const demo::MemoryJournalFiles* journal = nullptr;
 };
 SimStores get_sim_stores();

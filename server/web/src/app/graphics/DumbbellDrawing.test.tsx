@@ -4,10 +4,10 @@ import { SbProvider } from '../../ds';
 import { DumbbellDrawing } from './DumbbellDrawing';
 
 /** The labels under the plates, as drawn. */
-function labels(sideChipsG: number[]) {
+function labels(sidePlatesG: number[]) {
   const { container } = render(
     <SbProvider>
-      <DumbbellDrawing handleG={1250} sideChipsG={sideChipsG} />
+      <DumbbellDrawing handleG={1250} sidePlatesG={sidePlatesG} />
     </SbProvider>,
   );
   return [...container.querySelectorAll('text.tabular-nums')].map((text) => ({

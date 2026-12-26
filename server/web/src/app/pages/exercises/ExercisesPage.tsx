@@ -1,15 +1,16 @@
 /**
- * The exercises (`WebExercises.dc.html`): wide, the list beside the selected exercise's editor; else a list page and
- * an editor page. SAVE writes the one record; DELETE also takes it out of the routines.
+ * The exercises (`WebExercises.dc.html`): wide, the list beside the selected exercise's editor where both fit, else the
+ * editor is a panel over the list (`WebTablet.dc.html`); below 900 px a list page and an editor page. SAVE writes the
+ * one record; DELETE also takes it out of the routines.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { SbBox, SbButton, SbConfirm, SbPage, useSbWidth } from '../../../ds';
+import { SbBox, SbButton, SbConfirm, SbLayer, SbPage, SbText, useSbFits, useSbWidth } from '../../../ds';
 import { exerciseWrite, type Exercise } from '../../../model/records';
 import { useReplica, useSnapshot } from '../../../model/ReplicaProvider';
 import { StaleError, type Snapshot } from '../../../model/replica';
 import { copy } from '../../copy';
-import { hrefOf, redirect } from '../../router';
+import { hrefOf, redirect, returnTo } from '../../router';
 import { useLeaveGuard } from '../../useLeaveGuard';
 import { ExerciseEditor } from './ExerciseEditor';
 import { ExerciseList, newExercise } from './ExerciseList';
@@ -25,6 +26,11 @@ import {
 
 const words = copy.exercises;
 const LIST = hrefOf({ name: 'exercises' });
+/**
+ * The page's column the list and its editor need side by side: the list with each exercise's whole name and muscles
+ * line beside the 22rem editor (measured: a muscles line is cut at 956 px). Under it the editor is a panel.
+ */
+const SIDE_BY_SIDE_PX = 976;
 
 /** What the page holds for one address. */
 interface Held {
@@ -65,6 +71,10 @@ export function ExercisesPage({ id }: { id: string | undefined }) {
   const replica = useReplica();
   const snapshot = useSnapshot();
   const wide = useSbWidth() === 'wide';
+  const { ref: splitRef, fits } = useSbFits(SIDE_BY_SIDE_PX);
+  // Until the column is measured (before the first paint) neither: nothing is redirected on a guess.
+  const sideBySide = wide && fits === true;
+  const panel = wide && fits === false;
   const [query, setQuery] = useState('');
   const at = id ?? '';
   const [held, setHeld] = useState(() => start(at));
@@ -90,8 +100,17 @@ export function ExercisesPage({ id }: { id: string | undefined }) {
   const missing = id !== undefined && draft === null;
   useLayoutEffect(() => {
     if (missing) redirect(LIST);
-    else if (wide && id === undefined && first !== undefined) redirect(hrefOf({ name: 'exercise', id: first }));
-  }, [missing, wide, id, first]);
+    // Side by side the first one is open; a panel opens only when asked for.
+    else if (sideBySide && id === undefined && first !== undefined) redirect(hrefOf({ name: 'exercise', id: first }));
+  }, [missing, sideBySide, id, first]);
+  // Narrowed from side by side to a panel (a rotation, a split view): the panel does not pop up over the list unasked,
+  // unless it holds unsaved changes.
+  const wasSideBySide = useRef<boolean | null>(null);
+  useLayoutEffect(() => {
+    if (!sideBySide && !panel) return;
+    if (wasSideBySide.current === true && panel && id !== undefined && !dirty && held.fresh === null) redirect(LIST);
+    wasSideBySide.current = sideBySide;
+  }, [sideBySide, panel, id, dirty, held.fresh]);
 
   const patch = (change: Partial<Held>) => setHeld((h) => (h.at === at ? { ...h, ...change } : h));
 
@@ -173,27 +192,67 @@ export function ExercisesPage({ id }: { id: string | undefined }) {
     />
   );
   const editing = !wide && id !== undefined;
+  const status = isNew ? words.newStatus : dirty ? copy.unsaved : undefined;
 
   return (
     <SbPage
       title={editing ? title : words.title}
       back={editing ? { label: words.back, href: LIST } : undefined}
       titlePlacement="body"
-      status={isNew ? words.newStatus : dirty ? copy.unsaved : undefined}
-      // Wide, NEW is in the list's panel.
-      actions={wide && !draft ? undefined : actions}
+      status={panel ? undefined : status}
+      // Wide, NEW is in the list's panel; with the editor as a panel, its SAVE is in the panel's foot.
+      actions={(wide && !draft) || panel ? undefined : actions}
       bodyPx={!wide && id === undefined ? 'none' : undefined}
     >
       {wide ? (
-        <SbBox direction="row" gap="lg" align="start" wrap>
-          {list}
-          {editor}
-        </SbBox>
+        // Measured whatever it holds: the column's own width.
+        <div ref={splitRef}>
+          {sideBySide ? (
+            <SbBox direction="row" gap="lg" align="start">
+              {list}
+              {editor}
+            </SbBox>
+          ) : (
+            list
+          )}
+        </div>
       ) : editing ? (
         editor
       ) : (
         list
       )}
+      <SbLayer
+        open={panel && draft !== null}
+        side="end"
+        title={title}
+        // To the list (by Back when it was opened from there): the leave guard asks first if there are unsaved changes.
+        onClose={() => returnTo(LIST)}
+        footer={
+          <SbBox direction="row" gap="md" align="center" justify="end" wrap>
+            {status && (
+              <SbText variant="body" tone="description" role="status">
+                {status}
+              </SbText>
+            )}
+            {actions}
+          </SbBox>
+        }
+      >
+        {draft && (
+          <ExerciseEditor
+            snapshot={snapshot}
+            draft={draft}
+            record={record}
+            errors={held.tried ? validateExercise(draft) : {}}
+            problem={held.problem && problems[held.problem]}
+            onChange={change}
+            onDelete={() => patch({ asking: true })}
+            wide
+            bare
+            title={title}
+          />
+        )}
+      </SbLayer>
       <SbConfirm
         open={held.asking && record !== undefined}
         title={words.deleteTitle(record?.name ?? '')}

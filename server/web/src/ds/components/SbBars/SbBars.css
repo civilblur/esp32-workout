@@ -39,3 +39,21 @@
     pointer-events: none;
   }
 }
+
+/* Motion: while the bars enter, each grows from the baseline (the medium draw, `--sb-chart-wave` steps after the
+   first), a short step into its section's fade (`--sb-chart-delay`), so the wave is seen. A bar's box is its whole
+   column, so it grows from the baseline. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-component="SbBars"][data-entering] {
+      --sb-chart-delay: calc(var(--sb-page-section-delay, 0ms) + var(--sb-duration-short));
+    }
+
+    [data-component="SbBars"][data-entering] [data-key] {
+      transform-box: fill-box;
+      transform-origin: bottom;
+      animation: sb-draw-y var(--sb-duration-medium) var(--sb-easing-enter)
+        calc(var(--sb-chart-delay) + var(--sb-chart-wave, 0) * var(--sb-delay-wave)) backwards;
+    }
+  }
+}

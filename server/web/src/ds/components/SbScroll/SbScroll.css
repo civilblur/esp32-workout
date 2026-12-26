@@ -1,6 +1,10 @@
-/* The native scrollbar, its thumb in the "disabled" colour, as DESIGN-LANGUAGE's `off`. */
+/* The native scrollbar, its thumb in the "disabled" colour, as DESIGN-LANGUAGE's `off`. The scroller is the containing
+   block of what it scrolls: a part placed absolutely inside it (a visually hidden label or caption) stays in it and is
+   clipped by it. Without that, such a part took the page or the shell as its block and, from its place far down the
+   content, made the document scroll too: a second, outer scrollbar. */
 @layer components {
   [data-component="SbScroll"] {
+    position: relative;
     scrollbar-width: thin;
     scrollbar-color: rgb(var(--sb-color-disabled)) transparent;
   }

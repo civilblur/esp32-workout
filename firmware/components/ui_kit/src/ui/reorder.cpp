@@ -351,7 +351,15 @@ void add_drag_events(lv_obj_t* obj, Reorder* reorder) {
 }  // namespace
 
 void make_reorderable(std::span<lv_obj_t* const> rows, std::function<void(size_t from, size_t to)> on_move) {
-  if (!is_reorderable(rows.size())) return;  // one row: no handle, nothing to drag
+  if (!is_reorderable(rows.size())) {
+    // One row: nothing to drag, so no handle; an empty slot in its place keeps the row's value on the others' edge.
+    for (lv_obj_t* row : rows) {
+      lv_obj_t* slot = internal::make_box(row);
+      lv_obj_set_size(slot, size(Size::touch), LV_PCT(100));
+      tags::tag(slot, tags::Kind::widget).is_whole = true;
+    }
+    return;
+  }
   lv_obj_t* list = lv_obj_get_parent(rows.front());
   auto* reorder = new Reorder{.on_move = std::move(on_move), .list = list, .guard = get_guard(list)};
   lv_obj_add_event_cb(reorder->list, on_list_deleted, LV_EVENT_DELETE, reorder);

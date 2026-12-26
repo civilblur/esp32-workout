@@ -6,7 +6,7 @@
 //   server.unpair_confirm  UNPAIR asks; CANCEL keeps, the action forgets the token
 //   server.address         the keyboard up, SAVE off for "nas/x"; a status change keeps the typed text
 //   server.address_saved   an address typed and saved: the Server page shows it, PAIR opens the code
-//   pairing                three digits typed
+//   pairing                three digits typed (each key the one the serial `type` finds)
 //   pairing.wrong          a wrong code
 //   pairing.no_server      no server: SET ADDRESS in the header
 //   pairing.done           PAIR, the address, the code: paired, then synced
@@ -124,10 +124,16 @@ lv_obj_t* get_key(char digit) {
   return get_child(get_child(get_pad(), at / 3), at % 3);
 }
 
+// Each digit's key is the one the serial `type` finds (app::find_key_centre), then it is tapped.
 void type_code(std::string_view digits) {
   for (const char digit : digits) {
     lv_obj_t* key = get_key(digit);
     expect(lv_obj_has_flag(key, LV_OBJ_FLAG_CLICKABLE), "a pad key takes no tap");
+    const auto found = app::find_key_centre(std::string_view(&digit, 1));
+    lv_area_t area;
+    lv_obj_get_coords(key, &area);
+    expect(found && found->x == (area.x1 + area.x2) / 2 && found->y == (area.y1 + area.y2) / 2,
+           std::string("find_key_centre misses the pad's ") + digit);
     lv_obj_send_event(key, LV_EVENT_CLICKED, nullptr);
   }
   settle();

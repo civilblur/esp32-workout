@@ -15,6 +15,7 @@ namespace sim {
 void add_sim_scenarios_app(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_app_states(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_boot(std::vector<SimScenario>& scenarios);
+void add_sim_scenarios_display(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_entity_picker(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_exercises(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_home(std::vector<SimScenario>& scenarios);
@@ -66,6 +67,7 @@ std::span<const SimScenario> get_sim_scenarios() {
     add_sim_scenarios_routines(all);
     add_sim_scenarios_stats(all);
     add_sim_scenarios_settings(all);
+    add_sim_scenarios_display(all);
     add_sim_scenarios_server(all);
     add_sim_scenarios_home_assistant(all);
     add_sim_scenarios_entity_picker(all);

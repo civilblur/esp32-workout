@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { fakeApi } from '../../../../test/fakeApi';
@@ -302,4 +302,65 @@ test("an exercise without a picture draws its muscles, named by its groups", asy
   expect(within(screen.getByRole('group', { name: words.picture })).getByRole('img')).toHaveAccessibleName(
     copy.trains('Forearms'),
   );
+});
+
+test('where the list and its editor do not fit side by side, the editor is a panel over the list, opened from a row', async () => {
+  // Wide, but the column (jsdom reports the window's width for it too) is under what the two need side by side.
+  const { user } = await open('/exercises', 950);
+  // Nothing opens by itself.
+  expect(location.pathname).toBe('/exercises');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('textbox', { name: words.name })).toBeNull();
+
+  await user.click(row('Shoulder press'));
+  expect(location.pathname).toBe(`/exercises/${idOf('Shoulder press')}`);
+  const panel = screen.getByRole('dialog', { name: 'Shoulder press' });
+  expect(within(panel).getByRole('textbox', { name: words.name })).toHaveValue('Shoulder press');
+  // SAVE is in the panel's foot, the page's header has none.
+  expect(within(panel).getByRole('button', { name: /^Save / })).toBeDisabled();
+  expect(screen.getAllByRole('button', { name: /^Save / })).toHaveLength(1);
+  await user.type(within(panel).getByRole('textbox', { name: words.name }), 's');
+  expect(within(panel).getByRole('status')).toHaveTextContent(copy.unsaved);
+
+  // × asks first: there are unsaved changes (the Back it takes is undone while it asks).
+  await user.click(within(panel).getByRole('button', { name: 'Close' }));
+  const asking = await screen.findByRole('alertdialog', { name: copy.leave.title });
+  await waitFor(() => expect(location.pathname).toBe(`/exercises/${idOf('Shoulder press')}`));
+  // CANCEL keeps the panel and its draft.
+  await user.click(within(asking).getByRole('button', { name: 'CANCEL' }));
+  expect(within(screen.getByRole('dialog', { name: 'Shoulder press' })).getByRole('textbox', { name: words.name })).toHaveValue(
+    'Shoulder presss',
+  );
+});
+
+test("the panel's × goes back to the list it was opened from, so Back after it does not open the panel again", async () => {
+  const { user } = await open('/exercises', 950);
+  const before = (history.state as { idx?: number } | null)?.idx ?? 0;
+  await user.click(row('Shoulder press'));
+  expect(location.pathname).toBe(`/exercises/${idOf('Shoulder press')}`);
+  await user.click(within(screen.getByRole('dialog', { name: 'Shoulder press' })).getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(location.pathname).toBe('/exercises'));
+  // The list's own entry, not a new one after the panel's.
+  expect((history.state as { idx?: number } | null)?.idx ?? 0).toBe(before);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('narrowed from side by side to a panel: unsaved changes stay open in the panel, a clean editor closes', async () => {
+  const { user } = await open(`/exercises/${idOf('Shoulder press')}`);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await user.type(nameField(), 's');
+  setTestWidth(950);
+  const panel = screen.getByRole('dialog', { name: 'Shoulder press' });
+  expect(within(panel).getByRole('textbox', { name: words.name })).toHaveValue('Shoulder presss');
+  // Back to side by side: the same draft beside the list.
+  setTestWidth(1280);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(nameField()).toHaveValue('Shoulder presss');
+});
+
+test('narrowed from side by side to a panel with nothing unsaved, the list stays alone', async () => {
+  await open(`/exercises/${idOf('Shoulder press')}`);
+  setTestWidth(950);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(location.pathname).toBe('/exercises');
 });

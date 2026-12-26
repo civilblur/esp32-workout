@@ -4,7 +4,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, useState } from 'react';
 import { SbWidthProvider } from '../../foundation/width';
-import { setTestWidth } from '../../../../test/setup';
+import { setPrefersMotion, setTestWidth } from '../../../../test/setup';
+import { durationValues } from '../../tokens/values';
 import { SbLayer } from './SbLayer';
 
 function Opener({ onClose }: { onClose?: () => void }) {
@@ -126,4 +127,72 @@ test('the page behind does not scroll', () => {
   const modal = readFileSync(join(import.meta.dirname, '../../foundation/modal.css'), 'utf8');
   expect(modal).toMatch(/html:has\(dialog\.sb-modal\[open\]\) \{\s+overflow: hidden;/);
   expect(modal).toContain('overscroll-behavior: contain;');
+});
+
+test('with motion a closed layer fades out as a copy: the focus is back and the copy takes no input', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  setPrefersMotion(true);
+  render(<Opener />);
+  const opener = screen.getByRole('button', { name: 'open' });
+  await userEvent.click(opener);
+  fireEvent.keyDown(document.querySelector('dialog')!, { key: 'Escape' });
+  // The layer is gone; its copy fades out, closed, out of reach.
+  const ghost = document.querySelector('dialog')!;
+  expect(ghost).toHaveAttribute('data-leaving');
+  expect(ghost.open).toBe(false);
+  expect(ghost.inert).toBe(true);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(opener).toHaveFocus();
+  act(() => vi.advanceTimersByTime(durationValues.short));
+  expect(document.querySelector('dialog')).toBeNull();
+  vi.useRealTimers();
+});
+
+test('a panel at an edge closes on a press on the scrim beside it, not on one inside it', async () => {
+  const onClose = vi.fn();
+  render(
+    <SbLayer open side="end" title="Shoulder press" onClose={onClose}>
+      <p>inside</p>
+    </SbLayer>,
+  );
+  const dialog = screen.getByRole('dialog', { name: 'Shoulder press' });
+  expect(dialog).toHaveAttribute('data-side', 'end');
+  await userEvent.click(screen.getByText('inside'));
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.pointerDown(dialog);
+  fireEvent.click(dialog);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test('a text selection dragged out of a panel onto the scrim does not close it', () => {
+  const onClose = vi.fn();
+  render(
+    <SbLayer open side="end" title="Shoulder press" onClose={onClose}>
+      <textarea aria-label="steps" defaultValue="Sit tall" />
+    </SbLayer>,
+  );
+  const dialog = screen.getByRole('dialog', { name: 'Shoulder press' });
+  // Pressed in the panel, let go on the scrim: the click goes to their common ancestor, the dialog.
+  fireEvent.pointerDown(screen.getByRole('textbox', { name: 'steps' }));
+  fireEvent.pointerUp(dialog);
+  fireEvent.click(dialog);
+  expect(onClose).not.toHaveBeenCalled();
+  // And a press on the scrim after it still closes.
+  fireEvent.pointerDown(dialog);
+  fireEvent.pointerUp(dialog);
+  fireEvent.click(dialog);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("a leaving copy placed in an open layer fades as a scrim; the layer's own grow-in rule does not take it", () => {
+  const modal = readFileSync(join(import.meta.dirname, '../../foundation/modal.css'), 'utf8');
+  expect(modal).toContain('dialog.sb-modal[open]:not([data-phone]) > :not([data-leaving]) {');
+  expect(modal).not.toMatch(/dialog\.sb-modal\[open\]:not\(\[data-phone\]\) > \* \{/);
+});
+
+test('the page header and the phone bar are drawn over a chart tooltip (z-index 2 over 1)', () => {
+  const page = readFileSync(join(import.meta.dirname, '../SbPage/SbPage.css'), 'utf8');
+  const chart = readFileSync(join(import.meta.dirname, '../../foundation/chart/chart.css'), 'utf8');
+  expect(page.match(/position: sticky;\s+top: 0;\s+(?:\/\*[^*]*\*\/\s+)?z-index: (\d)/g)?.map((rule) => rule.slice(-1))).toEqual(['2', '2']);
+  expect(chart).toMatch(/\.sb-chart-tooltip \{[^}]*z-index: 1;/);
 });

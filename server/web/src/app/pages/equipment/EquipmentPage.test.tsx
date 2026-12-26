@@ -74,16 +74,16 @@ afterEach(() => history.replaceState(null, '', '/'));
 const save = () => screen.getByRole('button', { name: words.saveLabel });
 const owned = (name: string) => screen.getByRole('spinbutton', { name });
 const button = (name: string) => screen.getByRole('button', { name });
-const newWeight = () => screen.getByRole('textbox', { name: words.newChipWeight });
-const chips = () => within(screen.getByRole('list', { name: words.chips })).getAllByRole('listitem');
+const newWeight = () => screen.getByRole('textbox', { name: words.newPlateWeight });
+const plates = () => within(screen.getByRole('list', { name: words.plates })).getAllByRole('listitem');
 const written = (api: ApiClient) => vi.mocked(api.writeRecords).mock.calls.map(([writes]) => writes);
 
-test.each([1280, 390])('shows the chips, the handles and the load at %i px', async (width) => {
+test.each([1280, 390])('shows the plates, the handles and the load at %i px', async (width) => {
   await open(width);
-  expect(chips()).toHaveLength(2);
-  expect(chips()[0]).toHaveTextContent('2.5 KG');
-  expect(owned('2.5 kg chips owned')).toHaveTextContent('4');
-  expect(owned('0.5 kg chips owned')).toHaveTextContent('8');
+  expect(plates()).toHaveLength(2);
+  expect(plates()[0]).toHaveTextContent('2.5 KG');
+  expect(owned('2.5 kg plates owned')).toHaveTextContent('4');
+  expect(owned('0.5 kg plates owned')).toHaveTextContent('8');
   expect(owned(`${HANDLE}, number owned`)).toHaveTextContent('2');
   expect(screen.getByRole('radio', { name: `${HANDLE} is the default` })).toBeChecked();
   expect(screen.getByRole('combobox', { name: words.handle })).toHaveDisplayValue(`${HANDLE}, 1.25 kg`);
@@ -93,7 +93,7 @@ test.each([1280, 390])('shows the chips, the handles and the load at %i px', asy
   expect(screen.getByText(words.enough)).toBeInTheDocument();
   expect(
     screen.getByRole('img', {
-      name: 'One dumbbell: a 1.25 kg handle with 2.5, 0.5 and 0.5 kg chips on each side, heaviest nearest the grip',
+      name: 'One dumbbell: a 1.25 kg handle with 2.5, 0.5 and 0.5 kg plates on each side, heaviest nearest the grip',
     }),
   ).toBeInTheDocument();
   expect(save()).toBeDisabled();
@@ -101,7 +101,7 @@ test.each([1280, 390])('shows the chips, the handles and the load at %i px', asy
 
 test('the phone leads back to MORE', async () => {
   await open(390);
-  expect(chips()).toHaveLength(2);
+  expect(plates()).toHaveLength(2);
   expect(screen.getAllByRole('link', { name: 'MORE' })[0]).toHaveAttribute('href', '/more');
 });
 
@@ -109,19 +109,19 @@ test('the preview loads the typed values before they are saved', async () => {
   const { user } = await open();
   await user.click(button(words.lighter));
   expect(screen.getByRole('spinbutton', { name: words.weight })).toHaveTextContent('7.75');
-  await user.click(button('Remove the 0.5 kg chip'));
+  await user.click(button('Remove the 0.5 kg plate'));
   expect(screen.getByText('6.25 KG LOADED · 2.5 EACH SIDE: 2.5')).toBeInTheDocument();
-  await user.click(button('One fewer 2.5 kg chip'));
+  await user.click(button('One fewer 2.5 kg plate'));
   expect(screen.getByText('Short: 1 × 2.5 kg')).toBeInTheDocument();
 });
 
 test('SAVE writes the changed rows', async () => {
   const { user, api } = await open();
-  await user.click(button('One more 2.5 kg chip'));
+  await user.click(button('One more 2.5 kg plate'));
   expect(screen.getByRole('status')).toHaveTextContent(copy.unsaved);
-  await user.click(button(words.addChip));
+  await user.click(button(words.addPlate));
   await user.type(newWeight(), '1,25');
-  await user.click(button('One more 1.25 kg chip'));
+  await user.click(button('One more 1.25 kg plate'));
   await user.click(save());
   expect(written(api)).toEqual([
     [
@@ -130,7 +130,7 @@ test('SAVE writes the changed rows', async () => {
     ],
   ]);
   expect(screen.getByRole('status')).toBeEmptyDOMElement();
-  expect(chips().map((row) => row.textContent)).toEqual([
+  expect(plates().map((row) => row.textContent)).toEqual([
     expect.stringContaining('2.5 KG'),
     expect.stringContaining('1.25 KG'),
     expect.stringContaining('0.5 KG'),
@@ -139,7 +139,7 @@ test('SAVE writes the changed rows', async () => {
 
 test('a wrong weight and a missing name are said, and nothing is written', async () => {
   const { user, api } = await open();
-  await user.click(button(words.addChip));
+  await user.click(button(words.addPlate));
   await user.type(newWeight(), '0.3');
   await user.click(button(words.addHandle));
   expect(screen.queryByText(words.weightError)).not.toBeInTheDocument();
@@ -194,35 +194,39 @@ test('removing the default hands it on, and the preview follows the picked handl
 });
 
 test('a stale SAVE keeps the draft, and the next one replaces the other change', async () => {
-  const chip = seedId('weight_chip', 2500);
+  const plate = seedId('weight_chip', 2500);
   const { user, api, backend } = await open();
   const stale = () => Promise.reject(new ApiError(409, 'stale', 'stale', 0));
-  await user.click(button('One more 2.5 kg chip'));
-  const { change_no } = backend.change(chip, { count: 2, colour: 'red' });
+  await user.click(button('One more 2.5 kg plate'));
+  const { change_no } = backend.change(plate, { count: 2, colour: 'red' });
   backend.change(seedId('weight_chip', 500), { count: 10 });
   vi.mocked(api.writeRecords).mockImplementationOnce(stale);
   await user.click(save());
   expect(screen.getByRole('alert')).toHaveTextContent(copy.stale);
-  expect(owned('2.5 kg chips owned')).toHaveTextContent('5');
-  expect(owned('0.5 kg chips owned')).toHaveTextContent('10');
+  expect(owned('2.5 kg plates owned')).toHaveTextContent('5');
+  expect(owned('0.5 kg plates owned')).toHaveTextContent('10');
   await user.click(save());
   expect(written(api)[1]).toEqual([
-    expect.objectContaining({ id: chip, data: { weight_g: 2500, count: 5, colour: 'red' }, base_change_no: change_no }),
+    expect.objectContaining({
+      id: plate,
+      data: { weight_g: 2500, count: 5, colour: 'red' },
+      base_change_no: change_no,
+    }),
   ]);
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
 test('a failed SAVE says so and keeps the draft', async () => {
   const { user } = await open(1280, { writeRecords: () => Promise.reject(new ApiError(500, 'internal', 'failed')) });
-  await user.click(button('One more 2.5 kg chip'));
+  await user.click(button('One more 2.5 kg plate'));
   await user.click(save());
   expect(screen.getByText(copy.saveFailed)).toBeInTheDocument();
-  expect(owned('2.5 kg chips owned')).toHaveTextContent('5');
+  expect(owned('2.5 kg plates owned')).toHaveTextContent('5');
 });
 
 test('leaving with unsaved changes asks first', async () => {
   const { user } = await open();
-  await user.click(button('One more 2.5 kg chip'));
+  await user.click(button('One more 2.5 kg plate'));
   await user.click(screen.getByRole('link', { name: 'STATS' }));
   expect(screen.getByRole('alertdialog', { name: copy.leave.title })).toBeInTheDocument();
   expect(location.pathname).toBe('/equipment');
@@ -231,9 +235,9 @@ test('leaving with unsaved changes asks first', async () => {
 const stepperOf = (name: string) => owned(name).closest('[data-component="SbStepper"]')!;
 const drawing = () => screen.getByRole('img', { name: /^One dumbbell/ });
 
-test('a chip stepped to none is not loaded, and SAVE hides it, as the device does', async () => {
+test('a plate stepped to none is not loaded, and SAVE hides it, as the device does', async () => {
   const { user, api } = await open();
-  owned('0.5 kg chips owned').focus();
+  owned('0.5 kg plates owned').focus();
   await user.keyboard('{Home}');
   expect(screen.getByText('6.25 KG LOADED · 2.5 EACH SIDE: 2.5')).toBeInTheDocument();
   expect(screen.getByText(words.enough)).toBeInTheDocument();
@@ -241,7 +245,7 @@ test('a chip stepped to none is not loaded, and SAVE hides it, as the device doe
   expect(written(api)).toEqual([
     [expect.objectContaining({ id: seedId('weight_chip', 500), hidden: true, data: { weight_g: 500, count: 0 } })],
   ]);
-  expect(chips()).toHaveLength(1);
+  expect(plates()).toHaveLength(1);
 });
 
 test('the calculator weight is the large stepper', async () => {
@@ -258,7 +262,7 @@ test.each([
   for (const text of drawing().querySelectorAll('text')) expect(text).toHaveAttribute('font-weight', '500');
 });
 
-test('more chips than the phone crop holds widen it on both sides', async () => {
+test('more plates than the phone crop holds widen it on both sides', async () => {
   const { user } = await open(390);
   for (let i = 0; i < 20; i++) await user.click(button(words.heavier));
   const [x, , width] = drawing().getAttribute('viewBox')!.split(' ').map(Number);
@@ -284,19 +288,19 @@ test('SAVE is sent once while its answer is out, and a value put back meanwhile 
   const pending = held();
   const { user, backend } = await open(1280, { writeRecords: pending.writeRecords });
   pending.hold(backend);
-  await user.click(button('One more 2.5 kg chip'));
+  await user.click(button('One more 2.5 kg plate'));
   await user.click(save());
   await user.click(save());
-  await user.click(button('One fewer 2.5 kg chip'));
+  await user.click(button('One fewer 2.5 kg plate'));
   await pending.answer();
   expect(pending.writeRecords).toHaveBeenCalledTimes(1);
-  expect(owned('2.5 kg chips owned')).toHaveTextContent('4');
+  expect(owned('2.5 kg plates owned')).toHaveTextContent('4');
   expect(screen.getByRole('status')).toHaveTextContent(copy.unsaved);
 });
 
 test('a stale SAVE that the other writer already made leaves nothing to say', async () => {
   const { user, api, backend } = await open();
-  await user.click(button('One more 2.5 kg chip'));
+  await user.click(button('One more 2.5 kg plate'));
   backend.change(seedId('weight_chip', 2500), { count: 5 });
   vi.mocked(api.writeRecords).mockImplementationOnce(() => Promise.reject(new ApiError(409, 'stale', 'stale', 0)));
   await user.click(save());

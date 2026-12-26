@@ -111,24 +111,24 @@ shared::Result<LoggedSet> decode_set(const journal::Record& record) {
   return set;
 }
 
-std::string encode_weight_chip_data(const WeightChip& chip) {
+std::string encode_weight_plate_data(const WeightPlate& plate) {
   journal::DataWriter data;
-  data.add_int("weight_g", chip.weight_g);
-  data.add_int("count", chip.count);
-  return data.finish(chip.other_keys);
+  data.add_int("weight_g", plate.weight_g);
+  data.add_int("count", plate.count);
+  return data.finish(plate.other_keys);
 }
 
-shared::Result<WeightChip> decode_weight_chip(const journal::Record& record) {
-  auto data = journal::DataReader::open(record, journal::RecordKind::weight_chip);
+shared::Result<WeightPlate> decode_weight_plate(const journal::Record& record) {
+  auto data = journal::DataReader::open(record, journal::RecordKind::weight_plate);
   if (!data) return std::unexpected(data.error());
 
-  WeightChip chip;
-  chip.id = record.id;
-  chip.is_hidden = record.is_hidden;
-  chip.weight_g = data->take_int("weight_g").value_or(0);
-  chip.count = data->take_int("count").value_or(0);
-  chip.other_keys = data->take_rest();
-  return chip;
+  WeightPlate plate;
+  plate.id = record.id;
+  plate.is_hidden = record.is_hidden;
+  plate.weight_g = data->take_int("weight_g").value_or(0);
+  plate.count = data->take_int("count").value_or(0);
+  plate.other_keys = data->take_rest();
+  return plate;
 }
 
 std::string encode_handle_data(const Handle& handle) {

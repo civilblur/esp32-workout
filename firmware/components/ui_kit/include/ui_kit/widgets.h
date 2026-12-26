@@ -1,6 +1,6 @@
 #pragma once
 // The UI kit's widgets: every part of a screen, built from tokens.h. The look is SIBYL: outlines and 1 px lines on the
-// background, radius 0 (only the switch and the slider are still round), no cards or shadows; pressed is accent_fill.
+// background, radius 0 (the switch and the slider too), no cards or shadows; pressed is accent_fill.
 //
 // Every text argument is a BilingualText already chosen for the language mode (to_bilingual); an empty secondary
 // gives one line. The secondary line sits below the primary one in Role::label (I3). Role::label, button and title are
@@ -124,7 +124,8 @@ void set_row_trailing_text(lv_obj_t* row, std::string_view text);
 // The list rows' disclosure chevron on its own, at the end of a line that opens more.
 lv_obj_t* make_disclosure(lv_obj_t* parent);
 
-// A row with a switch at the right. Tapping anywhere on the row flips it and calls on_change with the new state.
+// A row with a switch at the right (a 44 x 24 outline with a square knob: secondary label off, label on). Tapping
+// anywhere on the row flips it and calls on_change with the new state.
 lv_obj_t* add_switch_row(lv_obj_t* list, const BilingualText& title, bool is_on, std::function<void(bool)> on_change);
 
 // Whether the switch of a row from add_switch_row is on.
@@ -136,9 +137,10 @@ void set_switch_row_enabled(lv_obj_t* row, bool is_enabled);
 lv_obj_t* add_check_row(lv_obj_t* list, const BilingualText& title, std::string_view value, bool is_checked,
                         std::function<void()> on_tap);
 
-// A row holding a slider over its full width (brightness), the value min..max; on_change gets the new value,
-// on_release the value the finger leaves it at. With low_icon and high_icon (ui_kit/icons.h), those icons sit at the
-// slider's ends in secondary_label.
+// A row holding a slider over its full width (brightness: a 2 px track, filled in the label colour up to a 4 x 20 bar
+// knob), the value min..max; on_change gets the new value, on_release the value the finger leaves it at (also when
+// the press is lost). With low_icon and high_icon (ui_kit/icons.h), those icons sit at the slider's ends in
+// secondary_label.
 lv_obj_t* add_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t max, std::function<void(int32_t)> on_change,
                          const char* low_icon = nullptr, const char* high_icon = nullptr,
                          std::function<void(int32_t)> on_release = {});
@@ -181,8 +183,9 @@ lv_obj_t* make_section_footer(lv_obj_t* parent, const BilingualText& text);
 // Makes rows of one grouped list reorderable by a drag: rows are consecutive children of the list (all of them, or
 // one group of them, as a variant's rows under its header), in their order. Each row gets the drag handle at its end
 // (drag_indicator in secondary_label, right-aligned in a Size::touch wide target the row's height) and takes no tap;
-// fewer than two rows get nothing (is_reorderable). A press on the handle lifts the row at once, a long press anywhere
-// on the row too; a plain swipe still scrolls the page. One drag at a time per list, whichever group (ReorderGuard).
+// a single row gets an empty slot of the handle's width instead (is_reorderable), so its value keeps the others'
+// edge. A press on the handle lifts the row at once, a long press anywhere on the row too; a plain swipe still
+// scrolls the page. One drag at a time per list, whichever group (ReorderGuard).
 // The lifted row (accent_fill, a 2 px accent outline on its edges over its contents, its handle in accent_text) is
 // drawn over the others and follows the finger 1:1 within its rows; the others slide (ease out, kReorderSlideMs) to
 // open the gap where it would land, an empty ruled row; near the page's top or bottom edge the page scrolls by itself,
@@ -216,9 +219,6 @@ void set_button_enabled(lv_obj_t* button, bool is_enabled);
 
 // A make_button button's words (one without an icon), changed in place; the button keeps its width.
 void set_button_text(lv_obj_t* button, std::string_view words);
-
-// Keeps a button in its pressed look, outline and words in the accent (a mode that is on), or lets it back.
-void set_button_latched(lv_obj_t* button, bool is_latched);
 
 // A full-width button, 48 px tall. Set a width to make it narrower, or is_content_width: as wide as its words and
 // Gap::columns beside them. icon (ui_kit/icons.h, may be nullptr): an icon before the words (Gap::icon_text), in their
@@ -400,6 +400,10 @@ lv_obj_t* add_number_pad_action(lv_obj_t* pad, std::string_view words, std::func
 lv_obj_t* make_code_field(lv_obj_t* parent);
 void update_code_field(lv_obj_t* field, std::string_view digits, bool is_wrong);
 
+// The centre of obj's digit key showing key ("0" to "9"); none when obj is no make_number_pad pad or has no such key.
+// For the simulator's finger and the device's serial `type` (app::find_key_centre).
+std::optional<lv_point_t> get_number_pad_key_centre(lv_obj_t* obj, std::string_view key);
+
 // ---- Frames and layers (DESIGN-LANGUAGE "Close or back") ----
 
 // A box with a 1 px separator outline whose top-right corner is cut at 45 degrees over 16 px (the corner filled with
@@ -577,6 +581,9 @@ void set_side_row_selected(lv_obj_t* row, bool is_selected);
 // left, the month labels above; an accent line 4 px under a fulfilled week. As large as its spec, or with
 // spec.max_width the newest weeks that fit it (a first month left narrower than its name is left out whole).
 lv_obj_t* make_heat_map(lv_obj_t* parent, const HeatMapSpec& spec);
+// Where each month shown starts (its first square and its label), from the map's left edge, as make_heat_map draws spec
+// (its weeks fitted to max_width first): another column can line up with one.
+std::vector<int32_t> get_heat_map_month_lefts(const HeatMapSpec& spec);
 
 // One mark per tone in a row: 14 x 3 px, 3 apart; large: 20 x 4, 4 apart. done: the text colour; next: accent;
 // open: off.
@@ -664,8 +671,8 @@ void update_volume_bar(lv_obj_t* bar, int32_t pct, bool is_enabled);
 lv_obj_t* make_outline_box(lv_obj_t* parent, Tone tone, bool is_padded);
 // The long arrow between two readouts, 24 x 48.
 lv_obj_t* make_flow_arrow(lv_obj_t* parent);
-// One dumbbell from the side (Dumbbell.dc.html), 405 x 116: the handle, and each side's chips as boxes, higher and
-// wider the heavier, with their weights under them. A missing chip is dashed in warn. A side too long for the sleeve
+// One dumbbell from the side (Dumbbell.dc.html), 405 x 116: the handle, and each side's plates as boxes, higher and
+// wider the heavier, with their weights under them. A missing plate is dashed in warn. A side too long for the sleeve
 // is drawn narrower, with fewer weights named.
 lv_obj_t* make_dumbbell_drawing(lv_obj_t* parent, const DumbbellSpec& spec);
 

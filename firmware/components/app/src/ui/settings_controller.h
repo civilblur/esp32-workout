@@ -8,6 +8,7 @@
 #include <optional>
 
 #include "app/app.h"
+#include "display/ui/screen_views.h"
 #include "history/model/training_settings.h"
 #include "lvgl.h"
 #include "settings/ui/settings_view.h"
@@ -19,11 +20,12 @@ class SettingsController {
   struct Hooks {
     std::function<void()> rebuild;     // the tab's screen again (another theme)
     std::function<void()> open_about;  // the About page takes the tab's place
-    std::function<void()> open_chips = {};    // so does Weight chips
+    std::function<void()> open_plates = {};    // so does Weight plates
     std::function<void()> open_handles = {};  // and Handles
     std::function<void()> open_wifi = {};     // and Wi-Fi
     std::function<void()> open_server = {};   // and Server
     std::function<void()> open_home_assistant = {};  // and Home Assistant
+    std::function<void(display::ui::ScreenPage)> open_screen_page = {};  // and Brightness, Auto-dim or Sleep
   };
 
   SettingsController(const AppPorts& ports, Hooks hooks);
@@ -41,6 +43,7 @@ class SettingsController {
   settings::ui::SettingsView make_view();
   history::TrainingSettings get_values() const;
   void step(settings::SettingKey key, int32_t delta);
+  void step_timeout(int32_t delta);
   void post_write();
   void write();
   void on_written(uint32_t edit, const shared::Result<void>& result);

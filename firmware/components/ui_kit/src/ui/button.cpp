@@ -40,9 +40,7 @@ void apply_look(lv_obj_t* button, const ButtonLook& look) {
 // already accent_fill, the other styles' pressed colour). Lifted: its look again, enabled or not by now.
 void show_pressed(lv_obj_t* button, bool is_pressed) {
   const auto style = static_cast<ButtonStyle>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(button)));
-  const bool is_latched = lv_obj_has_state(button, LV_STATE_CHECKED);
-  // A latched button looks as a filled one, whatever its style.
-  ButtonLook look = get_look(is_latched ? ButtonStyle::filled : style, lv_obj_has_flag(button, LV_OBJ_FLAG_CLICKABLE));
+  ButtonLook look = get_look(style, lv_obj_has_flag(button, LV_OBJ_FLAG_CLICKABLE));
   if (is_pressed && style == ButtonStyle::filled) look.words = kColorBackground;
   apply_look(button, look);
 }
@@ -107,11 +105,6 @@ void set_button_enabled(lv_obj_t* button, bool is_enabled) {
 void set_button_text(lv_obj_t* button, std::string_view words) {
   lv_obj_t* label = lv_obj_get_child(lv_obj_get_child(button, 0), 0);  // the words' box, its primary line
   set_text(label, words);
-}
-
-void set_button_latched(lv_obj_t* button, bool is_latched) {
-  lv_obj_set_state(button, LV_STATE_CHECKED, is_latched);
-  show_pressed(button, false);
 }
 
 }  // namespace ui_kit

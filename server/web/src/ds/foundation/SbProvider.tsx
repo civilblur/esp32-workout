@@ -22,6 +22,7 @@ const preferredTheme = (): SbTheme => (window.matchMedia(LIGHT_QUERY).matches ? 
 function mergeMessages(override: SbMessagesOverride): SbMessages {
   return {
     layer: { ...sbMessagesEn.layer, ...override.layer },
+    shell: { ...sbMessagesEn.shell, ...override.shell },
     confirm: { ...sbMessagesEn.confirm, ...override.confirm },
     table: { ...sbMessagesEn.table, ...override.table },
     chart: { ...sbMessagesEn.chart, ...override.chart },

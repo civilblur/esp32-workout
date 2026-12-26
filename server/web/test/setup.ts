@@ -3,15 +3,19 @@ import { act } from 'react';
 import type { MockInstance } from 'vitest';
 
 const LIGHT_QUERY = '(prefers-color-scheme: light)';
+const MOTION_QUERY = '(prefers-reduced-motion: no-preference)';
 const DEFAULT_WIDTH = 1280;
 
 let prefersLight = false;
+/** Off by default: a test without it sees no motion, as the reduced-motion walk does. */
+let prefersMotion = false;
 let width = DEFAULT_WIDTH;
 const mediaListeners = new Map<(event: MediaQueryListEvent) => void, string>();
 const resizeObservers = new Set<TestResizeObserver>();
 
 function matches(query: string): boolean {
   if (query === LIGHT_QUERY) return prefersLight;
+  if (query === MOTION_QUERY) return prefersMotion;
   const minWidth = /^\(min-width: (\d+)px\)$/.exec(query);
   return minWidth !== null && width >= Number(minWidth[1]);
 }
@@ -19,6 +23,12 @@ function matches(query: string): boolean {
 /** Changes what `prefers-color-scheme: light` answers and tells the listeners. */
 export function setPrefersLight(value: boolean): void {
   prefersLight = value;
+  act(tellMediaListeners);
+}
+
+/** Changes what `prefers-reduced-motion: no-preference` answers (motion on). */
+export function setPrefersMotion(value: boolean): void {
+  prefersMotion = value;
   act(tellMediaListeners);
 }
 
@@ -119,6 +129,7 @@ afterEach(() => {
   const calls = [...consoleError.mock.calls];
   consoleError.mockRestore();
   prefersLight = false;
+  prefersMotion = false;
   width = DEFAULT_WIDTH;
   window.innerWidth = DEFAULT_WIDTH;
   mediaListeners.clear();

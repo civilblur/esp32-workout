@@ -170,10 +170,13 @@ on), `auto_dim_s` 0, `auto_dim_by_pct` 0 (LOWEST), `dim_sleep_only` false, `enab
 light is off*). The entity choices and the reference max are in the Home Assistant settings record (below).
 
 **Pages** (Settings mockup's SCREEN section, plus what A3 needs that it lacks; mockups first, 6b Task 4): `Brightness`
-(value `75%` or `Follows light`; opens the brightness page, or the light follow page when a reference light is set),
+(value `75 %` or `Follows light`; always opens the brightness page, whose `Light follow` row (value `Off` or the
+light's name, shown once Home Assistant is logged in) opens the light follow page: otherwise a person without a
+reference light could never reach it (UX review 2026-12-25)),
 `Auto-dim` (page: AFTER, DIM BY, SLEEP HOURS ONLY; the mockup's `Dim after` stepper can't hold A3's level;
-pick 3, provisional, controller's pick 2026-12-25, owner to confirm), `Screen off after` (stepper over 30 S … 120 MIN, ALWAYS ON), `Sleep` (page: on/off, OFF FROM, TO in 5 min
-steps, STAY ON WHILE SOMEONE IS THERE when a sensor is set), `Wake on presence` (page: the sensor via the picker,
+pick 3, provisional, controller's pick 2026-12-25, owner to confirm), `Screen off after` (stepper over 30 s … 120 min, then Never for always on: "Always on" did not fit the stepper, sim 2026-12-25), `Sleep` (page: the `Sleep schedule`
+switch, OFF FROM, TO in whole minutes (the sibling projects' time wheels, owner 2026-12-13; was 5 min steps), STAY ON
+WHILE SOMEONE IS THERE when a sensor is set), `Wake on presence` (page: the sensor via the picker,
 which pins `None`; the row's own value may read `Never`). The light follow page as `LightFollow.dc.html`: REFERENCE LIGHT, REFERENCE MAX, SCREEN FLOOR, SCREEN
 CEILING, *Screen off when the light is off*, the chart and the live `LIGHT 35 % → SCREEN 58 %` readout.
 
@@ -267,6 +270,9 @@ within a round trip, and with the server down SNTP carries on (D3). The web app 
   outbox check stay as the fallback.
 
 ### The synced rest end
+
+Plan 5b builds the format and the web's side first (`2026-12-25-web-session-design.md`, "Order with plan 6d"): server
+time, `rest`, the web's `serverNow()`, and also a session's `variant` and a set's `hidden` on a web write.
 
 A session record's `data` gains an optional `rest`: `{"set_id":"<the set>","ends_at_ms":N}`. The rest end is
 `rest.ends_at_ms` when `rest.set_id` is the session's last counted set, else that set's `logged_at_ms` + its rest

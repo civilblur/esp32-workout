@@ -7,12 +7,63 @@ Every web page follows these rules. The mockups show two widths: **wide** (1280)
 
 | Page width | Name | Navigation | Content |
 | --- | --- | --- | --- |
-| ≥ 900 px | wide | side menu, 220 px, as now | max 1200 px wide, 32 px padding, grids in columns |
+| ≥ 1280 px | wide | side menu, 220 px, as now | max 1200 px wide, 32 px padding, grids in columns |
+| 900–1279 px | wide (tablet) | menu rail, 96 px; MENU opens the side menu as a layer | 24 px padding; a list's editor beside it where both fit, else a panel over it |
 | 600–899 px | medium | phone navigation | 24 px padding, grids drop to 2 columns |
 | < 600 px | phone | phone navigation | 16 px padding, one column |
 
 The real app decides by the page's width (CSS container or media queries). The mockups pick a layout with a
 `viewport` tweak (`wide` | `phone`), so both can be checked on the canvas.
+
+**No switching back and forth** (owner, 2026-12-25: at 908 px "it switches back and forth between desktop and mobile
+size and constantly flickers"). The app's width (`SbWidthProvider`) goes down a size as soon as the page is under the
+threshold, and up only 16 px past it (from medium, wide from 916 px; from phone, medium from 616 px). Anything that
+narrows the page only in the wider layout, such as a 15 px scrollbar, then cannot flip it for good. The page itself
+never scrolls (one scroll per page, below), so no scrollbar narrows it in the first place.
+
+**One scroll per page** (owner, 2026-12-25: "there is double scroll now ... I see a scroll inside, then an outer
+one"). The shell's content area scrolls; the document never does, and a panel inside the page gets no scrollbar of
+its own. The one exception is a deliberate split: a list and its editor side by side, each scrolling on its own at the
+full height, with no outer scroll. How: the shell clips anything past the window, and a scroller (`SbScroll`) is the
+containing block of what it scrolls, so a part placed absolutely inside it (a visually hidden label) stays in it.
+`e2e/layout.spec.ts` checks every page at 1280 × 800, 1440 × 900, 1024 × 1366, 908 × 1000 and 390 × 844 with real
+scrollbars.
+
+**The page's actions stay in reach** (owner, 2026-12-25: "save button should be sticky too when editing routines ...
+and exercises, and other part that might be similar pattern"). A page's actions (SAVE, NEW ROUTINE, the range switch)
+are in its header. Wide, the header (breadcrumb, title, status, actions) stays at the top of the content as it
+scrolls, with its line under it, as the phone's 56 px top bar always has; on a phone the bar is at the top, clear of
+the tab bar. So an editor's SAVE and its unsaved-changes status are always in view and take a click, however long the
+editor. An action that belongs to one section (PAIR A DEVICE, ADD USER, + ADD EXERCISE) stays with its section. A
+layer's own actions are in its footer, outside its scroller. `e2e/layout.spec.ts` scrolls each editor to its end at
+1280 × 800, 1024 × 1366 and 390 × 844 and checks SAVE.
+
+## Tablet (owner, 2026-12-26: "you cannot have that you mark to switch view of the editor when the editor has collapsed to way far down")
+
+Mockup `WebTablet.dc.html` (1024 × 1366, 1366 × 1024, 908 × 1000).
+
+- **Menu rail** (900–1279 px, the shell's own width): the side menu folds to 96 px, each item its icon over the tab
+  bar's 12 px label (the side menu's own words, so the word seen is the link's name), the current one marked as in the
+  side menu. `MENU` (Open menu) at its top opens the side menu itself (items, device status, account, version, under
+  the title MENU) as a layer from the left: ×, Escape or a press beside it closes it; picking an item goes there and
+  closes it. Folding the menu does not change the shell's width, so it cannot switch back and forth.
+- **An editor never stacks under its list.** Where a list and its editor fit side by side (in the page's column: the
+  exercises need 976 px, with each name and muscles line whole; a routine's rows and its selected exercise 928 px),
+  they sit side by side, never wrapping. Under that the editor is a **panel** from the right over the list (28rem, at
+  most the window less the rail): scrim, × (through the unsaved-changes guard), Escape, a press on the scrim; the
+  focus is held in it and goes back to the row it was opened from. Its SAVE and the unsaved-changes status are in its
+  foot (in a routine's panel it says SAVE ROUTINE: it saves the routine). Exercises: the address names the exercise,
+  so back and forward open and close it; nothing opens by itself, and a page narrowed from side by side closes the
+  panel unless it holds unsaved changes. A routine: a row's exercise (its name, with a chevron, and its icon) opens it
+  as an entry of the page's history, as the phone's sub-view is; the rotation and DELETE ROUTINE come under the rows.
+  The fit is measured on the column (`useSbFits`), with the 16 px margin going up, and the content keeps its
+  scrollbar's room, so it cannot switch back and forth either.
+- The rail reaches 1279 px so the fit only grows with the window (review T6, coordinator's ruling 2026-12-26,
+  reversible): with the side menu from 1200 px the exercises' column was narrower than beside the rail, and from 1200
+  to about 1275 px the editor went back to a panel. At 1280 px with the side menu the exercises' column is 981 px.
+- Audit: Exercises and Routines have the pattern; Equipment edits its rows in place and Settings is sections (no
+  separate editor); Stats and the dashboard have no editor. The phone (< 900 px) already gives an editor a page of its
+  own.
 
 ## Phone navigation
 

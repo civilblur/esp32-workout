@@ -7,8 +7,35 @@
 - The framework's layer type `SbLayer` is now `SbComponentLayer` (`SbLayer` is the layer component):
   `export const layer: SbLayer` → `export const layer: SbComponentLayer`.
 
+### Added
+
+- Tablet (900–1279 px): the side menu folds to a 96 px menu rail (icons over 12 px labels) whose MENU opens the side
+  menu itself as a layer from the left. Wherever a list and its editor do not fit side by side (the exercises under
+  976 px of column, a routine's rows and selected exercise under 928 px) the editor is a panel from the right over the
+  list, with its SAVE in its foot, instead of stacking far below it (`WebTablet.dc.html`). `SbLayer` `side`,
+  `useSbFits`, `--sb-width-panel`.
+- Motion (DESIGN-LANGUAGE "Motion (web app)"), all of it off with reduced motion: a page's sections fade and rise in one
+  after another and its header's line draws in; dividers and cut cards' lines draw in; the stats' consistency figures
+  count up once (`SbReadout` `countUp`); a chart's line draws with its area and points, bars grow and the heat map fills
+  in a wave, each a short step into its section's fade; a layer's scrim fades in while its opaque box grows in (full
+  screen: its body enters, and it closes at once), and closing, the box goes at once while the scrim fades out over the
+  page; the menu's current mark (in the side menu its fill and line) slides to the item opened (on a resize it moves
+  with the items at once); menu items, rows and links draw a hover line (`sb-state-line`), not the current item; the
+  focus ring settles onto its control; buttons give a little when pressed; one scan line runs down the content on the
+  first load.
+- Motion tokens, one source for CSS and TypeScript: `--sb-duration-long`, `--sb-delay-stagger`, `--sb-delay-wave`,
+  `--sb-easing-enter`, `-exit`, `-move`; `delayValues`, `easingValues`.
+- `scripts/check-styles.ts` fails a motion rule outside `prefers-reduced-motion: no-preference`.
+- The end-to-end walk runs with reduced motion; `e2e/motion.spec.ts` runs after it with motion on. It records the motion
+  from the browser's events, and checks that nothing is cut off when the stats answer late.
+- A page's entrance lasts until the sections that came during it have played theirs (`useSbEntering` with a root).
+
 ### Changed
 
+- Wide, a page's header (title, status, actions) stays at the top of the content as it scrolls, as the phone's top bar
+  does: an editor's SAVE (routine, exercise, equipment, settings) is always in view.
+- A dumbbell's removable weight is called a plate everywhere (WEIGHT PLATES, ADD PLATE). The records keep their wire
+  name, `weight_chip`.
 - The dashboard is composed as the device's HOME: THIS WEEK is the one big number, LAST SESSION a smaller one beside it,
   the training days across, and NEXT at the foot as one slim bar (the reason on its label line, the routine and its
   variant in accent) that opens the routine. NEXT no longer shows the muscle figures, nor the plain rotation's reason.
@@ -25,6 +52,16 @@
 
 ### Fixed
 
+- One scroll per page: Stats and the routine editor no longer get a second, outer scrollbar. Visually hidden labels and
+  captions far down the content took the page as their containing block and made the document scroll; the scroller
+  now contains them, and the shell clips anything past the window.
+- At a window just over 900 px (or 600 px), the layout no longer switches back and forth between wide and medium (or
+  medium and phone): going up a size takes 16 px past the threshold, so a scrollbar that comes with the wider layout
+  cannot flip it.
+- At a medium width (600–899 px) the dashboard bar's text starts at the page's edge, as THIS WEEK does, not 8 px
+  left of it.
+- The dashboard's IN PROGRESS turns back to NEXT 2 h after the session's newest counted set, also when a set the
+  device cannot count (its exercise unreadable) was logged after it.
 - `SbWidthProvider` keeps its width when its element reports a width of 0 (hidden or not laid out), instead of
   switching to the phone layout.
 - On a phone, an exercise's name in a routine and "Unsaved changes" are no longer cut with an ellipsis: `SbPage`'s
@@ -33,7 +70,7 @@
 - On a phone, the exercise editor's EQUIPMENT and REST no longer take a height of their own, which left a blank gap.
 - An exercise the device cannot read (`name`, `primary`, `secondary` or `equipment`) counts no sets, as on the device.
 - `SbPage`'s header line no longer shows under the title of every card inside a page.
-- The dumbbell drawing's chip labels take two lines where they would run into each other. The Routines card's rows
+- The dumbbell drawing's plate labels take two lines where they would run into each other. The Routines card's rows
   meet its lines (`SbCard` `bodyPy="none"`). An exercise's muscle icon in the editor is named by its groups.
 - Closing EDIT ROTATION with a changed order asks first, and a hidden rotation record can be written again.
 - The pairing countdown also counts the time the computer slept. The stats are asked for again only when the records

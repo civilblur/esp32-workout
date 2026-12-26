@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, MouseEvent, Ref } from 'react';
 import { cx } from '../../foundation/cx';
 import { resolveDimension, type SbDimensionProps } from '../../foundation/props';
+import '../../foundation/motion.css';
 import '../../foundation/stateLayer.css';
 import { SbIcon, type SbIconName } from '../SbIcon';
 import { SbText } from '../SbText';

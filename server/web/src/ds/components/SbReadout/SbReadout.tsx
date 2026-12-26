@@ -1,7 +1,9 @@
-import type { HTMLAttributes, Ref } from 'react';
+import type { CSSProperties, HTMLAttributes, Ref } from 'react';
+import '../../foundation/motion.css';
 import type { SbTextSize, SbTone } from '../../foundation/types';
 import { SbBox } from '../SbBox';
 import { SbText } from '../SbText';
+import './SbReadout.css';
 
 export interface SbReadoutProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
   /** What the number is, above it. */
@@ -18,18 +20,42 @@ export interface SbReadoutProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
   description?: string;
   /** The line's colour role. @default 'description' */
   descriptionTone?: Extract<SbTone, 'default' | 'description'>;
+  /** A whole-number value counts up from 0 when it first shows (with motion on); a later value shows as it is.
+   * @default false */
+  countUp?: boolean;
   /** The root element. @default undefined */
   ref?: Ref<HTMLDivElement>;
 }
 
-export function SbReadout({ label, value, unit, size = '2xl', tone = 'default', description, descriptionTone = 'description', ...rest }: SbReadoutProps) {
+const WHOLE = /^\d+$/;
+
+export function SbReadout({
+  label,
+  value,
+  unit,
+  size = '2xl',
+  tone = 'default',
+  description,
+  descriptionTone = 'description',
+  countUp = false,
+  ...rest
+}: SbReadoutProps) {
+  // The figure stays in the text, read out and holding its width; the counter is drawn over it while it counts.
+  const figure =
+    countUp && WHOLE.test(value) ? (
+      <span data-part="count" style={{ '--sb-readout-count-end': Number(value) } as CSSProperties}>
+        <span data-part="figure">{value}</span>
+      </span>
+    ) : (
+      value
+    );
   return (
     <SbBox {...rest} data-component="SbReadout" data-size={size} direction="column" gap="2xs">
       <SbText variant="label" tone="description">
         {label}
       </SbText>
       <SbText variant="display" size={size} tone={tone}>
-        {value}
+        {figure}
         {unit && (
           <SbText variant="body" tone="description">
             {` ${unit}`}

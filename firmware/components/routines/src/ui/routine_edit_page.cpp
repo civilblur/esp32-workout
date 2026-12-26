@@ -136,10 +136,9 @@ void add_exercises_section(lv_obj_t* column, const RoutineEditView& view) {
   lv_obj_set_height(head, ui_kit::size(Size::control));
   lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   ui_kit::text(head, Role::label, view.exercises_section);
-  // DONE (a check) while on: it leaves the mode.
+  // DONE (a check) while on: it leaves the mode. A plain button either way, so SAVE stays the one filled button.
   const char* icon = view.is_reordering ? ui_kit::kIconCheck : ui_kit::kIconSwapVert;
-  lv_obj_t* reorder = add_small_button(head, view.reorder_label, icon, view.on_reorder);
-  ui_kit::set_button_latched(reorder, view.is_reordering);
+  add_small_button(head, view.reorder_label, icon, view.on_reorder);
 
   if (!view.rows.empty()) {
     lv_obj_t* list = ui_kit::make_grouped_list(section);

@@ -6,12 +6,15 @@ and how-to layers. Terms: GLOSSARY "Session screen", "Running session", "Rest ti
 ## What it does
 
 - Opens from HOME's card, OTHER ROUTINE or the session pill, on the first exercise with sets left.
+- The running session's routine gone or with nothing to show: the list is the exercises that session logged, in the
+  order first logged, at each exercise's own sets, reps and rest, with no variant switch; a set logged there joins it.
+  An exercise whose only set was undone stays in the list. When the session ends (the gap passes), HOME comes back.
 - The form starts at the same set of the last session with this exercise, else this session's previous set, else the
   exercise's weight with the routine's reps. Weight steps are 250 g.
 - LOG writes the set (and its session, when it starts one). The split button's menu undoes the exercise's last set
   (the record is hidden, not deleted). A variant change is saved on the running session.
 - The rest timer counts from the last set's record time, so it survives a restart. +1 MIN is saved too.
-- WEIGHT's dumbbell layer shows the chips to load on one dumbbell and what is short; USE takes the other load it
+- WEIGHT's dumbbell layer shows the plates to load on one dumbbell and what is short; USE takes the other load it
   offers. The how-to layer (HOW TO · the exercise's name) shows the exercise picture (120 px) with the owner's note
   beside it (NOTE), then the exercise's how-to (STEPS, GLOSSARY "Exercise how-to") at full width, as written; without a
   note the steps stand beside the picture, without steps it says "No steps yet. Add them in the web app." The body

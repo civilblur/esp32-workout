@@ -1,4 +1,4 @@
-/** What the chips' and the handles' rows share (`WebEquipment.dc.html`). */
+/** What the plates' and the handles' rows share (`WebEquipment.dc.html`). */
 import type { ReactNode } from 'react';
 
 import { SbBox, SbIconButton, SbText } from '../../../ds';

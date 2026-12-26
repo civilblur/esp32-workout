@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "app/model/start_plan.h"
+#include "display/service/screen_service.h"
 #include "history/service/training_store.h"
 #include "home_assistant/service/ha_service.h"
 #include "journal/model/record_time.h"
@@ -42,6 +43,10 @@ struct AppPorts {
   // reads its stored session, gives it sync's server address, starts it at the first link up and tells it the link
   // (app/service/ha_start.h); a safe start never does.
   ::home_assistant::HaService& home_assistant;  // qualified: the member's name is the namespace's
+  // The screen's rules (GLOSSARY "Screen timeout", "Sleep schedule", "Auto-dim", "Kept on"): its settings pages, the
+  // session screen's hold, the alert wakes and the wake overlay. start_app starts it once HOME first shows (a safe start
+  // never does: the backlight stays full).
+  display::ScreenService& screen;
   // The time a new record gets (app/model/record_time_source.h).
   std::function<journal::RecordTime()> record_time;
   // The board's restart (the safe start's "Start again" and its 30 min retry). Empty: none.

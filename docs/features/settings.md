@@ -1,14 +1,14 @@
 # Settings
 
-The SETTINGS tab, Weight chips, Handles, the Wi-Fi page and About. Terms: GLOSSARY "Theme", "Weight chip", "Handle",
+The SETTINGS tab, Weight plates, Handles, the Wi-Fi page and About. Terms: GLOSSARY "Theme", "Weight plate", "Handle",
 "Default handle", "Wi-Fi page".
 
 ## What it does
 
 - TRAINING: weekly target (1 to 7), remind after (2 to 14 days), heads-up (off, up to one day less than remind after).
-- EQUIPMENT: Weight chips (how many of each, ADD CHIP) and Handles (name, weight, count, default; ADD HANDLE, DELETE
+- EQUIPMENT: Weight plates (how many of each, ADD PLATE) and Handles (name, weight, count, default; ADD HANDLE, DELETE
   HANDLE).
-- SCREEN: theme, dark or light.
+- SCREEN: Brightness, Auto-dim, Screen off after, Sleep (`docs/features/display.md`) and the theme, dark or light.
 - CONNECTIONS: Wi-Fi: the joined and the saved networks, join a saved one, forget the joined one (asks), join another
   (setup's list and password pages). Server: pairing and the address (`docs/features/sync.md`). Home Assistant:
   the login and its status (`docs/features/home_assistant.md`).
@@ -23,7 +23,7 @@ The SETTINGS tab, Weight chips, Handles, the Wi-Fi page and About. Terms: GLOSSA
 
 - A training step shows at once; one record is written 1.5 s after the last tap. A theme change writes what is waiting
   and repaints.
-- The equipment pages have SAVE; back with unsaved changes asks. A chip at count 0 is saved hidden; adding its weight
+- The equipment pages have SAVE; back with unsaved changes asks. A plate at count 0 is saved hidden; adding its weight
   again brings it back. There is one default handle while there is a handle. DELETE HANDLE writes at once.
 - A network's name is shown as given, never upper-cased and never logged.
 - The Home Assistant row: the host when connected, else its status word, or `Not logged in`
@@ -31,5 +31,5 @@ The SETTINGS tab, Weight chips, Handles, the Wi-Fi page and About. Terms: GLOSSA
 
 ## Sim scenarios
 
-`settings`, `settings.bottom`, `settings.theme_persists`, `settings.about`, `settings.target`, `settings.target_full`, `settings.target_read_only`, `settings.chips.read_only`,
-`settings.chips*`, `settings.handles`, `settings.handle*`, `settings.wifi*`, `settings.server_row`.
+`settings`, `settings.bottom`, `settings.theme_persists`, `settings.about`, `settings.target`, `settings.target_full`, `settings.target_read_only`, `settings.plates.read_only`,
+`settings.plates*`, `settings.handles`, `settings.handle*`, `settings.wifi*`, `settings.server_row`.

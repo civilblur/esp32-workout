@@ -189,9 +189,19 @@ export function leave(action: () => void): void {
 export function navigate(href: string): void {
   if (href === address()) return;
   leave(() => {
-    history.pushState({ idx: entryIndex() + 1 }, '', href);
+    // `from`: the address this entry was opened from, so `returnTo` can go back to it instead of adding one.
+    history.pushState({ idx: entryIndex() + 1, from: address() }, '', href);
     show();
   });
+}
+
+/**
+ * To `href`: by Back when this entry was opened from it (a panel closed returns to its list, and Back after it does
+ * not open the panel again), else as `navigate`. Either way unsaved changes are asked about first.
+ */
+export function returnTo(href: string): void {
+  if ((history.state as { from?: string } | null)?.from === href) history.back();
+  else navigate(href);
 }
 
 /** In place of this entry, and without asking: for a page that only sends on. */

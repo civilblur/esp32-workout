@@ -1,4 +1,4 @@
-// make_chips_view and the others: see settings/ui/equipment_view.h.
+// make_plates_view and the others: see settings/ui/equipment_view.h.
 #include <array>
 #include <string_view>
 
@@ -41,13 +41,13 @@ EquipmentRow make_stepper_row(std::string label, std::string value, int32_t numb
 
 }  // namespace
 
-EquipmentView make_chips_view(const ChipsDraft& draft) {
-  EquipmentView view = make_page_view(get_text(CopyId::weight_chips));
-  for (const session::WeightChip& chip : draft.chips) {
-    view.rows.push_back(make_stepper_row(get_kg_text(chip.weight_g), std::to_string(chip.count), chip.count,
-                                         get_chip_count_limits()));
+EquipmentView make_plates_view(const PlatesDraft& draft) {
+  EquipmentView view = make_page_view(get_text(CopyId::weight_plates));
+  for (const session::WeightPlate& plate : draft.plates) {
+    view.rows.push_back(make_stepper_row(get_kg_text(plate.weight_g), std::to_string(plate.count), plate.count,
+                                         get_plate_count_limits()));
   }
-  view.action = get_text(CopyId::add_chip);
+  view.action = get_text(CopyId::add_plate);
   add_save(view, draft.is_dirty);
   return view;
 }
@@ -89,9 +89,9 @@ EquipmentView make_handle_view(const HandleDraft& draft) {
   return view;
 }
 
-AddChipView make_add_chip_view(int32_t weight_g) {
-  const StepLimits limits = get_chip_weight_limits();
-  return {.title = get_text(CopyId::add_chip),
+AddPlateView make_add_plate_view(int32_t weight_g) {
+  const StepLimits limits = get_plate_weight_limits();
+  return {.title = get_text(CopyId::add_plate),
           .weight = get_kg_text(weight_g),
           .add = get_text(CopyId::add),
           .can_less = weight_g > limits.min,

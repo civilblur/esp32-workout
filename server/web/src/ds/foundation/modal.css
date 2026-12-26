@@ -1,7 +1,8 @@
 /* A modal dialog fills the viewport and draws the scrim itself; its box is a child. No click on the scrim closes it.
-   `[open]`: a closed dialog stays hidden. */
+   `[open]`: a closed dialog stays hidden, but for the copy that fades out as one closes (`data-leaving`). */
+
 @layer components {
-  dialog.sb-modal[open] {
+  dialog.sb-modal:is([open], [data-leaving]) {
     position: fixed;
     inset: 0;
     display: flex;
@@ -29,5 +30,34 @@
 
   dialog.sb-modal::backdrop {
     background-color: transparent;
+  }
+}
+
+/* Motion: only the scrim fades; the box is opaque from the first frame and grows a little into place, so no frame
+   shows the box's words over the page's. A layer that fills the screen (`data-phone`) is its own opaque scrim: it is
+   there at once, its body comes in as a page's section does, and it goes at once. Leaving, the box is gone at once
+   and only the scrim fades out, as a closed copy of the dialog alone (`leaveGhost`): it takes no pointer, so the page
+   under it takes input at once. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.sb-modal[open]:not([data-phone]) {
+      animation: sb-scrim-in var(--sb-duration-short) var(--sb-easing-enter);
+    }
+
+    /* Not a leaving copy placed in this layer (a layer closing inside another): that fades as a scrim. */
+    dialog.sb-modal[open]:not([data-phone]) > :not([data-leaving]) {
+      animation: sb-layer-in var(--sb-duration-medium) var(--sb-easing-enter);
+    }
+
+    dialog.sb-modal[open][data-phone] [data-component="SbScroll"] {
+      animation: sb-enter var(--sb-duration-medium) var(--sb-easing-enter);
+    }
+
+    dialog.sb-modal[data-leaving] {
+      /* approved-override: over the page, out of the top layer while it leaves */
+      z-index: 10;
+      pointer-events: none;
+      animation: sb-scrim-out var(--sb-duration-short) var(--sb-easing-exit) forwards;
+    }
   }
 }

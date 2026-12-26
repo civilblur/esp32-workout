@@ -18,3 +18,11 @@ layouts.
   container (cards and rows pad by it).
 - Landmarks: `nav`, `main`. The side menu comes before the page in the focus order, the tab bar after it.
 - Types: `SbAppShellProps`, `SbNavItem` (`SbAppShell.tsx`).
+
+## Menu rail
+
+From 900 to 1279 px of the shell's own width (`@container sb-shell`), the side menu folds to a 96 px rail: each
+item's icon over its label at the tab bar's 12 px (the word seen is the link's name), the
+brand and the foot hidden. Its MENU button (`shell.openMenu`) opens the side menu itself as an `SbLayer` with
+`side="start"` (`shell.menu` its title); picking an item closes it. When the menu marker is placed by a resize
+(`data-instant`) it moves at once.

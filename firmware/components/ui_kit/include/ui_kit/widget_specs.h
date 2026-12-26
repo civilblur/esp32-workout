@@ -39,8 +39,8 @@ struct CodeBoxesSpec {
   bool has_caret = true;  // the box after the digits shows where the next one goes
 };
 
-// One weight chip on a side of the dumbbell drawing.
-struct DumbbellChip {
+// One weight plate on a side of the dumbbell drawing.
+struct DumbbellPlate {
   int32_t weight_g = 0;
   std::string label;
   bool is_missing = false;  // not enough of them are owned: dashed, in warn
@@ -50,7 +50,7 @@ struct DumbbellChip {
 struct DumbbellSpec {
   int32_t handle_g = 0;
   std::string handle_label;        // under the grip
-  std::vector<DumbbellChip> side;  // one side, nearest the grip first; the other side mirrors it
+  std::vector<DumbbellPlate> side;  // one side, nearest the grip first; the other side mirrors it
 };
 
 // One point of make_point_chart, placed by its day. label: above the point (may be empty). is_marked: filled, in the

@@ -70,11 +70,12 @@ export function Consistency({ reply, range, today }: Props) {
           <SbReadout
             label={words.fulfilledWeeks}
             value={String(numbers.fulfilled)}
+            countUp
             unit={words.of(numbers.completeWeeks)}
             description={words.target(numbers.target)}
           />
-          <SbReadout label={words.trainingDays} value={String(numbers.trainingDays)} />
-          <SbReadout label={words.sessionsLog} value={String(numbers.sessions)} />
+          <SbReadout label={words.trainingDays} value={String(numbers.trainingDays)} countUp />
+          <SbReadout label={words.sessionsLog} value={String(numbers.sessions)} countUp />
         </SbBox>
       </SbBox>
     </SbCard>

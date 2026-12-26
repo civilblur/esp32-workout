@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tools/make_seed_records.py refuses a seed.json that lacks a picture key, the handle or a weight chip, or has a wrong
+"""tools/make_seed_records.py refuses a seed.json that lacks a picture key, the handle or a weight plate, or has a wrong
 id, and writes nothing then. It runs on a temp copy of the script and seed.json."""
 import json
 import shutil

@@ -37,6 +37,28 @@ export function SelectedExerciseFields({ snapshot, exercise, tried, onChange }: 
   );
 }
 
+/** In the editor panel (`WebTablet.dc.html`), whose header has the exercise's name: no card of its own. */
+export function SelectedExerciseBody(props: PanelProps) {
+  const { exercise } = props;
+  return (
+    <>
+      <SbBox direction="row" gap="md" align="center" justify="between">
+        <SbText variant="body" tone="description">
+          {words.appliesEverywhere}
+        </SbText>
+        <MuscleIcon
+          primary={exercise.primary}
+          secondary={exercise.secondary}
+          view="both"
+          size={43}
+          label={exercise.primary === null ? exercise.name : copy.trains(groupsLine(exercise))}
+        />
+      </SbBox>
+      <SelectedExerciseFields {...props} />
+    </>
+  );
+}
+
 export function SelectedExercisePanel(props: PanelProps) {
   const { exercise } = props;
   return (
