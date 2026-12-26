@@ -66,7 +66,8 @@ std::array<ui_kit::TextPart, 2> make_loaded_parts(const DumbbellView& view) {
 void build_load(DumbbellLayerState& state, lv_obj_t* top, const DumbbellView& view) {
   lv_obj_t* readouts = ui_kit::line(top, Gap::columns);
   lv_obj_set_flex_align(readouts, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-  state.stepper = ui_kit::make_stepper(add_field(readouts, view.entered_label),
+  lv_obj_t* entered = add_field(readouts, view.entered_label);
+  state.stepper = ui_kit::make_stepper(entered,
                                        {.value = view.entered,
                                         .unit = view.unit,
                                         .can_less = view.can_less,
@@ -76,7 +77,16 @@ void build_load(DumbbellLayerState& state, lv_obj_t* top, const DumbbellView& vi
                                         .is_wide = true});
   ui_kit::make_flow_arrow(readouts);
   const auto parts = make_loaded_parts(view);
-  state.loaded = ui_kit::text_line(add_field(readouts, view.loaded_label), Role::readout, parts);
+  lv_obj_t* loaded = add_field(readouts, view.loaded_label);
+  state.loaded = ui_kit::text_line(loaded, Role::readout, parts);
+  // ENTERED and LOADED as tall as each other, their labels at the top and their values at the foot: the labels share a
+  // line and so do the values' feet.
+  lv_obj_update_layout(readouts);
+  const int32_t height = std::max(lv_obj_get_height(entered), lv_obj_get_height(loaded));
+  for (lv_obj_t* field : {entered, loaded}) {
+    lv_obj_set_height(field, height);
+    lv_obj_set_flex_align(field, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  }
 
   state.each_side = ui_kit::paragraph(top, Role::label, view.each_side);
   ui_kit::set_gap_before(state.each_side, Gap::under_header);

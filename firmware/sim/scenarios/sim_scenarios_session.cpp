@@ -738,7 +738,9 @@ void open_dumbbell_more() {
   lv_obj_t* drawing = get_drawing();
   expect(drawing != nullptr && ui_kit::is_dumbbell_drawing_moving(drawing), "the plates do not move");
   if (drawing == nullptr) return;
-  const lv_area_t frame = get_area(drawing);
+  // The display rounds what it redraws out to whole pixel pairs: a pixel more at most on each side.
+  lv_area_t frame = get_area(drawing);
+  lv_area_increase(&frame, 1, 1);
   get_redrawn().clear();
   lv_display_add_event_cb(lv_display_get_default(), record_redrawn, LV_EVENT_INVALIDATE_AREA, nullptr);
   run_sim_frames(ui_kit::kPlateRunMs + 50);
