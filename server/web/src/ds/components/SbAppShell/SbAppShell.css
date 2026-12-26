@@ -227,7 +227,7 @@
   letter-spacing: 0.04em;
 }
 
-/* The menu rail (RESPONSIVE.md "Tablet"): from 900 to 1199 px the side menu folds to 80 px, each item its icon over a
+/* The menu rail (RESPONSIVE.md "Tablet"): from 900 to 1199 px the side menu folds to 96 px, each item its icon over a
    12 px label (the tab bar's item; `short` where the label would not fit), and MENU at the top opens the side menu
    itself as a layer from the left. The shell's own width decides (its `sb-shell` container), so folding it changes
    nothing it is measured by. */
@@ -239,8 +239,8 @@
 
   @container sb-shell (width < 1200px) {
     [data-component="SbAppShell"][data-width="wide"] > [data-part="side"] {
-      /* approved-override: the menu rail's 80 px */
-      width: 80px;
+      /* approved-override: the menu rail's 96 px: EQUIPMENT's label fits */
+      width: 96px;
     }
 
     [data-component="SbAppShell"] > [data-part="side"] [data-part="side-body"] {
@@ -273,6 +273,12 @@
     [data-component="SbAppShell"] > [data-part="side"] [data-part="item"] > [data-part="label"] {
       font-size: var(--sb-type-label-xs-size);
       white-space: nowrap;
+    }
+
+    /* Tighter than a label's 0.14em, so the longest (EQUIPMENT) fits the rail. */
+    [data-component="SbAppShell"] > [data-part="side"] [data-part="item"] > :is([data-part="label"], [data-part="short"]) {
+      /* approved-override: the rail's tracking */
+      letter-spacing: 0.06em;
     }
 
     [data-component="SbAppShell"] > [data-part="side"] [data-part="item"]:has(> [data-part="short"]) > [data-part="label"] {

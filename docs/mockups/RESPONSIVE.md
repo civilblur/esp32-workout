@@ -8,7 +8,7 @@ Every web page follows these rules. The mockups show two widths: **wide** (1280)
 | Page width | Name | Navigation | Content |
 | --- | --- | --- | --- |
 | ≥ 1200 px | wide | side menu, 220 px, as now | max 1200 px wide, 32 px padding, grids in columns |
-| 900–1199 px | wide (tablet) | menu rail, 80 px; MENU opens the side menu as a layer | 24 px padding; a list's editor beside it where both fit, else a panel over it |
+| 900–1199 px | wide (tablet) | menu rail, 96 px; MENU opens the side menu as a layer | 24 px padding; a list's editor beside it where both fit, else a panel over it |
 | 600–899 px | medium | phone navigation | 24 px padding, grids drop to 2 columns |
 | < 600 px | phone | phone navigation | 16 px padding, one column |
 
@@ -42,14 +42,14 @@ layer's own actions are in its footer, outside its scroller. `e2e/layout.spec.ts
 
 Mockup `WebTablet.dc.html` (1024 × 1366, 1366 × 1024, 908 × 1000).
 
-- **Menu rail** (900–1199 px, the shell's own width): the side menu folds to 80 px, each item its icon over the tab
+- **Menu rail** (900–1199 px, the shell's own width): the side menu folds to 96 px, each item its icon over the tab
   bar's 12 px label (HOME for DASHBOARD), the current one marked as in the side menu. `MENU` (Open menu) at its top
   opens the side menu itself (brand, items, device status, account, version) as a layer from the left: ×, Escape or
   a press beside it closes it; picking an item goes there and closes it. Folding the menu does not change the
   shell's width, so it cannot switch back and forth.
 - **An editor never stacks under its list.** Where a list and its editor fit side by side (in the page's column:
   the exercises need 976 px, with each name and muscles line whole; a routine's rows and its selected exercise
-  872 px), they sit side by side, never wrapping. Under that the editor is a **panel** from the right over the list
+  856 px), they sit side by side, never wrapping. Under that the editor is a **panel** from the right over the list
   (28rem, at most the window less the rail): scrim, × (through the unsaved-changes guard), Escape, a press on the
   scrim; the focus is held in it and goes back to the row it was opened from. Its SAVE and the unsaved-changes
   status are in its foot (the routine's panel's SAVE saves the routine, named so). Exercises: the address names the

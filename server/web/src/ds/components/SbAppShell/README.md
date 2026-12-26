@@ -21,7 +21,7 @@ layouts.
 
 ## Menu rail
 
-From 900 to 1199 px of the shell's own width (`@container sb-shell`), the side menu folds to an 80 px rail: each
+From 900 to 1199 px of the shell's own width (`@container sb-shell`), the side menu folds to an 96 px rail: each
 item's icon over a 12 px label (`SbNavItem.short` where the label would not fit: the label still names the link), the
 brand and the foot hidden. Its MENU button (`shell.openMenu`) opens the side menu itself as an `SbLayer` with
 `side="start"` (`shell.menu` its title); picking an item closes it. When the menu marker is placed by a resize

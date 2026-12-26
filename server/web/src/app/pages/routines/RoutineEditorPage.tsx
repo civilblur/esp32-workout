@@ -57,10 +57,10 @@ import { draftSnapshot, draftVariantName, exerciseRows, rotationTurns, typeLabel
 
 const words = copy.routines;
 /**
- * The two columns side by side: the rows' 34rem, the gap and the selected exercise's 19rem (RESPONSIVE.md "Tablet").
- * At 1024 px beside the menu rail, less a scrollbar's room, the column is 881 px: they fit.
+ * The two columns side by side: the rows' 34rem, the gap and the selected exercise's 18rem (RESPONSIVE.md "Tablet").
+ * At 1024 px beside the 96 px menu rail, less a scrollbar's room, the column is 865 px: they fit.
  */
-const SIDE_BY_SIDE_PX = 872;
+const SIDE_BY_SIDE_PX = 856;
 /** The history entry of the selected exercise's panel (a row's own key is never this). */
 const PANEL_MARK = '#panel';
 const LIST = hrefOf({ name: 'routines' });
@@ -440,7 +440,7 @@ export function RoutineEditorPage({ id }: { id: string }) {
               onTyping={(typing) => patch({ typing })}
             />
           </SbBox>
-          <SbBox direction="column" gap="lg" className={panelMode ? 'min-w-0' : 'min-w-0 grow basis-76'}>
+          <SbBox direction="column" gap="lg" className={panelMode ? 'min-w-0' : 'min-w-0 grow basis-72'}>
             {sideBySide && selected && (
               <SelectedExercisePanel
                 key={selected.id}
