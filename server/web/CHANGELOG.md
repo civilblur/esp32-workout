@@ -9,6 +9,10 @@
 
 ### Added
 
+- The session page's look layers: HOW TO · the exercise (the note-icon button beside its name: picture, NOTE, STEPS;
+  "No steps yet." with EDIT STEPS) and DUMBBELL LOAD (WEIGHT's button on a dumbbell exercise: the load, its drawing,
+  and USE for the other load the owned plates make). Icons `note` and `dumbbell`. A layer's long title takes two lines
+  at most.
 - The session page's rest block: the countdown over a progress line with `+1 MIN` (writes the session's `rest`), counting
   up in the accent past the end, gone past 9:59 over. The rest alarm picked in Settings is set on the Web Audio clock
   (never played more than 2 s late; "Tap anywhere to hear the rest alarm." until a tap turned sound on). The screen

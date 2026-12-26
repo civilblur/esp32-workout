@@ -189,6 +189,8 @@ and `body`, `header`, `title` (a row's and a card's regions).
 part), `divider`, `trigger` (the chevron part) and `menu` (the menu above it); `open` (`data-open`: the menu is open).
 Icons `chevronUp`, `chevronDown` (the chevron part shut and open) and `undo`.
 
+**Session form's icons:** `note` (the how-to button) and `dumbbell` (WEIGHT's button on a dumbbell exercise).
+
 **Parts:** `frame` (a cut surface's line layer), `face` (the layer 1 px inside it). **Regions of a scroller:**
 `viewport` (the element that scrolls; `viewportRef`).
 

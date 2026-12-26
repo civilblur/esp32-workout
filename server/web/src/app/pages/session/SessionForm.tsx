@@ -4,7 +4,7 @@
  */
 import { useId } from 'react';
 
-import { SbBox, SbCard, SbHeading, SbIcon, SbSplitButton, SbStepper, SbText } from '../../../ds';
+import { SbBox, SbCard, SbHeading, SbIcon, SbIconButton, SbSplitButton, SbStepper, SbText } from '../../../ds';
 import { formatKg } from '../../../model/kg';
 import { MAX_REPS, MAX_WEIGHT_G, WEIGHT_STEP_G } from '../../../model/session';
 import { copy } from '../../copy';
@@ -13,6 +13,12 @@ import type { SessionModel } from './useSessionModel';
 
 const words = copy.session;
 
+/** WEIGHT as the dumbbell layer's button. */
+const DUMBBELL_BUTTON = 'sb-state-layer -ms-sb-xs flex items-center gap-sb-xs justify-self-start px-sb-xs';
+
+/** The look layers opened from the form. */
+export type SessionLayer = 'howTo' | 'dumbbell';
+
 export interface SessionFormProps {
   model: SessionModel;
   wide: boolean;
@@ -20,9 +26,12 @@ export interface SessionFormProps {
   needsTap: boolean;
   /** No screen wake lock can be had here (plain HTTP). */
   maySleep: boolean;
+  /** The layer open over the page. */
+  layer: SessionLayer | null;
+  onOpenLayer: (layer: SessionLayer) => void;
 }
 
-export function SessionForm({ model, wide, needsTap, maySleep }: SessionFormProps) {
+export function SessionForm({ model, wide, needsTap, maySleep, layer, onOpenLayer }: SessionFormProps) {
   const titleId = useId();
   const weightId = useId();
   const repsId = useId();
@@ -35,9 +44,21 @@ export function SessionForm({ model, wide, needsTap, maySleep }: SessionFormProp
   const body = (
     <SbBox direction="column" grow>
       <SbBox direction="column" gap="xs" pe={wide ? 'md' : undefined}>
-        <SbHeading level={2} variant="headline" id={titleId} className="wrap-anywhere">
-          {row.exercise.name}
-        </SbHeading>
+        <SbBox direction="row" align="center" gap="xs">
+          <SbHeading level={2} variant="headline" id={titleId} className="min-w-0 wrap-anywhere">
+            {row.exercise.name}
+          </SbHeading>
+          <SbIconButton
+            icon="note"
+            iconSize="md"
+            tone="description"
+            label={words.howTo.open(row.exercise.name)}
+            aria-haspopup="dialog"
+            aria-expanded={layer === 'howTo'}
+            onClick={() => onOpenLayer('howTo')}
+            className="flex-none aria-expanded:bg-sb-accent-container aria-expanded:text-sb-on-accent-container"
+          />
+        </SbBox>
         <SbBox direction="row" align="center" gap="sm">
           <SbText variant="label" tone="accent">
             {setLabel}
@@ -51,9 +72,24 @@ export function SessionForm({ model, wide, needsTap, maySleep }: SessionFormProp
         </SbBox>
       </SbBox>
       <div className="mt-sb-lg grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-sb-xs gap-y-sb-sm">
-        <SbText id={weightId} variant="label" tone="description">
-          {words.weight}
-        </SbText>
+        {row.exercise.equipment === 'dumbbell' ? (
+          <button
+            type="button"
+            aria-label={words.dumbbell.open(formatKg(form.weightG))}
+            aria-haspopup="dialog"
+            onClick={() => onOpenLayer('dumbbell')}
+            className={`${DUMBBELL_BUTTON} ${wide ? 'h-11' : 'h-14'}`}
+          >
+            <SbText id={weightId} variant="label" tone="description">
+              {words.weight}
+            </SbText>
+            <SbIcon name="dumbbell" size="sm" className="text-sb-description" />
+          </button>
+        ) : (
+          <SbText id={weightId} variant="label" tone="description">
+            {words.weight}
+          </SbText>
+        )}
         <SbStepper
           label={words.weight}
           aria-labelledby={weightId}

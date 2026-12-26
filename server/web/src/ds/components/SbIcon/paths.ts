@@ -30,4 +30,7 @@ export const iconPaths = {
   chevronUp: 'M6 15l6-6 6 6',
   chevronDown: 'M6 9l6 6 6-6',
   undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
+  // `WebSession.dc.html`'s how-to button and WEIGHT's dumbbell button.
+  note: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
+  dumbbell: 'M3 9v6M6.5 6v12M17.5 6v12M21 9v6M6.5 12h11',
 } as const;

@@ -70,7 +70,7 @@ function SbLayerDialog({ title, onClose, footer, side: edge, children, className
     >
       <SbSurface cut={!phone && !edge} outline={!phone && !edge}>
         <SbBox as="header" data-part="header" direction="row" gap="sm" align="center" justify="between" ps={side}>
-          <SbHeading level={2} variant="title" id={titleId} className="min-w-0">
+          <SbHeading level={2} variant="title" id={titleId} className="line-clamp-2 min-w-0 wrap-anywhere">
             {title}
           </SbHeading>
           <SbIconButton icon="close" iconSize="md" label={messages.layer.close} onClick={onClose} />

@@ -4,13 +4,15 @@
  * side by side; medium and phone the list scrolls in the room left and the form stays under it. Nothing on it is a
  * draft: leaving ends nothing and asks nothing.
  */
-import { useId } from 'react';
+import { useId, useState } from 'react';
 
 import { SbBox, SbPage, SbSegmented, SbText, useSbWidth } from '../../../ds';
 import { useQuickRefresh } from '../../../model/ReplicaProvider';
 import { copy } from '../../copy';
 import { hrefOf } from '../../router';
-import { SessionForm } from './SessionForm';
+import { DumbbellLayer } from './DumbbellLayer';
+import { HowToLayer } from './HowToLayer';
+import { SessionForm, type SessionLayer } from './SessionForm';
 import { SessionList } from './SessionList';
 import { useAudioUnlock } from './useAudioUnlock';
 import { useRestAlarm } from './useRestAlarm';
@@ -27,10 +29,18 @@ export function SessionPage({ route }: { route: SessionRoute }) {
   // Here, not in the form: a change of width draws the form anew, and must not set the alarm anew.
   const { needsTap } = useRestAlarm(model.rest?.endMs ?? null, model.restAlarm);
   const wakeLock = useWakeLock(model.ready && !model.gone);
+  // Here, as the alarm: a change of width draws the form anew, and must not close a layer. The exercise it was opened
+  // for: should a refresh select another, the layer is gone and USE cannot change that one.
+  const [opened, setOpened] = useState<{ layer: SessionLayer; exerciseId: string } | null>(null);
   // Waiting for the outbox's first read, or on its way to the dashboard.
   if (!model.ready || model.gone) return null;
   const running = model.session !== null;
   const state = running ? words.inProgress : words.notStarted;
+  const exercise = model.rows[model.selected]?.exercise;
+  const layer = opened && opened.exerciseId === exercise?.id ? opened.layer : null;
+  const openLayer = (next: SessionLayer) => exercise && setOpened({ layer: next, exerciseId: exercise.id });
+  const close = () => setOpened(null);
+  const formProps = { model, needsTap, maySleep: wakeLock === 'unavailable', layer, onOpenLayer: openLayer };
   return (
     <SbPage
       // A routine the records don't hold (only a running session's can be missing): its state is the title.
@@ -53,13 +63,25 @@ export function SessionPage({ route }: { route: SessionRoute }) {
         // Two columns at every wide width, the rail's included: the form never wraps under the list (R5).
         <div data-layout="columns" className="grid grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)] items-stretch gap-sb-xl">
           <SessionList rows={model.rows} selected={model.selected} onSelect={model.select} wide />
-          <SessionForm model={model} wide needsTap={needsTap} maySleep={wakeLock === 'unavailable'} />
+          <SessionForm {...formProps} wide />
         </div>
       ) : (
         <div data-layout="stacked" className="flex min-h-0 grow flex-col">
           <SessionList rows={model.rows} selected={model.selected} onSelect={model.select} wide={false} />
-          <SessionForm model={model} wide={false} needsTap={needsTap} maySleep={wakeLock === 'unavailable'} />
+          <SessionForm {...formProps} wide={false} />
         </div>
+      )}
+      {exercise && model.form && (
+        <>
+          <HowToLayer exercise={exercise} open={layer === 'howTo'} onClose={close} />
+          <DumbbellLayer
+            exercise={exercise}
+            weightG={model.form.weightG}
+            open={layer === 'dumbbell'}
+            onClose={close}
+            onUse={model.setWeight}
+          />
+        </>
       )}
     </SbPage>
   );
