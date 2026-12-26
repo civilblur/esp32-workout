@@ -21,8 +21,9 @@ A page: its level 1 heading, header and padding. Layer: layouts. Put it in `SbAp
   what the page shows (the session page's IN PROGRESS). The title then takes a list row's size, wide and in the top
   bar, where both stand after `back` on one line each and `titlePlacement` has no say. `back.ariaLabel`: the link's
   read-out name where its label is not enough.
-- `height="full"`: the page is as high as the shell's scroller and its column a flex column, so a section with `grow`
-  takes the room left (the session page's list over its form on a phone). `bodyPy` (medium and phone): the body's
+- `height="full"`: the page takes the room its parent flex column leaves (the app's frame is one as high as the shell's
+  scroller, with the server banner under the page) and its column is a flex column, so a section with `grow` takes the
+  room left (the session page's list over its form on a phone). `bodyPy` (medium and phone): the body's
   padding above and below; `none` puts the content against the top bar.
 - `status` is a live region. Sections sit 32 px apart when wide, else 24.
 - Types: `SbPageProps`, `SbPageLink`, `SbPageTitlePlacement` (`SbPage.tsx`).

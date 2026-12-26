@@ -45,8 +45,6 @@ export { SbIconButton } from './components/SbIconButton/SbIconButton';
 export type { SbIconButtonProps, SbIconButtonTone, SbIconButtonVariant } from './components/SbIconButton/SbIconButton';
 export { SbRadio } from './components/SbRadio/SbRadio';
 export type { SbRadioProps } from './components/SbRadio/SbRadio';
-export { SbSplitButton } from './components/SbSplitButton/SbSplitButton';
-export type { SbSplitButtonProps } from './components/SbSplitButton/SbSplitButton';
 
 // Shells.
 export { SbActionGroup } from './components/SbActionGroup/SbActionGroup';
@@ -79,6 +77,8 @@ export { SbPointChart } from './components/SbPointChart/SbPointChart';
 export type { SbChartPoint, SbPointChartProps } from './components/SbPointChart/SbPointChart';
 export { SbSegmented } from './components/SbSegmented/SbSegmented';
 export type { SbSegmentedProps } from './components/SbSegmented/SbSegmented';
+export { SbSplitButton } from './components/SbSplitButton/SbSplitButton';
+export type { SbSplitButtonProps } from './components/SbSplitButton/SbSplitButton';
 export { SbStepper } from './components/SbStepper/SbStepper';
 export type { SbStepperProps } from './components/SbStepper/SbStepper';
 export { SbTable } from './components/SbTable/SbTable';

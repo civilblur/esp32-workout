@@ -10,7 +10,7 @@ import { SbProvider } from '../../../ds';
 import { memoryStore, type LocalStore } from '../../../model/localStore';
 import { Replica } from '../../../model/replica';
 import { ReplicaProvider, useOutbox } from '../../../model/ReplicaProvider';
-import { resetServerClockForTest } from '../../../model/serverClock';
+import { resetServerClockForTest, restoreServerOffset, serverNow } from '../../../model/serverClock';
 import type { Outbox } from '../../../model/outbox';
 import { AppServicesProvider } from '../../context';
 import { copy } from '../../copy';
@@ -36,12 +36,13 @@ function sessionOf(
   at: number,
   sets: { exercise: string; weightG?: number; reps?: number }[],
   variant = 1,
+  routineId = ROUTINE_B,
 ): PulledRecord[] {
   const day = new Date(at);
   const local = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
   const counts = new Map<string, number>();
   return [
-    stored(n, 'session', { routine_id: ROUTINE_B, variant, started_at_ms: at, day: local }, at),
+    stored(n, 'session', { routine_id: routineId, variant, started_at_ms: at, day: local }, at),
     ...sets.map(({ exercise, weightG = 10_000, reps = 8 }, k) => {
       counts.set(exercise, (counts.get(exercise) ?? 0) + 1);
       const data = {
@@ -121,13 +122,16 @@ const weight = () => screen.getByRole('spinbutton', { name: words.weight });
 const pending = () => outbox.pending();
 
 beforeEach(() => {
-  // Also with real time, so the testing library's own short waits end.
-  vi.useFakeTimers({ now: NOON_23_DEC, shouldAdvanceTime: true });
+  vi.useFakeTimers({ now: NOON_23_DEC });
+  // The testing library advances fake timers through its waits only where it sees Jest's: it does here.
+  vi.stubGlobal('jest', { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
   resetServerClockForTest();
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   history.replaceState(null, '', '/');
 });
 
@@ -147,20 +151,19 @@ test('opens the suggested routine not started', async () => {
   expect(row('Skull crushers, B1, 0 of 3 sets')).toBeInTheDocument();
 });
 
-test('LOG SET writes a session and a set through the outbox', async () => {
+test('LOG SET writes a session and a set through the outbox, at server time', async () => {
+  // This browser's clock is 90 s behind the server's.
+  restoreServerOffset(90_000);
   const { user } = await open();
   await user.click(row('Shoulder press, 0 of 3 sets'));
   await user.click(screen.getByRole('button', { name: words.raiseWeight }));
-  const before = Date.now();
   await user.click(logButton(1));
   const writes = pending();
   expect(writes.map((w) => w.kind)).toEqual(['session', 'set']);
   const [session, set] = writes;
-  expect(session!.patch).toMatchObject({ routine_id: ROUTINE_B, variant: 1, day: '2026-12-23' });
-  // Server time: the browser's clock here, which the test holds near noon.
-  const at = session!.patch.started_at_ms as number;
-  expect(at).toBeGreaterThanOrEqual(before);
-  expect(at).toBeLessThanOrEqual(Date.now());
+  const at = NOON_23_DEC + 90_000;
+  expect(serverNow()).toBe(at);
+  expect(session!.patch).toMatchObject({ routine_id: ROUTINE_B, variant: 1, started_at_ms: at, day: '2026-12-23' });
   expect(set!.patch).toMatchObject({
     session_id: session!.id,
     exercise_id: SHOULDER_PRESS,
@@ -183,14 +186,34 @@ test('a double tap on LOG SET logs one set', async () => {
   act(() => vi.advanceTimersByTime(300));
   await user.click(logButton(2));
   expect(pending().filter((w) => w.kind === 'set')).toHaveLength(1);
-  act(() => vi.advanceTimersByTime(700));
+  act(() => vi.advanceTimersByTime(699));
+  await user.click(logButton(2));
+  expect(pending().filter((w) => w.kind === 'set')).toHaveLength(1);
+  act(() => vi.advanceTimersByTime(1));
   await user.click(logButton(2));
   expect(pending().filter((w) => w.kind === 'set')).toHaveLength(2);
 });
 
+test('LOG SET is inert while its write is on its way to the store', async () => {
+  const store = memoryStore();
+  let release = () => {};
+  const merge = store.mergePending.bind(store);
+  const held = vi.spyOn(store, 'mergePending').mockImplementation(
+    (writes, nowMs) => new Promise((resolve) => (release = () => resolve(merge(writes, nowMs)))),
+  );
+  const { user } = await open({ store });
+  await user.click(logButton(1));
+  await user.click(logButton(1));
+  expect(held).toHaveBeenCalledTimes(1);
+  await act(async () => release());
+  expect(pending().filter((w) => w.kind === 'set')).toHaveLength(1);
+});
+
 test('a write the store refuses logs nothing and keeps the form', async () => {
   const store = memoryStore();
-  vi.spyOn(store, 'mergePending').mockRejectedValue(new Error('closed'));
+  const refusal = new Error('closed');
+  vi.spyOn(store, 'mergePending').mockRejectedValue(refusal);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const { user } = await open({ store });
   await user.click(screen.getByRole('button', { name: words.raiseWeight }));
   await user.click(logButton(1));
@@ -198,6 +221,7 @@ test('a write the store refuses logs nothing and keeps the form', async () => {
   expect(screen.getByText(words.notStarted)).toBeInTheDocument();
   expect(weight()).toHaveAttribute('aria-valuenow', '250');
   expect(logButton(1)).toBeEnabled();
+  expect(warn).toHaveBeenCalledWith(expect.any(String), refusal);
 });
 
 test('the form starts at the carried weight', async () => {
@@ -222,6 +246,29 @@ test("UNDO SET 2 hides the exercise's last set", async () => {
   expect(pending()).toEqual([expect.objectContaining({ id: id(502), kind: 'set', patch: {}, hidden: true })]);
   expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   expect(screen.getByText('SET 2 OF 3')).toBeInTheDocument();
+});
+
+test('a session that waits only in the outbox is the running one when the page opens', async () => {
+  // Logged with no signal, then the tab reloaded: the replica holds none of it, the store's outbox all of it.
+  const store = memoryStore();
+  const [session, ...sets] = runningNow([{ exercise: DEADLIFTS }]);
+  await store.mergePending(
+    [session!, ...sets].map((r) => ({ id: r.id, kind: r.kind as 'set' | 'session', patch: r.data })),
+    NOON_23_DEC - MINUTE,
+  );
+  await open({ store, href: '/session' });
+  expect(location.pathname).toBe('/session');
+  expect(screen.getByText(words.inProgress)).toBeInTheDocument();
+  expect(row('Deadlifts, 1 of 3 sets, shown')).toBeInTheDocument();
+});
+
+test("the running session's routine opens the running session, on its own variant", async () => {
+  const records = runningNow([{ exercise: DEADLIFTS }], 2);
+  await open({ records, href: hrefOf({ name: 'session', routineId: ROUTINE_B, variant: 1 }) });
+  expect(screen.getByText(words.inProgress)).toBeInTheDocument();
+  expect(screen.getByRole('radio', { name: 'B2' })).toBeChecked();
+  expect(row('Deadlifts, 1 of 3 sets, shown')).toBeInTheDocument();
+  expect(row('Decline press, B2, 0 of 3 sets')).toBeInTheDocument();
 });
 
 test("the variant before the first set picks the session's variant", async () => {
@@ -268,6 +315,13 @@ test('a routine gone lists the logged exercises', async () => {
   expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
   // A deleted routine still names the session.
   expect(screen.getByRole('heading', { level: 1, name: 'Routine B' })).toBeInTheDocument();
+});
+
+test('a routine the records do not hold: the state is the title', async () => {
+  await open({ records: sessionOf(500, NOON_23_DEC - 2 * MINUTE, [{ exercise: DEADLIFTS }], 1, id(9)), href: '/session' });
+  expect(screen.getByRole('heading', { level: 1, name: words.inProgress })).toBeInTheDocument();
+  expect(screen.getAllByText(words.inProgress)).toHaveLength(1);
+  expect(row('Deadlifts, 1 of 3 sets, shown')).toBeInTheDocument();
 });
 
 test('/session with no running session goes to the dashboard', async () => {

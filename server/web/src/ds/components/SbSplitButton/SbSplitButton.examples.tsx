@@ -4,7 +4,7 @@ import { SbIcon } from '../SbIcon';
 import { SbText } from '../SbText';
 import { SbSplitButton } from './SbSplitButton';
 
-export const layer: SbComponentLayer = 'elements';
+export const layer: SbComponentLayer = 'composites';
 
 const undo = (
   <button type="button" role="menuitem" className="sb-state-layer flex h-14 w-full items-center gap-sb-sm px-sb-md">

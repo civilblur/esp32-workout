@@ -16,7 +16,6 @@ The layer of each is declared in its examples file and checked; a README in its 
 | `SbChip` | elements | The toggle (`aria-pressed`) | yes |
 | `SbRadio` | elements | One native radio, ring and dot | yes |
 | `SbBadge` | elements | The outlined tag | yes |
-| `SbSplitButton` | elements | The main action and a chevron that opens a menu of the rarer ones above it | yes |
 | `SbCard` | shells | The padded section: heading, line, action, content | yes |
 | `SbListRow` | shells | A list row: its slots; static, button or link | yes |
 | `SbField` | shells | Field chrome: label, input, select, text area, description, error | yes |
@@ -24,6 +23,7 @@ The layer of each is declared in its examples file and checked; a README in its 
 | `SbActionGroup` | shells | A wrapping row of actions | yes |
 | `SbStepper` | composites | A number with − and +: bounds, keys, `spinbutton` | yes |
 | `SbSegmented` | composites | One of a few, side by side: a native radio group | yes |
+| `SbSplitButton` | composites | The main action and a chevron that opens a menu of the rarer ones above it | yes |
 | `SbLayer` | composites | The layer: modal dialog, header with ×, scrolling body, footer | yes |
 | `SbConfirm` | composites | The question before an action: CANCEL and the action | yes |
 | `SbTable` | composites | A table; stacked rows on a phone | yes |

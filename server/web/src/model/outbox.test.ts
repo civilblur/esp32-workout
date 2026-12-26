@@ -172,6 +172,29 @@ test('an enqueue the store does not take rejects and shows nothing', async () =>
   expect(server.writeRecords).not.toHaveBeenCalled();
 });
 
+test('ready once the first read of the store is in the snapshot, or failed', async () => {
+  const server = new FakeServer();
+  server.down = true;
+  const store = memoryStore();
+  await store.mergePending([set('s1')], 500);
+  const replica = new Replica(server.api, { store });
+  const outbox = new Outbox({ store, api: server.api, replica, channel: channels(1)[0]!, now: () => 1000 });
+  expect(outbox.state().ready).toBe(false);
+  expect(replica.snapshot().sets).toEqual([]);
+  await settle();
+  expect(outbox.state()).toMatchObject({ ready: true, waiting: 1 });
+  expect(replica.snapshot().sets.map((s) => s.id)).toEqual(['s1']);
+
+  const broken = memoryStore();
+  vi.spyOn(broken, 'outbox').mockRejectedValue(new Error('closed'));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const failed = new Outbox({ store: broken, api: server.api, replica, channel: channels(1)[0]!, now: () => 1000 });
+  await settle();
+  expect(failed.state().ready).toBe(true);
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
+});
+
 test('pending writes show in the snapshot', async () => {
   const server = new FakeServer();
   server.board({
@@ -190,7 +213,7 @@ test('pending writes show in the snapshot', async () => {
   const { sessions, sets } = replica.snapshot();
   expect(sessions.map((s) => [s.variant, s.day, s.changeNo])).toEqual([[2, '2026-12-26', 1]]);
   expect(sets.map((s) => [s.id, s.weightG, s.reps, s.changeNo])).toEqual([['s1', 60000, 8, 0]]);
-  expect(outbox.state()).toEqual({ waiting: 2, refused: 0, durable: false, sending: false });
+  expect(outbox.state()).toEqual({ waiting: 2, refused: 0, durable: false, sending: false, ready: true });
 });
 
 test('toWebWrite patches over the held record', () => {
@@ -350,7 +373,7 @@ test('422 at index 1 refuses that one and sends the rest', async () => {
   expect(await store.refused()).toEqual([
     { ...set('b', 999), rev: 2, queuedAtMs: 1000, error: 'invalid_record', detail: 'bad_set', refusedAtMs: 1000 },
   ]);
-  expect(outbox.state()).toEqual({ waiting: 0, refused: 1, durable: false, sending: false });
+  expect(outbox.state()).toEqual({ waiting: 0, refused: 1, durable: false, sending: false, ready: true });
 });
 
 test('a 413 on the entries before a 422 halves those', async () => {

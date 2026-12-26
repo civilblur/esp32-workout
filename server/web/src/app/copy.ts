@@ -420,8 +420,6 @@ export const copy = {
   },
   /** The session page (`WebSession.dc.html`). */
   session: {
-    /** The title when the running session's routine is not in the records at all. */
-    title: 'SESSION',
     inProgress: 'IN PROGRESS',
     notStarted: 'NOT STARTED',
     home: 'HOME',

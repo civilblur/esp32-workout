@@ -45,7 +45,7 @@ export function ServerBanner() {
   const offline = useServerOffline();
   if (!offline) return null;
   return (
-    <SbBox px="md" py="xs" className="sticky bottom-0 z-[1] border-t border-sb-outline bg-sb-surface">
+    <SbBox px="md" py="xs" className="sticky bottom-0 z-[1] flex-none border-t border-sb-outline bg-sb-surface">
       <OfflineNotice onRetry={() => void replica.refresh().catch(() => {})} />
     </SbBox>
   );

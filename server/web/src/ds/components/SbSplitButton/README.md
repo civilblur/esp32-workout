@@ -1,7 +1,7 @@
 # SbSplitButton
 
 A button in two parts (GLOSSARY "Split button"): the main action, and a chevron that opens a small menu of the rarer
-actions for the same thing above it. Layer: elements.
+actions for the same thing above it. Layer: composites (it holds the menu's open state, focus and keys).
 
 ```tsx
 <SbSplitButton

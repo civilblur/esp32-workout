@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { NewPendingWrite } from '../../../model/localStore';
 import type { LoggedSet, Routine } from '../../../model/records';
-import { useOutbox, useSnapshot } from '../../../model/ReplicaProvider';
+import { useOutbox, useOutboxState, useSnapshot } from '../../../model/ReplicaProvider';
 import { serverNow } from '../../../model/serverClock';
 import {
   findSelected,
@@ -20,7 +20,6 @@ import {
 } from '../../../model/session';
 import { nextVariant, variantName } from '../../../model/suggestion';
 import { runningSession, type RunningSession } from '../../../model/summary';
-import { copy } from '../../copy';
 import { hrefOf, redirect, type Route } from '../../router';
 
 export type SessionRoute = Extract<Route, { name: 'session' }>;
@@ -31,12 +30,17 @@ export interface SessionForm {
 }
 
 export interface SessionModel {
+  /**
+   * The web outbox's waiting writes are in the snapshot: until then a session logged here and not yet confirmed (with
+   * no signal, before a reload) would not be seen running. Nothing is shown, decided or written before.
+   */
+  ready: boolean;
   /** Nothing to show: no running session at `/session`, or no such routine. The page goes to the dashboard. */
   gone: boolean;
   /** The routine shown; `null` when the running session's routine is gone (deleted, or not pulled yet). */
   routine: Routine | null;
-  /** The routine's name, a deleted one's too; the copy's word when the records hold none. */
-  title: string;
+  /** The routine's name, a deleted one's too; `null` when the records hold none (not pulled yet). */
+  title: string | null;
   /** The running session shown; `null` until the first LOG SET makes one. */
   session: RunningSession | null;
   /** From 0; -1 without variants. */
@@ -75,6 +79,7 @@ function useRedrawAt(atMs: number | undefined): void {
 export function useSessionModel(route: SessionRoute): SessionModel {
   const snapshot = useSnapshot();
   const outbox = useOutbox();
+  const { ready } = useOutboxState();
   const running = runningSession(snapshot, serverNow());
   useRedrawAt(running?.endsAtMs);
 
@@ -101,7 +106,7 @@ export function useSessionModel(route: SessionRoute): SessionModel {
   const asked = route.variant !== null && route.variant <= variantCount ? route.variant - 1 : null;
   const variantIndex = session ? session.variantIndex : routine ? (asked ?? nextVariant(snapshot, routine)) : -1;
   const rows = session || routine ? sessionRows(snapshot, routine, variantIndex, session?.sessionId ?? null) : [];
-  const gone = rows.length === 0;
+  const gone = ready && rows.length === 0;
 
   useLayoutEffect(() => {
     if (gone) redirect(hrefOf({ name: 'dashboard' }));
@@ -113,20 +118,20 @@ export function useSessionModel(route: SessionRoute): SessionModel {
   const setNumber = row ? row.done + 1 : 1;
   const form = row ? (typed.get(row.exercise.id) ?? prefill(snapshot, row, sessionId, setNumber)) : null;
   const lastSet = row && sessionId !== null ? lastSetOf(snapshot, sessionId, row.exercise.id) : null;
-  const title = (session ? record(session.routineId) : record(route.routineId))?.name ?? copy.session.title;
+  const title = (session ? record(session.routineId) : record(route.routineId))?.name ?? null;
 
   const type = (change: Partial<SessionForm>) => {
     if (!row || !form) return;
     setTyped((all) => new Map(all).set(row.exercise.id, { ...form, ...change }));
   };
 
-  // A write the store refuses shows nothing as logged and keeps the form as it was.
+  // A write the store refuses shows nothing as logged and keeps the form as it was; the console says why.
   const write = (writes: NewPendingWrite[], then: () => void = () => {}) => {
     writing.current = true;
     setBusy(true);
     outbox
       .enqueue(writes)
-      .then(then, () => {})
+      .then(then, (error: unknown) => console.warn('session page: not stored:', error))
       .finally(() => {
         writing.current = false;
         setBusy(false);
@@ -134,7 +139,7 @@ export function useSessionModel(route: SessionRoute): SessionModel {
   };
 
   const logSet = () => {
-    if (!row || !form || writing.current || holding.current) return;
+    if (!ready || !row || !form || writing.current || holding.current) return;
     const request = {
       // To join the running session the routine must be its own, a deleted one's included.
       routineId: session ? session.routineId : (routine?.id ?? null),
@@ -155,12 +160,12 @@ export function useSessionModel(route: SessionRoute): SessionModel {
   };
 
   const undo = () => {
-    if (!lastSet || writing.current) return;
+    if (!ready || !lastSet || writing.current) return;
     write([{ id: lastSet.id, kind: 'set', patch: {}, hidden: true }]);
   };
 
   const setVariant = (index: number) => {
-    if (index === variantIndex) return;
+    if (!ready || index === variantIndex) return;
     if (session) {
       if (!writing.current) write([{ id: session.sessionId, kind: 'session', patch: { variant: index + 1 } }]);
     } else if (routine) {
@@ -170,6 +175,7 @@ export function useSessionModel(route: SessionRoute): SessionModel {
   };
 
   return {
+    ready,
     gone,
     routine,
     title,
@@ -181,7 +187,7 @@ export function useSessionModel(route: SessionRoute): SessionModel {
     form,
     setNumber,
     lastSet,
-    canLog: row !== undefined && !busy && !held,
+    canLog: ready && row !== undefined && !busy && !held,
     logSet,
     undo,
     setVariant,

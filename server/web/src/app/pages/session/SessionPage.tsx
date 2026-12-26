@@ -20,13 +20,15 @@ export function SessionPage({ route }: { route: SessionRoute }) {
   useQuickRefresh();
   const model = useSessionModel(route);
   const wide = useSbWidth() === 'wide';
-  // On its way to the dashboard.
-  if (model.gone) return null;
+  // Waiting for the outbox's first read, or on its way to the dashboard.
+  if (!model.ready || model.gone) return null;
   const running = model.session !== null;
+  const state = running ? words.inProgress : words.notStarted;
   return (
     <SbPage
-      title={model.title}
-      titleLabel={running ? words.inProgress : words.notStarted}
+      // A routine the records don't hold (only a running session's can be missing): its state is the title.
+      title={model.title ?? state}
+      titleLabel={model.title === null ? undefined : state}
       titleLabelTone={running ? 'accent' : 'description'}
       back={{
         label: words.home,

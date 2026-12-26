@@ -116,10 +116,12 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
           {failed && <LoadFailed />}
         </SbPage>
       ) : (
-        <>
+        // A column at least as high as the scroller: a full-height page (the session page below 900 px) takes what the
+        // banner leaves, and a taller page scrolls with the banner stuck under it.
+        <div className="flex min-h-full flex-col">
           <Page route={route} username={username} device={device} version={version} onLogOut={logOut} />
           <ServerBanner />
-        </>
+        </div>
       )}
     </SbAppShell>
   );

@@ -25,6 +25,11 @@ export interface OutboxState {
   durable: boolean;
   /** A flush is sending what waits. */
   sending: boolean;
+  /**
+   * The store's waiting writes have been read once and are in the snapshot (or the read failed). Until then a page
+   * cannot tell a session that waits only here (logged offline, before a reload) from none.
+   */
+  ready: boolean;
 }
 
 export interface BroadcastChannelLike {
@@ -89,6 +94,8 @@ export class Outbox {
   /** Counts the reads of the store, so an older one never lands over a newer. */
   private reads = 0;
   private askedToKeep = false;
+  /** The first read of the store has landed. */
+  private readOnce = false;
 
   constructor({ store, api, replica, channel = openChannel(), now = serverNow }: OutboxOptions) {
     this.store = store;
@@ -96,7 +103,7 @@ export class Outbox {
     this.replica = replica;
     this.channel = channel;
     this.now = now;
-    this.current = { waiting: 0, refused: 0, durable: store.durable, sending: false };
+    this.current = { waiting: 0, refused: 0, durable: store.durable, sending: false, ready: false };
     // Another tab changed the store.
     channel?.addEventListener('message', () => void this.reload());
     void this.reload();
@@ -284,10 +291,15 @@ export class Outbox {
     const read = ++this.reads;
     try {
       const [waiting, refused] = await Promise.all([this.store.outbox(), this.store.refused()]);
-      if (read === this.reads) this.show(waiting, refused.length);
+      if (read !== this.reads) return; // a newer read lands instead
+      this.readOnce = true;
+      this.show(waiting, refused.length);
+      this.changed();
     } catch (error) {
-      // Shown as it was.
+      // Shown as it was: nothing more will come of waiting.
       warnUnlessAnswer(error);
+      this.readOnce = true;
+      this.changed();
     }
   }
 
@@ -302,9 +314,10 @@ export class Outbox {
 
   /** Tells the listeners when the state changed. The replica tells its own of the pending writes. */
   private changed(): void {
-    const { waiting, refusedCount, sending, current } = this;
-    if (current.waiting === waiting.length && current.refused === refusedCount && current.sending === sending) return;
-    this.current = { waiting: waiting.length, refused: refusedCount, durable: this.store.durable, sending };
+    const { waiting, refusedCount, sending, current, readOnce: ready } = this;
+    const same = current.refused === refusedCount && current.sending === sending && current.ready === ready;
+    if (current.waiting === waiting.length && same) return;
+    this.current = { waiting: waiting.length, refused: refusedCount, durable: this.store.durable, sending, ready };
     for (const listener of this.listeners) listener();
   }
 

@@ -30,8 +30,9 @@ export interface SbPageProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   titleLabel?: string;
   /** The colour role of `titleLabel`. @default 'description' */
   titleLabelTone?: SbTone;
-  /** `full`: as high as the shell's scroller, with the column a flex column, so a section that grows takes the room
-   * left (a list that scrolls over a form fixed under it). @default 'auto' */
+  /** `full`: the room its parent flex column leaves (the app's frame: the shell's scroller less the server banner),
+   * with the column a flex column, so a section that grows takes the room left (a list that scrolls over a form fixed
+   * under it). @default 'auto' */
   height?: 'auto' | 'full';
   /** Medium and phone: the link at the top bar's start, in the title's place. Wide leaves it out. @default undefined */
   back?: SbPageLink;

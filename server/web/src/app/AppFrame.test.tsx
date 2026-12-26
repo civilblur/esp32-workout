@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 
 import { fakeApi } from '../../test/fakeApi';
 import { setTestWidth } from '../../test/setup';
+import { seedRecords } from '../../test/snapshot';
 import { ApiError, type ApiClient } from '../api/client';
 import type { DeviceRow } from '../api/types';
 import { SbProvider } from '../ds';
@@ -218,6 +219,26 @@ test.each([
   expect(screen.getByRole('alert')).toHaveTextContent(copy.banner.offline);
   await user.click(screen.getByRole('button', { name: copy.banner.retry }));
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('below 900 px the session page takes the height the banner leaves: the banner is its own row under it', async () => {
+  const loaded = { records: seedRecords, next: 9999, more: false, db_id: 'd' };
+  const changes = vi
+    .fn<ApiClient['changes']>()
+    .mockResolvedValueOnce(loaded)
+    .mockRejectedValue(new ApiError(0, 'offline', 'no'));
+  const routine = seedRecords.find((r) => r.kind === 'routine' && r.data.name === 'Routine B')!;
+  const { replica } = await open(`/session?routine=${routine.id}&variant=1`, 390, { changes });
+  await act(() => replica.refresh().catch(() => {}));
+  const page = document.querySelector('[data-component="SbPage"]')!;
+  expect(page).toHaveAttribute('data-height', 'full');
+  const banner = screen.getByRole('alert').closest('.sticky')!;
+  // One column at least the scroller's height: the page, then the banner.
+  expect(page.parentElement).toBe(banner.parentElement);
+  expect(page.parentElement).toHaveClass('flex', 'min-h-full', 'flex-col');
+  expect(page.nextElementSibling).toBe(banner);
+  expect(banner).toHaveClass('flex-none');
+  expect(page.parentElement!.parentElement).toHaveAttribute('data-component', 'SbScroll');
 });
 
 test('a save that does not reach the server shows the banner', async () => {

@@ -148,11 +148,13 @@
     gap: 0;
   }
 
-  /* `height="full"`: the shell's scroller's height reaches the column, where a growing section takes what is left. */
+  /* `height="full"`: in a flex column as high as the shell's scroller (the app's frame, with the server banner under
+     it), the page takes what is left; its height reaches the column, where a growing section takes what is left. */
   [data-component="SbPage"][data-height="full"] {
     display: flex;
+    flex: 1 1 0;
     flex-direction: column;
-    height: 100%;
+    min-height: 0;
   }
 
   [data-component="SbPage"][data-height="full"] > [data-part="body"] {

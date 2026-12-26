@@ -162,7 +162,7 @@ test('the outbox sends once the app opens, and its state follows it', async () =
   await waitFor(async () => expect(await store.outbox()).toEqual([]));
   expect(writeRecords).toHaveBeenCalledTimes(1);
   await waitFor(() => expect(view.result.current.state.sending).toBe(false));
-  expect(view.result.current.state).toEqual({ waiting: 0, refused: 0, durable: false, sending: false });
+  expect(view.result.current.state).toEqual({ waiting: 0, refused: 0, durable: false, sending: false, ready: true });
   // One outbox for the replica, however often the app opens.
   const again = renderHook(() => useOutbox(), { wrapper });
   expect(again.result.current).toBe(view.result.current.outbox);
