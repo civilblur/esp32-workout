@@ -1,8 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
-import { seedRecords } from '../../test/snapshot';
-import type { PulledRecord } from '../api/types';
+import { seedRecords } from "../../test/snapshot";
+import type { PulledRecord } from "../api/types";
 import {
   plateWrite,
   defaultSettings,
@@ -18,31 +18,39 @@ import {
   settingsWrite,
   utf8Length,
   type Parsed,
-} from './records';
+} from "./records";
 
-const FIXTURES = resolve(process.cwd(), '../../protocol/fixtures/records');
+const FIXTURES = resolve(process.cwd(), "../../protocol/fixtures/records");
 
 function fixture(name: string): PulledRecord {
-  return { ...(JSON.parse(readFileSync(`${FIXTURES}/${name}.json`, 'utf8')) as PulledRecord), change_no: 42 };
+  return {
+    ...(JSON.parse(
+      readFileSync(`${FIXTURES}/${name}.json`, "utf8"),
+    ) as PulledRecord),
+    change_no: 42,
+  };
 }
 
-function parsed<K extends Parsed['kind']>(record: PulledRecord, kind: K): Extract<Parsed, { kind: K }>['value'] {
+function parsed<K extends Parsed["kind"]>(
+  record: PulledRecord,
+  kind: K,
+): Extract<Parsed, { kind: K }>["value"] {
   const result = parseRecord(record);
   expect(result?.kind).toBe(kind);
   return result?.value as never;
 }
 
-test('the protocol fixtures parse', () => {
+test("the protocol fixtures parse", () => {
   // <kind>.json or <kind>-<variant>.json, at least one of every kind the app reads.
   const kinds = new Set<string>();
   for (const file of readdirSync(FIXTURES)) {
     expect(file).toMatch(/^[a-z_]+(-[a-z0-9_-]+)?\.json$/);
-    const name = file.replace('.json', '');
-    const kind = name.split('-')[0];
+    const name = file.replace(".json", "");
+    const kind = name.split("-")[0];
     expect(parseRecord(fixture(name))?.kind).toBe(kind);
     kinds.add(kind!);
   }
-  const every: Record<Parsed['kind'], true> = {
+  const every: Record<Parsed["kind"], true> = {
     exercise: true,
     routine: true,
     rotation: true,
@@ -53,173 +61,274 @@ test('the protocol fixtures parse', () => {
     handle: true,
   };
   expect([...kinds].sort()).toEqual(Object.keys(every).sort());
-  expect(parsed(fixture('exercise'), 'exercise')).toMatchObject({
-    name: 'Dumbbell shoulder press',
-    short: 'Press',
-    primary: 'shoulders',
-    secondary: ['triceps', 'chest'],
-    equipment: 'dumbbell',
+  expect(parsed(fixture("exercise"), "exercise")).toMatchObject({
+    name: "Dumbbell shoulder press",
+    short: "Press",
+    primary: "shoulders",
+    secondary: ["triceps", "chest"],
+    equipment: "dumbbell",
     dumbbells: 2,
     weightG: 12000,
     changeNo: 42,
     changedAtMs: 1797800000000,
     extra: {},
   });
-  expect(parsed(fixture('set'), 'set')).toMatchObject({ setNo: 1, weightG: 60000, reps: 8, loggedAtMs: 1797872520000 });
-  expect(parsed(fixture('session'), 'session')).toMatchObject({ variant: 1, day: '2026-12-21' });
+  expect(parsed(fixture("set"), "set")).toMatchObject({
+    setNo: 1,
+    weightG: 60000,
+    reps: 8,
+    loggedAtMs: 1797872520000,
+  });
+  expect(parsed(fixture("session"), "session")).toMatchObject({
+    variant: 1,
+    day: "2026-12-21",
+  });
 });
 
-test('the seed parses', () => {
+test("the seed parses", () => {
   expect(seedRecords).toHaveLength(22);
   const all = seedRecords.map((record) => parseRecord(record));
   expect(all.every((p) => p !== null)).toBe(true);
-  expect(all.filter((p) => p?.kind === 'exercise')).toHaveLength(15);
-  const routineB = all.find((p) => p?.kind === 'routine' && p.value.name === 'Routine B');
-  expect(routineB?.kind === 'routine' && routineB.value.items[2]?.kind).toBe('variant_block');
-  expect(all.find((p) => p?.kind === 'settings')?.value.id).toBe(SEED_SETTINGS_ID);
-  expect(all.find((p) => p?.kind === 'rotation')?.value.id).toBe(SEED_ROTATION_ID);
-});
-
-test('the muscle groups are in protocol order', () => {
-  expect(MUSCLE_GROUPS.join(' ')).toBe(
-    'chest back shoulders biceps triceps forearms core quads hamstrings glutes calves traps',
+  expect(all.filter((p) => p?.kind === "exercise")).toHaveLength(15);
+  const routineB = all.find(
+    (p) => p?.kind === "routine" && p.value.name === "Routine B",
+  );
+  expect(routineB?.kind === "routine" && routineB.value.items[2]?.kind).toBe(
+    "variant_block",
+  );
+  expect(all.find((p) => p?.kind === "settings")?.value.id).toBe(
+    SEED_SETTINGS_ID,
+  );
+  expect(all.find((p) => p?.kind === "rotation")?.value.id).toBe(
+    SEED_ROTATION_ID,
   );
 });
 
-test('an unknown kind is null', () => {
-  expect(parseRecord({ ...fixture('handle'), kind: 'trigger' })).toBeNull();
+test("the muscle groups are in protocol order", () => {
+  expect(MUSCLE_GROUPS.join(" ")).toBe(
+    "chest back shoulders biceps triceps forearms core quads hamstrings glutes calves traps",
+  );
 });
 
-test('a missing or wrong-typed field takes the default', () => {
-  const data = { name: 7, primary: 'neck', secondary: ['chest', 'neck', 3], equipment: 'band', sets: '3', reps: 8.5 };
-  const exercise = parsed({ ...fixture('exercise'), data }, 'exercise');
+test("an unknown kind is null", () => {
+  expect(parseRecord({ ...fixture("handle"), kind: "trigger" })).toBeNull();
+});
+
+test("a missing or wrong-typed field takes the default", () => {
+  const data = {
+    name: 7,
+    primary: "neck",
+    secondary: ["chest", "neck", 3],
+    equipment: "band",
+    sets: "3",
+    reps: 8.5,
+  };
+  const exercise = parsed({ ...fixture("exercise"), data }, "exercise");
   expect(exercise).toMatchObject({
-    name: '',
+    name: "",
     short: null,
     primary: null,
-    secondary: ['chest'],
-    equipment: 'machine',
+    secondary: ["chest"],
+    equipment: "machine",
     dumbbells: null,
     weightG: 0,
     sets: 3,
     reps: 10,
     restS: 90,
-    note: '',
-    how: '',
+    note: "",
+    how: "",
     picture: null,
     handleId: null,
   });
   // What did not parse stays aside; the write puts the default over it (W9).
-  expect(exercise.extra).toEqual({ name: 7, primary: 'neck', equipment: 'band', sets: '3', reps: 8.5 });
-  expect(exerciseWrite(exercise).data).toMatchObject({ equipment: 'machine', sets: 3, reps: 10 });
-  expect(exerciseWrite(exercise).data).not.toHaveProperty('dumbbells');
+  expect(exercise.extra).toEqual({
+    name: 7,
+    primary: "neck",
+    equipment: "band",
+    sets: "3",
+    reps: 8.5,
+  });
+  expect(exerciseWrite(exercise).data).toMatchObject({
+    equipment: "machine",
+    sets: 3,
+    reps: 10,
+  });
+  expect(exerciseWrite(exercise).data).not.toHaveProperty("dumbbells");
 });
 
-test('the exercise how-to reads, writes, and is empty when absent or not text', () => {
-  const record = fixture('exercise');
-  const exercise = parsed(record, 'exercise');
-  expect(exercise.how).toBe('1. Sit tall, dumbbells at shoulder height.\n2. Press straight up.\n3. Lower in 2 s.');
-  expect(exerciseWrite({ ...exercise, how: '1. Up.\n2. Down.' }).data.how).toBe('1. Up.\n2. Down.');
-  const older = Object.fromEntries(Object.entries(record.data).filter(([key]) => key !== 'how'));
-  expect(parsed({ ...record, data: older }, 'exercise').how).toBe('');
+test("the exercise how-to reads, writes, and is empty when absent or not text", () => {
+  const record = fixture("exercise");
+  const exercise = parsed(record, "exercise");
+  expect(exercise.how).toBe(
+    "1. Sit tall, dumbbells at shoulder height.\n2. Press straight up.\n3. Lower in 2 s.",
+  );
+  expect(exerciseWrite({ ...exercise, how: "1. Up.\n2. Down." }).data.how).toBe(
+    "1. Up.\n2. Down.",
+  );
+  const older = Object.fromEntries(
+    Object.entries(record.data).filter(([key]) => key !== "how"),
+  );
+  expect(parsed({ ...record, data: older }, "exercise").how).toBe("");
   // A record from before the how-to is written with an empty one, as the device writes it.
-  expect(exerciseWrite(parsed({ ...record, data: older }, 'exercise')).data.how).toBe('');
-  expect(parsed({ ...record, data: { ...older, how: 7 } }, 'exercise').how).toBe('');
+  expect(
+    exerciseWrite(parsed({ ...record, data: older }, "exercise")).data.how,
+  ).toBe("");
+  expect(
+    parsed({ ...record, data: { ...older, how: 7 } }, "exercise").how,
+  ).toBe("");
 });
 
-test('every seeded exercise says how to do it', () => {
-  for (const record of seedRecords.filter((r) => r.kind === 'exercise')) {
-    const exercise = parsed(record, 'exercise');
+test("every seeded exercise says how to do it", () => {
+  for (const record of seedRecords.filter((r) => r.kind === "exercise")) {
+    const exercise = parsed(record, "exercise");
     expect(exercise.how, exercise.name).toMatch(/^1\. /);
     expect(utf8Length(exercise.how)).toBeLessThanOrEqual(600);
-    expect(exercise.note).toBe('');
+    expect(exercise.note).toBe("");
   }
 });
 
-test('a set the device and the server do not count is not parsed', () => {
-  const set = fixture('set');
-  for (const key of ['session_id', 'exercise_id', 'weight_g', 'reps']) {
-    expect(parseRecord({ ...set, data: { ...set.data, [key]: null } })).toBeNull();
+test("a set the device and the server do not count is not parsed", () => {
+  const set = fixture("set");
+  for (const key of ["session_id", "exercise_id", "weight_g", "reps"]) {
+    expect(
+      parseRecord({ ...set, data: { ...set.data, [key]: null } }),
+    ).toBeNull();
   }
   // As the server: a set without its time takes the record's.
-  const untimed = parsed({ ...set, data: { ...set.data, logged_at_ms: undefined } }, 'set');
+  const untimed = parsed(
+    { ...set, data: { ...set.data, logged_at_ms: undefined } },
+    "set",
+  );
   expect(untimed.loggedAtMs).toBe(set.changed_at_ms);
 });
 
-test('a session day that is no date is null', () => {
-  const session = fixture('session');
-  for (const day of ['2026-02-30', '2026-2-3', 20261221]) {
-    expect(parsed({ ...session, data: { ...session.data, day } }, 'session').day).toBeNull();
+test("a session day that is no date is null", () => {
+  const session = fixture("session");
+  for (const day of ["2026-02-30", "2026-2-3", 20261221]) {
+    expect(
+      parsed({ ...session, data: { ...session.data, day } }, "session").day,
+    ).toBeNull();
   }
 });
 
-test('settings take the device defaults', () => {
-  const settings = parsed(fixture('settings'), 'settings');
+test("settings take the device defaults", () => {
+  const settings = parsed(fixture("settings"), "settings");
   expect(settings).toMatchObject(defaultSettings);
   expect(defaultSettings).toEqual({
     weeklyTarget: 2,
     remindAfterDays: 3,
     headsUpDays: 1,
     sessionGapMin: 120,
-    restAlarm: 'chime',
+    restAlarm: "chime",
   });
-  expect(parsed({ ...fixture('settings'), data: { weekly_target: 0 } }, 'settings').weeklyTarget).toBe(2);
+  expect(
+    parsed({ ...fixture("settings"), data: { weekly_target: 0 } }, "settings")
+      .weeklyTarget,
+  ).toBe(2);
 });
 
-test('the other writes give back the fixture data', () => {
+test("the other writes give back the fixture data", () => {
   for (const [name, write] of [
-    ['rotation', (r: PulledRecord) => rotationWrite(parsed(r, 'rotation'))],
-    ['routine', (r: PulledRecord) => routineWrite(parsed(r, 'routine'))],
-    ['weight_chip', (r: PulledRecord) => plateWrite(parsed(r, 'weight_chip'))],
-    ['handle', (r: PulledRecord) => handleWrite(parsed(r, 'handle'))],
+    ["rotation", (r: PulledRecord) => rotationWrite(parsed(r, "rotation"))],
+    ["routine", (r: PulledRecord) => routineWrite(parsed(r, "routine"))],
+    ["weight_chip", (r: PulledRecord) => plateWrite(parsed(r, "weight_chip"))],
+    ["handle", (r: PulledRecord) => handleWrite(parsed(r, "handle"))],
   ] as const) {
     const record = fixture(name);
-    expect(write(record)).toEqual({ id: record.id, kind: name, hidden: false, data: record.data, base_change_no: 42 });
+    expect(write(record)).toEqual({
+      id: record.id,
+      kind: name,
+      hidden: false,
+      data: record.data,
+      base_change_no: 42,
+    });
   }
-  expect(exerciseWrite(parsed(fixture('exercise'), 'exercise')).data).toEqual({
-    ...fixture('exercise').data,
+  expect(exerciseWrite(parsed(fixture("exercise"), "exercise")).data).toEqual({
+    ...fixture("exercise").data,
     handle_id: null,
   });
-  expect(settingsWrite(parsed(fixture('settings'), 'settings')).data).toEqual({
+  expect(settingsWrite(parsed(fixture("settings"), "settings")).data).toEqual({
     weekly_target: 2,
     remind_after_days: 3,
     heads_up_days: 1,
     session_gap_min: 120,
-    rest_alarm: 'chime',
+    rest_alarm: "chime",
   });
 });
 
-test('unknown_keys_round_trip', () => {
-  const exercise = fixture('exercise');
+test("unknown_keys_round_trip", () => {
+  const exercise = fixture("exercise");
   exercise.data.future_field = { x: 1 };
-  expect(exerciseWrite(parsed(exercise, 'exercise')).data.future_field).toEqual({ x: 1 });
+  expect(exerciseWrite(parsed(exercise, "exercise")).data.future_field).toEqual(
+    { x: 1 },
+  );
 
-  const routine = structuredClone(fixture('routine'));
-  const data = routine.data as { items: Record<string, unknown>[]; variants: Record<string, unknown>[][] };
-  data.items[0]!.cue = 'slow';
-  data.items[1]!.cue = 'block';
-  data.variants[0]![0]!.cue = 'fast';
-  const written = routineWrite(parsed(routine, 'routine')).data as typeof data;
-  expect(written.items[0]!.cue).toBe('slow');
-  expect(written.items[1]).toEqual({ variant_block: true, cue: 'block' });
-  expect(written.variants[0]![0]!.cue).toBe('fast');
+  const routine = structuredClone(fixture("routine"));
+  const data = routine.data as {
+    items: Record<string, unknown>[];
+    variants: Record<string, unknown>[][];
+  };
+  data.items[0]!.cue = "slow";
+  data.items[1]!.cue = "block";
+  data.variants[0]![0]!.cue = "fast";
+  const written = routineWrite(parsed(routine, "routine")).data as typeof data;
+  expect(written.items[0]!.cue).toBe("slow");
+  expect(written.items[1]).toEqual({ variant_block: true, cue: "block" });
+  expect(written.variants[0]![0]!.cue).toBe("fast");
 });
 
-test('a write carries the base change number', () => {
-  const exercise = parsed(fixture('exercise'), 'exercise');
+test("a write carries the base change number", () => {
+  const exercise = parsed(fixture("exercise"), "exercise");
   expect(exerciseWrite(exercise).base_change_no).toBe(42);
-  expect(exerciseWrite({ ...exercise, changeNo: 0, raw: {} }).base_change_no).toBe(0);
+  expect(
+    exerciseWrite({ ...exercise, changeNo: 0, raw: {} }).base_change_no,
+  ).toBe(0);
   expect(exerciseWrite(exercise, true).hidden).toBe(true);
   expect(exerciseWrite({ ...exercise, hidden: true }).hidden).toBe(true);
 });
 
-test('hide_keeps_the_stored_data', () => {
-  const session = fixture('session');
+test("hide_keeps_the_stored_data", () => {
+  const session = fixture("session");
   session.data = { ...session.data, day: 20261221, future: { x: 1 } };
-  const write = hiddenWrite('session', parsed(session, 'session'), true);
-  expect(write).toEqual({ id: session.id, kind: 'session', hidden: true, data: session.data, base_change_no: 42 });
+  const write = hiddenWrite("session", parsed(session, "session"), true);
+  expect(write).toEqual({
+    id: session.id,
+    kind: "session",
+    hidden: true,
+    data: session.data,
+    base_change_no: 42,
+  });
 });
 
-test('utf8 length counts bytes', () => {
-  expect(utf8Length('Bänk')).toBe(5);
+test("rest and corrects round-trip, unknown keys stay", () => {
+  const record = fixture("session-rest");
+  record.data = { ...record.data, future: { x: 1 } };
+  const session = parsed(record, "session");
+  expect(session.rest).toEqual({
+    setId: "5e000000000000000000000000000001",
+    endsAtMs: 1797872610000,
+  });
+  expect(session.extra).toEqual({ future: { x: 1 } });
+  expect(hiddenWrite("session", session, false).data).toEqual(record.data);
+
+  const corrected = fixture("set-corrects");
+  corrected.data = { ...corrected.data, future: 2 };
+  const set = parsed(corrected, "set");
+  expect(set.corrects).toBe("5e000000000000000000000000000001");
+  expect(set.extra).toEqual({ future: 2 });
+  expect(hiddenWrite("set", set, false).data).toEqual(corrected.data);
+
+  expect(parsed(fixture("session"), "session").rest).toBeNull();
+  expect(parsed(fixture("set"), "set").corrects).toBeNull();
+  // A rest without both its keys is none, and stays in the data.
+  const broken = parsed(
+    { ...record, data: { ...record.data, rest: { set_id: "a" } } },
+    "session",
+  );
+  expect(broken.rest).toBeNull();
+  expect(broken.extra.rest).toEqual({ set_id: "a" });
+});
+
+test("utf8 length counts bytes", () => {
+  expect(utf8Length("Bänk")).toBe(5);
 });

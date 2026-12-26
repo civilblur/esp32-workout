@@ -9,6 +9,9 @@
 
 ### Added
 
+- The session rules, ported from the board (`src/model/session.ts`): the exercise list, the selected exercise, the
+  prefill, what a logged set writes, UNDO's set, the rest and its end, and a set correction. `Session.rest` and
+  `LoggedSet.corrects`.
 - The web outbox (`src/model/outbox.ts`): set and session writes are stored first (one transaction, merged per record:
   patch over patch, `rev` + 1) and shown over the replica, then sent in batches of at most 100, patched over the held
   record at send time; an entry leaves only when a reply confirms its `rev`, or as a refused write (422). Retries at 2,
