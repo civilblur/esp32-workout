@@ -312,7 +312,8 @@ Branch `plan-6b-screen`, after 6a.
   `light change follows in one second with auto-dim set`.
 - A touch on a dark screen must only wake it, not press what is under it → Task 6b-3 sim walk
   `display.wake_overlay` (tap on a button while dark: no action, backlight on).
-- The session screen must never time out or dim during a rest, even in the sleep hours → Task 6b-2
+- The session screen must never time out or dim during a rest, even in the sleep hours (unless the room is
+  vacant, owner 2026-12-26) → Task 6b-2
   `kept on skips timeout, sleep and dim`.
 - Turning the reference light off just after a touch must not black out the person using the screen → Task 6b-2
   `light off within 30 s of a touch keeps the wake window`.

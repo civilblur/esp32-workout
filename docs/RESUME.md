@@ -1,7 +1,8 @@
 # Resume point
 
-Updated 2026-12-26: plan 6a (device Home Assistant core) built on branch `plan-6a`; its board steps wait.
-Before: plan 5 merged, board paired, tidy HOME, web e2e and drag reorder merged.
+Updated 2026-12-26: plan 6b (screen rules: light follow and presence) built on branch `plan-6b`, not merged.
+Before: plan 6a (device Home Assistant core) merged to main; plan 5 merged, board paired, tidy HOME, web e2e and drag
+reorder merged.
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH";
 merge to main + push when a plan is done and reviewed; up to 3 agents; small flash/monitor on
 `/dev/cu.usbserial-16` may go direct).
@@ -43,8 +44,8 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   NVS, run erase-user-data or journal-init on it now. Not yet proven: a logged set reaching the server, a web edit
   reaching the board. The board stores the Mac's IP: a DHCP reservation for the Mac keeps sync working.
 
-- **Plan 6a, device Home Assistant core: built on branch `plan-6a`, not merged** (no push, no merge: controller
-  ruling R1; plan `docs/superpowers/plans/2026-12-25-home-assistant.md`, ledger
+- **Plan 6a, device Home Assistant core: DONE, merged to main** (a175ccc; plan
+  `docs/superpowers/plans/2026-12-25-home-assistant.md`, ledger
   `.superpowers/sdd/2026-12-25-home-assistant/progress.md`, rulings R1–R35; `docs/features/home_assistant.md`).
   Copied from NERV OS: the pure models, `HaService` (login, two-factor, session in NVS `home_assistant`, refresh,
   WebSocket with backoff, watches, actions, REST, LOG OUT with revoke, the outgoing allowlist), the ESP-IDF WebSocket,
@@ -54,6 +55,22 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   (`app/service/ha_start.h`, `tests/host/app/ha_start_test.cpp`, D3 test with the server unreachable). The heavy
   checkpoint (host suite, both sim shot runs, `device.sh build`) is the controller's, through the test queue. The
   board steps are not run in this plan run (R10): see "Needs the board (plan 6a)" below.
+
+- **Plan 6b, screen rules: built and reviewed per task on branch `plan-6b`, not merged** (no push; plan
+  `docs/superpowers/plans/2026-12-25-home-assistant.md`, ledger
+  `.superpowers/sdd/2026-12-25-home-assistant/progress.md`, rulings R1–R19; `docs/features/display.md`). Light follow
+  (screen follows a chosen light, off with it at night) and the presence sensor (a vacant room turns the screen off,
+  first; Home Assistant down or the sensor unavailable = presence unknown, owner 2026-12-26), with their pages under
+  Settings → SCREEN. The sensor, light and reference max are in NVS `display` until 6c's `ha_settings` record: 6c must
+  move them, or the owner's picks are lost.
+  Proven: host tests 1051/1051; sim: changed scenarios dark + light, `display.*` / `picker.*` / `ha.*` 83 shots, 0
+  failed; UX review of the mockups and of the built shots, findings fixed.
+  Board: see the 6b report.
+  Next: plan 6c (music, trigger buttons, settings records, notifications; copy map
+  `docs/superpowers/plans/2026-12-25-home-assistant-copy-map-6c-6e.md` on main), after 6b merges.
+  👉 Owner, open (`docs/features/display.md` → "For the owner"): light off turns the screen off only at night?; keep
+  the light's last level however long Home Assistant is gone?; with Never, a vacant room goes dark after 30 s?;
+  `OFF` / `ON` in capitals on the readout?; auto-dim barely visible at 10 % brightness.
 
 ## Needs the board (plan 6a)
 
@@ -66,8 +83,15 @@ NVS and journal untouched):
 - Done: the secrets check's greps 1 and 2 on that log print nothing (grep 3 needs the owner's password).
 - Done: mDNS FIND (Settings → Home Assistant → FIND, no login): `ha_mdns: discovered <host>:8123`, 0 crashes, internal
   free unchanged after the search (mDNS freed). App partition 47% free with the adapters linked.
-- Waiting on the owner's login (below): `ha: socket auth ok`, the floor with Home Assistant connected, grep 3, and the
-  socket checks (a real `ws://` connect, the close code, a refused upgrade, a 3xx upgrade → refused).
+- Done after the owner's login (2026-12-26, V6.0.0, `monitor 60`, reset by opening the port): `ha: socket auth ok`
+  8.6 s after power-on, 0 crashes, sync `pulled 0, cursor 42`, clock synced, `boot: home` at 15.4 s. Memory at 30 s
+  with Home Assistant connected: internal free 121347, lowest 116459 (floor 100 KB / 90 KB met). The secrets check's
+  greps 1 and 2 count 0.
+- Still needs the owner: grep 3 (the typed password). A substitute for password, code and token fields counts 0; it
+  does not replace grep 3.
+- Socket checks: a real connect (`websocket_client: Started`, `ws: socket open`, auth ok) passed; the log does not
+  name the URL's scheme. Not observed: the close code (a reset logs no close; needs the server to close the socket
+  while the log is read). Not observable without a fake server: a refused upgrade, a 3xx upgrade → refused.
 
 The steps:
 
@@ -127,7 +151,7 @@ The steps:
   Screen off after (30 s–120 min or Never), Sleep (Off from / To). NERV OS's screen_schedule rules copied (backlight
   11-bit LEDC at 25 kHz with its curve); a touch on a dark screen only wakes; a session keeps the screen on; rest end
   and new notices wake it outside sleep hours. Device-only settings (NVS `display`). On the board (dc2a24e build).
-  Plan 6b still adds presence and light follow. 👉 Owner question in docs/features/display.md: auto-dim barely
+  Plan 6b adds presence and light follow (above). 👉 Owner question in docs/features/display.md: auto-dim barely
   visible at 10 % brightness (NERV's constants). Weight "chip" renamed "plate" (merge 280c3bb; wire `weight_chip`).
 
 - **Web motion and tablet layout: on main and pushed** (merge 8fe9f7a; owner asked for "more animations … so it
@@ -294,26 +318,10 @@ eviction accepted; permission hardening stops at 0700/0600 + umask + exact names
 - Plan 5b, web session: the session page, rest timer and alarm, wake lock, a local outbox, set corrections,
   picture upload (plan 5's "Not in this plan"). When it ships, the board's HOME storage notice (copy `storage_used`,
   `storage_full`, `storage_unreadable`) may send the owner to the web app to log sets; until then it does not.
-- Plan 6, Home Assistant (below).
+- Plan 6c, then 6d and 6e, Home Assistant (the 6b entry above; carried notes below).
 
-## Carry into plan 6 (Home Assistant), from plan 3c Task 10's review
+## Carry into plan 6c (Home Assistant), from plan 3c Task 10's review
 
-- Light follow (REQUIREMENTS A5-A8): built in esp32-music-display (main 22202d58) as RELATIVE BRIGHTNESS. Copy the
-  logic only (read-only repo; our screens are our own): the pure rule
-  `components/screen_schedule/include/screen_schedule/model/relative_brightness.h` + `src/model/relative_brightness.cpp`
-  (screen = least + min(light/strongest, 1) × (BRIGHTNESS − least), 5 % steps; light off counts only sunset to sunrise;
-  unavailable keeps the last value), tests `tests/host/screen_schedule/relative_brightness_test.cpp`; the backlight
-  rules in `src/service/schedule_service.cpp` + `.h` (followed level replaces fixed brightness; auto-dim compares
-  against the followed level; 1 s follow fade separate from the dim fade; alert wake vs touch wake; light on = arrival;
-  a touch while dark wakes for 30 s); HA watch + wiring in `main/app_start.cpp` (search relative_brightness) and the
-  light domain in `components/home_assistant/include/home_assistant/model/entity_domains.h`. Why and traps:
-  `docs/research/relative-brightness.md`, `docs/features/screen_schedule.md` → "Relative brightness" (a group reports
-  the mean of its lamps that are on, so turning off its dimmest lamp makes the screen brighter).
-
-- For 6b's brief (from 6a's final review): `HaService::start_entity_watch` erases the entity's table entry, so the next
-  state it sends reaches every watcher of that entity with `is_resent == false`: the existing watchers see a spurious
-  "outside change". Light follow and presence must not act on a state equal to their last one (or 6b keys the table
-  per watcher).
 - MUSIC redraws on every `on_changed`: send real changes only, and measure the ring on the board.
 - Titles with glyphs outside the fonts draw blank.
 

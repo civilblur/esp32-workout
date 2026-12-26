@@ -1,9 +1,9 @@
 # Home Assistant
 
 The device logs in to the owner's Home Assistant by itself, keeps the session, holds one WebSocket to it and offers
-entity watches, actions and REST fetches to the features that come later (6b screen rules, 6c music and triggers). It
-never goes through the workout server (D3): Home Assistant works with the server down, and the server never waits on
-Home Assistant. Plan 6a (spec `docs/superpowers/specs/2026-12-25-home-assistant-design.md` → "6a"); most of the slice
+entity watches, actions and REST fetches to the features that use it (the
+screen rules, `display.md`; 6c's music and triggers come later). It never goes through the workout server (D3): Home
+Assistant works with the server down, and the server never waits on Home Assistant. Plan 6a (spec `docs/superpowers/specs/2026-12-25-home-assistant-design.md` → "6a"); most of the slice
 is copied from esp32-music-display (NERV OS), each copied file marked on its first line.
 
 ## What it does
@@ -27,8 +27,8 @@ is copied from esp32-music-display (NERV OS), each copied file marked on its fir
 - **Actions** only while connected; calls still waiting fail with `network_unreachable` when the socket drops.
 - **REST**: `fetch_resource` / `post_resource` with the bearer token, only to Home Assistant's own URL.
 - **The entity picker** (a layer; GLOSSARY "Entity picker"): `/api/states` (or `/api/services` for notify) under the
-  2 MB cap, search, domain segments, a pinned NONE row where the choice can be empty. No Settings row opens it yet
-  (6b, 6c).
+  2 MB cap, search, domain segments, a pinned NONE row where the choice can be empty. The presence sensor
+  and light follow pages open it (6b, `display.md`); music and triggers come with 6c.
 - **Start** (`app/service/ha_start.h`, held by the app's controller): in a normal start the stored session is read at
   once (the Settings row shows `Connecting`, not `Not logged in`, before Wi-Fi), sync's server address goes on the
   outgoing allowlist straight from sync's memory (never a request, never a wait: D3), HaService starts at the first

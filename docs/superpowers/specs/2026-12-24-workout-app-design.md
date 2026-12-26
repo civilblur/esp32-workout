@@ -198,7 +198,8 @@ Owner, 2026-12-24: each exercise has a rest time; the timer runs by itself after
 - Rest time on the exercise (default 90 s *(my call)*), changeable per exercise inside a routine.
 - Logging a set starts it. The form shows the countdown (no label) directly above the log button, with a progress
   line and a `+1 MIN` button (owner, 2026-12-24); logging the next set ends it, so there is no skip button.
-- The end: the screen wakes (it never sleeps during a session); no flashing. **The device makes no sound**: no
+- The end: the screen wakes (it never sleeps during a session, unless the room is vacant,
+  owner 2026-12-26); no flashing. **The device makes no sound**: no
   speaker is connected (owner, 2026-12-24; `docs/HARDWARE.md`, "Speaker").
 - **Web app (phone) plays the alarm (owner, 2026-12-24):** one sound, once, when the rest runs out. The owner picks it
   in web Settings → TRAINING → `REST ALARM`: predefined sounds only (Off, Chime, Pulse, Bell, Triple beep; a play
