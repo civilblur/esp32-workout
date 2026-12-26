@@ -179,8 +179,11 @@ void draw_weight(lv_layer_t* layer, const std::string& words, int32_t centre_px,
   label.letter_space = 0;
   label.color = text_color(Role::label, tone);
   label.opa = static_cast<lv_opa_t>(opa);
-  const int32_t left = origin.x + centre_px - get_label_width(words) / 2;
-  const lv_area_t area{left, origin.y + kLabelY, left + get_label_width(words) - 1, origin.y + kHeight - 1};
+  label.align = LV_TEXT_ALIGN_CENTER;
+  // Centred in a box a little wider than the words, so rounding never wraps them.
+  const int32_t half = get_label_width(words) / 2 + kLabelGap;
+  const lv_area_t area{origin.x + centre_px - half, origin.y + kLabelY, origin.x + centre_px + half - 1,
+                       origin.y + kHeight - 1};
   lv_draw_label(layer, &label, &area);
 }
 
