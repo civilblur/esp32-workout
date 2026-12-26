@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { fakeApi } from '../../../../test/fakeApi';
@@ -322,8 +322,25 @@ test('where the list and its editor do not fit side by side, the editor is a pan
   await user.type(within(panel).getByRole('textbox', { name: words.name }), 's');
   expect(within(panel).getByRole('status')).toHaveTextContent(copy.unsaved);
 
-  // × asks first: there are unsaved changes.
+  // × asks first: there are unsaved changes (the Back it takes is undone while it asks).
   await user.click(within(panel).getByRole('button', { name: 'Close' }));
+  const asking = await screen.findByRole('alertdialog', { name: copy.leave.title });
+  await waitFor(() => expect(location.pathname).toBe(`/exercises/${idOf('Shoulder press')}`));
+  // CANCEL keeps the panel and its draft.
+  await user.click(within(asking).getByRole('button', { name: 'CANCEL' }));
+  expect(within(screen.getByRole('dialog', { name: 'Shoulder press' })).getByRole('textbox', { name: words.name })).toHaveValue(
+    'Shoulder presss',
+  );
+});
+
+test("the panel's × goes back to the list it was opened from, so Back after it does not open the panel again", async () => {
+  const { user } = await open('/exercises', 950);
+  const before = (history.state as { idx?: number } | null)?.idx ?? 0;
+  await user.click(row('Shoulder press'));
   expect(location.pathname).toBe(`/exercises/${idOf('Shoulder press')}`);
-  expect(screen.getByRole('alertdialog', { name: copy.leave.title })).toBeInTheDocument();
+  await user.click(within(screen.getByRole('dialog', { name: 'Shoulder press' })).getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(location.pathname).toBe('/exercises'));
+  // The list's own entry, not a new one after the panel's.
+  expect((history.state as { idx?: number } | null)?.idx ?? 0).toBe(before);
+  expect(screen.queryByRole('dialog')).toBeNull();
 });

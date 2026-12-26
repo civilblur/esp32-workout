@@ -10,7 +10,7 @@ import { exerciseWrite, type Exercise } from '../../../model/records';
 import { useReplica, useSnapshot } from '../../../model/ReplicaProvider';
 import { StaleError, type Snapshot } from '../../../model/replica';
 import { copy } from '../../copy';
-import { hrefOf, navigate, redirect } from '../../router';
+import { hrefOf, redirect, returnTo } from '../../router';
 import { useLeaveGuard } from '../../useLeaveGuard';
 import { ExerciseEditor } from './ExerciseEditor';
 import { ExerciseList, newExercise } from './ExerciseList';
@@ -225,8 +225,8 @@ export function ExercisesPage({ id }: { id: string | undefined }) {
         open={panel && draft !== null}
         side="end"
         title={title}
-        // To the list: the leave guard asks first if there are unsaved changes.
-        onClose={() => navigate(LIST)}
+        // To the list (by Back when it was opened from there): the leave guard asks first if there are unsaved changes.
+        onClose={() => returnTo(LIST)}
         footer={
           <SbBox direction="row" gap="md" align="center" justify="end" wrap>
             {status && (
