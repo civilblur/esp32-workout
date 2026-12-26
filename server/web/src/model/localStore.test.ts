@@ -3,17 +3,21 @@ import { runLocalStoreSuite } from './localStoreSuite';
 
 runLocalStoreSuite(async () => memoryStore(), { test, expect });
 
-test('without IndexedDB the store is in memory', async () => {
-  expect((await openLocalStore()).durable).toBe(false);
+test('without IndexedDB the store is in memory, and erasing it erases all there is', async () => {
+  const store = await openLocalStore();
+  expect(store.durable).toBe(false);
+  await expect(store.clearReplica()).resolves.toBeUndefined();
 });
 
-test('an IndexedDB that does not open leaves the store in memory', async () => {
+test('an IndexedDB that does not open leaves the store in memory, which cannot erase it', async () => {
   vi.stubGlobal('indexedDB', {
     open: () => {
       throw new Error('private mode');
     },
   });
-  expect((await openLocalStore()).durable).toBe(false);
+  const store = await openLocalStore();
+  expect(store.durable).toBe(false);
+  await expect(store.clearReplica()).rejects.toThrow('not erased');
   vi.unstubAllGlobals();
 });
 
@@ -46,6 +50,11 @@ test('a blocked open leaves the store in memory', async () => {
   const request = stubOpen();
   const opening = openLocalStore();
   request.onblocked?.();
-  expect((await opening).durable).toBe(false);
+  const store = await opening;
+  expect(store.durable).toBe(false);
+  // What it holds is dropped all the same.
+  await store.savePage([], { cursor: 1, dbId: 'a', serverOffsetMs: null, username: 'u', sessionExpiresAtMs: null }, 0);
+  await expect(store.clearReplica()).rejects.toThrow('not erased');
+  expect((await store.loadReplica()).meta).toBeNull();
   vi.unstubAllGlobals();
 });

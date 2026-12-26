@@ -7,6 +7,7 @@ import type {
   ExerciseSeriesReply,
   MuscleGroupsReply,
   PictureReply,
+  SessionReply,
   StatsQuery,
   TrainingDaysReply,
   WebWrite,
@@ -63,10 +64,10 @@ export interface ApiClientOptions {
 export interface ApiClient {
   health(): Promise<{ ok: boolean; name: string; version: string }>;
   setupStatus(): Promise<{ needs_setup: boolean }>;
-  setup(b: { username: string; password: string; setup_token: string }): Promise<{ username: string }>;
-  login(b: { username: string; password: string }): Promise<{ username: string }>;
+  setup(b: { username: string; password: string; setup_token: string }): Promise<SessionReply>;
+  login(b: { username: string; password: string }): Promise<SessionReply>;
   logout(): Promise<void>;
-  me(): Promise<{ username: string }>;
+  me(): Promise<SessionReply>;
   accounts(): Promise<string[]>;
   createAccount(b: { username: string; password: string }): Promise<void>;
   removeAccount(username: string): Promise<void>;

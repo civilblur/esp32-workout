@@ -48,9 +48,6 @@ export class StaleError extends Error {
 
 const PAGE = 500;
 
-/** How long a web session lasts: `SESSION_MS` in `server/src/auth.rs`. */
-export const SESSION_LIFETIME_MS = 2_592_000_000;
-
 /** The server did not answer, or failed (5xx). */
 export function isUnanswered(error: unknown): boolean {
   return error instanceof ApiError && (error.code === 'offline' || error.status >= 500);
@@ -126,6 +123,8 @@ export class Replica {
   private caching = true;
   /** Who logged in last, kept in the cache for a start without the server. */
   private username = '';
+  /** When the session ends, by the server's clock; kept with the username. */
+  private sessionExpiresAtMs: number | null = null;
 
   constructor(
     private readonly api: ApiClient,
@@ -136,7 +135,7 @@ export class Replica {
 
   /**
    * Takes what the cache holds, when nothing is held yet, without the server. The cached username, or `null`. With
-   * `offline` (no server to ask who this is) a cache older than a session is erased instead.
+   * `offline` (no server to ask who this is) a cache whose session has ended is erased instead.
    */
   restore({ offline = false } = {}): Promise<string | null> {
     const at = this.epoch;
@@ -147,14 +146,17 @@ export class Replica {
 
   /**
    * Once the session is confirmed: the cache first, then what changed since its cursor; without one, every record from
-   * the start.
+   * the start. `username` and `sessionExpiresAtMs` are the confirmed session's.
    */
-  load(username?: string): Promise<void> {
+  load(username?: string, sessionExpiresAtMs: number | null = null): Promise<void> {
     const at = this.epoch;
     return this.inTurn(at, async () => {
       if (loggedOut.isSet()) await this.startCacheAnew(at);
       await this.readCache(at);
-      if (at === this.epoch && username !== undefined) this.username = username;
+      if (at === this.epoch && username !== undefined) {
+        this.username = username;
+        this.sessionExpiresAtMs = sessionExpiresAtMs;
+      }
       await this.pullNew(at);
     });
   }
@@ -178,6 +180,7 @@ export class Replica {
     this.unanswered = false;
     this.failedLoad = false;
     this.username = '';
+    this.sessionExpiresAtMs = null;
     this.caching = true;
     // First: it holds even if the tab closes, or the erase fails.
     loggedOut.set();
@@ -306,19 +309,20 @@ export class Replica {
           return null;
         }
         const { records, meta } = await this.store.loadReplica();
-        // Written so that a missing time counts as too old.
-        const fresh =
-          meta !== null && Date.now() + (meta.serverOffsetMs ?? 0) - meta.authAtMs <= SESSION_LIFETIME_MS;
-        if (at === this.epoch && meta !== null && offline && !fresh) {
-          await this.clear();
-          return null;
-        }
         if (at === this.epoch && meta !== null) {
+          // Before the session's end is judged by it.
+          if (meta.serverOffsetMs !== null) restoreServerOffset(meta.serverOffsetMs);
+          const expires = meta.sessionExpiresAtMs ?? null;
+          // With no end known, it counts as ended.
+          if (offline && (expires === null || serverNow() >= expires)) {
+            await this.clear();
+            return null;
+          }
           this.records = new Map(records.map((record) => [record.id, record]));
           this.cursor = meta.cursor;
           this.dbId = meta.dbId;
           this.username = meta.username;
-          if (meta.serverOffsetMs !== null) restoreServerOffset(meta.serverOffsetMs);
+          this.sessionExpiresAtMs = expires;
           this.changed();
         }
       } catch {
@@ -334,7 +338,8 @@ export class Replica {
    */
   private async keep(at: number, records: PulledRecord[], from: number, cursor: number, dbId: string): Promise<void> {
     if (!this.caching || at !== this.epoch) return;
-    const meta = { cursor, dbId, serverOffsetMs: serverOffset(), username: this.username, authAtMs: serverNow() };
+    const { username, sessionExpiresAtMs } = this;
+    const meta = { cursor, dbId, serverOffsetMs: serverOffset(), username, sessionExpiresAtMs };
     try {
       await this.store.savePage(records, meta, from);
     } catch {

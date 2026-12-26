@@ -1,11 +1,11 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { fakeApi } from '../../test/fakeApi';
+import { fakeApi, session } from '../../test/fakeApi';
 import { ApiError, type ApiClient } from '../api/client';
 import { SbProvider } from '../ds';
 import { memoryStore } from '../model/localStore';
-import { Replica, SESSION_LIFETIME_MS } from '../model/replica';
+import { Replica } from '../model/replica';
 import { loggedOut, logoutPending } from '../model/sessionMarks';
 import { AuthGate } from './AuthGate';
 import { AppServicesProvider } from './context';
@@ -162,9 +162,11 @@ test('a first account made meanwhile: the login says so', async () => {
   expect(screen.getByRole('alert')).toHaveTextContent(copy.login.alreadySetUp);
 });
 
-async function cachedStore(age = 0) {
+/** `left`: how long the cached session still has. */
+async function cachedStore(left = 60_000) {
   const store = memoryStore();
-  const meta = { cursor: 1, dbId: 'd', serverOffsetMs: null, username: 'alex', authAtMs: Date.now() - age };
+  const sessionExpiresAtMs = Date.now() + left;
+  const meta = { cursor: 1, dbId: 'd', serverOffsetMs: null, username: 'alex', sessionExpiresAtMs };
   await store.savePage([record], meta, 0);
   return store;
 }
@@ -282,8 +284,8 @@ test('an erase that fails is said on the login, and the next start does not show
   expect(await store.outbox()).toEqual([waiting]);
 });
 
-test('without the server a cache older than a session is erased, not shown', async () => {
-  const store = await cachedStore(SESSION_LIFETIME_MS + 60_000);
+test('without the server a cache whose session has ended is erased, not shown', async () => {
+  const store = await cachedStore(-60_000);
   await store.putPending(waiting);
   open(fakeApi({ setupStatus: offline }), store);
   expect(await screen.findByRole('alert')).toHaveTextContent(copy.banner.offline);
@@ -292,7 +294,61 @@ test('without the server a cache older than a session is erased, not shown', asy
   expect(await store.outbox()).toEqual([waiting]);
 });
 
-test('without the server a cache within the session lifetime opens the app', async () => {
-  open(fakeApi({ setupStatus: offline, changes: offline }), await cachedStore(SESSION_LIFETIME_MS - 60_000));
+test('without the server a cache whose session is still on opens the app', async () => {
+  open(fakeApi({ setupStatus: offline, changes: offline }), await cachedStore());
   expect(await heading(copy.nav.dashboard)).toBeInTheDocument();
+});
+
+test.each(['me', 'login'])('the end of the session %s gives is cached', async (how) => {
+  const expires_at_ms = Date.now() + 5_000;
+  const reply = () => Promise.resolve({ username: 'alex', expires_at_ms });
+  const store = memoryStore();
+  const { user } = open(fakeApi(how === 'me' ? { me: reply } : { me: unauthorized, login: reply }), store);
+  if (how === 'login') {
+    await heading(copy.login.title);
+    await logInAgain(user);
+  }
+  await heading(copy.nav.dashboard);
+  await vi.waitFor(async () => expect((await store.loadReplica()).meta?.sessionExpiresAtMs).toBe(expires_at_ms));
+});
+
+test('a LOG OUT asked for while the session is looked up is sent, and the app is not entered', async () => {
+  let answer: () => void = () => {};
+  const me = vi.fn<ApiClient['me']>(() => new Promise((resolve) => (answer = () => resolve(session('alex')))));
+  const api = fakeApi({ me, logout: offline });
+  open(api, await cachedStore());
+  await vi.waitFor(() => expect(me).toHaveBeenCalled());
+  // Another tab's LOG OUT, not yet at the server.
+  logoutPending.set();
+  await act(async () => answer());
+  await heading(copy.login.title);
+  expect(api.logout).toHaveBeenCalled();
+  expect(api.changes).not.toHaveBeenCalled();
+  expect(logoutPending.isSet()).toBe(true);
+});
+
+test('a login clears a logout the server never took', async () => {
+  logoutPending.set();
+  const { user } = open(fakeApi({ logout: offline }));
+  await heading(copy.login.title);
+  await logInAgain(user);
+  await heading(copy.nav.dashboard);
+  expect(logoutPending.isSet()).toBe(false);
+});
+
+test('the line about a failed erase does not come back with the next LOG OUT', async () => {
+  const store = await cachedStore();
+  const clear = vi.spyOn(store, 'clearReplica').mockRejectedValue(new Error('broken'));
+  const { user } = open(fakeApi(), store);
+  await heading(copy.nav.dashboard);
+  await user.click(logOutButton());
+  expect(await screen.findByRole('alert')).toHaveTextContent(copy.login.eraseFailed);
+  clear.mockRestore();
+  await logInAgain(user);
+  await heading(copy.nav.dashboard);
+  // This erase has not finished yet.
+  vi.spyOn(store, 'clearReplica').mockReturnValue(new Promise(() => {}));
+  await user.click(logOutButton());
+  await heading(copy.login.title);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });

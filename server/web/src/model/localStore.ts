@@ -9,8 +9,8 @@ export interface ReplicaMeta {
   dbId: string;
   serverOffsetMs: number | null;
   username: string;
-  /** When the server last confirmed the session, by the server's clock. */
-  authAtMs: number;
+  /** When the session ends, by the server's clock: without the server the cache is shown only until then. */
+  sessionExpiresAtMs: number | null;
 }
 
 export interface PendingWrite {
@@ -263,12 +263,24 @@ export async function openIdbStore(name = NAME): Promise<LocalStore> {
   };
 }
 
+/** For a database that is there but did not open: its copy stays on disk, so an erase must not report success. */
+function unopenedStore(): LocalStore {
+  const store = memoryStore();
+  return {
+    ...store,
+    async clearReplica() {
+      await store.clearReplica();
+      throw new Error('the database did not open: its copy was not erased');
+    },
+  };
+}
+
 /** IndexedDB, or memory where the browser has none or does not open it (an old private mode). */
 export async function openLocalStore(): Promise<LocalStore> {
   if (typeof indexedDB === 'undefined') return memoryStore();
   try {
     return await openIdbStore();
   } catch {
-    return memoryStore();
+    return unopenedStore();
   }
 }

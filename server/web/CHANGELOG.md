@@ -13,8 +13,10 @@
   pulls from the cached cursor, and opens with them when the server can't be reached. LOG OUT erases it.
   `src/model/localStore.ts` also holds the web outbox's stores.
 - LOG OUT logs out in this browser at once, with or without the server, which is told when it next answers. A cache
-  that cannot be erased is not read again, and the login says so. Without the server the app opens only within 30 days
-  (a session's lifetime) of the last answer.
+  that cannot be erased (the database did not open, or refused) is not read again, and the login says so. Without the
+  server the app opens only until the session ends (`expires_at_ms` from `/setup`, `/login`, `/me`).
+- Server: a login or first-account setup ends the session of the cookie sent with it; `/setup`, `/login` and `/me` give
+  the session's `expires_at_ms`.
 - Server time: the API client reads every reply's `X-Server-Time-Ms`, and `src/model/serverClock.ts` gives `serverNow()`
   (the browser's clock plus the median of the last 5 offsets). `ApiClient.uploadPicture`, `pictureUrl`.
 - Tablet (900–1279 px): the side menu folds to a 96 px menu rail (icons over 12 px labels) whose MENU opens the side

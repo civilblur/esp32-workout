@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ApiError, type ApiClient } from '../api/client';
+import type { SessionReply } from '../api/types';
 import { SbBox, SbHeading } from '../ds';
 import { isUnanswered, type Replica } from '../model/replica';
 import { ReplicaProvider } from '../model/ReplicaProvider';
@@ -21,13 +22,13 @@ export interface AuthGateProps {
   onSessionLost: (listener: () => void) => () => void;
 }
 
-type Found = Exclude<AuthState, { step: 'checking' }>;
+type Found = { step: 'setup' } | { step: 'login' } | { step: 'in'; session: SessionReply };
 
 /** Where the server says this browser stands. Throws when it does not say. */
 async function findSession(api: ApiClient): Promise<Found> {
   try {
     if ((await api.setupStatus()).needs_setup) return { step: 'setup' };
-    return { step: 'in', username: (await api.me()).username };
+    return { step: 'in', session: await api.me() };
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return { step: 'login' };
     throw error;
@@ -48,13 +49,11 @@ export function AuthGate({ replica, onSessionLost }: AuthGateProps) {
   const ended = useRef(0);
 
   const enter = useCallback(
-    async (username: string) => {
+    async ({ username, expires_at_ms }: SessionReply) => {
       const before = ended.current;
-      // The new session's cookie has replaced the one that was to be logged out.
-      logoutPending.unset();
       await replica.restore();
       // A failed one opens the app too: the frame says so, and the next refresh or RETRY fills it.
-      const pulled = replica.load(username).catch(() => {});
+      const pulled = replica.load(username, expires_at_ms ?? null).catch(() => {});
       // What the cache gave is shown at once, the pull still under way.
       if (!replica.loaded()) await pulled;
       if (ended.current !== before) return;
@@ -64,8 +63,20 @@ export function AuthGate({ replica, onSessionLost }: AuthGateProps) {
     [replica],
   );
 
+  /** After the login or the first account's form. */
+  const signedIn = useCallback(
+    (session: SessionReply) => {
+      // The login ended the session of the cookie it came with: nothing is left to log out.
+      logoutPending.unset();
+      return enter(session);
+    },
+    [enter],
+  );
+
   const toLogin = useCallback(() => {
     ended.current += 1;
+    // The line is about this erase, not an earlier one.
+    setEraseFailed(false);
     // Nothing of the session that ended stays in the tab or in the browser.
     void replica.clear().then((erased) => setEraseFailed(!erased));
     setState({ step: 'login' });
@@ -113,7 +124,11 @@ export function AuthGate({ replica, onSessionLost }: AuthGateProps) {
       try {
         const found = await findSession(api);
         if (!live) return;
-        if (found.step === 'in') void enter(found.username);
+        if (found.step === 'in' && logoutPending.isSet()) {
+          // Asked for while the session was looked up: the cookie still works, and must not let anyone in.
+          void sendLogout();
+          toLogin();
+        } else if (found.step === 'in') void enter(found.session);
         else if (found.step === 'login') toLogin();
         else setState(found);
       } catch (error) {
@@ -164,7 +179,7 @@ export function AuthGate({ replica, onSessionLost }: AuthGateProps) {
       mode={state.step}
       notice={eraseFailed ? copy.login.eraseFailed : alreadySetUp ? copy.login.alreadySetUp : undefined}
       onBeforeSubmit={sendLogout}
-      onSignedIn={enter}
+      onSignedIn={signedIn}
       onAlreadySetUp={() => {
         setAlreadySetUp(true);
         toLogin();

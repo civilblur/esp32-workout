@@ -22,7 +22,7 @@ function record(id: string, changeNo: number): PulledRecord {
 }
 
 function meta(cursor: number, dbId = 'a'): ReplicaMeta {
-  return { cursor, dbId, serverOffsetMs: -1500, username: 'alex', authAtMs: 7000 };
+  return { cursor, dbId, serverOffsetMs: -1500, username: 'alex', sessionExpiresAtMs: 7000 };
 }
 
 function pending(id: string, rev = 1, queuedAtMs = 1000): PendingWrite {

@@ -134,7 +134,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Refused write | A pending write the server refused for good (422): moved out of the web outbox into the browser's `refused` store, kept and counted, never sent again by itself. | Refused record |
 | Repeated write | A web write whose kind, `hidden` and `data` equal the stored version's: the server answers with the stored version and writes nothing, whatever its base, so a pending write sent again after a lost reply is confirmed, not refused. | Web write |
 | Pending logout | A web LOG OUT the server has not had yet: the browser has already erased the replica cache, sends the logout before anything else, and until then opens nothing with the old session. | Log-out |
-| Replica cache | The replica's records, cursor, database id and last server clock offset, kept in the browser's IndexedDB (store `records`, `meta`), so the app opens with its data when the server can't be reached. Erased at LOG OUT; the web outbox stays. | Replica |
+| Replica cache | The replica's records, cursor, database id, last server clock offset and session end, kept in the browser's IndexedDB (store `records`, `meta`), so the app opens with its data when the server can't be reached. Erased at LOG OUT; the web outbox stays. | Replica |
 | Rest end | When the running rest runs out: the last set's time plus its rest, or the session record's `rest.ends_at_ms` once `+1 MIN` moved it. Synced with the session, so the device and the web app show one countdown. | Rest timer |
 
 ## Screen and Home Assistant
