@@ -149,7 +149,8 @@ counts sunset to sunrise from a stored location; watching `sun.sun` needs no loc
 that is off gives the brightness. Off at night with the toggle off → the floor.
 
 **Presence** (A4): binary sensors with device class `occupancy`, `presence` or `motion`; `on` occupied, `off` vacant;
-`unavailable`, `unknown`, Home Assistant down or logged out keep the last real state (only a real `off` turns the
+`unavailable`, `unknown` and Home Assistant down keep the last real state; logged out runs as without sensors, the
+choices kept (only a real `off` turns the
 screen off). Off → on is an arrival: the screen wakes at the auto-dim level where auto-dim applies, else the
 brightness; the timeout counts from then; not in the sleep hours unless STAY ON WHILE SOMEONE IS THERE.
 
@@ -177,8 +178,8 @@ reference light could never reach it (UX review 2026-12-25)),
 pick 3, provisional, controller's pick 2026-12-25, owner to confirm), `Screen off after` (stepper over 30 s … 120 min, then Never for always on: "Always on" did not fit the stepper, sim 2026-12-25), `Sleep` (page: the `Sleep schedule`
 switch, OFF FROM, TO in whole minutes (the sibling projects' time wheels, owner 2026-12-13; was 5 min steps), STAY ON
 WHILE SOMEONE IS THERE when a sensor is set), `Wake on presence` (page: the sensor via the picker,
-which pins `None`; the row's own value may read `Never`). The light follow page as `LightFollow.dc.html`: REFERENCE LIGHT, REFERENCE MAX, SCREEN FLOOR, SCREEN
-CEILING, *Screen off when the light is off*, the chart and the live `LIGHT 35 % → SCREEN 58 %` readout.
+which pins `None`; the row's own value may read `Off`). The light follow page as `LightFollow.dc.html`: REFERENCE LIGHT, REFERENCE MAX, SCREEN FLOOR, SCREEN
+CEILING, *Screen off when the light is off*, the chart and the live `LIGHT 35 % → SCREEN 60 %` readout.
 
 ## 6c. Device music, trigger buttons, settings records, notifications
 

@@ -28,17 +28,19 @@ button{font-family:inherit;cursor:pointer}
   </div>
 
   <!-- Wake on presence (spec 6b "Pages": a page, the sensor via the picker). Settings -> SCREEN -> `Wake on presence`
-       (value: the sensor's name, or Never) opens this page, not the picker directly: the page says what the sensor does
+       (value: the sensor's name, or Off) opens this page, not the picker directly: the page says what the sensor does
        and what state it is in. The PRESENCE SENSOR row opens the picker layer: EntityPicker.dc.html, state "none"
        (title PRESENCE SENSOR; binary_sensor with device class occupancy, presence or motion; None pinned first; each
-       sensor's On / Off). Logged out, the picker is EntityPicker's "loggedout" state with LOG IN; the choice is kept. -->
+       sensor's On / Off; this page says Someone there / No one there). A state kept from before (unavailable,
+       unreachable) is dim. `Not in sleep hours` shows when the sleep schedule is on and STAY ON WHILE SOMEONE IS THERE
+       is off. Logged out, the picker is EntityPicker's "loggedout" state with LOG IN; the choice is kept. -->
   <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 0 20px; display: flex; flex-direction: column">
       <button type="button" aria-label="Change the presence sensor, now {{sensorName}}" style="width: 100%; height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0; display: flex; align-items: center; gap: 12px; background: none; border: none; border-bottom: 1px solid {{c.line}}; color: {{c.fg}}; text-align: left">
         <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
           <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">PRESENCE SENSOR</span>
           <span style="font-size: 16px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{sensorName}}</span>
         </span>
-        <span style="flex-shrink: 0; font-size: 16px; line-height: 22px; color: {{c.dim}}">{{sensorState}}</span>
+        <span style="flex-shrink: 0; font-size: 16px; line-height: 22px; color: {{stateColor}}">{{sensorState}}</span>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
       </button>
     <sc-for list="{{notes}}" as="n" hint-placeholder-count="2">
@@ -47,7 +49,7 @@ button{font-family:inherit;cursor:pointer}
   </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["occupied","never","screen never off","unavailable","unreachable","logged out"],"default":"occupied"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["occupied","vacant","never","screen never off","unavailable","unreachable","logged out"],"default":"occupied"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -58,18 +60,20 @@ class Component extends DCLogic {
     const state = this.props.state ?? 'occupied';
     const never = state === 'never';
     const sensorName = never ? 'None' : 'Living room presence';
-    const sensorState = state === 'occupied' || state === 'screen never off' ? 'On' : state === 'unavailable' ? 'Unavailable' : '';
+    const kept = state === 'unavailable' || state === 'unreachable';
+    const sensorState = never || state === 'logged out' ? '' : state === 'vacant' || state === 'unavailable' ? 'No one there' : 'Someone there';
+    const stateColor = kept ? c.dim : c.fg;
     const dim = (text) => ({ text, color: c.dim });
     const warn = (text) => ({ text, color: c.warn });
-    const wakes = dim('The screen wakes when someone comes in.');
-    // The second line of "occupied" carries Screen off after's value (here 10 min).
+    // The sleep line carries the schedule's times; the timeout line Screen off after's value (here 10 min).
+    const wakes = [dim('The screen wakes when someone comes in.'), dim('Not in sleep hours (23:00–07:00).')];
     const notes = never ? [dim('Pick a sensor to wake the screen when someone comes in.')]
-      : state === 'screen never off' ? [wakes, warn('Screen off after is Never, so the screen stays on with no one there.')]
-      : state === 'unavailable' ? [wakes, warn('The last state is kept.')]
-      : state === 'unreachable' ? [warn("Can't reach Home Assistant"), warn('The last state is kept.')]
-      : state === 'logged out' ? [warn('Log in to Home Assistant first')]
-      : [wakes, dim('It turns off after 10 min with no one there.')];
-    return { c, theme, sensorName, sensorState, notes };
+      : state === 'screen never off' ? wakes.concat(warn('Screen off after is Never, so the screen stays on with no one there.'))
+      : state === 'unavailable' ? wakes.concat(warn('Sensor unavailable. The last state is kept.'))
+      : state === 'unreachable' ? wakes.concat(warn("Can't reach Home Assistant. The last state is kept."))
+      : state === 'logged out' ? [warn('Log in to Home Assistant first'), dim('Until then the screen works as without a sensor.')]
+      : wakes.concat(dim('It turns off after 10 min with no one there.'));
+    return { c, theme, sensorName, sensorState, stateColor, notes };
   }
 }
 </script>
