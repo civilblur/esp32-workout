@@ -10,7 +10,15 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
-import { expect, request, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
+import {
+  expect,
+  request,
+  test,
+  type APIRequestContext,
+  type BrowserContext,
+  type Page,
+  type Request,
+} from '@playwright/test';
 import { build } from 'vite';
 
 import type { ChangesPage, PulledRecord } from '../src/api/types';
@@ -300,12 +308,13 @@ test.describe('the IndexedDB store passes the local store suite in Chromium', ()
   /** A new, empty `openIdbStore` in the page, each of its calls run there. */
   async function make(): Promise<LocalStore> {
     const name = `suite-${Date.now()}-${(stores += 1)}`;
-    const at = await store.evaluate<number, string>(async (database) => {
+    const { at, durable } = await store.evaluate<{ at: number; durable: boolean }, string>(async (database) => {
       const own = globalThis as unknown as {
         localStore: { openIdbStore(name: string): Promise<{ durable: boolean }> };
         stores: unknown[];
       };
-      return own.stores.push(await own.localStore.openIdbStore(database)) - 1;
+      const opened = await own.localStore.openIdbStore(database);
+      return { at: own.stores.push(opened) - 1, durable: opened.durable };
     }, name);
     const call = (method: string) => (...args: unknown[]) =>
       store.evaluate(
@@ -327,7 +336,7 @@ test.describe('the IndexedDB store passes the local store suite in Chromium', ()
       'refused',
     ];
     return {
-      durable: true,
+      durable,
       ...Object.fromEntries(methods.map((method) => [method, call(method)])),
     } as unknown as LocalStore;
   }
@@ -459,50 +468,85 @@ test('the pill leads back to the session from Stats', async () => {
   await expect(heading('Routine B')).toBeVisible();
 
   // A dumbbell's weight opens its load.
-  await page.getByRole('button', { name: new RegExp(`^${dumbbell}, \\d of 3 sets`) }).click();
-  await page.getByRole('button', { name: /^Weight, show how to load/ }).click();
+  const anyDone = [0, 1, 2, 3].map((done) => words.rowLabel(dumbbell, null, done, 3, false));
+  await page.getByRole('button', { name: new RegExp(`^(${anyDone.join('|')})$`) }).click();
+  // Its words up to the weight, whatever that is.
+  const [load] = words.dumbbell.open('|').split('|');
+  await page.getByRole('button', { name: new RegExp(`^${load}`) }).click();
   await expect(page.getByRole('dialog', { name: words.dumbbell.label })).toBeVisible();
   await shot('dumbbell');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('a set logged offline survives a reload and is sent once', async () => {
-  // The worker keeps the app from the third load: two more online loads fill its cache.
-  await page.evaluate('navigator.serviceWorker.ready');
-  for (let load = 0; load < 2; load += 1) {
-    await page.reload();
-    await expect(row(first, 1)).toBeVisible();
-    await page.waitForLoadState('networkidle');
+/** A write of the web outbox. */
+const isSend = (request: Request) => request.method() === 'POST' && request.url().endsWith('/api/v1/records');
+
+/** Runs `body` with a trace of the context, kept in the test's output folder only if it fails. */
+async function traced(body: () => Promise<void>) {
+  await context.tracing.start({ screenshots: true, snapshots: true });
+  let passed = false;
+  try {
+    await body();
+    passed = true;
+  } finally {
+    await context.tracing.stop(passed ? {} : { path: test.info().outputPath('trace.zip') });
   }
+}
 
-  // No signal. The API is refused by a route too: the emulation alone let a send out right after a reload, once.
-  await context.setOffline(true);
-  await context.route('**/api/**', (route) => route.abort('internetdisconnected'));
-  await button(words.logSet(2)).click();
-  await expect(row(first, 2)).toBeVisible();
-  await expect(page.getByRole('alert')).toHaveText(copy.banner.waiting(1));
-  await shot('waiting');
+test('a set logged offline survives a reload and is sent once', () =>
+  traced(async () => {
+    // The worker keeps the app from the third load: two more online loads fill its cache.
+    await page.evaluate('navigator.serviceWorker.ready');
+    for (let load = 0; load < 2; load += 1) {
+      await page.reload();
+      await expect(row(first, 1)).toBeVisible();
+      await page.waitForLoadState('networkidle');
+    }
 
-  // The worker answers the reload from its cache: it has no server either.
-  const reply = await page.reload();
-  expect(reply?.fromServiceWorker()).toBe(true);
-  await expect(heading('Routine B')).toBeVisible();
-  await expect(row(first, 2)).toBeVisible();
-  await expect(button(words.logSet(3))).toBeVisible();
-  await expect(page.getByRole('alert')).toHaveText(copy.banner.waiting(1));
-  expect((await shownSets()).map((set) => set.data.set_no), 'nothing reached the server').toEqual([1]);
+    // No signal. The API is refused by a route too: the emulation alone let a send out right after a reload, once.
+    await context.setOffline(true);
+    let reloaded = false;
+    const refused: { send: boolean; reloaded: boolean }[] = [];
+    await context.route('**/api/**', (route) => {
+      refused.push({ send: isSend(route.request()), reloaded });
+      return route.abort('internetdisconnected');
+    });
+    let sent = 0;
+    context.on('response', (response) => {
+      if (isSend(response.request()) && response.ok()) sent += 1;
+    });
+    await button(words.logSet(2)).click();
+    await expect(row(first, 2)).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveText(copy.banner.waiting(1));
+    await shot('waiting');
 
-  // The route first: the `online` event sends at once.
-  await context.unroute('**/api/**');
-  await context.setOffline(false);
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect.poll(async () => (await shownSets()).map((set) => set.data.set_no)).toEqual([1, 2]);
-  // One undone, the first, and this one: nothing was stored twice.
-  await page.reload();
-  await expect(row(first, 2)).toBeVisible();
-  expect((await storedSession()).sets).toHaveLength(3);
-});
+    // No server for the worker either (the emulation reaches it), so the page comes from its cache.
+    // (`fromServiceWorker` alone does not say that: it is true of a network answer the worker passed on too.)
+    reloaded = true;
+    const reply = await page.reload();
+    expect(reply?.fromServiceWorker()).toBe(true);
+    await expect(heading('Routine B')).toBeVisible();
+    await expect(row(first, 2)).toBeVisible();
+    await expect(button(words.logSet(3))).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveText(copy.banner.waiting(1));
+    // The reopened app tried to send, and the route stopped it.
+    await expect.poll(() => refused.some((each) => each.send && each.reloaded), 'a send after the reload').toBe(true);
+    expect((await shownSets()).map((set) => set.data.set_no), 'nothing reached the server').toEqual([1]);
+    expect(sent).toBe(0);
+
+    // The route first: the `online` event sends at once.
+    await context.unroute('**/api/**');
+    await context.setOffline(false);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect.poll(async () => (await shownSets()).map((set) => set.data.set_no)).toEqual([1, 2]);
+    await expect.poll(() => sent).toBe(1);
+    // One undone, the first, and this one: nothing was stored twice.
+    await page.reload();
+    await expect(row(first, 2)).toBeVisible();
+    expect((await storedSession()).sets).toHaveLength(3);
+    expect(sent, 'sent once').toBe(1);
+  }));
 
 test('a set is corrected on the session detail page', async () => {
   const [, two] = await shownSets();

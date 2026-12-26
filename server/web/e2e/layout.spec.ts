@@ -12,7 +12,7 @@
  *   it, on short windows too;
  * - the session detail's set editor is a panel where it does not fit beside the list.
  *
- * The page's own code is run as strings: the e2e files are typed for Node, without the DOM's names.
+ * The page's own code is run as strings, in the browser.
  */
 import { randomBytes } from 'node:crypto';
 
@@ -392,17 +392,22 @@ test('the set editor is a panel at 908 px, and beside the list at 1024 px', asyn
 // Phones upright and on their side, and a phone with its keyboard or a browser's bars taking half the height.
 for (const size of [
   { width: 390, height: 844 },
+  { width: 390, height: 620 },
   { width: 390, height: 420 },
   { width: 844, height: 390 },
   { width: 667, height: 375 },
+  // As tall as it takes for the list and the form to have just over 27rem, where they stop scrolling as one.
+  { width: 390, height: 'threshold' as const },
 ]) {
   test(`at ${size.width} × ${size.height} the offline banner leaves LOG SET whole, on one scroll`, async () => {
-    const context = await signedIn(size);
+    const height = size.height === 'threshold' ? 844 : size.height;
+    const context = await signedIn({ width: size.width, height });
     // Without the wake lock, as over plain HTTP: the page's tallest, with the line that says so.
     await context.addInitScript(`delete Object.getPrototypeOf(navigator).wakeLock`);
     const page = await context.newPage();
     await page.goto('/session');
-    const log = page.getByRole('button', { name: /^LOG SET \d+$/ });
+    const logName = new RegExp(`^${copy.session.logSet(0).replace('0', '\\d+')}$`);
+    const log = page.getByRole('button', { name: logName });
     await expect(log).toBeVisible();
     await page.waitForLoadState('networkidle');
     await page.route('**/api/**', (route) => route.abort());
@@ -410,12 +415,20 @@ for (const size of [
     await page.evaluate(`document.dispatchEvent(new Event('visibilitychange'))`);
     const banner = page.getByRole('alert');
     await expect(banner).toBeVisible();
+    if (size.height === 'threshold') {
+      // What the list and the form share: the box around their scroller.
+      const room = page.locator('[data-layout="stacked"] > :first-child');
+      const just = 27 * 16 + 4;
+      const taller = just - (await room.boundingBox())!.height;
+      await page.setViewportSize({ width: size.width, height: Math.round(height + taller) });
+      await expect.poll(async () => Math.abs((await room.boundingBox())!.height - just)).toBeLessThan(2);
+    }
     await expect(log).toBeInViewport({ ratio: 1 });
     const button = (await log.boundingBox())!;
     const hit = await page.evaluate<string>(
       `document.elementFromPoint(${button.x + button.width / 2}, ${button.y + button.height / 2})?.closest('button')?.textContent ?? ''`,
     );
-    expect(hit, 'LOG SET is covered').toMatch(/^LOG SET \d+$/);
+    expect(hit, 'LOG SET is covered').toMatch(logName);
     const top = (await banner.boundingBox())!.y;
     expect(button.y + button.height, 'LOG SET reaches the banner').toBeLessThanOrEqual(top);
     const scrollers = await page.evaluate<string[]>(SCROLLERS);

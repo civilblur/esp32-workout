@@ -102,7 +102,6 @@ const byId = (id: string) => stored((record) => record.id === id);
 /** All of the text is drawn: nothing of it is cut off sideways, as an ellipsis does. */
 async function expectWhole(text: Locator) {
   const cut = await text.evaluate((element) => {
-    // The walk is typed for Node, without the DOM's own names.
     const box = element as unknown as Record<'scrollWidth' | 'clientWidth', number>;
     return box.scrollWidth - box.clientWidth;
   });
@@ -130,7 +129,6 @@ async function expectTopBarApart(control: Locator) {
 /** How the top bar's back label is laid out: its lines, and the words that are split between two of them. */
 function backLabel() {
   return page.locator('[data-component="SbPage"] > [data-part="bar"] [data-part="back"] > span').evaluate((element) => {
-    // The walk is typed for Node, without the DOM's own names.
     type Range = {
       setStart(node: unknown, at: number): void;
       setEnd(node: unknown, at: number): void;
@@ -227,7 +225,6 @@ test('dashboard', async () => {
   const hero = await region(words.thisWeek)
     .locator('[data-component="SbText"][data-variant="display"]')
     .evaluate((element) => {
-      // The walk is typed for Node, without the DOM's own names.
       const { getComputedStyle } = globalThis as unknown as { getComputedStyle(e: unknown): { fontSize: string } };
       return parseFloat(getComputedStyle(element).fontSize);
     });
@@ -512,7 +509,6 @@ test("a routine's exercises are reordered by dragging", async () => {
       .poll(async () => {
         const transform = await row(next).evaluate(
           (element) =>
-            // The walk is typed for Node, without the DOM's own names.
             (globalThis as unknown as { getComputedStyle(e: unknown): { transform: string } }).getComputedStyle(element)
               .transform,
         );

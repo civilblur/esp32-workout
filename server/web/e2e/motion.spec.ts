@@ -5,7 +5,7 @@
  * again on a later render, and a closing layer gives input back at once. With reduced motion nothing moves. Every word
  * it looks for comes from the copy table. What moved is recorded from the browser's own events, not sampled.
  *
- * The page's own code is run as strings: the e2e files are typed for Node, without the DOM's names.
+ * The page's own code is run as strings, in the browser.
  */
 import { randomBytes } from 'node:crypto';
 
