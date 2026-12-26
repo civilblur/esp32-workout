@@ -168,7 +168,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Entity picker | The layer every Home Assistant choice opens: search by name or entity id, domain segments, tap a row. | |
 | Home Assistant settings | The `ha_settings` record (seed id `main`): media player, presence sensor, reference light, reference max, notify action, auto workout music. A record, so the device and the web app both edit it. | Training settings |
 | Home Assistant choices | The presence sensor, reference light and reference max as the screen uses them; kept on the device (NVS `display`) until the `ha_settings` record (plan 6c). | Home Assistant settings |
-| Trigger record | One trigger button as a `trigger` record: label, entity, place in the list, whether it is the workout music. | Trigger button |
+| Trigger record | One trigger button as a `trigger` record: label (at most 16 characters; a default label cut from the entity's name at the last word boundary within them), entity, place in the list, whether it is the workout music. | Trigger button |
 | Auto workout music | The option that runs the workout music trigger by itself when a session starts (default off). | Workout music |
 | Brightness | The screen's level while lit and not dimmed, 10 to 100 % in 5 % steps (device setting). With light follow on it is the screen ceiling. | Screen floor |
 | Screen floor | With light follow: the screen's level at the light's dimmest (default 10 %, never above the brightness). esp32-music-display's SCREEN AT LEAST. | Auto-dim |
@@ -181,8 +181,8 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Follow fade, dim fade | How the backlight moves: to a new light follow level over 1 s; to the auto-dim level over 60 s. | |
 | Stats sensors | `sensor.workout_last_session` and `sensor.workout_week`, the two states the device sets in Home Assistant (REQUIREMENTS T7). | |
 | Trigger buttons page | Settings → HOME ASSISTANT → Trigger buttons: the buttons in their order, ADD TRIGGER BUTTON and the auto workout music switch. | Trigger button page |
-| Trigger button page | One trigger button's page: Label (default: the entity's name), Runs (the entity), the Workout music switch, SAVE and DELETE. | Trigger buttons page |
-| Notify action | The Home Assistant `notify.*` action that gets the reminder and heads-up, picked in Settings → HOME ASSISTANT → Notify (None: no notification). Its name on screen comes from its id: `notify.mobile_app_phone` is Phone. | Reminder |
+| Trigger button page | One trigger button's page: Label (default: the entity's name), Runs (the entity), the Workout music switch, SAVE and DELETE TRIGGER BUTTON. | Trigger buttons page |
+| Notify action | The Home Assistant `notify.*` action that gets the reminder and heads-up, picked in Settings → HOME ASSISTANT → Notify (None: no notification). Its name on screen comes from its id: `notify.mobile_app_phone` is Phone; `notify.notify` is Default notifier. | Reminder |
 
 ## Device screens
 

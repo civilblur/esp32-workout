@@ -28,7 +28,8 @@ button{cursor:pointer}
        first: no phone notification. One line under the header says what is sent; it stays put while the rows scroll.
        Search works as the other pickers' (keyboard docked, Nothing matches); not drawn again here.
        A notify action has no friendly name, so the row's name comes from its id: `mobile_app_` dropped, `_` to spaces,
-       the first letter upper case (notify.mobile_app_phone = Phone). The id is the second line. Settings' Notify row
+       the first letter upper case (notify.mobile_app_phone = Phone); notify.notify, Home Assistant's own, is
+       Default notifier. The id is the second line. Settings' Notify row
        shows the same name, or None; it needs no list from Home Assistant.
        No actions at all: None, then `Nothing to choose from in Home Assistant`.
        Heights: layer 456 - 2 border = 454: header 56 + line 38 + search 56 + 8 + 296 for rows; more rows scroll. -->
@@ -39,7 +40,7 @@ button{cursor:pointer}
       <span style="flex-grow: 1; min-width: 0; padding-left: 16px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em; line-height: 20px">NOTIFY</span>
       <button type="button" aria-label="Close, change nothing" style="width: 56px; height: 55px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
     </div>
-    <p style="margin: 0; flex-shrink: 0; padding: 8px 16px; font-size: 16px; line-height: 22px; color: {{c.dim}}">The reminder and heads-up, at most once a day each.</p>
+    <p style="margin: 0; flex-shrink: 0; padding: 8px 16px; font-size: 16px; line-height: 22px; color: {{c.dim}}">Where the reminder and heads-up go, once a day at most.</p>
     <sc-if value="{{hasSearch}}" hint-placeholder-val="{{ true }}">
     <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 16px 8px">
       <label style="height: 48px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{c.line}}; display: flex; align-items: center; gap: 8px; color: {{c.dim}}">
@@ -88,8 +89,8 @@ class Component extends DCLogic {
     // None first, then by name, ASCII case ignored.
     const rows = [
       item('None', '', false),
+      item('Default notifier', 'notify.notify', false),
       item('Kitchen tablet', 'notify.mobile_app_kitchen_tablet', false),
-      item('Notify', 'notify.notify', false),
       item('Persistent notification', 'notify.persistent_notification', false),
       item('Phone', 'notify.mobile_app_phone', true)
     ];

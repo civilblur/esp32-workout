@@ -32,20 +32,29 @@ button{cursor:pointer}
        Order: no reordering on the device in v1. A new button goes last (`order` = the highest + 1); the list and
        MUSIC's TRIGGERS row show `order`. Two or three buttons need no reorder mode; the record keeps `order`, so the
        routine editor's REORDER by drag can come later without a data change.
-       A row's second line says what the button runs: the entity's name; where the label already is that name (the
-       default label), its id instead, so no line repeats. While the names aren't read (Home Assistant unreachable), the
-       id. The workout music button carries the tag WORKOUT MUSIC (dim: a fact, not what matters now).
+       A row's second line is `Runs {0}` with the entity's name; the id only while names can't be read (Home Assistant
+       unreachable or logged out). With the default label the name repeats: one rule for the column. The workout music
+       button carries the tag WORKOUT MUSIC (dim: a fact, not what matters now).
        The page scrolls when the rows outgrow it; ADD TRIGGER BUTTON and the switch follow the last row.
        The switch is `auto_workout_music`: it applies at once, like every setting. With no button marked workout music
        it can't be turned on; left on (the button was deleted or unmarked) it says why in warn and can be turned off.
-       Logged out: as the pickers, one line and LOG IN (opens the Home Assistant page).
-       Heights (two buttons): status 32 + header 56 + 12 + 1 + 2 x 56 + 12 + 48 + 12 + 64 = 349; three: 405. -->
-  <sc-if value="{{isList}}" hint-placeholder-val="{{ true }}">
+       The switch's line names the button it uses: `Uses {0}`.
+       Logged out: the buttons and the switch are local and kept (`Your choices are kept.`), so they stay: one line and
+       LOG IN above the rows, the rows dim with the id, the switch as stored. Only ADD TRIGGER BUTTON is hidden (its
+       picker needs Home Assistant). A row still opens its page: Label can be edited, Runs shows the picker's own
+       logged-out state.
+       Heights (two buttons): status 32 + header 56 + 12 + 1 + 2 x 56 + 12 + 48 + 12 + 64 = 349; three: 405; logged out (two): 380. -->
   <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 12px 20px 0; display: flex; flex-direction: column; gap: 12px">
+    <sc-if value="{{loggedOut}}" hint-placeholder-val="{{ false }}">
+      <div style="flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px">
+        <span role="status" style="font-size: 16px; line-height: 22px">Log in to Home Assistant first</span>
+        <button type="button" aria-label="Log in, on the Home Assistant page" style="height: 48px; padding: 0 24px; border: 1px solid {{c.accent}}; background: {{c.accentFill}}; color: {{c.accentText}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">LOG IN</button>
+      </div>
+    </sc-if>
     <sc-if value="{{hasRows}}" hint-placeholder-val="{{ true }}">
     <div style="flex-shrink: 0; border-top: 1px solid {{c.line}}">
       <sc-for list="{{rows}}" as="r" hint-placeholder-count="2">
-        <button type="button" aria-label="{{r.aria}}" style="width: 100%; height: 56px; box-sizing: border-box; padding: 0; border: none; border-bottom: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 12px; text-align: left">
+        <button type="button" aria-label="{{r.aria}}" style="width: 100%; height: 56px; box-sizing: border-box; padding: 0; border: none; border-bottom: 1px solid {{c.line}}; background: none; color: {{rowColor}}; display: flex; align-items: center; gap: 12px; text-align: left">
           <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column">
             <span style="font-size: 20px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.label}}</span>
             <span style="font-size: 16px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{c.dim}}">{{r.runs}}</span>
@@ -59,7 +68,9 @@ button{cursor:pointer}
     <sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
       <span style="font-size: 16px; line-height: 22px; color: {{c.dim}}">No trigger buttons yet</span>
     </sc-if>
-    <button type="button" style="flex-shrink: 0; height: 48px; box-sizing: border-box; border: 1px solid {{add.border}}; background: {{add.bg}}; color: {{add.color}}; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>ADD TRIGGER BUTTON</button>
+    <sc-if value="{{canAdd}}" hint-placeholder-val="{{ true }}">
+      <button type="button" style="flex-shrink: 0; height: 48px; box-sizing: border-box; border: 1px solid {{add.border}}; background: {{add.bg}}; color: {{add.color}}; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>ADD TRIGGER BUTTON</button>
+    </sc-if>
     <div style="border-top: 1px solid {{c.line}}; display: flex; flex-direction: column">
       <label style="position: relative; min-height: 64px; flex-shrink: 0; box-sizing: border-box; padding: 8px 0; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid {{c.line}}; cursor: pointer">
         <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
@@ -71,13 +82,6 @@ button{cursor:pointer}
       </label>
     </div>
   </div>
-  </sc-if>
-  <sc-if value="{{loggedOut}}" hint-placeholder-val="{{ false }}">
-  <div style="flex-grow: 1; min-height: 0; padding: 0 20px 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center">
-    <span role="status" style="font-size: 16px; line-height: 22px">Log in to Home Assistant first</span>
-    <button type="button" aria-label="Log in, on the Home Assistant page" style="height: 48px; padding: 0 24px; border: 1px solid {{c.accent}}; background: {{c.accentFill}}; color: {{c.accentText}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">LOG IN</button>
-  </div>
-  </sc-if>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["two","auto on","three","none marked","none","logged out"],"default":"two"},"$preview":{"width":480,"height":480}}'>
@@ -91,25 +95,27 @@ class Component extends DCLogic {
     // The switch as the other pages draw it: knob right and full colour when on; knob left, dim when off.
     const toggle = (on, enabled) => ({ checked: on ? 'true' : 'false', x: on ? 23 : 3,
       line: on ? c.fg : (enabled ? c.dim : c.off), knob: on ? c.fg : (enabled ? c.dim : c.off), label: enabled ? c.fg : c.dim });
-    const row = (label, runs, workout) => ({ label, runs, workout,
-      aria: 'Edit ' + label + ', runs ' + runs + (workout ? ', the workout music' : '') });
+    const loggedOut = state === 'logged out';
+    const row = (label, name, id, workout) => {
+      const runs = 'Runs ' + (loggedOut ? id : name);
+      return { label, runs, workout, aria: 'Edit ' + label + ', ' + runs + (workout ? ', the workout music' : '') };
+    };
     const marked = state !== 'none marked';
     const two = [
-      row('Workout music', 'script.workout_playlist', marked),
-      row('Shuffle playlist', 'script.shuffle_playlist', false)
+      row('Gym playlist', 'Workout playlist', 'script.workout_playlist', marked),
+      row('Shuffle playlist', 'Shuffle playlist', 'script.shuffle_playlist', false)
     ];
-    const rows = state === 'none' ? [] : state === 'three' ? two.concat([row('Lights down', 'Evening lights', false)]) : two;
+    const rows = state === 'none' ? [] : state === 'three' ? two.concat([row('Lights down', 'Evening lights', 'scene.evening_lights', false)]) : two;
     const empty = state === 'none';
     const hasWorkout = !empty && marked;
     const autoOn = state === 'auto on' || state === 'none marked';
     const auto = toggle(autoOn, hasWorkout || autoOn);
     const autoOff = hasWorkout || autoOn ? 'false' : 'true';
-    const autoLine = hasWorkout ? { text: 'Runs Workout music', color: c.dim }
+    const autoLine = hasWorkout ? { text: 'Uses Gym playlist', color: c.dim }
       : { text: 'No button is marked workout music', color: autoOn ? c.warn : c.dim };
     // ADD is the primary button only while there is nothing else to do here.
     const add = empty ? { border: c.accent, bg: c.accentFill, color: c.accentText } : { border: c.line, bg: 'none', color: c.fg };
-    const loggedOut = state === 'logged out';
-    return { c, isList: !loggedOut, loggedOut, rows, hasRows: !empty, empty, add, auto, autoOff, autoLine };
+    return { c, loggedOut, canAdd: !loggedOut, rowColor: loggedOut ? c.dim : c.fg, rows, hasRows: !empty, empty, add, auto, autoOff, autoLine };
   }
 }
 </script>

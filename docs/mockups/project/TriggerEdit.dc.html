@@ -28,16 +28,19 @@ button{cursor:pointer}
        the routine editor's box).
        Label opens the keyboard page (Keyboard.dc.html: field LABEL, DONE). Default label, as NERV OS's: the entity's
        name, written into `label` when the entity is picked (the record holds no entity name, and MUSIC must show the
-       button with Home Assistant down). A label of your own stays when the entity changes; a label still equal to the
+       button with Home Assistant down). A label is at most 16 characters: the keyboard stops there, and a longer
+       entity name is cut at the last word boundary within 16 (inside the word when the first one is longer). A label of your own stays when the entity changes; a label still equal to the
        old entity's name follows the new one; an emptied field takes the entity's name again. No icon picker.
        Runs opens the entity picker (EntityPicker.dc.html, titled RUNS: script, scene, automation, button and
        input_button; no NONE, a button must run something; scenes and buttons show no state, `is_trigger_state_shown`).
        New button: SAVE waits for Runs; no DELETE.
        Workout music: one button at most. Turning it on here takes it from the other one, when SAVE is tapped (both
-       records are written); the row says which before and after. Should two records be marked all the same (edited
+       records are written). The row's line: off while another holds it, `Currently {0}`; on and not saved, taken from
+       another, `Instead of {0}`; on, or no button holds it, `Shown during a session`. Should two records be marked all the same (edited
        on both sides), the one changed last counts, and this page shows the other as off.
-       DELETE asks first (the hidden flag is set); deleting returns to the list.
-       Heights: status 32 + top bar 56 + 12 + title 32 + 12 + 1 + 56 + 56 + 64; DELETE 48 sits 16 above the bottom. -->
+       DELETE TRIGGER BUTTON asks first (the hidden flag is set); deleting returns to the list. The box says Home
+       Assistant is left alone; for the workout music button with auto workout music on, that sessions stop starting it.
+       Heights: status 32 + top bar 56 + 12 + title 32 + 12 + 1 + 56 + 56 + 64; DELETE TRIGGER BUTTON 48 sits 16 above the bottom. -->
   <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px 0 8px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid {{c.line}}">
     <button type="button" aria-label="Back to trigger buttons" style="height: 48px; padding: 0 8px 0 4px; background: none; border: none; color: {{c.fg}}; display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>BACK</button>
     <sc-if value="{{unsaved}}" hint-placeholder-val="{{ false }}">
@@ -69,14 +72,14 @@ button{cursor:pointer}
       </label>
     </div>
     <sc-if value="{{canDelete}}" hint-placeholder-val="{{ true }}">
-      <button type="button" aria-label="Delete this trigger button. Asks first" style="margin-top: auto; align-self: flex-start; flex-shrink: 0; height: 48px; padding: 0; border: none; background: none; color: {{c.dim}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">DELETE</button>
+      <button type="button" aria-label="Delete this trigger button. Asks first" style="margin-top: auto; align-self: flex-start; flex-shrink: 0; height: 48px; padding: 0; border: none; background: none; color: {{c.dim}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">DELETE TRIGGER BUTTON</button>
     </sc-if>
   </div>
   <sc-if value="{{confirm}}" hint-placeholder-val="{{ false }}">
   <div style="position: absolute; z-index: 5; inset: 0; background: {{scrim}}; display: flex; align-items: center; justify-content: center">
     <div role="alertdialog" aria-labelledby="cf" style="width: 384px; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
       <div style="background: {{c.bg}}; padding: 16px; display: flex; flex-direction: column; gap: 16px; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%)">
-        <span id="cf" style="font-size: 16px; line-height: 22px">Delete Shuffle playlist?</span>
+        <span id="cf" style="font-size: 16px; line-height: 22px">{{question}}</span>
         <div style="display: flex; gap: 8px">
           <button type="button" style="flex: 1 1 0; height: 48px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">CANCEL</button>
           <button type="button" style="flex: 1 1 0; height: 48px; border: 1px solid {{c.accent}}; background: {{c.accentFill}}; color: {{c.accentText}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">DELETE</button>
@@ -87,7 +90,7 @@ button{cursor:pointer}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["new","picked","filled","changed","workout","confirm"],"default":"filled"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["new","first","picked","filled","changed","workout","confirm","confirm workout"],"default":"filled"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -98,24 +101,28 @@ class Component extends DCLogic {
     // The switch as the other pages draw it: knob right and full colour when on; knob left, dim when off.
     const toggle = (on, enabled) => ({ checked: on ? 'true' : 'false', x: on ? 23 : 3,
       line: on ? c.fg : (enabled ? c.dim : c.off), knob: on ? c.fg : (enabled ? c.dim : c.off), label: enabled ? c.fg : c.dim });
-    // new: nothing picked. picked: Runs picked on a new button, the label taken from the entity. filled: a saved
-    // button. changed: its switch turned on, not saved. workout: the workout music button's page. confirm: DELETE.
-    const isNew = state === 'new' || state === 'picked';
-    const isWorkout = state === 'workout';
-    const name = state === 'new' ? '' : isWorkout ? 'Workout music' : 'Shuffle playlist';
+    // new: nothing picked, another button holds the workout music; first: the same, no button holds it. picked: Runs
+    // picked on a new button, the label taken from the entity. filled: a saved button. changed: its switch turned on,
+    // not saved. workout: the workout music button's page. confirm: delete; confirm workout: with auto workout music on.
+    const isNew = state === 'new' || state === 'first' || state === 'picked';
+    const isWorkout = state === 'workout' || state === 'confirm workout';
+    const nothing = state === 'new' || state === 'first';
+    const name = nothing ? '' : isWorkout ? 'Gym playlist' : 'Shuffle playlist';
     const title = name ? name.toUpperCase() : 'NEW TRIGGER BUTTON';
     const label = name ? { text: name, color: c.dim } : { text: 'Named after what it runs', color: c.dim };
-    const runs = name || 'None';
+    const runs = nothing ? 'Not set' : isWorkout ? 'Workout playlist' : 'Shuffle playlist';
     const on = isWorkout || state === 'changed';
     const workout = toggle(on, true);
-    // Off, another button holds it: "Now on {0}". Turned on here over another: "Replaces {0}". Else what it does.
-    const workoutLine = isWorkout ? 'Shown during a session' : state === 'changed' ? 'Replaces Workout music' : 'Now on Workout music';
+    const workoutLine = on && state === 'changed' ? 'Instead of Gym playlist'
+      : on || state === 'first' ? 'Shown during a session' : 'Currently Gym playlist';
+    const question = state === 'confirm workout' ? 'Delete Gym playlist? Sessions will no longer start music.'
+      : 'Delete Shuffle playlist? It stays in Home Assistant.';
     const unsaved = state === 'picked' || state === 'changed';
     const save = unsaved
       ? { off: 'false', border: c.accent, bg: c.accentFill, color: c.accentText }
       : { off: 'true', border: c.line, bg: 'none', color: c.dim };
     const scrim = dark ? 'rgba(11,16,22,0.78)' : 'rgba(255,255,255,0.78)';
-    return { c, title, label, runs, workout, workoutLine, unsaved, save, canDelete: !isNew, confirm: state === 'confirm', scrim };
+    return { c, title, label, runs, workout, workoutLine, unsaved, save, canDelete: !isNew, confirm: state === 'confirm' || state === 'confirm workout', question, scrim };
   }
 }
 </script>

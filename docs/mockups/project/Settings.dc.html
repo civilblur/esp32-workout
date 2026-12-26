@@ -70,7 +70,7 @@ button{font-family:inherit;cursor:pointer}
   </nav>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"scroll":{"editor":"enum","options":["top","screen","bottom"],"default":"top"},"ha":{"editor":"enum","options":["connected","unreachable","light follow, no sensor"],"default":"connected"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"scroll":{"editor":"enum","options":["top","screen","bottom"],"default":"top"},"ha":{"editor":"enum","options":["connected","unreachable","light follow, no sensor","no trigger buttons"],"default":"connected"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -108,7 +108,7 @@ class Component extends DCLogic {
       { label: 'HOME ASSISTANT', rows: [
         link('Notify', 'Phone'),
         link('Music player', 'Living room speaker'),
-        link('Trigger buttons', '2 buttons') ] },
+        link('Trigger buttons', (this.props.ha ?? 'connected') === 'no trigger buttons' ? 'None yet' : '2 buttons') ] },
       { label: 'CONNECTIONS', rows: [
         link('Wi-Fi', 'Home'),
         ha,
