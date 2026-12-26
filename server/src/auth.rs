@@ -256,6 +256,7 @@ pub struct AccountAuth {
     pub account_id: i64,
     pub username: String,
     pub session_hash: String,
+    pub expires_at_ms: i64,
 }
 
 pub struct DeviceAuth {
@@ -275,11 +276,12 @@ fn account_from(parts: &Parts, state: &AppState) -> Result<AccountAuth, ApiError
     let session_hash = sha256_hex(&token);
     let now = state.clock.now_ms();
     let found = accounts::session_account(&state.store.lock(), &session_hash, now)?;
-    let (account_id, username) = found.ok_or_else(ApiError::unauthorized)?;
+    let (account_id, username, expires_at_ms) = found.ok_or_else(ApiError::unauthorized)?;
     Ok(AccountAuth {
         account_id,
         username,
         session_hash,
+        expires_at_ms,
     })
 }
 

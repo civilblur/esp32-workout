@@ -234,10 +234,10 @@ A at the end, Routine B after the shoulder press).
 | --- | --- | --- | --- |
 | `GET /api/v1/health` | none | → `{"ok":true,"name":"SIBYL SYSTEM OS","version":"0.1.0"}` | |
 | `GET /api/v1/setup` | none | → `{"needs_setup":bool}` | |
-| `POST /api/v1/setup` | none | `{"username","password","setup_token"}` → 201 `{"username"}` + cookie | in this order: 409 `already_set_up`; 401 `bad_setup_token` (missing or wrong); 422 `bad_username`, `bad_password` |
-| `POST /api/v1/login` | none | `{"username","password"}` → 200 `{"username"}` + cookie | 429 `rate_limited`; 401 `bad_login` |
+| `POST /api/v1/setup` | none | `{"username","password","setup_token"}` → 201 `{"username","expires_at_ms"}` + cookie; ends the session of a cookie sent with it | in this order: 409 `already_set_up`; 401 `bad_setup_token` (missing or wrong); 422 `bad_username`, `bad_password` |
+| `POST /api/v1/login` | none | `{"username","password"}` → 200 `{"username","expires_at_ms"}` + cookie; ends the session of a cookie sent with it | 429 `rate_limited`; 401 `bad_login` |
 | `POST /api/v1/logout` | none | → 204 + expired cookie, with or without a session | |
-| `GET /api/v1/me` | web | → `{"username"}` | |
+| `GET /api/v1/me` | web | → `{"username","expires_at_ms"}` | `expires_at_ms` (Unix ms) is when the session ends, fixed at login; the three routes give it |
 | `GET /api/v1/accounts` | web | → `{"accounts":["guest","owner"]}` | |
 | `POST /api/v1/accounts` | web | `{"username","password"}` → 201 `{"username"}` | 422 `bad_username`, `bad_password`; 409 `username_taken` |
 | `POST /api/v1/password` | web | `{"current_password","new_password"}` → 204; ends the account's other sessions | in this order: 429 `rate_limited` (the login's limiter); 401 `bad_login` (wrong current password); 422 `bad_password` (the new one) |

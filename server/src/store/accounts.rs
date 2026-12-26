@@ -54,17 +54,17 @@ pub fn create_session(
     Ok(())
 }
 
-/// The account id and user name of a live (unexpired) session.
+/// The account id, user name and expiry of a live (unexpired) session.
 pub fn session_account(
     c: &Connection,
     token_hash: &str,
     now_ms: i64,
-) -> Result<Option<(i64, String)>, StoreError> {
+) -> Result<Option<(i64, String, i64)>, StoreError> {
     Ok(c.query_row(
-        "SELECT a.id, a.username FROM web_sessions s JOIN accounts a ON a.id = s.account_id \
+        "SELECT a.id, a.username, s.expires_at_ms FROM web_sessions s JOIN accounts a ON a.id = s.account_id \
              WHERE s.token_hash = ?1 AND s.expires_at_ms > ?2",
         params![token_hash, now_ms],
-        |r| Ok((r.get(0)?, r.get(1)?)),
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )
     .optional()?)
 }

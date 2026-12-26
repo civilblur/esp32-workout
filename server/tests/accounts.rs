@@ -10,6 +10,11 @@ fn creds(u: &str, p: &str) -> Option<serde_json::Value> {
     Some(json!({"username": u, "password": p}))
 }
 
+/// What `/setup`, `/login` and `/me` answer.
+fn session_reply(username: &str, expires_at_ms: i64) -> serde_json::Value {
+    json!({"username": username, "expires_at_ms": expires_at_ms})
+}
+
 #[tokio::test]
 async fn first_visit_sets_up_the_first_account() {
     let app = TestApp::new();
@@ -24,7 +29,7 @@ async fn first_visit_sets_up_the_first_account() {
         )
         .await;
     assert_eq!(r.status, 201);
-    assert_eq!(r.json, json!({"username": "owner"}));
+    assert_eq!(r.json, session_reply("owner", T0 + SESSION_MS));
     let c = r.headers["set-cookie"].to_str().unwrap().to_string();
     for part in [
         "sibyl_session=",
@@ -44,7 +49,7 @@ async fn first_visit_sets_up_the_first_account() {
             &Auth::Cookie(cookie_pair(&r.headers)),
         )
         .await;
-    assert_eq!(r.json, json!({"username": "owner"}));
+    assert_eq!(r.json, session_reply("owner", T0 + SESSION_MS));
     let r = app.call("GET", "/api/v1/setup", None, &Auth::None).await;
     assert_eq!(r.json, json!({"needs_setup": false}));
     let r = app
@@ -691,7 +696,7 @@ async fn remove_account() {
     assert_eq!(me_status(&app, &guest).await, 401);
     assert_eq!(me_status(&app, &guest2).await, 401);
     let r = app.call("GET", "/api/v1/me", None, &owner).await;
-    assert_eq!(r.json, json!({"username": "owner"}));
+    assert_eq!(r.json, session_reply("owner", T0 + SESSION_MS));
     // a new account under the removed id inherits no session
     let r = app
         .call("POST", "/api/v1/accounts", creds("late", "secret1"), &owner)
@@ -755,7 +760,7 @@ async fn argon2_runs_off_the_async_worker() {
     .await;
     assert_eq!(r.status, 201);
     assert!(n > 10, "setup: {n}");
-    let auth = Auth::Cookie(cookie_pair(&r.headers));
+    let mut auth = Auth::Cookie(cookie_pair(&r.headers));
     for (what, path, body, want) in [
         ("login", "/api/v1/login", creds("owner", "secret1"), 200),
         (
@@ -781,6 +786,10 @@ async fn argon2_runs_off_the_async_worker() {
         let (r, n) = yields_during(app.call("POST", path, body, &auth)).await;
         assert_eq!(r.status, want, "{what}: {}", r.text);
         assert!(n > 10, "{what}: {n}");
+        // A login ends the session whose cookie came with it: go on with the new one.
+        if r.headers.contains_key("set-cookie") {
+            auth = Auth::Cookie(cookie_pair(&r.headers));
+        }
     }
 }
 
@@ -934,4 +943,65 @@ async fn a_folded_delete_path_removes_nothing() {
     }
     let after = app.call("GET", "/api/v1/accounts", None, &auth).await.json;
     assert_eq!(before, after);
+}
+
+#[tokio::test]
+async fn a_login_ends_the_session_it_replaces_and_says_when_its_own_ends() {
+    let app = TestApp::new();
+    let first = app.account_cookie().await;
+    let other = app
+        .call(
+            "POST",
+            "/api/v1/login",
+            creds("owner", "secret1"),
+            &Auth::None,
+        )
+        .await;
+    let other = cookie_pair(&other.headers);
+    app.clock.advance(1_000);
+    let r = app
+        .call(
+            "POST",
+            "/api/v1/login",
+            creds("owner", "secret1"),
+            &Auth::Cookie(first.clone()),
+        )
+        .await;
+    assert_eq!(r.json, session_reply("owner", T0 + 1_000 + SESSION_MS));
+    let second = cookie_pair(&r.headers);
+    let me = |cookie: String| {
+        let app = &app;
+        async move {
+            app.call("GET", "/api/v1/me", None, &Auth::Cookie(cookie))
+                .await
+        }
+    };
+    assert_eq!(me(first).await.status, 401);
+    // The expiry is the session's own: asking does not move it.
+    app.clock.advance(1_000);
+    assert_eq!(
+        me(second).await.json,
+        session_reply("owner", T0 + 1_000 + SESSION_MS)
+    );
+    // Only the session the cookie named.
+    assert_eq!(me(other).await.status, 200);
+}
+
+#[tokio::test]
+async fn a_refused_login_keeps_the_session_it_came_with() {
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let r = app
+        .call(
+            "POST",
+            "/api/v1/login",
+            creds("owner", "wrong1"),
+            &Auth::Cookie(cookie.clone()),
+        )
+        .await;
+    assert_eq!(r.status, 401);
+    let r = app
+        .call("GET", "/api/v1/me", None, &Auth::Cookie(cookie))
+        .await;
+    assert_eq!(r.status, 200);
 }

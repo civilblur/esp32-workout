@@ -57,10 +57,21 @@ fn with_cookie(status: StatusCode, cookie: String, body: Option<Value>) -> Respo
     }
 }
 
-/// Makes a session for the account and returns the new cookie; `None` when the account no longer has the password
-/// hash `phc` (removed, or the password changed). The salt is random, so another account under a reused id never
-/// matches.
-fn open_session(state: &AppState, account_id: i64, phc: &str) -> Result<Option<String>, ApiError> {
+/// What `/setup`, `/login` and `/me` answer: who, and when the session ends, after which the web app no longer shows
+/// its offline copy.
+fn session_reply(username: &str, expires_at_ms: i64) -> Value {
+    json!({"username": username, "expires_at_ms": expires_at_ms})
+}
+
+/// Makes a session for the account in place of the one the request's cookie names, and returns the new cookie and its
+/// expiry; `None` when the account no longer has the password hash `phc` (removed, or the password changed). The salt
+/// is random, so another account under a reused id never matches.
+fn open_session(
+    state: &AppState,
+    headers: &HeaderMap,
+    account_id: i64,
+    phc: &str,
+) -> Result<Option<(String, i64)>, ApiError> {
     let token = random_hex(32);
     let expires = state.clock.now_ms() + SESSION_MS;
     let conn = state.store.lock();
@@ -68,7 +79,11 @@ fn open_session(state: &AppState, account_id: i64, phc: &str) -> Result<Option<S
         return Ok(None);
     }
     accounts::create_session(&conn, account_id, &sha256_hex(&token), expires)?;
-    Ok(Some(session_cookie(&token)))
+    // The browser drops the old cookie for the new one, so nothing could log that session out.
+    if let Some(old) = cookie_value(headers, SESSION_COOKIE) {
+        accounts::delete_session(&conn, &sha256_hex(&old))?;
+    }
+    Ok(Some((session_cookie(&token), expires)))
 }
 
 pub async fn setup_status(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
@@ -94,6 +109,7 @@ pub struct SetupBody {
 
 pub async fn setup(
     State(state): State<AppState>,
+    headers: HeaderMap,
     JsonBody(b): JsonBody<SetupBody>,
 ) -> Result<Response, ApiError> {
     // Order: already set up (409), then the setup token (401), then the credentials (422).
@@ -128,11 +144,12 @@ pub async fn setup(
         accounts::create(&conn, &name, &phc, state.clock.now_ms())?.ok_or_else(already_set_up)?
     };
     *state.setup_token.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    let cookie = open_session(&state, id, &phc)?.ok_or_else(ApiError::internal)?;
+    let (cookie, expires) =
+        open_session(&state, &headers, id, &phc)?.ok_or_else(ApiError::internal)?;
     Ok(with_cookie(
         StatusCode::CREATED,
         cookie,
-        Some(json!({"username": name})),
+        Some(session_reply(&name, expires)),
     ))
 }
 
@@ -164,6 +181,7 @@ fn name_is_possible(name: &str) -> bool {
 
 pub async fn login(
     State(state): State<AppState>,
+    headers: HeaderMap,
     JsonBody(c): JsonBody<Credentials>,
 ) -> Result<Response, ApiError> {
     let name = c.username.to_lowercase();
@@ -196,7 +214,7 @@ pub async fn login(
     let Some(id) = account.filter(|_| ok) else {
         return Err(bad_login());
     };
-    let cookie = match open_session(&state, id, &phc) {
+    let (cookie, expires) = match open_session(&state, &headers, id, &phc) {
         Ok(Some(c)) => c,
         Ok(None) => return Err(bad_login()),
         Err(e) => {
@@ -208,7 +226,7 @@ pub async fn login(
     Ok(with_cookie(
         StatusCode::OK,
         cookie,
-        Some(json!({"username": name})),
+        Some(session_reply(&name, expires)),
     ))
 }
 
@@ -224,7 +242,7 @@ pub async fn logout(
 }
 
 pub async fn me(auth: AccountAuth) -> Json<Value> {
-    Json(json!({"username": auth.username}))
+    Json(session_reply(&auth.username, auth.expires_at_ms))
 }
 
 pub async fn list(
