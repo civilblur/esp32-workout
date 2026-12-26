@@ -516,6 +516,22 @@ export const copy = {
       use: (kg: string) => `USE ${kg} KG`,
     },
   },
+  /** The session detail page (`WebSessionDetail.dc.html`). */
+  sessionDetail: {
+    routine: 'ROUTINE',
+    started: 'STARTED',
+    sets: 'SETS',
+    logged: 'LOGGED',
+    loggedAt: (detail: string, time: string) => `${detail} at ${time}`,
+    hideSession: 'HIDE SESSION',
+    unhideSession: 'UNHIDE SESSION',
+    correct: (n: number, name: string, value: string) => `Correct set ${n} of ${name}, ${value}`,
+    hiddenSet: (n: number, name: string, value: string) => `Set ${n} of ${name}, ${value}, hidden`,
+    hideSet: (n: number, name: string) => `Hide set ${n} of ${name}`,
+    unhideSet: (n: number, name: string) => `Unhide set ${n} of ${name}`,
+    /** A set of an exercise the records do not hold. */
+    unknownExercise: 'Unknown exercise',
+  },
   leave: { title: 'Leave without saving?', leave: 'LEAVE' },
   /** In a page's place when the first load of the records failed. */
   load: { failed: "Can't load your data." },

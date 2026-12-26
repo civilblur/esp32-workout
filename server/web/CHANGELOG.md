@@ -9,6 +9,9 @@
 
 ### Added
 
+- The session detail page (`/sessions/<id>`), opened by a date in the Stats log: the sets by exercise with HIDE /
+  UNHIDE per set and HIDE SESSION, and set corrections (WEIGHT, REPS, SAVE with "Unsaved changes"; the old set is
+  hidden and a new one corrects it) in an editor beside the list, a panel, or a sub-view by width.
 - The web outbox on screen: the offline banner counts what waits in this browser (and comes up as soon as a send gets
   no answer) and names refused writes, LOG OUT asks first while writes wait, the session page says when the browser
   can't keep sets offline, and the Stats log's HIDE / UNHIDE go through the outbox.

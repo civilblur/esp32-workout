@@ -124,6 +124,9 @@ const entryIndex = () => (history.state as { idx?: number } | null)?.idx ?? 0;
 // An entry of the same page with something of it open (a sub-view).
 const entryMark = () => (history.state as { mark?: string } | null)?.mark ?? null;
 
+/** The mark of the entry shown now, for what finishes later. */
+export const currentMark = entryMark;
+
 function show(): void {
   shown = address();
   shownIndex = entryIndex();

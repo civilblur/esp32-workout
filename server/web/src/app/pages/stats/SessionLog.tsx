@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { SbBadge, SbBox, SbButton, SbCard, SbTable, SbText, useSbWidth, type SbTableColumn } from '../../../ds';
 import { useOutbox, useSnapshot } from '../../../model/ReplicaProvider';
 import { copy } from '../../copy';
+import { hrefOf, openInApp } from '../../router';
 import { sessionLog, type SessionRow } from './statsModel';
 
 const words = copy.stats;
@@ -18,6 +19,22 @@ function Cell({ row, text }: { row: SessionRow; text: string }) {
   );
 }
 
+/** The date opens the session's own page. */
+function DateLink({ row, phone }: { row: SessionRow; phone: boolean }) {
+  const href = hrefOf({ name: 'session_detail', id: row.sessionId });
+  return (
+    <a
+      href={href}
+      onClick={(event) => openInApp(href, event)}
+      className="sb-state-layer sb-state-line inline-flex min-h-11 items-center underline underline-offset-4"
+    >
+      <SbText variant={phone ? 'title' : 'body'} tone={row.hidden ? 'description' : 'default'}>
+        {row.date}
+      </SbText>
+    </a>
+  );
+}
+
 function columns(phone: boolean): SbTableColumn<SessionRow>[] {
   const date: SbTableColumn<SessionRow> = {
     key: 'date',
@@ -25,9 +42,7 @@ function columns(phone: boolean): SbTableColumn<SessionRow>[] {
     primary: true,
     render: (row) => (
       <SbBox as="span" direction="row" gap="sm" align="baseline" wrap={phone}>
-        <SbText variant={phone ? 'title' : 'body'} tone={row.hidden ? 'description' : 'default'}>
-          {row.date}
-        </SbText>
+        <DateLink row={row} phone={phone} />
         {phone && (
           <SbText variant="body" tone="description">
             {words.routineVariant(row.routine, row.variant)}

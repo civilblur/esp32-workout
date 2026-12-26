@@ -1,0 +1,207 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { fakeApi } from '../../../../test/fakeApi';
+import { setTestWidth } from '../../../../test/setup';
+import { seedRecords } from '../../../../test/snapshot';
+import type { PulledRecord } from '../../../api/types';
+import { SbProvider } from '../../../ds';
+import { memoryStore } from '../../../model/localStore';
+import { Replica } from '../../../model/replica';
+import { ReplicaProvider } from '../../../model/ReplicaProvider';
+import { AppFrame } from '../../AppFrame';
+import { AppServicesProvider } from '../../context';
+import { copy } from '../../copy';
+
+const words = copy.sessionDetail;
+const named = (name: string) => seedRecords.find((r) => r.data.name === name)!;
+const BENCH = named('Bench press').id;
+const AT = new Date(2026, 11, 22, 7, 30).getTime();
+const SESSION = 'a'.repeat(32);
+const FIRST = 'b'.repeat(32);
+const SECOND = 'c'.repeat(32);
+const PATH = `/sessions/${SESSION}`;
+
+const record = (id: string, kind: string, data: Record<string, unknown>, hidden = false): PulledRecord => ({
+  id,
+  kind,
+  changed_at_ms: AT,
+  approx: false,
+  writer: 'w',
+  hidden,
+  data,
+  change_no: 1000,
+});
+const setData = (n: number, weight_g: number, reps: number) => ({
+  session_id: SESSION,
+  exercise_id: BENCH,
+  set_no: n,
+  weight_g,
+  reps,
+  logged_at_ms: AT + n * 60_000,
+});
+const records = [
+  record(SESSION, 'session', { routine_id: named('Routine A').id, variant: 1, started_at_ms: AT, day: '2026-12-22' }),
+  record(FIRST, 'set', setData(1, 55_000, 8)),
+  record(SECOND, 'set', setData(2, 55_000, 7)),
+];
+
+async function open(path = PATH, width = 1280) {
+  setTestWidth(width);
+  history.replaceState(null, '', path);
+  const store = memoryStore();
+  const api = fakeApi({
+    changes: () => Promise.resolve({ records: [...seedRecords, ...records], next: 9999, more: false, db_id: 'd' }),
+    // Never answered: what is written stays a pending write.
+    writeRecords: () => new Promise(() => {}),
+  });
+  const replica = new Replica(api, { store });
+  await replica.load();
+  render(
+    <SbProvider>
+      <AppServicesProvider api={api} now={() => AT}>
+        <ReplicaProvider replica={replica}>
+          <AppFrame username="alex" onLogOut={() => {}} />
+        </ReplicaProvider>
+      </AppServicesProvider>
+    </SbProvider>,
+  );
+  await act(async () => {});
+  return { user: userEvent.setup(), pending: () => store.outbox() };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  history.replaceState(null, '', '/');
+});
+
+const button = (name: string) => screen.getByRole('button', { name });
+const correctSecond = words.correct(2, 'Bench press', '55 kg × 7');
+const save = () => button(copy.save);
+const moreReps = () => button(copy.session.moreReps);
+const reps = () => screen.getByRole('spinbutton', { name: copy.session.reps });
+
+describe('the session detail page', () => {
+  it('shows the session and its sets', async () => {
+    await open();
+    expect(screen.getByRole('heading', { level: 1, name: 'TUE 22 DEC' })).toBeInTheDocument();
+    expect(screen.getByText('Routine A · A1')).toBeInTheDocument();
+    expect(screen.getByText('07:30')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /Bench press/ })).toBeInTheDocument();
+    expect(button(correctSecond)).toBeInTheDocument();
+  });
+
+  it('HIDE hides a set at once and UNHIDE shows it', async () => {
+    const { user, pending } = await open();
+    await user.click(button(words.hideSet(2, 'Bench press')));
+    expect(button(words.hiddenSet(2, 'Bench press', '55 kg × 7'))).toHaveAttribute('aria-disabled', 'true');
+    expect(await pending()).toMatchObject([{ id: SECOND, kind: 'set', patch: {}, hidden: true }]);
+    await user.click(button(words.unhideSet(2, 'Bench press')));
+    expect(button(correctSecond)).toBeInTheDocument();
+    expect(await pending()).toMatchObject([{ id: SECOND, hidden: false }]);
+  });
+
+  it('wide: the selected row is marked, and SAVE writes a correction', async () => {
+    const { user, pending } = await open();
+    await user.click(button(correctSecond));
+    expect(button(correctSecond)).toHaveAttribute('aria-current', 'true');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText(words.loggedAt('55 kg × 7', '07:32'))).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+    await user.click(moreReps());
+    await user.click(save());
+    const writes = await pending();
+    expect(writes).toHaveLength(2);
+    expect(writes[0]).toMatchObject({ id: SECOND, kind: 'set', patch: {}, hidden: true });
+    expect(writes[1]!.patch).toMatchObject({ ...setData(2, 55_000, 8), corrects: SECOND });
+    // Once, with the new values, still open and saved.
+    const corrected = button(words.correct(2, 'Bench press', '55 kg × 8'));
+    expect(corrected).toHaveAttribute('aria-current', 'true');
+    expect(screen.queryByRole('button', { name: correctSecond })).not.toBeInTheDocument();
+    expect(screen.queryByText(copy.unsaved)).not.toBeInTheDocument();
+    expect(save()).toBeDisabled();
+  });
+
+  it('says "Unsaved changes" until SAVE, and leaving asks', async () => {
+    const { user } = await open();
+    await user.click(button(correctSecond));
+    expect(screen.queryByText(copy.unsaved)).not.toBeInTheDocument();
+    await user.click(moreReps());
+    expect(screen.getByText(copy.unsaved)).toBeInTheDocument();
+    // Another row asks too.
+    await user.click(button(words.correct(1, 'Bench press', '55 kg × 8')));
+    let dialog = screen.getByRole('alertdialog', { name: copy.leave.title });
+    await user.click(within(dialog).getByRole('button', { name: /cancel/i }));
+    expect(reps()).toHaveAttribute('aria-valuenow', '8');
+    // Back asks, and keeps the editor.
+    await act(async () => history.back());
+    dialog = await screen.findByRole('alertdialog', { name: copy.leave.title });
+    await user.click(within(dialog).getByRole('button', { name: /cancel/i }));
+    expect(screen.getByText(copy.unsaved)).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: copy.nav.dashboard }));
+    expect(screen.getByRole('alertdialog', { name: copy.leave.title })).toBeInTheDocument();
+    expect(location.pathname).toBe(PATH);
+  });
+
+  it('HIDE SESSION hides the session', async () => {
+    const { user, pending } = await open();
+    await user.click(button(copy.stats.hideSession('Tue 22 Dec')));
+    expect(await pending()).toMatchObject([{ id: SESSION, kind: 'session', patch: {}, hidden: true }]);
+    await user.click(button(copy.stats.unhideSession('Tue 22 Dec')));
+    expect(await pending()).toMatchObject([{ id: SESSION, hidden: false }]);
+  });
+
+  it('a hidden set opens no editor', async () => {
+    const { user } = await open();
+    await user.click(button(words.hideSet(2, 'Bench press')));
+    await user.click(button(words.hiddenSet(2, 'Bench press', '55 kg × 7')));
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+  });
+
+  it("phone: a visible row's editor is a sub-view whose back reads the date", async () => {
+    const { user } = await open(PATH, 390);
+    expect(button(correctSecond).querySelector('[data-component="SbIcon"]')).not.toBeNull();
+    await user.click(button(correctSecond));
+    expect(reps()).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: correctSecond })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'TUE 22 DEC' }));
+    await waitFor(() => expect(button(correctSecond)).toHaveFocus());
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+  });
+
+  it('where the editor does not fit beside the list it is a panel, closed by × through the guard', async () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: ResizeObserverCallback) {}
+        observe(target: Element) {
+          const width = target.hasAttribute('data-split') ? 700 : window.innerWidth;
+          this.callback([{ target, contentRect: { width } } as ResizeObserverEntry], this);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const { user } = await open(PATH, 1000);
+    await user.click(button(correctSecond));
+    const panel = screen.getByRole('dialog', { name: 'Bench press' });
+    await user.click(within(panel).getByRole('button', { name: copy.session.moreReps }));
+    expect(within(panel).getByText(copy.unsaved)).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Close' }));
+    await user.click(within(screen.getByRole('alertdialog', { name: copy.leave.title })).getByRole('button', { name: copy.leave.leave }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(button(correctSecond)).toHaveFocus();
+  });
+
+  it("the Stats log's date opens the page", async () => {
+    const { user } = await open('/stats');
+    await user.click(screen.getByRole('link', { name: 'Tue 22 Dec' }));
+    expect(location.pathname).toBe(PATH);
+    expect(screen.getByRole('heading', { level: 1, name: 'TUE 22 DEC' })).toBeInTheDocument();
+  });
+
+  it('an unknown id shows the not-found page', async () => {
+    await open('/sessions/nothing');
+    expect(screen.getByRole('heading', { level: 1, name: copy.notFound })).toBeInTheDocument();
+  });
+});

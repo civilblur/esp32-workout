@@ -1,0 +1,61 @@
+import { snapshotOf } from '../../../../test/snapshot';
+import type { Exercise, LoggedSet, Session } from '../../../model/records';
+import { sessionDetail } from './sessionDetailModel';
+
+const seed = snapshotOf();
+const named = (name: string): Exercise => seed.exercises.find((e) => e.name === name)!;
+const squats = named('Front squats');
+const bench = named('Bench press');
+
+const session = { id: 's', routineId: null, variant: null, day: '2026-12-22', hidden: false } as Session;
+
+const set = (id: string, exercise: Exercise, at: number, more: Partial<LoggedSet> = {}): LoggedSet =>
+  ({
+    id,
+    sessionId: 's',
+    exerciseId: exercise.id,
+    setNo: 1,
+    weightG: 50_000,
+    reps: 8,
+    loggedAtMs: at,
+    hidden: false,
+    corrects: null,
+    ...more,
+  }) as LoggedSet;
+
+const detailOf = (sets: LoggedSet[]) => sessionDetail(snapshotOf({ sessions: [session], sets }), 's')!;
+const ids = (sets: LoggedSet[]) => detailOf(sets).groups.map((g) => g.sets.map((s) => s.id));
+
+describe('sessionDetail', () => {
+  it('groups by exercise in first-logged order', () => {
+    const detail = detailOf([
+      set('b2', bench, 4),
+      set('a1', squats, 1),
+      set('b1', bench, 2),
+      set('a2', squats, 3),
+      set('x', squats, 0, { sessionId: 'other' }),
+    ]);
+    expect(detail.groups.map((g) => [g.exercise?.name, g.sets.map((s) => s.id)])).toEqual([
+      ['Front squats', ['a1', 'a2']],
+      ['Bench press', ['b1', 'b2']],
+    ]);
+  });
+
+  it('a corrected set shows the new values once', () => {
+    const old = set('old', bench, 1, { hidden: true });
+    const next = set('new', bench, 1, { corrects: 'old', weightG: 55_000 });
+    expect(ids([next, old])).toEqual([['new']]);
+    // Corrected twice: neither earlier value shows.
+    expect(ids([old, { ...next, hidden: true }, set('newer', bench, 1, { corrects: 'new' })])).toEqual([['newer']]);
+  });
+
+  it('hiding the correcting set shows the old one, hidden', () => {
+    const old = set('old', bench, 1, { hidden: true });
+    const next = set('new', bench, 1, { corrects: 'old', hidden: true });
+    expect(ids([next, old])).toEqual([['old', 'new']]);
+  });
+
+  it('is null for a session the records do not hold', () => {
+    expect(sessionDetail(seed, 'nothing')).toBeNull();
+  });
+});

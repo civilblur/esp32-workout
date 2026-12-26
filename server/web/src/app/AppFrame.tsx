@@ -24,6 +24,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { RoutineEditorPage } from './pages/routines/RoutineEditorPage';
 import { RoutinesPage } from './pages/routines/RoutinesPage';
+import { SessionDetailPage } from './pages/sessionDetail/SessionDetailPage';
 import { SessionPage } from './pages/session/SessionPage';
 import { StatsPage } from './pages/stats/StatsPage';
 import { hrefOf, leave, openInApp, redirect, useRoute, type Route } from './router';
@@ -216,7 +217,7 @@ function wayBack(route: Route) {
   return { back: { label: copy.nav.more, href: hrefOf({ name: 'more' }) }, titlePlacement: 'bar' as const };
 }
 
-/** The pages still to come show their title only. */
+/** The page of the address. */
 function Page({ route, username, device, version, onLogOut }: PageProps) {
   switch (route.name) {
     case 'dashboard':
@@ -242,7 +243,7 @@ function Page({ route, username, device, version, onLogOut }: PageProps) {
     case 'session':
       return <SessionPage route={route} />;
     case 'session_detail':
-      return <SbPage title={copy.nav.stats}>{null}</SbPage>;
+      return <SessionDetailPage key={route.id} id={route.id} />;
     default: {
       // Every route has its page; this only catches a route added without one.
       const missing: never = route;
