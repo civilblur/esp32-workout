@@ -36,7 +36,8 @@ inline constexpr std::string_view kNightState = "below_horizon";
 class ScreenControl {
  public:
   virtual ~ScreenControl() = default;
-  // GLOSSARY "Kept on": while true, the sleep hours, the screen timeout and auto-dim don't apply.
+  // GLOSSARY "Kept on": while true, the sleep hours, the screen timeout and auto-dim don't apply; a vacant room still
+  // turns the screen off.
   virtual void set_kept_on(bool is_kept_on) = 0;
   // GLOSSARY "Alert wake": the brightness, never dimmed, until a touch or kWakeWindowMs.
   virtual void start_alert_wake() = 0;
@@ -48,8 +49,8 @@ class ScreenControl {
 // auto-dim (`auto_dim_s`, `auto_dim_by_pct`, `dim_sleep_only`) and light follow's screen floor (`rel_least`) and
 // toggle (`rel_light_off`) in NVS namespace `display`; presence and light follow from Home Assistant (set_watched); the
 // wake window and the backlight's level (to_backlight_pct). Runs on the main loop only. Home Assistant's status is read
-// on each tick and entity callback: connecting or unreachable keep the last real presence and light level; logged out
-// runs as without them (presence unknown, the brightness), the choices kept.
+// on each tick and entity callback: connecting or unreachable make presence unknown and keep the light's last level;
+// logged out runs as without them (presence unknown, the brightness), the choices kept.
 class ScreenService final : public ScreenControl {
  public:
   // set_backlight sets the backlight's level (0 = off; fractions only during a fade); get_touch_idle_ms answers how
@@ -90,8 +91,10 @@ class ScreenService final : public ScreenControl {
   // changed or was cleared is no longer watched, and a new one counts from its first state. The same light again keeps
   // its level; a new reference max applies at once and ends a preview. May come before start.
   void set_watched(const HaChoices& choices);
-  // The sensor's last real state ("on", "off"; anything else keeps it); unknown with no sensor, before its first
-  // state, or logged out. Turning occupied is an arrival: the screen wakes (not in the sleep hours).
+  // The sensor's state ("on" occupied, "off" vacant); unknown with no sensor, before its first state, for any other
+  // state (unavailable, unknown) and while Home Assistant is not connected (as last read): the other rules then apply.
+  // Turning occupied (not when sent again) is an arrival: the screen wakes (not in the sleep hours). Vacant turns the
+  // screen off after the screen timeout (kWakeWindowMs with Never), even while kept on.
   Presence get_presence() const;
 
   // Light follow (relative_brightness.h): the reference max from set_watched, the screen floor and the toggle
@@ -178,13 +181,17 @@ class ScreenService final : public ScreenControl {
   std::string presence_entity_id_;
   std::string light_entity_id_;
   home_assistant::HaStatus ha_status_ = home_assistant::HaStatus::logged_out;  // as last read
-  Presence sensor_presence_ = Presence::unknown;  // the sensor's last real state; unknown until it reports
+  // The sensor's last state (unknown: none yet, or no value); get_presence reads it only while connected.
+  Presence sensor_presence_ = Presence::unknown;
   std::optional<int64_t> arrived_ms_;  // uptime when the sensor last turned occupied: counts as a touch (not for dim)
   std::optional<int64_t> woken_ms_;    // uptime of the last start_wake (a tap on the dark screen, an alert): undims
-  int64_t vacant_since_ms_ = 0;        // uptime when the sensor last turned vacant
+  int64_t vacant_since_ms_ = 0;        // uptime when presence last turned vacant (0: long ago)
   // Uptime when presence became unknown while the screen was on: the screen timeout counts from then at the latest
   // (never dark at once); nullopt = from the last touch.
   std::optional<int64_t> unknown_since_ms_;
+  // Uptime when presence became unknown from vacant on a dark screen: it stays dark (not lit by Never or kept on) until
+  // a touch or presence is known again; the wake window (an alert) still lights it.
+  std::optional<int64_t> dark_held_since_ms_;
   int32_t backlight_pct_ = 100;  // the board starts with the backlight at full; a fade's end while it runs
   int32_t undimmed_pct_ = 100;   // backlight_pct_ without auto-dim
   float shown_pct_ = 100;        // what the board was last given: a fade starts from it

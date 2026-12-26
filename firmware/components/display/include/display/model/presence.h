@@ -12,10 +12,10 @@ namespace display {
 
 // Presence (GLOSSARY "Presence"): whether someone is in the room, from the presence sensor (plan 6b: a Home Assistant
 // binary sensor). It changes what the screen timeout counts from (to_backlight_pct): occupied, the timeout doesn't
-// run; vacant, it counts from the later of the room going vacant and the last touch. A missing value (Home Assistant
-// or Wi-Fi down, the sensor unavailable or unknown) keeps the sensor's last real state (only an actual "off" turns the
-// screen off; ScreenService). unknown (no sensor, or none reported yet) is ignored: the timeout counts from the last
-// touch, or from when presence became unknown while the screen was on, whichever is later.
+// run; vacant, it counts from the later of the room going vacant and the last touch, and applies even while kept on
+// or with Never (to_applied_timeout_s; owner 2026-12-26). unknown (no sensor, none reported yet, the sensor unavailable
+// or unknown, Home Assistant not connected; ScreenService keeps no last state) is ignored: the timeout counts from the
+// last touch, or from when presence became unknown while the screen was on, whichever is later.
 enum class Presence { unknown, occupied, vacant };
 
 // The presence picker lists only these: binary sensors whose device class says someone is there.
