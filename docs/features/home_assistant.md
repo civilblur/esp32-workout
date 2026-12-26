@@ -46,8 +46,9 @@ The spec's HaService rules, each one a bug NERV OS had, plus the security rounds
   without tokens is no session. A refresh overwrites the tokens in place; if that fails the old ones stay (same login).
 - **S2, log-out checks its erases and revokes**: LOG OUT sends `POST <ha_url>/auth/revoke` (form `token=<refresh
   token>`, through the outgoing gate, the reply ignored and never waited for), then erases both keys and checks each;
-  tokens that can't be erased are overwritten empty; the session in memory is dropped either way, and the page says
-  `Logged out. The stored login couldn't be erased.` when an erase failed.
+  tokens that can't be erased are overwritten empty (read back as no session at the next start); the session in
+  memory is dropped either way, and the form says `Logged out. The saved login couldn't be erased` in a plain note at
+  its top when an erase failed.
 - **S3, log-out cancels a pending login**: a user log-out also drops a login in progress (its reply logs nothing
   in); a revocation by Home Assistant only drops the session.
 - **S4, discovered URLs checked**: an mDNS answer becomes a URL only through `check_discovered_url` (no user info,
@@ -58,9 +59,15 @@ The spec's HaService rules, each one a bug NERV OS had, plus the security rounds
   replies, 2 MB for `/api/states` and `/api/services`. Redirects never pass the gate. Known limit (R25): a body that
   trickles without HTTP events is bounded only per step.
 - **S6, cancel stops a pending login**: leaving the two-factor step or closing the page calls `cancel_login`; a reply
-  still on its way stores no tokens and changes no status, and its URL leaves the allowlist.
-- **S7, the picker bounded**: at most 2000 options (beyond: TRY AGAIN), the notify slice at most 64 KB, at most 60 rows
-  of the current filter shown, then `Search to see more`; search covers every loaded option.
+  still on its way stores no tokens and changes no status, and its URL leaves the allowlist (as a failed login's does,
+  but a wrong two-factor code's: that one is tried again on the same flow).
+- **S7, the picker bounded**: at most 2000 options (beyond: `Too many to list`, TRY AGAIN, no search field), the notify
+  slice at most 64 KB (the element whose own leading key is `"domain":"notify"`), at most 60 rows of the current filter
+  shown, then `Search to see more` (the chosen entity always among them: past the 60 it takes the last row); search
+  covers every loaded option.
+- **A rejected token is never presented again**: `auth_invalid` marks the access token stale in memory, so the next
+  socket waits for a refresh; one refresh at once, and a fresh token rejected backs off (1, 2, 4 … 30 s, never reset
+  while Home Assistant keeps rejecting) before the next refresh (the advice file's IP-ban trap).
 - **The outgoing allowlist** (GLOSSARY): every request and the socket go only to Home Assistant's URL, a login being
   made, or the server address; the token goes only to Home Assistant's URL. A refused address is logged by host and
   port only.
@@ -77,7 +84,7 @@ HaService (through the app's log; tag `app` on the device):
 `ha: logged in`, `ha: login failed: <error>`, `ha: session not written: <error>`, `ha: session not erased: <error>`,
 `ha: tokens not written: <error>`, `ha: token refreshed`, `ha: token refresh refused: HTTP <status>`,
 `ha: session revoked, logged out`, `ha: refresh token revoke sent`, `ha: socket auth ok`,
-`ha: socket auth invalid; refreshing the token`, `ha: socket auth invalid again; retrying after the backoff`,
+`ha: socket auth invalid; refreshing the token`, `ha: socket auth invalid again; refreshing after the backoff`,
 `ha: socket closed`, `ha: socket message dropped: no session, <n> bytes`,
 `ha: socket message dropped: unreadable, <n> bytes`, `ha: network back: reconnecting in 1 s`, `ha: entity watch started: <entity id>` (with
 ` (<watcher>)` when named), `home assistant: message too large`, `ha: message dropped: low memory`,
@@ -100,18 +107,21 @@ None holds a token, a password, a network name or a pairing code.
 Some safe lines name the word "token" (none holds one): `ha: tokens not written: <error>`,
 `ha: refresh token revoke sent`, `ha: socket auth invalid; refreshing the token`,
 `ha: token refresh refused: HTTP <status>`, `ha: token refreshed`, `sync: token not saved: <error>`,
-`sync: token refused: not paired`. No line of the firmware names "password" or "bearer". So the check on a serial log
-(`firmware/tools/device.sh monitor 60 > run.log`, after a login) is three greps: the first two print nothing, the third prints 0.
+`sync: token refused: not paired`. One safe line names "password" (it holds none): the Wi-Fi setup's
+`setup step wifi_password`, the step's name. No line names "bearer". So the check on a serial log (after a login; the
+log goes to a temp file, never into the repo) is three greps: the first two print nothing, the third prints 0.
 
 ```sh
+LOG="$(mktemp)" && firmware/tools/device.sh monitor 60 > "$LOG"
 # 1. The words, without the safe lines above (colour codes, CR and the memory diagnostics' suffix stripped first).
-perl -pe 's/\e\[[0-9;]*m//g; s/\r//g; s/ \[C\+\+ \d+, internal \d+\]$//' run.log \
+perl -pe 's/\e\[[0-9;]*m//g; s/\r//g; s/ \[C\+\+ \d+, internal \d+\]$//' "$LOG" \
   | grep -i -E 'token|password|bearer' \
-  | grep -v -E ': (ha: (tokens not written: [a-z_]+|refresh token revoke sent|socket auth invalid; refreshing the token|token refresh refused: HTTP [0-9]+|token refreshed)|sync: (token not saved: [a-z_]+|token refused: not paired))$'
+  | grep -v -E ': (ha: (tokens not written: [a-z_]+|refresh token revoke sent|socket auth invalid; refreshing the token|token refresh refused: HTTP [0-9]+|token refreshed)|sync: (token not saved: [a-z_]+|token refused: not paired)|setup step wifi_password)$'
 # 2. Token-shaped values: a Home Assistant access token is a JWT (starts eyJ); an Authorization header's value.
-grep -E 'eyJ[A-Za-z0-9_-]{8,}|[Bb]earer [A-Za-z0-9]' run.log
+grep -E 'eyJ[A-Za-z0-9_-]{8,}|[Bb]earer [A-Za-z0-9]' "$LOG"
 # 3. The password typed at the login (read without echo, never in the shell history); prints 0.
-read -rs PW && grep -cF -- "$PW" run.log; unset PW
+read -rs PW && grep -cF -- "$PW" "$LOG"; unset PW
+rm -f "$LOG"
 ```
 
 ## Sim scenarios

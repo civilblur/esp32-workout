@@ -84,15 +84,20 @@ pattern lock, no covers or templates). Its rules stay word for word, each one a 
   400/401/403 with `invalid_grant` or `access_denied` logs out (`is_session_revoked`); any other refusal keeps the
   session and backs off.
 - One WebSocket, reconnect 1, 2, 4, 8, 16, then 30 s; Wi-Fi back → a waiting try after 1 s, waits start over.
-  `auth_invalid` → one refresh, then reconnect; refused again → back off (never a tight loop: IP ban).
+  `auth_invalid` → one refresh, then reconnect; refused again → back off (never a tight loop: IP ban). A token Home
+  Assistant rejected is never presented again: it is stale in memory, so the next socket waits for a refresh.
 - `subscribe_entities` for the whole watched set after every (re)connect; the state that comes back is "sent again",
   not a change from outside (the watchers' quiet window, ~3 s).
 - Actions only while connected; waiting ones fail with `network_unreachable` on a drop.
 - A message over 256 KB, or with no free block of it + 64 KB (one trial allocation, never a heap walk), is dropped and
   logged. Entity table and watches in PSRAM (`std::pmr`).
-- Requests: 10 s connect/write/read, 60 s streamed body; caps 16 KB login, 64 KB other, 2 MB `/api/states`. The token
-  goes only to Home Assistant's own URL; every request passes the outgoing allowlist (Home Assistant's URL, a login
-  being made, the server address).
+- Requests: 10 s connect/write/read; a non-streamed request has a 20 s whole-request deadline, each step within what
+  is left of it (R22b); 60 s streamed body. Caps: 16 KB login, 64 KB a `post_resource` reply, 2 MB `/api/states` and
+  `/api/services` (its notify domain parsed only up to 64 KB, beyond → too large; R34). The entity picker keeps at most
+  2000 options (beyond → too large, TRY AGAIN) and shows 60 rows of the current filter, then `Search to see more`; the
+  search covers every option held (R33). The token goes only to Home Assistant's own URL; every request passes the
+  outgoing allowlist (Home Assistant's URL, a login being made, the server address); a failed or cancelled login's
+  URL leaves it.
 
 **Adapters** (copied whole): `EspWsClient` (now `shared/adapter/esp_ws_client.cpp` + `websocket_task_memory.h`;
 10 s network timeout, ping 30 s, pong timeout 10 s, 4 KB chunks, no auto-reconnect of its own, task stack 8 KB in
@@ -323,7 +328,7 @@ session page takes it (pick 2 below; provisional, controller's pick 2026-12-25, 
 | Piece | From esp32-music-display | New here |
 | --- | --- | --- |
 | HA models, ports, fakes, `HaService`, adapters | copied (namespace kept), slimmed port | `WsClient` in `shared` with bearer + close code |
-| Login page, entity picker page | rules only | our screens, mockups |
+| Login page, entity picker layer | rules only | our screens, mockups |
 | Screen rules | models + the backlight half of `ScheduleService` | `set_kept_on`, `sun.sun` for night, rest/reminder alert wake, float backlight |
 | Music | `HaMediaSource` | fitted to `media::MediaSource`, real-change-only `on_changed` |
 | Triggers | `trigger_call`, `TriggerService` | records, workout music, auto workout music |
@@ -377,8 +382,14 @@ in all three as the existing rows do); web words into `server/web/src/app/copy.t
 sentence case): `Home Assistant`, `Not logged in`, `URL`, `FIND`, `User name`, `Password`, `LOG IN`, `TWO-FACTOR CODE`,
 `VERIFY`, `LOG OUT`, `Log out of Home Assistant?`, `Can't reach Home Assistant`, `Wrong user name or password`,
 `Wrong code`, `Home Assistant's certificate isn't trusted`, `User isn't allowed to log in`,
-`Login took too long. Try again.`, `Home Assistant refused the login: {0}`, `Connected`, `Connecting`, `Unreachable`,
-`Search`, `Nothing matches`, `TRY AGAIN`, `None`, `Follows light`, `Screen off when the light is off`,
+`Login took too long. Try again`, `Home Assistant refused the login: {0}`, `Login failed. Try again`,
+`Login not saved. Try again`, `Logged out. The saved login couldn't be erased` (a plain note at the top of the form),
+`Logging in…`, `Searching…`, `No Home Assistant found. Type its URL`, `From your authenticator app`,
+`Music, trigger buttons and light follow stop until you log in again. Your choices are kept.` (the log-out confirm's
+body), `Connected`, `Connecting`, `Unreachable`, `Search`, `CLEAR`, `Nothing matches`, `TRY AGAIN`, `None`, the
+picker's `ACTIVE`, `AVAILABLE`, `Media player`, the states (`On`, `Off`, `Playing`, `Paused`, `Idle`, `Standby`,
+`Buffering`, `Unavailable`, `Unknown`), `Nothing to choose from in Home Assistant`, `Too many to list`,
+`Search to see more`, `Log in to Home Assistant first`, `Follows light`, `Screen off when the light is off`,
 `STAY ON WHILE SOMEONE IS THERE`, `Stats in Home Assistant need an administrator user`. The mockups' words win where
 they exist; new words are reviewed with the mockups (caw-ux-review).
 

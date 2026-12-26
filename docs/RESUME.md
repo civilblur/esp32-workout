@@ -63,11 +63,11 @@ Not run: another worker owned `/dev/cu.usbserial-16` (ruling R10). Each is prove
   (no Home Assistant session yet on this board).
 - 👉 Owner: on the board, Settings → Home Assistant → FIND or type the URL, log in (with two-factor if set); the row
   shows the host and `Connected`.
-- After the login: `firmware/tools/device.sh monitor 60 > run.log` (it resets the board): `ha: socket auth ok` seen,
-  0 crashes, and the memory line at 30 s meets the floor (internal free ≥ 100 KB, lowest ≥ 90 KB) with Home Assistant
-  connected. The same `run.log` gets the secrets check: the three greps in `docs/features/home_assistant.md` → "The
-  serial check for secrets" print nothing, nothing and 0 (the safe lines that name "token" are left out; token-shaped values;
-  the password the owner typed).
+- After the login: `LOG="$(mktemp)" && firmware/tools/device.sh monitor 60 > "$LOG"` (it resets the board; the log
+  stays out of the repo): `ha: socket auth ok` seen, 0 crashes, and the memory line at 30 s meets the floor (internal
+  free ≥ 100 KB, lowest ≥ 90 KB) with Home Assistant connected. The same log gets the secrets check: the three greps in
+  `docs/features/home_assistant.md` → "The serial check for secrets" print nothing, nothing and 0 (the safe lines that
+  name "token" or "password" are left out; token-shaped values; the password the owner typed); then `rm -f "$LOG"`.
 - From 6a-5's review (⚠️): a real `ws://` connect; the close code on a close; a refused upgrade; a 3xx upgrade →
   refused (`on_upgrade_refused`), never followed; mDNS FIND on the LAN; the app partition's free space with the
   adapters linked.
@@ -267,6 +267,10 @@ eviction accepted; permission hardening stops at 0700/0600 + umask + exact names
   `docs/research/relative-brightness.md`, `docs/features/screen_schedule.md` → "Relative brightness" (a group reports
   the mean of its lamps that are on, so turning off its dimmest lamp makes the screen brighter).
 
+- For 6b's brief (from 6a's final review): `HaService::start_entity_watch` erases the entity's table entry, so the next
+  state it sends reaches every watcher of that entity with `is_resent == false`: the existing watchers see a spurious
+  "outside change". Light follow and presence must not act on a state equal to their last one (or 6b keys the table
+  per watcher).
 - MUSIC redraws on every `on_changed`: send real changes only, and measure the ring on the board.
 - Titles with glyphs outside the fonts draw blank.
 
