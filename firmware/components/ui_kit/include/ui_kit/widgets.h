@@ -145,6 +145,38 @@ lv_obj_t* add_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t max
                          const char* low_icon = nullptr, const char* high_icon = nullptr,
                          std::function<void(int32_t)> on_release = {});
 
+// A row, Size::row tall, whose title is a label over a value (LightFollow.dc.html's REFERENCE LIGHT): the label in
+// Role::label, the value in Role::body (the user's own text, an entity's name: cut with "…" when too long), a chevron
+// at the right. Tappable when on_tap is set.
+lv_obj_t* add_labelled_row(lv_obj_t* list, std::string_view label, std::string_view value,
+                           std::function<void()> on_tap);
+// The value of a row from add_labelled_row, in place.
+void set_labelled_row_value(lv_obj_t* row, std::string_view value);
+// The state at the right of a row from add_labelled_row, before its chevron, in Role::body and tone (Tone::quiet: dim);
+// empty hides it.
+void set_labelled_row_state(lv_obj_t* row, std::string_view state, Tone tone = Tone::normal);
+
+// Replaces the title of a row made by add_*_row with two lines in Role::body, the second in the secondary colour (a
+// switch's name and when it applies: "Only at night"). The row stays Size::row tall.
+void set_row_body_lines(lv_obj_t* row, std::string_view first, std::string_view second);
+
+// One slider of add_slider_columns_row: its label over it, its value's words at its right.
+struct SliderColumn {
+  std::string label;
+  int32_t value = 0;
+  int32_t min = 0;
+  int32_t max = 100;
+  std::string value_text;  // "70 %"
+  std::function<void(int32_t)> on_change = {};
+  std::function<void(int32_t)> on_release = {};  // also when the press is lost, as add_slider_row's
+};
+// A row of labelled sliders side by side, Gap::columns apart, each as wide (LightFollow.dc.html: REFERENCE MAX alone,
+// SCREEN FLOOR beside SCREEN CEILING): a column's label (Role::label) over its slider (add_slider_row's look) and the
+// value's words (Role::body) right-aligned in a fixed slot at its right. 64 px tall.
+lv_obj_t* add_slider_columns_row(lv_obj_t* list, std::span<const SliderColumn> columns);
+// A column's value words and knob, in place; the knob is left alone while a finger holds that slider.
+void set_slider_column(lv_obj_t* row, size_t index, int32_t value, std::string_view value_text);
+
 // Puts an icon (ui_kit/icons.h) before the title of a row made by add_*_row, in a 32 px column (the icon centred),
 // Gap::icon_text before the title: give every row of the list one, so the titles keep one left edge.
 lv_obj_t* add_row_icon(lv_obj_t* row, const char* icon, Tone tone = Tone::accent);
@@ -212,6 +244,9 @@ enum class ButtonStyle {
 // whatever the other items' widths.
 enum class BarPlace { middle, end };
 void place_in_bar(lv_obj_t* obj, BarPlace place);
+// Takes obj out of its parent's flow and pins it across the bottom of the parent's content, over what is there, on the
+// background colour (a warn line over a panel's last row, so the panel keeps its height).
+void pin_to_bottom(lv_obj_t* obj);
 
 // Turns a button grey and untappable (is_enabled false: off outline, secondary_label words, no fill, in every style),
 // or back (true).
@@ -611,6 +646,18 @@ void add_wifi_row_icons(lv_obj_t* row, bool is_locked, int32_t bars);
 lv_obj_t* make_point_chart(lv_obj_t* parent, const PointChartSpec& spec);
 // Each point's circle on the screen, in the spec's order, once the chart is laid out (the simulator's checks).
 std::vector<lv_area_t> get_point_chart_points(lv_obj_t* chart);
+
+// The light follow chart (FollowChartSpec, ui_kit/widget_specs.h), kFollowChartWidthPx x kFollowChartHeightPx: the
+// axes in the off colour, the reference max's upright dashed, the line in the label colour, the dot in the accent with
+// dashed guides to the axes, the words in Role::label. A word that would run into another is left out.
+lv_obj_t* make_follow_chart(lv_obj_t* parent, const FollowChartSpec& spec);
+void update_follow_chart(lv_obj_t* chart, const FollowChartSpec& spec);  // in place
+// The point's dot on the screen, once laid out (the simulator's checks); none without one.
+std::optional<lv_area_t> get_follow_chart_dot(lv_obj_t* chart);
+
+// A 16 px arrow pointing right ("gives": the light follow readout), drawn in the secondary label colour, centred in a
+// box the beside role's line box tall.
+lv_obj_t* make_arrow(lv_obj_t* parent, Role beside);
 
 // The group bar (GLOSSARY "Group bar"): 10 px, the main part then the helping one, the average a 2 x 16 dim mark.
 // Full width of what the caller gives it, 16 px tall.

@@ -126,12 +126,15 @@ Copied from NERV OS's `screen_schedule` (only the backlight half: no clock, time
 `screen_timeout`, `relative_brightness` (kept under its name, with this project's words in the copy), and
 `ScreenService`, the backlight part of `ScheduleService`.
 
-**The rule, first that applies** (NERV OS's order, our terms):
+**The rule, first that applies** (NERV OS's order, our terms; rule 0 the owner's, 2026-12-26):
 
+0. A vacant room (the sensor's real `off`), outside the wake window: off once Screen off after (30 s with Never) has
+   run from the later of going vacant and the last touch, also while the session keeps the screen on. Presence has
+   priority: with no one there the screen need not stay on.
 1. Sleep hours, outside the wake window: off (not with STAY ON WHILE SOMEONE IS THERE and someone there).
 2. The reference light is off at **night** with *Screen off when the light is off* on, outside the wake window: off.
 3. The screen timeout has run out (counted per presence: occupied doesn't run; vacant from the later of going vacant
-   and the last touch): off.
+   and the last touch; unknown from the last touch, or from when presence became unknown while lit): off.
 4. An alert wake (rest end, reminder banner) until a touch, at most 30 s: the brightness.
 5. Auto-dim: `to_dimmed_pct(followed level)`, faded over 60 s.
 6. The followed level (light follow), or the brightness with no reference light or none reported yet.
@@ -148,16 +151,26 @@ light change would start the 60 s dim fade.
 counts sunset to sunrise from a stored location; watching `sun.sun` needs no location code). Unknown → day → a light
 that is off gives the brightness. Off at night with the toggle off → the floor.
 
-**Presence** (A4): binary sensors with device class `occupancy`, `presence` or `motion`; `on` occupied, `off` vacant;
-`unavailable`, `unknown`, Home Assistant down or logged out keep the last real state (only a real `off` turns the
-screen off). Off → on is an arrival: the screen wakes at the auto-dim level where auto-dim applies, else the
+**Presence** (A4; owner 2026-12-26): binary sensors with device class `occupancy`, `presence` or `motion`; `on`
+occupied, `off` vacant; any other state (`unavailable`, `unknown`) and Home Assistant not connected (connecting,
+unreachable, logged out) are **unknown**: never vacant and no last state kept, so the other rules apply (the timeout
+from the last touch, or from when presence became unknown while lit: never dark at once; sleep hours; auto-dim; the
+session hold; Never stays on). A screen that is dark when a vacant room's presence becomes unknown stays dark, until
+a touch or an arrival (the reference light turned on). Connected again, presence stays unknown until the sensor's
+state comes or the quiet window (3 s) ends, then the sensor's state counts again (Home Assistant sends again only
+states that changed, so an old `on` never lights a room emptied meanwhile): a vacancy counts from then on a lit screen
+(a dark one stays dark), and an occupied state sent again is no arrival. The
+choices are kept while logged out. Only a real `off` turns the screen off. Unknown or off → on is an arrival: the screen wakes at the auto-dim level where auto-dim applies, else the
 brightness; the timeout counts from then; not in the sleep hours unless STAY ON WHILE SOMEONE IS THERE.
 
 **This project's additions:**
 
-- **The session keeps the screen on** (design spec "Rest timer": it never sleeps during a session):
+- **The session keeps the screen on** (design spec "Rest timer": it never sleeps during a session, unless the room is
+  vacant, owner 2026-12-26):
   `ScreenService::set_kept_on(true)` while the session screen shows skips rules 1–3 and 5; light follow still sets the
-  level.
+  level. The session hold yields to a vacant room (rule 0, owner 2026-12-26).
+- **An alert in a vacant room** lights the screen for the alert wake (the brightness until a touch, at most 30 s), as
+  NERV OS does.
 - **Rest end** and a **reminder or heads-up banner** (T4, outside the sleep hours only) call `start_alert_wake()`.
 - **Wake overlay:** while the backlight is off, a full-screen layer catches the first touch so nothing unseen is
   pressed; a touch on a dimmed screen undims and still acts.
@@ -167,18 +180,21 @@ brightness; the timeout counts from then; not in the sleep hours unless STAY ON 
 **Settings** (device only, NVS namespace `display`, keys as NERV OS's): `brightness_pct` 100, `timeout_s` 0 (always
 on), `auto_dim_s` 0, `auto_dim_by_pct` 0 (LOWEST), `dim_sleep_only` false, `enabled` false, `off_minute` 1380,
 `on_minute` 420, `on_if_occupied` false, `rel_least` 10 (screen floor), `rel_light_off` true (*Screen off when the
-light is off*). The entity choices and the reference max are in the Home Assistant settings record (below).
+light is off*). The entity choices and the reference max are in the Home Assistant settings record (below);
+until 6c builds it they are in NVS `display` (`presence_entity`, `presence_name`, `rel_light`, `rel_light_name`,
+`rel_strongest`).
 
 **Pages** (Settings mockup's SCREEN section, plus what A3 needs that it lacks; mockups first, 6b Task 4): `Brightness`
 (value `75 %` or `Follows light`; always opens the brightness page, whose `Light follow` row (value `Off` or the
 light's name, shown once Home Assistant is logged in) opens the light follow page: otherwise a person without a
 reference light could never reach it (UX review 2026-12-25)),
-`Auto-dim` (page: AFTER, DIM BY, SLEEP HOURS ONLY; the mockup's `Dim after` stepper can't hold A3's level;
+`Auto-dim` (page: DIM AFTER, DIM BY, SLEEP HOURS ONLY; the mockup's `Dim after` stepper can't hold A3's level;
 pick 3, provisional, controller's pick 2026-12-25, owner to confirm), `Screen off after` (stepper over 30 s … 120 min, then Never for always on: "Always on" did not fit the stepper, sim 2026-12-25), `Sleep` (page: the `Sleep schedule`
 switch, OFF FROM, TO in whole minutes (the sibling projects' time wheels, owner 2026-12-13; was 5 min steps), STAY ON
-WHILE SOMEONE IS THERE when a sensor is set), `Wake on presence` (page: the sensor via the picker,
-which pins `None`; the row's own value may read `Never`). The light follow page as `LightFollow.dc.html`: REFERENCE LIGHT, REFERENCE MAX, SCREEN FLOOR, SCREEN
-CEILING, *Screen off when the light is off*, the chart and the live `LIGHT 35 % → SCREEN 58 %` readout.
+WHILE SOMEONE IS THERE when a sensor is set), `Presence sensor` (page: the sensor via the picker,
+which pins `None` and says each sensor's state as Someone there / No one there; the row's own value may read `Off`;
+renamed from `Wake on presence`, UX review 2026-12-26: the sensor also turns the screen off, and that comes first). The light follow page as `LightFollow.dc.html`: REFERENCE LIGHT, REFERENCE MAX, SCREEN FLOOR, SCREEN
+CEILING, *Screen off when the light is off*, the chart and the live `LIGHT 35 % → SCREEN 60 %` readout.
 
 ## 6c. Device music, trigger buttons, settings records, notifications
 
@@ -348,9 +364,9 @@ session page takes it (pick 2 below; provisional, controller's pick 2026-12-25, 
 | --- | --- | --- |
 | Server or Mac down | Everything works (D3): HA, screen, logging, rest. Sync and the channel back off; the clock from SNTP | Offline banner (built); no HA (6e is on the server) |
 | Changes channel down, server up | The 15 min cycle and the push after own writes carry on | The replica pulls as today |
-| Home Assistant down or restarting | Status `unreachable`, backoff 1 → 30 s. Presence and light keep their last real values (NERV OS's rule; pick 4 below, provisional, controller's pick 2026-12-25, owner to confirm), media off with its notice, a trigger tap says it failed, notifications wait for the connect (same day), stats sensors re-sent on connect | Pickers keep stored names, media bar off, `ha_unreachable` |
+| Home Assistant down or restarting | Status `unreachable`, backoff 1 → 30 s. Presence is unknown and the screen works as without a sensor (owner 2026-12-26); the light keeps its last real level (pick 4 below, provisional, controller's pick 2026-12-25, owner to confirm), media off with its notice, a trigger tap says it failed, notifications wait for the connect (same day), stats sensors re-sent on connect | Pickers keep stored names, media bar off, `ha_unreachable` |
 | Tokens refused (`invalid_grant`, `access_denied`) | Logged out; Settings says so; screen rules as without sensors | Logged out; LOG IN shown |
-| An entity `unavailable` / `unknown` | Last real value kept (presence, light); media "unavailable" | Same |
+| An entity `unavailable` / `unknown` | Presence unknown (the screen as without a sensor); the light's last real level kept; media "unavailable" | Same |
 | Wi-Fi down | Both sockets back off; link up → retry after 1 s | — |
 | A non-admin Home Assistant user | Stats sensors skipped, the page says why; all else works | All works |
 
@@ -407,8 +423,9 @@ owner says otherwise.
 1. **Light off turns the screen off only at night** (NERV OS's later rule), not at any hour as A6 first said. Night:
    GLOSSARY "Night".
 2. **The web media bar goes on the Dashboard, under NEXT**, until plan 5b's session page takes it.
-3. **Auto-dim is a page** (AFTER, DIM BY, SLEEP HOURS ONLY) instead of the Settings mockup's `Dim after` stepper (A3
+3. **Auto-dim is a page** (DIM AFTER, DIM BY, SLEEP HOURS ONLY) instead of the Settings mockup's `Dim after` stepper (A3
    asks for the level).
-4. **Home Assistant unreachable for a long time: presence and light keep their last real values** (NERV OS's rule);
-   no fallback to the timeout and brightness after some minutes.
+4. **Home Assistant unreachable for a long time: the light keeps its last real level** (NERV OS's rule); no fallback
+   to the brightness after some minutes. Presence no longer: the owner ruled on 2026-12-26 that presence is unknown
+   while Home Assistant is down (the screen works as without a sensor; see "Presence").
 5. **The server's Home Assistant login uses the login flow** (as the device does), not a pasted long-lived token.

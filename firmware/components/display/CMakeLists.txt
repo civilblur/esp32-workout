@@ -7,4 +7,4 @@ file(GLOB_RECURSE sources "${CMAKE_CURRENT_LIST_DIR}/src/*.cpp")
 idf_component_register(
   SRCS ${sources}
   INCLUDE_DIRS "include"
-  REQUIRES shared copy ui_kit lvgl)
+  REQUIRES shared home_assistant copy ui_kit lvgl)

@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/include/home_assistant/port/ha_connection.h at a4cb6b61; changed: no templates, covers, streamed resources, time zone or home location; post_resource and the status added
+// Copied from esp32-music-display components/home_assistant/include/home_assistant/port/ha_connection.h at a4cb6b61; changed: no templates, covers, streamed resources, time zone or home location; post_resource, the status and the quiet window (kHaQuietMs) added
 #pragma once
 
 #include <cstddef>
@@ -19,6 +19,11 @@ using DoneCallback = std::function<void(shared::Result<void>)>;
 using BytesCallback = std::function<void(shared::Result<std::vector<uint8_t>>)>;
 
 enum class HaStatus { logged_out, connecting, connected, unreachable };
+
+// The quiet window: states that arrive within this of Home Assistant accepting the socket are sent again
+// (EntityState::is_resent), not changes from outside. After it HaService has sent again every state that changed while
+// it was away; a state not sent is unchanged.
+inline constexpr int64_t kHaQuietMs = 3000;
 
 // The device's link to Home Assistant, as other slices see it. Callbacks run on the main loop. REST requests asked for
 // before the connection starts (after Wi-Fi joins) wait until it does.

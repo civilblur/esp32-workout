@@ -39,7 +39,10 @@ constexpr std::string_view kStates =
     R"("attributes":{"friendly_name":"Office occupancy","device_class":"occupancy"}},)"
     R"({"entity_id":"binary_sensor.front_door","state":"off",)"
     R"("attributes":{"friendly_name":"Front door","device_class":"door"}},)"
-    R"({"entity_id":"light.living_room","state":"on","attributes":{"friendly_name":"Living room"}},)"
+    R"({"entity_id":"light.living_room","state":"on","attributes":{"friendly_name":"Living room lights",)"
+    R"("brightness":89,"supported_color_modes":["brightness"]}},)"
+    R"({"entity_id":"light.hallway","state":"on","attributes":{"friendly_name":"Hallway switch",)"
+    R"("supported_color_modes":["onoff"]}},)"
     R"({"entity_id":"media_player.living_room","state":"playing","attributes":{"friendly_name":"Living room speaker"}},)"
     R"({"entity_id":"media_player.kitchen","state":"idle","attributes":{"friendly_name":"Kitchen"}},)"
     R"({"entity_id":"media_player.bedroom","state":"unavailable","attributes":{"friendly_name":"Bedroom"}}])";
@@ -53,7 +56,23 @@ constexpr size_t kHugeStatesBytes = 2 * 1024 * 1024 + 1;
 
 }  // namespace
 
-DemoHomeAssistant::DemoHomeAssistant(shared::Scheduler& scheduler) : scheduler_(scheduler) {}
+DemoHomeAssistant::DemoHomeAssistant(shared::Scheduler& scheduler)
+    : entity_states{{"light.living_room", R"({"s":"on","a":{"brightness":89,"supported_color_modes":["brightness"]}})"},
+                    {"light.hallway", R"({"s":"on","a":{"supported_color_modes":["onoff"]}})"},
+                    {"sun.sun", R"({"s":"above_horizon","a":{}})"},
+                    {"binary_sensor.living_room_presence", R"({"s":"on","a":{"device_class":"presence"}})"},
+                    {"binary_sensor.office_occupancy", R"({"s":"off","a":{"device_class":"occupancy"}})"}},
+      scheduler_(scheduler) {}
+
+void DemoHomeAssistant::send_entity_state(std::string_view entity_id, std::string compressed_state) {
+  entity_states.insert_or_assign(std::string(entity_id), std::move(compressed_state));
+  ws_.send_states({std::string(entity_id)});
+}
+
+void DemoHomeAssistant::drop_connection() {
+  is_reachable = false;
+  ws_.close_now();
+}
 
 home_assistant::HttpResponse DemoHomeAssistant::answer_login_step(std::string_view body) {
   const shared::Result<shared::Json> parsed = shared::parse_json(body);
@@ -140,7 +159,35 @@ void DemoHomeAssistant::Ws::start_socket(std::string url, std::string) {
   });
 }
 
-void DemoHomeAssistant::Ws::stop_socket() { ++socket_count_; }
+void DemoHomeAssistant::Ws::stop_socket() {
+  ++socket_count_;
+  subscription_id_ = 0;
+}
+
+void DemoHomeAssistant::Ws::close_now() {
+  ++socket_count_;
+  subscription_id_ = 0;
+  post([this] {
+    if (on_socket_closed) on_socket_closed(0);
+  });
+}
+
+void DemoHomeAssistant::Ws::send_states(const std::vector<std::string>& entity_ids) {
+  if (subscription_id_ == 0) return;
+  std::string added;
+  for (const std::string& id : entity_ids) {
+    const auto state = owner_.entity_states.find(id);
+    if (state == owner_.entity_states.end()) continue;
+    if (std::find(subscribed_ids_.begin(), subscribed_ids_.end(), id) == subscribed_ids_.end()) continue;
+    added += (added.empty() ? "" : ",") + ("\"" + id + "\":") + state->second;
+  }
+  if (added.empty()) return;
+  const std::string event =
+      R"({"id":)" + std::to_string(subscription_id_) + R"(,"type":"event","event":{"a":{)" + added + "}}}";
+  post([this, event] {
+    if (on_text_received) on_text_received(event);
+  });
+}
 
 void DemoHomeAssistant::Ws::send_text(std::string text) {
   const shared::Result<shared::Json> parsed = shared::parse_json(text);
@@ -159,6 +206,15 @@ void DemoHomeAssistant::Ws::send_text(std::string text) {
   post([this, result] {
     if (on_text_received) on_text_received(result);
   });
+  if (type == "unsubscribe_events") subscription_id_ = 0;
+  if (type != "subscribe_entities") return;
+  subscription_id_ = static_cast<int64_t>(*id);
+  subscribed_ids_.clear();
+  const cJSON* item = nullptr;
+  cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(parsed->get(), "entity_ids")) {
+    if (cJSON_IsString(item)) subscribed_ids_.emplace_back(item->valuestring);
+  }
+  send_states(subscribed_ids_);
 }
 
 void DemoHomeAssistant::Discovery::fetch_discovered_url(std::function<void(std::optional<std::string>)> on_done) {

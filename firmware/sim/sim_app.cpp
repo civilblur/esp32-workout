@@ -18,6 +18,7 @@
 #include "demo/demo_training.h"
 #include "demo/demo_wifi_radio.h"
 #include "demo/memory_journal_files.h"
+#include "display/model/ha_choices.h"
 #include "display/service/screen_service.h"
 #include "history/service/load_training.h"
 #include "home_assistant/model/ha_session.h"
@@ -237,13 +238,18 @@ void start_sim_app(const AppStart& start) {
       is_read_only ? static_cast<shared::KvStore&>(run.display_read_only) : run.display_values;
   // As app_main's: the last touch from LVGL (the finger, the window's mouse), the clock's Stockholm minute.
   run.screen = std::make_unique<display::ScreenService>(
-      display_store, loop, loop,
+      *run.ha, display_store, loop, loop,
       [](float level_pct) {
         if (app_run) app_run->backlight_pct = level_pct;
       },
       [] { return static_cast<int64_t>(lv_display_get_inactive_time(nullptr)); },
       [] { return app_run && app_run->clock_service->is_known(); },
       [] { return app_run ? local_time::to_stockholm(app_run->time->get_unix_s()).minute_of_day : 0; });
+  if (start.ha_choices) {
+    shared::SettingsStore display_settings{run.display_values};
+    (void)display::write_ha_choices(display_settings, *start.ha_choices);
+  }
+  run.screen->set_watched(display::read_ha_choices(shared::SettingsStore{display_store}));  // as app_main
   app::show_boot_screen({.is_safe_start = start.is_safe_start, .crashes_in_a_row = start.is_safe_start ? 3 : 0});
   if (start.stops_at_boot_screen) return;
   app::start_app({.network = *run.network_service,
@@ -258,6 +264,7 @@ void start_sim_app(const AppStart& start) {
                   .sync = *run.sync,
                   .home_assistant = *run.ha,
                   .screen = *run.screen,
+                  .display_store = display_store,
                   .record_time = record_time,
                   .restart = [] {},
                   .log = log_line,

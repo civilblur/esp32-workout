@@ -102,7 +102,8 @@ class Component extends DCLogic {
       : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
     // The title is the label of the row that opened the picker. list: the trigger button page's Runs (action entities:
     // several domains, so segments; no state, it says nothing there; can't be empty, so no NONE). none: the presence
-    // sensor (one domain: no segments; NONE pinned first; states help). search, nomatch: the keyboard docked across
+    // sensor (one domain: no segments; NONE pinned first; states help, in the Presence sensor page's words: Someone
+    // there / No one there for on / off, UX review of the built screens 2026-12-26). search, nomatch: the keyboard docked across
     // the screen, the layer above it; all kinds are searched, the segments come back on ALL when it closes.
     // loading, failed, loggedout: the area under the header.
     const state = this.props.state ?? 'list';
@@ -122,9 +123,9 @@ class Component extends DCLogic {
     ];
     const sensors = [
       item('None', '', '', false),
-      item('Hallway motion', 'binary_sensor.hallway_motion', 'Off', false),
-      item('Living room presence', 'binary_sensor.living_room_presence', 'On', true),
-      item('Office occupancy', 'binary_sensor.office_occupancy', 'Off', false)
+      item('Hallway motion', 'binary_sensor.hallway_motion', 'No one there', false),
+      item('Living room presence', 'binary_sensor.living_room_presence', 'Someone there', true),
+      item('Office occupancy', 'binary_sensor.office_occupancy', 'No one there', false)
     ];
     const query = state === 'search' ? 'wo' : state === 'nomatch' ? 'garage' : '';
     const rows = presence ? sensors : typing ? actions.filter((r) => r.name.toLowerCase().includes(query)) : actions;

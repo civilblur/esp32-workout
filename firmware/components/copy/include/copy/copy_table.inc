@@ -295,6 +295,44 @@ COPY(sleep_to, "To", "To", "To")
 COPY(sleep_tap_note, "A tap lights the screen for 30 s.", "A tap lights the screen for 30 s.", "A tap lights the screen for 30 s.")
 COPY(sleep_waits_for_clock, "The schedule starts once the clock is set.", "The schedule starts once the clock is set.", "The schedule starts once the clock is set.")
 COPY(sleep_same_times, "Off from and to are the same, so the screen stays on.", "Off from and to are the same, so the screen stays on.", "Off from and to are the same, so the screen stays on.")
+// Light follow (GLOSSARY "Light follow", "Light follow readout"; LightFollow.dc.html, ScreenBrightness.dc.html):
+// the Brightness page's row and its value, the light follow page's rows, the readout's two labels, the DAY / NIGHT
+// line, the chart's MAX ({0}: the reference max) and the lines under the row or in the panel. follow_stays_at's {0}
+// is the brightness. The Brightness page's label while light follow is on is screen_ceiling.
+COPY(light_follow, "Light follow", "Light follow", "Light follow")
+COPY(follows_light, "Follows light", "Follows light", "Follows light")
+COPY(reference_light, "Reference light", "Reference light", "Reference light")
+COPY(reference_max, "Reference max", "Reference max", "Reference max")
+COPY(screen_floor, "Screen floor", "Screen floor", "Screen floor")
+COPY(screen_ceiling, "Screen ceiling", "Screen ceiling", "Screen ceiling")
+COPY(light_off_screen_off, "Screen off when the light is off", "Screen off when the light is off", "Screen off when the light is off")
+COPY(only_at_night, "Only at night", "Only at night", "Only at night")
+COPY(follow_light, "Light", "Light", "Light")
+COPY(follow_screen, "Screen", "Screen", "Screen")
+COPY(follow_day, "Day", "Day", "Day")
+COPY(follow_night, "Night", "Night", "Night")
+COPY(follow_max, "Max {0}", "Max {0}", "Max {0}")
+COPY(follow_pick_light, "Pick a light and the screen dims with it.", "Pick a light and the screen dims with it.", "Pick a light and the screen dims with it.")
+COPY(follow_light_unavailable, "Light unavailable. The last level is kept.", "Light unavailable. The last level is kept.", "Light unavailable. The last level is kept.")
+COPY(follow_cant_reach, "Can't reach Home Assistant. The last level is kept.", "Can't reach Home Assistant. The last level is kept.", "Can't reach Home Assistant. The last level is kept.")
+COPY(follow_stays_at, "The screen stays at {0} %.", "The screen stays at {0} %.", "The screen stays at {0} %.")
+// The presence sensor (GLOSSARY "Presence sensor", "Stay on while someone is there"; WakeOnPresence.dc.html,
+// Settings.dc.html, Sleep.dc.html, EntityPicker.dc.html): the SCREEN row's and the page's title is ha_presence_sensor;
+// the PRESENCE SENSOR row's state and the picker's state words for on / off (Unknown is ha_state_unknown), the lines
+// under the row (while presence is unknown: the reason, ha_cant_reach / presence_sensor_unavailable in warn or
+// ha_connecting / picker_loading dim, then presence_until_then or presence_until_back) and the Sleep page's switch.
+// presence_not_in_sleep_hours' {0} is sleep_range; presence_turns_off_after's {0} is Screen off after's value (30 s
+// with Never).
+COPY(presence_someone_there, "Someone there", "Someone there", "Someone there")
+COPY(presence_no_one_there, "No one there", "No one there", "No one there")
+COPY(presence_wakes, "The screen wakes when someone comes in.", "The screen wakes when someone comes in.", "The screen wakes when someone comes in.")
+COPY(presence_not_in_sleep_hours, "Not in sleep hours ({0}).", "Not in sleep hours ({0}).", "Not in sleep hours ({0}).")
+COPY(presence_turns_off_after, "It turns off after {0} with no one there, even during a session.", "It turns off after {0} with no one there, even during a session.", "It turns off after {0} with no one there, even during a session.")
+COPY(presence_pick_sensor, "Pick a sensor to wake the screen when someone comes in.", "Pick a sensor to wake the screen when someone comes in.", "Pick a sensor to wake the screen when someone comes in.")
+COPY(presence_sensor_unavailable, "Sensor unavailable", "Sensor unavailable", "Sensor unavailable")
+COPY(presence_until_back, "Until it's back the screen works as without a sensor.", "Until it's back the screen works as without a sensor.", "Until it's back the screen works as without a sensor.")
+COPY(presence_until_then, "Until then the screen works as without a sensor.", "Until then the screen works as without a sensor.", "Until then the screen works as without a sensor.")
+COPY(stay_on_while_occupied, "Stay on while someone is there", "Stay on while someone is there", "Stay on while someone is there")
 COPY(settings_connections, "Connections", "Connections", "Connections")
 COPY(not_connected, "Not connected", "Not connected", "Not connected")
 COPY(settings_system, "System", "System", "System")

@@ -89,7 +89,7 @@ class Component extends DCLogic {
     const note = state === 'clock not set'
       ? { text: 'The schedule starts once the clock is set.', color: c.warn }
       : state === 'off' ? { text: '', color: c.dim } : { text: 'A tap lights the screen for 30 s.', color: c.dim };
-    // STAY ON WHILE SOMEONE IS THERE shows only with a presence sensor (Settings → Wake on presence, plan 6b).
+    // STAY ON WHILE SOMEONE IS THERE shows only with a presence sensor (Settings → Presence sensor, plan 6b).
     const hasSensor = state !== 'no presence sensor';
     // Heights: status 32 + header 56 + 16 + switch 56 + 16 + label 16 + 4 + wheels 132 + 12 + note 20 + 12 + row 56
     // = 428 of 480.

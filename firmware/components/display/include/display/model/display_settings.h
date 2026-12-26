@@ -1,11 +1,13 @@
 // Copied from esp32-music-display components/screen_schedule/include/screen_schedule/model/screen_schedule_settings.h
 // at 63816ace; changed: namespace display, NVS namespace `display` (spec 6b "Settings"); only the backlight's keys: no
-// clock, time zone, rotation, colour or TIMEOUT toggle. Light follow's `rel_least` and `rel_light_off` and the presence
-// and light entities come with plan 6b (the entities in the Home Assistant settings record, 6c).
+// clock, time zone, rotation, colour or TIMEOUT toggle; `rel_light_off` is the toggle's bool; the presence sensor,
+// reference light and reference max stay here only until the Home Assistant settings record (6c).
 #pragma once
 
 #include <cstdint>
+#include <string>
 
+#include "display/model/relative_brightness.h"
 #include "shared/model/setting.h"
 
 namespace display {
@@ -33,5 +35,17 @@ inline constexpr shared::Setting<int32_t> kAutoDimLevelSetting{"auto_dim_by_pct"
 // SLEEP HOURS ONLY: auto-dim only in the sleep hours (owner on esp32-music-display: with presence keeping the screen
 // on at night). Off by default: auto-dim at any hour.
 inline constexpr shared::Setting<bool> kAutoDimSleepHoursOnlySetting{"dim_sleep_only", false};
+// Light follow's screen floor in percent, kDisplayBrightnessMinPct to 100; any other value reads as the default
+// (make_least_pct).
+inline constexpr shared::Setting<int32_t> kScreenFloorSetting{"rel_least", kDefaultScreenLeastPct};
+// Screen off when the light is off (make_light_off_choice): on = the screen off, off = at the screen floor.
+inline constexpr shared::Setting<bool> kLightOffScreenOffSetting{"rel_light_off", true};
+
+// The Home Assistant choices (model/ha_choices.h; an empty entity id = none).
+inline const shared::Setting<std::string> kPresenceEntitySetting{"presence_entity", ""};
+inline const shared::Setting<std::string> kPresenceNameSetting{"presence_name", ""};
+inline const shared::Setting<std::string> kReferenceLightEntitySetting{"rel_light", ""};
+inline const shared::Setting<std::string> kReferenceLightNameSetting{"rel_light_name", ""};
+inline constexpr shared::Setting<int32_t> kReferenceMaxSetting{"rel_strongest", kDefaultLightStrongestPct};
 
 }  // namespace display

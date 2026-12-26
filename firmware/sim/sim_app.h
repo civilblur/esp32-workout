@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include "display/model/ha_choices.h"
 #include "journal/model/record.h"
 #include "network/model/network_list.h"
 #include "lvgl.h"
@@ -88,6 +89,9 @@ struct AppStart {
   SyncStart sync = {};
   // The service starts with the app (not in a safe start), as plan 6a Task 9 will have start_app do.
   HaStart ha = {};
+  // The Home Assistant choices in NVS `display` (ruling R2) as the start finds them; none: as stored (nothing, or what a
+  // keeps_stores start kept).
+  std::optional<display::HaChoices> ha_choices = {};
 };
 
 // Starts the app on the demo sources, Thursday 24 December 2026, 09:41 Stockholm time.

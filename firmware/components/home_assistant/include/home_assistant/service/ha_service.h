@@ -35,9 +35,7 @@ inline constexpr std::array<uint32_t, 6> kReconnectDelaysMs = {1000, 2000, 4000,
 // (shared/model/frame_assembler.h). The token's refresh margin is
 // kTokenRefreshMarginS (ha_session.h).
 inline constexpr size_t kMessageSpareBytes = 64 * 1024;
-// The quiet window: states that arrive within this of Home Assistant accepting the socket are sent again
-// (EntityState::is_resent), not changes from outside.
-inline constexpr int64_t kHaQuietMs = 3000;
+// The quiet window (kHaQuietMs) is in home_assistant/port/ha_connection.h: other slices wait it out too.
 
 enum class LoginOutcomeKind { needs_two_factor, logged_in, failed };
 

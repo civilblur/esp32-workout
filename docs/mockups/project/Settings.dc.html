@@ -70,7 +70,7 @@ button{font-family:inherit;cursor:pointer}
   </nav>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"scroll":{"editor":"enum","options":["top","bottom"],"default":"top"},"ha":{"editor":"enum","options":["connected","unreachable"],"default":"connected"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"scroll":{"editor":"enum","options":["top","screen","bottom"],"default":"top"},"ha":{"editor":"enum","options":["connected","unreachable","light follow, no sensor"],"default":"connected"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -88,6 +88,8 @@ class Component extends DCLogic {
     const unreachable = (this.props.ha ?? 'connected') === 'unreachable';
     const ha = link('Home Assistant', unreachable ? 'Unreachable' : '192.168.1.20');
     ha.color = unreachable ? c.warn : c.dim;
+    // With a reference light the Brightness row reads Follows light; with no presence sensor, Presence sensor reads Off.
+    const followsNoSensor = (this.props.ha ?? 'connected') === 'light follow, no sensor';
     const sections = [
       { label: 'TRAINING', rows: [
         step('Weekly target', '2 days', 'One day fewer', 'One day more'),
@@ -97,11 +99,11 @@ class Component extends DCLogic {
         link('Weight plates', '16 plates'),
         link('Handles', '2 handles') ] },
       { label: 'SCREEN', rows: [
-        link('Brightness', '75 %'),
+        link('Brightness', followsNoSensor ? 'Follows light' : '75 %'),
         link('Auto-dim', '30 s'),
         step('Screen off after', '10 min', 'Turn off sooner', 'Turn off later'),
         link('Sleep', '23:00–07:00'),
-        link('Wake on presence', 'Living room presence'),
+        link('Presence sensor', followsNoSensor ? 'Off' : 'Living room presence'),
         seg('Theme', ['DARK', 'LIGHT'], dark ? 'DARK' : 'LIGHT') ] },
       { label: 'HOME ASSISTANT', rows: [
         link('Notify', 'Phone'),
@@ -119,7 +121,10 @@ class Component extends DCLogic {
     const total = 12 + 6 * 21 + 18 * 56 + 5 * 20 + 24;
     const atBottom = (this.props.scroll ?? 'top') === 'bottom';
     const thumbH = Math.round(visible / total * visible);
-    const scroll = { y: atBottom ? visible - total : 0, thumbH, thumbTop: atBottom ? visible - thumbH : 0 };
+    // screen: the SCREEN section at the top (12 + TRAINING 189 + 20 + EQUIPMENT 133 + 20 = 374, less 12).
+    const atScreen = this.props.scroll === 'screen';
+    const y = atBottom ? visible - total : atScreen ? -362 : 0;
+    const scroll = { y, thumbH, thumbTop: atBottom ? visible - thumbH : Math.round(-y / total * visible) };
 
     const icons = {
       HOME: 'M4 11l8-7 8 7v9h-5v-6h-6v6H4z',

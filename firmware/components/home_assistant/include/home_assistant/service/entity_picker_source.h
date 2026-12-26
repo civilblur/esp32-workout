@@ -40,6 +40,9 @@ struct PickerSpec {
   // Each row shows the entity's state (presence, light, media player). Never on action entities: there it says
   // nothing (UX finding 6).
   bool shows_states = false;
+  // The words for an entity's state where shows_states (the presence sensor: Someone there / No one there); empty: the
+  // picker's own (to_entity_state_text: On, Off, Playing, …).
+  std::function<std::string(std::string_view state)> to_state_text;
 };
 
 using EntityOptionsCallback = std::function<void(shared::Result<std::vector<EntityOption>>)>;

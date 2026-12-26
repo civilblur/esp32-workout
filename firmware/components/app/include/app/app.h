@@ -47,6 +47,9 @@ struct AppPorts {
   // session screen's hold, the alert wakes and the wake overlay. start_app starts it once HOME first shows (a safe start
   // never does: the backlight stays full).
   display::ScreenService& screen;
+  // NVS `display`, where the Home Assistant choices are kept (display/model/ha_choices.h; ruling R2, until plan 6c's
+  // record): the screen pages change them and hand them to `screen` (set_watched).
+  shared::KvStore& display_store;
   // The time a new record gets (app/model/record_time_source.h).
   std::function<journal::RecordTime()> record_time;
   // The board's restart (the safe start's "Start again" and its 30 min retry). Empty: none.

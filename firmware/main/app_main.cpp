@@ -30,6 +30,7 @@
 #include "bootloader_random.h"
 #include "cJSON.h"
 #include "display/model/display_settings.h"
+#include "display/model/ha_choices.h"
 #include "display/service/screen_service.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -233,14 +234,6 @@ struct Device {
   AppNvsStore display_store;  // the screen's settings (display/model/display_settings.h)
   local_time::ClockService clock_service{clock_source, loop, clock_store.get(), sntp};
   network::NetworkService network_service{get_radio(), network_store.get(), loop};
-  // The screen's rules on the main loop, which holds the LVGL lock (lv_display_get_inactive_time: the last touch).
-  display::ScreenService screen{display_store.get(),
-                                clock_source,
-                                loop,
-                                [](float level_pct) { board::set_backlight_level(level_pct); },
-                                [] { return static_cast<int64_t>(lv_display_get_inactive_time(nullptr)); },
-                                [this] { return clock_service.is_known(); },
-                                [this] { return local_time::to_stockholm(clock_source.get_unix_s()).minute_of_day; }};
   journal::Journal& journal;
   journal::WorkerJournalWriter journal_writer{journal, loop};
   history::TrainingStore training{journal_writer};
@@ -263,6 +256,16 @@ struct Device {
   shared::EspWsClient ha_ws{loop};
   home_assistant::MdnsHaDiscovery ha_discovery{loop};
   home_assistant::HaService ha_service{ha_http, ha_ws, ha_discovery, home_assistant_store.get(), clock_source, loop};
+  // The screen's rules on the main loop, which holds the LVGL lock (lv_display_get_inactive_time: the last touch);
+  // made after ha_service, whose entity watches it takes.
+  display::ScreenService screen{ha_service,
+                                display_store.get(),
+                                clock_source,
+                                loop,
+                                [](float level_pct) { board::set_backlight_level(level_pct); },
+                                [] { return static_cast<int64_t>(lv_display_get_inactive_time(nullptr)); },
+                                [this] { return clock_service.is_known(); },
+                                [this] { return local_time::to_stockholm(clock_source.get_unix_s()).minute_of_day; }};
 };
 
 // Loads the seeds and the journal into the training store, on app_main before anything is queued, then hands the
@@ -442,6 +445,8 @@ extern "C" void app_main() {
                                 .erase_user_data = kHasTestCommands ? std::function<int32_t()>(erase_user_data)
                                                                     : std::function<int32_t()>()});
     static logbook::NullEventLog no_event_log;  // the event log is off without the `log` partition
+    // The Home Assistant choices the display store holds (ruling R2); the screen pages change them (AppPorts).
+    device->screen.set_watched(display::read_ha_choices(shared::SettingsStore{device->display_store.get()}));
     static media::NoMediaSource no_media;  // until Home Assistant is connected (plan 6)
     logbook::EventLog* event_log = logbook::get_event_log();
     app::start_app({.network = device->network_service,
@@ -456,6 +461,7 @@ extern "C" void app_main() {
                     .sync = device->sync,
                     .home_assistant = device->ha_service,
                     .screen = device->screen,
+                    .display_store = device->display_store.get(),
                     .record_time = app::make_record_time_source(device->clock_service, device->clock_source,
                                                                 device->journal_writer),
                     .restart = [] { esp_restart(); },
