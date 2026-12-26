@@ -1,4 +1,4 @@
-import { useId, type DialogHTMLAttributes, type ReactNode } from 'react';
+import { useId, useRef, type DialogHTMLAttributes, type ReactNode } from 'react';
 import { cx } from '../../foundation/cx';
 import { useSbMessages } from '../../foundation/SbProvider';
 import { useModalDialog } from '../../foundation/useModalDialog';
@@ -42,6 +42,8 @@ function SbLayerDialog({ title, onClose, footer, side: edge, children, className
   const messages = useSbMessages();
   const phone = useSbWidth() === 'phone';
   const titleId = useId();
+  // Where the last press began: only a press begun on the scrim closes (not a selection dragged out onto it).
+  const pressedScrim = useRef(false);
   const side = phone ? 'md' : 'lg';
   return (
     <dialog
@@ -51,8 +53,19 @@ function SbLayerDialog({ title, onClose, footer, side: edge, children, className
       data-component="SbLayer"
       data-phone={phone || undefined}
       data-side={(!phone && edge) || undefined}
-      // The scrim is the dialog itself: a press there, not on the panel, asks to close.
-      onClick={edge && !phone ? (event) => event.target === event.currentTarget && onClose() : undefined}
+      // The scrim is the dialog itself: a press begun and ended there, not on the panel, asks to close.
+      onPointerDown={(event) => {
+        pressedScrim.current = event.target === event.currentTarget;
+      }}
+      onClick={
+        edge && !phone
+          ? (event) => {
+              const scrim = pressedScrim.current && event.target === event.currentTarget;
+              pressedScrim.current = false;
+              if (scrim) onClose();
+            }
+          : undefined
+      }
       className={cx('sb-modal', className)}
     >
       <SbSurface cut={!phone && !edge} outline={!phone && !edge}>

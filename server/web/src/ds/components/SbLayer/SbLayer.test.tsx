@@ -159,6 +159,27 @@ test('a panel at an edge closes on a press on the scrim beside it, not on one in
   expect(dialog).toHaveAttribute('data-side', 'end');
   await userEvent.click(screen.getByText('inside'));
   expect(onClose).not.toHaveBeenCalled();
+  fireEvent.pointerDown(dialog);
+  fireEvent.click(dialog);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test('a text selection dragged out of a panel onto the scrim does not close it', () => {
+  const onClose = vi.fn();
+  render(
+    <SbLayer open side="end" title="Shoulder press" onClose={onClose}>
+      <textarea aria-label="steps" defaultValue="Sit tall" />
+    </SbLayer>,
+  );
+  const dialog = screen.getByRole('dialog', { name: 'Shoulder press' });
+  // Pressed in the panel, let go on the scrim: the click goes to their common ancestor, the dialog.
+  fireEvent.pointerDown(screen.getByRole('textbox', { name: 'steps' }));
+  fireEvent.pointerUp(dialog);
+  fireEvent.click(dialog);
+  expect(onClose).not.toHaveBeenCalled();
+  // And a press on the scrim after it still closes.
+  fireEvent.pointerDown(dialog);
+  fireEvent.pointerUp(dialog);
   fireEvent.click(dialog);
   expect(onClose).toHaveBeenCalledTimes(1);
 });
