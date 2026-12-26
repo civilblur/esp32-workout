@@ -11,6 +11,7 @@
 #include "app/model/record_time_source.h"
 #include "app_shell/model/app_tabs.h"
 #include "copy/copy.h"
+#include "demo/demo_home_assistant.h"
 #include "demo/demo_media_source.h"
 #include "demo/demo_sync_server.h"
 #include "demo/demo_system_time.h"
@@ -19,6 +20,8 @@
 #include "demo/memory_journal_files.h"
 #include "display/service/screen_service.h"
 #include "history/service/load_training.h"
+#include "home_assistant/model/ha_session.h"
+#include "home_assistant/service/ha_service.h"
 #include "journal/service/inline_journal_writer.h"
 #include "journal/service/journal.h"
 #include "local_time/model/stockholm_time.h"
@@ -50,9 +53,10 @@ journal::WriterId make_sim_writer_id() {
 
 // What a restart keeps: the NVS namespaces, the journal's files, and the sync server (it is not on the device).
 struct SimDisks {
-  SimMemoryKvStore app, network, clock, sync, display;
+  SimMemoryKvStore app, network, clock, sync, home_assistant, display;
   demo::MemoryJournalFiles journal_files;
   demo::DemoSyncServer server{SimMainLoop::get()};
+  demo::DemoHomeAssistant ha{SimMainLoop::get()};
 };
 std::shared_ptr<SimDisks> last_disks;
 
@@ -69,11 +73,12 @@ struct AppRun {
   SimMemoryKvStore& network = disks->network;
   SimMemoryKvStore& clock = disks->clock;
   SimMemoryKvStore& sync_values = disks->sync;
+  SimMemoryKvStore& ha_values = disks->home_assistant;
   SimMemoryKvStore& display_values = disks->display;
   demo::MemoryJournalFiles& journal_files = disks->journal_files;
   // What a safe start hands out instead, as app_main does.
   shared::ReadOnlyKvStore app_read_only{app}, network_read_only{network}, clock_read_only{clock},
-      sync_read_only{sync_values}, display_read_only{display_values};
+      sync_read_only{sync_values}, ha_read_only{ha_values}, display_read_only{display_values};
   shared::KvStore* app_store = &app;
   std::unique_ptr<journal::Journal> journal;
   std::unique_ptr<journal::InlineJournalWriter> journal_writer;
@@ -85,6 +90,7 @@ struct AppRun {
   std::unique_ptr<local_time::ClockService> clock_service;
   std::unique_ptr<media::MediaSource> media;
   std::unique_ptr<server_sync::SyncService> sync;
+  std::unique_ptr<home_assistant::HaService> ha;
   std::unique_ptr<display::ScreenService> screen;
   float backlight_pct = 100;  // the level the screen service last gave the board
   std::vector<std::string> log;
@@ -179,6 +185,18 @@ void start_sim_app(const AppStart& start) {
       set_sim_scenario_failed("sim app: the pairing was not written");
     }
   }
+  demo::DemoHomeAssistant& ha = run.disks->ha;
+  ha.is_reachable = start.ha.is_reachable;
+  ha.asks_two_factor = start.ha.asks_two_factor;
+  ha.is_discoverable = start.ha.is_discoverable;
+  if (!keeps_stores && start.ha.is_logged_in) {
+    const home_assistant::HaSession session{std::string(demo::kDemoHaUrl), std::string(demo::kDemoHaUsername),
+                                            "demo-access", "demo-refresh", start_s + 86'400};
+    if (!run.ha_values.write_string("login", home_assistant::encode_login_record(session)) ||
+        !run.ha_values.write_string("tokens", home_assistant::encode_token_record(session))) {
+      set_sim_scenario_failed("sim app: the Home Assistant session was not written");
+    }
+  }
   if (!keeps_stores) write_demo_journal(run.journal_files, start, start_s * 1000);
   run.stores_at_start = describe_sim_stores();
   // One source for "read-only", the journal's too, as app_main.
@@ -211,6 +229,10 @@ void start_sim_app(const AppStart& start) {
                                                                                .record_time = record_time,
                                                                                .device_name = "SIBYL-SIM",
                                                                                .log = log_line});
+  shared::KvStore& ha_store = is_read_only ? static_cast<shared::KvStore&>(run.ha_read_only) : run.ha_values;
+  run.ha = std::make_unique<home_assistant::HaService>(ha.get_http(), ha.get_ws(), ha.get_discovery(), ha_store,
+                                                       *run.time, loop);
+  run.ha->log = log_line;
   shared::KvStore& display_store =
       is_read_only ? static_cast<shared::KvStore&>(run.display_read_only) : run.display_values;
   // As app_main's: the last touch from LVGL (the finger, the window's mouse), the clock's Stockholm minute.
@@ -234,11 +256,12 @@ void start_sim_app(const AppStart& start) {
                   .training = *run.training,
                   .media = *run.media,
                   .sync = *run.sync,
+                  .home_assistant = *run.ha,
                   .screen = *run.screen,
                   .record_time = record_time,
                   .restart = [] {},
                   .log = log_line,
-                  .record_count = run.record_count});
+                  .record_count = run.record_count});  // starts Home Assistant at the first link up
   advance_sim_app(start.settle_ms.value_or(kSettleMs));
 }
 
@@ -261,6 +284,10 @@ history::TrainingStore* get_sim_training() { return app_run ? app_run->training.
 media::MediaSource* get_sim_media() { return app_run ? app_run->media.get() : nullptr; }
 
 demo::DemoSyncServer* get_sim_sync_server() { return app_run ? &app_run->disks->server : nullptr; }
+
+demo::DemoHomeAssistant* get_sim_home_assistant() { return app_run ? &app_run->disks->ha : nullptr; }
+
+home_assistant::HaService* get_sim_ha_service() { return app_run ? app_run->ha.get() : nullptr; }
 
 display::ScreenService* get_sim_screen() { return app_run ? app_run->screen.get() : nullptr; }
 

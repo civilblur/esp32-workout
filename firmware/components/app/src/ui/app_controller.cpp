@@ -10,6 +10,7 @@
 #include "copy/copy.h"
 #include "copy/time_text.h"
 #include "equipment_controller.h"
+#include "ha_controller.h"
 #include "home_controller.h"
 #include "local_time/model/stockholm_time.h"
 #include "music_controller.h"
@@ -54,7 +55,8 @@ const char* to_tab_name(app_shell::AppTab tab) {
 
 }  // namespace
 
-AppController::AppController(const AppPorts& ports) : ports_(ports) {}
+AppController::AppController(const AppPorts& ports)
+    : ports_(ports), ha_start_(ports_.home_assistant, ports_.sync, ports_.start_mode) {}
 
 AppController::~AppController() {
   *alive_ = false;
@@ -70,6 +72,8 @@ AppController::~AppController() {
   equipment_.reset();
   wifi_.reset();  // gives the network's callbacks back
   server_.reset();
+  ha_.reset();  // gives HaService's on_login_outcome back
+  ports_.home_assistant.on_status_changed = {};
   screen_settings_.reset();
   ports_.screen.on_backlight_changed = {};
   ports_.screen.log = {};
@@ -143,6 +147,10 @@ void AppController::start_normal() {
     if (!alive.expired()) apply_sync_status();
   };
   ports_.sync.start();
+  ports_.home_assistant.on_status_changed = [this, alive](home_assistant::HaStatus) {
+    if (!alive.expired()) apply_ha_status();
+  };
+  ha_start_.start();  // the stored session and sync's address; it connects at the first link up
   ports_.clock.start();
   ports_.network.start();
   boot_->start(ports_.network.has_credentials());
@@ -228,6 +236,10 @@ void AppController::open_home() {
                                         .open_server =
                                             [this, alive] {
                                               if (!alive.expired()) open_server();
+                                            },
+                                        .open_home_assistant =
+                                            [this, alive] {
+                                              if (!alive.expired()) open_home_assistant();
                                             },
                                         .open_screen_page =
                                             [this, alive](display::ui::ScreenPage page) {
@@ -333,8 +345,28 @@ void AppController::open_server() {
   hooks.on_close = [this, alive] {
     if (!alive.expired()) close_to_settings();
   };
+  // An unpaired device's new address changes no sync status: Home Assistant's allowlist is told here.
+  hooks.on_address_saved = [this, alive] {
+    if (!alive.expired()) ha_start_.refresh_server_address();
+  };
   server_ = std::make_unique<ServerController>(ports_, std::move(hooks));
   server_->open();
+}
+
+void AppController::open_home_assistant() {
+  const std::weak_ptr<bool> alive = alive_;
+  HaController::Hooks hooks;
+  hooks.on_page = [this, alive](lv_obj_t* status_bar) {
+    if (alive.expired()) return;
+    adopt_screen();  // the frame goes, or the page before
+    page_bar_ = status_bar;
+    set_page_status();
+  };
+  hooks.on_close = [this, alive] {
+    if (!alive.expired()) close_to_settings();
+  };
+  ha_ = std::make_unique<HaController>(ports_, std::move(hooks));
+  ha_->open();
 }
 
 // The screen's rules from the first HOME on (the boot screen and the first-run setup stay lit): the wake overlay
@@ -409,6 +441,7 @@ void AppController::close_to_settings() {
   equipment_.reset();
   wifi_.reset();
   server_.reset();
+  ha_.reset();
   screen_settings_.reset();
   show_tab(app_shell::AppTab::settings);
   settings_->restore_scroll();
@@ -433,6 +466,11 @@ void AppController::apply_sync_status() {
   refresh_status_bar();
   if (settings_) settings_->refresh();
   if (server_) server_->refresh();
+}
+
+void AppController::apply_ha_status() {
+  if (settings_) settings_->refresh();
+  if (ha_) ha_->refresh();
 }
 
 // A pull appends chunk by chunk: the tabs are read again once, when it has ended. A tab opened meanwhile is built
@@ -518,6 +556,7 @@ void AppController::apply_link(const network::WifiLink& link) {
   ports_.event_log.note_link(state);
   ports_.clock.set_link_up(state == shared::LinkState::up);
   ports_.sync.set_link_up(state == shared::LinkState::up);
+  ha_start_.set_link_up(state == shared::LinkState::up);
   if (boot_) boot_->on_link_changed(link);
   if (settings_) settings_->refresh();  // the Wi-Fi row names the joined network
 }

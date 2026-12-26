@@ -77,6 +77,10 @@ CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 # CONFIG_MBEDTLS_HAVE_TIME_DATE is not set
 CONFIG_LWIP_MAX_SOCKETS=16
 
+# mDNS (finding Home Assistant at login only, MdnsHaDiscovery): its task's stack and its memory in PSRAM.
+CONFIG_MDNS_TASK_CREATE_FROM_SPIRAM=y
+CONFIG_MDNS_MEMORY_ALLOC_SPIRAM=y
+
 # LVGL 9.2: matches sim/lv_conf.h; change both together. Differences, on purpose: LVGL allocates in PSRAM
 # (CONFIG_LV_USE_CUSTOM_MALLOC: components/board/src/adapter/lvgl_memory.cpp) instead of its own 4 MB pool, the OS
 # layer stays off because esp_lvgl_port does the locking, and there is no SDL driver. Snapshots are on, as in the simulator. A failed LVGL assert aborts

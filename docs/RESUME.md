@@ -1,6 +1,7 @@
 # Resume point
 
-Updated 2026-12-25: plan 5 merged, board paired, tidy HOME, web e2e and drag reorder merged.
+Updated 2026-12-26: plan 6a (device Home Assistant core) built on branch `plan-6a`; its board steps wait.
+Before: plan 5 merged, board paired, tidy HOME, web e2e and drag reorder merged.
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH";
 merge to main + push when a plan is done and reviewed; up to 3 agents; small flash/monitor on
 `/dev/cu.usbserial-16` may go direct).
@@ -41,6 +42,47 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
 - **The board is paired** (2026-12-25): SIBYL-2CA0 is device 1, `sync: pulled 22`, SYNCED after a reboot. Never erase
   NVS, run erase-user-data or journal-init on it now. Not yet proven: a logged set reaching the server, a web edit
   reaching the board. The board stores the Mac's IP: a DHCP reservation for the Mac keeps sync working.
+
+- **Plan 6a, device Home Assistant core: built on branch `plan-6a`, not merged** (no push, no merge: controller
+  ruling R1; plan `docs/superpowers/plans/2026-12-25-home-assistant.md`, ledger
+  `.superpowers/sdd/2026-12-25-home-assistant/progress.md`, rulings R1–R35; `docs/features/home_assistant.md`).
+  Copied from NERV OS: the pure models, `HaService` (login, two-factor, session in NVS `home_assistant`, refresh,
+  WebSocket with backoff, watches, actions, REST, LOG OUT with revoke, the outgoing allowlist), the ESP-IDF WebSocket,
+  HTTP (`ha_http`) and mDNS adapters; our own Home Assistant page and entity picker (mockups reviewed). Security
+  rounds S1–S7 built. Wiring (Task 9): PSRAM is the default `std::pmr` resource first in `app_main`; the app reads the
+  stored session at once, gives HaService sync's address, starts it at the first link up, never in a safe start
+  (`app/service/ha_start.h`, `tests/host/app/ha_start_test.cpp`, D3 test with the server unreachable). The heavy
+  checkpoint (host suite, both sim shot runs, `device.sh build`) is the controller's, through the test queue. The
+  board steps are not run in this plan run (R10): see "Needs the board (plan 6a)" below.
+
+## Needs the board (plan 6a)
+
+Run on the board 2026-12-26 (merge 26d18ed, V6.0.0; the flash wrote bootloader, partition table, otadata and app;
+NVS and journal untouched):
+
+- Done: flash, `monitor 60`: boot to HOME at 13.4 s, 0 crashes, sync pulled (cursor 42), clock synced. No `ha:`
+  lines: this board has no Home Assistant session yet. Memory at 30 s: internal free 124563, lowest 119571 (above
+  the floor, but without Home Assistant connected).
+- Done: the secrets check's greps 1 and 2 on that log print nothing (grep 3 needs the owner's password).
+- Done: mDNS FIND (Settings → Home Assistant → FIND, no login): `ha_mdns: discovered <host>:8123`, 0 crashes, internal
+  free unchanged after the search (mDNS freed). App partition 47% free with the adapters linked.
+- Waiting on the owner's login (below): `ha: socket auth ok`, the floor with Home Assistant connected, grep 3, and the
+  socket checks (a real `ws://` connect, the close code, a refused upgrade, a 3xx upgrade → refused).
+
+The steps:
+
+- `firmware/tools/device.sh flash`, then `firmware/tools/device.sh monitor 60`: boot to HOME, 0 crashes, `Synced`
+  (no Home Assistant session yet on this board).
+- 👉 Owner: on the board, Settings → Home Assistant → FIND or type the URL, log in (with two-factor if set); the row
+  shows the host and `Connected`.
+- After the login: `LOG="$(mktemp)" && firmware/tools/device.sh monitor 60 > "$LOG"` (it resets the board; the log
+  stays out of the repo): `ha: socket auth ok` seen, 0 crashes, and the memory line at 30 s meets the floor (internal
+  free ≥ 100 KB, lowest ≥ 90 KB) with Home Assistant connected. The same log gets the secrets check: the three greps in
+  `docs/features/home_assistant.md` → "The serial check for secrets" print nothing, nothing and 0 (the safe lines that
+  name "token" or "password" are left out; token-shaped values; the password the owner typed); then `rm -f "$LOG"`.
+- From 6a-5's review (⚠️): a real `ws://` connect; the close code on a close; a refused upgrade; a 3xx upgrade →
+  refused (`on_upgrade_refused`), never followed; mDNS FIND on the LAN; the app partition's free space with the
+  adapters linked.
 
 ## Done 2026-12-25 after plan 5
 
@@ -268,6 +310,10 @@ eviction accepted; permission hardening stops at 0700/0600 + umask + exact names
   `docs/research/relative-brightness.md`, `docs/features/screen_schedule.md` → "Relative brightness" (a group reports
   the mean of its lamps that are on, so turning off its dimmest lamp makes the screen brighter).
 
+- For 6b's brief (from 6a's final review): `HaService::start_entity_watch` erases the entity's table entry, so the next
+  state it sends reaches every watcher of that entity with `is_resent == false`: the existing watchers see a spurious
+  "outside change". Light follow and presence must not act on a state equal to their last one (or 6b keys the table
+  per watcher).
 - MUSIC redraws on every `on_changed`: send real changes only, and measure the ring on the board.
 - Titles with glyphs outside the fonts draw blank.
 

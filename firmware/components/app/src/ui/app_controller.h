@@ -11,6 +11,7 @@
 
 #include "app/app.h"
 #include "app/model/boot_sequence.h"
+#include "app/service/ha_start.h"
 #include "app_shell/frame.h"
 #include "display/ui/screen_views.h"
 #include "lvgl.h"
@@ -19,6 +20,7 @@ namespace app::ui {
 
 class BootController;
 class EquipmentController;
+class HaController;
 class HomeController;
 class MusicController;
 class RoutineEditController;
@@ -54,6 +56,7 @@ class AppController {
   void open_equipment(bool is_handles);  // Weight plates or Handles, over the SETTINGS tab
   void open_wifi();                      // the Wi-Fi page, over the SETTINGS tab
   void open_server();                    // the Server page, over the SETTINGS tab
+  void open_home_assistant();            // the Home Assistant page, over the SETTINGS tab
   void open_screen_page(display::ui::ScreenPage page);  // Brightness, Auto-dim or Sleep, over the SETTINGS tab
   void start_screen();                   // the screen's rules and the wake overlay, at the first HOME
   void open_routine(std::optional<journal::RecordId> routine_id);  // the editor, over ROUTINES; none: a new one
@@ -64,6 +67,7 @@ class AppController {
   void adopt_screen();  // the screen just loaded is the app's; the one it replaces is freed
   void apply_link(const network::WifiLink& link);
   void apply_sync_status();
+  void apply_ha_status();  // the Settings row and the Home Assistant page follow
   // The store changed: one job at a time reads it again, after the pull when one is coming in.
   void post_training_change(uint32_t delay_ms);
   void apply_training_change();  // SETTINGS, HOME, ROUTINES and STATS read the store again
@@ -77,6 +81,7 @@ class AppController {
 
   AppPorts ports_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+  HaStart ha_start_;  // Home Assistant: started at the first link up, never in a safe start
   std::unique_ptr<BootController> boot_;  // while the boot screen runs its sequence
   std::unique_ptr<SetupController> setup_;
   std::unique_ptr<HomeController> home_;  // once the frame is up
@@ -90,6 +95,7 @@ class AppController {
   std::unique_ptr<EquipmentController> equipment_;  // while one of its pages is up
   std::unique_ptr<WifiSettingsController> wifi_;    // while the Wi-Fi page or its join screens are up
   std::unique_ptr<ServerController> server_;        // while the Server page or a page behind it is up
+  std::unique_ptr<HaController> ha_;                // while the Home Assistant page or a typing page is up
   std::unique_ptr<ScreenSettingsController> screen_settings_;  // while Brightness, Auto-dim or Sleep is up
   std::unique_ptr<WakeOverlay> wake_overlay_;       // from the first HOME on
   std::unique_ptr<MusicController> music_;          // once the frame is up

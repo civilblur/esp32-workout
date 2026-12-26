@@ -1,0 +1,222 @@
+// open_entity_picker: see home_assistant/ui/entity_picker_page.h. EntityPicker.dc.html: the header (the title, ×), the
+// search field (CLEAR while it holds text), the segments (ALL first; sideways scrolling), the pinned None row, then
+// the rows (name, entity id, state where the spec shows states, the check on the chosen one) or a notice in their
+// place (Loading…, Nothing matches, Can't reach Home Assistant or Too many to list with TRY AGAIN, Log in to
+// Home Assistant first with LOG IN); at most kPickerRowsMax rows, then Search to see more. The keyboard docks across
+// the screen's bottom (ui_kit::open_search_layer).
+#include "home_assistant/ui/entity_picker_page.h"
+
+#include <memory>
+#include <span>
+#include <utility>
+#include <vector>
+
+#include "copy/copy.h"
+#include "home_assistant/ui/entity_picker_view.h"
+#include "ui_kit/widgets.h"
+
+namespace home_assistant {
+namespace {
+
+std::string get_words(copy::CopyId id) { return std::string(copy::get_copy(id, copy::Language::en)); }
+
+void set_shown(lv_obj_t* obj, bool is_shown) {
+  if (is_shown) {
+    lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
+// What the layer holds, for its life: owned by the layer's object (freed with it), seen by jobs through weak_ptr.
+struct PickerState {
+  EntityPickerPorts ports;
+  PickerSpec spec;
+  PickerEntry entry;
+  std::function<void(std::optional<EntityOption>)> on_pick;
+  ui_kit::SearchLayer layer;
+  uint32_t fetch_count = 0;            // an answer to an older fetch is dropped
+  std::vector<std::string> segments;   // the segments the control shows now
+  size_t shown_segment = 0;            // the one it shows chosen
+  bool is_scrolled_to_selected = false;  // the first rows opened at the chosen one
+  bool is_closed = false;
+};
+
+using StateRef = std::weak_ptr<PickerState>;
+
+void render(const std::shared_ptr<PickerState>& state);
+void fetch(const std::shared_ptr<PickerState>& state);
+
+// `then` with the state, from the main loop, if the layer is still open.
+void post(const StateRef& weak, std::function<void(const std::shared_ptr<PickerState>&)> then) {
+  const std::shared_ptr<PickerState> state = weak.lock();
+  if (!state) return;
+  state->ports.scheduler.post_job([weak, then = std::move(then)] {
+    const std::shared_ptr<PickerState> live = weak.lock();
+    if (live && !live->is_closed) then(live);
+  });
+}
+
+void close(const std::shared_ptr<PickerState>& state) {
+  state->is_closed = true;
+  ui_kit::close_layer(state->layer.layer);
+}
+
+void pick(const StateRef& weak, std::optional<size_t> option_index) {
+  post(weak, [option_index](const std::shared_ptr<PickerState>& state) {
+    std::optional<EntityOption> picked;
+    if (option_index) {
+      if (*option_index >= state->entry.options.size()) return;
+      picked = state->entry.options[*option_index];
+    }
+    const std::function<void(std::optional<EntityOption>)> on_pick = state->on_pick;
+    close(state);
+    if (on_pick) on_pick(std::move(picked));
+  });
+}
+
+void render_segments(const std::shared_ptr<PickerState>& state, const EntityPickerView& view) {
+  lv_obj_t* holder = state->layer.segments;
+  set_shown(holder, !view.segments.empty());
+  // Built again only when they change: a tap's own choice is shown already, and the sideways scroll stays.
+  if (view.segments == state->segments && view.selected_segment == state->shown_segment) return;
+  state->segments = view.segments;
+  state->shown_segment = view.selected_segment;
+  lv_obj_clean(holder);
+  if (view.segments.empty()) return;
+  std::vector<ui_kit::BilingualText> items;
+  for (const std::string& label : view.segments) items.push_back({label, {}});
+  const StateRef weak = state;
+  ui_kit::make_segmented(holder, items, static_cast<int32_t>(view.selected_segment),
+                         [weak](int32_t index) {
+                           if (const std::shared_ptr<PickerState> held = weak.lock()) {
+                             held->shown_segment = static_cast<size_t>(index);
+                           }
+                           post(weak, [index](const std::shared_ptr<PickerState>& live) {
+                             live->entry.segment = static_cast<size_t>(index);
+                             render(live);
+                           });
+                         },
+                         {}, true);
+}
+
+void render_pinned(const std::shared_ptr<PickerState>& state, const EntityPickerView& view) {
+  lv_obj_t* holder = state->layer.pinned;
+  lv_obj_clean(holder);
+  set_shown(holder, !view.pinned_label.empty());
+  if (view.pinned_label.empty()) return;
+  lv_obj_t* list = ui_kit::make_grouped_list(holder);
+  ui_kit::add_choice_row(list, view.pinned_label, {}, {}, view.is_pinned_selected,
+                         [weak = StateRef(state)] { pick(weak, std::nullopt); });
+}
+
+void render_rows(const std::shared_ptr<PickerState>& state, const EntityPickerView& view) {
+  lv_obj_t* holder = state->layer.rows;
+  lv_obj_clean(holder);
+  // A new list from its top (a scroll from code leaves the keyboard shown).
+  if (lv_obj_get_scroll_y(holder) != 0) lv_obj_scroll_to_y(holder, 0, LV_ANIM_OFF);
+  const StateRef weak = state;
+  if (!view.notice.empty()) {
+    std::function<void()> on_action;
+    if (view.action == EntityPickerView::Action::try_again) {
+      on_action = [weak] { post(weak, [](const std::shared_ptr<PickerState>& live) { fetch(live); }); };
+    } else if (view.action == EntityPickerView::Action::log_in) {
+      on_action = [weak] {
+        post(weak, [](const std::shared_ptr<PickerState>& live) {
+          const std::function<void()> open_ha_page = live->ports.open_ha_page;
+          close(live);
+          if (open_ha_page) open_ha_page();
+        });
+      };
+    }
+    ui_kit::make_layer_notice(holder, view.notice, view.is_notice_warn ? ui_kit::Tone::warn : ui_kit::Tone::quiet,
+                              view.action_text, std::move(on_action));
+    return;
+  }
+  lv_obj_t* list = ui_kit::make_grouped_list(holder);
+  lv_obj_t* selected = nullptr;
+  for (const PickerRow& row : view.rows) {
+    lv_obj_t* made = ui_kit::add_choice_row(list, row.name, row.entity_id, row.state_text, row.is_selected,
+                                            [weak, index = row.option_index] { pick(weak, index); });
+    if (row.is_selected) selected = made;
+  }
+  if (!view.more_text.empty()) ui_kit::make_layer_footnote(holder, view.more_text);  // R33: at most kPickerRowsMax
+  // The first rows open at the chosen one (NERV OS: a long list shows the choice).
+  if (!state->is_scrolled_to_selected) {
+    state->is_scrolled_to_selected = true;
+    if (selected != nullptr) {
+      lv_obj_update_layout(holder);
+      lv_obj_scroll_to_view(selected, LV_ANIM_OFF);
+    }
+  }
+}
+
+void render(const std::shared_ptr<PickerState>& state) {
+  const EntityPickerView view = make_entity_picker_view(state->spec, state->entry);
+  set_shown(state->layer.search, view.has_search);
+  render_segments(state, view);
+  render_pinned(state, view);
+  render_rows(state, view);
+}
+
+void fetch(const std::shared_ptr<PickerState>& state) {
+  const uint32_t count = ++state->fetch_count;
+  state->entry.load = PickerLoad::loading;
+  state->entry.options.clear();
+  render(state);
+  const StateRef weak = state;
+  state->ports.source.fetch(state->spec, [weak, count](shared::Result<std::vector<EntityOption>> result) {
+    // From the connection's own callback (at once, without a session): applied from a job.
+    auto held = std::make_shared<shared::Result<std::vector<EntityOption>>>(std::move(result));
+    post(weak, [count, held](const std::shared_ptr<PickerState>& live) {
+      if (count != live->fetch_count) return;
+      if (*held) {
+        live->entry.options = std::move(**held);
+        live->entry.load = PickerLoad::loaded;
+      } else {
+        live->entry.load = to_failed_load(held->error());
+      }
+      render(live);
+    });
+  });
+}
+
+void free_state(lv_event_t* e) { delete static_cast<std::shared_ptr<PickerState>*>(lv_event_get_user_data(e)); }
+
+}  // namespace
+
+void open_entity_picker(lv_obj_t* screen, const EntityPickerPorts& ports, const PickerSpec& spec,
+                        std::optional<std::string> selected_id,
+                        std::function<void(std::optional<EntityOption>)> on_pick) {
+  auto state = std::make_shared<PickerState>(PickerState{
+      .ports = ports, .spec = spec, .entry = {}, .on_pick = std::move(on_pick), .layer = {}, .segments = {}});
+  state->entry.selected_id = std::move(selected_id);
+  const EntityPickerView first = make_entity_picker_view(state->spec, state->entry);
+  const StateRef weak = state;
+  state->layer = ui_kit::open_search_layer(
+      screen, {.title = first.title,
+               .placeholder = first.search_placeholder,
+               .clear_words = get_words(copy::CopyId::picker_clear),
+               .return_word = get_words(copy::CopyId::done),
+               .on_text_changed =
+                   [weak](const std::string& text) {
+                     post(weak, [text](const std::shared_ptr<PickerState>& live) {
+                       live->entry.search_text = text;
+                       render(live);
+                     });
+                   },
+               .on_keyboard_shown =
+                   [weak](bool is_shown) {
+                     post(weak, [is_shown](const std::shared_ptr<PickerState>& live) {
+                       live->entry.is_typing = is_shown;
+                       if (!is_shown) live->entry.segment = 0;  // back on ALL (UX finding 8)
+                       render(live);
+                     });
+                   },
+               .on_close = {}});
+  lv_obj_add_event_cb(state->layer.layer.root, free_state, LV_EVENT_DELETE,
+                      new std::shared_ptr<PickerState>(state));
+  fetch(state);
+}
+
+}  // namespace home_assistant

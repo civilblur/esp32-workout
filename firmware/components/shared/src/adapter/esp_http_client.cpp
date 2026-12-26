@@ -30,8 +30,9 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "mbedtls/x509.h"
+#include "shared/adapter/heap_room.h"
 #include "shared/model/request_gap.h"
-#include "shared/model/secret_log_tags.h"
+#include "shared/adapter/secret_log_levels.h"
 
 namespace shared {
 namespace {
@@ -55,16 +56,6 @@ constexpr size_t kFirstStreamedBytes = kReadChunkBytes + kChunkSpareBytes;
 constexpr uint32_t kStackLogStepBytes = 256;   // a new low of the worker's stack is logged in these steps
 
 int64_t get_now_ms() { return esp_timer_get_time() / 1000; }
-
-// Whether the heap has a block of `bytes` right now, asked by allocating one and freeing it at once (O(1) in ESP-IDF's
-// TLSF heap; not heap_caps_get_largest_free_block, which walks the heap with interrupts off and costs panel frames).
-// The reference's shared::has_free_block.
-bool has_free_block(size_t bytes) {
-  void* probe = std::malloc(bytes);
-  if (probe == nullptr) return false;
-  std::free(probe);
-  return true;
-}
 
 // "https://host:port/path?query" → "https://host:port", the key of a kept connection.
 std::string_view get_origin(std::string_view url) {
@@ -469,7 +460,7 @@ Result<HttpResponse> send_blocking_request(Connections& connections, const HttpR
 EspHttpClient::EspHttpClient() {
   // At debug level ESP-IDF prints every request header, the Authorization header with the bearer token among them, and
   // the log hook keeps lines in the log ring. Held at INFO here: the build's log level is a local setting (sdkconfig).
-  for (const char* tag : kSecretLogTags) esp_log_level_set(tag, ESP_LOG_INFO);
+  hold_secret_log_tags();
   if (xTaskCreatePinnedToCore(on_worker_started, "http", kWorkerStackBytes, this, kWorkerPriority, &worker_task_,
                               kWorkerCore) != pdPASS) {
     worker_task_ = nullptr;

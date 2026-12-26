@@ -13,6 +13,7 @@
 #include "sim_memory_kv_store.h"
 
 namespace demo {
+class DemoHomeAssistant;
 class DemoSyncServer;
 class DemoWifiRadio;
 class MemoryJournalFiles;
@@ -24,6 +25,10 @@ class ScreenService;
 
 namespace history {
 class TrainingStore;
+}
+
+namespace home_assistant {
+class HaService;
 }
 
 namespace journal {
@@ -46,6 +51,14 @@ struct SyncStart {
   bool is_reachable = true;   // false: every request is network_unreachable
   bool is_acked = false;      // the sync marks say the server has every record written before the start
   bool has_address = false;   // the address alone, without a token: typed, not paired (is_paired writes it too)
+};
+
+// Home Assistant (demo::DemoHomeAssistant at demo::kDemoHaUrl) as a start finds it.
+struct HaStart {
+  bool is_logged_in = false;     // a session (demo::kDemoHaUrl, demo::kDemoHaUsername) in the `home_assistant` store
+  bool is_reachable = true;      // false: every request and socket fails
+  bool asks_two_factor = false;  // the right credentials get the two-factor step (code demo::kDemoHaCode)
+  bool is_discoverable = true;   // FIND finds it
 };
 
 struct AppStart {
@@ -73,6 +86,8 @@ struct AppStart {
   std::optional<int64_t> settle_ms = {};
   // is_paired and is_acked are the stores' (a keeps_stores start keeps what it has), is_reachable the server's.
   SyncStart sync = {};
+  // The service starts with the app (not in a safe start), as plan 6a Task 9 will have start_app do.
+  HaStart ha = {};
 };
 
 // Starts the app on the demo sources, Thursday 24 December 2026, 09:41 Stockholm time.
@@ -93,6 +108,8 @@ shared::KvStore* get_sim_app_store();
 history::TrainingStore* get_sim_training();
 media::MediaSource* get_sim_media();  // AppPorts::media
 demo::DemoSyncServer* get_sim_sync_server();  // the server behind AppPorts::sync
+demo::DemoHomeAssistant* get_sim_home_assistant();  // Home Assistant behind AppPorts::home_assistant
+home_assistant::HaService* get_sim_ha_service();      // AppPorts::home_assistant
 display::ScreenService* get_sim_screen();     // AppPorts::screen
 float get_sim_backlight_pct();                // the level it last gave the board (100 before any)
 // The writer the app's journal jobs go through (a sync job put in flight by a scenario).

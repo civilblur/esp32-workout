@@ -24,6 +24,7 @@ enum class RowId {
   sleep,
   theme,
   wifi,
+  home_assistant,
   server,
   about
 };
@@ -33,7 +34,7 @@ struct SettingsRow {
   RowKind kind;
   std::string label;
   std::string value = {};  // a stepper's and a link's; the Wi-Fi row's may be a network's name
-  bool is_value_warn = false;  // a link's value in the warning colour (Auto-dim that can never show)
+  bool is_value_warn = false;  // a link's value in warn (Home Assistant unreachable, Auto-dim that can never show)
   bool can_less = false;
   bool can_more = false;
   std::vector<std::string> options = {};  // a segmented row's
@@ -72,6 +73,8 @@ struct SettingsInput {
   int32_t handle_count = 0;  // handles owned
   std::string wifi_name;     // the joined network's; empty: not connected
   std::string server_value;  // the sync state's words
+  std::string ha_value;      // the host, the Home Assistant status, or Not logged in
+  bool is_ha_warn = false;   // ha_value in warn
   Theme theme = Theme::dark;
   ScreenValues screen;
   std::string version;  // "1.2.3"

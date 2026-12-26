@@ -53,6 +53,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Core due | Fewer than 2 sessions this week had a set with abs/core as its main group. | |
 | Wi-Fi page | Settings → Wi-Fi: the joined network (tap: forget it), the other saved networks (tap: join) and JOIN ANOTHER NETWORK, which opens the setup's network list with a back. | Setup |
 | Server page | Settings → Server: the address, the sync state, PAIR or UNPAIR. | Wi-Fi page |
+| Home Assistant page | Settings → Home Assistant: logged out, the login form (URL with FIND, user name, password, LOG IN; then the two-factor code when Home Assistant asks); logged in, the URL, the user name, the Home Assistant status and LOG OUT. | Server page |
 | Joined network | The network the device is connected to now. | Saved network |
 | Saved network | A network that joined before and whose password the device keeps; it joins one by itself. FORGET removes it. | Joined network |
 | Weekly target | How many training days a week you aim for (default 2; adjustable). Owner's words: "2 full body workouts a week", then "two lighted dots for each week". | |
@@ -77,7 +78,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Volume bar | MUSIC's row of 24 rising segments, lit up to the volume; a tap or a drag sets it. | Level bars |
 | Session pill | The status bar's `● ROUTINE B · B1`, shown on every tab while a session runs; a tap goes back to it. In the web app: the side menu's first item on a wide page, the top bar's end below 900 px (the session page's own phone header shows it with the variant). | Status word |
 | Code boxes | The row of one box per digit that shows a code being typed (the pairing code): filled, the caret box (where the next digit goes), empty, or all marked wrong. | Text field |
-| Number pad | The on-screen digit keys (1–9, then 0 and delete) under the code boxes. | Keyboard |
+| Number pad | The on-screen digit keys (1–9, then 0 and delete) under the code boxes or the code field. The empty cell left of the 0 can hold an action key (VERIFY on the Home Assistant page's two-factor step). | Keyboard |
 | Layer | A box over the screen, one of three kinds (DESIGN-LANGUAGE "Close or back"): a look or quick choice (a frame with × as its only exit), an edit page (a full page with ‹ BACK and a button that says its effect), a confirm box (CANCEL and the named action). | Menu |
 | Toggle | An outlined button that stays on or off, several of a group at once (the exercise editor's secondary groups). | Switch row |
 | Drag handle | The grip (six dots) at the right end of a row in the routine editor's REORDER mode. A press on it lifts the row at once (a long press anywhere on the row too): the lifted row follows the finger, the others slide to open the gap where it would land, the list scrolls by itself near the page's top or bottom edge, and the release drops it there. Each row moves within its own list (the main list with the variant block, or its variant). | Handle |
@@ -160,7 +161,9 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Web Home Assistant login | The server's own, separate login to Home Assistant, for the web app only (media controls, trigger buttons, entity pickers). Its tokens live in the server's data folder, outside the database and its backups. The device never uses it. | Home Assistant session |
 | Home Assistant status | Where a Home Assistant connection stands: `logged_out`, `connecting`, `connected`, `unreachable`. | Sync state |
 | Entity watch | A slice's ask to be told when one Home Assistant entity's state or attributes really change; one subscription covers every watched entity and is sent again after each reconnect. | |
-| Entity picker | The list page every Home Assistant choice opens: search by name or entity id, domain segments, tap a row. | |
+| Sent again | An entity state that comes back from the subscription a (re)connect sends, within the quiet window (`kHaQuietMs`, 3 s) after Home Assistant accepts the socket: `EntityState::is_resent`. Not a change from outside, so a watcher does not act on it as one (a light did not just turn on). | |
+| Outgoing allowlist | The only addresses the board's Home Assistant code sends a request to: Home Assistant's URL, the URL of a login in progress and the server address. A request to any other host (an `entity_picture` on another host, say) is refused (`outgoing_refused`) before anything is sent, and logged by host and port only. | |
+| Entity picker | The layer every Home Assistant choice opens: search by name or entity id, domain segments, tap a row. | |
 | Home Assistant settings | The `ha_settings` record (seed id `main`): media player, presence sensor, reference light, reference max, notify action, auto workout music. A record, so the device and the web app both edit it. | Training settings |
 | Trigger record | One trigger button as a `trigger` record: label, entity, place in the list, whether it is the workout music. | Trigger button |
 | Auto workout music | The option that runs the workout music trigger by itself when a session starts (default off). | Workout music |

@@ -33,7 +33,7 @@ button{font-family:inherit;cursor:pointer}
                 <span style="flex-grow: 1; min-width: 0; font-size: 16px; line-height: 20px; white-space: nowrap">{{r.label}}</span>
                 <sc-if value="{{r.link}}" hint-placeholder-val="{{ true }}">
                   <button type="button" aria-label="{{r.aria}}" style="margin-right: -8px; height: 54px; min-width: 0; padding: 0 8px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 20px">
-                    <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums">{{r.value}}</span>
+                    <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; color: {{r.color}}">{{r.value}}</span>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
                   </button>
                 </sc-if>
@@ -70,7 +70,7 @@ button{font-family:inherit;cursor:pointer}
   </nav>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"scroll":{"editor":"enum","options":["top","bottom"],"default":"top"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"scroll":{"editor":"enum","options":["top","bottom"],"default":"top"},"ha":{"editor":"enum","options":["connected","unreachable"],"default":"connected"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -80,10 +80,14 @@ class Component extends DCLogic {
     const theme = dark ? 'dark' : 'light';
     // Marks use the accent in both modes (light: #009DBF, 3.2:1 on white).
     const mark = c.accent;
-    const link = (label, value, aria) => ({ label, value, aria: aria || ('Change ' + label.toLowerCase() + ', now ' + value), link: true, step: false, seg: false });
+    const link = (label, value, aria) => ({ label, value, aria: aria || ('Change ' + label.toLowerCase() + ', now ' + value), link: true, step: false, seg: false, color: c.dim });
     const step = (label, value, less, more) => ({ label, value, less, more, link: false, step: true, seg: false });
     const seg = (label, opts, on) => ({ label, link: false, step: false, seg: true,
       options: opts.map((t) => ({ text: t, on: t === on ? 'true' : 'false', bg: t === on ? c.accentFill : 'none', color: t === on ? c.accentText : c.dim })) });
+    // Not connected: the Home Assistant row says the status instead of the host, Unreachable in warn.
+    const unreachable = (this.props.ha ?? 'connected') === 'unreachable';
+    const ha = link('Home Assistant', unreachable ? 'Unreachable' : '192.168.1.20');
+    ha.color = unreachable ? c.warn : c.dim;
     const sections = [
       { label: 'TRAINING', rows: [
         step('Weekly target', '2 days', 'One day fewer', 'One day more'),
@@ -97,7 +101,7 @@ class Component extends DCLogic {
         link('Auto-dim', '30 s'),
         step('Screen off after', '10 min', 'Turn off sooner', 'Turn off later'),
         link('Sleep', '23:00–07:00'),
-        link('Wake on presence', 'Living room'),
+        link('Wake on presence', 'Living room presence'),
         seg('Theme', ['DARK', 'LIGHT'], dark ? 'DARK' : 'LIGHT') ] },
       { label: 'HOME ASSISTANT', rows: [
         link('Notify', 'Phone'),
@@ -105,7 +109,7 @@ class Component extends DCLogic {
         link('Trigger buttons', '2 buttons') ] },
       { label: 'CONNECTIONS', rows: [
         link('Wi-Fi', 'Home'),
-        link('Home Assistant', 'homeassistant.local'),
+        ha,
         link('Server', 'Synced 07:30') ] },
       { label: 'SYSTEM', rows: [
         link('About', 'V1.0.0', 'About SIBYL SYSTEM OS, version 1.0.0') ] }

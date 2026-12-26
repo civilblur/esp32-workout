@@ -102,4 +102,9 @@ void set_button_enabled(lv_obj_t* button, bool is_enabled) {
   }
 }
 
+void set_button_text(lv_obj_t* button, std::string_view words) {
+  lv_obj_t* label = lv_obj_get_child(lv_obj_get_child(button, 0), 0);  // the words' box, its primary line
+  set_text(label, words);
+}
+
 }  // namespace ui_kit

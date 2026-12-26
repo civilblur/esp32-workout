@@ -306,7 +306,12 @@ void on_text_area_changed(lv_obj_t* keyboard, lv_obj_t*) { refresh_return_key(ke
 
 void on_field_tapped(lv_obj_t* keyboard, lv_obj_t*) { set_keyboard_shown(keyboard, true); }
 
-void on_scroll_begin(lv_obj_t* keyboard, lv_obj_t*) { set_keyboard_shown(keyboard, false); }
+// Only a finger's scroll: a scroll from code (a list made shorter under the keyboard) leaves it shown.
+void on_scroll_begin(lv_obj_t* keyboard, lv_obj_t* scroller) {
+  lv_indev_t* indev = lv_indev_active();
+  if (indev == nullptr || lv_indev_get_scroll_obj(indev) != scroller) return;
+  set_keyboard_shown(keyboard, false);
+}
 
 void on_watched_deleted(lv_obj_t* keyboard, lv_obj_t* obj) {
   KeyboardState* state = get_state(keyboard);

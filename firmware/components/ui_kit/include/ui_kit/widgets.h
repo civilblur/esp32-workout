@@ -217,6 +217,9 @@ void place_in_bar(lv_obj_t* obj, BarPlace place);
 // or back (true).
 void set_button_enabled(lv_obj_t* button, bool is_enabled);
 
+// A make_button button's words (one without an icon), changed in place; the button keeps its width.
+void set_button_text(lv_obj_t* button, std::string_view words);
+
 // A full-width button, 48 px tall. Set a width to make it narrower, or is_content_width: as wide as its words and
 // Gap::columns beside them. icon (ui_kit/icons.h, may be nullptr): an icon before the words (Gap::icon_text), in their
 // colour, centred with them.
@@ -345,7 +348,7 @@ void set_keyboard_page(lv_obj_t* keyboard, KeyboardPage page);
 // give it back as is_shown.
 void attach_keyboard(lv_obj_t* keyboard, lv_obj_t* field, lv_obj_t* textarea, bool is_shown,
                      std::function<void(bool is_shown)> on_shown = {});
-// A scroll of scroller (the results, the page's column) hides the keyboard.
+// A finger's scroll of scroller (the results, the page's column) hides the keyboard; a scroll from code does not.
 void hide_keyboard_on_scroll(lv_obj_t* keyboard, lv_obj_t* scroller);
 // Shows the keyboard for the screen's life with the text area focused: the return key, a tap outside and a scroll
 // never hide it (no attach_keyboard / hide_keyboard_on_scroll for it).
@@ -365,6 +368,7 @@ struct TextEntrySpec {
   size_t max_bytes = 0;
   bool allows_empty = false;  // the return key is ready for an empty text
   bool is_multi_line = false;  // three lines (Size::note_field)
+  bool is_password = false;    // a password field (dots, SHOW / HIDE), never multi-line
   std::string return_word;
   std::function<void(std::string)> on_done;  // from the main loop's next pass, never inside the key's event
   std::function<void()> on_back;
@@ -386,7 +390,16 @@ void update_code_boxes(lv_obj_t* boxes, const CodeBoxesSpec& spec);
 // Gap::in_line apart; full width.
 lv_obj_t* make_number_pad(lv_obj_t* parent, std::function<void(char digit)> on_digit, std::function<void()> on_delete);
 // false: every key is drawn off and dim and takes no tap; true: normal again. May be called from a key's own tap.
+// An action key (add_number_pad_action) is left alone: set_button_enabled it.
 void set_number_pad_enabled(lv_obj_t* pad, bool is_enabled);
+// Puts a filled button with these words into the pad's empty cell, left of the 0 (VERIFY). Returns the button.
+lv_obj_t* add_number_pad_action(lv_obj_t* pad, std::string_view words, std::function<void()> on_tap);
+
+// One field for a code of any length (a two-factor code): Size::code_box tall, full width, the digits centred in
+// Role::title, an accent outline (where the typing goes), warn when the code was refused.
+lv_obj_t* make_code_field(lv_obj_t* parent);
+void update_code_field(lv_obj_t* field, std::string_view digits, bool is_wrong);
+
 // The centre of obj's digit key showing key ("0" to "9"); none when obj is no make_number_pad pad or has no such key.
 // For the simulator's finger and the device's serial `type` (app::find_key_centre).
 std::optional<lv_point_t> get_number_pad_key_centre(lv_obj_t* obj, std::string_view key);
@@ -423,10 +436,56 @@ struct LayerParts {
 };
 LayerParts split_layer_body(const Layer& layer);
 
+// A quick choice layer with a search (EntityPicker.dc.html): open_layer's frame and header, then, standing under the
+// header, the search field (Inset 16 at the sides, 8 above and below), a part for segments, a separator line and a
+// part for one pinned row; under them the rows' part, the only one that scrolls. The keyboard (make_keyboard's, the
+// return key spec.return_word) docks across the screen's full width at its bottom; while it shows, the frame ends
+// Gap::in_group above it. A tap on the field shows it; its return key, a tap outside the field and the keyboard, or a
+// scroll of the rows hides it. The field: the typed text in Role::item, the placeholder dim while empty, and while it
+// holds text spec.clear_words (Role::button, text only) at its right end, which empties it.
+struct SearchLayerSpec {
+  std::string title;
+  std::string placeholder;
+  std::string clear_words;
+  std::string return_word;
+  std::function<void(const std::string& text)> on_text_changed;  // a key or CLEAR changed the text
+  std::function<void(bool is_shown)> on_keyboard_shown;
+  std::function<void()> on_close;  // the close glyph (the layer is closed already)
+};
+struct SearchLayer {
+  Layer layer;
+  lv_obj_t* search = nullptr;    // the field's part: hide it for no search
+  lv_obj_t* field = nullptr;
+  lv_obj_t* keyboard = nullptr;
+  lv_obj_t* segments = nullptr;  // for one make_segmented(…, is_content_width): wider than the frame, it scrolls
+                                 // sideways, the last segment cut at the frame's edge; hide it while empty
+  lv_obj_t* pinned = nullptr;    // for one make_grouped_list with one add_choice_row; hide it while empty
+  lv_obj_t* rows = nullptr;      // for one make_grouped_list of add_choice_row rows, or a make_layer_notice
+};
+SearchLayer open_search_layer(lv_obj_t* screen, const SearchLayerSpec& spec);
+
+// In place of a layer's rows: a line of text (Role::body, centred; Tone::quiet or warn) in the middle of parent and,
+// with action words, a filled button as wide as them under it (Gap::between_cards).
+lv_obj_t* make_layer_notice(lv_obj_t* parent, std::string_view text, Tone tone, std::string_view action = {},
+                            std::function<void()> on_action = {});
+
+// A dim line under a layer's rows (Role::body, quiet, centred), Inset 16 at the sides and Gap::under_header above and
+// below: more rows than shown.
+lv_obj_t* make_layer_footnote(lv_obj_t* parent, std::string_view text);
+
+// A choice row of a layer's grouped list (EntityPicker.dc.html), Size::row tall: name (Role::item) over detail
+// (Role::body, quiet; empty: one line), both the user's own text, cut with "…"; then value (Role::body, quiet; may be
+// empty) and the check mark (accent_text) at the right. Selected: accent_fill, the name in accent_text, the check
+// shown (else kept invisible, so the values line up).
+lv_obj_t* add_choice_row(lv_obj_t* list, std::string_view name, std::string_view detail, std::string_view value,
+                         bool is_selected, std::function<void()> on_tap);
+
 // A confirm box (GLOSSARY "Layer"): a small cut frame in the middle with text (Role::body), CANCEL and the named
-// action side by side; no close glyph. Either button closes it, then calls its callback.
+// action side by side; no close glyph. Either button closes it, then calls its callback. detail (may be empty): a
+// second paragraph under the text, dim, that says what the action stops.
 void open_confirm(lv_obj_t* screen, std::string_view text, std::string_view action, ButtonStyle action_style,
-                  std::function<void()> on_action, std::function<void()> on_cancel = {});
+                  std::function<void()> on_action, std::function<void()> on_cancel = {},
+                  std::string_view detail = {});
 
 // ---- Steppers and the split button ----
 
