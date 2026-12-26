@@ -1,10 +1,12 @@
 /**
  * The shared form (`WebSession.dc.html`): the exercise, SET n OF m with its bars, WEIGHT and REPS, the rest block, and
- * the split LOG button whose menu undoes the exercise's last set. Wide a cut card beside the list, else fixed under it.
+ * the split LOG button whose menu undoes the exercise's last set. Wide a cut card beside the list. Below that the list
+ * scrolls in the room left and the form stays under it; in a window too short for both (a phone on its side, the offline
+ * banner up) they scroll as one, the form first, and LOG SET stays where it is.
  */
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 
-import { SbBox, SbCard, SbHeading, SbIcon, SbIconButton, SbSplitButton, SbStepper, SbText } from '../../../ds';
+import { SbBox, SbCard, SbHeading, SbIcon, SbIconButton, SbScroll, SbSplitButton, SbStepper, SbText } from '../../../ds';
 import { formatKg } from '../../../model/kg';
 import { MAX_REPS, MAX_WEIGHT_G, WEIGHT_STEP_G } from '../../../model/session';
 import { copy } from '../../copy';
@@ -22,6 +24,8 @@ export type SessionLayer = 'howTo' | 'dumbbell';
 export interface SessionFormProps {
   model: SessionModel;
   wide: boolean;
+  /** Below the wide width: the session's list, which shares the room over LOG SET with the form. @default undefined */
+  list?: ReactNode;
   /** The rest alarm waits for a tap to be heard. */
   needsTap: boolean;
   /** No screen wake lock can be had here (plain HTTP). */
@@ -33,7 +37,15 @@ export interface SessionFormProps {
   onOpenLayer: (layer: SessionLayer) => void;
 }
 
-export function SessionForm({ model, wide, needsTap, maySleep, tabOnly, layer, onOpenLayer }: SessionFormProps) {
+/**
+ * The list and the form share the room over LOG SET (`session-room`); under 27rem of it the form and two rows of the
+ * list no longer fit.
+ */
+const STACK = 'flex h-full flex-col [@container_session-room_(height<27rem)]:h-auto';
+/** In the short room the form goes first. */
+const STACKED_FORM = 'flex flex-none flex-col p-sb-md pb-0 [@container_session-room_(height<27rem)]:-order-1';
+
+export function SessionForm({ model, wide, list, needsTap, maySleep, tabOnly, layer, onOpenLayer }: SessionFormProps) {
   const titleId = useId();
   const weightId = useId();
   const repsId = useId();
@@ -43,8 +55,8 @@ export function SessionForm({ model, wide, needsTap, maySleep, tabOnly, layer, o
   const setLabel = setNumber <= row.sets ? words.setOf(setNumber, row.sets) : words.setExtra(setNumber);
   const lastDetail = lastSet && words.setDetail(formatKg(lastSet.weightG), lastSet.reps);
 
-  const body = (
-    <SbBox direction="column" grow>
+  const head = (
+    <>
       <SbBox direction="column" gap="xs" pe={wide ? 'md' : undefined}>
         <SbBox direction="row" align="center" gap="xs">
           <SbHeading level={2} variant="headline" id={titleId} className="min-w-0 wrap-anywhere">
@@ -123,64 +135,84 @@ export function SessionForm({ model, wide, needsTap, maySleep, tabOnly, layer, o
           className="w-52"
         />
       </div>
-      <SbBox direction="column" pt="lg" gap="lg" className="mt-auto">
-        {model.rest && (
-          <RestBlock
-            endMs={model.rest.endMs}
-            totalMs={model.rest.totalMs}
-            setNumber={setNumber}
-            needsTap={needsTap}
-            onAddMinute={model.addRestMinute}
-          />
-        )}
-        <SbBox direction="column" gap="sm">
-          <SbSplitButton
-            label={words.logSet(setNumber)}
-            onClick={model.logSet}
-            menuLabel={words.moreForSet}
-            menuDisabled={lastSet === null}
-            menu={
-              lastSet && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  aria-label={words.undoSetLabel(row.done, lastDetail!)}
-                  onClick={model.undo}
-                  className="sb-state-layer flex h-14 w-full items-center gap-sb-sm px-sb-md text-start"
-                >
-                  <SbIcon name="undo" />
-                  <SbText variant="label" size="sm" className="grow">
-                    {words.undoSet(row.done)}
-                  </SbText>
-                  <SbText variant="body" tone="description" className="tabular-nums">
-                    {lastDetail}
-                  </SbText>
-                </button>
-              )
-            }
-          />
-          {maySleep && (
-            <SbText as="p" variant="body" tone="description">
-              {words.screenMaySleep}
-            </SbText>
-          )}
-          {tabOnly && (
-            <SbText as="p" variant="body" tone="description">
-              {words.notKeptOffline}
-            </SbText>
-          )}
-        </SbBox>
-      </SbBox>
+    </>
+  );
+  const restBlock = model.rest && (
+    <RestBlock
+      endMs={model.rest.endMs}
+      totalMs={model.rest.totalMs}
+      setNumber={setNumber}
+      needsTap={needsTap}
+      onAddMinute={model.addRestMinute}
+    />
+  );
+  const action = (
+    <SbBox direction="column" gap="sm">
+      <SbSplitButton
+        label={words.logSet(setNumber)}
+        onClick={model.logSet}
+        menuLabel={words.moreForSet}
+        menuDisabled={lastSet === null}
+        menu={
+          lastSet && (
+            <button
+              type="button"
+              role="menuitem"
+              aria-label={words.undoSetLabel(row.done, lastDetail!)}
+              onClick={model.undo}
+              className="sb-state-layer flex h-14 w-full items-center gap-sb-sm px-sb-md text-start"
+            >
+              <SbIcon name="undo" />
+              <SbText variant="label" size="sm" className="grow">
+                {words.undoSet(row.done)}
+              </SbText>
+              <SbText variant="body" tone="description" className="tabular-nums">
+                {lastDetail}
+              </SbText>
+            </button>
+          )
+        }
+      />
+      {maySleep && (
+        <SbText as="p" variant="body" tone="description">
+          {words.screenMaySleep}
+        </SbText>
+      )}
+      {tabOnly && (
+        <SbText as="p" variant="body" tone="description">
+          {words.notKeptOffline}
+        </SbText>
+      )}
     </SbBox>
   );
 
-  return wide ? (
-    <SbCard aria-labelledby={titleId} className="min-w-0">
-      {body}
-    </SbCard>
-  ) : (
-    <section aria-labelledby={titleId} className="flex flex-none flex-col p-sb-md">
-      {body}
-    </section>
+  if (wide) {
+    return (
+      <SbCard aria-labelledby={titleId} className="min-w-0">
+        <SbBox direction="column" grow>
+          {head}
+          <SbBox direction="column" pt="lg" gap="lg" className="mt-auto">
+            {restBlock}
+            {action}
+          </SbBox>
+        </SbBox>
+      </SbCard>
+    );
+  }
+  return (
+    <div data-layout="stacked" className="flex min-h-0 grow flex-col">
+      <div className="flex min-h-0 grow flex-col [container:session-room/size]">
+        <SbScroll className="grow">
+          <div className={STACK}>
+            {list}
+            <section aria-labelledby={titleId} className={STACKED_FORM}>
+              {head}
+              {restBlock && <div className="pt-sb-lg">{restBlock}</div>}
+            </section>
+          </div>
+        </SbScroll>
+      </div>
+      <div className="flex-none px-sb-md pt-sb-lg pb-sb-md">{action}</div>
+    </div>
   );
 }

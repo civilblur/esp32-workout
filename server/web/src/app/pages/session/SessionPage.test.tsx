@@ -269,7 +269,9 @@ describe('widths', () => {
     const layout = page.querySelector('[data-layout="stacked"]')!;
     const scroller = layout.querySelector('[data-component="SbScroll"]')!;
     expect(scroller).toContainElement(screen.getByRole('list', { name: words.exercisesLabel }));
-    expect(scroller.nextElementSibling).toContainElement(logButton(1));
+    // LOG SET is outside the scroller, under the room the list and the form share.
+    expect(scroller).not.toContainElement(logButton(1));
+    expect(layout.lastElementChild).toContainElement(logButton(1));
   });
 
   test.each([908, 1024, 1280])('%i px keeps the list and the form side by side', async (width) => {

@@ -17,9 +17,10 @@ export function Warning({ code, children }: { code?: string; children: ReactNode
   );
 }
 
+/** One row at every width: the words wrap beside RETRY, so the notice takes no more height than it has to. */
 export function OfflineNotice({ onRetry, text = copy.banner.offline }: { onRetry: () => void; text?: string }) {
   return (
-    <SbBox direction="row" gap="md" align="center" justify="between" wrap>
+    <SbBox direction="row" gap="md" align="center" justify="between">
       <Warning>{text}</Warning>
       <SbButton label={copy.banner.retry} onClick={onRetry} />
     </SbBox>

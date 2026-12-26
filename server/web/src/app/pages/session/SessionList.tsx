@@ -29,7 +29,8 @@ export function SessionList({ rows, selected, onSelect, wide }: ListProps) {
     );
   }
   return (
-    <SbScroll className="grow border-b border-sb-outline">
+    // In a window too short for the list and the form (`SessionForm`), it takes its own height and comes after the form.
+    <SbScroll className="grow border-b border-sb-outline [@container_session-room_(height<27rem)]:flex-none [@container_session-room_(height<27rem)]:border-t">
       <ul aria-label={words.exercisesLabel}>{items}</ul>
     </SbScroll>
   );

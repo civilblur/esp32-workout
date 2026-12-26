@@ -1,8 +1,8 @@
 /**
  * The session page (`WebSession.dc.html`, spec "The session page"): a header with IN PROGRESS or NOT STARTED over the
  * routine and its variant switch, then the exercises and the shared form. Wide (the menu rail's width too) the two
- * side by side; medium and phone the list scrolls in the room left and the form stays under it. Nothing on it is a
- * draft: leaving ends nothing and asks nothing.
+ * side by side; medium and phone the list scrolls in the room left and the form stays under it (`SessionForm`). Nothing
+ * on it is a draft: leaving ends nothing and asks nothing.
  */
 import { useId, useState } from 'react';
 
@@ -77,10 +77,11 @@ export function SessionPage({ route }: { route: SessionRoute }) {
           <SessionForm {...formProps} wide />
         </div>
       ) : (
-        <div data-layout="stacked" className="flex min-h-0 grow flex-col">
-          <SessionList rows={model.rows} selected={model.selected} onSelect={model.select} wide={false} />
-          <SessionForm {...formProps} wide={false} />
-        </div>
+        <SessionForm
+          {...formProps}
+          wide={false}
+          list={<SessionList rows={model.rows} selected={model.selected} onSelect={model.select} wide={false} />}
+        />
       )}
       {exercise && model.form && (
         <>

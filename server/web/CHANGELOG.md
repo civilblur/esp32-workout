@@ -9,6 +9,9 @@
 
 ### Added
 
+- End to end: `e2e/session.spec.ts` walks logging on the web at both sizes (and runs the local store suite on IndexedDB
+  in Chromium); `e2e/layout.spec.ts` checks the session and session detail pages, and the session page under the
+  offline banner in short windows.
 - Exercise picture upload: CHOOSE PICTURE in the exercise editor (and the routine editor's exercise fields) makes a
   square JPEG in the browser and uploads it; SAVE writes it as `picture_upload`, USE BUILT-IN / REMOVE PICTURE drop it.
   The web shows the upload wherever it shows an exercise's picture, the built-in one if it fails to load.
@@ -109,6 +112,9 @@
 
 ### Fixed
 
+- The session page in a short window (a phone on its side, the offline banner up): the list and the form scroll as one,
+  the form first, and LOG SET stays in view, clear of the banner.
+- The offline banner keeps its words and RETRY on one row on a phone.
 - The session detail page lists the versions of a set corrected more than once from the original on.
 - A refused picture upload frees the decoded picture at once.
 - A change of an exercise's picture status is announced to screen readers.
