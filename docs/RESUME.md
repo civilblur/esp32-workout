@@ -80,6 +80,14 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   (light off → screen off only at night; web media bar under NEXT; an Auto-dim page; HA unreachable → keep last values;
   the server's HA login by the login flow): 👉 owner to confirm.
 
+- **Screen settings on the board: on main and pushed** (merge aef9a7a; owner: "there's no brightness adjustment and
+  such?"). Settings → SCREEN: Brightness (10–100 %, live), Auto-dim (Dim after, Dim by, Sleep hours only; 60 s fade),
+  Screen off after (30 s–120 min or Never), Sleep (Off from / To). NERV OS's screen_schedule rules copied (backlight
+  11-bit LEDC at 25 kHz with its curve); a touch on a dark screen only wakes; a session keeps the screen on; rest end
+  and new notices wake it outside sleep hours. Device-only settings (NVS `display`). On the board (dc2a24e build).
+  Plan 6b still adds presence and light follow. 👉 Owner question in docs/features/display.md: auto-dim barely
+  visible at 10 % brightness (NERV's constants). Weight "chip" renamed "plate" (merge 280c3bb; wire `weight_chip`).
+
 ## Follow-ups (not started)
 
 - HOME, from its reviews: LAST SESSION column not aligned to a heat-map column (M2, needs a fixed hero width or a new
