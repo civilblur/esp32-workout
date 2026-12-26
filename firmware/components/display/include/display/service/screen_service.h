@@ -92,14 +92,15 @@ class ScreenService final : public ScreenControl {
   // its level; a new reference max applies at once and ends a preview. May come before start.
   void set_watched(const HaChoices& choices);
   // The sensor's state ("on" occupied, "off" vacant); unknown with no sensor, before its first state, for any other
-  // state (unavailable, unknown) and while Home Assistant is not connected (as last read): the other rules then apply.
+  // state (unavailable, unknown), while Home Assistant is not connected (as last read) and after it connects until the
+  // sensor's state comes or the quiet window (home_assistant::kHaQuietMs) ends: the other rules then apply.
   // Turning occupied (not when sent again) is an arrival: the screen wakes (not in the sleep hours). Vacant turns the
   // screen off after the screen timeout (kWakeWindowMs with Never), even while kept on.
   Presence get_presence() const;
   bool has_presence_sensor() const { return !presence_entity_id_.empty(); }  // set_watched's sensor
   // The sensor's last state, while Home Assistant is connected (as last read), was neither "on" nor "off"
-  // (unavailable, unknown): not before its first state, not while Home Assistant is away (the Presence sensor page
-  // tells those apart).
+  // (unavailable, unknown): not before its first state, not while Home Assistant is away or in the quiet window after
+  // it connects (the Presence sensor page tells those apart).
   bool is_presence_unavailable() const;
   // What the Presence sensor page shows changed: the sensor's state, or whether Home Assistant is connected (as the
   // service reads it). Not called by set_watched (the caller redraws).
@@ -153,9 +154,12 @@ class ScreenService final : public ScreenControl {
   bool is_kept_off_by_light() const;
   std::optional<uint16_t> get_local_minute() const;
   void post_tick_job();
-  // Home Assistant's status now: logged out drops the last states (fresh ones after the next login); a change of
-  // whether the light is available calls on_relative_light_changed.
+  // Home Assistant's status now (apply_ha_status when it changed), then the quiet window's end once it is over.
   void refresh_ha_status();
+  // Logged out drops the last states (fresh ones after the next login); connected starts the quiet window; a change of
+  // whether the light is available calls on_relative_light_changed.
+  void apply_ha_status(home_assistant::HaStatus status);
+  void end_quiet_window();
   void start_watch(std::string_view entity_id);
   void apply_entity_state(const home_assistant::EntityState& entity);
   void apply_presence_state(const home_assistant::EntityState& entity);
@@ -181,14 +185,17 @@ class ScreenService final : public ScreenControl {
   bool is_dim_in_sleep_hours_only_ = false;
   bool is_started_ = false;
   bool is_kept_on_ = false;
-  // The last refresh's sleep hours (none before the first: a start inside them is dark at once); their beginning keeps
-  // the last touch's wake window.
-  std::optional<bool> was_sleep_hours_;
+  // The last refresh's "due on" (false before the first: a start inside the sleep hours is dark at once); a lit screen
+  // that stops being due on keeps the last touch's wake window.
+  bool was_due_on_ = false;
   int64_t wake_until_ms_ = 0;
   // The watched entities (set_watched); empty = none. sun.sun is watched while light_entity_id_ is set.
   std::string presence_entity_id_;
   std::string light_entity_id_;
   home_assistant::HaStatus ha_status_ = home_assistant::HaStatus::logged_out;  // as last read
+  // Uptime the quiet window after Home Assistant connected ends; presence is unknown until then or until the sensor's
+  // state comes. nullopt: none running.
+  std::optional<int64_t> quiet_until_ms_;
   // The sensor's last state (unknown: none yet, or no value); get_presence reads it only while connected.
   Presence sensor_presence_ = Presence::unknown;
   bool is_presence_reported_ = false;  // the sensor sent a state (any) since it was set or since the last login
@@ -199,7 +206,8 @@ class ScreenService final : public ScreenControl {
   // (never dark at once); nullopt = from the last touch.
   std::optional<int64_t> unknown_since_ms_;
   // Uptime when presence became unknown from vacant on a dark screen: it stays dark (not lit by Never or kept on) until
-  // a touch or presence is known again; the wake window (an alert) still lights it.
+  // a touch, an arrival (the reference light turned on) or presence is known again; the wake window (an alert) still
+  // lights it.
   std::optional<int64_t> dark_held_since_ms_;
   int32_t backlight_pct_ = 100;  // the board starts with the backlight at full; a fade's end while it runs
   int32_t undimmed_pct_ = 100;   // backlight_pct_ without auto-dim
@@ -212,7 +220,6 @@ class ScreenService final : public ScreenControl {
   std::optional<LightReading> light_;  // the light's last real level; nullopt until it reports
   bool is_light_reported_ = false;     // its last state was a real one (not unavailable or unknown)
   bool is_night_ = false;              // sun.sun's last state is kNightState
-  bool was_kept_off_by_light_ = false;
 };
 
 }  // namespace display

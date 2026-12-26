@@ -1,5 +1,4 @@
 // The Presence sensor page's view and SCREEN's Presence sensor row: see display/ui/presence_views.h.
-#include <array>
 #include <string_view>
 
 #include "copy/copy.h"
@@ -8,19 +7,15 @@
 #include "display/ui/presence_views.h"
 #include "home_assistant/model/entity_domains.h"
 #include "home_assistant/ui/entity_picker_view.h"
+#include "view_text.h"
 
 namespace display::ui {
 namespace {
 
 using copy::CopyId;
 using home_assistant::HaStatus;
-
-std::string get_text(CopyId id) { return std::string(copy::get_copy(id, copy::Language::en)); }
-
-std::string format_text(CopyId id, const std::string& value) {
-  const std::array<std::string_view, 1> values{value};
-  return copy::format_copy(id, copy::Language::en, values);
-}
+using text::format_text;
+using text::get_text;
 
 // What the sensor does: it wakes the screen, not in the sleep hours unless STAY ON WHILE SOMEONE IS THERE is on.
 std::vector<ScreenNote> make_wake_notes(const DisplaySchedule& schedule) {

@@ -63,6 +63,10 @@ class ScreenSettingsController {
   // it and opens the Home Assistant page.
   void open_picker(const home_assistant::PickerSpec& spec, std::optional<std::string> selected_id,
                    std::function<void(std::optional<home_assistant::EntityOption>)> on_pick);
+  // open_picker with the choice in `member` now (a pick since the page opened included) marked; a pick stores it
+  // (write_choices), then `then` runs.
+  void pick_choice(const home_assistant::PickerSpec& spec,
+                   std::optional<home_assistant::EntityOption> display::HaChoices::* member, std::function<void()> then);
   std::function<void()> make_back();
   std::function<void()> post(std::function<void()> then);  // from the main loop, never inside a tap's own event
   void leave_light_follow();

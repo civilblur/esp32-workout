@@ -8,18 +8,14 @@
 #include "display/model/display_brightness.h"
 #include "display/model/screen_timeout.h"
 #include "display/ui/screen_views.h"
+#include "view_text.h"
 
 namespace display::ui {
 namespace {
 
 using copy::CopyId;
-
-std::string get_text(CopyId id) { return std::string(copy::get_copy(id, copy::Language::en)); }
-
-std::string format_text(CopyId id, const std::string& value) {
-  const std::array<std::string_view, 1> values{value};
-  return copy::format_copy(id, copy::Language::en, values);
-}
+using text::format_text;
+using text::get_text;
 
 // Seconds as the steppers say them: under a minute "30 s", then whole minutes ("60 s" stays, as on
 // esp32-music-display's lists: 60 s, then 5 min).

@@ -1,5 +1,4 @@
-// Copied from esp32-music-display tests/host/screen_schedule/presence_test.cpp at 63816ace; changed: namespace display;
-// is_presence_sensor's case waits for plan 6b.
+// Copied from esp32-music-display tests/host/screen_schedule/presence_test.cpp at 63816ace; changed: namespace display.
 #include "display/model/presence.h"
 
 #include <doctest/doctest.h>

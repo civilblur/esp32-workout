@@ -1,7 +1,6 @@
 // The light follow page's view, the Brightness page's Light follow row and SCREEN's Follows light: see
 // display/ui/light_follow_views.h and display/ui/screen_views.h.
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <string_view>
 
@@ -10,23 +9,19 @@
 #include "display/ui/light_follow_views.h"
 #include "display/ui/screen_views.h"
 #include "home_assistant/model/entity_domains.h"
+#include "view_text.h"
 
 namespace display::ui {
 namespace {
 
 using copy::CopyId;
 using home_assistant::HaStatus;
+using text::format_text;
+using text::get_text;
 
 constexpr int32_t kReferenceMaxMinPct = 1;
 constexpr int32_t kReferenceMaxMaxPct = 100;
 constexpr int32_t kLightMaxPct = 100;
-
-std::string get_text(CopyId id) { return std::string(copy::get_copy(id, copy::Language::en)); }
-
-std::string format_text(CopyId id, const std::string& value) {
-  const std::array<std::string_view, 1> values{value};
-  return copy::format_copy(id, copy::Language::en, values);
-}
 
 // The unit after a number, as the copy's "{0} %" has it.
 std::string get_percent_unit() { return std::string(copy::split_copy(CopyId::percent, copy::Language::en).after); }

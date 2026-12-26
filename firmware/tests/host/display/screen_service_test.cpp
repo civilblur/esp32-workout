@@ -422,7 +422,7 @@ TEST_CASE("presence unavailable falls back to the timeout") {
   CHECK(f.service.is_backlight_on());  // the session hold, as without a sensor
 }
 
-TEST_CASE("presence is unknown while Home Assistant is not connected, and its state counts again on connect") {
+TEST_CASE("presence is unknown while Home Assistant is not connected, and an old on lights no room after a reconnect") {
   ScreenFixture f;
   start_with_presence_sensor(f);
   f.service.write_timeout_s(10 * 60);
@@ -440,16 +440,56 @@ TEST_CASE("presence is unknown while Home Assistant is not connected, and its st
   f.ha.status = home_assistant::HaStatus::connecting;
   f.idle_ms(1'000);
   CHECK(f.service.get_presence() == display::Presence::unknown);
-  // Connected again: HaService sends no state that didn't change, so the sensor's last state is its state now.
+  // Connected again: the sensor's old "on" may be out of date (the person left meanwhile); HaService sends the states
+  // that changed again within the quiet window, so presence stays unknown until then.
   f.ha.status = home_assistant::HaStatus::connected;
   f.idle_ms(1'000);
-  CHECK(f.service.get_presence() == display::Presence::occupied);
-  CHECK(f.service.is_backlight_on());  // occupied: the timeout doesn't run
-  report_presence(f, "off", true);  // a changed state sent again: the room is vacant from now
-  f.idle_ms(kTimeoutMs - 1'000);
-  CHECK(f.service.is_backlight_on());
-  f.idle_ms(1'000);
+  CHECK(f.service.get_presence() == display::Presence::unknown);
+  CHECK_FALSE(f.service.is_backlight_on());  // the old on doesn't light the dark room
+  report_presence(f, "off", true);  // the changed state sent again: the room emptied meanwhile
+  CHECK(f.service.get_presence() == display::Presence::vacant);
   CHECK_FALSE(f.service.is_backlight_on());
+  f.idle_ms(home_assistant::kHaQuietMs + kTimeoutMs);
+  CHECK_FALSE(f.service.is_backlight_on());
+}
+
+TEST_CASE("after a reconnect the sensor's unchanged state counts once the quiet window has passed") {
+  ScreenFixture f;
+  start_with_presence_sensor(f);
+  f.service.write_timeout_s(30);
+  f.touch_idle_ms = kLongIdleMs;
+  report_presence(f, "on");
+  f.ha.status = home_assistant::HaStatus::unreachable;
+  f.idle_ms(32'000);
+  REQUIRE_FALSE(f.service.is_backlight_on());  // presence unknown: the timeout ran from when it became unknown
+  f.ha.status = home_assistant::HaStatus::connected;
+  f.idle_ms(1'000);  // the tick reads the status: the quiet window starts
+  f.idle_ms(home_assistant::kHaQuietMs - 100);
+  CHECK(f.service.get_presence() == display::Presence::unknown);
+  CHECK_FALSE(f.service.is_backlight_on());
+  f.idle_ms(1'100);  // the first tick after the window: nothing sent again, so the sensor's state hasn't changed
+  CHECK(f.service.get_presence() == display::Presence::occupied);
+  CHECK(f.service.is_backlight_on());  // someone is there: the timeout doesn't run
+}
+
+TEST_CASE("after a reconnect a state sent again within the quiet window counts at once") {
+  ScreenFixture f;
+  start_with_presence_sensor(f);
+  f.service.write_timeout_s(30);
+  f.touch_idle_ms = kLongIdleMs;
+  report_presence(f, "off");
+  f.ha.status = home_assistant::HaStatus::unreachable;
+  f.idle_ms(32'000);
+  REQUIRE_FALSE(f.service.is_backlight_on());
+  f.ha.status = home_assistant::HaStatus::connected;
+  // Someone came in while Home Assistant was away. A state sent again is no arrival, though that shows little here:
+  // occupied stops the timeout anyway (GLOSSARY "Sent again").
+  report_presence(f, "on", true);
+  CHECK(f.service.get_presence() == display::Presence::occupied);
+  CHECK(f.service.is_backlight_on());
+  f.idle_ms(home_assistant::kHaQuietMs + 10 * 60'000);
+  CHECK(f.service.get_presence() == display::Presence::occupied);
+  CHECK(f.service.is_backlight_on());
 }
 
 TEST_CASE("Home Assistant drop while vacant falls back") {
@@ -465,7 +505,7 @@ TEST_CASE("Home Assistant drop while vacant falls back") {
   f.idle_ms(10 * 60'000);
   CHECK_FALSE(f.service.is_backlight_on());  // a dark screen stays dark, though Never keeps a lit one on
   f.ha.status = home_assistant::HaStatus::connected;
-  f.idle_ms(1'000);
+  f.idle_ms(1'000 + home_assistant::kHaQuietMs);  // nothing sent again in the quiet window: the sensor's off counts
   CHECK(f.service.get_presence() == display::Presence::vacant);
   CHECK_FALSE(f.service.is_backlight_on());  // vacant again on a dark screen: it stays dark
   f.ha.status = home_assistant::HaStatus::unreachable;
@@ -475,10 +515,10 @@ TEST_CASE("Home Assistant drop while vacant falls back") {
   f.idle_ms(5 * 60'000);
   CHECK(f.service.is_backlight_on());  // the other rules: Never keeps it on, not the vacant room's 30 s
   f.ha.status = home_assistant::HaStatus::connected;
-  f.idle_ms(1'000);
+  f.idle_ms(1'000 + home_assistant::kHaQuietMs);
   REQUIRE(f.service.get_presence() == display::Presence::vacant);
   f.idle_ms(29'000);
-  CHECK(f.service.is_backlight_on());  // the vacancy counts from the connect
+  CHECK(f.service.is_backlight_on());  // the vacancy counts from the quiet window's end
   f.idle_ms(1'100);
   CHECK_FALSE(f.service.is_backlight_on());
 }
@@ -501,6 +541,23 @@ TEST_CASE("Home Assistant drop keeps a dark vacant room dark, kept on or not, un
   CHECK(f.service.is_backlight_on());  // then the session hold keeps it on
 }
 
+TEST_CASE("the reference light turning on lights a screen held dark when the sensor went unavailable") {
+  ScreenFixture f;
+  f.service.start();
+  f.service.set_watched({.presence = screen_test::make_option(screen_test::kSensorId, "Office presence"),
+                         .light = screen_test::make_option(screen_test::kLightId, "Office")});
+  screen_test::report_light(f, 0);  // by day: the light off doesn't keep the screen off
+  f.touch_idle_ms = kLongIdleMs;
+  report_presence(f, "off");
+  f.idle_ms(31'000);
+  REQUIRE_FALSE(f.service.is_backlight_on());
+  report_presence(f, "unavailable");  // vacant before on a dark screen: it stays dark
+  f.idle_ms(5 * 60'000);
+  REQUIRE_FALSE(f.service.is_backlight_on());
+  screen_test::report_light(f, 200);  // someone walks in and turns the light on: an arrival
+  CHECK(f.service.is_backlight_on());
+}
+
 TEST_CASE("only a real off counts") {
   ScreenFixture f;
   start_with_presence_sensor(f);
@@ -517,7 +574,7 @@ TEST_CASE("only a real off counts") {
   f.idle_ms(5 * 60'000);
   CHECK(f.service.is_backlight_on());
   f.ha.status = home_assistant::HaStatus::connected;
-  f.idle_ms(1'000);
+  f.idle_ms(1'000 + home_assistant::kHaQuietMs);
   CHECK(f.service.get_presence() == display::Presence::unknown);  // the sensor's last state was no value
   report_presence(f, "off");
   f.idle_ms(29'000);
@@ -732,6 +789,31 @@ TEST_CASE("the sleep hours starting long after the last touch turn the screen of
   f.idle_ms(10 * 60'000);
   f.local_minute = 23 * 60;
   f.service.refresh_backlight();
+  CHECK_FALSE(f.service.is_backlight_on());
+}
+
+TEST_CASE("a lit screen that stops being due on keeps the wake window from the last touch") {
+  ScreenFixture f;
+  (void)f.settings().write_setting(display::kScheduleEnabledSetting, true);
+  (void)f.settings().write_setting(display::kScheduleOnWhileOccupiedSetting, true);
+  f.local_minute = 3 * 60;  // started in the sleep hours: no wake since
+  start_with_presence_sensor(f);
+  report_presence(f, "on");  // STAY ON WHILE SOMEONE IS THERE keeps the sleep hours lit
+  REQUIRE(f.service.is_backlight_on());
+  f.idle_ms(5 * 60'000);
+  f.touch();
+
+  SUBCASE("STAY ON WHILE SOMEONE IS THERE turned off") {
+    display::DisplaySchedule schedule = f.service.get_schedule();
+    schedule.is_on_while_occupied = false;
+    f.service.write_schedule(schedule);
+  }
+  SUBCASE("the sensor cleared") { f.service.set_watched({}); }
+
+  CHECK(f.service.is_backlight_on());  // not black under the finger
+  f.idle_ms(29'000);
+  CHECK(f.service.is_backlight_on());
+  f.idle_ms(1'100);  // 30 s after the touch
   CHECK_FALSE(f.service.is_backlight_on());
 }
 

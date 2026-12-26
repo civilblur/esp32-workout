@@ -156,8 +156,10 @@ occupied, `off` vacant; any other state (`unavailable`, `unknown`) and Home Assi
 unreachable, logged out) are **unknown**: never vacant and no last state kept, so the other rules apply (the timeout
 from the last touch, or from when presence became unknown while lit: never dark at once; sleep hours; auto-dim; the
 session hold; Never stays on). A screen that is dark when a vacant room's presence becomes unknown stays dark, until
-a touch. Connected again, the sensor's state counts again (Home Assistant sends again only states that changed): a
-vacancy counts from then on a lit screen (a dark one stays dark), and an occupied state sent again is no arrival. The
+a touch or an arrival (the reference light turned on). Connected again, presence stays unknown until the sensor's
+state comes or the quiet window (3 s) ends, then the sensor's state counts again (Home Assistant sends again only
+states that changed, so an old `on` never lights a room emptied meanwhile): a vacancy counts from then on a lit screen
+(a dark one stays dark), and an occupied state sent again is no arrival. The
 choices are kept while logged out. Only a real `off` turns the screen off. Unknown or off → on is an arrival: the screen wakes at the auto-dim level where auto-dim applies, else the
 brightness; the timeout counts from then; not in the sleep hours unless STAY ON WHILE SOMEONE IS THERE.
 

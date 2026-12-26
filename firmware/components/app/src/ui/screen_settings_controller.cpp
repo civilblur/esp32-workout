@@ -111,6 +111,18 @@ void ScreenSettingsController::open_picker(const home_assistant::PickerSpec& spe
                                      });
 }
 
+void ScreenSettingsController::pick_choice(const home_assistant::PickerSpec& spec,
+                                           std::optional<home_assistant::EntityOption> display::HaChoices::* member,
+                                           std::function<void()> then) {
+  std::optional<std::string> selected_id;
+  if (choices_.*member) selected_id = std::string((choices_.*member)->entity_id);
+  open_picker(spec, std::move(selected_id),
+              [this, member, then = std::move(then)](std::optional<home_assistant::EntityOption> option) {
+                write_choices([&option, member](display::HaChoices& choices) { choices.*member = std::move(option); });
+                then();
+              });
+}
+
 display::ui::LightFollowView ScreenSettingsController::make_light_follow_view() {
   const std::weak_ptr<bool> alive = alive_;
   const display::HaChoices& choices = choices_;
@@ -120,17 +132,10 @@ display::ui::LightFollowView ScreenSettingsController::make_light_follow_view() 
     open_brightness();
   });
   view.on_light = post([this] {
-    // The light chosen now (a pick since the page opened included): the picker marks it.
-    std::optional<std::string> light_id;
-    if (choices_.light) light_id = std::string(choices_.light->entity_id);
-    open_picker(display::ui::make_reference_light_picker_spec(), std::move(light_id),
-                [this](std::optional<home_assistant::EntityOption> option) {
-                  write_choices([&option](display::HaChoices& choices) { choices.light = std::move(option); });
-                  if (ports_.log) {
-                    ports_.log(choices_.light ? "screen: reference light set" : "screen: no reference light");
-                  }
-                  refresh_light_follow();
-                });
+    pick_choice(display::ui::make_reference_light_picker_spec(), &display::HaChoices::light, [this] {
+      if (ports_.log) ports_.log(choices_.light ? "screen: reference light set" : "screen: no reference light");
+      refresh_light_follow();
+    });
   });
   // REFERENCE MAX: the level the light would give, then the choice stored.
   view.reference_max.on_slide = [this, alive](int32_t pct) {
@@ -212,14 +217,8 @@ display::ui::PresenceSensorView ScreenSettingsController::make_presence_sensor_v
   display::ui::PresenceSensorView view = display::ui::make_presence_sensor_view(ports_.screen, choices_);
   view.on_back = make_back();
   view.on_sensor = post([this] {
-    // The sensor chosen now (a pick since the page opened included): the picker marks it.
-    std::optional<std::string> sensor_id;
-    if (choices_.presence) sensor_id = std::string(choices_.presence->entity_id);
-    open_picker(display::ui::make_presence_sensor_picker_spec(), std::move(sensor_id),
-                [this](std::optional<home_assistant::EntityOption> option) {
-                  write_choices([&option](display::HaChoices& choices) { choices.presence = std::move(option); });
-                  refresh_presence_sensor();
-                });
+    pick_choice(display::ui::make_presence_sensor_picker_spec(), &display::HaChoices::presence,
+                [this] { refresh_presence_sensor(); });
   });
   return view;
 }

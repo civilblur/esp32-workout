@@ -33,8 +33,8 @@ Worked out every second and on every change; the board is given a level only whe
 
 - **Brightness** 10–100 % in 5 % steps (default 100). The slider shows its level at once and stores on release; a lost
   release ends the preview 2 s after the last touch.
-- **Screen off after** 30 s, 60 s, 5 min, 10 min, 60 min, 120 min, Never (default Never: always on). A stepper in the
-  SCREEN list, stored at once.
+- **Screen off after** 30 s, 60 s, 5 min, 10 min, 60 min, 120 min, Never (default Never: always on; a vacant room
+  still turns it off after 30 s). A stepper in the SCREEN list, stored at once.
 - **Auto-dim**: DIM AFTER Never (default), 15 s, 30 s, 60 s, 5 min, 10 min; DIM BY 25 %, 50 %, 75 % of the brightness,
   or Lowest (5 %, the default); rounded down to 5 %, never below 5 %, always a step below the brightness. SLEEP HOURS
   ONLY dims only in the sleep hours. The page's line says what will happen: "Fades to 35 % over a minute.", "The
@@ -44,9 +44,10 @@ Worked out every second and on every change; the board is given a level only whe
   23:00–07:00). The row reads `23:00–07:00` or `Off`. While the clock is not set the screen counts as on ("The schedule
   starts once the clock is set."); equal times keep it on. A schedule that puts now into the sleep hours opens the
   wake window first, so the page doesn't go black while it is set.
-- **The sleep hours beginning** (OFF FROM, or the clock first set inside them) while the screen is lit keep it for
-  the wake window from the last touch, so it never goes black under a moving finger (new here: esp32-music-display
-  goes dark at once). A start inside the sleep hours is dark at once.
+- **Never black under a finger:** whenever a lit screen stops being due on (the sleep hours begin or the clock is
+  first set inside them, the light starts to keep it off, STAY ON WHILE SOMEONE IS THERE turned off or the sensor
+  cleared in the sleep hours, ‹ HOME from the session screen), it stays lit for the wake window from the last touch
+  (new here: esp32-music-display did this for the light only). A start inside the sleep hours is dark at once.
 - **HOME's first show** counts as the last touch: the boot and a Wi-Fi join may take longer than a short Screen off
   after.
 - **A touch on a dark screen** only wakes it: the wake overlay (black, on LVGL's top layer) takes the press; the finger
@@ -94,10 +95,12 @@ Whether someone is in the room, from the presence sensor: a binary sensor with d
   (connecting, unreachable, logged out). Never taken as vacant, and no last state is kept: the screen works as without
   a sensor (screen timeout, sleep hours, auto-dim, the session hold). The timeout counts from the last touch, or from
   when presence became unknown while lit, so it never goes dark at once.
-- **A dark screen when a vacant room's presence becomes unknown** stays dark until a touch (also with Never or kept
-  on). An alert still lights it for the alert wake.
-- **Connected again**, the sensor's last state counts (HaService sends again only states that changed). A vacancy
-  counts from that moment on a lit screen, and from the last touch on a dark one.
+- **A dark screen when a vacant room's presence becomes unknown** stays dark until a touch or an arrival (the
+  reference light turned on), also with Never or kept on. An alert still lights it for the alert wake.
+- **Connected again**, presence stays unknown until the sensor's state comes (sent again: it changed meanwhile) or
+  the quiet window (`kHaQuietMs`, 3 s) ends; then the last state counts (unchanged: HaService sends again only states
+  that changed). So an `on` from before the dropout never lights a room the person left meanwhile. A vacancy counts
+  from that moment on a lit screen, and from the last touch on a dark one.
 - **Arrival:** turning occupied (from vacant or unknown, not when sent again) counts as a touch for the screen timeout,
   so the screen wakes. Where auto-dim applies and there was no touch for DIM AFTER, it wakes dimmed. Not in the sleep
   hours unless STAY ON WHILE SOMEONE IS THERE, and not while the light keeps the screen off.
@@ -148,7 +151,7 @@ Whether someone is in the room, from the presence sensor: a binary sensor with d
 | Key | Value |
 | --- | --- |
 | `brightness_pct` | 10–100 (default 100) |
-| `timeout_s` | 30, 60, 300, 600, 3600, 7200 or 0 = always on (default 0) |
+| `timeout_s` | 30, 60, 300, 600, 3600, 7200 or 0 = Never (default 0) |
 | `auto_dim_s` | 0 = never, 15, 30, 60, 300, 600 (default 0) |
 | `auto_dim_by_pct` | 25, 50, 75 or 0 = lowest (default 0) |
 | `dim_sleep_only` | SLEEP HOURS ONLY, `1` / `0` (default 0) |
