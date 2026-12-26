@@ -13,6 +13,9 @@ pub const FUTURE_MS: i64 = 300_000;
 pub const PULL_DEFAULT: usize = 200;
 pub const PULL_MAX: usize = 500;
 pub const MAX_HA_OPTIONS_BYTES: usize = 262_144;
+/// One uploaded picture, and all of them together.
+pub const MAX_PICTURE_BYTES: usize = 262_144;
+pub const MAX_PICTURES_BYTES: i64 = 67_108_864;
 /// How deep a web write's `data` may nest (`data_depth`).
 pub const MAX_DATA_DEPTH: usize = 16;
 /// An exercise's how-to (`data.how`), in UTF-8 bytes, as the web app and the device count text.
@@ -89,6 +92,11 @@ pub struct WebWriteRequest {
 pub struct WebWriteResponse {
     pub records: Vec<PulledRecord>,
     pub db_id: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PictureResponse {
+    pub picture_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

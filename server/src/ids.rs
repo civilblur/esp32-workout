@@ -14,8 +14,8 @@ pub fn random_hex(bytes: usize) -> String {
     hex(&buf)
 }
 
-pub fn sha256_hex(s: &str) -> String {
-    hex(&Sha256::digest(s.as_bytes()))
+pub fn sha256_hex(data: impl AsRef<[u8]>) -> String {
+    hex(&Sha256::digest(data.as_ref()))
 }
 
 /// Exactly 32 characters of `[0-9a-f]`.
@@ -27,5 +27,5 @@ pub fn is_id(s: &str) -> bool {
 
 /// First 32 hex characters of SHA-256 of `sibyl-seed/<kind>/<slug>`.
 pub fn seed_id(kind: &str, slug: &str) -> String {
-    sha256_hex(&format!("sibyl-seed/{kind}/{slug}"))[..32].to_string()
+    sha256_hex(format!("sibyl-seed/{kind}/{slug}"))[..32].to_string()
 }
