@@ -30,7 +30,8 @@
   [data-component="SbPage"] [data-part="column"] > [data-part="header"] {
     position: sticky;
     top: 0;
-    z-index: 1;
+    /* Over a chart's tooltip (1), which scrolls under it. */
+    z-index: 2;
     margin-top: calc(-1 * var(--sb-space-lg));
     padding-top: var(--sb-space-lg);
     background: rgb(var(--sb-color-surface));
@@ -101,7 +102,8 @@
   [data-component="SbPage"] > [data-part="bar"] {
     position: sticky;
     top: 0;
-    z-index: 1;
+    /* Over a chart's tooltip (1), which scrolls under it. */
+    z-index: 2;
     display: flex;
     align-items: center;
     justify-content: space-between;

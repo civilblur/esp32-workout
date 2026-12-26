@@ -147,3 +147,16 @@ test('with motion a closed layer fades out as a copy: the focus is back and the 
   expect(document.querySelector('dialog')).toBeNull();
   vi.useRealTimers();
 });
+
+test("a leaving copy placed in an open layer fades as a scrim; the layer's own grow-in rule does not take it", () => {
+  const modal = readFileSync(join(import.meta.dirname, '../../foundation/modal.css'), 'utf8');
+  expect(modal).toContain('dialog.sb-modal[open]:not([data-phone]) > :not([data-leaving]) {');
+  expect(modal).not.toMatch(/dialog\.sb-modal\[open\]:not\(\[data-phone\]\) > \* \{/);
+});
+
+test('the page header and the phone bar are drawn over a chart tooltip (z-index 2 over 1)', () => {
+  const page = readFileSync(join(import.meta.dirname, '../SbPage/SbPage.css'), 'utf8');
+  const chart = readFileSync(join(import.meta.dirname, '../../foundation/chart/chart.css'), 'utf8');
+  expect(page.match(/position: sticky;\s+top: 0;\s+(?:\/\*[^*]*\*\/\s+)?z-index: (\d)/g)?.map((rule) => rule.slice(-1))).toEqual(['2', '2']);
+  expect(chart).toMatch(/\.sb-chart-tooltip \{[^}]*z-index: 1;/);
+});
