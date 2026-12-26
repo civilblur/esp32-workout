@@ -18,10 +18,11 @@
 //   session.dumbbell_no_handle  too few handles
 //   session.dumbbell_more       ENTERED's + at 8 kg: 9.25 kg, short of 0.5s, NEAREST YOU CAN LOAD; only the drawing
 //                               redraws while the plates move; a fast run of taps ends exact (at rest)
-//   session.dumbbell_more_mid   the same, 120 ms into the run: the new 0.5 sliding on, dashed
+//   session.dumbbell_more_mid   the same, 50 ms into the run: the new 0.5 sliding on, dashed
 //   session.dumbbell_less       ENTERED's - at 8 kg: 7.25 kg, exact, no USE (at rest)
-//   session.dumbbell_less_mid   the same, 90 ms in: the 0.5 coming off, fading
-//   session.dumbbell_swap_mid   + at 10.25 kg: the 0.5s off, then the 2.5 on; 200 ms in, the 2.5 going on
+//   session.dumbbell_less_mid   the same, 50 ms in: the 0.5 coming off, fading
+//   session.dumbbell_swap_mid   + at 10.25 kg: the 0.5s off, then the 2.5 on; 60 ms in, the 0.5s coming off
+//   session.dumbbell_swap_on_mid  the same, 180 ms in: the 2.5 going on
 //   session.howto           the how-to button: HOW TO · SHOULDER PRESS, the picture, NOTE beside it, STEPS under it;
 //                           × closes
 //   session.howto_no_note   no note: no NOTE, STEPS beside the picture
@@ -980,10 +981,11 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.dumbbell_heavy", open_dumbbell_heavy);
   add_sim_scenario(scenarios, "session.dumbbell_no_handle", open_dumbbell_no_handle);
   add_sim_scenario(scenarios, "session.dumbbell_more", open_dumbbell_more);
-  add_sim_scenario(scenarios, "session.dumbbell_more_mid", open_dumbbell_more_tap, 120);
+  add_sim_scenario(scenarios, "session.dumbbell_more_mid", open_dumbbell_more_tap, 50);
   add_sim_scenario(scenarios, "session.dumbbell_less", open_dumbbell_less);
-  add_sim_scenario(scenarios, "session.dumbbell_less_mid", open_dumbbell_less, 90);
-  add_sim_scenario(scenarios, "session.dumbbell_swap_mid", open_dumbbell_swap, 200);
+  add_sim_scenario(scenarios, "session.dumbbell_less_mid", open_dumbbell_less, 50);
+  add_sim_scenario(scenarios, "session.dumbbell_swap_mid", open_dumbbell_swap, 60);
+  add_sim_scenario(scenarios, "session.dumbbell_swap_on_mid", open_dumbbell_swap, 180);
   add_sim_scenario(scenarios, "session.howto", open_how_to);
   add_sim_scenario(scenarios, "session.howto_no_note", open_how_to_no_note);
   add_sim_scenario(scenarios, "session.howto_scroll", open_how_to_scroll);
