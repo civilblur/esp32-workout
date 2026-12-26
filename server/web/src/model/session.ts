@@ -2,19 +2,13 @@
  * The session page's rules: the port of the device's `session/src/model/session_rules.cpp`, `rest_timer.cpp` and the
  * rules of `app/src/ui/session_controller.cpp`. Every time is the caller's `nowMs` (the server's time).
  */
-import { isReadableExercise, isSetCounted } from "./counted";
-import { localDay } from "./days";
-import { newId } from "./ids";
-import type {
-  Exercise,
-  ExerciseItem,
-  LoggedSet,
-  Routine,
-  Session,
-} from "./records";
-import type { Snapshot } from "./replica";
-import { sessionItems, variantName } from "./suggestion";
-import { runningSession } from "./summary";
+import { isReadableExercise, isSetCounted } from './counted';
+import { localDay } from './days';
+import { newId } from './ids';
+import type { Exercise, ExerciseItem, LoggedSet, Routine, Session } from './records';
+import type { Snapshot } from './replica';
+import { sessionItems, variantName } from './suggestion';
+import { runningSession } from './summary';
 
 export const WEIGHT_STEP_G = 250;
 export const MAX_WEIGHT_G = 500_000;
@@ -42,9 +36,7 @@ function setsOf(s: Snapshot): LoggedSet[] {
 
 /** A deleted exercise is offered no more; the sets it has still count. */
 function findOffered(s: Snapshot, exerciseId: string): Exercise | undefined {
-  return s.exercises.find(
-    (e) => e.id === exerciseId && !e.hidden && isReadableExercise(e),
-  );
+  return s.exercises.find((e) => e.id === exerciseId && !e.hidden && isReadableExercise(e));
 }
 
 /**
@@ -59,16 +51,11 @@ export function sessionRows(
   sessionId: string | null,
 ): SessionRow[] {
   const rows: SessionRow[] = [];
-  const add = (
-    exerciseId: string,
-    item: ExerciseItem | null,
-    tag: string | null,
-  ) => {
+  const add = (exerciseId: string, item: ExerciseItem | null, tag: string | null) => {
     const exercise = findOffered(s, exerciseId);
     if (!exercise) return;
     const { sets, reps, restS } = item ?? exercise;
-    const done =
-      sessionId === null ? 0 : countSetsDone(s, sessionId, exerciseId);
+    const done = sessionId === null ? 0 : countSetsDone(s, sessionId, exerciseId);
     rows.push({ exercise, sets, reps, restS, tag, done });
   };
   const logged = sessionId === null ? [] : loggedExerciseIds(s, sessionId);
@@ -76,40 +63,29 @@ export function sessionRows(
   if (routine) {
     const variant = routine.variants[variantIndex] ?? [];
     for (const item of sessionItems(routine, variantIndex)) {
-      add(
-        item.exerciseId,
-        item,
-        variant.includes(item) ? variantName(routine, variantIndex) : null,
-      );
+      add(item.exerciseId, item, variant.includes(item) ? variantName(routine, variantIndex) : null);
     }
   }
-  if (rows.length === 0) {
+  if (!routine || rows.length === 0) {
     for (const id of logged) add(id, null, null);
     return rows;
   }
   const listed = new Set(rows.map((row) => row.exercise.id));
   for (const id of logged) {
     if (listed.has(id)) continue;
-    const at = routine!.variants.findIndex((items) =>
-      items.some((item) => item.exerciseId === id),
-    );
-    const item = routine!.variants[at]?.find((each) => each.exerciseId === id);
-    add(id, item ?? null, item ? variantName(routine!, at) : null);
+    // From the first variant that names it; the routine may no longer name it at all.
+    const named = routine.variants.flatMap((items, at) => items.map((item) => ({ item, at })));
+    const found = named.find(({ item }) => item.exerciseId === id);
+    add(id, found?.item ?? null, found ? variantName(routine, found.at) : null);
   }
   return rows;
 }
 
 /** The row tapped, else the first with sets left, else the first (`find_selected`). */
-export function findSelected(
-  rows: SessionRow[],
-  tappedId: string | null,
-): number {
+export function findSelected(rows: SessionRow[], tappedId: string | null): number {
   const tapped = rows.findIndex((row) => row.exercise.id === tappedId);
   if (tapped >= 0) return tapped;
-  return Math.max(
-    0,
-    rows.findIndex((row) => row.done < row.sets),
-  );
+  return Math.max(0, rows.findIndex((row) => row.done < row.sets));
 }
 
 /**
@@ -127,40 +103,18 @@ export function prefill(
   const other = counted.findLast((set) => set.sessionId !== sessionId);
   // Every visible set of a counted session counts.
   const source = other
-    ? (sets.findLast(
-        (set) =>
-          !set.hidden &&
-          set.sessionId === other.sessionId &&
-          set.setNo === setNumber,
-      ) ?? other)
+    ? (sets.findLast((set) => !set.hidden && set.sessionId === other.sessionId && set.setNo === setNumber) ?? other)
     : counted.at(-1);
-  return source
-    ? { weightG: source.weightG, reps: source.reps }
-    : { weightG: row.exercise.weightG, reps: row.reps };
+  return source ? { weightG: source.weightG, reps: source.reps } : { weightG: row.exercise.weightG, reps: row.reps };
 }
 
-export function countSetsDone(
-  s: Snapshot,
-  sessionId: string,
-  exerciseId: string,
-): number {
-  return s.sets.filter(
-    (set) =>
-      !set.hidden &&
-      set.sessionId === sessionId &&
-      set.exerciseId === exerciseId,
-  ).length;
+export function countSetsDone(s: Snapshot, sessionId: string, exerciseId: string): number {
+  return s.sets.filter((set) => !set.hidden && set.sessionId === sessionId && set.exerciseId === exerciseId).length;
 }
 
 /** In first-logged order. Undone sets too: an exercise whose only set was undone stays, to be logged again. */
 export function loggedExerciseIds(s: Snapshot, sessionId: string): string[] {
-  return [
-    ...new Set(
-      setsOf(s).flatMap((set) =>
-        set.sessionId === sessionId ? [set.exerciseId] : [],
-      ),
-    ),
-  ];
+  return [...new Set(setsOf(s).flatMap((set) => set.sessionId === sessionId ? [set.exerciseId] : []))];
 }
 
 export interface LogSetRequest {
@@ -175,7 +129,7 @@ export interface LogSetRequest {
 /** A record to enqueue; a new one's patch is its whole data. */
 export interface NewRecord {
   id: string;
-  kind: "set" | "session";
+  kind: 'set' | 'session';
   patch: Record<string, unknown>;
 }
 
@@ -190,15 +144,12 @@ export function planLogSet(
   makeId: () => string = newId,
 ): { session: NewRecord | null; set: NewRecord } {
   const running = runningSession(s, nowMs);
-  const joined =
-    running && running.routineId === request.routineId
-      ? running.sessionId
-      : null;
+  const joined = running && running.routineId === request.routineId ? running.sessionId : null;
   const session: NewRecord | null =
     joined === null
       ? {
           id: makeId(),
-          kind: "session",
+          kind: 'session',
           patch: {
             routine_id: request.routineId,
             variant: request.variantIndex < 0 ? null : request.variantIndex + 1,
@@ -210,7 +161,7 @@ export function planLogSet(
   const sessionId = joined ?? session!.id;
   const set: NewRecord = {
     id: makeId(),
-    kind: "set",
+    kind: 'set',
     patch: {
       session_id: sessionId,
       exercise_id: request.exerciseId,
@@ -223,47 +174,28 @@ export function planLogSet(
   return { session, set };
 }
 
+/** The session's last counted set, of any exercise: the one its rest runs from (`restEndMs`). */
+export function lastCountedSetOf(s: Snapshot, sessionId: string): LoggedSet | null {
+  return setsOf(s).findLast((set) => set.sessionId === sessionId && isSetCounted(s, set)) ?? null;
+}
+
 /** The exercise's last visible set in the session: what UNDO hides. */
-export function lastSetOf(
-  s: Snapshot,
-  sessionId: string,
-  exerciseId: string,
-): LoggedSet | null {
-  const last = setsOf(s).findLast(
-    (set) =>
-      !set.hidden &&
-      set.sessionId === sessionId &&
-      set.exerciseId === exerciseId,
-  );
+export function lastSetOf(s: Snapshot, sessionId: string, exerciseId: string): LoggedSet | null {
+  const last = setsOf(s).findLast((set) => !set.hidden && set.sessionId === sessionId && set.exerciseId === exerciseId);
   return last ?? null;
 }
 
 /** The rest after a set of the exercise (`get_rest_s`): the routine's, whichever variant; else the exercise's own. */
-export function restOf(
-  s: Snapshot,
-  routine: Routine | null,
-  rows: SessionRow[],
-  exerciseId: string,
-): number {
+export function restOf(s: Snapshot, routine: Routine | null, rows: SessionRow[], exerciseId: string): number {
   const row = rows.find((each) => each.exercise.id === exerciseId);
   if (row) return row.restS;
-  const item = routine?.variants
-    .flat()
-    .find((each) => each.exerciseId === exerciseId);
-  return (
-    item?.restS ?? s.exercises.find((e) => e.id === exerciseId)?.restS ?? 0
-  );
+  const item = routine?.variants.flat().find((each) => each.exerciseId === exerciseId);
+  return item?.restS ?? s.exercises.find((e) => e.id === exerciseId)?.restS ?? 0;
 }
 
 /** GLOSSARY "Rest end": where `+1 MIN` moved it, when that was after this set; else the set's time plus its rest. */
-export function restEndMs(
-  session: Session,
-  last: LoggedSet,
-  restS: number,
-): number {
-  return session.rest?.setId === last.id
-    ? session.rest.endsAtMs
-    : last.loggedAtMs + restS * 1000;
+export function restEndMs(session: Session, last: LoggedSet, restS: number): number {
+  return session.rest?.setId === last.id ? session.rest.endsAtMs : last.loggedAtMs + restS * 1000;
 }
 
 export interface RestView {
@@ -276,11 +208,7 @@ export interface RestView {
 }
 
 /** The rest block at `nowMs` of a rest of `totalMs` that ends at `endMs` (`get_rest`). */
-export function restView(
-  endMs: number,
-  totalMs: number,
-  nowMs: number,
-): RestView {
+export function restView(endMs: number, totalMs: number, nowMs: number): RestView {
   const elapsedMs = Math.max(totalMs - (endMs - nowMs), 0); // the clock may have been set back
   if (elapsedMs < totalMs) {
     return {
@@ -291,8 +219,7 @@ export function restView(
     };
   }
   const overS = Math.floor((elapsedMs - totalMs) / 1000);
-  if (overS > MAX_OVER_S)
-    return { shown: false, over: false, seconds: 0, permille: 0 };
+  if (overS > MAX_OVER_S) return { shown: false, over: false, seconds: 0, permille: 0 };
   return { shown: true, over: true, seconds: overS, permille: 1000 };
 }
 
@@ -305,17 +232,12 @@ export function correction(
   weightG: number,
   reps: number,
   makeId: () => string = newId,
-): Array<{
-  id: string;
-  kind: "set";
-  patch: Record<string, unknown>;
-  hidden?: boolean;
-}> {
+): Array<{ id: string; kind: 'set'; patch: Record<string, unknown>; hidden?: boolean }> {
   return [
-    { id: old.id, kind: "set", patch: {}, hidden: true },
+    { id: old.id, kind: 'set', patch: {}, hidden: true },
     {
       id: makeId(),
-      kind: "set",
+      kind: 'set',
       patch: {
         ...old.raw,
         // As read, so a record that lacked one keeps its number and its time.

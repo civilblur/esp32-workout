@@ -2,40 +2,29 @@
  * The records of `protocol/README.md` as the pages use them. Parsing is lenient (R8): a missing or wrong-typed field
  * takes its default. What a record holds and the web does not read is kept, so a write never drops it (W9).
  */
-import type { PulledRecord, WebWrite } from "../api/types";
-import { isDay } from "./days";
+import type { PulledRecord, WebWrite } from '../api/types';
+import { isDay } from './days';
 
 export const MUSCLE_GROUPS = [
-  "chest",
-  "back",
-  "shoulders",
-  "biceps",
-  "triceps",
-  "forearms",
-  "core",
-  "quads",
-  "hamstrings",
-  "glutes",
-  "calves",
-  "traps",
+  'chest',
+  'back',
+  'shoulders',
+  'biceps',
+  'triceps',
+  'forearms',
+  'core',
+  'quads',
+  'hamstrings',
+  'glutes',
+  'calves',
+  'traps',
 ] as const;
 export type MuscleGroup = (typeof MUSCLE_GROUPS)[number];
 
-export const EQUIPMENT = [
-  "dumbbell",
-  "barbell",
-  "bodyweight",
-  "machine",
-] as const;
+export const EQUIPMENT = ['dumbbell', 'barbell', 'bodyweight', 'machine'] as const;
 export type Equipment = (typeof EQUIPMENT)[number];
 
-export const REST_ALARMS = [
-  "off",
-  "chime",
-  "pulse",
-  "bell",
-  "triple_beep",
-] as const;
+export const REST_ALARMS = ['off', 'chime', 'pulse', 'bell', 'triple_beep'] as const;
 export type RestAlarm = (typeof REST_ALARMS)[number];
 
 type Data = Record<string, unknown>;
@@ -70,14 +59,14 @@ export interface Exercise extends Base {
 }
 
 export type ExerciseItem = {
-  kind: "exercise";
+  kind: 'exercise';
   exerciseId: string;
   sets: number;
   reps: number;
   restS: number;
   extra: Data;
 };
-export type RoutineItem = ExerciseItem | { kind: "variant_block"; extra: Data };
+export type RoutineItem = ExerciseItem | { kind: 'variant_block'; extra: Data };
 
 export interface Routine extends Base {
   name: string;
@@ -133,38 +122,35 @@ export interface Handle extends Base {
 }
 
 export type Parsed =
-  | { kind: "exercise"; value: Exercise }
-  | { kind: "routine"; value: Routine }
-  | { kind: "rotation"; value: Rotation }
-  | { kind: "settings"; value: TrainingSettings }
-  | { kind: "session"; value: Session }
-  | { kind: "set"; value: LoggedSet }
-  | { kind: "weight_chip"; value: WeightPlate }
-  | { kind: "handle"; value: Handle };
+  | { kind: 'exercise'; value: Exercise }
+  | { kind: 'routine'; value: Routine }
+  | { kind: 'rotation'; value: Rotation }
+  | { kind: 'settings'; value: TrainingSettings }
+  | { kind: 'session'; value: Session }
+  | { kind: 'set'; value: LoggedSet }
+  | { kind: 'weight_chip'; value: WeightPlate }
+  | { kind: 'handle'; value: Handle };
 
-export const SEED_SETTINGS_ID = "e4e53ab7f7349569bc7546f9eccb9f85";
-export const SEED_ROTATION_ID = "74d6a05d3fc075f17322ad6a1afd22e9";
+export const SEED_SETTINGS_ID = 'e4e53ab7f7349569bc7546f9eccb9f85';
+export const SEED_ROTATION_ID = '74d6a05d3fc075f17322ad6a1afd22e9';
 
 export const defaultSettings: Omit<TrainingSettings, keyof Base> = {
   weeklyTarget: 2,
   remindAfterDays: 3,
   headsUpDays: 1,
   sessionGapMin: 120,
-  restAlarm: "chime",
+  restAlarm: 'chime',
 };
 
 /** A field's reader: `undefined` when the value is not one. */
 type Read<T> = (value: unknown) => T | undefined;
 
-const text: Read<string> = (v) => (typeof v === "string" ? v : undefined);
-const whole: Read<number> = (v) =>
-  typeof v === "number" && Number.isSafeInteger(v) ? v : undefined;
-const positive: Read<number> = (v) =>
-  whole(v) !== undefined && (v as number) > 0 ? (v as number) : undefined;
-const flag: Read<boolean> = (v) => (typeof v === "boolean" ? v : undefined);
+const text: Read<string> = (v) => (typeof v === 'string' ? v : undefined);
+const whole: Read<number> = (v) => (typeof v === 'number' && Number.isSafeInteger(v) ? v : undefined);
+const positive: Read<number> = (v) => (whole(v) !== undefined && (v as number) > 0 ? (v as number) : undefined);
+const flag: Read<boolean> = (v) => (typeof v === 'boolean' ? v : undefined);
 const list: Read<unknown[]> = (v) => (Array.isArray(v) ? v : undefined);
-const object = (v: unknown): Data =>
-  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Data) : {};
+const object = (v: unknown): Data => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Data) : {});
 const orNull =
   <T>(read: Read<T>): Read<T | null> =>
   (v) =>
@@ -173,14 +159,11 @@ const oneOf =
   <T extends string>(all: readonly T[]): Read<T> =>
   (v) =>
     all.find((each) => each === v);
-const day: Read<string> = (v) =>
-  typeof v === "string" && isDay(v) ? v : undefined;
-const restMoved: Read<Session["rest"]> = (v) => {
+const day: Read<string> = (v) => (typeof v === 'string' && isDay(v) ? v : undefined);
+const restMoved: Read<Session['rest']> = (v) => {
   const { set_id: setId, ends_at_ms: endsAtMs } = object(v);
   const end = whole(endsAtMs);
-  return typeof setId === "string" && end !== undefined
-    ? { setId, endsAtMs: end }
-    : undefined;
+  return typeof setId === 'string' && end !== undefined ? { setId, endsAtMs: end } : undefined;
 };
 
 /** Takes the fields out of an object; a value leaves `rest` only when it parsed. */
@@ -197,19 +180,19 @@ function reader(data: unknown) {
 
 function exerciseItem(item: unknown): ExerciseItem[] {
   const { take, rest } = reader(item);
-  const exerciseId = take("exercise_id", text, "");
+  const exerciseId = take('exercise_id', text, '');
   // As the device: an item without an exercise is none.
-  if (exerciseId === "") return [];
-  const sets = take("sets", whole, 3);
-  const reps = take("reps", whole, 10);
-  const restS = take("rest_s", whole, 90);
-  return [{ kind: "exercise", exerciseId, sets, reps, restS, extra: rest }];
+  if (exerciseId === '') return [];
+  const sets = take('sets', whole, 3);
+  const reps = take('reps', whole, 10);
+  const restS = take('rest_s', whole, 90);
+  return [{ kind: 'exercise', exerciseId, sets, reps, restS, extra: rest }];
 }
 
 function routineItem(item: unknown): RoutineItem[] {
   const { take, rest } = reader(item);
-  return take("variant_block", (v) => (v === true ? v : undefined), false)
-    ? [{ kind: "variant_block", extra: rest }]
+  return take('variant_block', (v) => (v === true ? v : undefined), false)
+    ? [{ kind: 'variant_block', extra: rest }]
     : exerciseItem(item);
 }
 
@@ -225,147 +208,96 @@ export function parseRecord(r: PulledRecord): Parsed | null {
     raw: r.data,
   };
   switch (r.kind) {
-    case "exercise":
+    case 'exercise':
       return {
         kind: r.kind,
         value: {
           ...base,
-          name: take("name", text, ""),
-          short: take("short", orNull(text), null),
-          primary: take("primary", orNull(oneOf(MUSCLE_GROUPS)), null),
-          secondary: take("secondary", list, []).flatMap(
-            (v) => oneOf(MUSCLE_GROUPS)(v) ?? [],
-          ),
-          equipment: take("equipment", oneOf(EQUIPMENT), "machine"),
-          dumbbells: take("dumbbells", positive, null),
-          weightG: take("weight_g", whole, 0),
-          sets: take("sets", whole, 3),
-          reps: take("reps", whole, 10),
-          restS: take("rest_s", whole, 90),
-          note: take("note", text, ""),
-          how: take("how", text, ""),
-          picture: take("picture", orNull(text), null),
-          handleId: take("handle_id", orNull(text), null),
+          name: take('name', text, ''),
+          short: take('short', orNull(text), null),
+          primary: take('primary', orNull(oneOf(MUSCLE_GROUPS)), null),
+          secondary: take('secondary', list, []).flatMap((v) => oneOf(MUSCLE_GROUPS)(v) ?? []),
+          equipment: take('equipment', oneOf(EQUIPMENT), 'machine'),
+          dumbbells: take('dumbbells', positive, null),
+          weightG: take('weight_g', whole, 0),
+          sets: take('sets', whole, 3),
+          reps: take('reps', whole, 10),
+          restS: take('rest_s', whole, 90),
+          note: take('note', text, ''),
+          how: take('how', text, ''),
+          picture: take('picture', orNull(text), null),
+          handleId: take('handle_id', orNull(text), null),
         },
       };
-    case "routine":
+    case 'routine':
       return {
         kind: r.kind,
         value: {
           ...base,
-          name: take("name", text, ""),
-          short: take("short", orNull(text), null),
-          type: take("type", text, ""),
-          note: take("note", text, ""),
-          items: take("items", list, []).flatMap(routineItem),
+          name: take('name', text, ''),
+          short: take('short', orNull(text), null),
+          type: take('type', text, ''),
+          note: take('note', text, ''),
+          items: take('items', list, []).flatMap(routineItem),
           // An empty variant stays: variants are numbered.
-          variants: take("variants", list, []).map((items) =>
-            (list(items) ?? []).flatMap(exerciseItem),
-          ),
+          variants: take('variants', list, []).map((items) => (list(items) ?? []).flatMap(exerciseItem)),
         },
       };
-    case "rotation":
+    case 'rotation':
       return {
         kind: r.kind,
-        value: {
-          ...base,
-          routineIds: take("routine_ids", list, []).flatMap(
-            (v) => text(v) ?? [],
-          ),
-        },
+        value: { ...base, routineIds: take('routine_ids', list, []).flatMap((v) => text(v) ?? []) },
       };
-    case "settings":
+    case 'settings':
       return {
         kind: r.kind,
         value: {
           ...base,
           // As the device and the server: a target below 1 is the default.
-          weeklyTarget: take(
-            "weekly_target",
-            positive,
-            defaultSettings.weeklyTarget,
-          ),
-          remindAfterDays: take(
-            "remind_after_days",
-            whole,
-            defaultSettings.remindAfterDays,
-          ),
-          headsUpDays: take(
-            "heads_up_days",
-            whole,
-            defaultSettings.headsUpDays,
-          ),
-          sessionGapMin: take(
-            "session_gap_min",
-            whole,
-            defaultSettings.sessionGapMin,
-          ),
-          restAlarm: take(
-            "rest_alarm",
-            oneOf(REST_ALARMS),
-            defaultSettings.restAlarm,
-          ),
+          weeklyTarget: take('weekly_target', positive, defaultSettings.weeklyTarget),
+          remindAfterDays: take('remind_after_days', whole, defaultSettings.remindAfterDays),
+          headsUpDays: take('heads_up_days', whole, defaultSettings.headsUpDays),
+          sessionGapMin: take('session_gap_min', whole, defaultSettings.sessionGapMin),
+          restAlarm: take('rest_alarm', oneOf(REST_ALARMS), defaultSettings.restAlarm),
         },
       };
-    case "session":
+    case 'session':
       return {
         kind: r.kind,
         value: {
           ...base,
-          routineId: take("routine_id", orNull(text), null),
-          variant: take("variant", orNull(positive), null),
-          startedAtMs: take("started_at_ms", whole, null),
-          day: take("day", day, null),
-          rest: take("rest", restMoved, null),
+          routineId: take('routine_id', orNull(text), null),
+          variant: take('variant', orNull(positive), null),
+          startedAtMs: take('started_at_ms', whole, null),
+          day: take('day', day, null),
+          rest: take('rest', restMoved, null),
         },
       };
-    case "set": {
-      const sessionId = take("session_id", text, null);
-      const exerciseId = take("exercise_id", text, null);
-      const weightG = take("weight_g", whole, null);
-      const reps = take("reps", whole, null);
-      if (
-        sessionId === null ||
-        exerciseId === null ||
-        weightG === null ||
-        reps === null
-      )
-        return null;
-      const setNo = take("set_no", whole, 1);
-      const loggedAtMs = take("logged_at_ms", whole, r.changed_at_ms);
-      const corrects = take("corrects", text, null);
-      return {
-        kind: r.kind,
-        value: {
-          ...base,
-          sessionId,
-          exerciseId,
-          setNo,
-          weightG,
-          reps,
-          loggedAtMs,
-          corrects,
-        },
-      };
+    case 'set': {
+      const sessionId = take('session_id', text, null);
+      const exerciseId = take('exercise_id', text, null);
+      const weightG = take('weight_g', whole, null);
+      const reps = take('reps', whole, null);
+      if (sessionId === null || exerciseId === null || weightG === null || reps === null) return null;
+      const setNo = take('set_no', whole, 1);
+      const loggedAtMs = take('logged_at_ms', whole, r.changed_at_ms);
+      const corrects = take('corrects', text, null);
+      return { kind: r.kind, value: { ...base, sessionId, exerciseId, setNo, weightG, reps, loggedAtMs, corrects } };
     }
-    case "weight_chip":
+    case 'weight_chip':
       return {
         kind: r.kind,
-        value: {
-          ...base,
-          weightG: take("weight_g", whole, 0),
-          count: take("count", whole, 0),
-        },
+        value: { ...base, weightG: take('weight_g', whole, 0), count: take('count', whole, 0) },
       };
-    case "handle":
+    case 'handle':
       return {
         kind: r.kind,
         value: {
           ...base,
-          name: take("name", text, ""),
-          weightG: take("weight_g", whole, 0),
-          count: take("count", whole, 0),
-          isDefault: take("is_default", flag, false),
+          name: take('name', text, ''),
+          weightG: take('weight_g', whole, 0),
+          count: take('count', whole, 0),
+          isDefault: take('is_default', flag, false),
         },
       };
     default:
@@ -378,19 +310,13 @@ function write(kind: string, v: Base, hidden: boolean, data: Data): WebWrite {
 }
 
 function itemData(item: RoutineItem): Data {
-  return item.kind === "variant_block"
+  return item.kind === 'variant_block'
     ? { ...item.extra, variant_block: true }
-    : {
-        ...item.extra,
-        exercise_id: item.exerciseId,
-        sets: item.sets,
-        reps: item.reps,
-        rest_s: item.restS,
-      };
+    : { ...item.extra, exercise_id: item.exerciseId, sets: item.sets, reps: item.reps, rest_s: item.restS };
 }
 
 export function exerciseWrite(e: Exercise, hidden = e.hidden): WebWrite {
-  return write("exercise", e, hidden, {
+  return write('exercise', e, hidden, {
     ...e.extra,
     name: e.name,
     short: e.short,
@@ -411,7 +337,7 @@ export function exerciseWrite(e: Exercise, hidden = e.hidden): WebWrite {
 }
 
 export function routineWrite(r: Routine, hidden = r.hidden): WebWrite {
-  return write("routine", r, hidden, {
+  return write('routine', r, hidden, {
     ...r.extra,
     name: r.name,
     short: r.short,
@@ -423,17 +349,11 @@ export function routineWrite(r: Routine, hidden = r.hidden): WebWrite {
 }
 
 export function rotationWrite(r: Rotation, hidden = r.hidden): WebWrite {
-  return write("rotation", r, hidden, {
-    ...r.extra,
-    routine_ids: r.routineIds,
-  });
+  return write('rotation', r, hidden, { ...r.extra, routine_ids: r.routineIds });
 }
 
-export function settingsWrite(
-  s: TrainingSettings,
-  hidden = s.hidden,
-): WebWrite {
-  return write("settings", s, hidden, {
+export function settingsWrite(s: TrainingSettings, hidden = s.hidden): WebWrite {
+  return write('settings', s, hidden, {
     ...s.extra,
     weekly_target: s.weeklyTarget,
     remind_after_days: s.remindAfterDays,
@@ -444,15 +364,11 @@ export function settingsWrite(
 }
 
 export function plateWrite(c: WeightPlate, hidden = c.hidden): WebWrite {
-  return write("weight_chip", c, hidden, {
-    ...c.extra,
-    weight_g: c.weightG,
-    count: c.count,
-  });
+  return write('weight_chip', c, hidden, { ...c.extra, weight_g: c.weightG, count: c.count });
 }
 
 export function handleWrite(h: Handle, hidden = h.hidden): WebWrite {
-  return write("handle", h, hidden, {
+  return write('handle', h, hidden, {
     ...h.extra,
     name: h.name,
     weight_g: h.weightG,
