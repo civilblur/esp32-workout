@@ -269,18 +269,7 @@
       padding-inline: 0;
     }
 
-    /* The tab bar's 12 px label; an item with a `short` shows that instead. */
-    [data-component="SbAppShell"] > [data-part="side"] [data-part="item"] > [data-part="label"] {
-      font-size: var(--sb-type-label-xs-size);
-      white-space: nowrap;
-    }
-
-    /* Tighter than a label's 0.14em, so the longest (EQUIPMENT) fits the rail. */
-    [data-component="SbAppShell"] > [data-part="side"] [data-part="item"] > :is([data-part="label"], [data-part="short"]) {
-      /* approved-override: the rail's tracking */
-      letter-spacing: 0.06em;
-    }
-
+    /* An item with a `short` shows that instead of its label. */
     [data-component="SbAppShell"] > [data-part="side"] [data-part="item"]:has(> [data-part="short"]) > [data-part="label"] {
       position: absolute;
       /* approved-override: hidden from sight, still the link's name */
@@ -303,5 +292,18 @@
   [data-component="SbAppShell"] [data-part="menu"] [data-part="side-body"] {
     min-height: 0;
     padding: 0;
+  }
+}
+
+/* The rail's labels, in the utilities layer: they have to beat the label's type utilities. The tab bar's 12 px, and
+   tighter than a label's 0.14em, so the longest (EQUIPMENT) fits the 96 px rail. */
+@layer utilities {
+  @container sb-shell (width < 1200px) {
+    [data-component="SbAppShell"] > [data-part="side"] [data-part="item"] > :is([data-part="label"], [data-part="short"]) {
+      font-size: var(--sb-type-label-xs-size);
+      /* approved-override: the rail's tracking */
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+    }
   }
 }
