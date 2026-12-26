@@ -57,10 +57,11 @@ import { draftSnapshot, draftVariantName, exerciseRows, rotationTurns, typeLabel
 
 const words = copy.routines;
 /**
- * The two columns side by side: the rows' 34rem, the gap and the selected exercise's 18rem (RESPONSIVE.md "Tablet").
- * At 1024 px beside the 96 px menu rail, less a scrollbar's room, the column is 865 px: they fit.
+ * The two columns side by side: the rows with a variant row's x in view (measured: 611 px of rows card), the gap and
+ * the selected exercise's 18rem (RESPONSIVE.md "Tablet"). Under it the rows scrolled sideways, so the exercise is a
+ * panel: at 1024 px beside the menu rail, and with the side menu up to 1240 px.
  */
-const SIDE_BY_SIDE_PX = 856;
+const SIDE_BY_SIDE_PX = 928;
 /** The history entry of the selected exercise's panel (a row's own key is never this). */
 const PANEL_MARK = '#panel';
 const LIST = hrefOf({ name: 'routines' });
@@ -356,10 +357,10 @@ export function RoutineEditorPage({ id }: { id: string }) {
   };
 
   const status = isNew ? words.newStatus : unsaved ? copy.unsaved : undefined;
-  // The page's header and the selected exercise's panel share it: it saves the routine and its exercises.
-  const saveButton = (
+  // The page's header and the selected exercise's panel (SAVE ROUTINE) share it: it saves the routine and its exercises.
+  const saveButton = (label: string) => (
     <SbButton
-      label={copy.save}
+      label={label}
       ariaLabel={isNew ? words.saveNewLabel : words.saveLabel(title)}
       variant="primary"
       disabled={!isNew && !unsaved}
@@ -392,7 +393,7 @@ export function RoutineEditorPage({ id }: { id: string }) {
         )
       }
       status={status}
-      actions={saveButton}
+      actions={saveButton(copy.save)}
     >
       {phone && held.problem && <Warning>{problems[held.problem]}</Warning>}
       {!phone ? (
@@ -523,7 +524,7 @@ export function RoutineEditorPage({ id }: { id: string }) {
                 {status}
               </SbText>
             )}
-            {saveButton}
+            {saveButton(words.saveRoutine)}
           </SbBox>
         }
       >

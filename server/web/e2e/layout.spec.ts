@@ -213,23 +213,19 @@ for (const size of [
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page).toHaveURL(/\/exercises$/);
 
-    // A routine: at 1024 its rows and the selected exercise fit side by side; at 908 the exercise is a panel.
+    // A routine: its rows and the selected exercise do not fit side by side here either: the exercise is a panel.
     await page.goto(paths.find((path) => path.startsWith('/routines/'))!);
     await page.waitForLoadState('networkidle');
     const name = page.locator('main li [data-component="SbListRow"]').first();
     await name.click();
-    if (size.width >= 1000) {
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-      await expect(page.getByText(copy.routines.selected, { exact: true })).toBeInViewport();
-    } else {
-      const exercise = page.getByRole('dialog');
-      await expect(exercise.getByText(copy.routines.appliesEverywhere)).toBeInViewport();
-      await expect(exercise.getByRole('button').filter({ hasText: new RegExp(`^${copy.save}$`) })).toBeInViewport();
-      // Back closes it (an entry of the page), the focus back on its row.
-      await page.goBack();
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-      await expect(name).toBeFocused();
-    }
+    const exercise = page.getByRole('dialog');
+    await expect(exercise.getByText(copy.routines.appliesEverywhere)).toBeInViewport();
+    // Its SAVE says what it saves: the whole routine.
+    await expect(exercise.getByRole('button').filter({ hasText: copy.routines.saveRoutine })).toBeInViewport();
+    // Back closes it (an entry of the page), the focus back on its row.
+    await page.goBack();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(name).toBeFocused();
     await context.close();
   });
 }

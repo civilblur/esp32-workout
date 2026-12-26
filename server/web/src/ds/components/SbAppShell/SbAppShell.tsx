@@ -78,12 +78,15 @@ function Frame({ brand, nav, phoneNav, foot, navLabel, viewportRef, className, c
   const messages = useSbMessages();
   // The menu rail's MENU (900 to 1199 px: SbAppShell.css): the side menu itself as a layer from the left.
   const [menuOpen, setMenuOpen] = useState(false);
+  // In the menu layer, under its MENU title, no brand row: one title.
   const side = (onPick?: () => void) => (
     <>
-      <div data-part="brand">
-        <BrandMark />
-        <SbText variant="label">{brand}</SbText>
-      </div>
+      {!onPick && (
+        <div data-part="brand">
+          <BrandMark />
+          <SbText variant="label">{brand}</SbText>
+        </div>
+      )}
       <NavList part="nav" items={nav} label={navLabel} iconSize="sm" onPick={onPick} />
       {foot && <div data-part="foot">{foot}</div>}
     </>
