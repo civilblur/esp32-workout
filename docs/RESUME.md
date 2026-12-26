@@ -88,6 +88,14 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   Plan 6b still adds presence and light follow. 👉 Owner question in docs/features/display.md: auto-dim barely
   visible at 10 % brightness (NERV's constants). Weight "chip" renamed "plate" (merge 280c3bb; wire `weight_chip`).
 
+- **Web motion and tablet layout: on main and pushed** (merge 8fe9f7a; owner asked for "more animations … so it
+  feels more futuristic", reported the 908 px flicker, the double scroll on a routine, sticky SAVE, and the tablet
+  editor stacking far below its list). One-shot calm motion from tokens (stagger, line draws, count-up for stats,
+  chart/heat-map draw, hover/focus/press, sliding menu marker, layers); reduced motion = none. Width switch can no
+  longer oscillate; one scroll per page; sticky action bars on every editor; at 900–1279 px the side menu is a 96 px
+  rail (MENU opens it as a panel) and an editor that cannot sit beside its list opens as a panel from the right.
+  Checks on the merged commit: npm 919, e2e 54, Docker smoke OK; real server restarted on it.
+
 ## Follow-ups (not started)
 
 - HOME, from its reviews: LAST SESSION column not aligned to a heat-map column (M2, needs a fixed hero width or a new
