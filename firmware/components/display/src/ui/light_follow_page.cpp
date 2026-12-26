@@ -81,6 +81,9 @@ LightFollowPage open_light_follow_page(const LightFollowView& view) {
   ui_kit::set_gap_before(page.panel, Gap::in_group);
   lv_obj_t* top = ui_kit::line(page.panel, Gap::in_group);
   lv_obj_set_width(top, LV_PCT(100));
+  // As tall with the chart hidden (a light that is only on or off): the panel keeps its height, so the kept line pinned
+  // over its bottom never covers the readout.
+  lv_obj_set_style_min_height(top, ui_kit::kFollowChartHeightPx, 0);
   lv_obj_set_flex_align(top, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
   lv_obj_t* left = ui_kit::stack(top, Gap::tight);
   lv_obj_set_width(left, 0);

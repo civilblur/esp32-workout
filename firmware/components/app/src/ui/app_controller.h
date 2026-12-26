@@ -96,7 +96,8 @@ class AppController {
   std::unique_ptr<WifiSettingsController> wifi_;    // while the Wi-Fi page or its join screens are up
   std::unique_ptr<ServerController> server_;        // while the Server page or a page behind it is up
   std::unique_ptr<HaController> ha_;                // while the Home Assistant page or a typing page is up
-  std::unique_ptr<ScreenSettingsController> screen_settings_;  // while Brightness, Auto-dim or Sleep is up
+  // While Brightness (or the light follow page behind it), Auto-dim or Sleep is up.
+  std::unique_ptr<ScreenSettingsController> screen_settings_;
   std::unique_ptr<WakeOverlay> wake_overlay_;       // from the first HOME on
   std::unique_ptr<MusicController> music_;          // once the frame is up
   lv_obj_t* page_bar_ = nullptr;  // the status bar of a page over a tab (About, equipment, Wi-Fi, routine)

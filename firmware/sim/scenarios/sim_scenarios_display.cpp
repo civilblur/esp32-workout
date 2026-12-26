@@ -26,6 +26,7 @@
 //   display.light_follow.unavailable  the light unavailable: the last values dimmed, the warn line
 //   display.light_follow.unreachable  Home Assistant gone: the last values dimmed, Can't reach Home Assistant
 //   display.light_follow.on_off  a light that can only be on or off: On → 100 %, no REFERENCE MAX, no chart
+//   display.light_follow.on_off_unavailable  the same light unavailable: the warn line under the readout, not over it
 //   display.light_follow.no_light  no reference light: None, one line
 //   display.light_follow.logged_out  logged out on the page: the row, Log in to Home Assistant first, the level
 //   display.light_follow.picker  REFERENCE LIGHT: the picker, lights with their states, None pinned
@@ -480,6 +481,14 @@ void open_on_off() {
   check_state("display light follow on off");
 }
 
+void open_on_off_unavailable() {
+  open_light_follow(kHallway);
+  send_state("light.hallway", R"({"s":"unavailable","a":{}})");
+  expect_text("Light unavailable. The last level is kept.");
+  expect_text("100 %");
+  check_state("display light follow on off unavailable");
+}
+
 void open_no_light() {
   open_light_follow(std::nullopt);
   expect_text("None");
@@ -580,6 +589,7 @@ void add_sim_scenarios_display(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "display.light_follow.unavailable", open_unavailable);
   add_sim_scenario(scenarios, "display.light_follow.unreachable", open_unreachable);
   add_sim_scenario(scenarios, "display.light_follow.on_off", open_on_off);
+  add_sim_scenario(scenarios, "display.light_follow.on_off_unavailable", open_on_off_unavailable);
   add_sim_scenario(scenarios, "display.light_follow.no_light", open_no_light);
   add_sim_scenario(scenarios, "display.light_follow.logged_out", open_logged_out);
   add_sim_scenario(scenarios, "display.light_follow.picker", open_picker);

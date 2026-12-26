@@ -74,11 +74,14 @@ display::HaChoices ScreenSettingsController::read_choices() const {
 }
 
 void ScreenSettingsController::write_choices(const std::function<void(display::HaChoices&)>& change) {
-  display::HaChoices choices = read_choices();
+  // While the light follow page shows its choices are the ones in use (a write that failed included), else NVS's.
+  display::HaChoices choices = light_follow_.screen != nullptr ? choices_ : read_choices();
   change(choices);
   choices_ = choices;
   shared::SettingsStore settings{ports_.display_store};
-  if (!display::write_ha_choices(settings, choices) && ports_.log) ports_.log("screen: Home Assistant choices not saved");
+  if (!display::write_ha_choices(settings, choices) && ports_.log) {
+    ports_.log("screen: Home Assistant choices not saved");
+  }
   ports_.screen.set_watched(choices);  // in use until the next start even when not saved
 }
 
@@ -110,13 +113,16 @@ display::ui::LightFollowView ScreenSettingsController::make_light_follow_view() 
     leave_light_follow();
     open_brightness();
   });
-  std::optional<std::string> light_id;
-  if (choices.light) light_id = std::string(choices.light->entity_id);
-  view.on_light = post([this, light_id] {
-    open_picker(display::ui::make_reference_light_picker_spec(), light_id,
+  view.on_light = post([this] {
+    // The light chosen now (a pick since the page opened included): the picker marks it.
+    std::optional<std::string> light_id;
+    if (choices_.light) light_id = std::string(choices_.light->entity_id);
+    open_picker(display::ui::make_reference_light_picker_spec(), std::move(light_id),
                 [this](std::optional<home_assistant::EntityOption> option) {
                   write_choices([&option](display::HaChoices& choices) { choices.light = std::move(option); });
-                  if (ports_.log) ports_.log(choices_.light ? "screen: reference light set" : "screen: no reference light");
+                  if (ports_.log) {
+                    ports_.log(choices_.light ? "screen: reference light set" : "screen: no reference light");
+                  }
                   refresh_light_follow();
                 });
   });
