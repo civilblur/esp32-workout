@@ -43,6 +43,8 @@
 #include "history/service/load_training.h"
 #include "home_assistant/adapter/esp_http_client_adapter.h"
 #include "home_assistant/adapter/mdns_ha_discovery.h"
+#include "home_assistant/model/ha_settings_record.h"
+#include "home_assistant/service/ha_media_source.h"
 #include "home_assistant/service/ha_service.h"
 #include "journal/adapter/journal_partition.h"
 #include "journal/adapter/littlefs_journal_files.h"
@@ -266,6 +268,8 @@ struct Device {
                                 [] { return static_cast<int64_t>(lv_display_get_inactive_time(nullptr)); },
                                 [this] { return clock_service.is_known(); },
                                 [this] { return local_time::to_stockholm(clock_source.get_unix_s()).minute_of_day; }};
+  // The app's media port (AppPorts::media): Home Assistant's media player, made after ha_service, whose watch it takes.
+  home_assistant::HaMediaSource ha_media{ha_service, clock_source, loop};
 };
 
 // Loads the seeds and the journal into the training store, on app_main before anything is queued, then hands the
@@ -447,7 +451,12 @@ extern "C" void app_main() {
     static logbook::NullEventLog no_event_log;  // the event log is off without the `log` partition
     // The Home Assistant choices the display store holds (ruling R2); the screen pages change them (AppPorts).
     device->screen.set_watched(display::read_ha_choices(shared::SettingsStore{device->display_store.get()}));
-    static media::NoMediaSource no_media;  // until Home Assistant is connected (plan 6)
+    // The stored media player (the ha_settings record); a safe start has no player (Home Assistant never connects).
+    static media::NoMediaSource no_media;
+    if (!is_safe_start) {
+      const auto& stored = device->training.get_state().ha_settings;
+      device->ha_media.set_player(home_assistant::read_ha_settings(stored).media_player);
+    }
     logbook::EventLog* event_log = logbook::get_event_log();
     app::start_app({.network = device->network_service,
                     .store = device->app_store.get(),
@@ -457,9 +466,11 @@ extern "C" void app_main() {
                     .scheduler = device->loop,
                     .wall_clock = device->clock_source,
                     .training = device->training,
-                    .media = no_media,
+                    .media = is_safe_start ? static_cast<media::MediaSource&>(no_media)
+                                           : static_cast<media::MediaSource&>(device->ha_media),
                     .sync = device->sync,
                     .home_assistant = device->ha_service,
+                    .on_ha_status = [](home_assistant::HaStatus status) { device->ha_media.set_status(status); },
                     .screen = device->screen,
                     .display_store = device->display_store.get(),
                     .record_time = app::make_record_time_source(device->clock_service, device->clock_source,

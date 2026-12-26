@@ -1,0 +1,280 @@
+// Copied from esp32-music-display tests/host/home_assistant/ha_media_source_test.cpp at 63816ace (from "watches the stored media player") and tests/host/player/now_playing_test.cpp (the position cases); changed: media::MediaSource's get_state, on_changed and on_position over set_player and set_status; no NVS settings, volume entities, covers, links or done callbacks
+#include "home_assistant/service/ha_media_source.h"
+
+#include <doctest/doctest.h>
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "fakes/fake_clock.h"
+#include "fakes/fake_ha_connection.h"
+#include "fakes/fake_scheduler.h"
+#include "home_assistant/model/media_player_mapping.h"
+
+using home_assistant::EntityOption;
+using home_assistant::EntityState;
+using home_assistant::HaStatus;
+
+namespace {
+
+constexpr int64_t kTenOClockS = 1794564000;  // 2026-11-13T10:00:00Z
+constexpr const char* kTenOClock = "2026-11-13T10:00:00+00:00";
+constexpr const char* kPlayer = "media_player.k";
+
+// "Midnight City" by M83, playing at 134 of 243 s (reported at ten o'clock), volume 0.45; VOLUME_SET and
+// PREVIOUS_TRACK supported.
+EntityState make_song(const char* state = "playing", const char* position = "134",
+                      const char* updated_at = kTenOClock) {
+  return {kPlayer,
+          state,
+          {{"media_title", "Midnight City"},
+           {"media_artist", "M83"},
+           {"media_position", position},
+           {"media_duration", "243"},
+           {"media_position_updated_at", updated_at},
+           {"volume_level", "0.45"},
+           {"supported_features", "20"}}};
+}
+
+// The Home Assistant media source over a fake connection (connected), its player media_player.k, the clock at ten
+// o'clock; counts on_changed and records on_position.
+struct SourceFixture {
+  FakeHaConnection connection;
+  FakeClock clock;
+  FakeScheduler scheduler;
+  std::optional<home_assistant::HaMediaSource> source;
+  int changes = 0;
+  std::vector<int32_t> positions;
+
+  explicit SourceFixture(HaStatus status = HaStatus::connected, bool has_player = true) {
+    connection.status = status;
+    clock.unix_s = kTenOClockS;
+    source.emplace(connection, clock, scheduler);
+    source->on_changed = [this] { ++changes; };
+    source->on_position = [this](int32_t position_s) { positions.push_back(position_s); };
+    if (has_player) source->set_player(EntityOption{kPlayer, "Kitchen", ""});
+  }
+
+  void emit(const EntityState& entity) { connection.emit(entity); }
+  // One second on the clock and the scheduler.
+  void advance_s(int64_t seconds) {
+    for (int64_t second = 0; second < seconds; ++second) {
+      clock.advance_s(1);
+      scheduler.advance_ms(1000);
+    }
+  }
+};
+
+}  // namespace
+
+TEST_CASE("ha_media: maps the media player's state") {
+  SourceFixture f;
+  const int changes_before = f.changes;
+  f.emit(make_song());
+  const media::MediaState state = f.source->get_state();
+  CHECK(state.is_available);
+  CHECK(state.title == "Midnight City");
+  CHECK(state.artist == "M83");
+  CHECK(state.is_playing);
+  CHECK(state.position_s == 134);
+  CHECK(state.duration_s == 243);
+  CHECK(state.volume_pct == 45);
+  CHECK(state.can_previous);
+  CHECK(state.can_set_volume);
+  CHECK(f.changes == changes_before + 1);
+}
+
+TEST_CASE("ha_media: no player or not connected is not available") {
+  SUBCASE("no player") {
+    SourceFixture f{HaStatus::connected, false};
+    CHECK_FALSE(f.source->get_state().is_available);
+    CHECK(f.connection.watches.empty());
+  }
+  SUBCASE("connecting at the start") {
+    SourceFixture f{HaStatus::connecting};
+    f.emit(make_song());
+    CHECK_FALSE(f.source->get_state().is_available);
+  }
+  SUBCASE("no state reported yet") {
+    SourceFixture f;
+    CHECK_FALSE(f.source->get_state().is_available);
+  }
+  SUBCASE("the entity unavailable") {
+    SourceFixture f;
+    f.emit({kPlayer, "unavailable", {}});
+    CHECK_FALSE(f.source->get_state().is_available);
+  }
+}
+
+TEST_CASE("ha_media: status unreachable makes it unavailable, connected again brings it back") {
+  SourceFixture f;
+  f.emit(make_song());
+  const int changes_before = f.changes;
+  f.source->set_status(HaStatus::unreachable);
+  CHECK_FALSE(f.source->get_state().is_available);
+  CHECK(f.changes == changes_before + 1);
+  f.source->set_status(HaStatus::connecting);
+  CHECK(f.changes == changes_before + 1);  // still not available: nothing shown changed
+  f.source->set_status(HaStatus::connected);  // an unchanged state is not sent again: the last one counts
+  CHECK(f.source->get_state().title == "Midnight City");
+  CHECK(f.changes == changes_before + 2);
+}
+
+TEST_CASE("ha_media: position tick does not call on_changed") {
+  SourceFixture f;
+  f.emit(make_song());
+  const int changes_before = f.changes;
+  f.positions.clear();
+  f.emit(make_song("playing", "150"));  // a seek: only media_position moved
+  CHECK(f.changes == changes_before);
+  CHECK(f.positions == std::vector<int32_t>{150});
+  CHECK(f.source->get_state().position_s == 150);
+  f.emit(make_song("playing", "150"));  // the same again (a resend): nothing
+  CHECK(f.changes == changes_before);
+  CHECK(f.positions.size() == 1);
+}
+
+TEST_CASE("ha_media: the position ticks once a second while playing, not while paused") {
+  SourceFixture f;
+  f.emit(make_song());
+  const int changes_before = f.changes;
+  f.positions.clear();
+  f.advance_s(3);
+  CHECK(f.positions == std::vector<int32_t>{135, 136, 137});
+  CHECK(f.source->get_state().position_s == 137);
+  CHECK(f.changes == changes_before);
+  f.emit(make_song("paused", "137", "2026-11-13T10:00:03+00:00"));
+  CHECK(f.changes == changes_before + 1);
+  f.positions.clear();
+  f.advance_s(5);
+  CHECK(f.positions.empty());
+  CHECK(f.source->get_state().position_s == 137);
+}
+
+TEST_CASE("ha_media: the ticks stop while Home Assistant is unreachable") {
+  SourceFixture f;
+  f.emit(make_song());
+  f.source->set_status(HaStatus::unreachable);
+  f.positions.clear();
+  f.advance_s(3);
+  CHECK(f.positions.empty());
+  f.source->set_status(HaStatus::connected);
+  f.advance_s(1);
+  CHECK(f.positions == std::vector<int32_t>{138});  // extrapolated from the report across the gap
+}
+
+TEST_CASE("ha_media: the position extrapolates from the report, a clock behind it counts as 0 s") {
+  SourceFixture f;
+  f.emit(make_song("playing", "134", "2026-11-13T10:00:10+00:00"));  // reported 10 s ahead of the clock
+  CHECK(f.source->get_state().position_s == 134);
+  f.emit(make_song("paused", "130"));
+  f.clock.advance_s(60);
+  CHECK(f.source->get_state().position_s == 130);  // paused: the reported position as it is
+  f.emit(make_song("playing", "240"));  // reported at ten o'clock, the clock a minute on
+  CHECK(f.source->get_state().position_s == 243);  // clamped to the duration
+}
+
+TEST_CASE("ha_media: next() calls media_player.media_next_track on the entity") {
+  SourceFixture f;
+  f.emit(make_song());
+  f.source->next();
+  REQUIRE(f.connection.calls.size() == 1);
+  CHECK(f.connection.calls[0].domain == "media_player");
+  CHECK(f.connection.calls[0].service == "media_next_track");
+  CHECK(f.connection.calls[0].entity_id == kPlayer);
+}
+
+TEST_CASE("ha_media: play_pause, previous and set_volume call the media player") {
+  SourceFixture f;
+  f.emit(make_song());
+  f.source->play_pause();
+  f.source->previous();
+  f.source->set_volume(45);
+  f.source->set_volume(120);
+  REQUIRE(f.connection.calls.size() == 4);
+  CHECK(f.connection.calls[0].service == "media_play_pause");
+  CHECK(f.connection.calls[1].service == "media_previous_track");
+  CHECK(f.connection.calls[2].service == "volume_set");
+  CHECK(f.connection.calls[2].entity_id == kPlayer);
+  CHECK(f.connection.calls[2].data_value == doctest::Approx(0.45));
+  CHECK(f.connection.calls[3].data_value == doctest::Approx(1.0));  // clamped to 100 %
+}
+
+TEST_CASE("ha_media: no player, no calls") {
+  SourceFixture f{HaStatus::connected, false};
+  f.source->play_pause();
+  f.source->next();
+  f.source->previous();
+  f.source->set_volume(50);
+  CHECK(f.connection.calls.empty());
+}
+
+TEST_CASE("ha_media: a failed call changes nothing") {
+  SourceFixture f;
+  f.emit(make_song());
+  const int changes_before = f.changes;
+  f.source->play_pause();
+  f.connection.answer_call(std::unexpected(shared::Error::network_unreachable));
+  CHECK(f.changes == changes_before);
+  CHECK(f.source->get_state().is_playing);
+}
+
+TEST_CASE("ha_media: next on an idle media player sends play, then next once it plays") {
+  SourceFixture f;
+  f.emit({kPlayer, "idle", {{"media_title", "One"}}});
+  f.source->next();
+  REQUIRE(f.connection.calls.size() == 1);
+  CHECK(f.connection.calls[0].service == "media_play");
+  f.connection.answer_call({});
+  f.emit({kPlayer, "playing", {{"media_title", "One"}}});
+  REQUIRE(f.connection.calls.size() == 2);
+  CHECK(f.connection.calls[1].service == "media_next_track");
+  f.emit({kPlayer, "playing", {{"media_title", "Two"}}});  // no second next
+  CHECK(f.connection.calls.size() == 2);
+}
+
+TEST_CASE("ha_media: a next after play is dropped after kNextAfterPlayMs") {
+  SourceFixture f;
+  f.emit({kPlayer, "off", {}});
+  f.source->next();
+  f.clock.uptime_ms = home_assistant::kNextAfterPlayMs;
+  f.emit({kPlayer, "playing", {}});
+  CHECK(f.connection.calls.size() == 1);
+}
+
+TEST_CASE("ha_media: a failed play drops the next") {
+  SourceFixture f;
+  f.emit({kPlayer, "idle", {}});
+  f.source->next();
+  f.connection.answer_call(std::unexpected(shared::Error::network_unreachable));
+  f.emit({kPlayer, "playing", {}});
+  CHECK(f.connection.calls.size() == 1);
+}
+
+TEST_CASE("ha_media: set_player moves the watch and tells a change") {
+  SourceFixture f;
+  CHECK(f.connection.watches.at(kPlayer).contains("media"));
+  f.emit(make_song());
+  const int changes_before = f.changes;
+  f.source->set_player(EntityOption{"media_player.l", "Living room", ""});
+  CHECK_FALSE(f.connection.watches.contains(kPlayer));
+  CHECK(f.connection.watches.at("media_player.l").contains("media"));
+  CHECK_FALSE(f.source->get_state().is_available);  // until the new player reports
+  CHECK(f.changes == changes_before + 1);
+  f.source->set_player(EntityOption{"media_player.l", "Living room", ""});  // the same: nothing
+  CHECK(f.changes == changes_before + 1);
+  f.source->set_player(std::nullopt);
+  CHECK(f.connection.watches.empty());
+  CHECK(f.changes == changes_before + 1);  // nothing shown changed (it was not available)
+}
+
+TEST_CASE("ha_media: freed, it stops its watch and its ticks do nothing") {
+  SourceFixture f;
+  f.emit(make_song());
+  f.source.reset();
+  CHECK(f.connection.watches.empty());
+  f.advance_s(2);
+  CHECK(f.positions.empty());
+}

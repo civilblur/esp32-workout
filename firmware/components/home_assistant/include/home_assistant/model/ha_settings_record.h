@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "home_assistant/model/entity_options.h"
+#include "journal/model/record.h"
 #include "shared/model/error.h"
 
 namespace home_assistant {
@@ -30,5 +31,9 @@ struct HaSettings {
 // default, an entity without an id as none, a reference max outside 1–100 as 70.
 shared::Result<HaSettings> parse_ha_settings(std::string_view data);
 std::string encode_ha_settings(const HaSettings& settings);  // empty when memory ran out
+
+// The settings the stored record holds (history::TrainingState::ha_settings); the defaults when there is none, it is
+// hidden or its data does not parse.
+HaSettings read_ha_settings(const std::optional<journal::Record>& record);
 
 }  // namespace home_assistant

@@ -43,6 +43,9 @@ struct AppPorts {
   // reads its stored session, gives it sync's server address, starts it at the first link up and tells it the link
   // (app/service/ha_start.h); a safe start never does.
   ::home_assistant::HaService& home_assistant;  // qualified: the member's name is the namespace's
+  // Home Assistant's status, after the app's own work on it (HaService::on_status_changed is the app's one slot): the
+  // device and the simulator hand it to the media source (home_assistant::HaMediaSource::set_status). Empty: none.
+  std::function<void(::home_assistant::HaStatus)> on_ha_status = {};
   // The screen's rules (GLOSSARY "Screen timeout", "Sleep schedule", "Auto-dim", "Kept on"): its settings pages, the
   // session screen's hold, the alert wakes and the wake overlay. start_app starts it once HOME first shows (a safe start
   // never does: the backlight stays full).

@@ -22,6 +22,8 @@
 #include "display/service/screen_service.h"
 #include "history/service/load_training.h"
 #include "home_assistant/model/ha_session.h"
+#include "home_assistant/model/ha_settings_record.h"
+#include "home_assistant/service/ha_media_source.h"
 #include "home_assistant/service/ha_service.h"
 #include "journal/service/inline_journal_writer.h"
 #include "journal/service/journal.h"
@@ -89,9 +91,10 @@ struct AppRun {
   std::unique_ptr<demo::DemoWifiRadio> radio;
   std::unique_ptr<network::NetworkService> network_service;
   std::unique_ptr<local_time::ClockService> clock_service;
-  std::unique_ptr<media::MediaSource> media;
   std::unique_ptr<server_sync::SyncService> sync;
   std::unique_ptr<home_assistant::HaService> ha;
+  std::unique_ptr<media::MediaSource> media;  // after ha: an HaMediaSource stops its watch on it when freed
+  home_assistant::HaMediaSource* ha_media = nullptr;  // `media` when it is Home Assistant's (AppPorts::on_ha_status)
   std::unique_ptr<display::ScreenService> screen;
   float backlight_pct = 100;  // the level the screen service last gave the board
   std::vector<std::string> log;
@@ -212,11 +215,6 @@ void start_sim_app(const AppStart& start) {
   // The theme, then the boot screen, as app_main does once the panel is up.
   ui_kit::set_appearance(settings::read_theme(run.app) == settings::Theme::light ? ui_kit::Appearance::light
                                                                                  : ui_kit::Appearance::dark);
-  if (start.has_media) {
-    run.media = std::make_unique<demo::DemoMediaSource>(loop);
-  } else {
-    run.media = std::make_unique<media::NoMediaSource>();
-  }
   const auto log_line = [](std::string_view line) {
     if (app_run) app_run->log.emplace_back(line);
   };
@@ -234,6 +232,17 @@ void start_sim_app(const AppStart& start) {
   run.ha = std::make_unique<home_assistant::HaService>(ha.get_http(), ha.get_ws(), ha.get_discovery(), ha_store,
                                                        *run.time, loop);
   run.ha->log = log_line;
+  // As app_main: Home Assistant's media player from the ha_settings record, none in a safe start.
+  if (start.has_media) {
+    run.media = std::make_unique<demo::DemoMediaSource>(loop);
+  } else if (start.is_safe_start) {
+    run.media = std::make_unique<media::NoMediaSource>();
+  } else {
+    auto ha_media = std::make_unique<home_assistant::HaMediaSource>(*run.ha, *run.time, loop);
+    ha_media->set_player(home_assistant::read_ha_settings(run.training->get_state().ha_settings).media_player);
+    run.ha_media = ha_media.get();
+    run.media = std::move(ha_media);
+  }
   shared::KvStore& display_store =
       is_read_only ? static_cast<shared::KvStore&>(run.display_read_only) : run.display_values;
   // As app_main's: the last touch from LVGL (the finger, the window's mouse), the clock's Stockholm minute.
@@ -263,6 +272,10 @@ void start_sim_app(const AppStart& start) {
                   .media = *run.media,
                   .sync = *run.sync,
                   .home_assistant = *run.ha,
+                  .on_ha_status =
+                      [](home_assistant::HaStatus status) {
+                        if (app_run && app_run->ha_media) app_run->ha_media->set_status(status);
+                      },
                   .screen = *run.screen,
                   .display_store = display_store,
                   .record_time = record_time,

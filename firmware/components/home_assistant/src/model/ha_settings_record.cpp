@@ -59,4 +59,11 @@ std::string encode_ha_settings(const HaSettings& settings) {
   return data.finish(settings.other_keys);
 }
 
+HaSettings read_ha_settings(const std::optional<journal::Record>& record) {
+  if (!record || record->is_hidden) return {};
+  shared::Result<HaSettings> settings = parse_ha_settings(record->data);
+  if (!settings) return {};
+  return std::move(*settings);
+}
+
 }  // namespace home_assistant

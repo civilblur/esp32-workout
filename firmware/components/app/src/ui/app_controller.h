@@ -67,7 +67,7 @@ class AppController {
   void adopt_screen();  // the screen just loaded is the app's; the one it replaces is freed
   void apply_link(const network::WifiLink& link);
   void apply_sync_status();
-  void apply_ha_status();  // the Settings row and the Home Assistant page follow
+  void apply_ha_status();  // the Settings row and the Home Assistant page follow, then AppPorts::on_ha_status
   // The store changed: one job at a time reads it again, after the pull when one is coming in.
   void post_training_change(uint32_t delay_ms);
   void apply_training_change();  // SETTINGS, HOME, ROUTINES and STATS read the store again

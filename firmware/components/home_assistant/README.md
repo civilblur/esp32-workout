@@ -16,6 +16,9 @@ Service: `service/ha_service.h` (`HaService`): login, two-factor, the session an
 with its backoff, entity watches (one `subscribe_entities`, sent again after each reconnect; states in the quiet window
 are `is_resent`), actions, `fetch_resource` / `post_resource`, LOG OUT with the refresh token's revocation, and the
 outgoing allowlist (`shared/service/outgoing_gate.h`: Home Assistant's URL, a login in progress, the server address).
+`service/ha_media_source.h` (`HaMediaSource`): the media player as the app's `media::MediaSource` (watcher "media";
+`on_changed` only on a real change, `on_position` each second while playing; the status through `set_status`, from
+`app::AppPorts::on_ha_status`). The `ha_settings` record's codec: `model/ha_settings_record.h` (`read_ha_settings`).
 
 Device adapters (`adapter/`): `EspHttpClient` (worker `ha_http`) and `MdnsHaDiscovery`; the WebSocket one is
 `shared/adapter/esp_ws_client.h`. `firmware/main` makes them and the service; the app starts it at the first link up

@@ -480,6 +480,7 @@ void AppController::apply_ha_status() {
   if (settings_) settings_->refresh();
   if (ha_) ha_->refresh();
   if (screen_settings_) screen_settings_->refresh();
+  if (ports_.on_ha_status) ports_.on_ha_status(ports_.home_assistant.get_status());
 }
 
 // A pull appends chunk by chunk: the tabs are read again once, when it has ended. A tab opened meanwhile is built

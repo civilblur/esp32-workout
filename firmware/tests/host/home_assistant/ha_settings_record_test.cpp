@@ -67,3 +67,15 @@ TEST_CASE("ha_settings_record.refuses_what_is_not_an_object") {
   CHECK_FALSE(home_assistant::parse_ha_settings("[]").has_value());
   CHECK_FALSE(home_assistant::parse_ha_settings("nonsense").has_value());
 }
+
+TEST_CASE("ha_settings_record.read_ha_settings_takes_the_stored_record") {
+  const journal::Record record = test_support::read_fixture("ha_settings");
+  const HaSettings settings = home_assistant::read_ha_settings(record);
+  REQUIRE(settings.media_player.has_value());
+  CHECK(settings.media_player->entity_id == "media_player.living_room");
+  CHECK(home_assistant::read_ha_settings(std::nullopt) == HaSettings{});
+  journal::Record hidden = record;
+  hidden.is_hidden = true;
+  CHECK(home_assistant::read_ha_settings(hidden) == HaSettings{});
+  CHECK(home_assistant::read_ha_settings(test_support::with_data(record, "[]")) == HaSettings{});
+}
