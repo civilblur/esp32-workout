@@ -26,13 +26,13 @@ void ScreenSettingsController::open(display::ui::ScreenPage page) {
     case display::ui::ScreenPage::brightness: return open_brightness();
     case display::ui::ScreenPage::auto_dim: return open_auto_dim();
     case display::ui::ScreenPage::sleep: return open_sleep();
-    case display::ui::ScreenPage::wake_on_presence: return open_wake_on_presence();
+    case display::ui::ScreenPage::presence_sensor: return open_presence_sensor();
   }
 }
 
 void ScreenSettingsController::refresh() {
   refresh_light_follow();
-  refresh_wake_on_presence();
+  refresh_presence_sensor();
 }
 
 std::function<void()> ScreenSettingsController::post(std::function<void()> then) {
@@ -80,7 +80,7 @@ display::HaChoices ScreenSettingsController::read_choices() const {
 
 void ScreenSettingsController::write_choices(const std::function<void(display::HaChoices&)>& change) {
   // While a page of them shows its choices are the ones in use (a write that failed included), else NVS's.
-  const bool is_choices_page = light_follow_.screen != nullptr || wake_on_presence_.screen != nullptr;
+  const bool is_choices_page = light_follow_.screen != nullptr || presence_sensor_.screen != nullptr;
   display::HaChoices choices = is_choices_page ? choices_ : read_choices();
   change(choices);
   choices_ = choices;
@@ -208,8 +208,8 @@ void ScreenSettingsController::leave_light_follow() {
   draft_ = {};
 }
 
-display::ui::WakeOnPresenceView ScreenSettingsController::make_wake_on_presence_view() {
-  display::ui::WakeOnPresenceView view = display::ui::make_wake_on_presence_view(ports_.screen, choices_);
+display::ui::PresenceSensorView ScreenSettingsController::make_presence_sensor_view() {
+  display::ui::PresenceSensorView view = display::ui::make_presence_sensor_view(ports_.screen, choices_);
   view.on_back = make_back();
   view.on_sensor = post([this] {
     // The sensor chosen now (a pick since the page opened included): the picker marks it.
@@ -218,25 +218,25 @@ display::ui::WakeOnPresenceView ScreenSettingsController::make_wake_on_presence_
     open_picker(display::ui::make_presence_sensor_picker_spec(), std::move(sensor_id),
                 [this](std::optional<home_assistant::EntityOption> option) {
                   write_choices([&option](display::HaChoices& choices) { choices.presence = std::move(option); });
-                  refresh_wake_on_presence();
+                  refresh_presence_sensor();
                 });
   });
   return view;
 }
 
-void ScreenSettingsController::open_wake_on_presence() {
+void ScreenSettingsController::open_presence_sensor() {
   choices_ = read_choices();
-  wake_on_presence_ = display::ui::open_wake_on_presence_page(make_wake_on_presence_view());
+  presence_sensor_ = display::ui::open_presence_sensor_page(make_presence_sensor_view());
   // The sensor's state and Home Assistant's status (as the screen reads them) redraw the page in place.
   ports_.screen.on_presence_changed = [this, alive = std::weak_ptr<bool>(alive_)] {
-    if (!alive.expired()) refresh_wake_on_presence();
+    if (!alive.expired()) refresh_presence_sensor();
   };
-  if (hooks_.on_page) hooks_.on_page(lv_obj_get_child(wake_on_presence_.screen, 0));
+  if (hooks_.on_page) hooks_.on_page(lv_obj_get_child(presence_sensor_.screen, 0));
 }
 
-void ScreenSettingsController::refresh_wake_on_presence() {
-  if (wake_on_presence_.screen != nullptr) {
-    display::ui::update_wake_on_presence_page(wake_on_presence_, make_wake_on_presence_view());
+void ScreenSettingsController::refresh_presence_sensor() {
+  if (presence_sensor_.screen != nullptr) {
+    display::ui::update_presence_sensor_page(presence_sensor_, make_presence_sensor_view());
   }
 }
 

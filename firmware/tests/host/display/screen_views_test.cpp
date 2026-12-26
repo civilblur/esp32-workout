@@ -1,4 +1,4 @@
-// The texts of Settings → SCREEN and its pages (display/ui/screen_views.h) and the Wake on presence page
+// The texts of Settings → SCREEN and its pages (display/ui/screen_views.h) and the Presence sensor page
 // (display/ui/presence_views.h): every word from the copy table.
 #include "display/ui/screen_views.h"
 
@@ -185,7 +185,7 @@ TEST_CASE("the Sleep page: the switch, the two times and its line") {
   CHECK(view.note.is_warn);
 }
 
-// ---- Wake on presence (WakeOnPresence.dc.html, Settings.dc.html, Sleep.dc.html) ----
+// ---- Presence sensor (WakeOnPresence.dc.html, Settings.dc.html, Sleep.dc.html) ----
 
 namespace {
 
@@ -206,9 +206,9 @@ constexpr const char* kWakes = "The screen wakes when someone comes in.";
 
 }  // namespace
 
-TEST_CASE("the Wake on presence row: Off without a sensor, the sensor's name with one") {
-  CHECK(display::ui::make_wake_on_presence_row_text({}) == "Off");
-  CHECK(display::ui::make_wake_on_presence_row_text(kOffice) == "Office presence");
+TEST_CASE("the Presence sensor row: Off without a sensor, the sensor's name with one") {
+  CHECK(display::ui::make_presence_sensor_row_text({}) == "Off");
+  CHECK(display::ui::make_presence_sensor_row_text(kOffice) == "Office presence");
 }
 
 TEST_CASE("the presence sensor picker: presence binary sensors with their states, None pinned") {
@@ -226,6 +226,11 @@ TEST_CASE("the presence sensor picker: presence binary sensors with their states
   door.device_class = "door";
   CHECK(spec.keep(motion));
   CHECK_FALSE(spec.keep(door));
+  REQUIRE(spec.to_state_text);  // the page's words for on / off, the picker's own for the rest
+  CHECK(spec.to_state_text("on") == "Someone there");
+  CHECK(spec.to_state_text("off") == "No one there");
+  CHECK(spec.to_state_text("unavailable") == "Unavailable");
+  CHECK(spec.to_state_text("unknown") == "Unknown");
 }
 
 TEST_CASE("the Sleep page's Stay on while someone is there: hidden without a sensor, shown with one") {
@@ -250,24 +255,24 @@ TEST_CASE("the Sleep page's Stay on while someone is there: hidden without a sen
   CHECK(view.has_stay_on);
 }
 
-TEST_CASE("the Wake on presence page without a sensor: None and one line") {
+TEST_CASE("the Presence sensor page without a sensor: None and one line") {
   ScreenFixture f;
   f.service.start();
-  const display::ui::WakeOnPresenceView view = display::ui::make_wake_on_presence_view(f.service, {});
-  CHECK(view.title == "Wake on presence");
+  const display::ui::PresenceSensorView view = display::ui::make_presence_sensor_view(f.service, {});
+  CHECK(view.title == "Presence sensor");
   CHECK(view.sensor_label == "Presence sensor");
   CHECK(view.sensor_name == "None");
   CHECK(view.state_text.empty());
   CHECK(to_texts(view.notes) == std::vector<std::string>{"Pick a sensor to wake the screen when someone comes in."});
 }
 
-TEST_CASE("the Wake on presence page: someone there, no one there, the sleep and timeout lines") {
+TEST_CASE("the Presence sensor page: someone there, no one there, the sleep and timeout lines") {
   ScreenFixture f;
   f.service.start();
   f.service.set_watched(kOffice);
   f.service.write_timeout_s(600);
   report_presence(f, "on");
-  display::ui::WakeOnPresenceView view = display::ui::make_wake_on_presence_view(f.service, kOffice);
+  display::ui::PresenceSensorView view = display::ui::make_presence_sensor_view(f.service, kOffice);
   CHECK(view.sensor_name == "Office presence");
   CHECK(view.state_text == "Someone there");
   CHECK_FALSE(view.is_state_dim);
@@ -275,74 +280,75 @@ TEST_CASE("the Wake on presence page: someone there, no one there, the sleep and
         std::vector<std::string>{kWakes, "It turns off after 10 min with no one there, even during a session."});
 
   f.service.write_schedule({true, 23 * 60, 7 * 60});  // sleep hours, STAY ON off: the arrival doesn't wake in them
-  view = display::ui::make_wake_on_presence_view(f.service, kOffice);
+  view = display::ui::make_presence_sensor_view(f.service, kOffice);
   CHECK(to_texts(view.notes) ==
         std::vector<std::string>{kWakes, "Not in sleep hours (23:00–07:00).",
                                  "It turns off after 10 min with no one there, even during a session."});
   f.service.write_schedule({true, 23 * 60, 7 * 60, true});  // STAY ON: no sleep line
-  view = display::ui::make_wake_on_presence_view(f.service, kOffice);
+  view = display::ui::make_presence_sensor_view(f.service, kOffice);
   CHECK(view.notes.size() == 2);
 
   report_presence(f, "off");
   f.service.write_timeout_s(0);  // Never: a vacant room still turns it off, after 30 s
-  view = display::ui::make_wake_on_presence_view(f.service, kOffice);
+  view = display::ui::make_presence_sensor_view(f.service, kOffice);
   CHECK(view.state_text == "No one there");
   CHECK_FALSE(view.is_state_dim);
   CHECK(to_texts(view.notes) ==
         std::vector<std::string>{kWakes, "It turns off after 30 s with no one there, even during a session."});
 }
 
-TEST_CASE("the Wake on presence page: Unknown while the sensor is unavailable or Home Assistant away") {
+TEST_CASE("the Presence sensor page: Unknown while the sensor is unavailable or Home Assistant away") {
   ScreenFixture f;
   f.service.start();
   f.service.set_watched(kOffice);
   f.service.write_schedule({true, 23 * 60, 7 * 60});
-  display::ui::WakeOnPresenceView view = display::ui::make_wake_on_presence_view(f.service, kOffice);
-  CHECK(view.state_text == "Unknown");  // no state yet: unknown, nothing to warn about
+  display::ui::PresenceSensorView view = display::ui::make_presence_sensor_view(f.service, kOffice);
+  // Unknown: only why, and that the screen works as without a sensor (no wake or sleep lines: they don't apply now).
+  CHECK(view.state_text == "Unknown");  // no state yet: nothing to warn about
   CHECK(view.is_state_dim);
-  CHECK(to_texts(view.notes) == std::vector<std::string>{kWakes, "Not in sleep hours (23:00–07:00)."});
+  CHECK(to_texts(view.notes) ==
+        std::vector<std::string>{"Loading…", "Until then the screen works as without a sensor."});
 
   report_presence(f, "on");
   report_presence(f, "unavailable");
-  view = display::ui::make_wake_on_presence_view(f.service, kOffice);
+  view = display::ui::make_presence_sensor_view(f.service, kOffice);
   CHECK(view.state_text == "Unknown");
   CHECK(view.is_state_dim);
   CHECK(to_texts(view.notes) ==
-        std::vector<std::string>{kWakes, "Not in sleep hours (23:00–07:00).",
-                                 "! Sensor unavailable. Until it's back the screen works as without a sensor."});
+        std::vector<std::string>{"! Sensor unavailable", "Until it's back the screen works as without a sensor."});
 
   report_presence(f, "on");
   f.ha.status = home_assistant::HaStatus::unreachable;  // as the page reads it now (the service's tick may lag)
-  view = display::ui::make_wake_on_presence_view(f.service, kOffice);
+  view = display::ui::make_presence_sensor_view(f.service, kOffice);
   CHECK(view.state_text == "Unknown");
   CHECK(view.is_state_dim);
   CHECK(to_texts(view.notes) ==
-        std::vector<std::string>{kWakes, "Not in sleep hours (23:00–07:00).",
-                                 "! Can't reach Home Assistant. Until then the screen works as without a sensor."});
+        std::vector<std::string>{"! Can't reach Home Assistant", "Until then the screen works as without a sensor."});
 
-  f.ha.status = home_assistant::HaStatus::connecting;  // on its way back: unknown, no warning yet
-  view = display::ui::make_wake_on_presence_view(f.service, kOffice);
+  f.ha.status = home_assistant::HaStatus::connecting;  // on its way back: unknown, not a warning
+  view = display::ui::make_presence_sensor_view(f.service, kOffice);
   CHECK(view.state_text == "Unknown");
-  CHECK(to_texts(view.notes) == std::vector<std::string>{kWakes, "Not in sleep hours (23:00–07:00)."});
+  CHECK(to_texts(view.notes) ==
+        std::vector<std::string>{"Connecting", "Until then the screen works as without a sensor."});
 
   f.ha.status = home_assistant::HaStatus::connected;
   f.advance_ms(1'000);  // the service reads the status on its tick: the sensor's last state counts again
-  view = display::ui::make_wake_on_presence_view(f.service, kOffice);
+  view = display::ui::make_presence_sensor_view(f.service, kOffice);
   CHECK(view.state_text == "Someone there");
 }
 
-TEST_CASE("the Wake on presence page logged out: the name kept, log in first") {
+TEST_CASE("the Presence sensor page logged out: the name kept, log in first") {
   ScreenFixture f;
   f.service.start();
   f.service.set_watched(kOffice);
   report_presence(f, "on");
   f.ha.status = home_assistant::HaStatus::logged_out;
-  display::ui::WakeOnPresenceView view = display::ui::make_wake_on_presence_view(f.service, kOffice);
+  display::ui::PresenceSensorView view = display::ui::make_presence_sensor_view(f.service, kOffice);
   CHECK(view.sensor_name == "Office presence");
   CHECK(view.state_text.empty());
   CHECK(to_texts(view.notes) == std::vector<std::string>{"! Log in to Home Assistant first",
                                                          "Until then the screen works as without a sensor."});
-  view = display::ui::make_wake_on_presence_view(f.service, {});  // no sensor: nothing works as without one
+  view = display::ui::make_presence_sensor_view(f.service, {});  // no sensor: nothing works as without one
   CHECK(view.sensor_name == "None");
   CHECK(to_texts(view.notes) == std::vector<std::string>{"! Log in to Home Assistant first"});
 }

@@ -12,9 +12,9 @@
 
 namespace display::ui {
 
-// The pages SCREEN's rows open (the light follow page opens from the Brightness page; Wake on presence's view:
+// The pages SCREEN's rows open (the light follow page opens from the Brightness page; Presence sensor's view:
 // display/ui/presence_views.h).
-enum class ScreenPage { brightness, auto_dim, sleep, wake_on_presence };
+enum class ScreenPage { brightness, auto_dim, sleep, presence_sensor };
 
 // The texts a value is shown in.
 std::string make_percent_text(int32_t pct);              // "75 %"

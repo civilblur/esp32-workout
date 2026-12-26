@@ -2,7 +2,7 @@
 // 63816ace (the backlight half of ScheduleService); changed: namespace display, the plan 6b name ScreenService; no
 // clock, time zone, rotation or colour (the clock is local_time's, handed in); the Home Assistant choices handed in
 // (set_watched; the app stores them), night from sun.sun, Home Assistant's status read on the tick; new: kept on (the
-// session screen), a log port, ScreenControl, the reference max preview, the Wake on presence page's reads.
+// session screen), a log port, ScreenControl, the reference max preview, the Presence sensor page's reads.
 #pragma once
 
 #include <cstdint>
@@ -98,10 +98,10 @@ class ScreenService final : public ScreenControl {
   Presence get_presence() const;
   bool has_presence_sensor() const { return !presence_entity_id_.empty(); }  // set_watched's sensor
   // The sensor's last state, while Home Assistant is connected (as last read), was neither "on" nor "off"
-  // (unavailable, unknown): not before its first state, not while Home Assistant is away (the Wake on presence page
+  // (unavailable, unknown): not before its first state, not while Home Assistant is away (the Presence sensor page
   // tells those apart).
   bool is_presence_unavailable() const;
-  // What the Wake on presence page shows changed: the sensor's state, or whether Home Assistant is connected (as the
+  // What the Presence sensor page shows changed: the sensor's state, or whether Home Assistant is connected (as the
   // service reads it). Not called by set_watched (the caller redraws).
   std::function<void()> on_presence_changed;
 

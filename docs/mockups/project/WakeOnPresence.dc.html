@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Device: wake on presence</title>
+<title>Device: presence sensor</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -24,16 +24,19 @@ button{font-family:inherit;cursor:pointer}
 
   <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; padding: 0 20px 0 8px; gap: 4px">
     <button type="button" aria-label="Back to settings" style="width: 48px; height: 48px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
-    <span style="flex-grow: 1; font-size: 20px; line-height: 24px">Wake on presence</span>
+    <span style="flex-grow: 1; font-size: 20px; line-height: 24px">Presence sensor</span>
   </div>
 
-  <!-- Wake on presence (spec 6b "Pages": a page, the sensor via the picker). Settings -> SCREEN -> `Wake on presence`
+  <!-- Presence sensor (spec 6b "Pages": a page, the sensor via the picker; renamed from Wake on presence, UX review of
+       the built screens 2026-12-26: the sensor also turns the screen off, and that comes first). Settings -> SCREEN ->
+       `Presence sensor`
        (value: the sensor's name, or Off) opens this page, not the picker directly: the page says what the sensor does
        and what state it is in. The PRESENCE SENSOR row opens the picker layer: EntityPicker.dc.html, state "none"
        (title PRESENCE SENSOR; binary_sensor with device class occupancy, presence or motion; None pinned first; each
-       sensor's On / Off; this page says Someone there / No one there). Sensor unavailable or Home Assistant unreachable:
-       no state is kept (owner 2026-12-26), the state slot reads the picker's `Unknown`, dim, and the screen works as
-       without a sensor. No one there turns the screen off, also on the session screen and with Screen off after Never
+       sensor's state as this page says it: Someone there / No one there). Sensor unavailable or Home Assistant
+       unreachable: no state is kept (owner 2026-12-26), the state slot reads the picker's `Unknown`, dim, and the page
+       shows only why (warn) and that the screen works as without a sensor (dim), as logged out: the wake and sleep
+       lines don't apply then. No one there turns the screen off, also on the session screen and with Screen off after Never
        (then after 30 s). `Not in sleep hours` shows when the sleep schedule is on and STAY ON WHILE SOMEONE IS THERE
        is off. Logged out, the picker is EntityPicker's "loggedout" state with LOG IN; the choice is kept. -->
   <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 0 20px; display: flex; flex-direction: column">
@@ -71,8 +74,8 @@ class Component extends DCLogic {
     const wakes = [dim('The screen wakes when someone comes in.'), dim('Not in sleep hours (23:00–07:00).')];
     const notes = never ? [dim('Pick a sensor to wake the screen when someone comes in.')]
       : state === 'screen never off' ? wakes.concat(dim('It turns off after 30 s with no one there, even during a session.'))
-      : state === 'unavailable' ? wakes.concat(warn("Sensor unavailable. Until it's back the screen works as without a sensor."))
-      : state === 'unreachable' ? wakes.concat(warn("Can't reach Home Assistant. Until then the screen works as without a sensor."))
+      : state === 'unavailable' ? [warn('Sensor unavailable'), dim("Until it's back the screen works as without a sensor.")]
+      : state === 'unreachable' ? [warn("Can't reach Home Assistant"), dim('Until then the screen works as without a sensor.')]
       : state === 'logged out' ? [warn('Log in to Home Assistant first'), dim('Until then the screen works as without a sensor.')]
       : wakes.concat(dim('It turns off after 10 min with no one there, even during a session.'));
     return { c, theme, sensorName, sensorState, stateColor, notes };

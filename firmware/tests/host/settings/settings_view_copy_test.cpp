@@ -109,7 +109,7 @@ TEST_CASE("settings_view.screen_rows") {
                   .can_shorten_timeout = false,
                   .can_lengthen_timeout = true,
                   .sleep = "23:00–07:00",
-                  .wake_on_presence = "Living room presence",
+                  .presence_sensor = "Living room presence",
                   .notice = "The screen turns off before it would dim.",
                   .is_auto_dim_warn = true};
   const SettingsView view = make_settings_view(input);
@@ -129,8 +129,8 @@ TEST_CASE("settings_view.screen_rows") {
   CHECK(rows[2].can_more);
   CHECK(rows[3].label == "Sleep");
   CHECK(rows[3].value == "23:00–07:00");
-  CHECK(rows[4].id == RowId::wake_on_presence);
-  CHECK(rows[4].label == "Wake on presence");
+  CHECK(rows[4].id == RowId::presence_sensor);
+  CHECK(rows[4].label == "Presence sensor");
   CHECK(rows[4].kind == RowKind::link);
   CHECK(rows[4].value == "Living room presence");
   CHECK(rows[5].id == RowId::theme);

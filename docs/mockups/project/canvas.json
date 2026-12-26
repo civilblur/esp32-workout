@@ -447,7 +447,7 @@
     "WakeOnPresence.dc.html": {
       "h": 480,
       "page": "device",
-      "title": "Wake on presence",
+      "title": "Presence sensor",
       "w": 480,
       "x": 5600,
       "y": 1120

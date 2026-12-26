@@ -1,5 +1,5 @@
 // The Brightness, Auto-dim and Sleep pages: see display/ui/screen_pages.h. The light follow page:
-// light_follow_page.cpp; Wake on presence: wake_on_presence_page.cpp.
+// light_follow_page.cpp; Presence sensor: presence_sensor_page.cpp.
 #include "display/ui/screen_pages.h"
 
 #include <array>

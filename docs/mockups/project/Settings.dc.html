@@ -88,7 +88,7 @@ class Component extends DCLogic {
     const unreachable = (this.props.ha ?? 'connected') === 'unreachable';
     const ha = link('Home Assistant', unreachable ? 'Unreachable' : '192.168.1.20');
     ha.color = unreachable ? c.warn : c.dim;
-    // With a reference light the Brightness row reads Follows light; with no presence sensor, Wake on presence reads Off.
+    // With a reference light the Brightness row reads Follows light; with no presence sensor, Presence sensor reads Off.
     const followsNoSensor = (this.props.ha ?? 'connected') === 'light follow, no sensor';
     const sections = [
       { label: 'TRAINING', rows: [
@@ -103,7 +103,7 @@ class Component extends DCLogic {
         link('Auto-dim', '30 s'),
         step('Screen off after', '10 min', 'Turn off sooner', 'Turn off later'),
         link('Sleep', '23:00–07:00'),
-        link('Wake on presence', followsNoSensor ? 'Off' : 'Living room presence'),
+        link('Presence sensor', followsNoSensor ? 'Off' : 'Living room presence'),
         seg('Theme', ['DARK', 'LIGHT'], dark ? 'DARK' : 'LIGHT') ] },
       { label: 'HOME ASSISTANT', rows: [
         link('Notify', 'Phone'),

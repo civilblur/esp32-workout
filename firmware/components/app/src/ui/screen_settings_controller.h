@@ -1,5 +1,5 @@
 #pragma once
-// SETTINGS' screen pages (internal to the app slice): Brightness, Auto-dim, Sleep and Wake on presence, and the light
+// SETTINGS' screen pages (internal to the app slice): Brightness, Auto-dim, Sleep and Presence sensor, and the light
 // follow page behind Brightness. Every change goes to the ScreenService at once and is stored there (NVS `display`): no
 // SAVE, as SETTINGS' own rows (the screen shows the change as it is made). A slider previews its level while it moves
 // and stores it on release (GLOSSARY "Level preview"). The Home Assistant choices (presence sensor, reference light,
@@ -18,7 +18,7 @@
 #include "display/ui/presence_views.h"
 #include "display/ui/screen_pages.h"
 #include "display/ui/screen_views.h"
-#include "display/ui/wake_on_presence_page.h"
+#include "display/ui/presence_sensor_page.h"
 #include "home_assistant/service/entity_picker_source.h"
 #include "lvgl.h"
 
@@ -38,22 +38,22 @@ class ScreenSettingsController {
   ScreenSettingsController& operator=(const ScreenSettingsController&) = delete;
 
   void open(display::ui::ScreenPage page);
-  void refresh();  // Home Assistant's status changed: the light follow or Wake on presence page, if it shows
+  void refresh();  // Home Assistant's status changed: the light follow or Presence sensor page, if it shows
 
  private:
   void open_brightness();
   void open_auto_dim();
   void open_sleep();
   void open_light_follow();
-  void open_wake_on_presence();
+  void open_presence_sensor();
   display::ui::AutoDimView make_auto_dim_view();
   display::ui::SleepView make_sleep_view();
   display::ui::LightFollowView make_light_follow_view();
-  display::ui::WakeOnPresenceView make_wake_on_presence_view();
+  display::ui::PresenceSensorView make_presence_sensor_view();
   void refresh_auto_dim();
   void refresh_sleep();
   void refresh_light_follow();
-  void refresh_wake_on_presence();
+  void refresh_presence_sensor();
   void write_schedule(const display::DisplaySchedule& schedule);
   // The Home Assistant choices: read from NVS `display` (choices_ while a page of them shows), changed, written back
   // and handed to the screen.
@@ -75,9 +75,9 @@ class ScreenSettingsController {
   display::ui::AutoDimPage auto_dim_;
   display::ui::SleepPage sleep_;
   display::ui::LightFollowPage light_follow_;
-  display::ui::WakeOnPresencePage wake_on_presence_;
+  display::ui::PresenceSensorPage presence_sensor_;
   display::ui::LightFollowDraft draft_;  // the light follow slider that moves now
-  display::HaChoices choices_;  // as last read or written, while the light follow or Wake on presence page shows
+  display::HaChoices choices_;  // as last read or written, while the light follow or Presence sensor page shows
 };
 
 }  // namespace app::ui

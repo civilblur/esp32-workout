@@ -25,7 +25,7 @@ class SettingsController {
     std::function<void()> open_wifi = {};     // and Wi-Fi
     std::function<void()> open_server = {};   // and Server
     std::function<void()> open_home_assistant = {};  // and Home Assistant
-    // Brightness, Auto-dim, Sleep or Wake on presence.
+    // Brightness, Auto-dim, Sleep or Presence sensor.
     std::function<void(display::ui::ScreenPage)> open_screen_page = {};
   };
 

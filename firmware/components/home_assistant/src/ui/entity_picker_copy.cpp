@@ -162,7 +162,9 @@ EntityPickerView make_entity_picker_view(const PickerSpec& spec, const PickerEnt
     const EntityOption& option = entry.options[index];
     return PickerRow{.name = std::string(option.name),
                      .entity_id = std::string(option.entity_id),
-                     .state_text = spec.shows_states ? std::string(to_entity_state_text(option.state)) : "",
+                     .state_text = !spec.shows_states ? std::string()
+                                   : spec.to_state_text ? spec.to_state_text(option.state)
+                                                        : std::string(to_entity_state_text(option.state)),
                      .is_selected = is_selected(option),
                      .option_index = index};
   };

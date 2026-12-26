@@ -150,6 +150,20 @@ TEST_CASE("entity_picker_view: the presence picker pins None, shows states and n
   CHECK(view.rows[1].is_selected);
 }
 
+TEST_CASE("entity_picker_view: a spec's own state words replace the picker's") {
+  const std::vector<EntityOption> sensors{
+      make_option("binary_sensor.hallway_motion", "Hallway motion", "off"),
+      make_option("binary_sensor.living_room_presence", "Living room presence", "on")};
+  PickerSpec spec = make_presence_spec();
+  spec.to_state_text = [](std::string_view state) { return state == "on" ? std::string("Here") : std::string("Gone"); };
+  const EntityPickerView view = make_entity_picker_view(spec, make_loaded(sensors));
+  REQUIRE(view.rows.size() == 2);
+  CHECK(view.rows[0].state_text == "Gone");
+  CHECK(view.rows[1].state_text == "Here");
+  spec.shows_states = false;  // no states: the words aren't asked for
+  CHECK(make_entity_picker_view(spec, make_loaded(sensors)).rows[0].state_text.empty());
+}
+
 TEST_CASE("entity_picker_view: the pinned row stays whatever the search; a search that finds only it is no miss") {
   PickerEntry entry = make_loaded({make_option("binary_sensor.hallway_motion", "Hallway motion", "off")});
   entry.is_typing = true;

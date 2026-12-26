@@ -72,7 +72,7 @@ settings::ui::SettingsView SettingsController::make_view() {
                   .can_shorten_timeout = screen.can_shorten_timeout,
                   .can_lengthen_timeout = screen.can_lengthen_timeout,
                   .sleep = screen.sleep,
-                  .wake_on_presence = display::ui::make_wake_on_presence_row_text(
+                  .presence_sensor = display::ui::make_presence_sensor_row_text(
                       display::read_ha_choices(shared::SettingsStore{ports_.display_store})),
                   .notice = screen.notice,
                   .is_auto_dim_warn = !screen.notice.empty()};
@@ -105,11 +105,11 @@ settings::ui::SettingsView SettingsController::make_view() {
         case RowId::brightness:
         case RowId::auto_dim:
         case RowId::sleep:
-        case RowId::wake_on_presence: {
+        case RowId::presence_sensor: {
           const display::ui::ScreenPage page = row.id == RowId::brightness ? display::ui::ScreenPage::brightness
                                                : row.id == RowId::auto_dim ? display::ui::ScreenPage::auto_dim
                                                : row.id == RowId::sleep    ? display::ui::ScreenPage::sleep
-                                                                           : display::ui::ScreenPage::wake_on_presence;
+                                                                           : display::ui::ScreenPage::presence_sensor;
           row.on_tap = [this, alive, page] {
             if (alive.expired() || !hooks_.open_screen_page) return;
             open_page([open = hooks_.open_screen_page, page] { open(page); });

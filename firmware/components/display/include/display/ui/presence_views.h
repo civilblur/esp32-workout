@@ -1,10 +1,11 @@
 #pragma once
-// What the Wake on presence page and SCREEN's Wake on presence row show (WakeOnPresence.dc.html, Settings.dc.html;
-// GLOSSARY "Wake on presence", "Presence"), as plain data with every word from the copy table: no LVGL. Built from the
+// What the Presence sensor page and SCREEN's Presence sensor row show (WakeOnPresence.dc.html, Settings.dc.html;
+// GLOSSARY "Presence sensor", "Presence"), as plain data with every word from the copy table: no LVGL. Built from the
 // ScreenService and the Home Assistant choices (the sensor's name: the service keeps only its id); the app's controller
 // adds the callbacks.
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "display/model/ha_choices.h"
@@ -15,13 +16,16 @@
 namespace display::ui {
 
 // SCREEN's row: the sensor's name, or Off with none (ruling R12; the choice is kept while logged out).
-std::string make_wake_on_presence_row_text(const HaChoices& choices);
+std::string make_presence_sensor_row_text(const HaChoices& choices);
 
 // The picker PRESENCE SENSOR opens: binary sensors (kPresenceDomains) whose device class is occupancy, presence or
-// motion (is_presence_sensor), with their states, None pinned first (no sensor).
+// motion (is_presence_sensor), with their states (make_presence_state_text), None pinned first (no sensor).
 home_assistant::PickerSpec make_presence_sensor_picker_spec();
+// A presence sensor's state in the picker, as the page says it: on Someone there, off No one there, else the picker's
+// own word (Unavailable, Unknown).
+std::string make_presence_state_text(std::string_view state);
 
-struct WakeOnPresenceView {
+struct PresenceSensorView {
   std::string title;  // the header's
   std::string back;
   std::string sensor_label;  // PRESENCE SENSOR
@@ -35,6 +39,6 @@ struct WakeOnPresenceView {
   std::function<void()> on_back = {};
 };
 
-WakeOnPresenceView make_wake_on_presence_view(const ScreenService& screen, const HaChoices& choices);
+PresenceSensorView make_presence_sensor_view(const ScreenService& screen, const HaChoices& choices);
 
 }  // namespace display::ui

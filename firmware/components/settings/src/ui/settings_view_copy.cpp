@@ -80,7 +80,7 @@ SettingsView make_settings_view(const SettingsInput& input) {
                  .can_less = screen.can_shorten_timeout,
                  .can_more = screen.can_lengthen_timeout},
                 make_link_row(RowId::sleep, CopyId::sleep, screen.sleep),
-                make_link_row(RowId::wake_on_presence, CopyId::wake_on_presence, screen.wake_on_presence),
+                make_link_row(RowId::presence_sensor, CopyId::ha_presence_sensor, screen.presence_sensor),
                 {.id = RowId::theme,
                  .kind = RowKind::segmented,
                  .label = get_text(CopyId::theme),

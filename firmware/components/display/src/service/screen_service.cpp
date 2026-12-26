@@ -6,7 +6,7 @@
 // presence unknown while Home Assistant is not connected or the sensor has no value (was: the last real state kept), a
 // dark vacant room kept dark when presence becomes unknown; new: kept on (the session screen), a vacant room turning
 // the screen off even while kept on or with Never (owner 2026-12-26), no auto-dim during an alert wake, the wake window
-// for whoever just left a kept-on screen, the reference max preview, what the Wake on presence page reads
+// for whoever just left a kept-on screen, the reference max preview, what the Presence sensor page reads
 // (is_presence_unavailable, on_presence_changed).
 #include "display/service/screen_service.h"
 
