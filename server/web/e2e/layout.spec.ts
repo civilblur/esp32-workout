@@ -171,3 +171,29 @@ for (const size of [
     await context.close();
   });
 }
+
+test('at 1280 × 800 a control focused from the keyboard stops below the sticky page header (WCAG 2.4.11)', async () => {
+  const context = await signedIn({ width: 1280, height: 800 });
+  const page = await context.newPage();
+  for (const path of editors().filter((each) => /^\/(routines|exercises)\//.test(each))) {
+    await page.goto(path);
+    await page.waitForLoadState('networkidle');
+    // The editor's first two text fields: the second focused, then Shift+Tab back to the first from the end.
+    const fields = page.getByRole('main').getByRole('textbox');
+    await page.evaluate(`(() => {
+      const scroller = document.querySelector('main [data-component="SbScroll"]');
+      scroller.scrollTop = scroller.scrollHeight;
+    })()`);
+    await fields.nth(1).focus();
+    await page.evaluate(`(() => {
+      const scroller = document.querySelector('main [data-component="SbScroll"]');
+      scroller.scrollTop = scroller.scrollHeight;
+    })()`);
+    await page.keyboard.press('Shift+Tab');
+    const focused = page.locator(':focus');
+    const header = (await page.locator('main [data-part="column"] > [data-part="header"]').first().boundingBox())!;
+    const box = (await focused.boundingBox())!;
+    expect(box.y, `${path}: the focused control is under the header`).toBeGreaterThanOrEqual(header.y + header.height - 1);
+  }
+  await context.close();
+});
