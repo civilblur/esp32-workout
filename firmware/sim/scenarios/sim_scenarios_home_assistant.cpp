@@ -77,8 +77,9 @@ void open_ha(const AppStart& start) {
   tap("Home Assistant");
 }
 
-// The form's parts: the column is the screen's third child (status bar, header, column, foot).
-enum FormPart : int32_t { kUrlRow = 1, kUrlLine = 2, kUsername = 4, kPassword = 6, kError = 7 };
+// The form's parts: the column is the screen's third child (status bar, header, column, foot); its first child is
+// the note at the top (hidden unless a log-out could not erase the saved login).
+enum FormPart : int32_t { kNote = 0, kUrlRow = 2, kUrlLine = 3, kUsername = 5, kPassword = 7, kError = 8 };
 lv_obj_t* get_form_part(FormPart part) { return get_child(get_child(lv_screen_active(), 2), part); }
 lv_obj_t* get_url_field() { return get_child(get_form_part(kUrlRow), 0); }
 
@@ -175,7 +176,9 @@ void open_form() {
   expect_text("Password");
   expect_text("Find");
   expect_text("Log in");
+  expect(lv_obj_has_flag(get_form_part(kNote), LV_OBJ_FLAG_HIDDEN), "the top note shows on a plain form");
   expect(!lv_obj_has_flag(get_form_part(kUrlRow), LV_OBJ_FLAG_HIDDEN), "no URL row");
+  expect(lv_obj_get_child_count(get_form_part(kUrlRow)) == 2, "the URL row is not the field and FIND");
   expect(find_sim_tap_target("Log in") == nullptr, "LOG IN takes a tap on an empty form");
   check_page("ha form");
 }
