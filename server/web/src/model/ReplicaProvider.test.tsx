@@ -1,10 +1,11 @@
-import { act, render, renderHook, screen } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
-import type { ApiClient } from '../api/client';
-import type { ChangesPage } from '../api/types';
+import { ApiError, type ApiClient } from '../api/client';
+import type { ChangesPage, WebWrite } from '../api/types';
+import { memoryStore } from './localStore';
 import { Replica } from './replica';
-import { ReplicaProvider, useReplica, useSnapshot } from './ReplicaProvider';
+import { ReplicaProvider, useOutbox, useOutboxState, useReplica, useSnapshot } from './ReplicaProvider';
 
 const handle = (name: string): ChangesPage => ({
   records: [
@@ -93,4 +94,77 @@ test('a page that renders again stays subscribed', () => {
 test('the hooks need the provider', () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   expect(() => renderHook(() => useReplica())).toThrow('ReplicaProvider');
+});
+
+const SET = { session_id: 's', exercise_id: 'e', set_no: 1, weight_g: 60000, reps: 8, logged_at_ms: 1 };
+
+/** A replica whose server stores every write, or does not answer while `down`. */
+async function withOutbox() {
+  const store = memoryStore();
+  const server = { down: false };
+  const writeRecords = vi.fn(async (writes: WebWrite[]) => {
+    if (server.down) throw new ApiError(0, 'offline', '');
+    return {
+      records: writes.map((w, i) => ({ ...w, changed_at_ms: 1, approx: false, writer: 'e'.repeat(32), change_no: i + 2 })),
+      db_id: 'a'.repeat(32),
+    };
+  });
+  const changes = vi.fn(() =>
+    server.down ? Promise.reject(new ApiError(0, 'offline', '')) : Promise.resolve(handle('Bar')),
+  );
+  const replica = new Replica({ changes, writeRecords } as unknown as ApiClient, { store });
+  await replica.load();
+  // Written by an earlier visit, while the server was away.
+  await store.mergePending([{ id: 'w1', kind: 'set', patch: SET }], 1);
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <ReplicaProvider replica={replica}>{children}</ReplicaProvider>
+  );
+  return { store, server, writeRecords, replica, wrapper };
+}
+
+test('the outbox sends once the app opens, and its state follows it', async () => {
+  const { writeRecords, wrapper, store } = await withOutbox();
+  const view = renderHook(() => ({ outbox: useOutbox(), state: useOutboxState() }), { wrapper });
+  await waitFor(async () => expect(await store.outbox()).toEqual([]));
+  expect(writeRecords).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(view.result.current.state.sending).toBe(false));
+  expect(view.result.current.state).toEqual({ waiting: 0, refused: 0, durable: false, sending: false });
+  // One outbox for the replica, however often the app opens.
+  const again = renderHook(() => useOutbox(), { wrapper });
+  expect(again.result.current).toBe(view.result.current.outbox);
+});
+
+test('the outbox sends when the browser is online again, the page is visible and after a refresh', async () => {
+  const { server, writeRecords, wrapper, store, replica } = await withOutbox();
+  server.down = true;
+  const view = renderHook(() => useOutboxState(), { wrapper });
+  await waitFor(() => expect(view.result.current).toMatchObject({ waiting: 1, sending: false }));
+  const sent = async (trigger: () => unknown) => {
+    await store.mergePending([{ id: `w${writeRecords.mock.calls.length}`, kind: 'set', patch: SET }], 1);
+    server.down = false;
+    const before = writeRecords.mock.calls.length;
+    await act(async () => {
+      await trigger();
+    });
+    await waitFor(async () => expect(await store.outbox()).toEqual([]));
+    expect(writeRecords.mock.calls.length).toBeGreaterThan(before);
+    await waitFor(() => expect(view.result.current.sending).toBe(false));
+    server.down = true;
+  };
+  await sent(() => window.dispatchEvent(new Event('online')));
+  await sent(() => showPage('visible'));
+  await sent(() => replica.refresh());
+  // Not after a refresh that went unanswered.
+  await store.mergePending([{ id: 'late', kind: 'set', patch: SET }], 1);
+  const before = writeRecords.mock.calls.length;
+  await act(async () => {
+    await replica.refresh().catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(writeRecords.mock.calls.length).toBe(before);
+});
+
+test('the outbox hooks need the provider', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  expect(() => renderHook(() => useOutbox())).toThrow('ReplicaProvider');
 });

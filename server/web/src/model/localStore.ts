@@ -22,6 +22,22 @@ export interface PendingWrite {
   queuedAtMs: number;
 }
 
+/** A write as a page makes it: the outbox gives it its `rev` and its queue time. */
+export type NewPendingWrite = Omit<PendingWrite, 'rev' | 'queuedAtMs'>;
+
+/** `write` over the waiting write of its record: patch over patch, `rev` + 1, the queue time kept; else a new one. */
+export function mergedPending(held: PendingWrite | undefined, write: NewPendingWrite, queuedAtMs: number): PendingWrite {
+  const hidden = write.hidden ?? held?.hidden;
+  return {
+    id: write.id,
+    kind: write.kind,
+    patch: { ...held?.patch, ...write.patch },
+    ...(hidden === undefined ? {} : { hidden }),
+    rev: (held?.rev ?? 0) + 1,
+    queuedAtMs: held?.queuedAtMs ?? queuedAtMs,
+  };
+}
+
 export interface RefusedWrite extends PendingWrite {
   error: string;
   detail: string;
@@ -45,6 +61,11 @@ export interface LocalStore {
   /** In queue order: a newer write to a waiting record keeps its place. */
   outbox(): Promise<PendingWrite[]>;
   putPending(write: PendingWrite): Promise<void>;
+  /**
+   * In one transaction, each write merged into the waiting write of its record (`mergedPending`, keeping its place) or
+   * queued last. Resolves with them as stored, one per write given.
+   */
+  mergePending(writes: NewPendingWrite[], queuedAtMs: number): Promise<PendingWrite[]>;
   /** Only while the waiting write is still that `rev`; true when it was taken out. */
   removePending(id: string, rev: number): Promise<boolean>;
   /** Into the refused writes and out of the outbox, where a newer `rev` of the record stays waiting. */
@@ -86,6 +107,13 @@ export function memoryStore(): LocalStore {
     },
     async putPending(write) {
       waiting.set(write.id, copy(write));
+    },
+    async mergePending(writes, queuedAtMs) {
+      return writes.map((write) => {
+        const merged = mergedPending(waiting.get(write.id), write, queuedAtMs);
+        waiting.set(write.id, copy(merged));
+        return copy(merged);
+      });
     },
     async removePending(id, rev) {
       return waiting.get(id)?.rev === rev && waiting.delete(id);
@@ -236,6 +264,22 @@ export async function openIdbStore(name = NAME): Promise<LocalStore> {
           store('outbox').put({ ...write, seq });
         });
         return () => undefined;
+      }),
+    mergePending: (writes, queuedAtMs) =>
+      transact(db, ['outbox'], 'readwrite', (store) => {
+        const stored: PendingWrite[] = [];
+        read(store('outbox').getAll() as IDBRequest<Queued[]>, (all) => {
+          const held = new Map(all.map((w) => [w.id, w]));
+          let last = Math.max(0, ...all.map((w) => w.seq));
+          for (const write of writes) {
+            const before = held.get(write.id);
+            const queued: Queued = { ...mergedPending(before, write, queuedAtMs), seq: before?.seq ?? ++last };
+            store('outbox').put(queued);
+            held.set(write.id, queued);
+            stored.push(unqueued(queued));
+          }
+        });
+        return () => stored;
       }),
     removePending: (id, rev) =>
       transact(db, ['outbox'], 'readwrite', (store) => {

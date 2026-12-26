@@ -9,6 +9,13 @@
 
 ### Added
 
+- The web outbox (`src/model/outbox.ts`): set and session writes are stored first (one transaction, merged per record:
+  patch over patch, `rev` + 1) and shown over the replica, then sent in batches of at most 100, patched over the held
+  record at send time; an entry leaves only when a reply confirms its `rev`, or as a refused write (422). Retries at 2,
+  4, 8, 16, then every 30 s; 409 refreshes and sends once more; 413 halves; 401 waits for the next login. Sent when the
+  app opens, on `online`, when the tab is visible and after each refresh; the tabs tell each other on the
+  `sibyl-outbox` channel. `useOutbox()`, `useOutboxState()`, `LocalStore.mergePending`, `Replica.accept`,
+  `showPending`, `heldRecord`.
 - The replica cache (IndexedDB `sibyl-workout`; in memory in a browser without it): the app shows its records at once,
   pulls from the cached cursor, and opens with them when the server can't be reached. LOG OUT erases it.
   `src/model/localStore.ts` also holds the web outbox's stores.

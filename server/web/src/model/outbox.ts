@@ -1,0 +1,293 @@
+/**
+ * The web outbox (GLOSSARY): the set and session writes the server has not confirmed (WS5), kept in the LocalStore
+ * before a page shows them and sent until the server confirms each (WS9). A pending write leaves it only when a reply
+ * confirms its `rev`, or when the server refuses it for good (P1). One per tab; every tab reads the same store.
+ */
+import { ApiError, type ApiClient } from '../api/client';
+import type { PulledRecord, WebWrite } from '../api/types';
+import type { LocalStore, NewPendingWrite, PendingWrite } from './localStore';
+import { isUnanswered, type Replica } from './replica';
+import { serverNow } from './serverClock';
+
+/** The most records `POST /records` takes in one batch. */
+export const BATCH = 100;
+/** The waits after the first failure, the second, …; the last for every one after. */
+export const BACKOFF_MS = [2000, 4000, 8000, 16000, 30000];
+/** The tabs tell each other on it that they changed the store. */
+export const CHANNEL = 'sibyl-outbox';
+
+export interface OutboxState {
+  /** Pending writes in the store. */
+  waiting: number;
+  /** Refused writes in the store. */
+  refused: number;
+  /** False when the store is in memory: what waits goes with the tab, and other tabs' writes are not seen. */
+  durable: boolean;
+  /** A flush is sending what waits. */
+  sending: boolean;
+}
+
+export interface BroadcastChannelLike {
+  postMessage(m: unknown): void;
+  addEventListener(t: 'message', f: () => void): void;
+  close(): void;
+}
+
+export interface OutboxOptions {
+  store: LocalStore;
+  api: ApiClient;
+  replica: Replica;
+  /** Default: a `BroadcastChannel` named `CHANNEL`, where the browser has one. */
+  channel?: BroadcastChannelLike;
+  /** Default: `serverNow`. */
+  now?: () => number;
+}
+
+/** What is sent for a pending write: the held record with the patch over it, from the held `change_no`. */
+export function toWebWrite(p: PendingWrite, held: PulledRecord | undefined): WebWrite {
+  return {
+    id: p.id,
+    kind: p.kind,
+    hidden: p.hidden ?? held?.hidden ?? false,
+    data: { ...held?.data, ...p.patch },
+    base_change_no: held?.change_no ?? 0,
+  };
+}
+
+function openChannel(): BroadcastChannelLike | undefined {
+  return typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(CHANNEL);
+}
+
+/** How a batch went: sent (or refused), to be sent smaller, or no more until the next flush or retry. */
+type Outcome = 'sent' | 'halve' | 'stop';
+
+export class Outbox {
+  private readonly store: LocalStore;
+  private readonly api: ApiClient;
+  private readonly replica: Replica;
+  private readonly channel: BroadcastChannelLike | undefined;
+  private readonly now: () => number;
+  private waiting: PendingWrite[] = [];
+  private refusedCount = 0;
+  private current: OutboxState;
+  private readonly listeners = new Set<() => void>();
+  private flushing: Promise<void> | null = null;
+  /** The flush under way found something to send. */
+  private sending = false;
+  /** A flush was asked for during the one under way. */
+  private again = false;
+  /** Failed tries since the last that was answered. */
+  private failures = 0;
+  private retry: ReturnType<typeof setTimeout> | undefined;
+  /** No retry is set while paused; the next flush ends it. */
+  private paused = false;
+  /** Counts the reads of the store, so an older one never lands over a newer. */
+  private reads = 0;
+  private askedToKeep = false;
+
+  constructor({ store, api, replica, channel = openChannel(), now = serverNow }: OutboxOptions) {
+    this.store = store;
+    this.api = api;
+    this.replica = replica;
+    this.channel = channel;
+    this.now = now;
+    this.current = { waiting: 0, refused: 0, durable: store.durable, sending: false };
+    // Another tab changed the store.
+    channel?.addEventListener('message', () => void this.reload());
+    void this.reload();
+  }
+
+  /**
+   * Stores the writes in one transaction, each merged into the waiting write of its record, and resolves once they are
+   * stored and shown; then sends them. Rejects, showing nothing, when the store does not take them.
+   */
+  async enqueue(writes: NewPendingWrite[]): Promise<void> {
+    if (writes.length === 0) return;
+    this.askToKeep();
+    const stored = await this.store.mergePending(writes, this.now());
+    // Newer than any read under way, which must not land over it.
+    this.reads += 1;
+    let waiting = this.waiting;
+    for (const write of stored) {
+      const at = waiting.findIndex((w) => w.id === write.id);
+      waiting = at < 0 ? [...waiting, write] : waiting.with(at, write);
+    }
+    this.show(waiting, this.refusedCount);
+    this.tell();
+    // What another tab changed meanwhile.
+    void this.reload();
+    void this.flush();
+  }
+
+  /** In queue order, as last read from the store. */
+  pending(): PendingWrite[] {
+    return this.waiting;
+  }
+
+  /** Sends what waits, batch by batch. One at a time: a call during a flush runs one more after it. Never rejects. */
+  flush(): Promise<void> {
+    this.paused = false;
+    if (this.flushing !== null) {
+      this.again = true;
+      return this.flushing;
+    }
+    this.flushing = this.run();
+    return this.flushing;
+  }
+
+  /** No more retries until the next `flush` (the app is closed for a login). A send under way finishes. */
+  pause(): void {
+    this.paused = true;
+    clearTimeout(this.retry);
+  }
+
+  state(): OutboxState {
+    return this.current;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private async run(): Promise<void> {
+    try {
+      do {
+        this.again = false;
+        await this.sendAll().catch(() => this.backOff());
+      } while (this.again);
+    } finally {
+      this.flushing = null;
+      this.sending = false;
+      this.changed();
+    }
+  }
+
+  private async sendAll(): Promise<void> {
+    clearTimeout(this.retry);
+    let limit = BATCH;
+    for (;;) {
+      // Read each time: another tab may have sent or added some.
+      const queue = await this.store.outbox();
+      if (queue.length === 0) {
+        this.failures = 0;
+        return;
+      }
+      this.sending = true;
+      this.changed();
+      const batch = queue.slice(0, limit);
+      const outcome = await this.send(batch);
+      if (outcome === 'stop') return;
+      if (outcome === 'halve') limit = Math.ceil(batch.length / 2);
+      else this.failures = 0;
+    }
+  }
+
+  /** `retryStale`: a 409 refreshes the replica and sends once more. */
+  private async send(batch: PendingWrite[], retryStale = true): Promise<Outcome> {
+    // The patches go over the records as held now.
+    const writes = batch.map((p) => toWebWrite(p, this.replica.heldRecord(p.id)));
+    let reply;
+    try {
+      reply = await this.api.writeRecords(writes);
+    } catch (error) {
+      return this.failed(batch, error, retryStale);
+    }
+    await this.replica.accept(reply);
+    // A write merged since it was sent stays: its newer rev is still to be sent.
+    for (const p of batch) await this.store.removePending(p.id, p.rev);
+    await this.storeChanged();
+    return 'sent';
+  }
+
+  private async failed(batch: PendingWrite[], error: unknown, retryStale: boolean): Promise<Outcome> {
+    if (!(error instanceof ApiError) || isUnanswered(error)) return this.backOff();
+    // The app goes to the login, whose next flush sends them.
+    if (error.status === 401) return 'stop';
+    if (error.status === 409 && error.code === 'stale') {
+      if (!retryStale) return this.backOff();
+      try {
+        await this.replica.refresh();
+      } catch (refreshError) {
+        return refreshError instanceof ApiError && refreshError.status === 401 ? 'stop' : this.backOff();
+      }
+      return this.send(batch, false);
+    }
+    const index = error.index;
+    if (error.status === 422 && index !== undefined && index >= 0 && index < batch.length) {
+      // Those before it go alone first; those after it go on in the next batch.
+      const before = index > 0 ? await this.send(batch.slice(0, index), retryStale) : 'sent';
+      await this.refuse(batch[index]!, error);
+      return before;
+    }
+    if (error.status === 413) {
+      if (batch.length > 1) return 'halve';
+      await this.refuse(batch[0]!, error);
+      return 'sent';
+    }
+    // Anything else may pass: kept, and tried again.
+    return this.backOff();
+  }
+
+  /** Into the refused writes; a newer rev of the record stays waiting. */
+  private async refuse(p: PendingWrite, error: ApiError): Promise<void> {
+    await this.store.refuse({ ...p, error: error.code, detail: error.detail, refusedAtMs: this.now() });
+    await this.storeChanged();
+  }
+
+  private backOff(): Outcome {
+    const wait = BACKOFF_MS[Math.min(this.failures, BACKOFF_MS.length - 1)];
+    this.failures += 1;
+    clearTimeout(this.retry);
+    if (!this.paused) this.retry = setTimeout(() => void this.flush(), wait);
+    return 'stop';
+  }
+
+  private async storeChanged(): Promise<void> {
+    this.tell();
+    await this.reload();
+  }
+
+  private tell(): void {
+    this.channel?.postMessage('changed');
+  }
+
+  /** Reads the store again. Never rejects: on a store that cannot be read what is shown stays. */
+  private async reload(): Promise<void> {
+    const read = ++this.reads;
+    try {
+      const [waiting, refused] = await Promise.all([this.store.outbox(), this.store.refused()]);
+      if (read === this.reads) this.show(waiting, refused.length);
+    } catch {
+      // Shown as it was.
+    }
+  }
+
+  private show(waiting: PendingWrite[], refused: number): void {
+    // Read again with nothing changed: nobody is told.
+    if (refused === this.refusedCount && JSON.stringify(waiting) === JSON.stringify(this.waiting)) return;
+    this.waiting = waiting;
+    this.refusedCount = refused;
+    this.replica.showPending(waiting);
+    this.changed();
+  }
+
+  /** Tells the listeners when the state changed. The replica tells its own of the pending writes. */
+  private changed(): void {
+    const { waiting, refusedCount, sending, current } = this;
+    if (current.waiting === waiting.length && current.refused === refusedCount && current.sending === sending) return;
+    this.current = { waiting: waiting.length, refused: refusedCount, durable: this.store.durable, sending };
+    for (const listener of this.listeners) listener();
+  }
+
+  /** On the first write, where the browser can: data kept under storage pressure. */
+  private askToKeep(): void {
+    if (this.askedToKeep || !this.store.durable) return;
+    this.askedToKeep = true;
+    if (typeof navigator !== 'undefined' && typeof navigator.storage?.persist === 'function') {
+      navigator.storage.persist().catch(() => {});
+    }
+  }
+}

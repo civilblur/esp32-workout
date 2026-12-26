@@ -1,10 +1,11 @@
 /**
  * The web app's in-memory copy of every record (GLOSSARY "Replica"), pulled with `/changes` and kept in the replica
- * cache. Pages read snapshots of it; an edit goes to the server first and the replica takes the stored version.
+ * cache. Pages read snapshots of it, with the web outbox's pending writes over the held records. An edit of an
+ * exercise, a routine, equipment or settings goes to the server first and the replica takes the stored version.
  */
 import { ApiError, type ApiClient } from '../api/client';
-import type { PulledRecord, WebWrite } from '../api/types';
-import { memoryStore, type LocalStore } from './localStore';
+import type { PulledRecord, WebWrite, WriteReply } from '../api/types';
+import { memoryStore, type LocalStore, type PendingWrite } from './localStore';
 import {
   defaultSettings,
   parseRecord,
@@ -106,6 +107,17 @@ export function buildSnapshot(records: Iterable<PulledRecord>): Snapshot {
   };
 }
 
+/** How a pending write shows: over the held version, or as a new record without a `change_no` yet. */
+function pendingOver(write: PendingWrite, held: PulledRecord | undefined): PulledRecord {
+  const unheld = { id: write.id, changed_at_ms: write.queuedAtMs, approx: false, writer: '', change_no: 0 };
+  return {
+    ...(held ?? unheld),
+    kind: write.kind,
+    hidden: write.hidden ?? held?.hidden ?? false,
+    data: { ...held?.data, ...write.patch },
+  };
+}
+
 export class Replica {
   private records = new Map<string, PulledRecord>();
   private cursor = 0;
@@ -118,16 +130,19 @@ export class Replica {
   private readonly exchangeListeners = new Set<() => void>();
   /** Counts the clears: what was asked for before the last one no longer lands. */
   private epoch = 0;
-  private readonly store: LocalStore;
   /** Off once a write to the cache failed, until the next `clear`. */
   private caching = true;
   /** Who logged in last, kept in the cache for a start without the server. */
   private username = '';
   /** When the session ends, by the server's clock; kept with the username. */
   private sessionExpiresAtMs: number | null = null;
+  /** The web outbox's, shown over the records. */
+  private pending: readonly PendingWrite[] = [];
+  /** Where the replica cache is kept, and the web outbox with it. */
+  readonly store: LocalStore;
 
   constructor(
-    private readonly api: ApiClient,
+    readonly api: ApiClient,
     { store = memoryStore() }: ReplicaOptions = {},
   ) {
     this.store = store;
@@ -203,21 +218,30 @@ export class Replica {
         await this.pullNew(at).catch(() => {});
         throw new StaleError(error.index ?? 0);
       }
-      if (at !== this.epoch) return reply.records;
-      if (this.dbId !== null && reply.db_id !== this.dbId) {
-        // The write is stored: a failed reload must not look like a failed save.
-        await this.pullAll(at).catch(() => {});
-      } else {
-        if (this.apply(this.records, reply.records)) this.changed();
-        // The cursor stays.
-        if (this.dbId !== null) await this.keep(at, reply.records, this.cursor, this.cursor, this.dbId);
-      }
+      await this.take(at, reply);
       return reply.records;
     });
   }
 
+  /** Takes the stored versions of a write the web outbox sent, as `save` does. Never rejects. */
+  accept(reply: WriteReply): Promise<void> {
+    const at = this.epoch;
+    return this.inTurn(at, () => this.take(at, reply));
+  }
+
+  /** The web outbox's pending writes, in its order: the snapshot shows them over the held records. */
+  showPending(pending: readonly PendingWrite[]): void {
+    this.pending = pending;
+    this.changed();
+  }
+
+  /** The version the server sent last, without a pending write over it. */
+  heldRecord(id: string): PulledRecord | undefined {
+    return this.records.get(id);
+  }
+
   snapshot(): Snapshot {
-    this.cache ??= buildSnapshot(this.records.values());
+    this.cache ??= buildSnapshot(this.shown());
     return this.cache;
   }
 
@@ -298,6 +322,27 @@ export class Replica {
     if (erased) loggedOut.unset();
     // Nothing is added to a copy that stayed.
     else this.caching = false;
+  }
+
+  /** The stored versions a write was answered with. Never rejects. */
+  private async take(at: number, reply: WriteReply): Promise<void> {
+    if (at !== this.epoch) return;
+    if (this.dbId !== null && reply.db_id !== this.dbId) {
+      // The write is stored: a failed reload must not look like a failed save.
+      await this.pullAll(at).catch(() => {});
+      return;
+    }
+    if (this.apply(this.records, reply.records)) this.changed();
+    // The cursor stays.
+    if (this.dbId !== null) await this.keep(at, reply.records, this.cursor, this.cursor, this.dbId);
+  }
+
+  /** The records with the pending writes over them. */
+  private shown(): Iterable<PulledRecord> {
+    if (this.pending.length === 0) return this.records.values();
+    const shown = new Map(this.records);
+    for (const write of this.pending) shown.set(write.id, pendingOver(write, this.records.get(write.id)));
+    return shown.values();
   }
 
   /** Never rejects: a cache that cannot be read is pulled over. */

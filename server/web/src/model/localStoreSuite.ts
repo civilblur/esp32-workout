@@ -113,6 +113,27 @@ export function runLocalStoreSuite(make: () => Promise<LocalStore>, { test, expe
     ]);
   });
 
+  test('mergePending merges into the waiting write of each record', async () => {
+    const store = await make();
+    await store.putPending(pending('a', 1, 1000));
+    const stored = await store.mergePending(
+      [
+        { id: 'b', kind: 'set', patch: { reps: 5 } },
+        { id: 'a', kind: 'set', patch: { weight_g: 2000 }, hidden: true },
+        { id: 'b', kind: 'set', patch: { set_no: 2 } },
+      ],
+      4000,
+    );
+    // Patch over patch, rev + 1; a merged write keeps its place and its queue time.
+    const a = { id: 'a', kind: 'set', patch: { reps: 1, weight_g: 2000 }, hidden: true, rev: 2, queuedAtMs: 1000 };
+    const b = { id: 'b', kind: 'set', patch: { reps: 5, set_no: 2 }, rev: 2, queuedAtMs: 4000 };
+    expect(stored).toEqual([{ ...b, patch: { reps: 5 }, rev: 1 }, a, b]);
+    expect(await store.outbox()).toEqual([a, b]);
+    // A write that says nothing of hidden keeps the waiting one's.
+    await store.mergePending([{ id: 'a', kind: 'set', patch: { reps: 3 } }], 5000);
+    expect((await store.outbox())[0]).toEqual({ ...a, patch: { reps: 3, weight_g: 2000 }, rev: 3 });
+  });
+
   test('removePending only with the same rev', async () => {
     const store = await make();
     await store.putPending(pending('a', 2));

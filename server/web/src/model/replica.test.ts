@@ -560,3 +560,60 @@ test('without IndexedDB a login takes the log-out mark away', async () => {
   await replica.load('alex', EXPIRES);
   expect(loggedOut.isSet()).toBe(false);
 });
+
+test('pending writes lie over the held records in the snapshot', async () => {
+  const held: PulledRecord = {
+    id: 'session',
+    kind: 'session',
+    changed_at_ms: 800,
+    approx: false,
+    writer: 'd1'.repeat(16),
+    hidden: false,
+    data: { routine_id: null, variant: 1, started_at_ms: 800, day: '2026-12-26' },
+    change_no: 3,
+  };
+  const replica = new Replica(fakeApi([page([held])]).api);
+  await replica.load();
+  const listener = vi.fn();
+  replica.subscribe(listener);
+  const set = { session_id: 'session', exercise_id: 'e', set_no: 1, weight_g: 60000, reps: 8, logged_at_ms: 900 };
+  replica.showPending([
+    { id: 'session', kind: 'session', patch: { variant: 2 }, rev: 1, queuedAtMs: 950 },
+    { id: 'set', kind: 'set', patch: set, rev: 1, queuedAtMs: 950 },
+  ]);
+  expect(listener).toHaveBeenCalledTimes(1);
+  const sessions = () => replica.snapshot().sessions.map((s) => [s.variant, s.day, s.hidden, s.changeNo]);
+  // The held one keeps its other keys and its change_no; a new one has none yet.
+  expect(sessions()).toEqual([[2, '2026-12-26', false, 3]]);
+  expect(replica.snapshot().sets.map((s) => [s.id, s.weightG, s.reps, s.changeNo])).toEqual([['set', 60000, 8, 0]]);
+  expect(replica.heldRecord('session')).toEqual(held);
+  expect(replica.heldRecord('set')).toBeUndefined();
+  // A hide alone leaves the held data.
+  replica.showPending([{ id: 'session', kind: 'session', patch: {}, hidden: true, rev: 2, queuedAtMs: 950 }]);
+  expect(sessions()).toEqual([[1, '2026-12-26', true, 3]]);
+  expect(replica.snapshot().sets).toEqual([]);
+  replica.showPending([]);
+  expect(sessions()).toEqual([[1, '2026-12-26', false, 3]]);
+});
+
+test('accept takes the stored versions of a write the outbox sent, into the cache too', async () => {
+  const store = await cached([plate('1', 3)], 3);
+  const replica = new Replica(fakeApi([page([])]).api, { store });
+  await replica.load('alex', EXPIRES);
+  const exchanged = vi.fn();
+  replica.subscribeExchanges(exchanged);
+  await replica.accept({ records: [plate('1', 4, 9)], db_id: DB_A });
+  expect(replica.snapshot().plates.map((p) => p.count)).toEqual([9]);
+  expect((await store.loadReplica()).records).toEqual([plate('1', 4, 9)]);
+  await Promise.resolve();
+  expect(exchanged).toHaveBeenCalledTimes(1);
+});
+
+test('a reply accepted after a clear brings nothing back', async () => {
+  const replica = new Replica(fakeApi([page([plate('1', 3)])]).api);
+  await replica.load();
+  const accepted = replica.accept({ records: [plate('2', 4)], db_id: DB_A });
+  void replica.clear();
+  await accepted;
+  expect(ids(replica)).toEqual([]);
+});
