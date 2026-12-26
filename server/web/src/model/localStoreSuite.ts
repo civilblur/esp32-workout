@@ -22,7 +22,7 @@ function record(id: string, changeNo: number): PulledRecord {
 }
 
 function meta(cursor: number, dbId = 'a'): ReplicaMeta {
-  return { cursor, dbId, serverOffsetMs: -1500, username: 'alex' };
+  return { cursor, dbId, serverOffsetMs: -1500, username: 'alex', authAtMs: 7000 };
 }
 
 function pending(id: string, rev = 1, queuedAtMs = 1000): PendingWrite {
@@ -47,20 +47,55 @@ export function runLocalStoreSuite(make: () => Promise<LocalStore>, { test, expe
 
   test('savePage keeps the records by id, with the last meta', async () => {
     const store = await make();
-    await store.savePage([record('1', 1), record('2', 2)], meta(2));
-    await store.savePage([record('1', 3)], meta(3));
+    await store.savePage([record('1', 1), record('2', 2)], meta(2), 0);
+    await store.savePage([record('1', 3)], meta(3), 2);
     const held = await store.loadReplica();
     expect(byId(held.records)).toEqual([record('1', 3), record('2', 2)]);
     expect(held.meta).toEqual(meta(3));
-    await store.savePage([], { ...meta(3), serverOffsetMs: null });
+    await store.savePage([], { ...meta(3), serverOffsetMs: null }, 3);
     expect((await store.loadReplica()).meta).toEqual({ ...meta(3), serverOffsetMs: null });
   });
 
-  test('a page of another database replaces the records', async () => {
+  test('a first page of another database replaces the records', async () => {
     const store = await make();
-    await store.savePage([record('1', 1), record('2', 2)], meta(2));
-    await store.savePage([record('3', 1)], meta(1, 'b'));
+    await store.savePage([record('1', 1), record('2', 2)], meta(2), 0);
+    await store.savePage([record('3', 1)], meta(1, 'b'), 0);
     expect(await store.loadReplica()).toEqual({ records: [record('3', 1)], meta: meta(1, 'b') });
+  });
+
+  test('a page after a clear is not cached', async () => {
+    const store = await make();
+    await store.savePage([record('1', 1)], meta(1), 0);
+    await store.clearReplica();
+    await store.savePage([record('2', 2)], meta(2), 1);
+    expect(await store.loadReplica()).toEqual({ records: [], meta: null });
+  });
+
+  test('a page whose start is past the held cursor is not cached', async () => {
+    const store = await make();
+    await store.savePage([record('1', 1)], meta(1), 0);
+    await store.savePage([record('3', 3)], meta(3), 2);
+    expect(await store.loadReplica()).toEqual({ records: [record('1', 1)], meta: meta(1) });
+  });
+
+  test('a later page of the old database is not cached over the new one', async () => {
+    const store = await make();
+    await store.savePage([record('1', 5)], meta(5), 0);
+    await store.savePage([record('2', 1)], meta(1, 'b'), 0);
+    await store.savePage([record('3', 6)], meta(6), 1);
+    expect(await store.loadReplica()).toEqual({ records: [record('2', 1)], meta: meta(1, 'b') });
+  });
+
+  test('a stale page written late takes the cursor back with it', async () => {
+    const store = await make();
+    await store.savePage([record('1', 50)], meta(50), 0);
+    await store.savePage([record('2', 90)], meta(100), 50);
+    // Another tab's page, asked for before '2' last changed.
+    await store.savePage([record('2', 60)], meta(80), 50);
+    // The change at 90 is past the cursor again, so it is pulled again.
+    expect((await store.loadReplica()).meta).toEqual(meta(80));
+    await store.savePage([record('3', 120)], meta(120), 100);
+    expect((await store.loadReplica()).meta).toEqual(meta(80));
   });
 
   test('outbox keeps queue order', async () => {
@@ -108,7 +143,7 @@ export function runLocalStoreSuite(make: () => Promise<LocalStore>, { test, expe
 
   test('clearReplica keeps the outbox and refused', async () => {
     const store = await make();
-    await store.savePage([record('1', 1)], meta(1));
+    await store.savePage([record('1', 1)], meta(1), 0);
     await store.putPending(pending('a'));
     await store.putPending(pending('b'));
     await store.refuse(refusal(pending('b')));

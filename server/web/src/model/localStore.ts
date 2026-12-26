@@ -9,6 +9,8 @@ export interface ReplicaMeta {
   dbId: string;
   serverOffsetMs: number | null;
   username: string;
+  /** When the server last confirmed the session, by the server's clock. */
+  authAtMs: number;
 }
 
 export interface PendingWrite {
@@ -31,8 +33,13 @@ export interface LocalStore {
   /** False for the in-memory store: what it holds goes with the tab. */
   readonly durable: boolean;
   loadReplica(): Promise<{ records: PulledRecord[]; meta: ReplicaMeta | null }>;
-  /** A page of another database than the cached one replaces the records. */
-  savePage(records: PulledRecord[], meta: ReplicaMeta): Promise<void>;
+  /**
+   * Keeps what was pulled after the cursor `from`, with `meta.cursor` the cursor it brings it to, so that the cache
+   * always holds every change up to its cursor, whichever tab wrote last. From 0 the page starts the cache, replacing
+   * one of another database. Otherwise it is written only over a cache of its database whose cursor reaches `from`;
+   * over any other (erased, behind, another database) nothing is written.
+   */
+  savePage(records: PulledRecord[], meta: ReplicaMeta, from: number): Promise<void>;
   /** The records and the meta only: the outbox and the refused writes stay (P1). */
   clearReplica(): Promise<void>;
   /** In queue order: a newer write to a waiting record keeps its place. */
@@ -43,6 +50,11 @@ export interface LocalStore {
   /** Into the refused writes and out of the outbox, where a newer `rev` of the record stays waiting. */
   refuse(write: RefusedWrite): Promise<void>;
   refused(): Promise<RefusedWrite[]>;
+}
+
+/** Whether a page pulled after `from` may go over the cache that `held` describes. */
+function follows(held: ReplicaMeta | null, page: ReplicaMeta, from: number): boolean {
+  return from === 0 || (held !== null && held.dbId === page.dbId && held.cursor >= from);
 }
 
 export function memoryStore(): LocalStore {
@@ -59,7 +71,8 @@ export function memoryStore(): LocalStore {
     async loadReplica() {
       return copy({ records: [...records.values()], meta: held });
     },
-    async savePage(page, meta) {
+    async savePage(page, meta, from) {
+      if (!follows(held, meta, from)) return;
       if (held !== null && held.dbId !== meta.dbId) records.clear();
       for (const record of page) records.set(record.id, copy(record));
       held = copy(meta);
@@ -90,6 +103,8 @@ export function memoryStore(): LocalStore {
 const NAME = 'sibyl-workout';
 const VERSION = 1;
 const META_KEY = 'replica';
+/** An open that has not answered by now is taken as never answering (seen in WebKit). */
+export const OPEN_TIMEOUT_MS = 3000;
 
 type StoreName = 'records' | 'meta' | 'outbox' | 'refused';
 
@@ -104,6 +119,15 @@ function unqueued({ seq, ...write }: Queued): PendingWrite {
 function open(name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(name, VERSION);
+    let givenUp = false;
+    const giveUp = (reason: string) => {
+      givenUp = true;
+      clearTimeout(timer);
+      reject(new Error(reason));
+    };
+    const timer = setTimeout(() => giveUp('open timed out'), OPEN_TIMEOUT_MS);
+    // An older version of the app, in another tab, holds the database.
+    request.onblocked = () => giveUp('open blocked');
     request.onupgradeneeded = () => {
       const db = request.result;
       db.createObjectStore('records', { keyPath: 'id' });
@@ -111,8 +135,16 @@ function open(name: string): Promise<IDBDatabase> {
       db.createObjectStore('outbox', { keyPath: 'id' });
       db.createObjectStore('refused', { autoIncrement: true });
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      // Too late: nobody uses this connection, and it must not block a later upgrade.
+      if (givenUp) return request.result.close();
+      clearTimeout(timer);
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      clearTimeout(timer);
+      reject(request.error);
+    };
   });
 }
 
@@ -152,6 +184,27 @@ export async function openIdbStore(name = NAME): Promise<LocalStore> {
   // A later version of the app, in another tab, may then upgrade.
   db.onversionchange = () => db.close();
 
+  const eraseAtOnce = () =>
+    transact(db, ['records', 'meta'], 'readwrite', (store) => {
+      store('records').clear();
+      store('meta').clear();
+      return () => undefined;
+    });
+  // Should that fail: the meta first, since without it nothing is read, then the records one by one. Never the
+  // database, which holds the outbox too.
+  const eraseInParts = async () => {
+    await transact(db, ['meta'], 'readwrite', (store) => {
+      store('meta').delete(META_KEY);
+      return () => undefined;
+    });
+    await transact(db, ['records'], 'readwrite', (store) => {
+      read(store('records').getAllKeys(), (keys) => {
+        for (const key of keys) store('records').delete(key);
+      });
+      return () => undefined;
+    });
+  };
+
   return {
     durable: true,
     loadReplica: () =>
@@ -160,21 +213,17 @@ export async function openIdbStore(name = NAME): Promise<LocalStore> {
         const meta = store('meta').get(META_KEY) as IDBRequest<ReplicaMeta | undefined>;
         return () => ({ records: records.result, meta: meta.result ?? null });
       }),
-    savePage: (page, meta) =>
+    savePage: (page, meta, from) =>
       transact(db, ['records', 'meta'], 'readwrite', (store) => {
         read(store('meta').get(META_KEY) as IDBRequest<ReplicaMeta | undefined>, (held) => {
+          if (!follows(held ?? null, meta, from)) return;
           if (held !== undefined && held.dbId !== meta.dbId) store('records').clear();
           for (const record of page) store('records').put(record);
           store('meta').put(meta, META_KEY);
         });
         return () => undefined;
       }),
-    clearReplica: () =>
-      transact(db, ['records', 'meta'], 'readwrite', (store) => {
-        store('records').clear();
-        store('meta').clear();
-        return () => undefined;
-      }),
+    clearReplica: () => eraseAtOnce().catch(eraseInParts),
     outbox: () =>
       transact(db, ['outbox'], 'readonly', (store) => {
         const all = store('outbox').getAll() as IDBRequest<Queued[]>;

@@ -5,6 +5,7 @@ import { ApiError, type ApiClient } from '../api/client';
 import { SbBox, SbHeading } from '../ds';
 import { isUnanswered, type Replica } from '../model/replica';
 import { ReplicaProvider } from '../model/ReplicaProvider';
+import { logoutPending } from '../model/sessionMarks';
 import { AppFrame } from './AppFrame';
 import { useApi } from './context';
 import { copy } from './copy';
@@ -40,12 +41,17 @@ export function AuthGate({ replica, onSessionLost }: AuthGateProps) {
   const [attempt, setAttempt] = useState(0);
   // Says on the login why the first account's form went away.
   const [alreadySetUp, setAlreadySetUp] = useState(false);
+  const [eraseFailed, setEraseFailed] = useState(false);
+  // The pending logout under way, so it is not sent twice and a login can wait for it.
+  const loggingOut = useRef<Promise<void> | null>(null);
   // Counts the sessions ended, so a load that was under way for one does not open the app.
   const ended = useRef(0);
 
   const enter = useCallback(
     async (username: string) => {
       const before = ended.current;
+      // The new session's cookie has replaced the one that was to be logged out.
+      logoutPending.unset();
       await replica.restore();
       // A failed one opens the app too: the frame says so, and the next refresh or RETRY fills it.
       const pulled = replica.load(username).catch(() => {});
@@ -60,17 +66,32 @@ export function AuthGate({ replica, onSessionLost }: AuthGateProps) {
 
   const toLogin = useCallback(() => {
     ended.current += 1;
-    // Nothing of the session that ended stays in the tab.
-    void replica.clear();
+    // Nothing of the session that ended stays in the tab or in the browser.
+    void replica.clear().then((erased) => setEraseFailed(!erased));
     setState({ step: 'login' });
   }, [replica]);
 
   useEffect(() => onSessionLost(toLogin), [onSessionLost, toLogin]);
 
+  /** Sends the logout the server has not had, if there is one. It stays pending when the server does not take it. */
+  const sendLogout = useCallback((): Promise<void> => {
+    if (!logoutPending.isSet()) return Promise.resolve();
+    loggingOut.current ??= api
+      .logout()
+      .then(
+        () => logoutPending.unset(),
+        () => {},
+      )
+      .finally(() => {
+        loggingOut.current = null;
+      });
+    return loggingOut.current;
+  }, [api]);
+
   /** Opens the app on the cached replica, when there is one; the refresh says the server is away, or ends this. */
   const enterOffline = useCallback(
     async (live: () => boolean) => {
-      const username = await replica.restore();
+      const username = await replica.restore({ offline: true });
       if (!live()) return;
       if (username === null) {
         setUnreached(true);
@@ -84,40 +105,41 @@ export function AuthGate({ replica, onSessionLost }: AuthGateProps) {
 
   useEffect(() => {
     let live = true;
-    findSession(api).then(
-      (found) => {
+    const start = async () => {
+      // Before anything else. Until the server has it, the old cookie opens nothing.
+      await sendLogout();
+      if (!live) return;
+      if (logoutPending.isSet()) return toLogin();
+      try {
+        const found = await findSession(api);
         if (!live) return;
         if (found.step === 'in') void enter(found.username);
         else if (found.step === 'login') toLogin();
         else setState(found);
-      },
-      (error: unknown) => {
+      } catch (error) {
         if (!live) return;
         if (isUnanswered(error)) void enterOffline(() => live);
         else setUnreached(true);
-      },
-    );
+      }
+    };
+    void start();
     return () => {
       live = false;
     };
-  }, [api, attempt, enter, enterOffline, toLogin]);
+  }, [api, attempt, enter, enterOffline, sendLogout, toLogin]);
 
-  const logOut = useCallback(async () => {
-    try {
-      await api.logout();
-    } catch {
-      // The session still stands. The refresh puts up the banner that says why.
-      await replica.refresh().catch(() => {});
-      return;
-    }
+  /** Here at once, whatever the server does; the server is told now, or when it next answers. */
+  const logOut = useCallback(() => {
+    logoutPending.set();
     redirect('/');
     toLogin();
-  }, [api, replica, toLogin]);
+    void sendLogout();
+  }, [sendLogout, toLogin]);
 
   if (state.step === 'in') {
     return (
       <ReplicaProvider replica={replica}>
-        <AppFrame username={state.username} onLogOut={() => void logOut()} />
+        <AppFrame username={state.username} onLogOut={logOut} />
       </ReplicaProvider>
     );
   }
@@ -140,7 +162,8 @@ export function AuthGate({ replica, onSessionLost }: AuthGateProps) {
     <LoginPage
       key={state.step}
       mode={state.step}
-      notice={alreadySetUp ? copy.login.alreadySetUp : undefined}
+      notice={eraseFailed ? copy.login.eraseFailed : alreadySetUp ? copy.login.alreadySetUp : undefined}
+      onBeforeSubmit={sendLogout}
       onSignedIn={enter}
       onAlreadySetUp={() => {
         setAlreadySetUp(true);

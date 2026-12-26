@@ -31,12 +31,14 @@ export interface LoginPageProps {
   mode: 'login' | 'setup';
   /** Why this form is shown, when that needs saying. */
   notice?: string;
+  /** Waited for before the form is sent. */
+  onBeforeSubmit?: () => Promise<void>;
   onSignedIn: (username: string) => void | Promise<void>;
   /** The first account was made meanwhile. */
   onAlreadySetUp: () => void;
 }
 
-export function LoginPage({ mode, notice, onSignedIn, onAlreadySetUp }: LoginPageProps) {
+export function LoginPage({ mode, notice, onBeforeSubmit, onSignedIn, onAlreadySetUp }: LoginPageProps) {
   const api = useApi();
   const phone = useSbWidth() === 'phone';
   const setup = mode === 'setup';
@@ -64,6 +66,7 @@ export function LoginPage({ mode, notice, onSignedIn, onAlreadySetUp }: LoginPag
     setBusy(true);
     setCode(null);
     try {
+      await onBeforeSubmit?.();
       const reply = setup
         ? await api.setup({ username, password, setup_token: token })
         : await api.login({ username, password });

@@ -20,7 +20,8 @@ import {
   type TrainingSettings,
   type WeightPlate,
 } from './records';
-import { restoreServerOffset, serverOffset } from './serverClock';
+import { restoreServerOffset, serverNow, serverOffset } from './serverClock';
+import { loggedOut } from './sessionMarks';
 
 /** Every record by kind, hidden ones included. Never changed in place: a change makes a new one. */
 export interface Snapshot {
@@ -46,6 +47,9 @@ export class StaleError extends Error {
 }
 
 const PAGE = 500;
+
+/** How long a web session lasts: `SESSION_MS` in `server/src/auth.rs`. */
+export const SESSION_LIFETIME_MS = 2_592_000_000;
 
 /** The server did not answer, or failed (5xx). */
 export function isUnanswered(error: unknown): boolean {
@@ -130,18 +134,25 @@ export class Replica {
     this.store = store;
   }
 
-  /** Takes what the cache holds, when nothing is held yet, without the server. The cached username, or `null`. */
-  restore(): Promise<string | null> {
+  /**
+   * Takes what the cache holds, when nothing is held yet, without the server. The cached username, or `null`. With
+   * `offline` (no server to ask who this is) a cache older than a session is erased instead.
+   */
+  restore({ offline = false } = {}): Promise<string | null> {
     const at = this.epoch;
-    const result = this.queue.then(() => this.readCache(at));
+    const result = this.queue.then(() => this.readCache(at, offline));
     this.queue = result;
     return result;
   }
 
-  /** The cache first, then what changed since its cursor; without one, every record from the start. */
+  /**
+   * Once the session is confirmed: the cache first, then what changed since its cursor; without one, every record from
+   * the start.
+   */
   load(username?: string): Promise<void> {
     const at = this.epoch;
     return this.inTurn(at, async () => {
+      if (loggedOut.isSet()) await this.startCacheAnew(at);
       await this.readCache(at);
       if (at === this.epoch && username !== undefined) this.username = username;
       await this.pullNew(at);
@@ -156,9 +167,10 @@ export class Replica {
 
   /**
    * Forgets every record, here and in the cache, at the end of a session. The next load or refresh pulls from the
-   * start. Resolves when the cache is erased.
+   * start. The cache is not read again before the next login. Resolves true once it is erased, false when it could
+   * not be.
    */
-  clear(): Promise<void> {
+  clear(): Promise<boolean> {
     this.epoch += 1;
     this.records = new Map();
     this.cursor = 0;
@@ -167,8 +179,10 @@ export class Replica {
     this.failedLoad = false;
     this.username = '';
     this.caching = true;
+    // First: it holds even if the tab closes, or the erase fails.
+    loggedOut.set();
     // Asked for now, so it runs after every write to the cache already under way.
-    const erased = this.store.clearReplica().catch(() => {});
+    const erased = this.erase();
     this.changed();
     return erased;
   }
@@ -193,7 +207,7 @@ export class Replica {
       } else {
         if (this.apply(this.records, reply.records)) this.changed();
         // The cursor stays.
-        if (this.dbId !== null) await this.keep(at, reply.records, this.cursor, this.dbId);
+        if (this.dbId !== null) await this.keep(at, reply.records, this.cursor, this.cursor, this.dbId);
       }
       return reply.records;
     });
@@ -261,11 +275,44 @@ export class Replica {
     for (const listener of this.exchangeListeners) queueMicrotask(listener);
   }
 
+  private async erase(): Promise<boolean> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await this.store.clearReplica();
+        return true;
+      } catch {
+        // Once more.
+      }
+    }
+    return false;
+  }
+
+  /** At a login after a log-out: the old copy goes before anything is cached again. */
+  private async startCacheAnew(at: number): Promise<void> {
+    if (at !== this.epoch) return;
+    const erased = await this.erase();
+    if (at !== this.epoch) return;
+    if (erased) loggedOut.unset();
+    // Nothing is added to a copy that stayed.
+    else this.caching = false;
+  }
+
   /** Never rejects: a cache that cannot be read is pulled over. */
-  private async readCache(at: number): Promise<string | null> {
+  private async readCache(at: number, offline = false): Promise<string | null> {
     if (at === this.epoch && this.dbId === null) {
       try {
+        if (loggedOut.isSet()) {
+          await this.erase();
+          return null;
+        }
         const { records, meta } = await this.store.loadReplica();
+        // Written so that a missing time counts as too old.
+        const fresh =
+          meta !== null && Date.now() + (meta.serverOffsetMs ?? 0) - meta.authAtMs <= SESSION_LIFETIME_MS;
+        if (at === this.epoch && meta !== null && offline && !fresh) {
+          await this.clear();
+          return null;
+        }
         if (at === this.epoch && meta !== null) {
           this.records = new Map(records.map((record) => [record.id, record]));
           this.cursor = meta.cursor;
@@ -281,16 +328,18 @@ export class Replica {
     return at === this.epoch && this.dbId !== null ? this.username : null;
   }
 
-  /** Puts a page into the cache with the cursor it brings the records to. Never rejects. */
-  private async keep(at: number, records: PulledRecord[], cursor: number, dbId: string): Promise<void> {
+  /**
+   * Puts what the server just sent, pulled after `from`, into the cache with the cursor it brings the records to. Never
+   * rejects.
+   */
+  private async keep(at: number, records: PulledRecord[], from: number, cursor: number, dbId: string): Promise<void> {
     if (!this.caching || at !== this.epoch) return;
+    const meta = { cursor, dbId, serverOffsetMs: serverOffset(), username: this.username, authAtMs: serverNow() };
     try {
-      await this.store.savePage(records, { cursor, dbId, serverOffsetMs: serverOffset(), username: this.username });
+      await this.store.savePage(records, meta, from);
     } catch {
-      if (at !== this.epoch) return;
-      // A page missing under a later cursor would never be pulled again: cache nothing more.
-      this.caching = false;
-      await this.store.clearReplica().catch(() => {});
+      // Nothing of it was written. A page missing under a later cursor would never be pulled again: cache no more.
+      if (at === this.epoch) this.caching = false;
     }
   }
 
@@ -300,12 +349,13 @@ export class Replica {
       let page = await this.api.changes(0, PAGE);
       const dbId = page.db_id;
       this.apply(records, page.records);
-      await this.keep(at, page.records, page.next, dbId);
+      await this.keep(at, page.records, 0, page.next, dbId);
       while (at === this.epoch && page.more && page.db_id === dbId) {
-        page = await this.api.changes(page.next, PAGE);
+        const from = page.next;
+        page = await this.api.changes(from, PAGE);
         this.apply(records, page.records);
         // One of another database came from this one's cursor: it is not the whole of anything.
-        if (page.db_id === dbId) await this.keep(at, page.records, page.next, dbId);
+        if (page.db_id === dbId) await this.keep(at, page.records, from, page.next, dbId);
       }
       if (at !== this.epoch) return;
       // A backup restored between two pages: start over.
@@ -323,13 +373,14 @@ export class Replica {
     if (this.dbId === null) return this.pullAll(at);
     let more = true;
     while (more) {
-      const page = await this.api.changes(this.cursor, PAGE);
+      const from = this.cursor;
+      const page = await this.api.changes(from, PAGE);
       if (at !== this.epoch) return;
       // Another database (a restored backup): nothing held counts any more.
       if (page.db_id !== this.dbId) return this.pullAll(at);
       this.cursor = page.next;
       if (this.apply(this.records, page.records)) this.changed();
-      await this.keep(at, page.records, page.next, page.db_id);
+      await this.keep(at, page.records, from, page.next, page.db_id);
       if (at !== this.epoch) return;
       more = page.more;
     }

@@ -407,6 +407,7 @@ export const copy = {
     busy: 'The server is busy. Try again.',
     alreadySetUp: 'An account already exists. Log in.',
     offline: "Can't reach the server",
+    eraseFailed: "Couldn't erase this browser's copy of the data.",
   },
   /** The side menu's foot, and the top of MORE. */
   frame: {

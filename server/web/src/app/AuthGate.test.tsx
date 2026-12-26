@@ -1,11 +1,12 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { fakeApi } from '../../test/fakeApi';
 import { ApiError, type ApiClient } from '../api/client';
 import { SbProvider } from '../ds';
 import { memoryStore } from '../model/localStore';
-import { Replica } from '../model/replica';
+import { Replica, SESSION_LIFETIME_MS } from '../model/replica';
+import { loggedOut, logoutPending } from '../model/sessionMarks';
 import { AuthGate } from './AuthGate';
 import { AppServicesProvider } from './context';
 import { copy } from './copy';
@@ -62,19 +63,6 @@ test('a live session opens the app, and LOG OUT leads back to the login', async 
   expect(await heading(copy.login.title)).toBeInTheDocument();
   expect(api.logout).toHaveBeenCalled();
   expect(location.pathname).toBe('/');
-});
-
-test('a logout the server never got keeps the app, and says why', async () => {
-  const offline = new ApiError(0, 'offline', 'no');
-  const changes = vi
-    .fn<ApiClient['changes']>()
-    .mockResolvedValueOnce({ records: [], next: 0, more: false, db_id: 'd' })
-    .mockRejectedValue(offline);
-  const { user } = open(fakeApi({ logout: () => Promise.reject(offline), changes }));
-  await heading(copy.nav.dashboard);
-  await user.click(screen.getByRole('button', { name: copy.frame.logOut }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(copy.banner.offline);
-  expect(screen.getByRole('heading', { level: 1, name: copy.nav.dashboard })).toBeInTheDocument();
 });
 
 test('a session that ends goes back to the login', async () => {
@@ -174,9 +162,10 @@ test('a first account made meanwhile: the login says so', async () => {
   expect(screen.getByRole('alert')).toHaveTextContent(copy.login.alreadySetUp);
 });
 
-async function cachedStore() {
+async function cachedStore(age = 0) {
   const store = memoryStore();
-  await store.savePage([record], { cursor: 1, dbId: 'd', serverOffsetMs: null, username: 'alex' });
+  const meta = { cursor: 1, dbId: 'd', serverOffsetMs: null, username: 'alex', authAtMs: Date.now() - age };
+  await store.savePage([record], meta, 0);
   return store;
 }
 
@@ -212,4 +201,98 @@ test('a session over when the server is reached again leads to the login', async
   open(api, store);
   await heading(copy.login.title);
   expect(await store.loadReplica()).toEqual({ records: [], meta: null });
+});
+
+const waiting = { id: 'x', kind: 'set' as const, patch: {}, rev: 1, queuedAtMs: 1 };
+const erased = { records: [], meta: null };
+const logOutButton = () => screen.getByRole('button', { name: copy.frame.logOut });
+
+test('LOG OUT empties the cache and keeps the outbox', async () => {
+  const store = await cachedStore();
+  await store.putPending(waiting);
+  const { user } = open(fakeApi(), store);
+  await heading(copy.nav.dashboard);
+  await user.click(logOutButton());
+  await heading(copy.login.title);
+  expect(await store.loadReplica()).toEqual(erased);
+  expect(await store.outbox()).toEqual([waiting]);
+  expect(logoutPending.isSet()).toBe(false);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('a LOG OUT the server never got logs out here, and is sent at the next start', async () => {
+  history.replaceState(null, '', '/stats');
+  const store = await cachedStore();
+  await store.putPending(waiting);
+  const first = open(fakeApi({ logout: offline }), store);
+  await heading(copy.nav.stats);
+  await first.user.click(logOutButton());
+  await heading(copy.login.title);
+  expect(location.pathname).toBe('/');
+  expect(await store.loadReplica()).toEqual(erased);
+  expect(await store.outbox()).toEqual([waiting]);
+  expect(logoutPending.isSet()).toBe(true);
+  cleanup();
+
+  // Still no server: the login, and the old cookie is not tried.
+  const still = fakeApi({ logout: offline });
+  open(still, store);
+  await heading(copy.login.title);
+  expect(still.logout).toHaveBeenCalledTimes(1);
+  expect(still.me).not.toHaveBeenCalled();
+  cleanup();
+
+  const back = fakeApi({ me: unauthorized });
+  open(back, store);
+  await heading(copy.login.title);
+  await vi.waitFor(() => expect(back.me).toHaveBeenCalled());
+  expect(back.logout).toHaveBeenCalledBefore(vi.mocked(back.setupStatus));
+  expect(logoutPending.isSet()).toBe(false);
+});
+
+test('a login sends the pending logout first', async () => {
+  logoutPending.set();
+  const logout = vi.fn<ApiClient['logout']>().mockRejectedValueOnce(new ApiError(0, 'offline', 'no')).mockResolvedValue();
+  const api = fakeApi({ logout });
+  const { user } = open(api);
+  await heading(copy.login.title);
+  await logInAgain(user);
+  await heading(copy.nav.dashboard);
+  expect(logout).toHaveBeenCalledTimes(2);
+  expect(logout.mock.invocationCallOrder[1]).toBeLessThan(vi.mocked(api.login).mock.invocationCallOrder[0]!);
+  expect(logoutPending.isSet()).toBe(false);
+});
+
+test('an erase that fails is said on the login, and the next start does not show the cache', async () => {
+  const store = await cachedStore();
+  await store.putPending(waiting);
+  vi.spyOn(store, 'clearReplica').mockRejectedValue(new Error('broken'));
+  const { user } = open(fakeApi(), store);
+  await heading(copy.nav.dashboard);
+  await user.click(logOutButton());
+  await heading(copy.login.title);
+  expect(await screen.findByRole('alert')).toHaveTextContent(copy.login.eraseFailed);
+  expect(loggedOut.isSet()).toBe(true);
+  cleanup();
+
+  const { replica } = open(fakeApi({ setupStatus: offline }), store);
+  expect(await screen.findByRole('alert')).toHaveTextContent(copy.banner.offline);
+  expect(screen.getByRole('heading', { level: 1, name: copy.brand })).toBeInTheDocument();
+  expect(replica.snapshot().plates).toEqual([]);
+  expect(await store.outbox()).toEqual([waiting]);
+});
+
+test('without the server a cache older than a session is erased, not shown', async () => {
+  const store = await cachedStore(SESSION_LIFETIME_MS + 60_000);
+  await store.putPending(waiting);
+  open(fakeApi({ setupStatus: offline }), store);
+  expect(await screen.findByRole('alert')).toHaveTextContent(copy.banner.offline);
+  expect(screen.getByRole('heading', { level: 1, name: copy.brand })).toBeInTheDocument();
+  expect(await store.loadReplica()).toEqual(erased);
+  expect(await store.outbox()).toEqual([waiting]);
+});
+
+test('without the server a cache within the session lifetime opens the app', async () => {
+  open(fakeApi({ setupStatus: offline, changes: offline }), await cachedStore(SESSION_LIFETIME_MS - 60_000));
+  expect(await heading(copy.nav.dashboard)).toBeInTheDocument();
 });

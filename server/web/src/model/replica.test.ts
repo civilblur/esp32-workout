@@ -3,8 +3,9 @@ import { ApiError, type ApiClient } from '../api/client';
 import type { ChangesPage, PulledRecord, WebWrite, WriteReply } from '../api/types';
 import { memoryStore, type LocalStore } from './localStore';
 import { SEED_SETTINGS_ID } from './records';
-import { Replica, StaleError } from './replica';
+import { Replica, SESSION_LIFETIME_MS, StaleError } from './replica';
 import { resetServerClockForTest, restoreServerOffset, serverOffset } from './serverClock';
+import { loggedOut } from './sessionMarks';
 
 const DB_A = 'a'.repeat(32);
 const DB_B = 'b'.repeat(32);
@@ -331,11 +332,17 @@ test('a listener that throws does not fail the exchange', async () => {
   expect(thrown[0]).toThrow('listener');
 });
 
-const meta = (cursor: number, dbId = DB_A) => ({ cursor, dbId, serverOffsetMs: null, username: 'alex' });
+const meta = (cursor: number, dbId = DB_A) => ({
+  cursor,
+  dbId,
+  serverOffsetMs: null,
+  username: 'alex',
+  authAtMs: Date.now(),
+});
 
 async function cached(records: PulledRecord[], cursor: number): Promise<LocalStore> {
   const store = memoryStore();
-  await store.savePage(records, meta(cursor));
+  await store.savePage(records, meta(cursor), 0);
   return store;
 }
 
@@ -345,7 +352,7 @@ afterEach(() => resetServerClockForTest());
 
 test('starts from the cache, then pulls from its cursor', async () => {
   const store = await cached([plate('1', 1)], 1);
-  await store.savePage([], { ...meta(1), serverOffsetMs: 4000 });
+  await store.savePage([], { ...meta(1), serverOffsetMs: 4000 }, 1);
   const { api, changes } = fakeApi([new ApiError(0, 'offline', ''), page([plate('2', 2)])]);
   const replica = new Replica(api, { store });
   await expect(replica.restore()).resolves.toBe('alex');
@@ -389,7 +396,12 @@ test('a pulled page is cached with its cursor', async () => {
     [['2'], 2],
     [['3'], 3],
   ]);
-  expect((await store.loadReplica()).meta).toEqual({ ...meta(3), serverOffsetMs: 250 });
+  expect((await store.loadReplica()).meta).toEqual({
+    ...meta(3),
+    serverOffsetMs: 250,
+    authAtMs: expect.any(Number),
+  });
+  expect(save.mock.calls.map((call) => call[2])).toEqual([0, 1, 2]);
 });
 
 test('the stored versions of a save are cached, the cursor unmoved', async () => {
@@ -415,10 +427,10 @@ test('a new db_id empties the cache', async () => {
   ]);
   expect(save).toHaveBeenCalledTimes(1);
   expect(await cachedIds(store)).toEqual(['4']);
-  expect((await store.loadReplica()).meta).toEqual(meta(1, DB_B));
+  expect((await store.loadReplica()).meta).toEqual({ ...meta(1, DB_B), authAtMs: expect.any(Number) });
 });
 
-test('a cache that cannot be written is emptied and left alone', async () => {
+test('a cache that cannot be written is left as it was', async () => {
   const store = await cached([plate('1', 1)], 1);
   const save = vi.spyOn(store, 'savePage').mockRejectedValueOnce(new Error('quota'));
   const { api } = fakeApi([page([plate('2', 2)], true), page([plate('3', 3)])]);
@@ -427,7 +439,8 @@ test('a cache that cannot be written is emptied and left alone', async () => {
   expect(ids(replica)).toEqual(['1', '2', '3']);
   // A later cursor over the missing page would hide it for good.
   expect(save).toHaveBeenCalledTimes(1);
-  expect(await store.loadReplica()).toEqual({ records: [], meta: null });
+  expect(await cachedIds(store)).toEqual(['1']);
+  expect((await store.loadReplica()).meta?.cursor).toBe(1);
 });
 
 test('a cache that cannot be read is pulled over', async () => {
@@ -444,7 +457,7 @@ test('clear erases the cache, not the outbox', async () => {
   await store.putPending(waiting);
   const replica = new Replica(fakeApi([]).api, { store });
   await replica.restore();
-  await replica.clear();
+  await expect(replica.clear()).resolves.toBe(true);
   expect(await store.loadReplica()).toEqual({ records: [], meta: null });
   expect(await store.outbox()).toEqual([waiting]);
   expect([replica.loaded(), ids(replica)]).toEqual([false, []]);
@@ -457,4 +470,54 @@ test('a clear while the cache is read brings nothing back', async () => {
   void replica.clear();
   await expect(restoring).resolves.toBeNull();
   expect(ids(replica)).toEqual([]);
+});
+
+test('a save after another tab erased the cache writes nothing into it', async () => {
+  const store = memoryStore();
+  const { api } = fakeApi(
+    [page([plate('1', 1)]), page([plate('2', 2)])],
+    [{ records: [plate('5', 7)], db_id: DB_A }],
+  );
+  const replica = new Replica(api, { store });
+  await replica.load('alex');
+  await store.clearReplica();
+  await replica.save([write]);
+  await replica.refresh();
+  expect(await store.loadReplica()).toEqual({ records: [], meta: null });
+});
+
+test('a cache that cannot be erased is not read, and goes at a later login', async () => {
+  const store = await cached([plate('1', 1)], 1);
+  const waiting = { id: 'x', kind: 'set' as const, patch: {}, rev: 1, queuedAtMs: 1 };
+  await store.putPending(waiting);
+  const broken = vi.spyOn(store, 'clearReplica').mockRejectedValue(new Error('broken'));
+  await expect(new Replica(fakeApi([]).api, { store }).clear()).resolves.toBe(false);
+  expect(broken).toHaveBeenCalledTimes(2);
+
+  // The next start.
+  const next = new Replica(fakeApi([page([plate('2', 2)])]).api, { store });
+  await expect(next.restore()).resolves.toBeNull();
+  expect(next.loaded()).toBe(false);
+  await next.load('alex');
+  expect(ids(next)).toEqual(['2']);
+  expect(loggedOut.isSet()).toBe(true);
+  expect(await cachedIds(store)).toEqual(['1']);
+
+  broken.mockRestore();
+  const later = new Replica(fakeApi([page([plate('3', 3)])]).api, { store });
+  await later.load('alex');
+  expect(loggedOut.isSet()).toBe(false);
+  expect(await cachedIds(store)).toEqual(['3']);
+  expect(await store.outbox()).toEqual([waiting]);
+});
+
+test.each([
+  ['within a session', SESSION_LIFETIME_MS - 60_000, 'alex'],
+  ['older than a session', SESSION_LIFETIME_MS + 60_000, null],
+])('without the server a cache %s gives the user %s', async (_, age, user) => {
+  const store = memoryStore();
+  await store.savePage([plate('1', 1)], { ...meta(1), authAtMs: Date.now() - age }, 0);
+  const replica = new Replica(fakeApi([]).api, { store });
+  await expect(replica.restore({ offline: true })).resolves.toBe(user);
+  expect(await cachedIds(store)).toEqual(user === null ? [] : ['1']);
 });
