@@ -286,10 +286,12 @@ lv_obj_t* make_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t ma
       on_change(lv_slider_get_value(slider));
     });
   }
-  if (on_release) {  // the value the finger leaves it at
-    internal::on_event(slider, LV_EVENT_RELEASED, [slider, on_release = std::move(on_release)](lv_event_t*) {
+  if (on_release) {  // the value the finger leaves it at; a lost press (the finger slid off) counts as a release
+    const auto released = [slider, on_release = std::move(on_release)](lv_event_t*) {
       on_release(lv_slider_get_value(slider));
-    });
+    };
+    internal::on_event(slider, LV_EVENT_RELEASED, released);
+    internal::on_event(slider, LV_EVENT_PRESS_LOST, released);
   }
   if (has_icons) icon(row, high_icon, Role::body, Tone::quiet);
   return row;

@@ -355,6 +355,9 @@ void AppController::start_screen() {
   ports_.screen.on_backlight_changed = [this, alive](bool is_on) {
     if (!alive.expired() && wake_overlay_) wake_overlay_->set_backlight_on(is_on);
   };
+  // LVGL counts the time without a touch from the display's start: the boot and a Wi-Fi join take more than a short
+  // Screen off after, so HOME would show dark. HOME showing counts as the last touch.
+  lv_display_trigger_activity(nullptr);
   ports_.screen.start();
 }
 

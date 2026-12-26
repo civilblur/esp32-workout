@@ -138,9 +138,9 @@ lv_obj_t* add_check_row(lv_obj_t* list, const BilingualText& title, std::string_
                         std::function<void()> on_tap);
 
 // A row holding a slider over its full width (brightness: a 2 px track, filled in the label colour up to a 4 x 20 bar
-// knob), the value min..max; on_change gets the new value,
-// on_release the value the finger leaves it at. With low_icon and high_icon (ui_kit/icons.h), those icons sit at the
-// slider's ends in secondary_label.
+// knob), the value min..max; on_change gets the new value, on_release the value the finger leaves it at (also when
+// the press is lost). With low_icon and high_icon (ui_kit/icons.h), those icons sit at the slider's ends in
+// secondary_label.
 lv_obj_t* add_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t max, std::function<void(int32_t)> on_change,
                          const char* low_icon = nullptr, const char* high_icon = nullptr,
                          std::function<void(int32_t)> on_release = {});

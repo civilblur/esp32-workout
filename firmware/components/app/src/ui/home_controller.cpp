@@ -17,7 +17,8 @@ constexpr int64_t kMinuteMs = 60'000;
 
 }  // namespace
 
-HomeController::HomeController(const AppPorts& ports, Hooks hooks) : ports_(ports), hooks_(std::move(hooks)) {}
+HomeController::HomeController(const AppPorts& ports, Hooks hooks)
+    : ports_(ports), screen_control_(ports.screen), hooks_(std::move(hooks)) {}
 
 HomeController::~HomeController() { *alive_ = false; }
 
@@ -43,8 +44,8 @@ void HomeController::update(bool is_forced) {
     // A reminder or heads-up banner that comes up by itself (a new day) is an alert wake, outside the sleep hours only
     // (design spec "Reminder").
     if (shown_notice_ && *shown_notice_ == reminder::Notice::none && reminder.notice != reminder::Notice::none &&
-        !ports_.screen.is_sleep_hours()) {
-      ports_.screen.start_alert_wake();
+        !screen_control_.is_sleep_hours()) {
+      screen_control_.start_alert_wake();
     }
     shown_notice_ = reminder.notice;
     history::ui::HomeView view = make_home_view(summary, next, reminder, ports_.training.get_status(), state);

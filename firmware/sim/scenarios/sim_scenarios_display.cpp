@@ -12,6 +12,10 @@
 //   display.sleep.off            off: no line under the wheels
 //   display.sleep.clock_not_set  on, the clock not set: the schedule waits
 //   display.dark                 the sleep hours now (09:00–10:00 at 09:41): the black wake overlay
+//   display.session_kept_on      sleep hours and Screen off after 30 s: a session's 90 s rest keeps the screen lit
+//                                at the brightness; its end is one alert wake; ‹ HOME lets go: lit 30 s, then dark
+//   display.banner_wakes         a heads-up that comes up by itself at midnight (sleep off): one alert wake
+//   display.banner_sleep_hours   the same inside the sleep hours: no alert wake, the screen stays dark
 // Walk (tools/sim.sh walk display.wake_overlay): in the sleep hours a tap on About only wakes the screen (no About
 // page); the next tap opens it.
 #include <string>
@@ -240,6 +244,85 @@ void open_dark() {
   expect(is_sim_pixel(240, 240, lv_color_black()), "no black overlay");
 }
 
+// A finger's touch as LVGL counts it (the time without a touch starts again), for a tap sent as an event.
+void touch() { lv_display_trigger_activity(nullptr); }
+
+// Time goes on by ms with nobody touching the screen: LVGL's tick and the main loop together, a second at a time.
+void idle_ms(int64_t ms) {
+  for (int64_t done = 0; done < ms; done += 1'000) {
+    lv_tick_inc(1'000);
+    advance_sim_app(1'000);
+  }
+  lv_obj_update_layout(lv_screen_active());
+}
+
+size_t count_log(std::string_view line) {
+  size_t count = 0;
+  for (const std::string& logged : get_sim_app_log()) count += logged == line ? 1 : 0;
+  return count;
+}
+
+constexpr std::string_view kAlertWake = "screen: alert wake";
+
+void open_session_kept_on() {
+  start_sim_app({});
+  display::ScreenService& screen = get_screen();
+  screen.write_brightness_pct(60);
+  screen.write_timeout_s(30);
+  lv_tick_inc(60'000);  // nobody touched the screen for a minute
+  screen.write_schedule({true, 9 * 60, 10 * 60});  // 09:41: the sleep hours
+  settle();
+  expect(!screen.is_backlight_on(), "HOME is lit in the sleep hours");
+  touch();
+  screen.start_wake();  // the tap on the wake overlay
+  tap_sim_text("Routine B");  // HOME's split bar: the session screen
+  settle();
+  expect(screen.is_kept_on(), "the session screen does not keep the screen on");
+  touch();
+  tap_sim_text("Log set 1");
+  settle();
+  expect_text("Set 2 of 3");
+  const size_t alerts = count_log(kAlertWake);
+  idle_ms(60'000);  // past Screen off after and the wake window, the rest still running
+  expect(screen.is_backlight_on() && get_sim_backlight_pct() == 60, "the screen went dark or dim during the rest");
+  expect(count_log(kAlertWake) == alerts, "an alert wake before the rest ran out");
+  idle_ms(35'000);  // the 90 s rest has run out
+  expect(count_log(kAlertWake) == alerts + 1, "the rest's end was not one alert wake");
+  expect(get_sim_backlight_pct() == 60, "the rest's end is not at the brightness");
+  idle_ms(10'000);
+  expect(count_log(kAlertWake) == alerts + 1, "the rest's end woke the screen more than once");
+  touch();
+  tap_sim_text("HOME");
+  settle();
+  expect(!screen.is_kept_on(), "‹ HOME did not let go of the screen");
+  expect(screen.is_backlight_on(), "HOME went black under the finger that left the session");
+  idle_ms(28'000);
+  expect(screen.is_backlight_on(), "HOME went dark inside the wake window");
+  idle_ms(3'000);
+  expect(!screen.is_backlight_on(), "HOME stayed lit in the sleep hours after the wake window");
+}
+
+// A heads-up that comes up by itself at midnight (the last session 1 day ago: none today, Train by tomorrow then).
+void open_banner(bool is_in_sleep_hours) {
+  start_sim_app({.last_session_days_ago = 1});
+  if (is_in_sleep_hours) get_screen().write_schedule({true, 23 * 60, 7 * 60});
+  settle();
+  expect_no_text("Train by tomorrow");
+  const size_t alerts = count_log(kAlertWake);
+  // To 00:01, nobody touching the screen: LVGL's idle time first (the jump below moves only the main loop's).
+  const auto to_midnight_ms = static_cast<uint32_t>((24 * 60 - (9 * 60 + 41) + 1) * 60'000);
+  lv_tick_inc(to_midnight_ms);
+  advance_sim_app(to_midnight_ms);
+  settle();
+  expect_text("Train by tomorrow");
+  if (is_in_sleep_hours) {
+    expect(count_log(kAlertWake) == alerts, "the banner woke the screen in the sleep hours");
+    expect(!get_screen().is_backlight_on(), "the screen is lit in the sleep hours");
+  } else {
+    expect(count_log(kAlertWake) == alerts + 1, "the banner was not one alert wake");
+  }
+}
+
 std::vector<SimStep> make_wake_walk() {
   return {
       {.tap_text = "About",
@@ -273,6 +356,9 @@ void add_sim_scenarios_display(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "display.sleep.off", open_sleep_off);
   add_sim_scenario(scenarios, "display.sleep.clock_not_set", open_sleep_clock_not_set);
   add_sim_scenario(scenarios, "display.dark", open_dark);
+  add_sim_scenario(scenarios, "display.session_kept_on", open_session_kept_on);
+  add_sim_scenario(scenarios, "display.banner_wakes", [] { open_banner(false); });
+  add_sim_scenario(scenarios, "display.banner_sleep_hours", [] { open_banner(true); });
   add_sim_walk(scenarios, "display.wake_overlay", make_wake_walk(), [] {
     open_screen_section();
     lv_obj_t* list = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 1), 0);

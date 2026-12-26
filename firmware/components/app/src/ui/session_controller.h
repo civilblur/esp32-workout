@@ -89,6 +89,8 @@ class SessionController {
   void log(std::string_view line) const;
 
   AppPorts ports_;
+  // What this screen asks of the screen's rules (plan 6b: the controllers take ScreenControl, so a double can stand in).
+  display::ScreenControl& screen_control_;
   std::optional<journal::RecordId> routine_id_;
   int32_t variant_index_;
   int64_t hold_off_until_ms_;
