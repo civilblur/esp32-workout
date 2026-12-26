@@ -27,7 +27,7 @@ def get_slug(record):
         return data.get("picture")
     if kind == "routine":
         return f"routine-{data.get('short', '')}".lower()
-    if kind in ("rotation", "settings"):
+    if kind in ("rotation", "settings", "ha_settings"):
         return "main"
     if kind == "handle":
         return "default" if data.get("is_default") else None

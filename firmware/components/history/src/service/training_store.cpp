@@ -39,6 +39,16 @@ bool put(T& kept, shared::Result<T> value) {
   return true;
 }
 
+// The kinds kept as records. Their slice decodes them when it reads them, so any data object is kept here.
+bool put_trigger(std::vector<journal::Record>& triggers, const journal::Record& record) {
+  return put(triggers, shared::Result<journal::Record>{record});
+}
+
+bool put_ha_settings(std::optional<journal::Record>& kept, const journal::Record& record) {
+  if (!kept || kept->id == record.id || journal::is_newer(record, *kept)) kept = record;
+  return true;
+}
+
 // apply_data's check, without applying.
 bool can_decode(const journal::Record& record) {
   switch (record.kind) {
@@ -58,6 +68,9 @@ bool can_decode(const journal::Record& record) {
       return session::decode_session(record).has_value();
     case journal::RecordKind::set:
       return session::decode_set(record).has_value();
+    case journal::RecordKind::ha_settings:
+    case journal::RecordKind::trigger:
+      return true;
     case journal::RecordKind::other:
       break;
   }
@@ -120,6 +133,10 @@ bool TrainingStore::apply_data(const journal::Record& record) {
       put_set(std::move(*set));
       return true;
     }
+    case journal::RecordKind::ha_settings:
+      return put_ha_settings(state_.ha_settings, record);
+    case journal::RecordKind::trigger:
+      return put_trigger(state_.triggers, record);
     case journal::RecordKind::other:
       break;
   }

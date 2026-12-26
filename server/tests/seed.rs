@@ -31,6 +31,7 @@ const SETTINGS: &str = "e4e53ab7f7349569bc7546f9eccb9f85";
 const HANDLE: &str = "fa55a31ece0774cfa4bb0b35f2e83728";
 const PLATE_25: &str = "4b6aae042a530bc5ea1185759cfcd939";
 const PLATE_05: &str = "428541612856651d83fe18dc85905c1a";
+const HA_SETTINGS: &str = "9b136563f5e411d4799922166284d2b5";
 
 fn ex(slug: &str) -> String {
     EXERCISES
@@ -73,7 +74,8 @@ fn seed_ids_follow_the_rule() {
     all.push(("handle", "default", HANDLE));
     all.push(("weight_chip", "2.5", PLATE_25));
     all.push(("weight_chip", "0.5", PLATE_05));
-    assert_eq!(all.len(), 22);
+    all.push(("ha_settings", "main", HA_SETTINGS));
+    assert_eq!(all.len(), 23);
     let recs = seed_records();
     for (kind, slug, id) in all {
         assert_eq!(seed_id(kind, slug), id, "{kind}/{slug}");
@@ -87,7 +89,7 @@ fn seed_ids_follow_the_rule() {
 #[test]
 fn seed_records_are_fixed_versions() {
     let recs = seed_records();
-    assert_eq!(recs.len(), 22);
+    assert_eq!(recs.len(), 23);
     for r in &recs {
         assert_eq!(r.writer, SEED_WRITER);
         // The seed revision: the exercises' second version brought `how`.
@@ -101,7 +103,7 @@ fn seed_records_are_fixed_versions() {
         (n("exercise"), n("routine"), n("rotation"), n("settings")),
         (15, 2, 1, 1)
     );
-    assert_eq!((n("handle"), n("weight_chip")), (1, 2));
+    assert_eq!((n("handle"), n("weight_chip"), n("ha_settings")), (1, 2, 1));
 }
 
 #[test]
@@ -112,6 +114,15 @@ fn equipment_seeds_match_the_device() {
     );
     assert_eq!(find(PLATE_25).data, json!({"weight_g": 2500, "count": 4}));
     assert_eq!(find(PLATE_05).data, json!({"weight_g": 500, "count": 8}));
+}
+
+#[test]
+fn the_home_assistant_settings_seed_has_nothing_chosen() {
+    assert_eq!(
+        find(HA_SETTINGS).data,
+        json!({"media_player": null, "presence_sensor": null, "reference_light": null,
+               "reference_max_pct": 70, "notify_action": null, "auto_workout_music": false})
+    );
 }
 
 #[test]
@@ -227,7 +238,7 @@ fn reseed_after(edit: workoutd::protocol::Record) -> workoutd::protocol::PulledR
     {
         let s = Store::open(&path).unwrap();
         let mut c = s.lock();
-        assert_eq!(ensure_seeded(&mut c, T0).unwrap(), 22);
+        assert_eq!(ensure_seeded(&mut c, T0).unwrap(), 23);
         assert_eq!(apply_records(&mut c, &[edit], T0).unwrap(), (1, 0));
     }
     let s = Store::open(&path).unwrap();
@@ -235,7 +246,7 @@ fn reseed_after(edit: workoutd::protocol::Record) -> workoutd::protocol::PulledR
     let before = max_change_no(&c).unwrap();
     assert_eq!(ensure_seeded(&mut c, T0 + 1).unwrap(), 0);
     assert_eq!(max_change_no(&c).unwrap(), before);
-    assert_eq!(count(&c).unwrap(), 22);
+    assert_eq!(count(&c).unwrap(), 23);
     get(&c, &ex("bench-press")).unwrap().unwrap()
 }
 
@@ -263,7 +274,7 @@ fn a_new_seed_record_reaches_a_seeded_database() {
     apply_records(&mut c, &older, T0).unwrap();
     meta_set(&c, "seeded", "1").unwrap();
     assert_eq!(ensure_seeded(&mut c, T0 + 1).unwrap(), 3);
-    assert_eq!(count(&c).unwrap(), 22);
+    assert_eq!(count(&c).unwrap(), 23);
     assert!(get(&c, HANDLE).unwrap().is_some());
 }
 
@@ -272,8 +283,8 @@ async fn a_new_device_pulls_the_seed() {
     let app = TestApp::new();
     let c = app.state.store.lock();
     let page = changes_since(&c, 0, 500, None).unwrap();
-    assert_eq!(page.records.len(), 22);
-    assert_eq!(page.next, 22);
+    assert_eq!(page.records.len(), 23);
+    assert_eq!(page.next, 23);
     assert!(!page.more);
 }
 

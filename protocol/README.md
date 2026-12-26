@@ -37,7 +37,8 @@ Fields the server reads are in bold; others pass through untouched.
 | `set` | **`session_id`**, **`exercise_id`**, `set_no` (1-based), **`weight_g`**, **`reps`**, **`logged_at_ms`** |
 | `weight_chip` | `weight_g`, `count` (how many the owner has) |
 | `handle` | `name`, `weight_g`, `count`, `is_default` |
-| `trigger` | reserved name |
+| `ha_settings` | `media_player`, `presence_sensor`, `reference_light` (each `{"entity_id","name"}` or null), `reference_max_pct` (1–100; else read as 70), `notify_action` (`"notify.<service>"` or null), `auto_workout_music` |
+| `trigger` | `label`, `entity_id`, `order`, `workout_music`; one record per button, its delete is `hidden`; of two marked `workout_music` the one changed last counts |
 
 `weight_chip` is the wire name of a weight plate (GLOSSARY "Weight plate"; code and screens say `plate`). The kind, its
 keys, the server's stored rows and the seed ids keep it, so devices and records from before the rename keep syncing.
@@ -178,9 +179,10 @@ whole journal again and pulls from 0. An empty or missing `db_id` (a server befo
 
 ## Seed data (R17, R18)
 
-`seed.json` is `{"records":[…]}`: 22 records, the single source for the server and the firmware: 15 `exercise` (slug
+`seed.json` is `{"records":[…]}`: 23 records, the single source for the server and the firmware: 15 `exercise` (slug
 = its picture key), `routine` `routine-a` and `routine-b`, `rotation` `main`, `settings` `main`, `handle` `default`
-("Dumbbell handle", 1250 g, two, the default), `weight_chip` `2.5` (2.5 kg × 4) and `0.5` (0.5 kg × 8). An id is
+("Dumbbell handle", 1250 g, two, the default), `weight_chip` `2.5` (2.5 kg × 4) and `0.5` (0.5 kg × 8), `ha_settings`
+`main` (nothing chosen, reference max 70, auto workout music off). An id is
 the first 32 hex characters of SHA-256 of `sibyl-seed/<kind>/<slug>`; `writer` is `SEED_WRITER` (32 zeros),
 `changed_at_ms` the record's **seed revision**, `approx` false, `hidden` false, no `seq`. The server applies it on
 every start, by the conflict rule: a seed version (a time of 0 or a few milliseconds, the seed writer) loses to any

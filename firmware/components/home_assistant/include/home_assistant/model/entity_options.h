@@ -20,6 +20,8 @@ struct EntityOption {
   std::pmr::string state;
   std::pmr::string device_class{};  // attribute device_class; "" = none
   std::pmr::string unit{};          // attribute unit_of_measurement; "" = none
+
+  bool operator==(const EntityOption&) const = default;
 };
 
 // A picker holds at most this many options (ruling R33): a reply with more is too_large, so what a picker keeps never

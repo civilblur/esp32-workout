@@ -1,0 +1,15 @@
+{
+  "id": "7a1c9e02000000000000000000000001",
+  "kind": "trigger",
+  "changed_at_ms": 1797800000000,
+  "approx": false,
+  "writer": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+  "seq": 1,
+  "hidden": false,
+  "data": {
+    "label": "Workout music",
+    "entity_id": "script.workout_music",
+    "order": 0,
+    "workout_music": true
+  }
+}

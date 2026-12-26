@@ -53,9 +53,10 @@ test('the protocol fixtures parse', () => {
 });
 
 test('the seed parses', () => {
-  expect(seedRecords).toHaveLength(22);
+  expect(seedRecords).toHaveLength(23);
   const all = seedRecords.map((record) => parseRecord(record));
-  expect(all.every((p) => p !== null)).toBe(true);
+  // The web app does not read `ha_settings` yet (plan 6e).
+  expect(seedRecords.filter((_, i) => all[i] === null).map((r) => r.kind)).toEqual(['ha_settings']);
   expect(all.filter((p) => p?.kind === 'exercise')).toHaveLength(15);
   const routineB = all.find((p) => p?.kind === 'routine' && p.value.name === 'Routine B');
   expect(routineB?.kind === 'routine' && routineB.value.items[2]?.kind).toBe('variant_block');

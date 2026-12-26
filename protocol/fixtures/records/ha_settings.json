@@ -1,0 +1,23 @@
+{
+  "id": "9b136563f5e411d4799922166284d2b5",
+  "kind": "ha_settings",
+  "changed_at_ms": 1797800000000,
+  "approx": false,
+  "writer": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+  "seq": 1,
+  "hidden": false,
+  "data": {
+    "media_player": {
+      "entity_id": "media_player.living_room",
+      "name": "Living room"
+    },
+    "presence_sensor": {
+      "entity_id": "binary_sensor.gym_presence",
+      "name": "Gym presence"
+    },
+    "reference_light": null,
+    "reference_max_pct": 70,
+    "notify_action": "notify.mobile_app_phone",
+    "auto_workout_music": false
+  }
+}

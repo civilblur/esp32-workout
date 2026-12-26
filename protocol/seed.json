@@ -590,6 +590,22 @@
     "weight_g": 500,
     "count": 8
    }
+  },
+  {
+   "id": "9b136563f5e411d4799922166284d2b5",
+   "kind": "ha_settings",
+   "changed_at_ms": 0,
+   "approx": false,
+   "writer": "00000000000000000000000000000000",
+   "hidden": false,
+   "data": {
+    "media_player": null,
+    "presence_sensor": null,
+    "reference_light": null,
+    "reference_max_pct": 70,
+    "notify_action": null,
+    "auto_workout_music": false
+   }
   }
  ]
 }

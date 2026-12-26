@@ -1,0 +1,62 @@
+#include "home_assistant/model/ha_settings_record.h"
+
+#include <utility>
+
+#include "journal/model/record_data.h"
+
+namespace home_assistant {
+namespace {
+
+std::optional<EntityOption> parse_entity(const shared::Json& item) {
+  const auto entity_id = shared::get_json_string(item.get(), "entity_id");
+  if (!entity_id || entity_id->empty()) return std::nullopt;
+  const auto name = shared::get_json_string(item.get(), "name");
+  EntityOption entity;
+  entity.entity_id = *entity_id;
+  if (name) entity.name = *name;
+  return entity;
+}
+
+// Null when memory runs out: DataWriter::add then refuses the whole record.
+shared::Json make_entity(const std::optional<EntityOption>& entity) {
+  if (!entity) return shared::Json{cJSON_CreateNull()};
+  shared::Json item{cJSON_CreateObject()};
+  const bool is_complete = item && cJSON_AddStringToObject(item.get(), "entity_id", entity->entity_id.c_str()) &&
+                           cJSON_AddStringToObject(item.get(), "name", entity->name.c_str());
+  return is_complete ? std::move(item) : nullptr;
+}
+
+}  // namespace
+
+shared::Result<HaSettings> parse_ha_settings(std::string_view data_text) {
+  journal::Record record;
+  record.kind = journal::RecordKind::ha_settings;
+  record.data = data_text;
+  auto data = journal::DataReader::open(record, journal::RecordKind::ha_settings);
+  if (!data) return std::unexpected(data.error());
+
+  HaSettings settings;
+  settings.media_player = parse_entity(data->take("media_player"));
+  settings.presence_sensor = parse_entity(data->take("presence_sensor"));
+  settings.reference_light = parse_entity(data->take("reference_light"));
+  const auto max_pct = data->take_int("reference_max_pct");
+  if (max_pct && *max_pct >= 1 && *max_pct <= 100) settings.reference_max_pct = *max_pct;
+  auto notify_action = data->take_string("notify_action");
+  if (notify_action && !notify_action->empty()) settings.notify_action = std::move(notify_action);
+  settings.auto_workout_music = data->take_bool("auto_workout_music").value_or(false);
+  settings.other_keys = data->take_rest();
+  return settings;
+}
+
+std::string encode_ha_settings(const HaSettings& settings) {
+  journal::DataWriter data;
+  data.add("media_player", make_entity(settings.media_player));
+  data.add("presence_sensor", make_entity(settings.presence_sensor));
+  data.add("reference_light", make_entity(settings.reference_light));
+  data.add_int("reference_max_pct", settings.reference_max_pct);
+  data.add_text_or_null("notify_action", settings.notify_action.value_or(""));
+  data.add_bool("auto_workout_music", settings.auto_workout_music);
+  return data.finish(settings.other_keys);
+}
+
+}  // namespace home_assistant

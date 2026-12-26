@@ -1,5 +1,6 @@
 #pragma once
 // Everything the journal and the seeds say, typed.
+#include <optional>
 #include <vector>
 
 #include "exercises/model/exercise.h"
@@ -20,6 +21,9 @@ struct TrainingState {
   std::vector<session::Handle> handles;
   std::vector<session::Session> sessions;
   std::vector<session::LoggedSet> sets;  // by logged_at_ms, then seq
+  // Kept as records: the home_assistant and trigger slices decode them.
+  std::optional<journal::Record> ha_settings;  // the newest `ha_settings` record
+  std::vector<journal::Record> triggers;       // the newest version of every `trigger`, hidden ones too
 
   // nullptr when there is none; hidden ones are found too.
   const exercises::Exercise* find_exercise(const journal::RecordId& id) const;
