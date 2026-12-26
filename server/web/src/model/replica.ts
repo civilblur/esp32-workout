@@ -265,6 +265,13 @@ export class Replica {
     this.tellExchange();
   }
 
+  /** The server answered the web outbox, a refusal too: it is reached again. */
+  noteAnswered(): void {
+    if (!this.unanswered) return;
+    this.unanswered = false;
+    this.tellExchange();
+  }
+
   /** A pull has succeeded: until then an empty snapshot says nothing about the database. */
   loaded(): boolean {
     return this.dbId !== null;

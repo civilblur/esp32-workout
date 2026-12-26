@@ -300,13 +300,16 @@ test('the numbers wrap below the map rather than squeeze its weeks', async () =>
   expect(map.parentElement).toHaveClass('flex', 'flex-wrap');
 });
 
-// A session logged with no signal: its own write and its sets still wait when it is hidden.
+// A session logged with no signal: nothing of it is at the server when it is hidden.
 test('a hide over sets still waiting reads as hidden', async () => {
   const { user, replica } = await open({ api: { writeRecords: () => new Promise<never>(() => {}) } });
-  const early = vi.spyOn(Date, 'now').mockReturnValue(1000);
-  await replica.store.mergePending([{ id: 's0', kind: 'session', patch: { variant: 1 } }], 1000);
-  await replica.store.mergePending([{ id: 's0-0', kind: 'set', patch: { reps: 9 } }], 2000);
-  early.mockRestore();
+  const session = { day: '2026-12-21', routine_id: named('Routine B').id, variant: 1 };
+  const set = { session_id: 'new', exercise_id: named('Deadlifts').id, weight_g: 60_000, reps: 8, logged_at_ms: 2000 };
+  await replica.store.mergePending([{ id: 'new', kind: 'session', patch: session }], 1000);
+  await replica.store.mergePending([{ id: 'new-0', kind: 'set', patch: set }], 2000);
+  // The page's outbox reads the store again after its own write, so both show.
   await user.click(screen.getByRole('button', { name: 'Hide the session of Tue 22 Dec' }));
-  expect(section('SESSIONS')).toHaveTextContent('HIDDEN');
+  await user.click(await screen.findByRole('button', { name: 'Hide the session of Mon 21 Dec' }));
+  const row = within(section('SESSIONS')).getByRole('row', { name: /Mon 21 Dec/ });
+  expect(row).toHaveTextContent('HIDDEN');
 });

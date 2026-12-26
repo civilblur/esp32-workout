@@ -235,6 +235,7 @@ export class Outbox {
   private async failed(batch: PendingWrite[], error: unknown, retryStale: boolean): Promise<Outcome> {
     warnUnlessAnswer(error);
     if (isUnanswered(error)) this.replica.noteUnanswered();
+    else if (error instanceof ApiError) this.replica.noteAnswered();
     if (!(error instanceof ApiError) || isUnanswered(error)) return this.backOff();
     // The app goes to the login, whose next flush sends them.
     if (error.status === 401) return 'stop';

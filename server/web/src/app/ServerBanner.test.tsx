@@ -68,3 +68,31 @@ test('reached and nothing refused: no banner', async () => {
   await open();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
+
+/** The first send gets no answer; the next one, made when the browser is back online, gets `then`. */
+async function sendTwice(then: ApiClient['writeRecords']) {
+  const writeRecords = vi.fn(then).mockImplementationOnce(offline);
+  await open({ waiting: 1, api: { writeRecords } });
+  expect(screen.getByRole('alert')).toHaveTextContent("Can't reach the server. 1 waiting on this browser.");
+  await act(async () => void window.dispatchEvent(new Event('online')));
+}
+
+test('a later send that succeeds takes the banner down', async () => {
+  await sendTwice((sent) =>
+    Promise.resolve({
+      records: sent.map((w) => ({ ...w, change_no: 1, changed_at_ms: 1, approx: false, writer: 'w' })),
+      db_id: 'd'.repeat(32),
+    }),
+  );
+  await vi.waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+});
+
+test.each([
+  [422, 0],
+  [413, undefined],
+])('a later send answered %i leaves only the refused line', async (status, index) => {
+  await sendTwice(() => Promise.reject(new ApiError(status, 'refused', 'no', index)));
+  await vi.waitFor(() =>
+    expect(screen.getByRole('alert').textContent).toBe('1 refused by the server, kept on this browser.'),
+  );
+});

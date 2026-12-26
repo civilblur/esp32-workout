@@ -48,7 +48,8 @@ export function SessionPage({ route }: { route: SessionRoute }) {
     opened?.unpin();
     setOpened(null);
   };
-  const formProps = { model, needsTap, maySleep: wakeLock === 'unavailable', tabOnly: !durable, layer, onOpenLayer: openLayer };
+  const maySleep = wakeLock === 'unavailable';
+  const formProps = { model, needsTap, maySleep, tabOnly: !durable, layer, onOpenLayer: openLayer };
   return (
     <SbPage
       // A routine the records don't hold (only a running session's can be missing): its state is the title.
