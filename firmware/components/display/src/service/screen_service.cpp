@@ -1,11 +1,14 @@
 // Copied from esp32-music-display components/screen_schedule/src/service/schedule_service.cpp at 63816ace (the
-// backlight half: refresh_backlight_level, the dim fade, the wake window, the alert wake, presence and the slider's
-// preview); changed: no Home Assistant connection, clock, time zone, rotation or light follow (plan 6b brings the
-// light back into get_undimmed_pct and the follow fade), the log through a port; new: kept on (the session screen),
-// no auto-dim during an alert wake, and the wake window for whoever just left a kept-on screen.
+// backlight half: refresh_backlight_level, both fades, the wake window, the alert wake, presence, light follow and the
+// slider's preview); changed: no clock, time zone or rotation; the choices handed in (set_watched, never stored here),
+// one watcher name for all three watches, night from sun.sun (was is_sun_down), Home Assistant's status read on the
+// tick (was set_ha_connected; logged out drops the states), states sent again are no arrival, the log through a port;
+// new: kept on (the session screen), no auto-dim during an alert wake, the wake window for whoever just left a kept-on
+// screen, the reference max preview.
 #include "display/service/screen_service.h"
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <utility>
 
@@ -21,12 +24,16 @@ uint16_t read_minute(const shared::SettingsStore& settings, const shared::Settin
   return static_cast<uint16_t>(minute >= 0 && minute < kMinutesPerDay ? minute : setting.default_value);
 }
 
+std::string to_pct_text(int32_t pct) { return std::to_string(pct) + "%"; }
+
 }  // namespace
 
-ScreenService::ScreenService(shared::KvStore& store, shared::Clock& clock, shared::Scheduler& scheduler,
-                             std::function<void(float)> set_backlight, std::function<int64_t()> get_touch_idle_ms,
-                             std::function<bool()> is_clock_known, std::function<int32_t()> get_local_minute)
-    : settings_(store),
+ScreenService::ScreenService(home_assistant::HaConnection& connection, shared::KvStore& store, shared::Clock& clock,
+                             shared::Scheduler& scheduler, std::function<void(float)> set_backlight,
+                             std::function<int64_t()> get_touch_idle_ms, std::function<bool()> is_clock_known,
+                             std::function<int32_t()> get_local_minute)
+    : connection_(connection),
+      settings_(store),
       clock_(clock),
       scheduler_(scheduler),
       set_backlight_(std::move(set_backlight)),
@@ -46,6 +53,9 @@ void ScreenService::start() {
   auto_dim_s_ = make_auto_dim_s(settings_.read_setting(kAutoDimSetting));
   dim_by_pct_ = make_dim_by_pct(settings_.read_setting(kAutoDimLevelSetting));
   is_dim_in_sleep_hours_only_ = settings_.read_setting(kAutoDimSleepHoursOnlySetting);
+  relative_.least_pct = make_least_pct(settings_.read_setting(kScreenFloorSetting));
+  relative_.off_choice = make_light_off_choice(settings_.read_setting(kLightOffScreenOffSetting));
+  ha_status_ = connection_.get_status();
   // The board starts at full: the first refresh gives it the stored level even when that is full too.
   set_shown_pct(static_cast<float>(brightness_pct_));
   refresh_backlight();
@@ -112,44 +122,201 @@ void ScreenService::write_dim_in_sleep_hours_only(bool is_only) {
   refresh_backlight();
 }
 
-void ScreenService::set_has_presence_sensor(bool has_sensor) {
+void ScreenService::set_watched(const HaChoices& choices) {
   const Presence previous = get_presence();
-  has_presence_sensor_ = has_sensor;
-  sensor_presence_ = Presence::unknown;
-  refresh_presence_backlight(previous);
+  const std::string presence_id = choices.presence ? std::string(choices.presence->entity_id) : std::string();
+  const std::string light_id = choices.light ? std::string(choices.light->entity_id) : std::string();
+  const auto to_watched_ids = [](const std::string& presence, const std::string& light) {
+    return std::array<std::string, 3>{presence, light, light.empty() ? std::string() : std::string(kSunEntityId)};
+  };
+  const std::array<std::string, 3> old_ids = to_watched_ids(presence_entity_id_, light_entity_id_);
+  const std::array<std::string, 3> new_ids = to_watched_ids(presence_id, light_id);
+  for (const std::string& id : old_ids) {  // no longer watched in any role
+    if (!id.empty() && std::find(new_ids.begin(), new_ids.end(), id) == new_ids.end()) {
+      connection_.stop_entity_watch(id, kScreenWatcher);
+    }
+  }
+  const bool is_presence_new = presence_id != presence_entity_id_;
+  const bool is_light_new = light_id != light_entity_id_;
+  const bool is_sun_new = light_entity_id_.empty() && !light_id.empty();
+  const int32_t reference_max_pct = make_strongest_pct(choices.reference_max_pct);
+  const bool is_reference_max_new = reference_max_pct != relative_.strongest_pct;
+  presence_entity_id_ = presence_id;
+  light_entity_id_ = light_id;
+  relative_.strongest_pct = reference_max_pct;
+  if (is_presence_new) {
+    sensor_presence_ = Presence::unknown;  // a new sensor counts from its first state; none: the plain touch timeout
+    if (!presence_id.empty()) start_watch(presence_id);
+  }
+  if (is_light_new) {
+    light_.reset();
+    is_light_reported_ = false;
+    if (!light_id.empty()) start_watch(light_id);
+  }
+  if (light_id.empty()) is_night_ = false;
+  if (is_sun_new) start_watch(kSunEntityId);
+  if (is_reference_max_new) level_preview_pct_.reset();  // the reference max slider's release
+  if (is_presence_new) write_log(presence_id.empty() ? "screen: no presence sensor" : "screen: presence sensor set");
+  if (is_light_new || (is_reference_max_new && !light_id.empty())) {
+    write_log(light_id.empty() ? "screen: no light follow"
+                               : "screen: light follow, reference max " + to_pct_text(reference_max_pct));
+  }
+  refresh_presence_backlight(previous, is_light_new || is_reference_max_new);
+  if (is_light_new && on_relative_light_changed) on_relative_light_changed();
+}
+
+void ScreenService::start_watch(std::string_view entity_id) {
+  connection_.start_entity_watch(
+      entity_id, [this](const home_assistant::EntityState& entity) { apply_entity_state(entity); }, kScreenWatcher);
+}
+
+// One entity may be in more than one role; logged out, nothing is taken (fresh states after the next login).
+void ScreenService::apply_entity_state(const home_assistant::EntityState& entity) {
+  refresh_ha_status();
+  if (ha_status_ == home_assistant::HaStatus::logged_out) return;
+  const std::string_view entity_id{entity.entity_id};
+  if (!presence_entity_id_.empty() && entity_id == presence_entity_id_) apply_presence_state(entity);
+  if (!light_entity_id_.empty() && entity_id == light_entity_id_) apply_light_state(entity);
+  if (!light_entity_id_.empty() && entity_id == kSunEntityId) apply_sun_state(entity);
+}
+
+void ScreenService::refresh_ha_status() {
+  const home_assistant::HaStatus status = connection_.get_status();
+  if (status == ha_status_) return;
+  const bool was_connected = ha_status_ == home_assistant::HaStatus::connected;
+  ha_status_ = status;
+  const bool is_connected = status == home_assistant::HaStatus::connected;
+  if (status == home_assistant::HaStatus::logged_out) {
+    // As without sensors (a stuck last state could keep the screen lit or dark for good); the choices stay.
+    const Presence previous = get_presence();
+    const bool had_states = sensor_presence_ != Presence::unknown || light_ || is_night_;
+    sensor_presence_ = Presence::unknown;
+    light_.reset();
+    is_light_reported_ = false;
+    is_night_ = false;
+    if (had_states) write_log("screen: Home Assistant logged out, no presence or light until a login");
+    refresh_presence_backlight(previous, true);
+    if (!light_entity_id_.empty() && on_relative_light_changed) on_relative_light_changed();
+    return;
+  }
+  if (was_connected != is_connected && !light_entity_id_.empty() && on_relative_light_changed) {
+    on_relative_light_changed();  // the light's availability
+  }
 }
 
 // No value (Home Assistant or Wi-Fi down, the sensor unavailable or unknown) keeps the sensor's last real state: only
 // an actual "off" may turn the screen off; a missing value never does.
-Presence ScreenService::get_presence() const { return has_presence_sensor_ ? sensor_presence_ : Presence::unknown; }
+Presence ScreenService::get_presence() const {
+  return presence_entity_id_.empty() ? Presence::unknown : sensor_presence_;
+}
 
-void ScreenService::apply_presence_state(std::string_view state) {
-  if (!has_presence_sensor_) return;
+void ScreenService::apply_presence_state(const home_assistant::EntityState& entity) {
   const Presence previous = get_presence();
-  const Presence next = to_presence(state);
+  const Presence next = to_presence(entity.state);
   if (next == Presence::unknown) {  // no value: the last real state stays
     if (sensor_presence_ != Presence::unknown) {
-      write_log("screen: presence sensor " + std::string(state) + ", kept " +
+      write_log("screen: presence sensor " + std::string(entity.state) + ", kept " +
                 std::string(to_presence_text(sensor_presence_)));
     }
     return;
   }
-  // Someone came in: the screen wakes as for a touch, and the screen timeout counts from now.
-  if (next == Presence::occupied && sensor_presence_ != Presence::occupied) arrived_ms_ = clock_.get_uptime_ms();
+  // Someone came in: the screen wakes as for a touch, and the screen timeout counts from now. A state sent again
+  // after a reconnect is not a change from outside (GLOSSARY "Sent again"): no arrival.
+  if (next == Presence::occupied && sensor_presence_ != Presence::occupied && !entity.is_resent) {
+    arrived_ms_ = clock_.get_uptime_ms();
+  }
   // The room emptied: the screen timeout counts from now (or from a later touch).
   if (next == Presence::vacant && sensor_presence_ != Presence::vacant) vacant_since_ms_ = clock_.get_uptime_ms();
   sensor_presence_ = next;
   refresh_presence_backlight(previous);
 }
 
-void ScreenService::refresh_presence_backlight(Presence previous) {
+void ScreenService::refresh_presence_backlight(Presence previous, bool is_light_change) {
   const Presence presence = get_presence();
   // Presence lost while the screen is on: the screen timeout starts over from now, as for an arrival, but a dark screen
   // stays dark.
   if (presence == Presence::unknown && previous != Presence::unknown) {
     unknown_since_ms_ = backlight_pct_ > 0 ? std::optional<int64_t>(clock_.get_uptime_ms()) : std::nullopt;
   }
-  refresh_backlight();
+  if (!is_started_) return;  // start gives the first level
+  const int32_t previous_pct = backlight_pct_;
+  refresh_backlight_level(is_light_change);
+  // Off is logged by refresh_backlight_level (the screen timeout runs out on a tick, not on a presence change).
+  if (presence == previous || backlight_pct_ == previous_pct || backlight_pct_ == 0) return;
+  write_log("screen: presence " + std::string(to_presence_text(presence)) + ", backlight " +
+            to_pct_text(backlight_pct_));
+}
+
+void ScreenService::apply_light_state(const home_assistant::EntityState& entity) {
+  const std::optional<LightReading> reading =
+      to_light_reading(entity.state, home_assistant::get_entity_attribute(entity, "brightness"),
+                       home_assistant::get_entity_attribute(entity, "supported_color_modes"));
+  if (!reading) {  // no value: the last real level stays, as for presence
+    if (is_light_reported_) write_log("screen: light " + std::string(entity.state) + ", level kept");
+    is_light_reported_ = false;
+  } else {
+    // Turned on: as an arrival, so a screen dark since the light went off lights up; not when only sent again after a
+    // reconnect (GLOSSARY "Sent again"). A new level alone doesn't wake.
+    if (light_ && light_->level_pct == 0 && reading->level_pct > 0 && !entity.is_resent) {
+      arrived_ms_ = clock_.get_uptime_ms();
+    }
+    if (!light_ || !is_light_reported_ || (light_->level_pct == 0) != (reading->level_pct == 0)) {
+      write_log("screen: light reports " + to_pct_text(reading->level_pct));
+    }
+    light_ = reading;
+    is_light_reported_ = true;
+    if (is_started_) refresh_backlight_level(true);
+  }
+  if (on_relative_light_changed) on_relative_light_changed();
+}
+
+void ScreenService::apply_sun_state(const home_assistant::EntityState& entity) {
+  const bool is_night = std::string_view{entity.state} == kNightState;
+  if (is_night == is_night_) return;
+  is_night_ = is_night;
+  write_log(is_night_ ? "screen: night" : "screen: day");
+  if (is_started_) refresh_backlight_level(true);
+}
+
+bool ScreenService::is_light_off_at_night() const {
+  return !light_entity_id_.empty() && light_ && light_->level_pct == 0 && is_night_;
+}
+
+bool ScreenService::is_kept_off_by_light() const {
+  return is_light_off_at_night() && is_off_with_light(relative_, 0, true);
+}
+
+int32_t ScreenService::get_relative_pct(const RelativeBrightness& relative) const {
+  if (light_entity_id_.empty() || !light_) return brightness_pct_;
+  return to_relative_pct(relative, brightness_pct_, light_->level_pct, is_light_off_at_night());
+}
+
+int32_t ScreenService::get_undimmed_pct() const { return get_relative_pct(relative_); }
+
+void ScreenService::write_screen_floor_pct(int32_t floor_pct) {
+  relative_.least_pct = make_least_pct(floor_pct);
+  (void)settings_.write_setting(kScreenFloorSetting, relative_.least_pct);
+  level_preview_pct_.reset();
+  refresh_backlight_level(true);
+}
+
+void ScreenService::write_light_off_screen_off(bool is_screen_off) {
+  relative_.off_choice = make_light_off_choice(is_screen_off);
+  (void)settings_.write_setting(kLightOffScreenOffSetting, is_screen_off);
+  refresh_backlight_level(true);
+}
+
+void ScreenService::set_reference_max_preview_pct(int32_t reference_max_pct) {
+  RelativeBrightness relative = relative_;
+  relative.strongest_pct = make_strongest_pct(reference_max_pct);
+  set_level_preview_pct(get_relative_pct(relative));
+}
+
+RelativeNow ScreenService::get_relative_now() const {
+  return {.light = light_,
+          .is_light_available = connection_.get_status() == home_assistant::HaStatus::connected && is_light_reported_,
+          .is_kept_off = is_kept_off_by_light(),
+          .screen_pct = get_undimmed_pct()};
 }
 
 void ScreenService::set_kept_on(bool is_kept_on) {
@@ -181,15 +348,24 @@ bool ScreenService::is_backlight_on() const { return backlight_pct_ > 0; }
 
 bool ScreenService::is_backlight_dimmed() const { return backlight_pct_ > 0 && backlight_pct_ != undimmed_pct_; }
 
-int32_t ScreenService::get_undimmed_pct() const { return brightness_pct_; }
+void ScreenService::refresh_backlight() { refresh_backlight_level(false); }
 
-void ScreenService::refresh_backlight() {
+void ScreenService::refresh_backlight_level(bool is_light_change) {
   const Presence presence = get_presence();
   const bool is_sleep_hours_now = is_sleep_hours();
-  // Kept on (the session screen): rules 1 to 3 and 5 don't apply.
-  const bool is_due_on = is_kept_on_ || !is_sleep_hours_now || is_kept_on_by_presence(schedule_, presence);
+  const bool is_kept_off_by_light_now = is_kept_off_by_light();
+  // Kept on (the session screen): rules 1 to 3 and 5 don't apply; light follow still gives the level.
+  const bool is_due_on =
+      is_kept_on_ ||
+      ((!is_sleep_hours_now || is_kept_on_by_presence(schedule_, presence)) && !is_kept_off_by_light_now);
   const int64_t now_ms = clock_.get_uptime_ms();
   int64_t touch_idle_ms = get_touch_idle_ms_();
+  // The light begins to keep the screen off (turned off, picked while off, sunset): whoever just touched the screen
+  // keeps it for the wake window, counted from that touch.
+  if (is_kept_off_by_light_now && !was_kept_off_by_light_ && backlight_pct_ > 0) {
+    wake_until_ms_ = std::max(wake_until_ms_, now_ms - touch_idle_ms + kWakeWindowMs);
+  }
+  was_kept_off_by_light_ = is_kept_off_by_light_now;
   // The sleep hours begin (OFF FROM, or the clock first set inside them) while the screen is lit: whoever touched it
   // last keeps it for the wake window from that touch, so it never goes black under a moving finger (whose release
   // would then press what is under it). New here; esp32-music-display went dark at once.
@@ -226,21 +402,29 @@ void ScreenService::refresh_backlight() {
   const int32_t backlight_pct = to_backlight_pct(settings, is_due_on, presence, presence_ms, touch_idle_ms, now_ms,
                                                  wake_until_ms_, is_sleep_hours_now, dim_idle_ms);
   const bool was_dimmed = is_backlight_dimmed();
+  const bool is_undimmed_new = undimmed_pct != undimmed_pct_;
   undimmed_pct_ = undimmed_pct;
   if (backlight_pct == backlight_pct_) return;
   const int32_t previous_pct = backlight_pct_;
   backlight_pct_ = backlight_pct;
+  // The light gave the level: a lit screen fades to it, and so does one the light itself turned on.
+  const bool is_follow_change = !is_alert_wake && !level_preview_pct_ &&
+                                (is_light_change || (light_ && is_undimmed_new && previous_pct > 0));
   if (previous_pct > 0 && !was_dimmed && is_backlight_dimmed()) {
-    write_log("screen: dimming to " + std::to_string(backlight_pct) + "%");
+    write_log("screen: dimming to " + to_pct_text(backlight_pct));
     start_fade(kDimFadeMs, true);
   } else if (was_dimmed && is_backlight_dimmed() && fade_ && fade_->is_dim) {
-    // A new level in the middle of the dim fade: on to it in the time that was left.
-    start_fade(std::max<int64_t>(kDimFadeStepMs, fade_->started_ms + fade_->length_ms - now_ms), true);
+    // A new level in the middle of the dim fade: on to it in the time that was left, at least the follow fade's.
+    start_fade(std::max(kFollowFadeMs, fade_->started_ms + fade_->length_ms - now_ms), true);
+  } else if (backlight_pct > 0 && is_follow_change) {
+    if (previous_pct == 0) write_log("screen: backlight on " + to_pct_text(backlight_pct));
+    start_fade(kFollowFadeMs, false);
   } else {
     if (backlight_pct == 0) {
-      write_log("screen: backlight off");
+      write_log(is_kept_off_by_light_now && !is_sleep_hours_now ? "screen: light off at night, backlight off"
+                                                                 : "screen: backlight off");
     } else if (previous_pct == 0) {
-      write_log("screen: backlight on " + std::to_string(backlight_pct) + "%");
+      write_log("screen: backlight on " + to_pct_text(backlight_pct));
     }
     fade_.reset();
     set_shown_pct(static_cast<float>(backlight_pct));
@@ -263,12 +447,15 @@ void ScreenService::refresh_fade() {
   const int64_t elapsed_ms = clock_.get_uptime_ms() - fade_->started_ms;
   set_shown_pct(to_dim_fade_pct(fade_->from_pct, backlight_pct_, elapsed_ms, fade_->length_ms));
   if (elapsed_ms >= fade_->length_ms) {
+    if (!fade_->is_dim && light_) {  // once it lands, not each step of a dragged slider
+      write_log("screen: light " + to_pct_text(light_->level_pct) + ", level " + to_pct_text(backlight_pct_));
+    }
     fade_.reset();
     return;
   }
   if (is_fade_job_posted_) return;
   is_fade_job_posted_ = true;
-  scheduler_.post_delayed_job(kDimFadeStepMs, [this] {
+  scheduler_.post_delayed_job(fade_->is_dim ? kDimFadeStepMs : kFollowFadeStepMs, [this] {
     is_fade_job_posted_ = false;
     refresh_fade();
   });
@@ -276,6 +463,7 @@ void ScreenService::refresh_fade() {
 
 void ScreenService::post_tick_job() {
   scheduler_.post_delayed_job(kScheduleTickMs, [this] {
+    refresh_ha_status();
     refresh_backlight();
     post_tick_job();
   });

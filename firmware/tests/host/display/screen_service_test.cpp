@@ -1,8 +1,8 @@
 // Copied from esp32-music-display tests/host/screen_schedule/schedule_service_test.cpp at 63816ace (the backlight
-// and presence cases); changed: ScreenService without Home Assistant (presence through apply_presence_state, the clock
-// handed in), this project's fakes (one helper moves the clock and the scheduler together); the clock, time zone,
-// rotation, toggle and light cases are left out (light follow: plan 6b). New: kept on, the alert wake, the release of
-// kept on, stored values, the log.
+// and presence cases); changed: the clock handed in, this project's fakes (screen_test_support.h); the clock, time
+// zone, rotation and toggle cases are left out; the light cases are in screen_service_light_test.cpp. New: kept on, the
+// alert wake, the release of kept on, stored values, the log, the presence sensor's watch as watcher `display`, sent
+// again and logged out.
 #include "display/service/screen_service.h"
 
 #include <doctest/doctest.h>
@@ -12,58 +12,13 @@
 
 #include "display/model/display_brightness.h"
 #include "display/model/display_settings.h"
-#include "fakes/fake_clock.h"
-#include "fakes/fake_scheduler.h"
-#include "fakes/memory_kv_store.h"
+#include "display/screen_test_support.h"
+
+using screen_test::report_presence;
+using screen_test::ScreenFixture;
+using screen_test::start_with_presence_sensor;
 
 namespace {
-
-struct ScreenFixture {
-  MemoryKvStore store;
-  FakeClock clock;
-  FakeScheduler scheduler;
-  std::vector<float> backlight_pcts;
-  std::vector<std::string> lines;
-  int64_t touch_idle_ms = 0;
-  std::optional<int32_t> local_minute = 12 * 60;  // nullopt: the clock not set
-  display::ScreenService service{
-      store,
-      clock,
-      scheduler,
-      [this](float backlight_pct) { backlight_pcts.push_back(backlight_pct); },
-      [this] { return touch_idle_ms; },
-      [this] { return local_minute.has_value(); },
-      [this] { return local_minute.value_or(0); }};
-
-  ScreenFixture() {
-    service.log = [this](std::string_view line) { lines.emplace_back(line); };
-  }
-
-  // Time goes on by ms, the scheduler's jobs (the 1 s tick, the fade's steps) running as they come due.
-  void advance_ms(int64_t ms) {
-    constexpr int64_t kStepMs = 100;
-    for (int64_t done = 0; done < ms; done += kStepMs) {
-      const int64_t step = std::min(kStepMs, ms - done);
-      clock.uptime_ms += step;
-      scheduler.advance_ms(static_cast<uint32_t>(step));
-    }
-  }
-  // As advance_ms, and nobody touches the screen meanwhile.
-  void idle_ms(int64_t ms) {
-    constexpr int64_t kStepMs = 100;
-    for (int64_t done = 0; done < ms; done += kStepMs) {
-      const int64_t step = std::min(kStepMs, ms - done);
-      touch_idle_ms += step;
-      clock.uptime_ms += step;
-      scheduler.advance_ms(static_cast<uint32_t>(step));
-    }
-  }
-  void touch() {
-    touch_idle_ms = 0;
-    service.refresh_backlight();
-  }
-  shared::SettingsStore settings() { return shared::SettingsStore{store}; }
-};
 
 constexpr int64_t kTimeoutMs = 10 * 60 * 1000;  // a 10 min screen timeout
 constexpr int64_t kLongIdleMs = 99 * kTimeoutMs;  // no touch for long
@@ -367,34 +322,25 @@ TEST_CASE("alert wake lights a screen that timed out") {
   CHECK_FALSE(f.service.is_backlight_on());
 }
 
-// ---- Presence (plan 6b plugs the sensor in) ----
-
-namespace {
-
-void start_with_presence_sensor(ScreenFixture& f) {
-  f.service.start();
-  f.service.set_has_presence_sensor(true);
-}
-
-}  // namespace
+// ---- Presence: the sensor's watch ----
 
 TEST_CASE("screen service keeps the screen on while occupied and runs the screen timeout once vacant") {
   ScreenFixture f;
   start_with_presence_sensor(f);
   f.service.write_timeout_s(10 * 60);
   f.touch_idle_ms = kLongIdleMs;
-  f.service.apply_presence_state("on");
+  report_presence(f, "on");
   f.clock.uptime_ms = kLongIdleMs;
   f.service.refresh_backlight();
   CHECK(f.service.is_backlight_on());  // occupied: no touch timeout
-  f.service.apply_presence_state("off");
+  report_presence(f, "off");
   f.clock.uptime_ms += kTimeoutMs - 1;
   f.service.refresh_backlight();
   CHECK(f.service.is_backlight_on());
   f.clock.uptime_ms += 1;
   f.service.refresh_backlight();
   CHECK_FALSE(f.service.is_backlight_on());
-  f.service.apply_presence_state("on");  // arrival
+  report_presence(f, "on");  // arrival
   CHECK(f.service.is_backlight_on());
 }
 
@@ -402,7 +348,7 @@ TEST_CASE("screen service restarts the screen timeout on a touch while vacant") 
   ScreenFixture f;
   start_with_presence_sensor(f);
   f.service.write_timeout_s(10 * 60);
-  f.service.apply_presence_state("off");
+  report_presence(f, "off");
   f.touch_idle_ms = 0;  // a touch long after the room emptied
   f.clock.uptime_ms = kLongIdleMs;
   f.service.refresh_backlight();
@@ -416,7 +362,7 @@ TEST_CASE("screen service keeps Always on on with a vacant room") {
   ScreenFixture f;
   start_with_presence_sensor(f);  // the screen timeout: Always on
   f.touch_idle_ms = kLongIdleMs;
-  f.service.apply_presence_state("off");
+  report_presence(f, "off");
   f.clock.uptime_ms = kLongIdleMs;
   f.service.refresh_backlight();
   CHECK(f.service.is_backlight_on());
@@ -427,19 +373,124 @@ TEST_CASE("presence unavailable keeps occupied") {
   start_with_presence_sensor(f);
   f.service.write_timeout_s(10 * 60);
   f.touch_idle_ms = kLongIdleMs;
-  f.service.apply_presence_state("on");
+  report_presence(f, "on");
   f.clock.uptime_ms = kLongIdleMs;  // occupied, no touch (nor arrival) for far longer than the timeout
   f.service.refresh_backlight();
   REQUIRE(f.service.is_backlight_on());
-  f.service.apply_presence_state("unavailable");
+  report_presence(f, "unavailable");
   f.clock.uptime_ms += 2 * kTimeoutMs;
   f.service.refresh_backlight();
   CHECK(f.service.is_backlight_on());
   CHECK(f.service.get_presence() == display::Presence::occupied);
-  f.service.apply_presence_state("off");  // a real "off": the timeout runs from now
+  report_presence(f, "off");  // a real "off": the timeout runs from now
   f.clock.uptime_ms += kTimeoutMs;
   f.service.refresh_backlight();
   CHECK_FALSE(f.service.is_backlight_on());
+}
+
+TEST_CASE("screen service keeps an occupied room occupied when Home Assistant drops or the sensor has no value") {
+  ScreenFixture f;
+  start_with_presence_sensor(f);
+  f.service.write_timeout_s(10 * 60);
+  f.touch_idle_ms = kLongIdleMs;
+  report_presence(f, "on");
+  f.clock.uptime_ms = kLongIdleMs;  // occupied, no touch (nor arrival) for far longer than the timeout
+  f.service.refresh_backlight();
+  REQUIRE(f.service.is_backlight_on());
+  f.ha.status = home_assistant::HaStatus::unreachable;
+  f.advance_ms(2 * kTimeoutMs);  // the ticks read the status
+  CHECK(f.service.is_backlight_on());  // no value isn't "off"
+  CHECK(f.service.get_presence() == display::Presence::occupied);
+  f.ha.status = home_assistant::HaStatus::connecting;
+  f.advance_ms(2 * kTimeoutMs);
+  CHECK(f.service.get_presence() == display::Presence::occupied);
+  f.ha.status = home_assistant::HaStatus::connected;
+  report_presence(f, "unknown");
+  f.advance_ms(2 * kTimeoutMs);
+  CHECK(f.service.is_backlight_on());
+  report_presence(f, "off");  // a real "off": the timeout runs from now
+  f.advance_ms(kTimeoutMs + 1'000);  // to the next tick
+  CHECK_FALSE(f.service.is_backlight_on());
+}
+
+TEST_CASE("screen service logged out of Home Assistant runs as without a sensor, and starts again from fresh states") {
+  ScreenFixture f;
+  start_with_presence_sensor(f);
+  f.service.write_timeout_s(10 * 60);
+  f.touch_idle_ms = kLongIdleMs;
+  report_presence(f, "on");
+  f.clock.uptime_ms = kLongIdleMs;
+  f.service.refresh_backlight();
+  REQUIRE(f.service.is_backlight_on());
+  f.ha.status = home_assistant::HaStatus::logged_out;
+  f.advance_ms(1'000);  // the tick reads the status
+  CHECK(f.service.get_presence() == display::Presence::unknown);
+  CHECK(f.service.is_backlight_on());  // presence lost while lit: the timeout counts from now
+  CHECK(f.is_watched(screen_test::kSensorId));  // the choice is kept
+  f.idle_ms(kTimeoutMs + 1'000);  // to the next tick
+  CHECK_FALSE(f.service.is_backlight_on());
+  f.ha.status = home_assistant::HaStatus::connected;  // logged in again: the subscription sends the state again
+  report_presence(f, "on", true);
+  CHECK(f.service.get_presence() == display::Presence::occupied);
+}
+
+TEST_CASE("screen service keeps a dark screen dark when presence becomes unknown") {
+  ScreenFixture f;
+  start_with_presence_sensor(f);
+  f.service.write_timeout_s(10 * 60);
+  f.touch_idle_ms = kLongIdleMs;
+  report_presence(f, "off");
+  f.clock.uptime_ms = kLongIdleMs;
+  f.service.refresh_backlight();
+  REQUIRE_FALSE(f.service.is_backlight_on());
+  f.ha.status = home_assistant::HaStatus::logged_out;
+  f.advance_ms(1'000);
+  CHECK_FALSE(f.service.is_backlight_on());
+}
+
+TEST_CASE("a presence state sent again after a reconnect is the sensor's value, and the same one changes nothing") {
+  ScreenFixture f;
+  start_with_presence_sensor(f);
+  f.service.write_timeout_s(30);
+  report_presence(f, "off");
+  f.touch_idle_ms = 600'000;
+  f.clock.uptime_ms = 600'000;
+  f.service.refresh_backlight();
+  REQUIRE_FALSE(f.service.is_backlight_on());
+  report_presence(f, "off", true);  // vacant all along: still vacant since then, still dark
+  CHECK_FALSE(f.service.is_backlight_on());
+  report_presence(f, "on", true);  // someone came in while Home Assistant was away
+  CHECK(f.service.get_presence() == display::Presence::occupied);
+}
+
+TEST_CASE("set_watched watches the presence sensor as watcher display, and a new one instead of the old") {
+  ScreenFixture f;
+  start_with_presence_sensor(f);
+  CHECK(f.is_watched(screen_test::kSensorId));
+  CHECK_FALSE(f.is_watched(screen_test::kSunId));  // sun.sun only with a light
+  report_presence(f, "on");
+  REQUIRE(f.service.get_presence() == display::Presence::occupied);
+  f.service.set_watched({.presence = screen_test::make_option("binary_sensor.hall_motion", "Hall"), .light = {}});
+  CHECK_FALSE(f.is_watched(screen_test::kSensorId));
+  CHECK(f.is_watched("binary_sensor.hall_motion"));
+  CHECK(f.service.get_presence() == display::Presence::unknown);  // until the new one reports
+  f.service.set_watched({.presence = screen_test::make_option("binary_sensor.hall_motion", "Hall"), .light = {}});
+  CHECK(f.ha.watches.size() == 1);
+}
+
+TEST_CASE("clearing the presence sensor stops its watch and runs the plain touch timeout from now") {
+  ScreenFixture f;
+  start_with_presence_sensor(f);
+  f.service.write_timeout_s(10 * 60);
+  f.touch_idle_ms = kLongIdleMs;
+  report_presence(f, "on");
+  f.clock.uptime_ms = kLongIdleMs;  // the arrival long ago
+  f.service.set_watched({});
+  CHECK(f.service.is_backlight_on());  // the plain touch timeout again, from now
+  f.clock.uptime_ms += kTimeoutMs;
+  f.service.refresh_backlight();
+  CHECK_FALSE(f.service.is_backlight_on());
+  CHECK(f.ha.watches.empty());
 }
 
 TEST_CASE("screen service keeps a dark screen dark when the sensor is cleared") {
@@ -447,11 +498,11 @@ TEST_CASE("screen service keeps a dark screen dark when the sensor is cleared") 
   start_with_presence_sensor(f);
   f.service.write_timeout_s(10 * 60);
   f.touch_idle_ms = kLongIdleMs;
-  f.service.apply_presence_state("off");
+  report_presence(f, "off");
   f.clock.uptime_ms = kLongIdleMs;
   f.service.refresh_backlight();
   REQUIRE_FALSE(f.service.is_backlight_on());
-  f.service.set_has_presence_sensor(false);
+  f.service.set_watched({});
   CHECK_FALSE(f.service.is_backlight_on());
 }
 
@@ -459,17 +510,17 @@ TEST_CASE("screen service wakes the screen when someone arrives, as a touch, but
   ScreenFixture f;
   start_with_presence_sensor(f);
   f.service.write_timeout_s(30);
-  f.service.apply_presence_state("off");
+  report_presence(f, "off");
   f.touch_idle_ms = 600'000;
   f.clock.uptime_ms = 600'000;
   f.service.refresh_backlight();
   REQUIRE_FALSE(f.service.is_backlight_on());
-  f.service.apply_presence_state("on");
+  report_presence(f, "on");
   CHECK(f.service.is_backlight_on());
   f.service.write_schedule({.is_enabled = true, .off_minute = 23 * 60, .on_minute = 7 * 60});
   f.local_minute = 3 * 60;
-  f.service.apply_presence_state("off");
-  f.service.apply_presence_state("on");
+  report_presence(f, "off");
+  report_presence(f, "on");
   CHECK_FALSE(f.service.is_backlight_on());
 }
 
@@ -479,12 +530,12 @@ TEST_CASE("screen service wakes at the dim level when someone arrives, at the br
   (void)f.settings().write_setting(display::kAutoDimSetting, 30);
   start_with_presence_sensor(f);
   f.service.write_timeout_s(60);
-  f.service.apply_presence_state("off");
+  report_presence(f, "off");
   f.touch_idle_ms = 600'000;
   f.clock.uptime_ms = 600'000;
   f.service.refresh_backlight();
   REQUIRE_FALSE(f.service.is_backlight_on());
-  f.service.apply_presence_state("on");
+  report_presence(f, "on");
   CHECK(f.backlight_pcts.back() == display::kAutoDimPct);  // the arrival: lit, dimmed
   f.touch_idle_ms = 0;  // a touch
   f.service.refresh_backlight();
@@ -506,11 +557,11 @@ TEST_CASE("screen service keeps the sleep hours lit while someone is there, when
   f.local_minute = 3 * 60;
   f.touch_idle_ms = 600'000;
   f.clock.uptime_ms = 600'000;
-  f.service.apply_presence_state("on");
+  report_presence(f, "on");
   CHECK(f.service.is_backlight_on());
-  f.service.apply_presence_state("off");
+  report_presence(f, "off");
   CHECK_FALSE(f.service.is_backlight_on());  // vacant: the sleep hours again, at once
-  f.service.apply_presence_state("on");
+  report_presence(f, "on");
   CHECK(f.service.is_backlight_on());  // an arrival wakes it
   CHECK(f.settings().read_setting(display::kScheduleOnWhileOccupiedSetting));
 }
@@ -519,7 +570,8 @@ TEST_CASE("screen service without a sensor ignores presence states") {
   ScreenFixture f;
   f.service.start();
   f.service.write_timeout_s(30);
-  f.service.apply_presence_state("on");
+  report_presence(f, "on");
+  CHECK(f.ha.watches.empty());
   CHECK(f.service.get_presence() == display::Presence::unknown);
   f.idle_ms(31'000);
   CHECK_FALSE(f.service.is_backlight_on());

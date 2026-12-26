@@ -1,6 +1,6 @@
 // Copied from esp32-music-display components/screen_schedule/include/screen_schedule/model/display_brightness.h at
 // 63816ace; changed: namespace display; the texts are the copy table's (display/ui/screen_views.h), so the option
-// lists hold numbers only; no follow fade yet (light follow, plan 6b); step_auto_dim_s and step_dim_by_pct for the
+// lists hold numbers only; step_auto_dim_s and step_dim_by_pct for the
 // Auto-dim page's steppers.
 #pragma once
 
@@ -28,6 +28,11 @@ inline constexpr int32_t kAutoDimPct = 5;
 // every kDimFadeStepMs: small enough that no step shows (at most 1.5 % of the light, at the dark end).
 inline constexpr int64_t kDimFadeMs = 60'000;
 inline constexpr uint32_t kDimFadeStepMs = 100;
+
+// The follow fade (GLOSSARY "Follow fade, dim fade"): the screen goes to a new level light follow gave it over this
+// long, one step every kFollowFadeStepMs.
+inline constexpr int64_t kFollowFadeMs = 1'000;
+inline constexpr uint32_t kFollowFadeStepMs = 30;
 
 // DIM BY: how much of the brightness auto-dim takes away, in the stepper's order (− dims less, + more); 0 = down to
 // the lowest level, kAutoDimPct (Lowest, the default).

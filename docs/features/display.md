@@ -2,9 +2,10 @@
 
 When the screen is lit and how bright: Settings → SCREEN (Brightness, Auto-dim, Screen off after, Sleep), the session
 screen's hold, alert wakes and the wake overlay. Copied from esp32-music-display's `screen_schedule` (the backlight
-half, at 63816ace); Home Assistant's parts (presence sensor, light follow, `sun.sun`) come with plan 6b. Terms:
+half, at 63816ace), with Home Assistant's parts (presence sensor, light follow, `sun.sun`) from plan 6b. Terms:
 GLOSSARY "Brightness", "Screen timeout", "Sleep schedule", "Sleep hours", "Auto-dim", "Sleep hours only", "Kept on",
-"Alert wake", "Wake overlay", "Wake window", "Level preview", "Backlight curve", "Dim fade", "Presence". Mockups:
+"Alert wake", "Wake overlay", "Wake window", "Level preview", "Backlight curve", "Follow fade, dim fade", "Presence",
+"Arrival", "Light follow", "Reference light", "Reference max", "Screen floor", "Night", "Sent again". Mockups:
 `ScreenBrightness`, `AutoDim`, `Sleep`, `Settings` (SCREEN).
 
 ## When the screen is lit
@@ -83,14 +84,31 @@ display_settings, option_step, relative_brightness, ha_choices), `service/screen
 `board::set_backlight_level`. App: `screen_settings_controller`, `wake_overlay`, the session controller (kept on, rest
 end), the HOME controller (banner wake), `AppPorts::screen`. Host tests `tests/host/display/`, `board/`, `shared/setting_test.cpp`.
 
-## What plan 6b adds
+## Home Assistant (plan 6b)
 
-- The presence sensor: its picker (`Wake on presence`), the entity watch calling `ScreenService::apply_presence_state`
-  and `set_has_presence_sensor`, the STAY ON WHILE SOMEONE IS THERE row on the Sleep page.
-- Light follow: the light and `sun.sun` watches, rule 2, the follow fade (1 s), the screen floor
-  (`rel_least`, `rel_light_off`), `get_undimmed_pct` from the light, the Brightness page's `Light follow` row and the
-  light follow page; the Brightness row's `Follows light`.
-- `HaConnection&` as ScreenService's first argument.
+- `ScreenService` takes `HaConnection&` first. The app reads the Home Assistant choices (`read_ha_choices`, NVS
+  `display`) and hands them to `set_watched` at start and on each change; the service never stores them. It watches the
+  presence sensor, the reference light and, while a light is set, `sun.sun` as watcher `display`; a choice changed or
+  cleared stops its watch.
+- **Night**: `sun.sun` is `below_horizon`; any other state, or none, is day.
+- **Light follow**: the level is `to_relative_pct` of the light's last real level; with no light, or none reported, the
+  brightness. Rule 2 only at night with the toggle on; off by day gives the brightness, off at night with the toggle off
+  the screen floor. A new level fades over 1 s (`kFollowFadeMs`), also with auto-dim set; auto-dim dims from the
+  followed level; going dark doesn't fade. The light turning on is an arrival. The light going off (or sunset) just
+  after a touch keeps the wake window from that touch.
+- **Sent again** states (`is_resent`) are values, never an arrival.
+- **Home Assistant's status**, read on the 1 s tick and in each entity callback: connecting or unreachable keep the last
+  real presence and light level; logged out runs as without them (presence unknown, the brightness, never rule 2), the
+  choices kept, and a login starts again from fresh states.
+- For the light follow page (Task 6b-5a): `write_screen_floor_pct`, `write_light_off_screen_off`,
+  `set_reference_max_preview_pct` (the screen floor slider uses `set_level_preview_pct`), `get_relative_brightness`,
+  `get_relative_now`, `on_relative_light_changed`. A new reference max comes through `set_watched`.
+
+## What plan 6b still adds
+
+- The presence sensor's picker (`Wake on presence`), the STAY ON WHILE SOMEONE IS THERE row on the Sleep page.
+- The Brightness page's `Light follow` row and the light follow page; the Brightness row's `Follows light`; the app
+  wiring of the choices store and the pages.
 
 ## Sim scenarios
 

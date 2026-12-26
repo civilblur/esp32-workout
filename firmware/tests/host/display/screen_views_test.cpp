@@ -6,17 +6,20 @@
 #include <optional>
 
 #include "fakes/fake_clock.h"
+#include "fakes/fake_ha_connection.h"
 #include "fakes/fake_scheduler.h"
 #include "fakes/memory_kv_store.h"
 
 namespace {
 
 struct ViewsFixture {
+  FakeHaConnection ha;
   MemoryKvStore store;
   FakeClock clock;
   FakeScheduler scheduler;
   std::optional<int32_t> local_minute = 12 * 60;
-  display::ScreenService screen{store,
+  display::ScreenService screen{ha,
+                                store,
                                 clock,
                                 scheduler,
                                 [](float) {},
