@@ -10,6 +10,8 @@ firmware's host tests, so the two sides can't drift apart. Design: `docs/superpo
 JSON field names are `snake_case`. Times are integer milliseconds since the Unix epoch, UTC, named `*_ms`. Weights
 are integer grams, named `*_g` (R6). Ids and writer ids are 32 lowercase hex characters (128 bits).
 
+Every reply carries `X-Server-Time-Ms`, the server's Unix time in ms as the reply leaves (GLOSSARY "Server time").
+
 ## The record envelope (R5)
 
 ```json
