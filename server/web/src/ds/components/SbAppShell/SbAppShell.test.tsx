@@ -232,3 +232,14 @@ test("the rail's labels are the side menu's own: the word seen is the link's nam
   expect(css).toMatch(/@container sb-shell \(width < 1200px\)/);
   expect(css).not.toContain('clip-path: inset(50%)');
 });
+
+test('the menu layer does not come back by itself after the shell leaves the rail and returns', async () => {
+  setTestWidth(1024);
+  render(shell());
+  await userEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+  expect(screen.getByRole('dialog', { name: 'MENU' })).toBeInTheDocument();
+  setTestWidth(700);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  setTestWidth(1024);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});

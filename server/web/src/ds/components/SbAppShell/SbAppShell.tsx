@@ -76,6 +76,8 @@ function Frame({ brand, nav, phoneNav, foot, navLabel, viewportRef, className, c
   const messages = useSbMessages();
   // The menu rail's MENU (900 to 1199 px: SbAppShell.css): the side menu itself as a layer from the left.
   const [menuOpen, setMenuOpen] = useState(false);
+  // Below 900 px there is no rail: the menu closes, so it does not come back by itself when the rail does.
+  if (!wide && menuOpen) setMenuOpen(false);
   // In the menu layer, under its MENU title, no brand row: one title.
   const side = (onPick?: () => void) => (
     <>
