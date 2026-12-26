@@ -29,6 +29,11 @@ export interface RoutineTableProps {
   onChange: (draft: RoutineDraft) => void;
   onVariantChange: (variant: number) => void;
   onSelect: (exerciseId: string) => void;
+  /**
+   * With the selected exercise as a panel (`WebTablet.dc.html`): a row's exercise (its name, with a chevron, and its
+   * icon) opens it. Focusing the row's numbers does not. @default undefined
+   */
+  onOpen?: (exerciseId: string) => void;
   onAdd: (to: 'main' | { variant: number }) => void;
   /** A number is being typed and not yet committed. */
   onTyping: (typing: boolean) => void;
@@ -110,18 +115,22 @@ export function RoutineTable(props: RoutineTableProps) {
         className={`${COLUMNS} min-h-16 border-b border-sb-outline py-sb-xs ${DRAG_ROW_CLASS} ${dashed ? 'border-dashed' : ''}`}
       >
         <SbIconButton {...handle({ ref, places }, row.key, words.moveLabel(exercise.name), exercise.name)} />
-        <MuscleIcon
-          primary={exercise.primary}
-          secondary={exercise.secondary}
-          size={24}
-          label={exercise.primary === null ? exercise.name : copy.trains(groupsLine(exercise))}
-        />
+        {/* A pointer on the icon opens the exercise as its name does (the name is the one in the Tab order). */}
+        <span onClick={props.onOpen && (() => props.onOpen?.(exercise.id))} className={props.onOpen && 'cursor-pointer'}>
+          <MuscleIcon
+            primary={exercise.primary}
+            secondary={exercise.secondary}
+            size={24}
+            label={exercise.primary === null ? exercise.name : copy.trains(groupsLine(exercise))}
+          />
+        </span>
         <SbListRow
           label={exercise.name}
           description={groupsLine(exercise)}
           badgeLabel={ref.list === 'variant' ? shownName : undefined}
           selected={selected}
-          onClick={() => props.onSelect(exercise.id)}
+          chevron={props.onOpen !== undefined}
+          onClick={() => (props.onOpen ? props.onOpen(exercise.id) : props.onSelect(exercise.id))}
           // In the row's column, not edge to edge as a card's rows are.
           className="mx-0 w-full min-w-0 border-b-0 border-t-0 px-sb-xs"
         />

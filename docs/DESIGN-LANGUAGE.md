@@ -48,7 +48,8 @@ Hex values are a first proposal; contrast is checked on the board (the panel sho
 - Motion: fades and line draws, 150–300 ms; nothing loops while idle (saves redraws, see
   `docs/foundations/rendering.md`). The boot screen's rings are the one exception (below). One named exception for
   moving rows: while a row is dragged (below, "Reorder by drag"), the other rows slide to open its gap and the dropped
-  row settles into it, 150 ms ease-out, whole pixels, only while the finger is down or settling.
+  row settles into it, 150 ms ease-out, whole pixels, only while the finger is down or settling. The web app's
+  richer motion is below ("Motion (web app)").
 
 ## Home screen (owner 2026-12-25: "a lot more tidy … caring about the full picture")
 
@@ -269,6 +270,54 @@ has `‹ HOME`; leaving never ends the session (it ends 2 h after the last logge
   (owner, twice). Never top-down.
   Charts may stay top-down. Never on text, lines, the heat map's squares or anything that carries a state.
 
+## Page header (web app) (owner 2026-12-25: "save button should be sticky too when editing routines")
+
+A page's actions (SAVE and the unsaved-changes status beside it, NEW ROUTINE, the range switch) are in its header,
+and the header stays at the top of the content while the page scrolls: wide, the whole header with its line under it
+(opaque, the page's surface); on a phone, the 56 px top bar. One scroll per page: the content scrolls, never the
+document, and no panel inside it has a scrollbar of its own (RESPONSIVE.md).
+
+## Motion (web app) (owner asked for "more animations … so that it feels more futuristic", 2026-12-25)
+
+Calm machine precision: things arrive, lines draw, numbers settle. Each motion is a fade or a line draw of 150–300 ms,
+played once when a part appears; nothing loops while idle, nothing flashes, no glitch. The device keeps its own rules
+(above): this is the web app only.
+
+- **Tokens, one source** (`server/web/src/ds/tokens/source.ts`): durations `short` 150 ms, `medium` 300 ms, `long`
+  600 ms (the scan line only); delays `stagger` 40 ms (between a page's sections), `wave` 6 ms (between a chart's
+  columns); easings `enter` (slows into place), `exit` (speeds away), `move` (from one place to another).
+- **Page entry**, once per navigation: the sections come in one after another (fade and a rise of 8 px, `medium`, 40 ms
+  apart, at most 8 steps), and the header's line draws in from the left. A section that appears while they come in (data
+  that comes soon) plays its whole entrance: the entrance lasts until it has. One that appears after it (data that comes
+  late) comes at once, though its lines, figures and charts still draw in as they appear. Nothing is cut off halfway.
+- **Lines**: dividers and the cut cards' and layers' lines draw in from the left when they appear, after their
+  section's stagger.
+- **Numbers**: the stats' consistency figures count up from 0 once, when they first show (`medium`); a later value
+  just shows. The figure keeps its width meanwhile. Only figures big enough to read as counting: not THIS WEEK (a
+  count from 0 would show a false figure beside its line, "1 more training day"), and not values that are not counts
+  (pairing code, days ago).
+- **Charts**: a line draws from its first point to its last at an even pace across the plot, the area under it is
+  uncovered with it (its edge stays at the line's head), and each point shows as the line reaches it. Bars grow from
+  the baseline in a quick wave, the heat map's squares fill in one, oldest first, top to bottom. A chart starts a
+  short step (`short`) into its section's fade, so its draw is seen. The grid and the axes stand still.
+- **Interaction**: a hovered or focused menu item, row or link draws a 1 px accent line along its bottom edge from the
+  left (`short`), but not the current page's item (it leads nowhere new); the focus ring settles onto its control from a
+  little further out; a button gives a little (to 97 %) while pressed. The side menu's and the tab bar's current mark is
+  one marker that slides to the item opened (`medium`, `move`): in the side menu the whole mark, its fill and its line;
+  the item's text turns accent as the marker arrives, so no frame shows two current items. On a resize (a window, a
+  rotation) it moves with the items at once.
+- **Layers**: only the scrim fades in (`short`); the box is opaque from the first frame and grows into place (from 97 %,
+  `medium`), so no frame shows the box's words over the page's. Closing, the box is gone at once and only the scrim
+  fades out (`short`, a closed copy of the dialog over the page), so the page takes input at once. A layer that fills
+  the screen (phone) is there at once, its body comes in as a page's section does, and it goes at once.
+- **Scan line** (the one named exception in length): on the app's first load, one thin accent line runs once down the
+  content, 600 ms, and is gone for good. No grid backdrop: the page's only gradients are those above ("Gradients"),
+  and the charts have grids of their own.
+- **Never**: a layout that moves (only opacity, transforms and paint change: no layout shift), a motion that blocks
+  input, a motion played again on a later render, a loop.
+- **Reduced motion** (`prefers-reduced-motion: reduce`, or no answer): nothing moves; every part is where it ends.
+  Every motion rule is inside `prefers-reduced-motion: no-preference` (checked by `scripts/check-styles.ts`).
+
 ## Heat map (owner, 2026-12-24)
 
 - One design everywhere, device and web: squares 10–12 px, 4 px gaps, 24 px between months, M/W/F row labels,
@@ -287,6 +336,10 @@ has `‹ HOME`; leaving never ends the session (it ends 2 h after the last logge
   - **Edit** (keyboard for the Wi-Fi password or server token, number entry): a full page with `‹ BACK` and a button
     that says its effect (`JOIN`, `SAVE`). No ×, so typed input is never thrown away by accident.
   - **Confirm** (end session, unpair, reset): a small box with `CANCEL` and the action named (`UNPAIR`). No ×.
+  - **Web: an editor panel or the menu** (owner 2026-12-26, RESPONSIVE.md "Tablet"): a layer at the window's edge, full
+    height. It has a × (and Escape, and a press on the scrim beside it), because an editor panel's ×, like leaving
+    the page, asks first through the unsaved-changes guard: typed input is not thrown away by accident. Its SAVE is
+    in its foot. The menu layer closes when an item is picked.
 - **Header rule.** A page with a title has the Pairing header: a `‹` chevron in a 48 px target, then the title in
   `item`. A page without a title has the Keyboard header: `‹ BACK`, no title. The first-run Wi-Fi list has no back:
   its title starts at x = 20.

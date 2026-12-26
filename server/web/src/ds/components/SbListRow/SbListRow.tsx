@@ -1,5 +1,6 @@
 import type { ElementType, HTMLAttributes, MouseEvent, ReactNode, Ref } from 'react';
 import { cx } from '../../foundation/cx';
+import '../../foundation/motion.css';
 import '../../foundation/stateLayer.css';
 import type { SbTone } from '../../foundation/types';
 import { SbIcon } from '../SbIcon';
@@ -73,7 +74,7 @@ export function SbListRow({
       data-selected={selected || undefined}
       data-truncate={truncate || undefined}
       data-size={size}
-      className={cx(interactive && 'sb-state-layer', className)}
+      className={cx(interactive && 'sb-state-layer sb-state-line', className)}
     >
       {start && <span data-part="start">{start}</span>}
       <span data-part="content">

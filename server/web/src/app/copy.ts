@@ -96,6 +96,8 @@ export const copy = {
     pickExerciseFor: (variant: string) => `ADD EXERCISE TO ${variant}`,
     selected: 'SELECTED EXERCISE',
     appliesEverywhere: 'Changes apply in every routine',
+    /** The selected exercise's panel's SAVE: it saves the whole routine, not the one exercise. */
+    saveRoutine: 'SAVE ROUTINE',
     rotation: 'ROTATION',
     rotationOrder: 'Rotation order',
     then: '→',

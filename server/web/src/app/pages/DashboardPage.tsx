@@ -176,7 +176,9 @@ function NextBar({ width }: { width: SbWidth }) {
   const content = useBarContent();
   const bleed = { phone: '-mx-sb-md', medium: '-mx-sb-lg', wide: '' }[width];
   const hoverBleed = width === 'wide' ? '-mx-sb-md' : '';
-  const box = `flex min-h-[72px] items-center gap-sb-md px-sb-md py-sb-sm ${hoverBleed}`;
+  // The text's padding is the bleed's, so the text lines up with the page's edge.
+  const px = width === 'medium' ? 'px-sb-lg' : 'px-sb-md';
+  const box = `flex min-h-[72px] items-center gap-sb-md ${px} py-sb-sm ${hoverBleed}`;
   const text = (label: string, detail: string | null, below: ReactNode) => (
     <SbBox direction="column" gap="2xs" className="min-w-0 grow">
       <SbBox direction="row" wrap justify="between" className="gap-x-sb-md">
@@ -210,7 +212,7 @@ function NextBar({ width }: { width: SbWidth }) {
         // A running session whose routine is gone: what it did, nothing to open.
         <div className={box}>{text(content.label, content.detail, null)}</div>
       ) : (
-        <a href={href} onClick={(event) => openInApp(href, event)} className={`sb-state-layer ${box}`}>
+        <a href={href} onClick={(event) => openInApp(href, event)} className={`sb-state-layer sb-state-line ${box}`}>
           {text(
             content.label,
             content.detail,

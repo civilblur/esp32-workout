@@ -1,5 +1,6 @@
 import type { ElementType, HTMLAttributes, ReactNode, Ref } from 'react';
 import type { SbBoxElement } from '../SbBox';
+import '../../foundation/motion.css';
 import './SbSurface.css';
 
 export type SbSurfaceFill = 'none' | 'accent-container' | 'accent-fade';

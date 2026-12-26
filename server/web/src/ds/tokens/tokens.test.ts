@@ -14,7 +14,7 @@ import {
   type SbGroupKey,
   type SbTheme,
 } from './source';
-import { groupColorValues } from './values';
+import { delayValues, durationValues, easingValues, groupColorValues } from './values';
 
 const THEMES: SbTheme[] = ['dark', 'light'];
 const ROLES: Record<SbColorRole, true> = {
@@ -169,7 +169,7 @@ test('exercise picture opacities per theme', () => {
 
 test('token names follow the grammar', () => {
   const names = [...renderTokensCss().matchAll(/(--[\w-]+):/g)].map((match) => match[1]!);
-  const grammar = /^--sb-(color|text|space|type|gradient|duration|opacity|font|width)-[a-z0-9]+(-[a-z0-9]+)*$/;
+  const grammar = /^--sb-(color|text|space|type|gradient|duration|delay|easing|opacity|font|width)-[a-z0-9]+(-[a-z0-9]+)*$/;
   expect(names.filter((name) => !grammar.test(name))).toEqual([]);
 });
 
@@ -195,6 +195,12 @@ test('scale and composite tokens', () => {
   expect(root['--sb-width-layer']).toBe('26rem');
   expect(root['--sb-duration-short']).toBe('150ms');
   expect(root['--sb-duration-medium']).toBe('300ms');
+  expect(root['--sb-duration-long']).toBe('600ms');
+  expect(root['--sb-delay-stagger']).toBe('40ms');
+  expect(root['--sb-delay-wave']).toBe('6ms');
+  expect(root['--sb-easing-enter']).toBe('cubic-bezier(0.2, 0, 0, 1)');
+  expect(root['--sb-easing-exit']).toBe('cubic-bezier(0.4, 0, 1, 1)');
+  expect(root['--sb-easing-move']).toBe('cubic-bezier(0.4, 0, 0.2, 1)');
   expect(root['--sb-opacity-hover']).toBe('0.06');
   expect(root['--sb-font-family']).toBe("'Saira Variable', 'Saira', system-ui, sans-serif");
   const bundle = (role: string) =>
@@ -206,6 +212,15 @@ test('scale and composite tokens', () => {
   expect(bundle('headline-xl')).toEqual(['var(--sb-text-xl)', '300', '1.2', '0.04em', 'uppercase']);
   expect(bundle('display-2xl')).toEqual(['var(--sb-text-2xl)', '300', '1.2', '0', 'none']);
   expect(bundle('display-3xl')).toEqual(['var(--sb-text-3xl)', '300', '1.2', '0', 'none']);
+});
+
+test('motion values are the same in CSS and TypeScript: one source', () => {
+  const root = rule(renderTokensCss(), ':root');
+  for (const [step, ms] of Object.entries(durationValues)) expect(root[`--sb-duration-${step}`]).toBe(`${ms}ms`);
+  for (const [step, ms] of Object.entries(delayValues)) expect(root[`--sb-delay-${step}`]).toBe(`${ms}ms`);
+  for (const [step, points] of Object.entries(easingValues)) {
+    expect(root[`--sb-easing-${step}`]).toBe(`cubic-bezier(${points.join(', ')})`);
+  }
 });
 
 test('gradients follow the theme', () => {

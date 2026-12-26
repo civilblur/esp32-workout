@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { setTestWidth } from '../../../../test/setup';
@@ -171,4 +171,90 @@ test('a tab goes to onNavigate; a middle click is left to the browser', async ()
 test('under a top bar, focus scrolls clear of it', () => {
   const css = readFileSync(join(import.meta.dirname, 'SbAppShell.css'), 'utf8');
   expect(css).toMatch(/:not\(\[data-width="wide"\]\)[^{]*SbScroll[^{]*\{[^}]*scroll-padding-block-start: 56px;/);
+});
+
+test('the marker slides to a new current item, and jumps with the items on a resize', () => {
+  setTestWidth(1280);
+  // jsdom lays nothing out: the current item's top is what the test says.
+  let top = 40;
+  const offsetTop = vi
+    .spyOn(HTMLElement.prototype, 'offsetTop', 'get')
+    .mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('aria-current') === 'page' ? top : 0;
+    });
+  const { rerender } = render(shell());
+  const marker = () => document.querySelector<HTMLElement>('[data-part="marker"]')!;
+  expect(marker().style.getPropertyValue('--sb-app-shell-marker-offset')).toBe('40px');
+  expect(marker()).not.toHaveAttribute('data-instant');
+  // The list resizes and the item moves: the marker jumps with it.
+  top = 52;
+  setTestWidth(1280);
+  expect(marker().style.getPropertyValue('--sb-app-shell-marker-offset')).toBe('52px');
+  expect(marker()).toHaveAttribute('data-instant');
+  // Another item opened: it slides.
+  top = 100;
+  rerender(shell({ nav: nav.map((entry) => ({ ...entry, current: entry.label === 'ROUTINES' })) }));
+  expect(marker().style.getPropertyValue('--sb-app-shell-marker-offset')).toBe('100px');
+  expect(marker()).not.toHaveAttribute('data-instant');
+  offsetTop.mockRestore();
+});
+
+test("the menu rail's MENU opens the side menu itself as a layer; picking an item goes there and closes it", async () => {
+  setTestWidth(1024);
+  const onNavigate = vi.fn();
+  render(shell({ onNavigate }));
+  const menu = screen.getByRole('button', { name: 'Open menu' });
+  expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await userEvent.click(menu);
+  const layer = screen.getByRole('dialog', { name: 'MENU' });
+  expect(within(layer).getAllByRole('link').map((link) => link.textContent)).toEqual(nav.map((entry) => entry.label));
+  // Its foot too: the device status and the account.
+  expect(within(layer).getByText('alex')).toBeInTheDocument();
+  await userEvent.click(within(layer).getByRole('link', { name: 'ROUTINES' }));
+  // The layer closes first, the focus back on MENU, and then the shell goes: a leave guard's confirm that the move
+  // opens takes MENU as its opener, not a link that is gone.
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(menu).toHaveFocus();
+  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('/routines', expect.anything()));
+  // Escape closes it as well, the focus back on MENU.
+  await userEvent.click(menu);
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(menu).toHaveFocus();
+});
+
+test("the rail's labels are the side menu's own: the word seen is the link's name (WCAG 2.5.3)", () => {
+  setTestWidth(1024);
+  render(shell());
+  const side = document.querySelector('[data-part="side"]')!;
+  for (const link of within(side as HTMLElement).getAllByRole('link')) {
+    expect(link).toHaveAccessibleName(link.textContent!);
+  }
+  expect(side.querySelector('[data-part="item"] [aria-hidden="true"]:not(svg)')).toBeNull();
+  const css = readFileSync(join(__dirname, 'SbAppShell.css'), 'utf8');
+  expect(css).toMatch(/@container sb-shell \(width < 1280px\)/);
+  expect(css).not.toContain('clip-path: inset(50%)');
+});
+
+test('the menu layer does not come back by itself after the shell leaves the rail and returns', async () => {
+  setTestWidth(1024);
+  render(shell());
+  await userEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+  expect(screen.getByRole('dialog', { name: 'MENU' })).toBeInTheDocument();
+  setTestWidth(700);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  setTestWidth(1024);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('a modified click on a menu item (a new tab) leaves the menu open and the shell where it is', async () => {
+  setTestWidth(1024);
+  const onNavigate = vi.fn();
+  render(shell({ onNavigate }));
+  await userEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+  const layer = screen.getByRole('dialog', { name: 'MENU' });
+  fireEvent.click(within(layer).getByRole('link', { name: 'ROUTINES' }), { ctrlKey: true });
+  await act(async () => {});
+  expect(screen.getByRole('dialog', { name: 'MENU' })).toBeInTheDocument();
+  expect(onNavigate).not.toHaveBeenCalled();
 });

@@ -10,6 +10,8 @@ export const iconPaths = {
   more: 'M4 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0zM10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0zM17 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z',
   plus: 'M12 4v16M4 12h16',
   close: 'M6 6l12 12M18 6L6 18',
+  // `WebTablet.dc.html`'s menu rail.
+  menu: 'M4 7h16M4 12h16M4 17h16',
   back: 'M15 5l-7 7 7 7',
   forward: 'M9 5l7 7-7 7',
   up: 'M12 19V5M6 11l6-6 6 6',

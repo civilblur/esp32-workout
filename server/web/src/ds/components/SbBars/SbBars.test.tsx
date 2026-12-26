@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { setTestWidth } from '../../../../test/setup';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { setPrefersMotion, setTestWidth } from '../../../../test/setup';
+import { CHART_ENTER_MS } from '../../foundation/motion';
 import { SbBars, type SbBarItem } from './SbBars';
 
 const bars: SbBarItem[] = [
@@ -78,4 +79,18 @@ test('a bar says the label the page gives it', () => {
   render(<SbBars label={label} bars={[{ key: '2026-12-14', label: 'W51', main: 9 }]} max={12} />);
   expect(screen.getByRole('img')).toHaveAccessibleName('W51: 9');
   expect(within(screen.getByRole('table')).getByRole('rowheader')).toHaveTextContent('W51');
+});
+
+test('with motion the bars grow in one wave once', () => {
+  vi.useFakeTimers();
+  setPrefersMotion(true);
+  render(<SbBars label={label} bars={bars} max={12} />);
+  const root = document.querySelector('[data-component="SbBars"]')!;
+  expect(root).toHaveAttribute('data-entering');
+  const wave = () => bars.map((bar) => document.querySelector<SVGElement>(`g[data-key="${bar.key}"]`)!.style.getPropertyValue('--sb-chart-wave'));
+  expect(wave()).toEqual(['0', '1', '2']);
+  act(() => vi.advanceTimersByTime(CHART_ENTER_MS));
+  expect(root).not.toHaveAttribute('data-entering');
+  expect(wave()).toEqual(['', '', '']);
+  vi.useRealTimers();
 });

@@ -12,15 +12,16 @@ Every value comes from `../../../docs/DESIGN-LANGUAGE.md`; nothing is re-picked.
 | `theme.css` | The Tailwind mapping, the type utilities, the `html` rule | by hand |
 | `tokens.test.ts` | Generated files up to date, names, contrast, the mapping | by hand |
 
-`values.ts` exports `colorValues`, `groupColorValues` (both per theme), `textValues` and `spaceValues` (px) and
-`durationValues` (ms).
+`values.ts` exports `colorValues`, `groupColorValues` (both per theme), `textValues` and `spaceValues` (px),
+`durationValues` and `delayValues` (ms) and `easingValues` (Bézier control points). Motion in TypeScript reads these,
+so CSS and script move by one source.
 
 ## Tiers
 
 | Tier | Here | Used by |
 | --- | --- | --- |
 | Source | `colorSource`, `groupHueSource`, `groupHue` in `source.ts` | the renderers only |
-| Scale | `--sb-text-*`, `--sb-space-*`, `--sb-width-*`, `--sb-duration-*` | roles, utilities |
+| Scale | `--sb-text-*`, `--sb-space-*`, `--sb-width-*`, `--sb-duration-*`, `--sb-delay-*`, `--sb-easing-*` | roles, utilities, motion |
 | Role | `--sb-color-*`, `--sb-opacity-scrim`, `--sb-opacity-hover`, `--sb-gradient-*`, `--sb-font-family` | components |
 | Composite | `--sb-type-{role}-{step}-{size,weight,leading,tracking,case}` | `text-sb-{role}-{step}` |
 | Component | `--sb-{component}[-{part}]-{property}` | that component's `.css` only |
@@ -49,7 +50,7 @@ Every value comes from `../../../docs/DESIGN-LANGUAGE.md`; nothing is re-picked.
 | `--sb-type-{role}-{step}-*` | `text-sb-{role}-{step}` (size, weight, leading, tracking, case; `display` is tabular) |
 
 Tailwind's colours, text sizes, radii and shadows are cleared, so `bg-red-500`, `text-base`, `rounded-lg` and
-`shadow-md` do nothing. Group colours, gradients and durations have no utility: a component's `.css` reads the token.
+`shadow-md` do nothing. Group colours, gradients, durations, delays and easings have no utility: a component's `.css` reads the token.
 
 ## Scopes
 

@@ -1,10 +1,12 @@
 /* The web mockups' frame (RESPONSIVE.md): a side menu from 900 px, otherwise a bottom tab bar. The content scrolls
-   between the fixed parts, so the document never does. */
+   between the fixed parts, so the document never does: one scroll per page. The frame clips what would reach past
+   the window, so nothing can give the document a scrollbar of its own. */
 @layer components {
   [data-component="SbAppShell"] {
     display: flex;
     flex-direction: column;
     height: 100dvh;
+    overflow: clip;
   }
 
   [data-component="SbAppShell"][data-width="wide"] {
@@ -17,10 +19,22 @@
     min-height: 0;
   }
 
+  /* Wide, the scrollbar's room is kept whether the page scrolls or not, so what fits in the page's width (a list
+     beside its editor) does not change with how long the page is. Narrower, nothing is measured that way, and the
+     page keeps the whole width. */
+  [data-component="SbAppShell"][data-width="wide"] > [data-part="content"] > [data-component="SbScroll"] {
+    scrollbar-gutter: stable;
+  }
+
   /* The page's top bar stays over the scroller: a control scrolled to on focus stops under it. */
   [data-component="SbAppShell"]:not([data-width="wide"]) > [data-part="content"] > [data-component="SbScroll"] {
     /* approved-override: SbPage's 56 px bar */
     scroll-padding-block-start: 56px;
+  }
+
+  /* Wide, the page's sticky header, whose height SbPage measures. */
+  [data-component="SbAppShell"][data-width="wide"] > [data-part="content"] > [data-component="SbScroll"] {
+    scroll-padding-block-start: var(--sb-page-header-size, 0px);
   }
 
   [data-component="SbAppShell"] > [data-part="side"] {
@@ -122,8 +136,162 @@
   }
 }
 
+/* Motion: the current item's mark is one marker that slides from the item left to the item opened (the medium
+   move): in the side menu the item's whole mark (its fill and its line), in the tab bar its line. The items' own marks
+   give way to it, and an item's text turns accent as the marker arrives, so no frame shows two current items. With
+   reduced motion the items keep their own marks, and the marker is not drawn. */
+@layer components {
+  [data-component="SbAppShell"] [data-part="marker"] {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    [data-component="SbAppShell"] :is([data-part="nav"], [data-part="tabs"]) {
+      position: relative;
+    }
+
+    [data-component="SbAppShell"] [data-part="nav"] > [data-part="item"][aria-current="page"] {
+      border-inline-start-color: transparent;
+      background-image: none;
+    }
+
+    [data-component="SbAppShell"] [data-part="tabs"] > [data-part="item"][aria-current="page"] {
+      border-top-color: transparent;
+    }
+
+    [data-component="SbAppShell"] [data-part="marker"] {
+      display: block;
+      position: absolute;
+      top: 0;
+      left: 0;
+      background-color: rgb(var(--sb-color-accent));
+      pointer-events: none;
+      transition: transform var(--sb-duration-medium) var(--sb-easing-move);
+    }
+
+    [data-component="SbAppShell"] [data-part="marker"][data-instant] {
+      transition: none;
+    }
+
+    [data-component="SbAppShell"] [data-part="nav"] > [data-part="marker"] {
+      width: var(--sb-app-shell-marker-cross-size);
+      height: var(--sb-app-shell-marker-size);
+      /* approved-override: the current item's 2 px mark */
+      border-inline-start: 2px solid rgb(var(--sb-color-accent));
+      background-color: transparent;
+      background-image: var(--sb-gradient-accent-fade);
+      transform: translate(var(--sb-app-shell-marker-cross-offset), var(--sb-app-shell-marker-offset));
+    }
+
+    [data-component="SbAppShell"] [data-part="tabs"] > [data-part="marker"] {
+      /* approved-override: the current tab's 2 px line, over the bar's own */
+      top: -1px;
+      width: var(--sb-app-shell-marker-size);
+      /* approved-override: the current tab's 2 px line */
+      height: 2px;
+      transform: translateX(var(--sb-app-shell-marker-offset));
+    }
+
+    [data-component="SbAppShell"] [data-part="item"] {
+      transition: color var(--sb-duration-short) var(--sb-easing-enter);
+    }
+
+    /* The item opened turns accent in the marker's last stretch, as it arrives. */
+    [data-component="SbAppShell"] [data-part="item"][aria-current="page"] {
+      transition-delay: var(--sb-duration-short);
+    }
+
+    /* The one-shot scan line (DESIGN-LANGUAGE "Motion", its one named exception in length): a box over the content
+       that clips a 1 px accent line running from its top to its bottom. */
+    [data-component="SbAppShell"] > [data-part="content"] {
+      position: relative;
+    }
+
+    [data-component="SbAppShell"] [data-part="scan"] {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      overflow: clip;
+      pointer-events: none;
+    }
+
+    [data-component="SbAppShell"] [data-part="scan"]::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      /* approved-override: a hairline's 1 px */
+      border-top: 1px solid rgb(var(--sb-color-accent) / 0.6);
+      animation: sb-scan var(--sb-duration-long) var(--sb-easing-move) forwards;
+    }
+  }
+}
+
 /* Outside the layer: the type utility on the same element would win. */
 [data-component="SbAppShell"] [data-part="tabs"] [data-component="SbText"] {
   /* approved-override: the tab's tighter label, so EXERCISES fits a fifth of 390 px */
   letter-spacing: 0.04em;
+}
+
+/* The menu rail (RESPONSIVE.md "Tablet"): from 900 to 1279 px the side menu folds to 96 px, each item its icon over a
+   12 px label (the tab bar's item), and MENU at the top opens the side menu
+   itself as a layer from the left. The shell's own width decides (its `sb-shell` container), so folding it changes
+   nothing it is measured by. */
+@layer components {
+  [data-component="SbAppShell"] [data-part="menu-button"] {
+    display: none;
+  }
+
+  @container sb-shell (width < 1280px) {
+    [data-component="SbAppShell"][data-width="wide"] > [data-part="side"] {
+      /* approved-override: the menu rail's 96 px: EQUIPMENT's label fits */
+      width: 96px;
+    }
+
+    [data-component="SbAppShell"] > [data-part="side"] [data-part="side-body"] {
+      align-items: center;
+      padding: var(--sb-space-md) 0;
+    }
+
+    [data-component="SbAppShell"] > [data-part="side"] [data-part="menu-button"] {
+      display: inline-flex;
+    }
+
+    [data-component="SbAppShell"] > [data-part="side"] :is([data-part="brand"], [data-part="foot"]) {
+      display: none;
+    }
+
+    [data-component="SbAppShell"] > [data-part="side"] [data-part="nav"] {
+      align-self: stretch;
+    }
+
+    [data-component="SbAppShell"] > [data-part="side"] [data-part="nav"] > [data-part="item"] {
+      flex-direction: column;
+      justify-content: center;
+      gap: var(--sb-space-2xs);
+      /* approved-override: the rail item's 56 px, icon over its label */
+      min-height: 56px;
+      padding-inline: 0;
+    }
+  }
+}
+
+/* The menu layer: the side menu's own parts, in the layer's body. */
+@layer components {
+  [data-component="SbAppShell"] [data-part="menu"] [data-part="side-body"] {
+    min-height: 0;
+    padding: 0;
+  }
+}
+
+/* The rail's labels, in the utilities layer: they have to beat the label's type utilities. The tab bar's 12 px, and
+   tighter than a label's 0.14em, so the longest (DASHBOARD, EQUIPMENT) fits the 96 px rail. */
+@layer utilities {
+  @container sb-shell (width < 1280px) {
+    [data-component="SbAppShell"] > [data-part="side"] [data-part="item"] > [data-part="label"] {
+      font-size: var(--sb-type-label-xs-size);
+      /* approved-override: the rail's tracking */
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+    }
+  }
 }

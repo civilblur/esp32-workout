@@ -1,5 +1,6 @@
 import { useId, type HTMLAttributes, type Ref } from 'react';
 import { cx } from '../../foundation/cx';
+import '../../foundation/motion.css';
 import '../../foundation/stateLayer.css';
 import { SbBox } from '../SbBox';
 import type { SbOptionItem } from '../SbField';

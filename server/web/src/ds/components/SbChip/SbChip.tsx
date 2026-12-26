@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, Ref } from 'react';
 import { cx } from '../../foundation/cx';
+import '../../foundation/motion.css';
 import '../../foundation/stateLayer.css';
 import { SbText } from '../SbText';
 import './SbChip.css';

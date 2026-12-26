@@ -2,7 +2,7 @@
 export type { SbDimensionProps, SbLayoutProps, SbMarginProps, SbPaddingProps } from './foundation/props';
 export { SbProvider, useSbMessages, useSbTheme } from './foundation/SbProvider';
 export type { SbMessagesOverride, SbProviderProps } from './foundation/SbProvider';
-export { SbWidthProvider, useSbWidth } from './foundation/width';
+export { SbWidthProvider, useSbFits, useSbWidth } from './foundation/width';
 export type { SbWidthProviderProps } from './foundation/width';
 export type {
   SbAlign,

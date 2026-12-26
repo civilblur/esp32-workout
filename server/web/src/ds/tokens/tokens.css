@@ -16,6 +16,7 @@
   --sb-space-xl: 32px;
   --sb-width-page: 1200px;
   --sb-width-layer: 26rem;
+  --sb-width-panel: 28rem;
   --sb-type-label-xs-size: var(--sb-text-xs);
   --sb-type-label-xs-weight: 500;
   --sb-type-label-xs-leading: 1.4;
@@ -53,6 +54,12 @@
   --sb-type-display-3xl-case: none;
   --sb-duration-short: 150ms;
   --sb-duration-medium: 300ms;
+  --sb-duration-long: 600ms;
+  --sb-delay-stagger: 40ms;
+  --sb-delay-wave: 6ms;
+  --sb-easing-enter: cubic-bezier(0.2, 0, 0, 1);
+  --sb-easing-exit: cubic-bezier(0.4, 0, 1, 1);
+  --sb-easing-move: cubic-bezier(0.4, 0, 0.2, 1);
   --sb-opacity-hover: 0.06;
   --sb-opacity-area: 0.2;
   --sb-font-family: 'Saira Variable', 'Saira', system-ui, sans-serif;

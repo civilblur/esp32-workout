@@ -1,9 +1,10 @@
-import { useEffect, useMemo, type HTMLAttributes, type Ref } from 'react';
+import { useEffect, useMemo, type CSSProperties, type HTMLAttributes, type Ref } from 'react';
 import { ChartTable } from '../../foundation/chart/ChartTable';
 import { ChartTooltip } from '../../foundation/chart/ChartTooltip';
 import { useChartCursor } from '../../foundation/chart/useChartCursor';
 import { useElementWidth } from '../../foundation/chart/useElementWidth';
 import { cx } from '../../foundation/cx';
+import { CHART_ENTER_MS, useSbEntering, WAVE_COLUMNS } from '../../foundation/motion';
 import { useSbMessages } from '../../foundation/SbProvider';
 import { SbBox } from '../SbBox';
 import { formatDay, groupWeeksByMonth } from '../SbPointChart/layout';
@@ -94,13 +95,17 @@ const trainedDays = (week: SbHeatWeek, messages: ChartMessages) =>
 const targetText = (week: SbHeatWeek, messages: ChartMessages) =>
   week.fulfilled ? messages.targetMet : messages.targetMissed;
 
-/** Training days as squares, a column a week, grouped by month. */
+/**
+ * Training days as squares, a column a week, grouped by month. When it appears its squares fill in one quick wave,
+ * oldest first, top to bottom (with motion on).
+ */
 export function SbHeatMap({ label, weeks, onShownWeeksChange, className, ...rest }: SbHeatMapProps) {
   const messages = useSbMessages().chart;
   const { ref: plotRef, width } = useElementWidth();
   const groups = useMemo(() => layOut(weeks, width, messages.months), [weeks, width, messages]);
   const shown = useMemo(() => groups.flatMap((group) => group.weeks), [groups]);
   const { active, hover, markProps } = useChartCursor(shown.length);
+  const entering = useSbEntering(CHART_ENTER_MS);
 
   useEffect(() => {
     if (width > 0) onShownWeeksChange?.(shown.length);
@@ -117,7 +122,12 @@ export function SbHeatMap({ label, weeks, onShownWeeksChange, className, ...rest
     [weeks, messages],
   );
 
-  const root = { ...rest, className: cx('sb-chart', className), 'data-component': 'SbHeatMap' };
+  const root = {
+    ...rest,
+    className: cx('sb-chart', className),
+    'data-component': 'SbHeatMap',
+    'data-entering': entering || undefined,
+  };
   if (weeks.length === 0) {
     return (
       <SbBox {...root}>
@@ -172,6 +182,7 @@ export function SbHeatMap({ label, weeks, onShownWeeksChange, className, ...rest
                   y={MONTH_LABELS + day * PITCH}
                   width={SQUARE}
                   height={SQUARE}
+                  style={entering ? ({ '--sb-chart-wave': Math.min(index, WAVE_COLUMNS) + day } as CSSProperties) : undefined}
                 />
               ))}
             </g>

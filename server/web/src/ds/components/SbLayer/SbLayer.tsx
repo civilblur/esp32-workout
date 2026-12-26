@@ -1,4 +1,4 @@
-import { useId, type DialogHTMLAttributes, type ReactNode } from 'react';
+import { useId, useRef, type DialogHTMLAttributes, type ReactNode } from 'react';
 import { cx } from '../../foundation/cx';
 import { useSbMessages } from '../../foundation/SbProvider';
 import { useModalDialog } from '../../foundation/useModalDialog';
@@ -23,6 +23,12 @@ export interface SbLayerProps extends Omit<
   onClose: () => void;
   /** Fixed under the scrolling body (actions). @default undefined */
   footer?: ReactNode;
+  /**
+   * A panel at the window's edge, full height, instead of the centred box (on a phone it is the whole screen all the
+   * same): `end` for a list's editor panel over the list, `start` for the menu rail's menu. A press on the scrim
+   * beside it asks to close, as × does (a centred layer keeps × as its only way out). @default undefined
+   */
+  side?: 'start' | 'end';
   /** The body; it scrolls. @default undefined */
   children?: ReactNode;
 }
@@ -31,11 +37,13 @@ export function SbLayer({ open, ...rest }: SbLayerProps) {
   return open ? <SbLayerDialog {...rest} /> : null;
 }
 
-function SbLayerDialog({ title, onClose, footer, children, className, ...rest }: Omit<SbLayerProps, 'open'>) {
+function SbLayerDialog({ title, onClose, footer, side: edge, children, className, ...rest }: Omit<SbLayerProps, 'open'>) {
   const dialog = useModalDialog(onClose);
   const messages = useSbMessages();
   const phone = useSbWidth() === 'phone';
   const titleId = useId();
+  // Where the last press began: only a press begun on the scrim closes (not a selection dragged out onto it).
+  const pressedScrim = useRef(false);
   const side = phone ? 'md' : 'lg';
   return (
     <dialog
@@ -44,9 +52,23 @@ function SbLayerDialog({ title, onClose, footer, children, className, ...rest }:
       aria-labelledby={titleId}
       data-component="SbLayer"
       data-phone={phone || undefined}
+      data-side={(!phone && edge) || undefined}
+      // The scrim is the dialog itself: a press begun and ended there, not on the panel, asks to close.
+      onPointerDown={(event) => {
+        pressedScrim.current = event.target === event.currentTarget;
+      }}
+      onClick={
+        edge && !phone
+          ? (event) => {
+              const scrim = pressedScrim.current && event.target === event.currentTarget;
+              pressedScrim.current = false;
+              if (scrim) onClose();
+            }
+          : undefined
+      }
       className={cx('sb-modal', className)}
     >
-      <SbSurface cut={!phone} outline={!phone}>
+      <SbSurface cut={!phone && !edge} outline={!phone && !edge}>
         <SbBox as="header" data-part="header" direction="row" gap="sm" align="center" justify="between" ps={side}>
           <SbHeading level={2} variant="title" id={titleId} className="min-w-0">
             {title}

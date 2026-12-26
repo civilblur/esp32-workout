@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, Ref } from 'react';
 import { cx } from '../../foundation/cx';
 import type { SbTone } from '../../foundation/types';
+import '../../foundation/motion.css';
 import '../../foundation/stateLayer.css';
 import type { SbButtonVariant } from '../SbButton';
 import { SbIcon, type SbIconName, type SbIconSize } from '../SbIcon';

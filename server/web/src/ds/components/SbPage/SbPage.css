@@ -13,6 +13,14 @@
     padding: var(--sb-space-lg) var(--sb-space-xl) var(--sb-space-xl);
   }
 
+  /* Beside the menu rail (900 to 1279 px), the medium width's 24 px: at 1024 px a list and its editor fit side by
+     side (RESPONSIVE.md "Tablet"). */
+  @container sb-shell (width < 1280px) {
+    [data-component="SbPage"][data-width="wide"] > [data-part="body"] {
+      padding: var(--sb-space-lg);
+    }
+  }
+
   [data-component="SbPage"] [data-part="column"] {
     display: flex;
     flex-direction: column;
@@ -24,8 +32,17 @@
     gap: var(--sb-space-xl);
   }
 
-  /* By its place: a card inside the page has a `header` part of its own. */
+  /* By its place: a card inside the page has a `header` part of its own. It stays at the top of the scroller, as the
+     phone's bar does, so the page's actions (SAVE) are in reach however far the page scrolls; it takes the body's top
+     padding into itself, so at rest it is where it was and, stuck, keeps that room above the title. */
   [data-component="SbPage"] [data-part="column"] > [data-part="header"] {
+    position: sticky;
+    top: 0;
+    /* Over a chart's tooltip (1), which scrolls under it. */
+    z-index: 2;
+    margin-top: calc(-1 * var(--sb-space-lg));
+    padding-top: var(--sb-space-lg);
+    background: rgb(var(--sb-color-surface));
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
@@ -93,7 +110,8 @@
   [data-component="SbPage"] > [data-part="bar"] {
     position: sticky;
     top: 0;
-    z-index: 1;
+    /* Over a chart's tooltip (1), which scrolls under it. */
+    z-index: 2;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -148,6 +166,77 @@
   [data-component="SbPage"] > [data-part="bar"] > [data-part="end"] {
     flex-shrink: 1000;
     min-width: min-content;
+  }
+}
+
+/* Motion (DESIGN-LANGUAGE "Motion"): while the page enters, its sections fade and rise in one after another, and the
+   header's line draws from the start. The line is a layer over the header's own, which is made clear, so the header
+   keeps its size. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-component="SbPage"][data-entering] [data-part="column"] > * {
+      --sb-page-section-delay: 0ms;
+      animation: sb-enter var(--sb-duration-medium) var(--sb-easing-enter) var(--sb-page-section-delay) backwards;
+    }
+
+    [data-component="SbPage"][data-entering] [data-part="column"] > :nth-child(2) {
+      --sb-page-section-delay: calc(1 * var(--sb-delay-stagger));
+    }
+
+    [data-component="SbPage"][data-entering] [data-part="column"] > :nth-child(3) {
+      --sb-page-section-delay: calc(2 * var(--sb-delay-stagger));
+    }
+
+    [data-component="SbPage"][data-entering] [data-part="column"] > :nth-child(4) {
+      --sb-page-section-delay: calc(3 * var(--sb-delay-stagger));
+    }
+
+    [data-component="SbPage"][data-entering] [data-part="column"] > :nth-child(5) {
+      --sb-page-section-delay: calc(4 * var(--sb-delay-stagger));
+    }
+
+    [data-component="SbPage"][data-entering] [data-part="column"] > :nth-child(6) {
+      --sb-page-section-delay: calc(5 * var(--sb-delay-stagger));
+    }
+
+    [data-component="SbPage"][data-entering] [data-part="column"] > :nth-child(7) {
+      --sb-page-section-delay: calc(6 * var(--sb-delay-stagger));
+    }
+
+    [data-component="SbPage"][data-entering] [data-part="column"] > :nth-child(8) {
+      --sb-page-section-delay: calc(7 * var(--sb-delay-stagger));
+    }
+
+    [data-component="SbPage"][data-entering] [data-part="column"] > :nth-child(n + 9) {
+      --sb-page-section-delay: calc(7 * var(--sb-delay-stagger));
+    }
+
+    [data-component="SbPage"] [data-part="column"] > [data-part="header"] {
+      border-bottom-color: transparent;
+    }
+
+    [data-component="SbPage"] > [data-part="bar"] {
+      border-bottom-color: transparent;
+    }
+
+    [data-component="SbPage"] [data-part="column"] > [data-part="header"]::after,
+    [data-component="SbPage"] > [data-part="bar"]::after {
+      content: "";
+      position: absolute;
+      inset-inline: 0;
+      /* approved-override: over the header's own 1 px line */
+      bottom: -1px;
+      /* approved-override: a hairline's 1 px */
+      height: 1px;
+      background-color: rgb(var(--sb-color-outline));
+      transform-origin: left;
+      pointer-events: none;
+    }
+
+    [data-component="SbPage"][data-entering] [data-part="column"] > [data-part="header"]::after,
+    [data-component="SbPage"][data-entering] > [data-part="bar"]::after {
+      animation: sb-draw-x var(--sb-duration-medium) var(--sb-easing-enter) backwards;
+    }
   }
 }
 
