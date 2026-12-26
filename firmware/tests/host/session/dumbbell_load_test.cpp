@@ -114,3 +114,39 @@ TEST_CASE("dumbbell_load: smaller owned plates that make the nearest load are no
   CHECK(two->ideal == DumbbellLoad{8250, {2500, 500, 500}});
   CHECK(two->shortages == std::vector<PlateShortage>{{2500, 4, 0}});
 }
+
+TEST_CASE("dumbbell_load: the next load lighter or heavier, from the one entered loads") {
+  using session::find_next_load;
+  constexpr int32_t kMax = 500'000;
+  // 8 kg loads 8.25 (2.5 + 0.5 + 0.5 a side): the 0.5s make a load every kilogram.
+  CHECK(find_next_load(8000, 1, kHandle, kPlates, 2, kMax) == 9250);
+  CHECK(find_next_load(8000, -1, kHandle, kPlates, 2, kMax) == 7250);
+  CHECK(find_next_load(7250, 1, kHandle, kPlates, 2, kMax) == 8250);
+  CHECK(find_next_load(7250, -1, kHandle, kPlates, 2, kMax) == 6250);
+  // Plates not owned twice over still make a load (the view says what is short).
+  CHECK(find_next_load(9250, 1, kHandle, kPlates, 2, kMax) == 10250);
+  CHECK(find_next_load(10250, 1, kHandle, kPlates, 2, kMax) == 11250);
+}
+
+TEST_CASE("dumbbell_load: no next load past the bare handle, past the most, or without plates") {
+  using session::find_next_load;
+  constexpr int32_t kMax = 500'000;
+  CHECK_FALSE(find_next_load(1250, -1, kHandle, kPlates, 2, kMax));
+  CHECK_FALSE(find_next_load(1000, -1, kHandle, kPlates, 2, kMax));  // loads the bare handle too
+  CHECK(find_next_load(1250, 1, kHandle, kPlates, 2, kMax) == 2250);
+  CHECK_FALSE(find_next_load(8250, 1, kHandle, kPlates, 2, 9000));
+  CHECK(find_next_load(8250, 1, kHandle, kPlates, 2, 9250) == 9250);
+  CHECK_FALSE(find_next_load(8000, 1, kHandle, {}, 2, kMax));
+  session::Handle one = kHandle;
+  one.count = 1;
+  CHECK_FALSE(find_next_load(8000, 1, one, kPlates, 2, kMax));
+}
+
+TEST_CASE("dumbbell_load: big plates only, the next load is a plate a side away") {
+  using session::find_next_load;
+  auto big = kPlates;
+  std::erase_if(big, [](const session::WeightPlate& plate) { return plate.weight_g == 500; });
+  CHECK(find_next_load(1250, 1, kHandle, big, 2, 500'000) == 6250);
+  CHECK(find_next_load(6250, -1, kHandle, big, 2, 500'000) == 1250);
+  CHECK(find_next_load(4000, 1, kHandle, big, 2, 500'000) == 11250);  // 4 kg loads 6.25
+}

@@ -130,4 +130,24 @@ std::optional<DumbbellPlan> plan_dumbbell(int32_t entered_g, const Handle& handl
   return plan;
 }
 
+std::optional<int32_t> find_next_load(int32_t entered_g, int32_t direction, const Handle& handle,
+                                      std::span<const WeightPlate> plates, int32_t dumbbells, int32_t max_g) {
+  const std::optional<DumbbellPlan> plan = plan_dumbbell(entered_g, handle, plates, dumbbells);
+  const bool has_plates = std::ranges::any_of(plates, [](const WeightPlate& plate) {
+    return !plate.is_hidden && plate.weight_g > 0 && plate.weight_g % kStepG == 0;
+  });
+  if (!plan || !has_plates || direction == 0) return std::nullopt;
+  // Loads lie on the handle plus whole steps on both sides; the first of those past the load whose nearest load is past
+  // it too is the next one (nothing makeable lies between).
+  const int32_t from_g = plan->ideal.loaded_g;
+  const int32_t step_g = (direction > 0 ? 2 : -2) * kStepG;
+  for (int32_t candidate_g = from_g + step_g; candidate_g >= 0 && candidate_g <= max_g; candidate_g += step_g) {
+    const int32_t loaded_g = plan_dumbbell(candidate_g, handle, plates, dumbbells)->ideal.loaded_g;
+    if (direction > 0 ? loaded_g > from_g : loaded_g < from_g) {
+      return loaded_g <= max_g ? std::optional<int32_t>(loaded_g) : std::nullopt;
+    }
+  }
+  return std::nullopt;
+}
+
 }  // namespace session

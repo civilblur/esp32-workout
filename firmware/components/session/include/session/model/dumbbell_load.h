@@ -43,4 +43,10 @@ struct DumbbellPlan {
 std::optional<DumbbellPlan> plan_dumbbell(int32_t entered_g, const Handle& handle, std::span<const WeightPlate> plates,
                                           int32_t dumbbells);
 
+// The dumbbell view's - and + (GLOSSARY "Dumbbell view"): the next load the plates make, however many are owned (what is
+// short shows as with any load), lighter (direction < 0) or heavier (direction > 0) than the load entered_g gives, at
+// most max_g. None: no such load (lighter than the bare handle, past max_g, no plates), or too few handles.
+std::optional<int32_t> find_next_load(int32_t entered_g, int32_t direction, const Handle& handle,
+                                      std::span<const WeightPlate> plates, int32_t dumbbells, int32_t max_g);
+
 }  // namespace session
