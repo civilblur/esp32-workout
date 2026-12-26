@@ -11,6 +11,7 @@
 
 #include "app/app.h"
 #include "app/model/boot_sequence.h"
+#include "app/service/ha_start.h"
 #include "app_shell/frame.h"
 #include "lvgl.h"
 
@@ -75,6 +76,7 @@ class AppController {
 
   AppPorts ports_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+  HaStart ha_start_;  // Home Assistant: started at the first link up, never in a safe start
   std::unique_ptr<BootController> boot_;  // while the boot screen runs its sequence
   std::unique_ptr<SetupController> setup_;
   std::unique_ptr<HomeController> home_;  // once the frame is up

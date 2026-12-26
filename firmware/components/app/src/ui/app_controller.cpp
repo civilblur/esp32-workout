@@ -53,7 +53,8 @@ const char* to_tab_name(app_shell::AppTab tab) {
 
 }  // namespace
 
-AppController::AppController(const AppPorts& ports) : ports_(ports) {}
+AppController::AppController(const AppPorts& ports)
+    : ports_(ports), ha_start_(ports_.home_assistant, ports_.sync, ports_.start_mode) {}
 
 AppController::~AppController() {
   *alive_ = false;
@@ -143,6 +144,7 @@ void AppController::start_normal() {
   ports_.home_assistant.on_status_changed = [this, alive](home_assistant::HaStatus) {
     if (!alive.expired()) apply_ha_status();
   };
+  ha_start_.start();  // the stored session and sync's address; it connects at the first link up
   ports_.clock.start();
   ports_.network.start();
   boot_->start(ports_.network.has_credentials());
@@ -404,6 +406,7 @@ void AppController::refresh_status_bar() {
 
 // The status word, and what names the sync state.
 void AppController::apply_sync_status() {
+  ha_start_.refresh_server_address();  // a new address changes the status (its token is forgotten)
   refresh_status_bar();
   if (settings_) settings_->refresh();
   if (server_) server_->refresh();
@@ -497,6 +500,7 @@ void AppController::apply_link(const network::WifiLink& link) {
   ports_.event_log.note_link(state);
   ports_.clock.set_link_up(state == shared::LinkState::up);
   ports_.sync.set_link_up(state == shared::LinkState::up);
+  ha_start_.set_link_up(state == shared::LinkState::up);
   if (boot_) boot_->on_link_changed(link);
   if (settings_) settings_->refresh();  // the Wi-Fi row names the joined network
 }

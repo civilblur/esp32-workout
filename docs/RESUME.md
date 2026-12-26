@@ -1,6 +1,7 @@
 # Resume point
 
-Updated 2026-12-25: plan 5 merged, board paired, tidy HOME, web e2e and drag reorder merged.
+Updated 2026-12-26: plan 6a (device Home Assistant core) built on branch `plan-6a`; its board steps wait.
+Before: plan 5 merged, board paired, tidy HOME, web e2e and drag reorder merged.
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH";
 merge to main + push when a plan is done and reviewed; up to 3 agents; small flash/monitor on
 `/dev/cu.usbserial-16` may go direct).
@@ -41,6 +42,31 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
 - **The board is paired** (2026-12-25): SIBYL-2CA0 is device 1, `sync: pulled 22`, SYNCED after a reboot. Never erase
   NVS, run erase-user-data or journal-init on it now. Not yet proven: a logged set reaching the server, a web edit
   reaching the board. The board stores the Mac's IP: a DHCP reservation for the Mac keeps sync working.
+
+- **Plan 6a, device Home Assistant core: built on branch `plan-6a`, not merged** (no push, no merge: controller
+  ruling R1; plan `docs/superpowers/plans/2026-12-25-home-assistant.md`, ledger
+  `.superpowers/sdd/2026-12-25-home-assistant/progress.md`, rulings R1–R35; `docs/features/home_assistant.md`).
+  Copied from NERV OS: the pure models, `HaService` (login, two-factor, session in NVS `home_assistant`, refresh,
+  WebSocket with backoff, watches, actions, REST, LOG OUT with revoke, the outgoing allowlist), the ESP-IDF WebSocket,
+  HTTP (`ha_http`) and mDNS adapters; our own Home Assistant page and entity picker (mockups reviewed). Security
+  rounds S1–S7 built. Wiring (Task 9): PSRAM is the default `std::pmr` resource first in `app_main`; the app reads the
+  stored session at once, gives HaService sync's address, starts it at the first link up, never in a safe start
+  (`app/service/ha_start.h`, `tests/host/app/ha_start_test.cpp`, D3 test with the server unreachable). The heavy
+  checkpoint (host suite, both sim shot runs, `device.sh build`) is the controller's, through the test queue. The
+  board steps are not run in this plan run (R10): see "Needs the board (plan 6a)" below.
+
+## Needs the board (plan 6a)
+
+Not run: another worker owned `/dev/cu.usbserial-16` (ruling R10). Each is proven only on the host and in the sim.
+
+- `firmware/tools/device.sh flash`, then `firmware/tools/device.sh monitor 60`: boot to HOME, 0 crashes, `Synced`,
+  the memory line at 30 s meets the floor (internal free ≥ 100 KB, lowest ≥ 90 KB, with Home Assistant connected).
+- 👉 Owner: on the board, Settings → Home Assistant → FIND or type the URL, log in (with two-factor if set); the row
+  shows the host and `Connected`.
+- Then `firmware/tools/device.sh monitor 30` and `grep -i -E 'token|password|bearer'` on its output → nothing.
+- From 6a-5's review (⚠️): a real `ws://` connect; the close code on a close; a refused upgrade; a 3xx upgrade →
+  refused (`on_upgrade_refused`), never followed; mDNS FIND on the LAN; the app partition's free space with the
+  adapters linked.
 
 ## Done 2026-12-25 after plan 5
 

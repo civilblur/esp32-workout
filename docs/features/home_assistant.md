@@ -1,0 +1,131 @@
+# Home Assistant
+
+The device logs in to the owner's Home Assistant by itself, keeps the session, holds one WebSocket to it and offers
+entity watches, actions and REST fetches to the features that come later (6b screen rules, 6c music and triggers). It
+never goes through the workout server (D3): Home Assistant works with the server down, and the server never waits on
+Home Assistant. Plan 6a (spec `docs/superpowers/specs/2026-12-25-home-assistant-design.md` → "6a"); most of the slice
+is copied from esp32-music-display (NERV OS), each copied file marked on its first line.
+
+## What it does
+
+- **Login** (Settings → CONNECTIONS → `Home Assistant`, the Home Assistant page): the URL (typed, or filled in by FIND
+  over mDNS for the owner to check), user name and password, LOG IN. `/auth/login_flow` with client id
+  `http://sibyl-system-os.local/`, the two-factor step only when Home Assistant asks for it (TWO-FACTOR CODE, VERIFY),
+  then the `/auth/token` code exchange. The password lives only until it is sent; the form's field is empty after a
+  refused login. A reply to an older or cancelled login is dropped.
+- **Session**: NVS namespace `home_assistant`, key `login` (`{"ha_url","username"}`) and key `tokens`
+  (`{"access_token","refresh_token","expires_at_s"}`), plain (no eFuse, so no NVS encryption). A new login erases the
+  old tokens first, writes `login`, then `tokens`, each read back.
+- **Token refresh** 60 s before expiry and on a 401, one at a time (callers wait on it). Only `/auth/token` answering
+  400/401/403 with `invalid_grant` or `access_denied` logs out; any other refusal (a proxy's 403 page) keeps the
+  session and backs off.
+- **The WebSocket** (`ws://` or `wss://<host>/api/websocket`): one socket, reconnect after 1, 2, 4, 8, 16, then 30 s;
+  Wi-Fi back → a waiting try runs after 1 s and the waits start over. `auth_invalid` → one refresh, then reconnect;
+  refused again → the backoff (never a tight loop: Home Assistant's IP ban).
+- **Watches**: one `subscribe_entities` for the whole watched set after every (re)connect; states within 3 s of
+  `auth_ok` are `is_resent` (sent again, not a change from outside).
+- **Actions** only while connected; calls still waiting fail with `network_unreachable` when the socket drops.
+- **REST**: `fetch_resource` / `post_resource` with the bearer token, only to Home Assistant's own URL.
+- **The entity picker** (a layer; GLOSSARY "Entity picker"): `/api/states` (or `/api/services` for notify) under the
+  2 MB cap, search, domain segments, a pinned NONE row where the choice can be empty. No Settings row opens it yet
+  (6b, 6c).
+- **Start** (`app/service/ha_start.h`, held by the app's controller): in a normal start the stored session is read at
+  once (the Settings row shows `Connecting`, not `Not logged in`, before Wi-Fi), sync's server address goes on the
+  outgoing allowlist straight from sync's memory (never a request, never a wait: D3), HaService starts at the first
+  link up and hears every link change after (`set_network_up`). The address follows each sync status change (a new
+  address forgets the token, which changes the status). A safe start does none of it: HaService is never started,
+  reads nothing and never connects; its `ha_http` worker task exists from boot all the same (12 KB in PSRAM).
+
+## Rules (as built)
+
+The spec's HaService rules, each one a bug NERV OS had, plus the security rounds S1–S7 of plan 6a:
+
+- **S1, session writes fail closed**: erase the old tokens and check it (fails → the login fails, nothing written);
+  write `login`, read back; write `tokens`, read back; a failed tokens write erases both, the login fails. A login
+  without tokens is no session. A refresh overwrites the tokens in place; if that fails the old ones stay (same login).
+- **S2, log-out checks its erases and revokes**: LOG OUT sends `POST <ha_url>/auth/revoke` (form `token=<refresh
+  token>`, through the outgoing gate, the reply ignored and never waited for), then erases both keys and checks each;
+  tokens that can't be erased are overwritten empty; the session in memory is dropped either way, and the page says
+  `Logged out. The stored login couldn't be erased.` when an erase failed.
+- **S3, log-out cancels a pending login**: a user log-out also drops a login in progress (its reply logs nothing
+  in); a revocation by Home Assistant only drops the session.
+- **S4, discovered URLs checked**: an mDNS answer becomes a URL only through `check_discovered_url` (no user info,
+  control characters, path, query or fragment; rebuilt from scheme, host and port). FIND fills the URL field only; the
+  owner logs in.
+- **S5, whole-request deadline**: 10 s per connect, write and read step, and 20 s for a whole request whose body is
+  kept (60 s for a streamed body); past it `network_unreachable`. Caps: 16 KB for login replies, 64 KB for other
+  replies, 2 MB for `/api/states` and `/api/services`. Redirects never pass the gate. Known limit (R25): a body that
+  trickles without HTTP events is bounded only per step.
+- **S6, cancel stops a pending login**: leaving the two-factor step or closing the page calls `cancel_login`; a reply
+  still on its way stores no tokens and changes no status, and its URL leaves the allowlist.
+- **S7, the picker bounded**: at most 2000 options (beyond: TRY AGAIN), the notify slice at most 64 KB, at most 60 rows
+  of the current filter shown, then `Search to see more`; search covers every loaded option.
+- **The outgoing allowlist** (GLOSSARY): every request and the socket go only to Home Assistant's URL, a login being
+  made, or the server address; the token goes only to Home Assistant's URL. A refused address is logged by host and
+  port only.
+- **Memory**: a WebSocket message over 256 KB, or with no free block of it + 64 KB (one trial allocation, never a heap
+  walk), is dropped and logged. The entity table and watches are `std::pmr`; `app_main` makes PSRAM the default
+  resource before anything else (`shared/adapter/psram_memory.h`), so they live in PSRAM. TLS buffers in PSRAM.
+- **Secrets**: no log line holds a token, a password, a network name or a pairing code. `transport_ws` is off while a
+  token is sent (it prints the upgrade request at ERROR); `HTTP_CLIENT`, `HTTP_AUTH` and `websocket_client` are held
+  at INFO (`shared/model/secret_log_tags.h`).
+
+## Log lines
+
+HaService (through the app's log; tag `app` on the device):
+`ha: logged in`, `ha: login failed: <error>`, `ha: session not written: <error>`, `ha: session not erased: <error>`,
+`ha: tokens not written: <error>`, `ha: token refreshed`, `ha: token refresh refused: HTTP <status>`,
+`ha: session revoked, logged out`, `ha: refresh token revoke sent`, `ha: socket auth ok`,
+`ha: socket auth invalid; refreshing the token`, `ha: socket auth invalid again; retrying after the backoff`,
+`ha: socket closed`, `ha: network back: reconnecting in 1 s`, `ha: entity watch started: <entity id>` (with
+` (<watcher>)` when named), `home assistant: message too large`, `ha: message dropped: low memory`,
+`outgoing refused: <host:port> (not set by the owner)`, `outgoing refused: an address it can't read`.
+
+Device adapters: `ha_http` — `http <path> -> <status>, <n> bytes`, `http <path> failed: <error>` (the path without its
+query), `reply too slow`, `reply of <n> bytes dropped: low memory`, `reply of <n> bytes is over the <m> byte limit`,
+`streamed reply passed the <m> byte limit`, `streamed reply: <n> bytes read`,
+`worker task not created; every request will fail`. `ws` — `socket open`, `socket closed (code <n>)`,
+`upgrade refused: HTTP <status>`, `socket not started`, `message not sent: socket not open`,
+`message not sent (<n> bytes)`, `message of <n> bytes over the <m> byte limit; dropped`,
+`message of <n> bytes dropped: low memory`, `closer task not created; closing on the main loop`. `ha_mdns` —
+`discovered <host:port>` or `discovered nothing`, `discovered URL refused` (never the value), `mdns_init failed: <err>`,
+`query task not created`.
+
+None holds a token, a password, a network name or a pairing code. The boot check greps the serial log for
+`token|password|bearer` (case blind) and must find nothing.
+
+## Sim scenarios
+
+On `demo::DemoHomeAssistant` (answers at `http://192.168.1.20:8123`; `is_reachable`, `asks_two_factor`,
+`is_discoverable`). The sim starts HaService through the app's start, as the device does.
+
+- `ha.*` (`sim/scenarios/sim_scenarios_home_assistant.cpp`): `ha.row`, `ha.row_unreachable`, `ha.form`,
+  `ha.searching`, `ha.not_found`, `ha.found`, `ha.logging_in`, `ha.error`, `ha.url_error`, `ha.two_factor`,
+  `ha.wrong_code`, `ha.two_factor_back`, `ha.logged_in`, `ha.unreachable`, `ha.log_out`, `ha.logged_out`; the walk
+  `ha.typing`.
+- `picker.*` (`sim/scenarios/sim_scenarios_entity_picker.cpp`): `picker.list`, `picker.segment`, `picker.none`,
+  `picker.none_chosen`, `picker.search`, `picker.nomatch`, `picker.cleared`, `picker.loading`, `picker.failed`,
+  `picker.too_large`, `picker.retried`, `picker.many`, `picker.many_searched`, `picker.logged_out`, `picker.log_in`,
+  `picker.media`, `picker.picked`, `picker.closed`; the walk `picker.typing`.
+
+## Files
+
+`firmware/components/home_assistant/` (slice README): `model/` (`ha_url`, `login_flow`, `ha_session`, `ws_protocol`,
+`entity_table`, `entity_options`, `entity_filter`, `entity_picker`, `value_placeholder`, `entity_label`,
+`entity_domains`, `http_date`, `media_player_mapping`), `port/` (`http_client.h`, `ha_connection.h`,
+`ha_discovery.h`), `service/ha_service.h`, `service/entity_picker_source.h`, `ui/` (`ha_page.h`, `ha_view.h`,
+`entity_picker_page.h`, `entity_picker_view.h`), `adapter/` (`esp_http_client_adapter.h`: worker `ha_http`, 12 KB
+stack in PSRAM, priority 3; `mdns_ha_discovery.h`: `_home-assistant._tcp`, 3 s, freed after each search).
+`firmware/components/shared/`: `port/ws_client.h`, `adapter/esp_ws_client.h` (10 s network timeout, ping 30 s, pong
+10 s, 4 KB chunks, no auto-reconnect, 8 KB task stack in PSRAM, priority 5, core 1), `model/frame_assembler.h`,
+`model/outgoing_allowlist.h`, `service/outgoing_gate.h`, `adapter/psram_memory.h`, `adapter/heap_room.h`,
+`model/secret_log_tags.h`. App: `app/service/ha_start.h`, `app/src/ui/ha_controller.{h,cpp}`,
+`firmware/main/app_main.cpp` (the store, adapters and HaService in `Device`). Demo: `demo/demo_home_assistant.h`. Host tests:
+`tests/host/home_assistant/`, `tests/host/app/ha_start_test.cpp`, `tests/host/shared/` (allowlist, frame assembler,
+fake socket, step timeout); fakes `tests/host/fakes/fake_ha_*.h`, `fake_ws_client.h`. Managed components:
+`espressif/esp_websocket_client` (shared), `espressif/mdns` (home_assistant), pinned as NERV OS pins them.
+
+## Known limits
+
+- Not built yet: the non-administrator notice (with the stats sensors, a later sub-plan).
+- Proven on the host and in the sim only; the board checks are listed in `docs/RESUME.md` ("needs the board").

@@ -38,7 +38,9 @@ struct AppPorts {
   media::MediaSource& media;
   // Sync with the server (the status bar's word); start_app starts it and tells it the link. A safe start doesn't.
   server_sync::SyncService& sync;
-  // Home Assistant: the Settings row and the Home Assistant page show its status and make or end its login.
+  // Home Assistant: the Settings row and the Home Assistant page show its status and make or end its login. start_app
+  // reads its stored session, gives it sync's server address, starts it at the first link up and tells it the link
+  // (app/service/ha_start.h); a safe start never does.
   ::home_assistant::HaService& home_assistant;  // qualified: the member's name is the namespace's
   // The time a new record gets (app/model/record_time_source.h).
   std::function<journal::RecordTime()> record_time;

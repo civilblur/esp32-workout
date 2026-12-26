@@ -73,6 +73,7 @@ class HaService final : public HaConnection {
   shared::Result<void> log_out();
   // The workout server's address (a URL or `host:port`; empty: none), the third entry of the outgoing allowlist.
   void set_server_address(std::string address) { server_address_ = std::move(address); }
+  const std::string& get_server_address() const { return server_address_; }
   bool has_session() const;
   // The session's, else the saved login's (no tokens: the login form opens filled in).
   std::string get_username() const;

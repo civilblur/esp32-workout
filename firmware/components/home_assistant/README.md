@@ -18,8 +18,8 @@ are `is_resent`), actions, `fetch_resource` / `post_resource`, LOG OUT with the 
 outgoing allowlist (`shared/service/outgoing_gate.h`: Home Assistant's URL, a login in progress, the server address).
 
 Device adapters (`adapter/`): `EspHttpClient` (worker `ha_http`) and `MdnsHaDiscovery`; the WebSocket one is
-`shared/adapter/esp_ws_client.h`. `firmware/main` makes them and the service; nothing starts the connection yet
-(plan 6a Task 9).
+`shared/adapter/esp_ws_client.h`. `firmware/main` makes them and the service; the app starts it at the first link up
+(`app/service/ha_start.h`), never in a safe start. Feature doc: `docs/features/home_assistant.md`.
 
 Pages (`ui/`): the Home Assistant page (`ui/ha_page.h`, HomeAssistant.dc.html; GLOSSARY "Home Assistant page"), built
 from `ui/ha_view.h` (`make_ha_view`, pure and host-tested; also the Settings row's value, `make_ha_row_value`). A

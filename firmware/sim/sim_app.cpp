@@ -245,8 +245,7 @@ void start_sim_app(const AppStart& start) {
                   .record_time = record_time,
                   .restart = [] {},
                   .log = log_line,
-                  .record_count = run.record_count});
-  if (!start.is_safe_start) run.ha->start();
+                  .record_count = run.record_count});  // starts Home Assistant at the first link up
   advance_sim_app(start.settle_ms.value_or(kSettleMs));
 }
 

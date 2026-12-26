@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <memory_resource>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -57,6 +58,7 @@
 #include "shared/adapter/esp_ws_client.h"
 #include "shared/adapter/main_loop.h"
 #include "shared/adapter/nvs_kv_store.h"
+#include "shared/adapter/psram_memory.h"
 #include "shared/adapter/system_clock.h"
 #include "shared/service/read_only_kv_store.h"
 #include "sync/service/sync_service.h"
@@ -241,8 +243,9 @@ struct Device {
       .device_name = network::read_default_device_name(),
       .log = log_app_line,
   }};
-  // Home Assistant: its own HTTP worker (D3: never behind the server's), its WebSocket and mDNS. Made for the
-  // Settings page's login; nothing connects until the session starts (plan 6a Task 9 starts it at the first link up).
+  // Home Assistant: its own HTTP worker (D3: never behind the server's), its WebSocket and mDNS. The app starts the
+  // service at the first link up (app/service/ha_start.h); in a safe start never, so nothing connects (the worker task
+  // is made all the same).
   home_assistant::EspHttpClient ha_http{loop};
   shared::EspWsClient ha_ws{loop};
   home_assistant::MdnsHaDiscovery ha_discovery{loop};
@@ -360,6 +363,10 @@ void on_serial_command(app::SerialCommand command) {
 }  // namespace
 
 extern "C" void app_main() {
+  // std::pmr containers that aren't given a resource (Home Assistant's entity states and watches) live in PSRAM: their
+  // many small strings would otherwise land in the chip's scarce RAM (as esp32-music-display's app_main). First, before
+  // anything that holds one is made (HaService, in Device).
+  std::pmr::set_default_resource(shared::get_psram_memory());
   // The Wi-Fi driver logs "connected with <network name>" at info level: nothing may log a network name.
   esp_log_level_set("wifi", ESP_LOG_WARN);
   // First: the crash count, then the logs (the boot record carries the count).
