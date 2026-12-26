@@ -57,7 +57,19 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
 
 ## Needs the board (plan 6a)
 
-Not run: another worker owned `/dev/cu.usbserial-16` (ruling R10). Each is proven only on the host and in the sim.
+Run on the board 2026-12-26 (merge 26d18ed, V6.0.0; the flash wrote bootloader, partition table, otadata and app;
+NVS and journal untouched):
+
+- Done: flash, `monitor 60`: boot to HOME at 13.4 s, 0 crashes, sync pulled (cursor 42), clock synced. No `ha:`
+  lines: this board has no Home Assistant session yet. Memory at 30 s: internal free 124563, lowest 119571 (above
+  the floor, but without Home Assistant connected).
+- Done: the secrets check's greps 1 and 2 on that log print nothing (grep 3 needs the owner's password).
+- Done: mDNS FIND (Settings → Home Assistant → FIND, no login): `ha_mdns: discovered <host>:8123`, 0 crashes, internal
+  free unchanged after the search (mDNS freed). App partition 47% free with the adapters linked.
+- Waiting on the owner's login (below): `ha: socket auth ok`, the floor with Home Assistant connected, grep 3, and the
+  socket checks (a real `ws://` connect, the close code, a refused upgrade, a 3xx upgrade → refused).
+
+The steps:
 
 - `firmware/tools/device.sh flash`, then `firmware/tools/device.sh monitor 60`: boot to HOME, 0 crashes, `Synced`
   (no Home Assistant session yet on this board).
