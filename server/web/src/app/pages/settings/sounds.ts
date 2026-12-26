@@ -20,6 +20,8 @@ export interface GainLike {
 }
 export interface AudioLike {
   currentTime: number;
+  /** `running` while sound can be heard; the page's clock stands still in any other. */
+  state?: string;
   destination: unknown;
   createOscillator(): OscillatorLike;
   createGain(): GainLike;
@@ -48,8 +50,13 @@ const RECIPES: Record<RestAlarm, Tone[]> = {
 };
 
 export function playRestAlarm(kind: RestAlarm, ctx: AudioLike): void {
-  for (const tone of RECIPES[kind]) {
-    const from = ctx.currentTime + tone.at;
+  scheduleRestAlarm(kind, ctx, 0);
+}
+
+/** The alarm `inS` seconds from now on the audio clock. Returns what stops its tones, sounding or still to come. */
+export function scheduleRestAlarm(kind: RestAlarm, ctx: AudioLike, inS: number): () => void {
+  const oscillators = RECIPES[kind].map((tone) => {
+    const from = ctx.currentTime + inS + tone.at;
     const to = from + tone.lasts;
     const oscillator = ctx.createOscillator();
     const envelope = ctx.createGain();
@@ -62,16 +69,42 @@ export function playRestAlarm(kind: RestAlarm, ctx: AudioLike): void {
     envelope.connect(ctx.destination);
     oscillator.start(from);
     oscillator.stop(to);
-  }
+    return oscillator;
+  });
+  // A second `stop` replaces the first: a tone stopped before its start never sounds.
+  return () => oscillators.forEach((oscillator) => oscillator.stop(ctx.currentTime));
 }
 
 let shared: AudioContext | null = null;
 
+/** Told when the shared context is made, and each time it starts or stops running. */
+const listeners = new Set<() => void>();
+const tell = () => listeners.forEach((listener) => listener());
+
+export function subscribeAudio(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+/** The shared context once one is made: asking makes none. */
+export function peekAudioContext(): AudioLike | null {
+  return shared;
+}
+
 /** Made on the first ask, which a tap makes: a browser keeps a context made any other way silent. */
 export function getAudioContext(): AudioLike | null {
   if (typeof AudioContext === 'undefined') return null;
-  shared ??= new AudioContext();
-  // A phone suspends it in the background.
-  if (shared.state === 'suspended') void shared.resume();
+  if (shared === null) {
+    shared = new AudioContext();
+    shared.addEventListener?.('statechange', tell);
+    tell();
+  }
+  // A phone suspends it (iOS: `interrupted`) in the background. A resume without a tap just stays pending.
+  const state: string = shared.state;
+  if (state === 'suspended' || state === 'interrupted') void shared.resume().then(tell, () => {});
   return shared;
+}
+
+export function resetAudioContextForTest(): void {
+  shared = null;
 }

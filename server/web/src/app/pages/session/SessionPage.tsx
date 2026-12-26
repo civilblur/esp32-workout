@@ -12,7 +12,10 @@ import { copy } from '../../copy';
 import { hrefOf } from '../../router';
 import { SessionForm } from './SessionForm';
 import { SessionList } from './SessionList';
+import { useAudioUnlock } from './useAudioUnlock';
+import { useRestAlarm } from './useRestAlarm';
 import { useSessionModel, type SessionModel, type SessionRoute } from './useSessionModel';
+import { useWakeLock } from './useWakeLock';
 
 const words = copy.session;
 
@@ -20,6 +23,10 @@ export function SessionPage({ route }: { route: SessionRoute }) {
   useQuickRefresh();
   const model = useSessionModel(route);
   const wide = useSbWidth() === 'wide';
+  useAudioUnlock();
+  // Here, not in the form: a change of width draws the form anew, and must not set the alarm anew.
+  const { needsTap } = useRestAlarm(model.rest?.endMs ?? null, model.restAlarm);
+  const wakeLock = useWakeLock(model.ready && !model.gone);
   // Waiting for the outbox's first read, or on its way to the dashboard.
   if (!model.ready || model.gone) return null;
   const running = model.session !== null;
@@ -30,6 +37,8 @@ export function SessionPage({ route }: { route: SessionRoute }) {
       title={model.title ?? state}
       titleLabel={model.title === null ? undefined : state}
       titleLabelTone={running ? 'accent' : 'description'}
+      // Without that label the title would be read out only, below the wide width.
+      titlePlacement={model.title === null ? 'bar' : undefined}
       back={{
         label: words.home,
         href: hrefOf({ name: 'dashboard' }),
@@ -44,12 +53,12 @@ export function SessionPage({ route }: { route: SessionRoute }) {
         // Two columns at every wide width, the rail's included: the form never wraps under the list (R5).
         <div data-layout="columns" className="grid grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)] items-stretch gap-sb-xl">
           <SessionList rows={model.rows} selected={model.selected} onSelect={model.select} wide />
-          <SessionForm model={model} wide />
+          <SessionForm model={model} wide needsTap={needsTap} maySleep={wakeLock === 'unavailable'} />
         </div>
       ) : (
         <div data-layout="stacked" className="flex min-h-0 grow flex-col">
           <SessionList rows={model.rows} selected={model.selected} onSelect={model.select} wide={false} />
-          <SessionForm model={model} wide={false} />
+          <SessionForm model={model} wide={false} needsTap={needsTap} maySleep={wakeLock === 'unavailable'} />
         </div>
       )}
     </SbPage>

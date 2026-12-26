@@ -9,6 +9,11 @@
 
 ### Added
 
+- The session page's rest block: the countdown over a progress line with `+1 MIN` (writes the session's `rest`), counting
+  up in the accent past the end, gone past 9:59 over. The rest alarm picked in Settings is set on the Web Audio clock
+  (never played more than 2 s late; "Tap anywhere to hear the rest alarm." until a tap turned sound on). The screen
+  wake lock is held while the page is shown; over plain HTTP the form says the screen may sleep. Below 900 px the state
+  stands in the bar when the records hold no routine for the running session.
 - The session page (`/session`, `/session?routine=<id>&variant=<n>`; `src/app/pages/session/`): IN PROGRESS or NOT
   STARTED over the routine, the segmented variant switch, the exercises (set bars, variant tags) and the form (SET n OF
   m, WEIGHT and REPS, the split LOG button with UNDO in its menu). LOG SET, UNDO and a running session's variant go

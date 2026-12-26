@@ -6,15 +6,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { NewPendingWrite } from '../../../model/localStore';
-import type { LoggedSet, Routine } from '../../../model/records';
+import type { LoggedSet, RestAlarm, Routine } from '../../../model/records';
 import { useOutbox, useOutboxState, useSnapshot } from '../../../model/ReplicaProvider';
 import { serverNow } from '../../../model/serverClock';
 import {
   findSelected,
+  lastCountedSetOf,
   lastSetOf,
   LOG_HOLD_MS,
   planLogSet,
   prefill,
+  REST_STEP_MS,
+  restEndMs,
+  restOf,
   sessionRows,
   type SessionRow,
 } from '../../../model/session';
@@ -27,6 +31,13 @@ export type SessionRoute = Extract<Route, { name: 'session' }>;
 export interface SessionForm {
   weightG: number;
   reps: number;
+}
+
+/** The rest after the session's last counted set, shown or not by now (`restView`). */
+export interface SessionRest {
+  setId: string;
+  endMs: number;
+  totalMs: number;
 }
 
 export interface SessionModel {
@@ -58,7 +69,13 @@ export interface SessionModel {
   lastSet: LoggedSet | null;
   /** LOG SET would log now: not within `LOG_HOLD_MS` of a set, nor while a set is on its way to the store. */
   canLog: boolean;
+  /** `null` without a running session or a set in it. */
+  rest: SessionRest | null;
+  /** The rest alarm picked in Settings. */
+  restAlarm: RestAlarm;
   logSet(): void;
+  /** `+1 MIN`: the rest ends a minute later. */
+  addRestMinute(): void;
   undo(): void;
   setVariant(index: number): void;
   select(index: number): void;
@@ -120,6 +137,14 @@ export function useSessionModel(route: SessionRoute): SessionModel {
   const lastSet = row && sessionId !== null ? lastSetOf(snapshot, sessionId, row.exercise.id) : null;
   const title = (session ? record(session.routineId) : record(route.routineId))?.name ?? null;
 
+  const stored = session && snapshot.sessions.find((s) => s.id === session.sessionId);
+  const last = stored ? lastCountedSetOf(snapshot, stored.id) : null;
+  let rest: SessionRest | null = null;
+  if (stored && last) {
+    const endMs = restEndMs(stored, last, restOf(snapshot, routine, rows, last.exerciseId));
+    rest = { setId: last.id, endMs, totalMs: endMs - last.loggedAtMs };
+  }
+
   const type = (change: Partial<SessionForm>) => {
     if (!row || !form) return;
     setTyped((all) => new Map(all).set(row.exercise.id, { ...form, ...change }));
@@ -159,6 +184,12 @@ export function useSessionModel(route: SessionRoute): SessionModel {
     });
   };
 
+  const addRestMinute = () => {
+    if (!ready || !session || !rest || writing.current) return;
+    const patch = { rest: { set_id: rest.setId, ends_at_ms: rest.endMs + REST_STEP_MS } };
+    write([{ id: session.sessionId, kind: 'session', patch }]);
+  };
+
   const undo = () => {
     if (!ready || !lastSet || writing.current) return;
     write([{ id: lastSet.id, kind: 'set', patch: {}, hidden: true }]);
@@ -188,7 +219,10 @@ export function useSessionModel(route: SessionRoute): SessionModel {
     setNumber,
     lastSet,
     canLog: ready && row !== undefined && !busy && !held,
+    rest,
+    restAlarm: snapshot.settings.restAlarm,
     logSet,
+    addRestMinute,
     undo,
     setVariant,
     select: (index) => setTappedId(rows[index]?.exercise.id ?? null),

@@ -1,4 +1,22 @@
 /** Every word on a web screen (ruling W30). */
+const counted = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+
+/** A length of time read out: `52 seconds`, `1 minute 5 seconds`, `2 minutes`. */
+function spokenTime(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  if (minutes === 0) return counted(rest, 'second');
+  return rest === 0 ? counted(minutes, 'minute') : `${counted(minutes, 'minute')} ${counted(rest, 'second')}`;
+}
+
+/** A rest's length before the word "rest": `45 second`, `1 minute`, `1 minute 30`. */
+function spokenRest(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  if (minutes === 0) return `${rest} second`;
+  return rest === 0 ? `${minutes} minute` : `${minutes} minute ${rest}`;
+}
+
 export const copy = {
   saveFailed: 'Not saved. Try again.',
   brand: 'SIBYL SYSTEM OS',
@@ -445,6 +463,13 @@ export const copy = {
     undoSet: (n: number) => `UNDO SET ${n}`,
     undoSetLabel: (n: number, detail: string) => `Undo set ${n}, ${detail}`,
     setDetail: (kg: string, reps: number) => `${kg} kg × ${reps}`,
+    addMinute: '+1 MIN',
+    addMinuteLabel: (n: number) => `Wait 1 minute longer before set ${n}`,
+    restLeft: (leftS: number, set: number, totalS: number) =>
+      `${spokenTime(leftS)} until set ${set}, of a ${spokenRest(totalS)} rest`,
+    restOver: (overS: number, set: number) => `Rest over ${spokenTime(overS)} ago, set ${set} is up`,
+    tapForAlarm: 'Tap anywhere to hear the rest alarm.',
+    screenMaySleep: 'The screen may sleep. Open the app at its https:// address to keep it on.',
   },
   leave: { title: 'Leave without saving?', leave: 'LEAVE' },
   /** In a page's place when the first load of the records failed. */

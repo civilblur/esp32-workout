@@ -1,6 +1,6 @@
 /**
- * The shared form (`WebSession.dc.html`): the exercise, SET n OF m with its bars, WEIGHT and REPS, and the split LOG
- * button whose menu undoes the exercise's last set. Wide a cut card beside the list, else fixed under it.
+ * The shared form (`WebSession.dc.html`): the exercise, SET n OF m with its bars, WEIGHT and REPS, the rest block, and
+ * the split LOG button whose menu undoes the exercise's last set. Wide a cut card beside the list, else fixed under it.
  */
 import { useId } from 'react';
 
@@ -8,11 +8,21 @@ import { SbBox, SbCard, SbHeading, SbIcon, SbSplitButton, SbStepper, SbText } fr
 import { formatKg } from '../../../model/kg';
 import { MAX_REPS, MAX_WEIGHT_G, WEIGHT_STEP_G } from '../../../model/session';
 import { copy } from '../../copy';
+import { RestBlock } from './RestBlock';
 import type { SessionModel } from './useSessionModel';
 
 const words = copy.session;
 
-export function SessionForm({ model, wide }: { model: SessionModel; wide: boolean }) {
+export interface SessionFormProps {
+  model: SessionModel;
+  wide: boolean;
+  /** The rest alarm waits for a tap to be heard. */
+  needsTap: boolean;
+  /** No screen wake lock can be had here (plain HTTP). */
+  maySleep: boolean;
+}
+
+export function SessionForm({ model, wide, needsTap, maySleep }: SessionFormProps) {
   const titleId = useId();
   const weightId = useId();
   const repsId = useId();
@@ -75,32 +85,48 @@ export function SessionForm({ model, wide }: { model: SessionModel; wide: boolea
           className="w-52"
         />
       </div>
-      <SbBox direction="column" pt="lg" className="mt-auto">
-        <SbSplitButton
-          label={words.logSet(setNumber)}
-          onClick={model.logSet}
-          menuLabel={words.moreForSet}
-          menuDisabled={lastSet === null}
-          menu={
-            lastSet && (
-              <button
-                type="button"
-                role="menuitem"
-                aria-label={words.undoSetLabel(row.done, lastDetail!)}
-                onClick={model.undo}
-                className="sb-state-layer flex h-14 w-full items-center gap-sb-sm px-sb-md text-start"
-              >
-                <SbIcon name="undo" />
-                <SbText variant="label" size="sm" className="grow">
-                  {words.undoSet(row.done)}
-                </SbText>
-                <SbText variant="body" tone="description" className="tabular-nums">
-                  {lastDetail}
-                </SbText>
-              </button>
-            )
-          }
-        />
+      <SbBox direction="column" pt="lg" gap="lg" className="mt-auto">
+        {model.rest && (
+          <RestBlock
+            endMs={model.rest.endMs}
+            totalMs={model.rest.totalMs}
+            setNumber={setNumber}
+            needsTap={needsTap}
+            onAddMinute={model.addRestMinute}
+          />
+        )}
+        <SbBox direction="column" gap="sm">
+          <SbSplitButton
+            label={words.logSet(setNumber)}
+            onClick={model.logSet}
+            menuLabel={words.moreForSet}
+            menuDisabled={lastSet === null}
+            menu={
+              lastSet && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-label={words.undoSetLabel(row.done, lastDetail!)}
+                  onClick={model.undo}
+                  className="sb-state-layer flex h-14 w-full items-center gap-sb-sm px-sb-md text-start"
+                >
+                  <SbIcon name="undo" />
+                  <SbText variant="label" size="sm" className="grow">
+                    {words.undoSet(row.done)}
+                  </SbText>
+                  <SbText variant="body" tone="description" className="tabular-nums">
+                    {lastDetail}
+                  </SbText>
+                </button>
+              )
+            }
+          />
+          {maySleep && (
+            <SbText as="p" variant="body" tone="description">
+              {words.screenMaySleep}
+            </SbText>
+          )}
+        </SbBox>
       </SbBox>
     </SbBox>
   );
