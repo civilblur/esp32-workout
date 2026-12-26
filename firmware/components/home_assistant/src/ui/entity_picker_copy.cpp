@@ -100,7 +100,8 @@ std::string_view to_entity_state_text(std::string_view state) {
 }
 
 PickerLoad to_failed_load(shared::Error error) {
-  return error == shared::Error::auth_rejected ? PickerLoad::logged_out : PickerLoad::failed;
+  if (error == shared::Error::auth_rejected) return PickerLoad::logged_out;
+  return error == shared::Error::too_large ? PickerLoad::too_large : PickerLoad::failed;
 }
 
 EntityPickerView make_entity_picker_view(const PickerSpec& spec, const PickerEntry& entry) {
@@ -120,6 +121,12 @@ EntityPickerView make_entity_picker_view(const PickerSpec& spec, const PickerEnt
       return view;
     case PickerLoad::failed:
       view.notice = get_words(CopyId::ha_cant_reach);
+      view.is_notice_warn = true;
+      view.action = EntityPickerView::Action::try_again;
+      view.action_text = get_words(CopyId::try_again);
+      return view;
+    case PickerLoad::too_large:
+      view.notice = get_words(CopyId::picker_too_many);
       view.is_notice_warn = true;
       view.action = EntityPickerView::Action::try_again;
       view.action_text = get_words(CopyId::try_again);
@@ -147,6 +154,10 @@ EntityPickerView make_entity_picker_view(const PickerSpec& spec, const PickerEnt
     const EntityOption& option = entry.options[index];
     if (!is_option_matching(option, filter)) continue;
     if (segments.kind != nullptr && !is_in_kind(*segments.kind, get_entity_domain(option.entity_id))) continue;
+    if (view.rows.size() == kPickerRowsMax) {
+      view.more_text = get_words(CopyId::picker_search_for_more);
+      break;
+    }
     view.rows.push_back({.name = std::string(option.name),
                          .entity_id = std::string(option.entity_id),
                          .state_text = spec.shows_states ? std::string(to_entity_state_text(option.state)) : "",

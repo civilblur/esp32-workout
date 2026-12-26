@@ -465,6 +465,10 @@ SearchLayer open_search_layer(lv_obj_t* screen, const SearchLayerSpec& spec);
 lv_obj_t* make_layer_notice(lv_obj_t* parent, std::string_view text, Tone tone, std::string_view action = {},
                             std::function<void()> on_action = {});
 
+// A dim line under a layer's rows (Role::body, quiet, centred), Inset 16 at the sides and Gap::under_header above and
+// below: more rows than shown.
+lv_obj_t* make_layer_footnote(lv_obj_t* parent, std::string_view text);
+
 // A choice row of a layer's grouped list (EntityPicker.dc.html), Size::row tall: name (Role::item) over detail
 // (Role::body, quiet; empty: one line), both the user's own text, cut with "…"; then value (Role::body, quiet; may be
 // empty) and the check mark (accent_text) at the right. Selected: accent_fill, the name in accent_text, the check

@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/src/model/entity_options.cpp at a4cb6b61; changed: options' strings std::pmr; parse_notify_options added (the same array walk)
+// Copied from esp32-music-display components/home_assistant/src/model/entity_options.cpp at a4cb6b61; changed: options' strings std::pmr; parse_notify_options added (the same array walk); the R33 caps
 #include "home_assistant/model/entity_options.h"
 
 #include <algorithm>
@@ -108,6 +108,9 @@ shared::Result<std::vector<EntityOption>> parse_entity_options(std::string_view 
       const std::optional<std::string> entity_id = shared::get_json_string(parsed->get(), "entity_id");
       if (entity_id && is_in_domains(*entity_id, domains)) {
         const cJSON* attributes = cJSON_GetObjectItemCaseSensitive(parsed->get(), "attributes");
+        if (options.size() >= kPickerOptionsMax) {
+          return std::unexpected(shared::Error::too_large);
+        }
         EntityOption& option = options.emplace_back();
         option.entity_id = *entity_id;
         option.name = shared::get_json_string(attributes, "friendly_name").value_or(*entity_id);
@@ -142,6 +145,16 @@ shared::Result<std::vector<EntityOption>> parse_notify_options(std::string_view 
     }
     const std::string_view domain_json = services_json.substr(at, *end - at);
     if (domain_json.find("\"notify\"") != std::string_view::npos) {
+      // Only the notify domain is parsed whole, and only up to the cap. A larger element is refused when it is the
+      // notify domain (Home Assistant writes it compact) and skipped when it only mentions "notify".
+      if (domain_json.size() > kNotifyDomainMaxBytes) {
+        if (domain_json.find("\"domain\":\"notify\"") != std::string_view::npos) {
+          return std::unexpected(shared::Error::too_large);
+        }
+        at = skip_spaces(services_json, *end);
+        if (at < services_json.size() && services_json[at] == ',') at = skip_spaces(services_json, at + 1);
+        continue;
+      }
       auto parsed = shared::parse_json(domain_json);
       if (!parsed) {
         return std::unexpected(parsed.error());
@@ -151,6 +164,9 @@ shared::Result<std::vector<EntityOption>> parse_notify_options(std::string_view 
         const cJSON* service = nullptr;
         cJSON_ArrayForEach(service, services) {
           if (service->string == nullptr) continue;
+          if (options.size() >= kPickerOptionsMax) {
+            return std::unexpected(shared::Error::too_large);
+          }
           EntityOption& option = options.emplace_back();
           option.entity_id = "notify." + std::string(service->string);
           option.name = service->string;

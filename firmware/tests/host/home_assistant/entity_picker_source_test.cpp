@@ -150,3 +150,56 @@ TEST_CASE("entity_picker_source without notify in /api/services lists nothing") 
   REQUIRE(fetched.result->has_value());
   CHECK((*fetched.result)->empty());
 }
+
+namespace {
+
+std::string make_states(int count) {
+  std::string states = "[";
+  for (int index = 0; index < count; ++index) {
+    if (index > 0) states += ",";
+    states += R"({"entity_id":"script.s)" + std::to_string(index) + R"(","state":"off","attributes":{}})";
+  }
+  return states + "]";
+}
+
+std::string make_notify_services(size_t padding_bytes) {
+  return R"([{"domain":"notify","services":{"mobile_app_phone":{"name":")" + std::string(padding_bytes, 'x') +
+         R"("}}}])";
+}
+
+}  // namespace
+
+TEST_CASE("entity_picker_source: at most 2000 options; one more is too_large (R33)") {
+  CHECK(home_assistant::kPickerOptionsMax == 2000);
+  constexpr std::array<std::string_view, 1> kScripts{"script"};
+  const auto at_cap = home_assistant::parse_entity_options(make_states(2000), kScripts);
+  REQUIRE(at_cap.has_value());
+  CHECK(at_cap->size() == 2000);
+  const auto over = home_assistant::parse_entity_options(make_states(2001), kScripts);
+  REQUIRE(!over.has_value());
+  CHECK(over.error() == Error::too_large);
+
+  FakeHaConnection connection;
+  EntityPickerSource source(connection);
+  Fetched fetched;
+  source.fetch({.title = "Runs", .domains = home_assistant::kActionDomains},
+               [&fetched](shared::Result<std::vector<EntityOption>> result) { fetched.result = std::move(result); });
+  connection.resources[0].on_done(to_body(make_states(2001)));
+  REQUIRE(!fetched.result->has_value());
+  CHECK(fetched.result->error() == Error::too_large);
+}
+
+TEST_CASE("entity_picker_source: a notify domain over 64 KB is too_large before it is parsed (R33)") {
+  CHECK(home_assistant::kNotifyDomainMaxBytes == 64 * 1024);
+  CHECK(home_assistant::parse_notify_options(make_notify_services(1000)).value().size() == 1);
+  const auto over = home_assistant::parse_notify_options(make_notify_services(64 * 1024));
+  REQUIRE(!over.has_value());
+  CHECK(over.error() == Error::too_large);
+  // Another domain that only mentions "notify" is skipped, whatever its size.
+  const std::string other = R"([{"domain":"script","services":{"x":{"fields":{"notify":{}},"name":")" +
+                            std::string(70 * 1024, 'x') + R"("}}},{"domain":"notify","services":{"a":{}}}])";
+  const auto skipped = home_assistant::parse_notify_options(other);
+  REQUIRE(skipped.has_value());
+  REQUIRE(skipped->size() == 1);
+  CHECK((*skipped)[0].entity_id == "notify.a");
+}

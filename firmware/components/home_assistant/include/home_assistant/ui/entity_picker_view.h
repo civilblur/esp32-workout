@@ -19,7 +19,11 @@
 
 namespace home_assistant {
 
-enum class PickerLoad { loading, loaded, failed, logged_out };
+enum class PickerLoad { loading, loaded, failed, too_large, logged_out };
+
+// The most rows the layer builds for the filter (ruling R33; the pinned row not counted): past it, a line asks to
+// search. Search and segments still cover every option held.
+inline constexpr size_t kPickerRowsMax = 60;
 
 // What the layer holds: the options as fetched (once, until TRY AGAIN), the search and the segment.
 struct PickerEntry {
@@ -51,7 +55,8 @@ struct EntityPickerView {
   size_t selected_segment = 0;
   std::string pinned_label;            // empty: no pinned row
   bool is_pinned_selected = false;
-  std::vector<PickerRow> rows;
+  std::vector<PickerRow> rows;          // at most kPickerRowsMax
+  std::string more_text;                // under the rows when the filter left more than them: Search to see more
   std::string notice;  // in place of the rows (under the pinned row): Loading…, Nothing matches, …; empty: none
   bool is_notice_warn = false;
   Action action = Action::none;  // a button under the notice
@@ -63,7 +68,8 @@ EntityPickerView make_entity_picker_view(const PickerSpec& spec, const PickerEnt
 // The copy word for an entity's state (On, Off, Playing, Unavailable, …); empty for one without a word.
 std::string_view to_entity_state_text(std::string_view state);
 
-// The load a failed fetch leaves: logged_out for auth_rejected (no session), else failed (TRY AGAIN; too_large too).
+// The load a failed fetch leaves: logged_out for auth_rejected (no session), too_large for a list past the caps
+// (TRY AGAIN, its own words), else failed (TRY AGAIN).
 PickerLoad to_failed_load(shared::Error error);
 
 }  // namespace home_assistant

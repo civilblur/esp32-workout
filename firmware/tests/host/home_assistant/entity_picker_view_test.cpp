@@ -173,8 +173,7 @@ TEST_CASE("entity_picker_view: loading shows Loading… under the search, the pi
   CHECK(view.action == EntityPickerView::Action::none);
 }
 
-TEST_CASE("entity_picker_view: a failed fetch says so in warn with TRY AGAIN; too_large is one") {
-  CHECK(home_assistant::to_failed_load(Error::too_large) == PickerLoad::failed);
+TEST_CASE("entity_picker_view: a failed fetch says so in warn with TRY AGAIN") {
   CHECK(home_assistant::to_failed_load(Error::network_unreachable) == PickerLoad::failed);
   CHECK(home_assistant::to_failed_load(Error::protocol_invalid) == PickerLoad::failed);
   CHECK(home_assistant::to_failed_load(Error::auth_rejected) == PickerLoad::logged_out);
@@ -231,4 +230,48 @@ TEST_CASE("entity_picker_view: a state without a copy word shows nothing") {
   CHECK(home_assistant::to_entity_state_text("unknown") == "Unknown");
   CHECK(home_assistant::to_entity_state_text("2026-12-24T18:00:00").empty());
   CHECK(home_assistant::to_entity_state_text("").empty());
+}
+
+TEST_CASE("entity_picker_view: a list past the caps says so truthfully, with TRY AGAIN") {
+  CHECK(home_assistant::to_failed_load(Error::too_large) == PickerLoad::too_large);
+  const EntityPickerView view = make_entity_picker_view(make_runs_spec(), {.load = PickerLoad::too_large});
+  CHECK(view.notice == "Too many entities to list");
+  CHECK(view.is_notice_warn);
+  CHECK(view.action == EntityPickerView::Action::try_again);
+  CHECK(view.rows.empty());
+}
+
+TEST_CASE("entity_picker_view: at most 60 rows, then a line asks to search; search still finds the rest") {
+  std::vector<EntityOption> scripts;
+  for (int index = 0; index < 100; ++index) {
+    const std::string number = (index < 10 ? "0" : "") + std::to_string(index);
+    scripts.push_back(make_option("script.s" + number, "Script " + number));
+  }
+  PickerEntry entry = make_loaded(scripts);
+  EntityPickerView view = make_entity_picker_view(make_runs_spec(), entry);
+  CHECK(home_assistant::kPickerRowsMax == 60);
+  CHECK(view.rows.size() == 60);
+  CHECK(view.more_text == "Search to see more");
+  CHECK(view.notice.empty());
+  entry.search_text = "Script 99";
+  view = make_entity_picker_view(make_runs_spec(), entry);
+  REQUIRE(view.rows.size() == 1);
+  CHECK(view.rows[0].option_index == 99);
+  CHECK(view.more_text.empty());
+
+  entry = make_loaded(std::vector<EntityOption>(scripts.begin(), scripts.begin() + 60));
+  view = make_entity_picker_view(make_runs_spec(), entry);
+  CHECK(view.rows.size() == 60);
+  CHECK(view.more_text.empty());
+}
+
+TEST_CASE("entity_picker_view: the pinned row is not one of the 60") {
+  std::vector<EntityOption> sensors;
+  for (int index = 0; index < 61; ++index) {
+    sensors.push_back(make_option("binary_sensor.s" + std::to_string(100 + index), "Sensor " + std::to_string(100 + index)));
+  }
+  const EntityPickerView view = make_entity_picker_view(make_presence_spec(), make_loaded(sensors));
+  CHECK(view.pinned_label == "None");
+  CHECK(view.rows.size() == 60);
+  CHECK(view.more_text == "Search to see more");
 }

@@ -1,8 +1,9 @@
 // open_entity_picker: see home_assistant/ui/entity_picker_page.h. EntityPicker.dc.html: the header (the title, ×), the
 // search field (CLEAR while it holds text), the segments (ALL first; sideways scrolling), the pinned None row, then
 // the rows (name, entity id, state where the spec shows states, the check on the chosen one) or a notice in their
-// place (Loading…, Nothing matches, Can't reach Home Assistant with TRY AGAIN, Log in to Home Assistant first with
-// LOG IN). The keyboard docks across the screen's bottom (ui_kit::open_search_layer).
+// place (Loading…, Nothing matches, Can't reach Home Assistant or Too many entities to list with TRY AGAIN, Log in to
+// Home Assistant first with LOG IN); at most kPickerRowsMax rows, then Search to see more. The keyboard docks across
+// the screen's bottom (ui_kit::open_search_layer).
 #include "home_assistant/ui/entity_picker_page.h"
 
 #include <memory>
@@ -139,6 +140,7 @@ void render_rows(const std::shared_ptr<PickerState>& state, const EntityPickerVi
                                             [weak, index = row.option_index] { pick(weak, index); });
     if (row.is_selected) selected = made;
   }
+  if (!view.more_text.empty()) ui_kit::make_layer_footnote(holder, view.more_text);  // R33: at most kPickerRowsMax
   // The first rows open at the chosen one (NERV OS: a long list shows the choice).
   if (!state->is_scrolled_to_selected) {
     state->is_scrolled_to_selected = true;

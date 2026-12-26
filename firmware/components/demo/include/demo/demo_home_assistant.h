@@ -41,6 +41,7 @@ class DemoHomeAssistant {
   bool asks_two_factor = false;   // the right credentials get the `mfa` step
   bool is_discoverable = true;    // mDNS finds kDemoHaUrl (else nothing)
   bool has_huge_states = false;   // /api/states is longer than 2 MB (a very large install): too_large
+  uint32_t extra_scripts = 0;     // that many more scripts in /api/states ("Script 001", …): a long picker
   uint32_t reply_delay_ms = 300;  // each HTTP reply and socket message
   uint32_t search_ms = 1500;      // FIND's search
 

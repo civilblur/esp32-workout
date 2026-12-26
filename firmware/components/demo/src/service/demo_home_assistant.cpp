@@ -1,6 +1,7 @@
 // DemoHomeAssistant: see demo/demo_home_assistant.h.
 #include "demo/demo_home_assistant.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "shared/model/json.h"
@@ -81,8 +82,15 @@ home_assistant::HttpResponse DemoHomeAssistant::answer(const home_assistant::Htt
   }
   if (path == "/auth/revoke") return make_reply(200, "");
   if (path == "/api/states") {
-    if (!has_huge_states) return make_reply(200, kStates);
-    std::string huge(kStates);
+    std::string states(kStates);
+    for (uint32_t index = 1; index <= extra_scripts; ++index) {
+      std::string number = std::to_string(index);
+      number.insert(0, 3 - std::min<size_t>(3, number.size()), '0');
+      states.insert(states.size() - 1, R"(,{"entity_id":"script.extra_)" + number + R"(","state":"off",)"
+                                       R"("attributes":{"friendly_name":"Script )" + number + R"("}})");
+    }
+    if (!has_huge_states) return make_reply(200, states);
+    std::string huge(states);
     huge.append(kHugeStatesBytes - huge.size(), ' ');
     return make_reply(200, huge);
   }

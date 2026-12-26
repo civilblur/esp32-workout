@@ -79,8 +79,10 @@ COPY(ha_save_failed, "Couldn't save the login. Try again.", "Couldn't save the l
 COPY(ha_erase_failed, "Logged out. The stored login couldn't be erased.", "Logged out. The stored login couldn't be erased.", "Logged out. The stored login couldn't be erased.")
 // The entity picker (GLOSSARY "Entity picker", EntityPicker.dc.html): the pinned row, the segments (shown upper case;
 // BUTTON holds button and input_button; ACTIVE and AVAILABLE a media player picker's), the search field's CLEAR and
-// what shows in place of the rows. The search field's placeholder is search; TRY AGAIN is try_again; the failed
-// line is ha_cant_reach; the logged-out button is ha_log_in. Titles: the label of the row that opened the picker.
+// what shows in place of the rows (picker_too_many: Home Assistant's list is past the picker's caps) and under them
+// (picker_search_for_more: more match than the rows shown). The search field's placeholder is search; TRY AGAIN is
+// try_again; the failed line is ha_cant_reach; the logged-out button is ha_log_in. Titles: the label of the row that
+// opened the picker.
 COPY(picker_none, "None", "None", "None")
 COPY(picker_all, "All", "All", "All")
 COPY(picker_script, "Script", "Script", "Script")
@@ -94,6 +96,8 @@ COPY(picker_loading, "Loading…", "Loading…", "Loading…")
 COPY(picker_nothing_matches, "Nothing matches", "Nothing matches", "Nothing matches")
 COPY(picker_empty, "None found in Home Assistant", "None found in Home Assistant", "None found in Home Assistant")
 COPY(picker_log_in_first, "Log in to Home Assistant first", "Log in to Home Assistant first", "Log in to Home Assistant first")
+COPY(picker_too_many, "Too many entities to list", "Too many entities to list", "Too many entities to list")
+COPY(picker_search_for_more, "Search to see more", "Search to see more", "Search to see more")
 // The rows that open a picker (plan 6b, 6c); the simulator's pickers use them now.
 COPY(ha_presence_sensor, "Presence sensor", "Presence sensor", "Presence sensor")
 COPY(ha_runs, "Runs", "Runs", "Runs")

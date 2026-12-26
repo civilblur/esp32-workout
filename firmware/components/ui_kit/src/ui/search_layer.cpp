@@ -151,4 +151,13 @@ lv_obj_t* make_layer_notice(lv_obj_t* parent, std::string_view text, Tone tone, 
   return notice;
 }
 
+lv_obj_t* make_layer_footnote(lv_obj_t* parent, std::string_view text) {
+  lv_obj_t* box = stack(parent, Gap::paragraph);
+  lv_obj_set_style_pad_hor(box, kLayerSidePx, 0);
+  lv_obj_set_style_pad_ver(box, gap(Gap::under_header), 0);
+  lv_obj_t* words = paragraph(box, Role::body, text, Tone::quiet);
+  lv_obj_set_style_text_align(words, LV_TEXT_ALIGN_CENTER, 0);
+  return box;
+}
+
 }  // namespace ui_kit

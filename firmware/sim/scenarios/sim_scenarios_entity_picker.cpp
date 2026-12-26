@@ -12,8 +12,11 @@
 //   picker.cleared     CLEAR: the field empty again, every row back
 //   picker.loading     Home Assistant not answering yet: Loading…
 //   picker.failed      Home Assistant unreachable: Can't reach Home Assistant, TRY AGAIN
-//   picker.too_large   /api/states over 2 MB: refused without a crash, TRY AGAIN (Review Focus 6a)
+//   picker.too_large   /api/states over 2 MB: refused without a crash, Too many entities to list, TRY AGAIN
+//                      (Review Focus 6a)
 //   picker.retried     TRY AGAIN after the reply fits again: the rows
+//   picker.many        100 more scripts: 60 rows, then Search to see more (R33)
+//   picker.many_searched  the same, searched: an entity past the 60 found
 //   picker.logged_out  no session: Log in to Home Assistant first, LOG IN, no search field
 //   picker.log_in      LOG IN: the layer closes, the Home Assistant page opens
 //   picker.media       MEDIA PLAYER: ALL / ACTIVE / AVAILABLE, states; ACTIVE chosen: the one playing
@@ -277,7 +280,8 @@ void open_failed() {
 void open_too_large() {
   open_picker({.ha = {.is_logged_in = true}}, make_runs_spec(), std::nullopt, kAnswerMs,
               [](demo::DemoHomeAssistant& ha) { ha.has_huge_states = true; });
-  expect_text(get_words(copy::CopyId::ha_cant_reach));
+  expect_text(get_words(copy::CopyId::picker_too_many));
+  expect_no_text(get_words(copy::CopyId::ha_cant_reach));
   expect_text(get_words(copy::CopyId::try_again));
   expect_no_text("Workout music");
   check_page("picker too large");
@@ -291,6 +295,44 @@ void open_retried() {
   expect_text("Workout music");
   expect_no_text(get_words(copy::CopyId::try_again));
   check_page("picker retried");
+}
+
+// The rows part scrolled to its end, where `last` is: shown inside the rows part.
+void scroll_rows_to(std::string_view last) {
+  lv_obj_t* label = find_in_layer(last);
+  lv_obj_t* rows = label != nullptr ? lv_obj_get_parent(label) : nullptr;
+  while (rows != nullptr && !lv_obj_has_flag(rows, LV_OBJ_FLAG_SCROLLABLE)) rows = lv_obj_get_parent(rows);
+  if (rows == nullptr) {
+    expect(false, "no '" + std::string(last) + "' in a rows part");
+    return;
+  }
+  lv_obj_scroll_to_y(rows, lv_obj_get_scroll_y(rows) + lv_obj_get_scroll_bottom(rows), LV_ANIM_OFF);
+  settle();
+  lv_area_t shown;
+  lv_area_t part;
+  lv_obj_get_coords(label, &shown);
+  lv_obj_get_coords(rows, &part);
+  expect(shown.y1 >= part.y1 && shown.y2 <= part.y2, "'" + std::string(last) + "' is not in view at the end");
+}
+
+void open_many() {
+  open_picker({.ha = {.is_logged_in = true}}, make_runs_spec(), std::nullopt, kAnswerMs,
+              [](demo::DemoHomeAssistant& ha) { ha.extra_scripts = 100; });
+  expect_text("Script 001");
+  scroll_rows_to(get_words(copy::CopyId::picker_search_for_more));
+  expect_text("Script 057");  // the 60th row
+  expect_no_text("Script 058");
+  expect_no_text("Workout music");  // past the 60 rows (R33)
+  check_page("picker many");
+}
+
+void open_many_searched() {
+  open_picker({.ha = {.is_logged_in = true}}, make_runs_spec(), std::nullopt, kAnswerMs,
+              [](demo::DemoHomeAssistant& ha) { ha.extra_scripts = 100; });
+  type_search("workout");
+  expect_text("Workout music");  // search covers every option held
+  expect_no_text(get_words(copy::CopyId::picker_search_for_more));
+  check_page("picker many searched");
 }
 
 void open_logged_out() {
@@ -358,6 +400,8 @@ void add_sim_scenarios_entity_picker(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "picker.failed", open_failed);
   add_sim_scenario(scenarios, "picker.too_large", open_too_large);
   add_sim_scenario(scenarios, "picker.retried", open_retried);
+  add_sim_scenario(scenarios, "picker.many", open_many);
+  add_sim_scenario(scenarios, "picker.many_searched", open_many_searched);
   add_sim_scenario(scenarios, "picker.logged_out", open_logged_out);
   add_sim_scenario(scenarios, "picker.log_in", open_log_in);
   add_sim_scenario(scenarios, "picker.media", open_media);
