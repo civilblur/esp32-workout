@@ -365,6 +365,7 @@ void add_sim_scenarios_display(std::vector<SimScenario>& scenarios) {
     lv_obj_t* list = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 1), 0);
     lv_obj_scroll_to_y(list, lv_obj_get_scroll_y(list) + lv_obj_get_scroll_bottom(list), LV_ANIM_OFF);
     settle();
+    lv_tick_inc(60'000);  // nobody touched the screen for a minute, as in display.dark
     get_screen().write_schedule({true, 9 * 60, 10 * 60});
     settle();
   });
