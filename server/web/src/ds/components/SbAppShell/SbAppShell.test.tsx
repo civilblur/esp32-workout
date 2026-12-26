@@ -292,3 +292,17 @@ test('390 px: a page with hidePill has none', () => {
   render(shell({ pill, children: <SbPage title="Stats" hidePill>body</SbPage> }));
   expect(screen.queryByRole('link', { name: pill.ariaLabel })).not.toBeInTheDocument();
 });
+
+test("the rail's MENU layer has the pill, marked there too; a tap closes the menu and goes", async () => {
+  setTestWidth(1000);
+  const onNavigate = vi.fn((_href: string, event: { preventDefault(): void }) => event.preventDefault());
+  render(shell({ pill: { ...pill, current: true }, onNavigate }));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Open menu' }));
+  const menu = within(screen.getByRole('dialog'));
+  const link = menu.getByRole('link', { name: pill.ariaLabel });
+  expect(link).toHaveAttribute('aria-current', 'page');
+  await user.click(link);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('/session', expect.anything()));
+});

@@ -327,6 +327,16 @@ describe('the session pill', () => {
     expect(pill()).not.toBeInTheDocument();
   });
 
+  test("phone: another routine's session page keeps it, as its header names that routine", async () => {
+    const other = seedRecords.find((r) => r.kind === 'routine' && r.data.name === 'Routine A')!;
+    const { user } = await open(`/session?routine=${other.id}&variant=1`, 390, { changes });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Routine A');
+    expect(pill()!.closest('[data-part="bar"]')).toBeInTheDocument();
+    await user.click(pill()!);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Routine B');
+    expect(pill()).not.toBeInTheDocument();
+  });
+
   test.each([1280, 390])('%i px: none without a running session', async (width) => {
     await open('/', width);
     expect(screen.queryByRole('link', { name: /^Running session/ })).not.toBeInTheDocument();

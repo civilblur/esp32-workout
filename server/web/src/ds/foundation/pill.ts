@@ -4,6 +4,7 @@ import './pill.css';
 
 /** The session pill: a link, in the accent behind a dot, to what runs now; every page shows it. */
 export interface SbPill {
+  /** Where a top bar cuts a long one, the part from its last `·` stays whole. */
   label: string;
   /** What stands for `label` where a phone's top bar has a back link or an action and no room for it (`B1`).
    * @default undefined */

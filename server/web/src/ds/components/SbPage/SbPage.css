@@ -178,6 +178,11 @@
     gap: 0;
   }
 
+  /* The label's name and its variant, side by side: only the name is cut. */
+  [data-component="SbPage"] [data-part="pill-words"] {
+    display: flex;
+  }
+
   [data-component="SbPage"] [data-part="pill-short"] {
     display: none;
   }

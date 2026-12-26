@@ -10,12 +10,14 @@ import { runningSession, type RunningSession } from '../model/summary';
 
 /** Redraws when the running session stops (its newest set turns the session gap old), without waiting for a pull. */
 export function useRedrawAt(atMs: number | undefined): void {
-  const [, redraw] = useState(0);
+  // Counted up by the timer, which is then set again while the end has not come: the server's offset moves with each
+  // exchange, and a timer can fire a little early.
+  const [fired, redraw] = useState(0);
   useEffect(() => {
     if (atMs === undefined) return;
     const timer = setTimeout(() => redraw((n) => n + 1), Math.max(0, atMs - serverNow()));
     return () => clearTimeout(timer);
-  }, [atMs]);
+  }, [atMs, fired]);
 }
 
 export interface ShownSession extends RunningSession {

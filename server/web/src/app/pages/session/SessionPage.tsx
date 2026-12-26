@@ -65,8 +65,8 @@ export function SessionPage({ route }: { route: SessionRoute }) {
       height={wide ? 'auto' : 'full'}
       bodyPx={wide ? undefined : 'none'}
       bodyPy={wide ? undefined : 'none'}
-      // The header says the routine and variant itself.
-      hidePill
+      // The running session's header names it itself; another routine's, not started, keeps the way back to it.
+      hidePill={running}
     >
       {wide ? (
         // Two columns at every wide width, the rail's included: the form never wraps under the list (R5).

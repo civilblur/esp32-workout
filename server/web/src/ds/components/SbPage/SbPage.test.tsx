@@ -7,6 +7,7 @@ import { setPrefersMotion, setTestWidth } from '../../../../test/setup';
 import { delayValues, durationValues } from '../../tokens/values';
 import { SbButton } from '../SbButton';
 import { SbCard } from '../SbCard';
+import { SbPillContext } from '../../foundation/pill';
 import { SbScroll } from '../SbScroll';
 import { SbPage, type SbPageProps } from './SbPage';
 
@@ -246,4 +247,21 @@ test("wide, the sticky header's height is its scroller's scroll padding, so a fo
   expect(shell).toMatch(/\[data-width="wide"\] > \[data-part="content"\] > \[data-component="SbScroll"\] \{\s*scroll-padding-block-start: var\(--sb-page-header-size, 0px\);/);
   unmount();
   expect(scroller.style.getPropertyValue('--sb-page-header-size')).toBe('');
+});
+
+test('a long name in the pill is cut before its last dot: the variant is always whole', () => {
+  setTestWidth(390);
+  const label = 'A very long routine name ·\u00a0B1';
+  render(
+    <SbPillContext value={{ label, ariaLabel: 'Running session' }}>
+      <SbPage title="Stats">body</SbPage>
+    </SbPillContext>,
+  );
+  const words = part('pill-words')!;
+  const [name, variant] = Array.from(words.children);
+  expect(words.textContent).toBe(label);
+  expect(name).toHaveClass('truncate');
+  expect(variant).not.toHaveClass('truncate');
+  expect(variant).toHaveClass('flex-none');
+  expect(variant!.textContent).toBe(' ·\u00a0B1');
 });

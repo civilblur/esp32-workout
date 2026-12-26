@@ -71,24 +71,34 @@ const STAGGERED = 8;
 /** A page enters for as long as its last staggered section takes. */
 const ENTER_MS = (STAGGERED - 1) * delayValues.stagger + durationValues.medium;
 
-/** Both its words are drawn; the bar's CSS shows one of them. */
-const pillBody = ({ label, shortLabel }: SbPill) => (
-  <>
-    <span aria-hidden className="sb-pill-dot" />
-    <span data-part="pill-words" className="min-w-0">
-      <SbText variant="label" tone="inherit" truncate>
-        {label}
-      </SbText>
-    </span>
-    {shortLabel && (
-      <span data-part="pill-short">
-        <SbText variant="label" tone="inherit">
-          {shortLabel}
+/** Both its forms are drawn; the bar's CSS shows one of them. */
+const pillBody = ({ label, shortLabel }: SbPill) => {
+  // Where a long label is cut, its part from the last dot (the variant) stays whole.
+  const dot = label.lastIndexOf('·');
+  const cut = dot > 0 ? dot - 1 : label.length;
+  return (
+    <>
+      <span aria-hidden className="sb-pill-dot" />
+      <span data-part="pill-words" className="min-w-0">
+        <SbText variant="label" tone="inherit" truncate>
+          {label.slice(0, cut)}
         </SbText>
+        {cut < label.length && (
+          <SbText variant="label" tone="inherit" className="flex-none whitespace-pre">
+            {label.slice(cut)}
+          </SbText>
+        )}
       </span>
-    )}
-  </>
-);
+      {shortLabel && (
+        <span data-part="pill-short">
+          <SbText variant="label" tone="inherit">
+            {shortLabel}
+          </SbText>
+        </span>
+      )}
+    </>
+  );
+};
 
 /**
  * A page's header and padding: the header row when wide, else the 56 px top bar. When it appears (a navigation), its
