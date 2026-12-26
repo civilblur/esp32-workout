@@ -24,7 +24,10 @@ TOPS_ONLY = set()  # keys that compare their line tops only
 FIXED = {"row_trailing": 22,  # a list row's trailing text ("Joining…"): the body role's line box
          "muscle_picture": 120,  # the box standing in for an exercise picture: Size::picture square
          "boot_heading": 16,  # the boot screen's status line heading: the label role's line box
-         "boot_reticle": 232}  # the boot screen's reticle box (Boot.dc.html)
+         "boot_reticle": 232,  # the boot screen's reticle box (Boot.dc.html)
+         "labelled_value": 22,  # a labelled row's value, under its label: the body role's line box
+         "labelled_state": 22,  # a labelled row's state before the chevron: the body role's line box
+         "slider_column": 42}  # a slider column: the label role's 16 + Gap::tight 4 + the body value's 22
 # Keys with no one height: a minimum.
 AT_LEAST = {}
 # Keys whose records are square.
