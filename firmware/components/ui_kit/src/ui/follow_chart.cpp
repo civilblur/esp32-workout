@@ -52,7 +52,7 @@ void place(const Chart& data) {
   lv_obj_set_pos(data.floor_word, kYWordsEndPx - text_width(Role::label, spec.floor_text), floor_top);
   const auto get_x = [](const std::string& word, int32_t centre_x) {
     const int32_t width = text_width(Role::label, word);
-    return std::clamp(centre_x - width / 2, 0, kFollowChartWidthPx - width);
+    return std::clamp<int32_t>(centre_x - width / 2, 0, kFollowChartWidthPx - width);
   };
   const int32_t zero_x = get_x(spec.zero_text, kFollowChartLeftPx);
   const int32_t max_x = get_x(spec.max_text, spec.max_x);
