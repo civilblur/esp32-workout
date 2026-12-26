@@ -88,3 +88,7 @@ export interface ExerciseSeriesReply {
     session_id: string | null;
   }[];
 }
+
+export interface PictureReply {
+  picture_id: string;
+}

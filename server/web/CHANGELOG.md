@@ -9,6 +9,8 @@
 
 ### Added
 
+- Server time: the API client reads every reply's `X-Server-Time-Ms`, and `src/model/serverClock.ts` gives `serverNow()`
+  (the browser's clock plus the median of the last 5 offsets). `ApiClient.uploadPicture`, `pictureUrl`.
 - Tablet (900–1279 px): the side menu folds to a 96 px menu rail (icons over 12 px labels) whose MENU opens the side
   menu itself as a layer from the left. Wherever a list and its editor do not fit side by side (the exercises under
   976 px of column, a routine's rows and selected exercise under 928 px) the editor is a panel from the right over the
