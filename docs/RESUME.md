@@ -1,6 +1,6 @@
 # Resume point
 
-Updated 2026-12-26: plan 6b (screen rules: light follow and presence) built on branch `plan-6b`, not merged.
+Updated 2026-12-26: plan 6b (screen rules: light follow and presence) merged to main (79eb084), pushed.
 Before: plan 6a (device Home Assistant core) merged to main; plan 5 merged, board paired, tidy HOME, web e2e and drag
 reorder merged.
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH";
@@ -56,18 +56,23 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   checkpoint (host suite, both sim shot runs, `device.sh build`) is the controller's, through the test queue. The
   board steps are not run in this plan run (R10): see "Needs the board (plan 6a)" below.
 
-- **Plan 6b, screen rules: built and reviewed per task on branch `plan-6b`, not merged** (no push; plan
+- **Plan 6b, screen rules: merged to main 79eb084 (tested commit 3d031dd; the merge adds only docs)** (plan
   `docs/superpowers/plans/2026-12-25-home-assistant.md`, ledger
   `.superpowers/sdd/2026-12-25-home-assistant/progress.md`, rulings R1–R19; `docs/features/display.md`). Light follow
   (screen follows a chosen light, off with it at night) and the presence sensor (a vacant room turns the screen off,
   first; Home Assistant down or the sensor unavailable = presence unknown, owner 2026-12-26), with their pages under
   Settings → SCREEN. The sensor, light and reference max are in NVS `display` until 6c's `ha_settings` record: 6c must
   move them, or the owner's picks are lost.
-  Proven: host tests 1051/1051; sim: changed scenarios dark + light, `display.*` / `picker.*` / `ha.*` 83 shots, 0
-  failed; UX review of the mockups and of the built shots, findings fixed.
-  Board: see the 6b report.
+  Proven on 3d031dd: host tests 1055/1055; sim shots 247 scenarios, 0 failed, dark and light; layout check and the
+  wake overlay walk pass; `device.sh build` ok (45 % of the app partition free); final whole-branch review and its fix
+  wave done; UX review of the mockups and of the built shots, findings fixed.
+  Board (runs 3d031dd = main's code): boot ok, 0 crashes, synced, `ha: socket auth ok`, memory above the floor.
+  Presence set to `binary_sensor.est_presence_lite_1_occupancy` and seen; light follow's watch ran, light set back to
+  None. 👉 Owner walk on the board: leave the room until the screen goes off and come back (it wakes); restart Home
+  Assistant (the screen follows the other rules, never "absent"); pick your own light under Settings → SCREEN →
+  Light follow and turn it off and on.
   Next: plan 6c (music, trigger buttons, settings records, notifications; copy map
-  `docs/superpowers/plans/2026-12-25-home-assistant-copy-map-6c-6e.md` on main), after 6b merges.
+  `docs/superpowers/plans/2026-12-25-home-assistant-copy-map-6c-6e.md` on main).
   👉 Owner, open (`docs/features/display.md` → "For the owner"): light off turns the screen off only at night?; keep
   the light's last level however long Home Assistant is gone?; with Never, a vacant room goes dark after 30 s?;
   `OFF` / `ON` in capitals on the readout?; auto-dim barely visible at 10 % brightness.
