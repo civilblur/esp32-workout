@@ -1,0 +1,24 @@
+# SbSplitButton
+
+A button in two parts (GLOSSARY "Split button"): the main action, and a chevron that opens a small menu of the rarer
+actions for the same thing above it. Layer: elements.
+
+```tsx
+<SbSplitButton
+  label={copy.session.logSet(3)}
+  onClick={logSet}
+  menuLabel={copy.session.moreForSet}
+  menu={<UndoItem />}
+  menuDisabled={last === null}
+/>
+```
+
+- `label` and `onClick`: the main part (`LOG SET 3`). `disabled` turns it off.
+- `menuLabel`: the read-out name of the chevron part and of its menu. `menu`: the items, each with `role="menuitem"`;
+  the page draws them. `menuDisabled`: the chevron opens nothing (nothing to undo yet).
+- DESIGN-LANGUAGE "Menus": the menu opens above the bar, at its end, at most 22rem wide, and leaves the page visible. A
+  tap outside, Escape (the focus goes back to the chevron), the chevron again or a click on an item closes it; Tab
+  out of it too. Opening focuses the first item; the arrow keys, Home and End move between them.
+- 56 px high, the accent outline and fade, as the mockup's LOG button. Hover, pressed and focus:
+  `foundation/stateLayer.css`.
+- Types: `SbSplitButtonProps` (`SbSplitButton.tsx`).

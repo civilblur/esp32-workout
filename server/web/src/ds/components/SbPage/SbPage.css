@@ -141,6 +141,33 @@
     min-width: 0;
   }
 
+  /* A label over the title (`titleLabel`): after the back link, taking the room up to the bar's end, each cut on one
+     line. */
+  [data-component="SbPage"] > [data-part="bar"] > [data-part="titles"] {
+    flex: 1 1 0;
+    gap: 0;
+  }
+
+  /* `height="full"`: the shell's scroller's height reaches the column, where a growing section takes what is left. */
+  [data-component="SbPage"][data-height="full"] {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  [data-component="SbPage"][data-height="full"] > [data-part="body"] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  [data-component="SbPage"][data-height="full"] [data-part="column"] {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+  }
+
   [data-component="SbPage"] [data-part="back"] {
     display: flex;
     /* A long parent's name takes two lines, then an ellipsis: it gives way to the status and the action. */

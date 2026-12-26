@@ -1,0 +1,117 @@
+/**
+ * The shared form (`WebSession.dc.html`): the exercise, SET n OF m with its bars, WEIGHT and REPS, and the split LOG
+ * button whose menu undoes the exercise's last set. Wide a cut card beside the list, else fixed under it.
+ */
+import { useId } from 'react';
+
+import { SbBox, SbCard, SbHeading, SbIcon, SbSplitButton, SbStepper, SbText } from '../../../ds';
+import { formatKg } from '../../../model/kg';
+import { MAX_REPS, MAX_WEIGHT_G, WEIGHT_STEP_G } from '../../../model/session';
+import { copy } from '../../copy';
+import type { SessionModel } from './useSessionModel';
+
+const words = copy.session;
+
+export function SessionForm({ model, wide }: { model: SessionModel; wide: boolean }) {
+  const titleId = useId();
+  const weightId = useId();
+  const repsId = useId();
+  const row = model.rows[model.selected];
+  const { form, setNumber, lastSet } = model;
+  if (!row || !form) return null;
+  const setLabel = setNumber <= row.sets ? words.setOf(setNumber, row.sets) : words.setExtra(setNumber);
+  const lastDetail = lastSet && words.setDetail(formatKg(lastSet.weightG), lastSet.reps);
+
+  const body = (
+    <SbBox direction="column" grow>
+      <SbBox direction="column" gap="xs" pe={wide ? 'md' : undefined}>
+        <SbHeading level={2} variant="headline" id={titleId} className="wrap-anywhere">
+          {row.exercise.name}
+        </SbHeading>
+        <SbBox direction="row" align="center" gap="sm">
+          <SbText variant="label" tone="accent">
+            {setLabel}
+          </SbText>
+          <span aria-hidden="true" className="flex gap-sb-2xs">
+            {Array.from({ length: row.sets }, (_, k) => {
+              const fill = k < row.done ? 'bg-sb-on-surface' : k === row.done ? 'bg-sb-accent' : 'bg-sb-disabled';
+              return <span key={k} className={`h-1 ${wide ? 'w-6' : 'w-5'} ${fill}`} />;
+            })}
+          </span>
+        </SbBox>
+      </SbBox>
+      <div className="mt-sb-lg grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-sb-xs gap-y-sb-sm">
+        <SbText id={weightId} variant="label" tone="description">
+          {words.weight}
+        </SbText>
+        <SbStepper
+          label={words.weight}
+          aria-labelledby={weightId}
+          size="xl"
+          value={form.weightG}
+          onValueChange={model.setWeight}
+          min={0}
+          max={MAX_WEIGHT_G}
+          step={WEIGHT_STEP_G}
+          format={formatKg}
+          unit={words.kg}
+          lessLabel={words.lowerWeight}
+          moreLabel={words.raiseWeight}
+          className="w-52"
+        />
+        <SbText id={repsId} variant="label" tone="description">
+          {words.reps}
+        </SbText>
+        <SbStepper
+          label={words.reps}
+          aria-labelledby={repsId}
+          size="xl"
+          value={form.reps}
+          onValueChange={model.setReps}
+          min={0}
+          max={MAX_REPS}
+          lessLabel={words.fewerReps}
+          moreLabel={words.moreReps}
+          className="w-52"
+        />
+      </div>
+      <SbBox direction="column" pt="lg" className="mt-auto">
+        <SbSplitButton
+          label={words.logSet(setNumber)}
+          onClick={model.logSet}
+          menuLabel={words.moreForSet}
+          menuDisabled={lastSet === null}
+          menu={
+            lastSet && (
+              <button
+                type="button"
+                role="menuitem"
+                aria-label={words.undoSetLabel(row.done, lastDetail!)}
+                onClick={model.undo}
+                className="sb-state-layer flex h-14 w-full items-center gap-sb-sm px-sb-md text-start"
+              >
+                <SbIcon name="undo" />
+                <SbText variant="label" size="sm" className="grow">
+                  {words.undoSet(row.done)}
+                </SbText>
+                <SbText variant="body" tone="description" className="tabular-nums">
+                  {lastDetail}
+                </SbText>
+              </button>
+            )
+          }
+        />
+      </SbBox>
+    </SbBox>
+  );
+
+  return wide ? (
+    <SbCard aria-labelledby={titleId} className="min-w-0">
+      {body}
+    </SbCard>
+  ) : (
+    <section aria-labelledby={titleId} className="flex flex-none flex-col p-sb-md">
+      {body}
+    </section>
+  );
+}

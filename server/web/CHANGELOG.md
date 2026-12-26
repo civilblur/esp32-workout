@@ -9,6 +9,17 @@
 
 ### Added
 
+- The session page (`/session`, `/session?routine=<id>&variant=<n>`; `src/app/pages/session/`): IN PROGRESS or NOT
+  STARTED over the routine, the segmented variant switch, the exercises (set bars, variant tags) and the form (SET n OF
+  m, WEIGHT and REPS, the split LOG button with UNDO in its menu). LOG SET, UNDO and a running session's variant go
+  through the web outbox; LOG is inert for 1 s after a set and while a write is on its way. Wide (the menu rail's
+  width too) the list and the form side by side; medium and phone the list scrolls over the form. While it is shown
+  the replica is refreshed every 15 s (`useQuickRefresh`). Routes `session` and `session_detail` (`/sessions/<id>`,
+  its page still to come).
+- `SbSplitButton` (elements): the main action and a chevron part that opens a menu above it (an outside tap, Escape,
+  a second tap or an item closes it). Icons `chevronUp`, `chevronDown`, `undo`.
+- `SbPage`: `titleLabel` and `titleLabelTone` (a label over a row-sized title, wide and in the top bar after `back`),
+  `height="full"` (as high as the shell's scroller), `bodyPy`, and `SbPageLink.ariaLabel`.
 - The session rules, ported from the board (`src/model/session.ts`): the exercise list, the selected exercise, the
   prefill, what a logged set writes, UNDO's set, the rest and its end, and a set correction. `Session.rest` and
   `LoggedSet.corrects`.

@@ -150,12 +150,17 @@ names only and never appear in a token name.
 | `key`, `header`, `primary` | A column's identity, header text, and whether it is the row's main value |
 | `footer` | The free slot fixed under a layer's body |
 | `lessLabel`, `moreLabel`, `confirmLabel` | The names of the −, + and action buttons (regions `less`, `more`, `confirm`) |
+| `menu` | A split button's menu: its items (`role="menuitem"`) in a free slot |
+| `menuLabel` | The read-out name of a split button's chevron part and of its menu |
+| `menuDisabled` | A split button's chevron part opens nothing |
+| `titleLabel`, `titleLabelTone` | A label over a page's title (IN PROGRESS), and its colour role |
 
 **Layouts:** `brand` (the product's name), `nav` (the side menu's items; `SbNavItem`), `phoneNav` (the tab bar's),
 `navLabel`, `foot` (the free slot at the side menu's bottom), `current` (the item of the page shown), `href`,
-`onNavigate` (a plain click on an internal link; `SbNavigate`), `back`, `breadcrumb` (`SbPageLink`), `status` (what is
-so about the page), `actions` (its free slot), `titlePlacement` (`hidden`, `bar`, `body`), `media` (a free slot for a picture or icon beside the title), `description` (the line
-under the title), `bodyPx` (the body's side padding), `bodyPy` (a card body's padding above and below; `none`). Parts: `side`,
+`onNavigate` (a plain click on an internal link; `SbNavigate`), `back`, `breadcrumb` (`SbPageLink`; its `ariaLabel`
+is the link's read-out name), `status` (what is so about the page), `actions` (its free slot), `titlePlacement` (`hidden`, `bar`, `body`), `media` (a free slot for a picture or icon beside the title), `description` (the line
+under the title), `bodyPx` (the body's side padding), `bodyPy` (a card body's padding above and below, `none`; a page
+body's, medium and phone), `height` (a page's: `auto`, or `full`, as high as the shell's scroller). Parts: `side`,
 `side-body`, `brand`, `nav`, `item`, `foot`, `tabs`, `content`, `bar`, `back`, `body`, `column`, `heading`,
 `breadcrumb`, `end`, `status`, `titles` (the title with what stands above and under it), `headline` (the large title's
 row over the content), `media`.
@@ -179,6 +184,10 @@ short step into its section's fade),
 and `body`, `header`, `title` (a row's and a card's regions).
 
 **Composite parts:** `segment` (one of a segmented switch), `row`, `primary`, `action` (a stacked table row's).
+
+**Split button** (`SbSplitButton`, GLOSSARY "Split button"): parts `bar` (the outlined accent bar), `action` (its main
+part), `divider`, `trigger` (the chevron part) and `menu` (the menu above it); `open` (`data-open`: the menu is open).
+Icons `chevronUp`, `chevronDown` (the chevron part shut and open) and `undo`.
 
 **Parts:** `frame` (a cut surface's line layer), `face` (the layer 1 px inside it). **Regions of a scroller:**
 `viewport` (the element that scrolls; `viewportRef`).

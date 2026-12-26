@@ -1,0 +1,192 @@
+/**
+ * What the session page shows of the snapshot and what its controls write (spec "The session page"): the routine of
+ * the address, or the running session; its exercises, the selected one and the form; LOG SET, UNDO and the variant,
+ * through the web outbox. Every time is the server's (`serverNow`).
+ */
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+import type { NewPendingWrite } from '../../../model/localStore';
+import type { LoggedSet, Routine } from '../../../model/records';
+import { useOutbox, useSnapshot } from '../../../model/ReplicaProvider';
+import { serverNow } from '../../../model/serverClock';
+import {
+  findSelected,
+  lastSetOf,
+  LOG_HOLD_MS,
+  planLogSet,
+  prefill,
+  sessionRows,
+  type SessionRow,
+} from '../../../model/session';
+import { nextVariant, variantName } from '../../../model/suggestion';
+import { runningSession, type RunningSession } from '../../../model/summary';
+import { copy } from '../../copy';
+import { hrefOf, redirect, type Route } from '../../router';
+
+export type SessionRoute = Extract<Route, { name: 'session' }>;
+
+export interface SessionForm {
+  weightG: number;
+  reps: number;
+}
+
+export interface SessionModel {
+  /** Nothing to show: no running session at `/session`, or no such routine. The page goes to the dashboard. */
+  gone: boolean;
+  /** The routine shown; `null` when the running session's routine is gone (deleted, or not pulled yet). */
+  routine: Routine | null;
+  /** The routine's name, a deleted one's too; the copy's word when the records hold none. */
+  title: string;
+  /** The running session shown; `null` until the first LOG SET makes one. */
+  session: RunningSession | null;
+  /** From 0; -1 without variants. */
+  variantIndex: number;
+  /** The variants to switch between (`B1`, `B2`); none without a routine or without variants. */
+  variantNames: string[];
+  rows: SessionRow[];
+  /** The selected row; -1 with no rows. */
+  selected: number;
+  /** What LOG SET logs for the selected row: what was typed for it, else its prefill. */
+  form: SessionForm | null;
+  /** The number of the set LOG SET logs. */
+  setNumber: number;
+  /** The selected exercise's last visible set in the session: what UNDO hides. */
+  lastSet: LoggedSet | null;
+  /** LOG SET would log now: not within `LOG_HOLD_MS` of a set, nor while a set is on its way to the store. */
+  canLog: boolean;
+  logSet(): void;
+  undo(): void;
+  setVariant(index: number): void;
+  select(index: number): void;
+  setWeight(weightG: number): void;
+  setReps(reps: number): void;
+}
+
+/** Redraws when the running session stops (its newest set turns the session gap old), without waiting for a pull. */
+function useRedrawAt(atMs: number | undefined): void {
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (atMs === undefined) return;
+    const timer = setTimeout(() => redraw((n) => n + 1), Math.max(0, atMs - serverNow()));
+    return () => clearTimeout(timer);
+  }, [atMs]);
+}
+
+export function useSessionModel(route: SessionRoute): SessionModel {
+  const snapshot = useSnapshot();
+  const outbox = useOutbox();
+  const running = runningSession(snapshot, serverNow());
+  useRedrawAt(running?.endsAtMs);
+
+  const [tappedId, setTappedId] = useState<string | null>(null);
+  /** Typed on the form, by exercise; kept while the page is open. */
+  const [typed, setTyped] = useState<ReadonlyMap<string, SessionForm>>(new Map());
+  // The refs answer a second tap before React has drawn the first; the states draw LOG SET's availability.
+  const writing = useRef(false);
+  const holding = useRef(false);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [held, setHeld] = useState(false);
+  useEffect(() => () => clearTimeout(holdTimer.current), []);
+
+  const record = (id: string | null) => snapshot.routines.find((r) => r.id === id);
+  const visible = (id: string | null) => {
+    const found = record(id);
+    return found && !found.hidden ? found : null;
+  };
+  // The address's routine is the running session when the routines match; the session then keeps its own variant.
+  const session = running && (route.routineId === null || route.routineId === running.routineId) ? running : null;
+  const routine = session ? visible(session.routineId) : visible(route.routineId);
+  const variantCount = routine?.variants.length ?? 0;
+  const asked = route.variant !== null && route.variant <= variantCount ? route.variant - 1 : null;
+  const variantIndex = session ? session.variantIndex : routine ? (asked ?? nextVariant(snapshot, routine)) : -1;
+  const rows = session || routine ? sessionRows(snapshot, routine, variantIndex, session?.sessionId ?? null) : [];
+  const gone = rows.length === 0;
+
+  useLayoutEffect(() => {
+    if (gone) redirect(hrefOf({ name: 'dashboard' }));
+  }, [gone]);
+
+  const at = rows.length === 0 ? -1 : findSelected(rows, tappedId);
+  const row = rows[at];
+  const sessionId = session?.sessionId ?? null;
+  const setNumber = row ? row.done + 1 : 1;
+  const form = row ? (typed.get(row.exercise.id) ?? prefill(snapshot, row, sessionId, setNumber)) : null;
+  const lastSet = row && sessionId !== null ? lastSetOf(snapshot, sessionId, row.exercise.id) : null;
+  const title = (session ? record(session.routineId) : record(route.routineId))?.name ?? copy.session.title;
+
+  const type = (change: Partial<SessionForm>) => {
+    if (!row || !form) return;
+    setTyped((all) => new Map(all).set(row.exercise.id, { ...form, ...change }));
+  };
+
+  // A write the store refuses shows nothing as logged and keeps the form as it was.
+  const write = (writes: NewPendingWrite[], then: () => void = () => {}) => {
+    writing.current = true;
+    setBusy(true);
+    outbox
+      .enqueue(writes)
+      .then(then, () => {})
+      .finally(() => {
+        writing.current = false;
+        setBusy(false);
+      });
+  };
+
+  const logSet = () => {
+    if (!row || !form || writing.current || holding.current) return;
+    const request = {
+      // To join the running session the routine must be its own, a deleted one's included.
+      routineId: session ? session.routineId : (routine?.id ?? null),
+      variantIndex,
+      exerciseId: row.exercise.id,
+      weightG: form.weightG,
+      reps: form.reps,
+    };
+    const planned = planLogSet(snapshot, request, serverNow());
+    write([...(planned.session ? [planned.session] : []), planned.set], () => {
+      holding.current = true;
+      setHeld(true);
+      holdTimer.current = setTimeout(() => {
+        holding.current = false;
+        setHeld(false);
+      }, LOG_HOLD_MS);
+    });
+  };
+
+  const undo = () => {
+    if (!lastSet || writing.current) return;
+    write([{ id: lastSet.id, kind: 'set', patch: {}, hidden: true }]);
+  };
+
+  const setVariant = (index: number) => {
+    if (index === variantIndex) return;
+    if (session) {
+      if (!writing.current) write([{ id: session.sessionId, kind: 'session', patch: { variant: index + 1 } }]);
+    } else if (routine) {
+      // Before the first set the address holds the choice, so a reload keeps it.
+      redirect(hrefOf({ name: 'session', routineId: routine.id, variant: index + 1 }));
+    }
+  };
+
+  return {
+    gone,
+    routine,
+    title,
+    session,
+    variantIndex,
+    variantNames: routine ? routine.variants.map((_, index) => variantName(routine, index)) : [],
+    rows,
+    selected: at,
+    form,
+    setNumber,
+    lastSet,
+    canLog: row !== undefined && !busy && !held,
+    logSet,
+    undo,
+    setVariant,
+    select: (index) => setTappedId(rows[index]?.exercise.id ?? null),
+    setWeight: (weightG) => type({ weightG }),
+    setReps: (reps) => type({ reps }),
+  };
+}

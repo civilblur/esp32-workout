@@ -5,7 +5,15 @@ import { ApiError, type ApiClient } from '../api/client';
 import type { ChangesPage, WebWrite } from '../api/types';
 import { memoryStore } from './localStore';
 import { Replica } from './replica';
-import { ReplicaProvider, useOutbox, useOutboxState, useReplica, useSnapshot } from './ReplicaProvider';
+import {
+  QUICK_REFRESH_MS,
+  ReplicaProvider,
+  useOutbox,
+  useOutboxState,
+  useQuickRefresh,
+  useReplica,
+  useSnapshot,
+} from './ReplicaProvider';
 
 const handle = (name: string): ChangesPage => ({
   records: [
@@ -71,6 +79,32 @@ test('refreshes when the page becomes visible and every 60 s', async () => {
   await act(async () => showPage('visible'));
   await act(() => vi.advanceTimersByTimeAsync(60_000));
   expect(changes).toHaveBeenCalledTimes(2);
+});
+
+test('refreshes every 15 s while a page asks for it and the tab is visible, then every 60 s again', async () => {
+  vi.useFakeTimers();
+  const { changes, wrapper } = setup();
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  function Quick() {
+    useQuickRefresh();
+    return null;
+  }
+  const view = render(<Quick />, { wrapper });
+  await act(() => vi.advanceTimersByTimeAsync(QUICK_REFRESH_MS));
+  expect(changes).toHaveBeenCalledTimes(1);
+  await act(() => vi.advanceTimersByTimeAsync(QUICK_REFRESH_MS));
+  expect(changes).toHaveBeenCalledTimes(2);
+
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  await act(() => vi.advanceTimersByTimeAsync(4 * QUICK_REFRESH_MS));
+  expect(changes).toHaveBeenCalledTimes(2);
+
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  view.rerender(<p />);
+  await act(() => vi.advanceTimersByTimeAsync(QUICK_REFRESH_MS));
+  expect(changes).toHaveBeenCalledTimes(2);
+  await act(() => vi.advanceTimersByTimeAsync(60_000 - QUICK_REFRESH_MS));
+  expect(changes).toHaveBeenCalledTimes(3);
 });
 
 test('a failed refresh is left to the next one', async () => {

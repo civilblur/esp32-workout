@@ -1,0 +1,79 @@
+/**
+ * The session page (`WebSession.dc.html`, spec "The session page"): a header with IN PROGRESS or NOT STARTED over the
+ * routine and its variant switch, then the exercises and the shared form. Wide (the menu rail's width too) the two
+ * side by side; medium and phone the list scrolls in the room left and the form stays under it. Nothing on it is a
+ * draft: leaving ends nothing and asks nothing.
+ */
+import { useId } from 'react';
+
+import { SbBox, SbPage, SbSegmented, SbText, useSbWidth } from '../../../ds';
+import { useQuickRefresh } from '../../../model/ReplicaProvider';
+import { copy } from '../../copy';
+import { hrefOf } from '../../router';
+import { SessionForm } from './SessionForm';
+import { SessionList } from './SessionList';
+import { useSessionModel, type SessionModel, type SessionRoute } from './useSessionModel';
+
+const words = copy.session;
+
+export function SessionPage({ route }: { route: SessionRoute }) {
+  useQuickRefresh();
+  const model = useSessionModel(route);
+  const wide = useSbWidth() === 'wide';
+  // On its way to the dashboard.
+  if (model.gone) return null;
+  const running = model.session !== null;
+  return (
+    <SbPage
+      title={model.title}
+      titleLabel={running ? words.inProgress : words.notStarted}
+      titleLabelTone={running ? 'accent' : 'description'}
+      back={{
+        label: words.home,
+        href: hrefOf({ name: 'dashboard' }),
+        ariaLabel: running ? words.homeLabel : words.homeLabelNotStarted,
+      }}
+      actions={model.variantNames.length > 0 && <VariantSwitch model={model} wide={wide} />}
+      height={wide ? 'auto' : 'full'}
+      bodyPx={wide ? undefined : 'none'}
+      bodyPy={wide ? undefined : 'none'}
+    >
+      {wide ? (
+        // Two columns at every wide width, the rail's included: the form never wraps under the list (R5).
+        <div data-layout="columns" className="grid grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)] items-stretch gap-sb-xl">
+          <SessionList rows={model.rows} selected={model.selected} onSelect={model.select} wide />
+          <SessionForm model={model} wide />
+        </div>
+      ) : (
+        <div data-layout="stacked" className="flex min-h-0 grow flex-col">
+          <SessionList rows={model.rows} selected={model.selected} onSelect={model.select} wide={false} />
+          <SessionForm model={model} wide={false} />
+        </div>
+      )}
+    </SbPage>
+  );
+}
+
+/** The one variant control, at the header's end: wide under its VARIANT label, else named only when read out. */
+function VariantSwitch({ model, wide }: { model: SessionModel; wide: boolean }) {
+  const labelId = useId();
+  const segmented = (
+    <SbSegmented
+      label={words.variantLabel}
+      aria-labelledby={wide ? labelId : undefined}
+      value={String(model.variantIndex)}
+      onValueChange={(value) => model.setVariant(Number(value))}
+      options={model.variantNames.map((name, index) => ({ value: String(index), label: name }))}
+      className="flex-none"
+    />
+  );
+  if (!wide) return segmented;
+  return (
+    <SbBox direction="column" gap="2xs">
+      <SbText id={labelId} variant="label" tone="description">
+        {words.variant}
+      </SbText>
+      {segmented}
+    </SbBox>
+  );
+}

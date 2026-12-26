@@ -13,6 +13,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { RoutineEditorPage } from './pages/routines/RoutineEditorPage';
 import { RoutinesPage } from './pages/routines/RoutinesPage';
+import { SessionPage } from './pages/session/SessionPage';
 import { StatsPage } from './pages/stats/StatsPage';
 import { hrefOf, leave, openInApp, redirect, useRoute, type Route } from './router';
 import { LoadFailed, ServerBanner } from './ServerBanner';
@@ -20,9 +21,12 @@ import { useDeviceStatus, type DeviceStatus } from './useDeviceStatus';
 
 type Section = 'dashboard' | 'stats' | 'routines' | 'exercises' | 'equipment' | 'settings' | 'more';
 
+/** The session page is under HOME (‹ HOME); a session detail is opened from Stats. */
 function sectionOf(route: Route): Section | null {
   if (route.name === 'routine') return 'routines';
   if (route.name === 'exercise') return 'exercises';
+  if (route.name === 'session') return 'dashboard';
+  if (route.name === 'session_detail') return 'stats';
   return route.name === 'not_found' ? null : route.name;
 }
 
@@ -94,7 +98,8 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
     <SbAppShell
       brand={copy.brand}
       navLabel={copy.nav.main}
-      nav={menu.map((id) => item(id, copy.nav[id], id === section))}
+      // Wide, the session page marks no menu item: the session pill is its way back (plan 5b).
+      nav={menu.map((id) => item(id, copy.nav[id], id === section && route.name !== 'session'))}
       phoneNav={tabs.map((id) =>
         item(
           id,
@@ -186,6 +191,10 @@ function Page({ route, username, device, version, onLogOut }: PageProps) {
       return <EquipmentPage />;
     case 'settings':
       return <SettingsPage username={username} />;
+    case 'session':
+      return <SessionPage route={route} />;
+    case 'session_detail':
+      return <SbPage title={copy.nav.stats}>{null}</SbPage>;
     default: {
       // Every route has its page; this only catches a route added without one.
       const missing: never = route;

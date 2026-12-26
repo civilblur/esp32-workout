@@ -45,6 +45,8 @@ export { SbIconButton } from './components/SbIconButton/SbIconButton';
 export type { SbIconButtonProps, SbIconButtonTone, SbIconButtonVariant } from './components/SbIconButton/SbIconButton';
 export { SbRadio } from './components/SbRadio/SbRadio';
 export type { SbRadioProps } from './components/SbRadio/SbRadio';
+export { SbSplitButton } from './components/SbSplitButton/SbSplitButton';
+export type { SbSplitButtonProps } from './components/SbSplitButton/SbSplitButton';
 
 // Shells.
 export { SbActionGroup } from './components/SbActionGroup/SbActionGroup';
