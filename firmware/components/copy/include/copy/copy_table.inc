@@ -316,6 +316,22 @@ COPY(follow_pick_light, "Pick a light and the screen dims with it.", "Pick a lig
 COPY(follow_light_unavailable, "Light unavailable. The last level is kept.", "Light unavailable. The last level is kept.", "Light unavailable. The last level is kept.")
 COPY(follow_cant_reach, "Can't reach Home Assistant. The last level is kept.", "Can't reach Home Assistant. The last level is kept.", "Can't reach Home Assistant. The last level is kept.")
 COPY(follow_stays_at, "The screen stays at {0} %.", "The screen stays at {0} %.", "The screen stays at {0} %.")
+// Wake on presence (GLOSSARY "Wake on presence", "Stay on while someone is there"; WakeOnPresence.dc.html,
+// Settings.dc.html, Sleep.dc.html): the SCREEN row and its page, the PRESENCE SENSOR row's state (the row's label is
+// ha_presence_sensor; Unknown is ha_state_unknown), the lines under it and the Sleep page's switch.
+// presence_not_in_sleep_hours' {0} is sleep_range; presence_turns_off_after's {0} is Screen off after's value (30 s
+// with Never).
+COPY(wake_on_presence, "Wake on presence", "Wake on presence", "Wake on presence")
+COPY(presence_someone_there, "Someone there", "Someone there", "Someone there")
+COPY(presence_no_one_there, "No one there", "No one there", "No one there")
+COPY(presence_wakes, "The screen wakes when someone comes in.", "The screen wakes when someone comes in.", "The screen wakes when someone comes in.")
+COPY(presence_not_in_sleep_hours, "Not in sleep hours ({0}).", "Not in sleep hours ({0}).", "Not in sleep hours ({0}).")
+COPY(presence_turns_off_after, "It turns off after {0} with no one there, even during a session.", "It turns off after {0} with no one there, even during a session.", "It turns off after {0} with no one there, even during a session.")
+COPY(presence_pick_sensor, "Pick a sensor to wake the screen when someone comes in.", "Pick a sensor to wake the screen when someone comes in.", "Pick a sensor to wake the screen when someone comes in.")
+COPY(presence_sensor_unavailable, "Sensor unavailable. Until it's back the screen works as without a sensor.", "Sensor unavailable. Until it's back the screen works as without a sensor.", "Sensor unavailable. Until it's back the screen works as without a sensor.")
+COPY(presence_cant_reach, "Can't reach Home Assistant. Until then the screen works as without a sensor.", "Can't reach Home Assistant. Until then the screen works as without a sensor.", "Can't reach Home Assistant. Until then the screen works as without a sensor.")
+COPY(presence_until_log_in, "Until then the screen works as without a sensor.", "Until then the screen works as without a sensor.", "Until then the screen works as without a sensor.")
+COPY(stay_on_while_occupied, "Stay on while someone is there", "Stay on while someone is there", "Stay on while someone is there")
 COPY(settings_connections, "Connections", "Connections", "Connections")
 COPY(not_connected, "Not connected", "Not connected", "Not connected")
 COPY(settings_system, "System", "System", "System")

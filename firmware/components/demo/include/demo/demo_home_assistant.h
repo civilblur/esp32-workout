@@ -48,8 +48,8 @@ class DemoHomeAssistant {
   uint32_t search_ms = 1500;      // FIND's search
 
   // The socket's entity states, by id, as Home Assistant's compressed state ({"s":"on","a":{"brightness":89}}): to
-  // start with the living room lights at 35 % (89 of 255), the hallway switch (on or off only) on, and sun.sun above
-  // the horizon.
+  // start with the living room lights at 35 % (89 of 255), the hallway switch (on or off only) on, sun.sun above the
+  // horizon, the living room presence sensor on (someone there) and the office occupancy sensor off.
   std::map<std::string, std::string, std::less<>> entity_states;
   // Changes one and sends it to a live subscription that holds its id.
   void send_entity_state(std::string_view entity_id, std::string compressed_state);

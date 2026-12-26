@@ -734,3 +734,39 @@ TEST_CASE("the sleep hours starting long after the last touch turn the screen of
   f.service.refresh_backlight();
   CHECK_FALSE(f.service.is_backlight_on());
 }
+
+TEST_CASE("the presence sensor unavailable is told apart from no state yet, and each change is told") {
+  ScreenFixture f;
+  int changes = 0;
+  f.service.on_presence_changed = [&changes] { ++changes; };
+  f.service.start();
+  CHECK_FALSE(f.service.has_presence_sensor());
+  start_with_presence_sensor(f);  // start again does nothing; the sensor set
+  CHECK(f.service.has_presence_sensor());
+  CHECK_FALSE(f.service.is_presence_unavailable());  // no state yet: unknown, but not unavailable
+  const int after_set = changes;
+  report_presence(f, "on");
+  CHECK(changes == after_set + 1);
+  report_presence(f, "unavailable");
+  CHECK(f.service.is_presence_unavailable());
+  CHECK(changes == after_set + 2);
+  report_presence(f, "unknown");  // still no value
+  CHECK(f.service.is_presence_unavailable());
+  report_presence(f, "off");
+  CHECK_FALSE(f.service.is_presence_unavailable());
+  CHECK(changes >= after_set + 3);
+  const int before_drop = changes;
+  f.ha.status = home_assistant::HaStatus::unreachable;
+  f.advance_ms(1'000);  // the tick reads the status: presence unknown
+  CHECK(changes == before_drop + 1);
+  CHECK_FALSE(f.service.is_presence_unavailable());  // Home Assistant away, not the sensor
+  report_presence(f, "unavailable");
+  f.ha.status = home_assistant::HaStatus::logged_out;
+  f.advance_ms(1'000);
+  CHECK_FALSE(f.service.is_presence_unavailable());  // logged out drops the states
+  f.ha.status = home_assistant::HaStatus::connected;
+  f.advance_ms(1'000);
+  CHECK_FALSE(f.service.is_presence_unavailable());  // fresh states after the login
+  f.service.set_watched({});
+  CHECK_FALSE(f.service.has_presence_sensor());
+}

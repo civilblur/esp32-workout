@@ -1,5 +1,6 @@
 // Settings → SCREEN and its pages (display/ui/screen_pages.h) and the screen's rules in the real app:
-//   display.settings_rows        SETTINGS scrolled to SCREEN: Brightness, Auto-dim, Screen off after, Sleep, Theme
+//   display.settings_rows        SETTINGS scrolled to SCREEN: Brightness, Auto-dim, Screen off after, Sleep, Wake on
+//                                presence (Off), Theme
 //   display.settings_rows.notice after a restart, the stored values; auto-dim's time longer than the screen timeout:
 //                                the section says the screen is off first
 //   display.brightness           the Brightness page at 75 %
@@ -32,6 +33,26 @@
 //   display.light_follow.picker  REFERENCE LIGHT: the picker, lights with their states, None pinned
 //   display.light_follow.picked  Hallway switch picked: stored in NVS `display`, watched, the page follows it
 //   display.light_follow.slide   REFERENCE MAX moved to 35: the readout and the backlight follow, stored on release
+// Wake on presence (WakeOnPresence.dc.html, Home Assistant logged in, the demo's Living room presence):
+//   display.settings_rows.presence  SCREEN with a presence sensor: Wake on presence reads its name
+//   display.wake_on_presence     `occupied`: Someone there; the wake, sleep hours and 10 min lines
+//   display.wake_on_presence.vacant  `vacant`: No one there
+//   display.wake_on_presence.never  no sensor: None, one line
+//   display.wake_on_presence.screen_never_off  Screen off after Never: it turns off after 30 s with no one there
+//   display.wake_on_presence.unavailable  the sensor unavailable: Unknown, dim; the warn line
+//   display.wake_on_presence.unreachable  Home Assistant gone: Unknown, dim; Can't reach Home Assistant
+//   display.wake_on_presence.logged_out  logged out on the page: the name kept, Log in to Home Assistant first
+//   display.wake_on_presence.picker  PRESENCE SENSOR: presence binary sensors with their states, None pinned
+//   display.wake_on_presence.picked  Office occupancy picked: stored in NVS `display`, watched, No one there
+//   display.sleep.stay_on        the Sleep page with a sensor: Stay on while someone is there, turned on and stored
+// The owner's presence rule (2026-12-26), timed on the demo sensor:
+//   display.presence.vacant_beats_session  the session screen, the sensor off: dark after 30 s (Never), kept on or not
+//   display.presence.unknown_falls_back  occupied, then unavailable: the 60 s timeout from then, not dark at once;
+//                                a tap then shows the page, Unknown
+//   display.presence.ha_drop     vacant and dark, Home Assistant gone: still dark (no stale off lights it), a tap
+//                                then follows the timeout rules (Never: lit for good)
+//   display.presence.arrival     vacant and dark, the sensor on: lit, Someone there
+//   display.presence.only_real_off  the sensor unknown for 2 min with Screen off after Never: still lit
 // Walk (tools/sim.sh walk display.wake_overlay): in the sleep hours a tap on About only wakes the screen (no About
 // page); the next tap opens it.
 #include <string>
@@ -106,6 +127,7 @@ void open_settings_rows() {
   expect_text("Never");  // Screen off after's
   expect_text("Sleep");
   expect_text("Off");
+  expect_text("Wake on presence");
   expect_text("Theme");
   check_state("display settings rows");
 }
@@ -220,6 +242,7 @@ void open_sleep() {
   expect_text("Off from");
   expect_text("To");
   expect_text("A tap lights the screen for 30 s.");
+  expect_no_text("Stay on while someone is there");  // no presence sensor
   tap_sim_text("Sleep schedule");
   settle();
   expect(!get_screen().get_schedule().is_enabled, "the switch did not turn the schedule off");
@@ -550,6 +573,225 @@ void open_slide() {
   check_state("display light follow slide");
 }
 
+// ---- Wake on presence ----
+
+constexpr std::string_view kSensorId = "binary_sensor.living_room_presence";
+const display::HaChoices kPresence{.presence = make_option(kSensorId, "Living room presence"), .light = {}};
+constexpr std::string_view kWakes = "The screen wakes when someone comes in.";
+
+// The Wake on presence page, Home Assistant logged in with these choices, the sensor's first state in.
+void open_wake_on_presence(const std::optional<display::HaChoices>& choices = kPresence) {
+  open_screen_section(make_ha_start(choices));
+  tap_sim_text("Wake on presence");
+  advance_sim_app(1'000);  // the socket's first states
+  lv_obj_update_layout(lv_screen_active());
+  expect_text("Wake on presence");
+  expect_text("Presence sensor");
+}
+
+// The mockup's numbers: Screen off after 10 min, the sleep schedule 23:00–07:00 (09:41 now: outside it).
+void set_mockup_screen() {
+  get_screen().write_timeout_s(10 * 60);
+  get_screen().write_schedule({true, 23 * 60, 7 * 60});
+}
+
+void open_settings_rows_presence() {
+  open_screen_section(make_ha_start(kPresence));
+  expect_text("Wake on presence");
+  expect_text("Living room presence");
+  check_state("display settings rows presence");
+}
+
+void open_presence_occupied() {
+  open_wake_on_presence();
+  set_mockup_screen();
+  send_state(kSensorId, R"({"s":"on","a":{}})");  // the page redraws on the sensor's state
+  expect_text("Living room presence");
+  expect_text("Someone there");
+  expect_text(kWakes);
+  expect_text("Not in sleep hours (23:00–07:00).");
+  expect_text("It turns off after 10 min with no one there, even during a session.");
+  check_state("display wake on presence");
+}
+
+void open_presence_vacant() {
+  open_wake_on_presence();
+  set_mockup_screen();
+  send_state(kSensorId, R"({"s":"off","a":{}})");
+  expect_text("No one there");
+  expect_no_text("Someone there");
+  expect_text("It turns off after 10 min with no one there, even during a session.");
+  check_state("display wake on presence vacant");
+}
+
+void open_presence_never() {
+  open_wake_on_presence(std::nullopt);
+  expect_text("None");
+  expect_text("Pick a sensor to wake the screen when someone comes in.");
+  expect_no_text(kWakes);
+  check_state("display wake on presence never");
+}
+
+void open_presence_screen_never_off() {
+  open_wake_on_presence();
+  get_screen().write_schedule({true, 23 * 60, 7 * 60});
+  send_state(kSensorId, R"({"s":"on","a":{}})");
+  expect_text("Someone there");
+  expect_text("It turns off after 30 s with no one there, even during a session.");
+  check_state("display wake on presence screen never off");
+}
+
+void open_presence_unavailable() {
+  open_wake_on_presence();
+  get_screen().write_schedule({true, 23 * 60, 7 * 60});
+  send_state(kSensorId, R"({"s":"unavailable","a":{}})");
+  expect_text("Unknown");
+  expect_no_text("Someone there");
+  expect_text(kWakes);
+  expect_text("Sensor unavailable. Until it's back the screen works as without a sensor.");
+  check_state("display wake on presence unavailable");
+}
+
+void open_presence_unreachable() {
+  open_wake_on_presence();
+  get_screen().write_schedule({true, 23 * 60, 7 * 60});
+  get_sim_home_assistant()->drop_connection();
+  advance_sim_app(2'000);  // the socket closes; the screen reads the status on its tick
+  lv_obj_update_layout(lv_screen_active());
+  expect_text("Unknown");
+  expect_text("Can't reach Home Assistant. Until then the screen works as without a sensor.");
+  check_state("display wake on presence unreachable");
+}
+
+void open_presence_logged_out() {
+  open_wake_on_presence();
+  (void)get_sim_ha_service()->log_out();
+  advance_sim_app(2'000);
+  lv_obj_update_layout(lv_screen_active());
+  expect_text("Living room presence");
+  expect_no_text("Someone there");
+  expect_no_text("Unknown");
+  expect_text("Log in to Home Assistant first");
+  expect_text("Until then the screen works as without a sensor.");
+  check_state("display wake on presence logged out");
+}
+
+void open_presence_picker() {
+  open_wake_on_presence();
+  tap_sim_text("Living room presence");
+  advance_sim_app(2'000);  // the picker's /api/states
+  lv_obj_update_layout(lv_screen_active());
+  expect_text("Hallway motion");
+  expect_text("Office occupancy");
+  expect_no_text("Front door");  // a door is no presence sensor
+  expect_text("None");
+}
+
+void open_presence_picked() {
+  open_presence_picker();
+  tap_sim_text("Office occupancy");
+  advance_sim_app(2'000);  // the new watch's first state
+  lv_obj_update_layout(lv_screen_active());
+  const auto& values = get_sim_stores().display->get_values();
+  expect(values.contains("presence_entity") && values.at("presence_entity") == "binary_sensor.office_occupancy",
+         "the sensor is not stored");
+  expect_text("Office occupancy");
+  expect_text("No one there");
+  check_state("display wake on presence picked");
+}
+
+void open_sleep_stay_on() {
+  open_screen_section(make_ha_start(kPresence));
+  get_screen().write_schedule({true, 23 * 60, 7 * 60});
+  tap_sim_text("Sleep");
+  settle();
+  expect_text("Stay on while someone is there");
+  tap_sim_text("Stay on while someone is there");
+  settle();
+  expect(get_screen().get_schedule().is_on_while_occupied, "the switch did not turn STAY ON on");
+  expect(get_sim_stores().display->get_values().at("on_if_occupied") == "1", "STAY ON is not stored");
+  check_state("display sleep stay on");
+}
+
+// A tap on the dark screen: the wake overlay takes it and wakes the screen.
+void wake_by_tap() {
+  touch();
+  get_screen().start_wake();
+  settle();
+}
+
+void open_vacant_beats_session() {
+  start_sim_app(make_ha_start(kPresence));
+  advance_sim_app(1'000);  // the sensor's first state: on
+  touch();
+  tap_sim_text("Routine B");  // HOME's split bar: the session screen
+  settle();
+  expect(get_screen().is_kept_on(), "the session screen does not keep the screen on");
+  send_state(kSensorId, R"({"s":"off","a":{}})");
+  idle_ms(25'000);
+  expect(get_screen().is_backlight_on(), "the session screen went dark before Screen off after (Never: 30 s)");
+  idle_ms(6'000);
+  expect(!get_screen().is_backlight_on(), "a vacant room did not turn the session screen off");
+  expect(get_sim_backlight_pct() == 0, "the backlight is not off");
+  lv_refr_now(nullptr);
+  expect(is_sim_pixel(240, 240, lv_color_black()), "no black overlay");
+}
+
+void open_unknown_falls_back() {
+  open_wake_on_presence();
+  get_screen().write_timeout_s(60);
+  idle_ms(120'000);  // occupied: the timeout doesn't run
+  expect(get_screen().is_backlight_on(), "the screen went dark while someone is there");
+  send_state(kSensorId, R"({"s":"unavailable","a":{}})");
+  expect(get_screen().is_backlight_on(), "the sensor unavailable turned the screen off at once");
+  idle_ms(50'000);
+  expect(get_screen().is_backlight_on(), "dark before the timeout counted from the sensor going unavailable");
+  idle_ms(12'000);
+  expect(!get_screen().is_backlight_on(), "the timeout did not apply with presence unknown");
+  wake_by_tap();
+  expect(get_screen().is_backlight_on(), "the tap did not wake the screen");
+  expect_text("Unknown");
+  expect_text("Sensor unavailable. Until it's back the screen works as without a sensor.");
+  check_state("display presence unknown falls back");
+}
+
+void open_ha_drop() {
+  open_wake_on_presence();
+  send_state(kSensorId, R"({"s":"off","a":{}})");
+  idle_ms(31'000);  // vacant, Screen off after Never: 30 s
+  expect(!get_screen().is_backlight_on(), "a vacant room did not turn the screen off");
+  get_sim_home_assistant()->drop_connection();
+  idle_ms(60'000);
+  expect(!get_screen().is_backlight_on(), "Home Assistant's drop lit the dark, empty room");
+  wake_by_tap();
+  idle_ms(120'000);  // presence unknown, Never: the touch's rules, not the stale off
+  expect(get_screen().is_backlight_on(), "the stale off held the screen dark after a tap");
+  expect_text("Unknown");
+  expect_text("Can't reach Home Assistant. Until then the screen works as without a sensor.");
+  check_state("display presence ha drop");
+}
+
+void open_arrival() {
+  open_wake_on_presence();
+  send_state(kSensorId, R"({"s":"off","a":{}})");
+  idle_ms(31'000);
+  expect(!get_screen().is_backlight_on(), "a vacant room did not turn the screen off");
+  send_state(kSensorId, R"({"s":"on","a":{}})");
+  expect(get_screen().is_backlight_on(), "someone came in and the screen stayed dark");
+  expect(get_sim_backlight_pct() == 100, "the arrival did not light the screen at the brightness");
+  expect_text("Someone there");
+  check_state("display presence arrival");
+}
+
+void open_only_real_off() {
+  open_wake_on_presence();
+  send_state(kSensorId, R"({"s":"unknown","a":{}})");
+  idle_ms(120'000);
+  expect(get_screen().is_backlight_on(), "the sensor's unknown turned the screen off");
+  expect_text("Unknown");
+  check_state("display presence only real off");
+}
+
 std::vector<SimStep> make_wake_walk() {
   return {
       {.tap_text = "About",
@@ -595,6 +837,22 @@ void add_sim_scenarios_display(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "display.light_follow.picker", open_picker);
   add_sim_scenario(scenarios, "display.light_follow.picked", open_picked);
   add_sim_scenario(scenarios, "display.light_follow.slide", open_slide);
+  add_sim_scenario(scenarios, "display.settings_rows.presence", open_settings_rows_presence);
+  add_sim_scenario(scenarios, "display.wake_on_presence", open_presence_occupied);
+  add_sim_scenario(scenarios, "display.wake_on_presence.vacant", open_presence_vacant);
+  add_sim_scenario(scenarios, "display.wake_on_presence.never", open_presence_never);
+  add_sim_scenario(scenarios, "display.wake_on_presence.screen_never_off", open_presence_screen_never_off);
+  add_sim_scenario(scenarios, "display.wake_on_presence.unavailable", open_presence_unavailable);
+  add_sim_scenario(scenarios, "display.wake_on_presence.unreachable", open_presence_unreachable);
+  add_sim_scenario(scenarios, "display.wake_on_presence.logged_out", open_presence_logged_out);
+  add_sim_scenario(scenarios, "display.wake_on_presence.picker", open_presence_picker);
+  add_sim_scenario(scenarios, "display.wake_on_presence.picked", open_presence_picked);
+  add_sim_scenario(scenarios, "display.sleep.stay_on", open_sleep_stay_on);
+  add_sim_scenario(scenarios, "display.presence.vacant_beats_session", open_vacant_beats_session);
+  add_sim_scenario(scenarios, "display.presence.unknown_falls_back", open_unknown_falls_back);
+  add_sim_scenario(scenarios, "display.presence.ha_drop", open_ha_drop);
+  add_sim_scenario(scenarios, "display.presence.arrival", open_arrival);
+  add_sim_scenario(scenarios, "display.presence.only_real_off", open_only_real_off);
   add_sim_scenario(scenarios, "display.sleep", open_sleep);
   add_sim_scenario(scenarios, "display.sleep.off", open_sleep_off);
   add_sim_scenario(scenarios, "display.sleep.clock_not_set", open_sleep_clock_not_set);

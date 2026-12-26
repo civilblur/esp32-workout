@@ -175,7 +175,8 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Night | For light follow's light-off rule: Home Assistant's `sun.sun` is `below_horizon`. Unknown counts as day. | Sleep schedule |
 | Wake window | 30 s of light after a touch on a screen kept dark (sleep hours, or the light off at night); each touch restarts it. | Screen timeout |
 | Arrival | The presence sensor or the reference light turning on: the screen wakes and the timeout counts from then (not in the sleep hours). | |
-| Wake on presence | The Settings → SCREEN row and its page where the presence sensor is chosen; the row reads the sensor's name, or Off with none (None on the page's sensor row and in the picker). | Alert wake |
+| Wake on presence | The Settings → SCREEN row and its page where the presence sensor is chosen; the row reads the sensor's name, or Off with none (None on the page's sensor row and in the picker). The page's PRESENCE SENSOR row shows the sensor's presence as **Someone there** or **No one there** (the picker says On / Off), or **Unknown** (dim) while the sensor is unavailable or Home Assistant can't be reached; the lines under it say what the sensor does (WakeOnPresence.dc.html). | Alert wake |
+| Stay on while someone is there | The Sleep page's switch, shown only with a presence sensor: the sleep hours give way while the sensor says someone is there (NVS `on_if_occupied`, default off). | Kept on |
 | Follow fade, dim fade | How the backlight moves: to a new light follow level over 1 s; to the auto-dim level over 60 s. | |
 | Stats sensors | `sensor.workout_last_session` and `sensor.workout_week`, the two states the device sets in Home Assistant (REQUIREMENTS T7). | |
 

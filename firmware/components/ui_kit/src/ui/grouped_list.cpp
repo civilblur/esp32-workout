@@ -28,6 +28,7 @@ constexpr const char* kIconColumnKey = "row_icon";
 constexpr const char* kSectionHeaderKey = "section_header";
 constexpr const char* kTrailingKey = "row_trailing";
 constexpr const char* kLabelledValueKey = "labelled_value";
+constexpr const char* kLabelledStateKey = "labelled_state";
 constexpr const char* kSliderColumnKey = "slider_column";
 constexpr int32_t kSliderColumnsRowPx = 64;  // LightFollow.dc.html's slider rows
 constexpr int32_t kSliderValuePx = 48;       // a slider column's value slot ("100 %")
@@ -481,9 +482,27 @@ lv_obj_t* add_labelled_row(lv_obj_t* list, std::string_view label, std::string_v
   text(column, Role::label, label);
   lv_obj_t* shown = text_cut(column, Role::body, value);
   set_layout_key(shown, kLabelledValueKey);
+  // The state slot before the chevron (WakeOnPresence.dc.html's Someone there), hidden while empty.
+  lv_obj_t* state = internal::make_line_label(row, {}, Role::body, Tone::normal);
+  set_layout_key(state, kLabelledStateKey);
+  lv_obj_add_flag(state, LV_OBJ_FLAG_HIDDEN);
   internal::make_chevron(row, false, kChevronHeight, kColorSecondaryLabel);
   internal::set_on_tap(row, std::move(on_tap));
   return row;
+}
+
+void set_labelled_row_state(lv_obj_t* row, std::string_view state, Tone tone) {
+  lv_obj_t* shown = find_keyed(row, kLabelledStateKey);
+  if (shown == nullptr) return;
+  if (state.empty()) {
+    lv_obj_add_flag(shown, LV_OBJ_FLAG_HIDDEN);
+    return;
+  }
+  set_text(shown, state);
+  set_tone(shown, tone);
+  lv_obj_set_width(shown, text_width(Role::body, state) + 1);
+  lv_obj_set_style_max_width(shown, LV_PCT(50), 0);
+  lv_obj_remove_flag(shown, LV_OBJ_FLAG_HIDDEN);
 }
 
 void set_labelled_row_value(lv_obj_t* row, std::string_view value) {

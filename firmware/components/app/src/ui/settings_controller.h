@@ -25,7 +25,8 @@ class SettingsController {
     std::function<void()> open_wifi = {};     // and Wi-Fi
     std::function<void()> open_server = {};   // and Server
     std::function<void()> open_home_assistant = {};  // and Home Assistant
-    std::function<void(display::ui::ScreenPage)> open_screen_page = {};  // and Brightness, Auto-dim or Sleep
+    // Brightness, Auto-dim, Sleep or Wake on presence.
+    std::function<void(display::ui::ScreenPage)> open_screen_page = {};
   };
 
   SettingsController(const AppPorts& ports, Hooks hooks);

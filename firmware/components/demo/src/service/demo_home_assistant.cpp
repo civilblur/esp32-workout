@@ -59,7 +59,9 @@ constexpr size_t kHugeStatesBytes = 2 * 1024 * 1024 + 1;
 DemoHomeAssistant::DemoHomeAssistant(shared::Scheduler& scheduler)
     : entity_states{{"light.living_room", R"({"s":"on","a":{"brightness":89,"supported_color_modes":["brightness"]}})"},
                     {"light.hallway", R"({"s":"on","a":{"supported_color_modes":["onoff"]}})"},
-                    {"sun.sun", R"({"s":"above_horizon","a":{}})"}},
+                    {"sun.sun", R"({"s":"above_horizon","a":{}})"},
+                    {"binary_sensor.living_room_presence", R"({"s":"on","a":{"device_class":"presence"}})"},
+                    {"binary_sensor.office_occupancy", R"({"s":"off","a":{"device_class":"occupancy"}})"}},
       scheduler_(scheduler) {}
 
 void DemoHomeAssistant::send_entity_state(std::string_view entity_id, std::string compressed_state) {

@@ -1,4 +1,5 @@
-// The Brightness, Auto-dim and Sleep pages: see display/ui/screen_pages.h. The light follow page: light_follow_page.cpp.
+// The Brightness, Auto-dim and Sleep pages: see display/ui/screen_pages.h. The light follow page:
+// light_follow_page.cpp; Wake on presence: wake_on_presence_page.cpp.
 #include "display/ui/screen_pages.h"
 
 #include <array>
@@ -163,6 +164,11 @@ SleepPage open_sleep_page(const SleepView& view) {
     page.pickers[index] = picker;
   }
   page.note = add_note(made.column, view.note);
+  // Stay on while someone is there, under the line (Sleep.dc.html): only with a presence sensor.
+  page.stay_on_list = ui_kit::make_grouped_list(made.column);
+  ui_kit::set_gap_before(page.stay_on_list, Gap::under_header);
+  lv_obj_t* stay_on_name = nullptr;
+  add_switch(page.stay_on_list, view.stay_on_label, view.is_stay_on, view.on_stay_on, &stay_on_name);
   update_sleep_page(page, view);
   lv_screen_load(page.screen);
   return page;
@@ -175,6 +181,11 @@ void update_sleep_page(const SleepPage& page, const SleepView& view) {
     ui_kit::set_tone(page.time_labels[index], view.is_on ? Tone::normal : Tone::quiet);
   }
   update_note(page.note, view.note);
+  if (view.has_stay_on) {
+    lv_obj_remove_flag(page.stay_on_list, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_add_flag(page.stay_on_list, LV_OBJ_FLAG_HIDDEN);
+  }
 }
 
 }  // namespace display::ui

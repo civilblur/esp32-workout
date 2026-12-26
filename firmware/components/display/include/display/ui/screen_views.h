@@ -12,8 +12,9 @@
 
 namespace display::ui {
 
-// The pages SCREEN's rows open (the light follow page opens from the Brightness page; Wake on presence: plan 6b).
-enum class ScreenPage { brightness, auto_dim, sleep };
+// The pages SCREEN's rows open (the light follow page opens from the Brightness page; Wake on presence's view:
+// display/ui/presence_views.h).
+enum class ScreenPage { brightness, auto_dim, sleep, wake_on_presence };
 
 // The texts a value is shown in.
 std::string make_percent_text(int32_t pct);              // "75 %"
@@ -101,7 +102,13 @@ struct SleepView {
   int32_t off_minute = 23 * 60;
   int32_t on_minute = 7 * 60;
   ScreenNote note;
+  // Stay on while someone is there (`on_if_occupied`): its row shows only with a presence sensor (kept while logged
+  // out, as the sensor is).
+  bool has_stay_on = false;
+  std::string stay_on_label;
+  bool is_stay_on = false;
   std::function<void(bool)> on_switch = {};
+  std::function<void(bool)> on_stay_on = {};
   std::function<void(int32_t)> on_off_minute = {};
   std::function<void(int32_t)> on_on_minute = {};
   std::function<void()> on_back = {};

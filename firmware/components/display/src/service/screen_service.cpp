@@ -6,7 +6,8 @@
 // presence unknown while Home Assistant is not connected or the sensor has no value (was: the last real state kept), a
 // dark vacant room kept dark when presence becomes unknown; new: kept on (the session screen), a vacant room turning
 // the screen off even while kept on or with Never (owner 2026-12-26), no auto-dim during an alert wake, the wake window
-// for whoever just left a kept-on screen, the reference max preview.
+// for whoever just left a kept-on screen, the reference max preview, what the Wake on presence page reads
+// (is_presence_unavailable, on_presence_changed).
 #include "display/service/screen_service.h"
 
 #include <algorithm>
@@ -148,6 +149,7 @@ void ScreenService::set_watched(const HaChoices& choices) {
   relative_.strongest_pct = reference_max_pct;
   if (is_presence_new) {
     sensor_presence_ = Presence::unknown;  // a new sensor counts from its first state; none: the plain touch timeout
+    is_presence_reported_ = false;
     if (!presence_id.empty()) start_watch(presence_id);
   }
   if (is_light_new) {
@@ -193,11 +195,13 @@ void ScreenService::refresh_ha_status() {
     // As without sensors (a stuck last state could keep the screen lit or dark for good); the choices stay.
     const bool had_states = sensor_presence_ != Presence::unknown || light_ || is_night_;
     sensor_presence_ = Presence::unknown;
+    is_presence_reported_ = false;
     light_.reset();
     is_light_reported_ = false;
     is_night_ = false;
     if (had_states) write_log("screen: Home Assistant logged out, no presence or light until a login");
     refresh_presence_backlight(previous, true);
+    if (!presence_entity_id_.empty() && on_presence_changed) on_presence_changed();
     if (!light_entity_id_.empty() && on_relative_light_changed) on_relative_light_changed();
     return;
   }
@@ -210,6 +214,7 @@ void ScreenService::refresh_ha_status() {
                            : std::string("screen: Home Assistant not connected, presence unknown"));
   }
   refresh_presence_backlight(previous);
+  if (!presence_entity_id_.empty() && on_presence_changed) on_presence_changed();
   if (!light_entity_id_.empty() && on_relative_light_changed) on_relative_light_changed();  // its availability
 }
 
@@ -218,6 +223,11 @@ void ScreenService::refresh_ha_status() {
 Presence ScreenService::get_presence() const {
   if (presence_entity_id_.empty() || ha_status_ != home_assistant::HaStatus::connected) return Presence::unknown;
   return sensor_presence_;
+}
+
+bool ScreenService::is_presence_unavailable() const {
+  return !presence_entity_id_.empty() && ha_status_ == home_assistant::HaStatus::connected && is_presence_reported_ &&
+         sensor_presence_ == Presence::unknown;
 }
 
 void ScreenService::apply_presence_state(const home_assistant::EntityState& entity) {
@@ -232,7 +242,9 @@ void ScreenService::apply_presence_state(const home_assistant::EntityState& enti
     arrived_ms_ = clock_.get_uptime_ms();
   }
   sensor_presence_ = next;
+  is_presence_reported_ = true;
   refresh_presence_backlight(previous);
+  if (on_presence_changed) on_presence_changed();
 }
 
 void ScreenService::refresh_presence_backlight(Presence previous, bool is_light_change) {

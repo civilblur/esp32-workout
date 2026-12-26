@@ -22,6 +22,7 @@ enum class RowId {
   auto_dim,
   screen_off_after,
   sleep,
+  wake_on_presence,
   theme,
   wifi,
   home_assistant,
@@ -63,6 +64,7 @@ struct ScreenValues {
   bool can_shorten_timeout = false;
   bool can_lengthen_timeout = false;
   std::string sleep;
+  std::string wake_on_presence;  // the presence sensor's name, or Off
   std::string notice;  // under the section, in warn; empty: none
   bool is_auto_dim_warn = false;  // the Auto-dim row's value in warn: the screen is off before it would dim
 };

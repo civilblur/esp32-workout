@@ -6,7 +6,7 @@ half, at 63816ace), with Home Assistant's parts (presence sensor, light follow, 
 GLOSSARY "Brightness", "Screen timeout", "Sleep schedule", "Sleep hours", "Auto-dim", "Sleep hours only", "Kept on",
 "Alert wake", "Wake overlay", "Wake window", "Level preview", "Backlight curve", "Follow fade, dim fade", "Presence",
 "Arrival", "Light follow", "Reference light", "Reference max", "Screen floor", "Night", "Sent again". Mockups:
-`ScreenBrightness`, `AutoDim`, `Sleep`, `Settings` (SCREEN).
+`ScreenBrightness`, `AutoDim`, `Sleep`, `Settings` (SCREEN), `LightFollow`, `WakeOnPresence`.
 
 ## When the screen is lit
 
@@ -113,6 +113,9 @@ end), the HOME controller (banner wake), `AppPorts::screen`. Host tests `tests/h
 - For the light follow page (Task 6b-5a): `write_screen_floor_pct`, `write_light_off_screen_off`,
   `set_reference_max_preview_pct` (the screen floor slider uses `set_level_preview_pct`), `get_relative_brightness`,
   `get_relative_now`, `on_relative_light_changed`. A new reference max comes through `set_watched`.
+- For the Wake on presence page (Task 6b-5b): `has_presence_sensor`, `is_presence_unavailable` (the sensor's last
+  state, while connected, was neither on nor off: not before its first state, not while Home Assistant is away),
+  `on_presence_changed` (the sensor's state, or whether Home Assistant is connected, as the service reads it).
 
 ## Light follow page (Task 6b-5a)
 
@@ -132,9 +135,24 @@ end), the HOME controller (banner wake), `AppPorts::screen`. Host tests `tests/h
   hands them to `set_watched`; the picker opens over the page on show (`open_picker`), its LOG IN opens the Home
   Assistant page.
 
-## What plan 6b still adds
+## Wake on presence page (Task 6b-5b)
 
-- The presence sensor's picker (`Wake on presence`), the STAY ON WHILE SOMEONE IS THERE row on the Sleep page.
+- SETTINGS' `Wake on presence` row (between Sleep and Theme) reads the sensor's name, or `Off` with none (kept while
+  logged out), and opens the page (`display/ui/wake_on_presence_page.h`, views `presence_views.h`;
+  WakeOnPresence.dc.html).
+- The page: the PRESENCE SENSOR row (the name or `None`; at its right `Someone there`, `No one there`, or `Unknown` dim
+  while presence is unknown) opens the entity picker (`kPresenceDomains` filtered by `is_presence_sensor`, states
+  shown, None pinned: no sensor). The lines under it: `The screen wakes when someone comes in.`, `Not in sleep hours
+  (23:00–07:00).` (sleep schedule on, Stay on while someone is there off), and with a known presence `It turns off
+  after 10 min with no one there, even during a session.` (30 s with Never). Unknown adds one warn line when the reason
+  is known: `Sensor unavailable. …` (also for `unknown`) or `Can't reach Home Assistant. …`; connecting or no state
+  yet say nothing more. No sensor: `Pick a sensor to wake the screen when someone comes in.` Logged out: the name kept,
+  `Log in to Home Assistant first` and `Until then the screen works as without a sensor.` It redraws in place on
+  `on_presence_changed` and on Home Assistant's status; Home Assistant's status is read as it is now.
+- The Sleep page's `Stay on while someone is there` switch shows only with a presence sensor (kept while logged out)
+  and writes `on_if_occupied` through `write_schedule`.
+- The app (`ScreenSettingsController`) writes the pick to the choices (`write_choices`, from `choices_` while the page
+  shows) and hands them to `set_watched`, as for light follow.
 
 ## Sim scenarios
 
@@ -145,7 +163,10 @@ rest past Screen off after in the sleep hours stays lit, one alert wake, ‹ HOM
 `display.banner_wakes`, `display.banner_sleep_hours`, `display.settings_rows.follows`,
 `display.brightness.light_follow`, `display.brightness.follows`, `display.light_follow` and its states (`above_max`,
 `night_off`, `day_off`, `unavailable`, `unreachable`, `on_off`, `no_light`, `logged_out`, `picker`, `picked`, `slide`);
-walk `display.wake_overlay`.
+`display.settings_rows.presence`, `display.wake_on_presence` and its states (`vacant`, `never`, `screen_never_off`,
+`unavailable`, `unreachable`, `logged_out`, `picker`, `picked`), `display.sleep.stay_on`; the owner's presence rule,
+timed on the demo sensor: `display.presence.vacant_beats_session`, `.unknown_falls_back`, `.ha_drop`, `.arrival`,
+`.only_real_off`; walk `display.wake_overlay`.
 
 ## For the owner
 

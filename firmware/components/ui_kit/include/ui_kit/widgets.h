@@ -152,6 +152,9 @@ lv_obj_t* add_labelled_row(lv_obj_t* list, std::string_view label, std::string_v
                            std::function<void()> on_tap);
 // The value of a row from add_labelled_row, in place.
 void set_labelled_row_value(lv_obj_t* row, std::string_view value);
+// The state at the right of a row from add_labelled_row, before its chevron, in Role::body and tone (Tone::quiet: dim);
+// empty hides it.
+void set_labelled_row_state(lv_obj_t* row, std::string_view state, Tone tone = Tone::normal);
 
 // Replaces the title of a row made by add_*_row with two lines in Role::body, the second in the secondary colour (a
 // switch's name and when it applies: "Only at night"). The row stays Size::row tall.

@@ -113,7 +113,10 @@ SleepView make_sleep_view(const ScreenService& screen) {
                  .off_label = get_text(CopyId::sleep_off_from),
                  .to_label = get_text(CopyId::sleep_to),
                  .off_minute = schedule.off_minute,
-                 .on_minute = schedule.on_minute};
+                 .on_minute = schedule.on_minute,
+                 .has_stay_on = screen.has_presence_sensor(),
+                 .stay_on_label = get_text(CopyId::stay_on_while_occupied),
+                 .is_stay_on = schedule.is_on_while_occupied};
   if (!schedule.is_enabled) return view;
   if (!screen.is_clock_known()) {
     view.note = {get_text(CopyId::sleep_waits_for_clock), true};

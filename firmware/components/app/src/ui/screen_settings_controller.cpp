@@ -18,6 +18,7 @@ ScreenSettingsController::ScreenSettingsController(const AppPorts& ports, Hooks 
 ScreenSettingsController::~ScreenSettingsController() {
   *alive_ = false;
   ports_.screen.on_relative_light_changed = {};
+  ports_.screen.on_presence_changed = {};
 }
 
 void ScreenSettingsController::open(display::ui::ScreenPage page) {
@@ -25,10 +26,14 @@ void ScreenSettingsController::open(display::ui::ScreenPage page) {
     case display::ui::ScreenPage::brightness: return open_brightness();
     case display::ui::ScreenPage::auto_dim: return open_auto_dim();
     case display::ui::ScreenPage::sleep: return open_sleep();
+    case display::ui::ScreenPage::wake_on_presence: return open_wake_on_presence();
   }
 }
 
-void ScreenSettingsController::refresh() { refresh_light_follow(); }
+void ScreenSettingsController::refresh() {
+  refresh_light_follow();
+  refresh_wake_on_presence();
+}
 
 std::function<void()> ScreenSettingsController::post(std::function<void()> then) {
   return [this, alive = std::weak_ptr<bool>(alive_), then = std::move(then)] {
@@ -74,8 +79,9 @@ display::HaChoices ScreenSettingsController::read_choices() const {
 }
 
 void ScreenSettingsController::write_choices(const std::function<void(display::HaChoices&)>& change) {
-  // While the light follow page shows its choices are the ones in use (a write that failed included), else NVS's.
-  display::HaChoices choices = light_follow_.screen != nullptr ? choices_ : read_choices();
+  // While a page of them shows its choices are the ones in use (a write that failed included), else NVS's.
+  const bool is_choices_page = light_follow_.screen != nullptr || wake_on_presence_.screen != nullptr;
+  display::HaChoices choices = is_choices_page ? choices_ : read_choices();
   change(choices);
   choices_ = choices;
   shared::SettingsStore settings{ports_.display_store};
@@ -202,6 +208,38 @@ void ScreenSettingsController::leave_light_follow() {
   draft_ = {};
 }
 
+display::ui::WakeOnPresenceView ScreenSettingsController::make_wake_on_presence_view() {
+  display::ui::WakeOnPresenceView view = display::ui::make_wake_on_presence_view(ports_.screen, choices_);
+  view.on_back = make_back();
+  view.on_sensor = post([this] {
+    // The sensor chosen now (a pick since the page opened included): the picker marks it.
+    std::optional<std::string> sensor_id;
+    if (choices_.presence) sensor_id = std::string(choices_.presence->entity_id);
+    open_picker(display::ui::make_presence_sensor_picker_spec(), std::move(sensor_id),
+                [this](std::optional<home_assistant::EntityOption> option) {
+                  write_choices([&option](display::HaChoices& choices) { choices.presence = std::move(option); });
+                  refresh_wake_on_presence();
+                });
+  });
+  return view;
+}
+
+void ScreenSettingsController::open_wake_on_presence() {
+  choices_ = read_choices();
+  wake_on_presence_ = display::ui::open_wake_on_presence_page(make_wake_on_presence_view());
+  // The sensor's state and Home Assistant's status (as the screen reads them) redraw the page in place.
+  ports_.screen.on_presence_changed = [this, alive = std::weak_ptr<bool>(alive_)] {
+    if (!alive.expired()) refresh_wake_on_presence();
+  };
+  if (hooks_.on_page) hooks_.on_page(lv_obj_get_child(wake_on_presence_.screen, 0));
+}
+
+void ScreenSettingsController::refresh_wake_on_presence() {
+  if (wake_on_presence_.screen != nullptr) {
+    display::ui::update_wake_on_presence_page(wake_on_presence_, make_wake_on_presence_view());
+  }
+}
+
 display::ui::AutoDimView ScreenSettingsController::make_auto_dim_view() {
   const std::weak_ptr<bool> alive = alive_;
   display::ui::AutoDimView view = display::ui::make_auto_dim_view(ports_.screen);
@@ -249,6 +287,12 @@ display::ui::SleepView ScreenSettingsController::make_sleep_view() {
     if (alive.expired()) return;
     display::DisplaySchedule schedule = ports_.screen.get_schedule();
     schedule.is_enabled = is_on;
+    write_schedule(schedule);
+  };
+  view.on_stay_on = [this, alive](bool is_on) {
+    if (alive.expired()) return;
+    display::DisplaySchedule schedule = ports_.screen.get_schedule();
+    schedule.is_on_while_occupied = is_on;
     write_schedule(schedule);
   };
   view.on_off_minute = [this, alive](int32_t minute) {

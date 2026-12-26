@@ -38,8 +38,10 @@ struct SleepPage {
   std::array<lv_obj_t*, 2> pickers{};      // OFF FROM's wheels, TO's
   std::array<lv_obj_t*, 2> time_labels{};
   lv_obj_t* note = nullptr;
+  lv_obj_t* stay_on_list = nullptr;  // Stay on while someone is there: hidden without a presence sensor
 };
 SleepPage open_sleep_page(const SleepView& view);
-void update_sleep_page(const SleepPage& page, const SleepView& view);  // the wheels' fade and the line under them
+// The wheels' fade, the line under them and whether Stay on while someone is there shows.
+void update_sleep_page(const SleepPage& page, const SleepView& view);
 
 }  // namespace display::ui

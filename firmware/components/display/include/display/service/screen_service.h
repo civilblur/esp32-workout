@@ -2,7 +2,7 @@
 // 63816ace (the backlight half of ScheduleService); changed: namespace display, the plan 6b name ScreenService; no
 // clock, time zone, rotation or colour (the clock is local_time's, handed in); the Home Assistant choices handed in
 // (set_watched; the app stores them), night from sun.sun, Home Assistant's status read on the tick; new: kept on (the
-// session screen), a log port, ScreenControl, the reference max preview.
+// session screen), a log port, ScreenControl, the reference max preview, the Wake on presence page's reads.
 #pragma once
 
 #include <cstdint>
@@ -96,6 +96,14 @@ class ScreenService final : public ScreenControl {
   // Turning occupied (not when sent again) is an arrival: the screen wakes (not in the sleep hours). Vacant turns the
   // screen off after the screen timeout (kWakeWindowMs with Never), even while kept on.
   Presence get_presence() const;
+  bool has_presence_sensor() const { return !presence_entity_id_.empty(); }  // set_watched's sensor
+  // The sensor's last state, while Home Assistant is connected (as last read), was neither "on" nor "off"
+  // (unavailable, unknown): not before its first state, not while Home Assistant is away (the Wake on presence page
+  // tells those apart).
+  bool is_presence_unavailable() const;
+  // What the Wake on presence page shows changed: the sensor's state, or whether Home Assistant is connected (as the
+  // service reads it). Not called by set_watched (the caller redraws).
+  std::function<void()> on_presence_changed;
 
   // Light follow (relative_brightness.h): the reference max from set_watched, the screen floor and the toggle
   // Screen off when the light is off from NVS.
@@ -183,6 +191,7 @@ class ScreenService final : public ScreenControl {
   home_assistant::HaStatus ha_status_ = home_assistant::HaStatus::logged_out;  // as last read
   // The sensor's last state (unknown: none yet, or no value); get_presence reads it only while connected.
   Presence sensor_presence_ = Presence::unknown;
+  bool is_presence_reported_ = false;  // the sensor sent a state (any) since it was set or since the last login
   std::optional<int64_t> arrived_ms_;  // uptime when the sensor last turned occupied: counts as a touch (not for dim)
   std::optional<int64_t> woken_ms_;    // uptime of the last start_wake (a tap on the dark screen, an alert): undims
   int64_t vacant_since_ms_ = 0;        // uptime when presence last turned vacant (0: long ago)
