@@ -24,7 +24,7 @@ heat map (as many weeks as reach the right margin), and the split bar with the n
   A storage notice says what holds today: the log's fill from 80 % ("Sets stop when full"), a full log ("New sets
   can't be saved"), one that can't be read ("Nothing was erased"), and for a newer log what to do ("Update the
   firmware"). Nothing frees room on the device: nothing is deleted and a sync frees none (journal.md). It names no web
-  app until the web logs sets (plan 5b; REQUIREMENTS Y11 is the requirement, not yet built).
+  app yet, though the web logs sets since plan 5b (`web-session.md`): that copy change is a follow-up (RESUME).
 
 ## Files
 

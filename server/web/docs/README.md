@@ -14,8 +14,8 @@ a small design system, prefix `Sb`, token namespace `sb`. Plan: `../../../docs/s
 | `src/ds/showcase/` | Development-only page rendering every component's examples |
 | `src/ds/index.ts` | The barrel: the only entry the app imports |
 | `src/api/` | HTTP client |
-| `src/model/` | Records, replica and rules |
-| `src/app/` | Copy, router, pages, app graphics |
+| `src/model/` | Records, replica and its cache, web outbox, server clock, session and other rules |
+| `src/app/` | Copy, router, pages (session: `pages/session/`, `pages/sessionDetail/`), app graphics, picture conversion (`pictures/`) |
 | `src/pwa/` | The service worker (`sw.ts`, built to `/sw.js`; it imports only from here) and its registration |
 | `public/` | Web app manifest and icon |
 | `scripts/` | Token generator and checks |

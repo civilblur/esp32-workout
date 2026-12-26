@@ -2,6 +2,7 @@
 
 Doing a routine: the exercise list, the form (weight and reps), the split LOG button, the rest timer, and the dumbbell
 and how-to layers. Terms: GLOSSARY "Session screen", "Running session", "Rest timer", "Dumbbell view", "How-to layer".
+The web app's port of this screen and its rules: `web-session.md`.
 
 ## What it does
 

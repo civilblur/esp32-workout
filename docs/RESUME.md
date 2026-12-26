@@ -1,6 +1,7 @@
 # Resume point
 
-Updated 2026-12-25: plan 5 merged, board paired, tidy HOME, web e2e and drag reorder merged.
+Updated 2026-12-26: plan 5b (logging on the web) is built on branch `plan-5b`, not yet merged; the real server still
+runs without it.
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH";
 merge to main + push when a plan is done and reviewed; up to 3 agents; small flash/monitor on
 `/dev/cu.usbserial-16` may go direct).
@@ -96,6 +97,33 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   rail (MENU opens it as a panel) and an editor that cannot sit beside its list opens as a panel from the right.
   Checks on the merged commit: npm 919, e2e 54, Docker smoke OK; real server restarted on it.
 
+## Plan 5b, logging on the web: built on `plan-5b`, not merged
+
+The session page with rest timer, alarm and wake lock, the web outbox and replica cache, start and OTHER ROUTINE from
+the dashboard, the session pill, the session detail page with set corrections, picture upload; server time, pictures and
+the widened web writes on the server. `docs/features/web-session.md`; plan
+`docs/superpowers/plans/2026-12-25-web-session.md`.
+
+Next: the full checks through the test queue, merge to main, the image (`server/tools/docker-build.sh` on a clean main),
+restart the real server.
+
+👉 Owner, after the merge and the restart: on the phone over `tailscale serve` (HTTPS), log a set, turn on airplane
+mode, log another, close the tab, open it again, turn airplane mode off: both sets in Stats, once each; hear the rest
+alarm; the screen stays on during a rest.
+
+Follow-ups from 5b (not started):
+
+- Firmware: the board drops another variant's logged exercise from its list (the web keeps it); its HOME storage notice
+  may name the web app (copy `storage_used`, `storage_full`, `storage_unreadable`); it shows no uploaded pictures.
+- A refused write has no resend or discard tool.
+- The session page's 15 s refresh goes with plan 6d's channel.
+- Other open tabs don't leave on another tab's LOG OUT (a `storage` listener would), and a pending logout is retried
+  only at the next start or login (not when the server answers again).
+- A tab open offline is not closed when the session's end (`expires_at_ms`) passes.
+- A hidden session comes back when unsent sets of it go in a later batch than the hide (over 100 waiting, or a 422/413
+  split); HIDE then UNHIDE of a set on a hidden session leaves the session counted.
+- A store that refuses a write (HIDE, LOG) only logs to the console.
+
 ## Follow-ups (not started)
 
 - HOME, from its reviews: LAST SESSION column not aligned to a heat-map column (M2, needs a fixed hero width or a new
@@ -107,7 +135,6 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   line says a refused press "waits". For the owner: DONE and SAVE look alike while changes are unsaved (shared style).
 - Sync proven 2026-12-25: a set logged on the board reached the server (that test session is hidden, not counted);
   a web rename of Routine A reached the board and was reverted.
-- Web REORDER: make DONE a plain button and SAVE the one filled one, as on the board (ruling 2026-12-25).
 
 ## 👉 Owner: start the web app and pair the board
 
@@ -249,9 +276,6 @@ eviction accepted; permission hardening stops at 0700/0600 + umask + exact names
 
 ## Next plans
 
-- Plan 5b, web session: the session page, rest timer and alarm, wake lock, a local outbox, set corrections,
-  picture upload (plan 5's "Not in this plan"). When it ships, the board's HOME storage notice (copy `storage_used`,
-  `storage_full`, `storage_unreadable`) may send the owner to the web app to log sets; until then it does not.
 - Plan 6, Home Assistant (below).
 
 ## Carry into plan 6 (Home Assistant), from plan 3c Task 10's review

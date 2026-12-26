@@ -60,8 +60,8 @@ replies and records, `conflicts.json`), read by the server's tests and the firmw
 | --- | --- |
 | `ds/` | The design system, prefix `Sb`: `foundation/`, `tokens/`, `locales/`, `components/SbX/`, the development `showcase/`; `index.ts` is the only entry the app imports |
 | `api/` | The typed HTTP client |
-| `model/` | Records, the replica and the rules (suggestion, dumbbell plan, summary, days, kg) |
-| `app/` | Copy, router, login, the frame, pages and app graphics |
+| `model/` | Records, the replica and its cache, the web outbox, the server clock and the rules (session, suggestion, dumbbell plan, summary, days, kg) |
+| `app/` | Copy, router, login, the frame, pages (the session page: `pages/session/`, `docs/features/web-session.md`), app graphics and picture conversion |
 | `pwa/` | The service worker and its registration |
 
 Beside it in `server/web/`: `scripts/` (token generator, layer, style and build checks), `test/` (setup, fakes and the
