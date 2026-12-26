@@ -1,16 +1,22 @@
 /**
- * The layout spec, after the motion spec on the desktop walk's server (its seeded weeks give Stats something to scroll).
+ * The layout spec, after the motion and session specs on the desktop walk's server (the motion spec's seeded weeks give
+ * Stats something to scroll).
  * In its own Chromium with real scrollbars (the default headless one hides them, and a 15 px scrollbar is what these
  * checks are about), at the tablet and desktop sizes as well as the walk's two:
  * - one scroll per page (RESPONSIVE.md): the document never scrolls, and at most one element does;
  * - the width never switches back and forth just over a threshold (908 and 604 px);
  * - an editor's SAVE stays in view, and takes a click, however far the editor is scrolled;
  * - on a tablet (900 to 1279 px) the menu rail's menu opens and closes, and an editor is in view beside or over its
- *   list.
+ *   list;
+ * - the session page keeps its two columns on a tablet, and with the offline banner up LOG SET stays whole and clear of
+ *   it, on short windows too;
+ * - the session detail's set editor is a panel where it does not fit beside the list.
  *
  * The page's own code is run as strings: the e2e files are typed for Node, without the DOM's names.
  */
-import { chromium, expect, test, type Browser, type BrowserContext } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
+
+import { chromium, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 import type { ChangesPage, PulledRecord } from '../src/api/types';
 import { copy } from '../src/app/copy';
@@ -20,6 +26,8 @@ test.describe.configure({ mode: 'serial' });
 
 let browser: Browser;
 let paths: string[] = [];
+/** The session logged for these checks: running, one set in it. */
+let sessionPath = '';
 
 const SIZES = [
   { width: 1280, height: 800 },
@@ -50,7 +58,29 @@ test.beforeAll(async () => {
   const context = await signedIn(SIZES[0]!);
   const changes = (await (await context.request.get('/api/v1/changes?since=0&limit=500')).json()) as ChangesPage;
   const shown = (kind: string) => changes.records.find((r: PulledRecord) => r.kind === kind && !r.hidden)!;
+  // A running session with its rest counting down, the tallest the session page gets.
+  const routine = shown('routine');
+  const exercise = (routine.data.items as { exercise_id?: string }[]).find((item) => item.exercise_id)!.exercise_id;
+  const id = randomBytes(16).toString('hex');
+  const atMs = Date.now();
+  const at = new Date(atMs);
+  const day = [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  const logged = await context.request.post('/api/v1/records', {
+    data: {
+      records: [
+        { id, kind: 'session', data: { routine_id: routine.id, variant: 1, started_at_ms: atMs, day } },
+        {
+          id: randomBytes(16).toString('hex'),
+          kind: 'set',
+          data: { session_id: id, exercise_id: exercise, set_no: 1, weight_g: 10_000, reps: 8, logged_at_ms: atMs },
+        },
+      ].map((record) => ({ ...record, hidden: false, base_change_no: 0 })),
+    },
+  });
+  expect(logged.ok(), await logged.text()).toBe(true);
+  sessionPath = `/sessions/${id}`;
   await context.close();
+  const other = changes.records.find((r) => r.kind === 'routine' && !r.hidden && r.id !== routine.id)!;
   paths = [
     '/',
     '/stats',
@@ -60,6 +90,9 @@ test.beforeAll(async () => {
     `/exercises/${shown('exercise').id}`,
     '/equipment',
     '/settings',
+    '/session',
+    `/session?routine=${other.id}`,
+    sessionPath,
   ];
 });
 
@@ -286,3 +319,111 @@ test('at 1240 × 900 the menu rail is shown and the exercises sit beside their e
   await expect(page.getByRole('list', { name: copy.exercises.list })).toBeInViewport();
   await context.close();
 });
+
+/** The set editor of the first set of the session logged above. */
+async function openSet(page: Page) {
+  await page.goto(sessionPath);
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('main').locator('[data-row]').first().click();
+}
+
+for (const size of [
+  { width: 1280, height: 800 },
+  { width: 1024, height: 1366 },
+  { width: 390, height: 844 },
+]) {
+  test(`at ${size.width} × ${size.height} the set editor's SAVE is in reach`, async () => {
+    const context = await signedIn(size);
+    const page = await context.newPage();
+    await openSet(page);
+    // Something to save, so SAVE takes a click (not saved: the context goes).
+    await page.getByRole('button', { name: copy.session.raiseWeight, exact: true }).click();
+    const save = page.getByRole('button', { name: copy.save, exact: true });
+    await page.evaluate(`(() => {
+      const scroller = document.querySelector('main [data-component="SbScroll"]');
+      scroller.scrollTop = scroller.scrollHeight;
+    })()`);
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await save.click({ trial: true });
+    await context.close();
+  });
+}
+
+for (const size of [
+  { width: 908, height: 1000 },
+  { width: 1024, height: 1366 },
+]) {
+  test(`at ${size.width} × ${size.height} the session page keeps its two columns`, async () => {
+    const context = await signedIn(size);
+    const page = await context.newPage();
+    await page.goto('/session');
+    const columns = page.locator('[data-layout="columns"] > *');
+    await expect(columns).toHaveCount(2);
+    const [list, form] = [(await columns.nth(0).boundingBox())!, (await columns.nth(1).boundingBox())!];
+    expect(form.x, 'the form is beside the list').toBeGreaterThanOrEqual(list.x + list.width);
+    expect(Math.abs(form.y - list.y), 'both start on one line').toBeLessThan(1);
+    expect(form.x + form.width, 'the form leaves the window').toBeLessThanOrEqual(size.width);
+    await context.close();
+  });
+}
+
+test('the set editor is a panel at 908 px, and beside the list at 1024 px', async () => {
+  const narrow = await signedIn({ width: 908, height: 1000 });
+  const page = await narrow.newPage();
+  await openSet(page);
+  const panel = page.getByRole('dialog');
+  await expect(panel.getByRole('button', { name: copy.save, exact: true })).toBeInViewport({ ratio: 1 });
+  // From the right (the dialog is the window; its surface is the panel).
+  const box = (await panel.locator(':scope > [data-component="SbSurface"]').boundingBox())!;
+  expect(box.x + box.width).toBe(908);
+  expect(box.x).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await narrow.close();
+
+  const beside = await signedIn({ width: 1024, height: 1366 });
+  const wider = await beside.newPage();
+  await openSet(wider);
+  await expect(wider.getByRole('button', { name: copy.save, exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(wider.getByRole('dialog')).toHaveCount(0);
+  await beside.close();
+});
+
+// Phones upright and on their side, and a phone with its keyboard or a browser's bars taking half the height.
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 390, height: 420 },
+  { width: 844, height: 390 },
+  { width: 667, height: 375 },
+]) {
+  test(`at ${size.width} × ${size.height} the offline banner leaves LOG SET whole, on one scroll`, async () => {
+    const context = await signedIn(size);
+    // Without the wake lock, as over plain HTTP: the page's tallest, with the line that says so.
+    await context.addInitScript(`delete Object.getPrototypeOf(navigator).wakeLock`);
+    const page = await context.newPage();
+    await page.goto('/session');
+    const log = page.getByRole('button', { name: /^LOG SET \d+$/ });
+    await expect(log).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await page.route('**/api/**', (route) => route.abort());
+    // The app asks again when the tab shows: with no answer the banner comes.
+    await page.evaluate(`document.dispatchEvent(new Event('visibilitychange'))`);
+    const banner = page.getByRole('alert');
+    await expect(banner).toBeVisible();
+    await expect(log).toBeInViewport({ ratio: 1 });
+    const button = (await log.boundingBox())!;
+    const hit = await page.evaluate<string>(
+      `document.elementFromPoint(${button.x + button.width / 2}, ${button.y + button.height / 2})?.closest('button')?.textContent ?? ''`,
+    );
+    expect(hit, 'LOG SET is covered').toMatch(/^LOG SET \d+$/);
+    const top = (await banner.boundingBox())!.y;
+    expect(button.y + button.height, 'LOG SET reaches the banner').toBeLessThanOrEqual(top);
+    const scrollers = await page.evaluate<string[]>(SCROLLERS);
+    expect(scrollers.filter((s) => s.startsWith('the document'))).toEqual([]);
+    expect(scrollers.length, scrollers.join(', ')).toBeLessThanOrEqual(1);
+    await log.click({ trial: true });
+    const { outputDir } = test.info().project;
+    await page.screenshot({ path: `${outputDir}/screens/layout/offline-${size.width}x${size.height}.png` });
+    await context.close();
+  });
+}

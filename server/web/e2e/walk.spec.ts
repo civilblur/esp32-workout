@@ -233,10 +233,13 @@ test('dashboard', async () => {
     });
   expect(hero).toBe(72);
 
-  // The bar: one slim link, its words whole; on a phone it runs to the screen's edges.
+  // The bar: one slim link and the OTHER ROUTINE chevron after it, its words whole; on a phone it runs to the screen's
+  // edges.
   const bar = region(words.next).getByRole('link');
   await expect(bar).toHaveCount(1);
-  await expect(region(words.next).getByRole('button')).toHaveCount(0);
+  const chevron = region(words.next).getByRole('button', { name: words.otherRoutine.label, exact: true });
+  await expect(region(words.next).getByRole('button')).toHaveCount(1);
+  await expect(chevron).toBeVisible();
   await expect(region(words.next).getByRole('img')).toHaveCount(0);
   const barBox = (await bar.boundingBox())!;
   expect(barBox.height).toBeGreaterThanOrEqual(72);
@@ -249,7 +252,8 @@ test('dashboard', async () => {
   }
   if (phone) {
     expect(barBox.x).toBe(0);
-    expect(barBox.width).toBe(page.viewportSize()!.width);
+    const end = (await chevron.boundingBox())!;
+    expect(end.x + end.width).toBe(page.viewportSize()!.width);
   } else {
     // Its line keeps to the page's edges, as the header's does; only the hover runs past them.
     expect(next!.x, 'the line starts at the page edge').toBe(week!.x);
@@ -276,9 +280,9 @@ test('dashboard', async () => {
   expect(Math.max(0, ...sideways), 'the page scrolls sideways').toBe(0);
   await shot('dashboard');
 
-  // The bar opens its routine.
+  // The bar opens its routine's session page, which starts nothing.
   await bar.click();
-  await expect(page).toHaveURL(/\/routines\/[0-9a-f]{32}$/);
+  await expect(page).toHaveURL(/\/session\?routine=[0-9a-f]{32}&variant=1$/);
   await page.goBack();
   await expect(heading(words.title)).toBeVisible();
 });

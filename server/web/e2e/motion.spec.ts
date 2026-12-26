@@ -271,8 +271,11 @@ test("the menu's marker slides onto the item opened", async () => {
     expect([mark.x, mark.width]).toEqual([item.x, item.width]);
     expect(mark.height).toBe(2);
   } else {
-    // Down the side menu: the item's whole box, its fill and its line.
-    expect([mark.x, mark.y, mark.width, mark.height]).toEqual([item.x, item.y, item.width, item.height]);
+    // Down the side menu: the item's whole box, its fill and its line. To the pixel: the marker is placed by whole
+    // offsets, and the session pill over the items (a long routine name wraps in it) can leave them between two.
+    for (const side of ['x', 'y', 'width', 'height'] as const) {
+      expect(Math.abs(mark[side] - item[side]), side).toBeLessThanOrEqual(0.5);
+    }
   }
 });
 
