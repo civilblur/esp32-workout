@@ -58,8 +58,13 @@ function openChannel(): BroadcastChannelLike | undefined {
   return typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(CHANNEL);
 }
 
-/** How a batch went: sent (or refused), to be sent smaller, or no more until the next flush or retry. */
-type Outcome = 'sent' | 'halve' | 'stop';
+/** How a batch went: sent (or refused), no more until the next flush or retry, or to be sent `halveTo` at a time. */
+type Outcome = 'sent' | 'stop' | { halveTo: number };
+
+/** Said on the console when it is the app's fault, not the server's answer, so that it is not retried unseen. */
+function warnUnlessAnswer(error: unknown): void {
+  if (!(error instanceof ApiError)) console.warn('web outbox:', error);
+}
 
 export class Outbox {
   private readonly store: LocalStore;
@@ -156,7 +161,10 @@ export class Outbox {
     try {
       do {
         this.again = false;
-        await this.sendAll().catch(() => this.backOff());
+        await this.sendAll().catch((error: unknown) => {
+          warnUnlessAnswer(error);
+          this.backOff();
+        });
       } while (this.again);
     } finally {
       this.flushing = null;
@@ -180,8 +188,8 @@ export class Outbox {
       const batch = queue.slice(0, limit);
       const outcome = await this.send(batch);
       if (outcome === 'stop') return;
-      if (outcome === 'halve') limit = Math.ceil(batch.length / 2);
-      else this.failures = 0;
+      if (outcome === 'sent') this.failures = 0;
+      else limit = outcome.halveTo;
     }
   }
 
@@ -202,7 +210,23 @@ export class Outbox {
     return 'sent';
   }
 
+  /**
+   * The entries of `sent` as queued now: another tab may have merged a newer rev (which holds the older patch) or had
+   * it confirmed (gone). Sent again as they were, an older patch would go over the newer version.
+   */
+  private async queuedNow(sent: PendingWrite[]): Promise<PendingWrite[]> {
+    const queued = new Map((await this.store.outbox()).map((w) => [w.id, w]));
+    return sent.flatMap((p) => queued.get(p.id) ?? []);
+  }
+
+  /** Sends what of `sent` is queued now; nothing to send counts as sent. */
+  private async sendAgain(sent: PendingWrite[], retryStale: boolean): Promise<Outcome> {
+    const batch = await this.queuedNow(sent);
+    return batch.length === 0 ? 'sent' : this.send(batch, retryStale);
+  }
+
   private async failed(batch: PendingWrite[], error: unknown, retryStale: boolean): Promise<Outcome> {
+    warnUnlessAnswer(error);
     if (!(error instanceof ApiError) || isUnanswered(error)) return this.backOff();
     // The app goes to the login, whose next flush sends them.
     if (error.status === 401) return 'stop';
@@ -211,19 +235,20 @@ export class Outbox {
       try {
         await this.replica.refresh();
       } catch (refreshError) {
+        warnUnlessAnswer(refreshError);
         return refreshError instanceof ApiError && refreshError.status === 401 ? 'stop' : this.backOff();
       }
-      return this.send(batch, false);
+      return this.sendAgain(batch, false);
     }
     const index = error.index;
     if (error.status === 422 && index !== undefined && index >= 0 && index < batch.length) {
       // Those before it go alone first; those after it go on in the next batch.
-      const before = index > 0 ? await this.send(batch.slice(0, index), retryStale) : 'sent';
+      const before = index > 0 ? await this.sendAgain(batch.slice(0, index), retryStale) : 'sent';
       await this.refuse(batch[index]!, error);
       return before;
     }
     if (error.status === 413) {
-      if (batch.length > 1) return 'halve';
+      if (batch.length > 1) return { halveTo: Math.ceil(batch.length / 2) };
       await this.refuse(batch[0]!, error);
       return 'sent';
     }
@@ -260,8 +285,9 @@ export class Outbox {
     try {
       const [waiting, refused] = await Promise.all([this.store.outbox(), this.store.refused()]);
       if (read === this.reads) this.show(waiting, refused.length);
-    } catch {
+    } catch (error) {
       // Shown as it was.
+      warnUnlessAnswer(error);
     }
   }
 

@@ -20,8 +20,11 @@ class FakeServer {
   readonly stored = new Map<string, PulledRecord>();
   /** Every call fails without an answer while it is true. */
   down = false;
-  /** Taken one per call: an error to answer with, or `lose-reply` to store the batch and give no answer. */
-  readonly faults: (ApiError | 'lose-reply')[] = [];
+  /**
+   * Taken one per call: an error to answer with, `lose-reply` to store the batch and give no answer, or `none` for a
+   * call answered by the rules.
+   */
+  readonly faults: (ApiError | 'lose-reply' | 'none')[] = [];
   private last = 0;
   private held: Promise<void> | null = null;
 
@@ -349,6 +352,17 @@ test('422 at index 1 refuses that one and sends the rest', async () => {
   expect(outbox.state()).toEqual({ waiting: 0, refused: 1, durable: false, sending: false });
 });
 
+test('a 413 on the entries before a 422 halves those', async () => {
+  const server = new FakeServer();
+  const { outbox, store } = await open(server);
+  server.faults.push('none', new ApiError(413, 'batch_too_large', 'too large'));
+  await outbox.enqueue([set('a'), set('b'), set('c', 999), set('d'), set('e')]);
+  await settle();
+  expect(server.sentIds()).toEqual([['a', 'b', 'c', 'd', 'e'], ['a', 'b'], ['a'], ['b'], ['d'], ['e']]);
+  expect((await store.refused()).map((w) => w.id)).toEqual(['c']);
+  expect(await store.outbox()).toEqual([]);
+});
+
 test('413 halves the batch', async () => {
   const server = new FakeServer();
   const { outbox } = await open(server);
@@ -480,5 +494,99 @@ test('the first enqueue to a durable store asks the browser to keep it', async (
     expect(persist).toHaveBeenCalledTimes(1);
   } finally {
     Reflect.deleteProperty(navigator, 'storage');
+  }
+});
+
+test('a stale reply sends what is queued now, never an older patch over a newer confirmed one', async () => {
+  const server = new FakeServer();
+  server.board({
+    id: SESSION,
+    kind: 'session',
+    changed_at_ms: 800,
+    approx: false,
+    writer: 'd1'.repeat(16),
+    hidden: false,
+    data: { routine_id: null, variant: 1, started_at_ms: 800, day: '2026-12-26' },
+  });
+  const store = memoryStore();
+  const [one, two] = channels(2);
+  const a = await open(server, { store, channel: one! });
+  const b = await open(server, { store, channel: two! });
+  server.down = true;
+  await a.outbox.enqueue([{ id: SESSION, kind: 'session', patch: { variant: 2 } }]);
+  await settle();
+  server.down = false;
+  server.writeRecords.mockClear();
+  // Tab a sends rev 1; before its answer, tab b merges rev 2 and has it confirmed.
+  const release = server.hold();
+  const sendingA = a.outbox.flush();
+  await settle();
+  await b.outbox.enqueue([{ id: SESSION, kind: 'session', patch: { variant: 3 } }]);
+  await b.outbox.flush();
+  expect(server.stored.get(SESSION)?.data.variant).toBe(3);
+  // Tab a is answered stale, refreshes, and finds nothing of it left to send.
+  release();
+  await sendingA;
+  await settle();
+  expect(server.writeRecords.mock.calls.map(([w]) => w[0]?.data.variant)).toEqual([2, 3]);
+  expect(server.stored.get(SESSION)?.data.variant).toBe(3);
+  expect(await store.outbox()).toEqual([]);
+});
+
+test('a stale reply sends the newer rev merged meanwhile', async () => {
+  const server = new FakeServer();
+  const session = {
+    id: SESSION,
+    kind: 'session',
+    changed_at_ms: 800,
+    approx: false,
+    writer: 'd1'.repeat(16),
+    hidden: false,
+    data: { routine_id: null, variant: 1, started_at_ms: 800, day: '2026-12-26' },
+  };
+  server.board(session);
+  const { outbox, store } = await open(server);
+  server.board({ ...session, data: { ...session.data, day: '2026-12-25' } });
+  const release = server.hold();
+  await outbox.enqueue([{ id: SESSION, kind: 'session', patch: { variant: 2 } }]);
+  await settle();
+  await outbox.enqueue([{ id: SESSION, kind: 'session', patch: { variant: 3 } }]);
+  release();
+  await outbox.flush();
+  // The resend after the refresh is rev 2, over the board's change.
+  expect(server.writeRecords.mock.calls.map(([w]) => [w[0]?.base_change_no, w[0]?.data.variant])).toEqual([
+    [1, 2],
+    [2, 3],
+  ]);
+  expect(server.stored.get(SESSION)?.data).toEqual({ ...session.data, day: '2026-12-25', variant: 3 });
+  expect(await store.outbox()).toEqual([]);
+});
+
+test('a store that cannot be read is said on the console and tried again', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const server = new FakeServer();
+    const store = memoryStore();
+    let broken = true;
+    const failing: LocalStore = {
+      ...store,
+      outbox: () => (broken ? Promise.reject(new TypeError('closed')) : store.outbox()),
+    };
+    const { outbox } = await open(server, { store: failing });
+    warn.mockClear();
+    await store.mergePending([set('s1')], 1000);
+    await outbox.flush();
+    expect(warn).toHaveBeenCalledWith(expect.any(String), expect.any(TypeError));
+    broken = false;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(server.stored.size).toBe(1);
+    // An answer of the server's is not a fault of the app's.
+    warn.mockClear();
+    server.down = true;
+    await outbox.enqueue([set('s2')]);
+    await settle();
+    expect(warn).not.toHaveBeenCalled();
+  } finally {
+    warn.mockRestore();
   }
 });
