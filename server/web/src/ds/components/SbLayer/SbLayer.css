@@ -62,8 +62,8 @@
   }
 
   [data-component="SbLayer"][data-side="end"] > [data-component="SbSurface"] {
-    /* approved-override: the rail's 64 px stays in sight beside the panel */
-    max-width: min(var(--sb-width-panel), calc(100% - 64px));
+    /* approved-override: the rail's 96 px stays in sight beside the panel */
+    max-width: min(var(--sb-width-panel), calc(100% - 96px));
     /* approved-override: a hairline's 1 px */
     border-inline-start: 1px solid rgb(var(--sb-color-outline));
   }

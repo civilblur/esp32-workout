@@ -344,3 +344,23 @@ test("the panel's × goes back to the list it was opened from, so Back after it 
   expect((history.state as { idx?: number } | null)?.idx ?? 0).toBe(before);
   expect(screen.queryByRole('dialog')).toBeNull();
 });
+
+test('narrowed from side by side to a panel: unsaved changes stay open in the panel, a clean editor closes', async () => {
+  const { user } = await open(`/exercises/${idOf('Shoulder press')}`);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await user.type(nameField(), 's');
+  setTestWidth(950);
+  const panel = screen.getByRole('dialog', { name: 'Shoulder press' });
+  expect(within(panel).getByRole('textbox', { name: words.name })).toHaveValue('Shoulder presss');
+  // Back to side by side: the same draft beside the list.
+  setTestWidth(1280);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(nameField()).toHaveValue('Shoulder presss');
+});
+
+test('narrowed from side by side to a panel with nothing unsaved, the list stays alone', async () => {
+  await open(`/exercises/${idOf('Shoulder press')}`);
+  setTestWidth(950);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(location.pathname).toBe('/exercises');
+});

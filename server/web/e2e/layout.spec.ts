@@ -201,6 +201,13 @@ for (const size of [
     await page.keyboard.press('Escape');
     await expect(layer).toHaveCount(0);
     await expect(menu).toBeFocused();
+    // Picking an item goes there and closes it.
+    await menu.click();
+    await layer.getByRole('link', { name: copy.nav.equipment, exact: true }).click();
+    await expect(page).toHaveURL(/\/equipment$/);
+    await expect(layer).toHaveCount(0);
+    await page.goto('/exercises');
+    await page.waitForLoadState('networkidle');
 
     // The exercises and their editor do not fit side by side here: a row opens the editor as a panel, in view.
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -209,6 +216,15 @@ for (const size of [
     const panel = page.getByRole('dialog');
     await expect(panel.getByRole('textbox', { name: copy.exercises.name, exact: true })).toBeInViewport();
     await expect(panel.getByRole('button').filter({ hasText: new RegExp(`^${copy.save}$`) })).toBeInViewport();
+    // A control focused from the keyboard with the panel's body scrolled to its end stops below the panel's header.
+    const body = panel.locator('[data-component="SbScroll"]').first();
+    await body.evaluate('(element) => { element.scrollTop = element.scrollHeight; }');
+    await panel.getByRole('textbox').nth(1).focus();
+    await body.evaluate('(element) => { element.scrollTop = element.scrollHeight; }');
+    await page.keyboard.press('Shift+Tab');
+    const title = (await panel.getByRole('heading').first().boundingBox())!;
+    const focused = (await page.locator(':focus').boundingBox())!;
+    expect(focused.y, 'the focused control is under the panel header').toBeGreaterThanOrEqual(title.y + title.height);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page).toHaveURL(/\/exercises$/);

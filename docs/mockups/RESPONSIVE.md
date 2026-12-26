@@ -58,6 +58,10 @@ Mockup `WebTablet.dc.html` (1024 × 1366, 1366 × 1024, 908 × 1000).
   as an entry of the page's history, as the phone's sub-view is; the rotation and DELETE ROUTINE come under the rows.
   The fit is measured on the column (`useSbFits`), with the 16 px margin going up, and the content keeps its
   scrollbar's room, so it cannot switch back and forth either.
+- Around 1200 px the fit is not monotonic: beside the rail (1199 px) the exercises' column is about 1040 px and the
+  editor sits beside the list, while with the 220 px side menu the column is narrower, so from 1200 to about 1275 px
+  the exercises use the panel (a routine's exercise up to about 1227 px). Keeping the rail up to 1280 px would remove
+  the band; that is the owner's call (review T6, 2026-12-26).
 - Audit: Exercises and Routines have the pattern; Equipment edits its rows in place and Settings is sections (no
   separate editor); Stats and the dashboard have no editor. The phone (< 900 px) already gives an editor a page of its
   own.
