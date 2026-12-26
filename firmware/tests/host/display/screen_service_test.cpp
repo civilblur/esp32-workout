@@ -115,6 +115,7 @@ TEST_CASE("screen service keeps the screen on until the clock is set") {
   CHECK(f.service.is_backlight_on());
   CHECK_FALSE(f.service.is_sleep_hours());
   CHECK_FALSE(f.service.is_clock_known());
+  f.touch_idle_ms = 60'000;  // nobody touched it for a minute
   f.local_minute = 12 * 60;
   f.service.refresh_backlight();
   CHECK_FALSE(f.service.is_backlight_on());
@@ -521,5 +522,32 @@ TEST_CASE("screen service without a sensor ignores presence states") {
   f.service.apply_presence_state("on");
   CHECK(f.service.get_presence() == display::Presence::unknown);
   f.idle_ms(31'000);
+  CHECK_FALSE(f.service.is_backlight_on());
+}
+
+TEST_CASE("the sleep hours starting just after a touch keep the screen lit for the wake window") {
+  ScreenFixture f;
+  (void)f.settings().write_setting(display::kScheduleEnabledSetting, true);
+  f.local_minute = 22 * 60 + 59;
+  f.service.start();
+  f.touch();  // someone is using the screen at 22:59
+  f.idle_ms(5'000);
+  f.local_minute = 23 * 60;  // OFF FROM
+  f.service.refresh_backlight();
+  CHECK(f.service.is_backlight_on());  // not black under the finger
+  f.idle_ms(24'000);
+  CHECK(f.service.is_backlight_on());
+  f.idle_ms(1'100);  // 30 s after the touch
+  CHECK_FALSE(f.service.is_backlight_on());
+}
+
+TEST_CASE("the sleep hours starting long after the last touch turn the screen off at once") {
+  ScreenFixture f;
+  (void)f.settings().write_setting(display::kScheduleEnabledSetting, true);
+  f.local_minute = 22 * 60 + 59;
+  f.service.start();
+  f.idle_ms(10 * 60'000);
+  f.local_minute = 23 * 60;
+  f.service.refresh_backlight();
   CHECK_FALSE(f.service.is_backlight_on());
 }

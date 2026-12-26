@@ -190,6 +190,13 @@ void ScreenService::refresh_backlight() {
   const bool is_due_on = is_kept_on_ || !is_sleep_hours_now || is_kept_on_by_presence(schedule_, presence);
   const int64_t now_ms = clock_.get_uptime_ms();
   int64_t touch_idle_ms = get_touch_idle_ms_();
+  // The sleep hours begin (OFF FROM, or the clock first set inside them) while the screen is lit: whoever touched it
+  // last keeps it for the wake window from that touch, so it never goes black under a moving finger (whose release
+  // would then press what is under it). New here; esp32-music-display went dark at once.
+  if (is_sleep_hours_now && was_sleep_hours_ == false && backlight_pct_ > 0) {
+    wake_until_ms_ = std::max(wake_until_ms_, now_ms - touch_idle_ms + kWakeWindowMs);
+  }
+  was_sleep_hours_ = is_sleep_hours_now;
   // An alert shows at the brightness (it must catch the eye) until a touch or the wake window's end.
   const bool is_alert_wake = alert_woken_ms_ && now_ms - *alert_woken_ms_ < kWakeWindowMs &&
                              now_ms - touch_idle_ms < *alert_woken_ms_;
@@ -198,7 +205,7 @@ void ScreenService::refresh_backlight() {
       is_alert_wake ? brightness_pct_ : level_preview_pct_ ? *level_preview_pct_ : get_undimmed_pct();
   // A touch while the wake window keeps the sleep hours lit restarts the window (owner on esp32-music-display: it went
   // dark while navigating the settings, 1–2 s after a touch). Only real touches since the window started count: an
-  // arrival never wakes the sleep hours, and a touch from before them doesn't either.
+  // arrival never wakes the sleep hours, and a touch from before the window opened doesn't either.
   if (const int64_t last_touch_ms = now_ms - touch_idle_ms;
       wake_until_ms_ > 0 && last_touch_ms >= wake_until_ms_ - kWakeWindowMs) {
     wake_until_ms_ = std::max(wake_until_ms_, last_touch_ms + kWakeWindowMs);

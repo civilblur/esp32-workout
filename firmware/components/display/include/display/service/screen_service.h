@@ -125,6 +125,9 @@ class ScreenService final : public ScreenControl {
   bool is_dim_in_sleep_hours_only_ = false;
   bool is_started_ = false;
   bool is_kept_on_ = false;
+  // The last refresh's sleep hours (none before the first: a start inside them is dark at once); their beginning keeps
+  // the last touch's wake window.
+  std::optional<bool> was_sleep_hours_;
   int64_t wake_until_ms_ = 0;
   bool has_presence_sensor_ = false;
   Presence sensor_presence_ = Presence::unknown;  // the sensor's last real state; unknown until it reports
