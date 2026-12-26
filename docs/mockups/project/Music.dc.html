@@ -103,7 +103,7 @@ button{font-family:inherit;cursor:pointer}
       </div>
       <div style="display: flex; gap: 8px; overflow: hidden">
         <sc-for list="{{triggers}}" as="t" hint-placeholder-count="2">
-          <button type="button" aria-label="{{t.aria}}" aria-busy="{{t.busy}}" style="height: 48px; box-sizing: border-box; flex: {{t.flex}}; min-width: 0; padding: 0 12px; border: 1px solid {{t.border}}; background: {{t.bg}}; color: {{t.color}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 8px">
+          <button type="button" aria-label="{{t.aria}}" aria-busy="{{t.busy}}" style="height: 48px; box-sizing: border-box; flex: {{t.flex}}; min-width: 0; padding: 0 8px; border: 1px solid {{t.border}}; background: {{t.bg}}; color: {{t.color}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 4px">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="{{t.icon}}"></path></svg>
             <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis">{{t.label}}</span>
           </button>
