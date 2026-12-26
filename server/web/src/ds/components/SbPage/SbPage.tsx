@@ -1,4 +1,4 @@
-import { useCallback, useRef, type HTMLAttributes, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useRef, useState, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 import { cx } from '../../foundation/cx';
 import { useSbEntering } from '../../foundation/motion';
 import { useSbNavigate } from '../../foundation/navigation';
@@ -88,6 +88,23 @@ export function SbPage({
     [ref],
   );
 
+  // The sticky wide header's height on the page's scroller (`--sb-page-header-size`), its scroll padding: a control
+  // scrolled to on focus stops below the header, not under it (WCAG 2.4.11).
+  const [header, setHeader] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const scroller = header?.closest<HTMLElement>('[data-component="SbScroll"]');
+    if (!header || !scroller) return;
+    const publish = () =>
+      scroller.style.setProperty('--sb-page-header-size', `${Math.ceil(header.getBoundingClientRect().height)}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      scroller.style.removeProperty('--sb-page-header-size');
+    };
+  }, [header]);
+
   // Always in the document, so a status that appears is announced.
   const statusText = (
     <SbText as="div" variant="body" tone="description" role="status" data-part="status" className={status ? '' : 'sr-only'}>
@@ -143,7 +160,7 @@ export function SbPage({
       <div data-part="body" className={(!wide && resolvePadding({ px: bodyPx })) || undefined}>
         <div data-part="column" className="max-w-sb-page">
           {wide && (
-            <header data-part="header">
+            <header data-part="header" ref={setHeader}>
               <div data-part="heading">
                 {mediaSlot}
                 <div data-part="titles">
