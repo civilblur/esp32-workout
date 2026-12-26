@@ -7,6 +7,7 @@ import { setPrefersMotion, setTestWidth } from '../../../../test/setup';
 import { delayValues, durationValues } from '../../tokens/values';
 import { SbButton } from '../SbButton';
 import { SbCard } from '../SbCard';
+import { SbScroll } from '../SbScroll';
 import { SbPage, type SbPageProps } from './SbPage';
 
 const back = { label: 'ROUTINES', href: '/routines' };
@@ -207,4 +208,14 @@ describe('motion', () => {
     const { container } = render(page());
     expect(container.querySelector('[data-component="SbPage"]')).not.toHaveAttribute('data-entering');
   });
+});
+
+test("wide, the sticky header's height is its scroller's scroll padding, so a focused control stops below it", () => {
+  const { unmount } = render(<SbScroll>{page()}</SbScroll>);
+  const scroller = document.querySelector<HTMLElement>('[data-component="SbScroll"]')!;
+  expect(scroller.style.getPropertyValue('--sb-page-header-size')).toMatch(/^\d+px$/);
+  const shell = readFileSync(join(__dirname, '../SbAppShell/SbAppShell.css'), 'utf8');
+  expect(shell).toMatch(/\[data-width="wide"\] > \[data-part="content"\] > \[data-component="SbScroll"\] \{\s*scroll-padding-block-start: var\(--sb-page-header-size, 0px\);/);
+  unmount();
+  expect(scroller.style.getPropertyValue('--sb-page-header-size')).toBe('');
 });

@@ -44,7 +44,8 @@
       animation: sb-scrim-in var(--sb-duration-short) var(--sb-easing-enter);
     }
 
-    dialog.sb-modal[open]:not([data-phone]) > * {
+    /* Not a leaving copy placed in this layer (a layer closing inside another): that fades as a scrim. */
+    dialog.sb-modal[open]:not([data-phone]) > :not([data-leaving]) {
       animation: sb-layer-in var(--sb-duration-medium) var(--sb-easing-enter);
     }
 

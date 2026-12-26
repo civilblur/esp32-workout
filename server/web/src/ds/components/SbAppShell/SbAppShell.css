@@ -32,6 +32,11 @@
     scroll-padding-block-start: 56px;
   }
 
+  /* Wide, the page's sticky header, whose height SbPage measures. */
+  [data-component="SbAppShell"][data-width="wide"] > [data-part="content"] > [data-component="SbScroll"] {
+    scroll-padding-block-start: var(--sb-page-header-size, 0px);
+  }
+
   [data-component="SbAppShell"] > [data-part="side"] {
     flex: none;
     /* approved-override: the side menu's 220 px */
