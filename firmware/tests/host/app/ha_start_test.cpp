@@ -166,8 +166,18 @@ TEST_CASE_FIXTURE(HaStartRig, "ha_start: the server's address is on the allowlis
   start(StartMode::normal);
   CHECK(ha.get_server_address() == kServerText);
   CHECK(sync_http.sent.empty());  // read from the sync store, nothing sent for it
-  // A new address on the Server page: the app hands it on when sync's status changes.
+}
+
+TEST_CASE_FIXTURE(HaStartRig, "ha_start: an unpaired device's new address reaches the allowlist, no status change") {
+  start(StartMode::normal);
+  CHECK(ha.get_server_address().empty());
+  advance(0);  // sync's start announcement
+  int announced_count = 0;
+  sync->on_status_changed = [&announced_count] { ++announced_count; };
+  // The Server page saves an address: sync's status stays not paired, so the app refreshes after the save.
   REQUIRE(sync->set_server_address(*server_sync::parse_server_address("10.0.0.5:9000")));
+  advance(0);
+  CHECK(announced_count == 0);
   ha_start->refresh_server_address();
   CHECK(ha.get_server_address() == "10.0.0.5:9000");
 }

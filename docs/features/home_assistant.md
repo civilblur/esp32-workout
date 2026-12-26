@@ -32,9 +32,10 @@ is copied from esp32-music-display (NERV OS), each copied file marked on its fir
 - **Start** (`app/service/ha_start.h`, held by the app's controller): in a normal start the stored session is read at
   once (the Settings row shows `Connecting`, not `Not logged in`, before Wi-Fi), sync's server address goes on the
   outgoing allowlist straight from sync's memory (never a request, never a wait: D3), HaService starts at the first
-  link up and hears every link change after (`set_network_up`). The address follows each sync status change (a new
-  address forgets the token, which changes the status). A safe start does none of it: HaService is never started,
-  reads nothing and never connects; its `ha_http` worker task exists from boot all the same (12 KB in PSRAM).
+  link up and hears every link change after (`set_network_up`). The address is given again each time the Server page
+  saves one (an unpaired device's new address changes no sync status, so that can't be the signal). A safe start
+  does none of it: HaService is never started, reads nothing and never connects; its `ha_http` worker task exists
+  from boot all the same (12 KB in PSRAM).
 
 ## Rules (as built)
 
@@ -77,7 +78,8 @@ HaService (through the app's log; tag `app` on the device):
 `ha: tokens not written: <error>`, `ha: token refreshed`, `ha: token refresh refused: HTTP <status>`,
 `ha: session revoked, logged out`, `ha: refresh token revoke sent`, `ha: socket auth ok`,
 `ha: socket auth invalid; refreshing the token`, `ha: socket auth invalid again; retrying after the backoff`,
-`ha: socket closed`, `ha: network back: reconnecting in 1 s`, `ha: entity watch started: <entity id>` (with
+`ha: socket closed`, `ha: socket message dropped: no session, <n> bytes`,
+`ha: socket message dropped: unreadable, <n> bytes`, `ha: network back: reconnecting in 1 s`, `ha: entity watch started: <entity id>` (with
 ` (<watcher>)` when named), `home assistant: message too large`, `ha: message dropped: low memory`,
 `outgoing refused: <host:port> (not set by the owner)`, `outgoing refused: an address it can't read`.
 
@@ -91,8 +93,26 @@ query), `reply too slow`, `reply of <n> bytes dropped: low memory`, `reply of <n
 `discovered <host:port>` or `discovered nothing`, `discovered URL refused` (never the value), `mdns_init failed: <err>`,
 `query task not created`.
 
-None holds a token, a password, a network name or a pairing code. The boot check greps the serial log for
-`token|password|bearer` (case blind) and must find nothing.
+None holds a token, a password, a network name or a pairing code.
+
+### The serial check for secrets
+
+Some safe lines name the word "token" (none holds one): `ha: tokens not written: <error>`,
+`ha: refresh token revoke sent`, `ha: socket auth invalid; refreshing the token`,
+`ha: token refresh refused: HTTP <status>`, `ha: token refreshed`, `sync: token not saved: <error>`,
+`sync: token refused: not paired`. No line of the firmware names "password" or "bearer". So the check on a serial log
+(`firmware/tools/device.sh monitor 60 > run.log`, after a login) is three greps: the first two print nothing, the third prints 0.
+
+```sh
+# 1. The words, without the safe lines above (colour codes, CR and the memory diagnostics' suffix stripped first).
+perl -pe 's/\e\[[0-9;]*m//g; s/\r//g; s/ \[C\+\+ \d+, internal \d+\]$//' run.log \
+  | grep -i -E 'token|password|bearer' \
+  | grep -v -E ': (ha: (tokens not written: [a-z_]+|refresh token revoke sent|socket auth invalid; refreshing the token|token refresh refused: HTTP [0-9]+|token refreshed)|sync: (token not saved: [a-z_]+|token refused: not paired))$'
+# 2. Token-shaped values: a Home Assistant access token is a JWT (starts eyJ); an Authorization header's value.
+grep -E 'eyJ[A-Za-z0-9_-]{8,}|[Bb]earer [A-Za-z0-9]' run.log
+# 3. The password typed at the login (read without echo, never in the shell history); prints 0.
+read -rs PW && grep -cF -- "$PW" run.log; unset PW
+```
 
 ## Sim scenarios
 

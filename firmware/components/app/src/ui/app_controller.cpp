@@ -333,6 +333,10 @@ void AppController::open_server() {
   hooks.on_close = [this, alive] {
     if (!alive.expired()) close_to_settings();
   };
+  // An unpaired device's new address changes no sync status: Home Assistant's allowlist is told here.
+  hooks.on_address_saved = [this, alive] {
+    if (!alive.expired()) ha_start_.refresh_server_address();
+  };
   server_ = std::make_unique<ServerController>(ports_, std::move(hooks));
   server_->open();
 }
@@ -406,7 +410,6 @@ void AppController::refresh_status_bar() {
 
 // The status word, and what names the sync state.
 void AppController::apply_sync_status() {
-  ha_start_.refresh_server_address();  // a new address changes the status (its token is forgotten)
   refresh_status_bar();
   if (settings_) settings_->refresh();
   if (server_) server_->refresh();

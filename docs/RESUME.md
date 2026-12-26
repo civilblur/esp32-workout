@@ -59,11 +59,15 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
 
 Not run: another worker owned `/dev/cu.usbserial-16` (ruling R10). Each is proven only on the host and in the sim.
 
-- `firmware/tools/device.sh flash`, then `firmware/tools/device.sh monitor 60`: boot to HOME, 0 crashes, `Synced`,
-  the memory line at 30 s meets the floor (internal free ≥ 100 KB, lowest ≥ 90 KB, with Home Assistant connected).
+- `firmware/tools/device.sh flash`, then `firmware/tools/device.sh monitor 60`: boot to HOME, 0 crashes, `Synced`
+  (no Home Assistant session yet on this board).
 - 👉 Owner: on the board, Settings → Home Assistant → FIND or type the URL, log in (with two-factor if set); the row
   shows the host and `Connected`.
-- Then `firmware/tools/device.sh monitor 30` and `grep -i -E 'token|password|bearer'` on its output → nothing.
+- After the login: `firmware/tools/device.sh monitor 60 > run.log` (it resets the board): `ha: socket auth ok` seen,
+  0 crashes, and the memory line at 30 s meets the floor (internal free ≥ 100 KB, lowest ≥ 90 KB) with Home Assistant
+  connected. The same `run.log` gets the secrets check: the three greps in `docs/features/home_assistant.md` → "The
+  serial check for secrets" print nothing, nothing and 0 (the safe lines that name "token" are left out; token-shaped values;
+  the password the owner typed).
 - From 6a-5's review (⚠️): a real `ws://` connect; the close code on a close; a refused upgrade; a 3xx upgrade →
   refused (`on_upgrade_refused`), never followed; mDNS FIND on the LAN; the app partition's free space with the
   adapters linked.

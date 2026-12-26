@@ -169,6 +169,7 @@ void ServerController::save_address(const std::string& typed, Shown save_to) {
     server_sync::show_address_problem(address_page_, get_words(copy::CopyId::save_failed));
     return;
   }
+  if (hooks_.on_address_saved) hooks_.on_address_saved();
   show(save_to);
 }
 
