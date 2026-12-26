@@ -233,12 +233,11 @@
 }
 
 /* The menu rail (RESPONSIVE.md "Tablet"): from 900 to 1199 px the side menu folds to 96 px, each item its icon over a
-   12 px label (the tab bar's item; `short` where the label would not fit), and MENU at the top opens the side menu
+   12 px label (the tab bar's item), and MENU at the top opens the side menu
    itself as a layer from the left. The shell's own width decides (its `sb-shell` container), so folding it changes
    nothing it is measured by. */
 @layer components {
-  [data-component="SbAppShell"] [data-part="menu-button"],
-  [data-component="SbAppShell"] [data-part="item"] > [data-part="short"] {
+  [data-component="SbAppShell"] [data-part="menu-button"] {
     display: none;
   }
 
@@ -273,22 +272,6 @@
       min-height: 56px;
       padding-inline: 0;
     }
-
-    /* An item with a `short` shows that instead of its label. */
-    [data-component="SbAppShell"] > [data-part="side"] [data-part="item"]:has(> [data-part="short"]) > [data-part="label"] {
-      position: absolute;
-      /* approved-override: hidden from sight, still the link's name */
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
-
-    [data-component="SbAppShell"] > [data-part="side"] [data-part="item"] > [data-part="short"] {
-      display: block;
-      white-space: nowrap;
-    }
   }
 }
 
@@ -301,10 +284,10 @@
 }
 
 /* The rail's labels, in the utilities layer: they have to beat the label's type utilities. The tab bar's 12 px, and
-   tighter than a label's 0.14em, so the longest (EQUIPMENT) fits the 96 px rail. */
+   tighter than a label's 0.14em, so the longest (DASHBOARD, EQUIPMENT) fits the 96 px rail. */
 @layer utilities {
   @container sb-shell (width < 1200px) {
-    [data-component="SbAppShell"] > [data-part="side"] [data-part="item"] > :is([data-part="label"], [data-part="short"]) {
+    [data-component="SbAppShell"] > [data-part="side"] [data-part="item"] > [data-part="label"] {
       font-size: var(--sb-type-label-xs-size);
       /* approved-override: the rail's tracking */
       letter-spacing: 0.06em;

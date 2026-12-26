@@ -189,10 +189,9 @@ and `body`, `header`, `title` (a row's and a card's regions).
 **State layer:** the class `sb-state-layer` (hover, pressed and focus of a control); `sb-state-line` adds the hover
 line (a 1 px accent line along a hovered or focused control's bottom edge).
 
-**Menu rail and panels** (RESPONSIVE.md "Tablet"): `SbNavItem.short` (the label under a rail icon where the item's
-own would not fit), shell parts `menu-button` (the rail's MENU), `menu` (the menu layer), `label` and `short` (an
-item's two labels); `SbLayer.side` (`start` | `end`: a panel at that edge); `useSbFits(minPx)` (whether a width fits in
-an element: a list beside its editor); `--sb-width-panel` (an editor panel's 28rem).
+**Menu rail and panels** (RESPONSIVE.md "Tablet"): shell parts `menu-button` (the rail's MENU), `menu` (the menu
+layer) and `label` (an item's word); `SbLayer.side` (`start` | `end`: a panel at that edge); `useSbFits(minPx)`
+(whether a width fits in an element: a list beside its editor); `--sb-width-panel` (an editor panel's 28rem).
 
 **Motion:** `entering` (`data-entering`: a part's entrance runs), `leaving` (`data-leaving`: a closed layer's copy, its
 scrim fading out), `instant` (`data-instant`: the menu marker placed by a resize, which moves at once), `side` (`data-side`: a layer at the window's `start` or `end`, a panel), `countUp` (a

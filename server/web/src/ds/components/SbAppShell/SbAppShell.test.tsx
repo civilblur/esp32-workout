@@ -220,11 +220,15 @@ test("the menu rail's MENU opens the side menu itself as a layer; picking an ite
   expect(menu).toHaveFocus();
 });
 
-test('the rail shows a short label where the menu has one, and the label still names the link', () => {
+test("the rail's labels are the side menu's own: the word seen is the link's name (WCAG 2.5.3)", () => {
   setTestWidth(1024);
-  render(shell({ nav: nav.map((entry) => (entry.label === 'DASHBOARD' ? { ...entry, short: 'HOME' } : entry)) }));
-  const dashboard = screen.getByRole('link', { name: 'DASHBOARD' });
-  expect(within(dashboard).getByText('HOME')).toHaveAttribute('aria-hidden', 'true');
+  render(shell());
+  const side = document.querySelector('[data-part="side"]')!;
+  for (const link of within(side as HTMLElement).getAllByRole('link')) {
+    expect(link).toHaveAccessibleName(link.textContent!);
+  }
+  expect(side.querySelector('[data-part="item"] [aria-hidden="true"]:not(svg)')).toBeNull();
   const css = readFileSync(join(__dirname, 'SbAppShell.css'), 'utf8');
   expect(css).toMatch(/@container sb-shell \(width < 1200px\)/);
+  expect(css).not.toContain('clip-path: inset(50%)');
 });

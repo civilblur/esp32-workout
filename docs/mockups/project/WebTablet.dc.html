@@ -189,7 +189,7 @@ class Component extends DCLogic {
       SETTINGS: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'
     };
     const here = routine ? 'ROUTINES' : 'EXERCISES';
-    const menu = Object.keys(icons).map((label) => ({ label, short: label === 'DASHBOARD' ? 'HOME' : label, icon: icons[label], color: label === here ? c.accentText : c.dim, mark: label === here ? c.accent : 'transparent', bg: label === here ? c.accentFill : 'transparent', current: label === here ? 'page' : 'false' }));
+    const menu = Object.keys(icons).map((label) => ({ label, short: label, icon: icons[label], color: label === here ? c.accentText : c.dim, mark: label === here ? c.accent : 'transparent', bg: label === here ? c.accentFill : 'transparent', current: label === here ? 'page' : 'false' }));
 
     const selected = routine ? 'Front squats' : 'Shoulder press';
     const rowsOf = routine

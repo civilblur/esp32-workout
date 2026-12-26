@@ -13,7 +13,7 @@
   menu itself as a layer from the left. Wherever a list and its editor do not fit side by side (the exercises under
   976 px of column, a routine's rows and selected exercise under 928 px) the editor is a panel from the right over the
   list, with its SAVE in its foot, instead of stacking far below it (`WebTablet.dc.html`). `SbLayer` `side`,
-  `useSbFits`, `SbNavItem.short`, `--sb-width-panel`.
+  `useSbFits`, `--sb-width-panel`.
 - Motion (DESIGN-LANGUAGE "Motion (web app)"), all of it off with reduced motion: a page's sections fade and rise in one
   after another and its header's line draws in; dividers and cut cards' lines draw in; the stats' consistency figures
   count up once (`SbReadout` `countUp`); a chart's line draws with its area and points, bars grow and the heat map fills

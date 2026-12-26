@@ -65,8 +65,7 @@ test('device status words', () => {
 
 test('the frame marks the current page', async () => {
   await open('/stats');
-  // Each named by its label; DASHBOARD's HOME under its icon on the menu rail is for the eye only.
-  expect(links().map((link) => link.querySelector('[data-part="label"]')?.textContent)).toEqual([
+  expect(links().map((link) => link.textContent)).toEqual([
     copy.nav.dashboard,
     copy.nav.stats,
     copy.nav.routines,
@@ -74,8 +73,6 @@ test('the frame marks the current page', async () => {
     copy.nav.equipment,
     copy.nav.settings,
   ]);
-  expect(screen.getByRole('link', { name: copy.nav.dashboard })).toHaveTextContent(copy.nav.home);
-  expect(screen.getByText(copy.nav.home)).toHaveAttribute('aria-hidden', 'true');
   expect(currentLink()).toHaveTextContent(copy.nav.stats);
   expect(title()).toBe(copy.nav.stats);
   expect(screen.getByText(copy.frame.device)).toBeInTheDocument();

@@ -94,7 +94,7 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
     <SbAppShell
       brand={copy.brand}
       navLabel={copy.nav.main}
-      nav={menu.map((id) => ({ ...item(id, copy.nav[id], id === section), ...(id === 'dashboard' && { short: copy.nav.home }) }))}
+      nav={menu.map((id) => item(id, copy.nav[id], id === section))}
       phoneNav={tabs.map((id) =>
         item(
           id,

@@ -20,8 +20,6 @@ export interface SbNavItem {
   href: string;
   /** The page shown belongs to this item. */
   current?: boolean;
-  /** Under its icon on the menu rail (900 to 1199 px), where `label` would not fit: HOME for DASHBOARD. @default label */
-  short?: string;
 }
 
 export interface SbAppShellProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
@@ -222,12 +220,6 @@ function NavList({ part, items, label, iconSize, onPick }: NavListProps) {
           <SbText variant="label" size={part === 'nav' ? 'sm' : 'xs'} tone="inherit" data-part="label">
             {item.label}
           </SbText>
-          {part === 'nav' && item.short && (
-            // The menu rail's, for the eye only: there the label is hidden from sight but still names the link.
-            <SbText variant="label" size="xs" tone="inherit" data-part="short" aria-hidden="true">
-              {item.short}
-            </SbText>
-          )}
         </a>
       ))}
     </nav>
