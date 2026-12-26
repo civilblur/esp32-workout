@@ -258,3 +258,37 @@ test('a modified click on a menu item (a new tab) leaves the menu open and the s
   expect(screen.getByRole('dialog', { name: 'MENU' })).toBeInTheDocument();
   expect(onNavigate).not.toHaveBeenCalled();
 });
+
+const pill = { label: 'Routine B · B1', href: '/session', ariaLabel: 'Running session, Routine B, variant B1' };
+const pillLink = () => screen.getByRole('link', { name: pill.ariaLabel });
+
+test('wide: the pill is the side menu\'s first item, over a divider', () => {
+  setTestWidth(1280);
+  render(shell({ pill: { ...pill, current: true }, nav: nav.map((each) => ({ ...each, current: false })) }));
+  const side = document.querySelector('[data-part="nav"]') as HTMLElement;
+  const items = within(side).getAllByRole('link');
+  expect(items[0]).toBe(pillLink());
+  expect(items[0]).toHaveAttribute('aria-current', 'page');
+  expect(items[0]).toHaveAttribute('href', '/session');
+  expect(items[0]!.nextElementSibling).toHaveAttribute('data-component', 'SbDivider');
+});
+
+test('wide: a pill without an address is the words alone', () => {
+  setTestWidth(1280);
+  render(shell({ pill: { label: pill.label, ariaLabel: pill.ariaLabel } }));
+  expect(screen.getByText(pill.label)).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: pill.ariaLabel })).not.toBeInTheDocument();
+});
+
+test.each([390, 700])('%i px: the pill is at the end of the page\'s top bar, not among the tabs', (width) => {
+  setTestWidth(width);
+  render(shell({ pill, children: <SbPage title="Stats">body</SbPage> }));
+  expect(pillLink().closest('[data-part="bar"]')).toBeInTheDocument();
+  expect(screen.getAllByRole('link', { name: pill.ariaLabel })).toHaveLength(1);
+});
+
+test('390 px: a page with hidePill has none', () => {
+  setTestWidth(390);
+  render(shell({ pill, children: <SbPage title="Stats" hidePill>body</SbPage> }));
+  expect(screen.queryByRole('link', { name: pill.ariaLabel })).not.toBeInTheDocument();
+});

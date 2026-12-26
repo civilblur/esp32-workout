@@ -9,6 +9,12 @@
 
 ### Added
 
+- The dashboard's split bar starts a session: its main part opens the session page (no forward chevron), and after a
+  divider a chevron part opens OTHER ROUTINE (the other startable routines with their next variant). With a session
+  running it opens `/session` and has no chevron part; neither part takes a tap before the outbox's first read.
+- The session pill on every page while a session runs (`SbAppShell.pill`, `SbPage.hidePill`): the side menu's first
+  item, else the top bar's end (the variant alone where a phone's bar has a back link or an action).
+- A look layer on the session page no longer leaves its exercise selected once it is closed.
 - The session page's look layers: HOW TO · the exercise (the note-icon button beside its name: picture, NOTE, STEPS;
   "No steps yet." with EDIT STEPS) and DUMBBELL LOAD (WEIGHT's button on a dumbbell exercise: the load, its drawing,
   and USE for the other load the owned plates make). Icons `note` and `dumbbell`. A layer's long title takes two lines

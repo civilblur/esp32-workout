@@ -5,7 +5,7 @@ import { fakeApi } from '../../test/fakeApi';
 import { setTestWidth } from '../../test/setup';
 import { seedRecords } from '../../test/snapshot';
 import { ApiError, type ApiClient } from '../api/client';
-import type { DeviceRow } from '../api/types';
+import type { DeviceRow, PulledRecord } from '../api/types';
 import { SbProvider } from '../ds';
 import { Replica } from '../model/replica';
 import { ReplicaProvider } from '../model/ReplicaProvider';
@@ -26,6 +26,7 @@ async function open(path: string, width = 1280, overrides: Partial<ApiClient> = 
   setTestWidth(width);
   history.replaceState(null, '', path);
   const api = fakeApi({ devices: () => Promise.resolve([device(1, at(24, 7, 30))]), ...overrides });
+  vi.setSystemTime(NOW);
   const replica = new Replica(api);
   await replica.load().catch(() => {});
   const logOut = vi.fn();
@@ -47,7 +48,10 @@ const links = () => within(nav()).getAllByRole('link');
 const currentLink = () => within(nav()).getByRole('link', { current: 'page' });
 const title = () => screen.getByRole('heading', { level: 1 }).textContent;
 
-afterEach(() => history.replaceState(null, '', '/'));
+afterEach(() => {
+  vi.useRealTimers();
+  history.replaceState(null, '', '/');
+});
 
 test('device status words', () => {
   const words = (devices: DeviceRow[]) => deviceStatusText(devices, NOW).text;
@@ -248,4 +252,101 @@ test('a save that does not reach the server shows the banner', async () => {
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   await act(() => replica.save([]).catch(() => {}));
   expect(screen.getByRole('alert')).toHaveTextContent(copy.banner.offline);
+});
+
+describe('the session pill', () => {
+  const routine = seedRecords.find((r) => r.kind === 'routine' && r.data.name === 'Routine B')!;
+  const exercise = (routine.data.items as { exercise_id?: string }[]).find((item) => item.exercise_id)!.exercise_id;
+  const record = (no: number, kind: string, data: Record<string, unknown>): PulledRecord => ({
+    id: String(no).padStart(32, '0'),
+    kind,
+    changed_at_ms: NOW,
+    approx: false,
+    writer: 'w',
+    hidden: false,
+    data,
+    change_no: 1000 + no,
+  });
+  /** Routine B's variant B1, its one set a minute ago. */
+  const running = [
+    record(1, 'session', { routine_id: routine.id, variant: 1, started_at_ms: NOW - 60_000, day: '2026-12-24' }),
+    record(2, 'set', {
+      session_id: '1'.padStart(32, '0'),
+      exercise_id: exercise,
+      set_no: 1,
+      weight_g: 10_000,
+      reps: 10,
+      logged_at_ms: NOW - 60_000,
+    }),
+  ];
+  const records = { records: [...seedRecords, ...running], next: 9999, more: false, db_id: 'd' };
+  const changes = () => Promise.resolve(records);
+  const name = 'Running session, Routine B, variant B1';
+  const pill = () => screen.queryByRole('link', { name });
+
+  test.each(['/', '/stats', '/routines', '/exercises', '/equipment', '/settings', '/nope'])(
+    'shows on every page while a session runs (%s): wide, the first menu item',
+    async (path) => {
+      await open(path, 1280, { changes });
+      expect(links()[0]).toBe(pill());
+      expect(pill()).toHaveTextContent('Routine B · B1');
+      expect(pill()).toHaveAttribute('href', '/session');
+      expect(pill()).not.toHaveAttribute('aria-current');
+    },
+  );
+
+  test("phone: the top bar's end, and a tap opens the session page", async () => {
+    const { user } = await open('/', 390, { changes });
+    const end = pill()!.closest('[data-part="end"]')!;
+    expect(end.closest('[data-part="bar"]')).toBeInTheDocument();
+    expect(end.lastElementChild).toBe(pill());
+    expect(within(nav()).queryByRole('link', { name })).not.toBeInTheDocument();
+    await user.click(pill()!);
+    expect(location.pathname).toBe('/session');
+  });
+
+  test('phone: it has the variant alone for a bar with no room for its words', async () => {
+    await open('/routines', 390, { changes });
+    expect(pill()!.querySelector('[data-part="pill-short"]')).toHaveTextContent(/^B1$/);
+    expect(pill()!.closest('[data-part="bar"]')).toHaveAttribute('data-actions', 'true');
+  });
+
+  test.each(['/routines', '/equipment', '/more'])('phone: on %s too', async (path) => {
+    await open(path, 390, { changes });
+    expect(pill()).toBeInTheDocument();
+  });
+
+  test('wide, the session page marks it current', async () => {
+    await open('/session', 1280, { changes });
+    expect(currentLink()).toBe(pill());
+  });
+
+  test("not in the phone session page's header", async () => {
+    await open('/session', 390, { changes });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Routine B');
+    expect(pill()).not.toBeInTheDocument();
+  });
+
+  test.each([1280, 390])('%i px: none without a running session', async (width) => {
+    await open('/', width);
+    expect(screen.queryByRole('link', { name: /^Running session/ })).not.toBeInTheDocument();
+  });
+
+  test.each([1280, 390])('%i px: it goes when the gap passes', async (width) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    await open('/equipment', width, { changes });
+    expect(pill()).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(2 * 3_600_000));
+    expect(pill()).not.toBeInTheDocument();
+  });
+
+  test('of a routine with no exercise left: it says so, and takes no tap', async () => {
+    const exercises = new Set(seedRecords.filter((r) => r.kind === 'exercise').map((r) => r.id));
+    const hidden = records.records.map((r) =>
+      r.id === routine.id || exercises.has(r.id) ? { ...r, hidden: true } : r,
+    );
+    await open('/', 1280, { changes: () => Promise.resolve({ ...records, records: hidden }) });
+    expect(within(nav()).getByText('Routine B · B1')).toBeInTheDocument();
+    expect(pill()).not.toBeInTheDocument();
+  });
 });

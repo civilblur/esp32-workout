@@ -305,3 +305,23 @@ test('a browser that keeps the screen on says nothing of it', async () => {
   expect(screen.queryByText(words.screenMaySleep)).not.toBeInTheDocument();
   delete (navigator as { wakeLock?: unknown }).wakeLock;
 });
+
+test('a layer closed again leaves no row pinned: the page still moves on to the next exercise', async () => {
+  const records = runningNow([{ exercise: DEADLIFTS }, { exercise: DEADLIFTS }]);
+  const { user } = await open({ records, href: '/session' });
+  await user.click(screen.getByRole('button', { name: words.howTo.open('Deadlifts') }));
+  await user.click(screen.getByRole('button', { name: words.howTo.close }));
+  // The third of three: Deadlifts is done, and no row was tapped.
+  await user.click(logButton(3));
+  expect(row('Shoulder press, 0 of 3 sets, shown')).toBeInTheDocument();
+});
+
+test('a layer closed again keeps the row that was tapped', async () => {
+  const records = runningNow([{ exercise: DEADLIFTS }, { exercise: DEADLIFTS }]);
+  const { user } = await open({ records, href: '/session' });
+  await user.click(row('Deadlifts, 2 of 3 sets, shown'));
+  await user.click(screen.getByRole('button', { name: words.howTo.open('Deadlifts') }));
+  await user.click(screen.getByRole('button', { name: words.howTo.close }));
+  await user.click(logButton(3));
+  expect(row('Deadlifts, 3 of 3 sets, shown')).toBeInTheDocument();
+});

@@ -31,7 +31,7 @@ export function SessionPage({ route }: { route: SessionRoute }) {
   const wakeLock = useWakeLock(model.ready && !model.gone);
   // Here, as the alarm: a change of width draws the form anew, and must not close a layer. The exercise it was opened
   // for: should a refresh select another, the layer is gone and USE cannot change that one.
-  const [opened, setOpened] = useState<{ layer: SessionLayer; exerciseId: string } | null>(null);
+  const [opened, setOpened] = useState<{ layer: SessionLayer; exerciseId: string; unpin: () => void } | null>(null);
   // Waiting for the outbox's first read, or on its way to the dashboard.
   if (!model.ready || model.gone) return null;
   const running = model.session !== null;
@@ -41,10 +41,12 @@ export function SessionPage({ route }: { route: SessionRoute }) {
   const openLayer = (next: SessionLayer) => {
     if (!exercise) return;
     // Pinned: a set arriving meanwhile must not move the selection from under the layer.
-    model.select(model.selected);
-    setOpened({ layer: next, exerciseId: exercise.id });
+    setOpened({ layer: next, exerciseId: exercise.id, unpin: model.pin() });
   };
-  const close = () => setOpened(null);
+  const close = () => {
+    opened?.unpin();
+    setOpened(null);
+  };
   const formProps = { model, needsTap, maySleep: wakeLock === 'unavailable', layer, onOpenLayer: openLayer };
   return (
     <SbPage
@@ -63,6 +65,8 @@ export function SessionPage({ route }: { route: SessionRoute }) {
       height={wide ? 'auto' : 'full'}
       bodyPx={wide ? undefined : 'none'}
       bodyPy={wide ? undefined : 'none'}
+      // The header says the routine and variant itself.
+      hidePill
     >
       {wide ? (
         // Two columns at every wide width, the rail's included: the form never wraps under the list (R5).

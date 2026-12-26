@@ -155,6 +155,8 @@ names only and never appear in a token name.
 | `menuLabel` | The read-out name of a split button's chevron part and of its menu |
 | `menuDisabled` | A split button's chevron part opens nothing |
 | `titleLabel`, `titleLabelTone` | A label over a page's title (IN PROGRESS), and its colour role |
+| `pill`, `hidePill` | The shell's session pill (`SbPill`: GLOSSARY "Session pill"), and a page whose top bar goes without it |
+| `shortLabel` | What stands for a pill's `label` where a phone's bar has no room for it |
 
 **Layouts:** `brand` (the product's name), `nav` (the side menu's items; `SbNavItem`), `phoneNav` (the tab bar's),
 `navLabel`, `foot` (the free slot at the side menu's bottom), `current` (the item of the page shown), `href`,
@@ -197,6 +199,11 @@ Icons `chevronUp`, `chevronDown` (the chevron part shut and open) and `undo`.
 
 **HTML's own names**, kept as they are: `as`, `className`, `ref`, `htmlFor`, `dateTime`, `type`,
 `onClick`, `name` and `value` of a form control.
+
+**Session pill** (`SbPill`: `label`, `shortLabel`, `href`, `ariaLabel`, `current`): parts `pill` (the top bar's),
+`pill-words` and `pill-short` (its two forms), `pill-dot` and `pill-rule` (the side menu's dot column and the divider
+under its item); `data-pill` (the menu item that is the pill; a top bar that holds it), `data-actions` (a top bar with
+actions). The class `sb-pill-dot` is its dot.
 
 **State layer:** the class `sb-state-layer` (hover, pressed and focus of a control); `sb-state-line` adds the hover
 line (a 1 px accent line along a hovered or focused control's bottom edge).

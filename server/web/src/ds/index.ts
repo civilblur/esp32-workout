@@ -90,3 +90,4 @@ export type { SbAppShellProps, SbNavItem } from './components/SbAppShell/SbAppSh
 export { SbPage } from './components/SbPage/SbPage';
 export type { SbPageLink, SbPageProps, SbPageTitlePlacement } from './components/SbPage/SbPage';
 export type { SbNavigate } from './foundation/navigation';
+export type { SbPill } from './foundation/pill';

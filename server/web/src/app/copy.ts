@@ -49,6 +49,9 @@ export const copy = {
   },
   /** What a muscle icon says: the groups it colours. */
   trains: (groups: string) => `Trains ${groups}`,
+  /** The session pill's read-out name; its words are the routine's and the variant's own. */
+  sessionPill: (routine: string, variant: string) =>
+    variant ? `Running session, ${routine}, variant ${variant}` : `Running session, ${routine}`,
   dashboard: {
     title: 'DASHBOARD',
     thisWeek: 'THIS WEEK',
@@ -60,6 +63,14 @@ export const copy = {
     inProgress: 'IN PROGRESS',
     setsLogged: (n: number) => (n === 1 ? '1 set logged' : `${n} sets logged`),
     noRoutine: 'No routines yet',
+    backToSession: 'Back to session',
+    /** OTHER ROUTINE (GLOSSARY): the chevron part's name and the layer's. */
+    otherRoutine: {
+      title: 'OTHER ROUTINE',
+      label: 'Other routine',
+      close: 'Close other routine',
+      row: (routine: string, variant: string) => (variant ? `${routine}, variant ${variant}` : routine),
+    },
     reasonRotation: 'Next in rotation',
     reasonRotationCore: 'Next in rotation, add core',
     reasonRested: (group: string, days: number) => `${group} rested ${days} days`,

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type HTMLAttributes, type ReactNode, type Ref } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 import { cx } from '../../foundation/cx';
 import { useSbEntering } from '../../foundation/motion';
 import { useSbNavigate } from '../../foundation/navigation';
+import { SbPillContext, type SbPill } from '../../foundation/pill';
 import { resolvePadding } from '../../foundation/props';
 import type { SbSpacing, SbTone } from '../../foundation/types';
 import '../../foundation/motion.css';
@@ -56,6 +57,9 @@ export interface SbPageProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   status?: string;
   /** A free slot at the header's end; medium and phone have room for one action. @default undefined */
   actions?: ReactNode;
+  /** Medium and phone: no session pill at the top bar's end (a page whose own header says what runs).
+   * @default false */
+  hidePill?: boolean;
   /** The root element. @default undefined */
   ref?: Ref<HTMLDivElement>;
   /** The page's sections. */
@@ -66,6 +70,25 @@ export interface SbPageProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
 const STAGGERED = 8;
 /** A page enters for as long as its last staggered section takes. */
 const ENTER_MS = (STAGGERED - 1) * delayValues.stagger + durationValues.medium;
+
+/** Both its words are drawn; the bar's CSS shows one of them. */
+const pillBody = ({ label, shortLabel }: SbPill) => (
+  <>
+    <span aria-hidden className="sb-pill-dot" />
+    <span data-part="pill-words" className="min-w-0">
+      <SbText variant="label" tone="inherit" truncate>
+        {label}
+      </SbText>
+    </span>
+    {shortLabel && (
+      <span data-part="pill-short">
+        <SbText variant="label" tone="inherit">
+          {shortLabel}
+        </SbText>
+      </span>
+    )}
+  </>
+);
 
 /**
  * A page's header and padding: the header row when wide, else the 56 px top bar. When it appears (a navigation), its
@@ -86,6 +109,7 @@ export function SbPage({
   description,
   bodyPx,
   bodyPy,
+  hidePill = false,
   className,
   children,
   ref,
@@ -94,6 +118,8 @@ export function SbPage({
   const width = useSbWidth();
   const navigate = useSbNavigate();
   const wide = width === 'wide';
+  const shellPill = useContext(SbPillContext);
+  const pill = wide || hidePill ? undefined : shellPill;
   const placement = !wide && back && titleLabel === undefined ? titlePlacement : undefined;
   const own = useRef<HTMLDivElement>(null);
   const entering = useSbEntering(ENTER_MS, own);
@@ -133,6 +159,20 @@ export function SbPage({
     <div data-part="end">
       {placement !== 'bar' && statusText}
       {actions}
+      {pill &&
+        (pill.href === undefined ? (
+          <span data-part="pill">{pillBody(pill)}</span>
+        ) : (
+          <a
+            href={pill.href}
+            onClick={navigate(pill.href)}
+            aria-label={pill.ariaLabel}
+            data-part="pill"
+            className="sb-state-layer sb-state-line"
+          >
+            {pillBody(pill)}
+          </a>
+        ))}
     </div>
   );
   const barTitle = (hidden: boolean) => (
@@ -165,7 +205,13 @@ export function SbPage({
       className={cx(className)}
     >
       {!wide && (
-        <header data-part="bar" data-back={back ? true : undefined} data-title-placement={placement}>
+        <header
+          data-part="bar"
+          data-back={back ? true : undefined}
+          data-title-placement={placement}
+          data-pill={pill ? true : undefined}
+          data-actions={actions ? true : undefined}
+        >
           {back ? (
             <a
               href={back.href}

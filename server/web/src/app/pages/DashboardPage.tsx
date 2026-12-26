@@ -1,6 +1,6 @@
 /**
  * The dashboard (`WebDashboard.dc.html`), composed as the device's HOME: this week as the one big number, the last
- * session beside it, the training days across, the next routine as one slim bar at the foot. The routine and the
+ * session beside it, the training days across, the next routine as one split bar at the foot. The routine and the
  * session come from the replica; the counts from the server's stats.
  */
 import { useEffect, useState, type ReactNode } from 'react';
@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { TrainingDaysReply } from '../../api/types';
 import {
   SbBox,
+  SbDivider,
   SbHeading,
   SbHeatMap,
   SbIcon,
@@ -20,13 +21,15 @@ import {
 } from '../../ds';
 import { addDays, localDay, weekday, weekStart } from '../../model/days';
 import type { Routine } from '../../model/records';
-import { useReplica, useSnapshot } from '../../model/ReplicaProvider';
-import { suggestNext, variantName, type SuggestionReason } from '../../model/suggestion';
-import { fulfilledThisYear, lastSession, runningSession, thisWeek, type LastSession } from '../../model/summary';
+import { useOutboxState, useReplica, useSnapshot } from '../../model/ReplicaProvider';
+import { isStartable, suggestNext, variantName, type SuggestionReason } from '../../model/suggestion';
+import { fulfilledThisYear, lastSession, thisWeek, type LastSession } from '../../model/summary';
 import { useApi, useNow } from '../context';
 import { copy } from '../copy';
 import { hrefOf, openInApp } from '../router';
 import { OfflineNotice, useServerOffline } from '../ServerBanner';
+import { useRunningSession } from '../useRunningSession';
+import { OtherRoutineLayer } from './OtherRoutineLayer';
 
 const words = copy.dashboard;
 
@@ -131,54 +134,67 @@ interface BarContent {
   detail: string | null;
   routine: Routine | null;
   variantIndex: number;
+  /** The session page the main part opens; `null` with nothing to show there. */
+  href: string | null;
+  running: boolean;
 }
 
-/**
- * The running session while it runs, else the suggestion. Draws again when the running session stops (its newest set
- * turns the session gap old) without waiting for a refresh.
- */
+/** The running session while it runs, else the suggestion. */
 function useBarContent(): BarContent | null {
   const snapshot = useSnapshot();
   const now = useNow();
-  const [, redraw] = useState(0);
-  const running = runningSession(snapshot, now());
-  const endsAtMs = running?.endsAtMs;
-  useEffect(() => {
-    if (endsAtMs === undefined) return;
-    const timer = setTimeout(() => redraw((n) => n + 1), Math.max(0, endsAtMs - now()));
-    return () => clearTimeout(timer);
-  }, [endsAtMs, now]);
-  const visible = (id: string | null) => snapshot.routines.find((r) => r.id === id && !r.hidden) ?? null;
+  const running = useRunningSession();
   if (running) {
     return {
       label: words.inProgress,
       detail: words.setsLogged(running.setCount),
-      routine: visible(running.routineId),
+      routine: running.routine,
       variantIndex: running.variantIndex,
+      href: running.open ? hrefOf({ name: 'session', routineId: null, variant: null }) : null,
+      running: true,
     };
   }
   const suggestion = suggestNext(snapshot, now());
-  const routine = suggestion && visible(suggestion.routineId);
+  const routine = suggestion && snapshot.routines.find((r) => r.id === suggestion.routineId);
   if (!suggestion || !routine) return null;
-  return { label: words.next, detail: barReason(suggestion.reason), routine, variantIndex: suggestion.variantIndex };
+  const { variantIndex } = suggestion;
+  const variant = variantIndex < 0 ? null : variantIndex + 1;
+  return {
+    label: words.next,
+    detail: barReason(suggestion.reason),
+    routine,
+    variantIndex,
+    href: hrefOf({ name: 'session', routineId: routine.id, variant }),
+    running: false,
+  };
 }
 
 /**
- * The device's split bar (GLOSSARY), as one link to the routine's editor: the label (NEXT, or IN PROGRESS for the
- * running session) with the reason or the session's sets at that line's end, over the routine and its variant, then
- * the web's forward chevron (a page opens, no session starts). A detail too long for the label line goes under the
- * label. Its OTHER ROUTINE part waits for the web session (plan 5b): the web has nothing to start yet.
+ * The device's split bar (GLOSSARY). Its main part is a link to the session page (START; with a session running, back
+ * to it): the label (NEXT, or IN PROGRESS) with the reason or the session's sets at that line's end, over the routine
+ * and its variant. A detail too long for the label line goes under the label. After a divider, the chevron part opens
+ * OTHER ROUTINE, never while a session runs. Neither part takes a tap before the outbox's first read: a session that
+ * waits only there would be started a second time.
  *
  * Its line is as wide as the header's: the screen's below 900 px, where the section runs to the screen's edges (by the
  * page's padding), and the page's when wide, where only the hover runs past.
  */
 function NextBar({ width }: { width: SbWidth }) {
   const content = useBarContent();
+  const snapshot = useSnapshot();
+  const { ready } = useOutboxState();
+  const [choosing, setChoosing] = useState(false);
+  const others =
+    ready && content && !content.running
+      ? snapshot.routines.filter((r) => !r.hidden && r.id !== content.routine?.id && isStartable(snapshot, r))
+      : [];
+  if (choosing && others.length === 0) setChoosing(false);
   const bleed = { phone: '-mx-sb-md', medium: '-mx-sb-lg', wide: '' }[width];
-  const hoverBleed = width === 'wide' ? '-mx-sb-md' : '';
+  const wide = width === 'wide';
+  const hoverBleed = !wide ? '' : others.length > 0 ? '-ms-sb-md' : '-mx-sb-md';
   // The text's padding is the bleed's, so the text lines up with the page's edge.
   const px = width === 'medium' ? 'px-sb-lg' : 'px-sb-md';
-  const box = `flex min-h-[72px] items-center gap-sb-md ${px} py-sb-sm ${hoverBleed}`;
+  const box = `flex min-h-[72px] min-w-0 grow items-center ${px} py-sb-sm ${hoverBleed}`;
   const text = (label: string, detail: string | null, below: ReactNode) => (
     <SbBox direction="column" gap="2xs" className="min-w-0 grow">
       <SbBox direction="row" wrap justify="between" className="gap-x-sb-md">
@@ -191,43 +207,62 @@ function NextBar({ width }: { width: SbWidth }) {
   const routine = content?.routine;
   // The space before it is a word's, not the layout's: it is read out too.
   const variant = routine && content.variantIndex >= 0 ? ` ${variantName(routine, content.variantIndex)}` : null;
-  const href = routine && hrefOf({ name: 'routine', id: routine.id });
+  const href = ready ? content?.href : null;
+  const name = routine ? (
+    <SbText variant="title" className="wrap-anywhere">
+      {routine.name}
+      {variant && (
+        <SbText variant="title" tone="accent">
+          {variant}
+        </SbText>
+      )}
+    </SbText>
+  ) : (
+    // A running session whose routine is gone.
+    href && <SbText variant="title">{words.backToSession}</SbText>
+  );
+  const main = content ? (
+    text(content.label, content.detail, name)
+  ) : (
+    text(
+      words.next,
+      null,
+      <SbText variant="body" tone="description">
+        {words.noRoutine}
+      </SbText>,
+    )
+  );
   return (
     <SbBox
       as="section"
+      direction="row"
+      align="stretch"
       aria-label={content?.label ?? words.next}
       className={`border-t border-sb-outline ${bleed}`}
     >
-      {!content ? (
-        <div className={box}>
-          {text(
-            words.next,
-            null,
-            <SbText variant="body" tone="description">
-              {words.noRoutine}
-            </SbText>,
-          )}
-        </div>
-      ) : !routine || !href ? (
-        // A running session whose routine is gone: what it did, nothing to open.
-        <div className={box}>{text(content.label, content.detail, null)}</div>
-      ) : (
+      {href ? (
         <a href={href} onClick={(event) => openInApp(href, event)} className={`sb-state-layer sb-state-line ${box}`}>
-          {text(
-            content.label,
-            content.detail,
-            <SbText variant="title" className="wrap-anywhere">
-              {routine.name}
-              {variant && (
-                <SbText variant="title" tone="accent">
-                  {variant}
-                </SbText>
-              )}
-            </SbText>,
-          )}
-          <SbIcon name="forward" size="sm" className="flex-none text-sb-description" />
+          {main}
         </a>
+      ) : (
+        <div className={box}>{main}</div>
       )}
+      {others.length > 0 && (
+        <>
+          <SbDivider orientation="vertical" className="my-sb-md" />
+          <button
+            type="button"
+            aria-label={words.otherRoutine.label}
+            aria-haspopup="dialog"
+            aria-expanded={choosing}
+            onClick={() => setChoosing(true)}
+            className={`sb-state-layer sb-state-line flex w-[56px] flex-none items-center justify-center ${choosing ? 'bg-sb-accent-container' : ''} ${wide ? '-me-sb-md' : ''}`}
+          >
+            <SbIcon name="chevronDown" size="md" />
+          </button>
+        </>
+      )}
+      <OtherRoutineLayer routines={others} open={choosing} onClose={() => setChoosing(false)} />
     </SbBox>
   );
 }

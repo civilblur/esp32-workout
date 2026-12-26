@@ -1,0 +1,46 @@
+/** The running session (GLOSSARY) as the pill and the dashboard's bar show it, by the server's time. */
+import { useEffect, useState } from 'react';
+
+import type { Routine } from '../model/records';
+import { useSnapshot } from '../model/ReplicaProvider';
+import { serverNow } from '../model/serverClock';
+import { sessionRows } from '../model/session';
+import { variantName } from '../model/suggestion';
+import { runningSession, type RunningSession } from '../model/summary';
+
+/** Redraws when the running session stops (its newest set turns the session gap old), without waiting for a pull. */
+export function useRedrawAt(atMs: number | undefined): void {
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (atMs === undefined) return;
+    const timer = setTimeout(() => redraw((n) => n + 1), Math.max(0, atMs - serverNow()));
+    return () => clearTimeout(timer);
+  }, [atMs]);
+}
+
+export interface ShownSession extends RunningSession {
+  /** Its routine's record, a deleted one's too; `null` when the records hold none. */
+  record: Routine | null;
+  /** The routine, unless deleted. */
+  routine: Routine | null;
+  /** `B1`; empty without a variant or a record. */
+  variant: string;
+  /** The session page has an exercise to show for it: without one there is nothing to open. */
+  open: boolean;
+}
+
+export function useRunningSession(): ShownSession | null {
+  const snapshot = useSnapshot();
+  const running = runningSession(snapshot, serverNow());
+  useRedrawAt(running?.endsAtMs);
+  if (!running) return null;
+  const record = snapshot.routines.find((r) => r.id === running.routineId) ?? null;
+  const routine = record && !record.hidden ? record : null;
+  return {
+    ...running,
+    record,
+    routine,
+    variant: record ? variantName(record, running.variantIndex) : '',
+    open: sessionRows(snapshot, routine, running.variantIndex, running.sessionId).length > 0,
+  };
+}

@@ -1,7 +1,7 @@
 /** The signed-in app: the shell with its navigation, and the page of the address. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-import { SbAppShell, SbBox, SbButton, SbDivider, SbPage, SbText, useSbWidth, type SbNavItem } from '../ds';
+import { SbAppShell, SbBox, SbButton, SbDivider, SbPage, SbText, useSbWidth, type SbNavItem, type SbPill } from '../ds';
 import { useReplica } from '../model/ReplicaProvider';
 import { useApi } from './context';
 import { copy } from './copy';
@@ -18,6 +18,7 @@ import { StatsPage } from './pages/stats/StatsPage';
 import { hrefOf, leave, openInApp, redirect, useRoute, type Route } from './router';
 import { LoadFailed, ServerBanner } from './ServerBanner';
 import { useDeviceStatus, type DeviceStatus } from './useDeviceStatus';
+import { useRunningSession } from './useRunningSession';
 
 type Section = 'dashboard' | 'stats' | 'routines' | 'exercises' | 'equipment' | 'settings' | 'more';
 
@@ -61,6 +62,24 @@ function useVersion(): string {
   return version;
 }
 
+/** The session pill (GLOSSARY) while a session runs: the routine, a deleted one's name too, and its variant. */
+function useSessionPill(route: Route): SbPill | undefined {
+  const running = useRunningSession();
+  if (!running) return undefined;
+  const { record, variant, open, routineId } = running;
+  const name = record?.name ?? copy.dashboard.inProgress;
+  return {
+    // The no-break space keeps the dot with the variant where the rail wraps the words.
+    label: variant ? `${name} ·\u00a0${variant}` : name,
+    // The variant names its routine too (B1); without one, the routine's short name or first letter.
+    shortLabel: variant || (record ? record.short || Array.from(record.name)[0]?.toUpperCase() : undefined),
+    href: open ? hrefOf({ name: 'session', routineId: null, variant: null }) : undefined,
+    ariaLabel: copy.sessionPill(name, variant),
+    // Another routine's page, not started, is not the running session's.
+    current: route.name === 'session' && (route.routineId === null || route.routineId === routineId),
+  };
+}
+
 /** Whether the records have come, and if not whether the last try failed. */
 function useLoad() {
   const replica = useReplica();
@@ -77,6 +96,7 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
   const device = useDeviceStatus();
   const version = useVersion();
   const { loaded, failed } = useLoad();
+  const pill = useSessionPill(route);
   // MORE and a wrong address show nothing of the records.
   const needsRecords = route.name !== 'more' && route.name !== 'not_found';
   const viewport = useRef<HTMLDivElement>(null);
@@ -97,8 +117,9 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
   return (
     <SbAppShell
       brand={copy.brand}
+      pill={pill}
       navLabel={copy.nav.main}
-      // Wide, the session page marks no menu item: the session pill is its way back (plan 5b).
+      // Wide, the session page marks no menu item: the session pill is its way back.
       nav={menu.map((id) => item(id, copy.nav[id], id === section && route.name !== 'session'))}
       phoneNav={tabs.map((id) =>
         item(

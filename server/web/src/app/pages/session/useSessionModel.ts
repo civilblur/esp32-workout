@@ -25,6 +25,7 @@ import {
 import { nextVariant, variantName } from '../../../model/suggestion';
 import { runningSession, type RunningSession } from '../../../model/summary';
 import { hrefOf, redirect, type Route } from '../../router';
+import { useRedrawAt } from '../../useRunningSession';
 
 export type SessionRoute = Extract<Route, { name: 'session' }>;
 
@@ -79,18 +80,10 @@ export interface SessionModel {
   undo(): void;
   setVariant(index: number): void;
   select(index: number): void;
+  /** Keeps the selected row selected, as a tap would, until the returned function puts the choice back. */
+  pin(): () => void;
   setWeight(weightG: number): void;
   setReps(reps: number): void;
-}
-
-/** Redraws when the running session stops (its newest set turns the session gap old), without waiting for a pull. */
-function useRedrawAt(atMs: number | undefined): void {
-  const [, redraw] = useState(0);
-  useEffect(() => {
-    if (atMs === undefined) return;
-    const timer = setTimeout(() => redraw((n) => n + 1), Math.max(0, atMs - serverNow()));
-    return () => clearTimeout(timer);
-  }, [atMs]);
 }
 
 export function useSessionModel(route: SessionRoute): SessionModel {
@@ -226,6 +219,10 @@ export function useSessionModel(route: SessionRoute): SessionModel {
     undo,
     setVariant,
     select: (index) => setTappedId(rows[index]?.exercise.id ?? null),
+    pin: () => {
+      setTappedId(row?.exercise.id ?? null);
+      return () => setTappedId(tappedId);
+    },
     setWeight: (weightG) => type({ weightG }),
     setReps: (reps) => type({ reps }),
   };

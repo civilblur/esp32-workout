@@ -25,5 +25,7 @@ A page: its level 1 heading, header and padding. Layer: layouts. Put it in `SbAp
   scroller, with the server banner under the page) and its column is a flex column, so a section with `grow` takes the
   room left (the session page's list over its form on a phone). `bodyPy` (medium and phone): the body's
   padding above and below; `none` puts the content against the top bar.
+- The shell's `pill` ends the top bar (at most 12rem; under 600 px its `shortLabel` where the bar has `back` or
+  `actions`, and a `titlePlacement="bar"` title is centred in the room left). `hidePill` leaves it out.
 - `status` is a live region. Sections sit 32 px apart when wide, else 24.
 - Types: `SbPageProps`, `SbPageLink`, `SbPageTitlePlacement` (`SbPage.tsx`).
