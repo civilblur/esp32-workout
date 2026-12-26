@@ -245,6 +245,10 @@ void start_sim_app(const AppStart& start) {
       [] { return static_cast<int64_t>(lv_display_get_inactive_time(nullptr)); },
       [] { return app_run && app_run->clock_service->is_known(); },
       [] { return app_run ? local_time::to_stockholm(app_run->time->get_unix_s()).minute_of_day : 0; });
+  if (start.ha_choices) {
+    shared::SettingsStore display_settings{run.display_values};
+    (void)display::write_ha_choices(display_settings, *start.ha_choices);
+  }
   run.screen->set_watched(display::read_ha_choices(shared::SettingsStore{display_store}));  // as app_main
   app::show_boot_screen({.is_safe_start = start.is_safe_start, .crashes_in_a_row = start.is_safe_start ? 3 : 0});
   if (start.stops_at_boot_screen) return;
@@ -260,6 +264,7 @@ void start_sim_app(const AppStart& start) {
                   .sync = *run.sync,
                   .home_assistant = *run.ha,
                   .screen = *run.screen,
+                  .display_store = display_store,
                   .record_time = record_time,
                   .restart = [] {},
                   .log = log_line,

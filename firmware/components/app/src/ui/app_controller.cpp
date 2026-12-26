@@ -405,6 +405,14 @@ void AppController::open_screen_page(display::ui::ScreenPage page) {
   hooks.on_close = [this, alive] {
     if (!alive.expired()) close_to_settings();
   };
+  // The picker's LOG IN: the Home Assistant page in place of the screen pages (posted: this hook goes with them).
+  hooks.open_home_assistant = [this, alive] {
+    ports_.scheduler.post_job([this, alive] {
+      if (alive.expired()) return;
+      screen_settings_.reset();
+      open_home_assistant();
+    });
+  };
   screen_settings_ = std::make_unique<ScreenSettingsController>(ports_, std::move(hooks));
   screen_settings_->open(page);
 }
@@ -471,6 +479,7 @@ void AppController::apply_sync_status() {
 void AppController::apply_ha_status() {
   if (settings_) settings_->refresh();
   if (ha_) ha_->refresh();
+  if (screen_settings_) screen_settings_->refresh();
 }
 
 // A pull appends chunk by chunk: the tabs are read again once, when it has ended. A tab opened meanwhile is built

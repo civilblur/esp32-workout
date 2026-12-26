@@ -445,7 +445,7 @@ extern "C" void app_main() {
                                 .erase_user_data = kHasTestCommands ? std::function<int32_t()>(erase_user_data)
                                                                     : std::function<int32_t()>()});
     static logbook::NullEventLog no_event_log;  // the event log is off without the `log` partition
-    // The Home Assistant choices the display store holds (ruling R2); the pages that change them: Task 6b-5.
+    // The Home Assistant choices the display store holds (ruling R2); the screen pages change them (AppPorts).
     device->screen.set_watched(display::read_ha_choices(shared::SettingsStore{device->display_store.get()}));
     static media::NoMediaSource no_media;  // until Home Assistant is connected (plan 6)
     logbook::EventLog* event_log = logbook::get_event_log();
@@ -461,6 +461,7 @@ extern "C" void app_main() {
                     .sync = device->sync,
                     .home_assistant = device->ha_service,
                     .screen = device->screen,
+                    .display_store = device->display_store.get(),
                     .record_time = app::make_record_time_source(device->clock_service, device->clock_source,
                                                                 device->journal_writer),
                     .restart = [] { esp_restart(); },

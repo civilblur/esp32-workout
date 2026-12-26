@@ -1,4 +1,5 @@
-// The views of Settings → SCREEN and its pages: see display/ui/screen_views.h.
+// The views of Settings → SCREEN and its pages: see display/ui/screen_views.h. The Brightness row and page (they say
+// whether light follow is on): light_follow_view_copy.cpp.
 #include <array>
 #include <string_view>
 
@@ -59,10 +60,6 @@ std::string make_sleep_row_text(const DisplaySchedule& schedule) {
   return copy::format_copy(CopyId::sleep_range, copy::Language::en, values);
 }
 
-std::string make_brightness_row_text(const ScreenService& screen) {
-  return make_percent_text(screen.get_brightness_pct());
-}
-
 ScreenRows make_screen_rows(const ScreenService& screen) {
   const int32_t timeout_s = screen.get_timeout_s();
   return {.brightness = make_brightness_row_text(screen),
@@ -75,18 +72,6 @@ ScreenRows make_screen_rows(const ScreenService& screen) {
 }
 
 std::string make_level_text(int32_t slider_pct) { return std::to_string(to_brightness_step_pct(slider_pct)); }
-
-BrightnessView make_brightness_view(const ScreenService& screen) {
-  return {.title = get_text(CopyId::brightness),
-          .back = get_text(CopyId::back),
-          .level_label = get_text(CopyId::brightness_level),
-          .level_pct = screen.get_brightness_pct(),
-          .unit = get_text(CopyId::unit_percent),
-          .min_pct = kDisplayBrightnessMinPct,
-          .max_pct = kDisplayBrightnessMaxPct,
-          .min_text = std::to_string(kDisplayBrightnessMinPct),
-          .max_text = std::to_string(kDisplayBrightnessMaxPct)};
-}
 
 AutoDimView make_auto_dim_view(const ScreenService& screen) {
   const int32_t after_s = screen.get_auto_dim_s();

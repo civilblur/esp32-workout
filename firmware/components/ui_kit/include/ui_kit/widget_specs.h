@@ -3,6 +3,7 @@
 // host-built copy functions can include it.
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -95,6 +96,37 @@ struct GroupBarSpec {
   uint32_t helping_rgb = 0;
 
   bool operator==(const GroupBarSpec&) const = default;
+};
+
+// The light follow chart (GLOSSARY "Light follow", LightFollow.dc.html): a fixed frame, positions in px from its top
+// left. x: the light's level, 0 % at kFollowChartLeftPx to 100 % at kFollowChartRightPx; y: the screen floor at
+// kFollowChartFloorYPx up to the screen ceiling at kFollowChartCeilingYPx. The view places the points, the widget draws
+// the axes, a dashed upright at the reference max, the line, the dot with its dashed guides and the words.
+inline constexpr int32_t kFollowChartWidthPx = 168;
+inline constexpr int32_t kFollowChartHeightPx = 88;
+inline constexpr int32_t kFollowChartLeftPx = 36;
+inline constexpr int32_t kFollowChartRightPx = 164;
+inline constexpr int32_t kFollowChartCeilingYPx = 8;
+inline constexpr int32_t kFollowChartFloorYPx = 64;
+
+struct FollowChartPoint {
+  int32_t x = 0;
+  int32_t y = 0;
+
+  bool operator==(const FollowChartPoint&) const = default;
+};
+
+struct FollowChartSpec {
+  std::vector<FollowChartPoint> line;    // the floor at light 0, the ceiling at the reference max, the ceiling at 100 %
+  int32_t max_x = 0;                     // the reference max's dashed upright
+  std::optional<FollowChartPoint> dot;   // the readout's two numbers; none: no dot (the light off, or no level yet)
+  std::string ceiling_text;              // at the left, beside the line's top and its start
+  std::string floor_text;
+  std::string zero_text;                 // under the axis at light 0 and at the reference max
+  std::string max_text;
+  bool shows_x_labels = true;            // false: a line over the panel's bottom takes their place
+
+  bool operator==(const FollowChartSpec&) const = default;
 };
 
 }  // namespace ui_kit

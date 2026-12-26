@@ -27,6 +27,10 @@ constexpr int32_t kRowTextPadPx = kSpace12;  // above and below a row's text whe
 constexpr const char* kIconColumnKey = "row_icon";
 constexpr const char* kSectionHeaderKey = "section_header";
 constexpr const char* kTrailingKey = "row_trailing";
+constexpr const char* kLabelledValueKey = "labelled_value";
+constexpr const char* kSliderColumnKey = "slider_column";
+constexpr int32_t kSliderColumnsRowPx = 64;  // LightFollow.dc.html's slider rows
+constexpr int32_t kSliderValuePx = 48;       // a slider column's value slot ("100 %")
 
 // The row's lines, over its full width (the list's x 20..459, no inset): one under it and, on the list's first row,
 // one over it, so the group is a ruled block.
@@ -275,18 +279,11 @@ lv_obj_t* add_choice_row(lv_obj_t* list, std::string_view name, std::string_view
 
 namespace {
 
-lv_obj_t* make_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t max,
-                          std::function<void(int32_t)> on_change, const char* low_icon, const char* high_icon,
-                          std::function<void(int32_t)> on_release) {
-  lv_obj_t* row = make_row(list, {});
-  lv_obj_delete(lv_obj_get_child(row, 0));  // no title
-  const bool has_icons = low_icon != nullptr && high_icon != nullptr;
-  // Without icons the knob's half keeps it inside the row's margin; with them the icons keep a gap's distance.
-  lv_obj_set_style_pad_hor(row, has_icons ? inset(Inset::card) : inset(Inset::card) + kSliderKnobWidthPx / 2, 0);
-  lv_obj_set_style_pad_column(row, gap(Gap::icon_text) + kSliderKnobWidthPx / 2, 0);
-  tags::tag(row, tags::Kind::widget);
-  if (has_icons) icon(row, low_icon, Role::body, Tone::quiet);
-  lv_obj_t* slider = lv_slider_create(row);
+// The SIBYL slider in parent, flex-grown: on_change gets each new value, on_release the value the finger leaves it at
+// (also when the press is lost: the finger slid off).
+lv_obj_t* make_slider(lv_obj_t* parent, int32_t value, int32_t min, int32_t max, std::function<void(int32_t)> on_change,
+                      std::function<void(int32_t)> on_release) {
+  lv_obj_t* slider = lv_slider_create(parent);
   lv_obj_remove_style_all(slider);
   lv_obj_set_flex_grow(slider, 1);
   lv_obj_set_height(slider, kSliderTrackPx);
@@ -311,15 +308,40 @@ lv_obj_t* make_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t ma
       on_change(lv_slider_get_value(slider));
     });
   }
-  if (on_release) {  // the value the finger leaves it at; a lost press (the finger slid off) counts as a release
+  if (on_release) {
     const auto released = [slider, on_release = std::move(on_release)](lv_event_t*) {
       on_release(lv_slider_get_value(slider));
     };
     internal::on_event(slider, LV_EVENT_RELEASED, released);
     internal::on_event(slider, LV_EVENT_PRESS_LOST, released);
   }
+  return slider;
+}
+
+lv_obj_t* make_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t max,
+                          std::function<void(int32_t)> on_change, const char* low_icon, const char* high_icon,
+                          std::function<void(int32_t)> on_release) {
+  lv_obj_t* row = make_row(list, {});
+  lv_obj_delete(lv_obj_get_child(row, 0));  // no title
+  const bool has_icons = low_icon != nullptr && high_icon != nullptr;
+  // Without icons the knob's half keeps it inside the row's margin; with them the icons keep a gap's distance.
+  lv_obj_set_style_pad_hor(row, has_icons ? inset(Inset::card) : inset(Inset::card) + kSliderKnobWidthPx / 2, 0);
+  lv_obj_set_style_pad_column(row, gap(Gap::icon_text) + kSliderKnobWidthPx / 2, 0);
+  tags::tag(row, tags::Kind::widget);
+  if (has_icons) icon(row, low_icon, Role::body, Tone::quiet);
+  make_slider(row, value, min, max, std::move(on_change), std::move(on_release));
   if (has_icons) icon(row, high_icon, Role::body, Tone::quiet);
   return row;
+}
+
+// The child of parent with this layout key, or nullptr.
+lv_obj_t* find_keyed(lv_obj_t* parent, const char* key) {
+  for (uint32_t index = 0; index < lv_obj_get_child_count(parent); ++index) {
+    lv_obj_t* child = lv_obj_get_child(parent, static_cast<int32_t>(index));
+    const tags::Tag* tag = tags::get_tag(child);
+    if (tag != nullptr && tag->layout_key == key) return child;
+  }
+  return nullptr;
 }
 
 }  // namespace
@@ -444,6 +466,85 @@ void set_row_description(lv_obj_t* row, std::string_view description) {
     const int32_t needed = lv_obj_get_height(child) + 2 * kRowTextPadPx;
     const int32_t height = std::max(needed, size(Size::row_two_line));
     lv_obj_set_height(row, (height + 1) / 2 * 2);
+    return;
+  }
+}
+
+lv_obj_t* add_labelled_row(lv_obj_t* list, std::string_view label, std::string_view value,
+                           std::function<void()> on_tap) {
+  lv_obj_t* row = make_row(list, {});
+  lv_obj_delete(lv_obj_get_child(row, 0));  // make_row's title: the label over the value instead
+  // The two lines (16 + 4 + 22 of 56) centred on the row's middle as one.
+  lv_obj_t* column = stack(row, Gap::tight);
+  lv_obj_set_width(column, 0);
+  lv_obj_set_flex_grow(column, 1);
+  text(column, Role::label, label);
+  lv_obj_t* shown = text_cut(column, Role::body, value);
+  set_layout_key(shown, kLabelledValueKey);
+  internal::make_chevron(row, false, kChevronHeight, kColorSecondaryLabel);
+  internal::set_on_tap(row, std::move(on_tap));
+  return row;
+}
+
+void set_labelled_row_value(lv_obj_t* row, std::string_view value) {
+  lv_obj_t* column = lv_obj_get_child(row, 0);
+  if (lv_obj_t* shown = column != nullptr ? find_keyed(column, kLabelledValueKey) : nullptr) set_text(shown, value);
+}
+
+void set_row_body_lines(lv_obj_t* row, std::string_view first, std::string_view second) {
+  for (uint32_t index = 0; index < lv_obj_get_child_count(row); ++index) {
+    lv_obj_t* child = lv_obj_get_child(row, static_cast<int32_t>(index));
+    if (lv_obj_get_style_flex_grow(child, LV_PART_MAIN) != 1) continue;
+    lv_obj_delete(child);
+    // Two body lines with no gap (22 + 22 of 56), centred on the row's middle as one.
+    lv_obj_t* column = stack(row, Gap::paragraph);
+    lv_obj_set_width(column, 0);
+    lv_obj_set_flex_grow(column, 1);
+    lv_obj_move_to_index(column, static_cast<int32_t>(index));
+    lv_obj_set_width(text(column, Role::body, first), LV_PCT(100));
+    lv_obj_set_width(text(column, Role::body, second, Tone::quiet), LV_PCT(100));
+    return;
+  }
+}
+
+lv_obj_t* add_slider_columns_row(lv_obj_t* list, std::span<const SliderColumn> columns) {
+  lv_obj_t* row = make_row(list, {});
+  lv_obj_delete(lv_obj_get_child(row, 0));  // no title: each column has its label
+  lv_obj_set_height(row, kSliderColumnsRowPx);
+  lv_obj_set_style_pad_column(row, gap(Gap::columns), 0);
+  lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, LV_STATE_PRESSED);  // the sliders take the touch, not the row
+  tags::tag(row, tags::Kind::widget);
+  for (const SliderColumn& column : columns) {
+    lv_obj_t* box = stack(row, Gap::tight);
+    lv_obj_set_width(box, 0);
+    lv_obj_set_flex_grow(box, 1);
+    set_layout_key(box, kSliderColumnKey);
+    text(box, Role::label, column.label);
+    lv_obj_t* track = line(box, Gap::in_line);
+    lv_obj_set_width(track, LV_PCT(100));
+    // The knob's half past the track's ends stays inside the column.
+    lv_obj_set_style_pad_hor(track, kSliderKnobWidthPx / 2, 0);
+    make_slider(track, column.value, column.min, column.max, column.on_change, column.on_release);
+    lv_obj_t* value = text(track, Role::body, column.value_text);
+    lv_obj_set_width(value, kSliderValuePx);
+    lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_RIGHT, 0);
+  }
+  return row;
+}
+
+void set_slider_column(lv_obj_t* row, size_t index, int32_t value, std::string_view value_text) {
+  size_t seen = 0;
+  for (uint32_t child_index = 0; child_index < lv_obj_get_child_count(row); ++child_index) {
+    lv_obj_t* box = lv_obj_get_child(row, static_cast<int32_t>(child_index));
+    const tags::Tag* tag = tags::get_tag(box);
+    if (tag == nullptr || tag->layout_key != kSliderColumnKey || seen++ != index) continue;
+    lv_obj_t* track = lv_obj_get_child(box, 1);
+    lv_obj_t* slider = lv_obj_get_child(track, 0);
+    lv_obj_t* words = lv_obj_get_child(track, 1);
+    set_text(words, value_text);
+    if (!lv_obj_has_state(slider, LV_STATE_PRESSED) && lv_slider_get_value(slider) != value) {
+      lv_slider_set_value(slider, value, LV_ANIM_OFF);
+    }
     return;
   }
 }

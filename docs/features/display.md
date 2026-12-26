@@ -104,11 +104,27 @@ end), the HOME controller (banner wake), `AppPorts::screen`. Host tests `tests/h
   `set_reference_max_preview_pct` (the screen floor slider uses `set_level_preview_pct`), `get_relative_brightness`,
   `get_relative_now`, `on_relative_light_changed`. A new reference max comes through `set_watched`.
 
+## Light follow page (Task 6b-5a)
+
+- SETTINGS' `Brightness` row reads `Follows light` while light follow is on (a reference light and Home Assistant
+  logged in; `is_following_light`), else the percent. The Brightness page's number is labelled `SCREEN CEILING` then;
+  its `Light follow` row (once logged in, unreachable too) reads the light's name or `Off` and opens the light follow
+  page (`display/ui/light_follow_page.h`, views `light_follow_views.h`).
+- The page: REFERENCE LIGHT (the entity picker, `kLightDomains`, None pinned: light follow off), REFERENCE MAX (1–100,
+  previews with `set_reference_max_preview_pct`, stored in the choices on release), SCREEN FLOOR and SCREEN CEILING
+  (10–100 in 5 % steps, preview with `set_level_preview_pct`; the floor is never stored above the ceiling, the ceiling
+  is the brightness), *Screen off when the light is off* with `Only at night`, and the panel: the readout
+  `LIGHT 35 % → SCREEN 60 %`, DAY / NIGHT while the toggle is on, the chart (`ui_kit::make_follow_chart`), and one warn
+  line when the level is kept (the light unavailable, Home Assistant unreachable). No light: one line; logged out: the
+  row, `Log in to Home Assistant first` and the level it stays at. It redraws in place on `on_relative_light_changed`
+  and on Home Assistant's status.
+- The app (`ScreenSettingsController`) reads and writes the choices in `AppPorts::display_store` (`write_choices`) and
+  hands them to `set_watched`; the picker opens over the page on show (`open_picker`), its LOG IN opens the Home
+  Assistant page.
+
 ## What plan 6b still adds
 
 - The presence sensor's picker (`Wake on presence`), the STAY ON WHILE SOMEONE IS THERE row on the Sleep page.
-- The Brightness page's `Light follow` row and the light follow page; the Brightness row's `Follows light`; the app
-  wiring of the choices store and the pages.
 
 ## Sim scenarios
 
@@ -116,7 +132,10 @@ end), the HOME controller (banner wake), `AppPorts::screen`. Host tests `tests/h
 `display.auto_dim`, `display.auto_dim.never`, `display.auto_dim.off_first`, `display.auto_dim.sleep_off`,
 `display.sleep`, `display.sleep.off`, `display.sleep.clock_not_set`, `display.dark`, `display.session_kept_on` (a
 rest past Screen off after in the sleep hours stays lit, one alert wake, ‹ HOME lets go: lit 30 s, then dark),
-`display.banner_wakes`, `display.banner_sleep_hours`; walk `display.wake_overlay`.
+`display.banner_wakes`, `display.banner_sleep_hours`, `display.settings_rows.follows`,
+`display.brightness.light_follow`, `display.brightness.follows`, `display.light_follow` and its states (`above_max`,
+`night_off`, `day_off`, `unavailable`, `unreachable`, `on_off`, `no_light`, `logged_out`, `picker`, `picked`, `slide`);
+walk `display.wake_overlay`.
 
 ## For the owner
 

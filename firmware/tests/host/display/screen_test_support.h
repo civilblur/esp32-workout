@@ -12,6 +12,8 @@
 #include <string_view>
 #include <vector>
 
+#include "display/model/display_brightness.h"
+#include "display/model/display_settings.h"
 #include "display/model/ha_choices.h"
 #include "display/service/screen_service.h"
 #include "fakes/fake_clock.h"

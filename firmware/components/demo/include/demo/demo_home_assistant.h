@@ -3,13 +3,15 @@
 // behind HaService's three ports. It answers at kDemoHaUrl only (anything else is network_unreachable), after
 // reply_delay_ms, on the scheduler: POST /auth/login_flow (start, credentials, the two-factor code), /auth/token (code
 // exchange and refresh), /auth/revoke; GET /api/states (the entity pickers' scripts, scenes, automation, button,
-// binary sensors, light and media players) and /api/services (two notify services); the socket's auth_required →
-// auth_ok and a success for every command. A reply longer than the request's max_bytes fails with too_large, as the
+// binary sensors, lights and media players) and /api/services (two notify services); the socket's auth_required →
+// auth_ok, a success for every command, and for subscribe_entities the states it holds of the ids asked for
+// (entity_states), then each one send_entity_state changes. A reply longer than the request's max_bytes fails with too_large, as the
 // device's HTTP client does. The credentials are kDemoHaUsername / kDemoHaPassword, the code kDemoHaCode. Nothing here
 // logs; request lines hold no body.
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -45,6 +47,15 @@ class DemoHomeAssistant {
   uint32_t reply_delay_ms = 300;  // each HTTP reply and socket message
   uint32_t search_ms = 1500;      // FIND's search
 
+  // The socket's entity states, by id, as Home Assistant's compressed state ({"s":"on","a":{"brightness":89}}): to
+  // start with the living room lights at 35 % (89 of 255), the hallway switch (on or off only) on, and sun.sun above
+  // the horizon.
+  std::map<std::string, std::string, std::less<>> entity_states;
+  // Changes one and sends it to a live subscription that holds its id.
+  void send_entity_state(std::string_view entity_id, std::string compressed_state);
+  // Home Assistant goes away with the socket open: unreachable from now on, and the socket closes.
+  void drop_connection();
+
   // "POST /auth/login_flow", … in order (no bodies: they hold the password and the tokens).
   const std::vector<std::string>& get_request_lines() const { return request_lines_; }
 
@@ -67,11 +78,15 @@ class DemoHomeAssistant {
     void start_socket(std::string url, std::string bearer_token = {}) override;
     void stop_socket() override;
     void send_text(std::string text) override;
+    void send_states(const std::vector<std::string>& entity_ids);  // to the live subscription, those it holds
+    void close_now();
 
    private:
     void post(std::function<void()> then);  // dropped when the socket is stopped or started again meanwhile
     DemoHomeAssistant& owner_;
     uint32_t socket_count_ = 0;
+    int64_t subscription_id_ = 0;  // the live subscribe_entities; 0: none
+    std::vector<std::string> subscribed_ids_;
   };
 
   class Discovery final : public home_assistant::HaDiscovery {

@@ -16,6 +16,21 @@
 //                                at the brightness; its end is one alert wake; ‹ HOME lets go: lit 30 s, then dark
 //   display.banner_wakes         a heads-up that comes up by itself at midnight (sleep off): one alert wake
 //   display.banner_sleep_hours   the same inside the sleep hours: no alert wake, the screen stays dark
+//   display.settings_rows.follows SCREEN with a reference light: Brightness reads Follows light
+//   display.brightness.light_follow Home Assistant logged in, no light: the Light follow row, Off
+//   display.brightness.follows   a reference light: SCREEN CEILING over the number, the row the light's name
+//   display.light_follow         LightFollow.dc.html `following`: LIGHT 35 % → SCREEN 60 % (floor 15, max 70), DAY
+//   display.light_follow.above_max  the light at 100 %: 100 → 100, redrawn in place (no new screen)
+//   display.light_follow.night_off  the light off at night: Off → Off, NIGHT, no dot
+//   display.light_follow.day_off    the light off by day: Off → 100 %
+//   display.light_follow.unavailable  the light unavailable: the last values dimmed, the warn line
+//   display.light_follow.unreachable  Home Assistant gone: the last values dimmed, Can't reach Home Assistant
+//   display.light_follow.on_off  a light that can only be on or off: On → 100 %, no REFERENCE MAX, no chart
+//   display.light_follow.no_light  no reference light: None, one line
+//   display.light_follow.logged_out  logged out on the page: the row, Log in to Home Assistant first, the level
+//   display.light_follow.picker  REFERENCE LIGHT: the picker, lights with their states, None pinned
+//   display.light_follow.picked  Hallway switch picked: stored in NVS `display`, watched, the page follows it
+//   display.light_follow.slide   REFERENCE MAX moved to 35: the readout and the backlight follow, stored on release
 // Walk (tools/sim.sh walk display.wake_overlay): in the sleep hours a tap on About only wakes the screen (no About
 // page); the next tap opens it.
 #include <string>
@@ -23,7 +38,11 @@
 
 #include "app/find_label.h"
 #include "app/model/setup_flow.h"
+#include "demo/demo_home_assistant.h"
+#include "display/model/display_brightness.h"
+#include "display/model/ha_choices.h"
 #include "display/service/screen_service.h"
+#include "home_assistant/service/ha_service.h"
 #include "lvgl.h"
 #include "sim_app.h"
 #include "sim_display.h"
@@ -31,6 +50,7 @@
 #include "sim_scenarios.h"
 #include "sim_tab_check.h"
 #include "sim_text_check.h"
+#include "ui_kit/widgets.h"
 
 namespace sim {
 namespace {
@@ -324,6 +344,203 @@ void open_banner(bool is_in_sleep_hours) {
   }
 }
 
+// ---- Light follow ----
+
+home_assistant::EntityOption make_option(std::string_view entity_id, std::string_view name) {
+  return {.entity_id = std::pmr::string{entity_id}, .name = std::pmr::string{name}, .state = {}};
+}
+
+const display::HaChoices kLivingRoom{.presence = {}, .light = make_option("light.living_room", "Living room lights")};
+const display::HaChoices kHallway{.presence = {}, .light = make_option("light.hallway", "Hallway switch")};
+
+AppStart make_ha_start(std::optional<display::HaChoices> choices) {
+  return {.ha = {.is_logged_in = true}, .ha_choices = std::move(choices)};
+}
+
+// A demo entity's new state, through the socket, and the page after it.
+void send_state(std::string_view entity_id, std::string compressed) {
+  get_sim_home_assistant()->send_entity_state(entity_id, std::move(compressed));
+  advance_sim_app(1'000);
+  lv_obj_update_layout(lv_screen_active());
+}
+
+// The Brightness page, Home Assistant logged in with these choices; the screen floor at the mockup's 15 %.
+void open_brightness_with(const std::optional<display::HaChoices>& choices) {
+  open_screen_section(make_ha_start(choices));
+  get_screen().write_screen_floor_pct(15);
+  tap_sim_text("Brightness");
+  settle();
+}
+
+void open_light_follow(const std::optional<display::HaChoices>& choices = kLivingRoom) {
+  open_brightness_with(choices);
+  tap_sim_text("Light follow");
+  settle();
+  expect_text("Light follow");
+  expect_text("Reference light");
+}
+
+void open_settings_rows_follows() {
+  open_screen_section(make_ha_start(kLivingRoom));
+  expect_text("Follows light");
+  expect_no_text("100 %");
+  check_state("display settings rows follows");
+}
+
+void open_brightness_light_follow() {
+  open_brightness_with(std::nullopt);
+  expect_text("Level");
+  expect_text("Light follow");
+  expect_text("Off");
+  check_state("display brightness light follow");
+}
+
+void open_brightness_follows() {
+  open_brightness_with(kLivingRoom);
+  expect_text("Screen ceiling");
+  expect_no_text("Level");
+  expect_text("Living room lights");
+  expect_no_text("Follows light");
+  check_state("display brightness follows");
+}
+
+void open_following() {
+  open_light_follow();
+  expect_text("Living room lights");
+  expect_text("Reference max");
+  expect_text("70 %");
+  expect_text("Screen floor");
+  expect_text("15 %");
+  expect_text("Screen ceiling");
+  expect_text("Screen off when the light is off");
+  expect_text("Only at night");
+  expect_text("35 %");
+  expect_text("60 %");
+  expect_text("Day");
+  expect_text("Max 70");
+  advance_sim_app(display::kFollowFadeMs + 100);  // the floor's change fades in
+  expect(get_sim_backlight_pct() == 60, "the backlight does not follow the light (60 %)");
+  check_state("display light follow");
+}
+
+void open_above_max() {
+  open_light_follow();
+  const uint32_t screens = ui_kit::count_screens_made();
+  send_state("light.living_room", R"({"s":"on","a":{"brightness":255,"supported_color_modes":["brightness"]}})");
+  expect(ui_kit::count_screens_made() == screens, "the light's change built a new screen");
+  expect_text("100 %");
+  expect_no_text("35 %");
+  check_state("display light follow above max");
+}
+
+void open_night_off() {
+  open_light_follow();
+  send_state("sun.sun", R"({"s":"below_horizon","a":{}})");
+  send_state("light.living_room", R"({"s":"off","a":{"supported_color_modes":["brightness"]}})");
+  expect_text("Night");
+  expect_no_text("Day");
+  expect_no_text("60 %");
+  check_state("display light follow night off");
+}
+
+void open_day_off() {
+  open_light_follow();
+  send_state("light.living_room", R"({"s":"off","a":{"supported_color_modes":["brightness"]}})");
+  expect_text("Day");
+  expect_text("100 %");
+  expect_no_text("60 %");
+  check_state("display light follow day off");
+}
+
+void open_unavailable() {
+  open_light_follow();
+  send_state("light.living_room", R"({"s":"unavailable","a":{}})");
+  expect_text("Light unavailable. The last level is kept.");
+  expect_text("35 %");
+  expect_text("60 %");
+  check_state("display light follow unavailable");
+}
+
+void open_unreachable() {
+  open_light_follow();
+  get_sim_home_assistant()->drop_connection();
+  advance_sim_app(2'000);  // the socket closes; the screen reads the status on its tick
+  lv_obj_update_layout(lv_screen_active());
+  expect_text("Can't reach Home Assistant. The last level is kept.");
+  expect_text("35 %");
+  expect_text("60 %");
+  check_state("display light follow unreachable");
+}
+
+void open_on_off() {
+  open_light_follow(kHallway);
+  expect_text("Hallway switch");
+  expect_text("On");
+  expect_no_text("Reference max");
+  check_state("display light follow on off");
+}
+
+void open_no_light() {
+  open_light_follow(std::nullopt);
+  expect_text("None");
+  expect_text("Pick a light and the screen dims with it.");
+  expect_no_text("Screen floor");
+  check_state("display light follow no light");
+}
+
+void open_logged_out() {
+  open_light_follow();
+  (void)get_sim_ha_service()->log_out();
+  advance_sim_app(2'000);
+  lv_obj_update_layout(lv_screen_active());
+  expect_text("Living room lights");
+  expect_text("Log in to Home Assistant first");
+  expect_text("The screen stays at 100 %.");
+  expect_no_text("Screen floor");
+  check_state("display light follow logged out");
+}
+
+void open_picker() {
+  open_light_follow();
+  tap_sim_text("Living room lights");
+  advance_sim_app(2'000);  // the picker's /api/states
+  lv_obj_update_layout(lv_screen_active());
+  expect_text("Hallway switch");
+  expect_text("None");
+}
+
+void open_picked() {
+  open_picker();
+  tap_sim_text("Hallway switch");
+  advance_sim_app(2'000);  // the new watch's first state
+  lv_obj_update_layout(lv_screen_active());
+  const auto& values = get_sim_stores().display->get_values();
+  expect(values.contains("rel_light") && values.at("rel_light") == "light.hallway", "the light is not stored");
+  expect_text("Hallway switch");
+  expect_text("On");
+  expect_no_text("Reference max");
+  check_state("display light follow picked");
+}
+
+void open_slide() {
+  open_light_follow();
+  lv_obj_t* slider = find_slider(lv_screen_active());  // the first: REFERENCE MAX
+  expect(slider != nullptr, "no slider");
+  if (slider == nullptr) return;
+  lv_slider_set_value(slider, 35, LV_ANIM_OFF);
+  lv_obj_send_event(slider, LV_EVENT_VALUE_CHANGED, nullptr);
+  settle();
+  expect_text("Max 35");
+  expect(get_sim_backlight_pct() == 100, "the backlight does not preview the light at the new max");
+  expect(get_sim_stores().display->get_values().count("rel_strongest") == 0 ||
+             get_sim_stores().display->get_values().at("rel_strongest") != "35",
+         "the max was stored before the release");
+  lv_obj_send_event(slider, LV_EVENT_RELEASED, nullptr);
+  settle();
+  expect(get_sim_stores().display->get_values().at("rel_strongest") == "35", "the max is not stored on release");
+  check_state("display light follow slide");
+}
+
 std::vector<SimStep> make_wake_walk() {
   return {
       {.tap_text = "About",
@@ -353,6 +570,21 @@ void add_sim_scenarios_display(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "display.auto_dim.never", open_auto_dim_never);
   add_sim_scenario(scenarios, "display.auto_dim.off_first", open_auto_dim_off_first);
   add_sim_scenario(scenarios, "display.auto_dim.sleep_off", open_auto_dim_sleep_off);
+  add_sim_scenario(scenarios, "display.settings_rows.follows", open_settings_rows_follows);
+  add_sim_scenario(scenarios, "display.brightness.light_follow", open_brightness_light_follow);
+  add_sim_scenario(scenarios, "display.brightness.follows", open_brightness_follows);
+  add_sim_scenario(scenarios, "display.light_follow", open_following);
+  add_sim_scenario(scenarios, "display.light_follow.above_max", open_above_max);
+  add_sim_scenario(scenarios, "display.light_follow.night_off", open_night_off);
+  add_sim_scenario(scenarios, "display.light_follow.day_off", open_day_off);
+  add_sim_scenario(scenarios, "display.light_follow.unavailable", open_unavailable);
+  add_sim_scenario(scenarios, "display.light_follow.unreachable", open_unreachable);
+  add_sim_scenario(scenarios, "display.light_follow.on_off", open_on_off);
+  add_sim_scenario(scenarios, "display.light_follow.no_light", open_no_light);
+  add_sim_scenario(scenarios, "display.light_follow.logged_out", open_logged_out);
+  add_sim_scenario(scenarios, "display.light_follow.picker", open_picker);
+  add_sim_scenario(scenarios, "display.light_follow.picked", open_picked);
+  add_sim_scenario(scenarios, "display.light_follow.slide", open_slide);
   add_sim_scenario(scenarios, "display.sleep", open_sleep);
   add_sim_scenario(scenarios, "display.sleep.off", open_sleep_off);
   add_sim_scenario(scenarios, "display.sleep.clock_not_set", open_sleep_clock_not_set);

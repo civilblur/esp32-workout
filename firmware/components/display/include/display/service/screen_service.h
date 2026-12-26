@@ -104,6 +104,9 @@ class ScreenService final : public ScreenControl {
   // (set_level_preview_pct).
   void set_reference_max_preview_pct(int32_t reference_max_pct);
   RelativeNow get_relative_now() const;  // the light follow page's now
+  bool has_reference_light() const { return !light_entity_id_.empty(); }  // set_watched's light
+  bool is_night() const { return is_night_; }  // sun.sun's last state is kNightState (watched with a light only)
+  home_assistant::HaStatus get_ha_status() const { return connection_.get_status(); }  // now, not the tick's
   std::function<void()> on_relative_light_changed;  // the light's level, or whether it is available, changed
 
   void set_kept_on(bool is_kept_on) override;

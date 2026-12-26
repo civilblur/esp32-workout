@@ -1,17 +1,18 @@
 #pragma once
 // What Settings → SCREEN's rows and the Brightness, Auto-dim and Sleep pages show (ScreenBrightness.dc.html,
 // AutoDim.dc.html, Sleep.dc.html), as plain data with every word from the copy table: no LVGL. Built from the
-// ScreenService; the app's controller adds the callbacks.
+// ScreenService; the app's controller adds the callbacks. The light follow page's: display/ui/light_follow_views.h.
 #include <cstdint>
 #include <functional>
 #include <string>
 
 #include "display/model/display_schedule.h"
+#include "display/model/ha_choices.h"
 #include "display/service/screen_service.h"
 
 namespace display::ui {
 
-// The pages SCREEN's rows open (the Wake on presence and light follow pages come with plan 6b).
+// The pages SCREEN's rows open (the light follow page opens from the Brightness page; Wake on presence: plan 6b).
 enum class ScreenPage { brightness, auto_dim, sleep };
 
 // The texts a value is shown in.
@@ -23,7 +24,7 @@ std::string make_sleep_row_text(const DisplaySchedule& schedule);  // "23:00–0
 
 // SCREEN's rows (SETTINGS' own list): the values and the steppers' ends, and the section's notice (empty: none).
 struct ScreenRows {
-  std::string brightness;  // plan 6b: "Follows light" with a reference light
+  std::string brightness;  // "75 %", or "Follows light" while light follow is on
   std::string auto_dim;
   std::string timeout;
   bool can_shorten_timeout = false;
@@ -31,6 +32,7 @@ struct ScreenRows {
   std::string sleep;
   std::string notice;  // auto-dim's time as long as the screen timeout or longer: it never shows
 };
+// The brightness, or Follows light while light follow is on (is_following_light).
 std::string make_brightness_row_text(const ScreenService& screen);
 ScreenRows make_screen_rows(const ScreenService& screen);
 
@@ -54,7 +56,7 @@ struct ScreenNote {
 struct BrightnessView {
   std::string title;  // the header's
   std::string back;
-  std::string level_label;  // LEVEL
+  std::string level_label;  // LEVEL, or SCREEN CEILING while light follow is on (the same setting)
   int32_t level_pct = 100;
   std::string unit;  // "%", after the readout
   int32_t min_pct = 10;
@@ -63,9 +65,15 @@ struct BrightnessView {
   std::string max_text;
   std::function<void(int32_t)> on_slide = {};    // the slider's value while it moves
   std::function<void(int32_t)> on_release = {};  // the value the finger leaves it at
+  // The Light follow row, once Home Assistant is logged in (unreachable too): the reference light's name, or Off.
+  bool has_light_follow = false;
+  std::string light_follow_label;
+  std::string light_follow_value;
+  std::function<void()> on_light_follow = {};  // opens the light follow page
   std::function<void()> on_back = {};
 };
-BrightnessView make_brightness_view(const ScreenService& screen);
+// choices: the light's name (the service keeps only its id).
+BrightnessView make_brightness_view(const ScreenService& screen, const HaChoices& choices);
 // The readout's number for a slider value: the 5 % step it stands on.
 std::string make_level_text(int32_t slider_pct);
 
