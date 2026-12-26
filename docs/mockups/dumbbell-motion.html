@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dumbbell view: plate motion (storyboard)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500&amp;display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; padding: 24px 32px 48px; background: #05080B; color: #F2F5F7; font-family: Saira, sans-serif; }
+  h1 { font-size: 22px; font-weight: 400; letter-spacing: 0.04em; margin: 0 0 8px; }
+  h2 { font-size: 15px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; margin: 36px 0 4px; }
+  p, li { font-size: 14px; line-height: 20px; color: #C9CDD1; max-width: 1100px; }
+  ul { margin: 4px 0 0; padding-left: 20px; }
+  .row { margin: 18px 0 0; }
+  .row > .caption { font-size: 13px; color: #9A9EA2; margin: 0 0 6px; }
+  .frames { display: flex; gap: 12px 10px; flex-wrap: wrap; max-width: 1980px; }
+  .frame { display: flex; flex-direction: column; gap: 4px; }
+  .frame .t { font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: #9A9EA2; font-variant-numeric: tabular-nums; }
+  .frame .t b { color: #5FD4E6; font-weight: 500; }
+  svg { display: block; }
+  .live { display: flex; gap: 32px; align-items: flex-start; margin-top: 12px; flex-wrap: wrap; }
+  .live button { font-family: inherit; font-size: 15px; font-weight: 500; letter-spacing: 0.12em; background: none;
+    color: #F2F5F7; border: 1px solid #244B54; height: 44px; min-width: 44px; padding: 0 12px; cursor: pointer; }
+  .live .controls { display: flex; gap: 8px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>Dumbbell view: plate motion</h1>
+<p>Owner's request: "Add animation to when adjusting the dumbbell weight." Storyboard of the board's DUMBBELL LOAD layer
+  (480 × 480, the top of the layer shown) and of the web app's drawing. Every frame below is drawn by the same motion
+  code the board runs (`ui_kit/dumbbell_motion.h`, ported here to JavaScript), at the time above it.</p>
+<ul>
+  <li>ENTERED becomes a stepper (− and +, the session form's stepper at its wide size; a long press repeats every
+    150 ms), so the weight can be changed with the plates in view. In this layer a tap goes to the next lighter or heavier
+    load the plates make (with these plates 1 kg: 0.5 kg each side), and that load becomes the set's weight: every tap
+    moves plates, and after a tap ENTERED and LOADED agree. − is grey on the bare handle, + at 500 kg.</li>
+  <li>A run lasts 300 ms, ease-out, and plays once. Plates come off and go on at the sleeve's outer end, as on a real
+    dumbbell: the plates both loads share from the grip outwards stay; the rest slide off outwards and fade (gone
+    before they are deleted), then the new ones slide on from the end and fade in. Off then on: 150 ms each; only off or
+    only on: the whole 300 ms. A plate's weight label goes with it. A plate you don't own enough of is dashed amber from
+    the first frame and moves like any other.</li>
+  <li>The plates that stay, the end collar and the sleeve move to their new places over the same 300 ms (a side too long
+    for the sleeve narrows).</li>
+  <li>Figures and words change at once, at the tap: ENTERED, LOADED (it steps straight to the new load, no counting
+    through figures the plates don't make), EACH SIDE, the short-of-plates box, LIGHTER / HEAVIER / NEAREST YOU CAN LOAD
+    and USE. Only the drawing moves. The EACH SIDE line never gets lower while the layer is open (once it needed two
+    lines it keeps their height), so the drawing never jumps back and forth.</li>
+  <li>A tap while a run plays starts a new run from what is shown at that moment: nothing jumps, nothing queues. A plate
+    on its way off that the new load wants back turns around. The last frame is always the exact load.</li>
+  <li>Only the drawing redraws while it moves (405 × 116 px), never the screen.</li>
+  <li>The board has no reduced-motion setting, so nothing to honour there (none added). The web plays it only with
+    `prefers-reduced-motion: no-preference`; otherwise the load shows at once.</li>
+</ul>
+
+<h2>Board, dark</h2>
+<div id="board-dark"></div>
+<h2>Board, the whole layer: what changes at once</h2>
+<div id="board-whole"></div>
+<h2>Board, light</h2>
+<div id="board-light"></div>
+<h2>Web app (LOAD A DUMBBELL on Equipment; the session's DUMBBELL LOAD layer after plan 5b), dark</h2>
+<div id="web-dark"></div>
+
+<h2>Try it (board drawing, real time)</h2>
+<div class="live">
+  <div>
+    <div id="live-board"></div>
+    <div class="controls">
+      <button type="button" id="less" aria-label="Lighter">−</button>
+      <button type="button" id="more" aria-label="Heavier">+</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---- The motion, as ui_kit/dumbbell_motion.h ----
+const RUN_MS = 300, PHASE_MS = 150, SLIDE = 24, EASE_FULL = 1024, OPA_FULL = 255;
+
+function easeOut(elapsed, duration) {
+  if (duration <= 0 || elapsed >= duration) return EASE_FULL;
+  const t = Math.floor(elapsed * EASE_FULL / duration);
+  const rest = EASE_FULL - t;
+  return EASE_FULL - Math.floor(rest * rest * rest / (EASE_FULL * EASE_FULL));
+}
+function lerp(from, to, eased) { return from + Math.trunc((to - from) * eased / EASE_FULL); }
+function countKept(from, to) {
+  let kept = 0;
+  while (kept < from.length && kept < to.length && from[kept].weightG === to[kept].weightG) ++kept;
+  return kept;
+}
+
+class Motion {
+  show(plates, endX) {
+    this.target = plates.map((p) => ({ ...p }));
+    this.shown = plates.map((p, slot) => this.still(p, slot));
+    this.fromEnd = this.toEnd = endX;
+    this.start = 0; this.run = 0;
+  }
+  still(p, slot) {
+    const geo = { x: p.x, w: p.w, opa: OPA_FULL, label: p.isNamed ? OPA_FULL : 0 };
+    return { plate: { ...p }, slot, leaving: false, from: geo, to: { ...geo }, t0: 0, t1: 0 };
+  }
+  at(s, elapsed) {
+    const length = s.t1 - s.t0;
+    const local = Math.min(Math.max(elapsed - s.t0, 0), length);
+    const e = easeOut(local, length);
+    return { x: lerp(s.from.x, s.to.x, e), w: lerp(s.from.w, s.to.w, e), opa: lerp(s.from.opa, s.to.opa, e),
+             label: lerp(s.from.label, s.to.label, e) };
+  }
+  same(plates, endX) {
+    return endX === this.toEnd && plates.length === this.target.length && plates.every((p, i) => {
+      const t = this.target[i];
+      return p.weightG === t.weightG && p.isMissing === t.isMissing && p.x === t.x && p.w === t.w && p.isNamed === t.isNamed;
+    });
+  }
+  moveTo(plates, endX, now) {
+    if (this.same(plates, endX)) return;
+    const elapsed = now - this.start;
+    const kept = countKept(this.target, plates);
+    const next = [];
+    const ghosts = [];
+    let hasLeaving = false, hasEntering = false;
+    for (const s of this.shown) {
+      const geo = this.at(s, elapsed);
+      if (s.leaving) { if (geo.opa > 0) ghosts.push({ s, geo }); continue; }
+      if (s.slot < kept) {
+        const p = plates[s.slot];
+        next.push({ plate: { ...p }, slot: s.slot, leaving: false, from: geo,
+                    to: { x: p.x, w: p.w, opa: OPA_FULL, label: p.isNamed ? OPA_FULL : 0 }, kind: 'kept' });
+      } else {
+        hasLeaving = true;
+        next.push({ plate: { ...s.plate }, slot: s.slot, leaving: true, from: geo,
+                    to: { x: geo.x - SLIDE, w: geo.w, opa: 0, label: 0 }, kind: 'leave' });
+      }
+    }
+    for (let slot = kept; slot < plates.length; ++slot) {
+      const p = plates[slot];
+      const to = { x: p.x, w: p.w, opa: OPA_FULL, label: p.isNamed ? OPA_FULL : 0 };
+      const back = ghosts.findIndex(({ s }) => s.slot === slot && s.plate.weightG === p.weightG);
+      if (back >= 0) {
+        next.push({ plate: { ...p }, slot, leaving: false, from: ghosts[back].geo, to, kind: 'kept' });
+        ghosts.splice(back, 1);
+      } else {
+        hasEntering = true;
+        next.push({ plate: { ...p }, slot, leaving: false, from: { x: p.x - SLIDE, w: p.w, opa: 0, label: 0 }, to,
+                    kind: 'enter' });
+      }
+    }
+    for (const { s, geo } of ghosts) {
+      next.push({ plate: { ...s.plate }, slot: s.slot, leaving: true, from: geo,
+                  to: { x: geo.x - SLIDE, w: geo.w, opa: 0, label: 0 }, kind: 'leave' });
+    }
+    const leaveEnd = hasEntering ? PHASE_MS : RUN_MS;
+    const enterStart = hasLeaving ? PHASE_MS : 0;
+    for (const s of next) {
+      [s.t0, s.t1] = s.kind === 'leave' ? [0, leaveEnd] : s.kind === 'enter' ? [enterStart, RUN_MS] : [0, RUN_MS];
+      delete s.kind;
+    }
+    next.sort((a, b) => (a.leaving - b.leaving) || (a.slot - b.slot));
+    const endNow = lerp(this.fromEnd, this.toEnd, easeOut(Math.min(elapsed, this.run), this.run));
+    this.fromEnd = endNow; this.toEnd = endX;
+    this.shown = next; this.target = plates.map((p) => ({ ...p }));
+    this.start = now; this.run = RUN_MS;
+  }
+  frame(now) {
+    const elapsed = now - this.start;
+    const plates = [];
+    for (const s of this.shown) {
+      const geo = this.at(s, elapsed);
+      if (s.leaving && geo.opa <= 0) continue;
+      plates.push({ weightG: s.plate.weightG, isMissing: s.plate.isMissing, label: s.plate.label, ...geo });
+    }
+    const endX = lerp(this.fromEnd, this.toEnd, easeOut(Math.min(elapsed, this.run), this.run));
+    let reachX = endX;
+    for (const p of plates) reachX = Math.min(reachX, endX + Math.trunc((Math.min(endX, p.x) - endX) * p.opa / OPA_FULL));
+    return { plates, endX, reachX, moving: elapsed < this.run };
+  }
+}
+
+// ---- The board's load (session/model/dumbbell_load.cpp) with the seed: a 1.25 kg handle, 4 × 2.5 and 8 × 0.5 kg
+// plates, two dumbbells ----
+const HANDLE_G = 1250, DUMBBELLS = 2, MAX_G = 500000;
+const OWNED = { 2500: 4, 500: 8 };
+function makeSide(big, small) { return [...Array(big).fill(2500), ...Array(small).fill(500)]; }
+// The nearest load however many plates are owned (a tie: the lighter), fewest plates; what is short; the other load.
+function plan(enteredG) {
+  let best = null;
+  for (let big = 0; big <= 100; ++big) for (let small = 0; small < 5; ++small) {
+    const loaded = HANDLE_G + 2 * (big * 2500 + small * 500);
+    const dist = Math.abs(loaded - enteredG);
+    if (!best || dist < best.dist || (dist === best.dist && loaded < best.loaded)) best = { dist, loaded, big, small };
+  }
+  const side = makeSide(best.big, best.small);
+  const shortages = [2500, 500].map((g) => ({ g, needed: 2 * DUMBBELLS * side.filter((x) => x === g).length, owned: OWNED[g] }))
+    .filter((s) => s.needed > s.owned);
+  const missing = new Set(shortages.map((s) => s.g));
+  // Loads the owned plates make: at most 1 × 2.5 and 2 × 0.5 a side.
+  const owned = [];
+  for (let big = 0; big <= 1; ++big) for (let small = 0; small <= 2; ++small) {
+    owned.push({ loaded: HANDLE_G + 2 * (big * 2500 + small * 500), side: makeSide(big, small) });
+  }
+  owned.sort((a, b) => a.loaded - b.loaded);
+  let other = null;
+  const nearest = (keep) => owned.filter((o) => keep(o.loaded))
+    .reduce((n, o) => (!n || Math.abs(o.loaded - enteredG) < Math.abs(n.loaded - enteredG) ? o : n), null);
+  if (shortages.length) other = nearest(() => true);
+  else if (best.loaded !== enteredG) other = nearest((l) => (best.loaded < enteredG ? l > enteredG : l < enteredG));
+  return { enteredG, loadedG: best.loaded, side, missing, shortages, other,
+           otherLighter: !!other && other.loaded < enteredG };
+}
+// The layer's − and +: the next lighter or heavier load the plates make (session::find_next_load).
+function nextLoad(enteredG, direction) {
+  const from = plan(enteredG).loadedG;
+  for (let k = 1; k <= MAX_G / 500; ++k) {
+    const candidate = from + direction * 500 * k;
+    if (candidate < 0 || candidate > MAX_G) return null;
+    const loaded = plan(candidate).loadedG;
+    if (direction > 0 ? loaded > from : loaded < from) return loaded;
+  }
+  return null;
+}
+const kg = (g) => { const s = (g / 1000).toFixed(2); return s.replace(/\.?0+$/, ''); };
+
+// ---- The board's drawing (ui_kit/src/ui/dumbbell_drawing.cpp), units → px at 92 % ----
+const B = { scale: 92, axis: 52, gripX: 170, gripW: 100, gripH: 10, innerW: 8, innerH: 28, endW: 6, endH: 22, sleeveH: 8,
+            tail: 8, gap: 4, labelY: 99, labelGap: 4, height: 116 };
+B.platesFrom = B.gripX - B.innerW - 2;
+B.room = B.platesFrom - B.tail - B.endW;
+const px = (u) => Math.floor((u * B.scale + 50) / 100);
+const units = (p) => Math.floor((p * 100 + B.scale - 1) / B.scale);
+B.width = px(440);
+const plateW = (g) => g >= 2500 ? 26 : g >= 1250 ? 22 : 18;
+const plateH = (g) => Math.min(32 + Math.floor((Math.min(g, 100000) * 28 + 500) / 1000), 104);
+const labelW = (t) => Math.round([...t].reduce((n, c) => n + (c === '.' ? 3 : 6.6), 0));
+
+function boardTargets(p) {
+  const side = p.side;
+  // place_plates: apart enough for their weights, else narrowed into the sleeve.
+  let places = [], edge = B.platesFrom, centre = 0, lw = 0;
+  for (const g of side) {
+    const w = plateW(g);
+    let x = edge - w;
+    const nw = labelW(kg(g));
+    if (places.length) x = Math.min(x, centre - units(Math.floor((lw + nw + 1) / 2) + B.labelGap) - Math.floor(w / 2));
+    places.push({ x, w }); centre = x + Math.floor(w / 2); lw = nw; edge = x - B.gap;
+  }
+  const every = !places.length || places[places.length - 1].x >= B.platesFrom - B.room;
+  if (!every) {
+    const length = side.reduce((n, g) => n + plateW(g) + B.gap, 0);
+    places = []; let done = 0;
+    for (const g of side) {
+      const next = done + plateW(g) + B.gap;
+      const from = B.platesFrom - Math.floor(done * Math.min(length, B.room) / length);
+      const to = B.platesFrom - Math.floor(next * Math.min(length, B.room) / length);
+      const w = Math.max(from - to - 1, 3);
+      places.push({ x: from - w, w }); done = next;
+    }
+  }
+  let namedLeft = B.width;
+  const plates = side.map((g, i) => {
+    const { x, w } = places[i];
+    const c = Math.floor((px(x) + px(x + w)) / 2);
+    const width = labelW(kg(g));
+    const isNew = i === 0 || side[i - 1] !== g;
+    const fits = c + width / 2 + B.labelGap <= namedLeft && c - width / 2 >= 0;
+    const isNamed = every || (isNew && fits);
+    if (isNamed) namedLeft = c - width / 2;
+    return { weightG: g, isMissing: p.missing.has(g), x, w, isNamed };
+  });
+  const endX = (places.length ? places[places.length - 1].x - B.gap : B.platesFrom) - B.endW;
+  return { plates, endX };
+}
+
+const THEMES = {
+  dark: { bg: '#0B1016', fg: '#F2F5F7', accent: '#5FD4E6', accentText: '#5FD4E6', fill: '#15282F', dim: '#9A9EA2',
+          line: '#244B54', warn: '#E6B35F', off: '#3E4248', page: '#05080B', scrim: '#05080B' },
+  light: { bg: '#FFFFFF', fg: '#0A0A0A', accent: '#009DBF', accentText: '#00809C', fill: '#E0F3F7', dim: '#676767',
+           line: '#80CEDF', warn: '#9A6417', off: '#C9C9C9', page: '#F0F2F4', scrim: '#F0F2F4' },
+};
+
+function rect(x, y, w, h, fill, stroke, opa = 1, dash) {
+  return `<rect x="${x + 0.5}" y="${y + 0.5}" width="${Math.max(w - 1, 0)}" height="${Math.max(h - 1, 0)}" fill="${fill}"
+    stroke="${stroke}" stroke-width="1" ${dash ? 'stroke-dasharray="3 2"' : ''} opacity="${opa}"/>`;
+}
+// A part of the left side in units, centred on the axis, and its mirror.
+function part(x, w, h) {
+  const a = { x1: px(x), y1: px(B.axis - Math.floor(h / 2)), x2: px(x + w) - 1, y2: px(B.axis - Math.floor(h / 2) + h) - 1 };
+  return [a, { ...a, x1: B.width - 1 - a.x2, x2: B.width - 1 - a.x1 }];
+}
+
+function boardDrawing(frame, c, ox, oy) {
+  let s = '';
+  const solid = (a) => rect(ox + a.x1, oy + a.y1, a.x2 - a.x1 + 1, a.y2 - a.y1 + 1, c.bg, c.dim);
+  const collarX = B.gripX - B.innerW;
+  const sleeveX = frame.reachX - B.tail;
+  part(sleeveX, collarX - sleeveX, B.sleeveH).forEach((a) => { s += solid(a); });
+  s += solid(part(B.gripX, B.gripW, B.gripH)[0]);
+  for (const p of frame.plates) {
+    part(p.x, p.w, plateH(p.weightG)).forEach((a) => {
+      s += rect(ox + a.x1, oy + a.y1, a.x2 - a.x1 + 1, a.y2 - a.y1 + 1, p.isMissing ? c.bg : c.fill,
+                p.isMissing ? c.warn : c.accent, p.opa / OPA_FULL, p.isMissing);
+    });
+  }
+  part(frame.endX, B.endW, B.endH).forEach((a) => { s += solid(a); });
+  part(collarX, B.innerW, B.innerH).forEach((a) => { s += solid(a); });
+  for (const p of frame.plates) {
+    if (p.label <= 0) continue;
+    const centre = Math.floor((px(p.x) + px(p.x + p.w)) / 2);
+    for (const x of [centre, B.width - centre]) {
+      s += `<text x="${ox + x}" y="${oy + B.labelY + 12}" text-anchor="middle" font-size="12" font-weight="500"
+        fill="${p.isMissing ? c.warn : c.fg}" opacity="${p.label / OPA_FULL}">${kg(p.weightG)}</text>`;
+    }
+  }
+  s += `<text x="${ox + B.width / 2}" y="${oy + B.labelY + 12}" text-anchor="middle" font-size="12" font-weight="500"
+    fill="${c.dim}">${kg(HANDLE_G)}</text>`;
+  return s;
+}
+
+const words = (t, x, y, c, size = 12, weight = 500, spacing = 1.7, anchor = 'start') =>
+  `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" letter-spacing="${spacing}" fill="${c}" text-anchor="${anchor}">${t}</text>`;
+
+// The layer: header, ENTERED's stepper → LOADED, EACH SIDE, the drawing; whole: also the handle, what is short and USE.
+function boardLayer(state, c, whole) {
+  const W = 480, H = whole ? 480 : 318, scale = whole ? 0.9 : 0.8;
+  const p = state.plan;
+  let s = `<svg width="${W * scale}" height="${H * scale}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Dumbbell load">`;
+  s += `<rect x="0" y="0" width="${W}" height="${H}" fill="${c.page}"/>`;
+  s += `<path d="M12.5 12.5H451.5L467.5 28.5V${H - 12.5}H12.5Z" fill="${c.bg}" stroke="${c.line}"/>`;
+  s += words('DUMBBELL LOAD', 28, 45, c.fg, 15, 500, 1.8);
+  s += `<path d="M434 34l12 12M446 34l-12 12" stroke="${c.fg}" stroke-width="1.5"/>`;
+  s += `<line x1="13" y1="68.5" x2="467" y2="68.5" stroke="${c.line}"/>`;
+  // ENTERED: the stepper at its wide size (44 + 4 + 76 + 4 + 44, 2 px at its sides)
+  s += words('ENTERED', 29, 92, c.dim);
+  const sy = 100, sx = 31;
+  const canLess = nextLoad(p.enteredG, -1) !== null, canMore = nextLoad(p.enteredG, 1) !== null;
+  s += rect(sx, sy + 2, 44, 44, 'none', canLess ? c.line : c.off);
+  s += `<path d="M${sx + 14} ${sy + 24}h16" stroke="${canLess ? c.fg : c.off}" stroke-width="1.5"/>`;
+  const figure = kg(p.enteredG);
+  const big = labelW(figure) * 28 / 12 * 0.95 + 22 <= 76;
+  s += `<text x="${sx + 48 + 38}" y="${sy + 33}" text-anchor="middle" font-size="${big ? 28 : 20}" font-weight="300" fill="${c.fg}" style="font-variant-numeric: tabular-nums">${figure}<tspan font-size="16" fill="${c.dim}"> kg</tspan></text>`;
+  s += rect(sx + 128, sy + 2, 44, 44, 'none', canMore ? c.line : c.off);
+  s += `<path d="M${sx + 142} ${sy + 24}h16M${sx + 150} ${sy + 16}v16" stroke="${canMore ? c.fg : c.off}" stroke-width="1.5"/>`;
+  s += `<path d="M221 ${sy + 24}h19M235 ${sy + 19}l5 5-5 5" fill="none" stroke="${c.dim}" stroke-width="1"/>`;
+  // LOADED: changes at once
+  s += words('LOADED', 262, 92, c.dim);
+  s += `<text x="260" y="${sy + 40}" font-size="44" font-weight="300" fill="${p.shortages.length ? c.fg : c.accentText}" style="font-variant-numeric: tabular-nums">${kg(p.loadedG)}<tspan font-size="16" fill="${c.dim}"> kg</tspan></text>`;
+  const sideKg = kg((p.loadedG - HANDLE_G) / 2);
+  const each = p.side.length ? `EACH SIDE ${sideKg} KG: ${p.side.map(kg).join(' + ')}` : `EACH SIDE ${sideKg} KG`;
+  s += words(each, 29, 176, c.dim);
+  s += boardDrawing(state.frame, c, Math.floor((480 - B.width) / 2), 186);
+  if (whole) {
+    let y = 330;
+    s += words('HANDLE', 29, y, c.dim) + words('DUMBBELLS', 451, y, c.dim, 12, 500, 1.7, 'end');
+    s += words('Dumbbell handle, 1.25 kg', 29, y + 22, c.fg, 16, 400, 0) + words('2', 451, y + 22, c.fg, 16, 400, 0, 'end');
+    y += 40;
+    if (p.shortages.length) {
+      const sh = p.shortages[0];
+      s += rect(29, y, 422, 40, 'none', c.warn);
+      s += words(`Short of ${kg(sh.g)} kg plates: need ${sh.needed}, you own ${sh.owned}`, 41, y + 25, c.warn, 16, 400, 0);
+    }
+    if (p.other) {
+      const label = p.shortages.length ? 'NEAREST YOU CAN LOAD' : p.otherLighter ? 'LIGHTER' : 'HEAVIER';
+      const detail = `${kg(p.other.loaded)} kg · ${p.other.side.map(kg).join(' + ')} each side`;
+      s += words(label, 29, 426, c.dim) + words(detail, 29, 448, c.fg, 16, 400, 0);
+      const filled = p.shortages.length > 0;
+      s += `<rect x="310.5" y="408.5" width="141" height="47" fill="${filled ? c.fill : 'none'}" stroke="${filled ? c.accent : c.line}"/>`;
+      s += words(`USE ${kg(p.other.loaded)} KG`, 381, 438, filled ? c.accentText : c.fg, 15, 500, 1.8, 'middle');
+    }
+  }
+  return s + '</svg>';
+}
+
+// ---- A scripted run: taps at given times (each to the next load), frames at given times ----
+function runScript(script, targetsOf) {
+  const motion = new Motion();
+  let p = plan(script.start);
+  const first = targetsOf(p);
+  motion.show(first.plates, first.endX);
+  const out = [];
+  const pending = [...script.taps].sort((a, b) => a.at - b.at);
+  for (const t of script.times) {
+    while (pending.length && pending[0].at <= t) {
+      const tap = pending.shift();
+      const next = nextLoad(p.enteredG, tap.delta);
+      if (next === null) continue;
+      p = plan(next);
+      const tg = targetsOf(p);
+      motion.moveTo(tg.plates, tg.endX, tap.at);
+    }
+    out.push({ t, plan: p, frame: motion.frame(t) });
+  }
+  return out;
+}
+
+const SCRIPTS = [
+  { caption: 'A. A plate goes on: + at 7.25 kg (2.5 + 0.5 → 2.5 + 0.5 + 0.5, 8.25 kg). Only on: 300 ms.',
+    start: 7250, taps: [{ at: 0, delta: 1 }], times: [0, 40, 80, 150, 220, 300] },
+  { caption: 'B. A plate comes off: − at 8.25 kg (→ 7.25 kg). Only off: it slides out and fades, then it is deleted.',
+    start: 8250, taps: [{ at: 0, delta: -1 }], times: [0, 40, 80, 150, 220, 300] },
+  { caption: 'C. Off, then on: + at 10.25 kg (2.5 + four 0.5 → 2.5 + 2.5, 11.25 kg). The 0.5s come off (0–150 ms), then the 2.5 goes on (150–300 ms). None of these are owned twice over: dashed amber throughout.',
+    start: 10250, taps: [{ at: 0, delta: 1 }], times: [0, 60, 120, 180, 240, 300] },
+  { caption: 'D. A fast change: − then + 90 ms later (8.25 → 7.25 → 8.25 kg). The 0.5 on its way off turns around; nothing jumps, the end is exact.',
+    start: 8250, taps: [{ at: 0, delta: -1 }, { at: 90, delta: 1 }], times: [0, 60, 90, 150, 250, 390] },
+  { caption: 'E. Crossing into short: + at 8.25 kg (→ 9.25 kg: 12 × 0.5 needed, 8 owned). The new 0.5 slides on dashed amber, and the 0.5s already on turn dashed amber at the tap.',
+    start: 8250, taps: [{ at: 0, delta: 1 }], times: [0, 40, 80, 150, 220, 300] },
+  { caption: 'F. A long press: + held at 7.25 kg, a load every 150 ms (8.25, 9.25, 10.25, 11.25, 12.25 kg). Each step retargets from what is shown; the last run ends 300 ms after the last step.',
+    start: 7250, taps: [0, 150, 300, 450, 600].map((at) => ({ at, delta: 1 })),
+    times: [0, 75, 150, 225, 300, 375, 450, 525, 600, 700, 900] },
+];
+
+function renderBoard(el, theme, which) {
+  const c = THEMES[theme];
+  let html = '';
+  for (const i of which) {
+    const script = SCRIPTS[i];
+    html += `<div class="row"><div class="caption">${script.caption}</div><div class="frames">`;
+    for (const f of runScript(script, boardTargets)) {
+      const tap = script.taps.find((x) => x.at === f.t);
+      const mark = tap ? ` <b>${tap.delta > 0 ? '+' : '−'} TAP</b>` : f.frame.moving ? '' : ' · AT REST';
+      html += `<div class="frame"><div class="t">${f.t} MS${mark}</div>${boardLayer(f, c, false)}</div>`;
+    }
+    html += '</div></div>';
+  }
+  el.innerHTML = html;
+}
+
+function renderWhole(el) {
+  const c = THEMES.dark;
+  const pairs = [
+    { caption: 'Opened at the form\'s 8 kg (LOADED 8.25, LIGHTER 7.25 with USE), then + → 9.25 kg: short of 0.5s, NEAREST YOU CAN LOAD 8.25 with USE filled. All at the tap; mid-run frame at 150 ms.',
+      start: 8000, delta: 1 },
+    { caption: 'Opened at 8 kg, then − → 7.25 kg: exact, so no other load and no USE.', start: 8000, delta: -1 },
+  ];
+  let html = '';
+  for (const pair of pairs) {
+    const script = { start: pair.start, taps: [{ at: 0, delta: pair.delta }], times: [0, 150, 300] };
+    const before = plan(pair.start);
+    const bt = boardTargets(before);
+    const motion = new Motion(); motion.show(bt.plates, bt.endX);
+    const frames = [{ label: 'BEFORE', f: { plan: before, frame: motion.frame(0) } },
+                    ...runScript(script, boardTargets).slice(1).map((f) => ({ label: `${f.t} MS`, f }))];
+    html += `<div class="row"><div class="caption">${pair.caption}</div><div class="frames">`;
+    for (const { label, f } of frames) html += `<div class="frame"><div class="t">${label}</div>${boardLayer(f, c, true)}</div>`;
+    html += '</div></div>';
+  }
+  el.innerHTML = html;
+}
+
+// ---- The web drawing (server/web/src/app/graphics/DumbbellDrawing.tsx), same motion in its own units ----
+const WEB = { width: 520, height: 196, axis: 100, leftCollar: 189, gap: 8, shaftEnd: 112, labelY: 186, rows: [174, 190] };
+const webW = (g) => g >= 2500 ? 16 : g >= 1000 ? 13 : 10;
+// labelHeights: each label takes the first of two lines with room for it.
+function webLabelRows(plates) {
+  const last = [];
+  const rows = plates.map((p) => {
+    const centre = WEB.leftCollar - p.out - p.w / 2, text = kg(p.weightG);
+    let row = WEB.rows.findIndex((_, r) => !last[r] ||
+      Math.abs(centre - last[r].centre) >= ((last[r].text.length + text.length) / 2) * 7 + 4);
+    row = Math.max(row, 0); last[row] = { centre, text };
+    return row;
+  });
+  return rows.some((r) => r > 0) ? rows.map((r) => WEB.rows[r]) : rows.map(() => WEB.labelY);
+}
+function webTargets(p) {
+  let out = 0;
+  const plates = p.side.map((g) => {
+    const w = webW(g);
+    const plate = { weightG: g, isMissing: p.missing.has(g), x: WEB.leftCollar - out - w, w, isNamed: true, out };
+    out += w + WEB.gap;
+    return plate;
+  });
+  const ys = webLabelRows(plates);
+  plates.forEach((plate, i) => { plate.labelY = ys[i]; });
+  const outer = plates.length ? plates[plates.length - 1].x : WEB.shaftEnd + 24;
+  return { plates, endX: Math.min(WEB.shaftEnd, outer - 24) };
+}
+function webFrame(state, c, labelYs) {
+  const f = state.frame;
+  let s = `<svg width="${WEB.width * 0.6}" height="${(WEB.height + 70) * 0.6}" viewBox="0 -70 ${WEB.width} ${WEB.height + 70}">`;
+  s += `<rect x="0" y="-70" width="${WEB.width}" height="${WEB.height + 70}" fill="${c.bg}"/>`;
+  s += `<text x="16" y="-30" font-size="28" font-weight="400" fill="${c.accentText}" style="font-variant-numeric: tabular-nums">${kg(state.plan.loadedG)} KG LOADED</text>`;
+  const shaft = Math.min(f.reachX, f.endX);
+  s += `<rect x="${shaft}" y="96" width="${WEB.width - 2 * shaft}" height="8" fill="none" stroke="${c.fg}"/>`;
+  s += `<rect x="200" y="93" width="120" height="14" fill="${c.bg}" stroke="${c.fg}"/>`;
+  s += `<rect x="192" y="84" width="8" height="32" fill="${c.bg}" stroke="${c.fg}"/>`;
+  s += `<rect x="320" y="84" width="8" height="32" fill="${c.bg}" stroke="${c.fg}"/>`;
+  for (const p of f.plates) {
+    const h = Math.min(120, 50 + 28 * p.weightG / 1000);
+    const y = labelYs.get(`${p.weightG}@${Math.round(p.x)}`) ?? WEB.labelY;
+    for (const x of [p.x, WEB.width - p.x - p.w]) {
+      s += `<rect x="${x}" y="${WEB.axis - h / 2}" width="${p.w}" height="${h}" fill="${p.isMissing ? 'none' : c.accent}" fill-opacity="0.16"
+        stroke="${p.isMissing ? c.warn : c.accent}" ${p.isMissing ? 'stroke-dasharray="3 2"' : ''} opacity="${p.opa / OPA_FULL}"/>`;
+      s += `<text x="${x + p.w / 2}" y="${y}" text-anchor="middle" font-size="12" font-weight="500" fill="${p.isMissing ? c.warn : c.fg}"
+        opacity="${p.label / OPA_FULL}">${kg(p.weightG)}</text>`;
+    }
+  }
+  s += `<text x="260" y="132" text-anchor="middle" font-size="12" font-weight="500" letter-spacing="1.7" fill="${c.dim}">HANDLE</text>`;
+  return s + '</svg>';
+}
+function renderWeb(el, theme, which) {
+  const c = THEMES[theme];
+  let html = '';
+  for (const i of which) {
+    const script = SCRIPTS[i];
+    // a label keeps the line its plate has in the target it belongs to
+    const labelYs = new Map();
+    const targetsOf = (p) => {
+      const t = webTargets(p);
+      for (const plate of t.plates) labelYs.set(`${plate.weightG}@${plate.x}`, plate.labelY);
+      return t;
+    };
+    html += `<div class="row"><div class="caption">${script.caption.replace(/^(\w)\./, '$1 (web).')}</div><div class="frames">`;
+    for (const f of runScript(script, targetsOf)) {
+      html += `<div class="frame"><div class="t">${f.t} MS</div>${webFrame(f, c, labelYs)}</div>`;
+    }
+    html += '</div></div>';
+  }
+  el.innerHTML = html;
+}
+
+renderBoard(document.getElementById('board-dark'), 'dark', [0, 1, 2, 3, 4, 5]);
+renderWhole(document.getElementById('board-whole'));
+renderBoard(document.getElementById('board-light'), 'light', [0, 4]);
+renderWeb(document.getElementById('web-dark'), 'dark', [0, 2, 3]);
+
+// ---- Live ----
+(function live() {
+  const el = document.getElementById('live-board');
+  const motion = new Motion();
+  let p = plan(8000);
+  const tg = boardTargets(p);
+  motion.show(tg.plates, tg.endX);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function draw() {
+    const now = reduce ? performance.now() + RUN_MS : performance.now();
+    const frame = motion.frame(now);
+    el.innerHTML = boardLayer({ plan: p, frame }, THEMES.dark, true);
+    if (frame.moving) requestAnimationFrame(draw);
+  }
+  function step(delta) {
+    const next = nextLoad(p.enteredG, delta);
+    if (next === null) return;
+    p = plan(next);
+    const t = boardTargets(p);
+    motion.moveTo(t.plates, t.endX, performance.now());
+    draw();
+  }
+  let repeat = null;
+  for (const [id, delta] of [['less', -1], ['more', 1]]) {
+    const button = document.getElementById(id);
+    button.addEventListener('pointerdown', () => { step(delta); repeat = setInterval(() => step(delta), 150); });
+    for (const end of ['pointerup', 'pointerleave', 'pointercancel']) {
+      button.addEventListener(end, () => { clearInterval(repeat); repeat = null; });
+    }
+  }
+  draw();
+})();
+</script>
+</body>
+</html>
