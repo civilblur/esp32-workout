@@ -124,14 +124,50 @@ export function runLocalStoreSuite(make: () => Promise<LocalStore>, { test, expe
       ],
       4000,
     );
-    // Patch over patch, rev + 1; a merged write keeps its place and its queue time.
-    const a = { id: 'a', kind: 'set', patch: { reps: 1, weight_g: 2000 }, hidden: true, rev: 2, queuedAtMs: 1000 };
-    const b = { id: 'b', kind: 'set', patch: { reps: 5, set_no: 2 }, rev: 2, queuedAtMs: 4000 };
-    expect(stored).toEqual([{ ...b, patch: { reps: 5 }, rev: 1 }, a, b]);
+    // Patch over patch, a new rev from the store's count, above every rev it holds; a merged write keeps its place and
+    // its queue time.
+    const a = { id: 'a', kind: 'set', patch: { reps: 1, weight_g: 2000 }, hidden: true, rev: 3, queuedAtMs: 1000 };
+    const b = { id: 'b', kind: 'set', patch: { reps: 5, set_no: 2 }, rev: 4, queuedAtMs: 4000 };
+    expect(stored).toEqual([{ ...b, patch: { reps: 5 }, rev: 2 }, a, b]);
     expect(await store.outbox()).toEqual([a, b]);
     // A write that says nothing of hidden keeps the waiting one's.
     await store.mergePending([{ id: 'a', kind: 'set', patch: { reps: 3 } }], 5000);
-    expect((await store.outbox())[0]).toEqual({ ...a, patch: { reps: 3, weight_g: 2000 }, rev: 3 });
+    expect((await store.outbox())[0]).toEqual({ ...a, patch: { reps: 3, weight_g: 2000 }, rev: 5 });
+  });
+
+  test('a rev is never reused after its entry left', async () => {
+    const store = await make();
+    const write = { id: 'x', kind: 'set' as const, patch: { reps: 1 } };
+    const [first] = await store.mergePending([write], 1000);
+    expect(await store.removePending('x', first!.rev)).toBe(true);
+    const [second] = await store.mergePending([write], 2000);
+    expect(second!.rev > first!.rev).toBe(true);
+    // A late reply to the first does not take the second.
+    expect(await store.removePending('x', first!.rev)).toBe(false);
+    expect(await store.outbox()).toEqual([second]);
+  });
+
+  test('a rev is never reused after its entry was refused', async () => {
+    const store = await make();
+    const write = { id: 'x', kind: 'set' as const, patch: { reps: 1 } };
+    const [first] = await store.mergePending([write], 1000);
+    await store.refuse(refusal(first!));
+    const [second] = await store.mergePending([write], 2000);
+    expect(second!.rev > first!.rev).toBe(true);
+    // A late refusal of the first leaves the second waiting.
+    await store.refuse(refusal(first!));
+    expect(await store.outbox()).toEqual([second]);
+  });
+
+  test('clearReplica keeps the count of revs', async () => {
+    const store = await make();
+    const write = { id: 'x', kind: 'set' as const, patch: { reps: 1 } };
+    const [first] = await store.mergePending([write], 1000);
+    await store.removePending('x', first!.rev);
+    await store.savePage([record('1', 1)], meta(1), 0);
+    await store.clearReplica();
+    const [second] = await store.mergePending([write], 2000);
+    expect(second!.rev > first!.rev).toBe(true);
   });
 
   test('removePending only with the same rev', async () => {

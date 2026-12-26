@@ -239,7 +239,8 @@ test('merge keeps one entry per id', async () => {
     id: SESSION,
     kind: 'session',
     patch: { routine_id: null, variant: 1, rest: { set_id: 's0', ends_at_ms: 5000 } },
-    rev: 2,
+    // Revs come from the store's count: s0 had 1, the session 2, its merge 3.
+    rev: 3,
     queuedAtMs: 1000,
   };
   expect(await store.outbox()).toEqual([{ ...set('s0'), rev: 1, queuedAtMs: 1000 }, session]);
@@ -347,7 +348,7 @@ test('422 at index 1 refuses that one and sends the rest', async () => {
   expect([...server.stored.keys()]).toEqual(['a', 'c']);
   expect(await store.outbox()).toEqual([]);
   expect(await store.refused()).toEqual([
-    { ...set('b', 999), rev: 1, queuedAtMs: 1000, error: 'invalid_record', detail: 'bad_set', refusedAtMs: 1000 },
+    { ...set('b', 999), rev: 2, queuedAtMs: 1000, error: 'invalid_record', detail: 'bad_set', refusedAtMs: 1000 },
   ]);
   expect(outbox.state()).toEqual({ waiting: 0, refused: 1, durable: false, sending: false });
 });
@@ -589,4 +590,34 @@ test('a store that cannot be read is said on the console and tried again', async
   } finally {
     warn.mockRestore();
   }
+});
+
+test('a late reply to an older rev leaves a newer write of the record waiting', async () => {
+  const server = new FakeServer();
+  const store = memoryStore();
+  const [one, two] = channels(2);
+  const a = await open(server, { store, channel: one! });
+  const b = await open(server, { store, channel: two! });
+  const start = { routine_id: null, variant: 1, started_at_ms: 800, day: '2026-12-26' };
+  server.down = true;
+  await a.outbox.enqueue([{ id: SESSION, kind: 'session', patch: start }]);
+  await settle();
+  server.down = false;
+  server.writeRecords.mockClear();
+  // Tab a sends the first write; its reply is slow.
+  const release = server.hold();
+  const sendingA = a.outbox.flush();
+  await settle();
+  // Tab b sends the same, has it confirmed, then writes the record again without an answer.
+  await b.outbox.flush();
+  server.faults.push(offline());
+  await b.outbox.enqueue([{ id: SESSION, kind: 'session', patch: { variant: 2 } }]);
+  await settle();
+  expect((await store.outbox()).map((w) => w.patch)).toEqual([{ variant: 2 }]);
+  // Tab a's reply comes in: it confirms the first write only.
+  release();
+  await sendingA;
+  await settle();
+  expect(server.stored.get(SESSION)?.data).toEqual({ ...start, variant: 2 });
+  expect(await store.outbox()).toEqual([]);
 });

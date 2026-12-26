@@ -25,17 +25,33 @@ export interface PendingWrite {
 /** A write as a page makes it: the outbox gives it its `rev` and its queue time. */
 export type NewPendingWrite = Omit<PendingWrite, 'rev' | 'queuedAtMs'>;
 
-/** `write` over the waiting write of its record: patch over patch, `rev` + 1, the queue time kept; else a new one. */
-export function mergedPending(held: PendingWrite | undefined, write: NewPendingWrite, queuedAtMs: number): PendingWrite {
+/**
+ * `write` over the waiting write of its record (patch over patch, the queue time kept), else a new one, with `rev`. A
+ * store gives each a rev above every one it gave before (ruling R13): one reused after its entry left would let a late
+ * reply or refusal of the old one take the new one out.
+ */
+export function mergedPending(
+  held: PendingWrite | undefined,
+  write: NewPendingWrite,
+  queuedAtMs: number,
+  rev: number,
+): PendingWrite {
   const hidden = write.hidden ?? held?.hidden;
   return {
     id: write.id,
     kind: write.kind,
     patch: { ...held?.patch, ...write.patch },
     ...(hidden === undefined ? {} : { hidden }),
-    rev: (held?.rev ?? 0) + 1,
+    rev,
     queuedAtMs: held?.queuedAtMs ?? queuedAtMs,
   };
+}
+
+/** The rev after the store's count `given`, above every rev waiting too (a store from before the count, or `putPending`). */
+function nextRev(given: number, waiting: Iterable<PendingWrite>): number {
+  let last = given;
+  for (const write of waiting) last = Math.max(last, write.rev);
+  return last + 1;
 }
 
 export interface RefusedWrite extends PendingWrite {
@@ -63,7 +79,8 @@ export interface LocalStore {
   putPending(write: PendingWrite): Promise<void>;
   /**
    * In one transaction, each write merged into the waiting write of its record (`mergedPending`, keeping its place) or
-   * queued last. Resolves with them as stored, one per write given.
+   * queued last, each with a rev never given before by this store, the outbox emptied and the replica erased or not.
+   * Resolves with them as stored, one per write given.
    */
   mergePending(writes: NewPendingWrite[], queuedAtMs: number): Promise<PendingWrite[]>;
   /** Only while the waiting write is still that `rev`; true when it was taken out. */
@@ -84,6 +101,8 @@ export function memoryStore(): LocalStore {
   // A Map keeps the order of first insertion: the queue order.
   const waiting = new Map<string, PendingWrite>();
   const refusals: RefusedWrite[] = [];
+  /** The last rev given. */
+  let revs = 0;
   // Copies in and out, as IndexedDB gives.
   const copy = <T>(value: T): T => structuredClone(value);
 
@@ -110,7 +129,8 @@ export function memoryStore(): LocalStore {
     },
     async mergePending(writes, queuedAtMs) {
       return writes.map((write) => {
-        const merged = mergedPending(waiting.get(write.id), write, queuedAtMs);
+        revs = nextRev(revs, waiting.values());
+        const merged = mergedPending(waiting.get(write.id), write, queuedAtMs, revs);
         waiting.set(write.id, copy(merged));
         return copy(merged);
       });
@@ -131,6 +151,8 @@ export function memoryStore(): LocalStore {
 const NAME = 'sibyl-workout';
 const VERSION = 1;
 const META_KEY = 'replica';
+/** In `meta` too, the last pending-write rev given. Not the replica's: an erase leaves it. */
+const REV_KEY = 'revs';
 /** An open that has not answered by now is taken as never answering (seen in WebKit). */
 export const OPEN_TIMEOUT_MS = 3000;
 
@@ -215,7 +237,8 @@ export async function openIdbStore(name = NAME): Promise<LocalStore> {
   const eraseAtOnce = () =>
     transact(db, ['records', 'meta'], 'readwrite', (store) => {
       store('records').clear();
-      store('meta').clear();
+      // The count of revs stays.
+      store('meta').delete(META_KEY);
       return () => undefined;
     });
   // Should that fail: the meta first, since without it nothing is read, then the records one by one. Never the
@@ -266,18 +289,23 @@ export async function openIdbStore(name = NAME): Promise<LocalStore> {
         return () => undefined;
       }),
     mergePending: (writes, queuedAtMs) =>
-      transact(db, ['outbox'], 'readwrite', (store) => {
+      transact(db, ['outbox', 'meta'], 'readwrite', (store) => {
         const stored: PendingWrite[] = [];
+        const given = store('meta').get(REV_KEY) as IDBRequest<number | undefined>;
+        // Requests of one transaction answer in order: the count is read by then.
         read(store('outbox').getAll() as IDBRequest<Queued[]>, (all) => {
           const held = new Map(all.map((w) => [w.id, w]));
           let last = Math.max(0, ...all.map((w) => w.seq));
+          let revs = given.result ?? 0;
           for (const write of writes) {
             const before = held.get(write.id);
-            const queued: Queued = { ...mergedPending(before, write, queuedAtMs), seq: before?.seq ?? ++last };
+            revs = nextRev(revs, held.values());
+            const queued: Queued = { ...mergedPending(before, write, queuedAtMs, revs), seq: before?.seq ?? ++last };
             store('outbox').put(queued);
             held.set(write.id, queued);
             stored.push(unqueued(queued));
           }
+          store('meta').put(revs, REV_KEY);
         });
         return () => stored;
       }),
