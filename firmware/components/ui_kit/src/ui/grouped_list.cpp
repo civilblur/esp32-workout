@@ -251,6 +251,31 @@ lv_obj_t* add_check_row(lv_obj_t* list, const BilingualText& title, std::string_
   return row;
 }
 
+lv_obj_t* add_choice_row(lv_obj_t* list, std::string_view name, std::string_view detail, std::string_view value,
+                         bool is_selected, std::function<void()> on_tap) {
+  lv_obj_t* row = make_row(list, {});
+  lv_obj_delete(lv_obj_get_child(row, 0));  // make_row's title: two lines of the user's own text instead
+  // Two lines with no gap fill Size::row (26 + 22 of 56): centred on the row's middle as one.
+  lv_obj_t* column = stack(row, Gap::paragraph);
+  lv_obj_set_width(column, 0);
+  lv_obj_set_flex_grow(column, 1);
+  text_cut(column, Role::item, name, is_selected ? Tone::accent : Tone::normal);
+  if (!detail.empty()) text_cut(column, Role::body, detail, Tone::quiet);
+  if (!value.empty()) {
+    lv_obj_t* value_label = internal::make_line_label(row, value, Role::body, Tone::quiet);
+    lv_obj_set_width(value_label, text_width(Role::body, value) + 1);
+    lv_obj_set_style_max_width(value_label, LV_PCT(50), 0);
+  }
+  lv_obj_t* check = icon(row, kIconCheck, Role::item, Tone::accent);
+  if (!is_selected) lv_obj_set_style_text_opa(check, LV_OPA_TRANSP, 0);  // keeps the values lined up
+  if (is_selected) {
+    lv_obj_set_style_bg_color(row, kColorSelectedFill, 0);
+    lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
+  }
+  internal::set_on_tap(row, std::move(on_tap));
+  return row;
+}
+
 namespace {
 
 lv_obj_t* make_slider_row(lv_obj_t* list, int32_t value, int32_t min, int32_t max,

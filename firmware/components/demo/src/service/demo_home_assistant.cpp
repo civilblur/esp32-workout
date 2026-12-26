@@ -21,6 +21,35 @@ std::string make_form(std::string_view step_id, std::string_view error) {
          "\",\"errors\":" + errors + "}";
 }
 
+// EntityPicker.dc.html's entities, and a door sensor the presence picker leaves out.
+constexpr std::string_view kStates =
+    R"([{"entity_id":"script.workout_playlist","state":"off","attributes":{"friendly_name":"Workout music"}},)"
+    R"({"entity_id":"script.shuffle_playlist","state":"off","attributes":{"friendly_name":"Shuffle playlist"}},)"
+    R"({"entity_id":"scene.evening_lights","state":"2026-12-23T18:00:00+00:00",)"
+    R"("attributes":{"friendly_name":"Evening lights"}},)"
+    R"({"entity_id":"scene.workout","state":"unknown","attributes":{"friendly_name":"Workout scene"}},)"
+    R"({"entity_id":"automation.open_blinds","state":"on","attributes":{"friendly_name":"Open blinds"}},)"
+    R"({"entity_id":"button.restart_speaker","state":"unknown","attributes":{"friendly_name":"Restart speaker"}},)"
+    R"({"entity_id":"binary_sensor.hallway_motion","state":"off",)"
+    R"("attributes":{"friendly_name":"Hallway motion","device_class":"motion"}},)"
+    R"({"entity_id":"binary_sensor.living_room_presence","state":"on",)"
+    R"("attributes":{"friendly_name":"Living room presence","device_class":"presence"}},)"
+    R"({"entity_id":"binary_sensor.office_occupancy","state":"off",)"
+    R"("attributes":{"friendly_name":"Office occupancy","device_class":"occupancy"}},)"
+    R"({"entity_id":"binary_sensor.front_door","state":"off",)"
+    R"("attributes":{"friendly_name":"Front door","device_class":"door"}},)"
+    R"({"entity_id":"light.living_room","state":"on","attributes":{"friendly_name":"Living room"}},)"
+    R"({"entity_id":"media_player.living_room","state":"playing","attributes":{"friendly_name":"Living room speaker"}},)"
+    R"({"entity_id":"media_player.kitchen","state":"idle","attributes":{"friendly_name":"Kitchen"}},)"
+    R"({"entity_id":"media_player.bedroom","state":"unavailable","attributes":{"friendly_name":"Bedroom"}}])";
+
+constexpr std::string_view kServices =
+    R"([{"domain":"light","services":{"turn_on":{"name":"Turn on"},"turn_off":{"name":"Turn off"}}},)"
+    R"({"domain":"notify","services":{"mobile_app_anna_phone":{"name":"Send a notification via mobile_app_anna_phone"},)"
+    R"("persistent_notification":{"name":"Send a persistent notification"}}}])";
+
+constexpr size_t kHugeStatesBytes = 2 * 1024 * 1024 + 1;
+
 }  // namespace
 
 DemoHomeAssistant::DemoHomeAssistant(shared::Scheduler& scheduler) : scheduler_(scheduler) {}
@@ -51,6 +80,13 @@ home_assistant::HttpResponse DemoHomeAssistant::answer(const home_assistant::Htt
         200, R"({"access_token":"demo-access","expires_in":1800,"refresh_token":"demo-refresh","token_type":"Bearer"})");
   }
   if (path == "/auth/revoke") return make_reply(200, "");
+  if (path == "/api/states") {
+    if (!has_huge_states) return make_reply(200, kStates);
+    std::string huge(kStates);
+    huge.append(kHugeStatesBytes - huge.size(), ' ');
+    return make_reply(200, huge);
+  }
+  if (path == "/api/services") return make_reply(200, kServices);
   return make_reply(404, "");
 }
 
@@ -63,6 +99,9 @@ void DemoHomeAssistant::Http::send_request(home_assistant::HttpRequest request,
       (request.method == home_assistant::HttpMethod::post ? "POST " : "GET ") + (is_ours ? path : request.url));
   shared::Result<home_assistant::HttpResponse> reply = std::unexpected(shared::Error::network_unreachable);
   if (is_ours && owner.is_reachable) reply = owner.answer(request, path);
+  if (reply && request.max_bytes > 0 && reply->body.size() > request.max_bytes) {
+    reply = std::unexpected(shared::Error::too_large);
+  }
   owner.scheduler_.post_delayed_job(owner.reply_delay_ms,
                                     [on_done = std::move(on_done), reply = std::move(reply)] { on_done(reply); });
 }

@@ -1,0 +1,234 @@
+// make_entity_picker_view (home_assistant/ui/entity_picker_view.h): what the entity picker layer shows for its spec
+// and what it holds (EntityPicker.dc.html's states).
+#include "home_assistant/ui/entity_picker_view.h"
+
+#include <doctest/doctest.h>
+
+#include <string>
+#include <vector>
+
+#include "home_assistant/model/entity_domains.h"
+
+using home_assistant::EntityOption;
+using home_assistant::EntityPickerView;
+using home_assistant::make_entity_picker_view;
+using home_assistant::PickerEntry;
+using home_assistant::PickerLoad;
+using home_assistant::PickerSpec;
+using shared::Error;
+
+namespace {
+
+EntityOption make_option(std::string_view entity_id, std::string_view name, std::string_view state = "") {
+  EntityOption option;
+  option.entity_id = entity_id;
+  option.name = name;
+  option.state = state;
+  return option;
+}
+
+// The mockup's RUNS list, sorted by name as the source gives it.
+std::vector<EntityOption> make_actions() {
+  return {make_option("scene.evening_lights", "Evening lights", "2026-12-24T18:00:00"),
+          make_option("automation.open_blinds", "Open blinds", "on"),
+          make_option("input_button.ping", "Ping", "unknown"),
+          make_option("button.restart_speaker", "Restart speaker", "unknown"),
+          make_option("script.shuffle_playlist", "Shuffle playlist", "off"),
+          make_option("script.workout_playlist", "Workout music", "off"),
+          make_option("scene.workout", "Workout scene", "unknown")};
+}
+
+PickerSpec make_runs_spec() { return {.title = "Runs", .domains = home_assistant::kActionDomains}; }
+
+PickerSpec make_presence_spec() {
+  return {.title = "Presence sensor",
+          .domains = home_assistant::kPresenceDomains,
+          .pinned_label = "None",
+          .shows_states = true};
+}
+
+PickerEntry make_loaded(std::vector<EntityOption> options) {
+  return {.load = PickerLoad::loaded, .options = std::move(options)};
+}
+
+std::vector<std::string> get_names(const EntityPickerView& view) {
+  std::vector<std::string> names;
+  for (const home_assistant::PickerRow& row : view.rows) names.push_back(row.name);
+  return names;
+}
+
+}  // namespace
+
+TEST_CASE("entity_picker_view: the action picker has ALL and one segment per kind, BUTTON for both button domains") {
+  const EntityPickerView view = make_entity_picker_view(make_runs_spec(), make_loaded(make_actions()));
+  CHECK(view.title == "Runs");
+  CHECK(view.has_search);
+  CHECK(view.search_placeholder == "Search");
+  CHECK(view.segments == std::vector<std::string>{"All", "Script", "Scene", "Automation", "Button"});
+  CHECK(view.selected_segment == 0);
+  CHECK(view.pinned_label.empty());
+  CHECK(view.notice.empty());
+  CHECK(view.action == EntityPickerView::Action::none);
+  REQUIRE(view.rows.size() == 7);
+  CHECK(view.rows[0].name == "Evening lights");
+  CHECK(view.rows[0].entity_id == "scene.evening_lights");
+  for (const home_assistant::PickerRow& row : view.rows) CHECK(row.state_text.empty());  // finding 6
+}
+
+TEST_CASE("entity_picker_view: a segment lists its kind; BUTTON lists button and input_button") {
+  PickerEntry entry = make_loaded(make_actions());
+  entry.segment = 2;  // SCENE
+  EntityPickerView view = make_entity_picker_view(make_runs_spec(), entry);
+  CHECK(view.selected_segment == 2);
+  CHECK(get_names(view) == std::vector<std::string>{"Evening lights", "Workout scene"});
+  entry.segment = 4;  // BUTTON
+  view = make_entity_picker_view(make_runs_spec(), entry);
+  CHECK(get_names(view) == std::vector<std::string>{"Ping", "Restart speaker"});
+  REQUIRE(!view.rows.empty());
+  CHECK(view.rows[0].option_index == 2);
+}
+
+TEST_CASE("entity_picker_view: segments only with more than one kind; the two button domains are one kind") {
+  EntityPickerView view = make_entity_picker_view(
+      make_runs_spec(), make_loaded({make_option("button.a", "A"), make_option("input_button.b", "B")}));
+  CHECK(view.segments.empty());
+  CHECK(view.rows.size() == 2);
+  view = make_entity_picker_view(make_runs_spec(),
+                                 make_loaded({make_option("script.a", "A"), make_option("scene.b", "B")}));
+  CHECK(view.segments == std::vector<std::string>{"All", "Script", "Scene"});
+}
+
+TEST_CASE("entity_picker_view: while typing every kind is searched, no segments, name or id, case ignored") {
+  PickerEntry entry = make_loaded(make_actions());
+  entry.segment = 2;  // SCENE, chosen before typing
+  entry.is_typing = true;
+  entry.search_text = "WO";
+  EntityPickerView view = make_entity_picker_view(make_runs_spec(), entry);
+  CHECK(view.segments.empty());
+  CHECK(get_names(view) == std::vector<std::string>{"Workout music", "Workout scene"});
+  CHECK(view.search_text == "WO");
+  CHECK(view.clear_text == "Clear");
+  entry.search_text = "shuffle_";
+  view = make_entity_picker_view(make_runs_spec(), entry);
+  CHECK(get_names(view) == std::vector<std::string>{"Shuffle playlist"});
+}
+
+TEST_CASE("entity_picker_view: nothing found says so; an empty field has no CLEAR") {
+  PickerEntry entry = make_loaded(make_actions());
+  entry.is_typing = true;
+  entry.search_text = "garage";
+  EntityPickerView view = make_entity_picker_view(make_runs_spec(), entry);
+  CHECK(view.rows.empty());
+  CHECK(view.notice == "Nothing matches");
+  CHECK(!view.is_notice_warn);
+  CHECK(view.action == EntityPickerView::Action::none);
+  entry.search_text.clear();
+  view = make_entity_picker_view(make_runs_spec(), entry);
+  CHECK(view.clear_text.empty());
+  CHECK(view.notice.empty());
+}
+
+TEST_CASE("entity_picker_view: the presence picker pins None, shows states and no segments") {
+  const std::vector<EntityOption> sensors{make_option("binary_sensor.hallway_motion", "Hallway motion", "off"),
+                                          make_option("binary_sensor.living_room_presence", "Living room presence", "on"),
+                                          make_option("binary_sensor.office", "Office occupancy", "unavailable")};
+  PickerEntry entry = make_loaded(sensors);
+  EntityPickerView view = make_entity_picker_view(make_presence_spec(), entry);
+  CHECK(view.segments.empty());
+  CHECK(view.pinned_label == "None");
+  CHECK(view.is_pinned_selected);  // nothing chosen yet
+  REQUIRE(view.rows.size() == 3);
+  CHECK(view.rows[0].state_text == "Off");
+  CHECK(view.rows[1].state_text == "On");
+  CHECK(view.rows[2].state_text == "Unavailable");
+
+  entry.selected_id = "binary_sensor.living_room_presence";
+  view = make_entity_picker_view(make_presence_spec(), entry);
+  CHECK(!view.is_pinned_selected);
+  CHECK(!view.rows[0].is_selected);
+  CHECK(view.rows[1].is_selected);
+}
+
+TEST_CASE("entity_picker_view: the pinned row stays whatever the search; a search that finds only it is no miss") {
+  PickerEntry entry = make_loaded({make_option("binary_sensor.hallway_motion", "Hallway motion", "off")});
+  entry.is_typing = true;
+  entry.search_text = "garage";
+  EntityPickerView view = make_entity_picker_view(make_presence_spec(), entry);
+  CHECK(view.pinned_label == "None");
+  CHECK(view.rows.empty());
+  CHECK(view.notice == "Nothing matches");
+  entry.search_text = "non";
+  view = make_entity_picker_view(make_presence_spec(), entry);
+  CHECK(view.rows.empty());
+  CHECK(view.notice.empty());
+}
+
+TEST_CASE("entity_picker_view: loading shows Loading… under the search, the pinned row kept") {
+  const EntityPickerView view = make_entity_picker_view(make_presence_spec(), PickerEntry{});
+  CHECK(view.notice == "Loading…");
+  CHECK(view.has_search);
+  CHECK(view.segments.empty());
+  CHECK(view.rows.empty());
+  CHECK(view.pinned_label == "None");
+  CHECK(view.action == EntityPickerView::Action::none);
+}
+
+TEST_CASE("entity_picker_view: a failed fetch says so in warn with TRY AGAIN; too_large is one") {
+  CHECK(home_assistant::to_failed_load(Error::too_large) == PickerLoad::failed);
+  CHECK(home_assistant::to_failed_load(Error::network_unreachable) == PickerLoad::failed);
+  CHECK(home_assistant::to_failed_load(Error::protocol_invalid) == PickerLoad::failed);
+  CHECK(home_assistant::to_failed_load(Error::auth_rejected) == PickerLoad::logged_out);
+  const EntityPickerView view = make_entity_picker_view(make_runs_spec(), {.load = PickerLoad::failed});
+  CHECK(view.notice == "Can't reach Home Assistant");
+  CHECK(view.is_notice_warn);
+  CHECK(view.action == EntityPickerView::Action::try_again);
+  CHECK(view.action_text == "Try again");
+  CHECK(view.segments.empty());
+}
+
+TEST_CASE("entity_picker_view: logged out asks to log in first, without a search field") {
+  const EntityPickerView view = make_entity_picker_view(make_runs_spec(), {.load = PickerLoad::logged_out});
+  CHECK(!view.has_search);
+  CHECK(view.notice == "Log in to Home Assistant first");
+  CHECK(!view.is_notice_warn);
+  CHECK(view.action == EntityPickerView::Action::log_in);
+  CHECK(view.action_text == "Log in");
+}
+
+TEST_CASE("entity_picker_view: Home Assistant listing none of the kind says so, nothing to search") {
+  const EntityPickerView view = make_entity_picker_view(make_presence_spec(), make_loaded({}));
+  CHECK(view.notice == "None found in Home Assistant");
+  CHECK(!view.has_search);
+  CHECK(view.pinned_label == "None");
+}
+
+TEST_CASE("entity_picker_view: a media player picker has ALL, ACTIVE and AVAILABLE by state") {
+  const PickerSpec spec{.title = "Media player",
+                        .domains = home_assistant::kMediaPlayerDomains,
+                        .has_player_state_filter = true,
+                        .shows_states = true};
+  PickerEntry entry = make_loaded({make_option("media_player.den", "Den", "playing"),
+                                   make_option("media_player.kitchen", "Kitchen", "unavailable"),
+                                   make_option("media_player.office", "Office", "idle")});
+  EntityPickerView view = make_entity_picker_view(spec, entry);
+  CHECK(view.segments == std::vector<std::string>{"All", "Active", "Available"});
+  CHECK(view.rows.size() == 3);
+  CHECK(view.rows[0].state_text == "Playing");
+  CHECK(view.rows[2].state_text == "Idle");
+  entry.segment = 1;
+  CHECK(get_names(make_entity_picker_view(spec, entry)) == std::vector<std::string>{"Den"});
+  entry.segment = 2;
+  CHECK(get_names(make_entity_picker_view(spec, entry)) == std::vector<std::string>{"Den", "Office"});
+  entry.is_typing = true;
+  view = make_entity_picker_view(spec, entry);
+  CHECK(view.segments.empty());
+  CHECK(view.rows.size() == 3);
+}
+
+TEST_CASE("entity_picker_view: a state without a copy word shows nothing") {
+  CHECK(home_assistant::to_entity_state_text("on") == "On");
+  CHECK(home_assistant::to_entity_state_text("off") == "Off");
+  CHECK(home_assistant::to_entity_state_text("unknown") == "Unknown");
+  CHECK(home_assistant::to_entity_state_text("2026-12-24T18:00:00").empty());
+  CHECK(home_assistant::to_entity_state_text("").empty());
+}

@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/src/model/entity_options.cpp at a4cb6b61; changed: nothing
+// Copied from esp32-music-display components/home_assistant/src/model/entity_options.cpp at a4cb6b61; changed: options' strings std::pmr; parse_notify_options added (the same array walk)
 #include "home_assistant/model/entity_options.h"
 
 #include <algorithm>
@@ -108,10 +108,12 @@ shared::Result<std::vector<EntityOption>> parse_entity_options(std::string_view 
       const std::optional<std::string> entity_id = shared::get_json_string(parsed->get(), "entity_id");
       if (entity_id && is_in_domains(*entity_id, domains)) {
         const cJSON* attributes = cJSON_GetObjectItemCaseSensitive(parsed->get(), "attributes");
-        options.push_back({*entity_id, shared::get_json_string(attributes, "friendly_name").value_or(*entity_id),
-                           shared::get_json_string(parsed->get(), "state").value_or(""),
-                           shared::get_json_string(attributes, "device_class").value_or(""),
-                           shared::get_json_string(attributes, "unit_of_measurement").value_or("")});
+        EntityOption& option = options.emplace_back();
+        option.entity_id = *entity_id;
+        option.name = shared::get_json_string(attributes, "friendly_name").value_or(*entity_id);
+        option.state = shared::get_json_string(parsed->get(), "state").value_or("");
+        option.device_class = shared::get_json_string(attributes, "device_class").value_or("");
+        option.unit = shared::get_json_string(attributes, "unit_of_measurement").value_or("");
       }
     }
     at = skip_spaces(states_json, *end);
@@ -120,6 +122,47 @@ shared::Result<std::vector<EntityOption>> parse_entity_options(std::string_view 
     }
   }
   if (at >= states_json.size()) {
+    return std::unexpected(shared::Error::protocol_invalid);
+  }
+  std::ranges::sort(options, is_name_before);
+  return options;
+}
+
+shared::Result<std::vector<EntityOption>> parse_notify_options(std::string_view services_json) {
+  size_t at = skip_spaces(services_json, 0);
+  if (at >= services_json.size() || services_json[at] != '[') {
+    return std::unexpected(shared::Error::protocol_invalid);
+  }
+  at = skip_spaces(services_json, at + 1);
+  std::vector<EntityOption> options;
+  while (at < services_json.size() && services_json[at] != ']') {
+    const std::optional<size_t> end = find_value_end(services_json, at);
+    if (!end || *end == at) {
+      return std::unexpected(shared::Error::protocol_invalid);
+    }
+    const std::string_view domain_json = services_json.substr(at, *end - at);
+    if (domain_json.find("\"notify\"") != std::string_view::npos) {
+      auto parsed = shared::parse_json(domain_json);
+      if (!parsed) {
+        return std::unexpected(parsed.error());
+      }
+      if (shared::get_json_string(parsed->get(), "domain") == "notify") {
+        const cJSON* services = cJSON_GetObjectItemCaseSensitive(parsed->get(), "services");
+        const cJSON* service = nullptr;
+        cJSON_ArrayForEach(service, services) {
+          if (service->string == nullptr) continue;
+          EntityOption& option = options.emplace_back();
+          option.entity_id = "notify." + std::string(service->string);
+          option.name = service->string;
+        }
+      }
+    }
+    at = skip_spaces(services_json, *end);
+    if (at < services_json.size() && services_json[at] == ',') {
+      at = skip_spaces(services_json, at + 1);
+    }
+  }
+  if (at >= services_json.size()) {
     return std::unexpected(shared::Error::protocol_invalid);
   }
   std::ranges::sort(options, is_name_before);

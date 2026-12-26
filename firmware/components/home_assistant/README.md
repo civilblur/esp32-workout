@@ -25,5 +25,10 @@ Pages (`ui/`): the Home Assistant page (`ui/ha_page.h`, HomeAssistant.dc.html; G
 from `ui/ha_view.h` (`make_ha_view`, pure and host-tested; also the Settings row's value, `make_ha_row_value`). A
 login's error is a `LoginError` kind (`model/login_flow.h`); `ui/ha_view_copy.cpp` gives it its copy row. The page's
 controller is `app/src/ui/ha_controller.h`; sim scenarios `ha.*` (sim/scenarios/sim_scenarios_home_assistant.cpp) on
-`demo::DemoHomeAssistant`. Not built yet: the entity picker (Task 8) and the non-administrator notice. Spec:
+`demo::DemoHomeAssistant`. The entity picker (GLOSSARY "Entity picker", EntityPicker.dc.html): a layer opened by
+`open_entity_picker` (`ui/entity_picker_page.h`) from a `PickerSpec`, its options from `service/entity_picker_source.h`
+(`/api/states` under the 2 MB cap, or `/api/services` for notify; parsed once into std::pmr strings), what it shows
+from `ui/entity_picker_view.h` (pure, host-tested; `ui/entity_picker_copy.cpp`); ui_kit's `open_search_layer` docks its
+keyboard; sim scenarios `picker.*` (sim/scenarios/sim_scenarios_entity_picker.cpp). No Settings row opens it yet
+(plans 6b, 6c). Not built yet: the non-administrator notice. Spec:
 `docs/superpowers/specs/2026-12-25-home-assistant-design.md` → "6a".

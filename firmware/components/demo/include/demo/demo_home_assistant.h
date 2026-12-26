@@ -2,9 +2,11 @@
 // Home Assistant in memory, for the simulator: its login flow, its token endpoint, its WebSocket and its mDNS answer,
 // behind HaService's three ports. It answers at kDemoHaUrl only (anything else is network_unreachable), after
 // reply_delay_ms, on the scheduler: POST /auth/login_flow (start, credentials, the two-factor code), /auth/token (code
-// exchange and refresh), /auth/revoke; the socket's auth_required → auth_ok and a success for every command. The
-// credentials are kDemoHaUsername / kDemoHaPassword, the code kDemoHaCode. Nothing here logs; request lines hold no
-// body.
+// exchange and refresh), /auth/revoke; GET /api/states (the entity pickers' scripts, scenes, automation, button,
+// binary sensors, light and media players) and /api/services (two notify services); the socket's auth_required →
+// auth_ok and a success for every command. A reply longer than the request's max_bytes fails with too_large, as the
+// device's HTTP client does. The credentials are kDemoHaUsername / kDemoHaPassword, the code kDemoHaCode. Nothing here
+// logs; request lines hold no body.
 
 #include <cstdint>
 #include <functional>
@@ -38,6 +40,7 @@ class DemoHomeAssistant {
   bool is_reachable = true;       // false: every request and socket fails as an unreachable host would
   bool asks_two_factor = false;   // the right credentials get the `mfa` step
   bool is_discoverable = true;    // mDNS finds kDemoHaUrl (else nothing)
+  bool has_huge_states = false;   // /api/states is longer than 2 MB (a very large install): too_large
   uint32_t reply_delay_ms = 300;  // each HTTP reply and socket message
   uint32_t search_ms = 1500;      // FIND's search
 

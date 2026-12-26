@@ -348,7 +348,7 @@ void set_keyboard_page(lv_obj_t* keyboard, KeyboardPage page);
 // give it back as is_shown.
 void attach_keyboard(lv_obj_t* keyboard, lv_obj_t* field, lv_obj_t* textarea, bool is_shown,
                      std::function<void(bool is_shown)> on_shown = {});
-// A scroll of scroller (the results, the page's column) hides the keyboard.
+// A finger's scroll of scroller (the results, the page's column) hides the keyboard; a scroll from code does not.
 void hide_keyboard_on_scroll(lv_obj_t* keyboard, lv_obj_t* scroller);
 // Shows the keyboard for the screen's life with the text area focused: the return key, a tap outside and a scroll
 // never hide it (no attach_keyboard / hide_keyboard_on_scroll for it).
@@ -431,6 +431,46 @@ struct LayerParts {
   lv_obj_t* foot;
 };
 LayerParts split_layer_body(const Layer& layer);
+
+// A quick choice layer with a search (EntityPicker.dc.html): open_layer's frame and header, then, standing under the
+// header, the search field (Inset 16 at the sides, 8 above and below), a part for segments, a separator line and a
+// part for one pinned row; under them the rows' part, the only one that scrolls. The keyboard (make_keyboard's, the
+// return key spec.return_word) docks across the screen's full width at its bottom; while it shows, the frame ends
+// Gap::in_group above it. A tap on the field shows it; its return key, a tap outside the field and the keyboard, or a
+// scroll of the rows hides it. The field: the typed text in Role::item, the placeholder dim while empty, and while it
+// holds text spec.clear_words (Role::button, text only) at its right end, which empties it.
+struct SearchLayerSpec {
+  std::string title;
+  std::string placeholder;
+  std::string clear_words;
+  std::string return_word;
+  std::function<void(const std::string& text)> on_text_changed;  // a key or CLEAR changed the text
+  std::function<void(bool is_shown)> on_keyboard_shown;
+  std::function<void()> on_close;  // the close glyph (the layer is closed already)
+};
+struct SearchLayer {
+  Layer layer;
+  lv_obj_t* search = nullptr;    // the field's part: hide it for no search
+  lv_obj_t* field = nullptr;
+  lv_obj_t* keyboard = nullptr;
+  lv_obj_t* segments = nullptr;  // for one make_segmented(…, is_content_width): wider than the frame, it scrolls
+                                 // sideways, the last segment cut at the frame's edge; hide it while empty
+  lv_obj_t* pinned = nullptr;    // for one make_grouped_list with one add_choice_row; hide it while empty
+  lv_obj_t* rows = nullptr;      // for one make_grouped_list of add_choice_row rows, or a make_layer_notice
+};
+SearchLayer open_search_layer(lv_obj_t* screen, const SearchLayerSpec& spec);
+
+// In place of a layer's rows: a line of text (Role::body, centred; Tone::quiet or warn) in the middle of parent and,
+// with action words, a filled button as wide as them under it (Gap::between_cards).
+lv_obj_t* make_layer_notice(lv_obj_t* parent, std::string_view text, Tone tone, std::string_view action = {},
+                            std::function<void()> on_action = {});
+
+// A choice row of a layer's grouped list (EntityPicker.dc.html), Size::row tall: name (Role::item) over detail
+// (Role::body, quiet; empty: one line), both the user's own text, cut with "…"; then value (Role::body, quiet; may be
+// empty) and the check mark (accent_text) at the right. Selected: accent_fill, the name in accent_text, the check
+// shown (else kept invisible, so the values line up).
+lv_obj_t* add_choice_row(lv_obj_t* list, std::string_view name, std::string_view detail, std::string_view value,
+                         bool is_selected, std::function<void()> on_tap);
 
 // A confirm box (GLOSSARY "Layer"): a small cut frame in the middle with text (Role::body), CANCEL and the named
 // action side by side; no close glyph. Either button closes it, then calls its callback. detail (may be empty): a

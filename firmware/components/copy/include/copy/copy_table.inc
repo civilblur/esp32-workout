@@ -77,6 +77,38 @@ COPY(ha_refused, "Home Assistant refused the login: {0}", "Home Assistant refuse
 COPY(ha_login_failed, "Login failed. Try again.", "Login failed. Try again.", "Login failed. Try again.")
 COPY(ha_save_failed, "Couldn't save the login. Try again.", "Couldn't save the login. Try again.", "Couldn't save the login. Try again.")
 COPY(ha_erase_failed, "Logged out. The stored login couldn't be erased.", "Logged out. The stored login couldn't be erased.", "Logged out. The stored login couldn't be erased.")
+// The entity picker (GLOSSARY "Entity picker", EntityPicker.dc.html): the pinned row, the segments (shown upper case;
+// BUTTON holds button and input_button; ACTIVE and AVAILABLE a media player picker's), the search field's CLEAR and
+// what shows in place of the rows. The search field's placeholder is search; TRY AGAIN is try_again; the failed
+// line is ha_cant_reach; the logged-out button is ha_log_in. Titles: the label of the row that opened the picker.
+COPY(picker_none, "None", "None", "None")
+COPY(picker_all, "All", "All", "All")
+COPY(picker_script, "Script", "Script", "Script")
+COPY(picker_scene, "Scene", "Scene", "Scene")
+COPY(picker_automation, "Automation", "Automation", "Automation")
+COPY(picker_button, "Button", "Button", "Button")
+COPY(picker_active, "Active", "Active", "Active")
+COPY(picker_available, "Available", "Available", "Available")
+COPY(picker_clear, "Clear", "Clear", "Clear")
+COPY(picker_loading, "Loading…", "Loading…", "Loading…")
+COPY(picker_nothing_matches, "Nothing matches", "Nothing matches", "Nothing matches")
+COPY(picker_empty, "None found in Home Assistant", "None found in Home Assistant", "None found in Home Assistant")
+COPY(picker_log_in_first, "Log in to Home Assistant first", "Log in to Home Assistant first", "Log in to Home Assistant first")
+// The rows that open a picker (plan 6b, 6c); the simulator's pickers use them now.
+COPY(ha_presence_sensor, "Presence sensor", "Presence sensor", "Presence sensor")
+COPY(ha_runs, "Runs", "Runs", "Runs")
+COPY(ha_media_player, "Media player", "Media player", "Media player")
+// An entity's state on a picker that shows states (presence, light, media player), as Home Assistant names it;
+// another state shows nothing.
+COPY(ha_state_on, "On", "On", "On")
+COPY(ha_state_off, "Off", "Off", "Off")
+COPY(ha_state_playing, "Playing", "Playing", "Playing")
+COPY(ha_state_paused, "Paused", "Paused", "Paused")
+COPY(ha_state_idle, "Idle", "Idle", "Idle")
+COPY(ha_state_standby, "Standby", "Standby", "Standby")
+COPY(ha_state_buffering, "Buffering", "Buffering", "Buffering")
+COPY(ha_state_unavailable, "Unavailable", "Unavailable", "Unavailable")
+COPY(ha_state_unknown, "Unknown", "Unknown", "Unknown")
 // The page under Allmänt with "Börja om" (GLOSSARY "Reset page"), as iOS's "Överför eller återställ".
 COPY(reset, "Återställ", "重設", "Reset")
 COPY(done, "Klar", "完成", "Done")

@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/src/model/entity_picker.cpp at a4cb6b61; changed: nothing
+// Copied from esp32-music-display components/home_assistant/src/model/entity_picker.cpp at a4cb6b61; changed: options' strings are std::pmr (copied into the items)
 #include "home_assistant/model/entity_picker.h"
 
 #include "home_assistant/model/entity_table.h"
@@ -27,7 +27,8 @@ std::vector<EntityPickerItem> make_picker_items(std::span<const EntityOption> op
     const std::string state_text = is_state_loading
                                        ? make_value_placeholder(option.entity_id, option.device_class, option.unit)
                                        : to_state_text(option);
-    items.push_back(EntityPickerItem{option.name, option.entity_id, state_text, option.entity_id == selected_entity_id});
+    items.push_back(EntityPickerItem{std::string(option.name), std::string(option.entity_id), state_text,
+                                     option.entity_id == selected_entity_id});
   }
   return items;
 }

@@ -1,0 +1,61 @@
+#pragma once
+// What an entity picker (GLOSSARY "Entity picker") lists, and where the list comes from. EntityPickerSource asks Home
+// Assistant through HaConnection::fetch_resource (HaService adds the token and the outgoing gate): `/api/states` for
+// entities, `/api/services` for the notify services (kNotifyDomain: not entities). The reply is parsed once, as it
+// arrives, into the options (their strings on the default std::pmr resource, PSRAM on the device); the body is
+// dropped as soon as it is parsed. The picker then searches and filters those options itself, never fetching again
+// until TRY AGAIN.
+
+#include <cstddef>
+#include <functional>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "home_assistant/model/entity_options.h"
+#include "home_assistant/port/ha_connection.h"
+#include "shared/model/error.h"
+
+namespace home_assistant {
+
+// The cap on `/api/states` (spec 6a "Requests"), and on `/api/services` (as large on a big install). A longer reply
+// fails with too_large and nothing is kept.
+inline constexpr size_t kStatesMaxBytes = 2 * 1024 * 1024;
+
+// One picker: what it lists and how.
+struct PickerSpec {
+  // The layer's title: the label of the row that opened the picker (UX finding 14), a copy-table word.
+  std::string title;
+  // The domains listed, in segment order (static text: entity_domains.h). {kNotifyDomain} alone: the notify services.
+  std::span<const std::string_view> domains;
+  // ALL / ACTIVE / AVAILABLE in place of the domain segments (a media player picker).
+  bool has_player_state_filter = false;
+  // The pinned first row that chooses nothing (the copy row `picker_none`, "None": UX finding 15), where the choice
+  // can be empty; none: every pick is an entity.
+  std::optional<std::string> pinned_label;
+  // Narrows the options (the presence sensors: occupancy, presence and motion binary sensors); empty: all of them.
+  std::function<bool(const EntityOption&)> keep;
+  // Each row shows the entity's state (presence, light, media player). Never on action entities: there it says
+  // nothing (UX finding 6).
+  bool shows_states = false;
+};
+
+using EntityOptionsCallback = std::function<void(shared::Result<std::vector<EntityOption>>)>;
+
+class EntityPickerSource {
+ public:
+  explicit EntityPickerSource(HaConnection& connection) : connection_(connection) {}
+
+  // The spec's options, sorted by name (ASCII case ignored), `keep` applied. Errors as the connection gives them
+  // (auth_rejected without a session: the picker asks to log in first; network_unreachable, remote_rejected,
+  // too_large) or protocol_invalid for a reply that is not the list. Answers as the connection does: on the main loop,
+  // at once without a session.
+  void fetch(const PickerSpec& spec, EntityOptionsCallback on_done);
+
+ private:
+  HaConnection& connection_;
+};
+
+}  // namespace home_assistant
