@@ -84,3 +84,8 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   media, notifications and the rest of the Home Assistant work (plans 6c, 6e), copy esp32-music-display's code first
   (`components/trigger`, `components/media_source`, `components/home_assistant`, read only) and fit it; write new code
   only where NERV OS has nothing. Each copied file keeps the "Copied from esp32-music-display" first line.
+
+## Dumbbell motion (owner, 2026-12-26)
+
+- "Add animation to when adjusting the dumbbell weight." The dumbbell view's plates slide on and off as the
+  load changes, on the board and later on the web (DESIGN-LANGUAGE "Motion", mockup `docs/mockups/dumbbell-motion.html`).
