@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device: trigger buttons</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button,input{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; position: relative; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="height: 32px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; border-bottom: 1px solid {{c.line}}">
+    <span style="font-variant-numeric: tabular-nums; color: {{c.fg}}">07:42</span>
+    <span>SYNCED</span>
+  </div>
+
+  <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; padding: 0 20px 0 8px; gap: 4px">
+    <button type="button" aria-label="Back to settings" style="width: 48px; height: 48px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
+    <span style="flex-grow: 1; font-size: 20px; line-height: 24px">Trigger buttons</span>
+  </div>
+
+  <!-- Settings -> HOME ASSISTANT -> Trigger buttons (spec 6c "Pages"). A row opens the button's page (TriggerEdit).
+       Order: no reordering on the device in v1. A new button goes last (`order` = the highest + 1); the list and
+       MUSIC's TRIGGERS row show `order`. Two or three buttons need no reorder mode; the record keeps `order`, so the
+       routine editor's REORDER by drag can come later without a data change.
+       A row's second line says what the button runs: the entity's name; where the label already is that name (the
+       default label), its id instead, so no line repeats. While the names aren't read (Home Assistant unreachable), the
+       id. The workout music button carries the tag WORKOUT MUSIC (dim: a fact, not what matters now).
+       The page scrolls when the rows outgrow it; ADD TRIGGER BUTTON and the switch follow the last row.
+       The switch is `auto_workout_music`: it applies at once, like every setting. With no button marked workout music
+       it can't be turned on; left on (the button was deleted or unmarked) it says why in warn and can be turned off.
+       Logged out: as the pickers, one line and LOG IN (opens the Home Assistant page).
+       Heights (two buttons): status 32 + header 56 + 12 + 1 + 2 x 56 + 12 + 48 + 12 + 64 = 349; three: 405. -->
+  <sc-if value="{{isList}}" hint-placeholder-val="{{ true }}">
+  <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 12px 20px 0; display: flex; flex-direction: column; gap: 12px">
+    <sc-if value="{{hasRows}}" hint-placeholder-val="{{ true }}">
+    <div style="flex-shrink: 0; border-top: 1px solid {{c.line}}">
+      <sc-for list="{{rows}}" as="r" hint-placeholder-count="2">
+        <button type="button" aria-label="{{r.aria}}" style="width: 100%; height: 56px; box-sizing: border-box; padding: 0; border: none; border-bottom: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 12px; text-align: left">
+          <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column">
+            <span style="font-size: 20px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.label}}</span>
+            <span style="font-size: 16px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{c.dim}}">{{r.runs}}</span>
+          </span>
+          <sc-if value="{{r.workout}}" hint-placeholder-val="{{ false }}"><span style="flex-shrink: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">WORKOUT MUSIC</span></sc-if>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
+        </button>
+      </sc-for>
+    </div>
+    </sc-if>
+    <sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
+      <span style="font-size: 16px; line-height: 22px; color: {{c.dim}}">No trigger buttons yet</span>
+    </sc-if>
+    <button type="button" style="flex-shrink: 0; height: 48px; box-sizing: border-box; border: 1px solid {{add.border}}; background: {{add.bg}}; color: {{add.color}}; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>ADD TRIGGER BUTTON</button>
+    <div style="border-top: 1px solid {{c.line}}; display: flex; flex-direction: column">
+      <label style="position: relative; min-height: 64px; flex-shrink: 0; box-sizing: border-box; padding: 8px 0; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid {{c.line}}; cursor: pointer">
+        <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 16px; line-height: 20px; color: {{auto.label}}">Play workout music when a session starts</span>
+          <span style="font-size: 16px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{autoLine.color}}">{{autoLine.text}}</span>
+        </span>
+        <input type="checkbox" role="switch" aria-checked="{{auto.checked}}" aria-label="Play workout music when a session starts" aria-disabled="{{autoOff}}" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
+        <span aria-hidden="true" style="position: relative; display: block; flex-shrink: 0; width: 44px; height: 24px; box-sizing: border-box; border: 1px solid {{auto.line}}"><span style="position: absolute; top: 3px; left: {{auto.x}}px; width: 16px; height: 16px; background: {{auto.knob}}"></span></span>
+      </label>
+    </div>
+  </div>
+  </sc-if>
+  <sc-if value="{{loggedOut}}" hint-placeholder-val="{{ false }}">
+  <div style="flex-grow: 1; min-height: 0; padding: 0 20px 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center">
+    <span role="status" style="font-size: 16px; line-height: 22px">Log in to Home Assistant first</span>
+    <button type="button" aria-label="Log in, on the Home Assistant page" style="height: 48px; padding: 0 24px; border: 1px solid {{c.accent}}; background: {{c.accentFill}}; color: {{c.accentText}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">LOG IN</button>
+  </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["two","auto on","three","none marked","none","logged out"],"default":"two"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'dark') === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    const state = this.props.state ?? 'two';
+    // The switch as the other pages draw it: knob right and full colour when on; knob left, dim when off.
+    const toggle = (on, enabled) => ({ checked: on ? 'true' : 'false', x: on ? 23 : 3,
+      line: on ? c.fg : (enabled ? c.dim : c.off), knob: on ? c.fg : (enabled ? c.dim : c.off), label: enabled ? c.fg : c.dim });
+    const row = (label, runs, workout) => ({ label, runs, workout,
+      aria: 'Edit ' + label + ', runs ' + runs + (workout ? ', the workout music' : '') });
+    const marked = state !== 'none marked';
+    const two = [
+      row('Workout music', 'script.workout_playlist', marked),
+      row('Shuffle playlist', 'script.shuffle_playlist', false)
+    ];
+    const rows = state === 'none' ? [] : state === 'three' ? two.concat([row('Lights down', 'Evening lights', false)]) : two;
+    const empty = state === 'none';
+    const hasWorkout = !empty && marked;
+    const autoOn = state === 'auto on' || state === 'none marked';
+    const auto = toggle(autoOn, hasWorkout || autoOn);
+    const autoOff = hasWorkout || autoOn ? 'false' : 'true';
+    const autoLine = hasWorkout ? { text: 'Runs Workout music', color: c.dim }
+      : { text: 'No button is marked workout music', color: autoOn ? c.warn : c.dim };
+    // ADD is the primary button only while there is nothing else to do here.
+    const add = empty ? { border: c.accent, bg: c.accentFill, color: c.accentText } : { border: c.line, bg: 'none', color: c.fg };
+    const loggedOut = state === 'logged out';
+    return { c, isList: !loggedOut, loggedOut, rows, hasRows: !empty, empty, add, auto, autoOff, autoLine };
+  }
+}
+</script>
+</body>
+</html>

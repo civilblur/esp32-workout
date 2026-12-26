@@ -180,6 +180,9 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Stay on while someone is there | The Sleep page's switch, shown only with a presence sensor: the sleep hours give way while the sensor says someone is there (NVS `on_if_occupied`, default off). | Kept on |
 | Follow fade, dim fade | How the backlight moves: to a new light follow level over 1 s; to the auto-dim level over 60 s. | |
 | Stats sensors | `sensor.workout_last_session` and `sensor.workout_week`, the two states the device sets in Home Assistant (REQUIREMENTS T7). | |
+| Trigger buttons page | Settings → HOME ASSISTANT → Trigger buttons: the buttons in their order, ADD TRIGGER BUTTON and the auto workout music switch. | Trigger button page |
+| Trigger button page | One trigger button's page: Label (default: the entity's name), Runs (the entity), the Workout music switch, SAVE and DELETE. | Trigger buttons page |
+| Notify action | The Home Assistant `notify.*` action that gets the reminder and heads-up, picked in Settings → HOME ASSISTANT → Notify (None: no notification). Its name on screen comes from its id: `notify.mobile_app_phone` is Phone. | Reminder |
 
 ## Device screens
 

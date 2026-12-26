@@ -108,22 +108,34 @@ button{font-family:inherit;cursor:pointer}
 
   <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; border-top: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px; padding: 0 20px 0 12px">
     <div style="display: flex; flex-shrink: 0; align-items: center">
-      <button type="button" aria-label="Previous track" style="width: 40px; height: 48px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6v12M18 6l-9 6 9 6z"></path></svg></button>
-      <button type="button" aria-label="Pause, playing now, 2:14 of 4:03" style="width: 40px; height: 40px; flex-shrink: 0; padding: 0; border: none; background: none; position: relative; color: {{c.accentText}}">
+      <button type="button" aria-label="Previous track" style="width: 40px; height: 48px; border: none; background: none; color: {{media.skip}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6v12M18 6l-9 6 9 6z"></path></svg></button>
+      <button type="button" aria-label="Pause, playing now, 2:14 of 4:03" style="width: 40px; height: 40px; flex-shrink: 0; padding: 0; border: none; background: none; position: relative; color: {{media.icon}}">
         <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true" style="position: absolute; inset: 0">
           <circle cx="20" cy="20" r="18" fill="none" stroke="{{c.off}}" stroke-width="2"></circle>
-          <path d="M20 2 A18 18 0 1 1 14.28 37.07" fill="none" stroke="{{c.accent}}" stroke-width="2"></path>
-          <circle cx="20" cy="20" r="14" fill="{{c.accentFill}}" stroke="{{c.accent}}" stroke-width="1"></circle>
+          <sc-if value="{{media.on}}" hint-placeholder-val="{{ true }}"><path d="M20 2 A18 18 0 1 1 14.28 37.07" fill="none" stroke="{{c.accent}}" stroke-width="2"></path></sc-if>
+          <circle cx="20" cy="20" r="14" fill="{{media.fill}}" stroke="{{media.line}}" stroke-width="1"></circle>
         </svg>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="position: absolute; left: 12.0px; top: 12.0px"><path d="M9 6v12M15 6v12"></path></svg>
       </button>
-      <button type="button" aria-label="Next track" style="width: 40px; height: 48px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M18 6v12M6 6l9 6-9 6z"></path></svg></button>
+      <button type="button" aria-label="Next track" style="width: 40px; height: 48px; border: none; background: none; color: {{media.skip}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M18 6v12M6 6l9 6-9 6z"></path></svg></button>
     </div>
-    <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; font-size: 16px; line-height: 20px">
-      <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Midnight City</span>
-      <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{c.dim}}">M83</span>
+    <!-- WORKOUT MUSIC: the trigger button marked workout music; none marked, no button (the words take its room).
+         Its 40 px has no words, so the song's two lines say the tap's outcome: the label, then Sending… / Done (2 s) /
+         why it failed (4 s, warn), as on MUSIC (Music.dc.html); then the song again. The same when auto workout music
+         runs it at the session's first set. Home Assistant not connected: dim, still takes the tap, which says why.
+         A player without previous hides that button, as MUSIC does. -->
+    <div role="status" style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; font-size: 16px; line-height: 20px">
+      <sc-if value="{{media.words}}" hint-placeholder-val="{{ true }}">
+        <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{media.first}}</span>
+        <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{media.secondColor}}">{{media.second}}</span>
+      </sc-if>
+      <sc-if value="{{media.message}}" hint-placeholder-val="{{ false }}">
+        <span style="color: {{c.dim}}">Music controls come with Home Assistant</span>
+      </sc-if>
     </div>
-    <button type="button" aria-label="Play workout playlist" style="width: 40px; height: 40px; flex-shrink: 0; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 6h11M3 11h11M3 16h6M17 17V6l4-1"></path><circle cx="15" cy="17" r="2"></circle></svg></button>
+    <sc-if value="{{media.button}}" hint-placeholder-val="{{ true }}">
+      <button type="button" aria-label="Workout music" aria-busy="{{media.busy}}" style="width: 48px; height: 48px; flex-shrink: 0; margin: 0 -4px; box-sizing: border-box; border: 1px solid {{media.border}}; background: {{media.bg}}; color: {{media.color}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{media.glyph}}"></path></svg></button>
+    </sc-if>
   </div>
   <sc-if value="{{howto}}" hint-placeholder-val="{{ false }}">
   <div role="dialog" aria-label="How to do shoulder press" style="position: absolute; z-index: 5; left: 12px; top: 12px; right: 12px; bottom: 12px; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); display: flex">
@@ -171,7 +183,7 @@ button{font-family:inherit;cursor:pointer}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["log","rest"],"default":"log"},"menu":{"editor":"boolean","default":false},"howto":{"editor":"boolean","default":false},"nonote":{"editor":"boolean","default":false},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["log","rest"],"default":"log"},"menu":{"editor":"boolean","default":false},"howto":{"editor":"boolean","default":false},"nonote":{"editor":"boolean","default":false},"trigger":{"editor":"enum","options":["idle","sending","done","failed","not connected","none marked"],"default":"idle"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
@@ -227,8 +239,23 @@ class Component extends DCLogic {
       'Avoid arching your back to push the weight up.'
     ].map((text, i) => ({ n: (i + 1) + '.', text }));
     const howScroll = { y: 0, thumbH: Math.round(bodyH / contentH * bodyH) };
+    // The media bar and the workout music tap.
+    const trigger = this.props.trigger ?? 'idle';
+    const available = trigger !== 'not connected';
+    const said = { sending: ['Sending…', c.dim], done: ['Done', c.fg], failed: ["Can't reach Home Assistant", c.warn] }[trigger];
+    const media = {
+      on: available, skip: available ? c.fg : c.off, icon: available ? c.accentText : c.off,
+      fill: available ? c.accentFill : 'none', line: available ? c.accent : c.off,
+      words: available, message: !available,
+      first: said ? 'Workout music' : 'Midnight City', second: said ? said[0] : 'M83', secondColor: said ? said[1] : c.dim,
+      button: trigger !== 'none marked', busy: trigger === 'sending' ? 'true' : 'false',
+      border: trigger === 'failed' ? c.warn : c.line, bg: trigger === 'sending' ? c.accentFill : 'none',
+      color: trigger === 'failed' ? c.warn : available ? c.fg : c.dim,
+      glyph: trigger === 'done' ? 'M5 12l5 5 9-10' : trigger === 'failed' ? 'M12 4l9 16H3zM12 10v4M12 17v.5'
+        : 'M3 6h11M3 11h11M3 16h6M17 17V6l4-1M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z'
+    };
     return {
-      c, theme, rows, howto, hasNote, noNote: !hasNote, howScroll, howSteps,
+      media, c, theme, rows, howto, hasNote, noNote: !hasNote, howScroll, howSteps,
       howBg: howto ? c.accentFill : 'none', howColor: howto ? c.accentText : c.dim,
       logging: !rest, resting: rest,
       setLabel: rest ? 'SET 3 OF 3' : 'SET 2 OF 3',

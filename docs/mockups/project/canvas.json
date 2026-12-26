@@ -451,6 +451,30 @@
       "w": 480,
       "x": 5600,
       "y": 1120
+    },
+    "TriggerButtons.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Trigger buttons",
+      "w": 480,
+      "x": 6160,
+      "y": 1120
+    },
+    "TriggerEdit.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Trigger button",
+      "w": 480,
+      "x": 6720,
+      "y": 1120
+    },
+    "NotifyPicker.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Notify",
+      "w": 480,
+      "x": 7280,
+      "y": 1120
     }
   },
   "createdOnFiles": {
@@ -567,7 +591,10 @@
     "ScreenBrightness.dc.html",
     "AutoDim.dc.html",
     "Sleep.dc.html",
-    "WakeOnPresence.dc.html"
+    "WakeOnPresence.dc.html",
+    "TriggerButtons.dc.html",
+    "TriggerEdit.dc.html",
+    "NotifyPicker.dc.html"
   ],
   "pages": [
     {

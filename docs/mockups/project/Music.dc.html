@@ -24,6 +24,9 @@ button{font-family:inherit;cursor:pointer}
 
   <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 12px 20px 12px; display: flex; flex-direction: column">
 
+    <!-- The song keeps its height (78) with and without a player, so the ring stays put. -->
+    <div style="height: 78px; flex-shrink: 0; display: flex; flex-direction: column">
+      <sc-if value="{{available}}" hint-placeholder-val="{{ true }}">
     <span style="display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{p.statusColor}}">
       <span aria-hidden="true" style="width: 16px; height: 14px; display: flex; align-items: flex-end; gap: 2px">
         <sc-for list="{{p.levels}}" as="h" hint-placeholder-count="4"><span style="width: 2px; height: {{h}}px; background: currentColor"></span></sc-for>
@@ -32,23 +35,28 @@ button{font-family:inherit;cursor:pointer}
     </span>
     <span style="margin-top: 4px; font-size: 28px; font-weight: 300; line-height: 32px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">MIDNIGHT CITY</span>
     <span style="margin-top: 4px; font-size: 16px; font-weight: 400; line-height: 22px">M83</span>
+      </sc-if>
+      <sc-if value="{{unavailable}}" hint-placeholder-val="{{ false }}">
+        <span style="font-size: 16px; line-height: 22px; color: {{c.dim}}">Music controls come with Home Assistant</span>
+      </sc-if>
+    </div>
 
     <div style="margin-top: 8px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center">
       <div style="display: flex; align-items: center; justify-content: flex-end; gap: 12px">
-        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.fg}}; font-variant-numeric: tabular-nums">02:14</span>
-        <button type="button" aria-label="Previous track" style="width: 64px; height: 64px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6v12M18 6l-9 6 9 6z"></path></svg></button>
+        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.fg}}; font-variant-numeric: tabular-nums">{{position}}</span>
+        <button type="button" aria-label="Previous track" aria-disabled="{{controlsOff}}" style="visibility: {{previousShown}}; width: 64px; height: 64px; border: none; background: none; color: {{skipColor}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6v12M18 6l-9 6 9 6z"></path></svg></button>
       </div>
-      <button type="button" aria-label="{{p.toggleLabel}}, 2:14 of 4:03" style="width: 104px; height: 104px; flex-shrink: 0; padding: 0; border: none; background: none; position: relative; color: {{c.accentText}}">
+      <button type="button" aria-label="{{p.toggleLabel}}, 2:14 of 4:03" style="width: 104px; height: 104px; flex-shrink: 0; padding: 0; border: none; background: none; position: relative; color: {{ringIcon}}">
         <svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true" style="position: absolute; inset: 0">
           <circle cx="52.0" cy="52.0" r="48" fill="none" stroke="{{c.off}}" stroke-width="6" stroke-dasharray="1.51 3.52"></circle>
-          <path d="M52.0 4.0 A48 48 0 1 1 36.75 97.51" fill="none" stroke="{{c.accent}}" stroke-width="6" stroke-dasharray="1.51 3.52"></path>
-          <circle cx="52.0" cy="52.0" r="38" fill="{{c.accentFill}}" stroke="{{c.accent}}" stroke-width="1"></circle>
+          <sc-if value="{{available}}" hint-placeholder-val="{{ true }}"><path d="M52.0 4.0 A48 48 0 1 1 36.75 97.51" fill="none" stroke="{{c.accent}}" stroke-width="6" stroke-dasharray="1.51 3.52"></path></sc-if>
+          <circle cx="52.0" cy="52.0" r="38" fill="{{ringFill}}" stroke="{{ringLine}}" stroke-width="1"></circle>
         </svg>
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="position: absolute; left: 38.0px; top: 38.0px"><path d="{{p.toggleIcon}}"></path></svg>
       </button>
       <div style="display: flex; align-items: center; gap: 12px">
-        <button type="button" aria-label="Next track" style="width: 64px; height: 64px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M18 6v12M6 6l9 6-9 6z"></path></svg></button>
-        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; font-variant-numeric: tabular-nums">04:03</span>
+        <button type="button" aria-label="Next track" aria-disabled="{{controlsOff}}" style="width: 64px; height: 64px; border: none; background: none; color: {{skipColor}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M18 6v12M6 6l9 6-9 6z"></path></svg></button>
+        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; font-variant-numeric: tabular-nums">{{duration}}</span>
       </div>
     </div>
 
@@ -57,25 +65,48 @@ button{font-family:inherit;cursor:pointer}
       <div style="height: 44px; display: flex; align-items: center; gap: 16px">
         <div style="position: relative; flex-grow: 1; height: 44px; display: flex; align-items: flex-end; gap: 3px; padding-bottom: 10px; box-sizing: border-box">
           <sc-for list="{{vol}}" as="v" hint-placeholder-count="24"><span aria-hidden="true" style="flex: 1 1 0; height: {{v.h}}px; background: {{v.bg}}"></span></sc-for>
-          <input id="volume" type="range" min="0" max="100" value="45" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
+          <input id="volume" type="range" min="0" max="100" value="45" aria-disabled="{{volumeOff}}" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
         </div>
-        <span style="width: 48px; flex-shrink: 0; text-align: right; font-size: 16px; font-weight: 400; line-height: 22px; font-variant-numeric: tabular-nums">45<span style="font-size: 16px; font-weight: 400; color: {{c.dim}}"> %</span></span>
+        <span style="width: 48px; flex-shrink: 0; text-align: right; font-size: 16px; font-weight: 400; line-height: 22px; font-variant-numeric: tabular-nums; color: {{volumeColor}}">{{volumeValue}}<span style="font-size: 16px; font-weight: 400; color: {{c.dim}}">{{volumeUnit}}</span></span>
       </div>
     </div>
 
+    <!-- TRIGGERS: one button per `trigger` record, in `order`; no button, no section. The workout music button has the
+         music glyph, every other the bolt (no icon picker). Two buttons share the row; three or more keep their own
+         width and the row scrolls sideways, the last one cut at the edge.
+         A tap (spec 6c: a button shows only what Home Assistant reports, never an "on"):
+           sending  until Home Assistant answers: the button stays pressed (accent_fill), the line says Sending…; it
+                    takes no second tap. No spinner (nothing loops).
+           done     a check in place of the glyph and Done, 2 s, then as before.
+           failed   a warning glyph in warn and why, 4 s: Can't reach Home Assistant (no connection, or no answer in
+                    10 s); Home Assistant couldn't run it (it refused, e.g. the script is gone); logged out:
+                    Log in to Home Assistant first.
+         The words sit on the TRIGGERS line, so no label is cut and the buttons don't change width.
+         Home Assistant not connected: the buttons stay, dim, and still take a tap, which answers at once with why
+         (spec "a trigger tap says it failed"). Hidden would move the page and hide what is set up; dead buttons
+         would not say why.
+         A script run from elsewhere (NERV OS) is not shown: v1 shows only this board's taps.
+         The player (same page): without previous (`supported_features`) that button is hidden, its slot kept so the
+         ring stays centred; without volume_set (step only) the bar and the value are dim and take no touch, the value
+         "–" when the player reports none.
+         Heights: status 32 + 12 + song 78 + 8 + ring 104 + 12 + volume 64 + 16 + TRIGGERS 22 + 4 + 48 + 12 + nav 56
+         = 468 of 480. -->
+    <sc-if value="{{hasTriggers}}" hint-placeholder-val="{{ true }}">
     <div style="margin-top: 16px; display: flex; flex-direction: column; gap: 4px">
-      <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">TRIGGERS</span>
-      <div style="display: flex; gap: 8px">
-        <button type="button" aria-label="Workout music, the trigger shown in sessions" style="height: 48px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em; flex: 1 1 0; white-space: nowrap; padding: 0 12px; display: flex; align-items: center; justify-content: center; gap: 8px">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 6h11M3 11h11M3 16h6M17 17V6l4-1"></path><circle cx="15" cy="17" r="2"></circle></svg>
-          <span>WORKOUT MUSIC</span>
-        </button>
-        <button type="button" style="height: 48px; box-sizing: border-box; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em; flex: 1 1 0; white-space: nowrap; padding: 0 12px; display: flex; align-items: center; justify-content: center; gap: 8px">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 7h3l10 10h3M4 17h3l3-3M14 10l3-3h3M18 5l2 2-2 2M18 15l2 2-2 2"></path></svg>
-          <span>SHUFFLE PLAYLIST</span>
-        </button>
+      <div style="height: 22px; display: flex; align-items: center; justify-content: space-between; gap: 16px">
+        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">TRIGGERS</span>
+        <span role="status" style="min-width: 0; font-size: 16px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{said.color}}">{{said.text}}</span>
+      </div>
+      <div style="display: flex; gap: 8px; overflow: hidden">
+        <sc-for list="{{triggers}}" as="t" hint-placeholder-count="2">
+          <button type="button" aria-label="{{t.aria}}" aria-busy="{{t.busy}}" style="height: 48px; box-sizing: border-box; flex: {{t.flex}}; min-width: 0; padding: 0 12px; border: 1px solid {{t.border}}; background: {{t.bg}}; color: {{t.color}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 8px">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="{{t.icon}}"></path></svg>
+            <span>{{t.label}}</span>
+          </button>
+        </sc-for>
       </div>
     </div>
+    </sc-if>
   </div>
 
   <nav style="height: 56px; flex-shrink: 0; box-sizing: border-box; border-top: 1px solid {{c.line}}; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
@@ -88,7 +119,7 @@ button{font-family:inherit;cursor:pointer}
   </nav>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["playing","paused"],"default":"playing"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["playing","paused","sending","done","failed","not connected","three buttons","no buttons","no previous","fixed volume"],"default":"playing"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -98,7 +129,8 @@ class Component extends DCLogic {
     const theme = dark ? 'dark' : 'light';
     // Marks use the accent in both modes (light: #009DBF, 3.2:1 on white).
     const mark = c.accent;
-    const playing = (this.props.state ?? 'playing') === 'playing';
+    const state = this.props.state ?? 'playing';
+    const playing = state !== 'paused' && state !== 'not connected';
     const p = playing
       ? { levels: [6, 12, 9, 14], status: 'PLAYING', statusColor: c.accentText, statusIcon: 'M7 5l12 7-12 7z', toggleLabel: 'Pause', toggleIcon: 'M9 6v12M15 6v12' }
       : { levels: [3, 3, 3, 3], status: 'PAUSED', statusColor: c.dim, statusIcon: 'M9 6v12M15 6v12', toggleLabel: 'Play', toggleIcon: 'M7 5l12 7-12 7z' };
@@ -113,8 +145,41 @@ class Component extends DCLogic {
     const active = 3;
     const tabs = Object.keys(icons).map((label, i) => ({ label, icon: icons[label], color: i === active ? c.accentText : c.dim, mark: i === active ? c.accent : 'transparent' }));
     // Track position 2:14 of 4:03 as the lit part of the ring round play; volume 45 % as 24 rising segments.
-    const vol = Array.from({ length: 24 }, (_, k) => ({ h: 6 + k, bg: k < Math.round(24 * 0.45) ? c.fg : c.off }));
-    return { c, theme, mark, tabs, p, vol };
+    const available = state !== 'not connected';
+    const fixed = state === 'fixed volume';
+    const volumeLive = available && !fixed;
+    const vol = Array.from({ length: 24 }, (_, k) => ({ h: 6 + k, bg: available && k < Math.round(24 * 0.45) ? (fixed ? c.dim : c.fg) : c.off }));
+
+    const music = 'M3 6h11M3 11h11M3 16h6M17 17V6l4-1M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z';
+    const bolt = 'M13 3L5 14h6l-1 7 8-11h-6z';
+    const check = 'M5 12l5 5 9-10';
+    const warning = 'M12 4l9 16H3zM12 10v4M12 17v.5';
+    const tapped = state === 'sending' || state === 'done' || state === 'failed';
+    const names = state === 'three buttons' ? ['Workout music', 'Shuffle playlist', 'Lights down'] : ['Workout music', 'Shuffle playlist'];
+    const triggers = names.map((name, i) => {
+      const hit = tapped && i === 0;
+      const color = !available ? c.dim : hit && state === 'failed' ? c.warn : c.fg;
+      return {
+        label: name.toUpperCase(), aria: i === 0 ? name + ', the workout music' : name,
+        icon: hit && state === 'done' ? check : hit && state === 'failed' ? warning : i === 0 ? music : bolt,
+        busy: hit && state === 'sending' ? 'true' : 'false',
+        border: hit && state === 'failed' ? c.warn : c.line,
+        bg: hit && state === 'sending' ? c.accentFill : 'none',
+        color,
+        flex: names.length > 2 ? '0 0 auto' : '1 1 0'
+      };
+    });
+    const said = state === 'sending' ? { text: 'Sending…', color: c.dim }
+      : state === 'done' ? { text: 'Done', color: c.fg }
+      : state === 'failed' ? { text: "Can't reach Home Assistant", color: c.warn } : { text: '', color: c.dim };
+    return { c, theme, mark, tabs, p, vol, triggers, said,
+      hasTriggers: state !== 'no buttons', available, unavailable: !available,
+      controlsOff: available ? 'false' : 'true', skipColor: available ? c.fg : c.off,
+      previousShown: state === 'no previous' ? 'hidden' : 'visible',
+      ringIcon: available ? c.accentText : c.off, ringFill: available ? c.accentFill : 'none', ringLine: available ? c.accent : c.off,
+      position: available ? '02:14' : '', duration: available ? '04:03' : '',
+      volumeOff: volumeLive ? 'false' : 'true', volumeColor: volumeLive ? c.fg : c.dim,
+      volumeValue: available ? '45' : '', volumeUnit: available ? ' %' : '' };
   }
 }
 </script>
