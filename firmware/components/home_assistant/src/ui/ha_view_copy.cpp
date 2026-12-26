@@ -45,7 +45,7 @@ void fill_error(HaView& view, const LoginOutcome* last, const HaEntry& entry) {
   if (entry.is_waiting) return;  // the new answer decides
   if (entry.has_erase_failed) {
     view.error = get_words(CopyId::ha_erase_failed);
-    view.error_place = HaView::ErrorPlace::form;
+    view.error_place = HaView::ErrorPlace::top;  // a plain note: the log-out itself is done
   } else if (last != nullptr && last->kind == LoginOutcomeKind::failed) {
     view.error = to_login_error_text(last->error);
     view.error_place = get_error_place(last->error.kind);

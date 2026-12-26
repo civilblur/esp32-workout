@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/src/model/entity_options.cpp at a4cb6b61; changed: options' strings std::pmr; parse_notify_options added (the same array walk); the R33 caps
+// Copied from esp32-music-display components/home_assistant/src/model/entity_options.cpp at a4cb6b61; changed: options' strings std::pmr; parse_notify_options added (the same array walk); the R33 caps (the notify element by its leading domain key)
 #include "home_assistant/model/entity_options.h"
 
 #include <algorithm>
@@ -84,6 +84,22 @@ bool is_in_domains(std::string_view entity_id, std::span<const std::string_view>
   });
 }
 
+// Whether `text` at `at` starts with `word` (after any spaces); `at` is moved past it if so.
+bool take_word(std::string_view text, size_t& at, std::string_view word) {
+  const size_t start = skip_spaces(text, at);
+  if (text.substr(start, word.size()) != word) return false;
+  at = start + word.size();
+  return true;
+}
+
+// Whether a /api/services element is the notify domain by its own leading key (Home Assistant writes "domain" first),
+// not by a "domain":"notify" nested somewhere inside it.
+bool is_notify_domain_element(std::string_view element_json) {
+  size_t at = 0;
+  return take_word(element_json, at, "{") && take_word(element_json, at, "\"domain\"") &&
+         take_word(element_json, at, ":") && take_word(element_json, at, "\"notify\"");
+}
+
 }  // namespace
 
 shared::Result<std::vector<EntityOption>> parse_entity_options(std::string_view states_json,
@@ -146,9 +162,9 @@ shared::Result<std::vector<EntityOption>> parse_notify_options(std::string_view 
     const std::string_view domain_json = services_json.substr(at, *end - at);
     if (domain_json.find("\"notify\"") != std::string_view::npos) {
       // Only the notify domain is parsed whole, and only up to the cap. A larger element is refused when it is the
-      // notify domain (Home Assistant writes it compact) and skipped when it only mentions "notify".
+      // notify domain (its own leading "domain" key) and skipped when it only mentions "notify".
       if (domain_json.size() > kNotifyDomainMaxBytes) {
-        if (domain_json.find("\"domain\":\"notify\"") != std::string_view::npos) {
+        if (is_notify_domain_element(domain_json)) {
           return std::unexpected(shared::Error::too_large);
         }
         at = skip_spaces(services_json, *end);

@@ -15,6 +15,7 @@ struct HaPage {
   lv_obj_t* screen = nullptr;
   HaView::Mode mode = HaView::Mode::form;
   // The form.
+  lv_obj_t* note = nullptr;  // at the top, plain: a log-out that could not erase the saved login (ErrorPlace::top)
   lv_obj_t* url = nullptr;  // the fields
   lv_obj_t* username = nullptr;
   lv_obj_t* password = nullptr;

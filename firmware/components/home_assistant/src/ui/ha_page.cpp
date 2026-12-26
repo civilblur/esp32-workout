@@ -1,5 +1,6 @@
-// open_ha_page: see home_assistant/ui/ha_page.h. HomeAssistant.dc.html: the form (URL with FIND and its line, USER
-// NAME, PASSWORD with the error line, LOG IN pinned at the bottom); the two-factor step (the code field, its line, the
+// open_ha_page: see home_assistant/ui/ha_page.h. HomeAssistant.dc.html: the form (a plain note at the top when a
+// log-out could not erase the saved login, URL with FIND and its line, USER NAME, PASSWORD with the error line, LOG IN
+// pinned at the bottom); the two-factor step (the code field, its line, the
 // number pad with VERIFY left of the 0); logged in (URL, USER NAME, STATUS, LOG OUT pinned at the bottom). Each field
 // is a button that opens its typing page (ui_kit::open_text_entry_page).
 #include "home_assistant/ui/ha_page.h"
@@ -64,6 +65,7 @@ lv_obj_t* add_foot(lv_obj_t* screen) {
 
 void build_form(HaPage& page, const ui_kit::Page& made, const HaPageCallbacks& callbacks) {
   lv_obj_t* column = made.column;
+  page.note = ui_kit::text(column, Role::body, {});
   add_label(column, CopyId::ha_url);
   lv_obj_t* url_row = ui_kit::line(column, Gap::in_line);
   lv_obj_set_width(url_row, LV_PCT(100));
@@ -90,6 +92,9 @@ void build_form(HaPage& page, const ui_kit::Page& made, const HaPageCallbacks& c
 }
 
 void update_form(const HaPage& page, const HaView& view) {
+  const bool is_note = view.error_place == HaView::ErrorPlace::top;
+  ui_kit::set_text(page.note, is_note ? view.error : std::string());
+  set_shown(page.note, is_note && !view.error.empty());
   set_field_text(page.url, view.url);
   set_field_text(page.username, view.username);
   set_field_text(page.password, view.has_password ? kPasswordDots : std::string_view());

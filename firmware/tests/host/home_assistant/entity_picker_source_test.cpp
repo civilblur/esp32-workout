@@ -202,4 +202,17 @@ TEST_CASE("entity_picker_source: a notify domain over 64 KB is too_large before 
   REQUIRE(skipped.has_value());
   REQUIRE(skipped->size() == 1);
   CHECK((*skipped)[0].entity_id == "notify.a");
+  // Nor is one whose nested field names "domain":"notify" (only the element's own leading key counts).
+  const std::string nested = R"([{"domain":"script","services":{"x":{"fields":{"target":{"domain":"notify"}},)"
+                             R"("name":")" + std::string(70 * 1024, 'x') +
+                             R"("}}},{"domain":"notify","services":{"a":{}}}])";
+  const auto nested_skipped = home_assistant::parse_notify_options(nested);
+  REQUIRE(nested_skipped.has_value());
+  REQUIRE(nested_skipped->size() == 1);
+  CHECK((*nested_skipped)[0].entity_id == "notify.a");
+  // The notify domain itself is refused, spaces and all.
+  const auto spaced = home_assistant::parse_notify_options(R"([ { "domain" : "notify", "services":{"a":{"name":")" +
+                                                           std::string(70 * 1024, 'x') + R"("}}}])");
+  REQUIRE(!spaced.has_value());
+  CHECK(spaced.error() == Error::too_large);
 }

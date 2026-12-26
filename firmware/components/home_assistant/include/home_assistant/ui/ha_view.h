@@ -27,8 +27,9 @@ struct HaEntry {
 struct HaView {
   enum class Mode { form, two_factor, logged_in };
   // Where the error line goes: under URL with the URL field in warn; under PASSWORD with both credential fields in
-  // warn, or without (form); under the two-factor code with it in warn.
-  enum class ErrorPlace { none, url, credentials, form, code };
+  // warn, or without (form); under the two-factor code with it in warn; top: a plain note (not warn) at the top of the
+  // form (a log-out that could not erase the saved login).
+  enum class ErrorPlace { none, url, credentials, form, code, top };
 
   Mode mode = Mode::form;
   std::string url;       // the form's as typed; logged in, the session's

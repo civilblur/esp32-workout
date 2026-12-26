@@ -49,6 +49,7 @@ COPY(address_invalid, "Not a server address", "Not a server address", "Not a ser
 // Settings → Home Assistant (GLOSSARY "Home Assistant page", HomeAssistant.dc.html): the row, the login form, the
 // two-factor step, the logged-in page and its log-out confirm; the Home Assistant status words. ha_refused's {0} is
 // Home Assistant's own reason, as it sends it (only when it sent one; else ha_login_failed). The label above the status is sync_status.
+// ha_erase_failed is a plain note at the top of the form (the log-out is done), not an error under PASSWORD.
 COPY(home_assistant, "Home Assistant", "Home Assistant", "Home Assistant")
 COPY(ha_not_logged_in, "Not logged in", "Not logged in", "Not logged in")
 COPY(ha_url, "URL", "URL", "URL")
@@ -72,11 +73,11 @@ COPY(ha_certificate, "Home Assistant's certificate isn't trusted", "Home Assista
 COPY(ha_wrong_login, "Wrong user name or password", "Wrong user name or password", "Wrong user name or password")
 COPY(ha_wrong_code, "Wrong code", "Wrong code", "Wrong code")
 COPY(ha_not_allowed, "User isn't allowed to log in", "User isn't allowed to log in", "User isn't allowed to log in")
-COPY(ha_login_expired, "Login took too long. Try again.", "Login took too long. Try again.", "Login took too long. Try again.")
+COPY(ha_login_expired, "Login took too long. Try again", "Login took too long. Try again", "Login took too long. Try again")
 COPY(ha_refused, "Home Assistant refused the login: {0}", "Home Assistant refused the login: {0}", "Home Assistant refused the login: {0}")
-COPY(ha_login_failed, "Login failed. Try again.", "Login failed. Try again.", "Login failed. Try again.")
-COPY(ha_save_failed, "Couldn't save the login. Try again.", "Couldn't save the login. Try again.", "Couldn't save the login. Try again.")
-COPY(ha_erase_failed, "Logged out. The stored login couldn't be erased.", "Logged out. The stored login couldn't be erased.", "Logged out. The stored login couldn't be erased.")
+COPY(ha_login_failed, "Login failed. Try again", "Login failed. Try again", "Login failed. Try again")
+COPY(ha_save_failed, "Login not saved. Try again", "Login not saved. Try again", "Login not saved. Try again")
+COPY(ha_erase_failed, "Logged out. The saved login couldn't be erased", "Logged out. The saved login couldn't be erased", "Logged out. The saved login couldn't be erased")
 // The entity picker (GLOSSARY "Entity picker", EntityPicker.dc.html): the pinned row, the segments (shown upper case;
 // BUTTON holds button and input_button; ACTIVE and AVAILABLE a media player picker's), the search field's CLEAR and
 // what shows in place of the rows (picker_too_many: Home Assistant's list is past the picker's caps) and under them
@@ -94,9 +95,9 @@ COPY(picker_available, "Available", "Available", "Available")
 COPY(picker_clear, "Clear", "Clear", "Clear")
 COPY(picker_loading, "Loading…", "Loading…", "Loading…")
 COPY(picker_nothing_matches, "Nothing matches", "Nothing matches", "Nothing matches")
-COPY(picker_empty, "None found in Home Assistant", "None found in Home Assistant", "None found in Home Assistant")
+COPY(picker_empty, "Nothing to choose from in Home Assistant", "Nothing to choose from in Home Assistant", "Nothing to choose from in Home Assistant")
 COPY(picker_log_in_first, "Log in to Home Assistant first", "Log in to Home Assistant first", "Log in to Home Assistant first")
-COPY(picker_too_many, "Too many entities to list", "Too many entities to list", "Too many entities to list")
+COPY(picker_too_many, "Too many to list", "Too many to list", "Too many to list")
 COPY(picker_search_for_more, "Search to see more", "Search to see more", "Search to see more")
 // The rows that open a picker (plan 6b, 6c); the simulator's pickers use them now.
 COPY(ha_presence_sensor, "Presence sensor", "Presence sensor", "Presence sensor")

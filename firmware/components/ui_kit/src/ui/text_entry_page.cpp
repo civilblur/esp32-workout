@@ -1,5 +1,6 @@
 // open_text_entry_page: DESIGN-LANGUAGE's "Edit" page for typing a text. The header is ‹ BACK with no title, then the
 // label, the field and the keyboard pinned to the bottom, whose return key is the only way to finish.
+#include <algorithm>
 #include <utility>
 
 #include "copy/copy.h"
@@ -59,9 +60,11 @@ lv_obj_t* open_text_entry_page(const TextEntrySpec& spec) {
   ReturnKey done{spec.return_word,
                  [textarea, on_done = spec.on_done] {
                    if (!on_done) return;
-                   // Moved on, never copied: a password typed here has no copy left behind in this closure.
+                   // on_done gets its own copy, then this closure's is overwritten: a password typed here leaves no
+                   // bytes behind (a move would, for a short one, in the string's own small buffer).
                    run_later([on_done, typed = std::string(lv_textarea_get_text(textarea))]() mutable {
-                     on_done(std::move(typed));
+                     on_done(typed);
+                     std::fill(typed.begin(), typed.end(), '\0');
                    });
                  },
                  [max_bytes, allows_empty](std::string_view typed) {

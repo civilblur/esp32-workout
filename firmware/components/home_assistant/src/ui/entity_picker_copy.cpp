@@ -126,6 +126,7 @@ EntityPickerView make_entity_picker_view(const PickerSpec& spec, const PickerEnt
       view.action_text = get_words(CopyId::try_again);
       return view;
     case PickerLoad::too_large:
+      view.has_search = false;  // nothing was loaded to search
       view.notice = get_words(CopyId::picker_too_many);
       view.is_notice_warn = true;
       view.action = EntityPickerView::Action::try_again;
@@ -149,24 +150,43 @@ EntityPickerView make_entity_picker_view(const PickerSpec& spec, const PickerEnt
   const Segments segments = make_segments(spec, entry);
   view.segments = segments.labels;
   view.selected_segment = segments.selected;
-  const EntityFilter filter{.search_text = entry.search_text, .player_state = segments.player};
-  for (size_t index = 0; index < entry.options.size(); ++index) {
+  const EntityFilter filter{.search_text = entry.search_text, .domain = {}, .player_state = segments.player};
+  const auto is_shown = [&](const EntityOption& option) {
+    return is_option_matching(option, filter) &&
+           (segments.kind == nullptr || is_in_kind(*segments.kind, get_entity_domain(option.entity_id)));
+  };
+  const auto is_selected = [&](const EntityOption& option) {
+    return entry.selected_id == std::string_view(option.entity_id);
+  };
+  const auto make_row = [&](size_t index) {
     const EntityOption& option = entry.options[index];
-    if (!is_option_matching(option, filter)) continue;
-    if (segments.kind != nullptr && !is_in_kind(*segments.kind, get_entity_domain(option.entity_id))) continue;
+    return PickerRow{.name = std::string(option.name),
+                     .entity_id = std::string(option.entity_id),
+                     .state_text = spec.shows_states ? std::string(to_entity_state_text(option.state)) : "",
+                     .is_selected = is_selected(option),
+                     .option_index = index};
+  };
+  for (size_t index = 0; index < entry.options.size(); ++index) {
+    if (!is_shown(entry.options[index])) continue;
     if (view.rows.size() == kPickerRowsMax) {
       view.more_text = get_words(CopyId::picker_search_for_more);
+      // The chosen entity is always shown: past the window, it takes the last row.
+      if (!std::ranges::any_of(view.rows, &PickerRow::is_selected)) {
+        for (size_t rest = index; rest < entry.options.size(); ++rest) {
+          if (is_selected(entry.options[rest]) && is_shown(entry.options[rest])) {
+            view.rows.back() = make_row(rest);
+            break;
+          }
+        }
+      }
       break;
     }
-    view.rows.push_back({.name = std::string(option.name),
-                         .entity_id = std::string(option.entity_id),
-                         .state_text = spec.shows_states ? std::string(to_entity_state_text(option.state)) : "",
-                         .is_selected = entry.selected_id == std::string_view(option.entity_id),
-                         .option_index = index});
+    view.rows.push_back(make_row(index));
   }
   // The search found the pinned row: that is a match, no "Nothing matches" under it.
-  const bool is_pinned_found = !view.pinned_label.empty() && !entry.search_text.empty() &&
-                               is_lead_matching(view.pinned_label, {.search_text = entry.search_text});
+  const bool is_pinned_found =
+      !view.pinned_label.empty() && !entry.search_text.empty() &&
+      is_lead_matching(view.pinned_label, {.search_text = entry.search_text, .domain = {}, .player_state = {}});
   if (view.rows.empty() && !is_pinned_found) view.notice = get_words(CopyId::picker_nothing_matches);
   return view;
 }

@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -196,7 +197,7 @@ TEST_CASE("entity_picker_view: logged out asks to log in first, without a search
 
 TEST_CASE("entity_picker_view: Home Assistant listing none of the kind says so, nothing to search") {
   const EntityPickerView view = make_entity_picker_view(make_presence_spec(), make_loaded({}));
-  CHECK(view.notice == "None found in Home Assistant");
+  CHECK(view.notice == "Nothing to choose from in Home Assistant");
   CHECK(!view.has_search);
   CHECK(view.pinned_label == "None");
 }
@@ -235,8 +236,9 @@ TEST_CASE("entity_picker_view: a state without a copy word shows nothing") {
 TEST_CASE("entity_picker_view: a list past the caps says so truthfully, with TRY AGAIN") {
   CHECK(home_assistant::to_failed_load(Error::too_large) == PickerLoad::too_large);
   const EntityPickerView view = make_entity_picker_view(make_runs_spec(), {.load = PickerLoad::too_large});
-  CHECK(view.notice == "Too many entities to list");
+  CHECK(view.notice == "Too many to list");
   CHECK(view.is_notice_warn);
+  CHECK(!view.has_search);  // nothing loaded to search
   CHECK(view.action == EntityPickerView::Action::try_again);
   CHECK(view.rows.empty());
 }
@@ -274,4 +276,29 @@ TEST_CASE("entity_picker_view: the pinned row is not one of the 60") {
   CHECK(view.pinned_label == "None");
   CHECK(view.rows.size() == 60);
   CHECK(view.more_text == "Search to see more");
+}
+
+TEST_CASE("entity_picker_view: the chosen entity past the 60 rows takes the last row") {
+  std::vector<EntityOption> scripts;
+  for (int index = 0; index < 100; ++index) {
+    const std::string number = (index < 10 ? "0" : "") + std::to_string(index);
+    scripts.push_back(make_option("script.s" + number, "Script " + number));
+  }
+  PickerEntry entry = make_loaded(scripts);
+  entry.selected_id = "script.s80";
+  EntityPickerView view = make_entity_picker_view(make_runs_spec(), entry);
+  REQUIRE(view.rows.size() == 60);
+  CHECK(view.rows[58].option_index == 58);
+  CHECK(view.rows[59].option_index == 80);
+  CHECK(view.rows[59].is_selected);
+  CHECK(view.more_text == "Search to see more");
+  entry.selected_id = "script.s30";  // inside the window: the rows as they are
+  view = make_entity_picker_view(make_runs_spec(), entry);
+  REQUIRE(view.rows.size() == 60);
+  CHECK(view.rows[30].is_selected);
+  CHECK(view.rows[59].option_index == 59);
+  entry.selected_id = "script.s80";  // the search leaves it out: not added
+  entry.search_text = "Script 1";
+  view = make_entity_picker_view(make_runs_spec(), entry);
+  CHECK(std::ranges::none_of(view.rows, &home_assistant::PickerRow::is_selected));
 }

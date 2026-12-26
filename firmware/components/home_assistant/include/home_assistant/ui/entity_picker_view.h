@@ -47,7 +47,7 @@ struct EntityPickerView {
   enum class Action { none, try_again, log_in };
 
   std::string title;
-  bool has_search = true;  // not when logged out, nor when Home Assistant lists none
+  bool has_search = true;  // not when logged out, nor when Home Assistant lists none or too many
   std::string search_placeholder;
   std::string search_text;
   std::string clear_text;              // the field's CLEAR, shown while it holds text

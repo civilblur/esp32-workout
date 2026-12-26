@@ -12,9 +12,9 @@
 //   picker.cleared     CLEAR: the field empty again, every row back
 //   picker.loading     Home Assistant not answering yet: Loading…
 //   picker.failed      Home Assistant unreachable: Can't reach Home Assistant, TRY AGAIN
-//   picker.too_large   /api/states over 2 MB: refused without a crash, Too many entities to list, TRY AGAIN
+//   picker.too_large   /api/states over 2 MB: refused without a crash, Too many to list, TRY AGAIN, no search field
 //                      (Review Focus 6a)
-//   picker.retried     TRY AGAIN after the reply fits again: the rows
+//   picker.retried     TRY AGAIN after the reply fits again: the rows, the search field back
 //   picker.many        100 more scripts: 60 rows, then Search to see more (R33)
 //   picker.many_searched  the same, searched: an entity past the 60 found
 //   picker.logged_out  no session: Log in to Home Assistant first, LOG IN, no search field
@@ -284,6 +284,7 @@ void open_too_large() {
   expect_no_text(get_words(copy::CopyId::ha_cant_reach));
   expect_text(get_words(copy::CopyId::try_again));
   expect_no_text("Workout music");
+  expect_no_text(get_words(copy::CopyId::search));  // nothing loaded to search
   check_page("picker too large");
 }
 
@@ -294,6 +295,7 @@ void open_retried() {
   settle(kAnswerMs);
   expect_text("Workout music");
   expect_no_text(get_words(copy::CopyId::try_again));
+  expect_text(get_words(copy::CopyId::search));
   check_page("picker retried");
 }
 

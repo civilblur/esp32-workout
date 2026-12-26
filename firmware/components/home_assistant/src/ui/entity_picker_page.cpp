@@ -1,7 +1,7 @@
 // open_entity_picker: see home_assistant/ui/entity_picker_page.h. EntityPicker.dc.html: the header (the title, ×), the
 // search field (CLEAR while it holds text), the segments (ALL first; sideways scrolling), the pinned None row, then
 // the rows (name, entity id, state where the spec shows states, the check on the chosen one) or a notice in their
-// place (Loading…, Nothing matches, Can't reach Home Assistant or Too many entities to list with TRY AGAIN, Log in to
+// place (Loading…, Nothing matches, Can't reach Home Assistant or Too many to list with TRY AGAIN, Log in to
 // Home Assistant first with LOG IN); at most kPickerRowsMax rows, then Search to see more. The keyboard docks across
 // the screen's bottom (ui_kit::open_search_layer).
 #include "home_assistant/ui/entity_picker_page.h"
@@ -188,7 +188,8 @@ void free_state(lv_event_t* e) { delete static_cast<std::shared_ptr<PickerState>
 void open_entity_picker(lv_obj_t* screen, const EntityPickerPorts& ports, const PickerSpec& spec,
                         std::optional<std::string> selected_id,
                         std::function<void(std::optional<EntityOption>)> on_pick) {
-  auto state = std::make_shared<PickerState>(PickerState{.ports = ports, .spec = spec, .on_pick = std::move(on_pick)});
+  auto state = std::make_shared<PickerState>(PickerState{
+      .ports = ports, .spec = spec, .entry = {}, .on_pick = std::move(on_pick), .layer = {}, .segments = {}});
   state->entry.selected_id = std::move(selected_id);
   const EntityPickerView first = make_entity_picker_view(state->spec, state->entry);
   const StateRef weak = state;
