@@ -39,6 +39,11 @@ the dim fade.
   23:00–07:00). The row reads `23:00–07:00` or `Off`. While the clock is not set the screen counts as on ("The schedule
   starts once the clock is set."); equal times keep it on. A schedule that puts now into the sleep hours opens the
   wake window first, so the page doesn't go black while it is set.
+- **The sleep hours beginning** (OFF FROM, or the clock first set inside them) while the screen is lit keep it for
+  the wake window from the last touch, so it never goes black under a moving finger (new here: esp32-music-display
+  goes dark at once). A start inside the sleep hours is dark at once.
+- **HOME's first show** counts as the last touch: the boot and a Wi-Fi join may take longer than a short Screen off
+  after.
 - **A touch on a dark screen** only wakes it: the wake overlay (black, on LVGL's top layer) takes the press; the finger
   must lift before anything else takes a touch. A touch on a dimmed screen undims it and still acts.
 - **Alert wakes**: the session's rest running out; a reminder or heads-up banner that comes up by itself on HOME,
@@ -86,4 +91,12 @@ end), the HOME controller (banner wake), `AppPorts::screen`. Host tests `tests/h
 
 `display.settings_rows`, `display.settings_rows.notice`, `display.brightness`, `display.brightness.slide`,
 `display.auto_dim`, `display.auto_dim.never`, `display.auto_dim.off_first`, `display.auto_dim.sleep_off`,
-`display.sleep`, `display.sleep.off`, `display.sleep.clock_not_set`, `display.dark`; walk `display.wake_overlay`.
+`display.sleep`, `display.sleep.off`, `display.sleep.clock_not_set`, `display.dark`, `display.session_kept_on` (a
+rest past Screen off after in the sleep hours stays lit, one alert wake, ‹ HOME lets go: lit 30 s, then dark),
+`display.banner_wakes`, `display.banner_sleep_hours`; walk `display.wake_overlay`.
+
+## For the owner
+
+- At Brightness 10 % auto-dim's lowest level (5 %) is barely darker on the backlight curve (5.15 % against 5.00 % of
+  the LED's power; 15 %: 5.67 %). The page still says "Fades to 5 %". The same constants as esp32-music-display:
+  raise the brightness floor, or lower the lowest level?
