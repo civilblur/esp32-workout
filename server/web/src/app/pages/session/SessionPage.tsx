@@ -38,7 +38,12 @@ export function SessionPage({ route }: { route: SessionRoute }) {
   const state = running ? words.inProgress : words.notStarted;
   const exercise = model.rows[model.selected]?.exercise;
   const layer = opened && opened.exerciseId === exercise?.id ? opened.layer : null;
-  const openLayer = (next: SessionLayer) => exercise && setOpened({ layer: next, exerciseId: exercise.id });
+  const openLayer = (next: SessionLayer) => {
+    if (!exercise) return;
+    // Pinned: a set arriving meanwhile must not move the selection from under the layer.
+    model.select(model.selected);
+    setOpened({ layer: next, exerciseId: exercise.id });
+  };
   const close = () => setOpened(null);
   const formProps = { model, needsTap, maySleep: wakeLock === 'unavailable', layer, onOpenLayer: openLayer };
   return (

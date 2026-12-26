@@ -471,7 +471,9 @@ export const copy = {
     tapForAlarm: 'Tap anywhere to hear the rest alarm.',
     screenMaySleep: 'The screen may sleep. Open the app at its https:// address to keep it on.',
     howTo: {
-      open: (name: string) => `How to do ${name}: picture, note and steps`,
+      open: (name: string) => `How to do ${name.toLowerCase()}: picture, note and steps`,
+      label: (name: string) => `How to do ${name.toLowerCase()}`,
+      close: 'Close how to',
       title: (name: string) => `HOW TO · ${name.toUpperCase()}`,
       note: 'NOTE',
       steps: 'STEPS',
@@ -479,7 +481,10 @@ export const copy = {
       editSteps: 'EDIT STEPS',
     },
     dumbbell: {
-      open: (kg: string) => `Show how to load the dumbbell for ${kg} kg`,
+      // Starts with the button's visible word (WCAG 2.5.3, ruling R15).
+      open: (kg: string) => `Weight, show how to load the dumbbell for ${kg} kg`,
+      label: 'Dumbbell load',
+      close: 'Close the dumbbell load',
       title: 'DUMBBELL LOAD',
       entered: 'ENTERED',
       loaded: 'LOADED',

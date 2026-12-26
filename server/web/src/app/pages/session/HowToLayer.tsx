@@ -11,12 +11,18 @@ import { hrefOf, openInApp } from '../../router';
 const words = copy.session.howTo;
 
 /** A typed number at the start of a step: it hangs left of the step's wrapped lines. */
-const NUMBERED = /^(\d+[.)])\s*(.*)$/;
+const NUMBERED = /^(\d+[.)])\s+(.*)$/;
 
 export function HowToLayer({ exercise, open, onClose }: { exercise: Exercise; open: boolean; onClose: () => void }) {
   const steps = <Steps exercise={exercise} />;
   return (
-    <SbLayer open={open} title={words.title(exercise.name)} onClose={onClose}>
+    <SbLayer
+      open={open}
+      title={words.title(exercise.name)}
+      aria-label={words.label(exercise.name)}
+      closeLabel={words.close}
+      onClose={onClose}
+    >
       <SbBox data-part="top" direction="row" gap="md" align="start">
         <div className="flex-none border border-sb-outline">
           <ExercisePicture

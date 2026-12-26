@@ -151,6 +151,7 @@ names only and never appear in a token name.
 | `footer` | The free slot fixed under a layer's body |
 | `lessLabel`, `moreLabel`, `confirmLabel` | The names of the −, + and action buttons (regions `less`, `more`, `confirm`) |
 | `menu` | A split button's menu: its items (`role="menuitem"`) in a free slot |
+| `closeLabel` | The read-out name of a layer's ×, where "Close" does not say enough |
 | `menuLabel` | The read-out name of a split button's chevron part and of its menu |
 | `menuDisabled` | A split button's chevron part opens nothing |
 | `titleLabel`, `titleLabelTone` | A label over a page's title (IN PROGRESS), and its colour role |

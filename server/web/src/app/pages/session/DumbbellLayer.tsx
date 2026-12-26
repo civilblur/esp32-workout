@@ -10,7 +10,7 @@ import type { Exercise } from '../../../model/records';
 import { useSnapshot } from '../../../model/ReplicaProvider';
 import { copy } from '../../copy';
 import { DumbbellDrawing } from '../../graphics/DumbbellDrawing';
-import { loadLine } from '../equipment/equipmentDraft';
+import { loadLine, platesText } from '../equipment/equipmentDraft';
 
 const words = copy.session.dumbbell;
 
@@ -18,7 +18,6 @@ const words = copy.session.dumbbell;
 const DEFAULT_DUMBBELLS = 2;
 
 const sideKg = (handleG: number, loadedG: number) => formatKg((loadedG - handleG) / 2);
-const platesText = (plates: number[]) => plates.map(formatKg).join(' + ');
 
 export interface DumbbellLayerProps {
   exercise: Exercise;
@@ -31,7 +30,7 @@ export interface DumbbellLayerProps {
 
 export function DumbbellLayer({ open, onClose, ...rest }: DumbbellLayerProps) {
   return (
-    <SbLayer open={open} title={words.title} onClose={onClose}>
+    <SbLayer open={open} title={words.title} aria-label={words.label} closeLabel={words.close} onClose={onClose}>
       <Load {...rest} onClose={onClose} />
     </SbLayer>
   );

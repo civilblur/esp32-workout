@@ -1,10 +1,22 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 
 import { setTestWidth } from '../../../../test/setup';
 import { seedRecords } from '../../../../test/snapshot';
 import type { PulledRecord } from '../../../api/types';
 
-import { open, row, SHOULDER_PRESS, sessionClock, weight, words } from './renderSession.test-helper';
+import {
+  DEADLIFTS,
+  id,
+  NOON_23_DEC,
+  open,
+  outbox,
+  row,
+  runningNow,
+  SHOULDER_PRESS,
+  sessionClock,
+  weight,
+  words,
+} from './renderSession.test-helper';
 
 sessionClock();
 
@@ -21,7 +33,7 @@ async function openShoulderPress(data: Record<string, unknown> = {}) {
 }
 
 const howToButton = () => screen.getByRole('button', { name: words.howTo.open('Shoulder press') });
-const howTo = () => screen.getByRole('dialog', { name: 'HOW TO · SHOULDER PRESS' });
+const howTo = () => screen.getByRole('dialog', { name: 'How to do shoulder press' });
 const dumbbellButton = (kg: string) => screen.getByRole('button', { name: words.dumbbell.open(kg) });
 const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
@@ -67,8 +79,9 @@ test('without steps: "No steps yet." and EDIT STEPS links to the exercise', asyn
 
 test('the dumbbell layer shows the load and USE takes the other one', async () => {
   const { user } = await openShoulderPress({ weight_g: 8000 });
+  expect(dumbbellButton('8')).toHaveAccessibleName('Weight, show how to load the dumbbell for 8 kg');
   await user.click(dumbbellButton('8'));
-  const layer = within(screen.getByRole('dialog', { name: 'DUMBBELL LOAD' }));
+  const layer = within(screen.getByRole('dialog', { name: 'Dumbbell load' }));
   expect(layer.getByText('LOADED').parentElement).toHaveTextContent('LOADED8.25KG');
   expect(layer.getByText('EACH SIDE 3.5 KG: 2.5 + 0.5 + 0.5')).toBeInTheDocument();
   expect(layer.getByText('Dumbbell handle, 1.25 kg')).toBeInTheDocument();
@@ -96,13 +109,17 @@ test("a barbell exercise's WEIGHT opens nothing", async () => {
 
 test('× is the only exit', async () => {
   const { user } = await openShoulderPress();
-  for (const trigger of [howToButton, () => dumbbellButton('0')]) {
+  const layers = [
+    { trigger: howToButton, close: 'Close how to' },
+    { trigger: () => dumbbellButton('0'), close: 'Close the dumbbell load' },
+  ];
+  for (const { trigger, close } of layers) {
     await user.click(trigger());
     const dialog = screen.getByRole('dialog');
     // A press beside the panel changes nothing.
     await user.click(dialog);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await user.click(within(dialog).getByRole('button', { name: close }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await user.click(trigger());
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
@@ -115,4 +132,24 @@ test('an open layer stays over a change of width', async () => {
   await user.click(howToButton());
   setTestWidth(400);
   expect(howTo()).toBeInTheDocument();
+});
+
+test('a step is split only at a typed number and a space; other lines stay whole', async () => {
+  const { user } = await openShoulderPress({ how: '2.5 kg plates go on first.\nThen press.\n3) Lower.' });
+  await user.click(howToButton());
+  const steps = within(howTo()).getAllByRole('listitem');
+  expect(steps.map((step) => [...step.children].map((part) => part.textContent))).toEqual([
+    ['2.5 kg plates go on first.'],
+    ['Then press.'],
+    ['3)', 'Lower.'],
+  ]);
+});
+
+test('an open layer stays on its exercise when the set that completes it arrives', async () => {
+  const { user } = await open({ records: runningNow([{ exercise: DEADLIFTS }, { exercise: DEADLIFTS }]) });
+  await user.click(screen.getByRole('button', { name: words.howTo.open('Deadlifts') }));
+  const third = { session_id: id(500), exercise_id: DEADLIFTS, set_no: 3, weight_g: 10_000, reps: 8 };
+  await act(() => outbox.enqueue([{ id: id(900), kind: 'set', patch: { ...third, logged_at_ms: NOON_23_DEC } }]));
+  expect(screen.getByRole('dialog', { name: 'How to do deadlifts' })).toBeInTheDocument();
+  expect(row('Deadlifts, 3 of 3 sets, shown')).toBeInTheDocument();
 });
