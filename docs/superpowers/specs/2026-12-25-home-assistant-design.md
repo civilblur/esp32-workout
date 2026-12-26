@@ -168,7 +168,7 @@ light is off*). The entity choices and the reference max are in the Home Assista
 light's name, shown once Home Assistant is logged in) opens the light follow page: otherwise a person without a
 reference light could never reach it (UX review 2026-12-25)),
 `Auto-dim` (page: AFTER, DIM BY, SLEEP HOURS ONLY; the mockup's `Dim after` stepper can't hold A3's level;
-pick 3, provisional, controller's pick 2026-12-25, owner to confirm), `Screen off after` (stepper over 30 S … 120 MIN, ALWAYS ON), `Sleep` (page: the `Sleep schedule`
+pick 3, provisional, controller's pick 2026-12-25, owner to confirm), `Screen off after` (stepper over 30 s … 120 min, then Never for always on: "Always on" did not fit the stepper, sim 2026-12-25), `Sleep` (page: the `Sleep schedule`
 switch, OFF FROM, TO in whole minutes (the sibling projects' time wheels, owner 2026-12-13; was 5 min steps), STAY ON
 WHILE SOMEONE IS THERE when a sensor is set), `Wake on presence` (page: the sensor via the picker,
 NEVER pinned). The light follow page as `LightFollow.dc.html`: REFERENCE LIGHT, REFERENCE MAX, SCREEN FLOOR, SCREEN
