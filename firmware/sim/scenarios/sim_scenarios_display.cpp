@@ -236,6 +236,7 @@ void open_sleep_clock_not_set() {
 // The sleep hours now: dark, the overlay over the page.
 void open_dark() {
   open_screen_section();
+  lv_tick_inc(60'000);  // nobody touched the screen for a minute: past the wake window the sleep hours' start keeps
   get_screen().write_schedule({true, 9 * 60, 10 * 60});
   settle();
   expect(!get_screen().is_backlight_on(), "the screen is lit in the sleep hours");
