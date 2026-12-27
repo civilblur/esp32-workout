@@ -1,6 +1,7 @@
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
+import { FakeSocket } from '../../test/fakeSocket';
 import { ApiError, type ApiClient } from '../api/client';
 import type { ChangesPage, WebWrite } from '../api/types';
 import { memoryStore } from './localStore';
@@ -201,4 +202,101 @@ test('the outbox sends when the browser is online again, the page is visible and
 test('the outbox hooks need the provider', () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   expect(() => renderHook(() => useOutbox())).toThrow('ReplicaProvider');
+});
+
+const channel = (changeNo: number) => ({ type: 'changes', change_no: changeNo, server_time_ms: 1 });
+
+/** The app open on a replica whose cursor is at 10. */
+async function withStream(page?: () => null) {
+  const at = (next: number): ChangesPage => ({ ...handle('Bar'), next });
+  const changes = vi.fn(() => Promise.resolve(at(10)));
+  const replica = new Replica({ changes } as unknown as ApiClient);
+  await replica.load();
+  changes.mockClear();
+  const Page = page ?? (() => null);
+  const view = render(<Page />, {
+    wrapper: ({ children }) => <ReplicaProvider replica={replica}>{children}</ReplicaProvider>,
+  });
+  const send = (changeNo: number) => act(async () => FakeSocket.last().send(channel(changeNo)));
+  return { at, changes, replica, view, send };
+}
+
+test('a changes message above the cursor pulls once; one at the cursor does not', async () => {
+  const { at, changes, replica, send } = await withStream();
+  expect(replica.getCursor()).toBe(10);
+  await send(10);
+  expect(changes).not.toHaveBeenCalled();
+  changes.mockResolvedValueOnce(at(12));
+  await send(12);
+  expect(changes.mock.calls).toEqual([[10, 500]]);
+  expect(replica.getCursor()).toBe(12);
+  await send(12);
+  expect(changes).toHaveBeenCalledTimes(1);
+});
+
+test('messages during a pull queue one more pull at most, and only when it left something out', async () => {
+  const { at, changes, send } = await withStream();
+  let answer: (page: ChangesPage) => void = () => {};
+  const held = () => new Promise<ChangesPage>((resolve) => (answer = resolve));
+  changes.mockImplementationOnce(held);
+  await send(11);
+  await send(12);
+  await send(13);
+  expect(changes).toHaveBeenCalledTimes(1);
+  changes.mockResolvedValueOnce(at(13));
+  await act(async () => answer(at(11)));
+  expect(changes).toHaveBeenCalledTimes(2);
+
+  changes.mockImplementationOnce(held);
+  await send(14);
+  await send(15);
+  await act(async () => answer(at(15)));
+  expect(changes).toHaveBeenCalledTimes(3);
+});
+
+test('a failed pull for a message is not repeated by itself, and the next message pulls again', async () => {
+  const { changes, send } = await withStream();
+  changes.mockRejectedValueOnce(new ApiError(0, 'offline', ''));
+  await send(11);
+  expect(changes).toHaveBeenCalledTimes(1);
+  await send(11);
+  expect(changes).toHaveBeenCalledTimes(2);
+});
+
+test('the stream closes with the app, as at a log-out', async () => {
+  const { view } = await withStream();
+  expect(FakeSocket.made).toHaveLength(1);
+  view.unmount();
+  expect(FakeSocket.last().closed).toBe(true);
+});
+
+test('a 4401 pulls, so the app hears that the session is over, and the stream stays closed', async () => {
+  vi.useFakeTimers();
+  const { changes } = await withStream();
+  changes.mockRejectedValueOnce(new ApiError(401, 'unauthorized', ''));
+  await act(async () => FakeSocket.last().drop(4401));
+  expect(changes).toHaveBeenCalledTimes(1);
+  await act(() => vi.advanceTimersByTimeAsync(45_000));
+  expect(FakeSocket.made).toHaveLength(1);
+});
+
+test('no 15 s refresh while the stream is open; the 60 s and visibility ones stay, and it is back when down', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  function Quick() {
+    useQuickRefresh();
+    return null;
+  }
+  const { changes } = await withStream(Quick);
+  await act(async () => FakeSocket.last().open());
+  await act(() => vi.advanceTimersByTimeAsync(60_000 - 1));
+  expect(changes).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(changes).toHaveBeenCalledTimes(1);
+  await act(async () => showPage('visible'));
+  expect(changes).toHaveBeenCalledTimes(2);
+
+  await act(async () => FakeSocket.last().drop());
+  await act(() => vi.advanceTimersByTimeAsync(QUICK_REFRESH_MS));
+  expect(changes).toHaveBeenCalledTimes(3);
 });
