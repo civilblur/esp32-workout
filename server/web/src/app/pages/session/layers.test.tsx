@@ -92,6 +92,32 @@ test('the dumbbell layer shows the load and USE takes the other one', async () =
   expect(weight()).toHaveAttribute('aria-valuenow', '7250');
 });
 
+test("ENTERED's − and + go to the next load the owned plates make, and the layer stays", async () => {
+  const { user } = await openShoulderPress({ weight_g: 8000 });
+  await user.click(dumbbellButton('8'));
+  const layer = within(screen.getByRole('dialog', { name: 'Dumbbell load' }));
+  const entered = layer.getByRole('spinbutton', { name: 'ENTERED' });
+  const less = layer.getByRole('button', { name: words.lowerWeight });
+  const more = layer.getByRole('button', { name: words.raiseWeight });
+  expect(entered).toHaveAttribute('aria-valuetext', '8 KG');
+  // From 8 kg, + takes what it loads: exact, so no other load and no USE; the plates make nothing heavier.
+  await user.click(more);
+  expect(entered).toHaveAttribute('aria-valuetext', '8.25 KG');
+  expect(layer.getByText('LOADED').parentElement).toHaveTextContent('LOADED8.25KG');
+  expect(layer.queryByRole('button', { name: /^USE / })).not.toBeInTheDocument();
+  expect(more).toHaveAttribute('aria-disabled', 'true');
+  // − steps by loads: 7.25, 6.25, 3.25 (two 0.5s a side), and the form's weight follows.
+  for (const kg of ['7.25', '6.25', '3.25', '2.25', '1.25']) {
+    await user.click(less);
+    expect(entered).toHaveAttribute('aria-valuetext', `${kg} KG`);
+    expect(layer.getByText('LOADED').parentElement).toHaveTextContent(`LOADED${kg}KG`);
+  }
+  expect(less).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  await user.click(layer.getByRole('button', { name: 'Close the dumbbell load' }));
+  expect(weight()).toHaveAttribute('aria-valuenow', '1250');
+});
+
 test('plates that are not owned are named, and the nearest load is offered', async () => {
   const { user } = await openShoulderPress({ weight_g: 16_250 });
   await user.click(dumbbellButton('16.25'));

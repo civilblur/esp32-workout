@@ -27,6 +27,18 @@ export type Equipment = (typeof EQUIPMENT)[number];
 export const REST_ALARMS = ['off', 'chime', 'pulse', 'bell', 'triple_beep'] as const;
 export type RestAlarm = (typeof REST_ALARMS)[number];
 
+/**
+ * The device's record limits (`session/model/equipment.h`, `exercises/model/exercise.h`), so a wrong or
+ * hostile record never makes the dumbbell sums large: a plate weight past them reads as 0 (left out, never a real
+ * 100 kg plate), a handle weight past them as a handle you can't load with (weight and count 0), counts are held to
+ * them, and an exercise's dumbbells past them take the default.
+ */
+export const MAX_PLATE_WEIGHT_G = 100_000;
+export const MAX_PLATE_COUNT = 1_000;
+export const MAX_HANDLE_WEIGHT_G = 100_000;
+export const MAX_HANDLE_COUNT = 100;
+export const MAX_DUMBBELLS = 10;
+
 type Data = Record<string, unknown>;
 
 interface Base {
@@ -150,6 +162,11 @@ type Read<T> = (value: unknown) => T | undefined;
 const text: Read<string> = (v) => (typeof v === 'string' ? v : undefined);
 const whole: Read<number> = (v) => (typeof v === 'number' && Number.isSafeInteger(v) ? v : undefined);
 const positive: Read<number> = (v) => (whole(v) !== undefined && (v as number) > 0 ? (v as number) : undefined);
+const within =
+  (min: number, max: number): Read<number> =>
+  (v) =>
+    whole(v) !== undefined && (v as number) >= min && (v as number) <= max ? (v as number) : undefined;
+const held = (value: number, max: number) => Math.min(Math.max(value, 0), max);
 const flag: Read<boolean> = (v) => (typeof v === 'boolean' ? v : undefined);
 const list: Read<unknown[]> = (v) => (Array.isArray(v) ? v : undefined);
 const object = (v: unknown): Data => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Data) : {});
@@ -167,6 +184,9 @@ const restMoved: Read<Session['rest']> = (v) => {
   const end = whole(endsAtMs);
   return typeof setId === 'string' && end !== undefined ? { setId, endsAtMs: end } : undefined;
 };
+
+/** A weight no plate or handle can be reads as 0. */
+const realOr0 = (weightG: number, max: number) => (weightG >= 0 && weightG <= max ? weightG : 0);
 
 /** Takes the fields out of an object; a value leaves `rest` only when it parsed. */
 function reader(data: unknown) {
@@ -220,7 +240,7 @@ export function parseRecord(r: PulledRecord): Parsed | null {
           primary: take('primary', orNull(oneOf(MUSCLE_GROUPS)), null),
           secondary: take('secondary', list, []).flatMap((v) => oneOf(MUSCLE_GROUPS)(v) ?? []),
           equipment: take('equipment', oneOf(EQUIPMENT), 'machine'),
-          dumbbells: take('dumbbells', positive, null),
+          dumbbells: take('dumbbells', within(1, MAX_DUMBBELLS), null),
           weightG: take('weight_g', whole, 0),
           sets: take('sets', whole, 3),
           reps: take('reps', whole, 10),
@@ -290,19 +310,28 @@ export function parseRecord(r: PulledRecord): Parsed | null {
     case 'weight_chip':
       return {
         kind: r.kind,
-        value: { ...base, weightG: take('weight_g', whole, 0), count: take('count', whole, 0) },
+        value: {
+          ...base,
+          weightG: realOr0(take('weight_g', whole, 0), MAX_PLATE_WEIGHT_G),
+          count: held(take('count', whole, 0), MAX_PLATE_COUNT),
+        },
       };
-    case 'handle':
+    case 'handle': {
+      const name = take('name', text, '');
+      const weightG = take('weight_g', whole, 0);
+      const count = take('count', whole, 0);
+      const isReal = weightG >= 0 && weightG <= MAX_HANDLE_WEIGHT_G;
       return {
         kind: r.kind,
         value: {
           ...base,
-          name: take('name', text, ''),
-          weightG: take('weight_g', whole, 0),
-          count: take('count', whole, 0),
+          name,
+          weightG: isReal ? weightG : 0,
+          count: isReal ? held(count, MAX_HANDLE_COUNT) : 0,
           isDefault: take('is_default', flag, false),
         },
       };
+    }
     default:
       return null;
   }

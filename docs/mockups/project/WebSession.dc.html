@@ -339,16 +339,18 @@ button{cursor:pointer}
       </div>
       <div style="padding: 16px; display: flex; flex-direction: column">
 
-        <div style="display: flex; align-items: flex-end; gap: 16px">
-          <div style="display: flex; flex-direction: column; gap: 4px">
-            <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}">ENTERED</span>
-            <span style="display: flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums"><span style="font-size: 40px; font-weight: 300; line-height: 48px">8</span><span style="font-size: 15px; color: {{c.dim}}">KG</span></span>
+        <!-- ENTERED is a stepper (the form's, 208 px): - and + go to the next load the owned plates make (GLOSSARY "Dumbbell view"); the layer is too narrow for it beside LOADED, so LOADED is under it. Plate motion: docs/mockups/dumbbell-motion.html. -->
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}">ENTERED</span>
+          <div role="group" style="width: 208px; display: grid; grid-template-columns: 56px 1fr 56px; border: 1px solid {{c.line}}">
+            <button type="button" aria-label="Lower weight" style="width: 56px; height: 56px; padding: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+            <span role="spinbutton" aria-label="ENTERED" aria-valuetext="8 KG" style="display: flex; align-items: baseline; justify-content: center; align-self: center; gap: 4px; font-variant-numeric: tabular-nums"><span style="font-size: 40px; font-weight: 300; line-height: 48px">8</span><span style="font-size: 15px; color: {{c.dim}}">KG</span></span>
+            <button type="button" aria-label="Raise weight" style="width: 56px; height: 56px; padding: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
           </div>
-          <svg width="24" height="48" viewBox="0 0 24 48" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true"><path d="M2 24h19M16 19l5 5-5 5"></path></svg>
-          <div style="display: flex; flex-direction: column; gap: 4px">
-            <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}">LOADED</span>
-            <span style="display: flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums"><span style="font-size: 40px; font-weight: 300; line-height: 48px; color: {{c.accentText}}">8.25</span><span style="font-size: 15px; color: {{c.dim}}">KG</span></span>
-          </div>
+        </div>
+        <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}">LOADED</span>
+          <span style="display: flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums"><span style="font-size: 40px; font-weight: 300; line-height: 48px; color: {{c.accentText}}">8.25</span><span style="font-size: 15px; color: {{c.dim}}">KG</span></span>
         </div>
 
         <span style="margin-top: 12px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; line-height: 16px; color: {{c.dim}}; font-variant-numeric: tabular-nums">EACH SIDE 3.5 KG: 2.5 + 0.5 + 0.5</span>

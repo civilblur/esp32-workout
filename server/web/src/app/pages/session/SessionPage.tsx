@@ -92,6 +92,7 @@ export function SessionPage({ route }: { route: SessionRoute }) {
             open={layer === 'dumbbell'}
             onClose={close}
             onUse={model.setWeight}
+            onStep={model.setWeight}
           />
         </>
       )}

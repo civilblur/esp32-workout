@@ -130,12 +130,15 @@ const delaySteps = { stagger: 40, wave: 6 };
 
 /**
  * Cubic Bézier control points: `enter` slows into place, `exit` speeds away, `move` goes from one place to another
- * (the side menu's marker).
+ * (the side menu's marker), `settle` slows into place as the device's plates do (cubic ease-out, `1 − (1 − t)³`: the
+ * dumbbell drawing's plates, DESIGN-LANGUAGE "Motion").
  */
-const easingSteps: Record<'enter' | 'exit' | 'move', [number, number, number, number]> = {
+type EasingStep = 'enter' | 'exit' | 'move' | 'settle';
+const easingSteps: Record<EasingStep, [number, number, number, number]> = {
   enter: [0.2, 0, 0, 1],
   exit: [0.4, 0, 1, 1],
   move: [0.4, 0, 0.2, 1],
+  settle: [0.33, 1, 0.68, 1],
 };
 
 /** How much `on-surface` the state layer lays over a hovered control: the accent fade's faintest step. */
@@ -292,6 +295,10 @@ export function renderValuesTs(): string {
     constant('spaceValues', "Record<Exclude<SbSpacing, 'none'>, number>", spaceSteps),
     constant('durationValues', "Record<'short' | 'medium' | 'long', number>", durationSteps),
     constant('delayValues', "Record<'stagger' | 'wave', number>", delaySteps),
-    constant('easingValues', "Record<'enter' | 'exit' | 'move', [number, number, number, number]>", easingSteps),
+    constant(
+      'easingValues',
+      "Record<'enter' | 'exit' | 'move' | 'settle', [number, number, number, number]>",
+      easingSteps,
+    ),
   ].join('\n');
 }

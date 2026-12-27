@@ -9,6 +9,20 @@
 
 ### Added
 
+- The dumbbell drawing's plates slide on and off when the load changes, as on the board (DESIGN-LANGUAGE "Motion (web
+  app)", "Dumbbell plates"): `model/dumbbellMotion.ts` (the port of `ui_kit/dumbbell_motion.cpp`, its host tests
+  ported one to one) played with the Web Animations API by `app/graphics/dumbbellPlates.ts`. Reduced motion shows the
+  new load at once. `e2e/motion.spec.ts` records `Element.animate` and checks the plates on, off, retargeted mid-run,
+  the exact end, and nothing with reduced motion.
+- DUMBBELL LOAD's ENTERED is a stepper: − and + go to the next load the owned plates make (`findNextLoad`, the board's
+  `find_next_load`) and set the form's weight; the layer stays.
+- `SbStepper stepTo`: where a press goes when the numbers are not evenly apart.
+- `DumbbellDrawing cropped`: the middle of the dumbbell at every width, as on a phone; DUMBBELL LOAD uses it, so its
+  plates and their weights come out at the mockup's size on a wide page too (they were drawn at about 0.7). ENTERED
+  stands over LOADED there, the stepper at the session form's width.
+- The `settle` easing token (cubic ease-out, `--sb-easing-settle`), and `prefersMotion`, `durationValues` and
+  `easingValues` in the barrel.
+
 - `SbSplitButton coverFrom`: the open menu covers whole rows above the bar.
 - End to end: `e2e/session.spec.ts` walks logging on the web at both sizes (and runs the local store suite on IndexedDB
   in Chromium); `e2e/layout.spec.ts` checks the session and session detail pages, and the session page under the
@@ -91,6 +105,18 @@
 - A page's entrance lasts until the sections that came during it have played theirs (`useSbEntering` with a root).
 
 ### Changed
+
+- `planDumbbell` builds its sums as the board does since its security review: one layer per plate weight, counts split
+  into 1, 2, 4, … parts, no side copied per step, planned up to 500 kg past the handle, only the 32 heaviest plate
+  weights (the worst case the record limits allow stays under 1.5 M steps, pinned by a test). Its `handleG` is the
+  handle's weight held to 0–100 kg.
+- The dumbbell drawing's bare handle: its shaft now ends at the mockup's 112 units, as a loaded one with up to three
+  plates does (it reached out to 88, past every plate it could hold), so the shaft's end stands still when the first
+  plate goes on.
+- DUMBBELL LOAD plans once per weight, handle, plates and dumbbells, not on every render.
+- Records read with the board's limits: a plate weight outside 0–100 kg reads as 0 (left out), a plate count is held to
+  0–1000, a handle weight outside 0–100 kg makes the handle weight and count 0, a handle count is held to 0–100, and an
+  exercise's dumbbells past 10 take the default.
 
 - A phone's routine editor: REORDER's DONE is a plain button; SAVE is the only filled one.
 - Wide, a page's header (title, status, actions) stays at the top of the content as it scrolls, as the phone's top bar
