@@ -781,14 +781,15 @@ section; nothing else depends on it.
 
 ### Task 6e-1: URL, secrets and the session file
 
-**Owner, 2026-12-27 (binding):** "Can i place the login in an env for now?" The server also takes its Home Assistant
-login from the environment: `WORKOUTD_HA_URL` and `WORKOUTD_HA_TOKEN` (a Home Assistant long-lived access token,
-made under the owner's HA profile → Security), set in the git-ignored `server/.env` that `compose.yaml` reads
-(`env_file`, optional: the server starts without it). When both are set they win over the session file and the web
-login is not needed (Settings → HOME ASSISTANT shows "from the server's settings", with no log out). The token is a
-`Secret`: never logged, never sent to the browser, never in a backup or an error body. A long-lived token is not
-refreshed; a 401 shows "the server's token was refused". Tests: env read, precedence over the file, `Debug` = `***`,
-the env token absent from logs and API replies.
+**Owner, 2026-12-27 (binding):** "Can i place the login in an env for now?" … "my login is local only anyway so no
+worries, so i use login details as normal". The server also takes its Home Assistant login from the git-ignored
+`server/.env` (made, mode 0600, the owner fills it in): `WORKOUTD_HA_URL`, `WORKOUTD_HA_USERNAME`,
+`WORKOUTD_HA_PASSWORD`; `compose.yaml` reads it with an optional `env_file`. With all three set and no valid session
+file, the server runs the same login flow as the web login (6e-2) with them and writes the session file; refresh as
+usual. A two-factor step or a refused login shows on Settings → HOME ASSISTANT ("the server's login was refused"),
+never retried in a loop. While the env login is set, Settings shows "from the server's settings" and no log out. The
+password is a `Secret`: never logged, never sent to the browser, never in a backup or an error body. Tests: env read,
+login with a fake Home Assistant, precedence, `Debug` = `***`, the password absent from logs and API replies.
 
 **Files:**
 - Modify: `server/Cargo.toml` (`reqwest` no default features + `rustls-tls`, `json`; `tokio-tungstenite` with `rustls-tls-webpki-roots`), run `server/tools/vendor.sh`

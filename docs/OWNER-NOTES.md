@@ -108,6 +108,7 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
 - 2026-12-27: "let it auto stop the alarm after 10s": every rest alarm (the board's, the web's and the Home Assistant
   speaker announcement) stops on its own 10 s after it starts; a tap stops it sooner. "and expose this as an option":
   a setting (settings record `rest_alarm_stop_s`: 5, 10 default, 30, or 0 = until tapped) on the board and the web.
-- 2026-12-27: "Can i place the login in an env for now?": yes, for the server (web) side only: a Home Assistant
-  long-lived access token in the git-ignored `server/.env` (`WORKOUTD_HA_URL`, `WORKOUTD_HA_TOKEN`). Plan 6e reads it;
-  the board keeps its own login. Never commit the file; agents never print it.
+- 2026-12-27: "Can i place the login in an env for now?" and "my login is local only anyway so no worries, so i use
+  login details as normal. Create the file for me and i'll fill it out": `server/.env` (git-ignored, 0600) holds
+  `WORKOUTD_HA_URL`, `WORKOUTD_HA_USERNAME`, `WORKOUTD_HA_PASSWORD` for the server (web) side; plan 6e reads it. The
+  board keeps its own login. Never commit the file; agents never print it.
