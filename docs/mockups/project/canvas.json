@@ -475,6 +475,14 @@
       "w": 480,
       "x": 7280,
       "y": 1120
+    },
+    "RestAlarm.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Rest alarm on Home Assistant",
+      "w": 480,
+      "x": 7840,
+      "y": 1120
     }
   },
   "createdOnFiles": {
@@ -594,7 +602,8 @@
     "WakeOnPresence.dc.html",
     "TriggerButtons.dc.html",
     "TriggerEdit.dc.html",
-    "NotifyPicker.dc.html"
+    "NotifyPicker.dc.html",
+    "RestAlarm.dc.html"
   ],
   "pages": [
     {
