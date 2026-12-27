@@ -1,6 +1,16 @@
 # Resume point
 
-Updated 2026-12-26: plan 6b (screen rules: light follow and presence) merged to main (79eb084), pushed.
+Updated 2026-12-27: web dumbbell plate motion merged (a8ae668); the real server runs image `sibyl-workoutd:a8ae668`
+  (merge checks: npm check 1268, e2e 118/118, docker + SMOKE OK). Plan 5b (logging on the web) merged (58a6b13). Checks on the merge, through the queue: firmware host suite, `cargo test`, `npm run check`
+  (1229), `npm run e2e` 116/116 (incl. the offline reload), docker build + SMOKE OK. 👉 Owner walk on the phone over
+  `tailscale serve` (HTTPS): log a set, airplane mode on, log another, close the tab, open it, airplane mode off; both
+  sets show in Stats once each, the rest alarm sounds, the screen stays on during a rest. Rulings R1–R24, UX1–UX13 in
+  the plan-5b report (ledger `.superpowers/sdd/2026-12-25-web-session/`). Dumbbell plate motion (board) merged (b82c650) and flashed: boot to HOME, 0 crashes,
+  synced, `ha: socket auth ok`, memory at 30 s internal free 120555 / lowest 118423. 👉 Owner look: a session with a
+  dumbbell exercise → DUMBBELL LOAD → tap − and + (ENTERED now steps by loads your plates make; plates slide on and
+  off in 300 ms). The web part follows plan 5b (port `ui_kit/dumbbell_motion.cpp` and `find_next_load`; the web's
+  `model/dumbbell.ts` has the old quadratic table and `model/records.ts` needs the same record limits).
+Before: plan 6b (screen rules: light follow and presence) merged to main (79eb084), pushed.
 Before: plan 6a (device Home Assistant core) merged to main; plan 5 merged, board paired, tidy HOME, web e2e and drag
 reorder merged.
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH";
@@ -167,6 +177,33 @@ The steps:
   rail (MENU opens it as a panel) and an editor that cannot sit beside its list opens as a panel from the right.
   Checks on the merged commit: npm 919, e2e 54, Docker smoke OK; real server restarted on it.
 
+## Plan 5b, logging on the web: built on `plan-5b`, not merged
+
+The session page with rest timer, alarm and wake lock, the web outbox and replica cache, start and OTHER ROUTINE from
+the dashboard, the session pill, the session detail page with set corrections, picture upload; server time, pictures and
+the widened web writes on the server. `docs/features/web-session.md`; plan
+`docs/superpowers/plans/2026-12-25-web-session.md`.
+
+Next: the full checks through the test queue, merge to main, the image (`server/tools/docker-build.sh` on a clean main),
+restart the real server.
+
+👉 Owner, after the merge and the restart: on the phone over `tailscale serve` (HTTPS), log a set, turn on airplane
+mode, log another, close the tab, open it again, turn airplane mode off: both sets in Stats, once each; hear the rest
+alarm; the screen stays on during a rest.
+
+Follow-ups from 5b (not started):
+
+- Firmware: the board drops another variant's logged exercise from its list (the web keeps it); its HOME storage notice
+  may name the web app (copy `storage_used`, `storage_full`, `storage_unreadable`); it shows no uploaded pictures.
+- A refused write has no resend or discard tool.
+- The session page's 15 s refresh goes with plan 6d's channel.
+- Other open tabs don't leave on another tab's LOG OUT (a `storage` listener would), and a pending logout is retried
+  only at the next start or login (not when the server answers again).
+- A tab open offline is not closed when the session's end (`expires_at_ms`) passes.
+- A hidden session comes back when unsent sets of it go in a later batch than the hide (over 100 waiting, or a 422/413
+  split); HIDE then UNHIDE of a set on a hidden session leaves the session counted.
+- A store that refuses a write (HIDE, LOG) only logs to the console.
+
 ## Follow-ups (not started)
 
 - HOME, from its reviews: LAST SESSION column not aligned to a heat-map column (M2, needs a fixed hero width or a new
@@ -178,7 +215,6 @@ The steps:
   line says a refused press "waits". For the owner: DONE and SAVE look alike while changes are unsaved (shared style).
 - Sync proven 2026-12-25: a set logged on the board reached the server (that test session is hidden, not counted);
   a web rename of Routine A reached the board and was reverted.
-- Web REORDER: make DONE a plain button and SAVE the one filled one, as on the board (ruling 2026-12-25).
 
 ## 👉 Owner: start the web app and pair the board
 
@@ -320,9 +356,6 @@ eviction accepted; permission hardening stops at 0700/0600 + umask + exact names
 
 ## Next plans
 
-- Plan 5b, web session: the session page, rest timer and alarm, wake lock, a local outbox, set corrections,
-  picture upload (plan 5's "Not in this plan"). When it ships, the board's HOME storage notice (copy `storage_used`,
-  `storage_full`, `storage_unreadable`) may send the owner to the web app to log sets; until then it does not.
 - Plan 6c, then 6d and 6e, Home Assistant (the 6b entry above; carried notes below).
 
 ## Carry into plan 6c (Home Assistant), from plan 3c Task 10's review

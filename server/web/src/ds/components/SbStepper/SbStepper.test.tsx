@@ -95,7 +95,7 @@ test('a disabled stepper does nothing and leaves the tab order', async () => {
   expect(onValueChange).not.toHaveBeenCalled();
 });
 
-test('fits the mockups\' 136 px columns: 44, a value of at least 46, 44, and the outline', () => {
+test("fits the mockups' 136 px columns: 44, a value of at least 46, 44, and the outline", () => {
   const css = readFileSync(join(import.meta.dirname, 'SbStepper.css'), 'utf8');
   const columns = /grid-template-columns: (\d+)px minmax\((\d+)px, 1fr\) (\d+)px;/.exec(css)!.slice(1).map(Number);
   const outline = 2 * Number(/border: (\d+)px solid/.exec(css)![1]);
@@ -162,4 +162,29 @@ test('xl is the readout size: 56 px square buttons and the 40 px value', () => {
   const button = /\[data-size="xl"\] > \[data-component="SbIconButton"\] \{([^}]*)\}/.exec(css)![1];
   expect(button).toContain('width: 56px;');
   expect(button).toContain('height: 56px;');
+});
+
+test('stepTo: a press and an arrow go where it says, and a way with nowhere to go is grey', async () => {
+  const loads = [1250, 2250, 3250, 6250];
+  const stepTo = (value: number, direction: -1 | 1) =>
+    direction > 0 ? (loads.find((load) => load > value) ?? null) : (loads.findLast((load) => load < value) ?? null);
+  const onValueChange = vi.fn();
+  render(<Held initial={3000} min={0} max={500_000} stepTo={stepTo} onValueChange={onValueChange} />);
+  const less = screen.getByRole('button', { name: 'Less' });
+  const more = screen.getByRole('button', { name: 'More' });
+  await userEvent.click(more);
+  expect(onValueChange).toHaveBeenLastCalledWith(3250);
+  await userEvent.click(more);
+  expect(onValueChange).toHaveBeenLastCalledWith(6250);
+  expect(more).toHaveAttribute('aria-disabled', 'true');
+  await userEvent.click(more);
+  expect(onValueChange).toHaveBeenCalledTimes(2);
+  screen.getByRole('spinbutton').focus();
+  await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+  expect(onValueChange).toHaveBeenLastCalledWith(2250);
+  // Only the arrows: no jump to a bound the steps never reach.
+  await userEvent.keyboard('{End}{PageUp}');
+  expect(onValueChange).toHaveBeenLastCalledWith(2250);
+  await userEvent.keyboard('{ArrowDown}');
+  expect(less).toHaveAttribute('aria-disabled', 'true');
 });

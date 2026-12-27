@@ -68,6 +68,19 @@ TEST_CASE("exercise_record.a_dumbbell_count_that_is_no_positive_integer_takes_th
   }
 }
 
+// A synced record may hold any number: the dumbbell view's sums divide by it (security review). Past the most it takes
+// the default, as a count that is no positive integer does (never a real 10).
+TEST_CASE("exercise_record.a_dumbbell_count_past_the_most_takes_the_default") {
+  const auto huge = exercises::decode_exercise(with_data(
+      read_fixture("exercise"), R"({"name":"x","primary":"chest","equipment":"dumbbell","dumbbells":2000000000})"));
+  REQUIRE(huge.has_value());
+  CHECK(huge->dumbbell_count == 2);
+  const auto most = exercises::decode_exercise(with_data(
+      read_fixture("exercise"), R"({"name":"x","primary":"chest","equipment":"dumbbell","dumbbells":10})"));
+  REQUIRE(most.has_value());
+  CHECK(most->dumbbell_count == exercises::kMaxDumbbellCount);
+}
+
 TEST_CASE("exercise_record.handle_id") {
   auto exercise = exercises::decode_exercise(read_fixture("exercise"));
   REQUIRE(exercise.has_value());

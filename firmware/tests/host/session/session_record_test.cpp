@@ -27,6 +27,16 @@ std::string without(const char* kind_name, const char* key) {
   return shared::to_json_text(**json);
 }
 
+// Both texts have `key`, with equal values.
+bool has_same_value(const std::string& data, const std::string& other, const char* key) {
+  const auto first = shared::parse_json(data);
+  const auto second = shared::parse_json(other);
+  REQUIRE(first.has_value());
+  REQUIRE(second.has_value());
+  const cJSON* value = cJSON_GetObjectItemCaseSensitive(first->get(), key);
+  return value != nullptr && cJSON_Compare(value, cJSON_GetObjectItemCaseSensitive(second->get(), key), true);
+}
+
 }  // namespace
 
 TEST_CASE("session_record.round_trips") {
@@ -36,6 +46,41 @@ TEST_CASE("session_record.round_trips") {
   test_support::check_round_trip(journal::RecordKind::weight_plate, session::decode_weight_plate,
                                  session::encode_weight_plate_data);
   test_support::check_round_trip(journal::RecordKind::handle, session::decode_handle, session::encode_handle_data);
+}
+
+// A synced plate record may hold any number (security review): a weight no plate can be reads as 0, which the dumbbell
+// view leaves out (never a real 100 kg plate), and the count is held to the most.
+TEST_CASE("session_record.weight_plate_out_of_range") {
+  const auto record = read_fixture("weight_chip");
+  const auto huge = session::decode_weight_plate(with_data(record, R"({"weight_g":2000000000,"count":2000000000})"));
+  REQUIRE(huge.has_value());
+  CHECK(huge->weight_g == 0);
+  CHECK(huge->count == session::kMaxPlateCount);
+  const auto most = session::decode_weight_plate(with_data(record, R"({"weight_g":100000,"count":1000})"));
+  REQUIRE(most.has_value());
+  CHECK(most->weight_g == session::kMaxPlateWeightG);
+  CHECK(most->count == session::kMaxPlateCount);
+  const auto negative = session::decode_weight_plate(with_data(record, R"({"weight_g":-500,"count":-3})"));
+  REQUIRE(negative.has_value());
+  CHECK(negative->weight_g == 0);
+  CHECK(negative->count == 0);
+}
+
+// A handle whose weight no handle can be is none you can load with: weight and count 0 (never a real 100 kg handle).
+TEST_CASE("session_record.handle_out_of_range") {
+  const auto record = read_fixture("handle");
+  const auto huge = session::decode_handle(with_data(record, R"({"name":"h","weight_g":2000000000,"count":2})"));
+  REQUIRE(huge.has_value());
+  CHECK(huge->weight_g == 0);
+  CHECK(huge->count == 0);
+  const auto many = session::decode_handle(with_data(record, R"({"name":"h","weight_g":1250,"count":2000000000})"));
+  REQUIRE(many.has_value());
+  CHECK(many->weight_g == 1250);
+  CHECK(many->count == session::kMaxHandleCount);
+  const auto negative = session::decode_handle(with_data(record, R"({"name":"h","weight_g":-1250,"count":2})"));
+  REQUIRE(negative.has_value());
+  CHECK(negative->weight_g == 0);
+  CHECK(negative->count == 0);
 }
 
 TEST_CASE("session_record.session_fields") {
@@ -99,6 +144,19 @@ TEST_CASE("session_record.set_needs_its_required_fields") {
                       weight + "}",
                   session::decode_set);
   }
+}
+
+// The board has no field for these two keys of the web's (protocol/README.md): it must write them back.
+TEST_CASE("session_record.keeps_rest") {
+  const auto session = session::decode_session(read_fixture("session-rest"));
+  REQUIRE(session.has_value());
+  CHECK(has_same_value(session::encode_session_data(*session), read_fixture("session-rest").data, "rest"));
+}
+
+TEST_CASE("session_record.set_keeps_corrects") {
+  const auto set = session::decode_set(read_fixture("set-corrects"));
+  REQUIRE(set.has_value());
+  CHECK(has_same_value(session::encode_set_data(*set), read_fixture("set-corrects").data, "corrects"));
 }
 
 TEST_CASE("session_record.seed_equipment") {

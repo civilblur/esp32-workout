@@ -1,5 +1,6 @@
 import { fakeFetch, type FakeReply } from '../../test/fakeFetch';
-import { ApiError, createApiClient, type ApiClient } from './client';
+import { resetServerClockForTest, serverOffset } from '../model/serverClock';
+import { ApiError, createApiClient, pictureUrl, type ApiClient } from './client';
 import type { PulledRecord, WebWrite } from './types';
 
 const ID = '0123456789abcdef0123456789abcdef';
@@ -13,6 +14,11 @@ function client(...replies: FakeReply[]) {
 function failure(status: number, error: string, extra: Record<string, unknown> = {}): FakeReply {
   return { status, json: { error, detail: `${error} detail`, ...extra } };
 }
+
+afterEach(() => {
+  resetServerClockForTest();
+  vi.useRealTimers();
+});
 
 async function rejection(promise: Promise<unknown>): Promise<ApiError> {
   const error: unknown = await promise.then(
@@ -157,4 +163,65 @@ test('stats queries send range and today', async () => {
     'GET /api/v1/stats/exercises?range=1y&today=2026-12-24',
     `GET /api/v1/stats/exercises/${ID}?range=1y&today=2026-12-24`,
   ]);
+});
+
+test('every reply notes the server time', async () => {
+  vi.useFakeTimers({ now: 1_000_000 });
+  const timed = (serverMs: string, extra: FakeReply = {}): FakeReply => ({
+    json: {},
+    ...extra,
+    headers: { 'x-server-time-ms': serverMs },
+  });
+  const { api } = client({ json: {} }, timed('1000700'), { json: {} }, timed('soon'), timed(''), timed('  '));
+  await api.health();
+  expect(serverOffset()).toBeNull();
+  await api.health();
+  expect(serverOffset()).toBe(700);
+  // No time: no header, not a number, empty or blank.
+  for (let i = 0; i < 4; i++) await api.health();
+  expect(serverOffset()).toBe(700);
+});
+
+test('an error reply notes the server time too', async () => {
+  vi.useFakeTimers({ now: 1_000_000 });
+  const { api } = client({ ...failure(404, 'not_found'), headers: { 'x-server-time-ms': '999000' } } as FakeReply);
+  await rejection(api.me());
+  expect(serverOffset()).toBe(-1000);
+});
+
+test('the server time is set against the middle of the round trip', async () => {
+  vi.useFakeTimers({ now: 1_000_000 });
+  const slow: typeof fetch = () => {
+    vi.advanceTimersByTime(400);
+    return Promise.resolve(new Response('{}', { headers: { 'x-server-time-ms': '1005000' } }));
+  };
+  await createApiClient({ fetch: slow }).health();
+  // Sent at 1 000 000, received at 1 000 400: the server said 1 005 000 as its clock passed 1 000 200.
+  expect(serverOffset()).toBe(4800);
+});
+
+test('uploadPicture sends image/jpeg', async () => {
+  const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' });
+  const { api, calls } = client({ status: 201, json: { picture_id: ID } });
+  await expect(api.uploadPicture(jpeg)).resolves.toEqual({ picture_id: ID });
+  expect(calls).toEqual([
+    {
+      url: '/api/v1/pictures',
+      method: 'POST',
+      headers: { 'content-type': 'image/jpeg' },
+      credentials: 'same-origin',
+      body: jpeg,
+    },
+  ]);
+  expect(calls[0]!.body).toBe(jpeg);
+});
+
+test('a refused picture is an ApiError', async () => {
+  const { api } = client(failure(507, 'pictures_full'));
+  const error = await rejection(api.uploadPicture(new Blob()));
+  expect(error).toMatchObject({ status: 507, code: 'pictures_full' });
+});
+
+test('a picture’s URL', () => {
+  expect(pictureUrl(ID)).toBe(`/api/v1/pictures/${ID}`);
 });

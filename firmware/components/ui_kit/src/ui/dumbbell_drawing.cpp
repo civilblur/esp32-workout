@@ -1,9 +1,12 @@
-// make_dumbbell_drawing (Dumbbell.dc.html's side view), and the dumbbell and how-to layers' arrow and outline box.
+// make_dumbbell_drawing (Dumbbell.dc.html's side view) and its plate motion (ui_kit/dumbbell_motion.h), and the dumbbell
+// and how-to layers' arrow and outline box.
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "ui_kit/dumbbell_motion.h"
 #include "ui_kit/fonts.h"
 #include "ui_kit/widgets.h"
 #include "widget_internal.h"
@@ -39,6 +42,7 @@ enum class PartLook { solid, plate, missing };
 struct Part {
   lv_area_t area;  // from the drawing's corner, px
   PartLook look;
+  lv_opa_t opa = LV_OPA_COVER;
 };
 
 // A part of the left side, centred on the axis; x and w in units.
@@ -107,19 +111,49 @@ std::vector<PlatePlace> place_plates(const std::vector<DumbbellPlate>& side, boo
   return places;
 }
 
+int32_t get_centre_px(int32_t x, int32_t w) { return (to_px(x) + to_px(x + w)) / 2; }
+
+// Where a load puts each plate of a side, which have their weight under them, and the end collar.
+struct Targets {
+  std::vector<PlateTarget> plates;
+  int32_t end_x = 0;
+};
+Targets make_targets(const DumbbellSpec& spec) {
+  bool has_every_label = true;
+  const std::vector<PlatePlace> places = place_plates(spec.side, has_every_label);
+  Targets targets;
+  targets.end_x = (places.empty() ? kPlatesFromX : places.back().x - kPlateGap) - kEndCollarW;
+  int32_t named_left = kWidth;  // the left edge of the weight last named on this side
+  for (size_t index = 0; index < places.size(); ++index) {
+    const DumbbellPlate& plate = spec.side[index];
+    const int32_t centre = get_centre_px(places[index].x, places[index].w);
+    const int32_t width = get_label_width(plate.label);
+    const bool is_new_weight = index == 0 || spec.side[index - 1].weight_g != plate.weight_g;
+    const bool fits = centre + width / 2 + kLabelGap <= named_left && centre - width / 2 >= 0;
+    const bool is_named = has_every_label || (is_new_weight && fits);
+    if (is_named) named_left = centre - width / 2;
+    targets.plates.push_back({.weight_g = plate.weight_g, .is_missing = plate.is_missing, .x = places[index].x,
+                              .w = places[index].w, .is_named = is_named});
+  }
+  return targets;
+}
+
 void draw_part(lv_layer_t* layer, const Part& part, lv_point_t origin) {
   lv_area_t area = part.area;
   lv_area_move(&area, origin.x, origin.y);
   lv_draw_rect_dsc_t box;
   lv_draw_rect_dsc_init(&box);
   box.bg_color = part.look == PartLook::plate ? kColorAccentFill : kColorBackground;
+  box.bg_opa = part.opa;
   box.border_color = part.look == PartLook::plate ? kColorAccent : kColorSecondaryLabel;
   box.border_width = part.look == PartLook::missing ? 0 : kSeparatorPx;
+  box.border_opa = part.opa;
   lv_draw_rect(layer, &box, &area);
   if (part.look != PartLook::missing) return;
   lv_draw_line_dsc_t dash;
   lv_draw_line_dsc_init(&dash);
   dash.color = kColorWarn;
+  dash.opa = part.opa;
   dash.width = kSeparatorPx;
   dash.dash_width = kDashPx;
   dash.dash_gap = kDashGapPx;
@@ -133,6 +167,71 @@ void draw_part(lv_layer_t* layer, const Part& part, lv_point_t origin) {
   draw(area.x1, area.y1, area.x1, area.y2 + 1);
   draw(area.x2, area.y1, area.x2, area.y2 + 1);
 }
+
+// A plate's weight under it, centred on centre_px, without the label role's tracking (the plates stand close).
+void draw_weight(lv_layer_t* layer, const std::string& words, int32_t centre_px, Tone tone, int32_t opa,
+                 lv_point_t origin) {
+  lv_draw_label_dsc_t label;
+  lv_draw_label_dsc_init(&label);
+  label.text = words.c_str();
+  label.text_local = 1;
+  label.font = internal::get_role_font(Role::label);
+  label.letter_space = 0;
+  label.color = text_color(Role::label, tone);
+  label.opa = static_cast<lv_opa_t>(opa);
+  label.align = LV_TEXT_ALIGN_CENTER;
+  // Centred in a box a little wider than the words, so rounding never wraps them.
+  const int32_t half = get_label_width(words) / 2 + kLabelGap;
+  const lv_area_t area{origin.x + centre_px - half, origin.y + kLabelY, origin.x + centre_px + half - 1,
+                       origin.y + kHeight - 1};
+  lv_draw_label(layer, &label, &area);
+}
+
+// One drawing's state: the motion, and every weight's words it has shown (a plate coming off keeps its words).
+struct Drawing {
+  DumbbellMotion motion{kPlateGap + kEndCollarW, kSleeveTail};  // the sleeve's tail stays inside the drawing
+  DumbbellFrame frame;  // each redraw's, kept: no allocation per frame
+  DumbbellSpec spec;
+  std::vector<PlateTarget> plates;  // where the last load puts them
+  int32_t end_x = 0;
+  std::map<int32_t, std::string> words;
+};
+
+void draw(lv_obj_t* obj, Drawing& drawing, lv_layer_t* layer) {
+  lv_area_t area;
+  lv_obj_get_coords(obj, &area);
+  const lv_point_t origin{area.x1, area.y1};
+  drawing.motion.get_frame(lv_tick_get(), drawing.frame);
+  const DumbbellFrame& frame = drawing.frame;
+  const int32_t collar_x = kGripX - kInnerCollarW;
+  const int32_t sleeve_x = std::max<int32_t>(frame.end_x - kSleeveTail, 0);
+  const auto draw_both = [&](const Part& part) {
+    draw_part(layer, part, origin);
+    draw_part(layer, mirror(part), origin);
+  };
+  // The sleeves and the grip, the plates over them, then the collars (the end collar never stands over a plate).
+  draw_both(make_part(sleeve_x, collar_x - sleeve_x, kSleeveH, PartLook::solid));
+  draw_part(layer, make_part(kGripX, kGripW, kGripH, PartLook::solid), origin);
+  for (const PlateFrame& plate : frame.plates) {
+    Part part = make_part(plate.x, plate.w, get_plate_height(plate.weight_g),
+                          plate.is_missing ? PartLook::missing : PartLook::plate);
+    part.opa = static_cast<lv_opa_t>(plate.opa);
+    draw_both(part);
+  }
+  draw_both(make_part(frame.end_x, kEndCollarW, kEndCollarH, PartLook::solid));
+  draw_both(make_part(collar_x, kInnerCollarW, kInnerCollarH, PartLook::solid));
+  for (const PlateFrame& plate : frame.plates) {
+    if (plate.label_opa <= 0) continue;
+    const auto words = drawing.words.find(plate.weight_g);
+    if (words == drawing.words.end()) continue;
+    const int32_t centre = get_centre_px(plate.x, plate.w);
+    const Tone tone = plate.is_missing ? Tone::warn : Tone::label;
+    draw_weight(layer, words->second, centre, tone, plate.label_opa, origin);
+    draw_weight(layer, words->second, kWidth - centre, tone, plate.label_opa, origin);
+  }
+}
+
+void redraw_frame(void* obj, int32_t /*elapsed_ms*/) { lv_obj_invalidate(static_cast<lv_obj_t*>(obj)); }
 
 }  // namespace
 
@@ -174,51 +273,61 @@ lv_obj_t* make_flow_arrow(lv_obj_t* parent) {
 }
 
 lv_obj_t* make_dumbbell_drawing(lv_obj_t* parent, const DumbbellSpec& spec) {
-  lv_obj_t* drawing = internal::make_box(parent);
-  lv_obj_set_size(drawing, kWidth, kHeight);
-  tags::tag(drawing, tags::Kind::widget);
+  lv_obj_t* obj = internal::make_box(parent);
+  lv_obj_set_size(obj, kWidth, kHeight);
+  tags::tag(obj, tags::Kind::widget);
+  auto drawing = std::make_shared<Drawing>();
+  drawing->spec = spec;
+  for (const DumbbellPlate& plate : spec.side) drawing->words[plate.weight_g] = plate.label;
+  const Targets targets = make_targets(spec);
+  drawing->motion.show(targets.plates, targets.end_x);
+  drawing->frame.plates.reserve(targets.plates.size() * 2 + 8);
+  drawing->plates = targets.plates;
+  drawing->end_x = targets.end_x;
+  add_label(obj, spec.handle_label, kWidth / 2, Tone::normal);
+  lv_obj_set_user_data(obj, drawing.get());  // update_dumbbell_drawing's; the handler keeps it
+  internal::on_event(obj, LV_EVENT_DRAW_MAIN_END,
+                     [obj, drawing](lv_event_t* e) { draw(obj, *drawing, lv_event_get_layer(e)); });
+  return obj;
+}
 
-  bool has_every_label = true;
-  const std::vector<PlatePlace> places = place_plates(spec.side, has_every_label);
-  const int32_t collar_x = kGripX - kInnerCollarW;
-  const int32_t end_x = (places.empty() ? kPlatesFromX : places.back().x - kPlateGap) - kEndCollarW;
-  const int32_t sleeve_x = end_x - kSleeveTail;
+void update_dumbbell_drawing(lv_obj_t* obj, const DumbbellSpec& spec) {
+  auto* drawing = static_cast<Drawing*>(lv_obj_get_user_data(obj));
+  if (drawing == nullptr) return;
+  drawing->spec = spec;
+  for (const DumbbellPlate& plate : spec.side) drawing->words[plate.weight_g] = plate.label;
+  const Targets targets = make_targets(spec);
+  if (targets.plates == drawing->plates && targets.end_x == drawing->end_x) return;  // the same load: a run plays on
+  drawing->plates = targets.plates;
+  drawing->end_x = targets.end_x;
+  drawing->frame.plates.reserve(targets.plates.size() * 2 + 8);  // here, not in a redraw
+  drawing->motion.move_to(targets.plates, targets.end_x, lv_tick_get());
+  lv_obj_invalidate(obj);
+  // A frame each LVGL period until the run ends, then one more for its last frame. A run in progress is replaced, so
+  // runs never queue. LVGL deletes the animation with the drawing.
+  lv_anim_delete(obj, redraw_frame);
+  lv_anim_t anim;
+  lv_anim_init(&anim);
+  lv_anim_set_var(&anim, obj);
+  lv_anim_set_exec_cb(&anim, redraw_frame);
+  lv_anim_set_values(&anim, 0, static_cast<int32_t>(kPlateRunMs));
+  lv_anim_set_duration(&anim, kPlateRunMs);
+  lv_anim_set_user_data(&anim, obj);
+  lv_anim_set_completed_cb(&anim,
+                           [](lv_anim_t* done) { lv_obj_invalidate(static_cast<lv_obj_t*>(lv_anim_get_user_data(done))); });
+  lv_anim_start(&anim);
+}
 
-  auto parts = std::make_shared<std::vector<Part>>();
-  const auto add_both = [&parts](const Part& part) {
-    parts->push_back(part);
-    parts->push_back(mirror(part));
-  };
-  // Sleeves first: the plates, filled, sit on top of them.
-  add_both(make_part(sleeve_x, collar_x - sleeve_x, kSleeveH, PartLook::solid));
-  parts->push_back(make_part(kGripX, kGripW, kGripH, PartLook::solid));
-  add_both(make_part(end_x, kEndCollarW, kEndCollarH, PartLook::solid));
-  add_both(make_part(collar_x, kInnerCollarW, kInnerCollarH, PartLook::solid));
+bool is_dumbbell_drawing_moving(lv_obj_t* obj) {
+  const auto* drawing = static_cast<const Drawing*>(lv_obj_get_user_data(obj));
+  return drawing != nullptr && drawing->motion.is_moving(lv_tick_get());
+}
 
-  int32_t named_left = kWidth;  // the left edge of the weight last named on this side
-  for (size_t index = 0; index < places.size(); ++index) {
-    const DumbbellPlate& plate = spec.side[index];
-    const Part part = make_part(places[index].x, places[index].w, get_plate_height(plate.weight_g),
-                                plate.is_missing ? PartLook::missing : PartLook::plate);
-    add_both(part);
-    const int32_t centre = (part.area.x1 + part.area.x2 + 1) / 2;
-    const int32_t width = get_label_width(plate.label);
-    const bool is_new_weight = index == 0 || spec.side[index - 1].weight_g != plate.weight_g;
-    const bool fits = centre + width / 2 + kLabelGap <= named_left && centre - width / 2 >= 0;
-    if (!has_every_label && !(is_new_weight && fits)) continue;
-    const Tone tone = plate.is_missing ? Tone::warn : Tone::label;
-    add_label(drawing, plate.label, centre, tone);
-    add_label(drawing, plate.label, kWidth - centre, tone);
-    named_left = centre - width / 2;
-  }
-  add_label(drawing, spec.handle_label, kWidth / 2, Tone::normal);
-
-  internal::on_event(drawing, LV_EVENT_DRAW_MAIN_END, [parts](lv_event_t* e) {
-    lv_area_t area;
-    lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_current_target(e)), &area);
-    for (const Part& part : *parts) draw_part(lv_event_get_layer(e), part, {area.x1, area.y1});
-  });
-  return drawing;
+int32_t count_dumbbell_named_plates(lv_obj_t* obj) {
+  const auto* drawing = static_cast<const Drawing*>(lv_obj_get_user_data(obj));
+  if (drawing == nullptr) return 0;
+  const Targets targets = make_targets(drawing->spec);
+  return static_cast<int32_t>(std::ranges::count_if(targets.plates, [](const PlateTarget& p) { return p.is_named; }));
 }
 
 }  // namespace ui_kit

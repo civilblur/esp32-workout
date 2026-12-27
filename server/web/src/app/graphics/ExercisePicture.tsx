@@ -1,6 +1,7 @@
-/** An exercise's picture; without one, its muscle icon (E16). */
-import type { CSSProperties } from 'react';
+/** An exercise's uploaded picture, else its built-in one; without either, its muscle icon (E15, E16). */
+import { useState, type CSSProperties } from 'react';
 
+import { pictureUrl } from '../../api/client';
 import type { MuscleGroup } from '../../model/records';
 import { MuscleIcon } from './MuscleIcon';
 import { PICTURE_UNITS, pictureLayers, type Layer, type Paint } from './pictures';
@@ -31,18 +32,37 @@ const iconSizes = { 40: 24, 46: 24, 120: 58 } as const;
 
 export function ExercisePicture({
   slug,
+  uploadId = null,
+  uploadLabel,
   primary,
   secondary,
   size,
   label,
 }: {
   slug: string | null;
+  /** The uploaded picture; if it does not load, the built-in one shows. @default null */
+  uploadId?: string | null;
+  /** The upload's read-out name. @default label */
+  uploadLabel?: string;
   primary: MuscleGroup | null;
   secondary: readonly MuscleGroup[];
   /** 46 fills the exercise list's 48 px box. */
   size: 120 | 46 | 40;
   label: string;
 }) {
+  const [failedId, setFailedId] = useState<string | null>(null);
+  if (uploadId !== null && uploadId !== failedId) {
+    return (
+      <img
+        src={pictureUrl(uploadId)}
+        alt={uploadLabel ?? label}
+        width={size}
+        height={size}
+        className="block shrink-0 object-cover"
+        onError={() => setFailedId(uploadId)}
+      />
+    );
+  }
   const layers = slug === null ? null : pictureLayers(slug);
   if (layers === null) {
     return (

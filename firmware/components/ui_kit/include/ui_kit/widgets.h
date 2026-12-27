@@ -758,5 +758,13 @@ lv_obj_t* make_flow_arrow(lv_obj_t* parent);
 // wider the heavier, with their weights under them. A missing plate is dashed in warn. A side too long for the sleeve
 // is drawn narrower, with fewer weights named.
 lv_obj_t* make_dumbbell_drawing(lv_obj_t* parent, const DumbbellSpec& spec);
+// Shows spec on a make_dumbbell_drawing: the plates move to it (ui_kit/dumbbell_motion.h: off at the sleeve's end, then
+// on, 300 ms, ease-out), only the drawing redrawn each frame. A new spec while they move starts from what is shown; the
+// same load again changes nothing.
+void update_dumbbell_drawing(lv_obj_t* drawing, const DumbbellSpec& spec);
+// Whether its plates still move.
+bool is_dumbbell_drawing_moving(lv_obj_t* drawing);
+// How many plates of a side its load writes the weight under (the simulator's check).
+int32_t count_dumbbell_named_plates(lv_obj_t* drawing);
 
 }  // namespace ui_kit

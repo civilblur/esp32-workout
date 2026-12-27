@@ -18,6 +18,9 @@ export type {
 } from './foundation/types';
 export type { SbMessages } from './locales/en';
 export type { SbGroupKey } from './tokens/source';
+// Motion for an app part that plays its own (the dumbbell drawing's plates, DESIGN-LANGUAGE "Motion").
+export { prefersMotion } from './foundation/motion';
+export { durationValues, easingValues } from './tokens/values';
 
 // Primitives. SbSurface is internal and stays out.
 export { SbBox } from './components/SbBox/SbBox';
@@ -77,6 +80,8 @@ export { SbPointChart } from './components/SbPointChart/SbPointChart';
 export type { SbChartPoint, SbPointChartProps } from './components/SbPointChart/SbPointChart';
 export { SbSegmented } from './components/SbSegmented/SbSegmented';
 export type { SbSegmentedProps } from './components/SbSegmented/SbSegmented';
+export { SbSplitButton } from './components/SbSplitButton/SbSplitButton';
+export type { SbSplitButtonProps } from './components/SbSplitButton/SbSplitButton';
 export { SbStepper } from './components/SbStepper/SbStepper';
 export type { SbStepperProps } from './components/SbStepper/SbStepper';
 export { SbTable } from './components/SbTable/SbTable';
@@ -88,3 +93,4 @@ export type { SbAppShellProps, SbNavItem } from './components/SbAppShell/SbAppSh
 export { SbPage } from './components/SbPage/SbPage';
 export type { SbPageLink, SbPageProps, SbPageTitlePlacement } from './components/SbPage/SbPage';
 export type { SbNavigate } from './foundation/navigation';
+export type { SbPill } from './foundation/pill';

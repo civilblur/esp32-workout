@@ -84,3 +84,27 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   media, notifications and the rest of the Home Assistant work (plans 6c, 6e), copy esp32-music-display's code first
   (`components/trigger`, `components/media_source`, `components/home_assistant`, read only) and fit it; write new code
   only where NERV OS has nothing. Each copied file keeps the "Copied from esp32-music-display" first line.
+- 2026-12-27: "consider that there are other agents, so don't run heavy tests all at once": anything beyond a single
+  test file (any e2e spec, a host-suite filter, sim shots, device and Docker builds, a whole-server cargo test) goes
+  through the test queue, never beside another run; with the 5-minute load over 20 even single files wait.
+
+## Dumbbell motion (owner, 2026-12-26)
+
+- "Add animation to when adjusting the dumbbell weight." The dumbbell view's plates slide on and off as the
+  load changes, on the board and later on the web (DESIGN-LANGUAGE "Motion", mockup `docs/mockups/dumbbell-motion.html`).
+- 2026-12-27, the web media bar: "For the web mobile version, similar to the mobile, you can change the bottom tab
+  area to the music player control while in a workout, and have the back button take you back home … for the tablet
+  version, you can keep the music player above the tab menus instead to show both of them at once. And for desktop,
+  you can show the music player always at the bottom. On mobile while in workout, reduce the backbutton to a chevron
+  only while keeping it tap friendly". Built in plan 6e-7 (the plan's task carries the details).
+- 2026-12-27: "the alarms could be sent over to home assistant righty to broadcast it?" and "nerv does not have it":
+  the board sends the rest alarm to Home Assistant when a rest ends (new code, nothing to copy from NERV OS).
+  Settings → HOME ASSISTANT → Rest alarm: Off (default), Notify (phone push) or Speaker (announce on a media player).
+  Plan 6c, task 6c-6b.
+- 2026-12-27: "I want all future worktrees on orca": every new worktree is made with `orca worktree create --name
+  <name> --no-parent --branch <branch> --setup skip --json` (the orca-cli skill), never `git worktree add`; it is
+  removed with `orca worktree rm` once its branch is merged. The test queue's own temporary job worktrees are the
+  queue's and go when the job ends.
+- 2026-12-27: "let it auto stop the alarm after 10s": every rest alarm (the board's, the web's and the Home Assistant
+  speaker announcement) stops on its own 10 s after it starts; a tap stops it sooner. "and expose this as an option":
+  a setting (settings record `rest_alarm_stop_s`: 5, 10 default, 30, or 0 = until tapped) on the board and the web.

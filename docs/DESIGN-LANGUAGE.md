@@ -48,8 +48,15 @@ Hex values are a first proposal; contrast is checked on the board (the panel sho
 - Motion: fades and line draws, 150–300 ms; nothing loops while idle (saves redraws, see
   `docs/foundations/rendering.md`). The boot screen's rings are the one exception (below). One named exception for
   moving rows: while a row is dragged (below, "Reorder by drag"), the other rows slide to open its gap and the dropped
-  row settles into it, 150 ms ease-out, whole pixels, only while the finger is down or settling. The web app's
-  richer motion is below ("Motion (web app)").
+  row settles into it, 150 ms ease-out, whole pixels, only while the finger is down or settling. A second named
+  exception, the dumbbell view's plates (owner 2026-12-26: "Add animation to when adjusting the dumbbell weight";
+  mockup `docs/mockups/dumbbell-motion.html`): when the load changes, the plates both loads share from the grip stay
+  and move to their new places; the rest slide off at the sleeve's outer end and fade (gone before they are dropped)
+  in the first 150 ms, then the new ones slide on there and fade in during the last 150 ms. One run of 300 ms,
+  ease-out, once. The end collar never stands over a plate drawn: it steps out ahead of plates going on and comes back
+  in after the ones coming off. A change while they move starts from what is shown: nothing jumps or queues, and the
+  end is exact. Figures and words change at once (no counting). Only the drawing redraws. The board has no
+  reduced-motion setting. The web app's richer motion is below ("Motion (web app)").
 
 ## Home screen (owner 2026-12-25: "a lot more tidy … caring about the full picture")
 
@@ -310,6 +317,15 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
   `medium`), so no frame shows the box's words over the page's. Closing, the box is gone at once and only the scrim
   fades out (`short`, a closed copy of the dialog over the page), so the page takes input at once. A layer that fills
   the screen (phone) is there at once, its body comes in as a page's section does, and it goes at once.
+- **Dumbbell plates** (the named exception to "played once when a part appears"; owner 2026-12-26: "Add animation
+  to when adjusting the dumbbell weight"): the dumbbell drawing's plates move as on the device (above, "Motion"),
+  each time the load changes: off at the sleeve's end in the first `short`, on there in the last `short`, one
+  `medium` run, `settle` (the device's cubic ease-out); the shaft's end steps out ahead of plates going on and comes
+  back in after the ones coming off. A change while they move starts from what is shown; the end is exact. Opening
+  the drawing moves nothing, and the figures and words beside it (ENTERED, LOADED, EACH SIDE, the bracket over the
+  plates, what is short, the other load) change at once. Only transform and opacity, played by the Web Animations
+  API. On a phone the slide is shorter where a full sleeve leaves less room in the view, and the view never narrows
+  while the drawing is shown (a heavier load can widen it once, at the tap).
 - **Scan line** (the one named exception in length): on the app's first load, one thin accent line runs once down the
   content, 600 ms, and is gone for good. No grid backdrop: the page's only gradients are those above ("Gradients"),
   and the charts have grids of their own.

@@ -46,7 +46,7 @@ test('logs in with what was typed', async () => {
   expect(password()).toHaveAttribute('type', 'password');
   await logIn(user);
   expect(api.login).toHaveBeenCalledWith({ username: 'alex', password: 'secret1' });
-  expect(onSignedIn).toHaveBeenCalledWith('alex');
+  expect(onSignedIn).toHaveBeenCalledWith(expect.objectContaining({ username: 'alex' }));
   expect(password()).toHaveValue('');
 });
 
@@ -115,7 +115,7 @@ test('a busy server can be tried again', async () => {
   await logIn(user);
   await screen.findByRole('alert');
   await user.type(password(), 'secret1{Enter}');
-  expect(onSignedIn).toHaveBeenCalledWith('alex');
+  expect(onSignedIn).toHaveBeenCalledWith(expect.objectContaining({ username: 'alex' }));
 });
 
 async function createAccount(user: ReturnType<typeof userEvent.setup>) {
@@ -137,7 +137,7 @@ test('first account asks for the setup token and sends it', async () => {
     password: 'secret1',
     setup_token: 'test-setup-token-0001',
   });
-  expect(onSignedIn).toHaveBeenCalledWith('alex');
+  expect(onSignedIn).toHaveBeenCalledWith(expect.objectContaining({ username: 'alex' }));
 });
 
 test.each([

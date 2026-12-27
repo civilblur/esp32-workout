@@ -65,7 +65,8 @@ Tailwind's default text sizes are cleared.
 
 Durations: `short` (150 ms), `medium` (300 ms), `long` (600 ms: the scan line only, DESIGN-LANGUAGE "Motion").
 Delays: `stagger` (40 ms, between a page's sections), `wave` (6 ms, between a chart's columns or points).
-Easings: `enter` (slows into place), `exit` (speeds away), `move` (from one place to another).
+Easings: `enter` (slows into place), `exit` (speeds away), `move` (from one place to another), `settle` (slows into
+place as the device's plates do: cubic ease-out, the dumbbell drawing's plates).
 
 ## Token roles
 
@@ -142,6 +143,7 @@ names only and never appear in a token name.
 | `options` | A select's choices (`SbOptionItem`) |
 | `chevron` | The `›` of a row that opens something |
 | `step` | How far one press of a stepper goes |
+| `stepTo` | A function giving where one press of a stepper goes from a value, lower or higher, when the numbers are not evenly apart |
 | `grows` | A text area's height follows its text, from its `rows` up |
 | `format` | A function turning a value into its text |
 | `caption` | A table's read-out name |
@@ -150,12 +152,21 @@ names only and never appear in a token name.
 | `key`, `header`, `primary` | A column's identity, header text, and whether it is the row's main value |
 | `footer` | The free slot fixed under a layer's body |
 | `lessLabel`, `moreLabel`, `confirmLabel` | The names of the −, + and action buttons (regions `less`, `more`, `confirm`) |
+| `menu` | A split button's menu: its items (`role="menuitem"`) in a free slot |
+| `closeLabel` | The read-out name of a layer's ×, where "Close" does not say enough |
+| `menuLabel` | The read-out name of a split button's chevron part and of its menu |
+| `menuDisabled` | A split button's chevron part opens nothing |
+| `coverFrom` | A function giving the row above a split button that its open menu must not cut |
+| `titleLabel`, `titleLabelTone` | A label over a page's title (IN PROGRESS), and its colour role |
+| `pill`, `hidePill` | The shell's session pill (`SbPill`: GLOSSARY "Session pill"), and a page whose top bar goes without it |
+| `shortLabel` | What stands for a pill's `label` where a phone's bar has no room for it |
 
 **Layouts:** `brand` (the product's name), `nav` (the side menu's items; `SbNavItem`), `phoneNav` (the tab bar's),
 `navLabel`, `foot` (the free slot at the side menu's bottom), `current` (the item of the page shown), `href`,
-`onNavigate` (a plain click on an internal link; `SbNavigate`), `back`, `breadcrumb` (`SbPageLink`), `status` (what is
-so about the page), `actions` (its free slot), `titlePlacement` (`hidden`, `bar`, `body`), `media` (a free slot for a picture or icon beside the title), `description` (the line
-under the title), `bodyPx` (the body's side padding), `bodyPy` (a card body's padding above and below; `none`). Parts: `side`,
+`onNavigate` (a plain click on an internal link; `SbNavigate`), `back`, `breadcrumb` (`SbPageLink`; its `ariaLabel`
+is the link's read-out name), `status` (what is so about the page), `actions` (its free slot), `titlePlacement` (`hidden`, `bar`, `body`), `media` (a free slot for a picture or icon beside the title), `description` (the line
+under the title), `bodyPx` (the body's side padding), `bodyPy` (a card body's padding above and below, `none`; a page
+body's, medium and phone), `height` (a page's: `auto`, or `full`, as high as the shell's scroller). Parts: `side`,
 `side-body`, `brand`, `nav`, `item`, `foot`, `tabs`, `content`, `bar`, `back`, `body`, `column`, `heading`,
 `breadcrumb`, `end`, `status`, `titles` (the title with what stands above and under it), `headline` (the large title's
 row over the content), `media`.
@@ -180,11 +191,22 @@ and `body`, `header`, `title` (a row's and a card's regions).
 
 **Composite parts:** `segment` (one of a segmented switch), `row`, `primary`, `action` (a stacked table row's).
 
+**Split button** (`SbSplitButton`, GLOSSARY "Split button"): parts `bar` (the outlined accent bar), `action` (its main
+part), `divider`, `trigger` (the chevron part) and `menu` (the menu above it); `open` (`data-open`: the menu is open).
+Icons `chevronUp`, `chevronDown` (the chevron part shut and open) and `undo`.
+
+**Session form's icons:** `note` (the how-to button) and `dumbbell` (WEIGHT's button on a dumbbell exercise).
+
 **Parts:** `frame` (a cut surface's line layer), `face` (the layer 1 px inside it). **Regions of a scroller:**
 `viewport` (the element that scrolls; `viewportRef`).
 
 **HTML's own names**, kept as they are: `as`, `className`, `ref`, `htmlFor`, `dateTime`, `type`,
 `onClick`, `name` and `value` of a form control.
+
+**Session pill** (`SbPill`: `label`, `shortLabel`, `href`, `ariaLabel`, `current`): parts `pill` (the top bar's),
+`pill-words` and `pill-short` (its two forms), `pill-dot` and `pill-rule` (the side menu's dot column and the divider
+under its item); `data-pill` (the menu item that is the pill; a top bar that holds it), `data-actions` (a top bar with
+actions). The class `sb-pill-dot` is its dot.
 
 **State layer:** the class `sb-state-layer` (hover, pressed and focus of a control); `sb-state-line` adds the hover
 line (a 1 px accent line along a hovered or focused control's bottom edge).

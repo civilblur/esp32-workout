@@ -7,6 +7,7 @@ import { seedRecords } from '../../../test/snapshot';
 import { ApiError, type ApiClient } from '../../api/client';
 import type { PulledRecord, TrainingDaysReply } from '../../api/types';
 import { SbProvider } from '../../ds';
+import { memoryStore, type LocalStore } from '../../model/localStore';
 import { Replica } from '../../model/replica';
 import { ReplicaProvider } from '../../model/ReplicaProvider';
 import { AppServicesProvider } from '../context';
@@ -14,6 +15,7 @@ import { copy } from '../copy';
 import { ServerBanner } from '../ServerBanner';
 import { DashboardPage, reasonText } from './DashboardPage';
 
+const words = copy.dashboard;
 const NOON_23_DEC = new Date(2026, 11, 23, 12, 0).getTime();
 
 const seedOf = (kind: string, name: string) => seedRecords.find((r) => r.kind === kind && r.data.name === name)!;
@@ -53,6 +55,11 @@ function sessionAt(at: number, { routine = 'Routine A', sets = 1, n = 1 } = {}):
   ];
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+  history.replaceState(null, '', '/');
+});
+
 /** One session of Routine A, variant 1, on 2026-12-21, with one set. */
 const session21Dec = () => sessionAt(new Date(2026, 11, 21, 18, 0).getTime());
 
@@ -82,16 +89,19 @@ interface Setup {
   now?: number | (() => number);
   width?: number;
   api?: Partial<ApiClient>;
+  store?: LocalStore;
 }
 
-async function open({ records = seedRecords, now = NOON_23_DEC, width = 1280, api: overrides = {} }: Setup = {}) {
+async function open({ records = seedRecords, now = NOON_23_DEC, width = 1280, api: overrides = {}, store }: Setup = {}) {
   setTestWidth(width);
+  // The server's time (no offset known here) is this browser's: the running session's gap is counted by it.
+  vi.setSystemTime(typeof now === 'function' ? now() : now);
   const api = fakeApi({
     changes: () => Promise.resolve({ records, next: 9999, more: false, db_id: 'd' }),
     trainingDays: () => Promise.resolve(reply(week('2026-12-21', ['2026-12-21']))),
     ...overrides,
   });
-  const replica = new Replica(api);
+  const replica = new Replica(api, { store: store ?? memoryStore() });
   await replica.load().catch(() => {});
   render(
     <SbProvider>
@@ -128,17 +138,68 @@ test('THIS WEEK is the one big number, LAST SESSION a smaller one beside it', as
   expect(size('LAST SESSION')).toBe('2xl');
 });
 
-test('NEXT is one slim bar at the foot: a link to the routine, no muscle figure, no button', async () => {
+test('NEXT is one slim bar at the foot: START and the chevron part, no muscle figure', async () => {
   const { user } = await open({ records: [...seedRecords, ...session21Dec()] });
   const next = block('NEXT');
   // The foot: after the training days.
   expect(block('TRAINING DAYS').compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(within(next).queryByRole('img')).not.toBeInTheDocument();
-  expect(within(next).queryByRole('button')).not.toBeInTheDocument();
+  expect(within(next).getAllByRole('button')).toHaveLength(1);
   const link = within(next).getByRole('link');
   expect(link).toHaveTextContent('NEXT');
   await user.click(link);
-  expect(location.pathname).toBe(`/routines/${seedOf('routine', 'Routine B').id}`);
+  expect(location.pathname).toBe('/session');
+});
+
+const id = (name: string) => seedOf('routine', name).id;
+const chevron = () => screen.queryByRole('button', { name: words.otherRoutine.label });
+
+test("the bar's main part opens the suggested routine's session page", async () => {
+  await open({ records: [...seedRecords, ...session21Dec()] });
+  const link = within(block('NEXT')).getByRole('link');
+  expect(link).toHaveAttribute('href', `/session?routine=${id('Routine B')}&variant=1`);
+  // It starts something: no forward chevron, which says a page opens.
+  expect(link.querySelector('[data-component="SbIcon"]')).toBeNull();
+});
+
+test('the chevron part opens OTHER ROUTINE with the other startable routines and their next variant', async () => {
+  const { user } = await open({ records: [...seedRecords, ...session21Dec()] });
+  expect(chevron()).toHaveAttribute('aria-expanded', 'false');
+  expect(chevron()).toHaveAttribute('aria-haspopup', 'dialog');
+  await user.click(chevron()!);
+  const layer = within(screen.getByRole('dialog', { name: words.otherRoutine.label }));
+  expect(chevron()).toHaveAttribute('aria-expanded', 'true');
+  expect(layer.getByRole('heading')).toHaveTextContent('OTHER ROUTINE');
+  const rows = layer.getAllByRole('listitem');
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toHaveTextContent('Routine A A2');
+  expect(layer.queryByText('Routine B')).not.toBeInTheDocument();
+  await user.click(layer.getByRole('link', { name: 'Routine A, variant A2' }));
+  expect(location.pathname + location.search).toBe(`/session?routine=${id('Routine A')}&variant=2`);
+});
+
+test('OTHER ROUTINE closes by its ×', async () => {
+  const { user } = await open({ records: [...seedRecords, ...session21Dec()] });
+  await user.click(chevron()!);
+  await user.click(screen.getByRole('button', { name: words.otherRoutine.close }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('no chevron part without another startable routine', async () => {
+  const records = seedRecords.map((r) => (r.id === id('Routine A') ? { ...r, hidden: true } : r));
+  await open({ records });
+  expect(within(block('NEXT')).getByRole('link')).toBeInTheDocument();
+  expect(chevron()).not.toBeInTheDocument();
+});
+
+test("until the outbox's first read the bar takes no tap: it may hold a running session", async () => {
+  const store = memoryStore();
+  store.outbox = () => new Promise(() => {});
+  await open({ store });
+  const next = block('NEXT');
+  expect(next).toHaveTextContent('Routine A');
+  expect(within(next).queryByRole('link')).not.toBeInTheDocument();
+  expect(chevron()).not.toBeInTheDocument();
 });
 
 test('the plain rotation has no reason on the bar: NEXT says it already', async () => {
@@ -161,7 +222,7 @@ test('a reason that says more than NEXT is on its label line', async () => {
 describe('a running session (GLOSSARY): IN PROGRESS in place of NEXT', () => {
   const at = NOON_23_DEC - 30 * 60_000;
 
-  test('its routine and variant, its sets at the label line\'s end, a link to the routine', async () => {
+  test('IN PROGRESS opens /session and has no chevron part', async () => {
     const { user } = await open({ records: [...seedRecords, ...session21Dec(), ...sessionAt(at, { routine: 'Routine B', sets: 3, n: 10 })] });
     expect(screen.queryByRole('region', { name: 'NEXT' })).not.toBeInTheDocument();
     const bar = block('IN PROGRESS');
@@ -170,8 +231,9 @@ describe('a running session (GLOSSARY): IN PROGRESS in place of NEXT', () => {
     expect(within(bar).getByText('Routine B')).toBeInTheDocument();
     expect(within(bar).getByText('B1')).toBeInTheDocument();
     expect(within(bar).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(bar).getByRole('link')).toHaveAttribute('href', '/session');
     await user.click(within(bar).getByRole('link'));
-    expect(location.pathname).toBe(`/routines/${seedOf('routine', 'Routine B').id}`);
+    expect(location.pathname).toBe('/session');
   });
 
   test('one set', async () => {
@@ -180,12 +242,13 @@ describe('a running session (GLOSSARY): IN PROGRESS in place of NEXT', () => {
   });
 
   test('at 2 h after its newest set it is NEXT again, without another refresh', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     try {
       let now = NOON_23_DEC;
       await open({ records: [...seedRecords, ...sessionAt(at, { n: 10 })], now: () => now });
       expect(block('IN PROGRESS')).toBeInTheDocument();
       now = at + 2 * 3_600_000;
+      vi.setSystemTime(now);
       await act(() => vi.advanceTimersByTime(now - NOON_23_DEC));
       expect(block('NEXT')).toBeInTheDocument();
       expect(screen.queryByRole('region', { name: 'IN PROGRESS' })).not.toBeInTheDocument();
@@ -194,14 +257,28 @@ describe('a running session (GLOSSARY): IN PROGRESS in place of NEXT', () => {
     }
   });
 
-  test('of a routine deleted since: its sets, no link', async () => {
+  const gone = (records: PulledRecord[], ...ids: string[]) =>
+    records.map((r) => (ids.includes(r.id) ? { ...r, hidden: true } : r));
+
+  test('of a routine deleted since: its sets over Back to session, which opens /session', async () => {
     const records = [...seedRecords, ...sessionAt(at, { routine: 'Routine B', sets: 2, n: 10 })];
-    const b = seedOf('routine', 'Routine B').id;
-    await open({ records: records.map((r) => (r.id === b ? { ...r, hidden: true } : r)) });
+    await open({ records: gone(records, seedOf('routine', 'Routine B').id) });
     const bar = block('IN PROGRESS');
     expect(bar).toHaveTextContent('2 sets logged');
+    expect(bar).toHaveTextContent('Back to session');
     expect(bar).not.toHaveTextContent('Routine B');
+    expect(within(bar).getByRole('link')).toHaveAttribute('href', '/session');
+  });
+
+  test('a running session whose routine is gone and has no exercise left takes no tap', async () => {
+    const records = [...seedRecords, ...sessionAt(at, { routine: 'Routine B', sets: 2, n: 10 })];
+    const exercises = seedRecords.filter((r) => r.kind === 'exercise').map((r) => r.id);
+    await open({ records: gone(records, seedOf('routine', 'Routine B').id, ...exercises) });
+    const bar = block('IN PROGRESS');
+    expect(bar).toHaveTextContent('2 sets logged');
+    expect(bar).not.toHaveTextContent('Back to session');
     expect(within(bar).queryByRole('link')).not.toBeInTheDocument();
+    expect(within(bar).queryByRole('button')).not.toBeInTheDocument();
   });
 });
 
@@ -319,4 +396,9 @@ test('the numbers are asked again with each refresh, and a failed one keeps them
   await act(() => replica.refresh());
   expect(block('THIS WEEK')).toHaveTextContent('2 / 2');
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('wide: the OTHER ROUTINE chevron does not run past the content column', async () => {
+  await open();
+  expect(chevron()!.className).not.toMatch(/(^| )-me-/);
 });

@@ -18,6 +18,10 @@ const routes: Route[] = [
   { name: 'equipment' },
   { name: 'settings' },
   { name: 'more' },
+  { name: 'session', routineId: null, variant: null },
+  { name: 'session', routineId: '6d2f1c399b65dab6321179a97a869753', variant: 2 },
+  { name: 'session', routineId: '6d2f1c399b65dab6321179a97a869753', variant: null },
+  { name: 'session_detail', id: '0123456789abcdef0123456789abcdef' },
   { name: 'not_found' },
 ];
 
@@ -40,6 +44,17 @@ test('what is no route, and a range that is none', () => {
   expect(parse('/stats?range=2y')).toEqual({ name: 'stats', range: '12w' });
   expect(parse('/stats')).toEqual({ name: 'stats', range: '12w' });
   expect(hrefOf({ name: 'stats', range: '12w' })).toBe('/stats');
+});
+
+test('the session page and a session detail', () => {
+  expect(hrefOf({ name: 'session', routineId: null, variant: null })).toBe('/session');
+  expect(hrefOf({ name: 'session', routineId: 'b', variant: 1 })).toBe('/session?routine=b&variant=1');
+  expect(hrefOf({ name: 'session_detail', id: 'a' })).toBe('/sessions/a');
+  expect(parse('/session?routine=b&variant=0')).toEqual({ name: 'session', routineId: 'b', variant: null });
+  expect(parse('/session?routine=b&variant=x')).toEqual({ name: 'session', routineId: 'b', variant: null });
+  expect(parse('/session?variant=2')).toEqual({ name: 'session', routineId: null, variant: null });
+  expect(parse('/session/x')).toEqual({ name: 'not_found' });
+  expect(parse('/sessions')).toEqual({ name: 'not_found' });
 });
 
 test('navigate pushes an entry, redirect replaces it, and the same page is not pushed twice', () => {

@@ -8,7 +8,7 @@ use workoutd::store::{Store, db_id, meta_get, schema_version, server_writer};
 fn fresh_database_is_migrated_with_wal() {
     let s = Store::open(&temp_dir().join("w.db")).unwrap();
     let c = s.lock();
-    assert_eq!(schema_version(&c).unwrap(), 1);
+    assert_eq!(schema_version(&c).unwrap(), 2);
     let jm: String = c
         .query_row("PRAGMA journal_mode", [], |r| r.get(0))
         .unwrap();
@@ -34,7 +34,7 @@ fn reopen_keeps_server_writer_and_version() {
     assert_eq!(server_writer(&c).unwrap(), w1);
     assert!(is_id(&w1));
     assert_ne!(w1, SEED_WRITER);
-    assert_eq!(schema_version(&c).unwrap(), 1);
+    assert_eq!(schema_version(&c).unwrap(), 2);
 }
 
 #[test]
@@ -54,11 +54,30 @@ fn db_id_survives_a_restart() {
 }
 
 #[test]
+fn a_version_1_database_gains_the_pictures_table() {
+    let p = temp_dir().join("w.db");
+    rusqlite::Connection::open(&p)
+        .unwrap()
+        .execute_batch(concat!(
+            include_str!("../migrations/0001_init.sql"),
+            ";PRAGMA user_version = 1"
+        ))
+        .unwrap();
+    let s = Store::open(&p).unwrap();
+    let c = s.lock();
+    assert_eq!(schema_version(&c).unwrap(), 2);
+    let rows: i64 = c
+        .query_row("SELECT count(*) FROM pictures", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(rows, 0);
+}
+
+#[test]
 fn newer_database_is_refused() {
     let p = temp_dir().join("w.db");
     {
         let s = Store::open(&p).unwrap();
-        s.lock().execute_batch("PRAGMA user_version = 2").unwrap();
+        s.lock().execute_batch("PRAGMA user_version = 3").unwrap();
     }
     assert!(matches!(Store::open(&p), Err(StoreError::Migration(_))));
 }

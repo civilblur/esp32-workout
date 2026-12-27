@@ -172,24 +172,41 @@ pub enum WebWriteOutcome {
     Stale { index: usize },
     /// The record at `index` is stored with another kind; nothing stored.
     KindMismatch { index: usize },
-    /// The record at `index` is a stored `set`, or a stored `session` whose `data` would change; nothing
-    /// stored (P1, W41).
+    /// The record at `index` is a stored `set` whose `data` would change, or a stored `session` whose `data`
+    /// would change outside `SESSION_CHANGEABLE`; nothing stored (P1, W41).
     LoggedRecord { index: usize },
 }
 
-/// May a web write replace `stored` with `w`? A stored set never; a stored session only to hide or show it
-/// with its stored `data` (W41). A new set or session (none stored) is free.
+/// The keys of a stored session's `data` a web write may change.
+const SESSION_CHANGEABLE: [&str; 2] = ["variant", "rest"];
+
+/// May a web write replace `stored` with `w`? Both may be hidden or shown (W41). A stored set keeps its `data`;
+/// a stored session keeps every key but `SESSION_CHANGEABLE`. A new set or session (none stored) is free.
 fn logged_record_kept(stored: &Record, w: &WebWrite) -> bool {
+    let kept = |data: &Value| {
+        let mut data = data.clone();
+        if let Some(keys) = data.as_object_mut() {
+            for key in SESSION_CHANGEABLE {
+                keys.remove(key);
+            }
+        }
+        data
+    };
     match stored.kind.as_str() {
-        "set" => false,
-        "session" => stored.data == w.data,
+        "set" => stored.data == w.data,
+        "session" => kept(&stored.data) == kept(&w.data),
         _ => true,
     }
 }
 
-/// Applies a validated web batch in one transaction, all or nothing (W6). Each write must name the
-/// `change_no` it read (0 = new); it gets `writer`, exact time `max(now, stored + 1)` and no `seq`, so it
-/// beats every version the server holds.
+/// Does `w` ask for what is already stored? Then it is a write sent again (its reply was lost).
+fn is_repeat(stored: &Record, w: &WebWrite) -> bool {
+    stored.kind == w.kind && stored.hidden == w.hidden && stored.data == w.data
+}
+
+/// Applies a validated web batch in one transaction, all or nothing (W6). A write equal to the stored version
+/// writes nothing and is answered with it. Every other write must name the `change_no` it read (0 = new); it
+/// gets `writer`, exact time `max(now, stored + 1)` and no `seq`, so it beats every version the server holds.
 pub fn apply_web_writes(
     c: &mut Connection,
     writes: &[WebWrite],
@@ -200,6 +217,9 @@ pub fn apply_web_writes(
     let mut records = Vec::with_capacity(writes.len());
     for (index, w) in writes.iter().enumerate() {
         let stored = get(&tx, &w.id)?;
+        if stored.as_ref().is_some_and(|s| is_repeat(&s.record, w)) {
+            continue;
+        }
         let current = stored.as_ref().map_or(0, |s| s.change_no);
         // Dropping `tx` rolls back.
         if current != w.base_change_no {
@@ -237,10 +257,10 @@ pub fn apply_web_writes(
         ));
     }
     tx.commit()?;
-    let mut out = Vec::with_capacity(records.len());
-    for r in &records {
-        out.push(get(c, &r.id)?.ok_or_else(|| {
-            StoreError::Internal(format!("web write {} not found after commit", r.id))
+    let mut out = Vec::with_capacity(writes.len());
+    for w in writes {
+        out.push(get(c, &w.id)?.ok_or_else(|| {
+            StoreError::Internal(format!("web write {} not found after commit", w.id))
         })?);
     }
     Ok(WebWriteOutcome::Stored(out))

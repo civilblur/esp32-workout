@@ -472,22 +472,56 @@ void SessionController::open_dumbbell() {
   if (screen_ == nullptr || now.items.empty()) return;
   const Item& item = now.items[static_cast<size_t>(find_selected(now))];
   const journal::RecordId exercise_id = item.exercise->id;
+  dumbbell_exercise_ = exercise_id;
+  const std::weak_ptr<bool> alive = alive_;
+  dumbbell_layer_ = session::ui::open_dumbbell_layer(
+      screen_, make_dumbbell_view(now, item),
+      {.on_use = [this, alive, exercise_id](int32_t weight_g) {
+         if (!alive.expired()) use_weight(exercise_id, weight_g);
+       },
+       .on_less = [this, alive] {
+         if (!alive.expired()) step_dumbbell(-1);
+       },
+       .on_more = [this, alive] {
+         if (!alive.expired()) step_dumbbell(1);
+       }});
+}
+
+// The dumbbell layer for an exercise's form: its handle and the owned plates; - and + while there is a next load.
+session::ui::DumbbellView SessionController::make_dumbbell_view(const Now& now, const Item& item) const {
   const history::TrainingState& state = ports_.training.get_state();
   const session::Handle* handle = find_handle(*item.exercise);
+  const int32_t dumbbells = item.exercise->dumbbell_count;
+  const int32_t weight_g = get_values(now, item).weight_g;
   std::optional<session::DumbbellPlan> plan;
-  if (handle != nullptr) {
-    plan = session::plan_dumbbell(get_values(now, item).weight_g, *handle, state.plates, item.exercise->dumbbell_count);
-  }
-  if (!plan) {
-    session::ui::open_dumbbell_layer(screen_, session::ui::make_no_handle_view(), {});
-    return;
-  }
-  const session::ui::DumbbellView view =
-      session::ui::make_dumbbell_view(*plan, *handle, item.exercise->dumbbell_count);
-  session::ui::open_dumbbell_layer(screen_, view,
-                                   [this, alive = std::weak_ptr<bool>(alive_), exercise_id, weight_g = view.use_g] {
-                                     if (!alive.expired()) use_weight(exercise_id, weight_g);
-                                   });
+  if (handle != nullptr) plan = session::plan_dumbbell(weight_g, *handle, state.plates, dumbbells);
+  if (!plan) return session::ui::make_no_handle_view();
+  session::ui::DumbbellView view = session::ui::make_dumbbell_view(*plan, *handle, dumbbells);
+  view.can_less = session::find_next_load(weight_g, -1, *handle, state.plates, dumbbells, session::ui::kMaxWeightG)
+                      .has_value();
+  view.can_more = session::find_next_load(weight_g, 1, *handle, state.plates, dumbbells, session::ui::kMaxWeightG)
+                      .has_value();
+  return view;
+}
+
+// The dumbbell layer's - or +: the next load becomes the form's weight, and the layer shows it (the plates move).
+void SessionController::step_dumbbell(int32_t direction) {
+  if (!session::ui::is_dumbbell_layer_open(dumbbell_layer_) || !dumbbell_exercise_) return;
+  const Now now = read();
+  const auto item = std::ranges::find_if(now.items, [this](const Item& each) {
+    return each.exercise->id == *dumbbell_exercise_;
+  });
+  const session::Handle* handle = item == now.items.end() ? nullptr : find_handle(*item->exercise);
+  if (handle == nullptr) return;
+  Values values = get_values(now, *item);
+  const std::optional<int32_t> next =
+      session::find_next_load(values.weight_g, direction, *handle, ports_.training.get_state().plates,
+                              item->exercise->dumbbell_count, session::ui::kMaxWeightG);
+  if (!next) return;
+  values.weight_g = *next;
+  values_[item->exercise->id] = values;
+  update();
+  session::ui::update_dumbbell_layer(dumbbell_layer_, make_dumbbell_view(now, *item));
 }
 
 // The exercise's handle, else the default one, else any.

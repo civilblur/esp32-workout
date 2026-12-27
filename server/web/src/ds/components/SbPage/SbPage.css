@@ -141,6 +141,86 @@
     min-width: 0;
   }
 
+  /* The pill is one thing more in the bar: the gaps close up, so the title keeps its room on a phone. */
+  [data-component="SbPage"] > [data-part="bar"][data-pill],
+  [data-component="SbPage"] > [data-part="bar"][data-pill] > [data-part="end"] {
+    gap: var(--sb-space-xs);
+  }
+
+  /* With the session pill at its end the title is centred in the room left, not in the bar. */
+  [data-component="SbPage"] > [data-part="bar"][data-pill][data-title-placement="bar"] {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  [data-component="SbPage"] > [data-part="bar"][data-pill][data-title-placement="bar"] > [data-part="title"] {
+    text-align: center;
+  }
+
+  [data-component="SbPage"] [data-part="pill"] {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sb-space-xs);
+    /* approved-override: the 44 px control */
+    min-height: 44px;
+    /* approved-override: a long routine name is cut, the bar's title and action keep their room */
+    max-width: 12rem;
+    padding-inline: var(--sb-space-xs);
+    margin-inline-end: calc(-1 * var(--sb-space-xs));
+    color: rgb(var(--sb-color-accent-strong));
+    text-transform: uppercase;
+  }
+
+  /* A label over the title (`titleLabel`): after the back link, taking the room up to the bar's end, each cut on one
+     line. */
+  [data-component="SbPage"] > [data-part="bar"] > [data-part="titles"] {
+    flex: 1 1 0;
+    gap: 0;
+  }
+
+  /* The label's name and its variant, side by side: only the name is cut. */
+  [data-component="SbPage"] [data-part="pill-words"] {
+    display: flex;
+  }
+
+  [data-component="SbPage"] [data-part="pill-short"] {
+    display: none;
+  }
+
+  /* A phone's bar with a back link or an action has no room for the pill's words beside them and the title: the short
+     form stands for them. */
+  @container sb-shell (width < 600px) {
+    [data-component="SbPage"] > [data-part="bar"]:is([data-back], [data-actions]) [data-part="pill"]:has([data-part="pill-short"]) > [data-part="pill-words"] {
+      display: none;
+    }
+
+    [data-component="SbPage"] > [data-part="bar"]:is([data-back], [data-actions]) [data-part="pill-short"] {
+      display: inline;
+    }
+  }
+
+  /* `height="full"`: in a flex column as high as the shell's scroller (the app's frame, with the server banner under
+     it), the page takes what is left; its height reaches the column, where a growing section takes what is left. */
+  [data-component="SbPage"][data-height="full"] {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  [data-component="SbPage"][data-height="full"] > [data-part="body"] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  [data-component="SbPage"][data-height="full"] [data-part="column"] {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+  }
+
   [data-component="SbPage"] [data-part="back"] {
     display: flex;
     /* A long parent's name takes two lines, then an ellipsis: it gives way to the status and the action. */

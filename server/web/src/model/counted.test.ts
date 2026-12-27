@@ -6,7 +6,7 @@ const exercise = snapshotOf().exercises[0]!;
 const base = { hidden: false, changeNo: 1, changedAtMs: 1000, extra: {}, raw: {} };
 
 function session(id: string, over: Partial<Session> = {}): Session {
-  return { ...base, id, routineId: null, variant: null, startedAtMs: 1000, day: '2026-12-21', ...over };
+  return { ...base, id, routineId: null, variant: null, startedAtMs: 1000, day: '2026-12-21', rest: null, ...over };
 }
 
 function set(id: string, sessionId: string, over: Partial<LoggedSet> = {}): LoggedSet {
@@ -19,6 +19,7 @@ function set(id: string, sessionId: string, over: Partial<LoggedSet> = {}): Logg
     weightG: 60000,
     reps: 8,
     loggedAtMs: 1000,
+    corrects: null,
     ...over,
   };
 }

@@ -27,7 +27,9 @@ fn every_fixture_parses_and_round_trips() {
         "rotation",
         "settings",
         "session",
+        "session-rest",
         "set",
+        "set-corrects",
         "ha_settings",
         "trigger",
     ] {

@@ -21,6 +21,13 @@ export interface ChangesPage {
   db_id: string;
 }
 
+/** What `/setup`, `/login` and `/me` answer. */
+export interface SessionReply {
+  username: string;
+  /** When the session ends; a server from before this gives none. */
+  expires_at_ms?: number;
+}
+
 export interface WebWrite {
   id: string;
   kind: string;
@@ -87,4 +94,8 @@ export interface ExerciseSeriesReply {
     best: boolean;
     session_id: string | null;
   }[];
+}
+
+export interface PictureReply {
+  picture_id: string;
 }

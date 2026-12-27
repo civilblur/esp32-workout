@@ -14,8 +14,8 @@ a small design system, prefix `Sb`, token namespace `sb`. Plan: `../../../docs/s
 | `src/ds/showcase/` | Development-only page rendering every component's examples |
 | `src/ds/index.ts` | The barrel: the only entry the app imports |
 | `src/api/` | HTTP client |
-| `src/model/` | Records, replica and rules |
-| `src/app/` | Copy, router, pages, app graphics |
+| `src/model/` | Records, replica and its cache, web outbox, server clock, session and other rules |
+| `src/app/` | Copy, router, pages (session: `pages/session/`, `pages/sessionDetail/`), app graphics, picture conversion (`pictures/`) |
 | `src/pwa/` | The service worker (`sw.ts`, built to `/sw.js`; it imports only from here) and its registration |
 | `public/` | Web app manifest and icon |
 | `scripts/` | Token generator and checks |
@@ -80,7 +80,9 @@ the app works offline from the third load, and again only after one more online 
 `npm test` runs in Node (jsdom), where motion is off unless a test turns it on (`setPrefersMotion`). `npm run e2e`
 builds the app and `workoutd` and walks it in headless Chromium with Playwright (pinned at `@playwright/test` 1.66.1;
 once: `npx playwright install chromium`), at 1280 × 900 and 390 × 844. The walk runs with reduced motion, so its frames
-are the end state; `e2e/motion.spec.ts` runs after it, with motion on, and checks that the motion ends there. It starts
+are the end state; `e2e/motion.spec.ts` runs after it, with motion on, and checks that the motion ends there; then
+`e2e/session.spec.ts` logs a session on the web (its own account; it also runs the local store suite on IndexedDB in
+Chromium, and can run alone with `--no-deps`), and `e2e/layout.spec.ts` checks every page's layout. The run starts
 its own servers on `127.0.0.1:18790` and `:18791` with temporary data folders, never the real server's port 8787 or its
 Docker volume. Screenshots land in `test-results/screens/<size>/`. What only a layout engine can tell (cut-off text,
 gaps) is checked there.

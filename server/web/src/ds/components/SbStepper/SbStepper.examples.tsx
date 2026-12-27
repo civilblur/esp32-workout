@@ -32,6 +32,24 @@ export const examples: SbExample[] = [
     render: () => <Held {...words} size="xl" initial={8} min={0} max={100} step={0.25} unit="KG" />,
   },
   {
+    name: 'xl, stepping to the numbers it is given (stepTo)',
+    render: () => (
+      <Held
+        {...words}
+        size="xl"
+        initial={8}
+        min={0}
+        max={100}
+        unit="KG"
+        stepTo={(value, direction) =>
+          direction > 0
+            ? ([1.25, 2.25, 3.25, 6.25, 7.25, 8.25].find((load) => load > value) ?? null)
+            : ([1.25, 2.25, 3.25, 6.25, 7.25, 8.25].findLast((load) => load < value) ?? null)
+        }
+      />
+    ),
+  },
+  {
     name: 'stretched, at its bound, disabled',
     render: () => (
       <SbBox direction="column" gap="md" maxWidth="layer">

@@ -53,6 +53,9 @@ start if one cannot be. A directory it cannot chmod is accepted only when it bel
 nobody else can write into it. The backups are in the same volume as the database: copy them elsewhere
 to survive a lost disk.
 
+Uploaded exercise pictures (at most 64 MiB in all) are in the database, not in files, so every backup carries them and a
+restore brings them back. None is ever deleted.
+
 ## Restore
 
 A backup is a whole database. From the repo root, with the date of the copy you want:

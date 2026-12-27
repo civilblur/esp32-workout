@@ -134,6 +134,7 @@ afterEach(() => {
   window.innerWidth = DEFAULT_WIDTH;
   mediaListeners.clear();
   resizeObservers.clear();
+  localStorage.clear();
   if (calls.length > 0) {
     throw new Error(`console.error was called:\n${calls.map((call) => call.map(String).join(' ')).join('\n')}`);
   }

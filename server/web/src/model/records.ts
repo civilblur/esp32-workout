@@ -27,6 +27,18 @@ export type Equipment = (typeof EQUIPMENT)[number];
 export const REST_ALARMS = ['off', 'chime', 'pulse', 'bell', 'triple_beep'] as const;
 export type RestAlarm = (typeof REST_ALARMS)[number];
 
+/**
+ * The device's record limits (`session/model/equipment.h`, `exercises/model/exercise.h`), so a wrong or
+ * hostile record never makes the dumbbell sums large: a plate weight past them reads as 0 (left out, never a real
+ * 100 kg plate), a handle weight past them as a handle you can't load with (weight and count 0), counts are held to
+ * them, and an exercise's dumbbells past them take the default.
+ */
+export const MAX_PLATE_WEIGHT_G = 100_000;
+export const MAX_PLATE_COUNT = 1_000;
+export const MAX_HANDLE_WEIGHT_G = 100_000;
+export const MAX_HANDLE_COUNT = 100;
+export const MAX_DUMBBELLS = 10;
+
 type Data = Record<string, unknown>;
 
 interface Base {
@@ -55,6 +67,8 @@ export interface Exercise extends Base {
   /** GLOSSARY "Exercise how-to": one step per line; empty when the record has none. */
   how: string;
   picture: string | null;
+  /** GLOSSARY "Uploaded picture": its picture id. */
+  pictureUpload: string | null;
   handleId: string | null;
 }
 
@@ -94,6 +108,8 @@ export interface Session extends Base {
   variant: number | null;
   startedAtMs: number | null;
   day: string | null;
+  /** GLOSSARY "Rest end": set once `+1 MIN` moved the end of the rest after `setId`. */
+  rest: { setId: string; endsAtMs: number } | null;
 }
 
 export interface LoggedSet extends Base {
@@ -103,6 +119,8 @@ export interface LoggedSet extends Base {
   weightG: number;
   reps: number;
   loggedAtMs: number;
+  /** GLOSSARY "Set correction": the id of the set this one corrects. */
+  corrects: string | null;
 }
 
 export interface WeightPlate extends Base {
@@ -144,6 +162,11 @@ type Read<T> = (value: unknown) => T | undefined;
 const text: Read<string> = (v) => (typeof v === 'string' ? v : undefined);
 const whole: Read<number> = (v) => (typeof v === 'number' && Number.isSafeInteger(v) ? v : undefined);
 const positive: Read<number> = (v) => (whole(v) !== undefined && (v as number) > 0 ? (v as number) : undefined);
+const within =
+  (min: number, max: number): Read<number> =>
+  (v) =>
+    whole(v) !== undefined && (v as number) >= min && (v as number) <= max ? (v as number) : undefined;
+const held = (value: number, max: number) => Math.min(Math.max(value, 0), max);
 const flag: Read<boolean> = (v) => (typeof v === 'boolean' ? v : undefined);
 const list: Read<unknown[]> = (v) => (Array.isArray(v) ? v : undefined);
 const object = (v: unknown): Data => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Data) : {});
@@ -156,6 +179,14 @@ const oneOf =
   (v) =>
     all.find((each) => each === v);
 const day: Read<string> = (v) => (typeof v === 'string' && isDay(v) ? v : undefined);
+const restMoved: Read<Session['rest']> = (v) => {
+  const { set_id: setId, ends_at_ms: endsAtMs } = object(v);
+  const end = whole(endsAtMs);
+  return typeof setId === 'string' && end !== undefined ? { setId, endsAtMs: end } : undefined;
+};
+
+/** A weight no plate or handle can be reads as 0. */
+const realOr0 = (weightG: number, max: number) => (weightG >= 0 && weightG <= max ? weightG : 0);
 
 /** Takes the fields out of an object; a value leaves `rest` only when it parsed. */
 function reader(data: unknown) {
@@ -209,7 +240,7 @@ export function parseRecord(r: PulledRecord): Parsed | null {
           primary: take('primary', orNull(oneOf(MUSCLE_GROUPS)), null),
           secondary: take('secondary', list, []).flatMap((v) => oneOf(MUSCLE_GROUPS)(v) ?? []),
           equipment: take('equipment', oneOf(EQUIPMENT), 'machine'),
-          dumbbells: take('dumbbells', positive, null),
+          dumbbells: take('dumbbells', within(1, MAX_DUMBBELLS), null),
           weightG: take('weight_g', whole, 0),
           sets: take('sets', whole, 3),
           reps: take('reps', whole, 10),
@@ -217,6 +248,7 @@ export function parseRecord(r: PulledRecord): Parsed | null {
           note: take('note', text, ''),
           how: take('how', text, ''),
           picture: take('picture', orNull(text), null),
+          pictureUpload: take('picture_upload', orNull(text), null),
           handleId: take('handle_id', orNull(text), null),
         },
       };
@@ -261,6 +293,7 @@ export function parseRecord(r: PulledRecord): Parsed | null {
           variant: take('variant', orNull(positive), null),
           startedAtMs: take('started_at_ms', whole, null),
           day: take('day', day, null),
+          rest: take('rest', restMoved, null),
         },
       };
     case 'set': {
@@ -271,24 +304,34 @@ export function parseRecord(r: PulledRecord): Parsed | null {
       if (sessionId === null || exerciseId === null || weightG === null || reps === null) return null;
       const setNo = take('set_no', whole, 1);
       const loggedAtMs = take('logged_at_ms', whole, r.changed_at_ms);
-      return { kind: r.kind, value: { ...base, sessionId, exerciseId, setNo, weightG, reps, loggedAtMs } };
+      const corrects = take('corrects', text, null);
+      return { kind: r.kind, value: { ...base, sessionId, exerciseId, setNo, weightG, reps, loggedAtMs, corrects } };
     }
     case 'weight_chip':
       return {
         kind: r.kind,
-        value: { ...base, weightG: take('weight_g', whole, 0), count: take('count', whole, 0) },
+        value: {
+          ...base,
+          weightG: realOr0(take('weight_g', whole, 0), MAX_PLATE_WEIGHT_G),
+          count: held(take('count', whole, 0), MAX_PLATE_COUNT),
+        },
       };
-    case 'handle':
+    case 'handle': {
+      const name = take('name', text, '');
+      const weightG = take('weight_g', whole, 0);
+      const count = take('count', whole, 0);
+      const isReal = weightG >= 0 && weightG <= MAX_HANDLE_WEIGHT_G;
       return {
         kind: r.kind,
         value: {
           ...base,
-          name: take('name', text, ''),
-          weightG: take('weight_g', whole, 0),
-          count: take('count', whole, 0),
+          name,
+          weightG: isReal ? weightG : 0,
+          count: isReal ? held(count, MAX_HANDLE_COUNT) : 0,
           isDefault: take('is_default', flag, false),
         },
       };
+    }
     default:
       return null;
   }
@@ -321,6 +364,8 @@ export function exerciseWrite(e: Exercise, hidden = e.hidden): WebWrite {
     note: e.note,
     how: e.how,
     picture: e.picture,
+    // Optional on the wire: absent, not null.
+    ...(e.pictureUpload === null ? {} : { picture_upload: e.pictureUpload }),
     handle_id: e.handleId,
   });
 }

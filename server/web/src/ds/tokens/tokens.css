@@ -60,6 +60,7 @@
   --sb-easing-enter: cubic-bezier(0.2, 0, 0, 1);
   --sb-easing-exit: cubic-bezier(0.4, 0, 1, 1);
   --sb-easing-move: cubic-bezier(0.4, 0, 0.2, 1);
+  --sb-easing-settle: cubic-bezier(0.33, 1, 0.68, 1);
   --sb-opacity-hover: 0.06;
   --sb-opacity-area: 0.2;
   --sb-font-family: 'Saira Variable', 'Saira', system-ui, sans-serif;

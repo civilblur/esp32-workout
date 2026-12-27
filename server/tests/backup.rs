@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use workoutd::config::Config;
 use workoutd::seed::{ensure_seeded, seed_records};
 use workoutd::store::backup::{backup_once, private_files, prune};
+use workoutd::store::pictures;
 use workoutd::store::records::{apply_records, count, get};
 use workoutd::store::{Store, db_id};
 
@@ -69,6 +70,21 @@ fn backup_is_a_readable_copy() {
             .file_name()
             .to_string_lossy()
             .ends_with(".tmp"))
+    );
+}
+
+#[test]
+fn backup_carries_pictures() {
+    let dir = temp_dir();
+    let store = Store::open(&dir.join("workout.db")).unwrap();
+    let bytes = [0xFF, 0xD8, 0xFF, 0xD9];
+    let (id, _) = pictures::put(&store.lock(), &bytes, T0).unwrap();
+
+    let path = backup_once(&store.lock(), &dir.join("backup"), "2026-12-24").unwrap();
+    let copy = Store::open(&path).unwrap();
+    assert_eq!(
+        pictures::get(&copy.lock(), &id).unwrap().as_deref(),
+        Some(&bytes[..])
     );
 }
 

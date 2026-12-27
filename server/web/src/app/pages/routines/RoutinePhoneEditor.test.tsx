@@ -134,6 +134,14 @@ test('phone REORDER shows a drag handle on each row, which the arrow keys move',
   expect(screen.getByRole('group', { name: 'Deadlifts' })).toHaveFocus();
 });
 
+test('DONE is a plain button and SAVE the only filled one', async () => {
+  const { user } = await openB();
+  await user.click(press(words.reorder));
+  expect(press(words.done)).toHaveAttribute('data-variant', 'secondary');
+  const filled = [...document.querySelectorAll('[data-variant="primary"]')];
+  expect(filled).toEqual([save()]);
+});
+
 test('phone REORDER has Move up and Move down for a screen reader, hidden from sight', async () => {
   const { user, api } = await openB();
   expect(screen.queryByRole('button', { name: words.moveDownLabel('Deadlifts') })).toBeNull();

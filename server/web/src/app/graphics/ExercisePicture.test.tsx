@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import mockup from '../../../../../docs/mockups/project/ExercisePicture.dc.html?raw';
 import { seedRecords } from '../../../test/snapshot';
@@ -65,5 +65,24 @@ test.each([
 
 test('a name the object has by birth is no picture', () => {
   render(<ExercisePicture slug="toString" primary="back" secondary={[]} size={40} label="x" />);
+  expect(icons()).toHaveLength(1);
+});
+
+test('an upload shows the img and falls back on an error', () => {
+  const picture = (slug: string | null, uploadId: string) => (
+    <ExercisePicture slug={slug} uploadId={uploadId} primary="back" secondary={[]} size={120} label="The move" />
+  );
+  const { rerender } = render(picture('deadlifts', 'aa11'));
+  const img = screen.getByRole('img', { name: 'The move' });
+  expect(img.tagName).toBe('IMG');
+  expect(img).toHaveAttribute('src', '/api/v1/pictures/aa11');
+  expect(img).toHaveAttribute('width', '120');
+
+  fireEvent.error(img);
+  expect(screen.getByRole('img', { name: 'The move' }).tagName).toBe('svg');
+
+  // Another upload is tried again; without a built-in picture the fallback is the muscle icon.
+  rerender(picture(null, 'bb22'));
+  fireEvent.error(screen.getByRole('img', { name: 'The move' }));
   expect(icons()).toHaveLength(1);
 });

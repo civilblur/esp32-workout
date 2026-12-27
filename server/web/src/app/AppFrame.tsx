@@ -1,8 +1,19 @@
 /** The signed-in app: the shell with its navigation, and the page of the address. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-import { SbAppShell, SbBox, SbButton, SbDivider, SbPage, SbText, useSbWidth, type SbNavItem } from '../ds';
-import { useReplica } from '../model/ReplicaProvider';
+import {
+  SbAppShell,
+  SbBox,
+  SbButton,
+  SbConfirm,
+  SbDivider,
+  SbPage,
+  SbText,
+  useSbWidth,
+  type SbNavItem,
+  type SbPill,
+} from '../ds';
+import { useOutboxState, useReplica } from '../model/ReplicaProvider';
 import { useApi } from './context';
 import { copy } from './copy';
 import { DashboardPage } from './pages/DashboardPage';
@@ -13,16 +24,22 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { RoutineEditorPage } from './pages/routines/RoutineEditorPage';
 import { RoutinesPage } from './pages/routines/RoutinesPage';
+import { SessionDetailPage } from './pages/sessionDetail/SessionDetailPage';
+import { SessionPage } from './pages/session/SessionPage';
 import { StatsPage } from './pages/stats/StatsPage';
 import { hrefOf, leave, openInApp, redirect, useRoute, type Route } from './router';
 import { LoadFailed, ServerBanner } from './ServerBanner';
 import { useDeviceStatus, type DeviceStatus } from './useDeviceStatus';
+import { useRunningSession } from './useRunningSession';
 
 type Section = 'dashboard' | 'stats' | 'routines' | 'exercises' | 'equipment' | 'settings' | 'more';
 
+/** The session page is under HOME (‹ HOME); a session detail is opened from Stats. */
 function sectionOf(route: Route): Section | null {
   if (route.name === 'routine') return 'routines';
   if (route.name === 'exercise') return 'exercises';
+  if (route.name === 'session') return 'dashboard';
+  if (route.name === 'session_detail') return 'stats';
   return route.name === 'not_found' ? null : route.name;
 }
 
@@ -57,6 +74,23 @@ function useVersion(): string {
   return version;
 }
 
+/** The session pill (GLOSSARY) while a session runs: the routine, a deleted one's name too, and its variant. */
+function useSessionPill(route: Route): SbPill | undefined {
+  const running = useRunningSession();
+  if (!running) return undefined;
+  const { record, variant, open, routineId } = running;
+  const name = record?.name ?? copy.dashboard.inProgress;
+  return {
+    label: copy.pill(name, variant),
+    // The variant names its routine too (B1); without one, the routine's short name or first letter.
+    shortLabel: variant || (record ? record.short || Array.from(record.name)[0]?.toUpperCase() : undefined),
+    href: open ? hrefOf({ name: 'session', routineId: null, variant: null }) : undefined,
+    ariaLabel: copy.sessionPill(name, variant),
+    // Another routine's page, not started, is not the running session's.
+    current: route.name === 'session' && (route.routineId === null || route.routineId === routineId),
+  };
+}
+
 /** Whether the records have come, and if not whether the last try failed. */
 function useLoad() {
   const replica = useReplica();
@@ -73,12 +107,16 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
   const device = useDeviceStatus();
   const version = useVersion();
   const { loaded, failed } = useLoad();
+  const pill = useSessionPill(route);
   // MORE and a wrong address show nothing of the records.
   const needsRecords = route.name !== 'more' && route.name !== 'not_found';
   const viewport = useRef<HTMLDivElement>(null);
   const section = sectionOf(route);
   const [path] = hrefOf(route).split('?');
-  const logOut = () => leave(onLogOut);
+  const { waiting, durable } = useOutboxState();
+  // The count LOG OUT was asked with, while the question is up.
+  const [asked, setAsked] = useState<number | null>(null);
+  const logOut = () => (waiting > 0 ? setAsked(waiting) : leave(onLogOut));
 
   // A new page starts at its top; another view of the same one (a stats range) stays.
   useLayoutEffect(() => {
@@ -93,8 +131,10 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
   return (
     <SbAppShell
       brand={copy.brand}
+      pill={pill}
       navLabel={copy.nav.main}
-      nav={menu.map((id) => item(id, copy.nav[id], id === section))}
+      // Wide, the session page marks no menu item: the session pill is its way back.
+      nav={menu.map((id) => item(id, copy.nav[id], id === section && route.name !== 'session'))}
       phoneNav={tabs.map((id) =>
         item(
           id,
@@ -111,11 +151,24 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
           {failed && <LoadFailed />}
         </SbPage>
       ) : (
-        <>
+        // A column at least as high as the scroller: a full-height page (the session page below 900 px) takes what the
+        // banner leaves, and a taller page scrolls with the banner stuck under it.
+        <div className="flex min-h-full flex-col">
           <Page route={route} username={username} device={device} version={version} onLogOut={logOut} />
           <ServerBanner />
-        </>
+        </div>
       )}
+      <SbConfirm
+        open={asked !== null}
+        title={copy.frame.logOutWaiting(asked ?? 0)}
+        description={durable ? copy.frame.logOutKept : copy.frame.logOutKeptInTab}
+        confirmLabel={copy.frame.logOut}
+        onConfirm={() => {
+          setAsked(null);
+          leave(onLogOut);
+        }}
+        onCancel={() => setAsked(null)}
+      />
     </SbAppShell>
   );
 }
@@ -163,7 +216,7 @@ function wayBack(route: Route) {
   return { back: { label: copy.nav.more, href: hrefOf({ name: 'more' }) }, titlePlacement: 'bar' as const };
 }
 
-/** The pages still to come show their title only. */
+/** The page of the address. */
 function Page({ route, username, device, version, onLogOut }: PageProps) {
   switch (route.name) {
     case 'dashboard':
@@ -186,6 +239,10 @@ function Page({ route, username, device, version, onLogOut }: PageProps) {
       return <EquipmentPage />;
     case 'settings':
       return <SettingsPage username={username} />;
+    case 'session':
+      return <SessionPage route={route} />;
+    case 'session_detail':
+      return <SessionDetailPage key={route.id} id={route.id} />;
     default: {
       // Every route has its page; this only catches a route added without one.
       const missing: never = route;

@@ -66,6 +66,7 @@ export class TrainingLog {
       note: '',
       how: '',
       picture: null,
+      pictureUpload: null,
       handleId: null,
     });
     return id;
@@ -87,6 +88,7 @@ export class TrainingLog {
       variant: variantIndex < 0 ? null : variantIndex + 1,
       startedAtMs,
       day: localDay(startedAtMs),
+      rest: null,
     };
     this.state.sessions.push(session);
     return session;
@@ -101,6 +103,7 @@ export class TrainingLog {
       weightG: 0,
       reps: 10,
       loggedAtMs,
+      corrects: null,
     };
     this.state.sets.push(set);
     return set;

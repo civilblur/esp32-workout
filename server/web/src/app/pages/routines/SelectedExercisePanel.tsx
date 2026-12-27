@@ -32,7 +32,7 @@ export function SelectedExerciseFields({ snapshot, exercise, tried, onChange }: 
       <EquipmentField draft={exercise} onChange={onChange} snapshot={snapshot} />
       <NoteField draft={exercise} onChange={onChange} error={errors.note} />
       <StepsField draft={exercise} onChange={onChange} error={errors.how} />
-      <PictureField draft={exercise} />
+      <PictureField draft={exercise} onChange={onChange} />
     </>
   );
 }

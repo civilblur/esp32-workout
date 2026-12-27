@@ -9,6 +9,80 @@
 
 ### Added
 
+- The dumbbell drawing's plates slide on and off when the load changes, as on the board (DESIGN-LANGUAGE "Motion (web
+  app)", "Dumbbell plates"): `model/dumbbellMotion.ts` (the port of `ui_kit/dumbbell_motion.cpp`, its host tests
+  ported one to one) played with the Web Animations API by `app/graphics/dumbbellPlates.ts`. Reduced motion shows the
+  new load at once. `e2e/motion.spec.ts` records `Element.animate` and checks the plates on, off, retargeted mid-run,
+  the exact end, and nothing with reduced motion.
+- DUMBBELL LOAD's ENTERED is a stepper: − and + go to the next load the owned plates make (`findNextLoad`, the board's
+  `find_next_load`) and set the form's weight; the layer stays.
+- `SbStepper stepTo`: where a press goes when the numbers are not evenly apart.
+- `DumbbellDrawing cropped`: the middle of the dumbbell at every width, as on a phone; DUMBBELL LOAD uses it, so its
+  plates and their weights come out at the mockup's size on a wide page too (they were drawn at about 0.7). ENTERED
+  stands over LOADED there, the stepper at the session form's width.
+- The `settle` easing token (cubic ease-out, `--sb-easing-settle`), and `prefersMotion`, `durationValues` and
+  `easingValues` in the barrel.
+
+- `SbSplitButton coverFrom`: the open menu covers whole rows above the bar.
+- End to end: `e2e/session.spec.ts` walks logging on the web at both sizes (and runs the local store suite on IndexedDB
+  in Chromium); `e2e/layout.spec.ts` checks the session and session detail pages, and the session page under the
+  offline banner in short windows.
+- Exercise picture upload: CHOOSE PICTURE in the exercise editor (and the routine editor's exercise fields) makes a
+  square JPEG in the browser and uploads it; SAVE writes it as `picture_upload`, USE BUILT-IN / REMOVE PICTURE drop it.
+  The web shows the upload wherever it shows an exercise's picture, the built-in one if it fails to load.
+- The session detail page (`/sessions/<id>`), opened by a date in the Stats log: the sets by exercise with HIDE /
+  UNHIDE per set and HIDE SESSION, and set corrections (WEIGHT, REPS, SAVE with "Unsaved changes"; the old set is
+  hidden and a new one corrects it) in an editor beside the list, a panel, or a sub-view by width.
+- The web outbox on screen: the offline banner counts what waits in this browser (and comes up as soon as a send gets
+  no answer) and names refused writes, LOG OUT asks first while writes wait, the session page says when the browser
+  can't keep sets offline, and the Stats log's HIDE / UNHIDE go through the outbox.
+- The dashboard's split bar starts a session: its main part opens the session page (no forward chevron), and after a
+  divider a chevron part opens OTHER ROUTINE (the other startable routines with their next variant). With a session
+  running it opens `/session` and has no chevron part; neither part takes a tap before the outbox's first read.
+- The session pill on every page while a session runs (`SbAppShell.pill`, `SbPage.hidePill`): the side menu's first
+  item, else the top bar's end (the variant alone where a phone's bar has a back link or an action).
+- A look layer on the session page no longer leaves its exercise selected once it is closed.
+- The session page's look layers: HOW TO · the exercise (the note-icon button beside its name: picture, NOTE, STEPS;
+  "No steps yet." with EDIT STEPS) and DUMBBELL LOAD (WEIGHT's button on a dumbbell exercise: the load, its drawing,
+  and USE for the other load the owned plates make). Icons `note` and `dumbbell`. A layer's long title takes two lines
+  at most. `SbLayer` takes `closeLabel`, and a passed `aria-label` names its dialog.
+- The session page's rest block: the countdown over a progress line with `+1 MIN` (writes the session's `rest`), counting
+  up in the accent past the end, gone past 9:59 over. The rest alarm picked in Settings is set on the Web Audio clock
+  (never played more than 2 s late; "Tap anywhere to hear the rest alarm." until a tap turned sound on). The screen
+  wake lock is held while the page is shown; over plain HTTP the form says the screen may sleep. Below 900 px the state
+  stands in the bar when the records hold no routine for the running session.
+- The session page (`/session`, `/session?routine=<id>&variant=<n>`; `src/app/pages/session/`): IN PROGRESS or NOT
+  STARTED over the routine, the segmented variant switch, the exercises (set bars, variant tags) and the form (SET n OF
+  m, WEIGHT and REPS, the split LOG button with UNDO in its menu). LOG SET, UNDO and a running session's variant go
+  through the web outbox; LOG is inert for 1 s after a set and while a write is on its way. Wide (the menu rail's
+  width too) the list and the form side by side; medium and phone the list scrolls over the form. While it is shown
+  the replica is refreshed every 15 s (`useQuickRefresh`). Routes `session` and `session_detail` (`/sessions/<id>`,
+  its page still to come). The page waits for the web outbox's first read (`OutboxState.ready`), so a session that
+  waits only in this browser is seen running; below 900 px it takes the height the server banner leaves.
+- `SbSplitButton` (composites): the main action and a chevron part that opens a menu above it (an outside tap, Escape,
+  a second tap or an item closes it). Icons `chevronUp`, `chevronDown`, `undo`.
+- `SbPage`: `titleLabel` and `titleLabelTone` (a label over a row-sized title, wide and in the top bar after `back`),
+  `height="full"` (as high as the shell's scroller), `bodyPy`, and `SbPageLink.ariaLabel`.
+- The session rules, ported from the board (`src/model/session.ts`): the exercise list, the selected exercise, the
+  prefill, what a logged set writes, UNDO's set, the rest and its end, and a set correction. `Session.rest` and
+  `LoggedSet.corrects`.
+- The web outbox (`src/model/outbox.ts`): set and session writes are stored first (one transaction, merged per record:
+  patch over patch, `rev` + 1) and shown over the replica, then sent in batches of at most 100, patched over the held
+  record at send time; an entry leaves only when a reply confirms its `rev`, or as a refused write (422). Retries at 2,
+  4, 8, 16, then every 30 s; 409 refreshes and sends once more; 413 halves; 401 waits for the next login. Sent when the
+  app opens, on `online`, when the tab is visible and after each refresh; the tabs tell each other on the
+  `sibyl-outbox` channel. `useOutbox()`, `useOutboxState()`, `LocalStore.mergePending`, `Replica.accept`,
+  `showPending`, `heldRecord`.
+- The replica cache (IndexedDB `sibyl-workout`; in memory in a browser without it): the app shows its records at once,
+  pulls from the cached cursor, and opens with them when the server can't be reached. LOG OUT erases it.
+  `src/model/localStore.ts` also holds the web outbox's stores.
+- LOG OUT logs out in this browser at once, with or without the server, which is told when it next answers. A cache
+  that cannot be erased (the database did not open, or refused) is not read again, and the login says so. Without the
+  server the app opens only until the session ends (`expires_at_ms` from `/setup`, `/login`, `/me`).
+- Server: a login or first-account setup ends the session of the cookie sent with it; `/setup`, `/login` and `/me` give
+  the session's `expires_at_ms`.
+- Server time: the API client reads every reply's `X-Server-Time-Ms`, and `src/model/serverClock.ts` gives `serverNow()`
+  (the browser's clock plus the median of the last 5 offsets). `ApiClient.uploadPicture`, `pictureUrl`.
 - Tablet (900–1279 px): the side menu folds to a 96 px menu rail (icons over 12 px labels) whose MENU opens the side
   menu itself as a layer from the left. Wherever a list and its editor do not fit side by side (the exercises under
   976 px of column, a routine's rows and selected exercise under 928 px) the editor is a panel from the right over the
@@ -32,6 +106,19 @@
 
 ### Changed
 
+- `planDumbbell` builds its sums as the board does since its security review: one layer per plate weight, counts split
+  into 1, 2, 4, … parts, no side copied per step, planned up to 500 kg past the handle, only the 32 heaviest plate
+  weights (the worst case the record limits allow stays under 1.5 M steps, pinned by a test). Its `handleG` is the
+  handle's weight held to 0–100 kg.
+- The dumbbell drawing's bare handle: its shaft now ends at the mockup's 112 units, as a loaded one with up to three
+  plates does (it reached out to 88, past every plate it could hold), so the shaft's end stands still when the first
+  plate goes on.
+- DUMBBELL LOAD plans once per weight, handle, plates and dumbbells, not on every render.
+- Records read with the board's limits: a plate weight outside 0–100 kg reads as 0 (left out), a plate count is held to
+  0–1000, a handle weight outside 0–100 kg makes the handle weight and count 0, a handle count is held to 0–100, and an
+  exercise's dumbbells past 10 take the default.
+
+- A phone's routine editor: REORDER's DONE is a plain button; SAVE is the only filled one.
 - Wide, a page's header (title, status, actions) stays at the top of the content as it scrolls, as the phone's top bar
   does: an editor's SAVE (routine, exercise, equipment, settings) is always in view.
 - A dumbbell's removable weight is called a plate everywhere (WEIGHT PLATES, ADD PLATE). The records keep their wire
@@ -52,6 +139,16 @@
 
 ### Fixed
 
+- Log-out leaves nothing on disk: a send under way goes no further and nothing is cached after it. The log-out
+  question says when waiting writes stay only in the tab. An empty server-time header is ignored.
+- Session pages after the UX review: HIDE / UNHIDE share a right edge; LOG SET's menu no longer cuts the countdown; the
+  offline banner's RETRY and OTHER ROUTINE stay in the content column.
+- The session page in a short window (a phone on its side, the offline banner up): the list and the form scroll as one,
+  the form first, and LOG SET stays in view, clear of the banner.
+- The offline banner keeps its words and RETRY on one row on a phone.
+- The session detail page lists the versions of a set corrected more than once from the original on.
+- A refused picture upload frees the decoded picture at once.
+- A change of an exercise's picture status is announced to screen readers.
 - One scroll per page: Stats and the routine editor no longer get a second, outer scrollbar. Visually hidden labels and
   captions far down the content took the page as their containing block and made the document scroll; the scroller
   now contains them, and the shell clips anything past the window.

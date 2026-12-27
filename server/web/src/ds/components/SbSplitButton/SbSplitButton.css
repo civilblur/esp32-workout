@@ -1,0 +1,104 @@
+/* WebSession.dc.html's split LOG button: one 56 px accent bar, the main part and a 56 px chevron part after a short
+   divider; the menu opens above it, at the bar's end, over what is above. */
+@layer components {
+  [data-component="SbSplitButton"] {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+
+  [data-component="SbSplitButton"] > [data-part="bar"] {
+    display: flex;
+    align-items: stretch;
+    /* approved-override: the mockup's 56 px bar */
+    height: 56px;
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid rgb(var(--sb-color-accent));
+    background-image: var(--sb-gradient-accent-fade);
+  }
+
+  [data-component="SbSplitButton"] > [data-part="bar"][data-disabled] {
+    border-color: rgb(var(--sb-color-disabled));
+    background-image: none;
+  }
+
+  [data-component="SbSplitButton"] [data-part="action"],
+  [data-component="SbSplitButton"] [data-part="trigger"] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background-color: transparent;
+    color: rgb(var(--sb-color-accent-strong));
+  }
+
+  [data-component="SbSplitButton"] [data-part="action"] {
+    flex: 1;
+    min-width: 0;
+    padding-inline: var(--sb-space-md);
+  }
+
+  [data-component="SbSplitButton"] [data-part="action"]:disabled {
+    color: rgb(var(--sb-color-disabled));
+  }
+
+  [data-component="SbSplitButton"] [data-part="divider"] {
+    flex: none;
+    /* approved-override: a hairline's 1 px */
+    width: 1px;
+    margin-block: var(--sb-space-sm);
+    background-color: rgb(var(--sb-color-outline));
+  }
+
+  [data-component="SbSplitButton"] [data-part="trigger"] {
+    flex: none;
+    /* approved-override: the mockup's 56 px chevron part */
+    width: 56px;
+  }
+
+  [data-component="SbSplitButton"] [data-part="trigger"][aria-expanded="true"] {
+    background-color: rgb(var(--sb-color-accent-container));
+  }
+
+  [data-component="SbSplitButton"] [data-part="trigger"][aria-disabled="true"] {
+    color: rgb(var(--sb-color-disabled));
+  }
+
+  [data-component="SbSplitButton"] > [data-part="menu"] {
+    position: absolute;
+    z-index: 3;
+    inset-inline-end: 0;
+    bottom: calc(100% + var(--sb-space-xs));
+    /* approved-override: the mockup's 22rem menu, the bar's width at most */
+    width: min(22rem, 100%);
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid rgb(var(--sb-color-outline));
+    background-color: rgb(var(--sb-color-surface));
+  }
+
+  /* Over whole rows (`coverFrom`): the bar's width, from a row's top down to its own place, the items filling it. */
+  [data-component="SbSplitButton"] > [data-part="menu"][data-cover] {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: calc(var(--sb-split-cover, 0px) - var(--sb-space-xs));
+  }
+
+  [data-component="SbSplitButton"] > [data-part="menu"][data-cover] > * {
+    flex-grow: 1;
+  }
+}
+
+/* Motion: a press gives a little under the pointer and springs back, as SbButton's. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-component="SbSplitButton"] > [data-part="bar"] > button {
+      transition: transform var(--sb-duration-short) var(--sb-easing-enter);
+    }
+
+    [data-component="SbSplitButton"] > [data-part="bar"] > button:not(:disabled, [aria-disabled="true"]):active {
+      transform: scale(0.97);
+    }
+  }
+}

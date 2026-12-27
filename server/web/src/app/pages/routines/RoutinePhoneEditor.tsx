@@ -277,7 +277,7 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
             {words.exercisesHeading}
           </SbHeading>
           <SbButton
-            variant={reordering ? 'primary' : 'secondary'}
+            variant="secondary"
             iconStart={reordering ? 'check' : 'reorder'}
             label={reordering ? words.done : words.reorder}
             onClick={() => {

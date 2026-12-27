@@ -1,11 +1,13 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type Ref } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { cx } from '../../foundation/cx';
 import { prefersMotion } from '../../foundation/motion';
 import { SbNavigateContext, useSbNavigate, type SbNavigate } from '../../foundation/navigation';
+import { SbPillContext, type SbPill } from '../../foundation/pill';
 import '../../foundation/motion.css';
 import '../../foundation/stateLayer.css';
 import { useSbMessages } from '../../foundation/SbProvider';
 import { SbWidthProvider, useSbWidth } from '../../foundation/width';
+import { SbDivider } from '../SbDivider';
 import { SbIcon, type SbIconName } from '../SbIcon';
 import { SbIconButton } from '../SbIconButton';
 import { SbLayer } from '../SbLayer';
@@ -33,6 +35,9 @@ export interface SbAppShellProps extends Omit<HTMLAttributes<HTMLDivElement>, 'c
   foot?: ReactNode;
   /** The navigation's read-out name. */
   navLabel: string;
+  /** The session pill: wide the side menu's first item over a divider, medium and phone the end of the top bar of
+   * every `SbPage` without `hidePill`. @default undefined */
+  pill?: SbPill;
   /** A plain click on a menu item, tab, back link or breadcrumb. Call `preventDefault` to route in the app; without
    * it the link loads its page. @default undefined */
   onNavigate?: SbNavigate;
@@ -69,7 +74,7 @@ function useScan() {
   return { scan, end: () => setScan(false) };
 }
 
-function Frame({ brand, nav, phoneNav, foot, navLabel, viewportRef, className, children, ...rest }: FrameProps) {
+function Frame({ brand, nav, phoneNav, pill, foot, navLabel, viewportRef, className, children, ...rest }: FrameProps) {
   const width = useSbWidth();
   const wide = width === 'wide';
   const { scan, end } = useScan();
@@ -87,7 +92,7 @@ function Frame({ brand, nav, phoneNav, foot, navLabel, viewportRef, className, c
           <SbText variant="label">{brand}</SbText>
         </div>
       )}
-      <NavList part="nav" items={nav} label={navLabel} iconSize="sm" onPick={onPick} />
+      <NavList part="nav" items={nav} pill={pill} label={navLabel} iconSize="sm" onPick={onPick} />
       {foot && <div data-part="foot">{foot}</div>}
     </>
   );
@@ -114,7 +119,7 @@ function Frame({ brand, nav, phoneNav, foot, navLabel, viewportRef, className, c
       )}
       <main data-part="content">
         <SbScroll className="h-full" viewportRef={viewportRef}>
-          {children}
+          <SbPillContext value={wide ? undefined : pill}>{children}</SbPillContext>
         </SbScroll>
         {scan && <span data-part="scan" aria-hidden onAnimationEnd={end} />}
       </main>
@@ -137,6 +142,8 @@ interface NavListProps {
   items: SbNavItem[];
   label: string;
   iconSize: 'sm' | 'md';
+  /** First in the list, over a divider. @default undefined */
+  pill?: SbPill;
   /** An item was picked (the menu layer closes). @default undefined */
   onPick?: () => void;
 }
@@ -185,10 +192,31 @@ function useMarker(part: NavListProps['part'], current: string | undefined) {
   return { ref, box };
 }
 
-function NavList({ part, items, label, iconSize, onPick }: NavListProps) {
+function NavList({ part, items, pill, label, iconSize, onPick }: NavListProps) {
   const navigate = useSbNavigate();
   const go = useContext(SbNavigateContext);
-  const { ref, box } = useMarker(part, items.find((item) => item.current)?.key);
+  const { ref, box } = useMarker(part, pill?.current ? 'pill' : items.find((item) => item.current)?.key);
+  const click = (href: string) => (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!onPick) return navigate(href)(event);
+    // A modified or middle click is the browser's (a new tab): the menu stays.
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    // The menu closes first (the focus back on MENU), then the shell goes: a leave guard's confirm that the
+    // move opens takes MENU as its opener, not this link, which is gone.
+    event.preventDefault();
+    onPick();
+    const plain = { button: 0, preventDefault() {} } as unknown as Parameters<SbNavigate>[1];
+    setTimeout(() => go?.(href, plain), 0);
+  };
+  const pillBody = pill && (
+    <>
+      <span data-part="pill-dot" aria-hidden>
+        <span className="sb-pill-dot" />
+      </span>
+      <SbText variant="label" size="sm" tone="inherit" data-part="label">
+        {pill.label}
+      </SbText>
+    </>
+  );
   return (
     <nav ref={ref} data-part={part} aria-label={label}>
       {/* First, so the items are drawn over it. */}
@@ -207,22 +235,34 @@ function NavList({ part, items, label, iconSize, onPick }: NavListProps) {
           }
         />
       )}
+      {pill && (
+        <>
+          {pill.href === undefined ? (
+            <span data-part="item" data-pill>
+              {pillBody}
+            </span>
+          ) : (
+            <a
+              href={pill.href}
+              aria-label={pill.ariaLabel}
+              aria-current={pill.current ? 'page' : undefined}
+              onClick={click(pill.href)}
+              data-part="item"
+              data-pill
+              className="sb-state-layer sb-state-line"
+            >
+              {pillBody}
+            </a>
+          )}
+          <SbDivider data-part="pill-rule" aria-hidden />
+        </>
+      )}
       {items.map((item) => (
         <a
           key={item.key}
           href={item.href}
           aria-current={item.current ? 'page' : undefined}
-          onClick={(event) => {
-            if (!onPick) return navigate(item.href)(event);
-            // A modified or middle click is the browser's (a new tab): the menu stays.
-            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            // The menu closes first (the focus back on MENU), then the shell goes: a leave guard's confirm that the
-            // move opens takes MENU as its opener, not this link, which is gone.
-            event.preventDefault();
-            onPick();
-            const plain = { button: 0, preventDefault() {} } as unknown as Parameters<SbNavigate>[1];
-            setTimeout(() => go?.(item.href, plain), 0);
-          }}
+          onClick={click(item.href)}
           data-part="item"
           className={part === 'nav' ? 'sb-state-layer sb-state-line' : 'sb-state-layer'}
         >

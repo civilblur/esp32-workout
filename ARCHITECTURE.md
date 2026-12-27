@@ -39,11 +39,12 @@ The general rules the firmware follows (feature slices, layers, purity, one main
 | --- | --- |
 | `config` | The environment variables and the paths under the data dir |
 | `protocol`, `conflict` | Wire types and their validation; the one comparison rule |
-| `store/` | SQLite: `records`, `accounts`, `devices`, `ha_options`, `backup` (daily copy, private directories) |
+| `store/` | SQLite: `records`, `accounts`, `devices`, `ha_options`, `pictures`, `backup` (daily copy, private directories) |
 | `seed` | Applies `protocol/seed.json` on every start (an edit or hide wins) |
 | `auth`, `pairing`, `ids`, `clock` | Password and token hashing, the login limiter, pairing codes, random ids, the time source |
 | `api/` | HTTP handlers and the router; `extract` gives rejections the API's error shape |
 | `api/records` | `POST /api/v1/records`, the web app's edits (web writes) |
+| `api/pictures` | `POST` and `GET /api/v1/pictures`, the uploaded exercise pictures |
 | `api/web` | Serves the web app embedded from `web/dist`, or the placeholder page without a build |
 | `stats/` | The data points behind the graphs |
 | `error` | Store and API errors |
@@ -59,8 +60,8 @@ replies and records, `conflicts.json`), read by the server's tests and the firmw
 | --- | --- |
 | `ds/` | The design system, prefix `Sb`: `foundation/`, `tokens/`, `locales/`, `components/SbX/`, the development `showcase/`; `index.ts` is the only entry the app imports |
 | `api/` | The typed HTTP client |
-| `model/` | Records, the replica and the rules (suggestion, dumbbell plan, summary, days, kg) |
-| `app/` | Copy, router, login, the frame, pages and app graphics |
+| `model/` | Records, the replica and its cache, the web outbox, the server clock and the rules (session, suggestion, dumbbell plan, summary, days, kg) |
+| `app/` | Copy, router, login, the frame, pages (the session page: `pages/session/`, `docs/features/web-session.md`), app graphics and picture conversion |
 | `pwa/` | The service worker and its registration |
 
 Beside it in `server/web/`: `scripts/` (token generator, layer, style and build checks), `test/` (setup, fakes and the

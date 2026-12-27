@@ -340,7 +340,7 @@ export function rebaseEquipment(d: EquipmentDraft, s: Snapshot, sent?: Equipment
 /** One side's weight: at least one decimal, two when 0.25 kg plates make quarters. */
 const sideText = (g: number) => (g / 1000).toFixed(2).replace(/0$/, '');
 
-const platesText = (plates: number[]) => plates.map(formatKg).join(' + ');
+export const platesText = (plates: number[]) => plates.map(formatKg).join(' + ');
 
 export interface LoadLine {
   loaded: string;
