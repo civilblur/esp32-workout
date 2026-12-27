@@ -109,7 +109,7 @@ test('the phone leads back to MORE', async () => {
 test('the preview loads the typed values before they are saved', async () => {
   const { user } = await open();
   await user.click(button(words.lighter));
-  expect(screen.getByRole('spinbutton', { name: words.weight })).toHaveTextContent('7.75');
+  expect(screen.getByRole('spinbutton', { name: words.weightKg })).toHaveTextContent(/^7.75$/);
   await user.click(button('Remove the 0.5 kg plate'));
   expect(screen.getByText('6.25 KG LOADED · 2.5 EACH SIDE: 2.5')).toBeInTheDocument();
   await user.click(button('One fewer 2.5 kg plate'));
@@ -251,7 +251,7 @@ test('a plate stepped to none is not loaded, and SAVE hides it, as the device do
 
 test('the calculator weight is the large stepper', async () => {
   await open();
-  expect(stepperOf(words.weight)).toHaveAttribute('data-size', 'xl');
+  expect(stepperOf(words.weightKg)).toHaveAttribute('data-size', 'xl');
 });
 
 test.each([

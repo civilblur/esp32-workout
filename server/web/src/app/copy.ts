@@ -332,6 +332,8 @@ export const copy = {
     title: 'EQUIPMENT',
     plates: 'WEIGHT PLATES',
     weight: 'WEIGHT',
+    /** LOAD A DUMBBELL's stepper: its unit in the label. */
+    weightKg: 'WEIGHT (KG)',
     owned: 'OWNED',
     kg: 'KG',
     addPlate: 'ADD PLATE',
@@ -391,9 +393,10 @@ export const copy = {
   settings: {
     title: 'SETTINGS',
     training: 'TRAINING',
-    weeklyTarget: 'WEEKLY TARGET',
-    reminderAfter: 'REMINDER AFTER',
-    headsUp: 'HEADS-UP',
+    // A stepper's unit is in its label; the value shows only the number (owner 2026-12-27).
+    weeklyTarget: 'WEEKLY TARGET (DAYS)',
+    reminderAfter: 'REMINDER AFTER (DAYS)',
+    headsUp: 'HEADS-UP (DAYS BEFORE)',
     days: (n: number) => (n === 1 ? 'day' : 'days'),
     dayBefore: (n: number) => (n === 1 ? 'day before' : 'days before'),
     off: 'Off',
@@ -487,7 +490,8 @@ export const copy = {
       `${name}${tag ? `, ${tag}` : ''}, ${done} of ${sets} sets${shown ? ', shown' : ''}`,
     setOf: (n: number, m: number) => `SET ${n} OF ${m}`,
     setExtra: (n: number) => `SET ${n}`,
-    weight: 'WEIGHT',
+    /** A weight stepper's label: the unit is here, the value shows only the number (owner 2026-12-27). */
+    weight: 'WEIGHT (KG)',
     reps: 'REPS',
     kg: 'kg',
     lowerWeight: 'Lower weight',
@@ -521,11 +525,13 @@ export const copy = {
     },
     dumbbell: {
       // Starts with the button's visible word (WCAG 2.5.3, ruling R15).
-      open: (kg: string) => `Weight, show how to load the dumbbell for ${kg} kg`,
+      open: (kg: string) => `Weight (kg), show how to load the dumbbell for ${kg} kg`,
+      /** The dumbbell button beside the exercise's how-to button. */
+      show: (name: string, kg: string) => `Show how to load the dumbbell for ${name}, ${kg} kg`,
       label: 'Dumbbell load',
       close: 'Close the dumbbell load',
       title: 'DUMBBELL LOAD',
-      entered: 'ENTERED',
+      entered: 'ENTERED (KG)',
       loaded: 'LOADED',
       unit: 'KG',
       eachSide: (side: string, plates: string) => `EACH SIDE ${side} KG: ${plates}`,

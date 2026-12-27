@@ -192,6 +192,25 @@
   <div><p class="cap">Bare 2 kg handle</p><div class="app" id="db-bare" style="width:520px;height:196px"></div></div>
 </div>
 
+<!-- 8 ------------------------------------------------------------------------------------------------------------>
+<h2>8. Session form: a dumbbell button beside the how-to</h2>
+<div class="notes"><ul>
+  <li>Owner: "the place where you have the document icon on a routine, you could likely be able to add a dumbbell icon
+    there too, to showcase the load needed to reach the set weight currently on the exercise in real time" and "the
+    dumbbell icon shows the plates in a dialog".</li>
+  <li>The document icon is the session form's how-to button beside the exercise's name. On a dumbbell exercise a
+    dumbbell button (44 px, the same dim icon) stands right after it; other equipment gets none.</li>
+  <li>It opens DUMBBELL LOAD, the dialog WEIGHT's dumbbell already opens (unchanged, `WebSession.dc.html` state
+    `dumbbell`): the drawing with the side brackets and the new handle bracket (section 7), LOADED, EACH SIDE, for the
+    weight set on the form now. Its ENTERED stepper changes the form's weight, as it does today, and the plates move;
+    with reduced motion they show at once. × or Escape closes it and the focus goes back to the button; as every look
+    layer, a press beside it does nothing. On a phone it fills the screen as DUMBBELL LOAD does today.</li>
+  <li>Read out: "Show how to load the dumbbell for Shoulder press, 8 kg". WEIGHT's button stays.</li>
+</ul></div>
+<div class="boards">
+  <div><p class="cap">Wide, the form's head</p><div class="app" id="head-wide" style="width:560px;height:150px"></div></div>
+</div>
+
 <script>
 const ICON = {
   dumbbell: 'M3 9v6M6.5 6v12M17.5 6v12M21 9v6M6.5 12h11',
@@ -203,6 +222,7 @@ const ICON = {
   search: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM16 16l4 4', plus: 'M12 4v16M4 12h16',
   dashboard: 'M4 20V10M10 20V4M16 20v-7M22 20H2', stats: 'M2 18l6-6 4 4 9-9M15 7h6v6', routines: 'M5 6h14M5 12h14M5 18h9',
   exercises: 'M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12',
+  note: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
   equipment: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z',
   settings: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
 };
@@ -444,6 +464,19 @@ const drawing = (handleKg, side) => {
 };
 document.getElementById('db-loaded').innerHTML = drawing(1.25, [2500, 1250]) + tag('A: new, under the grip', 300, 150);
 document.getElementById('db-bare').innerHTML = drawing(2, []);
+
+// 8. The form's head
+document.getElementById('head-wide').innerHTML = `
+  <div class="col" style="position:absolute;left:24px;top:20px;gap:8px">
+    <div class="row" style="gap:8px">
+      <span class="title">SHOULDER PRESS</span>
+      <span class="row dim" style="width:44px;height:44px;justify-content:center">${icon('note' in ICON ? 'note' : 'search')}</span>
+      <span class="row dim" style="width:44px;height:44px;justify-content:center;margin-left:-8px;background:var(--fill)">${icon('dumbbell')}</span>
+    </div>
+    <div class="row" style="gap:12px"><span class="label accent">SET 1 OF 3</span>
+      <span class="row" style="gap:4px"><span style="width:24px;height:4px;background:var(--accent)"></span><span style="width:24px;height:4px;background:var(--off)"></span><span style="width:24px;height:4px;background:var(--off)"></span></span></div>
+  </div>
+  ${tag('A: new, opens DUMBBELL LOAD (shown open: accent fill)', 300, 70)}`;
 </script>
 </body>
 </html>

@@ -45,10 +45,10 @@ export function LoadCard({ draft }: { draft: EquipmentDraft }) {
           <SbBox direction="column" gap="md" className="min-w-0 grow basis-[16rem]">
             <SbBox direction="column" gap="2xs">
               <SbText variant="label" tone="description">
-                {words.weight}
+                {words.weightKg}
               </SbText>
               <SbStepper
-                label={words.weight}
+                label={words.weightKg}
                 value={weightG}
                 onValueChange={setWeightG}
                 min={0}

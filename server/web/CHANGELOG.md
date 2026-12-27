@@ -17,6 +17,8 @@
 
 ### Added
 
+- The session form has a dumbbell button beside the how-to button on a dumbbell exercise (owner 2026-12-27): it opens
+  DUMBBELL LOAD for the weight set now, as WEIGHT's button does; ENTERED there still sets the form's weight.
 - The dumbbell drawing (DUMBBELL LOAD, Equipment's LOAD A DUMBBELL) has a bracket under the grip that says what the
   handle weighs (`HANDLE 1.25 KG`), bare handle included (owner 2026-12-27).
 - `SbSelect`: the select in the design language (owner 2026-12-27: "make them a custom popover instead. For mobile …
@@ -134,6 +136,10 @@
 - A page's entrance lasts until the sections that came during it have played theirs (`useSbEntering` with a root).
 
 ### Changed
+
+- A stepper shows only its number: its unit moved into its label (`WEIGHT (KG)`, `ENTERED (KG)`, `WEEKLY TARGET (DAYS)`,
+  `REMINDER AFTER (DAYS)`, `HEADS-UP (DAYS BEFORE)`), and `SbStepper unit` is read out after the value but not drawn
+  (owner 2026-12-27).
 
 - `planDumbbell` builds its sums as the board does since its security review: one layer per plate weight, counts split
   into 1, 2, 4, … parts, no side copied per step, planned up to 500 kg past the handle, only the 32 heaviest plate

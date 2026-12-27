@@ -13,7 +13,8 @@ A number with − and +. Layer: composites.
   grey. The arrow keys follow it; PageUp, PageDown, Home and End do nothing then.
 - `label`: the read-out name of the value; the visible label above it is the page's. `aria-labelledby` points the
   value at that label and wins over `label`.
-- `format` turns the number into its text (`90` → `1:30`); `unit` follows it, dim.
+- `format` turns the number into its text (`90` → `1:30`). `unit` is read out after it (`8.25 kg`) but not shown: the
+  visible label carries the unit, `WEIGHT (KG)`, so the number has its room and keeps one size (owner 2026-12-27).
 - Width: 136 px at its narrowest (44 | 46 | 44 and the outline); in a stretching parent the middle takes the rest.
 - `size`: `md` (44 px buttons), `lg` (56 × 48 px, the phone's exercise editor), or `xl` (56 × 56 px and a 40 px value,
   the dumbbell calculator).

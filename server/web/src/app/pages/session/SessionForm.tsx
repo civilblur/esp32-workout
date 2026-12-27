@@ -74,6 +74,19 @@ export function SessionForm({ model, wide, list, needsTap, tabOnly, layer, onOpe
             onClick={() => onOpenLayer('howTo')}
             className="flex-none aria-expanded:bg-sb-accent-container aria-expanded:text-sb-on-accent-container"
           />
+          {row.exercise.equipment === 'dumbbell' && (
+            // Owner 2026-12-27: beside the how-to, the plates for the weight set now (DUMBBELL LOAD, as WEIGHT's button).
+            <SbIconButton
+              icon="dumbbell"
+              iconSize="md"
+              tone="description"
+              label={words.dumbbell.show(row.exercise.name, formatKg(form.weightG))}
+              aria-haspopup="dialog"
+              aria-expanded={layer === 'dumbbell'}
+              onClick={() => onOpenLayer('dumbbell')}
+              className="-ms-sb-xs flex-none aria-expanded:bg-sb-accent-container aria-expanded:text-sb-on-accent-container"
+            />
+          )}
         </SbBox>
         <SbBox direction="row" align="center" gap="sm">
           <SbText variant="label" tone="accent">

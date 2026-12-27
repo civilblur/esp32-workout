@@ -3,6 +3,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { setTestWidth } from '../../../../test/setup';
 import { seedRecords } from '../../../../test/snapshot';
 import type { PulledRecord } from '../../../api/types';
+import { formatKg } from '../../../model/kg';
 
 import {
   DEADLIFTS,
@@ -79,7 +80,7 @@ test('without steps: "No steps yet." and EDIT STEPS links to the exercise', asyn
 
 test('the dumbbell layer shows the load and USE takes the other one', async () => {
   const { user } = await openShoulderPress({ weight_g: 8000 });
-  expect(dumbbellButton('8')).toHaveAccessibleName('Weight, show how to load the dumbbell for 8 kg');
+  expect(dumbbellButton('8')).toHaveAccessibleName('Weight (kg), show how to load the dumbbell for 8 kg');
   await user.click(dumbbellButton('8'));
   const layer = within(screen.getByRole('dialog', { name: 'Dumbbell load' }));
   expect(layer.getByText('LOADED').parentElement).toHaveTextContent('LOADED8.25KG');
@@ -96,7 +97,7 @@ test("ENTERED's − and + go to the next load the owned plates make, and the lay
   const { user } = await openShoulderPress({ weight_g: 8000 });
   await user.click(dumbbellButton('8'));
   const layer = within(screen.getByRole('dialog', { name: 'Dumbbell load' }));
-  const entered = layer.getByRole('spinbutton', { name: 'ENTERED' });
+  const entered = layer.getByRole('spinbutton', { name: words.dumbbell.entered });
   const less = layer.getByRole('button', { name: words.lowerWeight });
   const more = layer.getByRole('button', { name: words.raiseWeight });
   expect(entered).toHaveAttribute('aria-valuetext', '8 KG');
@@ -126,9 +127,30 @@ test('plates that are not owned are named, and the nearest load is offered', asy
   expect(layer.getByText('NEAREST YOU CAN LOAD')).toBeInTheDocument();
 });
 
-test("a barbell exercise's WEIGHT opens nothing", async () => {
+test("a dumbbell exercise has a dumbbell button beside its how-to: it opens DUMBBELL LOAD, which follows the form's weight", async () => {
+  const { user } = await openShoulderPress({ weight_g: 8_000 });
+  const icon = screen.getByRole('button', { name: words.dumbbell.show('Shoulder press', '8') });
+  // Beside the how-to button, after it, a 44 px target.
+  expect(follows(howToButton(), icon)).toBe(true);
+  expect(icon).toHaveAttribute('data-component', 'SbIconButton');
+  expect(icon).toHaveAttribute('aria-haspopup', 'dialog');
+  await user.click(icon);
+  const layer = within(screen.getByRole('dialog', { name: 'Dumbbell load' }));
+  expect(icon).toHaveAttribute('aria-expanded', 'true');
+  expect(layer.getByText('8.25')).toBeInTheDocument();
+  // ENTERED's + is the form's weight too, and the drawing follows.
+  await user.click(layer.getByRole('button', { name: words.raiseWeight }));
+  expect(weight()).not.toHaveAttribute('aria-valuenow', '8000');
+  await user.click(layer.getByRole('button', { name: 'Close the dumbbell load' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(icon).toHaveFocus();
+  expect(icon).toHaveAccessibleName(words.dumbbell.show('Shoulder press', formatKg(Number(weight().getAttribute('aria-valuenow')))));
+});
+
+test("a barbell exercise's WEIGHT opens nothing, and it has no dumbbell button", async () => {
   const { user } = await open();
   expect(screen.queryByRole('button', { name: /load the dumbbell/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^Show how to load/ })).not.toBeInTheDocument();
   await user.click(screen.getByText(words.weight));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
