@@ -14,9 +14,19 @@ The web app's port of this screen and its rules: `web-session.md`.
   exercise's weight with the routine's reps. Weight steps are 250 g.
 - LOG writes the set (and its session, when it starts one). The split button's menu undoes the exercise's last set
   (the record is hidden, not deleted). A variant change is saved on the running session.
-- The rest timer counts from the last set's record time, so it survives a restart. +1 MIN is saved too.
-- A rest running out wakes the screen for Settings → TRAINING's `Alarm stops after` (5, 10, 30 s or Never;
-  `display.md`) and can send the rest alarm on Home Assistant (`home_assistant.md`). The device has no speaker.
+- The rest timer counts from the last set's record time, so it survives a restart. It ends at that time plus the
+  exercise's rest, or at the session record's `rest.ends_at_ms` while `rest.set_id` is the last counted set (GLOSSARY
+  "Rest end"). +1 MIN writes one new version of the session record with the current end + 60 s; the web app reads and
+  writes the same field, so both count one countdown: a pulled version moves the readout at its next tick, and of two
+  versions the newer wins (R9). A +1 MIN tapped while another write is in flight (a sync pull's) is written when that
+  write has ended: one minute is kept, so further taps during the same write add nothing, and it is dropped if another
+  set is logged or undone first, or the screen is left. While the journal refuses writes +1 MIN adds nothing and the
+  rest stays as it was: a read-only or unavailable journal already shows the storage line, a full one says so on the
+  error line when tapped.
+  (NVS `rest_extra`, the earlier store, is no longer read or written, and is left where it is.)
+- A rest running out (at the rest end above, so +1 MIN on the device or the web moves it) wakes the screen for
+  Settings → TRAINING's `Alarm stops after` (5, 10, 30 s or Never; `display.md`) and can send the rest alarm on Home
+  Assistant (`home_assistant.md`). The device has no speaker.
 - WEIGHT's dumbbell layer shows the plates to load on one dumbbell and what is short; USE takes the other load it
   offers. Its ENTERED is a stepper: - and + go to the next load the owned plates make for every dumbbell,
   lighter or heavier than ENTERED (`session::find_next_load`), and make it the form's weight; + is grey at the heaviest
@@ -50,7 +60,8 @@ stepper, dumbbell drawing). Host tests: `tests/host/session/`.
 
 ## Sim scenarios
 
-`session`, `session.rest`, `session.rest_over`, `session.menu`, `session.double_tap`, `session.busy_variant`,
+`session`, `session.rest`, `session.rest_synced`, `session.rest_over`, `session.menu`, `session.double_tap`,
+`session.busy_variant`,
 `session.journal_unavailable`, `session.journal_read_only`, `session.other_write`, `session.other_write_tap`, `session.full`, `session.ended`, `session.hidden_exercise`,
 `session.long_name`, `session.dumbbell`, `session.dumbbell_short`, `session.dumbbell_heavy`,
 `session.dumbbell_no_handle`, `session.dumbbell_more`, `session.dumbbell_more_mid`, `session.dumbbell_less`,

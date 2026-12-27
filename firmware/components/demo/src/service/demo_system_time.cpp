@@ -23,13 +23,12 @@ void DemoSystemTime::set_unix_ms(int64_t unix_ms) {
   is_set_ = true;
 }
 
-void DemoSystemTime::start_sntp(std::string_view server, std::function<void()> on_synced) {
+void DemoSystemTime::start_sntp(std::string_view server, std::function<void(int64_t unix_ms)> on_synced) {
   (void)server;
   const uint32_t generation = ++sntp_generation_;
   scheduler_.post_delayed_job(kDemoSntpSyncMs, [this, generation, on_synced = std::move(on_synced)] {
     if (generation != sntp_generation_) return;
-    set_unix_ms(get_true_unix_ms());
-    if (on_synced) on_synced();
+    if (on_synced) on_synced(get_true_unix_ms());
   });
 }
 

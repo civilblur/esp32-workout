@@ -183,7 +183,7 @@ is Colima; its network is flaky, so the image builds offline from local `rust:1-
 | `server/tools/vendor.sh` | vendors the crates into `server/vendor/` (git-ignored); rerun after adding a dependency |
 | `server/tools/docker-build.sh` | builds the web app, then `sibyl-workoutd:<short sha>` with `--network=none`, prints its tags and size; `:local`, the tag compose runs, comes only from a clean tree at main's commit; needs `npm ci` in `server/web` |
 | `server/tools/docker-build-test.sh` | tests that tagging rule in a throwaway repo (no Docker) |
-| `server/tools/smoke.sh` | runs HEAD's image (or `IMAGE`) and walks the API, the `db_id` across a restart included; ends with `SMOKE OK` |
+| `server/tools/smoke.sh` | runs HEAD's image (or `IMAGE`) and walks the API, the `db_id` across a restart included (and reads one changes-channel message if `websocat` is installed; that step has never run on this Mac, which has no `websocat`, and is skipped here); ends with `SMOKE OK` |
 | `WORKOUT_DATA_DIR=$(mktemp -d) WORKOUT_LISTEN=127.0.0.1:18788 cargo run --locked` (in `server/`) | runs it on the Mac |
 
 The Docker build and the smoke test are heavy runs; they go through the shared test queue (commit first):
@@ -222,11 +222,12 @@ Node 26.13 or newer, npm only. Run these in `server/web`:
 
 ### End-to-end walk
 
-`npm run e2e` builds the web app, then `e2e/servers.ts` builds `workoutd` and runs two of it, each with an empty temp
-data folder, on `127.0.0.1:18790` (1280 × 900) and `127.0.0.1:18791` (390 × 844, mobile). `e2e/walk.spec.ts` walks
-each in headless Chromium: first account, every page, one save on every page that writes (checked through the API and
-after a reload), log out, a wrong password, log in, and a session the server has ended. The setup token is read from
-the server's log and not printed. Screenshots of the visible window land in `test-results/screens/<size>/`
+`npm run e2e` builds the web app, then `e2e/servers.ts` builds `workoutd` and runs three of it, each with an empty temp
+data folder, on `127.0.0.1:18790` (1280 × 900), `127.0.0.1:18791` (390 × 844, mobile) and `127.0.0.1:18792` (the changes
+stream, `e2e/stream.spec.ts`: a change made outside an open page shows on it). `e2e/walk.spec.ts` walks
+the first two in headless Chromium: first account, every page, one save on every page that writes (checked through the
+API and after a reload), log out, a wrong password, log in, and a session the server has ended. The setup token is read
+from the server's log and not printed. Screenshots of the visible window land in `test-results/screens/<size>/`
 (git-ignored; the next run clears it). Once per machine, and after a Playwright version change:
 `npx playwright install chromium`. It is not part of `npm run check`.
 

@@ -35,7 +35,7 @@ Fields the server reads are in bold; others pass through untouched.
 | `routine` | `name`, `short`, `type`, `note`, `items` (`{"exercise_id","sets","reps","rest_s"}` or `{"variant_block":true}`), `variants` (list of item lists; names are `short` + 1-based number) |
 | `rotation` | `routine_ids` (in order) |
 | `settings` | **`weekly_target`**, `remind_after_days`, `heads_up_days`, `session_gap_min`, `rest_alarm_stop_s` (how long a rest alarm runs before it stops on its own: 5, 10, 30, or 0 = until a tap; another value reads 10) |
-| `session` | `routine_id` (or null), `variant` (1-based or null), `started_at_ms`, **`day`** (`YYYY-MM-DD`, the writer's local date when it started), `rest` (optional: `{"set_id","ends_at_ms"}`, when the rest after that set ends, written by the web app) |
+| `session` | `routine_id` (or null), `variant` (1-based or null), `started_at_ms`, **`day`** (`YYYY-MM-DD`, the writer's local date when it started), `rest` (optional: `{"set_id","ends_at_ms"}`, when the rest after that set ends, written by the web app and the device) |
 | `set` | **`session_id`**, **`exercise_id`**, `set_no` (1-based), **`weight_g`**, **`reps`**, **`logged_at_ms`**, `corrects` (optional: the id of the set this one corrects) |
 | `weight_chip` | `weight_g`, `count` (how many the owner has) |
 | `handle` | `name`, `weight_g`, `count`, `is_default` |
@@ -251,6 +251,7 @@ A at the end, Routine B after the shoulder press).
 | `DELETE /api/v1/devices/{id}` | web | → 204 (also when already revoked) | 404 `not_found` |
 | `POST /api/v1/sync` | device | `{"writer","sent_at_ms","records":[…]}` → `{"acked_seq","stored","kept","future","server_time_ms","db_id"}` | see "Push" |
 | `GET /api/v1/changes?since&limit&exclude_writer` | either | → `{"records":[…+change_no],"next","more","db_id"}` | 400 `bad_since`, `bad_limit`, `bad_writer`; see "Pull" |
+| `GET /api/v1/stream` (WebSocket upgrade) | either | → 101, then server messages; see "Changes channel" | before the upgrade: 401 `unauthorized`; 403 `bad_origin` (web); 400 or 426 `not_websocket`; 503 `busy` |
 | `POST /api/v1/records` | web | `{"records":[{"id","kind","hidden","data","base_change_no"}]}` → `{"records":[…+change_no],"db_id"}` | see "Web writes" |
 | `POST /api/v1/pictures` | web | `image/jpeg` bytes, ≤ 256 KiB → 201 (new) or 200 (known) `{"picture_id"}` | 415 `not_jpeg`; 413 `too_large`; 422 `bad_picture`; 507 `pictures_full`; see "Pictures" |
 | `GET /api/v1/pictures/{id}` | either | → the picture, `image/jpeg` | 404 `not_found` |
@@ -268,6 +269,20 @@ Device auth is `Authorization: Bearer <64 hex>`; web auth is the cookie `sibyl_s
 
 The setup token: the server prints it at each start while no account exists (`setup token: …`), or takes env
 `WORKOUTD_SETUP_TOKEN` (at least 16 characters); it is void once an account exists.
+
+### Changes channel
+
+`GET /api/v1/stream`, upgraded to a WebSocket, only says "changes up to N exist"; the client then pulls as usual.
+
+- **Auth:** a device sends `Authorization: Bearer <device token>` on the upgrade, never in the URL. The web app sends
+  its cookie, and `Origin` must name the request's own `Host`, else 403 `bad_origin`.
+- **Server → client** (text, ≤ 256 bytes): `{"type":"changes","change_no":N,"server_time_ms":T}` at open and whenever
+  the newest `change_no` rises. A slow client gets only the latest; at most one message per 200 ms.
+- **Client → server:** nothing. A message over 1 KiB closes with 1009.
+- **Liveness:** the server pings every 30 s and closes a connection silent for 75 s.
+- **Ends:** code 4401 when the device is revoked, or the web session ends (logout, a new login over its cookie, a
+  password change from another session, removal of the account, expiry: seen before each message and at each ping).
+  At most 64 streams; more get 503 `busy`.
 
 ### Errors
 

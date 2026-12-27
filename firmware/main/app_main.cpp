@@ -259,6 +259,10 @@ struct Device {
       .device_name = network::read_default_device_name(),
       .log = log_app_line,
   }};
+  // The changes channel: its own WebSocket and task (D3: nothing waits for it). The app starts it with sync; in a safe
+  // start never.
+  shared::EspWsClient changes_ws{loop};
+  server_sync::ChangesChannel changes{changes_ws, sync, loop, [this] { return sync.get_channel_target(); }};
   // Home Assistant: its own HTTP worker (D3: never behind the server's), its WebSocket and mDNS. The app starts the
   // service at the first link up (app/service/ha_start.h); in a safe start never, so nothing connects (the worker task
   // is made all the same).
@@ -509,7 +513,9 @@ extern "C" void app_main() {
                     .log = log_app_line,
                     .record_count = record_count,
                     .ha_notifier = is_safe_start ? nullptr : &device->ha_notifier,
-                    .rest_alarm = is_safe_start ? nullptr : &device->rest_alarm});
+                    .rest_alarm = is_safe_start ? nullptr : &device->rest_alarm,
+
+                    .changes = &device->changes});
     ESP_LOGI(kLogTag, "app started; free heap %u, %s", static_cast<unsigned>(esp_get_free_heap_size()),
              is_safe_start ? "safe start" : "live Wi-Fi, SNTP clock");
     log_memory("app started", true);

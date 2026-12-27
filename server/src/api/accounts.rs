@@ -81,7 +81,9 @@ fn open_session(
     accounts::create_session(&conn, account_id, &sha256_hex(&token), expires)?;
     // The browser drops the old cookie for the new one, so nothing could log that session out.
     if let Some(old) = cookie_value(headers, SESSION_COOKIE) {
-        accounts::delete_session(&conn, &sha256_hex(&old))?;
+        let old = sha256_hex(&old);
+        accounts::delete_session(&conn, &old)?;
+        state.hub.close_session(&old);
     }
     Ok(Some((session_cookie(&token), expires)))
 }
@@ -193,7 +195,10 @@ pub async fn login(
     let now = state.clock.now_ms();
     let found = {
         let conn = state.store.lock();
-        accounts::purge_expired_sessions(&conn, now).and_then(|_| accounts::find(&conn, &name))
+        for session in accounts::purge_expired_sessions(&conn, now)? {
+            state.hub.close_session(&session);
+        }
+        accounts::find(&conn, &name)
     }?;
     // The attempt is recorded before the password is checked: concurrent guesses cannot exceed the limit.
     if !state.login_limiter.try_begin(&name, found.is_some(), now) {
@@ -236,7 +241,9 @@ pub async fn logout(
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     if let Some(token) = cookie_value(&headers, SESSION_COOKIE) {
-        accounts::delete_session(&state.store.lock(), &sha256_hex(&token))?;
+        let hash = sha256_hex(&token);
+        accounts::delete_session(&state.store.lock(), &hash)?;
+        state.hub.close_session(&hash);
     }
     Ok(with_cookie(StatusCode::NO_CONTENT, cleared_cookie(), None))
 }
@@ -321,8 +328,11 @@ async fn replace_password(
         return Err(bad_login());
     }
     accounts::set_password(&tx, auth.account_id, &new)?;
-    accounts::delete_other_sessions(&tx, auth.account_id, &auth.session_hash)?;
+    let ended = accounts::delete_other_sessions(&tx, auth.account_id, &auth.session_hash)?;
     tx.commit().map_err(StoreError::from)?;
+    for session in ended {
+        state.hub.close_session(&session);
+    }
     Ok(())
 }
 
@@ -344,12 +354,16 @@ pub async fn remove(
             "you cannot remove your own account",
         ));
     }
+    let ended = accounts::session_hashes(&conn, &name)?;
     if !accounts::remove(&conn, &name)? {
         return Err(ApiError::new(
             StatusCode::NOT_FOUND,
             "not_found",
             "no such account",
         ));
+    }
+    for session in ended {
+        state.hub.close_session(&session);
     }
     Ok(StatusCode::NO_CONTENT)
 }

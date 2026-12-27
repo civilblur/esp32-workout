@@ -45,6 +45,7 @@ The general rules the firmware follows (feature slices, layers, purity, one main
 | `api/` | HTTP handlers and the router; `extract` gives rejections the API's error shape |
 | `api/records` | `POST /api/v1/records`, the web app's edits (web writes) |
 | `api/pictures` | `POST` and `GET /api/v1/pictures`, the uploaded exercise pictures |
+| `api/stream`, `stream_hub` | `GET /api/v1/stream`, the changes channel; the open streams, their cap and their end on revocation or logout |
 | `api/web` | Serves the web app embedded from `web/dist`, or the placeholder page without a build |
 | `stats/` | The data points behind the graphs |
 | `error` | Store and API errors |

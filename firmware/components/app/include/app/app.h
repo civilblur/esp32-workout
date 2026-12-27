@@ -23,6 +23,7 @@
 #include "shared/port/clock.h"
 #include "shared/port/kv_store.h"
 #include "shared/port/scheduler.h"
+#include "sync/service/changes_channel.h"
 #include "sync/service/sync_service.h"
 #include "trigger/service/trigger_service.h"
 
@@ -82,6 +83,9 @@ struct AppPorts {
   // when a rest runs out, the Rest alarm on Home Assistant page's SEND TEST sends through it. nullptr: none (a safe
   // start).
   ::home_assistant::RestAlarmSender* rest_alarm = nullptr;
+  // The changes channel: start_app starts it with sync and tells it the link; a safe start never does. None: nullptr
+  // (the simulator).
+  server_sync::ChangesChannel* changes = nullptr;
 };
 
 // What the boot screen knows as the panel comes up.

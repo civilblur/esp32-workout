@@ -16,13 +16,13 @@ struct FakeSystemTime final : local_time::SystemTime {
   std::vector<std::string> started_servers;
   int32_t stop_count = 0;
   bool is_sntp_running = false;
-  std::function<void()> on_synced;
+  std::function<void(int64_t unix_ms)> on_synced;
 
   void set_unix_ms(int64_t unix_ms) override {
     set_unix_ms_calls.push_back(unix_ms);
     if (clock != nullptr) clock->unix_s = unix_ms / 1000;
   }
-  void start_sntp(std::string_view server, std::function<void()> callback) override {
+  void start_sntp(std::string_view server, std::function<void(int64_t)> callback) override {
     started_servers.emplace_back(server);
     on_synced = std::move(callback);
     is_sntp_running = true;

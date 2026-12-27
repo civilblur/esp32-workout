@@ -1,7 +1,7 @@
 /** `npm run e2e`: the web app, built and embedded in a real `workoutd`, walked in headless Chromium. */
 import { defineConfig } from '@playwright/test';
 
-import { SIZES } from './sizes';
+import { SIZES, STREAM } from './sizes';
 
 export default defineConfig({
   testDir: '.',
@@ -40,6 +40,12 @@ export default defineConfig({
         },
       ];
     }),
+    // Its own server, so it depends on nothing.
+    {
+      name: 'stream',
+      testMatch: 'stream.spec.ts',
+      use: { baseURL: `http://127.0.0.1:${STREAM.port}`, reducedMotion: 'reduce' as const },
+    },
     // Its own sizes and its own Chromium (with scrollbars), on the desktop server after the motion spec seeded it and
     // the session spec logged on it.
     {

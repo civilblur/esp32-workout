@@ -26,7 +26,9 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), buildHash()],
   server: {
     // DEVELOPMENT's `cargo run` port.
-    proxy: { '/api': 'http://127.0.0.1:18788' },
+    // `ws`: the changes stream. The Host header stays the page's (the string form would rewrite it): the server
+    // refuses a stream whose Origin does not name it.
+    proxy: { '/api': { target: 'http://127.0.0.1:18788', ws: true } },
   },
   build: {
     outDir: 'dist',

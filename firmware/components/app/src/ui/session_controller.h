@@ -11,6 +11,7 @@
 
 #include "app/app.h"
 #include "app/service/ha_settings_controller.h"
+#include "app/service/rest_minute.h"
 #include "app/ui/trigger_taps.h"
 #include "copy/copy.h"
 #include "journal/model/record.h"
@@ -78,6 +79,7 @@ class SessionController {
   Values get_values(const Now& now, const Item& item) const;
   const session::LoggedSet* find_last_of(const Now& now, const journal::RecordId& exercise_id) const;
   int32_t get_rest_s(const Now& now) const;
+  int64_t get_rest_end_ms(const Now& now) const;
   session::ui::SessionView make_view(const Now& now);
   void update();
   void add_media_bar();
@@ -94,6 +96,7 @@ class SessionController {
   void log_set();
   void undo();
   void add_minute();
+  history::TrainingStore::Done on_minute_written();
   void open_how_to();
   void open_dumbbell();
   session::ui::DumbbellView make_dumbbell_view(const Now& now, const Item& item) const;
@@ -116,6 +119,7 @@ class SessionController {
   lv_obj_t* media_bar_ = nullptr;  // on screen_, and gone with it
   MediaSlotHold media_hold_;
   TriggerTaps taps_;  // the WORKOUT MUSIC button's
+  RestMinute rest_minute_;  // +1 MIN, kept while another write is in flight
   std::optional<journal::RecordId> selected_;  // the exercise
   std::map<journal::RecordId, Values> values_;  // what the form was set to, per exercise, until logged
   std::optional<copy::CopyId> error_;
@@ -123,8 +127,6 @@ class SessionController {
   session::ui::DumbbellLayerRef dumbbell_layer_;  // the open dumbbell layer (it knows when it has closed)
   std::optional<journal::RecordId> dumbbell_exercise_;  // whose weight it shows
   bool is_keeping_screen_on_ = false;  // set_kept_on(true) was called: the destructor lets go
-  std::optional<journal::RecordId> extra_set_id_;  // the set whose rest +1 MIN made longer
-  int32_t extra_s_ = 0;
   uint32_t tick_ = 0;  // the newest posted tick; older ones do nothing
 };
 

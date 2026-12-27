@@ -474,6 +474,38 @@ TEST_CASE("sync.journal_full_stops_the_pull") {
   CHECK(rig.get_marks().acked_seq == 2);
 }
 
+TEST_CASE("sync.a_check_asked_during_a_journal_full_cycle_runs_right_after") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  rig.log_set();
+  rig.add_web(1, 1);
+  const auto usage = rig.files.get_usage().value();
+  rig.files.set_capacity(usage.total_bytes - usage.free_bytes + journal::kEditReserveBytes);
+  rig.server.reply_delay_ms = 500;
+  rig.http.after_reply = [&rig](const std::string& line) {
+    if (line.starts_with("GET /api/v1/changes")) rig.server.revoke();
+  };
+  rig.sync_now();
+  rig.service->check_server_now();
+  rig.advance(5'000);
+  CHECK(rig.has_log("sync: journal full"));
+  CHECK(rig.service->get_status().is_rejected);
+}
+
+TEST_CASE("sync.a_check_asked_during_a_refused_cycle_runs_right_after") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  rig.server.reply_delay_ms = 500;
+  rig.http.next_server_time_ms = sync_test::kStartMs;
+  rig.http.alter_stamped_reply = [](shared::HttpResponse& reply) { reply.status_code = 403; };
+  rig.http.after_reply = [&rig](const std::string&) { rig.server.revoke(); };
+  rig.sync_now();
+  rig.service->check_server_now();
+  rig.advance(5'000);
+  CHECK(rig.has_log("sync: refused"));
+  CHECK(rig.service->get_status().is_rejected);
+}
+
 TEST_CASE("sync.read_only_journal_pushes_but_never_pulls") {
   SyncRig rig;
   rig.log_set();
@@ -782,4 +814,152 @@ TEST_CASE("sync.revoked_device_with_a_large_outbox_is_not_paired") {
   CHECK(rig.http.count("GET /api/v1/device") == 1);
   CHECK(rig.has_log("sync: token refused: not paired"));
   CHECK(rig.get_marks().acked_seq == 0);
+}
+
+TEST_CASE("sync.a_reply_with_the_server_time_hands_it_on_once") {
+  SyncRig rig;
+  std::vector<int64_t> times;
+  rig.service->on_server_time = [&times](int64_t unix_ms, int64_t round_trip_ms) {
+    CHECK(round_trip_ms == 0);  // the demo server's replies take none
+    times.push_back(unix_ms);
+  };
+  rig.pair_and_sync();
+  CHECK(times.empty());  // no header, no call (D3)
+  const size_t before = rig.http.requests.size();
+  int64_t next_ms = sync_test::kStartMs + 1;
+  rig.http.next_server_time_ms = next_ms;
+  rig.http.after_reply = [&rig, &next_ms](const std::string&) { rig.http.next_server_time_ms = ++next_ms; };
+  rig.log_set();
+  rig.sync_now();
+  CHECK(rig.http.requests.size() - before == 2);  // the push and the pull
+  CHECK(times == std::vector<int64_t>{sync_test::kStartMs + 1, sync_test::kStartMs + 2});
+}
+
+TEST_CASE("sync.only_a_genuine_reply_hands_on_the_time") {
+  SyncRig rig;
+  int call_count = 0;
+  rig.service->on_server_time = [&call_count](int64_t, int64_t) { ++call_count; };
+  rig.pair_and_sync();
+  const std::string db_id = rig.server.get_db_id();
+  const auto replace_db_id = [db_id](shared::HttpResponse& reply, const std::string& with) {
+    const size_t at = reply.body.find(db_id);
+    REQUIRE(at != std::string::npos);
+    reply.body.replace(at, db_id.size(), with);
+  };
+  // The next cycle's first reply is the push's (a set waits) or else the pull's.
+  const auto sync_with = [&rig](bool has_set, std::function<void(shared::HttpResponse&)> alter) {
+    rig.http.next_server_time_ms = sync_test::kStartMs;
+    rig.http.alter_stamped_reply = std::move(alter);
+    if (has_set) rig.log_set();
+    rig.sync_now();
+    CHECK_FALSE(rig.http.next_server_time_ms.has_value());  // a reply carried it
+    rig.advance(kHourMs);
+  };
+  for (const bool has_set : {true, false}) {
+    CAPTURE(has_set);
+    sync_with(has_set, [](shared::HttpResponse& reply) { reply.status_code = 500; });
+    sync_with(has_set, [](shared::HttpResponse& reply) { reply.status_code = 403; });
+    sync_with(has_set, [](shared::HttpResponse& reply) { reply.body = "<html>"; });
+    CHECK(call_count == 0);
+  }
+  sync_with(false, {});
+  CHECK(call_count == 1);  // a pulled page of the known database
+  sync_with(true, [&](shared::HttpResponse& reply) { replace_db_id(reply, std::string(32, 'f')); });
+  CHECK(call_count == 1);
+}
+
+TEST_CASE("sync.a_pairing_reply_hands_on_the_time_only_with_no_database_known") {
+  SyncRig rig;
+  int call_count = 0;
+  rig.service->on_server_time = [&call_count](int64_t, int64_t) { ++call_count; };
+  rig.set_address();
+  rig.link_up();
+  rig.http.next_server_time_ms = sync_test::kStartMs;
+  REQUIRE(rig.pair() == PairResult::paired);
+  CHECK(call_count == 1);
+  rig.advance(3'000);
+  rig.http.next_server_time_ms = sync_test::kStartMs;
+  rig.server.pairing_code = sync_test::kCode;  // it pairs once
+  REQUIRE(rig.pair() == PairResult::paired);  // the database is known now, and a pairing reply names none
+  CHECK(call_count == 1);
+}
+
+TEST_CASE("sync.a_database_change_under_the_pairing_asks_for_server_proof") {
+  SyncRig rig;
+  std::vector<bool> calls;
+  rig.service->on_server_proof_needed = [&calls](bool is_needed) { calls.push_back(is_needed); };
+  rig.pair_and_sync();
+  CHECK(calls == std::vector<bool>{false});
+  rig.server.restore(rig.server.take_snapshot());  // another db_id
+  rig.sync_now();
+  rig.advance(3'000);
+  CHECK(calls == std::vector<bool>{false, true});
+
+  // pairing with a server of another database: the owner's doing, its database is trusted
+  calls.clear();
+  rig.server.restore(rig.server.take_snapshot());  // another db_id
+  rig.server.pairing_code = sync_test::kCode;
+  REQUIRE(rig.pair() == PairResult::paired);
+  rig.advance(3'000);
+  CHECK(calls == std::vector<bool>{false});
+}
+
+TEST_CASE("sync_service.note_server_changes") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  const int64_t cursor = rig.get_marks().pull_cursor;
+  const size_t requests = rig.http.requests.size();
+
+  rig.service->note_server_changes(cursor);  // at the cursor, and below: nothing
+  rig.service->note_server_changes(cursor - 1);
+  rig.advance(3'000);
+  CHECK(rig.http.requests.size() == requests);
+
+  rig.add_web(1, 1);
+  rig.service->note_server_changes(rig.server.get_last_change_no());
+  rig.advance(3'000);
+  CHECK(rig.http.requests.size() == requests + 1);
+  CHECK(rig.get_marks().pull_cursor == rig.server.get_last_change_no());
+}
+
+TEST_CASE("sync_service.note_server_changes_during_a_cycle") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  rig.server.reply_delay_ms = 500;
+  const size_t requests = rig.http.requests.size();
+
+  rig.sync_now();  // its pull is on the way
+  const int64_t above = rig.get_marks().pull_cursor + 1;
+  rig.service->note_server_changes(above);
+  rig.service->note_server_changes(above);  // a flag, not a queue
+  CHECK(rig.http.requests.size() == requests + 1);
+  rig.advance(10'000);
+  CHECK(rig.http.requests.size() == requests + 2);
+
+  // What the running cycle's own pull brings needs no other.
+  rig.add_web(1, 1);
+  rig.sync_now();
+  rig.service->note_server_changes(rig.server.get_last_change_no());
+  rig.advance(10'000);
+  CHECK(rig.http.requests.size() == requests + 3);
+}
+
+TEST_CASE("sync_service.note_server_changes_waits_out_a_backoff") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  rig.server.is_reachable = false;
+  rig.sync_now();
+  rig.advance(1'000);
+  REQUIRE(rig.service->get_status().state == SyncState::offline);
+  rig.server.is_reachable = true;
+  rig.add_web(1, 3);
+  const size_t requests = rig.http.requests.size();
+  for (int i = 0; i < 50; ++i) {
+    rig.service->note_server_changes(rig.server.get_last_change_no() + i);
+    rig.advance(200);
+  }
+  CHECK(rig.http.requests.size() == requests);
+  rig.advance(30'000);  // the scheduled retry
+  CHECK(rig.get_marks().pull_cursor == rig.server.get_last_change_no());
+  CHECK(rig.service->get_status().state == SyncState::synced);
 }

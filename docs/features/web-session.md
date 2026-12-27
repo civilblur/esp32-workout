@@ -39,7 +39,8 @@ routine not started yet (NOT STARTED), unless it is the running one. Opening it 
   `src/model/dumbbellMotion.ts`, played with the Web Animations API by `src/app/graphics/DumbbellDrawing.tsx`); with
   reduced motion the new load shows at once. Equipment's LOAD A DUMBBELL draws the same drawing, so its plates move
   too; its WEIGHT keeps its 0.25 kg steps.
-- While the page is shown the replica is refreshed every 15 s, so a set logged on the board appears.
+- A set logged on the board appears through the changes stream (`web-app.md`); while the stream is down or behind the
+  page refreshes the replica every 15 s.
 
 ### Rest, alarm, screen
 
