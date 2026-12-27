@@ -56,8 +56,9 @@ SAVE.
 
 - **Records.** Each tab keeps a **replica** (GLOSSARY "Replica") that pages read, pulled with `GET /api/v1/changes` in
   pages of 500: after login, then what changed when the changes stream (below) names it, when the tab becomes visible
-  again and every 60 s (15 s while the session page is shown and the stream is down). It is cached in IndexedDB (GLOSSARY "Replica cache"), so the app shows its records at once. A
-  database with a new `db_id` (a restored backup) is pulled again from the start.
+  again and every 60 s (15 s while the session page is shown and the stream is down). It is cached in IndexedDB
+  (GLOSSARY "Replica cache"), so the app shows its records at once. A database with a new `db_id` (a restored backup)
+  is pulled again from the start.
 - **Edits** of exercises, routines, equipment and settings go to the server first (`POST /api/v1/records`,
   `protocol/README.md` "Web writes"), and the replica takes the stored versions. The device gets them with its next
   pull.
