@@ -614,13 +614,11 @@ test('a set is corrected on the session detail page', async () => {
   await page.locator(`a[href="/sessions/${sessionId}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/sessions/${sessionId}$`));
   await shot('detail');
-  await button(copy.sessionDetail.correct(2, first, value)).click();
-  await expect(spin(words.weight)).toBeVisible();
-  await button(words.raiseWeight).click();
-  await expect(page.getByText(copy.unsaved, { exact: true }).first()).toBeVisible();
-  await shot('detail-edit');
   // The words of every HIDE and UNHIDE end on one edge: the text's own, the buttons' boxes line up either way.
-  const actions = await page.locator('main li > [data-component="SbButton"]').evaluateAll((buttons) =>
+  // Measured here: below 900 px the editor takes the list's place.
+  const rowActions = page.locator('main li > [data-component="SbButton"]');
+  await expect(rowActions.first()).toBeVisible();
+  const actions = await rowActions.evaluateAll((buttons) =>
     buttons.map((each) => {
       const range = document.createRange();
       const text = document.createTreeWalker(each, NodeFilter.SHOW_TEXT).nextNode()!;
@@ -630,6 +628,11 @@ test('a set is corrected on the session detail page', async () => {
   );
   expect(actions.map((each) => each.word)).toEqual(expect.arrayContaining([copy.stats.hide, copy.stats.unhide]));
   expect(new Set(actions.map((each) => Math.round(each.right))).size, 'HIDE and UNHIDE end apart').toBe(1);
+  await button(copy.sessionDetail.correct(2, first, value)).click();
+  await expect(spin(words.weight)).toBeVisible();
+  await button(words.raiseWeight).click();
+  await expect(page.getByText(copy.unsaved, { exact: true }).first()).toBeVisible();
+  await shot('detail-edit');
   await tabletShots('detail-edit', () => expect(button(copy.save)).toBeInViewport({ ratio: 1 }));
   await button(copy.save).click();
 
