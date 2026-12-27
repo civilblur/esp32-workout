@@ -381,7 +381,8 @@ test("the dashboard's bar opens Routine B not started", async () => {
   const chevron = button(copy.dashboard.otherRoutine.label);
   // A phone's bar runs to the screen's edges, as its line does.
   if (!phone) {
-    expect(await rightEdge(chevron), 'OTHER ROUTINE leaves the column').toBeLessThanOrEqual((await rightEdge(column())) + 0.5);
+    const edge = await rightEdge(column());
+    expect(await rightEdge(chevron), 'OTHER ROUTINE leaves the column').toBeLessThanOrEqual(edge + 0.5);
   }
 
   await nextBar().click();
@@ -461,7 +462,8 @@ test('two sets logged, the rest counts down, +1 MIN adds a minute', async () => 
 
   // Over: the rest's end moved into the past, as another browser's write would.
   const stored = (await storedSession()).session;
-  await write([again(stored, { data: { ...stored.data, rest: { set_id: sets[1]!.id, ends_at_ms: Date.now() - 20_000 } } })]);
+  const past = { set_id: sets[1]!.id, ends_at_ms: Date.now() - 20_000 };
+  await write([again(stored, { data: { ...stored.data, rest: past } })]);
   await page.reload();
   await expect(timer()).toContainText('+0:');
   await shot('over');
@@ -479,6 +481,9 @@ test('UNDO SET 2 hides it', async () => {
     await expect
       .poll(async () => (await box(menu)).y, 'the menu cuts the countdown')
       .toBeLessThanOrEqual((await box(timer())).y + 0.5);
+    const top = (await box(menu)).y;
+    const reps = await box(page.locator('[data-component="SbStepper"]').filter({ has: spin(words.reps) }));
+    expect(top > reps.y + 0.5 && top < reps.y + reps.height - 0.5, 'the menu cuts REPS').toBe(false);
   };
   await covered();
   await tabletShots('menu', covered);
@@ -563,8 +568,10 @@ test('a set logged offline survives a reload and is sent once', () =>
     await expect(page.getByRole('alert')).toHaveText(copy.banner.waiting(1));
     await shot('waiting');
     const retry = button(copy.banner.retry);
-    const inColumn = async () =>
-      expect(await rightEdge(retry), 'RETRY leaves the column').toBeLessThanOrEqual((await rightEdge(column())) + 0.5);
+    const inColumn = async () => {
+      const edge = await rightEdge(column());
+      expect(await rightEdge(retry), 'RETRY leaves the column').toBeLessThanOrEqual(edge + 0.5);
+    };
     if (!phone) await inColumn();
     await tabletShots('waiting', inColumn);
 
@@ -609,11 +616,17 @@ test('a set is corrected on the session detail page', async () => {
   await button(words.raiseWeight).click();
   await expect(page.getByText(copy.unsaved, { exact: true }).first()).toBeVisible();
   await shot('detail-edit');
-  // Every HIDE and UNHIDE ends on one edge.
-  const edges = await Promise.all(
-    (await page.locator('main li > [data-component="SbButton"]').all()).map((each) => rightEdge(each)),
+  // The words of every HIDE and UNHIDE end on one edge: the text's own, the buttons' boxes line up either way.
+  const actions = await page.locator('main li > [data-component="SbButton"]').evaluateAll((buttons) =>
+    buttons.map((each) => {
+      const range = document.createRange();
+      const text = document.createTreeWalker(each, NodeFilter.SHOW_TEXT).nextNode()!;
+      range.selectNodeContents(text);
+      return { word: text.textContent!, right: range.getBoundingClientRect().right };
+    }),
   );
-  expect(new Set(edges.map(Math.round)).size).toBe(1);
+  expect(actions.map((each) => each.word)).toEqual(expect.arrayContaining([copy.stats.hide, copy.stats.unhide]));
+  expect(new Set(actions.map((each) => Math.round(each.right))).size, 'HIDE and UNHIDE end apart').toBe(1);
   await tabletShots('detail-edit', () => expect(button(copy.save)).toBeInViewport({ ratio: 1 }));
   await button(copy.save).click();
 

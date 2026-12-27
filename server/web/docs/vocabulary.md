@@ -154,6 +154,7 @@ names only and never appear in a token name.
 | `closeLabel` | The read-out name of a layer's ×, where "Close" does not say enough |
 | `menuLabel` | The read-out name of a split button's chevron part and of its menu |
 | `menuDisabled` | A split button's chevron part opens nothing |
+| `coverFrom` | A function giving the row above a split button that its open menu must not cut |
 | `titleLabel`, `titleLabelTone` | A label over a page's title (IN PROGRESS), and its colour role |
 | `pill`, `hidePill` | The shell's session pill (`SbPill`: GLOSSARY "Session pill"), and a page whose top bar goes without it |
 | `shortLabel` | What stands for a pill's `label` where a phone's bar has no room for it |

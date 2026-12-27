@@ -149,7 +149,15 @@ export function SbSplitButton({
       }}
     >
       {open && (
-        <div ref={menuRef} id={menuId} data-part="menu" data-cover={coverFrom ? true : undefined} role="menu" aria-label={menuLabel} onClick={handleMenuClick}>
+        <div
+          ref={menuRef}
+          id={menuId}
+          data-part="menu"
+          data-cover={coverFrom ? true : undefined}
+          role="menu"
+          aria-label={menuLabel}
+          onClick={handleMenuClick}
+        >
           {menu}
         </div>
       )}
