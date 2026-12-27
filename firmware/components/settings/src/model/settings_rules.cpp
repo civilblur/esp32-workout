@@ -24,6 +24,13 @@ StepLimits get_weekly_target_limits() { return {1, 7}; }
 StepLimits get_remind_after_limits() { return {2, 14}; }
 StepLimits get_heads_up_limits(int32_t remind_after) { return {0, std::max<int32_t>(remind_after - 1, 0)}; }
 
+int32_t get_rest_alarm_stop_index(int32_t stop_s) {
+  const auto& values = history::kRestAlarmStopValues;
+  auto found = std::ranges::find(values, stop_s);
+  if (found == values.end()) found = std::ranges::find(values, history::kRestAlarmStopDefaultS);
+  return static_cast<int32_t>(found - values.begin());
+}
+
 history::TrainingSettings step_setting(history::TrainingSettings values, SettingKey key, int32_t delta) {
   switch (key) {
     case SettingKey::weekly_target:
@@ -41,6 +48,12 @@ history::TrainingSettings step_setting(history::TrainingSettings values, Setting
       values.heads_up_days =
           step_within(values.heads_up_days, delta, get_heads_up_limits(values.remind_after_days));
       break;
+    case SettingKey::rest_alarm_stop: {
+      const int32_t last = static_cast<int32_t>(history::kRestAlarmStopValues.size()) - 1;
+      const int32_t index = step_within(get_rest_alarm_stop_index(values.rest_alarm_stop_s), delta, {0, last});
+      values.rest_alarm_stop_s = history::kRestAlarmStopValues[static_cast<size_t>(index)];
+      break;
+    }
   }
   return values;
 }

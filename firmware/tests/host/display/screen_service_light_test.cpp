@@ -97,7 +97,7 @@ TEST_CASE("screen service goes dark with the light at night, wakes low for a tou
   f.touch_idle_ms = 30'000;
   f.service.refresh_backlight();
   CHECK_FALSE(f.service.is_backlight_on());
-  f.service.start_alert_wake();
+  f.service.start_alert_wake(display::kWakeWindowMs);
   CHECK(f.backlight_pcts.back() == 75);
   f.clock.uptime_ms += 1'000;
   f.touch_idle_ms = 0;  // answered: the light's level again

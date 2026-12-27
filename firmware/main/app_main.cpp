@@ -58,6 +58,7 @@
 #include "network/adapter/esp_wifi_radio.h"
 #include "network/service/network_store.h"
 #include "reminder/service/ha_notifier.h"
+#include "home_assistant/service/rest_alarm_sender.h"
 #include "sdkconfig.h"
 #include "settings/model/settings_rules.h"
 #include "shared/adapter/esp_http_client.h"
@@ -219,6 +220,8 @@ struct Device {
         ha_notify_store(reminder::kHaNotifyNamespace, is_stores_read_only),
         journal(opened_journal) {
     ha_service.log = log_app_line;
+    rest_alarm.get_player_content_id = [this] { return ha_media.get_media_content_id(); };
+    rest_alarm.log = log_app_line;
   }
   network::WifiRadio& get_radio() {
     if (wifi_radio != nullptr) return *wifi_radio;
@@ -278,6 +281,8 @@ struct Device {
   trigger::TriggerService triggers{ha_service, trigger_store.get(), loop};
   // The reminder and heads-up to Home Assistant's notify action and the stats sensors (AppPorts::ha_notifier).
   reminder::HaNotifier ha_notifier{ha_service, ha_notify_store.get(), clock_source};
+  // The rest alarm on Home Assistant (AppPorts::rest_alarm); the announcement's check reads ha_media's player.
+  home_assistant::RestAlarmSender rest_alarm{ha_service, loop};
 };
 
 // Loads the seeds and the journal into the training store, on app_main before anything is queued, then hands the
@@ -499,7 +504,8 @@ extern "C" void app_main() {
                     .restart = [] { esp_restart(); },
                     .log = log_app_line,
                     .record_count = record_count,
-                    .ha_notifier = is_safe_start ? nullptr : &device->ha_notifier});
+                    .ha_notifier = is_safe_start ? nullptr : &device->ha_notifier,
+                    .rest_alarm = is_safe_start ? nullptr : &device->rest_alarm});
     ESP_LOGI(kLogTag, "app started; free heap %u, %s", static_cast<unsigned>(esp_get_free_heap_size()),
              is_safe_start ? "safe start" : "live Wi-Fi, SNTP clock");
     log_memory("app started", true);

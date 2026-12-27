@@ -385,8 +385,9 @@ void ScreenService::start_wake() {
   refresh_backlight();
 }
 
-void ScreenService::start_alert_wake() {
+void ScreenService::start_alert_wake(int64_t length_ms) {
   alert_woken_ms_ = clock_.get_uptime_ms();
+  alert_length_ms_ = std::max<int64_t>(length_ms, kAlertUntilTouch);
   write_log("screen: alert wake");
   start_wake();
 }
@@ -423,8 +424,9 @@ void ScreenService::refresh_backlight_level(bool is_light_change) {
   }
   was_due_on_ = is_due_on;
   // An alert shows at the brightness (it must catch the eye) until a touch or the wake window's end.
-  const bool is_alert_wake = alert_woken_ms_ && now_ms - *alert_woken_ms_ < kWakeWindowMs &&
-                             now_ms - touch_idle_ms < *alert_woken_ms_;
+  const bool is_alert_wake =
+      alert_woken_ms_ && (alert_length_ms_ == kAlertUntilTouch || now_ms - *alert_woken_ms_ < alert_length_ms_) &&
+      now_ms - touch_idle_ms < *alert_woken_ms_;
   if (level_preview_pct_ && touch_idle_ms > kPreviewHoldMs) level_preview_pct_.reset();
   const int32_t undimmed_pct =
       is_alert_wake ? brightness_pct_ : level_preview_pct_ ? *level_preview_pct_ : get_undimmed_pct();

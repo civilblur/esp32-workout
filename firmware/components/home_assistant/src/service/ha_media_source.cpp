@@ -114,6 +114,7 @@ void HaMediaSource::set_status(HaStatus status) {
 void HaMediaSource::forget_report() {
   has_report_ = false;
   now_playing_ = {};
+  media_content_id_.clear();
   volume_ = {};
   can_previous_ = false;
   next_after_play_until_ms_.reset();
@@ -134,6 +135,7 @@ void HaMediaSource::apply_entity_state(const EntityState& entity) {
   const media::MediaState before = get_state();
   has_report_ = true;
   now_playing_ = make_now_playing(entity);
+  media_content_id_ = std::string(get_entity_attribute(entity, "media_content_id"));
   volume_ = make_volume_state(entity);
   can_previous_ = can_previous_track(entity);
   if (next_after_play_until_ms_ && now_playing_.state == PlaybackState::playing) {

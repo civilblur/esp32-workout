@@ -11,6 +11,7 @@
 #include "exercises/ui/how_to_layer.h"
 #include "home_assistant/model/ha_settings_record.h"
 #include "home_assistant/ui/ha_settings_views.h"
+#include "home_assistant/ui/rest_alarm_views.h"
 #include "media/ui/music_screen.h"
 #include "routines/model/routine.h"
 #include "session/model/dumbbell_load.h"
@@ -303,11 +304,30 @@ void SessionController::update() {
   }
   const session::ui::SessionView view = make_view(now);
   session::ui::update_session_screen(screen_, view);
-  // The rest ran out: an alert wake (GLOSSARY), the brightness until a touch.
+  // The rest ran out: an alert wake (GLOSSARY), the brightness until a touch or Alarm stops after, and the rest alarm
+  // on Home Assistant. A rest cut short by the next set never gets here.
   const bool is_rest_over = view.rest.is_shown && view.rest.is_over;
-  if (is_rest_over && !was_rest_over_) screen_control_.start_alert_wake();
+  if (is_rest_over && !was_rest_over_) {
+    const int32_t stop_s = ports_.training.get_state().settings.rest_alarm_stop_s;
+    screen_control_.start_alert_wake(stop_s == history::kRestAlarmStopNever ? display::kAlertUntilTouch
+                                                                             : int64_t{stop_s} * 1000);
+    send_rest_alarm(now, stop_s);
+  }
   was_rest_over_ = is_rest_over;
   post_tick(now, view.rest.is_shown);
+}
+
+// Once per rest (its set and its end); nothing for one that ran out long before this screen saw it (RestAlarmSender).
+// The message names what comes next: the selected exercise and its next set.
+void SessionController::send_rest_alarm(const Now& now, int32_t stop_s) {
+  if (ports_.rest_alarm == nullptr || now.last == nullptr || now.items.empty()) return;
+  const int32_t extra = extra_set_id_ == now.last->id ? extra_s_ : 0;
+  const int64_t ends_at_ms = now.last->logged_at_ms + int64_t{get_rest_s(now) + extra} * 1000;
+  const Item& item = now.items[static_cast<size_t>(find_selected(now))];
+  const history::TrainingState& state = ports_.training.get_state();
+  ports_.rest_alarm->on_rest_over(now.last->id.to_hex() + " " + std::to_string(ends_at_ms),
+                                  now.time.unix_ms - ends_at_ms, home_assistant::read_ha_settings(state.ha_settings),
+                                  home_assistant::make_rest_alarm_message(item.exercise->name, item.done + 1), stop_s);
 }
 
 // While a write is in flight, soon: another screen's write (SETTINGS' on leaving it) tells this one nothing, and LOG

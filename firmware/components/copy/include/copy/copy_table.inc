@@ -537,3 +537,31 @@ COPY(boot_safe_detail, "Started with display and touch only", "Started with disp
 COPY(ha_stats_need_admin, "Stats in Home Assistant need an administrator user", "Stats in Home Assistant need an administrator user", "Stats in Home Assistant need an administrator user")
 COPY(ha_sensor_last_session, "Last workout", "Last workout", "Last workout")
 COPY(ha_sensor_week, "Workouts this week", "Workouts this week", "Workouts this week")
+// Settings → TRAINING's Alarm stops after (GLOSSARY "Alarm stops after"): its values are unit_seconds and never.
+COPY(alarm_stops_after, "Alarm stops after", "Alarm stops after", "Alarm stops after")
+// Settings → HOME ASSISTANT → Rest alarm on Home Assistant (RestAlarm.dc.html; GLOSSARY "Rest alarm on Home
+// Assistant", "Voice"): the row's and the page's title; the row's value (off, ha_notify, rest_alarm_speaker, or what
+// is missing: rest_alarm_no_voice, rest_alarm_no_player, rest_alarm_no_action, in warn); the choice's segments (off,
+// ha_notify, rest_alarm_speaker); the line under it ({0}: the notify action's or the Music player's name) or what is
+// missing (warn) with its button; VOICE (picker_none); MESSAGE and the message itself ({0} the exercise, {1} the set
+// to do next); SEND TEST (trigger_sending while it sends), then rest_alarm_sent or the trigger tap's reasons; the
+// warn line while Home Assistant can't be reached (logged out: picker_log_in_first and ha_log_in).
+COPY(rest_alarm_ha, "Rest alarm on Home Assistant", "Rest alarm on Home Assistant", "Rest alarm on Home Assistant")
+COPY(rest_alarm_speaker, "Speaker", "Speaker", "Speaker")
+COPY(rest_alarm_no_voice, "No voice", "No voice", "No voice")
+COPY(rest_alarm_no_player, "No Music player", "No Music player", "No Music player")
+COPY(rest_alarm_no_action, "No Notify action", "No Notify action", "No Notify action")
+COPY(rest_alarm_off_line, "Nothing is sent to Home Assistant.", "Nothing is sent to Home Assistant.", "Nothing is sent to Home Assistant.")
+COPY(rest_alarm_notify_line, "Sent to {0} when a rest runs out.", "Sent to {0} when a rest runs out.", "Sent to {0} when a rest runs out.")
+COPY(rest_alarm_speaker_line, "Spoken on {0} when a rest runs out.", "Spoken on {0} when a rest runs out.", "Spoken on {0} when a rest runs out.")
+COPY(rest_alarm_pick_action, "Pick a Notify action in Settings first. Nothing is sent without one.", "Pick a Notify action in Settings first. Nothing is sent without one.", "Pick a Notify action in Settings first. Nothing is sent without one.")
+COPY(rest_alarm_pick_player, "Pick a Music player in Settings first. Nothing is sent without one.", "Pick a Music player in Settings first. Nothing is sent without one.", "Pick a Music player in Settings first. Nothing is sent without one.")
+COPY(rest_alarm_pick_action_button, "Pick notify action", "Pick notify action", "Pick notify action")
+COPY(rest_alarm_pick_player_button, "Pick music player", "Pick music player", "Pick music player")
+COPY(rest_alarm_voice, "Voice", "Voice", "Voice")
+COPY(rest_alarm_pick_voice, "Pick a voice. Nothing is sent without one.", "Pick a voice. Nothing is sent without one.", "Pick a voice. Nothing is sent without one.")
+COPY(rest_alarm_message_label, "Message", "Message", "Message")
+COPY(rest_alarm_message, "Rest over. {0}, set {1}.", "Rest over. {0}, set {1}.", "Rest over. {0}, set {1}.")
+COPY(rest_alarm_send_test, "Send test", "Send test", "Send test")
+COPY(rest_alarm_sent, "Sent.", "Sent.", "Sent.")
+COPY(rest_alarm_cant_reach, "Can't reach Home Assistant. No alarm is sent until it's back.", "Can't reach Home Assistant. No alarm is sent until it's back.", "Can't reach Home Assistant. No alarm is sent until it's back.")

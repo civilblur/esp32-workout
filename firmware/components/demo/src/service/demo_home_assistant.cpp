@@ -45,7 +45,10 @@ constexpr std::string_view kStates =
     R"("supported_color_modes":["onoff"]}},)"
     R"({"entity_id":"media_player.living_room","state":"playing","attributes":{"friendly_name":"Living room speaker"}},)"
     R"({"entity_id":"media_player.kitchen","state":"idle","attributes":{"friendly_name":"Kitchen"}},)"
-    R"({"entity_id":"media_player.bedroom","state":"unavailable","attributes":{"friendly_name":"Bedroom"}}])";
+    R"({"entity_id":"media_player.bedroom","state":"unavailable","attributes":{"friendly_name":"Bedroom"}},)"
+    R"({"entity_id":"tts.piper","state":"unknown","attributes":{"friendly_name":"Piper"}},)"
+    R"({"entity_id":"tts.google_translate_en_com","state":"unknown",)"
+    R"("attributes":{"friendly_name":"Google Translate en com"}}])";
 
 constexpr std::string_view kServices =
     R"([{"domain":"light","services":{"turn_on":{"name":"Turn on"},"turn_off":{"name":"Turn off"}}},)"
@@ -134,6 +137,11 @@ home_assistant::HttpResponse DemoHomeAssistant::answer(const home_assistant::Htt
   }
   if (request.method == home_assistant::HttpMethod::post && path.starts_with(kNotifyPrefix)) {
     notifications_.push_back(std::string(path.substr(kNotifyPrefix.size())) + " " + request.body);
+    return make_reply(200, "[]");
+  }
+  constexpr std::string_view kMediaPlayerPrefix = "/api/services/media_player/";
+  if (request.method == home_assistant::HttpMethod::post && path.starts_with(kMediaPlayerPrefix)) {
+    media_posts_.push_back(std::string(path.substr(kMediaPlayerPrefix.size())) + " " + request.body);
     return make_reply(200, "[]");
   }
   return make_reply(404, "");

@@ -21,6 +21,9 @@ outgoing allowlist (`shared/service/outgoing_gate.h`: Home Assistant's URL, a lo
 `service/ha_media_source.h` (`HaMediaSource`): the media player as the app's `media::MediaSource` (watcher "media";
 `on_changed` only on a real change, `on_position` each second while playing; the status through `set_status`, from
 `app::AppPorts::on_ha_status`). The `ha_settings` record's codec: `model/ha_settings_record.h` (`read_ha_settings`).
+`service/rest_alarm_sender.h` (`RestAlarmSender`, written new: NERV OS has no announce): the rest alarm on Home
+Assistant (notify, or a tts announcement with play_media and its media_stop), its rules and bodies in
+`model/rest_alarm.h`; its row, page and voice picker in `ui/rest_alarm_views.h` and `ui/rest_alarm_page.h`.
 
 Device adapters (`adapter/`): `EspHttpClient` (worker `ha_http`) and `MdnsHaDiscovery`; the WebSocket one is
 `shared/adapter/esp_ws_client.h`. `firmware/main` makes them and the service; the app starts it at the first link up

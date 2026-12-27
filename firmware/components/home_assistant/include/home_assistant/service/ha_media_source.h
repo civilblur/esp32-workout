@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/include/home_assistant/service/ha_media_source.h at 63816ace; changed: implements media::MediaSource (get_state, on_changed only on a real change, on_position on the Scheduler); set_player and set_status in place of start/stop, the `player` NVS settings and set_link; no volume-only scope, volume entities, covers, player check or done callbacks
+// Copied from esp32-music-display components/home_assistant/include/home_assistant/service/ha_media_source.h at 63816ace; changed: implements media::MediaSource (get_state, on_changed only on a real change, on_position on the Scheduler); set_player and set_status in place of start/stop, get_media_content_id, the `player` NVS settings and set_link; no volume-only scope, volume entities, covers, player check or done callbacks
 #pragma once
 
 #include <cstdint>
@@ -44,6 +44,9 @@ class HaMediaSource final : public media::MediaSource {
   void set_player(std::optional<EntityOption> player);
   // Home Assistant's status changed (app::AppPorts::on_ha_status).
   void set_status(HaStatus status);
+  // The player's media_content_id as last reported (the rest alarm's announcement check, RestAlarmSender); empty
+  // while it is not available.
+  std::string get_media_content_id() const { return is_available() ? media_content_id_ : std::string(); }
 
  private:
   bool is_available() const;
@@ -66,6 +69,7 @@ class HaMediaSource final : public media::MediaSource {
   std::string player_id_;    // the media player's entity id; empty: none
   bool has_report_ = false;  // the player has reported a state since set_player
   NowPlaying now_playing_;   // its latest state
+  std::string media_content_id_;  // its latest media_content_id attribute
   VolumeState volume_;
   bool can_previous_ = false;
   bool is_ticking_ = false;

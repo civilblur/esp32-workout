@@ -3,9 +3,10 @@
 // behind HaService's three ports. It answers at kDemoHaUrl only (anything else is network_unreachable), after
 // reply_delay_ms, on the scheduler: POST /auth/login_flow (start, credentials, the two-factor code), /auth/token (code
 // exchange and refresh), /auth/revoke; GET /api/states (the entity pickers' scripts, scenes, automation, button,
-// binary sensors, lights and media players) and /api/services (four notify services); POST /api/states/<entity id>
-// (kept in posted_states; 401 when is_admin is false, as Home Assistant answers a user who is not an administrator)
-// and /api/services/notify/<name> (kept in notifications); the socket's auth_required →
+// binary sensors, lights, media players and tts voices) and /api/services (four notify services); POST /api/states/<entity id>
+// (kept in posted_states; 401 when is_admin is false, as Home Assistant answers a user who is not an administrator),
+// /api/services/notify/<name> (kept in notifications) and /api/services/media_player/<service> (kept in
+// media_posts); the socket's auth_required →
 // auth_ok, a success for every command (a call_service is kept in service_calls; answers_calls false leaves it
 // unanswered), and for subscribe_entities the states it holds of the ids asked for (entity_states), then each one
 // send_entity_state changes. A reply longer than the request's max_bytes fails with too_large, as the
@@ -70,6 +71,8 @@ class DemoHomeAssistant {
   const std::map<std::string, std::string, std::less<>>& get_posted_states() const { return posted_states_; }
   // The notify actions' posts in order: "mobile_app_phone {\"message\":\"Train today\"}".
   const std::vector<std::string>& get_notifications() const { return notifications_; }
+  // The media_player service posts in order (the rest alarm's): "play_media {…}", "media_stop {…}".
+  const std::vector<std::string>& get_media_posts() const { return media_posts_; }
 
  private:
   class Http final : public home_assistant::HttpClient {
@@ -121,6 +124,7 @@ class DemoHomeAssistant {
   std::vector<std::string> service_calls_;
   std::map<std::string, std::string, std::less<>> posted_states_;
   std::vector<std::string> notifications_;
+  std::vector<std::string> media_posts_;
 };
 
 }  // namespace demo

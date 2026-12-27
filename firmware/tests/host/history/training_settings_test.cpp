@@ -17,8 +17,40 @@ TEST_CASE("training_settings.seed_and_defaults") {
   CHECK(seed.remind_after_days == 3);
   CHECK(seed.heads_up_days == 1);
   CHECK(seed.session_gap_min == 120);
+  CHECK(seed.rest_alarm_stop_s == 10);
   CHECK(history::encode_settings_data(seed) ==
-        R"({"weekly_target":2,"remind_after_days":3,"heads_up_days":1,"session_gap_min":120})");
+        R"({"weekly_target":2,"remind_after_days":3,"heads_up_days":1,"session_gap_min":120,"rest_alarm_stop_s":10})");
+}
+
+TEST_CASE("training_settings.rest_alarm_stop_s_round_trips") {
+  const journal::Record record = read_fixture("settings-rest_alarm_stop");
+  const auto settings = history::decode_settings(record);
+  REQUIRE(settings.has_value());
+  CHECK(settings->rest_alarm_stop_s == 30);
+  CHECK(settings->other_keys == R"({"rest_alarm":"bell"})");  // the web's sound, kept
+  for (const int32_t stop_s : history::kRestAlarmStopValues) {
+    CAPTURE(stop_s);
+    history::TrainingSettings values = *settings;
+    values.rest_alarm_stop_s = stop_s;
+    const auto again = history::decode_settings(with_data(record, history::encode_settings_data(values)));
+    REQUIRE(again.has_value());
+    CHECK(again->rest_alarm_stop_s == stop_s);
+    CHECK(again->other_keys == R"({"rest_alarm":"bell"})");
+  }
+}
+
+TEST_CASE("training_settings.an_unknown_rest_alarm_stop_reads_10") {
+  for (const char* data : {R"({"weekly_target":2,"rest_alarm_stop_s":15})", R"({"weekly_target":2,"rest_alarm_stop_s":-1})",
+                           R"({"weekly_target":2,"rest_alarm_stop_s":"30"})", R"({"weekly_target":2})"}) {
+    CAPTURE(data);
+    const auto settings = history::decode_settings(with_data(read_fixture("settings"), data));
+    REQUIRE(settings.has_value());
+    CHECK(settings->rest_alarm_stop_s == 10);
+  }
+  const auto never = history::decode_settings(
+      with_data(read_fixture("settings"), R"({"weekly_target":2,"rest_alarm_stop_s":0})"));
+  REQUIRE(never.has_value());
+  CHECK(never->rest_alarm_stop_s == history::kRestAlarmStopNever);
 }
 
 TEST_CASE("training_settings.weekly_target_is_required") {

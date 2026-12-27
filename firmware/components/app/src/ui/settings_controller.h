@@ -32,6 +32,7 @@ class SettingsController {
     // Brightness, Auto-dim, Sleep or Presence sensor.
     std::function<void(display::ui::ScreenPage)> open_screen_page = {};
     std::function<void()> open_trigger_buttons = {};  // and the trigger buttons page
+    std::function<void()> open_rest_alarm = {};       // and the Rest alarm on Home Assistant page
   };
 
   // ha_settings: the Home Assistant settings the SCREEN and HOME ASSISTANT rows show, and Notify's and Music

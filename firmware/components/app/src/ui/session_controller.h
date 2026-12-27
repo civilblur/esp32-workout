@@ -81,6 +81,7 @@ class SessionController {
   media::ui::WorkoutMusicView make_workout_music_view() const;
   void tap_workout_music();
   void post_tick(const Now& now, bool has_rest);
+  void send_rest_alarm(const Now& now, int32_t stop_s);  // the rest ran out: the rest alarm on Home Assistant
   void hold_off(int64_t ms);
 
   void select(int32_t index);

@@ -25,6 +25,7 @@
 #include "stats_controller.h"
 #include "sync/ui/sync_status_text.h"
 #include "trigger_settings_controller.h"
+#include "rest_alarm_controller.h"
 #include "ui_kit/version_text.h"
 #include "wake_overlay.h"
 #include "wifi_settings_controller.h"
@@ -88,6 +89,7 @@ AppController::~AppController() {
   ha_notices_.reset();  // gives the notifier's slots back
   screen_settings_.reset();
   trigger_settings_.reset();
+  rest_alarm_.reset();
   ports_.screen.on_backlight_changed = {};
   ports_.screen.log = {};
   wake_overlay_.reset();
@@ -270,6 +272,10 @@ void AppController::open_home() {
                                                       .open_trigger_buttons =
                                                           [this, alive] {
                                                             if (!alive.expired()) open_trigger_buttons();
+                                                          },
+                                                      .open_rest_alarm =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) open_rest_alarm();
                                                           }});
   music_ = std::make_unique<MusicController>(ports_, ha_settings_);
   stats_ = std::make_unique<StatsController>(ports_);
@@ -483,6 +489,30 @@ void AppController::open_trigger_buttons() {
   trigger_settings_->open();
 }
 
+void AppController::open_rest_alarm() {
+  const std::weak_ptr<bool> alive = alive_;
+  RestAlarmController::Hooks hooks;
+  hooks.on_page = [this, alive](lv_obj_t* status_bar) {
+    if (alive.expired()) return;
+    adopt_screen();  // the frame goes, or the page before
+    page_bar_ = status_bar;
+    set_page_status();
+  };
+  hooks.on_close = [this, alive] {
+    if (!alive.expired()) close_to_settings();
+  };
+  // LOG IN: the Home Assistant page in place of this one (posted: this hook goes with it).
+  hooks.open_home_assistant = [this, alive] {
+    ports_.scheduler.post_job([this, alive] {
+      if (alive.expired()) return;
+      rest_alarm_.reset();
+      open_home_assistant();
+    });
+  };
+  rest_alarm_ = std::make_unique<RestAlarmController>(ports_, ha_settings_, std::move(hooks));
+  rest_alarm_->open();
+}
+
 void AppController::open_routine(std::optional<journal::RecordId> routine_id) {
   const std::weak_ptr<bool> alive = alive_;
   RoutineEditController::Hooks hooks;
@@ -518,6 +548,7 @@ void AppController::close_to_settings() {
   ha_.reset();
   screen_settings_.reset();
   trigger_settings_.reset();
+  rest_alarm_.reset();
   show_tab(app_shell::AppTab::settings);
   settings_->restore_scroll();
 }
@@ -551,6 +582,7 @@ void AppController::apply_ha_status() {
   if (ha_notices_) ha_notices_->on_ha_status(ports_.home_assistant.get_status());  // after the notifier heard of it
   // After the media source heard of it: MUSIC and the media bar say why there is no player, the buttons dim.
   if (trigger_settings_) trigger_settings_->refresh();
+  if (rest_alarm_) rest_alarm_->refresh();
   if (music_) music_->refresh();
   if (session_) session_->refresh_media();
 }
@@ -578,6 +610,7 @@ void AppController::apply_training_change() {
   if (routines_) routines_->refresh();
   if (stats_) stats_->update_data();
   if (trigger_settings_) trigger_settings_->refresh();
+  if (rest_alarm_) rest_alarm_->refresh();
   if (music_) music_->refresh();  // the TRIGGERS row, the chosen player
   if (session_) session_->refresh_media();
 }

@@ -26,6 +26,25 @@ shared::Json make_entity(const std::optional<EntityOption>& entity) {
   return is_complete ? std::move(item) : nullptr;
 }
 
+constexpr std::string_view kRestAlarmOff = "off";
+constexpr std::string_view kRestAlarmNotify = "notify";
+constexpr std::string_view kRestAlarmSpeaker = "speaker";
+
+HaRestAlarm parse_rest_alarm(const std::optional<std::string>& text) {
+  if (text == kRestAlarmNotify) return HaRestAlarm::notify;
+  if (text == kRestAlarmSpeaker) return HaRestAlarm::speaker;
+  return HaRestAlarm::off;
+}
+
+std::string_view to_rest_alarm_text(HaRestAlarm alarm) {
+  switch (alarm) {
+    case HaRestAlarm::notify: return kRestAlarmNotify;
+    case HaRestAlarm::speaker: return kRestAlarmSpeaker;
+    case HaRestAlarm::off: break;
+  }
+  return kRestAlarmOff;
+}
+
 bool is_same_entity(const std::optional<EntityOption>& a, const std::optional<EntityOption>& b) {
   if (!a || !b) return a.has_value() == b.has_value();
   return a->entity_id == b->entity_id && a->name == b->name;
@@ -37,6 +56,7 @@ bool HaSettings::operator==(const HaSettings& other) const {
   return is_same_entity(media_player, other.media_player) && is_same_entity(presence_sensor, other.presence_sensor) &&
          is_same_entity(reference_light, other.reference_light) && reference_max_pct == other.reference_max_pct &&
          notify_action == other.notify_action && auto_workout_music == other.auto_workout_music &&
+         ha_rest_alarm == other.ha_rest_alarm && is_same_entity(ha_rest_alarm_voice, other.ha_rest_alarm_voice) &&
          other_keys == other.other_keys;
 }
 
@@ -56,6 +76,8 @@ shared::Result<HaSettings> parse_ha_settings(std::string_view data_text) {
   auto notify_action = data->take_string("notify_action");
   if (notify_action && !notify_action->empty()) settings.notify_action = std::move(notify_action);
   settings.auto_workout_music = data->take_bool("auto_workout_music").value_or(false);
+  settings.ha_rest_alarm = parse_rest_alarm(data->take_string("ha_rest_alarm"));
+  settings.ha_rest_alarm_voice = parse_entity(data->take("ha_rest_alarm_voice"));
   settings.other_keys = data->take_rest();
   return settings;
 }
@@ -68,6 +90,8 @@ std::string encode_ha_settings(const HaSettings& settings) {
   data.add_int("reference_max_pct", settings.reference_max_pct);
   data.add_text_or_null("notify_action", settings.notify_action.value_or(""));
   data.add_bool("auto_workout_music", settings.auto_workout_music);
+  data.add_string("ha_rest_alarm", to_rest_alarm_text(settings.ha_rest_alarm));
+  data.add("ha_rest_alarm_voice", make_entity(settings.ha_rest_alarm_voice));
   return data.finish(settings.other_keys);
 }
 

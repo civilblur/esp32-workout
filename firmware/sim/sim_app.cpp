@@ -34,6 +34,7 @@
 #include "media/service/no_media_source.h"
 #include "network/service/network_store.h"
 #include "reminder/service/ha_notifier.h"
+#include "home_assistant/service/rest_alarm_sender.h"
 #include "settings/model/settings_rules.h"
 #include "shared/service/read_only_kv_store.h"
 #include "sim_display.h"
@@ -100,6 +101,7 @@ struct AppRun {
   std::unique_ptr<server_sync::SyncService> sync;
   std::unique_ptr<home_assistant::HaService> ha;
   std::unique_ptr<reminder::HaNotifier> ha_notifier;  // after ha: freed first (its answers come through ha)
+  std::unique_ptr<home_assistant::RestAlarmSender> rest_alarm;  // after ha too
   std::unique_ptr<media::MediaSource> media;  // after ha: an HaMediaSource stops its watch on it when freed
   home_assistant::HaMediaSource* ha_media = nullptr;  // `media` when it is Home Assistant's (AppPorts::on_ha_status)
   std::unique_ptr<display::ScreenService> screen;
@@ -261,6 +263,8 @@ void start_sim_app(const AppStart& start) {
   shared::KvStore& ha_notify_store =
       is_read_only ? static_cast<shared::KvStore&>(run.ha_notify_read_only) : run.ha_notify_values;
   run.ha_notifier = std::make_unique<reminder::HaNotifier>(*run.ha, ha_notify_store, *run.time);
+  run.rest_alarm = std::make_unique<home_assistant::RestAlarmSender>(*run.ha, loop);
+  run.rest_alarm->log = log_line;
   // As app_main: Home Assistant's media player from the ha_settings record, none in a safe start.
   if (start.has_media) {
     run.media = std::make_unique<demo::DemoMediaSource>(loop);
@@ -269,6 +273,9 @@ void start_sim_app(const AppStart& start) {
   } else {
     auto ha_media = std::make_unique<home_assistant::HaMediaSource>(*run.ha, *run.time, loop);
     run.ha_media = ha_media.get();  // the record's player comes through AppPorts::set_media_player
+    run.rest_alarm->get_player_content_id = [] {
+      return app_run && app_run->ha_media ? app_run->ha_media->get_media_content_id() : std::string();
+    };
     run.media = std::move(ha_media);
   }
   shared::KvStore& display_store =
@@ -318,7 +325,8 @@ void start_sim_app(const AppStart& start) {
                   .restart = [] {},
                   .log = log_line,
                   .record_count = run.record_count,
-                  .ha_notifier = start.is_safe_start ? nullptr : run.ha_notifier.get()});  // starts Home Assistant at the first link up
+                  .ha_notifier = start.is_safe_start ? nullptr : run.ha_notifier.get(),
+                  .rest_alarm = start.is_safe_start ? nullptr : run.rest_alarm.get()});  // starts Home Assistant at the first link up
   advance_sim_app(start.settle_ms.value_or(kSettleMs));
 }
 

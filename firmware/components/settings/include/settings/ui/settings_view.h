@@ -16,6 +16,7 @@ enum class RowId {
   weekly_target,
   remind_after,
   heads_up,
+  rest_alarm_stop,
   weight_plates,
   handles,
   brightness,
@@ -27,6 +28,7 @@ enum class RowId {
   notify,
   music_player,
   trigger_buttons,
+  rest_alarm,
   wifi,
   home_assistant,
   server,
@@ -77,6 +79,8 @@ struct HaValues {
   std::string notify;           // the notify action's name, or None
   std::string music_player;     // the media player's name, or None
   std::string trigger_buttons;  // None yet, 1 button, {0} buttons
+  std::string rest_alarm;       // Off, Notify, Speaker, or what is missing (No voice, …)
+  bool is_rest_alarm_warn = false;  // rest_alarm says what is missing
   bool has_failed = false;      // a Notify or Music player pick was refused: the section's not-saved line
 };
 

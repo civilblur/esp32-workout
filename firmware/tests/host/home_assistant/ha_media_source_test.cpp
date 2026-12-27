@@ -310,3 +310,21 @@ TEST_CASE("ha_media: freed, it stops its watch and its ticks do nothing") {
   f.advance_s(2);
   CHECK(f.positions.empty());
 }
+
+// The rest alarm's announcement check (RestAlarmSender::get_player_content_id).
+TEST_CASE("ha_media: the media_content_id as last reported, none while not available") {
+  SourceFixture f;
+  CHECK(f.source->get_media_content_id().empty());
+  EntityState song = make_song();
+  song.attributes.emplace("media_content_id", "media-source://tts/tts.piper?message=Rest");
+  f.emit(song);
+  CHECK(f.source->get_media_content_id() == "media-source://tts/tts.piper?message=Rest");
+  f.emit(make_song());
+  CHECK(f.source->get_media_content_id().empty());
+  f.emit(song);
+  f.source->set_status(HaStatus::unreachable);
+  CHECK(f.source->get_media_content_id().empty());
+  f.source->set_status(HaStatus::connected);
+  f.source->set_player(std::nullopt);
+  CHECK(f.source->get_media_content_id().empty());
+}

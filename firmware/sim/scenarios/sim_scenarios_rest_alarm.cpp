@@ -1,0 +1,338 @@
+// The rest alarm (task 6c-6b): Settings → TRAINING's Alarm stops after, Settings → HOME ASSISTANT → Rest alarm on
+// Home Assistant (RestAlarm.dc.html) and the alarm at a rest's end, in the real app on the demo Home Assistant
+// (logged in unless said; the voices Google Translate en com and Piper):
+//   settings.alarm_stops_after        TRAINING's stepper: 10 s, + to 30 s and Never, stored in the settings record
+//   settings.rest_alarm_row           HOME ASSISTANT's row: Speaker with no voice says No voice in warn
+//   rest_alarm.speaker                `speaker`: SPEAKER, Spoken on Living room speaker…, VOICE Piper, MESSAGE, SEND TEST
+//   rest_alarm.speaker_no_voice       `speaker, no voice`: VOICE None and its warn line, no SEND TEST
+//   rest_alarm.speaker_no_player      `speaker, no player`: the warn line and PICK MUSIC PLAYER
+//   rest_alarm.notify                 `notify`: Sent to Phone when a rest runs out.
+//   rest_alarm.notify_no_action       `notify, no action`: the warn line and PICK NOTIFY ACTION
+//   rest_alarm.off                    `off`: Nothing is sent to Home Assistant.
+//   rest_alarm.unreachable            `unreachable`: the warn line on top, the choice kept, no SEND TEST
+//   rest_alarm.logged_out             `logged out`: the line and LOG IN on top, the choice kept
+//   rest_alarm.voice_picker           `voice picker`: VOICE's layer, None, Google Translate en com, Piper chosen
+//   rest_alarm.first_voice            SPEAKER tapped with no voice: the first voice by name is picked and stored
+//   rest_alarm.test_sent              `test sent`: SEND TEST, one play_media, then Sent.
+//   session.rest_alarm                Speaker on: the rest runs out, one play_media with the announcement; the
+//                                     next rest cut short by a set sends nothing
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "app/find_label.h"
+#include "demo/demo_home_assistant.h"
+#include "history/model/training_settings.h"
+#include "history/service/training_store.h"
+#include "home_assistant/model/ha_settings_record.h"
+#include "home_assistant/service/ha_service.h"
+#include "journal/model/record.h"
+#include "lvgl.h"
+#include "sim_app.h"
+#include "sim_display.h"
+#include "sim_finger.h"
+#include "sim_layout_check.h"
+#include "sim_scenarios.h"
+#include "sim_tab_check.h"
+#include "sim_text_check.h"
+
+namespace sim {
+namespace {
+
+constexpr int64_t kAnswerMs = 400;  // the demo's reply (300 ms) and the jobs after it
+
+void expect(bool is_ok, const std::string& what) {
+  if (!is_ok) set_sim_scenario_failed("rest alarm: " + what);
+}
+
+bool is_shown(std::string_view text) { return app::find_label_centre(text).has_value(); }
+void expect_text(std::string_view text) { expect(is_shown(text), "no '" + std::string(text) + "'"); }
+void expect_no_text(std::string_view text) { expect(!is_shown(text), "'" + std::string(text) + "' shows"); }
+
+void settle(int64_t ms = 20) {
+  advance_sim_app(ms);
+  lv_obj_update_layout(lv_screen_active());
+}
+
+bool tap(std::string_view text, int64_t ms = 20) {
+  if (!tap_sim_text(text)) {
+    expect(false, "no '" + std::string(text) + "' to tap");
+    return false;
+  }
+  settle(ms);
+  return true;
+}
+
+void check_page(const char* what) {
+  lv_obj_update_layout(lv_screen_active());
+  if (!has_sim_failure()) check_text_layout(what);
+  if (!has_sim_failure()) check_layout_system(what);
+  if (!has_sim_failure()) check_page_layout(what);
+}
+
+void check_tab(const char* what) {
+  lv_obj_update_layout(lv_screen_active());
+  if (!has_sim_failure()) check_text_layout(what);
+  if (!has_sim_failure()) check_layout_system(what);
+  if (!has_sim_failure()) check_tab_layout(what);
+}
+
+home_assistant::EntityOption make_option(std::string_view entity_id, std::string_view name) {
+  home_assistant::EntityOption option;
+  option.entity_id = entity_id;
+  option.name = name;
+  return option;
+}
+
+struct Choice {
+  home_assistant::HaRestAlarm alarm = home_assistant::HaRestAlarm::speaker;
+  bool has_player = true;  // the living room speaker
+  bool has_notify = true;  // notify.mobile_app_phone
+  bool has_voice = true;   // Piper
+};
+
+journal::Record make_ha_settings(const Choice& choice) {
+  home_assistant::HaSettings settings;
+  if (choice.has_player) settings.media_player = make_option("media_player.living_room", "Living room speaker");
+  if (choice.has_notify) settings.notify_action = "notify.mobile_app_phone";
+  if (choice.has_voice) settings.ha_rest_alarm_voice = make_option("tts.piper", "Piper");
+  settings.ha_rest_alarm = choice.alarm;
+  journal::Record record;
+  record.id = *journal::RecordId::parse_hex(home_assistant::kHaSettingsId);
+  record.kind = journal::RecordKind::ha_settings;
+  record.changed_at_ms = 1;
+  record.data = home_assistant::encode_ha_settings(settings);
+  return record;
+}
+
+struct Start {
+  bool is_logged_in = true;
+  bool is_reachable = true;
+  Choice choice = {};
+};
+
+void start(const Start& start) {
+  AppStart app{.ha = {.is_logged_in = start.is_logged_in, .is_reachable = start.is_reachable}};
+  app.extra_records.push_back(make_ha_settings(start.choice));
+  start_sim_app(app);
+}
+
+home_assistant::HaSettings get_stored_settings() {
+  const history::TrainingStore* training = get_sim_training();
+  return home_assistant::read_ha_settings(training != nullptr ? training->get_state().ha_settings : std::nullopt);
+}
+
+void wait_unreachable() {
+  const auto status = [] { return get_sim_ha_service()->get_status(); };
+  for (int step = 0; step < 400 && status() != home_assistant::HaStatus::unreachable; ++step) advance_sim_app(50);
+  settle();
+  expect(status() == home_assistant::HaStatus::unreachable, "Home Assistant is not unreachable");
+}
+
+// SETTINGS, scrolled so HOME ASSISTANT's header is at the top (per section: header, rows, notice).
+void open_ha_section() {
+  tap("SETTINGS");
+  lv_obj_t* list = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 1), 0);
+  lv_obj_t* header = lv_obj_get_child(list, 3 * 3);
+  lv_obj_scroll_to_y(list, lv_obj_get_y(header) - lv_obj_get_style_pad_top(list, 0), LV_ANIM_OFF);
+  settle();
+}
+
+void open_page(const Start& start_with) {
+  start(start_with);
+  open_ha_section();
+  tap("Rest alarm on Home Assistant", 100);
+  expect_text("Rest alarm on Home Assistant");
+}
+
+size_t count_media_posts(std::string_view service) {
+  size_t count = 0;
+  for (const std::string& post : get_sim_home_assistant()->get_media_posts()) {
+    count += post.starts_with(std::string(service) + " ") ? 1 : 0;
+  }
+  return count;
+}
+
+// ---- Settings ----
+
+// The TRAINING section's fourth row: its stepper's - (0) and + (2).
+void tap_alarm_step(int32_t button) {
+  lv_obj_t* list = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 1), 0);
+  lv_obj_t* row = lv_obj_get_child(lv_obj_get_child(list, 1), 3);
+  lv_obj_t* stepper = lv_obj_get_child(lv_obj_get_child(row, 1), 0);
+  lv_obj_send_event(lv_obj_get_child(stepper, button), LV_EVENT_SHORT_CLICKED, nullptr);
+  settle();
+}
+
+void open_alarm_stops_after() {
+  start({});
+  tap("SETTINGS");
+  expect_text("Alarm stops after");
+  expect_text("10 s");
+  tap_alarm_step(2);
+  expect_text("30 s");
+  tap_alarm_step(2);
+  expect_text("Never");
+  advance_sim_app(1'600);  // the write after the last tap
+  settle();
+  expect(get_sim_training()->get_state().settings.rest_alarm_stop_s == history::kRestAlarmStopNever,
+         "Never is not stored");
+  check_tab("settings alarm stops after");
+}
+
+void open_rest_alarm_row() {
+  start({.choice = {.has_voice = false}});
+  open_ha_section();
+  expect_text("Rest alarm on Home Assistant");
+  expect_text("No voice");
+  check_tab("settings rest alarm row");
+}
+
+// ---- The page ----
+
+void open_speaker() {
+  open_page({});
+  expect_text("Spoken on Living room speaker when a rest runs out.");
+  expect_text("Voice");
+  expect_text("Piper");
+  expect_text("Message");
+  expect_text("Send test");
+  check_page("rest alarm speaker");
+}
+
+void open_speaker_no_voice() {
+  open_page({.choice = {.has_voice = false}});
+  expect_text("Pick a voice. Nothing is sent without one.");
+  expect_no_text("Send test");
+  expect_no_text("Message");
+  check_page("rest alarm no voice");
+}
+
+void open_speaker_no_player() {
+  open_page({.choice = {.has_player = false}});
+  expect_text("Pick a Music player in Settings first. Nothing is sent without one.");
+  expect_text("Pick music player");
+  check_page("rest alarm no player");
+}
+
+void open_notify() {
+  open_page({.choice = {.alarm = home_assistant::HaRestAlarm::notify}});
+  expect_text("Sent to Phone when a rest runs out.");
+  expect_no_text("Voice");
+  expect_text("Send test");
+  check_page("rest alarm notify");
+}
+
+void open_notify_no_action() {
+  open_page({.choice = {.alarm = home_assistant::HaRestAlarm::notify, .has_notify = false}});
+  expect_text("Pick a Notify action in Settings first. Nothing is sent without one.");
+  expect_text("Pick notify action");
+  check_page("rest alarm no action");
+}
+
+void open_off() {
+  open_page({.choice = {.alarm = home_assistant::HaRestAlarm::off}});
+  expect_text("Nothing is sent to Home Assistant.");
+  expect_no_text("Message");
+  check_page("rest alarm off");
+}
+
+void open_unreachable() {
+  start({.is_reachable = false});
+  wait_unreachable();
+  open_ha_section();
+  tap("Rest alarm on Home Assistant", 100);
+  expect_text("Can't reach Home Assistant. No alarm is sent until it's back.");
+  expect_text("Piper");
+  expect_no_text("Send test");
+  check_page("rest alarm unreachable");
+}
+
+void open_logged_out() {
+  open_page({.is_logged_in = false});
+  expect_text("Log in to Home Assistant first");
+  expect_text("Log in");
+  expect_text("Piper");
+  expect_no_text("Send test");
+  check_page("rest alarm logged out");
+}
+
+void open_voice_picker() {
+  open_page({});
+  tap("Piper", kAnswerMs);
+  expect_text("Google Translate en com");
+  expect_text("tts.piper");
+}
+
+void open_first_voice() {
+  open_page({.choice = {.alarm = home_assistant::HaRestAlarm::off, .has_voice = false}});
+  tap("Speaker", 2 * kAnswerMs);
+  settle(200);
+  const home_assistant::HaSettings stored = get_stored_settings();
+  expect(stored.ha_rest_alarm == home_assistant::HaRestAlarm::speaker, "Speaker is not stored");
+  expect(stored.ha_rest_alarm_voice && stored.ha_rest_alarm_voice->entity_id == "tts.google_translate_en_com",
+         "the first voice by name was not picked");
+  expect_text("Google Translate en com");
+  expect_no_text("Pick a voice. Nothing is sent without one.");
+  check_page("rest alarm first voice");
+}
+
+void open_test_sent() {
+  open_page({});
+  tap("Send test", 20);
+  expect_text("Sending…");
+  settle(kAnswerMs);
+  expect(count_media_posts("play_media") == 1, "SEND TEST did not send one play_media");
+  expect_text("Sent.");
+  check_page("rest alarm test sent");
+}
+
+// ---- The alarm at a rest's end ----
+
+void open_session_rest_alarm() {
+  start({});
+  tap("Routine B");
+  tap("Log set 1");
+  advance_sim_app(98'000);  // the rest (90 s) ran out
+  settle();
+  expect_text("+0:08");
+  expect(count_media_posts("play_media") == 1,
+         std::to_string(count_media_posts("play_media")) + " play_media at the rest's end, not 1");
+  const std::vector<std::string>& posts = get_sim_home_assistant()->get_media_posts();
+  if (!posts.empty()) {
+    expect(posts[0].find(R"("entity_id":"media_player.living_room")") != std::string::npos &&
+               posts[0].find("media-source://tts/tts.piper?message=Rest%20over.") != std::string::npos &&
+               posts[0].find(R"("announce":true)") != std::string::npos,
+           "the announcement is not the living room speaker's tts: " + posts[0]);
+  }
+  advance_sim_app(60'000);
+  expect(count_media_posts("play_media") == 1, "the same rest sent again");
+  // The next rest, cut short by the next set: nothing.
+  tap("Log set 2");
+  advance_sim_app(30'000);
+  tap("Log set 3");
+  advance_sim_app(30'000);
+  settle();
+  expect(count_media_posts("play_media") == 1, "a rest cut short sent an alarm");
+}
+
+}  // namespace
+
+void add_sim_scenarios_rest_alarm(std::vector<SimScenario>& scenarios) {
+  add_sim_scenario(scenarios, "settings.alarm_stops_after", open_alarm_stops_after);
+  add_sim_scenario(scenarios, "settings.rest_alarm_row", open_rest_alarm_row);
+  add_sim_scenario(scenarios, "rest_alarm.speaker", open_speaker);
+  add_sim_scenario(scenarios, "rest_alarm.speaker_no_voice", open_speaker_no_voice);
+  add_sim_scenario(scenarios, "rest_alarm.speaker_no_player", open_speaker_no_player);
+  add_sim_scenario(scenarios, "rest_alarm.notify", open_notify);
+  add_sim_scenario(scenarios, "rest_alarm.notify_no_action", open_notify_no_action);
+  add_sim_scenario(scenarios, "rest_alarm.off", open_off);
+  add_sim_scenario(scenarios, "rest_alarm.unreachable", open_unreachable);
+  add_sim_scenario(scenarios, "rest_alarm.logged_out", open_logged_out);
+  add_sim_scenario(scenarios, "rest_alarm.voice_picker", open_voice_picker);
+  add_sim_scenario(scenarios, "rest_alarm.first_voice", open_first_voice);
+  add_sim_scenario(scenarios, "rest_alarm.test_sent", open_test_sent);
+  add_sim_scenario(scenarios, "session.rest_alarm", open_session_rest_alarm);
+}
+
+}  // namespace sim

@@ -30,6 +30,7 @@ void add_sim_scenarios_smoke(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_start_up(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_stats(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_triggers(std::vector<SimScenario>& scenarios);
+void add_sim_scenarios_rest_alarm(std::vector<SimScenario>& scenarios);
 void add_sim_scenarios_ui_kit(std::vector<SimScenario>& scenarios);
 
 void add_sim_scenario(std::vector<SimScenario>& scenarios, std::string_view name, std::function<void()> open,
@@ -74,6 +75,7 @@ std::span<const SimScenario> get_sim_scenarios() {
     add_sim_scenarios_entity_picker(all);
     add_sim_scenarios_music(all);
     add_sim_scenarios_triggers(all);
+    add_sim_scenarios_rest_alarm(all);
     // Every open() records which scenario is on the display, and first stops a scenario's app and clears the top
     // layer (an alert lives there, over every screen).
     for (SimScenario& scenario : all) {

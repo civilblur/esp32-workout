@@ -9,6 +9,7 @@
 #include "entity_picker_opening.h"
 #include "home_assistant/ui/ha_settings_views.h"
 #include "home_assistant/ui/ha_view.h"
+#include "home_assistant/ui/rest_alarm_views.h"
 #include "settings/ui/settings_page.h"
 #include "sync/ui/sync_status_text.h"
 #include "synced_clock_text.h"
@@ -80,9 +81,12 @@ settings::ui::SettingsView SettingsController::make_view() {
                   .notice = screen.notice,
                   .is_auto_dim_warn = !screen.notice.empty()};
   const home_assistant::HaSettings ha_settings = ha_settings_.get_settings();
+  const home_assistant::HaRowValue rest_alarm = home_assistant::make_rest_alarm_row_value(ha_settings);
   input.ha = {.notify = home_assistant::make_notify_row_text(ha_settings.notify_action),
               .music_player = home_assistant::make_music_player_row_text(ha_settings.media_player),
               .trigger_buttons = trigger::ui::make_trigger_buttons_row_text(ha_settings_.get_triggers().size()),
+              .rest_alarm = rest_alarm.text,
+              .is_rest_alarm_warn = rest_alarm.is_warn,
               .has_failed = has_ha_failed_};
   input.version = ui_kit::get_version_text();
   input.has_failed = has_failed_;
@@ -109,6 +113,10 @@ settings::ui::SettingsView SettingsController::make_view() {
         case RowId::heads_up:
           row.on_less = stepper(SettingKey::heads_up, -1);
           row.on_more = stepper(SettingKey::heads_up, 1);
+          break;
+        case RowId::rest_alarm_stop:
+          row.on_less = stepper(SettingKey::rest_alarm_stop, -1);
+          row.on_more = stepper(SettingKey::rest_alarm_stop, 1);
           break;
         case RowId::brightness:
         case RowId::auto_dim:
@@ -180,6 +188,11 @@ settings::ui::SettingsView SettingsController::make_view() {
         case RowId::trigger_buttons:
           row.on_tap = [this, alive] {
             if (!alive.expired()) open_page(hooks_.open_trigger_buttons);
+          };
+          break;
+        case RowId::rest_alarm:
+          row.on_tap = [this, alive] {
+            if (!alive.expired()) open_page(hooks_.open_rest_alarm);
           };
           break;
       }

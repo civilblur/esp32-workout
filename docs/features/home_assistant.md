@@ -85,6 +85,23 @@ is copied from esp32-music-display (NERV OS), each copied file marked on its fir
   is `shared::Error::forbidden` (HaService's `send_fetch_request`): a user who is not an administrator. Then no stats
   post again until a log-out (another user may log in next), and the Home Assistant page says `Stats in Home Assistant need an administrator user` in warn
   under STATUS (HomeAssistant.dc.html `notadmin`; the open page redraws when it happens).
+- **Rest alarm on Home Assistant** (task 6c-6b, rulings R50–R54; GLOSSARY "Rest alarm on Home Assistant", "Voice",
+  "Alarm stops after"; `home_assistant/service/rest_alarm_sender.h`, `model/rest_alarm.h`): when a rest on the device
+  runs out (the session screen's rest timer, the moment of its alert wake), one alarm by `ha_settings.ha_rest_alarm`:
+  Notify → `POST /api/services/notify/<name>` `{"message": "Rest over. Shoulder press, set 2."}` (logged as
+  `/api/services/notify/<redacted>`); Speaker → `POST /api/services/media_player/play_media` on the Music player with
+  `media_content_id` `media-source://tts/<voice>?message=<the message, percent-encoded>`, `media_content_type` music,
+  `announce` true (a player that supports announce pauses the music and resumes it). After Alarm stops after
+  (`settings.rest_alarm_stop_s`: 5, 10, 30 s; Never: none) `media_player.media_stop` goes only if the player's
+  `media_content_id` (HaMediaSource's watch) is still a tts one (`media-source://tts/…` or `…/api/tts_proxy/…`) and
+  Home Assistant is still connected. Once per rest (its set and end); never for a rest cut short by the next set, one
+  that ran out more than 10 s before the screen saw it, Home Assistant not connected, or a target missing; no queue,
+  no retry; a send not answered in 10 s is dropped. Settings → HOME ASSISTANT → `Rest alarm on Home Assistant`
+  (RestAlarm.dc.html): OFF / NOTIFY / SPEAKER, the line that says where it goes or what is missing (PICK NOTIFY
+  ACTION / PICK MUSIC PLAYER open those rows' pickers), VOICE (the tts picker, None pinned; choosing Speaker with no
+  voice picks the first by name), MESSAGE and SEND TEST. The row's value says what is missing in warn. Logs: `rest
+  alarm: notify sent`, `… not sent (<error>)`, `rest alarm: dropped, no answer in 10 s`, `rest alarm: announcement
+  stopped`; never the action, an entity or the message.
 
 ## Rules (as built)
 
@@ -200,7 +217,8 @@ stack in PSRAM, priority 3; `mdns_ha_discovery.h`: `_home-assistant._tcp`, 3 s, 
 `model/outgoing_allowlist.h`, `service/outgoing_gate.h`, `adapter/psram_memory.h`, `adapter/heap_room.h`,
 `model/secret_log_tags.h`. App: `app/service/ha_start.h`, `app/service/ha_settings_controller.h`,
 `app/service/ha_notices.h`, `app/src/ui/ha_controller.{h,cpp}`, `firmware/main/app_main.cpp` (the store, adapters,
-HaService and `reminder::HaNotifier` in `Device`). Reminder: `reminder/service/ha_notifier.h`; history:
+HaService and `reminder::HaNotifier` in `Device`). The rest alarm: `home_assistant/service/rest_alarm_sender.h`, `model/rest_alarm.h`, `ui/rest_alarm_views.h`,
+`ui/rest_alarm_page.h`, `app/src/ui/rest_alarm_controller.{h,cpp}`. Reminder: `reminder/service/ha_notifier.h`; history:
 `history/model/ha_stats.h`.
 Demo: `demo/demo_home_assistant.h`. Host tests: `tests/host/home_assistant/`, `tests/host/app/ha_start_test.cpp`,
 `tests/host/app/ha_settings_controller_test.cpp`, `tests/host/shared/` (allowlist, frame assembler, fake socket, step

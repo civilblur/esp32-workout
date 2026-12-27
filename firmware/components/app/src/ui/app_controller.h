@@ -34,6 +34,7 @@ class SettingsController;
 class StatsController;
 class SetupController;
 class TriggerSettingsController;
+class RestAlarmController;
 class WakeOverlay;
 class WifiSettingsController;
 
@@ -62,6 +63,7 @@ class AppController {
   void open_home_assistant();            // the Home Assistant page, over the SETTINGS tab
   void open_screen_page(display::ui::ScreenPage page);  // Brightness, Auto-dim, Sleep or Presence sensor
   void open_trigger_buttons();           // the trigger buttons page, over the SETTINGS tab
+  void open_rest_alarm();                // the Rest alarm on Home Assistant page, over the SETTINGS tab
   void start_screen();                   // the screen's rules and the wake overlay, at the first HOME
   void start_ha_notices();               // the reminder and heads-up to Home Assistant, at the first HOME
   void open_routine(std::optional<journal::RecordId> routine_id);  // the editor, over ROUTINES; none: a new one
@@ -110,6 +112,7 @@ class AppController {
   std::unique_ptr<ScreenSettingsController> screen_settings_;
   // While the trigger buttons page, a button's page or its keyboard page is up.
   std::unique_ptr<TriggerSettingsController> trigger_settings_;
+  std::unique_ptr<RestAlarmController> rest_alarm_;
   std::unique_ptr<WakeOverlay> wake_overlay_;       // from the first HOME on
   std::unique_ptr<MusicController> music_;          // once the frame is up
   lv_obj_t* page_bar_ = nullptr;  // the status bar of a page over a tab (About, equipment, Wi-Fi, routine)

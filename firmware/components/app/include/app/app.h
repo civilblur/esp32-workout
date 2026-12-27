@@ -12,6 +12,7 @@
 #include "history/service/training_store.h"
 #include "home_assistant/model/entity_options.h"
 #include "home_assistant/service/ha_service.h"
+#include "home_assistant/service/rest_alarm_sender.h"
 #include "journal/model/record_time.h"
 #include "local_time/service/clock_service.h"
 #include "logbook/port/event_log.h"
@@ -77,6 +78,9 @@ struct AppPorts {
   // (app/service/ha_notices.h) and the Home Assistant page says when the stats were refused. nullptr: none (a safe
   // start).
   ::reminder::HaNotifier* ha_notifier = nullptr;
+  // The rest alarm on Home Assistant (GLOSSARY): the session screen tells it when a rest runs out, the Rest alarm on
+  // Home Assistant page's SEND TEST sends through it. nullptr: none (a safe start).
+  ::home_assistant::RestAlarmSender* rest_alarm = nullptr;
 };
 
 // What the boot screen knows as the panel comes up.

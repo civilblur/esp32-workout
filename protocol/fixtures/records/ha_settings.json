@@ -18,6 +18,11 @@
     "reference_light": null,
     "reference_max_pct": 70,
     "notify_action": "notify.mobile_app_phone",
-    "auto_workout_music": false
+    "auto_workout_music": false,
+    "ha_rest_alarm": "speaker",
+    "ha_rest_alarm_voice": {
+      "entity_id": "tts.piper",
+      "name": "Piper"
+    }
   }
 }
