@@ -909,3 +909,23 @@ TEST_CASE("sync_service.note_server_changes_during_a_cycle") {
   rig.advance(10'000);
   CHECK(rig.http.requests.size() == requests + 3);
 }
+
+TEST_CASE("sync_service.note_server_changes_waits_out_a_backoff") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  rig.server.is_reachable = false;
+  rig.sync_now();
+  rig.advance(1'000);
+  REQUIRE(rig.service->get_status().state == SyncState::offline);
+  rig.server.is_reachable = true;
+  rig.add_web(1, 3);
+  const size_t requests = rig.http.requests.size();
+  for (int i = 0; i < 50; ++i) {
+    rig.service->note_server_changes(rig.server.get_last_change_no() + i);
+    rig.advance(200);
+  }
+  CHECK(rig.http.requests.size() == requests);
+  rig.advance(30'000);  // the scheduled retry
+  CHECK(rig.get_marks().pull_cursor == rig.server.get_last_change_no());
+  CHECK(rig.service->get_status().state == SyncState::synced);
+}

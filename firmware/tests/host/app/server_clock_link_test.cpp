@@ -66,10 +66,11 @@ TEST_CASE("app.changes_channel_link") {
   channel.set_link_up(true);
   rig.sync.advance(1'000);
   ws.open();
+  // The message's time is not the clock's: only a sync reply's, which its db_id check and the server proof gate.
   ws.receive(R"({"type":"changes","change_no":0,"server_time_ms":1798106400000})");
-  CHECK(rig.clock_service.is_known());
-  REQUIRE(rig.system_time.set_unix_ms_calls.size() == 1);
-  CHECK(rig.system_time.set_unix_ms_calls.front() == 1798106400000);
+  rig.sync.settle();
+  CHECK_FALSE(rig.clock_service.is_known());
+  CHECK(rig.system_time.set_unix_ms_calls.empty());
 
   REQUIRE(rig.sync.service->unpair());  // the pairing's end closes the channel
   CHECK_FALSE(ws.is_open);
@@ -79,6 +80,5 @@ TEST_CASE("app.changes_channel_link") {
 
   app::unlink_changes_channel(channel, *rig.sync.service);
   CHECK_FALSE(ws.is_open);
-  CHECK_FALSE(channel.on_server_time);
   CHECK_FALSE(rig.sync.service->on_pairing_changed);
 }

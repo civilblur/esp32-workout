@@ -28,12 +28,15 @@ struct Rig {
   std::vector<std::string> lines;
   std::vector<std::pair<int64_t, int64_t>> times;
   std::unique_ptr<server_sync::ChangesChannel> channel;
+  bool is_target_gone = false;
 
   Rig() = default;
   // Made after the sync is set up: SyncRig::restart builds the service again.
   void make_channel() {
     channel = std::make_unique<server_sync::ChangesChannel>(
-        ws, *sync.service, sync.scheduler, [this] { return sync.service->get_channel_target(); });
+        ws, *sync.service, sync.scheduler, [this] {
+          return is_target_gone ? std::nullopt : sync.service->get_channel_target();
+        });
     channel->log = [this](std::string_view line) { lines.emplace_back(line); };
     channel->on_server_time = [this](int64_t unix_ms, int64_t round_trip_ms) {
       times.emplace_back(unix_ms, round_trip_ms);
@@ -184,7 +187,24 @@ TEST_CASE("changes.a_drop_reconnects_with_backoff") {
   CHECK(rig.has_line("changes channel: refused 503"));
 }
 
-TEST_CASE("changes.a_message_starts_the_backoff_over") {
+TEST_CASE("changes.a_socket_open_under_30_s_keeps_its_backoff") {
+  Rig rig;
+  rig.open_channel();
+  size_t expected = 1;
+  for (const uint32_t delay_ms : {1000u, 2000u, 4000u, 8000u}) {
+    CAPTURE(delay_ms);
+    rig.ws.receive(make_message(0));
+    rig.sync.advance(29'999);
+    rig.ws.close(0);
+    rig.sync.advance(delay_ms - 1);
+    CHECK(rig.ws.start_count == expected);
+    rig.sync.advance(1);
+    CHECK(rig.ws.start_count == ++expected);
+    rig.ws.open();
+  }
+}
+
+TEST_CASE("changes.a_socket_open_for_30_s_starts_the_backoff_over") {
   Rig rig;
   rig.open_channel();
   rig.ws.close(0);
@@ -193,10 +213,33 @@ TEST_CASE("changes.a_message_starts_the_backoff_over") {
   rig.sync.advance(2'000);
   REQUIRE(rig.ws.start_count == 3);
   rig.ws.open();
-  rig.ws.receive(make_message(0));
+  rig.sync.advance(30'000);
   rig.ws.close(0);
   rig.sync.advance(1'000);
   CHECK(rig.ws.start_count == 4);
+}
+
+TEST_CASE("changes.a_rejected_token_closes_the_channel") {
+  Rig rig;
+  rig.open_channel();
+  rig.sync.server.revoke();
+  rig.sync.sync_now();  // the sync reads the 401 before the channel hears of it
+  rig.sync.advance(3'000);
+  REQUIRE(rig.sync.service->get_status().state == SyncState::not_paired);
+  CHECK_FALSE(rig.ws.is_open);
+  rig.sync.advance(3'600'000);
+  CHECK(rig.ws.start_count == 1);
+}
+
+TEST_CASE("changes.a_message_without_a_target_is_ignored") {
+  Rig rig;
+  rig.open_channel();
+  rig.sync.add_web(1, 1);
+  const size_t pulls = rig.count_pulls();
+  rig.is_target_gone = true;
+  rig.ws.receive(make_message(rig.sync.server.get_last_change_no()));
+  rig.sync.advance(3'000);
+  CHECK(rig.count_pulls() == pulls);
 }
 
 TEST_CASE("changes.link_back_tries_after_a_second") {
