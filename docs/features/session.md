@@ -15,6 +15,8 @@ The web app's port of this screen and its rules: `web-session.md`.
 - LOG writes the set (and its session, when it starts one). The split button's menu undoes the exercise's last set
   (the record is hidden, not deleted). A variant change is saved on the running session.
 - The rest timer counts from the last set's record time, so it survives a restart. +1 MIN is saved too.
+- A rest running out wakes the screen for Settings → TRAINING's `Alarm stops after` (5, 10, 30 s or Never;
+  `display.md`) and can send the rest alarm on Home Assistant (`home_assistant.md`). The device has no speaker.
 - WEIGHT's dumbbell layer shows the plates to load on one dumbbell and what is short; USE takes the other load it
   offers. Its ENTERED is a stepper: - and + go to the next load the owned plates make for every dumbbell,
   lighter or heavier than ENTERED (`session::find_next_load`), and make it the form's weight; + is grey at the heaviest

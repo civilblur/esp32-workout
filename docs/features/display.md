@@ -150,8 +150,9 @@ Whether someone is in the room, from the presence sensor: a binary sensor with d
   …`. No sensor: `Pick a sensor to wake the screen when someone comes in.` Logged out: the name kept, `Log in to Home
   Assistant first` and `Until then the screen works as without a sensor.` It redraws in place.
 - **Sleep:** `Stay on while someone is there` shows only with a presence sensor (kept while logged out).
-- **The app** (`ScreenSettingsController`) writes each pick to the choices and hands them to `set_watched`; the picker
-  opens over the page on show, its LOG IN opens the Home Assistant page.
+- **The app** (`ScreenSettingsController`) writes each pick through `HaSettingsController` into the `ha_settings`
+  record, which hands the choices to `set_watched`; the picker opens over the page on show, its LOG IN opens the Home
+  Assistant page.
 
 ## Stored values (NVS namespace `display`)
 

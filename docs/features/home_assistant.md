@@ -1,10 +1,11 @@
 # Home Assistant
 
 The device logs in to the owner's Home Assistant by itself, keeps the session, holds one WebSocket to it and offers
-entity watches, actions and REST fetches to the features that use it (the
-screen rules, `display.md`; 6c's music and triggers come later). It never goes through the workout server (D3): Home
-Assistant works with the server down, and the server never waits on Home Assistant. Plan 6a (spec `docs/superpowers/specs/2026-12-25-home-assistant-design.md` → "6a"); most of the slice
-is copied from esp32-music-display (NERV OS), each copied file marked on its first line.
+entity watches, actions and REST fetches to the features that use it (the screen rules, `display.md`; the music
+controls, `music.md`; the trigger buttons, `triggers.md`; the reminders, stats sensors and rest alarm below). It never
+goes through the workout server (D3): Home Assistant works with the server down, and the server never waits on Home
+Assistant. Plans 6a and 6c (spec `docs/superpowers/specs/2026-12-25-home-assistant-design.md` → "6a", "6c"); most of
+the slice is copied from esp32-music-display (NERV OS), each copied file marked on its first line.
 
 ## What it does
 
@@ -33,17 +34,11 @@ is copied from esp32-music-display (NERV OS), each copied file marked on its fir
   2 MB cap, search, domain segments, a pinned NONE row where the choice can be empty. The presence sensor
   and light follow pages open it (6b, `display.md`), so do Settings → HOME ASSISTANT's `Notify` (the notify actions
   of `/api/services`, named from their ids, `notify.notify` = Default notifier, with a line under the header) and
-  `Music player` (ALL / ACTIVE / AVAILABLE), and a trigger button's RUNS (6c, `music.md`).
+  `Music player` (ALL / ACTIVE / AVAILABLE), and a trigger button's RUNS (`triggers.md`).
 - **Settings → HOME ASSISTANT** (Settings.dc.html): `Notify` (the action's name, or None), `Music player` (the
-  player's name, or None), `Trigger buttons` (None yet, 1 button, {0} buttons) → the trigger buttons page
-  (TriggerButtons.dc.html: the buttons with what they run, ADD TRIGGER BUTTON, the auto workout music switch; logged
-  out the rows stay, dim, under the line and LOG IN, only ADD hidden) and a button's page (TriggerEdit.dc.html: a
-  draft with SAVE; LABEL on the keyboard, at most 16 characters with a `{0}/16` count, the default the entity's
-  name cut at a word and dim until the owner types one; RUNS; the Workout music switch; DELETE TRIGGER BUTTON asks
-  first, in warn). A refused write says why where it was made
-  (`settings::ui::get_not_saved_text`): a Notify or Music player pick under HOME ASSISTANT's rows, the auto switch on
-  the list, SAVE or DELETE on the button's page, which stays with its edits. The pickers open through
-  `app/src/ui/entity_picker_opening.h`. `app/src/ui/trigger_settings_controller.h`.
+  player's name, or None), `Trigger buttons` (None yet, 1 button, {0} buttons; its pages: `triggers.md`). A refused
+  write says why where it was made (`settings::ui::get_not_saved_text`): a Notify or Music player pick under HOME
+  ASSISTANT's rows. The pickers open through `app/src/ui/entity_picker_opening.h`.
 - **Start** (`app/service/ha_start.h`, held by the app's controller): in a normal start the stored session is read at
   once (the Settings row shows `Connecting`, not `Not logged in`, before Wi-Fi), sync's server address goes on the
   outgoing allowlist straight from sync's memory (never a request, never a wait: D3), HaService starts at the first
@@ -208,8 +203,9 @@ On `demo::DemoHomeAssistant` (answers at `http://192.168.1.20:8123`; `is_reachab
 
 `firmware/components/home_assistant/` (slice README): `model/` (`ha_url`, `login_flow`, `ha_session`, `ws_protocol`,
 `entity_table`, `entity_options`, `entity_filter`, `entity_picker`, `value_placeholder`, `entity_label`,
-`entity_domains`, `http_date`, `media_player_mapping`), `port/` (`http_client.h`, `ha_connection.h`,
-`ha_discovery.h`), `service/ha_service.h`, `service/entity_picker_source.h`, `ui/` (`ha_page.h`, `ha_view.h`,
+`entity_domains`, `http_date`, `media_player_mapping`, `ha_settings_record`, `rest_alarm`, `http_log`), `port/`
+(`http_client.h`, `ha_connection.h`, `ha_discovery.h`), `service/ha_service.h`, `service/entity_picker_source.h`,
+`service/ha_media_source.h` (`music.md`), `ui/` (`ha_page.h`, `ha_view.h`, `ha_settings_views.h`,
 `entity_picker_page.h`, `entity_picker_view.h`), `adapter/` (`esp_http_client_adapter.h`: worker `ha_http`, 12 KB
 stack in PSRAM, priority 3; `mdns_ha_discovery.h`: `_home-assistant._tcp`, 3 s, freed after each search).
 `firmware/components/shared/`: `port/ws_client.h`, `adapter/esp_ws_client.h` (10 s network timeout, ping 30 s, pong
@@ -227,4 +223,8 @@ timeout); fakes `tests/host/fakes/fake_ha_*.h`, `fake_ws_client.h`. Managed comp
 
 ## Known limits
 
-- Proven on the host and in the sim only; the board checks are listed in `docs/RESUME.md` ("needs the board").
+- Plan 6c's parts are proven on the host and in the sim only; the board and owner checks are in `docs/RESUME.md`.
+- With the sleep schedule off, a notice due on a new day goes right after local midnight.
+- A rest that runs out while the session screen doesn't show sends no rest alarm (back within 10 s: once).
+- A stats post that keeps failing (not for want of an administrator) is tried every minute and holds back the week
+  sensor behind it.

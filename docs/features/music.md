@@ -1,7 +1,7 @@
 # Music
 
 The MUSIC tab and the session screen's media bar. Terms: GLOSSARY "Media bar", "Media player", "Triggers row",
-"Trigger tap".
+"Trigger tap". The trigger buttons themselves: `triggers.md`.
 
 ## What it does
 
@@ -15,6 +15,10 @@ The MUSIC tab and the session screen's media bar. Terms: GLOSSARY "Media bar", "
   why (`home_assistant::to_media_off`): no player chosen `Music controls come with Home Assistant`; logged out `Log in
   to Home Assistant first`; unreachable `Can't reach Home Assistant` (warn); connecting `Connecting`; connected but
   the player not reported or unavailable `Unavailable`. A safe start has no player (`media::NoMediaSource`).
+- Next on an idle or off player sends play first, and next once it plays (esp32-music-display's play-before-next).
+- The position moves each second while playing: the last report plus the time since, never past the duration.
+  Unreachable keeps the last report for the reconnect; logged out forgets it.
+- A media command Home Assistant refuses changes nothing and says nothing: the page shows what the player reports.
 - A player without previous (`MediaState::can_previous`): the button hidden, its place kept so the ring stays put. A
   player without volume_set (`can_set_volume`): the volume bar is a readout (lit up to the level in dim, no touch;
   R45), the value dim.
