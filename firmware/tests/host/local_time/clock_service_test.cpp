@@ -403,3 +403,35 @@ TEST_CASE("pairing again ends the wait for proof") {
   rig.service.apply_workout_server_time(utc(2026, 12, 5, 16, 0) * 1000, 0);
   CHECK(rig.service.is_known());
 }
+
+TEST_CASE("the wait for proof is kept over a restart, and written only when it changes") {
+  Rig rig;
+  rig.service.start();
+  const size_t before = rig.store.get_write_count();
+  rig.service.require_server_proof(false);  // nothing to change
+  CHECK(rig.store.get_write_count() == before);
+  rig.service.require_server_proof(true);
+  CHECK(rig.store.get_write_count() == before + 1);
+  const int64_t t_ms = utc(2026, 12, 5, 16, 0) * 1000;
+
+  ClockService waiting{rig.clock, rig.scheduler, rig.store, rig.system_time};
+  waiting.start();
+  waiting.apply_workout_server_time(t_ms, 0);
+  CHECK_FALSE(waiting.is_known());
+  waiting.require_server_proof(false);
+
+  ClockService paired{rig.clock, rig.scheduler, rig.store, rig.system_time};
+  paired.start();
+  paired.apply_workout_server_time(t_ms, 0);
+  CHECK(paired.is_known());
+}
+
+TEST_CASE("a database change ends the server's priority over SNTP") {
+  Rig rig;
+  rig.service.start();
+  rig.service.set_link_up(true);
+  rig.service.apply_workout_server_time(utc(2026, 12, 5, 16, 0) * 1000 + 500, 0);
+  rig.service.require_server_proof(true);
+  rig.sync_sntp(rig.get_read_ms() + 5'000);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
+}
