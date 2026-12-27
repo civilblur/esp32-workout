@@ -17,6 +17,9 @@
 - DUMBBELL LOAD's ENTERED is a stepper: − and + go to the next load the owned plates make (`findNextLoad`, the board's
   `find_next_load`) and set the form's weight; the layer stays.
 - `SbStepper stepTo`: where a press goes when the numbers are not evenly apart.
+- `DumbbellDrawing cropped`: the middle of the dumbbell at every width, as on a phone; DUMBBELL LOAD uses it, so its
+  plates and their weights come out at the mockup's size on a wide page too (they were drawn at about 0.7). ENTERED
+  stands over LOADED there, the stepper at the session form's width.
 - The `settle` easing token (cubic ease-out, `--sb-easing-settle`), and `prefersMotion`, `durationValues` and
   `easingValues` in the barrel.
 

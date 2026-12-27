@@ -34,7 +34,8 @@ routine not started yet (NOT STARTED), unless it is the running one. Opening it 
 - Look layers: HOW TO · the exercise (picture, NOTE, STEPS) and DUMBBELL LOAD (the plates, and USE for the other load
   they make). DUMBBELL LOAD's ENTERED is a stepper, as on the board: − and + go to the next load the owned plates make
   for every dumbbell (`findNextLoad` in `src/model/dumbbell.ts`, the board's `find_next_load`) and make it the form's
-  weight; each is grey at its end. The plates slide on and off as the load changes (the board's rules, ported to
+  weight; each is grey at its end. ENTERED stands over LOADED (the layer is too narrow for both in a row), and the
+  drawing shows the middle of the dumbbell at every width, at the mockup's size. The plates slide on and off as the load changes (the board's rules, ported to
   `src/model/dumbbellMotion.ts`, played with the Web Animations API by `src/app/graphics/DumbbellDrawing.tsx`); with
   reduced motion the new load shows at once. Equipment's LOAD A DUMBBELL draws the same drawing, so its plates move
   too; its WEIGHT keeps its 0.25 kg steps.

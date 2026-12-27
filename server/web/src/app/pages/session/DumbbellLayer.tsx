@@ -98,7 +98,7 @@ function Load({ exercise, weightG, onClose, onUse, onStep }: Omit<DumbbellLayerP
           unit={words.unit}
           lessLabel={copy.session.lowerWeight}
           moreLabel={copy.session.raiseWeight}
-          className="self-start"
+          className="w-52"
         />
       </SbBox>
       <Figure label={words.loaded} weightG={ideal.loadedG} accent />
@@ -107,7 +107,7 @@ function Load({ exercise, weightG, onClose, onUse, onStep }: Omit<DumbbellLayerP
           ? words.eachSideBare(eachSide)
           : words.eachSide(eachSide, platesText(ideal.sidePlatesG))}
       </SbText>
-      <DumbbellDrawing handleG={handleG} sidePlatesG={ideal.sidePlatesG} />
+      <DumbbellDrawing handleG={handleG} sidePlatesG={ideal.sidePlatesG} cropped />
       <SbBox direction="row" gap="md" justify="between">
         <SbBox direction="column" gap="2xs" className="min-w-0">
           <SbText variant="label" tone="description">

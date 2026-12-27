@@ -28,7 +28,7 @@ const LABEL_ROWS = [174, 190] as const;
 /** About one character's width at 12 px, and the space between two labels. */
 const CHAR_WIDTH = 7;
 const LABEL_SPACE = 4;
-/** The phone's drawing is the middle 320 units, so it comes out at the mockup's size. */
+/** The phone's drawing (and a cropped one) is the middle 320 units, so it comes out at the mockup's size. */
 const PHONE_EDGE = 100;
 /** The shaft reaches this far past the outermost plate: the device's end collar's offset (mockup). */
 const COLLAR_OFFSET = 24;
@@ -97,8 +97,19 @@ function describe(handleG: number, sidePlatesG: number[]): string {
   return words.drawing(formatKg(handleG), list);
 }
 
-export function DumbbellDrawing({ handleG, sidePlatesG }: { handleG: number; sidePlatesG: number[] }) {
-  const phone = useSbWidth() === 'phone';
+export interface DumbbellDrawingProps {
+  handleG: number;
+  /** One side's plates, heaviest first (nearest the grip). */
+  sidePlatesG: number[];
+  /**
+   * The middle 320 units at every width, as on a phone, so the plates and their 12 px weights come out at the mockup's
+   * size in a box as narrow as a layer. @default false: only on a phone
+   */
+  cropped?: boolean;
+}
+
+export function DumbbellDrawing({ handleG, sidePlatesG, cropped = false }: DumbbellDrawingProps) {
+  const phone = useSbWidth() === 'phone' || cropped;
   // One side's plates by their weights: a new array of the same weights is the same load.
   const key = sidePlatesG.join(' ');
   const targets = useMemo(() => sideTargets(key === '' ? [] : key.split(' ').map(Number)), [key]);
