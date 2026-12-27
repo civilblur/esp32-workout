@@ -25,7 +25,7 @@ int32_t get_rest_total_s(int64_t ends_at_ms, const LoggedSet& last) {
 }
 
 RestView get_rest(int64_t ends_at_ms, int32_t total_s, int64_t now_ms) {
-  const int64_t total_ms = int64_t{std::max(total_s, 0)} * 1000;
+  const int64_t total_ms = int64_t{std::max<int32_t>(total_s, 0)} * 1000;
   // Never more left than the whole: the clock may have been set back.
   const int64_t left_ms = std::min(ends_at_ms - now_ms, total_ms);
   if (left_ms > 0) {

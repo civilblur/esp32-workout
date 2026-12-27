@@ -27,7 +27,7 @@ struct Session {
   bool is_approximate = false;
   bool is_hidden = false;
   int64_t changed_at_ms = 0;  // the record's (R22)
-  std::optional<RestEnd> rest;
+  std::optional<RestEnd> rest{};
   std::string other_keys = "{}";
 
   bool operator==(const Session&) const = default;
