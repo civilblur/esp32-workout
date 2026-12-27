@@ -326,9 +326,8 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
   plates, what is short, the other load) change at once. Only transform and opacity, played by the Web Animations
   API. On a phone the slide is shorter where a full sleeve leaves less room in the view, and the view never narrows
   while the drawing is shown (a heavier load can widen it once, at the tap).
-- **Scan line** (the one named exception in length): on the app's first load, one thin accent line runs once down the
-  content, 600 ms, and is gone for good. No grid backdrop: the page's only gradients are those above ("Gradients"),
-  and the charts have grids of their own.
+- **No scan line** (owner, 2026-12-27: removed from the app's first load). No grid backdrop: the page's only
+  gradients are those above ("Gradients"), and the charts have grids of their own.
 - **Never**: a layout that moves (only opacity, transforms and paint change: no layout shift), a motion that blocks
   input, a motion played again on a later render, a loop.
 - **Reduced motion** (`prefers-reduced-motion: reduce`, or no answer): nothing moves; every part is where it ends.

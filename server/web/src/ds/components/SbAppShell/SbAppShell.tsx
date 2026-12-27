@@ -1,6 +1,5 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
+import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { cx } from '../../foundation/cx';
-import { prefersMotion } from '../../foundation/motion';
 import { SbNavigateContext, useSbNavigate, type SbNavigate } from '../../foundation/navigation';
 import { SbPillContext, type SbPill } from '../../foundation/pill';
 import '../../foundation/motion.css';
@@ -62,22 +61,9 @@ export function SbAppShell({ onNavigate, ...rest }: SbAppShellProps) {
 
 type FrameProps = Omit<SbAppShellProps, 'onNavigate'>;
 
-/** The scan line runs once per load of the app, not per shell. */
-let scanned = false;
-
-/** With motion on, one thin line runs down the content when the app first shows, then is gone for good. */
-function useScan() {
-  const [scan, setScan] = useState(() => !scanned && prefersMotion());
-  useEffect(() => {
-    scanned = true;
-  }, []);
-  return { scan, end: () => setScan(false) };
-}
-
 function Frame({ brand, nav, phoneNav, pill, foot, navLabel, viewportRef, className, children, ...rest }: FrameProps) {
   const width = useSbWidth();
   const wide = width === 'wide';
-  const { scan, end } = useScan();
   const messages = useSbMessages();
   // The menu rail's MENU (900 to 1279 px: SbAppShell.css): the side menu itself as a layer from the left.
   const [menuOpen, setMenuOpen] = useState(false);
@@ -121,7 +107,6 @@ function Frame({ brand, nav, phoneNav, pill, foot, navLabel, viewportRef, classN
         <SbScroll className="h-full" viewportRef={viewportRef}>
           <SbPillContext value={wide ? undefined : pill}>{children}</SbPillContext>
         </SbScroll>
-        {scan && <span data-part="scan" aria-hidden onAnimationEnd={end} />}
       </main>
       {!wide && <NavList part="tabs" items={phoneNav} label={navLabel} iconSize="md" />}
       <SbLayer
