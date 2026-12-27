@@ -28,7 +28,7 @@ export function SessionPage({ route }: { route: SessionRoute }) {
   useAudioUnlock();
   const { durable } = useOutboxState();
   // Here, not in the form: a change of width draws the form anew, and must not set the alarm anew.
-  const { needsTap } = useRestAlarm(model.rest?.endMs ?? null, model.restAlarm);
+  const { needsTap } = useRestAlarm(model.rest?.endMs ?? null, model.restAlarm, model.restAlarmStopS);
   const wakeLock = useWakeLock(model.ready && !model.gone);
   // Here, as the alarm: a change of width draws the form anew, and must not close a layer. The exercise it was opened
   // for: should a refresh select another, the layer is gone and USE cannot change that one.

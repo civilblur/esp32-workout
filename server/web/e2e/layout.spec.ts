@@ -3,7 +3,10 @@
  * Stats something to scroll).
  * In its own Chromium with real scrollbars (the default headless one hides them, and a 15 px scrollbar is what these
  * checks are about), at the tablet and desktop sizes as well as the walk's two:
- * - one scroll per page (RESPONSIVE.md): the document never scrolls, and at most one element does;
+ * - one scroll per page (RESPONSIVE.md): the document never scrolls, and at most one element does, but for a list and
+ *   its editor side by side: two panes, then, and nothing else;
+ * - side by side, picking a row far down moves neither the list nor the page;
+ * - a select opens a popover in view under (or over) its field, or a sheet on a phone, and is picked by the keyboard;
  * - the width never switches back and forth just over a threshold (908 and 604 px);
  * - an editor's SAVE stays in view, and takes a click, however far the editor is scrolled;
  * - on a tablet (900 to 1279 px) the menu rail's menu opens and closes, and an editor is in view beside or over its
@@ -103,6 +106,7 @@ test.afterAll(async () => {
 /**
  * Every element that scrolls up and down now (overflow auto or scroll, more content than room), and the document. One
  * inside an open layer (an editor panel over its list) is marked `layer`: the layer is a scroll of its own over the page.
+ * A list's or its editor's pane, side by side, is marked `pane`.
  */
 const SCROLLERS = `(() => {
   const found = [];
@@ -112,7 +116,7 @@ const SCROLLERS = `(() => {
     const overflow = getComputedStyle(element).overflowY;
     if ((overflow === 'auto' || overflow === 'scroll') && element.clientHeight > 0 && element.scrollHeight > element.clientHeight + 1) {
       const where = element.closest('[data-component]')?.getAttribute('data-component') ?? element.tagName;
-      const layer = element.closest('dialog[open]') ? 'layer ' : '';
+      const layer = element.closest('dialog[open]') ? 'layer ' : element.hasAttribute('data-pane') ? 'pane ' : '';
       found.push(layer + where + ' ' + element.scrollHeight + '/' + element.clientHeight);
     }
   }
@@ -130,10 +134,12 @@ for (const size of SIZES) {
       await page.waitForLoadState('networkidle');
       const scrollers = await page.evaluate<string[]>(SCROLLERS);
       expect(scrollers.filter((s) => s.startsWith('the document')), `${path}: the document scrolls`).toEqual([]);
-      // One for the page, and one for a layer over it.
+      // One for the page, and one for a layer over it; or, side by side, the two panes and nothing else.
       const layer = scrollers.filter((s) => s.startsWith('layer '));
-      const own = scrollers.filter((s) => !s.startsWith('layer '));
-      expect(own.length, `${path}: ${own.join(', ')}`).toBeLessThanOrEqual(1);
+      const panes = scrollers.filter((s) => s.startsWith('pane '));
+      const own = scrollers.filter((s) => !s.startsWith('layer ') && !s.startsWith('pane '));
+      expect(own.length, `${path}: ${own.join(', ')}`).toBeLessThanOrEqual(panes.length > 0 ? 0 : 1);
+      expect(panes.length, `${path}: ${panes.join(', ')}`).toBeLessThanOrEqual(2);
       expect(layer.length, `${path}: ${layer.join(', ')}`).toBeLessThanOrEqual(1);
     }
     await context.close();
@@ -167,6 +173,13 @@ for (const size of [
   });
 }
 
+/** The page's own scroller to its end, and side by side each pane. */
+const TO_THE_END = `(() => {
+  for (const scroller of document.querySelectorAll('main [data-component="SbScroll"]')) {
+    scroller.scrollTop = scroller.scrollHeight;
+  }
+})()`;
+
 /** Every page with a SAVE: the routine editor, the exercise editor, the equipment and the settings. */
 const editors = () => paths.filter((path) => /^\/(routines|exercises)\/./.test(path) || path === '/equipment' || path === '/settings');
 
@@ -184,10 +197,7 @@ for (const size of [
       const save = page.getByRole('main').getByRole('button').filter({ hasText: new RegExp(`^${copy.save}$`) });
       await expect(save).toHaveCount(1);
       // The page's own scroller, to its end.
-      await page.evaluate(`(() => {
-        const scroller = document.querySelector('main [data-component="SbScroll"]');
-        scroller.scrollTop = scroller.scrollHeight;
-      })()`);
+      await page.evaluate(TO_THE_END);
       await expect(save, path).toBeInViewport({ ratio: 1 });
       // Nothing lies over it: the point at its middle is the button itself.
       const box = (await save.boundingBox())!;
@@ -201,10 +211,7 @@ for (const size of [
       if (path.startsWith('/routines/') && (await name.count()) === 1) {
         const held = await name.inputValue();
         await name.fill(`${held} X`);
-        await page.evaluate(`(() => {
-          const scroller = document.querySelector('main [data-component="SbScroll"]');
-          scroller.scrollTop = scroller.scrollHeight;
-        })()`);
+        await page.evaluate(TO_THE_END);
         await expect(save).toBeEnabled();
         await save.click({ trial: true });
         // Back as it was, so leaving asks nothing.
@@ -288,15 +295,9 @@ test('at 1280 × 800 a control focused from the keyboard stops below the sticky 
     await page.waitForLoadState('networkidle');
     // The editor's first two text fields: the second focused, then Shift+Tab back to the first from the end.
     const fields = page.getByRole('main').getByRole('textbox');
-    await page.evaluate(`(() => {
-      const scroller = document.querySelector('main [data-component="SbScroll"]');
-      scroller.scrollTop = scroller.scrollHeight;
-    })()`);
+    await page.evaluate(TO_THE_END);
     await fields.nth(1).focus();
-    await page.evaluate(`(() => {
-      const scroller = document.querySelector('main [data-component="SbScroll"]');
-      scroller.scrollTop = scroller.scrollHeight;
-    })()`);
+    await page.evaluate(TO_THE_END);
     await page.keyboard.press('Shift+Tab');
     const focused = page.locator(':focus');
     const header = (await page.locator('main [data-part="column"] > [data-part="header"]').first().boundingBox())!;
@@ -320,6 +321,91 @@ test('at 1240 × 900 the menu rail is shown and the exercises sit beside their e
   await context.close();
 });
 
+test('at 1280 × 800 a row far down the exercises opens beside the list, and nothing moves', async () => {
+  const context = await signedIn({ width: 1280, height: 800 });
+  const page = await context.newPage();
+  await page.goto('/exercises');
+  await page.waitForLoadState('networkidle');
+  const list = page.locator('[data-pane="start"]');
+  const editor = page.locator('[data-pane="end"]');
+  await expect(list).toHaveCount(1);
+  // Each pane reaches the window's bottom edge, under the page's header.
+  for (const pane of [list, editor]) {
+    const box = (await pane.boundingBox())!;
+    expect(Math.round(box.y + box.height)).toBe(800);
+  }
+  const top = (pane: string) => page.evaluate<number>(`document.querySelector('[data-pane="${pane}"]').scrollTop`);
+  await list.evaluate('(element) => { element.scrollTop = element.scrollHeight; }');
+  const scrolled = await top('start');
+  expect(scrolled, 'the list has something to scroll').toBeGreaterThan(0);
+  // The list's head stays at the pane's top.
+  await expect(page.getByRole('searchbox')).toBeInViewport();
+  const last = page.getByRole('list', { name: copy.exercises.list }).getByRole('link').last();
+  const name = (await last.getAttribute('aria-label'))!.split(',')[0]!;
+  await last.click();
+  await expect(page.getByRole('main').getByRole('textbox', { name: copy.exercises.name, exact: true })).toHaveValue(name);
+  expect(await top('start')).toBe(scrolled);
+  expect(await top('end')).toBe(0);
+  expect(await page.evaluate<number>(`document.querySelector('main [data-component="SbScroll"]').scrollTop`)).toBe(0);
+  await expect(page.getByRole('main').getByRole('button').filter({ hasText: new RegExp(`^${copy.save}$`) })).toBeInViewport();
+  await context.close();
+});
+
+for (const size of [
+  { width: 1280, height: 800 },
+  { width: 1024, height: 1366 },
+  { width: 390, height: 844 },
+]) {
+  test(`at ${size.width} × ${size.height} PRIMARY opens its list in view and the keyboard picks`, async () => {
+    const context = await signedIn(size);
+    const page = await context.newPage();
+    const exercise = paths.find((path) => /^\/exercises\/./.test(path))!;
+    await page.goto(exercise);
+    await page.waitForLoadState('networkidle');
+    // Below the side-by-side width the editor is a panel or a page: the first row opens it.
+    const panel = page.getByRole('dialog');
+    const scope = size.width === 1024 && (await panel.count()) > 0 ? panel : page.getByRole('main');
+    const field = scope.getByRole('combobox', { name: copy.exercises.primary, exact: true });
+    const before = (await field.textContent())!;
+    await field.click();
+    const list = page.getByRole('listbox', { name: copy.exercises.primary, exact: true });
+    await expect(list).toBeFocused();
+    const chosen = list.getByRole('option', { selected: true });
+    await expect(chosen).toBeInViewport();
+    const box = (await chosen.boundingBox())!;
+    // Nothing lies over it: no scroller or layer cuts the list.
+    const hit = await page.evaluate<boolean>(
+      `document.elementFromPoint(${box.x + box.width / 2}, ${box.y + box.height / 2})?.closest('[role="option"]')?.getAttribute('aria-selected') === 'true'`,
+    );
+    expect(hit, 'the chosen option is on top').toBe(true);
+    if (size.width < 600) {
+      // The sheet: 12 px from the screen's edges.
+      const sheet = page.getByRole('dialog', { name: copy.exercises.primary });
+      const frame = (await sheet.locator(':scope > [data-component="SbSurface"]').boundingBox())!;
+      expect(Math.round(frame.x)).toBe(12);
+      expect(Math.round(frame.y)).toBe(12);
+      expect(Math.round(frame.x + frame.width)).toBe(size.width - 12);
+    } else {
+      // The popover: just under (or over) the field.
+      const at = (await field.boundingBox())!;
+      const pop = (await page.locator('[data-part="popover"]').boundingBox())!;
+      const gap = pop.y >= at.y ? pop.y - (at.y + at.height) : at.y - (pop.y + pop.height);
+      expect(Math.round(gap)).toBe(4);
+    }
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(list).toHaveCount(0);
+    await expect(field).toBeFocused();
+    const after = (await field.textContent())!;
+    expect(after).not.toBe(before);
+    // Put back without saving: Escape leaves it as it was.
+    await field.click();
+    await page.keyboard.press('Escape');
+    await expect(list).toHaveCount(0);
+    await context.close();
+  });
+}
+
 /** The set editor of the first set of the session logged above. */
 async function openSet(page: Page) {
   await page.goto(sessionPath);
@@ -339,10 +425,7 @@ for (const size of [
     // Something to save, so SAVE takes a click (not saved: the context goes).
     await page.getByRole('button', { name: copy.session.raiseWeight, exact: true }).click();
     const save = page.getByRole('button', { name: copy.save, exact: true });
-    await page.evaluate(`(() => {
-      const scroller = document.querySelector('main [data-component="SbScroll"]');
-      scroller.scrollTop = scroller.scrollHeight;
-    })()`);
+    await page.evaluate(TO_THE_END);
     await expect(save).toBeInViewport({ ratio: 1 });
     await save.click({ trial: true });
     await context.close();

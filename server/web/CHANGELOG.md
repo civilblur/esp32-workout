@@ -4,10 +4,32 @@
 
 ### Breaking Changes
 
+- `SbField.Select` is gone: a choice from a list is `SbSelect` (composites), inside `SbField` as before:
+  `<SbField.Select … />` → `<SbSelect … />`. The type `SbFieldSelectProps` is gone with it; `SbOptionItem` stays in
+  `SbField` and takes `start`.
 - The framework's layer type `SbLayer` is now `SbComponentLayer` (`SbLayer` is the layer component):
   `export const layer: SbLayer` → `export const layer: SbComponentLayer`.
 
 ### Added
+
+- `SbSelect`: the select in the design language (owner 2026-12-27: "make them a custom popover instead. For mobile …
+  almost like a dialog"): a popover under the field from 600 px, in the top layer; a sheet 12 px from every edge on a
+  phone. The list box keys (arrows, Home, End, typed letters, Enter, Space, Escape, Tab), the focus back on the field,
+  a hidden input for forms, the popover's fade only with motion. `SbOptionItem start`: an icon before an option's
+  label, in its row and in the field. Every select of the app uses it.
+- PRIMARY's options and SECONDARY's chips show their muscle group on the body map (`SbChip start`); EQUIPMENT's
+  options and the exercise list's equipment column show the equipment's icon: new `SbIcon` names `barbell`,
+  `bodyweight`, `machine` beside `dumbbell` (DESIGN-LANGUAGE "Equipment icons").
+- Wide, with a list beside its editor (the exercises; a routine's rows and its selected exercise), the page holds still
+  and the two are panes that each scroll (`app/pages/SidePanes.tsx`, `SbPage height="full"` now wide too, its body
+  open at the foot): picking a row far down no longer moves the list, and the newly picked editor starts at its top.
+  The exercise list's head stays at its pane's top (`SbCard sticky`). The routine's ROTATION and DELETE ROUTINE are in
+  its pane, under the rows.
+- The undo menu opens with nothing to undo: a greyed UNDO SET that says "No set of this exercise logged yet" and does
+  nothing (`SbSplitButton`: an `aria-disabled` item leaves the menu open).
+- The rest alarm rings, its sound again and again, until ALARM STOPS AFTER (new in Settings → TRAINING; the settings
+  record's `rest_alarm_stop_s`: 5, 10 by default, 30 or 0 for When tapped) has passed; a tap or a key on the page stops
+  it sooner. `scheduleRestAlarm(kind, ctx, inS, forS)`, `ringPeriodS`.
 
 - The dumbbell drawing's plates slide on and off when the load changes, as on the board (DESIGN-LANGUAGE "Motion (web
   app)", "Dumbbell plates"): `model/dumbbellMotion.ts` (the port of `ui_kit/dumbbell_motion.cpp`, its host tests

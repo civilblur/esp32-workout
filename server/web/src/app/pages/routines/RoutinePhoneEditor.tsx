@@ -5,7 +5,7 @@
  */
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-import { SbBox, SbButton, SbField, SbHeading, SbIcon, SbIconButton, SbListRow, SbText } from '../../../ds';
+import { SbBox, SbButton, SbField, SbHeading, SbIcon, SbIconButton, SbListRow, SbSelect, SbText } from '../../../ds';
 import type { Snapshot } from '../../../model/replica';
 import { nextVariant } from '../../../model/suggestion';
 import { copy } from '../../copy';
@@ -100,7 +100,7 @@ export function RoutinePhoneEditor(props: RoutinePhoneEditorProps) {
         </SbText>
         <SbField label={label} labelHidden error={error} className="grow">
           {field === 'type' ? (
-            <SbField.Select
+            <SbSelect
               autoFocus
               value={routine.type}
               options={types.map((type) => ({ value: type, label: typeLabel(type) }))}

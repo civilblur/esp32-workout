@@ -13,6 +13,17 @@
     color: rgb(var(--sb-color-on-surface));
   }
 
+  /* With a picture at its start: the picture and the label 8 px apart, the start's side a step closer. */
+  [data-component="SbChip"][data-start] {
+    gap: var(--sb-space-xs);
+    padding-inline-start: var(--sb-space-xs);
+  }
+
+  [data-component="SbChip"] > [data-part="start"] {
+    display: flex;
+    flex: none;
+  }
+
   [data-component="SbChip"][data-pressed] {
     border-color: rgb(var(--sb-color-accent));
     background-color: rgb(var(--sb-color-accent-container));

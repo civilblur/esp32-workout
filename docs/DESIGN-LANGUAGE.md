@@ -190,6 +190,25 @@ primary group is filled solid in its group colour (below), secondary groups in t
 outline, the rest outlined. One exercise: the view that holds its primary group. A routine: front and back side
 by side. Mockup component: `docs/mockups/project/MuscleIcon.dc.html`; sheet: `MuscleIcons.dc.html`.
 
+Where a muscle group is picked (the web's PRIMARY options and SECONDARY chips, owner 2026-12-27: "use the icons we
+have to highlight the muscle group"), each option shows its group alone on the body map, solid in its colour, the view
+that holds it: 32 px in a select's row, 24 px in a chip. There it names the group (the label beside it says which), so a
+chip that is off still draws it solid: the chip's fill and line are the only "selected" sign.
+
+## Equipment icons (owner, 2026-12-27: "Equipment option can also get their own icons in the menu")
+
+One line icon per kind of equipment, in the web's icon style (24 × 24 field, 1.5 line, straight strokes, no fill;
+`SbIcon`; mockup `docs/mockups/web-followups-2.html`):
+
+- **Dumbbell**: a short grip between two plates a side, big inside, small outside (the session form's dumbbell).
+- **Barbell**: a long bar running past thin plates near its ends: the long grip and the sleeves tell it from the
+  dumbbell.
+- **Bodyweight**: a standing figure, arms out, with the exercise pictures' hexagon head.
+- **Machine**: a frame with a cable from its top down to a weight stack.
+
+They stand before the equipment's name where it is picked or listed (EQUIPMENT's options and field, the exercise list's
+equipment column), in the text's colour; every dumbbell option (each handle) takes the dumbbell.
+
 ## Muscle group colours (owner, 2026-12-24: "set a different color for the chest, back, etc")
 
 Each muscle group has its own colour, the same in the body map, the Stats rows and the web charts. Six hues, checked
@@ -282,7 +301,11 @@ has `‹ HOME`; leaving never ends the session (it ends 2 h after the last logge
 A page's actions (SAVE and the unsaved-changes status beside it, NEW ROUTINE, the range switch) are in its header,
 and the header stays at the top of the content while the page scrolls: wide, the whole header with its line under it
 (opaque, the page's surface); on a phone, the 56 px top bar. One scroll per page: the content scrolls, never the
-document, and no panel inside it has a scrollbar of its own (RESPONSIVE.md).
+document, and no panel inside it has a scrollbar of its own (RESPONSIVE.md). The one exception (owner 2026-12-27: "make the exercise
+list and the editor on the right independently scrolled while limiting the content to the max height of the page"):
+wide, with a list and its editor side by side, the page holds still under its header and the two are panes, each
+scrolling on its own to the window's bottom edge, so picking a row far down moves nothing. A list's own head (count,
+search, NEW) stays at its pane's top.
 
 ## Motion (web app) (owner asked for "more animations … so that it feels more futuristic", 2026-12-25)
 
@@ -359,9 +382,19 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
 - **Header rule.** A page with a title has the Pairing header: a `‹` chevron in a 48 px target, then the title in
   `item`. A page without a title has the Keyboard header: `‹ BACK`, no title. The first-run Wi-Fi list has no back:
   its title starts at x = 20.
+- **Select (web)** (owner 2026-12-27: "make them a custom popover instead. For mobile, they would show up almost like a
+  dialog that take up bigger part of the screen"): the field shows the chosen option (its icon first, where options
+  have one) and the down chevron. From 600 px it opens a popover under the field (over it where there is more room
+  above): as wide as the field and at least 14rem, 4 px from it, a 1 px line, opaque, no shadow; 44 px rows, a check
+  on the chosen one in the accent, the row under the keyboard or pointer in `accent_fill`; past eight rows it scrolls.
+  A press outside, Escape or Tab closes it. On a phone it is a look or quick choice layer (above): a frame 12 px from
+  every edge with the field's name and ×, 56 px rows; a tap on a row picks it and closes.
 - **Menus** (the split log button's menu): small, opened from a button, they leave the page visible; tapping outside
   or the button again closes them.
 - **Split button**: the main part does the main action (`LOG SET 3`); the narrow part (chevron) opens a menu of the
-  rarer actions for the same thing (undo the last set). Rare actions stay one tap away without taking room.
+  rarer actions for the same thing (undo the last set). Rare actions stay one tap away without taking room. The menu
+  always opens (owner 2026-12-27): an action that cannot be done now is there, greyed (`off`), with a line under it
+  that says why ("No set of this exercise logged yet"); it takes the focus, so it is read out, and does nothing. An
+  action that can be done has no such line.
 - **‹ HOME** in a session is the way out of the session screen to home; the session keeps running.
 - Controls in a row share one grid, so their buttons line up (weight and reps: label, 44 px, 64 px, 44 px).

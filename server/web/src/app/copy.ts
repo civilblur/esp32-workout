@@ -405,6 +405,9 @@ export const copy = {
     restAlarm: 'REST ALARM',
     alarms: { off: 'Off', chime: 'Chime', pulse: 'Pulse', bell: 'Bell', triple_beep: 'Triple beep' },
     playAlarm: 'Play the rest alarm',
+    /** GLOSSARY "Alarm stops after": how long every rest alarm rings. */
+    alarmStopsAfter: 'ALARM STOPS AFTER',
+    alarmStops: { 5: '5 s', 10: '10 s', 30: '30 s', 0: 'When tapped' },
     /** An action of DEVICES or ACCOUNTS that the server failed. */
     failed: 'That did not work. Try again.',
     devices: 'DEVICES',
@@ -493,6 +496,9 @@ export const copy = {
     logSet: (n: number) => `LOG SET ${n}`,
     moreForSet: 'More for this set',
     undoSet: (n: number) => `UNDO SET ${n}`,
+    /** The undo item when the exercise has no set to undo: greyed, with `nothingToUndo` under it. */
+    undoSetNone: 'UNDO SET',
+    nothingToUndo: 'No set of this exercise logged yet',
     undoSetLabel: (n: number, detail: string) => `Undo set ${n}, ${detail}`,
     setDetail: (kg: string, reps: number) => `${kg} kg × ${reps}`,
     addMinute: '+1 MIN',

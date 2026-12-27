@@ -13,6 +13,7 @@ import { ReplicaProvider } from '../../../model/ReplicaProvider';
 import { AppFrame } from '../../AppFrame';
 import { AppServicesProvider } from '../../context';
 import { copy } from '../../copy';
+import { pick } from '../../../../test/select';
 
 const words = copy.exercises;
 const idOf = (name: string) => seedRecords.find((r) => r.kind === 'exercise' && r.data.name === name)!.id;
@@ -96,16 +97,89 @@ test('editing and saving writes one record with its base', async () => {
   expect(save()).toBeDisabled();
 });
 
+/** What the test writes and reads as the element's scroll offset (jsdom lays nothing out). */
+function scrollOf(element: HTMLElement) {
+  let top = 0;
+  const writes: number[] = [];
+  Object.defineProperty(element, 'scrollTop', {
+    get: () => top,
+    set: (value: number) => {
+      top = value;
+      writes.push(value);
+    },
+  });
+  return { set: (value: number) => (top = value), get: () => top, writes };
+}
+
+test('wide side by side, the page holds still and the list and the editor scroll on their own', async () => {
+  const { user } = await open(`/exercises/${idOf('Shoulder press')}`);
+  const page = document.querySelector('[data-component="SbPage"]')!;
+  expect(page).toHaveAttribute('data-height', 'full');
+  const panes = [...document.querySelectorAll<HTMLElement>('[data-pane]')];
+  expect(panes.map((pane) => [pane.dataset.pane, pane.dataset.component])).toEqual([
+    ['start', 'SbScroll'],
+    ['end', 'SbScroll'],
+  ]);
+  expect(panes[0]).toContainElement(screen.getByRole('list', { name: words.list }));
+  expect(panes[1]).toContainElement(nameField());
+  // The list's head (the count, search, NEW) stays at its pane's top.
+  expect(screen.getByText(words.count(15)).closest('[data-component="SbCard"]')).toHaveAttribute('data-sticky', 'true');
+  const list = scrollOf(panes[0]!);
+  const editor = scrollOf(panes[1]!);
+  list.set(900);
+  editor.set(400);
+  await user.click(row('Biceps curls'));
+  expect(nameField()).toHaveValue('Biceps curls');
+  // The list stays where it was; the newly picked exercise starts at its top.
+  expect(list.get()).toBe(900);
+  expect(list.writes).toEqual([]);
+  expect(editor.get()).toBe(0);
+});
+
+test.each([960, 390])('at %i px there are no panes: the page scrolls as before', async (width) => {
+  await open(`/exercises/${idOf('Shoulder press')}`, width);
+  expect(document.querySelector('[data-pane]')).toBeNull();
+  expect(document.querySelector('[data-component="SbPage"]')).toHaveAttribute('data-height', 'auto');
+});
+
+/** The group a body map in `element` paints solid. */
+const solidGroups = (element: Element) =>
+  [...element.querySelectorAll('path[data-region]')]
+    .filter((path) => (path as SVGPathElement).style.fill !== 'none')
+    .map((path) => path.getAttribute('data-region'));
+
+test("PRIMARY's options and SECONDARY's chips show their group on the body map, EQUIPMENT's options their icon", async () => {
+  const { user } = await open(`/exercises/${idOf('Shoulder press')}`);
+  const primary = screen.getByRole('combobox', { name: words.primary });
+  expect(solidGroups(primary)).toEqual(['shoulders']);
+  await user.click(primary);
+  const option = screen.getByRole('option', { name: 'Hamstrings' });
+  expect(option.querySelector('svg')).toHaveAttribute('width', '32');
+  expect(solidGroups(option)).toEqual(['hamstrings']);
+  // Read out by its name only: the figure is decoration there.
+  expect(option).toHaveAccessibleName('Hamstrings');
+  await user.keyboard('{Escape}');
+  const chip = screen.getByRole('button', { name: 'Chest' });
+  expect(chip.querySelector('svg')).toHaveAttribute('width', '24');
+  expect(solidGroups(chip)).toEqual(['chest']);
+  await user.click(screen.getByRole('combobox', { name: words.equipment }));
+  const paths = screen.getAllByRole('option').map((each) => each.querySelector('[data-component="SbIcon"] path')?.getAttribute('d'));
+  expect(new Set(paths).size).toBe(4);
+  expect(paths.every(Boolean)).toBe(true);
+  // The list's EQUIPMENT column too.
+  expect(row('Shoulder press').querySelector('[data-component="SbIcon"]')).not.toBeNull();
+});
+
 test('the form edits groups, equipment, rest and note', async () => {
   const { user, api } = await open(`/exercises/${idOf('Shoulder press')}`);
   const chips = () => within(screen.getByRole('group', { name: words.secondary })).getAllByRole('button');
   expect(chips()).toHaveLength(11);
   expect(chips().map((c) => c.textContent)).not.toContain('Shoulders');
-  await user.selectOptions(screen.getByRole('combobox', { name: words.primary }), 'Triceps');
+  await pick(user, screen.getByRole('combobox', { name: words.primary }), 'Triceps');
   // The primary group leaves the secondary ones.
   expect(chips().map((c) => c.textContent)).not.toContain('Triceps');
   await user.click(screen.getByRole('button', { name: 'Chest' }));
-  await user.selectOptions(screen.getByRole('combobox', { name: words.equipment }), 'Barbell');
+  await pick(user, screen.getByRole('combobox', { name: words.equipment }), 'Barbell');
   expect(screen.getByRole('spinbutton', { name: words.rest })).toHaveTextContent('1:30');
   await user.click(screen.getByRole('button', { name: words.restLonger }));
   await user.type(screen.getByRole('textbox', { name: words.note }), 'Slow');
@@ -222,7 +296,7 @@ test('a new exercise needs a name and a group, then opens as stored', async () =
   expect(screen.getByText(words.primaryError)).toBeInTheDocument();
   expect(api.writeRecords).not.toHaveBeenCalled();
   await user.type(nameField(), "Farmer's walk");
-  await user.selectOptions(screen.getByRole('combobox', { name: words.primary }), 'Forearms');
+  await pick(user, screen.getByRole('combobox', { name: words.primary }), 'Forearms');
   await user.click(screen.getByRole('button', { name: words.saveNewLabel }));
   const write = written(api)[0]![0];
   expect(write).toMatchObject({ kind: 'exercise', base_change_no: 0, data: { name: "Farmer's walk", dumbbells: 2 } });
@@ -298,7 +372,7 @@ test('an address without an exercise goes to the list', async () => {
 
 test("an exercise without a picture draws its muscles, named by its groups", async () => {
   const { user } = await open('/exercises/new');
-  await user.selectOptions(screen.getByRole('combobox', { name: words.primary }), 'Forearms');
+  await pick(user, screen.getByRole('combobox', { name: words.primary }), 'Forearms');
   expect(within(screen.getByRole('group', { name: words.picture })).getByRole('img')).toHaveAccessibleName(
     copy.trains('Forearms'),
   );

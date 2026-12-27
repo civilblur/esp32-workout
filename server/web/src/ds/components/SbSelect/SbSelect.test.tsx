@@ -1,0 +1,281 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { setTestWidth } from '../../../../test/setup';
+import { SbWidthProvider } from '../../foundation/width';
+import { SbField, type SbOptionItem } from '../SbField';
+import { placePopover, POPOVER_MAX_PX } from './place';
+import { SbSelect } from './SbSelect';
+
+const groups: SbOptionItem[] = [
+  { value: 'chest', label: 'Chest', start: <span data-testid="icon-chest" /> },
+  { value: 'back', label: 'Back' },
+  { value: 'biceps', label: 'Biceps', disabled: true },
+  { value: 'triceps', label: 'Triceps' },
+  { value: 'traps', label: 'Traps' },
+];
+
+function Held({ onValueChange = () => {}, name }: { onValueChange?: (value: string) => void; name?: string }) {
+  const [value, setValue] = useState('back');
+  return (
+    <SbWidthProvider>
+      <SbField label="PRIMARY" description="The main group">
+        <SbSelect
+          value={value}
+          name={name}
+          options={groups}
+          onValueChange={(next) => {
+            onValueChange(next);
+            setValue(next);
+          }}
+        />
+      </SbField>
+      <button type="button">After</button>
+    </SbWidthProvider>
+  );
+}
+
+const field = () => screen.getByRole('combobox', { name: 'PRIMARY' });
+const list = () => screen.getByRole('listbox', { name: 'PRIMARY' });
+const active = () => list().getAttribute('aria-activedescendant');
+const option = (name: string) => screen.getByRole('option', { name });
+
+test('a combobox named by its field, showing the chosen option', () => {
+  render(<Held />);
+  expect(field()).toHaveTextContent('Back');
+  expect(field()).toHaveAttribute('aria-haspopup', 'listbox');
+  expect(field()).toHaveAttribute('aria-expanded', 'false');
+  expect(field()).toHaveAccessibleDescription('The main group');
+  expect(field()).toHaveAttribute('data-part', 'control');
+  expect(screen.queryByRole('listbox')).toBeNull();
+});
+
+test('a click opens the list at the chosen option, the focus in it; a click on another picks it and closes', async () => {
+  const user = userEvent.setup();
+  const onValueChange = vi.fn();
+  render(<Held onValueChange={onValueChange} />);
+  await user.click(field());
+  expect(field()).toHaveAttribute('aria-expanded', 'true');
+  expect(field()).toHaveAttribute('aria-controls', list().id);
+  expect(list()).toHaveFocus();
+  expect(active()).toBe(option('Back').id);
+  expect(option('Back')).toHaveAttribute('aria-selected', 'true');
+  expect(option('Chest')).toHaveAttribute('aria-selected', 'false');
+  expect(option('Biceps')).toHaveAttribute('aria-disabled', 'true');
+  await user.click(option('Triceps'));
+  expect(onValueChange).toHaveBeenCalledWith('triceps');
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(field()).toHaveTextContent('Triceps');
+  expect(field()).toHaveFocus();
+});
+
+test('an unavailable option takes no click', async () => {
+  const user = userEvent.setup();
+  const onValueChange = vi.fn();
+  render(<Held onValueChange={onValueChange} />);
+  await user.click(field());
+  await user.click(option('Biceps'));
+  expect(onValueChange).not.toHaveBeenCalled();
+  expect(list()).toBeInTheDocument();
+});
+
+test('the keyboard: arrows past an unavailable option, Home and End, Enter picks', async () => {
+  const user = userEvent.setup();
+  const onValueChange = vi.fn();
+  render(<Held onValueChange={onValueChange} />);
+  field().focus();
+  await user.keyboard('{ArrowDown}');
+  expect(list()).toHaveFocus();
+  expect(active()).toBe(option('Back').id);
+  await user.keyboard('{ArrowDown}');
+  expect(active()).toBe(option('Triceps').id);
+  await user.keyboard('{ArrowUp}');
+  expect(active()).toBe(option('Back').id);
+  await user.keyboard('{End}');
+  expect(active()).toBe(option('Traps').id);
+  await user.keyboard('{ArrowDown}');
+  expect(active()).toBe(option('Traps').id);
+  await user.keyboard('{Home}');
+  expect(active()).toBe(option('Chest').id);
+  await user.keyboard('{Enter}');
+  expect(onValueChange).toHaveBeenCalledWith('chest');
+  expect(field()).toHaveFocus();
+  expect(screen.queryByRole('listbox')).toBeNull();
+});
+
+test('Space picks too; ArrowUp, Enter and Space on the field open it', async () => {
+  const user = userEvent.setup();
+  const onValueChange = vi.fn();
+  render(<Held onValueChange={onValueChange} />);
+  field().focus();
+  for (const key of ['{ArrowUp}', '{Enter}', ' ']) {
+    await user.keyboard(key);
+    expect(list()).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).toBeNull();
+  }
+  await user.keyboard('{ArrowDown}{ArrowDown} ');
+  expect(onValueChange).toHaveBeenCalledWith('triceps');
+});
+
+test('typing goes to the option its letters start', async () => {
+  const user = userEvent.setup();
+  render(<Held />);
+  await user.click(field());
+  await user.keyboard('t');
+  expect(active()).toBe(option('Triceps').id);
+  await user.keyboard('ra');
+  expect(active()).toBe(option('Traps').id);
+  // The same letter again, after a pause: the next option with it.
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  await user.keyboard('t');
+  expect(active()).toBe(option('Triceps').id);
+});
+
+test('typing on the closed field opens it there', async () => {
+  const user = userEvent.setup();
+  render(<Held />);
+  field().focus();
+  await user.keyboard('c');
+  expect(active()).toBe(option('Chest').id);
+});
+
+test('Escape and a press outside close it without a change, the focus back on the field', async () => {
+  const user = userEvent.setup();
+  const onValueChange = vi.fn();
+  render(<Held onValueChange={onValueChange} />);
+  await user.click(field());
+  await user.keyboard('{ArrowDown}{Escape}');
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(field()).toHaveFocus();
+  await user.click(field());
+  fireEvent.pointerDown(document.body);
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(onValueChange).not.toHaveBeenCalled();
+});
+
+test('Tab closes it and goes on from the field', async () => {
+  const user = userEvent.setup();
+  render(<Held />);
+  await user.click(field());
+  await user.tab();
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
+});
+
+test('a second click on the field closes it', async () => {
+  const user = userEvent.setup();
+  render(<Held />);
+  await user.click(field());
+  await user.click(field());
+  expect(screen.queryByRole('listbox')).toBeNull();
+});
+
+test("an option's start shows in its row and, chosen, in the field", async () => {
+  const user = userEvent.setup();
+  render(<Held />);
+  await user.click(field());
+  expect(within(option('Chest')).getByTestId('icon-chest')).toBeInTheDocument();
+  await user.click(option('Chest'));
+  expect(within(field()).getByTestId('icon-chest')).toBeInTheDocument();
+});
+
+test('with a name, a form sends its value', async () => {
+  const user = userEvent.setup();
+  const { container } = render(
+    <form>
+      <Held name="primary" />
+    </form>,
+  );
+  const form = container.querySelector('form')!;
+  expect(new FormData(form).get('primary')).toBe('back');
+  await user.click(field());
+  await user.click(option('Traps'));
+  expect(new FormData(form).get('primary')).toBe('traps');
+});
+
+test('disabled, it opens nothing', async () => {
+  const user = userEvent.setup();
+  render(
+    <SbField label="TYPE">
+      <SbSelect value="a" options={[{ value: 'a', label: 'A' }]} onValueChange={() => {}} disabled />
+    </SbField>,
+  );
+  await user.click(screen.getByRole('combobox', { name: 'TYPE' }));
+  expect(screen.queryByRole('listbox')).toBeNull();
+});
+
+test('the popover is in the top layer and placed by its field', async () => {
+  const user = userEvent.setup();
+  const shown = vi.fn();
+  HTMLElement.prototype.showPopover = shown;
+  HTMLElement.prototype.hidePopover = vi.fn();
+  render(<Held />);
+  await user.click(field());
+  // jsdom hides a popover it cannot show.
+  const popover = screen.getByRole('listbox', { hidden: true }).closest<HTMLElement>('[data-part="popover"]')!;
+  expect(popover).toHaveAttribute('popover', 'manual');
+  expect(shown).toHaveBeenCalled();
+  // jsdom lays nothing out: a field at 0 gets its popover 4 px under it, 14rem wide.
+  expect(popover.style.top).toBe('4px');
+  expect(popover.style.width).toBe('224px');
+  delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover;
+  delete (HTMLElement.prototype as Partial<HTMLElement>).hidePopover;
+});
+
+test('on a phone it is a sheet: a layer named by the field, × closes it, a row picks and closes', async () => {
+  const user = userEvent.setup();
+  setTestWidth(390);
+  const onValueChange = vi.fn();
+  render(<Held onValueChange={onValueChange} />);
+  await user.click(field());
+  const sheet = screen.getByRole('dialog', { name: 'PRIMARY' });
+  expect(sheet).toHaveAttribute('data-part', 'sheet');
+  expect(within(sheet).getByRole('listbox', { name: 'PRIMARY' })).toHaveFocus();
+  await user.click(within(sheet).getByRole('button', { name: 'Close' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(field()).toHaveFocus();
+  await user.click(field());
+  await user.click(option('Chest'));
+  expect(onValueChange).toHaveBeenCalledWith('chest');
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('its motion is only for those who want it', () => {
+  const css = readFileSync(join(import.meta.dirname, 'SbSelect.css'), 'utf8');
+  const motion = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference)'));
+  expect(motion).toContain('animation');
+  expect(css.slice(0, css.indexOf('@media (prefers-reduced-motion: no-preference)'))).not.toMatch(/animation\s*:/);
+});
+
+describe('placePopover', () => {
+  const view = { width: 1280, height: 800 };
+  test('under the field when the list fits', () => {
+    expect(placePopover({ top: 100, bottom: 144, left: 300, width: 400 }, view, 200)).toEqual({
+      top: 148,
+      left: 300,
+      width: 400,
+      maxHeight: POPOVER_MAX_PX,
+    });
+  });
+  test('over it where there is more room above', () => {
+    expect(placePopover({ top: 600, bottom: 644, left: 300, width: 400 }, view, 300)).toEqual({
+      bottom: 204,
+      left: 300,
+      width: 400,
+      maxHeight: POPOVER_MAX_PX,
+    });
+  });
+  test('as tall as the room, at least 14rem wide, inside the window', () => {
+    expect(placePopover({ top: 100, bottom: 144, left: 1200, width: 60 }, { width: 1280, height: 400 }, 600)).toEqual({
+      top: 148,
+      left: 1048,
+      width: 224,
+      maxHeight: 244,
+    });
+  });
+});

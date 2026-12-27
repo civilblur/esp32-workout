@@ -56,6 +56,22 @@ test('an item runs and closes the menu', async () => {
   expect(screen.queryByRole('menu')).not.toBeInTheDocument();
 });
 
+test('an unavailable item takes the focus, does nothing and leaves the menu open', async () => {
+  const onUndo = vi.fn();
+  const { trigger, user } = setup({
+    menu: (
+      <button type="button" role="menuitem" aria-disabled="true" onClick={onUndo}>
+        UNDO SET
+      </button>
+    ),
+  });
+  await user.click(trigger);
+  const item = screen.getByRole('menuitem', { name: 'UNDO SET' });
+  expect(item).toHaveFocus();
+  await user.click(item);
+  expect(screen.getByRole('menu')).toBeInTheDocument();
+});
+
 test('Escape closes it and gives the focus back to the chevron', async () => {
   const { trigger, user } = setup();
   await user.click(trigger);

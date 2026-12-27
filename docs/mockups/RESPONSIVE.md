@@ -24,7 +24,12 @@ never scrolls (one scroll per page, below), so no scrollbar narrows it in the fi
 **One scroll per page** (owner, 2026-12-25: "there is double scroll now ... I see a scroll inside, then an outer
 one"). The shell's content area scrolls; the document never does, and a panel inside the page gets no scrollbar of
 its own. The one exception is a deliberate split: a list and its editor side by side, each scrolling on its own at the
-full height, with no outer scroll. How: the shell clips anything past the window, and a scroller (`SbScroll`) is the
+full height, with no outer scroll (owner 2026-12-27: "make the exercise list and the editor on the right
+independently scrolled …", mockup `web-followups-2.html`): the exercises and a routine's rows with its selected
+exercise, wherever they stand side by side. The page then holds still under its header (SAVE in it), the panes reach
+the window's bottom edge, a picked row's editor starts at its top and the list stays where it was. Equipment has no
+list with an editor beside it and keeps one scroll; the tablet's editor panel and the phone's pages are unchanged.
+How: the shell clips anything past the window, and a scroller (`SbScroll`) is the
 containing block of what it scrolls, so a part placed absolutely inside it (a visually hidden label) stays in it.
 `e2e/layout.spec.ts` checks every page at 1280 × 800, 1440 × 900, 1024 × 1366, 908 × 1000 and 390 × 844 with real
 scrollbars.

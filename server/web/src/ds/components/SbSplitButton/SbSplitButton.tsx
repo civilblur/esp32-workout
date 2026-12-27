@@ -25,7 +25,8 @@ export interface SbSplitButtonProps extends Omit<HTMLAttributes<HTMLDivElement>,
   onClick: () => void;
   /** The read-out name of the chevron part and of the menu it opens. */
   menuLabel: string;
-  /** The menu's items: elements with `role="menuitem"`. A click on one closes the menu. */
+  /** The menu's items: elements with `role="menuitem"`. A click on one closes the menu, but on one that is
+   * `aria-disabled` (it takes the focus, so it is read out, and does nothing). */
   menu: ReactNode;
   /** The main part is unavailable. @default false */
   disabled?: boolean;
@@ -130,9 +131,10 @@ export function SbSplitButton({
     items[(next + items.length) % items.length]?.focus();
   };
 
-  // After the item's own click: the menu has done its job.
+  // After the item's own click: the menu has done its job. An unavailable item leaves it open.
   const handleMenuClick = (event: MouseEvent) => {
-    if ((event.target as Element).closest(ITEM)) close(true);
+    const item = (event.target as Element).closest(ITEM);
+    if (item && item.getAttribute('aria-disabled') !== 'true') close(true);
   };
 
   return (

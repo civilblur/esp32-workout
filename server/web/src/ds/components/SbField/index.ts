@@ -1,2 +1,2 @@
 export { SbField } from './SbField';
-export type { SbFieldInputProps, SbFieldProps, SbFieldSelectProps, SbFieldTextAreaProps, SbOptionItem } from './SbField';
+export type { SbFieldInputProps, SbFieldProps, SbFieldTextAreaProps, SbOptionItem } from './SbField';

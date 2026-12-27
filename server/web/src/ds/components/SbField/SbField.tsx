@@ -4,7 +4,6 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
   type Ref,
-  type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react';
 import { cx } from '../../foundation/cx';
@@ -25,7 +24,7 @@ export interface SbFieldProps extends HTMLAttributes<HTMLDivElement> {
   error?: string;
   /** The root element. @default undefined */
   ref?: Ref<HTMLDivElement>;
-  /** One control: `SbField.Input`, `SbField.Select` or `SbField.TextArea`. */
+  /** One control: `SbField.Input`, `SbField.TextArea` or `SbSelect`. */
   children: ReactNode;
 }
 
@@ -35,7 +34,7 @@ function SbFieldRoot({ label, labelHidden = false, description, error, className
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = cx(descriptionId, errorId) || undefined;
   return (
-    <SbFieldContext.Provider value={{ id, describedBy, invalid: Boolean(error) }}>
+    <SbFieldContext.Provider value={{ id, labelId: `${id}-label`, label, describedBy, invalid: Boolean(error) }}>
       <SbBox
         {...rest}
         data-component="SbField"
@@ -43,7 +42,7 @@ function SbFieldRoot({ label, labelHidden = false, description, error, className
         gap="2xs"
         className={cx('min-w-0', className)}
       >
-        <SbText as="label" htmlFor={id} variant="label" tone="description" className={labelHidden ? 'sr-only' : undefined}>
+        <SbText as="label" htmlFor={id} id={`${id}-label`} variant="label" tone="description" className={labelHidden ? 'sr-only' : undefined}>
           {label}
         </SbText>
         {children}
@@ -93,47 +92,13 @@ function SbFieldInput({ value, onValueChange, type = 'text', ...rest }: SbFieldI
   );
 }
 
-/** One choice of `SbField.Select`. */
+/** One choice of `SbSelect` or `SbSegmented`. */
 export interface SbOptionItem {
   value: string;
   label: string;
   disabled?: boolean;
-}
-
-export interface SbFieldSelectProps extends Omit<
-  SelectHTMLAttributes<HTMLSelectElement>,
-  'children' | 'id' | 'value' | 'defaultValue' | 'onChange' | 'multiple' | 'size'
-> {
-  /** The chosen option's value. */
-  value: string;
-  /** Another option was chosen. */
-  onValueChange: (value: string) => void;
-  /** The choices, in order. */
-  options: SbOptionItem[];
-  /** The `select` element. @default undefined */
-  ref?: Ref<HTMLSelectElement>;
-}
-
-function SbFieldSelect({ value, onValueChange, options, ...rest }: SbFieldSelectProps) {
-  const field = useSbFieldControl(rest);
-  return (
-    <span data-part="select">
-      <select
-        {...rest}
-        {...field}
-        value={value}
-        onChange={(event) => onValueChange(event.currentTarget.value)}
-        data-part="control"
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value} disabled={option.disabled}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      <SbIcon name="down" size="sm" />
-    </span>
-  );
+  /** Before the label in a select's row and its field (an icon); a segmented switch shows none. */
+  start?: ReactNode;
 }
 
 export interface SbFieldTextAreaProps extends Omit<
@@ -171,6 +136,5 @@ function SbFieldTextArea({ value, onValueChange, rows = 3, grows = false, style,
 /** A label, one control, and its description and error. */
 export const SbField = Object.assign(SbFieldRoot, {
   Input: SbFieldInput,
-  Select: SbFieldSelect,
   TextArea: SbFieldTextArea,
 });

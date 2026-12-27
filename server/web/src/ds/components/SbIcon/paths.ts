@@ -35,4 +35,8 @@ export const iconPaths = {
   // `WebSession.dc.html`'s how-to button and WEIGHT's dumbbell button.
   note: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
   dumbbell: 'M3 9v6M6.5 6v12M17.5 6v12M21 9v6M6.5 12h11',
+  // The equipment's kinds (DESIGN-LANGUAGE "Equipment icons", `web-followups-2.html`); `dumbbell` is the one above.
+  barbell: 'M1 12h22M3.5 8.5v7M5.5 6.5v11M18.5 6.5v11M20.5 8.5v7',
+  bodyweight: 'M12 2.5l1.75 1v2L12 6.5l-1.75-1v-2zM5 9.5h14M12 9.5v6M12 15.5l-3.5 6M12 15.5l3.5 6',
+  machine: 'M3 21h18M5 21V3h14v18M12 3v8M9 11h6v8H9zM9 15h6',
 } as const;

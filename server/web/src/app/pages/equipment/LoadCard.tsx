@@ -1,7 +1,7 @@
 /** LOAD A DUMBBELL: how the draft's handles and plates make a weight, for two dumbbells (W27). */
 import { useState, type ReactNode } from 'react';
 
-import { SbBox, SbCard, SbField, SbIcon, SbStepper, SbText, useSbWidth } from '../../../ds';
+import { SbBox, SbCard, SbField, SbIcon, SbSelect, SbStepper, SbText, useSbWidth } from '../../../ds';
 import { planDumbbell } from '../../../model/dumbbell';
 import { formatKg, parseKg } from '../../../model/kg';
 import { copy } from '../../copy';
@@ -63,7 +63,7 @@ export function LoadCard({ draft }: { draft: EquipmentDraft }) {
             </SbBox>
             {handle && (
               <SbField label={words.handle}>
-                <SbField.Select value={handle.id} options={handles.map(optionOf)} onValueChange={setPicked} />
+                <SbSelect value={handle.id} options={handles.map(optionOf)} onValueChange={setPicked} />
               </SbField>
             )}
           </SbBox>

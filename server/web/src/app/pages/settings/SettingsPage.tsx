@@ -18,7 +18,7 @@ import { headsUpMax, TrainingSection } from './TrainingSection';
 
 const words = copy.settings;
 
-const FIELDS = ['weeklyTarget', 'remindAfterDays', 'headsUpDays', 'restAlarm'] as const;
+const FIELDS = ['weeklyTarget', 'remindAfterDays', 'headsUpDays', 'restAlarm', 'restAlarmStopS'] as const;
 
 /** What is typed, and the record it was typed over. */
 interface Edit {
@@ -54,6 +54,7 @@ function rebase({ base, draft }: Edit, stored: TrainingSettings): Edit | null {
     remindAfterDays: pick('remindAfterDays'),
     headsUpDays: pick('headsUpDays'),
     restAlarm: pick('restAlarm'),
+    restAlarmStopS: pick('restAlarmStopS'),
   });
   return unsaved({ base: stored, draft: next });
 }

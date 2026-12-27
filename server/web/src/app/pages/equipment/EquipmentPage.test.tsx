@@ -12,6 +12,7 @@ import { ReplicaProvider } from '../../../model/ReplicaProvider';
 import { AppFrame } from '../../AppFrame';
 import { AppServicesProvider } from '../../context';
 import { copy } from '../../copy';
+import { pick } from '../../../../test/select';
 
 const words = copy.equipment;
 const DB = 'd'.repeat(32);
@@ -86,7 +87,7 @@ test.each([1280, 390])('shows the plates, the handles and the load at %i px', as
   expect(owned('0.5 kg plates owned')).toHaveTextContent('8');
   expect(owned(`${HANDLE}, number owned`)).toHaveTextContent('2');
   expect(screen.getByRole('radio', { name: `${HANDLE} is the default` })).toBeChecked();
-  expect(screen.getByRole('combobox', { name: words.handle })).toHaveDisplayValue(`${HANDLE}, 1.25 kg`);
+  expect(screen.getByRole('combobox', { name: words.handle })).toHaveTextContent(`${HANDLE}, 1.25 kg`);
   expect(screen.getByText('8.25 KG LOADED · 3.5 EACH SIDE: 2.5 + 0.5 + 0.5')).toBeInTheDocument();
   expect(screen.getByText('(3.0 each side: 2.5 + 0.5)')).toBeInTheDocument();
   expect(screen.getByText('2 handles, 4 × 2.5 kg, 8 × 0.5 kg')).toBeInTheDocument();
@@ -174,7 +175,7 @@ test('a stored handle weight is changed where it stands', async () => {
   expect(weight).toHaveFocus();
   await user.clear(weight);
   await user.type(weight, '2');
-  expect(screen.getByRole('combobox', { name: words.handle })).toHaveDisplayValue(`${HANDLE}, 2 kg`);
+  expect(screen.getByRole('combobox', { name: words.handle })).toHaveTextContent(`${HANDLE}, 2 kg`);
 });
 
 test('removing the default hands it on, and the preview follows the picked handle', async () => {
@@ -182,7 +183,7 @@ test('removing the default hands it on, and the preview follows the picked handl
   await user.click(button(words.addHandle));
   await user.type(screen.getByRole('textbox', { name: words.handleName }), 'EZ bar');
   await user.click(button('One fewer EZ bar'));
-  await user.selectOptions(screen.getByRole('combobox', { name: words.handle }), 'EZ bar, 1.25 kg');
+  await pick(user, screen.getByRole('combobox', { name: words.handle }), 'EZ bar, 1.25 kg');
   expect(screen.getByText('Short: 1 handle')).toBeInTheDocument();
   await user.click(button(`Remove ${HANDLE}`));
   expect(screen.getByRole('radio', { name: 'EZ bar is the default' })).toBeChecked();

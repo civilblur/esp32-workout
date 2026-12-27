@@ -37,7 +37,8 @@ test('opens the suggested routine not started', async () => {
   expect(row('Deadlifts, 0 of 3 sets, shown')).toHaveAttribute('aria-current', 'true');
   expect(screen.getByText('SET 1 OF 3')).toBeInTheDocument();
   expect(logButton(1)).toBeEnabled();
-  expect(trigger()).toHaveAttribute('aria-disabled', 'true');
+  // Open all the same: its item says there is nothing to undo.
+  expect(trigger()).not.toHaveAttribute('aria-disabled');
   expect(screen.getByRole('radio', { name: 'B1' })).toBeChecked();
   // The variant's exercises, tagged.
   expect(row('Skull crushers, B1, 0 of 3 sets')).toBeInTheDocument();
@@ -138,6 +139,32 @@ test("UNDO SET 2 hides the exercise's last set", async () => {
   expect(pending()).toEqual([expect.objectContaining({ id: id(502), kind: 'set', patch: {}, hidden: true })]);
   expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   expect(screen.getByText('SET 2 OF 3')).toBeInTheDocument();
+});
+
+test('with no set of the exercise yet, the menu opens on a greyed UNDO SET that says why', async () => {
+  const { user } = await open();
+  expect(trigger()).not.toHaveAttribute('aria-disabled');
+  await user.click(trigger());
+  const undo = screen.getByRole('menuitem', { name: words.undoSetNone });
+  expect(undo).toHaveAttribute('aria-disabled', 'true');
+  expect(undo).toHaveAccessibleDescription(words.nothingToUndo);
+  expect(undo).toHaveFocus();
+  // It does nothing and the menu stays.
+  await user.click(undo);
+  expect(pending()).toEqual([]);
+  expect(screen.getByRole('menu')).toBeInTheDocument();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+});
+
+test('with a set, the undo item has no description', async () => {
+  const { user } = await open({ records: runningNow([{ exercise: DEADLIFTS, weightG: 10_000, reps: 8 }]), href: '/session' });
+  await user.click(row('Deadlifts, 1 of 3 sets, shown'));
+  await user.click(trigger());
+  const undo = screen.getByRole('menuitem', { name: 'Undo set 1, 10 kg × 8' });
+  expect(undo).not.toHaveAttribute('aria-disabled');
+  expect(undo).not.toHaveAccessibleDescription();
+  expect(screen.queryByText(words.nothingToUndo)).toBeNull();
 });
 
 test('a session that waits only in the outbox is the running one when the page opens', async () => {

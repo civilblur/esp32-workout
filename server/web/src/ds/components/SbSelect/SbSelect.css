@@ -1,0 +1,131 @@
+/* The select: a field (SbField's 44 px control) that shows the chosen option and its start, the chevron at its end;
+   the list as a popover under it (1 px line, opaque, 44 px rows) or, on a phone, a sheet 12 px from every edge
+   (56 px rows). The row under the keyboard or the pointer has the pressed fill; the chosen one is accent, with a check. */
+@layer components {
+  [data-component="SbSelect"] > [data-part="control"] {
+    display: flex;
+    align-items: center;
+    gap: var(--sb-space-xs);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  [data-component="SbSelect"] > [data-part="control"]:disabled {
+    cursor: default;
+  }
+
+  [data-component="SbSelect"] [data-part="start"] {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+
+  [data-component="SbSelect"] > [data-part="control"] > [data-part="chevron"] {
+    color: rgb(var(--sb-color-description));
+  }
+
+  [data-component="SbSelect"] > [data-part="control"]:disabled > [data-part="chevron"] {
+    color: rgb(var(--sb-color-disabled));
+  }
+
+  /* In the top layer, placed by the field (inline top, left, width). */
+  [data-component="SbSelect"] > [data-part="popover"] {
+    position: fixed;
+    inset: auto;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid rgb(var(--sb-color-outline));
+    background-color: rgb(var(--sb-color-surface));
+    color: rgb(var(--sb-color-on-surface));
+    overflow: visible;
+  }
+
+  [data-component="SbSelect"] [role="listbox"] {
+    display: flex;
+    flex-direction: column;
+    outline: none;
+  }
+
+  [data-component="SbSelect"] [data-part="option"] {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sb-space-sm);
+    padding-inline: var(--sb-space-sm);
+  }
+
+  [data-component="SbSelect"] [data-part="option"][data-size="md"] {
+    /* approved-override: the 44 px control */
+    min-height: 44px;
+  }
+
+  [data-component="SbSelect"] [data-part="option"][data-size="lg"] {
+    /* approved-override: the quick choice layer's 56 px rows */
+    min-height: 56px;
+    gap: var(--sb-space-md);
+    padding-inline: var(--sb-space-md);
+  }
+
+  [data-component="SbSelect"] [data-part="option"][data-active] {
+    background-color: rgb(var(--sb-color-accent-container));
+  }
+
+  [data-component="SbSelect"] [role="listbox"]:focus-visible [data-part="option"][data-active] {
+    /* approved-override: the focus ring's 2 px line, inside the row so the list's edge does not cut it */
+    outline: 2px solid rgb(var(--sb-color-accent));
+    outline-offset: -2px;
+  }
+
+  [data-component="SbSelect"] [data-part="option"][aria-selected="true"] {
+    color: rgb(var(--sb-color-accent-strong));
+  }
+
+  [data-component="SbSelect"] [data-part="option"][data-disabled] {
+    color: rgb(var(--sb-color-disabled));
+    cursor: default;
+  }
+
+  /* The phone's sheet: DESIGN-LANGUAGE's quick choice frame, 12 px from every edge of the screen. */
+  [data-component="SbSelect"] > dialog[data-part="sheet"][open] {
+    padding: var(--sb-space-sm);
+  }
+
+  [data-component="SbSelect"] > dialog[data-part="sheet"] > [data-component="SbSurface"] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    background-color: rgb(var(--sb-color-surface));
+  }
+
+  [data-component="SbSelect"] > dialog[data-part="sheet"] > [data-component="SbSurface"] > [data-part="face"] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  [data-component="SbSelect"] > dialog[data-part="sheet"] [data-part="header"] {
+    flex-shrink: 0;
+    /* approved-override: the 56 px header bar */
+    height: 56px;
+  }
+
+  /* approved-override: the × is a 56 px square in this header (DESIGN-LANGUAGE "Layers") */
+  [data-component="SbSelect"] > dialog[data-part="sheet"] [data-part="header"] > [data-component="SbIconButton"] {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+/* Motion: the popover fades in once as it opens (the sheet moves as every layer, `modal.css`). */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-component="SbSelect"] > [data-part="popover"] {
+      animation: sb-fade-in var(--sb-duration-short) var(--sb-easing-enter) backwards;
+    }
+  }
+}

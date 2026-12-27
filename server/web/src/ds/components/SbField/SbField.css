@@ -45,26 +45,6 @@
     min-block-size: calc(var(--sb-field-rows) * 1lh + 22px);
   }
 
-  [data-component="SbField"] [data-part="select"] {
-    position: relative;
-    display: block;
-    color: rgb(var(--sb-color-description));
-  }
-
-  [data-component="SbField"] [data-part="select"] > select {
-    appearance: none;
-    /* approved-override: room for the 16 px chevron, 12 px from the end */
-    padding-inline-end: 36px;
-  }
-
-  [data-component="SbField"] [data-part="select"] > svg {
-    position: absolute;
-    top: 50%;
-    inset-inline-end: var(--sb-space-sm);
-    translate: 0 -50%;
-    pointer-events: none;
-  }
-
   [data-component="SbField"] [data-part="control"][aria-invalid="true"] {
     border-color: rgb(var(--sb-color-warning));
   }

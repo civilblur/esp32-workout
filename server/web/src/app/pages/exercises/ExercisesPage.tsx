@@ -13,6 +13,7 @@ import { copy } from '../../copy';
 import { hrefOf, redirect, returnTo } from '../../router';
 import { useLeaveGuard } from '../../useLeaveGuard';
 import { ExerciseEditor } from './ExerciseEditor';
+import { SidePanes } from '../SidePanes';
 import { ExerciseList, newExercise } from './ExerciseList';
 import {
   deleteExerciseWrites,
@@ -112,6 +113,12 @@ export function ExercisesPage({ id }: { id: string | undefined }) {
     wasSideBySide.current = sideBySide;
   }, [sideBySide, panel, id, dirty, held.fresh]);
 
+  // Side by side, another exercise's editor starts at its top; the list stays where it was scrolled.
+  const editorPane = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (editorPane.current) editorPane.current.scrollTop = 0;
+  }, [at]);
+
   const patch = (change: Partial<Held>) => setHeld((h) => (h.at === at ? { ...h, ...change } : h));
 
   const change = (next: ExerciseDraft) => patch({ edit: isExerciseDirty(next, replica.snapshot()) ? next : null });
@@ -157,7 +164,14 @@ export function ExercisesPage({ id }: { id: string | undefined }) {
   };
 
   const list = (
-    <ExerciseList snapshot={snapshot} query={query} onQueryChange={setQuery} selectedId={id} wide={wide} />
+    <ExerciseList
+      snapshot={snapshot}
+      query={query}
+      onQueryChange={setQuery}
+      selectedId={id}
+      wide={wide}
+      sticky={sideBySide}
+    />
   );
   const isNew = held.fresh !== null;
   const title = isNew ? words.newExercise : (record?.name ?? draft?.name ?? words.title);
@@ -203,15 +217,19 @@ export function ExercisesPage({ id }: { id: string | undefined }) {
       // Wide, NEW is in the list's panel; with the editor as a panel, its SAVE is in the panel's foot.
       actions={(wide && !draft) || panel ? undefined : actions}
       bodyPx={!wide && id === undefined ? 'none' : undefined}
+      height={sideBySide ? 'full' : 'auto'}
     >
       {wide ? (
         // Measured whatever it holds: the column's own width.
-        <div ref={splitRef}>
+        <div ref={splitRef} className={sideBySide ? 'min-h-0 flex-1' : undefined}>
           {sideBySide ? (
-            <SbBox direction="row" gap="lg" align="start">
-              {list}
-              {editor}
-            </SbBox>
+            <SidePanes
+              start={list}
+              end={editor}
+              startClassName="min-w-0 grow-[999] basis-[30rem]"
+              endClassName="min-w-0 grow basis-[22rem]"
+              endRef={editorPane}
+            />
           ) : (
             list
           )}
