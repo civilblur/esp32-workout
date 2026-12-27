@@ -113,5 +113,6 @@ test('the tap line shows under the countdown until a tap turns sound on', async 
   expect(audio.voices()).toEqual([]);
   await user.click(screen.getByRole('heading', { level: 2, name: 'Deadlifts' }));
   expect(timer()).not.toHaveTextContent(copy.session.tapForAlarm);
-  expect(audio.voices().map((v) => v.from)).toEqual([52]);
+  // It rings from the rest's end for the default 10 s, a chime every 2 s.
+  expect(audio.voices().map((v) => v.from)).toEqual([52, 54, 56, 58, 60]);
 });
