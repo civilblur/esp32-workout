@@ -82,6 +82,7 @@ AppController::~AppController() {
   ports_.network.on_link_changed = {};
   ports_.clock.on_time_known = {};
   ports_.clock.on_clock_set = {};
+  ports_.clock.log = {};
   ports_.sync.on_status_changed = {};
   ports_.sync.on_server_time = {};
   if (screen_ != nullptr) lv_obj_delete_async(screen_);
@@ -129,6 +130,9 @@ void AppController::start_normal() {
                                                                                    : "system";
     ports_.event_log.note_clock_set(source);
     log("clock: synced (" + std::string(source) + ")");
+  };
+  ports_.clock.log = [this, alive](std::string_view line) {
+    if (!alive.expired()) log(line);
   };
   ports_.clock.on_time_known = [this, alive] {
     if (alive.expired()) return;

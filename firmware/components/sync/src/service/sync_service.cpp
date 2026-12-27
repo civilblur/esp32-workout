@@ -55,7 +55,6 @@ void SyncService::send(Attempt& attempt, shared::HttpRequest request, ReplyHandl
     uint32_t expected = number;
     if (!current->compare_exchange_strong(expected, 0)) return;  // ended: late, or dropped by unpair and the like
     is_past_deadline_ = is_past_deadline;
-    if (reply && reply->server_time_ms && on_server_time) on_server_time(*reply->server_time_ms, reply->round_trip_ms);
     (*handler)(reply);
   };
   ports_.scheduler.post_delayed_job(kReplyDeadlineMs, [take] {
@@ -179,6 +178,7 @@ void SyncService::finish_pair(const shared::Result<shared::HttpResponse>& reply,
   switch (judgement.result) {
     case PairResult::paired:
       log("sync: paired");
+      hand_on_server_time(*reply, {});  // taken only while no database is known: a pairing reply names none
       stop_cycle();  // a reply for the old token must never reach the new pairing
       token_ = std::move(judgement.token);
       status_.state = SyncState::paired;
@@ -321,6 +321,7 @@ void SyncService::on_push_reply(const shared::Result<shared::HttpResponse>& repl
   switch (judgement.verdict) {
     case PushVerdict::acked: {
       if (const auto counts = parse_push_reply(reply->body)) {
+        hand_on_server_time(*reply, counts->db_id);
         log("sync: pushed " + std::to_string(count) + ", acked " + std::to_string(judgement.acked_seq) + ", stored " +
             std::to_string(counts->stored) + ", kept " + std::to_string(counts->kept));
         if (counts->future > 0) log("sync: " + std::to_string(counts->future) + " ahead of the server's clock");
@@ -396,6 +397,7 @@ void SyncService::on_pull_reply(const shared::Result<shared::HttpResponse>& repl
   PullJudgement judgement = judge_pull(reply, marks_.db_id, marks_.pull_cursor);
   switch (judgement.verdict) {
     case PullVerdict::page:
+      hand_on_server_time(*reply, judgement.page.db_id);
       db_change_count_ = 0;
       pull_limit_ = kPullLimit;
       page_record_count_ = static_cast<int32_t>(judgement.page.records.size());
@@ -489,6 +491,11 @@ void SyncService::finish_page() {
 }
 
 // ---- Both ----
+
+void SyncService::hand_on_server_time(const shared::HttpResponse& reply, std::string_view reply_db_id) {
+  if (!marks_.db_id.empty() && reply_db_id != marks_.db_id) return;
+  if (reply.server_time_ms && on_server_time) on_server_time(*reply.server_time_ms, reply.round_trip_ms);
+}
 
 void SyncService::change_db(const std::string& db_id, std::function<void()> then) {
   ++db_change_count_;

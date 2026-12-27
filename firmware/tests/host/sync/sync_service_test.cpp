@@ -845,6 +845,7 @@ TEST_CASE("sync.a_pairing_reply_hands_on_the_time_only_with_no_database_known") 
   CHECK(call_count == 1);
   rig.advance(3'000);
   rig.http.next_server_time_ms = sync_test::kStartMs;
+  rig.server.pairing_code = sync_test::kCode;  // it pairs once
   REQUIRE(rig.pair() == PairResult::paired);  // the database is known now, and a pairing reply names none
   CHECK(call_count == 1);
 }

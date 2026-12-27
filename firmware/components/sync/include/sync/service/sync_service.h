@@ -62,7 +62,8 @@ class SyncService {
   shared::Result<void> unpair();  // forgets the token; the journal and its marks stay
 
   std::function<void()> on_status_changed;
-  // Each reply taken that carries the server's time (X-Server-Time-Ms), before it is read; the app hands it to the clock.
+  // The server's time (X-Server-Time-Ms) of a genuine reply only, for the clock: an acked push or a pulled page of the
+  // known database, or a pairing while none is known. Never an error, a refusal or a reply that doesn't parse.
   std::function<void(int64_t unix_ms, int64_t round_trip_ms)> on_server_time;
 
  private:
@@ -97,6 +98,8 @@ class SyncService {
   void store_chunk();
   void on_chunk_stored(const shared::Result<int32_t>& stored);
   void finish_page();
+  // on_server_time, for a reply the sync accepted that names reply_db_id (empty: it names none).
+  void hand_on_server_time(const shared::HttpResponse& reply, std::string_view reply_db_id);
   void change_db(const std::string& db_id, std::function<void()> then);
   void write_marks(std::function<void()> then);
   void end_cycle(SyncState state, std::string_view code = {});

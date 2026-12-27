@@ -2,7 +2,9 @@
 // Knows whether the clock is set, takes the time from the workout server's replies, SNTP servers or an HTTP reply's
 // date header, and remembers the last date for when no time source answers. The sources in order: the workout server,
 // SNTP, the date header. A source sets the clock when it is unknown, or when it is at least 1 s off and no source above
-// it set (or confirmed) the clock in the last 3 hours. A time before 2025 or from 2100 on is ignored.
+// it set (or confirmed) the clock in the last 3 hours. A time before 2025 or from 2100 on is ignored. One guard on the
+// workout server: within 3 hours of SNTP setting or confirming the clock, a server time more than 5 minutes off it is
+// refused (logged once), and does not count as the server's time.
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -32,6 +34,7 @@ class ClockService {
   // a cached reply's date is old.
   void apply_server_time(int64_t server_unix_s, int64_t round_trip_ms);
   // The workout server's time (X-Server-Time-Ms, or the changes channel's with no round trip): adds half the round trip.
+  // Only from a reply known to be the server's: it outranks every other source.
   void apply_workout_server_time(int64_t unix_ms, int64_t round_trip_ms);
 
   bool is_known() const { return is_known_; }
@@ -43,7 +46,7 @@ class ClockService {
   // Before on_time_known, for the event log: each time a source sets the clock; also when an SNTP round's answer
   // confirms it, and when the workout server confirms it after 3 hours or more without it.
   std::function<void(ClockSetBy)> on_clock_set;
-  std::function<void(std::string_view)> log;  // a server time it refuses
+  std::function<void(std::string_view)> log;  // a server time it refuses: once, until it takes one again
 
  private:
   void begin_round(size_t server_index);
@@ -66,6 +69,8 @@ class ClockService {
   uint32_t generation_ = 0;  // a posted job from an older round does nothing
   std::optional<int64_t> server_time_at_ms_;  // uptime of the workout server's last time this run
   std::optional<int64_t> sntp_time_at_ms_;    // uptime of SNTP's last answer this run, also one that was ignored
+  std::optional<int64_t> sntp_agreed_at_ms_;  // uptime of SNTP's last answer that set or confirmed the clock
+  bool is_server_time_refused_ = false;
   std::optional<calendar::Date> last_date_;
 };
 

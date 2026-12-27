@@ -16,6 +16,8 @@ constexpr uint32_t kServerWaitMs = 30 * 1000;
 constexpr uint32_t kRetryMs = 60 * 60 * 1000;
 constexpr uint32_t kDailyCheckMs = 60 * 60 * 1000;
 constexpr int64_t kMinOffsetMs = 1000;  // a clock less off than this is left alone
+// The most a server time may be off a clock SNTP set or confirmed: more is a broken or a false server.
+constexpr int64_t kMaxServerOffsetMs = 5 * 60 * 1000;
 // A source's time keeps the sources below it out for this long: three of SNTP's hourly polls
 // (CONFIG_LWIP_SNTP_UPDATE_DELAY). A date header can come from a cache (its origin's Date, plus an Age the client does
 // not read) and would set the clock back.
@@ -70,7 +72,9 @@ void ClockService::begin_round(size_t server_index) {
         have_both_failed_ = false;
       }
       sntp_time_at_ms_ = clock_.get_uptime_ms();
-      offer_time(ClockSetBy::sntp, unix_ms + (sntp_time_at_ms_.value() - answered_ms), is_round_answer);
+      const int64_t now_unix_ms = unix_ms + (sntp_time_at_ms_.value() - answered_ms);
+      offer_time(ClockSetBy::sntp, now_unix_ms, is_round_answer);
+      if (std::llabs(now_unix_ms - clock_.get_unix_ms()) < kMinOffsetMs) sntp_agreed_at_ms_ = sntp_time_at_ms_;
     });
   });
   scheduler_.post_delayed_job(kServerWaitMs, [this, generation, server_index] {
@@ -99,9 +103,21 @@ void ClockService::apply_server_time(int64_t server_unix_s, int64_t round_trip_m
 
 void ClockService::apply_workout_server_time(int64_t unix_ms, int64_t round_trip_ms) {
   if (unix_ms < kPlausibleUnixS * 1000 || unix_ms >= kImplausibleUnixS * 1000) return;
+  const int64_t estimate_ms = unix_ms + round_trip_ms / 2;
+  if (is_known_ && is_recent(sntp_agreed_at_ms_)) {
+    const int64_t off_ms = std::llabs(estimate_ms - clock_.get_unix_ms());
+    if (off_ms > kMaxServerOffsetMs) {
+      if (!is_server_time_refused_ && log) {
+        log("clock: server time " + std::to_string(off_ms / 1000) + " s off SNTP, kept SNTP");
+      }
+      is_server_time_refused_ = true;
+      return;
+    }
+  }
+  is_server_time_refused_ = false;
   const bool is_news = !is_recent(server_time_at_ms_);
   server_time_at_ms_ = clock_.get_uptime_ms();
-  offer_time(ClockSetBy::workout_server, unix_ms + round_trip_ms / 2, is_news);
+  offer_time(ClockSetBy::workout_server, estimate_ms, is_news);
 }
 
 bool ClockService::is_recent(const std::optional<int64_t>& at_uptime_ms) const {
