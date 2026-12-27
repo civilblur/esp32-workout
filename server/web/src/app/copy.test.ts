@@ -12,3 +12,8 @@ test('copy has no empty strings', () => {
   expect(all.length).toBeGreaterThan(40);
   expect(all.filter(([, text]) => text.trim() === '')).toEqual([]);
 });
+
+test('the pill keeps the dot with the variant', () => {
+  expect(copy.pill('Routine B', 'B1')).toBe('Routine B ·\u00a0B1');
+  expect(copy.pill('Routine B', '')).toBe('Routine B');
+});

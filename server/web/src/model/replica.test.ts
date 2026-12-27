@@ -296,8 +296,8 @@ test('clear drops the records, tells the subscribers, and the next load starts o
   replica.clear();
   expect(ids(replica)).toEqual([]);
   expect(listener).toHaveBeenCalledTimes(1);
-  // No cursor and no database held: a refresh pulls everything.
-  await replica.refresh();
+  // No cursor and no database held: the next load pulls everything.
+  await replica.load();
   expect(changes.mock.calls.at(-1)).toEqual([0, 500]);
   expect(ids(replica)).toEqual(['2']);
 });
@@ -447,6 +447,24 @@ test('a cache that cannot be read is pulled over', async () => {
   const replica = new Replica(fakeApi([page([plate('1', 1)])]).api, { store });
   await replica.load('alex', EXPIRES);
   expect(ids(replica)).toEqual(['1']);
+});
+
+test('after a clear, until the next load, nothing is pulled or written to the cache', async () => {
+  const store = memoryStore();
+  const reply = { records: [plate('5', 7)], db_id: DB_A };
+  const { api, changes } = fakeApi([page([plate('1', 1)]), page([plate('2', 2)])], [reply]);
+  const replica = new Replica(api, { store });
+  await replica.load('alex', EXPIRES);
+  await replica.clear();
+  const savePage = vi.spyOn(store, 'savePage');
+  await replica.refresh();
+  await replica.save([write]);
+  await replica.accept(reply);
+  expect(changes).toHaveBeenCalledTimes(1);
+  expect(savePage).not.toHaveBeenCalled();
+  expect(ids(replica)).toEqual([]);
+  await replica.load('alex', EXPIRES);
+  expect(await cachedIds(store)).toEqual(['2']);
 });
 
 test('clear erases the cache, not the outbox', async () => {

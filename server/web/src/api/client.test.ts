@@ -172,13 +172,13 @@ test('every reply notes the server time', async () => {
     ...extra,
     headers: { 'x-server-time-ms': serverMs },
   });
-  const { api } = client({ json: {} }, timed('1000700'), { json: {} }, timed('soon'));
+  const { api } = client({ json: {} }, timed('1000700'), { json: {} }, timed('soon'), timed(''), timed('  '));
   await api.health();
   expect(serverOffset()).toBeNull();
   await api.health();
   expect(serverOffset()).toBe(700);
-  await api.health();
-  await api.health();
+  // No time: no header, not a number, empty or blank.
+  for (let i = 0; i < 4; i++) await api.health();
   expect(serverOffset()).toBe(700);
 });
 

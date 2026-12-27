@@ -228,7 +228,8 @@ test('LOG OUT with 3 waiting asks first', async () => {
   await screen.findByText(/3 waiting on this browser/);
   await user.click(logOutButton());
   expect(asking()).toHaveAccessibleName('Log out with 3 waiting?');
-  expect(asking()).toHaveAccessibleDescription('They stay on this browser and are sent when you log in again.');
+  // A memory store: what waits goes with the tab.
+  expect(asking()).toHaveAccessibleDescription(copy.frame.logOutKeptInTab);
   await user.click(inDialog('CANCEL'));
   expect(asking()).not.toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1, name: copy.nav.dashboard })).toBeInTheDocument();

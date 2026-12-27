@@ -132,6 +132,8 @@ export class Replica {
   private readonly exchangeListeners = new Set<() => void>();
   /** Counts the clears: what was asked for before the last one no longer lands. */
   private epoch = 0;
+  /** From a `clear` to the next `load` or `restore`: nothing is pulled, taken or written to the cache. */
+  private closed = false;
   /** Off once a write to the cache failed, until the next `clear`. */
   private caching = true;
   /** Who logged in last, kept in the cache for a start without the server. */
@@ -155,6 +157,7 @@ export class Replica {
    * `offline` (no server to ask who this is) a cache whose session has ended is erased instead.
    */
   restore({ offline = false } = {}): Promise<string | null> {
+    this.closed = false;
     const at = this.epoch;
     const result = this.queue.then(() => this.readCache(at, offline));
     this.queue = result;
@@ -166,6 +169,7 @@ export class Replica {
    * the start. `username` and `sessionExpiresAtMs` are the confirmed session's.
    */
   load(username?: string, sessionExpiresAtMs: number | null = null): Promise<void> {
+    this.closed = false;
     const at = this.epoch;
     return this.inTurn(at, async () => {
       if (loggedOut.isSet()) await this.startCacheAnew(at);
@@ -185,12 +189,13 @@ export class Replica {
   }
 
   /**
-   * Forgets every record, here and in the cache, at the end of a session. The next load or refresh pulls from the
-   * start. The cache is not read again before the next login. Resolves true once it is erased, false when it could
-   * not be.
+   * Forgets every record, here and in the cache, at the end of a session. Until the next load or restore nothing is
+   * pulled, taken or cached; the next load pulls from the start. The cache is not read again before the next login.
+   * Resolves true once it is erased, false when it could not be.
    */
   clear(): Promise<boolean> {
     this.epoch += 1;
+    this.closed = true;
     this.records = new Map();
     this.cursor = 0;
     this.dbId = null;
@@ -345,7 +350,7 @@ export class Replica {
 
   /** The stored versions a write was answered with. Never rejects. */
   private async take(at: number, reply: WriteReply): Promise<void> {
-    if (at !== this.epoch) return;
+    if (at !== this.epoch || this.closed) return;
     if (this.dbId !== null && reply.db_id !== this.dbId) {
       // The write is stored: a failed reload must not look like a failed save.
       await this.pullAll(at).catch(() => {});
@@ -401,7 +406,7 @@ export class Replica {
    * rejects.
    */
   private async keep(at: number, records: PulledRecord[], from: number, cursor: number, dbId: string): Promise<void> {
-    if (!this.caching || at !== this.epoch) return;
+    if (!this.caching || this.closed || at !== this.epoch) return;
     const { username, sessionExpiresAtMs } = this;
     const meta = { cursor, dbId, serverOffsetMs: serverOffset(), username, sessionExpiresAtMs };
     try {
@@ -413,7 +418,7 @@ export class Replica {
   }
 
   private async pullAll(at: number): Promise<void> {
-    while (at === this.epoch) {
+    while (at === this.epoch && !this.closed) {
       const records = new Map<string, PulledRecord>();
       let page = await this.api.changes(0, PAGE);
       const dbId = page.db_id;
@@ -438,7 +443,7 @@ export class Replica {
   }
 
   private async pullNew(at: number): Promise<void> {
-    if (at !== this.epoch) return;
+    if (at !== this.epoch || this.closed) return;
     if (this.dbId === null) return this.pullAll(at);
     let more = true;
     while (more) {

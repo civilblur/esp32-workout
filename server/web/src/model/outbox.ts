@@ -89,7 +89,7 @@ export class Outbox {
   /** Failed tries since the last that was answered. */
   private failures = 0;
   private retry: ReturnType<typeof setTimeout> | undefined;
-  /** No retry is set while paused; the next flush ends it. */
+  /** Nothing is sent and no retry is set while paused; the next flush ends it. */
   private paused = false;
   /** Counts the reads of the store, so an older one never lands over a newer. */
   private reads = 0;
@@ -147,7 +147,10 @@ export class Outbox {
     return this.flushing;
   }
 
-  /** No more retries until the next `flush` (the app is closed for a login). A send under way finishes. */
+  /**
+   * Nothing more is sent until the next `flush` (the app is closed for a login). A request under way finishes and its
+   * reply is taken; no further batch follows, and a `stale` one refreshes nothing.
+   */
   pause(): void {
     this.paused = true;
     clearTimeout(this.retry);
@@ -202,6 +205,7 @@ export class Outbox {
 
   /** `retryStale`: a 409 refreshes the replica and sends once more. */
   private async send(batch: PendingWrite[], retryStale = true): Promise<Outcome> {
+    if (this.paused) return 'stop';
     // The patches go over the records as held now.
     const writes = batch.map((p) => toWebWrite(p, this.replica.heldRecord(p.id)));
     let reply;
@@ -241,6 +245,7 @@ export class Outbox {
     if (error.status === 401) return 'stop';
     if (error.status === 409 && error.code === 'stale') {
       if (!retryStale) return this.backOff();
+      if (this.paused) return 'stop';
       try {
         await this.replica.refresh();
       } catch (refreshError) {

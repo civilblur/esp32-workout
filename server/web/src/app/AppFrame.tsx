@@ -81,8 +81,7 @@ function useSessionPill(route: Route): SbPill | undefined {
   const { record, variant, open, routineId } = running;
   const name = record?.name ?? copy.dashboard.inProgress;
   return {
-    // The no-break space keeps the dot with the variant where the rail wraps the words.
-    label: variant ? `${name} ·\u00a0${variant}` : name,
+    label: copy.pill(name, variant),
     // The variant names its routine too (B1); without one, the routine's short name or first letter.
     shortLabel: variant || (record ? record.short || Array.from(record.name)[0]?.toUpperCase() : undefined),
     href: open ? hrefOf({ name: 'session', routineId: null, variant: null }) : undefined,
@@ -114,7 +113,7 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
   const viewport = useRef<HTMLDivElement>(null);
   const section = sectionOf(route);
   const [path] = hrefOf(route).split('?');
-  const { waiting } = useOutboxState();
+  const { waiting, durable } = useOutboxState();
   // The count LOG OUT was asked with, while the question is up.
   const [asked, setAsked] = useState<number | null>(null);
   const logOut = () => (waiting > 0 ? setAsked(waiting) : leave(onLogOut));
@@ -162,7 +161,7 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
       <SbConfirm
         open={asked !== null}
         title={copy.frame.logOutWaiting(asked ?? 0)}
-        description={copy.frame.logOutKept}
+        description={durable ? copy.frame.logOutKept : copy.frame.logOutKeptInTab}
         confirmLabel={copy.frame.logOut}
         onConfirm={() => {
           setAsked(null);

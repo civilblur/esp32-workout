@@ -79,8 +79,8 @@ export interface LocalStore {
   putPending(write: PendingWrite): Promise<void>;
   /**
    * In one transaction, each write merged into the waiting write of its record (`mergedPending`, keeping its place) or
-   * queued last, each with a rev never given before by this store, the outbox emptied and the replica erased or not.
-   * Resolves with them as stored, one per write given.
+   * queued last. Each rev is taken from a store-wide counter in the same transaction and is never reused, whether or
+   * not the outbox was emptied or the replica erased. Resolves with them as stored, one per write given.
    */
   mergePending(writes: NewPendingWrite[], queuedAtMs: number): Promise<PendingWrite[]>;
   /** Only while the waiting write is still that `rev`; true when it was taken out. */

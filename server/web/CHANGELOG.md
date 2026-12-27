@@ -113,6 +113,8 @@
 
 ### Fixed
 
+- Log-out leaves nothing on disk: a send under way goes no further and nothing is cached after it. The log-out
+  question says when waiting writes stay only in the tab. An empty server-time header is ignored.
 - Session pages after the UX review: HIDE / UNHIDE share a right edge; LOG SET's menu no longer cuts the countdown; the
   offline banner's RETRY and OTHER ROUTINE stay in the content column.
 - The session page in a short window (a phone on its side, the offline banner up): the list and the form scroll as one,

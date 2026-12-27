@@ -52,6 +52,8 @@ export const copy = {
   /** The session pill's read-out name; its words are the routine's and the variant's own. */
   sessionPill: (routine: string, variant: string) =>
     variant ? `Running session, ${routine}, variant ${variant}` : `Running session, ${routine}`,
+  /** The session pill's words. The no-break space keeps the dot with the variant where the rail wraps them. */
+  pill: (routine: string, variant: string) => (variant ? `${routine} ·\u00a0${variant}` : routine),
   dashboard: {
     title: 'DASHBOARD',
     thisWeek: 'THIS WEEK',
@@ -459,6 +461,8 @@ export const copy = {
     /** Asked while writes still wait in this browser. */
     logOutWaiting: (n: number) => `Log out with ${n} waiting?`,
     logOutKept: 'They stay on this browser and are sent when you log in again.',
+    /** The same where the browser keeps nothing on disk. */
+    logOutKeptInTab: 'They stay in this tab until it closes, and are sent when you log in again.',
     version: (version: string) => `V${version}`,
     synced: (when: string) => `Synced ${when}`,
     neverSynced: 'Never synced',

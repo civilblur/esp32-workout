@@ -644,3 +644,36 @@ test('a late reply to an older rev leaves a newer write of the record waiting', 
   expect(server.stored.get(SESSION)?.data).toEqual({ ...start, variant: 2 });
   expect(await store.outbox()).toEqual([]);
 });
+
+test('a flush under way at a log-out sends no further batch', async () => {
+  const server = new FakeServer();
+  const { store, replica, outbox } = await open(server);
+  const release = server.hold();
+  await outbox.enqueue(Array.from({ length: 101 }, (_, i) => set(String(i).padStart(32, '0'))));
+  await settle();
+  void replica.clear();
+  outbox.pause();
+  release();
+  await settle();
+  expect(server.writeRecords).toHaveBeenCalledTimes(1);
+  // What was not sent still waits.
+  expect(await store.outbox()).toHaveLength(1);
+});
+
+test('a stale reply after a log-out pulls and caches nothing', async () => {
+  const server = new FakeServer();
+  const { store, replica, outbox } = await open(server);
+  const release = server.hold();
+  server.faults.push(new ApiError(409, 'stale', 'stale', 0));
+  await outbox.enqueue([set('1'.padStart(32, '0'))]);
+  await settle();
+  const pulls = server.changes.mock.calls.length;
+  void replica.clear();
+  outbox.pause();
+  release();
+  await settle();
+  expect(server.changes).toHaveBeenCalledTimes(pulls);
+  expect(server.writeRecords).toHaveBeenCalledTimes(1);
+  expect(await store.loadReplica()).toEqual({ records: [], meta: null });
+  expect(await store.outbox()).toHaveLength(1);
+});

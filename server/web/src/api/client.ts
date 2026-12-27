@@ -120,7 +120,9 @@ export function pictureUrl(id: string): string {
 
 /** Every reply carries the server's time; one from something in between (a proxy) does not. */
 function noteReplyTime(response: Response, sentAt: number): void {
-  const serverMs = Number(response.headers.get('x-server-time-ms') ?? NaN);
+  // An empty one is no time: `Number` would read it as 0.
+  const header = response.headers.get('x-server-time-ms')?.trim();
+  const serverMs = header ? Number(header) : NaN;
   if (Number.isFinite(serverMs)) noteServerTime(serverMs, sentAt, Date.now());
 }
 

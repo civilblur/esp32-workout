@@ -7,6 +7,7 @@ import { seedRecords } from '../../test/snapshot';
 import { ApiError, type ApiClient } from '../api/client';
 import type { DeviceRow, PulledRecord } from '../api/types';
 import { SbProvider } from '../ds';
+import { memoryStore } from '../model/localStore';
 import { Replica } from '../model/replica';
 import { ReplicaProvider } from '../model/ReplicaProvider';
 import { AppFrame } from './AppFrame';
@@ -22,12 +23,12 @@ function device(id: number, lastSeen: number | null, name = 'Workout display', r
   return { id, name, created_at_ms: 0, last_seen_ms: lastSeen, revoked };
 }
 
-async function open(path: string, width = 1280, overrides: Partial<ApiClient> = {}) {
+async function open(path: string, width = 1280, overrides: Partial<ApiClient> = {}, store = memoryStore()) {
   setTestWidth(width);
   history.replaceState(null, '', path);
   const api = fakeApi({ devices: () => Promise.resolve([device(1, at(24, 7, 30))]), ...overrides });
   vi.setSystemTime(NOW);
-  const replica = new Replica(api);
+  const replica = new Replica(api, { store });
   await replica.load().catch(() => {});
   const logOut = vi.fn();
   render(
@@ -151,6 +152,18 @@ test('MORE: the device, the two pages, LOG OUT and the version', async () => {
   await user.click(within(main).getByRole('link', { name: copy.nav.settings }));
   expect(location.pathname).toBe('/settings');
   expect(title()).toBe(copy.nav.settings);
+});
+
+test.each([
+  ['on disk', true, copy.frame.logOutKept],
+  ['in memory', false, copy.frame.logOutKeptInTab],
+])('LOG OUT with a write waiting %s says how long it is kept', async (_, durable, kept) => {
+  const store = { ...memoryStore(), durable };
+  await store.putPending({ id: '1'.padStart(32, '0'), kind: 'set', patch: {}, rev: 1, queuedAtMs: 1 });
+  const offline = () => Promise.reject(new ApiError(0, 'offline', 'no'));
+  const { user } = await open('/', 1280, { writeRecords: offline }, store);
+  await user.click(screen.getByRole('button', { name: copy.frame.logOut }));
+  expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(kept);
 });
 
 test('a wide page has no MORE: it goes to the dashboard', async () => {
