@@ -38,6 +38,19 @@ TEST_CASE("session_record.round_trips") {
   test_support::check_round_trip(journal::RecordKind::handle, session::decode_handle, session::encode_handle_data);
 }
 
+// A synced plate record may hold any number: the board keeps it within what a plate can be (security review).
+TEST_CASE("session_record.weight_plate_out_of_range_is_clamped") {
+  const auto record = read_fixture("weight_chip");
+  const auto huge = session::decode_weight_plate(with_data(record, R"({"weight_g":2000000000,"count":2000000000})"));
+  REQUIRE(huge.has_value());
+  CHECK(huge->weight_g == session::kMaxPlateWeightG);
+  CHECK(huge->count == session::kMaxPlateCount);
+  const auto negative = session::decode_weight_plate(with_data(record, R"({"weight_g":-500,"count":-3})"));
+  REQUIRE(negative.has_value());
+  CHECK(negative->weight_g == 0);
+  CHECK(negative->count == 0);
+}
+
 TEST_CASE("session_record.session_fields") {
   auto record = read_fixture("session");
   record.is_approx = true;

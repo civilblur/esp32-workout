@@ -1,5 +1,7 @@
 #include "session/model/session_record.h"
 
+#include <algorithm>
+
 #include <limits>
 #include <optional>
 
@@ -125,8 +127,9 @@ shared::Result<WeightPlate> decode_weight_plate(const journal::Record& record) {
   WeightPlate plate;
   plate.id = record.id;
   plate.is_hidden = record.is_hidden;
-  plate.weight_g = data->take_int("weight_g").value_or(0);
-  plate.count = data->take_int("count").value_or(0);
+  // Held to what a plate can be: the dumbbell view's tables grow with these.
+  plate.weight_g = std::clamp<int32_t>(data->take_int("weight_g").value_or(0), 0, kMaxPlateWeightG);
+  plate.count = std::clamp<int32_t>(data->take_int("count").value_or(0), 0, kMaxPlateCount);
   plate.other_keys = data->take_rest();
   return plate;
 }

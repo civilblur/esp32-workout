@@ -8,6 +8,11 @@
 
 namespace session {
 
+// What a weight plate can be: a synced record past these is held to them (decode_weight_plate), so no table the dumbbell
+// view builds grows with a wrong number.
+inline constexpr int32_t kMaxPlateWeightG = 100'000;
+inline constexpr int32_t kMaxPlateCount = 1'000;
+
 struct WeightPlate {
   journal::RecordId id;
   int32_t weight_g = 0;

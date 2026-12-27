@@ -12,6 +12,7 @@ namespace {
 
 constexpr int32_t kStepG = 250;
 constexpr int32_t kAnyNumber = std::numeric_limits<int32_t>::max();
+constexpr int64_t kMostPlannedG = 1'000'000;  // past every weight the form takes: no table grows with a wrong one
 
 struct PlateType {
   int32_t steps = 0;  // its weight in kStepG
@@ -77,6 +78,21 @@ std::optional<DumbbellLoad> find_nearest(int32_t entered_g, int32_t handle_g, co
   return nearest;
 }
 
+// Each usable plate weight in kStepG and how many are owned, heaviest first. A weight that is no positive multiple of
+// kStepG, or past what a plate can be, is left out; counts add up without wrapping.
+std::map<int32_t, int32_t, std::greater<>> collect_owned(std::span<const WeightPlate> plates) {
+  std::map<int32_t, int32_t, std::greater<>> owned;
+  for (const WeightPlate& plate : plates) {
+    if (plate.is_hidden || plate.weight_g <= 0 || plate.weight_g > kMaxPlateWeightG || plate.weight_g % kStepG != 0) {
+      continue;
+    }
+    int32_t& count = owned[plate.weight_g / kStepG];
+    count = static_cast<int32_t>(
+        std::min<int64_t>(int64_t{count} + std::max<int32_t>(plate.count, 0), std::numeric_limits<int32_t>::max()));
+  }
+  return owned;
+}
+
 }  // namespace
 
 std::optional<DumbbellPlan> plan_dumbbell(int32_t entered_g, const Handle& handle, std::span<const WeightPlate> plates,
@@ -84,11 +100,7 @@ std::optional<DumbbellPlan> plan_dumbbell(int32_t entered_g, const Handle& handl
   dumbbells = std::max<int32_t>(dumbbells, 1);
   if (handle.count < dumbbells) return std::nullopt;
 
-  std::map<int32_t, int32_t, std::greater<>> owned;  // steps -> count, heaviest first
-  for (const WeightPlate& plate : plates) {
-    if (plate.is_hidden || plate.weight_g <= 0 || plate.weight_g % kStepG != 0) continue;
-    owned[plate.weight_g / kStepG] += std::max<int32_t>(plate.count, 0);
-  }
+  const auto owned = collect_owned(plates);  // steps -> count, heaviest first
   std::vector<PlateType> types;
   std::vector<int32_t> any, per_dumbbell_side;
   for (const auto& [steps, count] : owned) {
@@ -98,7 +110,8 @@ std::optional<DumbbellPlan> plan_dumbbell(int32_t entered_g, const Handle& handl
   }
 
   // The first sum past the entered weight is within one heaviest plate of it, with owned plates as with any number.
-  const int32_t target = std::max<int32_t>(entered_g - handle.weight_g, 0) / (2 * kStepG);
+  const auto target = static_cast<int32_t>(
+      std::clamp<int64_t>(int64_t{entered_g} - handle.weight_g, 0, kMostPlannedG) / (2 * kStepG));
   const int32_t max_steps = types.empty() ? 0 : target + 1 + types.front().steps;
 
   DumbbellPlan plan{.entered_g = entered_g, .handle_g = handle.weight_g, .ideal = {}, .shortages = {}, .other = {}};
@@ -133,20 +146,19 @@ std::optional<DumbbellPlan> plan_dumbbell(int32_t entered_g, const Handle& handl
 std::optional<int32_t> find_next_load(int32_t entered_g, int32_t direction, const Handle& handle,
                                       std::span<const WeightPlate> plates, int32_t dumbbells, int32_t max_g) {
   dumbbells = std::max<int32_t>(dumbbells, 1);
-  if (handle.count < dumbbells || direction == 0) return std::nullopt;
-  std::map<int32_t, int32_t, std::greater<>> owned;  // steps -> count, heaviest first
-  for (const WeightPlate& plate : plates) {
-    if (plate.is_hidden || plate.weight_g <= 0 || plate.weight_g % kStepG != 0) continue;
-    owned[plate.weight_g / kStepG] += std::max<int32_t>(plate.count, 0);
-  }
+  if (handle.count < dumbbells || direction == 0 || handle.weight_g > max_g) return std::nullopt;
+  const auto owned = collect_owned(plates);  // steps -> count, heaviest first
   std::vector<PlateType> types;
   std::vector<int32_t> per_dumbbell_side;
-  int32_t most_steps = 0;  // a side with every owned plate it can have
+  int64_t most = 0;  // a side with every owned plate it can have, in steps
   for (const auto& [steps, count] : owned) {
     types.push_back({steps, count});
     per_dumbbell_side.push_back(count / (2 * dumbbells));
-    most_steps += steps * per_dumbbell_side.back();
+    most += int64_t{steps} * per_dumbbell_side.back();
   }
+  // No side past max_g: the table is never larger than the loads that can be shown.
+  const int64_t cap = std::max<int64_t>(0, (int64_t{max_g} - handle.weight_g) / (2 * kStepG));
+  const auto most_steps = static_cast<int32_t>(std::min(most, cap));
   const std::vector<std::optional<Side>> sides = make_sides(types, per_dumbbell_side, most_steps);
   // The sides the plates make, as loads, from the bare handle up: the nearest past entered_g.
   std::optional<int32_t> next;

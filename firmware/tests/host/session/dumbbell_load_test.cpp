@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <limits>
+#include <optional>
 #include <vector>
 
 #include "doctest/doctest.h"
@@ -159,4 +162,32 @@ TEST_CASE("dumbbell_load: big plates only, the next load is a plate a side away"
   CHECK(find_next_load(6250, -1, kHandle, big, 2, 500'000) == 1250);
   CHECK(find_next_load(4000, 1, kHandle, big, 2, 500'000) == 6250);
   CHECK_FALSE(find_next_load(6250, 1, kHandle, big, 2, 500'000));  // one 2.5 a side is all four
+}
+
+// A synced plate record may hold any number: the board must not build a table that large (security review).
+TEST_CASE("dumbbell_load: a huge plate count or weight builds no huge table") {
+  using session::find_next_load;
+  using session::plan_dumbbell;
+  constexpr int32_t kMax = 500'000;
+  auto many = kPlates;
+  for (auto& plate : many) plate.count = std::numeric_limits<int32_t>::max();
+  many.push_back(many.back());  // two records of the same weight: their sum saturates, never wraps
+  CHECK(find_next_load(8000, 1, kHandle, many, 2, kMax) == 8250);
+  CHECK(find_next_load(kMax, 1, kHandle, many, 2, kMax) == std::nullopt);
+  CHECK(find_next_load(kMax + 1000, -1, kHandle, many, 2, kMax) == 499'250);  // 1.25 + 2 x 249: the most under kMax
+  REQUIRE(plan_dumbbell(8000, kHandle, many, 2));
+
+  auto heavy = kPlates;
+  heavy.push_back({.id = {}, .weight_g = 2'000'000'000, .count = 4, .is_hidden = false, .other_keys = "{}"});
+  CHECK(find_next_load(8000, 1, kHandle, heavy, 2, kMax) == 8250);  // a plate past every load is left out
+  const auto plan = plan_dumbbell(std::numeric_limits<int32_t>::max(), kHandle, heavy, 2);
+  REQUIRE(plan);
+  CHECK(std::ranges::count(plan->ideal.side_plates_g, 2'000'000'000) == 0);
+}
+
+TEST_CASE("dumbbell_load: a handle heavier than the most has no next load") {
+  session::Handle huge = kHandle;
+  huge.weight_g = 600'000;
+  CHECK_FALSE(session::find_next_load(0, 1, huge, kPlates, 2, 500'000));
+  CHECK_FALSE(session::find_next_load(700'000, -1, huge, kPlates, 2, 500'000));
 }
