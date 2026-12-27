@@ -1,6 +1,11 @@
 # Resume point
 
-Updated 2026-12-26: plan 6b (screen rules: light follow and presence) merged to main (79eb084), pushed.
+Updated 2026-12-27: dumbbell plate motion (board) merged to main (b82c650) and flashed: boot to HOME, 0 crashes,
+  synced, `ha: socket auth ok`, memory at 30 s internal free 120555 / lowest 118423. 👉 Owner look: a session with a
+  dumbbell exercise → DUMBBELL LOAD → tap − and + (ENTERED now steps by loads your plates make; plates slide on and
+  off in 300 ms). The web part follows plan 5b (port `ui_kit/dumbbell_motion.cpp` and `find_next_load`; the web's
+  `model/dumbbell.ts` has the old quadratic table and `model/records.ts` needs the same record limits).
+Before: plan 6b (screen rules: light follow and presence) merged to main (79eb084), pushed.
 Before: plan 6a (device Home Assistant core) merged to main; plan 5 merged, board paired, tidy HOME, web e2e and drag
 reorder merged.
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH";
