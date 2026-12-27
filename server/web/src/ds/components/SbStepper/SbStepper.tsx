@@ -19,6 +19,11 @@ export interface SbStepperProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
   max: number;
   /** How far one press goes. @default 1 */
   step?: number;
+  /**
+   * Where one press goes, in place of `step` apart: the number after `value`, lower (`-1`) or higher (`1`), or `null`
+   * where there is none (that button is grey). The arrow keys follow it. @default undefined
+   */
+  stepTo?: (value: number, direction: -1 | 1) => number | null;
   /** The number as text. @default String */
   format?: (value: number) => string;
   /** A small word or sign after the value. @default undefined */
@@ -46,6 +51,7 @@ export function SbStepper({
   min,
   max,
   step = 1,
+  stepTo,
   format = String,
   unit,
   lessLabel,
@@ -63,35 +69,40 @@ export function SbStepper({
     const bounded = Math.min(max, Math.max(min, Math.round(next * 1e6) / 1e6));
     if (!disabled && bounded !== value) onValueChange(bounded);
   };
+  // With `stepTo`, the numbers one press reaches; none: that way is at its end.
+  const lower = stepTo ? stepTo(value, -1) : value - step;
+  const higher = stepTo ? stepTo(value, 1) : value + step;
   const handleKeyDown = (event: KeyboardEvent) => {
-    const targets: Record<string, number> = {
-      ArrowUp: value + step,
-      ArrowDown: value - step,
-      Home: min,
-      End: max,
-      PageUp: value + 10 * step,
-      PageDown: value - 10 * step,
-    };
+    const targets: Record<string, number | null> = stepTo
+      ? { ArrowUp: higher, ArrowDown: lower }
+      : {
+          ArrowUp: value + step,
+          ArrowDown: value - step,
+          Home: min,
+          End: max,
+          PageUp: value + 10 * step,
+          PageDown: value - 10 * step,
+        };
     const next = targets[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    change(next);
+    if (next !== null) change(next);
   };
   // At a bound a button is `aria-disabled`, not `disabled`: the one just pressed keeps the focus.
-  const button = (name: string, icon: 'remove' | 'plus', delta: number, bound: number) => (
+  const button = (name: string, icon: 'remove' | 'plus', next: number | null, bound: number) => (
     <SbIconButton
       icon={icon}
       label={name}
       aria-controls={valueId}
       disabled={disabled}
-      aria-disabled={(delta < 0 ? value <= bound : value >= bound) || undefined}
-      onClick={() => change(value + delta)}
+      aria-disabled={next === null || (icon === 'remove' ? value <= bound : value >= bound) || undefined}
+      onClick={() => next !== null && change(next)}
     />
   );
 
   return (
     <SbBox {...rest} data-component="SbStepper" data-size={size} data-disabled={disabled || undefined}>
-      {button(lessLabel, 'remove', -step, min)}
+      {button(lessLabel, 'remove', lower, min)}
       <div
         id={valueId}
         data-part="value"
@@ -118,7 +129,7 @@ export function SbStepper({
           )}
         </SbBox>
       </div>
-      {button(moreLabel, 'plus', step, max)}
+      {button(moreLabel, 'plus', higher, max)}
     </SbBox>
   );
 }

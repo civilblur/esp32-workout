@@ -8,6 +8,9 @@ A number with − and +. Layer: composites.
 ```
 
 - Controlled: `value` with `onValueChange`, always within `min` and `max`, `step` (1) apart.
+- `stepTo`: where a press goes when the numbers are not evenly apart (the dumbbell load's ENTERED: the next load the
+  plates make). It gives the number lower or higher than `value`, or `null` where there is none, and that button is
+  grey. The arrow keys follow it; PageUp, PageDown, Home and End do nothing then.
 - `label`: the read-out name of the value; the visible label above it is the page's. `aria-labelledby` points the
   value at that label and wins over `label`.
 - `format` turns the number into its text (`90` → `1:30`); `unit` follows it, dim.

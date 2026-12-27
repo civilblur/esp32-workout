@@ -18,6 +18,9 @@ export type {
 } from './foundation/types';
 export type { SbMessages } from './locales/en';
 export type { SbGroupKey } from './tokens/source';
+// Motion for an app part that plays its own (the dumbbell drawing's plates, DESIGN-LANGUAGE "Motion").
+export { prefersMotion } from './foundation/motion';
+export { durationValues, easingValues } from './tokens/values';
 
 // Primitives. SbSurface is internal and stays out.
 export { SbBox } from './components/SbBox/SbBox';

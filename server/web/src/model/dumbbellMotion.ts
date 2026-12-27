@@ -182,13 +182,7 @@ export class DumbbellMotion {
 
   /** A new load at `nowMs`. The same load as the last one changes nothing. */
   moveTo(plates: readonly PlateTarget[], endX: number, nowMs: number): void {
-    if (
-      endX === this.targetEndX &&
-      plates.length === this.target.length &&
-      plates.every((plate, i) => samePlate(plate, this.target[i]!))
-    ) {
-      return;
-    }
+    if (this.isAt(plates, endX)) return;
     const elapsed = nowMs - this.runStartMs;
     const endNow = this.frame(nowMs).endX;
     const kept = countKeptPlates(this.target, plates);
@@ -307,6 +301,15 @@ export class DumbbellMotion {
     this.shown = next;
     this.runStartMs = nowMs;
     this.runMs = PLATE_RUN_MS;
+  }
+
+  /** This is the load it shows, or goes to. */
+  isAt(plates: readonly PlateTarget[], endX: number): boolean {
+    return (
+      endX === this.targetEndX &&
+      plates.length === this.target.length &&
+      plates.every((plate, i) => samePlate(plate, this.target[i]!))
+    );
   }
 
   frame(nowMs: number): DumbbellFrame {

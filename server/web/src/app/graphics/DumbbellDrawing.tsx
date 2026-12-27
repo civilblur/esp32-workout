@@ -1,7 +1,16 @@
-/** One loaded dumbbell from the side: the port of `WebEquipment.dc.html`'s drawing. */
-import { useSbWidth } from '../../ds';
+/**
+ * One loaded dumbbell from the side: the port of `WebEquipment.dc.html`'s drawing. When the load changes, the plates
+ * slide off and on as on the device (GLOSSARY "Dumbbell view", DESIGN-LANGUAGE "Motion", mockup
+ * `docs/mockups/dumbbell-motion.html`): `model/dumbbellMotion.ts` says what moves when, `dumbbellPlates.ts` plays it
+ * with the Web Animations API. With reduced motion the new load shows at once.
+ */
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+
+import { prefersMotion, useSbWidth } from '../../ds';
+import { PLATE_RUN_MS, type PlateTarget } from '../../model/dumbbellMotion';
 import { formatKg } from '../../model/kg';
 import { copy } from '../copy';
+import { playRun, PlateStore } from './dumbbellPlates';
 
 const words = copy.equipment;
 
@@ -21,16 +30,13 @@ const CHAR_WIDTH = 7;
 const LABEL_SPACE = 4;
 /** The phone's drawing is the middle 320 units, so it comes out at the mockup's size. */
 const PHONE_EDGE = 100;
+/** The shaft reaches this far past the outermost plate: the device's end collar's offset (mockup). */
+const COLLAR_OFFSET = 24;
+/** The sleeves' lines start under the inner collars, so a line that stretches never shows its inner end. */
+const LEFT_INNER = 196;
+const RIGHT_INNER = WIDTH - LEFT_INNER;
 
 const line = (fill: string) => ({ className: `${fill} stroke-sb-on-surface`, strokeWidth: 1 });
-
-interface Plate {
-  x: number;
-  width: number;
-  height: number;
-  label: string;
-  labelY: number;
-}
 
 /** A height per label of one side, from the grip outwards: each takes the first line with room for it. */
 function labelHeights(labels: { center: number; text: string }[]): number[] {
@@ -49,25 +55,40 @@ function labelHeights(labels: { center: number; text: string }[]): number[] {
   return rows.some((row) => row > 0) ? rows.map((row) => LABEL_ROWS[row]!) : rows.map(() => LABEL_Y);
 }
 
-/** One side from the grip outwards, mirrored: heavier plates are taller and thicker. */
-function plates(sidePlatesG: number[]): Plate[] {
+/** Heavier plates are thicker. */
+const widthOf = (g: number) => (g >= 2500 ? 16 : g >= 1000 ? 13 : 10);
+/** And taller. */
+const heightOf = (g: number) => Math.min(120, 50 + 28 * (g / 1000));
+
+/** One side's plates from the grip outwards, on the left side (the right mirrors it). */
+function sideTargets(sidePlatesG: number[]): PlateTarget[] {
   let out = 0;
-  const side = sidePlatesG.map((g) => {
-    const kg = g / 1000;
-    const width = kg >= 2.5 ? 16 : kg >= 1 ? 13 : 10;
-    const plate = { out, width, height: Math.min(120, 50 + 28 * kg), label: formatKg(g) };
-    out += width + GAP;
+  const side = sidePlatesG.map((weightG) => {
+    const w = widthOf(weightG);
+    const plate = { weightG, out, w };
+    out += w + GAP;
     return plate;
   });
-  const heights = labelHeights(side.map((p) => ({ center: p.out + p.width / 2, text: p.label })));
-  return side.flatMap(({ out, ...plate }, i) => {
-    const size = { ...plate, labelY: heights[i]! };
-    return [
-      { x: LEFT_COLLAR - out - size.width, ...size },
-      { x: RIGHT_COLLAR + out, ...size },
-    ];
-  });
+  const heights = labelHeights(side.map((p) => ({ center: p.out + p.w / 2, text: formatKg(p.weightG) })));
+  return side.map(({ weightG, out, w }, i) => ({
+    weightG,
+    isMissing: false,
+    x: LEFT_COLLAR - out - w,
+    w,
+    isNamed: true,
+    labelY: heights[i]!,
+  }));
 }
+
+/** The shaft's end: past the outermost plate, and further out than the mockup's with more than its three plates. */
+const shaftEnd = (plates: PlateTarget[]) =>
+  Math.min(
+    SHAFT_END,
+    (plates.length > 0 ? Math.min(...plates.map((p) => p.x)) : SHAFT_END + COLLAR_OFFSET) - COLLAR_OFFSET,
+  );
+
+/** More plates than the mockup's three: past the view's edge, the view widens on both sides. */
+const edgeOf = (endX: number, phone: boolean) => Math.min(phone ? PHONE_EDGE : 0, endX);
 
 function describe(handleG: number, sidePlatesG: number[]): string {
   const weights = sidePlatesG.map(formatKg);
@@ -78,23 +99,72 @@ function describe(handleG: number, sidePlatesG: number[]): string {
 
 export function DumbbellDrawing({ handleG, sidePlatesG }: { handleG: number; sidePlatesG: number[] }) {
   const phone = useSbWidth() === 'phone';
-  const all = plates(sidePlatesG);
-  const outer = all.length > 0 ? Math.min(...all.map((p) => p.x)) : null;
-  // More plates than the mockup's three: the shaft and, past the view's edge, the view widen on both sides.
-  const shaft = Math.min(SHAFT_END, (outer ?? SHAFT_END) - 24);
-  const edge = Math.min(phone ? PHONE_EDGE : 0, shaft);
+  // One side's plates by their weights: a new array of the same weights is the same load.
+  const key = sidePlatesG.join(' ');
+  const targets = useMemo(() => sideTargets(key === '' ? [] : key.split(' ').map(Number)), [key]);
+  const endX = shaftEnd(targets);
+  const [store] = useState(() => new PlateStore(COLLAR_OFFSET, targets, endX, edgeOf(endX, phone), phone));
+  const view = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const svg = useRef<SVGSVGElement>(null);
+
+  // A new load moves the plates from what is shown (or shows at once with reduced motion); a new width only the view.
+  useLayoutEffect(() => {
+    store.update(targets, endX, edgeOf(endX, phone), phone, prefersMotion());
+  }, [store, targets, endX, phone]);
+
+  // Each run plays once; a new one starts from what the last one shows, so the last one's animations go.
+  useLayoutEffect(() => {
+    const { run } = view;
+    const root = svg.current;
+    if (!run || !root) return;
+    const animations = playRun(
+      {
+        plates: (id) => [...root.querySelectorAll(`[data-plate="${id}"]`)],
+        label: (plate) => plate.querySelector('text'),
+        ends: [...root.querySelectorAll('[data-part="shaft-end"]')],
+        lines: [...root.querySelectorAll('[data-part="shaft-lines"]')],
+      },
+      run,
+      { leftInner: LEFT_INNER, rightInner: RIGHT_INNER },
+    );
+    return () => {
+      for (const animation of animations) if (animation.playState !== 'finished') animation.cancel();
+    };
+  }, [view]);
+  // After the run, the plates that came off go.
+  useEffect(() => {
+    const { run } = view;
+    if (!run) return;
+    const timer = setTimeout(() => store.settle(run), Math.max(0, run.startMs + PLATE_RUN_MS - performance.now()) + 20);
+    return () => clearTimeout(timer);
+  }, [store, view]);
+
+  const outer = targets.length > 0 ? Math.min(...targets.map((p) => p.x)) : null;
+  const edge = view.edge;
+  const shaft = view.endX;
   const side = sidePlatesG.reduce((sum, g) => sum + g, 0);
   return (
     <svg
+      ref={svg}
       role="img"
       aria-label={describe(handleG, sidePlatesG)}
       viewBox={`${edge} 0 ${WIDTH - 2 * edge} ${HEIGHT}`}
       width="100%"
       className="block max-h-[18rem]"
+      data-graphic="dumbbell"
     >
       {outer !== null &&
         [(outer + LEFT_COLLAR) / 2, WIDTH - (outer + LEFT_COLLAR) / 2].map((x) => (
-          <text key={x} x={x} y={20} textAnchor="middle" fontSize={12} fontWeight={500} letterSpacing={1.7} className="fill-sb-description">
+          <text
+            key={x}
+            x={x}
+            y={20}
+            textAnchor="middle"
+            fontSize={12}
+            fontWeight={500}
+            letterSpacing={1.7}
+            className="fill-sb-description"
+          >
             {words.drawingSide((side / 1000).toFixed(2).replace(/0$/, ''))}
           </text>
         ))}
@@ -106,7 +176,19 @@ export function DumbbellDrawing({ handleG, sidePlatesG }: { handleG: number; sid
           className="stroke-sb-outline"
         />
       )}
-      <rect x={shaft} y={96} width={WIDTH - 2 * shaft} height={8} {...line('fill-none')} />
+      {/* The shaft: each sleeve's lines from under its inner collar out to its end, and the end across. */}
+      <path
+        data-part="shaft-lines"
+        d={`M${shaft} 96H${LEFT_INNER}M${shaft} 104H${LEFT_INNER}`}
+        {...line('fill-none')}
+      />
+      <path
+        data-part="shaft-lines"
+        d={`M${RIGHT_INNER} 96H${WIDTH - shaft}M${RIGHT_INNER} 104H${WIDTH - shaft}`}
+        {...line('fill-none')}
+      />
+      <path data-part="shaft-end" d={`M${shaft} 96V104`} strokeLinecap="square" {...line('fill-none')} />
+      <path data-part="shaft-end" d={`M${WIDTH - shaft} 96V104`} strokeLinecap="square" {...line('fill-none')} />
       <rect x={200} y={93} width={120} height={14} {...line('fill-sb-surface')} />
       <path
         d="M215 93v14M230 93v14M245 93v14M260 93v14M275 93v14M290 93v14M305 93v14"
@@ -115,23 +197,43 @@ export function DumbbellDrawing({ handleG, sidePlatesG }: { handleG: number; sid
       />
       <rect x={192} y={84} width={8} height={32} {...line('fill-sb-surface')} />
       <rect x={320} y={84} width={8} height={32} {...line('fill-sb-surface')} />
-      {all.map((p) => (
-        <g key={p.x}>
-          <rect
-            x={p.x}
-            y={AXIS - p.height / 2}
-            width={p.width}
-            height={p.height}
-            strokeWidth={1}
-            className="fill-sb-accent stroke-sb-accent-strong"
-            style={{ fillOpacity: 'var(--sb-opacity-picture-fill)' }}
-          />
-          <text x={p.x + p.width / 2} y={p.labelY} textAnchor="middle" fontSize={12} fontWeight={500} className="fill-sb-on-surface tabular-nums">
-            {p.label}
-          </text>
-        </g>
-      ))}
-      <text x={260} y={132} textAnchor="middle" fontSize={12} fontWeight={500} letterSpacing={1.7} className="fill-sb-description">
+      {view.plates.flatMap((p) =>
+        (['left', 'right'] as const).map((at) => {
+          const x = at === 'left' ? p.to.x : WIDTH - p.to.x - p.to.w;
+          return (
+            <g key={`${p.id}@${at}`} data-plate={p.id} opacity={p.to.opa}>
+              <rect
+                x={x}
+                y={AXIS - heightOf(p.plate.weightG) / 2}
+                width={p.to.w}
+                height={heightOf(p.plate.weightG)}
+                strokeWidth={1}
+                className="fill-sb-accent stroke-sb-accent-strong"
+                style={{ fillOpacity: 'var(--sb-opacity-picture-fill)' }}
+              />
+              <text
+                x={x + p.to.w / 2}
+                y={p.to.labelY}
+                textAnchor="middle"
+                fontSize={12}
+                fontWeight={500}
+                className="fill-sb-on-surface tabular-nums"
+              >
+                {formatKg(p.plate.weightG)}
+              </text>
+            </g>
+          );
+        }),
+      )}
+      <text
+        x={260}
+        y={132}
+        textAnchor="middle"
+        fontSize={12}
+        fontWeight={500}
+        letterSpacing={1.7}
+        className="fill-sb-description"
+      >
         {words.drawingHandle}
       </text>
     </svg>

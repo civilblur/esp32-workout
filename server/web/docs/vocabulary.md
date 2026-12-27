@@ -65,7 +65,8 @@ Tailwind's default text sizes are cleared.
 
 Durations: `short` (150 ms), `medium` (300 ms), `long` (600 ms: the scan line only, DESIGN-LANGUAGE "Motion").
 Delays: `stagger` (40 ms, between a page's sections), `wave` (6 ms, between a chart's columns or points).
-Easings: `enter` (slows into place), `exit` (speeds away), `move` (from one place to another).
+Easings: `enter` (slows into place), `exit` (speeds away), `move` (from one place to another), `settle` (slows into
+place as the device's plates do: cubic ease-out, the dumbbell drawing's plates).
 
 ## Token roles
 
@@ -142,6 +143,7 @@ names only and never appear in a token name.
 | `options` | A select's choices (`SbOptionItem`) |
 | `chevron` | The `›` of a row that opens something |
 | `step` | How far one press of a stepper goes |
+| `stepTo` | A function giving where one press of a stepper goes from a value, lower or higher, when the numbers are not evenly apart |
 | `grows` | A text area's height follows its text, from its `rows` up |
 | `format` | A function turning a value into its text |
 | `caption` | A table's read-out name |

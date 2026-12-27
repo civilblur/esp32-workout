@@ -92,7 +92,7 @@ export const delayValues: Record<'stagger' | 'wave', number> = {
   "wave": 6
 };
 
-export const easingValues: Record<'enter' | 'exit' | 'move', [number, number, number, number]> = {
+export const easingValues: Record<'enter' | 'exit' | 'move' | 'settle', [number, number, number, number]> = {
   "enter": [
     0.2,
     0,
@@ -109,6 +109,12 @@ export const easingValues: Record<'enter' | 'exit' | 'move', [number, number, nu
     0.4,
     0,
     0.2,
+    1
+  ],
+  "settle": [
+    0.33,
+    1,
+    0.68,
     1
   ]
 };

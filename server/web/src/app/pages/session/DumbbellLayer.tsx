@@ -1,13 +1,17 @@
 /**
  * DUMBBELL LOAD (`WebSession.dc.html` state `dumbbell`, GLOSSARY "Dumbbell view"): how to load one dumbbell for the
  * form's weight, as the board's `dumbbell_view_copy.cpp` and the Equipment page's LOAD A DUMBBELL; USE takes the other
- * load the owned plates make.
+ * load the owned plates make. ENTERED is a stepper, as on the board: − and + go to the next load the owned plates make
+ * and make it the form's weight, and the plates slide on and off (mockup `docs/mockups/dumbbell-motion.html`).
  */
-import { SbBox, SbButton, SbIcon, SbLayer, SbText } from '../../../ds';
-import { planDumbbell } from '../../../model/dumbbell';
+import { useId } from 'react';
+
+import { SbBox, SbButton, SbIcon, SbLayer, SbStepper, SbText } from '../../../ds';
+import { findNextLoad, planDumbbell } from '../../../model/dumbbell';
 import { formatKg } from '../../../model/kg';
 import type { Exercise } from '../../../model/records';
 import { useSnapshot } from '../../../model/ReplicaProvider';
+import { MAX_WEIGHT_G } from '../../../model/session';
 import { copy } from '../../copy';
 import { DumbbellDrawing } from '../../graphics/DumbbellDrawing';
 import { loadLine, platesText } from '../equipment/equipmentDraft';
@@ -26,6 +30,8 @@ export interface DumbbellLayerProps {
   onClose: () => void;
   /** USE: the other load is the form's weight now. */
   onUse: (weightG: number) => void;
+  /** ENTERED's − or +: the next load is the form's weight now, and the layer stays. */
+  onStep: (weightG: number) => void;
 }
 
 export function DumbbellLayer({ open, onClose, ...rest }: DumbbellLayerProps) {
@@ -36,8 +42,9 @@ export function DumbbellLayer({ open, onClose, ...rest }: DumbbellLayerProps) {
   );
 }
 
-function Load({ exercise, weightG, onClose, onUse }: Omit<DumbbellLayerProps, 'open'>) {
+function Load({ exercise, weightG, onClose, onUse, onStep }: Omit<DumbbellLayerProps, 'open'>) {
   const snapshot = useSnapshot();
+  const enteredId = useId();
   const handles = snapshot.handles.filter((h) => !h.hidden);
   // The exercise's handle, else the default one, else any (the board's `find_handle`).
   const handle = handles.find((h) => h.id === exercise.handleId) ?? handles.find((h) => h.isDefault) ?? handles[0];
@@ -56,11 +63,44 @@ function Load({ exercise, weightG, onClose, onUse }: Omit<DumbbellLayerProps, 'o
   const short = loadLine(plan, dumbbells, handle.count).short;
   const eachSide = sideKg(handleG, ideal.loadedG);
   const otherLabel = shortages.length > 0 ? words.nearest : plan.isOtherLighter ? words.lighter : words.heavier;
+  // The loads the owned plates make for every dumbbell, next to ENTERED (the board's `find_next_load`), with the
+  // handles there as in the plan.
+  const nextLoad = (fromG: number, direction: -1 | 1) =>
+    findNextLoad(
+      fromG,
+      direction,
+      { ...handle, count: Math.max(handle.count, dumbbells) },
+      snapshot.plates,
+      dumbbells,
+      MAX_WEIGHT_G,
+    );
+  const lighter = nextLoad(weightG, -1);
+  const heavier = nextLoad(weightG, 1);
   return (
     <>
-      <SbBox direction="row" gap="md" align="end">
-        <Figure label={words.entered} weightG={weightG} />
-        <SbIcon name="forward" size="lg" className="mb-sb-sm text-sb-description" />
+      <SbBox direction="row" gap="md" align="end" wrap>
+        <SbBox direction="column" gap="2xs">
+          <SbText id={enteredId} variant="label" tone="description">
+            {words.entered}
+          </SbText>
+          <SbStepper
+            label={words.entered}
+            aria-labelledby={enteredId}
+            size="xl"
+            value={weightG}
+            onValueChange={onStep}
+            min={0}
+            max={MAX_WEIGHT_G}
+            stepTo={(fromG, direction) =>
+              fromG === weightG ? (direction < 0 ? lighter : heavier) : nextLoad(fromG, direction)
+            }
+            format={formatKg}
+            unit={words.unit}
+            lessLabel={copy.session.lowerWeight}
+            moreLabel={copy.session.raiseWeight}
+          />
+        </SbBox>
+        <SbIcon name="forward" size="lg" className="mb-sb-md text-sb-description" />
         <Figure label={words.loaded} weightG={ideal.loadedG} accent />
       </SbBox>
       <SbText variant="label" tone="description" className="tabular-nums">
