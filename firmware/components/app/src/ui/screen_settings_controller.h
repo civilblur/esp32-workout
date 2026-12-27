@@ -3,9 +3,10 @@
 // follow page behind Brightness. Every change goes to the ScreenService at once and is stored there (NVS `display`): no
 // SAVE, as SETTINGS' own rows (the screen shows the change as it is made). A slider previews its level while it moves
 // and stores it on release (GLOSSARY "Level preview"). The Home Assistant choices (presence sensor, reference light,
-// reference max) are read from and written to AppPorts::display_store and handed to ScreenService::set_watched
-// (write_choices); an entity is chosen in the entity picker over the page on show (open_picker). It lives from the
-// row's tap until back leaves for SETTINGS (or the picker's LOG IN). Runs on the main loop.
+// reference max) are read from and written to the `ha_settings` record through HaSettingsController, which hands them
+// to ScreenService::set_watched (write_choices); an entity is chosen in the entity picker over the page on show
+// (open_picker). It lives from the row's tap until back leaves for SETTINGS (or the picker's LOG IN). Runs on the main
+// loop.
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -13,6 +14,7 @@
 #include <string>
 
 #include "app/app.h"
+#include "app/service/ha_settings_controller.h"
 #include "display/model/ha_choices.h"
 #include "display/ui/light_follow_page.h"
 #include "display/ui/presence_views.h"
@@ -32,7 +34,8 @@ class ScreenSettingsController {
     std::function<void()> open_home_assistant;          // the picker's LOG IN; may free the controller
   };
 
-  ScreenSettingsController(const AppPorts& ports, Hooks hooks);
+  // ha_settings: AppController's, which outlives this.
+  ScreenSettingsController(const AppPorts& ports, HaSettingsController& ha_settings, Hooks hooks);
   ~ScreenSettingsController();
   ScreenSettingsController(const ScreenSettingsController&) = delete;
   ScreenSettingsController& operator=(const ScreenSettingsController&) = delete;
@@ -55,8 +58,8 @@ class ScreenSettingsController {
   void refresh_light_follow();
   void refresh_presence_sensor();
   void write_schedule(const display::DisplaySchedule& schedule);
-  // The Home Assistant choices: read from NVS `display` (choices_ while a page of them shows), changed, written back
-  // and handed to the screen.
+  // The Home Assistant choices in use (a change not saved yet included), and a change of them: in use at once, saved
+  // in the record; a page of them shows the record's again if the save fails.
   display::HaChoices read_choices() const;
   void write_choices(const std::function<void(display::HaChoices&)>& change);
   // The entity picker over the page on show; on_pick gets the chosen entity (nullopt: the pinned None). LOG IN closes
@@ -72,6 +75,7 @@ class ScreenSettingsController {
   void leave_light_follow();
 
   AppPorts ports_;
+  HaSettingsController& ha_settings_;
   Hooks hooks_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   home_assistant::EntityPickerSource picker_source_;
@@ -81,7 +85,7 @@ class ScreenSettingsController {
   display::ui::LightFollowPage light_follow_;
   display::ui::PresenceSensorPage presence_sensor_;
   display::ui::LightFollowDraft draft_;  // the light follow slider that moves now
-  display::HaChoices choices_;  // as last read or written, while the light follow or Presence sensor page shows
+  display::HaChoices choices_;  // as last read, while the light follow or Presence sensor page shows
 };
 
 }  // namespace app::ui

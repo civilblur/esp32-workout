@@ -92,8 +92,8 @@ struct AppStart {
   SyncStart sync = {};
   // The service starts with the app (not in a safe start), as plan 6a Task 9 will have start_app do.
   HaStart ha = {};
-  // The Home Assistant choices in NVS `display` (ruling R2) as the start finds them; none: as stored (nothing, or what a
-  // keeps_stores start kept).
+  // The Home Assistant choices as plan 6b left them in NVS `display`: a normal start moves them into the ha_settings
+  // record (ruling R27). None: NVS as stored (nothing, or what a keeps_stores start kept).
   std::optional<display::HaChoices> ha_choices = {};
 };
 

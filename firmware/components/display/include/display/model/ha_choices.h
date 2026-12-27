@@ -1,5 +1,6 @@
-// The Home Assistant choices (GLOSSARY "Home Assistant choices"), kept in NVS `display` under esp32-music-display's
-// keys until the `ha_settings` record holds them (plan 6c).
+// The Home Assistant choices (GLOSSARY "Home Assistant choices") as the screen takes them (ScreenService::set_watched).
+// They live in the `ha_settings` record (app/service/ha_settings_controller.h); plan 6b kept them in NVS `display`
+// under esp32-music-display's keys, which read_ha_choices still reads for the one-time move into the record.
 #pragma once
 
 #include <cstdint>
@@ -17,9 +18,8 @@ struct HaChoices {
   int32_t reference_max_pct = kDefaultLightStrongestPct;
 };
 
-// Of an entity only the id and name are kept; an empty id reads as none, a reference max outside 1–100 as 70.
+// The choices plan 6b stored in NVS `display`. Of an entity only the id and name are kept; an empty id reads as none,
+// a reference max outside 1–100 as 70.
 HaChoices read_ha_choices(const shared::SettingsStore& settings);
-// Writes every key; the first write that fails ends it.
-shared::Result<void> write_ha_choices(shared::SettingsStore& settings, const HaChoices& choices);
 
 }  // namespace display

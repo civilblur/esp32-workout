@@ -68,6 +68,8 @@
 #include "display/model/display_brightness.h"
 #include "display/model/ha_choices.h"
 #include "display/service/screen_service.h"
+#include "history/service/training_store.h"
+#include "home_assistant/model/ha_settings_record.h"
 #include "home_assistant/service/ha_service.h"
 #include "lvgl.h"
 #include "sim_app.h"
@@ -385,6 +387,16 @@ AppStart make_ha_start(std::optional<display::HaChoices> choices) {
   return {.ha = {.is_logged_in = true}, .ha_choices = std::move(choices)};
 }
 
+// The ha_settings record as the running app's store holds it (where the choices are saved since plan 6c).
+home_assistant::HaSettings get_stored_settings() {
+  const history::TrainingStore* training = get_sim_training();
+  return home_assistant::read_ha_settings(training != nullptr ? training->get_state().ha_settings : std::nullopt);
+}
+
+std::string get_stored_id(const std::optional<home_assistant::EntityOption>& option) {
+  return option ? std::string(option->entity_id) : std::string();
+}
+
 // A demo entity's new state, through the socket, and the page after it.
 void send_state(std::string_view entity_id, std::string compressed) {
   get_sim_home_assistant()->send_entity_state(entity_id, std::move(compressed));
@@ -406,6 +418,11 @@ void open_light_follow(const std::optional<display::HaChoices>& choices = kLivin
   settle();
   expect_text("Light follow");
   expect_text("Reference light");
+  if (choices && choices->light) {  // the start moved plan 6b's choices into the record and kept the old keys
+    expect(get_stored_id(get_stored_settings().reference_light) == std::string(choices->light->entity_id),
+           "the choices were not moved into the record");
+    expect(get_sim_stores().display->get_values().contains("rel_light"), "the old key was erased");
+  }
 }
 
 void open_settings_rows_follows() {
@@ -550,8 +567,7 @@ void open_picked() {
   tap_sim_text("Hallway switch");
   advance_sim_app(2'000);  // the new watch's first state
   lv_obj_update_layout(lv_screen_active());
-  const auto& values = get_sim_stores().display->get_values();
-  expect(values.contains("rel_light") && values.at("rel_light") == "light.hallway", "the light is not stored");
+  expect(get_stored_id(get_stored_settings().reference_light) == "light.hallway", "the light is not stored");
   expect_text("Hallway switch");
   expect_text("On");
   expect_no_text("Reference max");
@@ -568,12 +584,10 @@ void open_slide() {
   settle();
   expect_text("Max 35");
   expect(get_sim_backlight_pct() == 100, "the backlight does not preview the light at the new max");
-  expect(get_sim_stores().display->get_values().count("rel_strongest") == 0 ||
-             get_sim_stores().display->get_values().at("rel_strongest") != "35",
-         "the max was stored before the release");
+  expect(get_stored_settings().reference_max_pct != 35, "the max was stored before the release");
   lv_obj_send_event(slider, LV_EVENT_RELEASED, nullptr);
   settle();
-  expect(get_sim_stores().display->get_values().at("rel_strongest") == "35", "the max is not stored on release");
+  expect(get_stored_settings().reference_max_pct == 35, "the max is not stored on release");
   check_state("display light follow slide");
 }
 
@@ -701,8 +715,7 @@ void open_presence_picked() {
   tap_sim_text("Office occupancy");
   advance_sim_app(2'000);  // the new watch's first state
   lv_obj_update_layout(lv_screen_active());
-  const auto& values = get_sim_stores().display->get_values();
-  expect(values.contains("presence_entity") && values.at("presence_entity") == "binary_sensor.office_occupancy",
+  expect(get_stored_id(get_stored_settings().presence_sensor) == "binary_sensor.office_occupancy",
          "the sensor is not stored");
   expect_text("Office occupancy");
   expect_text("No one there");

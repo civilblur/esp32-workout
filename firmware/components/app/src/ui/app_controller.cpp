@@ -56,7 +56,17 @@ const char* to_tab_name(app_shell::AppTab tab) {
 }  // namespace
 
 AppController::AppController(const AppPorts& ports)
-    : ports_(ports), ha_start_(ports_.home_assistant, ports_.sync, ports_.start_mode) {}
+    : ports_(ports),
+      ha_start_(ports_.home_assistant, ports_.sync, ports_.start_mode),
+      ha_settings_({.training = ports_.training,
+                    .scheduler = ports_.scheduler,
+                    .record_time = ports_.record_time,
+                    .display_store = ports_.display_store,
+                    .set_watched = [&screen = ports_.screen](const display::HaChoices& choices) {
+                      screen.set_watched(choices);
+                    },
+                    .set_player = ports_.set_media_player,
+                    .log = ports_.log}) {}
 
 AppController::~AppController() {
   *alive_ = false;
@@ -142,6 +152,14 @@ void AppController::start_normal() {
     if (!alive.expired()) log(line);
   };
   boot_ = std::make_unique<BootController>(ports_, std::move(hooks));
+  // From the start (the move's own write, a pull during the boot screen): the Home Assistant settings follow every
+  // change; the tabs, once they are up. Posted: the write that changed the store may come from a widget's own event.
+  ports_.training.on_changed = [this, alive] {
+    if (alive.expired() || is_training_change_posted_) return;  // the waiting job reads this change too
+    is_training_change_posted_ = true;
+    post_training_change(0);
+  };
+  ha_settings_.start();  // the record's choices and player handed on; plan 6b's choices moved into it once
   // Before the network: the link it reports goes on to sync.
   ports_.sync.on_status_changed = [this, alive] {
     if (!alive.expired()) apply_sync_status();
@@ -213,46 +231,40 @@ void AppController::open_home() {
                                               if (!alive.expired()) open_routine(std::nullopt);
                                             }});
   settings_ = std::make_unique<SettingsController>(
-      ports_, SettingsController::Hooks{.rebuild =
-                                            [this, alive] {
-                                              if (!alive.expired()) show_tab(tab_);
-                                            },
-                                        .open_about =
-                                            [this, alive] {
-                                              if (!alive.expired()) open_about();
-                                            },
-                                        .open_plates =
-                                            [this, alive] {
-                                              if (!alive.expired()) open_equipment(false);
-                                            },
-                                        .open_handles =
-                                            [this, alive] {
-                                              if (!alive.expired()) open_equipment(true);
-                                            },
-                                        .open_wifi =
-                                            [this, alive] {
-                                              if (!alive.expired()) open_wifi();
-                                            },
-                                        .open_server =
-                                            [this, alive] {
-                                              if (!alive.expired()) open_server();
-                                            },
-                                        .open_home_assistant =
-                                            [this, alive] {
-                                              if (!alive.expired()) open_home_assistant();
-                                            },
-                                        .open_screen_page =
-                                            [this, alive](display::ui::ScreenPage page) {
-                                              if (!alive.expired()) open_screen_page(page);
-                                            }});
+      ports_, ha_settings_, SettingsController::Hooks{.rebuild =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) show_tab(tab_);
+                                                          },
+                                                      .open_about =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) open_about();
+                                                          },
+                                                      .open_plates =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) open_equipment(false);
+                                                          },
+                                                      .open_handles =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) open_equipment(true);
+                                                          },
+                                                      .open_wifi =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) open_wifi();
+                                                          },
+                                                      .open_server =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) open_server();
+                                                          },
+                                                      .open_home_assistant =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) open_home_assistant();
+                                                          },
+                                                      .open_screen_page =
+                                                          [this, alive](display::ui::ScreenPage page) {
+                                                            if (!alive.expired()) open_screen_page(page);
+                                                          }});
   music_ = std::make_unique<MusicController>(ports_);
   stats_ = std::make_unique<StatsController>(ports_);
-  // Posted: the write that changed the store may come from a widget's own event.
-  ports_.training.on_changed = [this, alive] {
-    if (alive.expired() || is_training_change_posted_) return;  // the waiting job reads this change too
-    is_training_change_posted_ = true;
-    post_training_change(0);
-  };
   show_tab(app_shell::AppTab::home);
   post_clock_tick();
 }
@@ -413,7 +425,7 @@ void AppController::open_screen_page(display::ui::ScreenPage page) {
       open_home_assistant();
     });
   };
-  screen_settings_ = std::make_unique<ScreenSettingsController>(ports_, std::move(hooks));
+  screen_settings_ = std::make_unique<ScreenSettingsController>(ports_, ha_settings_, std::move(hooks));
   screen_settings_->open(page);
 }
 
@@ -498,6 +510,7 @@ void AppController::post_training_change(uint32_t delay_ms) {
 }
 
 void AppController::apply_training_change() {
+  ha_settings_.refresh();
   if (settings_) settings_->refresh();
   if (home_) home_->refresh();
   if (routines_) routines_->refresh();

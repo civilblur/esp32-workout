@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <functional>
 #include <memory_resource>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -30,7 +31,6 @@
 #include "bootloader_random.h"
 #include "cJSON.h"
 #include "display/model/display_settings.h"
-#include "display/model/ha_choices.h"
 #include "display/service/screen_service.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -43,7 +43,6 @@
 #include "history/service/load_training.h"
 #include "home_assistant/adapter/esp_http_client_adapter.h"
 #include "home_assistant/adapter/mdns_ha_discovery.h"
-#include "home_assistant/model/ha_settings_record.h"
 #include "home_assistant/service/ha_media_source.h"
 #include "home_assistant/service/ha_service.h"
 #include "journal/adapter/journal_partition.h"
@@ -453,13 +452,15 @@ extern "C" void app_main() {
                                 .erase_user_data = kHasTestCommands ? std::function<int32_t()>(erase_user_data)
                                                                     : std::function<int32_t()>()});
     static logbook::NullEventLog no_event_log;  // the event log is off without the `log` partition
-    // The Home Assistant choices the display store holds (ruling R2); the screen pages change them (AppPorts).
-    device->screen.set_watched(display::read_ha_choices(shared::SettingsStore{device->display_store.get()}));
-    // The stored media player (the ha_settings record); a safe start has no player (Home Assistant never connects).
+    // The screen's Home Assistant choices and the media player come from the ha_settings record: a normal start hands
+    // them on (and moves plan 6b's choices out of NVS `display` once), then every change of the record
+    // (app/service/ha_settings_controller.h). A safe start has no player (Home Assistant never connects).
     static media::NoMediaSource no_media;
+    std::function<void(std::optional<home_assistant::EntityOption>)> set_media_player;
     if (!is_safe_start) {
-      const auto& stored = device->training.get_state().ha_settings;
-      device->ha_media.set_player(home_assistant::read_ha_settings(stored).media_player);
+      set_media_player = [](std::optional<home_assistant::EntityOption> player) {
+        device->ha_media.set_player(std::move(player));
+      };
     }
     logbook::EventLog* event_log = logbook::get_event_log();
     app::start_app({.network = device->network_service,
@@ -472,6 +473,7 @@ extern "C" void app_main() {
                     .training = device->training,
                     .media = is_safe_start ? static_cast<media::MediaSource&>(no_media)
                                            : static_cast<media::MediaSource&>(device->ha_media),
+                    .set_media_player = set_media_player,
                     .sync = device->sync,
                     .home_assistant = device->ha_service,
                     .on_ha_status = [](home_assistant::HaStatus status) { device->ha_media.set_status(status); },

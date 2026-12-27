@@ -36,6 +36,14 @@ is copied from esp32-music-display (NERV OS), each copied file marked on its fir
   saves one (an unpaired device's new address changes no sync status, so that can't be the signal). A safe start
   does none of it: HaService is never started, reads nothing and never connects; its `ha_http` worker task exists
   from boot all the same (12 KB in PSRAM).
+- **Settings** (`app/service/ha_settings_controller.h`, held by the app's controller; GLOSSARY "Home Assistant
+  settings", "Trigger record"): reads the newest `ha_settings` record and the `trigger` records, writes new versions
+  through `TrainingStore::save` (the seed's id for `ha_settings`, every other field and unknown key kept; a trigger's
+  delete is the hidden flag; marking one button the workout music unmarks the others in the same save), and hands the
+  screen's choices to `ScreenService::set_watched` and the media player to `HaMediaSource::set_player` at a normal
+  start and at every store change (own writes and pulled versions). A change is in use at once; a failed save goes
+  back to the record's. A write the store answers `busy` is tried again 250 ms later. At the first 6c start it moves
+  plan 6b's choices out of NVS `display` into the record (ruling R27; `display.md`). Never in a safe start.
 
 ## Rules (as built)
 
@@ -149,11 +157,12 @@ stack in PSRAM, priority 3; `mdns_ha_discovery.h`: `_home-assistant._tcp`, 3 s, 
 `firmware/components/shared/`: `port/ws_client.h`, `adapter/esp_ws_client.h` (10 s network timeout, ping 30 s, pong
 10 s, 4 KB chunks, no auto-reconnect, 8 KB task stack in PSRAM, priority 5, core 1), `model/frame_assembler.h`,
 `model/outgoing_allowlist.h`, `service/outgoing_gate.h`, `adapter/psram_memory.h`, `adapter/heap_room.h`,
-`model/secret_log_tags.h`. App: `app/service/ha_start.h`, `app/src/ui/ha_controller.{h,cpp}`,
-`firmware/main/app_main.cpp` (the store, adapters and HaService in `Device`). Demo: `demo/demo_home_assistant.h`. Host tests:
-`tests/host/home_assistant/`, `tests/host/app/ha_start_test.cpp`, `tests/host/shared/` (allowlist, frame assembler,
-fake socket, step timeout); fakes `tests/host/fakes/fake_ha_*.h`, `fake_ws_client.h`. Managed components:
-`espressif/esp_websocket_client` (shared), `espressif/mdns` (home_assistant), pinned as NERV OS pins them.
+`model/secret_log_tags.h`. App: `app/service/ha_start.h`, `app/service/ha_settings_controller.h`,
+`app/src/ui/ha_controller.{h,cpp}`, `firmware/main/app_main.cpp` (the store, adapters and HaService in `Device`).
+Demo: `demo/demo_home_assistant.h`. Host tests: `tests/host/home_assistant/`, `tests/host/app/ha_start_test.cpp`,
+`tests/host/app/ha_settings_controller_test.cpp`, `tests/host/shared/` (allowlist, frame assembler, fake socket, step
+timeout); fakes `tests/host/fakes/fake_ha_*.h`, `fake_ws_client.h`. Managed components: `espressif/esp_websocket_client`
+(shared), `espressif/mdns` (home_assistant), pinned as NERV OS pins them.
 
 ## Known limits
 

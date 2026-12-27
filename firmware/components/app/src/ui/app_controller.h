@@ -11,6 +11,7 @@
 
 #include "app/app.h"
 #include "app/model/boot_sequence.h"
+#include "app/service/ha_settings_controller.h"
 #include "app/service/ha_start.h"
 #include "app_shell/frame.h"
 #include "display/ui/screen_views.h"
@@ -82,6 +83,9 @@ class AppController {
   AppPorts ports_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   HaStart ha_start_;  // Home Assistant: started at the first link up, never in a safe start
+  // The ha_settings and trigger records behind the pages; started in a normal start (the choices and the player handed
+  // on, the move of plan 6b's choices), told of every store change after.
+  HaSettingsController ha_settings_;
   std::unique_ptr<BootController> boot_;  // while the boot screen runs its sequence
   std::unique_ptr<SetupController> setup_;
   std::unique_ptr<HomeController> home_;  // once the frame is up

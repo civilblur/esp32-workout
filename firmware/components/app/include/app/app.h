@@ -4,11 +4,13 @@
 // needs from the board is handed in by main/app_main as function objects (see app/serial_dispatch.h).
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string_view>
 
 #include "app/model/start_plan.h"
 #include "display/service/screen_service.h"
 #include "history/service/training_store.h"
+#include "home_assistant/model/entity_options.h"
 #include "home_assistant/service/ha_service.h"
 #include "journal/model/record_time.h"
 #include "local_time/service/clock_service.h"
@@ -38,6 +40,10 @@ struct AppPorts {
   history::TrainingStore& training;
   // The music player behind MUSIC and the session's media bar.
   media::MediaSource& media;
+  // Hands the `ha_settings` record's media player to `media` when it is Home Assistant's
+  // (home_assistant::HaMediaSource::set_player): at a normal start and on every change of the record. Empty: none (a
+  // made-up player, a safe start).
+  std::function<void(std::optional<::home_assistant::EntityOption>)> set_media_player = {};
   // Sync with the server (the status bar's word); start_app starts it and tells it the link. A safe start doesn't.
   server_sync::SyncService& sync;
   // Home Assistant: the Settings row and the Home Assistant page show its status and make or end its login. start_app
@@ -53,8 +59,9 @@ struct AppPorts {
   // session screen's hold, the alert wakes and the wake overlay. start_app starts it once HOME first shows (a safe start
   // never does: the backlight stays full).
   display::ScreenService& screen;
-  // NVS `display`, where the Home Assistant choices are kept (display/model/ha_choices.h; ruling R2, until plan 6c's
-  // record): the screen pages change them and hand them to `screen` (set_watched).
+  // NVS `display`, where plan 6b kept the Home Assistant choices (display/model/ha_choices.h). They live in the
+  // `ha_settings` record now: a normal start moves them there once (app/service/ha_settings_controller.h, ruling R27)
+  // and never erases the old keys.
   shared::KvStore& display_store;
   // The time a new record gets (app/model/record_time_source.h).
   std::function<journal::RecordTime()> record_time;

@@ -63,7 +63,8 @@ Worked out every second and on every change; the board is given a level only whe
   never starts them.
 - Every value is the device's own (NVS `display`), never a record: the web app never sets the screen (REQUIREMENTS
   Y11; spec 6b "Settings"). The screen settings' writes are not checked (as esp32-music-display): a failed one lasts until
-  a restart. A failed write of the Home Assistant choices is logged; they stay in use until a restart.
+  a restart. The Home Assistant choices are the exception: they live in the `ha_settings` record (below). A failed save
+  of them is logged and the record's choices are in use again.
 
 ## Light follow
 
@@ -109,8 +110,11 @@ Whether someone is in the room, from the presence sensor: a binary sensor with d
 
 ## Sent again and Home Assistant's status
 
-- `ScreenService` takes a `HaConnection`. The app reads the Home Assistant choices (`read_ha_choices`, NVS `display`)
-  and hands them to `set_watched` at start and on each change; the service never stores them. It watches the presence
+- `ScreenService` takes a `HaConnection`. The app reads the Home Assistant choices from the `ha_settings` record
+  (`app::HaSettingsController`) and hands them to `set_watched` at a normal start and at every change of the record
+  (the device's own pages and a pulled version alike); the service never stores them. Plan 6b kept them in NVS
+  `display`: the first 6c start moves them into the record once (ruling R27: marker `ha_moved`, set only after the
+  save; the old keys are never erased and never read again). It watches the presence
   sensor, the reference light and, while a light is set, `sun.sun` as watcher `display`; a choice changed or cleared
   stops its watch.
 - **Sent again** states (`is_resent`) are values, never an arrival.
@@ -159,9 +163,10 @@ Whether someone is in the room, from the presence sensor: a binary sensor with d
 | `on_if_occupied` | STAY ON WHILE SOMEONE IS THERE (default 0; its row with a sensor, 6b) |
 | `rel_least` | screen floor, 10–100 (default 10) |
 | `rel_light_off` | Screen off when the light is off, `1` / `0` (default 1) |
-| `presence_entity`, `presence_name` | the presence sensor (empty = none; until `ha_settings`, 6c) |
-| `rel_light`, `rel_light_name` | the reference light (empty = none; until `ha_settings`, 6c) |
-| `rel_strongest` | reference max, 1–100 (default 70; until `ha_settings`, 6c) |
+| `presence_entity`, `presence_name` | plan 6b's presence sensor (empty = none); moved into `ha_settings` once, kept |
+| `rel_light`, `rel_light_name` | plan 6b's reference light (empty = none); moved into `ha_settings` once, kept |
+| `rel_strongest` | plan 6b's reference max, 1–100 (default 70); moved into `ha_settings` once, kept |
+| `ha_moved` | `1` once the three above are saved in the `ha_settings` record (the move never runs again) |
 
 Any other stored value reads as the default. `erase-user-data` erases the namespace.
 

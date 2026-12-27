@@ -4,7 +4,6 @@
 #include <utility>
 
 #include "display/model/screen_timeout.h"
-#include "display/model/ha_choices.h"
 #include "display/ui/presence_views.h"
 #include "display/ui/screen_views.h"
 #include "home_assistant/ui/ha_view.h"
@@ -24,7 +23,8 @@ constexpr uint32_t kWriteAfterMs = 1500;  // after the last tap
 
 }  // namespace
 
-SettingsController::SettingsController(const AppPorts& ports, Hooks hooks) : ports_(ports), hooks_(std::move(hooks)) {}
+SettingsController::SettingsController(const AppPorts& ports, const HaSettingsController& ha_settings, Hooks hooks)
+    : ports_(ports), ha_settings_(ha_settings), hooks_(std::move(hooks)) {}
 
 SettingsController::~SettingsController() { *alive_ = false; }
 
@@ -72,8 +72,7 @@ settings::ui::SettingsView SettingsController::make_view() {
                   .can_shorten_timeout = screen.can_shorten_timeout,
                   .can_lengthen_timeout = screen.can_lengthen_timeout,
                   .sleep = screen.sleep,
-                  .presence_sensor = display::ui::make_presence_sensor_row_text(
-                      display::read_ha_choices(shared::SettingsStore{ports_.display_store})),
+                  .presence_sensor = display::ui::make_presence_sensor_row_text(ha_settings_.get_choices()),
                   .notice = screen.notice,
                   .is_auto_dim_warn = !screen.notice.empty()};
   input.version = ui_kit::get_version_text();

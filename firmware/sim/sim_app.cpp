@@ -3,6 +3,7 @@
 
 #include <cstdlib>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -18,11 +19,11 @@
 #include "demo/demo_training.h"
 #include "demo/demo_wifi_radio.h"
 #include "demo/memory_journal_files.h"
+#include "display/model/display_settings.h"
 #include "display/model/ha_choices.h"
 #include "display/service/screen_service.h"
 #include "history/service/load_training.h"
 #include "home_assistant/model/ha_session.h"
-#include "home_assistant/model/ha_settings_record.h"
 #include "home_assistant/service/ha_media_source.h"
 #include "home_assistant/service/ha_service.h"
 #include "journal/service/inline_journal_writer.h"
@@ -153,6 +154,23 @@ void open_sim_training(AppRun& run, const AppStart& start, bool is_read_only) {
   files.set_failing(start.is_journal_failing);
 }
 
+// The choices as plan 6b left them in NVS `display` on a board not yet started on 6c: the app's start moves them into
+// the ha_settings record (app/service/ha_settings_controller.h), so every scenario that sets them runs the move.
+void write_moved_from_choices(shared::KvStore& store, const display::HaChoices& choices) {
+  shared::SettingsStore settings{store};
+  const auto write_entity = [&settings](const shared::Setting<std::string>& id_setting,
+                                        const shared::Setting<std::string>& name_setting,
+                                        const std::optional<home_assistant::EntityOption>& option) {
+    return settings.write_setting(id_setting, option ? std::string(option->entity_id) : std::string()) &&
+           settings.write_setting(name_setting, option ? std::string(option->name) : std::string());
+  };
+  if (!write_entity(display::kPresenceEntitySetting, display::kPresenceNameSetting, choices.presence) ||
+      !write_entity(display::kReferenceLightEntitySetting, display::kReferenceLightNameSetting, choices.light) ||
+      !settings.write_setting(display::kReferenceMaxSetting, choices.reference_max_pct)) {
+    set_sim_scenario_failed("sim app: the Home Assistant choices were not written");
+  }
+}
+
 }  // namespace
 
 void stop_sim_app() {
@@ -243,8 +261,7 @@ void start_sim_app(const AppStart& start) {
     run.media = std::make_unique<media::NoMediaSource>();
   } else {
     auto ha_media = std::make_unique<home_assistant::HaMediaSource>(*run.ha, *run.time, loop);
-    ha_media->set_player(home_assistant::read_ha_settings(run.training->get_state().ha_settings).media_player);
-    run.ha_media = ha_media.get();
+    run.ha_media = ha_media.get();  // the record's player comes through AppPorts::set_media_player
     run.media = std::move(ha_media);
   }
   shared::KvStore& display_store =
@@ -258,11 +275,7 @@ void start_sim_app(const AppStart& start) {
       [] { return static_cast<int64_t>(lv_display_get_inactive_time(nullptr)); },
       [] { return app_run && app_run->clock_service->is_known(); },
       [] { return app_run ? local_time::to_stockholm(app_run->time->get_unix_s()).minute_of_day : 0; });
-  if (start.ha_choices) {
-    shared::SettingsStore display_settings{run.display_values};
-    (void)display::write_ha_choices(display_settings, *start.ha_choices);
-  }
-  run.screen->set_watched(display::read_ha_choices(shared::SettingsStore{display_store}));  // as app_main
+  if (start.ha_choices) write_moved_from_choices(run.display_values, *start.ha_choices);
   shared::KvStore& trigger_store =
       is_read_only ? static_cast<shared::KvStore&>(run.trigger_read_only) : run.trigger_values;
   run.triggers = std::make_unique<trigger::TriggerService>(*run.ha, trigger_store, loop);
@@ -277,6 +290,10 @@ void start_sim_app(const AppStart& start) {
                   .wall_clock = *run.time,
                   .training = *run.training,
                   .media = *run.media,
+                  .set_media_player =
+                      [](std::optional<home_assistant::EntityOption> player) {
+                        if (app_run && app_run->ha_media) app_run->ha_media->set_player(std::move(player));
+                      },
                   .sync = *run.sync,
                   .home_assistant = *run.ha,
                   .on_ha_status =

@@ -8,6 +8,7 @@
 #include <optional>
 
 #include "app/app.h"
+#include "app/service/ha_settings_controller.h"
 #include "display/ui/screen_views.h"
 #include "history/model/training_settings.h"
 #include "lvgl.h"
@@ -29,7 +30,9 @@ class SettingsController {
     std::function<void(display::ui::ScreenPage)> open_screen_page = {};
   };
 
-  SettingsController(const AppPorts& ports, Hooks hooks);
+  // ha_settings: the Home Assistant settings the SCREEN rows show (the presence sensor); AppController's, which
+  // outlives this.
+  SettingsController(const AppPorts& ports, const HaSettingsController& ha_settings, Hooks hooks);
   ~SettingsController();
   SettingsController(const SettingsController&) = delete;
   SettingsController& operator=(const SettingsController&) = delete;
@@ -53,6 +56,7 @@ class SettingsController {
   void keep_scroll();
 
   AppPorts ports_;
+  const HaSettingsController& ha_settings_;
   Hooks hooks_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   lv_obj_t* content_ = nullptr;

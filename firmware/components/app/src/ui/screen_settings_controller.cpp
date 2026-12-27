@@ -8,12 +8,13 @@
 #include "display/model/display_brightness.h"
 #include "display/ui/light_follow_views.h"
 #include "home_assistant/ui/entity_picker_page.h"
-#include "shared/model/setting.h"
+#include "shared/model/error.h"
 
 namespace app::ui {
 
-ScreenSettingsController::ScreenSettingsController(const AppPorts& ports, Hooks hooks)
-    : ports_(ports), hooks_(std::move(hooks)), picker_source_(ports_.home_assistant) {}
+ScreenSettingsController::ScreenSettingsController(const AppPorts& ports, HaSettingsController& ha_settings,
+                                                   Hooks hooks)
+    : ports_(ports), ha_settings_(ha_settings), hooks_(std::move(hooks)), picker_source_(ports_.home_assistant) {}
 
 ScreenSettingsController::~ScreenSettingsController() {
   *alive_ = false;
@@ -74,21 +75,17 @@ void ScreenSettingsController::open_brightness() {
   if (hooks_.on_page) hooks_.on_page(lv_obj_get_child(brightness_.screen, 0));
 }
 
-display::HaChoices ScreenSettingsController::read_choices() const {
-  return display::read_ha_choices(shared::SettingsStore{ports_.display_store});
-}
+display::HaChoices ScreenSettingsController::read_choices() const { return ha_settings_.get_choices(); }
 
 void ScreenSettingsController::write_choices(const std::function<void(display::HaChoices&)>& change) {
-  // While a page of them shows its choices are the ones in use (a write that failed included), else NVS's.
-  const bool is_choices_page = light_follow_.screen != nullptr || presence_sensor_.screen != nullptr;
-  display::HaChoices choices = is_choices_page ? choices_ : read_choices();
-  change(choices);
-  choices_ = choices;
-  shared::SettingsStore settings{ports_.display_store};
-  if (!display::write_ha_choices(settings, choices) && ports_.log) {
-    ports_.log("screen: Home Assistant choices not saved");
-  }
-  ports_.screen.set_watched(choices);  // in use until the next start even when not saved
+  // In use at once (the screen too); a failed save puts the record's back, so the page shows them again.
+  ha_settings_.change_choices(change, [this, alive = std::weak_ptr<bool>(alive_)](shared::Result<void> result) {
+    if (alive.expired() || result) return;
+    if (ports_.log) ports_.log("screen: Home Assistant choices not saved");
+    choices_ = read_choices();
+    refresh();
+  });
+  choices_ = read_choices();
 }
 
 void ScreenSettingsController::open_picker(const home_assistant::PickerSpec& spec,
