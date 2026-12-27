@@ -515,8 +515,11 @@ test('the pill leads back to the session from Stats', async () => {
   await expect(heading('Routine B')).toBeVisible();
 
   // A dumbbell's weight opens its load.
-  const anyDone = [0, 1, 2, 3].map((done) => words.rowLabel(dumbbell, null, done, 3, false));
-  await page.getByRole('button', { name: new RegExp(`^(${anyDone.join('|')})$`) }).click();
+  // It is the shown row when the walk's reorder put it first.
+  const anyState = [false, true].flatMap((shown) =>
+    [0, 1, 2, 3].map((done) => words.rowLabel(dumbbell, null, done, 3, shown)),
+  );
+  await page.getByRole('button', { name: new RegExp(`^(${anyState.join('|')})$`) }).click();
   // Its words up to the weight, whatever that is.
   const [load] = words.dumbbell.open('|').split('|');
   await page.getByRole('button', { name: new RegExp(`^${load}`) }).click();
