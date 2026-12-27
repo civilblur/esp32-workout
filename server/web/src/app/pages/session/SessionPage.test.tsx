@@ -318,10 +318,10 @@ test('below 900 px the state that is the title stands in the bar', async () => {
   expect(heading.closest('[data-part="bar"]')).toHaveAttribute('data-title-placement', 'bar');
 });
 
-test('over plain HTTP the form says the screen may sleep', async () => {
+test('over plain HTTP, where the screen cannot be kept on, the page says nothing of it', async () => {
   vi.stubGlobal('isSecureContext', false);
   await open();
-  expect(screen.getByText(words.screenMaySleep)).toBeInTheDocument();
+  expect(screen.queryByText(/screen may sleep/i)).not.toBeInTheDocument();
 });
 
 test('a browser that keeps the screen on says nothing of it', async () => {
@@ -331,7 +331,7 @@ test('a browser that keeps the screen on says nothing of it', async () => {
   Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true });
   await open();
   expect(request).toHaveBeenCalledWith('screen');
-  expect(screen.queryByText(words.screenMaySleep)).not.toBeInTheDocument();
+  expect(screen.queryByText(/screen may sleep/i)).not.toBeInTheDocument();
   delete (navigator as { wakeLock?: unknown }).wakeLock;
 });
 

@@ -40,6 +40,37 @@ test("labels that have room keep the mockup's one line", () => {
   expect(labels([2500]).map((label) => label.y)).toEqual([186, 186]);
 });
 
+/** The drawing's handle bracket and its label. */
+function handleBracket(handleG: number, sidePlatesG: number[]) {
+  const { container } = render(
+    <SbProvider>
+      <DumbbellDrawing handleG={handleG} sidePlatesG={sidePlatesG} />
+    </SbProvider>,
+  );
+  const side = container.querySelector('[data-part="side-brackets"]');
+  const bracket = container.querySelector('[data-part="handle-bracket"]');
+  return {
+    path: bracket?.querySelector('path')?.getAttribute('d'),
+    pathClass: bracket?.querySelector('path')?.getAttribute('class'),
+    label: bracket?.querySelector('text')?.textContent,
+    sideClass: side?.getAttribute('class'),
+  };
+}
+
+test('a bracket spans the grip, between the inner collars, and says what the handle weighs', () => {
+  const drawn = handleBracket(1250, [2500, 1250]);
+  // Under the grip (x 200 to 320), its ticks pointing up at it, as the side brackets point at their plates.
+  expect(drawn.path).toBe('M200 120v4h120v-4');
+  expect(drawn.pathClass).toBe(drawn.sideClass);
+  expect(drawn.label).toBe('HANDLE 1.25 KG');
+});
+
+test('a bare handle has its bracket too', () => {
+  const drawn = handleBracket(2000, []);
+  expect(drawn.path).toBe('M200 120v4h120v-4');
+  expect(drawn.label).toBe('HANDLE 2 KG');
+});
+
 describe('the plates move when the load changes', () => {
   interface Played {
     on: Element;

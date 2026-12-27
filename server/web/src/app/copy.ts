@@ -383,7 +383,8 @@ export const copy = {
         ? `One dumbbell: a ${handleKg} kg handle with no plates`
         : `One dumbbell: a ${handleKg} kg handle with ${plates} kg plates on each side, heaviest nearest the grip`,
     drawingList: (first: string, last: string) => `${first} and ${last}`,
-    drawingHandle: 'HANDLE',
+    /** Under the handle's bracket in the drawing: what the grip weighs. */
+    drawingHandleWeight: (kg: string) => `HANDLE ${kg} KG`,
     drawingSide: (kg: string) => `${kg} KG`,
     saveLabel: 'Save the equipment',
   },
@@ -507,7 +508,6 @@ export const copy = {
       `${spokenTime(leftS)} until set ${set}, of a ${spokenRest(totalS)} rest`,
     restOver: (overS: number, set: number) => `Rest over ${spokenTime(overS)} ago, set ${set} is up`,
     tapForAlarm: 'Tap anywhere to hear the rest alarm.',
-    screenMaySleep: 'The screen may sleep. Open the app at its https:// address to keep it on.',
     notKeptOffline: "This browser can't keep sets while offline.",
     howTo: {
       open: (name: string) => `How to do ${name.toLowerCase()}: picture, note and steps`,

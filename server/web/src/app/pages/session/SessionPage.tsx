@@ -29,7 +29,8 @@ export function SessionPage({ route }: { route: SessionRoute }) {
   const { durable } = useOutboxState();
   // Here, not in the form: a change of width draws the form anew, and must not set the alarm anew.
   const { needsTap } = useRestAlarm(model.rest?.endMs ?? null, model.restAlarm, model.restAlarmStopS);
-  const wakeLock = useWakeLock(model.ready && !model.gone);
+  // The screen stays on where the browser allows it; where it does not, nothing is said (owner 2026-12-27).
+  useWakeLock(model.ready && !model.gone);
   // Here, as the alarm: a change of width draws the form anew, and must not close a layer. The exercise it was opened
   // for: should a refresh select another, the layer is gone and USE cannot change that one.
   const [opened, setOpened] = useState<{ layer: SessionLayer; exerciseId: string; unpin: () => void } | null>(null);
@@ -48,8 +49,7 @@ export function SessionPage({ route }: { route: SessionRoute }) {
     opened?.unpin();
     setOpened(null);
   };
-  const maySleep = wakeLock === 'unavailable';
-  const formProps = { model, needsTap, maySleep, tabOnly: !durable, layer, onOpenLayer: openLayer };
+  const formProps = { model, needsTap, tabOnly: !durable, layer, onOpenLayer: openLayer };
   return (
     <SbPage
       // A routine the records don't hold (only a running session's can be missing): its state is the title.

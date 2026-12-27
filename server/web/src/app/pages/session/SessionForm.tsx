@@ -28,8 +28,6 @@ export interface SessionFormProps {
   list?: ReactNode;
   /** The rest alarm waits for a tap to be heard. */
   needsTap: boolean;
-  /** No screen wake lock can be had here (plain HTTP). */
-  maySleep: boolean;
   /** This browser keeps no outbox: what waits goes with the tab. */
   tabOnly: boolean;
   /** The layer open over the page. */
@@ -45,7 +43,7 @@ const STACK = 'flex h-full flex-col [@container_session-room_(height<27rem)]:h-a
 /** In the short room the form goes first. */
 const STACKED_FORM = 'flex flex-none flex-col p-sb-md pb-0 [@container_session-room_(height<27rem)]:-order-1';
 
-export function SessionForm({ model, wide, list, needsTap, maySleep, tabOnly, layer, onOpenLayer }: SessionFormProps) {
+export function SessionForm({ model, wide, list, needsTap, tabOnly, layer, onOpenLayer }: SessionFormProps) {
   const titleId = useId();
   const weightId = useId();
   const repsId = useId();
@@ -200,11 +198,6 @@ export function SessionForm({ model, wide, list, needsTap, maySleep, tabOnly, la
           )
         }
       />
-      {maySleep && (
-        <SbText as="p" variant="body" tone="description">
-          {words.screenMaySleep}
-        </SbText>
-      )}
       {tabOnly && (
         <SbText as="p" variant="body" tone="description">
           {words.notKeptOffline}

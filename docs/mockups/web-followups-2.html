@@ -175,6 +175,23 @@
   <div><p class="cap">TRAINING, wide, ALARM STOPS AFTER open</p><div class="app" id="settings" style="width:900px;height:420px"></div></div>
 </div>
 
+<!-- 7 ------------------------------------------------------------------------------------------------------------>
+<h2>7. The dumbbell drawing: a bracket for the handle</h2>
+<div class="notes"><ul>
+  <li>Owner: "the handle has brackets to show total weight of the sides, but it doesn't have a bracket to say the size
+    of the handle in the preview". In DUMBBELL LOAD and Equipment's LOAD A DUMBBELL.</li>
+  <li>Under the grip, from inner collar to inner collar, a bracket like the side brackets (the 1 px line colour, 4 px
+    ticks) with its ticks pointing up at the grip, and under it HANDLE and the handle's weight (the side labels' style:
+    12 px, 500, tracked, dim). It replaces the plain HANDLE word that stood there.</li>
+  <li>It never meets a plate or a plate's weight: the plates stay outside the collars however they slide, and their
+    weights sit lower, under the plates. It stays put while the plates move, and shows on a bare handle too.</li>
+  <li>Web only for now; the board's drawing gets its twin in a firmware follow-up.</li>
+</ul></div>
+<div class="boards">
+  <div><p class="cap">2.5 + 1.25 a side, 1.25 kg handle</p><div class="app" id="db-loaded" style="width:520px;height:196px"></div></div>
+  <div><p class="cap">Bare 2 kg handle</p><div class="app" id="db-bare" style="width:520px;height:196px"></div></div>
+</div>
+
 <script>
 const ICON = {
   dumbbell: 'M3 9v6M6.5 6v12M17.5 6v12M21 9v6M6.5 12h11',
@@ -396,6 +413,37 @@ document.getElementById('settings').innerHTML = `
           ${['5 s', '10 s', '30 s', 'When tapped'].map((n) => `<div class="opt ${n === '10 s' ? 'sel' : ''}"><span class="v">${n}</span>${n === '10 s' ? icon('check') : ''}</div>`).join('')}
         </div>
   ${tag('A: new, beside REST ALARM', 470, 196)}`;
+
+// 7. The dumbbell drawing (DumbbellDrawing.tsx's geometry)
+const drawing = (handleKg, side) => {
+  const widthOf = (g) => (g >= 2500 ? 16 : g >= 1000 ? 13 : 10);
+  const heightOf = (g) => Math.min(120, 50 + 28 * (g / 1000));
+  let out = 0;
+  const plates = side.map((g) => { const w = widthOf(g); const p = { g, x: 189 - out - w, w }; out += w + 8; return p; });
+  const outer = plates.length ? Math.min(...plates.map((p) => p.x)) : null;
+  const shaft = Math.min(112, (outer ?? 136) - 24);
+  const sum = side.reduce((a, b) => a + b, 0) / 1000;
+  const lineC = 'var(--on)';
+  let svg = `<svg viewBox="0 0 520 196" width="520" height="196" style="font-family:Saira">`;
+  if (outer !== null) {
+    for (const x of [(outer + 189) / 2, 520 - (outer + 189) / 2]) svg += `<text x="${x}" y="20" text-anchor="middle" font-size="12" font-weight="500" letter-spacing="1.7" fill="var(--dim)">${sum} KG</text>`;
+    svg += `<path d="M${outer} 32v-4h${189 - outer}v4M331 32v-4h${189 - outer}v4" fill="none" stroke="var(--line)"/>`;
+  }
+  svg += `<path d="M${shaft} 96H196M${shaft} 104H196M324 96H${520 - shaft}M324 104H${520 - shaft}M${shaft} 96V104M${520 - shaft} 96V104" fill="none" stroke="${lineC}"/>`;
+  svg += `<rect x="200" y="93" width="120" height="14" fill="var(--surface)" stroke="${lineC}"/>`;
+  svg += `<path d="M215 93v14M230 93v14M245 93v14M260 93v14M275 93v14M290 93v14M305 93v14" stroke="var(--off)"/>`;
+  svg += `<rect x="192" y="84" width="8" height="32" fill="var(--surface)" stroke="${lineC}"/><rect x="320" y="84" width="8" height="32" fill="var(--surface)" stroke="${lineC}"/>`;
+  for (const p of plates) for (const x of [p.x, 520 - p.x - p.w]) {
+    const h = heightOf(p.g);
+    svg += `<rect x="${x}" y="${100 - h / 2}" width="${p.w}" height="${h}" fill="rgb(95 212 230 / 0.12)" stroke="var(--accent)"/>`;
+    svg += `<text x="${x + p.w / 2}" y="186" text-anchor="middle" font-size="12" font-weight="500" fill="var(--on)">${p.g / 1000}</text>`;
+  }
+  svg += `<path d="M200 120v4h120v-4" fill="none" stroke="var(--line)"/>`;
+  svg += `<text x="260" y="140" text-anchor="middle" font-size="12" font-weight="500" letter-spacing="1.7" fill="var(--dim)">HANDLE ${handleKg} KG</text>`;
+  return svg + '</svg>';
+};
+document.getElementById('db-loaded').innerHTML = drawing(1.25, [2500, 1250]) + tag('A: new, under the grip', 300, 150);
+document.getElementById('db-bare').innerHTML = drawing(2, []);
 </script>
 </body>
 </html>

@@ -349,6 +349,11 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
   plates, what is short, the other load) change at once. Only transform and opacity, played by the Web Animations
   API. On a phone the slide is shorter where a full sleeve leaves less room in the view, and the view never narrows
   while the drawing is shown (a heavier load can widen it once, at the tap).
+  The handle has its own bracket (owner 2026-12-27: "the handle has brackets to show total weight of the sides, but it
+  doesn't have a bracket to say the size of the handle"): under the grip, from inner collar to inner collar, its ticks
+  pointing up at it as the side brackets' point at their plates, the same line and label style, labelled
+  `HANDLE 1.25 KG`. It stands still (the plates stay outside the collars) and shows on a bare handle too. Web first;
+  the board's twin is a firmware follow-up.
 - **Scan line** (the one named exception in length): on the app's first load, one thin accent line runs once down the
   content, 600 ms, and is gone for good. No grid backdrop: the page's only gradients are those above ("Gradients"),
   and the charts have grids of their own.
