@@ -514,7 +514,6 @@ extern "C" void app_main() {
                     .record_count = record_count,
                     .ha_notifier = is_safe_start ? nullptr : &device->ha_notifier,
                     .rest_alarm = is_safe_start ? nullptr : &device->rest_alarm,
-
                     .changes = &device->changes});
     ESP_LOGI(kLogTag, "app started; free heap %u, %s", static_cast<unsigned>(esp_get_free_heap_size()),
              is_safe_start ? "safe start" : "live Wi-Fi, SNTP clock");
