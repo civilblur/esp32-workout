@@ -57,6 +57,7 @@ button{cursor:pointer}
     </aside>
   </sc-if>
 
+  <sc-if value="{{editorPage}}" hint-placeholder-val="{{ true }}">
   <!-- ===== the page: one scroll (the content), its header stays at the top ===== -->
   <main style="flex: 1; min-width: 0; box-sizing: border-box; padding: 24px {{padX}}px; display: flex; flex-direction: column; gap: 24px; overflow: hidden">
     <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 24px; padding-bottom: 16px; border-bottom: 1px solid {{c.line}}">
@@ -103,6 +104,170 @@ button{cursor:pointer}
       </sc-if>
     </div>
   </main>
+  </sc-if>
+
+  <!-- ===== a session at 900 to 1279 px (state session, 1024 x 1366): the menu rail, the session page, and the media
+       bar at the window's foot beside the rail (the rail is this width's navigation: no tab bar to sit above). The bar is
+       the tablet's: under 1280 px the trigger labels don't fit beside the song and VOLUME (the rail's narrowest page is
+       804 px), so it has the WORKOUT MUSIC button alone, glyph only, as the phone and the board's session bar; every
+       other part as the wide bar (WebSession.dc.html, its states there). Tablet rule (owner
+       2026-12-27, orchestrator's ruling): the media bar shows while a session runs, on every page (it takes nobody's
+       place here), and is gone when none runs: the other states of this board are outside a session, so they have
+       none. The rail marks DASHBOARD: the session page is under HOME, as on the phone. -->
+  <sc-if value="{{sessionRail}}" hint-placeholder-val="{{ false }}">
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <main style="flex: 1; min-height: 0; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 24px; overflow: hidden">
+      <header style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-bottom: 16px; border-bottom: 1px solid {{c.line}}">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.accentText}}">IN PROGRESS</span>
+          <h1 style="margin: 0; font-size: 18px; font-weight: 400; line-height: 24px">Routine B</h1>
+        </div>
+        <div role="radiogroup" aria-label="Variant" style="display: flex; border: 1px solid {{c.line}}">
+          <button type="button" role="radio" aria-checked="true" style="height: 44px; min-width: 64px; border: none; background: {{c.accentFill}}; color: {{c.accentText}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">B1</button>
+          <button type="button" role="radio" aria-checked="false" style="height: 44px; min-width: 64px; border: none; background: none; color: {{c.dim}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">B2</button>
+        </div>
+      </header>
+      <div style="display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); gap: 24px; align-items: start">
+        <section aria-label="EXERCISES" style="border: 1px solid {{c.line}}; padding: 16px 0 8px; display: flex; flex-direction: column">
+          <span style="padding: 0 16px 8px; font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">EXERCISES</span>
+          <sc-for list="{{sRows}}" as="r" hint-placeholder-count="7">
+            <div style="height: 56px; box-sizing: border-box; padding: 0 16px 0 14px; border-left: 2px solid {{r.mark}}; background: {{r.bg}}; display: flex; align-items: center; justify-content: space-between; gap: 12px">
+              <span style="font-size: 18px; color: {{r.color}}">{{r.name}}</span>
+              <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">{{r.tag}}</span>
+            </div>
+          </sc-for>
+        </section>
+        <section aria-label="SHOULDER PRESS" style="border: 1px solid {{c.line}}; padding: 24px; display: flex; flex-direction: column; gap: 24px">
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <span style="font-size: 32px; font-weight: 300; letter-spacing: 0.04em; line-height: 40px">SHOULDER PRESS</span>
+            <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.accentText}}">SET 2 OF 3</span>
+          </div>
+          <div style="display: flex; gap: 32px">
+            <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">WEIGHT</span><span style="font-size: 40px; font-weight: 300; line-height: 48px">8<span style="font-size: 15px; color: {{c.dim}}"> kg</span></span></div>
+            <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">REPS</span><span style="font-size: 40px; font-weight: 300; line-height: 48px">10</span></div>
+          </div>
+          <button type="button" style="height: 56px; border: 1px solid {{c.accent}}; background: {{c.accentFade}}; color: {{c.accentText}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">LOG SET 2</button>
+        </section>
+      </div>
+    </main>
+  <div role="region" aria-label="Music" style="height: 64px; flex-shrink: 0; box-sizing: border-box; border-top: 1px solid {{c.line}}; background: {{c.bg}}; padding: 0 24px 0 12px; display: flex; align-items: center; gap: 16px">
+    <div style="flex-shrink: 0; display: flex; align-items: center; gap: 4px">
+      <button type="button" aria-label="Previous track" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; background: none; color: {{m.skip}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6v12M18 6l-9 6 9 6z"></path></svg></button>
+      <button type="button" aria-label="{{m.toggleLabel}}" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; background: none; position: relative; color: {{m.icon}}">
+        <svg width="44" height="44" viewBox="0 0 40 40" aria-hidden="true" style="position: absolute; inset: 0">
+          <circle cx="20" cy="20" r="18" fill="none" stroke="{{c.off}}" stroke-width="2"></circle>
+          <sc-if value="{{m.on}}" hint-placeholder-val="{{ true }}"><path d="M20 2 A18 18 0 1 1 14.28 37.07" fill="none" stroke="{{c.accent}}" stroke-width="2"></path></sc-if>
+          <circle cx="20" cy="20" r="14" fill="{{m.fill}}" stroke="{{m.line}}" stroke-width="1"></circle>
+        </svg>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="position: absolute; left: 14px; top: 14px"><path d="{{m.toggleIcon}}"></path></svg>
+      </button>
+      <button type="button" aria-label="Next track" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; background: none; color: {{m.skip}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M18 6v12M6 6l9 6-9 6z"></path></svg></button>
+    </div>
+    <div role="status" style="flex: 1 1 0; min-width: 8rem; display: flex; flex-direction: column; line-height: 20px">
+      <sc-if value="{{m.words}}" hint-placeholder-val="{{ true }}">
+        <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{m.first}}</span>
+        <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{m.secondColor}}">{{m.second}}</span>
+      </sc-if>
+      <sc-if value="{{m.message}}" hint-placeholder-val="{{ false }}">
+        <span style="color: {{m.why.color}}">{{m.why.text}}</span>
+      </sc-if>
+    </div>
+    <sc-if value="{{m.wm}}" hint-placeholder-val="{{ true }}">
+      <button type="button" aria-label="{{m.wmAria}}" aria-busy="{{m.wmBusy}}" style="width: 48px; height: 48px; flex-shrink: 0; box-sizing: border-box; padding: 0; border: 1px solid {{m.wmBorder}}; background: {{m.wmBg}}; color: {{m.wmColor}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{m.wmGlyph}}"></path></svg></button>
+    </sc-if>
+    <div style="flex-shrink: 0; display: flex; align-items: center; gap: 12px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{m.volColor}}" stroke-width="1.5" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"></path><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"></path></svg>
+      <div style="position: relative; width: 96px; height: 44px; box-sizing: border-box; padding-bottom: 12px; display: flex; align-items: flex-end; gap: 2px">
+        <sc-for list="{{m.vol}}" as="v" hint-placeholder-count="16"><span aria-hidden="true" style="flex: 1 1 0; height: {{v.h}}px; background: {{v.bg}}"></span></sc-for>
+        <input type="range" min="0" max="100" value="45" aria-label="Volume" aria-disabled="{{m.off}}" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
+      </div>
+      <span style="width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: {{m.volColor}}">{{m.volValue}}</span>
+    </div>
+  </div>
+  </div>
+  </sc-if>
+
+  <!-- ===== a session at 600 to 899 px (state session medium, 768 x 1024): phone navigation (RESPONSIVE.md), so the
+       session page has the phone's chevron back (44 x 44, to HOME) and the media bar sits above the tab bar, both shown
+       (owner 2026-12-27). The same bar as at 900 to 1279 px: WORKOUT MUSIC alone, glyph only, and VOLUME. While a session runs, on
+       every page; none running, the tab bar alone. -->
+  <sc-if value="{{sessionMedium}}" hint-placeholder-val="{{ false }}">
+  <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+    <header style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 16px 0 12px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid {{c.line}}">
+      <a href="#" aria-label="Home. The session keeps running" style="width: 44px; height: 44px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: {{c.fg}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></a>
+      <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column">
+        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.accentText}}">IN PROGRESS</span>
+        <span style="line-height: 20px">Routine B</span>
+      </span>
+      <div role="radiogroup" aria-label="Variant" style="display: flex; border: 1px solid {{c.line}}">
+        <button type="button" role="radio" aria-checked="true" style="height: 44px; min-width: 52px; border: none; background: {{c.accentFill}}; color: {{c.accentText}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">B1</button>
+        <button type="button" role="radio" aria-checked="false" style="height: 44px; min-width: 52px; border: none; background: none; color: {{c.dim}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">B2</button>
+      </div>
+    </header>
+    <div style="flex-grow: 1; min-height: 0; border-bottom: 1px solid {{c.line}}; display: flex; flex-direction: column">
+      <sc-for list="{{sRows}}" as="r" hint-placeholder-count="7">
+        <div style="height: 48px; flex-shrink: 0; box-sizing: border-box; padding: 0 24px 0 22px; border-left: 2px solid {{r.mark}}; background: {{r.bg}}; display: flex; align-items: center; justify-content: space-between">
+          <span style="font-size: 16px; color: {{r.color}}">{{r.name}}</span>
+          <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">{{r.tag}}</span>
+        </div>
+      </sc-for>
+    </div>
+    <section aria-label="SHOULDER PRESS" style="flex-shrink: 0; padding: 24px; display: flex; flex-direction: column; gap: 24px">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <span style="font-size: 24px; font-weight: 300; letter-spacing: 0.04em; line-height: 32px">SHOULDER PRESS</span>
+        <span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.accentText}}">SET 2 OF 3</span>
+      </div>
+      <div style="display: flex; gap: 32px">
+        <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">WEIGHT</span><span style="font-size: 40px; font-weight: 300; line-height: 48px">8<span style="font-size: 15px; color: {{c.dim}}"> kg</span></span></div>
+        <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: {{c.dim}}">REPS</span><span style="font-size: 40px; font-weight: 300; line-height: 48px">10</span></div>
+      </div>
+      <button type="button" style="height: 56px; border: 1px solid {{c.accent}}; background: {{c.accentFade}}; color: {{c.accentText}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">LOG SET 2</button>
+    </section>
+  <div role="region" aria-label="Music" style="height: 64px; flex-shrink: 0; box-sizing: border-box; border-top: 1px solid {{c.line}}; background: {{c.bg}}; padding: 0 24px 0 12px; display: flex; align-items: center; gap: 16px">
+    <div style="flex-shrink: 0; display: flex; align-items: center; gap: 4px">
+      <button type="button" aria-label="Previous track" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; background: none; color: {{m.skip}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6v12M18 6l-9 6 9 6z"></path></svg></button>
+      <button type="button" aria-label="{{m.toggleLabel}}" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; background: none; position: relative; color: {{m.icon}}">
+        <svg width="44" height="44" viewBox="0 0 40 40" aria-hidden="true" style="position: absolute; inset: 0">
+          <circle cx="20" cy="20" r="18" fill="none" stroke="{{c.off}}" stroke-width="2"></circle>
+          <sc-if value="{{m.on}}" hint-placeholder-val="{{ true }}"><path d="M20 2 A18 18 0 1 1 14.28 37.07" fill="none" stroke="{{c.accent}}" stroke-width="2"></path></sc-if>
+          <circle cx="20" cy="20" r="14" fill="{{m.fill}}" stroke="{{m.line}}" stroke-width="1"></circle>
+        </svg>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="position: absolute; left: 14px; top: 14px"><path d="{{m.toggleIcon}}"></path></svg>
+      </button>
+      <button type="button" aria-label="Next track" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; background: none; color: {{m.skip}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M18 6v12M6 6l9 6-9 6z"></path></svg></button>
+    </div>
+    <div role="status" style="flex: 1 1 0; min-width: 8rem; display: flex; flex-direction: column; line-height: 20px">
+      <sc-if value="{{m.words}}" hint-placeholder-val="{{ true }}">
+        <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{m.first}}</span>
+        <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{m.secondColor}}">{{m.second}}</span>
+      </sc-if>
+      <sc-if value="{{m.message}}" hint-placeholder-val="{{ false }}">
+        <span style="color: {{m.why.color}}">{{m.why.text}}</span>
+      </sc-if>
+    </div>
+    <sc-if value="{{m.wm}}" hint-placeholder-val="{{ true }}">
+      <button type="button" aria-label="{{m.wmAria}}" aria-busy="{{m.wmBusy}}" style="width: 48px; height: 48px; flex-shrink: 0; box-sizing: border-box; padding: 0; border: 1px solid {{m.wmBorder}}; background: {{m.wmBg}}; color: {{m.wmColor}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{m.wmGlyph}}"></path></svg></button>
+    </sc-if>
+    <div style="flex-shrink: 0; display: flex; align-items: center; gap: 12px">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{m.volColor}}" stroke-width="1.5" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"></path><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"></path></svg>
+      <div style="position: relative; width: 96px; height: 44px; box-sizing: border-box; padding-bottom: 12px; display: flex; align-items: flex-end; gap: 2px">
+        <sc-for list="{{m.vol}}" as="v" hint-placeholder-count="16"><span aria-hidden="true" style="flex: 1 1 0; height: {{v.h}}px; background: {{v.bg}}"></span></sc-for>
+        <input type="range" min="0" max="100" value="45" aria-label="Volume" aria-disabled="{{m.off}}" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
+      </div>
+      <span style="width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: {{m.volColor}}">{{m.volValue}}</span>
+    </div>
+  </div>
+    <nav aria-label="Main" style="height: 64px; flex-shrink: 0; box-sizing: border-box; border-top: 1px solid {{c.line}}; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
+        <a href="#" aria-current="{{t.current}}" style="margin-top: -1px; border-top: 2px solid {{t.mark}}; color: {{t.color}}; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.04em">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{t.icon}}"></path></svg>
+          <span>{{t.label}}</span>
+        </a>
+      </sc-for>
+    </nav>
+  </div>
+  </sc-if>
+
 
   <!-- ===== the editor panel: a layer from the right over the list ===== -->
   <sc-if value="{{panel}}" hint-placeholder-val="{{ false }}">
@@ -158,14 +323,14 @@ button{cursor:pointer}
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["portrait","landscape","panel","routinePanel","menu"],"default":"portrait"},"$preview":{"width":1414,"height":1414}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["portrait","landscape","panel","routinePanel","menu","session","session medium"],"default":"portrait"},"$preview":{"width":1414,"height":1414}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark';
     const dark = theme === 'dark';
     const c = dark
-      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', scrim: 'rgba(11,16,22,0.72)', canvas: '#05080B' }
-      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', scrim: 'rgba(255,255,255,0.72)', canvas: '#E8ECEF' };
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', scrim: 'rgba(11,16,22,0.72)', canvas: '#05080B', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', scrim: 'rgba(255,255,255,0.72)', canvas: '#E8ECEF', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
     c.accentFade = dark
       ? 'linear-gradient(135deg, rgba(95,212,230,0.32) 0px, rgba(95,212,230,0.16) 64px, rgba(95,212,230,0.06) 200px)'
       : 'linear-gradient(135deg, rgba(0,157,191,0.32) 0px, rgba(0,157,191,0.16) 64px, rgba(0,157,191,0.06) 200px)';
@@ -176,9 +341,14 @@ class Component extends DCLogic {
     // panel: 1024 x 1366, menu rail, the exercises: the editor does not fit beside them, so it is a panel from the right.
     // routinePanel: 908 x 1000, menu rail, a routine: the selected exercise as a panel; its SAVE saves the routine.
     // menu: 908 x 1000, the rail's MENU opened: the side menu itself, over the rail.
+    // session: 1024 x 1366, menu rail, a session running: the session page with the media bar at the foot (plan 6e).
+    // session medium: 768 x 1024, phone navigation: the media bar above the tab bar (plan 6e).
     const state = this.props.state ?? 'portrait';
-    const size = { portrait: [1024, 1366], landscape: [1366, 1024], panel: [1024, 1366], routinePanel: [908, 1000], menu: [908, 1000] }[state];
+    const size = { portrait: [1024, 1366], landscape: [1366, 1024], panel: [1024, 1366], routinePanel: [908, 1000], menu: [908, 1000], session: [1024, 1366], 'session medium': [768, 1024] }[state];
     const routine = state === 'portrait' || state === 'routinePanel';
+    const sessionRail = state === 'session';
+    const sessionMedium = state === 'session medium';
+    const inSession = sessionRail || sessionMedium;
 
     const icons = {
       DASHBOARD: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
@@ -188,8 +358,60 @@ class Component extends DCLogic {
       EQUIPMENT: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z',
       SETTINGS: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'
     };
-    const here = routine ? 'ROUTINES' : 'EXERCISES';
+    const here = inSession ? 'DASHBOARD' : routine ? 'ROUTINES' : 'EXERCISES';
     const menu = Object.keys(icons).map((label) => ({ label, short: label, icon: icons[label], color: label === here ? c.accentText : c.dim, mark: label === here ? c.accent : 'transparent', bg: label === here ? c.accentFill : 'transparent', current: label === here ? 'page' : 'false' }));
+
+    // The media bar (owner 2026-12-27; Home Assistant through the server's login, spec 6e). media: playing, paused;
+    // a tap on the workout music trigger: sending, done, failed (6e-7's "not run" line); off: no player (no media
+    // player chosen), unreachable, logged out. Sample triggers (docs/mockups/BRIEF.md): Shuffle playlist, then Workout
+    // music (marked workout music), in their order.
+    const medias = ['playing', 'paused', 'sending', 'done', 'failed', 'no player', 'unreachable', 'logged out'];
+    const media = medias.includes(this.props.media) ? this.props.media : 'playing';
+    const mOn = !['no player', 'unreachable', 'logged out'].includes(media);
+    const connected = media !== 'unreachable' && media !== 'logged out';
+    const tapped = ['sending', 'done', 'failed'].includes(media);
+    const musicGlyph = 'M3 6h11M3 11h11M3 16h6M17 17V6l4-1M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z';
+    const boltGlyph = 'M13 3L5 14h6l-1 7 8-11h-6z';
+    const checkGlyph = 'M5 12l5 5 9-10';
+    const warnGlyph = 'M12 4l9 16H3zM12 10v4M12 17v.5';
+    const said = { sending: ['Sending…', c.dim], done: ['Done', c.fg], failed: ["Can't reach Home Assistant", c.warn] }[media];
+    const why = media === 'unreachable' ? { text: "Can't reach Home Assistant", color: c.warn }
+      : media === 'logged out' ? { text: 'Log in to Home Assistant first', color: c.dim }
+      : { text: 'Choose a media player in Settings', color: c.dim };
+    const tapLook = (hit, idle) => ({
+      icon: hit && media === 'done' ? checkGlyph : hit && media === 'failed' ? warnGlyph : idle,
+      busy: hit && media === 'sending' ? 'true' : 'false',
+      border: hit && media === 'failed' ? c.warn : c.line,
+      bg: hit && media === 'sending' ? c.accentFill : 'none',
+      color: !connected ? c.dim : hit && media === 'failed' ? c.warn : c.fg
+    });
+    const wmLook = tapLook(tapped, musicGlyph);
+    const playing = media !== 'paused';
+    const m = {
+      on: mOn, off: mOn ? 'false' : 'true', skip: mOn ? c.fg : c.off, icon: mOn ? c.accentText : c.off,
+      fill: mOn ? c.accentFill : 'none', line: mOn ? c.accent : c.off,
+      toggleLabel: playing ? 'Pause, playing now, 2:14 of 4:03' : 'Play, paused at 2:14 of 4:03',
+      toggleIcon: playing ? 'M9 6v12M15 6v12' : 'M8 5l11 7-11 7z',
+      words: mOn, message: !mOn, why,
+      // the phone's narrower song place: a failed tap says only why, on up to two lines (the warn glyph on WORKOUT MUSIC ties it)
+      pWords: mOn && media !== 'failed', pMessage: !mOn || media === 'failed',
+      pWhy: media === 'failed' ? { text: "Can't reach Home Assistant", color: c.warn } : why,
+      first: said ? 'Workout music' : 'Midnight City', second: said ? said[0] : 'M83', secondColor: said ? said[1] : c.dim,
+      // the workout music button alone (phone; tablet under 900 px)
+      wm: true, wmAria: 'Workout music, the workout music', wmBusy: wmLook.busy, wmBorder: wmLook.border, wmBg: wmLook.bg,
+      wmColor: wmLook.color, wmGlyph: wmLook.icon,
+      // every trigger button (from 900 px)
+      triggers: [['Shuffle playlist', false], ['Workout music', true]].map(([label, music]) => Object.assign(
+        { label: label.toUpperCase(), aria: music ? label + ', the workout music' : label }, tapLook(tapped && music, music ? musicGlyph : boltGlyph))),
+      // volume 45 % as 16 rising segments (MUSIC's 24, smaller); off: all segments off, no value
+      vol: Array.from({ length: 16 }, (_, k) => ({ h: 4 + k, bg: mOn && k < Math.round(16 * 0.45) ? c.fg : c.off })),
+      volValue: mOn ? '45 %' : '', volColor: mOn ? c.fg : c.off
+    };
+    // the medium frame's tab bar (phone navigation): HOME marked, the session is under it
+    const tabs = [['HOME', icons.DASHBOARD], ['STATS', icons.STATS], ['ROUTINES', icons.ROUTINES], ['EXERCISES', icons.EXERCISES], ['MORE', 'M4 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0zM10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0zM17 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z']]
+      .map(([label, icon]) => ({ label, icon, color: label === 'HOME' ? c.accentText : c.dim, mark: label === 'HOME' ? c.accent : 'transparent', current: label === 'HOME' ? 'page' : 'false' }));
+    const sRows = [['Deadlifts', ''], ['Shoulder press', ''], ['Reverse raises', ''], ['Calf raises', ''], ['Skull crushers', 'B1'], ['Biceps curls', 'B1'], ['Russian twists', 'B1']]
+      .map(([name, tag]) => ({ name, tag, mark: name === 'Shoulder press' ? c.accent : 'transparent', bg: name === 'Shoulder press' ? c.accentFill : 'transparent', color: name === 'Deadlifts' || name === 'Shoulder press' ? c.fg : c.dim }));
 
     const selected = routine ? 'Front squats' : 'Shoulder press';
     const rowsOf = routine
@@ -205,7 +427,7 @@ class Component extends DCLogic {
 
     return {
       c, theme, frameW: size[0], frameH: size[1],
-      rail: state !== 'landscape', side: state === 'landscape', menuOpen: state === 'menu' ? 'true' : 'false',
+      rail: state !== 'landscape' && !sessionMedium, side: state === 'landscape', editorPage: !inSession, sessionRail, sessionMedium, m, tabs, sRows, menuOpen: state === 'menu' ? 'true' : 'false',
       routine, title: routine ? 'ROUTINE A' : 'EXERCISES',
       status: state === 'panel' || state === 'menu' ? '' : 'Unsaved changes',
       pageSave: state === 'portrait' || state === 'landscape' || state === 'routinePanel', exercises: !routine,
@@ -213,7 +435,7 @@ class Component extends DCLogic {
       saveAria: routine ? 'Save Routine A' : 'Save shoulder press', saveText: routine ? 'SAVE ROUTINE' : 'SAVE', panelFields,
       listLabel: routine ? 'EXERCISES IN SESSION ORDER' : '16 EXERCISES',
       editorLabel: routine ? 'SELECTED EXERCISE' : 'EXERCISE', editorName: selected,
-      inline: state === 'landscape', panel: state === 'panel' || routine, menuLayer: state === 'menu',
+      inline: state === 'landscape', panel: state === 'panel' || state === 'portrait' || state === 'routinePanel', menuLayer: state === 'menu',
       menu, rows, fields
     };
   }

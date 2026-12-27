@@ -104,55 +104,207 @@ button{cursor:pointer}
             </div>
           </section>
 
+          <!-- HOME ASSISTANT (spec 6e; GLOSSARY "Web Home Assistant login"): the server's own login to Home Assistant, for
+               the web app only (the media bar, trigger buttons, the lists in these pickers); the device keeps its own.
+               Top: the login, then the choices (the ha_settings and trigger records, under the page's SAVE like TRAINING:
+               one save point per page). LOG IN, VERIFY and LOG OUT act at once (they are not edits).
+               The ha tweak:
+                 connected / connecting / unreachable: STATUS, URL, USER NAME and LOG OUT (status words: Connected,
+                   Connecting, Unreachable in warn). Unreachable: the pickers keep their stored names, off, under
+                   "Can't reach Home Assistant"; "Lists updated" goes.
+                 log out: LOG OUT's confirm (the confirm kind: CANCEL and the action named).
+                 logged out: the LOG IN form (URL, USER NAME, PASSWORD, LOG IN), empty as a first visit finds it. No FIND: the server has no mDNS (spec 6e).
+                   The pickers show their stored names, off, under "Log in to Home Assistant first"; RUNS and ADD TRIGGER
+                   BUTTON too (they need Home Assistant's lists); the rest of the choices still edit.
+                 logging in: the fields off, LOG IN reads LOGGING IN… (off).
+                 wrong login: the line under the field it is about, in warn. The others, from the server's answer:
+                   under URL: 422 bad_url "Type a URL such as http://192.168.1.20:8123"; 503 ha_unreachable "Can't
+                   reach Home Assistant. If the URL has a .local name, try its IP address"; 502 tls_untrusted "Home
+                   Assistant's certificate isn't trusted". Under PASSWORD: 401 wrong_login "Wrong user name or password"; 403
+                   user_not_allowed "User isn't allowed to log in"; 502 ha_refused "Home Assistant refused the login: {0}"
+                   (its own reason; none sent: "Login failed. Try again"); 409 login_running and anything else "Login
+                   failed. Try again". A plain note at the top of the form after a log-out whose file wasn't erased:
+                   "Logged out. The saved login couldn't be erased".
+                 two-factor: TWO-FACTOR CODE with "From your authenticator app", VERIFY and CANCEL (back to the form).
+                   wrong code: "Wrong code" in warn, the code stays to fix (401 wrong_code may try again); 410
+                   login_expired: back to the form with "Login took too long. Try again" under PASSWORD.
+                 env login: the login comes from the server's settings (WORKOUTD_HA_URL, _USERNAME, _PASSWORD in
+                   server/.env; task 6e-1): STATUS, URL, USER NAME and the line "From the server's settings. To log in as
+                   someone else, change them and restart the server." No LOG OUT and no form.
+                 env refused: the server's login was refused, never retried in a loop (6e-1): STATUS Not logged in, URL
+                   and USER NAME from the settings, then why in warn and what to do, dim. Drawn: wrong login. A two-factor
+                   step: "The server's login was refused: Home Assistant asks for a two-factor code" / "Take the login out
+                   of the server's settings and restart the server, then log in here." Can't reach: "The server's login
+                   was refused: Can't reach Home Assistant" / "Check the URL in the server's settings. If it has a .local
+                   name, try its IP address." The pickers as logged out, off, with no line of their own: the refusal above says
+                   why, and there is no form here to log in with. -->
           <section aria-labelledby="h-ha" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
             <div style="flex: 1; display: flex; flex-direction: column; gap: 24px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: {{L.panelPad}}">
               <div style="display: flex; flex-direction: {{L.headDir}}; align-items: {{L.headAlign}}; justify-content: space-between; gap: 4px 16px; padding-right: 16px">
                 <h2 id="h-ha" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">HOME ASSISTANT</h2>
-                <span style="display: flex; align-items: center; gap: 8px; color: {{c.dim}}; font-variant-numeric: tabular-nums">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 4v6h6M20 20v-6h-6M5.5 15a7.5 7.5 0 0 0 13 2.5M18.5 9a7.5 7.5 0 0 0-13-2.5"></path></svg>
-                  Lists updated 07:30
-                </span>
+                <sc-if value="{{ha.lists}}" hint-placeholder-val="{{ true }}">
+                  <button type="button" aria-label="Update the lists from Home Assistant, last updated 07:30" style="min-height: 44px; margin: -14px 0; padding: 0; border: none; background: none; display: flex; align-items: center; gap: 8px; color: {{c.dim}}; font-size: 15px; font-variant-numeric: tabular-nums">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 4v6h6M20 20v-6h-6M5.5 15a7.5 7.5 0 0 0 13 2.5M18.5 9a7.5 7.5 0 0 0-13-2.5"></path></svg>
+                    Lists updated 07:30
+                  </button>
+                </sc-if>
               </div>
 
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 24px">
-                <sc-for list="{{pickersA}}" as="p" hint-placeholder-count="3">
+              <!-- the login: who the server is logged in as, or the form -->
+              <sc-if value="{{ha.readouts}}" hint-placeholder-val="{{ true }}">
+                <div style="display: flex; flex-direction: column; gap: 12px">
+                  <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 32px">
+                    <div style="display: flex; flex-direction: column; gap: 4px">
+                      <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">STATUS</span>
+                      <span role="status" style="font-size: 18px; line-height: 24px; color: {{ha.status.color}}">{{ha.status.text}}</span>
+                    </div>
+                    <div style="min-width: 0; display: flex; flex-direction: column; gap: 4px">
+                      <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">URL</span>
+                      <span style="font-size: 18px; line-height: 24px; overflow-wrap: anywhere">http://192.168.1.20:8123</span>
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 4px">
+                      <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">USER NAME</span>
+                      <span style="font-size: 18px; line-height: 24px">anna</span>
+                    </div>
+                    <sc-if value="{{ha.logOut}}" hint-placeholder-val="{{ true }}">
+                      <button type="button" aria-haspopup="dialog" style="margin-left: auto; min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">LOG OUT</button>
+                    </sc-if>
+                  </div>
+                  <sc-if value="{{ha.envLine}}" hint-placeholder-val="{{ false }}">
+                    <span style="color: {{c.dim}}">From the server's settings. To log in as someone else, change them and restart the server.</span>
+                  </sc-if>
+                  <sc-if value="{{ha.refused}}" hint-placeholder-val="{{ false }}">
+                    <div style="display: flex; flex-direction: column; gap: 4px">
+                      <span role="alert" style="color: {{c.warn}}">The server's login was refused: Wrong user name or password</span>
+                      <span style="color: {{c.dim}}">Change the login in the server's settings and restart the server.</span>
+                    </div>
+                  </sc-if>
+                </div>
+              </sc-if>
+
+              <sc-if value="{{ha.form}}" hint-placeholder-val="{{ false }}">
+                <form aria-label="Log in to Home Assistant" style="margin: 0; display: flex; flex-direction: column; gap: 16px">
                   <div style="display: flex; flex-direction: column; gap: 4px">
-                    <label for="{{p.id}}" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">{{p.label}}</label>
-                    <div style="position: relative">
-                      <select id="{{p.id}}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 32px 0 12px; appearance: none; -webkit-appearance: none; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px">
-                        <sc-for list="{{p.options}}" as="o" hint-placeholder-count="3">
-                          <option>{{o}}</option>
-                        </sc-for>
-                      </select>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+                    <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">STATUS</span>
+                    <span role="status" style="font-size: 18px; line-height: 24px; color: {{c.dim}}">Not logged in</span>
+                  </div>
+                  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 16px 24px">
+                    <div style="grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px">
+                      <label for="ha-url" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">URL</label>
+                      <input id="ha-url" type="url" autocomplete="url" aria-disabled="{{ha.busy}}" value="{{ha.url}}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{ha.fieldColor}}; font-size: 15px">
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 4px">
+                      <label for="ha-user" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">USER NAME</label>
+                      <input id="ha-user" type="text" autocomplete="username" aria-disabled="{{ha.busy}}" aria-invalid="{{ha.invalid}}" aria-describedby="ha-error" value="{{ha.user}}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; background: transparent; border: 1px solid {{ha.credBorder}}; border-radius: 0; color: {{ha.fieldColor}}; font-size: 15px">
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 4px">
+                      <label for="ha-pass" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">PASSWORD</label>
+                      <input id="ha-pass" type="password" autocomplete="current-password" aria-disabled="{{ha.busy}}" aria-invalid="{{ha.invalid}}" aria-describedby="ha-error" value="{{ha.pass}}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; background: transparent; border: 1px solid {{ha.credBorder}}; border-radius: 0; color: {{ha.fieldColor}}; font-size: 15px">
                     </div>
                   </div>
-                </sc-for>
+                  <sc-if value="{{ha.error}}" hint-placeholder-val="{{ false }}">
+                    <span id="ha-error" role="alert" style="margin-top: -8px; color: {{c.warn}}">Wrong user name or password</span>
+                  </sc-if>
+                  <button type="submit" aria-disabled="{{ha.busy}}" style="align-self: flex-start; min-width: 10rem; min-height: 44px; padding: 0 24px; border: 1px solid {{ha.loginBorder}}; background: {{ha.loginBg}}; color: {{ha.loginColor}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{ha.loginText}}</button>
+                </form>
+              </sc-if>
 
-                <div role="group" aria-labelledby="l-refmax" style="display: flex; flex-direction: column; gap: 4px">
-                  <span id="l-refmax" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">REFERENCE MAX</span>
-                  <div style="display: flex; align-items: center; justify-content: space-between; border: 1px solid {{c.line}}">
-                    <button type="button" aria-label="Lower the reference max by 5 %" style="width: 44px; height: 44px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
-                    <span style="font-size: 18px; line-height: 24px; font-variant-numeric: tabular-nums">70<span style="font-size: 15px; line-height: 22px; color: {{c.dim}}"> %</span></span>
-                    <button type="button" aria-label="Raise the reference max by 5 %" style="width: 44px; height: 44px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button>
+              <sc-if value="{{ha.two}}" hint-placeholder-val="{{ false }}">
+                <form aria-label="Two-factor code" style="margin: 0; display: flex; flex-direction: column; gap: 16px">
+                  <div style="display: flex; flex-direction: column; gap: 4px">
+                    <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">STATUS</span>
+                    <span role="status" style="font-size: 18px; line-height: 24px; color: {{c.dim}}">Not logged in</span>
                   </div>
+                  <div style="display: flex; flex-direction: column; gap: 4px">
+                    <label for="ha-code" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">TWO-FACTOR CODE</label>
+                    <input id="ha-code" type="text" inputmode="numeric" autocomplete="one-time-code" aria-invalid="{{ha.codeInvalid}}" aria-describedby="ha-code-line" value="{{ha.code}}" style="width: 12rem; max-width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; background: transparent; border: 1px solid {{ha.codeBorder}}; border-radius: 0; color: {{c.fg}}; font-size: 18px; letter-spacing: 0.12em; font-variant-numeric: tabular-nums">
+                    <span id="ha-code-line" role="status" style="color: {{ha.codeLine.color}}">{{ha.codeLine.text}}</span>
+                  </div>
+                  <div style="display: flex; flex-wrap: wrap; gap: 8px">
+                    <button type="submit" style="min-width: 10rem; min-height: 44px; padding: 0 24px; border: 1px solid {{c.accent}}; background: {{c.accentFade}}; color: {{c.accentText}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">VERIFY</button>
+                    <button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">CANCEL</button>
+                  </div>
+                </form>
+              </sc-if>
+
+              <!-- the choices: the ha_settings record -->
+              <div style="display: flex; flex-direction: column; gap: 16px; padding-top: 12px; border-top: 1px solid {{c.line}}">
+                <sc-if value="{{ha.pickLine}}" hint-placeholder-val="{{ false }}">
+                  <span role="status" style="color: {{ha.pickLine.color}}">{{ha.pickLine.text}}</span>
+                </sc-if>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 24px">
+                  <sc-for list="{{pickersA}}" as="p" hint-placeholder-count="3">
+                    <div style="display: flex; flex-direction: column; gap: 4px">
+                      <label for="{{p.id}}" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">{{p.label}}</label>
+                      <div style="position: relative">
+                        <select id="{{p.id}}" aria-disabled="{{ha.pickOff}}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 32px 0 12px; appearance: none; -webkit-appearance: none; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{ha.pickColor}}; font-size: 15px">
+                          <sc-for list="{{p.options}}" as="o" hint-placeholder-count="3">
+                            <option>{{o}}</option>
+                          </sc-for>
+                        </select>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{ha.chevColor}}" stroke-width="1.5" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+                      </div>
+                    </div>
+                  </sc-for>
+
+                  <div role="group" aria-labelledby="l-refmax" style="display: flex; flex-direction: column; gap: 4px">
+                    <span id="l-refmax" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">REFERENCE MAX</span>
+                    <div style="display: flex; align-items: center; justify-content: space-between; border: 1px solid {{c.line}}">
+                      <button type="button" aria-label="Lower the reference max by 5 %" style="width: 44px; height: 44px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+                      <span style="font-size: 18px; line-height: 24px; font-variant-numeric: tabular-nums">70<span style="font-size: 15px; line-height: 22px; color: {{c.dim}}"> %</span></span>
+                      <button type="button" aria-label="Raise the reference max by 5 %" style="width: 44px; height: 44px; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg></button>
+                    </div>
+                  </div>
+
+                  <sc-for list="{{pickersB}}" as="p" hint-placeholder-count="1">
+                    <div style="display: flex; flex-direction: column; gap: 4px">
+                      <label for="{{p.id}}" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">{{p.label}}</label>
+                      <div style="position: relative">
+                        <select id="{{p.id}}" aria-disabled="{{ha.pickOff}}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 32px 0 12px; appearance: none; -webkit-appearance: none; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{ha.pickColor}}; font-size: 15px">
+                          <sc-for list="{{p.options}}" as="o" hint-placeholder-count="3">
+                            <option>{{o}}</option>
+                          </sc-for>
+                        </select>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{ha.chevColor}}" stroke-width="1.5" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+                      </div>
+                    </div>
+                  </sc-for>
                 </div>
 
-                <sc-for list="{{pickersB}}" as="p" hint-placeholder-count="1">
+                <!-- REST ALARM ON HOME ASSISTANT (plan 6c's ha_settings.ha_rest_alarm, off / notify / speaker, and
+                     ha_rest_alarm_voice; 6c's GLOSSARY "Rest alarm on Home Assistant", "Voice", RestAlarm.dc.html): what
+                     Home Assistant does when a rest on the device runs out; the device sends it, the web only edits the
+                     record. Not TRAINING's REST ALARM (this browser's sound). VOICE only with SPEAKER. The line under
+                     the switch: Notify "Sent to {0} when a rest runs out." ({0} the notify action's name), Speaker
+                     "Spoken on {0} when a rest runs out." (the media player's); a target missing, in warn: "Pick a Notify
+                     action first. Nothing is sent without one." / "Pick a media player first. ..." / "Pick a voice.
+                     Nothing is sent without one." Shown only once plan 6c's record carries the two keys. -->
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 24px; align-items: start">
+                  <div role="group" aria-labelledby="l-haalarm" style="display: flex; flex-direction: column; gap: 4px">
+                    <span id="l-haalarm" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">REST ALARM ON HOME ASSISTANT</span>
+                    <div role="radiogroup" aria-labelledby="l-haalarm" style="display: flex; border: 1px solid {{c.line}}">
+                      <sc-for list="{{haAlarm}}" as="a" hint-placeholder-count="3">
+                        <button type="button" role="radio" aria-checked="{{a.checked}}" style="flex: 1 1 0; height: 44px; padding: 0 8px; border: none; background: {{a.bg}}; color: {{a.color}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{a.label}}</button>
+                      </sc-for>
+                    </div>
+                    <span style="color: {{c.dim}}">Spoken on Living room speaker when a rest runs out.</span>
+                  </div>
                   <div style="display: flex; flex-direction: column; gap: 4px">
-                    <label for="{{p.id}}" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">{{p.label}}</label>
+                    <label for="p-voice" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">VOICE</label>
                     <div style="position: relative">
-                      <select id="{{p.id}}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 32px 0 12px; appearance: none; -webkit-appearance: none; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px">
-                        <sc-for list="{{p.options}}" as="o" hint-placeholder-count="3">
-                          <option>{{o}}</option>
-                        </sc-for>
+                      <select id="p-voice" aria-disabled="{{ha.pickOff}}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 32px 0 12px; appearance: none; -webkit-appearance: none; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{ha.pickColor}}; font-size: 15px">
+                        <option>Piper</option>
                       </select>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{ha.chevColor}}" stroke-width="1.5" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
                     </div>
                   </div>
-                </sc-for>
+                </div>
               </div>
 
+              <!-- TRIGGER BUTTONS: one trigger record a row, edited in place (as EQUIPMENT's rows): LABEL (16 characters at
+                   most, 6c), RUNS (a script, scene, automation or button; Home Assistant's list), WORKOUT MUSIC (one at
+                   most: marking one clears the other in the same save), × removes (the hidden flag). ADD TRIGGER BUTTON
+                   adds an empty row. The media bar shows them (WebSession.dc.html). -->
               <div style="display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid {{c.line}}">
                 <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">TRIGGER BUTTONS</span>
 
@@ -164,9 +316,12 @@ button{cursor:pointer}
                         <span>LABEL</span><span>RUNS</span><span>WORKOUT MUSIC</span><span></span>
                       </div>
                       <sc-for list="{{triggers}}" as="t" hint-placeholder-count="2">
-                        <div style="display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(11rem, 1.3fr) 120px 44px; align-items: center; gap: 8px; min-height: 56px; border-bottom: 1px solid {{c.line}}">
-                          <span style="font-size: 18px; line-height: 24px">{{t.label}}</span>
-                          <span style="color: {{c.dim}}; overflow-wrap: anywhere">{{t.entity}}</span>
+                        <div style="display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(11rem, 1.3fr) 120px 44px; align-items: center; gap: 8px; min-height: 64px; border-bottom: 1px solid {{c.line}}">
+                          <input type="text" maxlength="16" aria-label="{{t.labelAria}}" value="{{t.label}}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px">
+                          <div style="position: relative">
+                            <select aria-label="{{t.runsAria}}" aria-disabled="{{ha.pickOff}}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 32px 0 12px; appearance: none; -webkit-appearance: none; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{ha.pickColor}}; font-size: 15px"><option>{{t.entity}}</option></select>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{ha.chevColor}}" stroke-width="1.5" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+                          </div>
                           <button type="button" role="radio" aria-checked="{{t.checked}}" aria-label="{{t.radioLabel}}" style="width: 44px; height: 44px; border: none; background: none; display: flex; align-items: center; justify-content: center"><span style="width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 1px solid {{t.ring}}; display: flex; align-items: center; justify-content: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{t.dot}}"></span></span></button>
                           <button type="button" aria-label="{{t.remove}}" style="width: 44px; height: 44px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"></path></svg></button>
                         </div>
@@ -178,14 +333,22 @@ button{cursor:pointer}
                 <sc-if value="{{phone}}" hint-placeholder-val="{{ false }}">
                   <div style="display: flex; flex-direction: column; border-top: 1px solid {{c.line}}">
                     <sc-for list="{{triggers}}" as="t" hint-placeholder-count="2">
-                      <div style="display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; border-bottom: 1px solid {{c.line}}">
-                        <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
-                          <span style="font-size: 18px; line-height: 24px">{{t.label}}</span>
-                          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">RUNS</span>
-                          <span style="color: {{c.dim}}; overflow-wrap: anywhere">{{t.entity}}</span>
+                      <div style="display: flex; align-items: flex-start; gap: 8px; padding: 12px 0; border-bottom: 1px solid {{c.line}}">
+                        <div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+                          <div style="display: flex; flex-direction: column; gap: 4px">
+                            <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">LABEL</span>
+                            <input type="text" maxlength="16" aria-label="{{t.labelAria}}" value="{{t.label}}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 12px; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{c.fg}}; font-size: 15px">
+                          </div>
+                          <div style="display: flex; flex-direction: column; gap: 4px">
+                            <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">RUNS</span>
+                            <div style="position: relative">
+                              <select aria-label="{{t.runsAria}}" aria-disabled="{{ha.pickOff}}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 32px 0 12px; appearance: none; -webkit-appearance: none; background: transparent; border: 1px solid {{c.line}}; border-radius: 0; color: {{ha.pickColor}}; font-size: 15px"><option>{{t.entity}}</option></select>
+                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{ha.chevColor}}" stroke-width="1.5" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
+                            </div>
+                          </div>
                           <button type="button" role="radio" aria-checked="{{t.checked}}" aria-label="{{t.radioLabel}}" style="align-self: flex-start; min-height: 44px; padding: 0; display: flex; align-items: center; gap: 12px; border: none; background: none; color: {{t.text}}; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em"><span style="width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 1px solid {{t.ring}}; display: flex; align-items: center; justify-content: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{t.dot}}"></span></span>WORKOUT MUSIC</button>
                         </div>
-                        <button type="button" aria-label="{{t.remove}}" style="flex-shrink: 0; width: 44px; height: 44px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"></path></svg></button>
+                        <button type="button" aria-label="{{t.remove}}" style="flex-shrink: 0; margin-top: 16px; width: 44px; height: 44px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"></path></svg></button>
                       </div>
                     </sc-for>
                   </div>
@@ -193,7 +356,7 @@ button{cursor:pointer}
                 </div>
 
                 <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding-top: 8px">
-                  <button type="button" style="min-height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>ADD TRIGGER BUTTON</button>
+                  <button type="button" aria-disabled="{{ha.pickOff}}" style="min-height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{ha.addColor}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>ADD TRIGGER BUTTON</button>
                   <label style="min-height: 44px; display: flex; align-items: center; gap: 12px; cursor: pointer">
                     <input type="checkbox" style="flex-shrink: 0; width: 18px; height: 18px; margin: 0; accent-color: {{c.accentText}}">
                     <span>Play workout music when a session starts</span>
@@ -270,9 +433,27 @@ button{cursor:pointer}
       </div>
     </div>
   </sc-if>
+
+  <!-- LOG OUT's confirm (the confirm kind, DESIGN-LANGUAGE "Close or back": CANCEL and the action named, no ×). The
+       device's question; the body says what stops for the web app: the server's login is the web app's only, the
+       device keeps its own. -->
+  <sc-if value="{{ha.confirm}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; z-index: 2; box-sizing: border-box; background: {{P.scrim}}; display: flex; justify-content: center; align-items: flex-start; padding: {{P.confirmPad}}">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="h-halogout" aria-describedby="d-halogout" style="width: 28rem; max-width: 100%; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+        <div style="background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 24px; display: flex; flex-direction: column; gap: 16px">
+          <h2 id="h-halogout" style="margin: 0; font-size: 20px; font-weight: 400; line-height: 28px">Log out of Home Assistant?</h2>
+          <p id="d-halogout" style="margin: 0; line-height: 22px">Music and trigger buttons in the web app stop until you log in again. The device keeps its own login. Your choices are kept.</p>
+          <div style="display: flex; justify-content: flex-end; gap: 8px">
+            <button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">CANCEL</button>
+            <button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid {{c.accent}}; background: {{c.accentFade}}; color: {{c.accentText}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">LOG OUT</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"pairing":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":1020}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"pairing":{"editor":"boolean","default":false},"ha":{"editor":"enum","options":["connected","connecting","unreachable","log out","logged out","logging in","wrong login","two-factor","wrong code","env login","env refused"],"default":"connected"},"$preview":{"width":1280,"height":1232}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -332,7 +513,8 @@ class Component extends DCLogic {
       dot: on ? c.accentText : 'transparent',
       text: on ? c.accentText : c.dim,
       radioLabel: on ? label + ' is the workout music' : 'Make ' + label + ' the workout music',
-      remove: 'Remove ' + label
+      remove: 'Remove ' + label,
+      labelAria: 'Label of ' + label, runsAria: 'What ' + label + ' runs'
     }));
 
     // Pairing layer (look kind, DESIGN-LANGUAGE "Close or back"): opens from PAIR A DEVICE only.
@@ -341,11 +523,51 @@ class Component extends DCLogic {
     const P = wide
       ? { backdrop: dark ? 'rgba(11,16,22,0.8)' : 'rgba(255,255,255,0.8)', align: 'flex-start', pad: '96px 32px 32px', max: '26rem', frame: c.line, border: '1px', clipOuter: cut(16), clipInner: cut(15), side: '24px' }
       : { backdrop: c.bg, align: 'stretch', pad: '0', max: 'none', frame: c.bg, border: '0', clipOuter: 'none', clipInner: 'none', side: '16px' };
+    // the log-out confirm: a small box over the dimmed page on both widths (the confirm kind never fills the screen)
+    P.scrim = dark ? 'rgba(11,16,22,0.8)' : 'rgba(255,255,255,0.8)';
+    P.confirmPad = wide ? '160px 32px 32px' : '160px 16px 16px';
 
     const pairing = this.props.pairing ?? false;
+    // HOME ASSISTANT's login (spec 6e, task 6e-1's env login): the ha tweak. Status words: GLOSSARY "Home Assistant status".
+    const haStates = ['connected', 'connecting', 'unreachable', 'log out', 'logged out', 'logging in', 'wrong login', 'two-factor', 'wrong code', 'env login', 'env refused'];
+    const hs = haStates.includes(this.props.ha) ? this.props.ha : 'connected';
+    const loggedIn = ['connected', 'connecting', 'unreachable', 'log out', 'env login'].includes(hs);
+    const isForm = ['logged out', 'logging in', 'wrong login'].includes(hs);
+    const isTwo = hs === 'two-factor' || hs === 'wrong code';
+    const busy = hs === 'logging in';
+    const listsOff = !loggedIn || hs === 'unreachable';
+    const ha = {
+      lists: loggedIn && hs !== 'unreachable',
+      readouts: loggedIn || hs === 'env refused',
+      status: hs === 'unreachable' ? { text: 'Unreachable', color: c.warn }
+        : hs === 'connecting' ? { text: 'Connecting', color: c.fg }
+        : hs === 'env refused' ? { text: 'Not logged in', color: c.dim } : { text: 'Connected', color: c.fg },
+      logOut: loggedIn && hs !== 'env login',
+      envLine: hs === 'env login',
+      refused: hs === 'env refused',
+      confirm: hs === 'log out',
+      form: isForm, two: isTwo,
+      busy: busy ? 'true' : 'false', fieldColor: busy ? c.dim : c.fg,
+      error: hs === 'wrong login', invalid: hs === 'wrong login' ? 'true' : 'false',
+      credBorder: hs === 'wrong login' ? c.warn : c.line,
+      loginText: busy ? 'LOGGING IN…' : 'LOG IN',
+      // logged out: the fields as a first visit finds them; logging in and wrong login: as typed
+      user: hs === 'logged out' ? '' : 'anna', pass: hs === 'logged out' ? '' : '••••••••••', url: hs === 'logged out' ? '' : 'http://192.168.1.20:8123',
+      loginBorder: busy ? c.off : c.accent, loginBg: busy ? 'none' : c.accentFade, loginColor: busy ? c.dim : c.accentText,
+      code: hs === 'wrong code' ? '482 913' : '',
+      codeInvalid: hs === 'wrong code' ? 'true' : 'false',
+      codeBorder: hs === 'wrong code' ? c.warn : c.line,
+      codeLine: hs === 'wrong code' ? { text: 'Wrong code', color: c.warn } : { text: 'From your authenticator app', color: c.dim },
+      // the choices while Home Assistant's lists can't be read: the stored names, off, under one line
+      pickLine: !listsOff || hs === 'env refused' ? null : hs === 'unreachable' ? { text: "Can't reach Home Assistant", color: c.warn } : { text: 'Log in to Home Assistant first', color: c.dim },
+      pickOff: listsOff ? 'true' : 'false', pickColor: listsOff ? c.dim : c.fg, chevColor: listsOff ? c.off : c.dim,
+      addColor: listsOff ? c.dim : c.fg
+    };
+    // REST ALARM ON HOME ASSISTANT (plan 6c's record): Speaker chosen
+    const haAlarm = ['OFF', 'NOTIFY', 'SPEAKER'].map((label) => ({ label, checked: label === 'SPEAKER' ? 'true' : 'false', bg: label === 'SPEAKER' ? c.accentGrad : 'transparent', color: label === 'SPEAKER' ? c.accentText : c.dim }));
     // Rest alarm: plays in the web app when a rest runs out (the device has no speaker). Predefined sounds only.
     const alarms = ['Off', 'Chime', 'Pulse', 'Bell', 'Triple beep'].map((name) => ({ name, selected: name === 'Chime' ? 'selected' : undefined }));
-    return { c, wide, phone, L, P, menu, tabs, training, alarms, pickersA: pickers.slice(0, 3), pickersB: pickers.slice(3), triggers, pairing };
+    return { c, wide, phone, L, P, menu, tabs, training, alarms, pickersA: pickers.slice(0, 3), pickersB: pickers.slice(3), triggers, pairing, ha, haAlarm };
   }
 }
 </script>

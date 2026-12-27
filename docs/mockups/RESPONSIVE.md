@@ -65,6 +65,22 @@ Mockup `WebTablet.dc.html` (1024 × 1366, 1366 × 1024, 908 × 1000).
   separate editor); Stats and the dashboard have no editor. The phone (< 900 px) already gives an editor a page of its
   own.
 
+## Media bar (owner, 2026-12-27; plan 6e)
+
+GLOSSARY "Web media bar"; mockups `WebSession.dc.html` (its `media` tweak: every state, wide and phone),
+`WebDashboard.dc.html` (wide), `WebTablet.dc.html` (states `session`, `session medium`). The bar lives in the shell.
+
+| Page width | When | Where | Trigger buttons, volume |
+| --- | --- | --- | --- |
+| ≥ 1280 px (side menu) | always | the window's foot, the page's column wide (the side menu keeps its height) | every one with its label; volume |
+| 900–1279 px (menu rail) | while a session runs, on every page | the window's foot, beside the rail | WORKOUT MUSIC alone (glyph); volume |
+| 600–899 px (phone navigation) | while a session runs, on every page | above the tab bar, both shown | WORKOUT MUSIC alone (glyph); volume |
+| < 600 px | on the session page | in the tab bar's place (the session's back is the chevron alone, 44 × 44, to HOME); no media player chosen: the tab bar stays | WORKOUT MUSIC alone (glyph); no volume |
+
+The phone keeps the bar to the session page because elsewhere the tab bar is the only way between pages. Home
+Assistant unreachable or logged out: the bar stays, its controls off, and says why in the song's place; no media
+player chosen (wider than a phone): "Choose a media player in Settings" there, the trigger buttons still work.
+
 ## Phone navigation
 
 - **Top bar, 56 px:** the page title on the left (item size, 20 px), at most one page action on the right (e.g.

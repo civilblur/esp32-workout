@@ -12,14 +12,17 @@
 body{margin:0}
 </style>
 </helmet>
-<div style="width: 390px; height: 2040px; overflow: hidden">
-<dc-import name="WebSettings" viewport="phone" theme="{{theme}}" pairing="{{pairing}}" hint-size="390px,2040px"></dc-import>
+<div style="width: 390px; height: {{h}}px; overflow: hidden">
+<dc-import name="WebSettings" viewport="phone" theme="{{theme}}" pairing="{{pairing}}" ha="{{ha}}" hint-size="390px,{{h}}px"></dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"pairing":{"editor":"boolean","default":false},"$preview":{"width":390,"height":2040}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"pairing":{"editor":"boolean","default":false},"ha":{"editor":"enum","options":["connected","connecting","unreachable","log out","logged out","logging in","wrong login","two-factor","wrong code","env login","env refused"],"default":"connected"},"$preview":{"width":390,"height":2532}}'>
 class Component extends DCLogic {
   renderVals() {
-    return { theme: (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark', pairing: this.props.pairing ?? false };
+    // the whole phone page per Home Assistant state (WebSettings.dc.html's ha tweak), measured at 390 px
+    const heights = { connected: 2532, connecting: 2532, unreachable: 2610, 'log out': 2532, 'logged out': 2790, 'logging in': 2790, 'wrong login': 2820, 'two-factor': 2656, 'wrong code': 2656, 'env login': 2588, 'env refused': 2616 };
+    const ha = heights[this.props.ha] ? this.props.ha : 'connected';
+    return { theme: (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark', pairing: this.props.pairing ?? false, ha, h: heights[ha] };
   }
 }
 </script>
