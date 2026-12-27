@@ -39,6 +39,8 @@ class HaConnection {
   // GET / POST (a JSON body) of `path` on Home Assistant's URL; the reply's body.
   virtual void fetch_resource(std::string path, size_t max_bytes, BytesCallback on_done) = 0;
   virtual void post_resource(std::string path, std::string json_body, BytesCallback on_done) = 0;
+  // Once a connect attempt has failed it stays unreachable through every retry until a connect succeeds; connecting
+  // is said only for the first attempt after boot, a new login or Wi-Fi back (R43).
   virtual HaStatus get_status() const = 0;
   std::function<void(HaStatus)> on_status_changed;
 };

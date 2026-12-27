@@ -447,3 +447,61 @@ TEST_CASE("ha_service_connection: knows the saved login before it starts (Wi-Fi 
   REQUIRE(http.pending.size() == 1);
   CHECK(http.pending[0].request.url.ends_with("/api/config"));
 }
+
+// R43: one status for every page. Once a connect attempt has failed, the status stays unreachable through every retry
+// until a connect succeeds; connecting is said only for the first attempt after boot, a new login or Wi-Fi back.
+TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: the first attempt after boot says connecting") {
+  CHECK(ws.start_count == 1);
+  CHECK(service.get_status() == HaStatus::connecting);
+  connect();
+  CHECK(service.get_status() == HaStatus::connected);
+}
+
+TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: a retry stays unreachable until a connect succeeds") {
+  std::vector<HaStatus> said;
+  service.on_status_changed = [&said](HaStatus status) { said.push_back(status); };
+  ws.refuse(502);
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    run_next_job();
+    CHECK(service.get_status() == HaStatus::unreachable);
+    ws.close(1006);
+  }
+  CHECK(ws.start_count == 4);
+  CHECK(said == std::vector<HaStatus>{HaStatus::unreachable});
+  run_next_job();
+  connect();
+  CHECK(service.get_status() == HaStatus::connected);
+  CHECK(said == std::vector<HaStatus>{HaStatus::unreachable, HaStatus::connected});
+}
+
+TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: a drop after a connect retries as unreachable") {
+  connect();
+  ws.close(1006);
+  run_next_job();
+  CHECK(ws.start_count == 2);
+  CHECK(service.get_status() == HaStatus::unreachable);
+}
+
+TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: a stale-token retry stays unreachable during its refresh") {
+  ws.refuse(502);
+  clock.unix_s = 2790;  // the token is about to expire: the retry refreshes first
+  run_next_job();
+  REQUIRE(http.pending.size() == 1);
+  CHECK(http.pending[0].request.url.ends_with("/auth/token"));
+  CHECK(service.get_status() == HaStatus::unreachable);
+}
+
+TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: the first attempt after Wi-Fi is back says connecting") {
+  service.set_network_up(false);
+  ws.refuse(502);
+  run_next_job();
+  ws.close(0);
+  service.set_network_up(true);
+  CHECK(service.get_status() == HaStatus::unreachable);  // nothing tried yet
+  scheduler.advance_ms(1000);
+  CHECK(service.get_status() == HaStatus::connecting);
+  ws.close(0);
+  CHECK(service.get_status() == HaStatus::unreachable);
+  run_next_job();
+  CHECK(service.get_status() == HaStatus::unreachable);  // failed again: retries stay unreachable
+}

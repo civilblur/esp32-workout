@@ -191,7 +191,7 @@ void HaService::fail_refresh_waiters() {
   }
 }
 
-HaStatus HaService::get_status() const { return status_; }
+HaStatus HaService::get_status() const { return reported_status_; }
 
 bool HaService::has_session() const { return session_.has_value(); }
 
@@ -214,6 +214,9 @@ void HaService::set_network_up(bool is_up) {
     write_log("ha: network back: reconnecting in 1 s");
     post_reconnect_job();
   }
+  // After the job (it reports unreachable): the next attempt is a first one again, it says connecting.
+  is_retrying_ = false;
+  report_status();
 }
 
 void HaService::start_entity_watch(std::string_view entity_id, EntityCallback on_change, std::string_view watcher) {
@@ -287,12 +290,21 @@ void HaService::write_log(std::string_view line) const {
 }
 
 void HaService::set_status(HaStatus status) {
-  if (status == status_) {
+  status_ = status;
+  if (status == HaStatus::unreachable) is_retrying_ = true;
+  if (status == HaStatus::connected || status == HaStatus::logged_out) is_retrying_ = false;
+  report_status();
+}
+
+void HaService::report_status() {
+  const HaStatus reported =
+      status_ == HaStatus::connecting && is_retrying_ ? HaStatus::unreachable : status_;
+  if (reported == reported_status_) {
     return;
   }
-  status_ = status;
+  reported_status_ = reported;
   if (on_status_changed) {
-    on_status_changed(status_);
+    on_status_changed(reported_status_);
   }
 }
 
@@ -404,6 +416,7 @@ void HaService::send_code_exchange(std::string auth_code) {
                          on_login_outcome({LoginOutcomeKind::logged_in, {}});
                        }
                        attempt_count_ = 0;
+                       is_retrying_ = false;  // a new login's first attempt says connecting
                        start_connection();
                      });
 }

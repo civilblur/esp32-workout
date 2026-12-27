@@ -96,6 +96,8 @@ class HaService final : public HaConnection {
  private:
   void write_log(std::string_view line) const;
   void set_status(HaStatus status);
+  // Tells on_status_changed the status pages see: connecting while `is_retrying_` is said as unreachable (R43).
+  void report_status();
   // Ends the login (its flow and URL dropped) unless `is_code_retry`: a wrong two-factor code, tried again on the flow.
   void set_login_failed(shared::Error error, std::string_view error_code, bool is_code_retry = false);
   // `password` is held only until the credentials step is sent.
@@ -140,7 +142,10 @@ class HaService final : public HaConnection {
   shared::Clock& clock_;
   shared::Scheduler& scheduler_;
 
-  HaStatus status_ = HaStatus::logged_out;
+  HaStatus status_ = HaStatus::logged_out;  // the connection's own state; the backoff job reads it
+  HaStatus reported_status_ = HaStatus::logged_out;  // what get_status and on_status_changed say
+  // An attempt failed since the last connect, boot, new login or Wi-Fi back: retries stay unreachable to the pages.
+  bool is_retrying_ = false;
   std::optional<HaSession> session_;
   std::optional<HaLogin> saved_login_;  // the stored login, also without tokens
   uint32_t session_count_ = 0;  // bumped when the session is replaced or erased; stale replies are dropped

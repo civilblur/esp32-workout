@@ -184,6 +184,7 @@ TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: refresh failure retries with 
   CHECK(scheduler.get_next_due_ms() == 1000);
   scheduler.advance_ms(1000);
   CHECK(http.pending.size() == 2);
+  CHECK(service.get_status() == HaStatus::unreachable);  // the retry's refresh: still unreachable (R43)
 }
 
 TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: refresh 403 without invalid_grant keeps the session") {
@@ -427,4 +428,18 @@ TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: an existing session survives 
   CHECK(service.get_status() == HaStatus::connected);
   CHECK(store.read_string("tokens").has_value());
   CHECK(service.get_ha_url() == "http://homeassistant.local:8123");
+}
+
+TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a new login after failed retries says connecting") {
+  write_session(2800);
+  service.start();
+  ws.refuse(502);
+  scheduler.advance_ms(1000);
+  CHECK(service.get_status() == HaStatus::unreachable);  // a retry
+  send_login_to_exchange("homeassistant.local");
+  http.send_reply(http.pending.size() - 1, 200,
+                  R"({"access_token":"B","expires_in":1800,"refresh_token":"R2","token_type":"Bearer"})");
+  REQUIRE(last_outcome.has_value());
+  CHECK(last_outcome->kind == LoginOutcomeKind::logged_in);
+  CHECK(service.get_status() == HaStatus::connecting);
 }

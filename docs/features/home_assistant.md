@@ -22,6 +22,9 @@ is copied from esp32-music-display (NERV OS), each copied file marked on its fir
 - **The WebSocket** (`ws://` or `wss://<host>/api/websocket`): one socket, reconnect after 1, 2, 4, 8, 16, then 30 s;
   Wi-Fi back → a waiting try runs after 1 s and the waits start over. `auth_invalid` → one refresh, then reconnect;
   refused again → the backoff (never a tight loop: Home Assistant's IP ban).
+  The status every page reads: once an attempt has failed it stays `unreachable` through every retry until a
+  connect succeeds; `connecting` only for the first attempt after boot, a new login or Wi-Fi back (R43; HaService
+  keeps its own state for the backoff and reports this one).
 - **Watches**: one `subscribe_entities` for the whole watched set after every (re)connect; states within 3 s of
   `auth_ok` are `is_resent` (sent again, not a change from outside).
 - **Actions** only while connected; calls still waiting fail with `network_unreachable` when the socket drops.

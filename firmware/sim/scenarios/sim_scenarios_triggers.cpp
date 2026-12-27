@@ -194,11 +194,10 @@ std::vector<trigger::TriggerButton> get_stored_triggers() {
 
 size_t count_calls() { return get_sim_home_assistant()->get_service_calls().size(); }
 
-// Home Assistant away: HaService tries again after 1, 2, 4 … s, `connecting` meanwhile. Waits for the next failed try
-// to end in `unreachable`, so the shot has at least 2 s of it.
+// Home Assistant away: the first try says `connecting`, then `unreachable` stays through every retry (R43). Waits for
+// it, so the shot shows the steady unreachable state.
 void wait_unreachable() {
   const auto status = [] { return get_sim_ha_service()->get_status(); };
-  for (int step = 0; step < 400 && status() != home_assistant::HaStatus::connecting; ++step) advance_sim_app(50);
   for (int step = 0; step < 400 && status() != home_assistant::HaStatus::unreachable; ++step) advance_sim_app(50);
   settle();
   expect(status() == home_assistant::HaStatus::unreachable, "Home Assistant is not unreachable");
