@@ -37,7 +37,7 @@ ChangesChannel::~ChangesChannel() {
 void ChangesChannel::start() {
   if (is_started_) return;
   is_started_ = true;
-  if (is_link_up_) schedule_connect();
+  if (is_link_up_) schedule_first_connect();
 }
 
 void ChangesChannel::stop() {
@@ -55,7 +55,7 @@ void ChangesChannel::set_link_up(bool is_up) {
   if (!is_up) {
     close_socket();
   } else if (is_started_ && !is_token_refused_) {
-    schedule_connect();
+    schedule_first_connect();
   }
 }
 
@@ -83,6 +83,12 @@ void ChangesChannel::close_socket() {
   is_socket_started_ = false;
   ++socket_number_;
   ws_.stop_socket();
+}
+
+// The try after link up is not a reconnect: the first drop still waits the first delay.
+void ChangesChannel::schedule_first_connect() {
+  schedule_connect();
+  attempt_count_ = 0;
 }
 
 void ChangesChannel::schedule_connect() {

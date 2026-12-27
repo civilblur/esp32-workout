@@ -49,7 +49,8 @@ class ChangesChannel {
  private:
   void connect();
   void close_socket();  // and drops a waiting reconnect
-  void schedule_connect();
+  void schedule_connect();        // after the next backoff delay
+  void schedule_first_connect();  // link up: after the first delay, the backoff not begun
   void apply_opened();
   void apply_text(std::string_view text);
   void apply_finished(bool is_token_refused);
