@@ -9,6 +9,8 @@
 
 ### Added
 
+- The changes stream (`/api/v1/stream`): while logged in, the app pulls as soon as the server says something changed.
+  The session page's 15 s refresh runs only while the stream is down.
 - `SbSplitButton coverFrom`: the open menu covers whole rows above the bar.
 - End to end: `e2e/session.spec.ts` walks logging on the web at both sizes (and runs the local store suite on IndexedDB
   in Chromium); `e2e/layout.spec.ts` checks the session and session detail pages, and the session page under the

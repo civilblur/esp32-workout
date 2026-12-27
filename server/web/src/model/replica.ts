@@ -242,6 +242,11 @@ export class Replica {
     this.changed();
   }
 
+  /** The `change_no` pulled up to. */
+  getCursor(): number {
+    return this.cursor;
+  }
+
   /** The version the server sent last, without a pending write over it. */
   heldRecord(id: string): PulledRecord | undefined {
     return this.records.get(id);
