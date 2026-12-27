@@ -1,7 +1,11 @@
 # Resume point
 
-Updated 2026-12-27: plan 5b (logging on the web) merged to main; checks on the merge, docker build, smoke and the
-  server restart follow. Dumbbell plate motion (board) merged (b82c650) and flashed: boot to HOME, 0 crashes,
+Updated 2026-12-27: plan 5b (logging on the web) merged to main (58a6b13), pushed; the real server runs image
+  `sibyl-workoutd:58a6b13`. Checks on the merge, through the queue: firmware host suite, `cargo test`, `npm run check`
+  (1229), `npm run e2e` 116/116 (incl. the offline reload), docker build + SMOKE OK. 👉 Owner walk on the phone over
+  `tailscale serve` (HTTPS): log a set, airplane mode on, log another, close the tab, open it, airplane mode off; both
+  sets show in Stats once each, the rest alarm sounds, the screen stays on during a rest. Rulings R1–R24, UX1–UX13 in
+  the plan-5b report (ledger `.superpowers/sdd/2026-12-25-web-session/`). Dumbbell plate motion (board) merged (b82c650) and flashed: boot to HOME, 0 crashes,
   synced, `ha: socket auth ok`, memory at 30 s internal free 120555 / lowest 118423. 👉 Owner look: a session with a
   dumbbell exercise → DUMBBELL LOAD → tap − and + (ENTERED now steps by loads your plates make; plates slide on and
   off in 300 ms). The web part follows plan 5b (port `ui_kit/dumbbell_motion.cpp` and `find_next_load`; the web's
