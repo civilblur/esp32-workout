@@ -37,10 +37,37 @@ std::string get_id(const std::optional<EntityOption>& option) {
   return option ? std::string(option->entity_id) : std::string("none");
 }
 
+// NVS `display` as the controller gets it: the memory store, with a key's next writes or its reads failing.
+class FlakyKvStore final : public shared::KvStore {
+ public:
+  explicit FlakyKvStore(MemoryKvStore& store) : store_(store) {}
+  shared::Result<std::string> read_string(std::string_view key) const override {
+    if (key == unreadable_key) return std::unexpected(shared::Error::storage_failed);
+    return store_.read_string(key);
+  }
+  shared::Result<void> write_string(std::string_view key, std::string_view value) override {
+    if (key == failing_key && failing_count > 0) {
+      --failing_count;
+      return std::unexpected(shared::Error::storage_failed);
+    }
+    return store_.write_string(key, value);
+  }
+  shared::Result<void> erase_key(std::string_view key) override { return store_.erase_key(key); }
+  shared::Result<void> erase_all_keys() override { return store_.erase_all_keys(); }
+
+  std::string failing_key;  // its next failing_count writes fail
+  int32_t failing_count = 0;
+  std::string unreadable_key;  // every read of it fails (storage_failed)
+
+ private:
+  MemoryKvStore& store_;
+};
+
 // The device: a journal on memory files and NVS `display`, both kept across a restart (boot).
 struct Rig {
   demo::MemoryJournalFiles files;
   MemoryKvStore display;
+  FlakyKvStore display_port{display};
   FakeScheduler scheduler;
   std::unique_ptr<journal::Journal> journal;
   std::unique_ptr<journal::InlineJournalWriter> writer;
@@ -76,7 +103,7 @@ struct Rig {
         .training = *training,
         .scheduler = scheduler,
         .record_time = [this] { return journal::RecordTime{.unix_ms = now_ms += 1000, .is_approximate = false}; },
-        .display_store = display,
+        .display_store = display_port,
         .set_watched = [this](const display::HaChoices& choices) { watched.push_back(choices); },
         .set_player = [this](std::optional<EntityOption> player) { players.push_back(std::move(player)); },
         .log = {}});
@@ -337,7 +364,11 @@ TEST_CASE("ha_settings_controller: a failed save goes back to the record's choic
 TEST_CASE("ha_settings_controller: the move carries the owner's picks into the record") {
   Rig rig;
   rig.store_owner_picks();
+  REQUIRE(rig.display.write_string("brightness_pct", "60"));  // another screen setting
+  auto expected_values = rig.display.get_values();
+  expected_values["ha_moved"] = "1";
   rig.start();
+  CHECK(rig.display.get_values() == expected_values);  // nothing else in NVS touched
 
   const HaSettings settings = rig.get_record_settings();
   check_owner_picks(app::to_ha_choices(settings));
@@ -448,4 +479,83 @@ TEST_CASE("ha_settings_controller: after a failed move the next save carries the
   check_owner_picks(app::to_ha_choices(settings));
   CHECK(get_id(settings.media_player) == "media_player.kitchen");
   CHECK(rig.display.read_string("ha_moved").value_or("") == "1");
+}
+
+TEST_CASE("ha_settings_controller: a failed marker write never lets a later start overwrite a newer pick") {
+  Rig rig;
+  rig.store_owner_picks();
+  rig.display_port.failing_key = "ha_moved";
+  rig.display_port.failing_count = 1;
+  rig.start();
+  check_owner_picks(app::to_ha_choices(rig.get_record_settings()));  // the move saved, its marker not
+  CHECK_FALSE(rig.display.read_string("ha_moved").has_value());
+
+  rig.controller->change_choices([](display::HaChoices& choices) { choices.light = make_option("light.new", "New"); });
+  rig.settle();
+  CHECK(rig.display.read_string("ha_moved").value_or("") == "1");  // tried again
+
+  rig.boot();
+  rig.start();
+  CHECK(rig.change_count == 0);
+  CHECK(get_id(rig.get_record_settings().reference_light) == "light.new");
+  REQUIRE_FALSE(rig.watched.empty());
+  CHECK(get_id(rig.watched.back().light) == "light.new");
+}
+
+TEST_CASE("ha_settings_controller: a saved move whose marker failed gets only the marker at the next start") {
+  Rig rig;
+  rig.store_owner_picks();
+  rig.display_port.failing_key = "ha_moved";
+  rig.display_port.failing_count = 2;
+  rig.start();
+  const int64_t moved_at_ms = rig.training->get_state().ha_settings->changed_at_ms;
+  CHECK_FALSE(rig.display.read_string("ha_moved").has_value());
+
+  rig.boot();
+  rig.start();  // the marker fails again: still no new version
+  CHECK(rig.change_count == 0);
+  CHECK(rig.training->get_state().ha_settings->changed_at_ms == moved_at_ms);
+  CHECK_FALSE(rig.display.read_string("ha_moved").has_value());
+
+  rig.boot();
+  rig.start();
+  CHECK(rig.change_count == 0);
+  CHECK(rig.display.read_string("ha_moved").value_or("") == "1");
+}
+
+TEST_CASE("ha_settings_controller: an unreadable marker is no missing marker") {
+  Rig rig;
+  rig.store_owner_picks();
+  rig.display_port.unreadable_key = "ha_moved";
+  rig.start();
+  CHECK(rig.change_count == 0);
+  CHECK_FALSE(rig.get_record_settings().presence_sensor);
+}
+
+TEST_CASE("ha_settings_controller: a change the store answers busy is saved by the retry") {
+  Rig rig;
+  rig.start();
+  std::optional<shared::Result<void>> other;
+  rig.training->save({journal::make_own_record(rig.training->make_record_id(), journal::RecordKind::trigger,
+                                               {.unix_ms = rig.now_ms += 1000, .is_approximate = false}, false,
+                                               trigger::encode_trigger({.label = "Lights",
+                                                                        .entity_id = "script.lights"}))},
+                     [&other](shared::Result<void> result) { other = result; });
+  REQUIRE(rig.training->is_writing());
+
+  std::optional<shared::Result<void>> saved;
+  rig.controller->change_choices([](display::HaChoices& choices) { choices.light = make_option("light.a", "A"); },
+                                 [&saved](shared::Result<void> result) { saved = result; });
+  rig.scheduler.run_due();  // the other write lands; the change waits kBusyRetryMs
+  REQUIRE(other.has_value());
+  CHECK(other->has_value());
+  CHECK_FALSE(saved.has_value());
+  CHECK_FALSE(rig.get_record_settings().reference_light);
+  CHECK(get_id(rig.controller->get_choices().light) == "light.a");  // in use meanwhile
+
+  rig.scheduler.advance_ms(app::HaSettingsController::kBusyRetryMs);
+  rig.settle();
+  REQUIRE(saved.has_value());
+  CHECK(saved->has_value());
+  CHECK(get_id(rig.get_record_settings().reference_light) == "light.a");
 }

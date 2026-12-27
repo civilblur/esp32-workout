@@ -60,6 +60,7 @@ void HaSettingsController::start() {
 }
 
 void HaSettingsController::refresh() {
+  if (is_marker_unsaved_) write_marker();  // the record holds the moved choices: the marker's write is tried again
   const HaSettings settings = get_settings();
   const display::HaChoices choices = to_ha_choices(settings);
   if (!watched_ || !is_same_choices(*watched_, choices)) {
@@ -106,13 +107,24 @@ void HaSettingsController::change_settings(const std::function<void(HaSettings&)
 void HaSettingsController::on_settings_saved(uint32_t change, const shared::Result<void>& result, const Done& on_done) {
   if (change == change_count_ && (result || !is_move_unsaved_)) pending_.reset();
   if (!result) log("home assistant: settings not saved (" + std::string(shared::to_error_name(result.error())) + ")");
-  if (result && is_move_unsaved_) {
-    is_move_unsaved_ = false;
-    shared::SettingsStore settings{ports_.display_store};
-    if (!settings.write_setting(display::kHaMovedSetting, true)) log("home assistant: move marker not saved");
-  }
+  const bool is_move_saved = result && is_move_unsaved_;
+  if (is_move_saved) is_move_unsaved_ = false;
   refresh();
+  if (is_move_saved) write_marker();
   if (on_done) on_done(result);
+}
+
+// A failed write is tried again at each refresh (every store change) for as long as this runs; only its first failure
+// is logged. Should none succeed, the next start finds the record already holding NVS's choices and writes only the
+// marker (move), so no later pick is overwritten.
+void HaSettingsController::write_marker() {
+  shared::SettingsStore settings{ports_.display_store};
+  if (settings.write_setting(display::kHaMovedSetting, true)) {
+    is_marker_unsaved_ = false;
+    return;
+  }
+  if (!is_marker_unsaved_) log("home assistant: move marker not saved");
+  is_marker_unsaved_ = true;
 }
 
 void HaSettingsController::change_choices(const std::function<void(display::HaChoices&)>& change, Done on_done) {
@@ -205,20 +217,26 @@ void HaSettingsController::save(std::function<std::vector<journal::Record>()> ma
   });
 }
 
-// NVS `display` without the marker, holding a choice plan 6b stored: an entity id that is not empty, or a reference
-// max (6b wrote it with every choice).
+// NVS `display` without the marker (not_found: a store that cannot read it may hold it, so it never moves), holding a
+// choice plan 6b stored: an entity id that is not empty, or a reference max (6b wrote it with every choice).
 bool HaSettingsController::is_move_due() const {
   const shared::KvStore& store = ports_.display_store;
-  if (store.read_string(display::kHaMovedSetting.key)) return false;
+  const shared::Result<std::string> marker = store.read_string(display::kHaMovedSetting.key);
+  if (marker || marker.error() != shared::Error::not_found) return false;
   return has_text(store, display::kPresenceEntitySetting.key) ||
          has_text(store, display::kReferenceLightEntitySetting.key) ||
          store.read_string(display::kReferenceMaxSetting.key).has_value();
 }
 
 // The old keys stay as they are (never erased); the marker only once a version with the moved choices is saved
-// (on_settings_saved), so a failed save moves again at the next start.
+// (on_settings_saved), so a failed save moves again at the next start. A record that already holds them (a move saved
+// whose marker was not) gets only the marker: no new version, which would win over any pick made since.
 void HaSettingsController::move() {
   const display::HaChoices moved = display::read_ha_choices(shared::SettingsStore{ports_.display_store});
+  if (is_same_choices(to_ha_choices(get_settings()), moved)) {
+    write_marker();
+    return;
+  }
   log("home assistant: moving the screen's choices into the settings record");
   is_move_unsaved_ = true;
   change_choices([&moved](display::HaChoices& choices) { choices = moved; });

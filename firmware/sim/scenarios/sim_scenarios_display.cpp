@@ -31,7 +31,8 @@
 //   display.light_follow.no_light  no reference light: None, one line
 //   display.light_follow.logged_out  logged out on the page: the row, Log in to Home Assistant first, the level
 //   display.light_follow.picker  REFERENCE LIGHT: the picker, lights with their states, None pinned
-//   display.light_follow.picked  Hallway switch picked: stored in NVS `display`, watched, the page follows it
+//   display.light_follow.picked  Hallway switch picked: stored in the ha_settings record, watched, the page follows it
+//   display.light_follow.pulled  a pulled ha_settings with Hallway switch: the open page follows it, watched
 //   display.light_follow.slide   REFERENCE MAX moved to 35: the readout and the backlight follow, stored on release
 // Presence sensor (WakeOnPresence.dc.html, Home Assistant logged in, the demo's Living room presence):
 //   display.settings_rows.presence  SCREEN with a presence sensor: Presence sensor reads its name
@@ -45,7 +46,7 @@
 //                                works-as-without line
 //   display.presence_sensor.logged_out  logged out on the page: the name kept, Log in to Home Assistant first
 //   display.presence_sensor.picker  PRESENCE SENSOR: presence binary sensors, Someone there / No one there, None
-//   display.presence_sensor.picked  Office occupancy picked: stored in NVS `display`, watched, No one there
+//   display.presence_sensor.picked  Office occupancy picked: stored in the ha_settings record, watched, No one there
 //   display.sleep.stay_on        the Sleep page with a sensor: Stay on while someone is there, turned on and stored
 // The owner's presence rule (2026-12-26), timed on the demo sensor:
 //   display.presence.vacant_beats_session.before  the session screen, the sensor off 25 s ago: lit at 60 %
@@ -574,6 +575,30 @@ void open_picked() {
   check_state("display light follow picked");
 }
 
+// Another side's newer ha_settings (the web app, 6e) pulled while the page shows: the page and the screen follow it.
+void open_pulled() {
+  open_light_follow();
+  history::TrainingStore* training = get_sim_training();
+  expect(training != nullptr && training->get_state().ha_settings.has_value(), "no ha_settings record");
+  if (training == nullptr || !training->get_state().ha_settings) return;
+  home_assistant::HaSettings settings = get_stored_settings();
+  settings.reference_light = kHallway.light;
+  journal::Record pulled = *training->get_state().ha_settings;
+  pulled.changed_at_ms += 60'000;
+  pulled.writer = *journal::RecordId::parse_hex(std::string(32, 'e'));
+  pulled.seq = 0;
+  pulled.data = home_assistant::encode_ha_settings(settings);
+  training->store_pulled({pulled}, [](shared::Result<int32_t> stored) {
+    expect(stored.has_value() && *stored == 1, "the pulled ha_settings was not stored");
+  });
+  advance_sim_app(2'000);  // the store's job, the posted training change, the new watch's first state
+  lv_obj_update_layout(lv_screen_active());
+  expect_text("Hallway switch");
+  expect_no_text("Living room lights");
+  expect(get_screen().has_reference_light(), "the pulled light is not watched");
+  check_state("display light follow pulled");
+}
+
 void open_slide() {
   open_light_follow();
   lv_obj_t* slider = find_slider(lv_screen_active());  // the first: REFERENCE MAX
@@ -873,6 +898,7 @@ void add_sim_scenarios_display(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "display.light_follow.logged_out", open_logged_out);
   add_sim_scenario(scenarios, "display.light_follow.picker", open_picker);
   add_sim_scenario(scenarios, "display.light_follow.picked", open_picked);
+  add_sim_scenario(scenarios, "display.light_follow.pulled", open_pulled);
   add_sim_scenario(scenarios, "display.light_follow.slide", open_slide);
   add_sim_scenario(scenarios, "display.settings_rows.presence", open_settings_rows_presence);
   add_sim_scenario(scenarios, "display.presence_sensor", open_presence_occupied);

@@ -36,6 +36,11 @@ void ScreenSettingsController::refresh() {
   refresh_presence_sensor();
 }
 
+void ScreenSettingsController::refresh_choices() {
+  choices_ = read_choices();
+  refresh();
+}
+
 std::function<void()> ScreenSettingsController::post(std::function<void()> then) {
   return [this, alive = std::weak_ptr<bool>(alive_), then = std::move(then)] {
     if (alive.expired()) return;

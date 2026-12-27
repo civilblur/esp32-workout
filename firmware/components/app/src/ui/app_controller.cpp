@@ -546,6 +546,7 @@ void AppController::post_training_change(uint32_t delay_ms) {
 
 void AppController::apply_training_change() {
   ha_settings_.refresh();
+  if (screen_settings_) screen_settings_->refresh_choices();  // a pulled ha_settings on an open light follow page
   if (settings_) settings_->refresh();
   if (home_) home_->refresh();
   if (routines_) routines_->refresh();

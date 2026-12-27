@@ -32,6 +32,7 @@ class MemoryKvStore final : public shared::KvStore {
     return {};
   }
   bool is_empty() const override { return values_.empty(); }
+  const std::map<std::string, std::string, std::less<>>& get_values() const { return values_; }
   size_t get_write_count() const { return write_count_; }
   size_t get_erase_count() const { return erase_count_; }  // erase_key calls, a missing key's too
   size_t get_write_count(std::string_view key) const {

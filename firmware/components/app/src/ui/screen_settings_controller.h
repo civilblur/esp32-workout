@@ -42,6 +42,8 @@ class ScreenSettingsController {
 
   void open(display::ui::ScreenPage page);
   void refresh();  // Home Assistant's status changed: the light follow or Presence sensor page, if it shows
+  // The store changed (a pulled ha_settings among others): the choices read again, then refresh.
+  void refresh_choices();
 
  private:
   void open_brightness();

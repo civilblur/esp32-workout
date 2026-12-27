@@ -64,7 +64,8 @@ Worked out every second and on every change; the board is given a level only whe
 - Every value is the device's own (NVS `display`), never a record: the web app never sets the screen (REQUIREMENTS
   Y11; spec 6b "Settings"). The screen settings' writes are not checked (as esp32-music-display): a failed one lasts until
   a restart. The Home Assistant choices are the exception: they live in the `ha_settings` record (below). A failed save
-  of them is logged and the record's choices are in use again.
+  of them is logged and the record's choices are in use again; only a failed save of the move (below) keeps the
+  moved choices in use for the run, so the screen keeps the sensor and light it had before 6c.
 
 ## Light follow
 
@@ -114,7 +115,9 @@ Whether someone is in the room, from the presence sensor: a binary sensor with d
   (`app::HaSettingsController`) and hands them to `set_watched` at a normal start and at every change of the record
   (the device's own pages and a pulled version alike); the service never stores them. Plan 6b kept them in NVS
   `display`: the first 6c start moves them into the record once (ruling R27: marker `ha_moved`, set only after the
-  save; the old keys are never erased and never read again). It watches the presence
+  save and tried again at each store change while its write fails; only a `not_found` marker counts as missing; a
+  record that already holds the NVS choices gets only the marker, never a new version; the old keys are never erased
+  and never read again). An open light follow or Presence sensor page redraws when a pulled version changes them. It watches the presence
   sensor, the reference light and, while a light is set, `sun.sun` as watcher `display`; a choice changed or cleared
   stops its watch.
 - **Sent again** states (`is_resent`) are values, never an arrival.
@@ -202,7 +205,8 @@ All start `screen:`.
 rest past Screen off after in the sleep hours stays lit, one alert wake, ‹ HOME lets go: lit 30 s, then dark),
 `display.banner_wakes`, `display.banner_sleep_hours`, `display.settings_rows.follows`,
 `display.brightness.light_follow`, `display.brightness.follows`, `display.light_follow` and its states (`above_max`,
-`night_off`, `day_off`, `unavailable`, `unreachable`, `on_off`, `on_off_unavailable`, `no_light`, `logged_out`, `picker`, `picked`, `slide`);
+`night_off`, `day_off`, `unavailable`, `unreachable`, `on_off`, `on_off_unavailable`, `no_light`, `logged_out`, `picker`,
+`picked`, `pulled`, `slide`);
 `display.settings_rows.presence`, `display.presence_sensor` and its states (`vacant`, `never`, `screen_never_off`,
 `unavailable`, `unreachable`, `logged_out`, `picker`, `picked`), `display.sleep.stay_on`; the owner's presence rule,
 timed on the demo sensor: `display.presence.vacant_beats_session.before` / `.vacant_beats_session` and

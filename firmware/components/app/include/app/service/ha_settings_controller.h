@@ -54,10 +54,11 @@ class HaSettingsController {
   HaSettingsController& operator=(const HaSettingsController&) = delete;
 
   // A normal start, the training store loaded: hands the record's choices and player on, then the move when due (NVS
-  // `display` without `ha_moved` and holding a presence sensor or reference light, or a reference max: one version that
-  // takes those three and keeps every other field; `ha_moved` = 1 once that version is saved, so a failed save moves
-  // again at the next start; until then the moved choices stay in use for this run, and the next save of the
-  // settings that succeeds carries them and sets the marker).
+  // `display` reads `ha_moved` as not_found and holds a presence sensor or reference light, or a reference max: one
+  // version that takes those three and keeps every other field; `ha_moved` = 1 once that version is saved, so a failed
+  // save moves again at the next start; until then the moved choices stay in use for this run, and the next save of
+  // the settings that succeeds carries them and sets the marker). A failed marker write is tried again at each
+  // refresh; a record that already holds NVS's choices gets only the marker, never a new version.
   void start();
   // The store changed: hands on what changed (nothing when the choices and the player stayed the same).
   void refresh();
@@ -86,12 +87,14 @@ class HaSettingsController {
   void on_settings_saved(uint32_t change, const shared::Result<void>& result, const Done& on_done);
   bool is_move_due() const;
   void move();
+  void write_marker();  // `ha_moved` = 1; is_marker_unsaved_ while it fails
   void log(std::string_view line) const;
 
   HaSettingsPorts ports_;
   std::shared_ptr<bool> alive_;
   std::optional<::home_assistant::HaSettings> pending_;  // changed, not saved yet
   bool is_move_unsaved_ = false;  // the move's choices are in pending_ and no save of them has succeeded yet
+  bool is_marker_unsaved_ = false;  // the record holds the moved choices, the marker's write failed
   uint32_t change_count_ = 0;  // changes made: the answer to an older change's save keeps pending_
   std::optional<display::HaChoices> watched_;            // as last handed to set_watched
   std::optional<std::optional<::home_assistant::EntityOption>> player_;  // as last handed to set_player
