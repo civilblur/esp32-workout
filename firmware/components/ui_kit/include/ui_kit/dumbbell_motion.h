@@ -2,9 +2,11 @@
 // The dumbbell drawing's plate motion as pure numbers (GLOSSARY "Dumbbell view", DESIGN-LANGUAGE "Motion"): when the
 // load changes, the plates both loads share from the grip outwards stay and move to their new places; the rest come off
 // at the sleeve's outer end (slide outwards and fade, gone before they are dropped), then the new ones go on there
-// (slide inwards and fade in). A run is kPlateRunMs, ease-out, once; off then on takes half of it each. A new load while
-// a run plays starts a new run from what is shown then: nothing jumps and nothing queues, and a plate on its way off that
-// the new load wants back turns around. make_dumbbell_drawing (ui_kit/widgets.h) draws get_frame's plates; the host
+// (slide inwards and fade in). A run is kPlateRunMs, ease-out, once: plates come off in its first half and go on in its
+// second. The end collar never stands over a plate drawn: it steps out ahead of the plates going on (in the first half)
+// and comes back in after the plates coming off are gone (in the second). A new load while a run plays starts a new run
+// from what is shown then: nothing jumps and nothing queues, and a plate on its way off that the new load wants back
+// turns around. make_dumbbell_drawing (ui_kit/widgets.h) draws get_frame's plates; the host
 // tests check the sums. Places are the drawing's units on its left side (the right side mirrors it); outwards is a
 // smaller x. Times are a millisecond tick that may wrap.
 #include <cstddef>
@@ -15,7 +17,7 @@
 namespace ui_kit {
 
 inline constexpr uint32_t kPlateRunMs = 300;
-inline constexpr uint32_t kPlatePhaseMs = 150;  // off, then on, when a run has both
+inline constexpr uint32_t kPlatePhaseMs = 150;  // plates off (and the collar out), then on (and the collar in)
 inline constexpr int32_t kPlateSlideUnits = 24;  // how far outside its place a plate comes on from, or goes off to
 inline constexpr int32_t kEaseFull = 1024;
 inline constexpr int32_t kPlateOpaFull = 255;
@@ -43,8 +45,7 @@ struct PlateFrame {
 
 struct DumbbellFrame {
   std::vector<PlateFrame> plates;  // the load's from the grip outwards, then the ones coming off (none unseen of those)
-  int32_t end_x = 0;               // the end collar's left edge
-  int32_t reach_x = 0;  // how far out the sleeve must reach: end_x, or further for a plate outside it, as bright as it is
+  int32_t end_x = 0;               // the end collar's left edge; the sleeve reaches past it
   bool is_moving = false;
 };
 
@@ -56,6 +57,8 @@ int32_t ease_out(uint32_t elapsed_ms, uint32_t duration_ms);
 
 class DumbbellMotion {
  public:
+  // collar_offset: from a plate's left edge to the end collar's left edge when it stands right outside it.
+  explicit DumbbellMotion(int32_t collar_offset) : collar_offset_(collar_offset) {}
   // The load at once, nothing moving (the drawing's first load).
   void show(std::span<const PlateTarget> plates, int32_t end_x);
   // A new load at now_ms. The same load as the last one changes nothing.
@@ -76,12 +79,15 @@ class DumbbellMotion {
     uint32_t start_ms = 0, end_ms = 0;  // within the run
   };
   static Look get_look(const Shown& shown, uint32_t elapsed_ms);
-  int32_t get_end_x(uint32_t elapsed_ms) const;
+  int32_t get_base_end_x(uint32_t elapsed_ms) const;  // the collar's path, before keeping it outside the plates
 
+  int32_t collar_offset_;
   std::vector<PlateTarget> target_;
   int32_t target_end_x_ = 0;
   std::vector<Shown> shown_;
   int32_t from_end_x_ = 0;
+  int32_t middle_end_x_ = 0;      // where the collar is at half the run, when plates go on or come off
+  bool is_collar_stepping_ = false;  // out in the first half, in in the second
   uint32_t run_start_ms_ = 0;
   uint32_t run_ms_ = 0;  // 0: shown at once
 };

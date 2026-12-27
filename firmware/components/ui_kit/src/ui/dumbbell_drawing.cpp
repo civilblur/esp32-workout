@@ -189,7 +189,7 @@ void draw_weight(lv_layer_t* layer, const std::string& words, int32_t centre_px,
 
 // One drawing's state: the motion, and every weight's words it has shown (a plate coming off keeps its words).
 struct Drawing {
-  DumbbellMotion motion;
+  DumbbellMotion motion{kPlateGap + kEndCollarW};
   DumbbellSpec spec;
   std::vector<PlateTarget> plates;  // where the last load puts them
   int32_t end_x = 0;
@@ -202,13 +202,12 @@ void draw(lv_obj_t* obj, const Drawing& drawing, lv_layer_t* layer) {
   const lv_point_t origin{area.x1, area.y1};
   const DumbbellFrame frame = drawing.motion.get_frame(lv_tick_get());
   const int32_t collar_x = kGripX - kInnerCollarW;
-  const int32_t sleeve_x = std::max<int32_t>(frame.reach_x - kSleeveTail, 0);
+  const int32_t sleeve_x = std::max<int32_t>(frame.end_x - kSleeveTail, 0);
   const auto draw_both = [&](const Part& part) {
     draw_part(layer, part, origin);
     draw_part(layer, mirror(part), origin);
   };
-  // The sleeves and the grip; the plates over them; the collars over the plates, so a plate going on or coming off
-  // passes under the end collar.
+  // The sleeves and the grip, the plates over them, then the collars (the end collar never stands over a plate).
   draw_both(make_part(sleeve_x, collar_x - sleeve_x, kSleeveH, PartLook::solid));
   draw_part(layer, make_part(kGripX, kGripW, kGripH, PartLook::solid), origin);
   for (const PlateFrame& plate : frame.plates) {

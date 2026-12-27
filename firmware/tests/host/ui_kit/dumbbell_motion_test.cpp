@@ -1,5 +1,6 @@
 // The dumbbell drawing's plate motion as numbers (ui_kit/dumbbell_motion.h): which plates stay, come off and go on,
-// the off-then-on timing, retargeting from what is shown, and the exact end.
+// the off-then-on timing, the end collar always outside the plates drawn, retargeting from what is shown, and the exact
+// end.
 #include <cstdint>
 #include <cstdlib>
 #include <vector>
@@ -31,7 +32,16 @@ std::vector<PlateTarget> make_side(const std::vector<int32_t>& weights_g, bool i
   return side;
 }
 
-int32_t get_end(const std::vector<PlateTarget>& side) { return (side.empty() ? 160 : side.back().x - 4) - 6; }
+constexpr int32_t kCollarOffset = 4 + 6;  // a plate's left edge to the end collar's: the gap and the collar
+
+int32_t get_end(const std::vector<PlateTarget>& side) { return side.empty() ? 160 - 6 : side.back().x - kCollarOffset; }
+
+// The end collar stands outside every plate drawn.
+void check_collar_outside(const DumbbellFrame& frame) {
+  for (const PlateFrame& plate : frame.plates) {
+    if (plate.opa > 0) CHECK(frame.end_x <= plate.x - kCollarOffset);
+  }
+}
 
 // The frame shows exactly these plates where they end.
 void check_at_rest(const DumbbellFrame& frame, const std::vector<PlateTarget>& side) {
@@ -46,7 +56,6 @@ void check_at_rest(const DumbbellFrame& frame, const std::vector<PlateTarget>& s
     CHECK(plate.label_opa == (side[index].is_named ? kFull : 0));
   }
   CHECK(frame.end_x == get_end(side));
-  CHECK(frame.reach_x == frame.end_x);
   CHECK_FALSE(frame.is_moving);
 }
 
@@ -61,11 +70,10 @@ void check_same(const DumbbellFrame& a, const DumbbellFrame& b) {
     CHECK(a.plates[index].label_opa == b.plates[index].label_opa);
   }
   CHECK(a.end_x == b.end_x);
-  CHECK(a.reach_x == b.reach_x);
 }
 
 DumbbellMotion make_shown(const std::vector<PlateTarget>& side) {
-  DumbbellMotion motion;
+  DumbbellMotion motion(kCollarOffset);
   motion.show(side, get_end(side));
   return motion;
 }
@@ -116,7 +124,7 @@ TEST_CASE("dumbbell_motion: shown at once, nothing moves") {
   CHECK_FALSE(motion.is_moving(0));
 }
 
-TEST_CASE("dumbbell_motion: a plate goes on from the end over the whole run") {
+TEST_CASE("dumbbell_motion: a plate goes on after the end collar has stepped out of its way") {
   const auto from = make_side({2500, 500});
   const auto to = make_side({2500, 500, 500});
   DumbbellMotion motion = make_shown(from);
@@ -125,27 +133,33 @@ TEST_CASE("dumbbell_motion: a plate goes on from the end over the whole run") {
 
   const DumbbellFrame start = motion.get_frame(1000);
   REQUIRE(start.plates.size() == 3);
-  CHECK(start.plates[2].x == to[2].x - kSlide);  // outwards of its place
+  CHECK(start.plates[2].x == to[2].x - kSlide);  // outwards of its place, unseen
   CHECK(start.plates[2].opa == 0);
   CHECK(start.plates[2].label_opa == 0);
   CHECK(start.end_x == get_end(from));
   CHECK(start.plates[0].x == to[0].x);  // the others stay put
   CHECK(start.plates[1].x == to[1].x);
 
-  const DumbbellFrame middle = motion.get_frame(1000 + kPhase);
-  CHECK(middle.plates[2].x > to[2].x - kSlide);
-  CHECK(middle.plates[2].x < to[2].x);
-  CHECK(middle.plates[2].opa > 0);
-  CHECK(middle.plates[2].opa < kFull);
-  CHECK(middle.end_x < get_end(from));
-  CHECK(middle.end_x > get_end(to));
-  CHECK(middle.is_moving);
+  // The first half: the collar steps out past where the plate comes from; the plate waits.
+  const DumbbellFrame stepping = motion.get_frame(1000 + kPhase / 2);
+  CHECK(stepping.plates[2].opa == 0);
+  CHECK(stepping.end_x < get_end(from));
+  CHECK(motion.get_frame(1000 + kPhase).end_x == to[2].x - kSlide - kCollarOffset);
+
+  // The second half: the plate slides on, the collar just outside it.
+  const DumbbellFrame on = motion.get_frame(1000 + kPhase + kPhase / 2);
+  CHECK(on.plates[2].x > to[2].x - kSlide);
+  CHECK(on.plates[2].x < to[2].x);
+  CHECK(on.plates[2].opa > 0);
+  CHECK(on.plates[2].opa < kFull);
+  CHECK(on.is_moving);
+  check_collar_outside(on);
 
   check_at_rest(motion.get_frame(1000 + kRun), to);
   CHECK_FALSE(motion.is_moving(1000 + kRun));
 }
 
-TEST_CASE("dumbbell_motion: a plate comes off outwards and is gone before it is deleted") {
+TEST_CASE("dumbbell_motion: a plate comes off outwards, gone before it is dropped, then the collar comes back in") {
   const auto from = make_side({2500, 500, 500});
   const auto to = make_side({2500, 500});
   DumbbellMotion motion = make_shown(from);
@@ -157,15 +171,23 @@ TEST_CASE("dumbbell_motion: a plate comes off outwards and is gone before it is 
 
   int32_t last_x = from[2].x;
   int32_t last_opa = kFull;
-  for (uint32_t ms = 20; ms < kRun; ms += 20) {
+  for (uint32_t ms = 10; ms < kPhase; ms += 10) {
     const DumbbellFrame frame = motion.get_frame(500 + ms);
     const PlateFrame* leaving = find_plate(frame, 500, 1);
+    if (ms <= 100) REQUIRE(leaving != nullptr);
     if (leaving == nullptr) break;  // faded out: not drawn any more
     CHECK(leaving->x <= last_x);    // outwards
     CHECK(leaving->opa <= last_opa);
     last_x = leaving->x;
     last_opa = leaving->opa;
   }
+  // Gone at half the run, then the collar comes back in.
+  const DumbbellFrame gone = motion.get_frame(500 + kPhase);
+  CHECK(find_plate(gone, 500, 1) == nullptr);
+  CHECK(gone.end_x == from[2].x - kSlide - kCollarOffset);
+  const DumbbellFrame back = motion.get_frame(500 + kPhase + kPhase / 2);
+  CHECK(back.end_x > gone.end_x);
+  CHECK(back.end_x < get_end(to));
   check_at_rest(motion.get_frame(500 + kRun), to);
 }
 
@@ -197,6 +219,28 @@ TEST_CASE("dumbbell_motion: off, then on, half the run each") {
   check_at_rest(motion.get_frame(kRun), to);
 }
 
+TEST_CASE("dumbbell_motion: the end collar never stands over a plate drawn") {
+  const std::vector<std::vector<int32_t>> loads{
+      {2500},           {2500, 500},       {2500, 500, 500}, {2500, 2500}, {500, 500}, {2500, 2500, 500},
+      {2500, 500, 500, 500, 500}, {}, {500}, {2500, 500}};
+  // Every pair of loads, and a tap in the middle of each run (also the reverse).
+  for (size_t a = 0; a < loads.size(); ++a) {
+    for (size_t b = 0; b < loads.size(); ++b) {
+      for (const uint32_t at : {40U, 140U, 160U, 260U}) {
+        const auto from = make_side(loads[a]);
+        const auto to = make_side(loads[b]);
+        const auto next = make_side(loads[(b + 3) % loads.size()]);
+        DumbbellMotion motion = make_shown(from);
+        motion.move_to(to, get_end(to), 0);
+        for (uint32_t ms = 0; ms < at; ms += 5) check_collar_outside(motion.get_frame(ms));
+        motion.move_to(next, get_end(next), at);
+        for (uint32_t ms = at; ms <= at + kRun; ms += 5) check_collar_outside(motion.get_frame(ms));
+        check_at_rest(motion.get_frame(at + kRun), next);
+      }
+    }
+  }
+}
+
 TEST_CASE("dumbbell_motion: a new target starts from what is shown, nothing jumps") {
   const auto a = make_side({2500, 500});
   const auto b = make_side({2500, 500, 500, 500});
@@ -213,7 +257,6 @@ TEST_CASE("dumbbell_motion: a new target starts from what is shown, nothing jump
     std::erase_if(seen_before.plates, [](const PlateFrame& plate) { return plate.opa == 0; });
     std::erase_if(after.plates, [](const PlateFrame& plate) { return plate.opa == 0; });
     CHECK(seen_before.end_x == after.end_x);
-    CHECK(seen_before.reach_x == after.reach_x);
     REQUIRE(seen_before.plates.size() == after.plates.size());
     for (const PlateFrame& plate : seen_before.plates) {
       bool is_found = false;
@@ -222,6 +265,13 @@ TEST_CASE("dumbbell_motion: a new target starts from what is shown, nothing jump
                                 other.opa == plate.opa && other.label_opa == plate.label_opa);
       }
       CHECK(is_found);
+    }
+    // Frame to frame the collar moves smoothly: never a jump of a plate's slide.
+    int32_t last = after.end_x;
+    for (uint32_t ms = at + 5; ms <= at + kRun; ms += 5) {
+      const int32_t end_x = retargeted.get_frame(ms).end_x;
+      CHECK(std::abs(end_x - last) < kSlide);
+      last = end_x;
     }
     check_at_rest(retargeted.get_frame(at + kRun), c);
   }
@@ -291,33 +341,17 @@ TEST_CASE("dumbbell_motion: plates that stay move to their new places (a narrowe
   to[1].w = 12;
   to[1].is_named = false;
   DumbbellMotion motion = make_shown(from);
-  motion.move_to(to, get_end(to) - 10, 0);
+  motion.move_to(to, get_end(to), 0);
   const DumbbellFrame middle = motion.get_frame(kPhase);
   CHECK(middle.plates[1].x < from[1].x);
   CHECK(middle.plates[1].x > to[1].x);
   CHECK(middle.plates[1].w < from[1].w);
   CHECK(middle.plates[1].label_opa < kFull);
   CHECK(middle.plates[1].label_opa > 0);
+  check_collar_outside(middle);
   const DumbbellFrame end = motion.get_frame(kRun);
   CHECK(end.plates[1].x == to[1].x);
   CHECK(end.plates[1].label_opa == 0);
-}
-
-TEST_CASE("dumbbell_motion: the sleeve reaches every plate as it shows, without a jump") {
-  const auto from = make_side({2500});
-  const auto to = make_side({2500, 500});
-  DumbbellMotion motion = make_shown(from);
-  motion.move_to(to, get_end(to), 0);
-  // At the tap the new plate is unseen outside the end collar: the sleeve has not moved yet.
-  CHECK(motion.get_frame(0).reach_x == get_end(from));
-  int32_t last = get_end(from);
-  for (uint32_t ms = 10; ms <= kRun; ms += 10) {
-    const DumbbellFrame frame = motion.get_frame(ms);
-    CHECK(frame.reach_x <= frame.end_x);
-    CHECK(std::abs(frame.reach_x - last) <= 8);  // 10 ms apart: never the 24 of a plate's slide
-    last = frame.reach_x;
-  }
-  CHECK(motion.get_frame(kRun).reach_x == get_end(to));
 }
 
 TEST_CASE("dumbbell_motion: a tick counter that wraps keeps time") {
