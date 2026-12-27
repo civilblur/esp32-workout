@@ -474,6 +474,38 @@ TEST_CASE("sync.journal_full_stops_the_pull") {
   CHECK(rig.get_marks().acked_seq == 2);
 }
 
+TEST_CASE("sync.a_check_asked_during_a_journal_full_cycle_runs_right_after") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  rig.log_set();
+  rig.add_web(1, 1);
+  const auto usage = rig.files.get_usage().value();
+  rig.files.set_capacity(usage.total_bytes - usage.free_bytes + journal::kEditReserveBytes);
+  rig.server.reply_delay_ms = 500;
+  rig.http.after_reply = [&rig](const std::string& line) {
+    if (line.starts_with("GET /api/v1/changes")) rig.server.revoke();
+  };
+  rig.sync_now();
+  rig.service->check_server_now();
+  rig.advance(5'000);
+  CHECK(rig.has_log("sync: journal full"));
+  CHECK(rig.service->get_status().is_rejected);
+}
+
+TEST_CASE("sync.a_check_asked_during_a_refused_cycle_runs_right_after") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  rig.server.reply_delay_ms = 500;
+  rig.http.next_server_time_ms = sync_test::kStartMs;
+  rig.http.alter_stamped_reply = [](shared::HttpResponse& reply) { reply.status_code = 403; };
+  rig.http.after_reply = [&rig](const std::string&) { rig.server.revoke(); };
+  rig.sync_now();
+  rig.service->check_server_now();
+  rig.advance(5'000);
+  CHECK(rig.has_log("sync: refused"));
+  CHECK(rig.service->get_status().is_rejected);
+}
+
 TEST_CASE("sync.read_only_journal_pushes_but_never_pulls") {
   SyncRig rig;
   rig.log_set();
@@ -794,11 +826,13 @@ TEST_CASE("sync.a_reply_with_the_server_time_hands_it_on_once") {
   rig.pair_and_sync();
   CHECK(times.empty());  // no header, no call (D3)
   const size_t before = rig.http.requests.size();
-  rig.http.next_server_time_ms = sync_test::kStartMs + 12'345;
+  int64_t next_ms = sync_test::kStartMs + 1;
+  rig.http.next_server_time_ms = next_ms;
+  rig.http.after_reply = [&rig, &next_ms](const std::string&) { rig.http.next_server_time_ms = ++next_ms; };
   rig.log_set();
   rig.sync_now();
-  CHECK(rig.http.requests.size() - before >= 2);  // the push and the pull
-  CHECK(times == std::vector<int64_t>{sync_test::kStartMs + 12'345});
+  CHECK(rig.http.requests.size() - before == 2);  // the push and the pull
+  CHECK(times == std::vector<int64_t>{sync_test::kStartMs + 1, sync_test::kStartMs + 2});
 }
 
 TEST_CASE("sync.only_a_genuine_reply_hands_on_the_time") {

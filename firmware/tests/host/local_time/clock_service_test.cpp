@@ -170,6 +170,21 @@ TEST_CASE("an SNTP answer makes the time known and cancels the timeout") {
   CHECK_FALSE(rig.service.is_date_fallback_due());
 }
 
+TEST_CASE("clock: an implausible SNTP answer leaves the round running and is no reference") {
+  Rig rig;
+  rig.service.start();
+  rig.service.set_link_up(true);
+  rig.sync_sntp(1000);  // 1970
+  CHECK_FALSE(rig.service.is_known());
+  rig.scheduler.advance_ms(30000);
+  REQUIRE(rig.system_time.started_servers.size() == 2);
+  CHECK(rig.system_time.started_servers[1] == "pool.ntp.org");
+  const int64_t t_ms = utc(2026, 12, 5, 16, 0) * 1000;
+  rig.service.apply_workout_server_time(t_ms, 0);  // not held against the 1970 answer
+  CHECK(rig.service.is_known());
+  CHECK(rig.system_time.set_unix_ms_calls == std::vector<int64_t>{t_ms});
+}
+
 TEST_CASE("link down stops SNTP and the date fallback needs the link") {
   Rig rig;
   rig.service.start();

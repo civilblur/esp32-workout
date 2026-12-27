@@ -212,6 +212,41 @@ TEST_CASE("changes.a_socket_open_for_30_s_starts_the_backoff_over") {
   CHECK(rig.ws.start_count == 4);
 }
 
+TEST_CASE("changes.a_stable_connection_ends_an_offline_backoff_once") {
+  Rig rig;
+  rig.open_channel();
+  rig.sync.server.is_reachable = false;
+  rig.ws.close(1006);
+  rig.sync.log_set();
+  rig.sync.advance(520'000);  // pushes after 1 s, then 30, 60, 120 and 300 s later: five failures
+  REQUIRE(rig.sync.has_log("next in 900 s"));
+  rig.sync.server.is_reachable = true;
+  const size_t pushes = rig.sync.http.count("POST /api/v1/sync");
+  rig.ws.open();
+  rig.sync.advance(29'999);
+  CHECK(rig.sync.http.count("POST /api/v1/sync") == pushes);
+  rig.sync.advance(1);
+  rig.sync.advance(3'000);
+  CHECK(rig.sync.http.count("POST /api/v1/sync") == pushes + 1);
+  CHECK(rig.sync.count_own_on_server() == 2);
+  CHECK(rig.sync.service->get_status().state == SyncState::synced);
+  const size_t requests = rig.sync.http.requests.size();
+  rig.sync.advance(600'000);
+  CHECK(rig.sync.http.requests.size() == requests);
+}
+
+TEST_CASE("changes.a_stable_connection_leaves_a_refused_backoff") {
+  Rig rig;
+  rig.open_channel();
+  rig.sync.http.next_server_time_ms = sync_test::kStartMs;
+  rig.sync.http.alter_stamped_reply = [](shared::HttpResponse& reply) { reply.status_code = 403; };
+  rig.sync.sync_now();
+  REQUIRE(rig.sync.service->get_status().state == SyncState::refused);
+  const size_t requests = rig.sync.http.requests.size();
+  rig.sync.advance(60'000);
+  CHECK(rig.sync.http.requests.size() == requests);
+}
+
 TEST_CASE("changes.a_rejected_token_closes_the_channel") {
   Rig rig;
   rig.open_channel();
