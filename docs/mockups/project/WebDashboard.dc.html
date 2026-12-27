@@ -145,32 +145,38 @@ button{cursor:pointer}
     </div>
   </main>
 
-  <!-- ===== MEDIA BAR, wide (GLOSSARY "Media bar"; owner 2026-12-27): from 1280 px it is always at the window's foot,
-       in and out of a session, the full width of the page's column (the side menu keeps its full height). 64 px, a line
-       over it. Left to right: previous, play/pause ringed by the track position (DESIGN-LANGUAGE "Media controls": the
-       small place's plain ring), next; the song and artist; every trigger button in its order (glyph and label, the
-       workout music one with the music glyph, the others the bolt, as MUSIC's TRIGGERS on the board); VOLUME.
-       If more trigger buttons are set than fit beside the song (8rem at least), the last ones go into a menu that a
-       "More trigger buttons" button (⋯, 44 px) opens above the bar (DESIGN-LANGUAGE "Menus"); the sample's two fit.
-       600 to 1279 px (tablet) the bar shows only while a session runs and has the WORKOUT MUSIC button alone, glyph
-       only (WebTablet.dc.html, states session and session medium). The phone's dashboard has no media bar, also while a
-       session runs: the phone's bar takes the tab bar's place on the session page only, and here the tab bar is the way
-       to every other page (WebSession.dc.html). Every state of the bar: WebSession.dc.html's media tweak.
-       A trigger tap (6c's GLOSSARY "Trigger tap"; spec: a button shows only what Home Assistant answers) puts its
-       outcome in the song's two lines, as the board's session media bar does: the button's label, then Sending… (dim,
-       the button pressed, no second tap), Done (2 s, a check in place of its glyph) or why it was not run (4 s, warn,
-       a warning glyph): Can't reach Home Assistant (503 ha_unreachable), Home Assistant couldn't run it (502 ha_refused,
-       422 not_allowed). This is 6e-7's "not run" line. Then the song again.
-       Off: Home Assistant unreachable or logged out, the controls are drawn off and the song's place says why
-       (Can't reach Home Assistant in warn; Log in to Home Assistant first, dim); the trigger buttons stay, dim, and a tap
-       answers at once with why. No media player chosen: Choose a media player in Settings, the trigger buttons work. -->
+  <!-- ===== MEDIA BAR (GLOSSARY "Web media bar"; owner 2026-12-27; UX review 2026-12-27). 64 px, a line over it.
+       Where: from 1280 px always, at the window's foot as wide as the page's column; 600 to 1279 px only while a
+       session runs, on every page (WebTablet.dc.html); under 600 px in the tab bar's place on the session page only.
+       Tablet and desktop: no bar while neither a media player nor a trigger button is stored (R19, media "nothing set
+       up"); it comes as soon as either is, and logged out with stored choices it is the off bar. Phone: no media player
+       chosen, the tab bar stays.
+       Parts: previous, play/pause ringed by the track position (DESIGN-LANGUAGE "Media controls"), next; the song and
+       artist; then what fits beside the song (8rem at least), in this order: WORKOUT MUSIC (the trigger marked workout
+       music), VOLUME, the other trigger buttons; shown ones keep their order. The rest go into "More music controls"
+       (⋯, a menu above the bar, DESIGN-LANGUAGE "Menus": a press outside or ⋯ again closes it; a trigger in it runs and
+       closes it). Trigger buttons have glyph and label (music glyph for the workout music one, the bolt for the others,
+       as MUSIC's TRIGGERS on the board); only the phone, the narrowest, shows the workout music one as its glyph alone.
+       Measured with the sample: 1280 both triggers and volume, no ⋯; 1024 WORKOUT MUSIC, volume, ⋯ (Shuffle
+       playlist); 768 WORKOUT MUSIC, ⋯ (Shuffle playlist, VOLUME); 390 the workout music glyph, ⋯ (Shuffle playlist,
+       VOLUME). Accessible names: a trigger's label alone; the menu and its button "More music controls".
+       A trigger tap (6c's "Trigger tap"): its outcome in the song's two lines, the label then Sending… (dim, the button
+       pressed, no second tap), Done (2 s) or, when Home Assistant took it and couldn't run it (502 ha_refused, 422
+       not_allowed), "Home Assistant couldn't run it" in warn (4 s; the button's outline warn): the "not run" line, the
+       only warn line in the song's place. The button keeps its own glyph. A 503 on a tap turns the whole bar unreachable.
+       Off: Home Assistant unreachable, logged out or the server's env login refused: every control off (transport,
+       triggers, volume, ⋯), play shows the play glyph with no ring, and the song's place says why: "Can't reach Home
+       Assistant" (warn); "Log in to Home Assistant first" and "The server can't log in to Home Assistant", links to
+       Settings → HOME ASSISTANT. No media player chosen (Home Assistant there): transport and volume off, the triggers
+       work, "Choose a media player in Settings", a link there too. The phone's dashboard has no bar, also while a session runs: there the tab bar is the way to every
+       other page. Every state: WebSession.dc.html's media tweak. -->
   <sc-if value="{{bar}}" hint-placeholder-val="{{ true }}">
-  <div role="region" aria-label="Music" style="height: 64px; flex-shrink: 0; box-sizing: border-box; border-top: 1px solid {{c.line}}; background: {{c.bg}}; padding: 0 32px 0 20px; display: flex; align-items: center; gap: 16px">
+  <div role="region" aria-label="Music" style="position: relative; height: 64px; flex-shrink: 0; box-sizing: border-box; border-top: 1px solid {{c.line}}; background: {{c.bg}}; padding: 0 32px 0 20px; display: flex; align-items: center; gap: 16px">
     <div style="flex-shrink: 0; display: flex; align-items: center; gap: 4px">
       <button type="button" aria-label="Previous track" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; background: none; color: {{m.skip}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6v12M18 6l-9 6 9 6z"></path></svg></button>
       <button type="button" aria-label="{{m.toggleLabel}}" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; background: none; position: relative; color: {{m.icon}}">
         <svg width="44" height="44" viewBox="0 0 40 40" aria-hidden="true" style="position: absolute; inset: 0">
-          <circle cx="20" cy="20" r="18" fill="none" stroke="{{c.off}}" stroke-width="2"></circle>
+          <circle cx="20" cy="20" r="18" fill="none" stroke="{{m.track}}" stroke-width="2"></circle>
           <sc-if value="{{m.on}}" hint-placeholder-val="{{ true }}"><path d="M20 2 A18 18 0 1 1 14.28 37.07" fill="none" stroke="{{c.accent}}" stroke-width="2"></path></sc-if>
           <circle cx="20" cy="20" r="14" fill="{{m.fill}}" stroke="{{m.line}}" stroke-width="1"></circle>
         </svg>
@@ -178,28 +184,54 @@ button{cursor:pointer}
       </button>
       <button type="button" aria-label="Next track" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; background: none; color: {{m.skip}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M18 6v12M6 6l9 6-9 6z"></path></svg></button>
     </div>
-    <div role="status" style="flex: 1 1 0; min-width: 8rem; display: flex; flex-direction: column; line-height: 20px">
+    <div role="status" style="flex: 1 1 0; min-width: 8rem; padding-left: 0; display: flex; flex-direction: column; line-height: {{m.lineH}}">
       <sc-if value="{{m.words}}" hint-placeholder-val="{{ true }}">
         <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{m.first}}</span>
-        <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{m.secondColor}}">{{m.second}}</span>
+        <span style="white-space: {{m.secondWrap}}; overflow: hidden; text-overflow: ellipsis; color: {{m.secondColor}}">{{m.second}}</span>
       </sc-if>
-      <sc-if value="{{m.message}}" hint-placeholder-val="{{ false }}">
-        <span style="color: {{m.why.color}}">{{m.why.text}}</span>
+      <sc-if value="{{m.notice}}" hint-placeholder-val="{{ false }}">
+        <sc-if value="{{m.whyLink}}" hint-placeholder-val="{{ false }}"><a href="#" style="align-self: flex-start; min-height: 44px; display: flex; align-items: center; color: {{m.why.color}}; text-decoration: underline; text-underline-offset: 4px">{{m.why.text}}</a></sc-if>
+        <sc-if value="{{m.whyText}}" hint-placeholder-val="{{ false }}"><span style="color: {{m.why.color}}">{{m.why.text}}</span></sc-if>
       </sc-if>
     </div>
-    <div style="flex-shrink: 0; display: flex; gap: 8px">
-      <sc-for list="{{m.triggers}}" as="t" hint-placeholder-count="2">
-        <button type="button" aria-label="{{t.aria}}" aria-busy="{{t.busy}}" style="height: 44px; box-sizing: border-box; padding: 0 16px 0 12px; border: 1px solid {{t.border}}; background: {{t.bg}}; color: {{t.color}}; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; letter-spacing: 0.12em; white-space: nowrap"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="{{t.icon}}"></path></svg>{{t.label}}</button>
-      </sc-for>
-    </div>
-    <div style="flex-shrink: 0; display: flex; align-items: center; gap: 12px">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{m.volColor}}" stroke-width="1.5" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"></path><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"></path></svg>
-      <div style="position: relative; width: 96px; height: 44px; box-sizing: border-box; padding-bottom: 12px; display: flex; align-items: flex-end; gap: 2px">
-        <sc-for list="{{m.vol}}" as="v" hint-placeholder-count="16"><span aria-hidden="true" style="flex: 1 1 0; height: {{v.h}}px; background: {{v.bg}}"></span></sc-for>
-        <input type="range" min="0" max="100" value="45" aria-label="Volume" aria-disabled="{{m.off}}" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
+    <sc-for list="{{m.barTriggers}}" as="t" hint-placeholder-count="2">
+      <button type="button" aria-label="{{t.aria}}" aria-busy="{{t.busy}}" aria-disabled="{{t.off}}" style="height: 44px; flex-shrink: 0; box-sizing: border-box; padding: 0 16px 0 12px; border: 1px solid {{t.border}}; background: {{t.bg}}; color: {{t.color}}; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; letter-spacing: 0.12em; white-space: nowrap"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="{{t.icon}}"></path></svg>{{t.label}}</button>
+    </sc-for>
+    <sc-for list="{{m.glyphOnly}}" as="t" hint-placeholder-count="1">
+      <button type="button" aria-label="{{t.aria}}" aria-busy="{{t.busy}}" aria-disabled="{{t.off}}" style="width: 48px; height: 48px; flex-shrink: 0; box-sizing: border-box; padding: 0; border: 1px solid {{t.border}}; background: {{t.bg}}; color: {{t.color}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{t.icon}}"></path></svg></button>
+    </sc-for>
+    <sc-if value="{{m.volInBar}}" hint-placeholder-val="{{ true }}">
+      <div style="flex-shrink: 0; display: flex; align-items: center; gap: 12px">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{m.volColor}}" stroke-width="1.5" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"></path><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"></path></svg>
+        <div style="position: relative; width: 96px; height: 44px; box-sizing: border-box; padding-bottom: 12px; display: flex; align-items: flex-end; gap: 2px">
+          <sc-for list="{{m.vol}}" as="v" hint-placeholder-count="16"><span aria-hidden="true" style="flex: 1 1 0; height: {{v.h}}px; background: {{v.bg}}"></span></sc-for>
+          <input type="range" min="0" max="100" value="45" aria-label="Volume" aria-disabled="{{m.off}}" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
+        </div>
+        <span style="width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: {{m.volColor}}">{{m.volValue}}</span>
       </div>
-      <span style="width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: {{m.volColor}}">{{m.volValue}}</span>
-    </div>
+    </sc-if>
+    <sc-if value="{{m.more}}" hint-placeholder-val="{{ false }}">
+      <button type="button" aria-label="More music controls" aria-haspopup="menu" aria-expanded="{{m.menuExpanded}}" aria-disabled="{{m.moreOff}}" style="width: 44px; height: 44px; flex-shrink: 0; box-sizing: border-box; padding: 0; border: 1px solid {{m.moreBorder}}; background: {{m.moreBg}}; color: {{m.moreColor}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0zM10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0zM17 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z"></path></svg></button>
+    </sc-if>
+    <sc-if value="{{m.menuOpen}}" hint-placeholder-val="{{ false }}">
+      <div role="menu" aria-label="More music controls" style="position: absolute; z-index: 3; right: 32px; bottom: 64px; width: 18rem; max-width: calc(100% - 16px); box-sizing: border-box; background: {{c.bg}}; border: 1px solid {{c.line}}; box-shadow: 0 8px 24px {{shadow}}">
+        <sc-for list="{{m.menuTriggers}}" as="t" hint-placeholder-count="1">
+          <button type="button" role="menuitem" aria-label="{{t.aria}}" style="width: 100%; height: 56px; padding: 0 16px; border: none; border-bottom: 1px solid {{c.line}}; background: none; color: {{t.color}}; display: flex; align-items: center; gap: 12px; text-align: left; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="{{t.icon}}"></path></svg>{{t.label}}</button>
+        </sc-for>
+        <sc-if value="{{m.menuVolume}}" hint-placeholder-val="{{ false }}">
+          <div role="group" aria-labelledby="l-menuvol" style="padding: 12px 16px 8px; display: flex; flex-direction: column; gap: 4px">
+            <span id="l-menuvol" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">VOLUME</span>
+            <div style="display: flex; align-items: center; gap: 16px">
+              <div style="position: relative; flex-grow: 1; height: 44px; box-sizing: border-box; padding-bottom: 12px; display: flex; align-items: flex-end; gap: 2px">
+                <sc-for list="{{m.vol}}" as="v" hint-placeholder-count="16"><span aria-hidden="true" style="flex: 1 1 0; height: {{v.h}}px; background: {{v.bg}}"></span></sc-for>
+                <input type="range" min="0" max="100" value="45" aria-label="Volume" aria-disabled="{{m.off}}" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
+              </div>
+              <span style="width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: {{m.volColor}}">{{m.volValue}}</span>
+            </div>
+          </div>
+        </sc-if>
+      </div>
+    </sc-if>
   </div>
   </sc-if>
   </div>
@@ -234,7 +266,7 @@ button{cursor:pointer}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"reason":{"editor":"enum","options":["rested","rotation","running","other"],"default":"rested"},"media":{"editor":"enum","options":["playing","paused","sending","done","failed","no player","unreachable","logged out"],"default":"playing"},"$preview":{"width":1280,"height":688}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"reason":{"editor":"enum","options":["rested","rotation","running","other"],"default":"rested"},"media":{"editor":"enum","options":["playing","paused","sending","done","failed","more","no player","unreachable","logged out","env refused","nothing set up"],"default":"playing"},"$preview":{"width":1280,"height":688}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark';
@@ -247,53 +279,69 @@ class Component extends DCLogic {
     const phone = (this.props.viewport ?? 'wide') === 'phone';
     const wide = !phone;
 
-    // The media bar (owner 2026-12-27; Home Assistant through the server's login, spec 6e). media: playing, paused;
-    // a tap on the workout music trigger: sending, done, failed (6e-7's "not run" line); off: no player (no media
-    // player chosen), unreachable, logged out. Sample triggers (docs/mockups/BRIEF.md): Shuffle playlist, then Workout
-    // music (marked workout music), in their order.
-    const medias = ['playing', 'paused', 'sending', 'done', 'failed', 'no player', 'unreachable', 'logged out'];
+    const BW = 'desktop';
+    const shadow = dark ? 'rgba(0,0,0,0.5)' : 'rgba(10,10,10,0.12)';
+    // The media bar (owner 2026-12-27; spec 6e; GLOSSARY "Web media bar"). media: playing, paused; a tap on the workout
+    // music trigger: sending, done, failed (502: Home Assistant couldn't run it; a 503 turns the whole bar unreachable);
+    // more: a third trigger set and the "More music controls" menu open; off: no player (none chosen: the triggers
+    // work), unreachable, logged out, env refused (the server's own login was refused), nothing set up (no player and
+    // no trigger stored: no bar). Sample triggers (docs/mockups/BRIEF.md) in their order: Shuffle playlist, Workout music
+    // (marked workout music); in "more" also Lights down.
+    const medias = ['playing', 'paused', 'sending', 'done', 'failed', 'more', 'no player', 'unreachable', 'logged out', 'env refused', 'nothing set up'];
     const media = medias.includes(this.props.media) ? this.props.media : 'playing';
-    const mOn = !['no player', 'unreachable', 'logged out'].includes(media);
-    const connected = media !== 'unreachable' && media !== 'logged out';
-    const tapped = ['sending', 'done', 'failed'].includes(media);
+    const haOff = ['unreachable', 'logged out', 'env refused'].includes(media);
+    const mOn = !haOff && media !== 'no player';
     const musicGlyph = 'M3 6h11M3 11h11M3 16h6M17 17V6l4-1M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z';
     const boltGlyph = 'M13 3L5 14h6l-1 7 8-11h-6z';
-    const checkGlyph = 'M5 12l5 5 9-10';
-    const warnGlyph = 'M12 4l9 16H3zM12 10v4M12 17v.5';
-    const said = { sending: ['Sending…', c.dim], done: ['Done', c.fg], failed: ["Can't reach Home Assistant", c.warn] }[media];
-    const why = media === 'unreachable' ? { text: "Can't reach Home Assistant", color: c.warn }
-      : media === 'logged out' ? { text: 'Log in to Home Assistant first', color: c.dim }
-      : { text: 'Choose a media player in Settings', color: c.dim };
-    const tapLook = (hit, idle) => ({
-      icon: hit && media === 'done' ? checkGlyph : hit && media === 'failed' ? warnGlyph : idle,
-      busy: hit && media === 'sending' ? 'true' : 'false',
-      border: hit && media === 'failed' ? c.warn : c.line,
-      bg: hit && media === 'sending' ? c.accentFill : 'none',
-      color: !connected ? c.dim : hit && media === 'failed' ? c.warn : c.fg
-    });
-    const wmLook = tapLook(tapped, musicGlyph);
-    const playing = media !== 'paused';
+    const said = { sending: ['Sending…', c.dim], done: ['Done', c.fg], failed: ["Home Assistant couldn't run it", c.warn] }[media];
+    const why = media === 'unreachable' ? { text: "Can't reach Home Assistant", color: c.warn, link: false }
+      : media === 'logged out' ? { text: 'Log in to Home Assistant first', color: c.accentText, link: true }
+      : media === 'env refused' ? { text: "The server can't log in to Home Assistant", color: c.accentText, link: true }
+      : { text: 'Choose a media player in Settings', color: c.accentText, link: true };
+    // a trigger keeps its own glyph; sending: pressed; failed: its outline warn; Home Assistant away: off
+    const trig = (label, music) => {
+      const hit = music && ['sending', 'done', 'failed'].includes(media);
+      return {
+        label: label.toUpperCase(), aria: label, icon: music ? musicGlyph : boltGlyph,
+        busy: hit && media === 'sending' ? 'true' : 'false', off: haOff ? 'true' : 'false',
+        border: haOff ? c.off : hit && media === 'failed' ? c.warn : c.line,
+        bg: hit && media === 'sending' ? c.accentFill : 'none',
+        color: haOff ? c.off : hit && media === 'failed' ? c.warn : c.fg
+      };
+    };
+    const all = (media === 'more' ? [['Shuffle playlist', false], ['Workout music', true], ['Lights down', false]] : [['Shuffle playlist', false], ['Workout music', true]]).map(([l, w]) => Object.assign({ music: w }, trig(l, w)));
+    // What fits beside the song (8rem at least), in this order: WORKOUT MUSIC, VOLUME, the other triggers in their order;
+    // the rest go into "More music controls" (⋯). Measured: desktop (1280, side menu) two labelled triggers and volume;
+    // rail (1024) the workout music one and volume; medium (768) the workout music one; phone (390) the workout music
+    // one, glyph only. Shown triggers keep their order.
+    const fitN = { desktop: 2, rail: 1, medium: 1, phone: 1 }[BW];
+    const ranked = all.filter((t) => t.music).concat(all.filter((t) => !t.music));
+    const inBar = ranked.slice(0, fitN);
+    const inMenu = all.filter((t) => !inBar.includes(t));
+    const volInBar = BW === 'desktop' || BW === 'rail';
+    const playing = media !== 'paused' && mOn;
     const m = {
       on: mOn, off: mOn ? 'false' : 'true', skip: mOn ? c.fg : c.off, icon: mOn ? c.accentText : c.off,
-      fill: mOn ? c.accentFill : 'none', line: mOn ? c.accent : c.off,
-      toggleLabel: playing ? 'Pause, playing now, 2:14 of 4:03' : 'Play, paused at 2:14 of 4:03',
+      fill: mOn ? c.accentFill : 'none', line: mOn ? c.accent : c.off, track: mOn ? c.off : 'none',
+      toggleLabel: playing ? 'Pause, playing now, 2:14 of 4:03' : mOn ? 'Play, paused at 2:14 of 4:03' : 'Play',
       toggleIcon: playing ? 'M9 6v12M15 6v12' : 'M8 5l11 7-11 7z',
-      words: mOn, message: !mOn, why,
-      // the phone's narrower song place: a failed tap says only why, on up to two lines (the warn glyph on WORKOUT MUSIC ties it)
-      pWords: mOn && media !== 'failed', pMessage: !mOn || media === 'failed',
-      pWhy: media === 'failed' ? { text: "Can't reach Home Assistant", color: c.warn } : why,
+      words: mOn, notice: !mOn, why, whyLink: why.link, whyText: !why.link,
       first: said ? 'Workout music' : 'Midnight City', second: said ? said[0] : 'M83', secondColor: said ? said[1] : c.dim,
-      // the workout music button alone (phone; tablet under 900 px)
-      wm: true, wmAria: 'Workout music, the workout music', wmBusy: wmLook.busy, wmBorder: wmLook.border, wmBg: wmLook.bg,
-      wmColor: wmLook.color, wmGlyph: wmLook.icon,
-      // every trigger button (from 900 px)
-      triggers: [['Shuffle playlist', false], ['Workout music', true]].map(([label, music]) => Object.assign(
-        { label: label.toUpperCase(), aria: music ? label + ', the workout music' : label }, tapLook(tapped && music, music ? musicGlyph : boltGlyph))),
+      secondWrap: BW === 'phone' && media === 'failed' ? 'normal' : 'nowrap',
+      lineH: BW === 'phone' && media === 'failed' ? '18px' : '20px',
+      barTriggers: BW === 'phone' ? [] : all.filter((t) => inBar.includes(t)),
+      glyphOnly: BW === 'phone' ? inBar : [],
+      volInBar,
+      more: inMenu.length > 0 || !volInBar,
+      moreOff: haOff ? 'true' : 'false', moreColor: haOff ? c.off : c.fg, moreBorder: haOff ? c.off : c.line,
+      moreBg: media === 'more' ? c.accentFill : 'none',
+      menuOpen: media === 'more', menuExpanded: media === 'more' ? 'true' : 'false',
+      menuTriggers: inMenu, menuVolume: !volInBar,
       // volume 45 % as 16 rising segments (MUSIC's 24, smaller); off: all segments off, no value
       vol: Array.from({ length: 16 }, (_, k) => ({ h: 4 + k, bg: mOn && k < Math.round(16 * 0.45) ? c.fg : c.off })),
       volValue: mOn ? '45 %' : '', volColor: mOn ? c.fg : c.off
     };
-    const bar = wide;
+    const bar = wide && media !== 'nothing set up';
 
     // page frame per width (docs/mockups/RESPONSIVE.md)
     const L = wide
@@ -387,7 +435,7 @@ class Component extends DCLogic {
     const barLink = phone ? '0' : '-16px';
     const barMainEnd = chevPart ? '0' : barLink;
 
-    return { c, theme, wide, phone, L, m, bar, menu, tabs, months, rowLabels, mapAlt, yearWeeks, yearFulfilled, reason, barLabel,
+    return { c, theme, wide, phone, L, m, bar, shadow, menu, tabs, months, rowLabels, mapAlt, yearWeeks, yearFulfilled, reason, barLabel,
       barSection, barLink, barMainEnd, running, other, chevPart, otherExpanded, chevBg, box, scrim };
   }
 }
