@@ -29,7 +29,8 @@ const words = copy.exercises;
 const LIST = hrefOf({ name: 'exercises' });
 /**
  * The page's column the list and its editor need side by side: the list with each exercise's whole name and muscles
- * line beside the 22rem editor (measured: a muscles line is cut at 956 px). Under it the editor is a panel.
+ * line beside the 20rem editor, as two panes with their scrollbars (measured: a muscles line is cut at 968 px). Under
+ * it the editor is a panel.
  */
 const SIDE_BY_SIDE_PX = 976;
 
@@ -227,7 +228,7 @@ export function ExercisesPage({ id }: { id: string | undefined }) {
               start={list}
               end={editor}
               startClassName="min-w-0 grow-[999] basis-[30rem]"
-              endClassName="min-w-0 grow basis-[22rem]"
+              endClassName="min-w-0 grow basis-[20rem]"
               endRef={editorPane}
             />
           ) : (

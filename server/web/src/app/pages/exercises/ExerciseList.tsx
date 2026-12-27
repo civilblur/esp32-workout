@@ -114,7 +114,8 @@ function Row({ snapshot, exercise, selected, wide }: RowProps) {
                 {words.equipmentNames[exercise.equipment]}
               </SbText>
             </SbBox>
-            <SbText variant="body" tone="description" truncate className="w-36">
+            {/* Two lines, so a list of routines shows whole. */}
+            <SbText variant="body" tone="description" className="line-clamp-2 w-32">
               {used ?? words.notInRoutine}
             </SbText>
           </SbBox>

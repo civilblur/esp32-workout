@@ -382,13 +382,14 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
 - **Header rule.** A page with a title has the Pairing header: a `‹` chevron in a 48 px target, then the title in
   `item`. A page without a title has the Keyboard header: `‹ BACK`, no title. The first-run Wi-Fi list has no back:
   its title starts at x = 20.
-- **Select (web)** (owner 2026-12-27: "make them a custom popover instead. For mobile, they would show up almost like a
-  dialog that take up bigger part of the screen"): the field shows the chosen option (its icon first, where options
+- **Select (web)** (owner 2026-12-27: "make them a custom popover instead. For mobile, they would show up almost like
+  a dialog that take up bigger part of the screen"): the field shows the chosen option (its icon first, where options
   have one) and the down chevron. From 600 px it opens a popover under the field (over it where there is more room
-  above): as wide as the field and at least 14rem, 4 px from it, a 1 px line, opaque, no shadow; 44 px rows, a check
-  on the chosen one in the accent, the row under the keyboard or pointer in `accent_fill`; past eight rows it scrolls.
-  A press outside, Escape or Tab closes it. On a phone it is a look or quick choice layer (above): a frame 12 px from
-  every edge with the field's name and ×, 56 px rows; a tap on a row picks it and closes.
+  above): as wide as the field, at least 14rem, or as its longest label needs on one line, 4 px from it, a 1 px line,
+  opaque, no shadow; 44 px rows, a check on the chosen one in the accent, the row under the keyboard or pointer in
+  `accent_fill`; past eight rows it scrolls. A press outside, Escape or Tab closes it. On a phone it is a look or
+  quick choice layer (above): a frame 12 px from every edge with the field's name and ×, 56 px rows; a tap on a row
+  picks it and closes.
 - **Menus** (the split log button's menu): small, opened from a button, they leave the page visible; tapping outside
   or the button again closes them.
 - **Split button**: the main part does the main action (`LOG SET 3`); the narrow part (chevron) opens a menu of the

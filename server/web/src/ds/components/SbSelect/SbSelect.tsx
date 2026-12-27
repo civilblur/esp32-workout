@@ -322,7 +322,13 @@ function Popover({ trigger, listProps, active, onClose, children }: PopoverProps
     const measure = () => {
       const box = trigger.current?.getBoundingClientRect();
       if (!box) return;
-      setPlace(placePopover(box, { width: window.innerWidth, height: window.innerHeight }, list.current?.scrollHeight ?? 0));
+      // Its width with every label on one line, before the place sets one.
+      const held = element.style.width;
+      element.style.width = 'max-content';
+      const natural = Math.ceil(element.getBoundingClientRect().width);
+      element.style.width = held;
+      const view = { width: window.innerWidth, height: window.innerHeight };
+      setPlace(placePopover(box, view, list.current?.scrollHeight ?? 0, natural));
     };
     measure();
     list.current?.focus();

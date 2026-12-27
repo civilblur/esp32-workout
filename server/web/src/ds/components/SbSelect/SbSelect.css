@@ -72,10 +72,11 @@
     background-color: rgb(var(--sb-color-accent-container));
   }
 
-  [data-component="SbSelect"] [role="listbox"]:focus-visible [data-part="option"][data-active] {
-    /* approved-override: the focus ring's 2 px line, inside the row so the list's edge does not cut it */
+  /* While its list is open the field keeps its focus ring: the keys work there; the row they moved to has the fill. */
+  [data-component="SbSelect"] > [data-part="control"][aria-expanded="true"] {
+    /* approved-override: the focus ring's 2 px line and 2 px offset */
     outline: 2px solid rgb(var(--sb-color-accent));
-    outline-offset: -2px;
+    outline-offset: 2px;
   }
 
   [data-component="SbSelect"] [data-part="option"][aria-selected="true"] {

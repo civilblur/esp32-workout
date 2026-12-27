@@ -24,7 +24,8 @@ const PANE = 'h-full px-sb-2xs pb-sb-xl';
 
 export function SidePanes({ start, end, startClassName, endClassName, endRef }: SidePanesProps) {
   return (
-    <SbBox direction="row" gap="md" className="-mx-sb-2xs h-full min-h-0">
+    // 8 px apart: the list pane's scrollbar and both panes' 4 px add to it, about the cards' usual 24 px.
+    <SbBox direction="row" gap="xs" className="-mx-sb-2xs h-full min-h-0">
       <SbScroll data-pane="start" className={`${PANE} ${startClassName}`}>
         {start}
       </SbScroll>

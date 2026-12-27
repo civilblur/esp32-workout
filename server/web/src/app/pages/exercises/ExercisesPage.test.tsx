@@ -170,6 +170,13 @@ test("PRIMARY's options and SECONDARY's chips show their group on the body map, 
   expect(row('Shoulder press').querySelector('[data-component="SbIcon"]')).not.toBeNull();
 });
 
+test("on a phone PRIMARY's sheet draws its figures bigger, for its bigger rows", async () => {
+  const { user } = await open(`/exercises/${idOf('Shoulder press')}`, 390);
+  await user.click(screen.getByRole('combobox', { name: words.primary }));
+  const sheet = screen.getByRole('dialog', { name: words.primary });
+  expect(within(sheet).getByRole('option', { name: 'Chest' }).querySelector('svg')).toHaveAttribute('width', '40');
+});
+
 test('the form edits groups, equipment, rest and note', async () => {
   const { user, api } = await open(`/exercises/${idOf('Shoulder press')}`);
   const chips = () => within(screen.getByRole('group', { name: words.secondary })).getAllByRole('button');

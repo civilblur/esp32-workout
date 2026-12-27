@@ -1,7 +1,7 @@
 /** The fields of an exercise that the exercise editor and the routine editor's panel share. */
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-import { SbBox, SbButton, SbChip, SbField, SbIcon, SbSelect, SbText } from '../../../ds';
+import { SbBox, SbButton, SbChip, SbField, SbIcon, SbSelect, SbText, useSbWidth } from '../../../ds';
 import { MUSCLE_GROUPS, utf8Length, type MuscleGroup } from '../../../model/records';
 import { useSnapshot } from '../../../model/ReplicaProvider';
 import type { Snapshot } from '../../../model/replica';
@@ -48,6 +48,8 @@ const groupFigure = (group: MuscleGroup, size: number) => (
 );
 
 export function MuscleFields({ draft, onChange, error }: FieldProps & { error: string | undefined }) {
+  // A phone's select is a sheet of 56 px rows: the figure is bigger there, so the groups are told apart.
+  const figurePx = useSbWidth() === 'phone' ? 40 : 32;
   const groups = MUSCLE_GROUPS.filter((group) => group !== draft.primary);
   const setPrimary = (value: string) => {
     const primary = MUSCLE_GROUPS.find((group) => group === value) ?? null;
@@ -65,7 +67,7 @@ export function MuscleFields({ draft, onChange, error }: FieldProps & { error: s
           value={draft.primary ?? ''}
           options={[
             ...(draft.primary === null ? [{ value: '', label: words.pickGroup }] : []),
-            ...MUSCLE_GROUPS.map((group) => ({ value: group, label: copy.groups[group], start: groupFigure(group, 32) })),
+            ...MUSCLE_GROUPS.map((group) => ({ value: group, label: copy.groups[group], start: groupFigure(group, figurePx) })),
           ]}
           onValueChange={setPrimary}
         />

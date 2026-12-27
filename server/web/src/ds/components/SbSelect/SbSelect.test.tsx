@@ -249,6 +249,9 @@ test('its motion is only for those who want it', () => {
   const css = readFileSync(join(import.meta.dirname, 'SbSelect.css'), 'utf8');
   const motion = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference)'));
   expect(motion).toContain('animation');
+  // The field keeps its ring while its list is open; the moved-to row has the fill only.
+  expect(css).toMatch(/\[data-part="control"\]\[aria-expanded="true"\] \{[^}]*outline: 2px solid/);
+  expect(css).not.toMatch(/\[data-active\][^{]*\{[^}]*outline/);
   expect(css.slice(0, css.indexOf('@media (prefers-reduced-motion: no-preference)'))).not.toMatch(/animation\s*:/);
 });
 
@@ -269,6 +272,12 @@ describe('placePopover', () => {
       width: 400,
       maxHeight: POPOVER_MAX_PX,
     });
+  });
+  test('as wide as its longest label needs, inside the window', () => {
+    expect(placePopover({ top: 100, bottom: 144, left: 300, width: 220 }, view, 200, 300).width).toBe(300);
+    expect(placePopover({ top: 100, bottom: 144, left: 300, width: 220 }, { width: 390, height: 800 }, 200, 500)).toEqual(
+      expect.objectContaining({ width: 374, left: 8 }),
+    );
   });
   test('as tall as the room, at least 14rem wide, inside the window', () => {
     expect(placePopover({ top: 100, bottom: 144, left: 1200, width: 60 }, { width: 1280, height: 400 }, 600)).toEqual({
