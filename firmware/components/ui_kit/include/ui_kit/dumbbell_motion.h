@@ -11,6 +11,7 @@
 // smaller x. Times are a millisecond tick that may wrap.
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -57,13 +58,16 @@ int32_t ease_out(uint32_t elapsed_ms, uint32_t duration_ms);
 
 class DumbbellMotion {
  public:
-  // collar_offset: from a plate's left edge to the end collar's left edge when it stands right outside it.
-  explicit DumbbellMotion(int32_t collar_offset) : collar_offset_(collar_offset) {}
+  // collar_offset: from a plate's left edge to the end collar's left edge when it stands right outside it. min_end_x:
+  // the collar never further out (the drawing's edge, past the sleeve's tail): plates slide less on a full sleeve.
+  explicit DumbbellMotion(int32_t collar_offset, int32_t min_end_x = std::numeric_limits<int32_t>::min() / 2)
+      : collar_offset_(collar_offset), min_end_x_(min_end_x) {}
   // The load at once, nothing moving (the drawing's first load).
   void show(std::span<const PlateTarget> plates, int32_t end_x);
   // A new load at now_ms. The same load as the last one changes nothing.
   void move_to(std::span<const PlateTarget> plates, int32_t end_x, uint32_t now_ms);
   DumbbellFrame get_frame(uint32_t now_ms) const;
+  void get_frame(uint32_t now_ms, DumbbellFrame& frame) const;  // into frame, reusing its buffer (no allocation)
   bool is_moving(uint32_t now_ms) const;
 
  private:
@@ -82,6 +86,7 @@ class DumbbellMotion {
   int32_t get_base_end_x(uint32_t elapsed_ms) const;  // the collar's path, before keeping it outside the plates
 
   int32_t collar_offset_;
+  int32_t min_end_x_;
   std::vector<PlateTarget> target_;
   int32_t target_end_x_ = 0;
   std::vector<Shown> shown_;

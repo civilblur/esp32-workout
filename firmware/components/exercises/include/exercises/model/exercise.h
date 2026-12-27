@@ -36,7 +36,7 @@ struct Exercise {
 };
 
 int32_t get_default_dumbbell_count(Equipment equipment);  // R45: 2 for dumbbell, else 1
-inline constexpr int32_t kMaxDumbbellCount = 10;  // a synced record past it is held to it (decode_exercise)
+inline constexpr int32_t kMaxDumbbellCount = 10;  // a synced record past it takes the default (decode_exercise)
 
 // One step of a how-to (GLOSSARY "Exercise how-to"): its number as written ("1." or "1)", empty when the line has
 // none) and its words.

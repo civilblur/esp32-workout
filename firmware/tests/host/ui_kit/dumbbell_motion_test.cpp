@@ -2,6 +2,7 @@
 // the off-then-on timing, the end collar always outside the plates drawn, retargeting from what is shown, and the exact
 // end.
 #include <cstdint>
+#include <algorithm>
 #include <cstdlib>
 #include <vector>
 
@@ -36,10 +37,17 @@ constexpr int32_t kCollarOffset = 4 + 6;  // a plate's left edge to the end coll
 
 int32_t get_end(const std::vector<PlateTarget>& side) { return side.empty() ? 160 - 6 : side.back().x - kCollarOffset; }
 
-// The end collar stands outside every plate drawn.
+// The end collar stands outside every plate drawn, and no two plates drawn overlap (plates pass no plate).
 void check_collar_outside(const DumbbellFrame& frame) {
+  std::vector<PlateFrame> drawn;
   for (const PlateFrame& plate : frame.plates) {
-    if (plate.opa > 0) CHECK(frame.end_x <= plate.x - kCollarOffset);
+    if (plate.opa <= 0) continue;
+    CHECK(frame.end_x <= plate.x - kCollarOffset);
+    drawn.push_back(plate);
+  }
+  std::ranges::sort(drawn, [](const PlateFrame& a, const PlateFrame& b) { return a.x > b.x; });  // from the grip
+  for (size_t index = 1; index < drawn.size(); ++index) {
+    CHECK(drawn[index].x + drawn[index].w <= drawn[index - 1].x);
   }
 }
 
@@ -362,4 +370,59 @@ TEST_CASE("dumbbell_motion: a tick counter that wraps keeps time") {
   motion.move_to(to, get_end(to), near_wrap);
   CHECK(motion.is_moving(near_wrap + 100));  // past the wrap
   check_at_rest(motion.get_frame(near_wrap + kRun), to);
+}
+
+// The fast - - - run from 8.25 to 3.25 kg (2.5 + 0.5 + 0.5 → 2.5 + 0.5 → 2.5 → 0.5 + 0.5) within one run: the 0.5 that
+// was coming off from the second place must not stay there while a plate inside it comes off and another goes on.
+TEST_CASE("dumbbell_motion: a plate turns around only where every plate inside it stays") {
+  const std::vector<std::vector<int32_t>> taps{{2500, 500}, {2500}, {500, 500}};
+  for (const uint32_t gap : {20U, 50U, 100U, 140U}) {
+    DumbbellMotion motion = make_shown(make_side({2500, 500, 500}));
+    uint32_t at = 0;
+    for (const auto& weights : taps) {
+      const auto side = make_side(weights);
+      motion.move_to(side, get_end(side), at);
+      for (uint32_t ms = at; ms < at + gap; ms += 5) check_collar_outside(motion.get_frame(ms));
+      at += gap;
+    }
+    for (uint32_t ms = at - gap; ms <= at - gap + kRun; ms += 5) check_collar_outside(motion.get_frame(ms));
+    check_at_rest(motion.get_frame(at - gap + kRun), make_side({500, 500}));
+  }
+}
+
+TEST_CASE("dumbbell_motion: on a full sleeve plates and the collar stay inside the drawing") {
+  constexpr int32_t kLeft = 8;  // the sleeve's tail: the collar never further out
+  DumbbellMotion motion(kCollarOffset, kLeft);
+  // A side whose outermost plate stands near the drawing's edge.
+  std::vector<PlateTarget> full = make_side({2500, 2500, 2500, 2500, 500});
+  for (PlateTarget& plate : full) plate.x -= 2;  // outermost x 20: the collar at 10
+  std::vector<PlateTarget> fewer(full.begin(), full.end() - 1);
+  motion.show(fewer, fewer.back().x - kCollarOffset);
+  motion.move_to(full, full.back().x - kCollarOffset, 0);
+  for (uint32_t ms = 0; ms <= kRun; ms += 5) {
+    const DumbbellFrame frame = motion.get_frame(ms);
+    CHECK(frame.end_x >= kLeft);
+    for (const PlateFrame& plate : frame.plates) CHECK(plate.x >= kLeft + kCollarOffset);
+    check_collar_outside(frame);
+  }
+  motion.move_to(fewer, fewer.back().x - kCollarOffset, 1000);
+  for (uint32_t ms = 1000; ms <= 1000 + kRun; ms += 5) {
+    const DumbbellFrame frame = motion.get_frame(ms);
+    CHECK(frame.end_x >= kLeft);
+    for (const PlateFrame& plate : frame.plates) CHECK(plate.x >= kLeft + kCollarOffset);
+  }
+}
+
+TEST_CASE("dumbbell_motion: a frame fills a kept buffer") {
+  DumbbellMotion motion = make_shown(make_side({2500}));
+  const auto to = make_side({2500, 500});
+  motion.move_to(to, get_end(to), 0);
+  DumbbellFrame frame;
+  frame.plates.reserve(8);
+  const auto* storage = frame.plates.data();
+  motion.get_frame(200, frame);
+  CHECK(frame.plates.data() == storage);  // no new allocation
+  CHECK(frame.plates.size() == 2);
+  motion.get_frame(kRun, frame);
+  check_at_rest(frame, to);
 }

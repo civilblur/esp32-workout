@@ -51,7 +51,8 @@ stepper, dumbbell drawing). Host tests: `tests/host/session/`.
 `session.journal_unavailable`, `session.journal_read_only`, `session.other_write`, `session.other_write_tap`, `session.full`, `session.ended`, `session.hidden_exercise`,
 `session.long_name`, `session.dumbbell`, `session.dumbbell_short`, `session.dumbbell_heavy`,
 `session.dumbbell_no_handle`, `session.dumbbell_more`, `session.dumbbell_more_mid`, `session.dumbbell_less`,
-`session.dumbbell_less_mid`, `session.dumbbell_swap_mid`, `session.dumbbell_swap_on_mid` (the `_mid` ones are shot
-during the motion), `session.howto`, `session.howto_no_note`, `session.howto_scroll`, `session.howto_no_steps`,
+`session.dumbbell_less_mid`, `session.dumbbell_swap_mid`, `session.dumbbell_swap_on_mid`,
+`session.dumbbell_close_mid` (the other `_mid` ones are shot during the motion), `session.howto`,
+`session.howto_no_note`, `session.howto_scroll`, `session.howto_no_steps`,
 `session.howto_long_name`, `session.howto_no_picture`, `session.media`,
 `session.media_unavailable`.

@@ -8,11 +8,11 @@
 
 namespace session {
 
-// What a weight plate can be: a synced record past these is held to them (decode_weight_plate), so no table the dumbbell
-// view builds grows with a wrong number.
+// What a weight plate can be (decode_weight_plate): a weight past it reads as 0 (left out), a count is held to the most,
+// so no table the dumbbell view builds grows with a wrong number.
 inline constexpr int32_t kMaxPlateWeightG = 100'000;
 inline constexpr int32_t kMaxPlateCount = 1'000;
-inline constexpr int32_t kMaxHandleWeightG = 100'000;  // likewise a handle (decode_handle)
+inline constexpr int32_t kMaxHandleWeightG = 100'000;  // a handle past it reads as weight and count 0 (decode_handle)
 inline constexpr int32_t kMaxHandleCount = 100;
 
 struct WeightPlate {

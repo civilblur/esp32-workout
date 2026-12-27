@@ -189,18 +189,20 @@ void draw_weight(lv_layer_t* layer, const std::string& words, int32_t centre_px,
 
 // One drawing's state: the motion, and every weight's words it has shown (a plate coming off keeps its words).
 struct Drawing {
-  DumbbellMotion motion{kPlateGap + kEndCollarW};
+  DumbbellMotion motion{kPlateGap + kEndCollarW, kSleeveTail};  // the sleeve's tail stays inside the drawing
+  DumbbellFrame frame;  // each redraw's, kept: no allocation per frame
   DumbbellSpec spec;
   std::vector<PlateTarget> plates;  // where the last load puts them
   int32_t end_x = 0;
   std::map<int32_t, std::string> words;
 };
 
-void draw(lv_obj_t* obj, const Drawing& drawing, lv_layer_t* layer) {
+void draw(lv_obj_t* obj, Drawing& drawing, lv_layer_t* layer) {
   lv_area_t area;
   lv_obj_get_coords(obj, &area);
   const lv_point_t origin{area.x1, area.y1};
-  const DumbbellFrame frame = drawing.motion.get_frame(lv_tick_get());
+  drawing.motion.get_frame(lv_tick_get(), drawing.frame);
+  const DumbbellFrame& frame = drawing.frame;
   const int32_t collar_x = kGripX - kInnerCollarW;
   const int32_t sleeve_x = std::max<int32_t>(frame.end_x - kSleeveTail, 0);
   const auto draw_both = [&](const Part& part) {
@@ -279,6 +281,7 @@ lv_obj_t* make_dumbbell_drawing(lv_obj_t* parent, const DumbbellSpec& spec) {
   for (const DumbbellPlate& plate : spec.side) drawing->words[plate.weight_g] = plate.label;
   const Targets targets = make_targets(spec);
   drawing->motion.show(targets.plates, targets.end_x);
+  drawing->frame.plates.reserve(targets.plates.size() * 2 + 8);
   drawing->plates = targets.plates;
   drawing->end_x = targets.end_x;
   add_label(obj, spec.handle_label, kWidth / 2, Tone::normal);
@@ -297,6 +300,7 @@ void update_dumbbell_drawing(lv_obj_t* obj, const DumbbellSpec& spec) {
   if (targets.plates == drawing->plates && targets.end_x == drawing->end_x) return;  // the same load: a run plays on
   drawing->plates = targets.plates;
   drawing->end_x = targets.end_x;
+  drawing->frame.plates.reserve(targets.plates.size() * 2 + 8);  // here, not in a redraw
   drawing->motion.move_to(targets.plates, targets.end_x, lv_tick_get());
   lv_obj_invalidate(obj);
   // A frame each LVGL period until the run ends, then one more for its last frame. A run in progress is replaced, so

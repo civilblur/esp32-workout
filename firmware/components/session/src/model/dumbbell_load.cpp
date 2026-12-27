@@ -13,8 +13,11 @@ namespace {
 
 constexpr int32_t kStepG = 250;
 constexpr int32_t kAnyNumber = std::numeric_limits<int32_t>::max();
-constexpr int64_t kMostPlannedG = 1'000'000;  // past every weight the form takes: no table grows with a wrong one
-constexpr size_t kMostPlateTypes = 32;  // the heaviest weights count; the work is steps × types at most
+constexpr int64_t kMostPlannedG = 500'000;  // the form's most: no table grows with a wrong weight
+constexpr size_t kMostPlateTypes = 32;      // the heaviest weights count
+constexpr uint16_t kNone = std::numeric_limits<uint16_t>::max();  // a sum the plates can't make
+
+int64_t load_work = 0;  // the tables' inner steps since reset_load_work
 
 struct PlateType {
   int32_t steps = 0;  // its weight in kStepG
@@ -27,33 +30,64 @@ struct Side {
   std::vector<int32_t> per_type;
 };
 
-// Fewer plates; with as many, the heavier ones.
-bool is_better(const Side& a, const Side& b) {
-  return a.plates != b.plates ? a.plates < b.plates : a.per_type > b.per_type;
-}
-
-// The best side for every sum up to max_steps (none: the plates can't make it), limits[i] plates of types[i] at most.
-std::vector<std::optional<Side>> make_sides(const std::vector<PlateType>& types, const std::vector<int32_t>& limits,
-                                            int32_t max_steps) {
-  std::vector<std::optional<Side>> sides(static_cast<size_t>(max_steps) + 1);
-  sides[0] = Side{0, std::vector<int32_t>(types.size(), 0)};
-  for (size_t type = 0; type < types.size(); ++type) {
-    const int32_t steps = types[type].steps;
-    // From the top, so sides[sum - n * steps] does not hold this type yet.
-    for (int32_t sum = max_steps; sum >= steps; --sum) {
-      for (int32_t n = 1; n <= std::min<int32_t>(limits[type], sum / steps); ++n) {
-        const std::optional<Side>& rest = sides[static_cast<size_t>(sum - n * steps)];
-        if (!rest) continue;
-        Side with = *rest;
-        with.plates += n;
-        with.per_type[type] = n;
-        std::optional<Side>& best = sides[static_cast<size_t>(sum)];
-        if (!best || is_better(with, *best)) best = std::move(with);
+// For every sum up to max_steps, the best side: fewest plates; with as many, the most of the heaviest type, then of the
+// next (limits[i] plates of types[i] at most). Built as the fewest plates making each sum from the types from i on (a
+// layer per i), each count split into 1, 2, 4, … parts, so the work is sums × Σ log(count) and no side is copied; a
+// side is rebuilt from the layers only when asked for.
+class Sides {
+ public:
+  Sides(const std::vector<PlateType>& types, const std::vector<int32_t>& limits, int32_t max_steps)
+      : types_(types), size_(static_cast<size_t>(max_steps) + 1) {
+    const size_t count = types.size();
+    limits_.resize(count);
+    layers_.assign((count + 1) * size_, kNone);
+    layers_[count * size_] = 0;  // no types: only nothing
+    for (size_t type = count; type-- > 0;) {
+      const int32_t steps = types[type].steps;
+      limits_[type] = std::min<int32_t>(limits[type], max_steps / steps);
+      uint16_t* layer = &layers_[type * size_];
+      std::copy_n(&layers_[(type + 1) * size_], size_, layer);
+      int32_t left = limits_[type];
+      for (int32_t part = 1; left > 0; part *= 2) {
+        const int32_t take = std::min(part, left);
+        left -= take;
+        const int32_t span = take * steps;
+        for (int32_t sum = max_steps; sum >= span; --sum) {
+          ++load_work;
+          const uint16_t rest = layer[sum - span];
+          if (rest != kNone && rest + take < layer[sum]) layer[sum] = static_cast<uint16_t>(rest + take);
+        }
       }
     }
   }
-  return sides;
-}
+
+  size_t size() const { return size_; }
+  bool has(int32_t sum) const { return layers_[static_cast<size_t>(sum)] != kNone; }
+
+  // The best side of a sum it has: the most of each type in turn that still leaves the fewest plates.
+  Side get(int32_t sum) const {
+    Side side{.plates = layers_[static_cast<size_t>(sum)], .per_type = std::vector<int32_t>(types_.size(), 0)};
+    int32_t left = side.plates;
+    for (size_t type = 0; type < types_.size(); ++type) {
+      const int32_t steps = types_[type].steps;
+      for (int32_t n = std::min(limits_[type], sum / steps); n >= 0; --n) {
+        ++load_work;
+        if (layers_[(type + 1) * size_ + static_cast<size_t>(sum - n * steps)] != left - n) continue;
+        side.per_type[type] = n;
+        sum -= n * steps;
+        left -= n;
+        break;
+      }
+    }
+    return side;
+  }
+
+ private:
+  const std::vector<PlateType>& types_;
+  size_t size_;
+  std::vector<int32_t> limits_;
+  std::vector<uint16_t> layers_;  // (types + 1) layers of size_ sums
+};
 
 DumbbellLoad make_load(int32_t handle_g, const std::vector<PlateType>& types, const Side& side, int32_t steps) {
   DumbbellLoad load{.loaded_g = handle_g + 2 * steps * kStepG, .side_plates_g = {}};
@@ -66,18 +100,21 @@ DumbbellLoad make_load(int32_t handle_g, const std::vector<PlateType>& types, co
 
 // The load nearest entered_g among those `is_wanted` accepts; a tie: the lighter.
 std::optional<DumbbellLoad> find_nearest(int32_t entered_g, int32_t handle_g, const std::vector<PlateType>& types,
-                                         const std::vector<std::optional<Side>>& sides,
-                                         const std::function<bool(int32_t)>& is_wanted) {
-  std::optional<DumbbellLoad> nearest;
-  for (size_t steps = 0; steps < sides.size(); ++steps) {
-    if (!sides[steps]) continue;
-    const int32_t loaded_g = handle_g + 2 * static_cast<int32_t>(steps) * kStepG;
+                                         const Sides& sides, const std::function<bool(int32_t)>& is_wanted) {
+  std::optional<int32_t> nearest;  // in steps; the side is built once, at the end
+  for (int32_t steps = 0; steps < static_cast<int32_t>(sides.size()); ++steps) {
+    if (!sides.has(steps)) continue;
+    const int32_t loaded_g = handle_g + 2 * steps * kStepG;
     if (!is_wanted(loaded_g)) continue;
     // Loads rise with steps, so only a nearer one replaces a lighter one.
-    if (nearest && std::abs(int64_t{loaded_g} - entered_g) >= std::abs(int64_t{nearest->loaded_g} - entered_g)) continue;
-    nearest = make_load(handle_g, types, *sides[steps], static_cast<int32_t>(steps));
+    if (nearest && std::abs(int64_t{loaded_g} - entered_g) >=
+                       std::abs(int64_t{handle_g} + 2 * *nearest * kStepG - entered_g)) {
+      continue;
+    }
+    nearest = steps;
   }
-  return nearest;
+  if (!nearest) return std::nullopt;
+  return make_load(handle_g, types, sides.get(*nearest), *nearest);
 }
 
 // Each usable plate weight in kStepG and how many are owned, heaviest first, at most kMostPlateTypes of them (the
@@ -127,13 +164,11 @@ std::optional<DumbbellPlan> plan_dumbbell(int32_t entered_g, const Handle& handl
   DumbbellPlan plan{.entered_g = entered_g, .handle_g = handle_g, .ideal = {}, .shortages = {}, .other = {}};
   const auto every = [](int32_t) { return true; };
   // The handle alone is always makeable, so there is a nearest load.
-  plan.ideal = *find_nearest(entered_g, handle_g, types, make_sides(types, any, max_steps), every);
-  const auto sides = make_sides(types, per_dumbbell_side, max_steps);
+  plan.ideal = *find_nearest(entered_g, handle_g, types, Sides(types, any, max_steps), every);
+  const Sides sides(types, per_dumbbell_side, max_steps);
   // The owned plates may make the same load with smaller ones: then that is the load, and nothing is short (E7).
   const int32_t ideal_steps = (plan.ideal.loaded_g - handle_g) / (2 * kStepG);
-  if (const std::optional<Side>& owned_side = sides[static_cast<size_t>(ideal_steps)]) {
-    plan.ideal = make_load(handle_g, types, *owned_side, ideal_steps);
-  }
+  if (sides.has(ideal_steps)) plan.ideal = make_load(handle_g, types, sides.get(ideal_steps), ideal_steps);
   for (const PlateType& type : types) {
     const int32_t per_side = static_cast<int32_t>(
         std::ranges::count(plan.ideal.side_plates_g, type.steps * kStepG));
@@ -174,11 +209,11 @@ std::optional<int32_t> find_next_load(int32_t entered_g, int32_t direction, cons
   // No side past max_g: the table never has more than max_g / (2 × kStepG) + 1 entries.
   const int64_t cap = std::max<int64_t>(0, (int64_t{max_g} - handle_g) / (2 * kStepG));
   const auto most_steps = static_cast<int32_t>(std::clamp<int64_t>(most, 0, cap));
-  const std::vector<std::optional<Side>> sides = make_sides(types, per_dumbbell_side, most_steps);
+  const Sides sides(types, per_dumbbell_side, most_steps);
   // The sides the plates make, as loads, from the bare handle up: the nearest past entered_g.
   std::optional<int32_t> next;
   for (int32_t steps = 0; steps <= most_steps; ++steps) {
-    if (!sides[static_cast<size_t>(steps)]) continue;
+    if (!sides.has(steps)) continue;
     const int32_t loaded_g = handle_g + 2 * steps * kStepG;
     if (loaded_g > max_g) break;
     if (direction > 0 && loaded_g > entered_g) return loaded_g;
@@ -186,5 +221,8 @@ std::optional<int32_t> find_next_load(int32_t entered_g, int32_t direction, cons
   }
   return direction < 0 ? next : std::nullopt;
 }
+
+void reset_load_work() { load_work = 0; }
+int64_t get_load_work() { return load_work; }
 
 }  // namespace session

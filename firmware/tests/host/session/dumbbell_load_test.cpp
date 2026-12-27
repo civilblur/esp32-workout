@@ -228,3 +228,38 @@ TEST_CASE("dumbbell_load: past 32 plate weights the lightest are left out") {
   CHECK(session::find_next_load(1250, 1, kHandle, plates, 2, 500'000) == 1250 + 2 * 17'250);
   CHECK(session::plan_dumbbell(8000, kHandle, plates, 2));
 }
+
+// The worst plate set the record limits let through: 32 light weights, 1000 of each, one dumbbell, a weight far past the
+// most. The work stays bounded (the board's 15 s task watchdog), and the result is still the nearest load.
+TEST_CASE("dumbbell_load: the worst plate set does bounded work") {
+  std::vector<session::WeightPlate> plates;
+  for (int32_t step = 1; step <= 32; ++step) {
+    plates.push_back({.id = {}, .weight_g = step * 250, .count = session::kMaxPlateCount, .is_hidden = false,
+                      .other_keys = "{}"});
+  }
+  session::reset_load_work();
+  const auto plan = session::plan_dumbbell(1'000'000, kHandle, plates, 1);
+  REQUIRE(plan);
+  CHECK(plan->ideal.loaded_g <= 1'250 + 500'000 + 2 * (8'000 + 250));  // planned up to 500 kg past the handle at most
+  CHECK(plan->shortages.empty());
+  CHECK(session::get_load_work() < 1'500'000);
+  session::reset_load_work();
+  CHECK(session::find_next_load(250'000, 1, kHandle, plates, 1, 500'000) == 250'250);
+  CHECK(session::find_next_load(250'000, -1, kHandle, plates, 1, 500'000) == 249'750);
+  CHECK(session::get_load_work() < 1'000'000);
+}
+
+TEST_CASE("dumbbell_load: fewest plates, then the heavier, also with many weights") {
+  // 3 kg a side from 2.5, 1.25, 0.5 and 0.25 kg plates: 2.5 + 0.5 (two plates), not 1.25 + 1.25 + 0.5.
+  std::vector<session::WeightPlate> plates;
+  for (const int32_t weight_g : {2500, 1250, 500, 250}) {
+    plates.push_back({.id = {}, .weight_g = weight_g, .count = 8, .is_hidden = false, .other_keys = "{}"});
+  }
+  const auto plan = session::plan_dumbbell(7250, kHandle, plates, 2);
+  REQUIRE(plan);
+  CHECK(plan->ideal == DumbbellLoad{7250, {2500, 500}});
+  // 2.5 a side as 1.25 + 1.25 or 2.5: one plate wins.
+  CHECK(session::plan_dumbbell(6250, kHandle, plates, 2)->ideal == DumbbellLoad{6250, {2500}});
+  // 1.5 a side: 1.25 + 0.25 (two plates, the heavier first) before 0.5 + 0.5 + 0.5.
+  CHECK(session::plan_dumbbell(4250, kHandle, plates, 2)->ideal == DumbbellLoad{4250, {1250, 250}});
+}

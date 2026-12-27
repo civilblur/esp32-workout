@@ -85,8 +85,10 @@ shared::Result<Exercise> decode_exercise(const journal::Record& record) {
   exercise.secondary = *secondary;
   exercise.equipment = *equipment;
   const auto dumbbells = data->take_int("dumbbells");
-  exercise.dumbbell_count =
-      dumbbells && *dumbbells > 0 ? std::min(*dumbbells, kMaxDumbbellCount) : get_default_dumbbell_count(*equipment);
+  // Past the most (a wrong record) it takes the default, as a count that is no positive integer does.
+  exercise.dumbbell_count = dumbbells && *dumbbells > 0 && *dumbbells <= kMaxDumbbellCount
+                                ? *dumbbells
+                                : get_default_dumbbell_count(*equipment);
   exercise.weight_g = data->take_int("weight_g").value_or(exercise.weight_g);
   exercise.sets = data->take_int("sets").value_or(exercise.sets);
   exercise.reps = data->take_int("reps").value_or(exercise.reps);

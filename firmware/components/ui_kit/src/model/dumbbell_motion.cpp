@@ -62,51 +62,78 @@ void DumbbellMotion::move_to(std::span<const PlateTarget> plates, int32_t end_x,
   const auto make_to = [](const PlateTarget& plate) {
     return Look{plate.x, plate.w, kPlateOpaFull, plate.is_named ? kPlateOpaFull : 0};
   };
-  const auto make_gone = [](const Look& now) { return Look{now.x - kPlateSlideUnits, now.w, 0, 0}; };
+  // How far a plate may slide outside x: kPlateSlideUnits, less where the collar outside it would leave the drawing.
+  const auto get_room = [this](int32_t x) {
+    return std::clamp<int32_t>(x - collar_offset_ - min_end_x_, 0, kPlateSlideUnits);
+  };
 
   std::vector<Shown> next;
   std::vector<Shown> going;  // were coming off already, and are still seen
-  bool has_off = false;
-  bool has_on = false;
   for (const Shown& shown : shown_) {
     const Look now = get_look(shown, elapsed);
     if (shown.part == Part::comes_off) {
-      if (now.opa > 0) going.push_back({.plate = shown.plate, .slot = shown.slot, .part = Part::comes_off, .from = now,
-                                        .to = make_gone(now)});
+      if (now.opa > 0) going.push_back({.plate = shown.plate, .slot = shown.slot, .part = Part::comes_off, .from = now});
+    } else if (shown.slot < kept && shown.part == Part::goes_on && now.opa == 0) {
+      // Still waiting outside, unseen: it waits for the plates coming off again.
+      next.push_back({.plate = plates[shown.slot], .slot = shown.slot, .part = Part::goes_on, .from = now,
+                      .to = make_to(plates[shown.slot])});
     } else if (shown.slot < kept) {
       next.push_back({.plate = plates[shown.slot], .slot = shown.slot, .part = Part::stays, .from = now,
                       .to = make_to(plates[shown.slot])});
     } else {
-      has_off = true;
-      next.push_back({.plate = shown.plate, .slot = shown.slot, .part = Part::comes_off, .from = now,
-                      .to = make_gone(now)});
+      next.push_back({.plate = shown.plate, .slot = shown.slot, .part = Part::comes_off, .from = now});
     }
   }
+  // A plate coming off turns around only where every plate inside it stays (none going on or waiting to) and none inside
+  // it is still coming off in sight: otherwise it would stand in their way.
+  bool can_turn = std::ranges::none_of(next, [](const Shown& shown) { return shown.part == Part::goes_on; });
   for (size_t slot = kept; slot < plates.size(); ++slot) {
     const PlateTarget& plate = plates[slot];
-    const auto back = std::ranges::find_if(going, [&](const Shown& shown) {
-      return shown.slot == slot && shown.plate.weight_g == plate.weight_g;
-    });
-    if (back != going.end()) {  // it turns around
+    auto back = going.end();
+    if (can_turn) {
+      back = std::ranges::find_if(going, [&](const Shown& shown) {
+        return shown.slot == slot && shown.plate.weight_g == plate.weight_g;
+      });
+    }
+    const auto is_inside = [&](const Shown& shown) {
+      return &shown != &*back && shown.part == Part::comes_off && shown.from.opa > 0 && shown.from.x > back->from.x;
+    };
+    if (back != going.end() && std::ranges::none_of(going, is_inside) && std::ranges::none_of(next, is_inside)) {
       next.push_back({.plate = plate, .slot = slot, .part = Part::stays, .from = back->from, .to = make_to(plate)});
       going.erase(back);
       continue;
     }
-    has_on = true;
-    next.push_back({.plate = plate, .slot = slot, .part = Part::goes_on,
-                    .from = {plate.x - kPlateSlideUnits, plate.w, 0, 0}, .to = make_to(plate)});
+    can_turn = false;
+    next.push_back({.plate = plate, .slot = slot, .part = Part::goes_on, .from = {plate.x, plate.w, 0, 0},
+                    .to = make_to(plate)});
   }
   next.insert(next.end(), going.begin(), going.end());
 
+  // One slide for all the plates coming off and one for all going on, so they keep their distances (and pass no plate).
+  int32_t off_slide = kPlateSlideUnits;
+  int32_t on_slide = kPlateSlideUnits;
+  bool has_off = false;
+  bool has_on = false;
+  for (const Shown& shown : next) {
+    if (shown.part == Part::comes_off) {
+      has_off = true;
+      off_slide = std::min(off_slide, get_room(shown.from.x));
+    } else if (shown.part == Part::goes_on) {
+      has_on = true;
+      on_slide = std::min(on_slide, get_room(shown.to.x));
+    }
+  }
   // Plates come off in the first half of the run and go on in the second; the ones that stay move all along.
   for (Shown& shown : next) {
+    if (shown.part == Part::comes_off) shown.to = Look{shown.from.x - off_slide, shown.from.w, 0, 0};
+    if (shown.part == Part::goes_on && shown.from.opa == 0) shown.from.x = shown.to.x - on_slide;
     shown.start_ms = shown.part == Part::goes_on ? kPlatePhaseMs : 0;
     shown.end_ms = shown.part == Part::comes_off ? kPlatePhaseMs : kPlateRunMs;
   }
   // When plates come off or go on, the collar first steps out past every plate it must not stand over (the ones coming
   // off as they slide, the ones going on where they come from, the ones staying), then comes in to the new end. Each of
   // those plates moves with the same easing over its own half, so the collar stays outside it all the way.
-  is_collar_stepping_ = has_off || has_on || !going.empty();
+  is_collar_stepping_ = has_off || has_on;
   int32_t middle = std::min(end_now, end_x);
   for (const Shown& shown : next) {
     middle = std::min(middle, std::min(shown.from.x, shown.to.x) - collar_offset_);
@@ -127,8 +154,14 @@ void DumbbellMotion::move_to(std::span<const PlateTarget> plates, int32_t end_x,
 }
 
 DumbbellFrame DumbbellMotion::get_frame(uint32_t now_ms) const {
-  const uint32_t elapsed = now_ms - run_start_ms_;
   DumbbellFrame frame;
+  get_frame(now_ms, frame);
+  return frame;
+}
+
+void DumbbellMotion::get_frame(uint32_t now_ms, DumbbellFrame& frame) const {
+  const uint32_t elapsed = now_ms - run_start_ms_;
+  frame.plates.clear();
   frame.end_x = get_base_end_x(elapsed);
   frame.is_moving = is_moving(now_ms);
   for (const Shown& shown : shown_) {
@@ -142,7 +175,6 @@ DumbbellFrame DumbbellMotion::get_frame(uint32_t now_ms) const {
   for (const PlateFrame& plate : frame.plates) {
     if (plate.opa > 0) frame.end_x = std::min(frame.end_x, plate.x - collar_offset_);
   }
-  return frame;
 }
 
 bool DumbbellMotion::is_moving(uint32_t now_ms) const { return run_ms_ > 0 && now_ms - run_start_ms_ < run_ms_; }

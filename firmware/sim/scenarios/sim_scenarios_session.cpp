@@ -24,6 +24,7 @@
 //   session.dumbbell_less_mid   the same, 60 ms in: the 0.5 coming off, fading, the collar outside it
 //   session.dumbbell_swap_mid   + at 3.25 kg: the 0.5s off, then the 2.5 on; 60 ms in, the 0.5s coming off
 //   session.dumbbell_swap_on_mid  the same, 220 ms in: the 2.5 going on
+//   session.dumbbell_close_mid  × 100 ms into a run: the layer goes, the run with it, the form keeps 7.25
 //   session.howto           the how-to button: HOW TO · SHOULDER PRESS, the picture, NOTE beside it, STEPS under it;
 //                           × closes
 //   session.howto_no_note   no note: no NOTE, STEPS beside the picture
@@ -800,6 +801,30 @@ void open_dumbbell_less() {
   expect_no_text("Use 7.25 kg");
 }
 
+// × while the plates move: the layer and its run go at once; frames after it touch nothing of it.
+void open_dumbbell_close_mid() {
+  open_shoulder_press_at_8({});
+  tap("Weight");
+  step_in_layer(ui_kit::kIconRemove);
+  settle();
+  run_sim_frames(100);
+  expect(get_drawing() != nullptr && ui_kit::is_dumbbell_drawing_moving(get_drawing()), "the plates do not move");
+  lv_obj_t* close = find_under(get_layer(), [](lv_obj_t* obj) {
+    return lv_obj_check_type(obj, &lv_label_class) && std::string_view(lv_label_get_text(obj)) == ui_kit::kIconClose;
+  });
+  expect(close != nullptr, "no close glyph in the layer");
+  if (close == nullptr) return;
+  lv_obj_t* button = close;
+  while (button != nullptr && !lv_obj_has_flag(button, LV_OBJ_FLAG_CLICKABLE)) button = lv_obj_get_parent(button);
+  expect(button != nullptr, "the close glyph takes no tap");
+  if (button == nullptr) return;
+  lv_obj_send_event(button, LV_EVENT_CLICKED, nullptr);
+  settle();
+  run_sim_frames(ui_kit::kPlateRunMs + 100);
+  expect_no_text("Dumbbell load");
+  expect(is_weight("7.25"), "the form lost the weight - set");
+}
+
 // + at 3.25 kg (two 0.5s a side) goes to 6.25 (one 2.5): the 0.5s come off, then the 2.5 goes on.
 void open_dumbbell_swap() {
   open_shoulder_press_at_8({});
@@ -1004,6 +1029,7 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.dumbbell_less_mid", open_dumbbell_less, 60);
   add_sim_scenario(scenarios, "session.dumbbell_swap_mid", open_dumbbell_swap, 60);
   add_sim_scenario(scenarios, "session.dumbbell_swap_on_mid", open_dumbbell_swap, 220);
+  add_sim_scenario(scenarios, "session.dumbbell_close_mid", open_dumbbell_close_mid);
   add_sim_scenario(scenarios, "session.howto", open_how_to);
   add_sim_scenario(scenarios, "session.howto_no_note", open_how_to_no_note);
   add_sim_scenario(scenarios, "session.howto_scroll", open_how_to_scroll);

@@ -49,4 +49,8 @@ std::optional<DumbbellPlan> plan_dumbbell(int32_t entered_g, const Handle& handl
 std::optional<int32_t> find_next_load(int32_t entered_g, int32_t direction, const Handle& handle,
                                       std::span<const WeightPlate> plates, int32_t dumbbells, int32_t max_g);
 
+// The sums' work (the tables' inner steps) since reset_load_work: the host tests pin its bound.
+void reset_load_work();
+int64_t get_load_work();
+
 }  // namespace session

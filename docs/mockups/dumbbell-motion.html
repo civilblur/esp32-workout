@@ -143,14 +143,17 @@ class Motion {
                     to: { x: geo.x - SLIDE, w: geo.w, opa: 0, label: 0 }, kind: 'leave' });
       }
     }
+    // A plate coming off turns around only where every plate inside it has (and not across one now coming off in sight).
+    let canTurn = !next.some((s) => s.leaving && s.from.opa > 0);
     for (let slot = kept; slot < plates.length; ++slot) {
       const p = plates[slot];
       const to = { x: p.x, w: p.w, opa: OPA_FULL, label: p.isNamed ? OPA_FULL : 0 };
-      const back = ghosts.findIndex(({ s }) => s.slot === slot && s.plate.weightG === p.weightG);
+      const back = canTurn ? ghosts.findIndex(({ s }) => s.slot === slot && s.plate.weightG === p.weightG) : -1;
       if (back >= 0) {
         next.push({ plate: { ...p }, slot, leaving: false, from: ghosts[back].geo, to, kind: 'kept' });
         ghosts.splice(back, 1);
       } else {
+        canTurn = false;
         hasEntering = true;
         next.push({ plate: { ...p }, slot, leaving: false, from: { x: p.x - SLIDE, w: p.w, opa: 0, label: 0 }, to,
                     kind: 'enter' });
