@@ -34,22 +34,31 @@ button{cursor:pointer}
        null, domain tts). The choice applies at once, like every setting.
        When the board's rest timer runs out (never a rest skipped or cancelled), the board sends one alarm:
        - Notify: notify.<the Notify row's action> with the message. A push: nothing to stop.
-       - Speaker: tts.speak with the VOICE entity on the Music player (`media_player`), cache off. It stops on its own
-         after Settings -> TRAINING `Alarm stops after` (media_player.media_stop then; TAP: no stop). The message is
-         short, so it ends well within 5 s anyway.
+       - Speaker (R53): media_player.play_media on the Music player (`media_player`), media_content_id
+         `media-source://tts/<VOICE entity>?message=<the message, URL-encoded>`, media_content_type music, announce
+         true: a player that supports announce pauses the workout music and resumes it. Settings -> TRAINING
+         `Alarm stops after` later, media_player.media_stop only if the player's media_content_id is still the
+         announcement's (else nothing: the music is not stopped); Never: no stop. The message is short, under 5 s.
        The message names what comes next: the exercise and the number of the set to do (after the last set of an
        exercise, the next exercise's set 1). Periods and a comma, no middle dots: a voice reads it aloud.
        Home Assistant down, logged out, or a target missing: nothing is sent, and nothing is sent later (a late alarm is
        useless; one not answered in 10 s is dropped).
        The line under the choice says where it goes, with the name the owner picked; a missing target is a warn line
-       instead (Notify action or Music player: picked on the Settings page this opened from; the voice: here).
+       instead, with a button to that row's own picker (PICK NOTIFY ACTION, PICK MUSIC PLAYER; the owner picks on
+       purpose, the same record field MUSIC and the reminders use). The voice is picked here.
+       Choosing SPEAKER with no voice yet picks the first tts entity by name (None stays pinned in the picker);
+       `speaker, no voice` is what shows when Home Assistant has none or None was picked.
+       SEND TEST (shown with the message, Home Assistant connected): sends the message now with the current choice;
+       `Sending…` while it sends (the button off), then `Sent.` (dim) or Home Assistant's reason (warn), as a trigger
+       tap: `Home Assistant couldn't run it`, `Home Assistant didn't answer` (10 s).
        VOICE opens the picker layer (EntityPicker.dc.html as the Notify picker draws it, title VOICE, tts entities,
        None pinned first, no states): state "voice picker". Shown only with Speaker.
        Unreachable: the choice and the names stay (the record keeps the names), one warn line on top.
        Logged out: the choice is local and kept, as Trigger buttons: one line and LOG IN on top; VOICE dim, it still
        opens the picker's own logged-out state.
        Heights (speaker): status 32 + header 56 + 12 + seg 44 + 12 + line 20 + 12 + 1 + VOICE 56 + 16 + 16 + 4 + 20
-       = 301; speaker, no voice +32 = 333; logged out +90 = 391; unreachable (speaker, its line two rows) +52 = 353. -->
+       = 301; + SEND TEST 12 + 48 = 361; test sent + 12 + 20 = 393; speaker, no voice 333; no player 32 + 56 + 12 +
+       44 + 12 + 40 + 12 + 48 + 12 + 57 = 325; logged out (no SEND TEST) 391; unreachable (its line two rows) 353. -->
   <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 12px 20px 0; display: flex; flex-direction: column">
     <sc-if value="{{loggedOut}}" hint-placeholder-val="{{ false }}">
       <div style="flex-shrink: 0; margin-bottom: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px">
@@ -70,6 +79,9 @@ button{cursor:pointer}
     <sc-for list="{{lines}}" as="n" hint-placeholder-count="1">
       <span style="flex-shrink: 0; margin-top: 12px; font-size: 16px; line-height: 20px; color: {{n.color}}">{{n.text}}</span>
     </sc-for>
+    <sc-if value="{{pick}}" hint-placeholder-val="{{ false }}">
+      <button type="button" style="flex-shrink: 0; align-self: flex-start; margin-top: 12px; height: 48px; padding: 0 24px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">{{pick}}</button>
+    </sc-if>
 
     <sc-if value="{{speaker}}" hint-placeholder-val="{{ true }}">
       <div style="flex-shrink: 0; margin-top: 12px; border-top: 1px solid {{c.line}}">
@@ -91,6 +103,12 @@ button{cursor:pointer}
         <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">MESSAGE</span>
         <span style="font-size: 16px; line-height: 20px; color: {{c.dim}}">Rest over. Shoulder press, set 2.</span>
       </div>
+    </sc-if>
+    <sc-if value="{{test}}" hint-placeholder-val="{{ true }}">
+      <button type="button" aria-disabled="{{test.busy}}" style="flex-shrink: 0; align-self: flex-start; margin-top: 12px; height: 48px; padding: 0 24px; border: 1px solid {{test.edge}}; background: none; color: {{test.color}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">{{test.text}}</button>
+      <sc-if value="{{test.result}}" hint-placeholder-val="{{ false }}">
+        <span role="status" style="flex-shrink: 0; margin-top: 12px; font-size: 16px; line-height: 20px; color: {{test.resultColor}}">{{test.result}}</span>
+      </sc-if>
     </sc-if>
   </div>
 
@@ -129,7 +147,7 @@ button{cursor:pointer}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["speaker","speaker, no voice","speaker, no player","notify","notify, no action","off","unreachable","logged out","voice picker"],"default":"speaker"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["speaker","speaker, no voice","speaker, no player","notify","notify, no action","off","unreachable","logged out","voice picker","sending","test sent","test failed"],"default":"speaker"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -153,8 +171,15 @@ class Component extends DCLogic {
       : noPlayer ? { text: 'Pick a Music player in Settings first. Nothing is sent without one.', color: c.warn }
       : { text: 'Spoken on Living room speaker when a rest runs out.', color: c.dim };
     const voice = { name: noVoice ? 'None' : 'Piper', warn: noVoice, color: loggedOut ? c.dim : c.fg };
-    // The message shows while something can be sent.
+    // The message shows while something can be sent; SEND TEST with it while Home Assistant is connected.
     const sends = kind !== 'OFF' && !noAction && !noPlayer && !noVoice;
+    const pick = noAction ? 'PICK NOTIFY ACTION' : noPlayer ? 'PICK MUSIC PLAYER' : '';
+    const busy = state === 'sending';
+    const test = sends && !loggedOut && !unreachable ? {
+      text: busy ? 'Sending…' : 'SEND TEST', busy: busy ? 'true' : 'false',
+      edge: busy ? c.off : c.line, color: busy ? c.dim : c.fg,
+      result: state === 'test sent' ? 'Sent.' : state === 'test failed' ? "Home Assistant couldn't run it" : '',
+      resultColor: state === 'test failed' ? c.warn : c.dim } : null;
     const item = (name, id, on) => ({ name, id, on, selected: on ? 'true' : 'false',
       bg: on ? c.accentFill : 'none', color: on ? c.accentText : c.fg });
     // None first, then by name, ASCII case ignored.
@@ -164,7 +189,7 @@ class Component extends DCLogic {
       item('Piper', 'tts.piper', true)
     ];
     const scrim = dark ? 'rgba(11,16,22,0.78)' : 'rgba(255,255,255,0.78)';
-    return { c, choices, loggedOut, unreachable, lines: [line], speaker, voice, sends, picker: state === 'voice picker', voices, scrim };
+    return { c, choices, loggedOut, unreachable, lines: [line], speaker, voice, sends, pick, test, picker: state === 'voice picker', voices, scrim };
   }
 }
 </script>

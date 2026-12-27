@@ -70,7 +70,7 @@ button{font-family:inherit;cursor:pointer}
   </nav>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"scroll":{"editor":"enum","options":["top","screen","bottom"],"default":"top"},"ha":{"editor":"enum","options":["connected","unreachable","light follow, no sensor","no trigger buttons"],"default":"connected"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"scroll":{"editor":"enum","options":["top","screen","bottom"],"default":"top"},"ha":{"editor":"enum","options":["connected","unreachable","light follow, no sensor","no trigger buttons","rest alarm, no voice"],"default":"connected"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -90,14 +90,20 @@ class Component extends DCLogic {
     ha.color = unreachable ? c.warn : c.dim;
     // With a reference light the Brightness row reads Follows light; with no presence sensor, Presence sensor reads Off.
     const followsNoSensor = (this.props.ha ?? 'connected') === 'light follow, no sensor';
+    // Rest alarm on Home Assistant: Off, Notify or Speaker (dim); with a target missing, what is missing in warn
+    // (No voice, No Music player, No Notify action; Speaker missing both: No Music player).
+    const noVoice = (this.props.ha ?? 'connected') === 'rest alarm, no voice';
+    const restAlarm = link('Rest alarm on Home Assistant', noVoice ? 'No voice' : 'Speaker', 'Change the rest alarm on Home Assistant, now ' + (noVoice ? 'Speaker, no voice' : 'Speaker'));
+    restAlarm.color = noVoice ? c.warn : c.dim;
     const sections = [
       { label: 'TRAINING', rows: [
         step('Weekly target', '2 days', 'One day fewer', 'One day more'),
         step('Remind after', '3 days', 'Remind a day sooner', 'Remind a day later'),
         step('Heads-up', '1 day', 'Heads-up a day later', 'Heads-up a day sooner'),
-        // The board's rest alarm (the alert wake at a rest's end) and the Speaker rest alarm stop after this, a tap
-        // sooner; TAP: only a tap (record settings.rest_alarm_stop_s: 5, 10 default, 30, 0).
-        seg('Alarm stops after', ['5 S', '10 S', '30 S', 'TAP'], '10 S') ] },
+        // Alarm stops after (settings.rest_alarm_stop_s: 5, 10 default, 30, 0 = Never, at the + end as Dim after's):
+        // on the board the rest-end alert wake lasts this long (Never: until a touch); the Speaker rest alarm gets
+        // its media_stop then. A tap always stops it sooner.
+        step('Alarm stops after', '10 s', 'Stop sooner', 'Stop later') ] },
       { label: 'EQUIPMENT', rows: [
         link('Weight plates', '16 plates'),
         link('Handles', '2 handles') ] },
@@ -112,7 +118,7 @@ class Component extends DCLogic {
         link('Notify', 'Phone'),
         link('Music player', 'Living room speaker'),
         link('Trigger buttons', (this.props.ha ?? 'connected') === 'no trigger buttons' ? 'None yet' : '2 buttons'),
-        link('Rest alarm', 'Speaker', 'Change the rest alarm on Home Assistant, now Speaker') ] },
+        restAlarm ] },
       { label: 'CONNECTIONS', rows: [
         link('Wi-Fi', 'Home'),
         ha,
