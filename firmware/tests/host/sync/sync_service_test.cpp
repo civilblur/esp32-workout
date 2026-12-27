@@ -800,3 +800,51 @@ TEST_CASE("sync.a_reply_with_the_server_time_hands_it_on_once") {
   CHECK(rig.http.requests.size() - before >= 2);  // the push and the pull
   CHECK(times == std::vector<int64_t>{sync_test::kStartMs + 12'345});
 }
+
+TEST_CASE("sync.only_a_genuine_reply_hands_on_the_time") {
+  SyncRig rig;
+  int call_count = 0;
+  rig.service->on_server_time = [&call_count](int64_t, int64_t) { ++call_count; };
+  rig.pair_and_sync();
+  const std::string db_id = rig.server.get_db_id();
+  const auto replace_db_id = [db_id](shared::HttpResponse& reply, const std::string& with) {
+    const size_t at = reply.body.find(db_id);
+    REQUIRE(at != std::string::npos);
+    reply.body.replace(at, db_id.size(), with);
+  };
+  // The next cycle's first reply is the push's (a set waits) or else the pull's.
+  const auto sync_with = [&rig](bool has_set, std::function<void(shared::HttpResponse&)> alter) {
+    rig.http.next_server_time_ms = sync_test::kStartMs;
+    rig.http.alter_stamped_reply = std::move(alter);
+    if (has_set) rig.log_set();
+    rig.sync_now();
+    CHECK_FALSE(rig.http.next_server_time_ms.has_value());  // a reply carried it
+    rig.advance(kHourMs);
+  };
+  for (const bool has_set : {true, false}) {
+    CAPTURE(has_set);
+    sync_with(has_set, [](shared::HttpResponse& reply) { reply.status_code = 500; });
+    sync_with(has_set, [](shared::HttpResponse& reply) { reply.status_code = 403; });
+    sync_with(has_set, [](shared::HttpResponse& reply) { reply.body = "<html>"; });
+    CHECK(call_count == 0);
+  }
+  sync_with(false, {});
+  CHECK(call_count == 1);  // a pulled page of the known database
+  sync_with(true, [&](shared::HttpResponse& reply) { replace_db_id(reply, std::string(32, 'f')); });
+  CHECK(call_count == 1);
+}
+
+TEST_CASE("sync.a_pairing_reply_hands_on_the_time_only_with_no_database_known") {
+  SyncRig rig;
+  int call_count = 0;
+  rig.service->on_server_time = [&call_count](int64_t, int64_t) { ++call_count; };
+  rig.set_address();
+  rig.link_up();
+  rig.http.next_server_time_ms = sync_test::kStartMs;
+  REQUIRE(rig.pair() == PairResult::paired);
+  CHECK(call_count == 1);
+  rig.advance(3'000);
+  rig.http.next_server_time_ms = sync_test::kStartMs;
+  REQUIRE(rig.pair() == PairResult::paired);  // the database is known now, and a pairing reply names none
+  CHECK(call_count == 1);
+}

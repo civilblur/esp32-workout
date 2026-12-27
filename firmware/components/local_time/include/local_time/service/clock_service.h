@@ -43,6 +43,7 @@ class ClockService {
   // Before on_time_known, for the event log: each time a source sets the clock; also when an SNTP round's answer
   // confirms it, and when the workout server confirms it after 3 hours or more without it.
   std::function<void(ClockSetBy)> on_clock_set;
+  std::function<void(std::string_view)> log;  // a server time it refuses
 
  private:
   void begin_round(size_t server_index);

@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <string>
 #include <vector>
 
 #include "calendar/date.h"
@@ -27,8 +28,10 @@ struct Rig {
     system_time.clock = &clock;
     service.on_time_known = [this] { ++known_count; };
     service.on_clock_set = [this](ClockSetBy by) { set_by.push_back(by); };
+    service.log = [this](std::string_view line) { log_lines.emplace_back(line); };
   }
   std::vector<ClockSetBy> set_by;
+  std::vector<std::string> log_lines;
 
   // An SNTP answer of `unix_ms`, handled on the main loop at once.
   void sync_sntp(int64_t unix_ms) {
@@ -300,4 +303,46 @@ TEST_CASE("date header never beats sntp or server within 3 h") {
   rig.service.apply_server_time(rig.clock.unix_s + 60, 0);
   CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
   CHECK(rig.set_by.back() == ClockSetBy::date_header);
+}
+
+TEST_CASE("a server time over 5 min off a recent SNTP clock is refused, and SNTP keeps the clock") {
+  Rig rig;
+  rig.service.start();
+  rig.service.set_link_up(true);
+  rig.sync_sntp(utc(2026, 12, 5, 16, 0) * 1000 + 500);
+  rig.service.apply_workout_server_time(rig.get_read_ms() + 600'000, 0);
+  rig.service.apply_workout_server_time(rig.get_read_ms() - 600'000, 0);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
+  CHECK(rig.set_by == std::vector<ClockSetBy>{ClockSetBy::sntp});
+  CHECK(rig.log_lines == std::vector<std::string>{"clock: server time 600 s off SNTP, kept SNTP"});  // once
+  rig.sync_sntp(rig.get_read_ms() + 5'000);  // the refused time does not outrank SNTP
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
+}
+
+TEST_CASE("a server time within 5 min of a recent SNTP clock is taken") {
+  Rig rig;
+  rig.service.start();
+  rig.service.set_link_up(true);
+  rig.sync_sntp(utc(2026, 12, 5, 16, 0) * 1000 + 500);
+  rig.service.apply_workout_server_time(rig.get_read_ms() + 300'000, 0);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
+  CHECK(rig.log_lines.empty());
+}
+
+TEST_CASE("an SNTP answer guards the clock only when it set it or agreed with it, for 3 h") {
+  Rig rig;
+  rig.service.start();
+  rig.service.set_link_up(true);
+  rig.service.apply_workout_server_time(utc(2026, 12, 5, 16, 0) * 1000 + 500, 0);
+  rig.sync_sntp(rig.get_read_ms() + 60'000);  // ignored, and it disagrees: no guard
+  rig.service.apply_workout_server_time(rig.get_read_ms() + 600'000, 0);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
+
+  rig.sync_sntp(rig.get_read_ms());  // ignored (the server is trusted), but it confirms the clock
+  rig.service.apply_workout_server_time(rig.get_read_ms() + 600'000, 0);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
+
+  rig.clock.advance_s(3 * 3600);
+  rig.service.apply_workout_server_time(rig.get_read_ms() + 600'000, 0);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 3);
 }

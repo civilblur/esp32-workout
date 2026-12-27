@@ -84,7 +84,10 @@ class RecordingHttpClient final : public shared::HttpClient {
     requests.push_back(sent);
     inner_.send_request(std::move(request), [this, line = sent.line, on_reply = std::move(on_reply)](
                                                 shared::Result<shared::HttpResponse> reply) {
-      if (reply && next_server_time_ms) reply->server_time_ms = std::exchange(next_server_time_ms, std::nullopt);
+      if (reply && next_server_time_ms) {
+        reply->server_time_ms = std::exchange(next_server_time_ms, std::nullopt);
+        if (alter_stamped_reply) std::exchange(alter_stamped_reply, {})(*reply);
+      }
       on_reply(std::move(reply));
       if (after_reply) after_reply(line);
     });
@@ -98,6 +101,7 @@ class RecordingHttpClient final : public shared::HttpClient {
 
   std::vector<Sent> requests;
   std::optional<int64_t> next_server_time_ms;  // the next reply's X-Server-Time-Ms, once
+  std::function<void(shared::HttpResponse&)> alter_stamped_reply;  // changes that reply too, once
   std::function<void(const std::string& line)> after_reply;  // after the reply went to the service
 
  private:
