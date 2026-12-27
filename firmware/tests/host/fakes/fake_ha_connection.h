@@ -24,6 +24,7 @@ class FakeHaConnection final : public home_assistant::HaConnection {
     std::string path;
     std::string json_body;
     home_assistant::BytesCallback on_done;
+    std::string log_path;
   };
 
   // By entity id, then watcher name ("" for a caller that watches alone).
@@ -50,8 +51,9 @@ class FakeHaConnection final : public home_assistant::HaConnection {
   void fetch_resource(std::string path, size_t max_bytes, home_assistant::BytesCallback on_done) override {
     resources.push_back({std::move(path), max_bytes, std::move(on_done)});
   }
-  void post_resource(std::string path, std::string json_body, home_assistant::BytesCallback on_done) override {
-    posts.push_back({std::move(path), std::move(json_body), std::move(on_done)});
+  void post_resource(std::string path, std::string json_body, home_assistant::BytesCallback on_done,
+                     std::string log_path = {}) override {
+    posts.push_back({std::move(path), std::move(json_body), std::move(on_done), std::move(log_path)});
   }
   home_assistant::HaStatus get_status() const override { return status; }
 

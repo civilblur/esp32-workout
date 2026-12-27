@@ -78,6 +78,8 @@ TEST_CASE("ha_notifier: notify once per day across restart") {
   REQUIRE(rig.connection.posts.size() == 1);
   CHECK(rig.connection.posts[0].path == kPhonePath);
   CHECK(rig.connection.posts[0].json_body == R"({"message":"Train today"})");
+  // The service's name is the owner's phone: the HTTP client logs this instead (http_log.h).
+  CHECK(rig.connection.posts[0].log_path == "/api/services/notify/<redacted>");
   rig.answer_posts(ok());
   CHECK(rig.store.read_string("day_reminder").value_or("") == "2026-12-24");
   rig.remind();  // asked again the same run
@@ -196,6 +198,7 @@ TEST_CASE("ha_notifier: the stats go on every connect, with the bodies made then
   CHECK(rig.connection.posts[0].json_body == kLastBody);
   CHECK(rig.connection.posts[1].path == "/api/states/sensor.workout_week");
   CHECK(rig.connection.posts[1].json_body == kWeekBody);
+  CHECK(rig.connection.posts[0].log_path.empty());  // the device's own sensor ids: logged as they are
   rig.answer_posts(ok());
   rig.connect();  // again after a drop: sent again though unchanged
   CHECK(rig.connection.posts.size() == 4);

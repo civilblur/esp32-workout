@@ -27,7 +27,7 @@ std::string_view to_body_text(const HttpResponse& response) {
 
 HttpRequest make_post_request(std::string url, std::string_view content_type, std::string body) {
   return HttpRequest{HttpMethod::post, std::move(url), std::string{content_type}, {}, std::move(body),
-                     kAuthReplyMaxBytes};
+                     kAuthReplyMaxBytes, {}};
 }
 
 // Whether the heap has a block of `bytes` right now, asked by allocating one and freeing it at once (O(1) in ESP-IDF's
@@ -268,17 +268,17 @@ void HaService::fetch_resource(std::string path, size_t max_bytes, BytesCallback
     on_done(std::unexpected(shared::Error::auth_rejected));
     return;
   }
-  send_fetch_request({HttpMethod::get, make_resource_url(session_->ha_url, path), {}, {}, {}, max_bytes},
+  send_fetch_request({HttpMethod::get, make_resource_url(session_->ha_url, path), {}, {}, {}, max_bytes, {}},
                      std::move(on_done));
 }
 
-void HaService::post_resource(std::string path, std::string json_body, BytesCallback on_done) {
+void HaService::post_resource(std::string path, std::string json_body, BytesCallback on_done, std::string log_path) {
   if (!session_) {
     on_done(std::unexpected(shared::Error::auth_rejected));
     return;
   }
   send_fetch_request({HttpMethod::post, make_resource_url(session_->ha_url, path), std::string{kJsonType}, {},
-                      std::move(json_body), kTextReplyMaxBytes},
+                      std::move(json_body), kTextReplyMaxBytes, std::move(log_path)},
                      std::move(on_done));
 }
 

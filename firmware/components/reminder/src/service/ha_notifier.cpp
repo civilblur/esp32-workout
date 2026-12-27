@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "cJSON.h"
+#include "home_assistant/model/http_log.h"
 #include "shared/model/json.h"
 
 namespace reminder {
@@ -115,7 +116,9 @@ void HaNotifier::on_notice(Notice notice, std::string text, calendar::Date today
           write_log("ha notify: the " + std::string(sent.name) + " day not saved");
         }
         write_log("ha notify: " + std::string(sent.name) + " sent");
-      });
+      },
+      // The service's name is the owner's phone (mobile_app_<its name>): the HTTP client never logs it.
+      std::string(home_assistant::kNotifyLoggedPath));
 }
 
 void HaNotifier::on_connected() {

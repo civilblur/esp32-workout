@@ -62,7 +62,8 @@ is copied from esp32-music-display (NERV OS), each copied file marked on its fir
   wake does; with the clock not set it waits. Home Assistant down at the notice → sent when it connects, the same day
   only. A failed send is tried again at the next ask a minute or more later (60 s of uptime; a connect at once). None,
   or an action that is not `notify.<a-z 0-9 _>`, sends nothing. The log says `ha notify: reminder sent` / `not sent
-  (<error>)`, never the action or the text.
+  (<error>)`, never the action or the text; the HTTP client logs the post as `/api/services/notify/<redacted>`
+  (`HttpRequest::log_path`, `model/http_log.h`): the service's name is the owner's phone.
 - **Stats sensors** (REQUIREMENTS T7; GLOSSARY "Stats sensors"; `history/model/ha_stats.h`): `POST
   /api/states/sensor.workout_last_session` (state: the last session's start, ISO 8601 with the Stockholm offset,
   `device_class: timestamp`, attributes `routine` and `variant`, null for a free session, `friendly_name` Last

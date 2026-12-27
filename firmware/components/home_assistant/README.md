@@ -7,7 +7,9 @@ Built (pure models only, copied from esp32-music-display): the Home Assistant UR
 (`model/ws_protocol.h`), the watched entities (`model/entity_table.h`), the entity picker's
 options, filter and rows (`model/entity_options.h`, `model/entity_filter.h`, `model/entity_picker.h`,
 `model/value_placeholder.h`), custom labels (`model/entity_label.h`), the picker domains (`model/entity_domains.h`), the
-Date header's time (`model/http_date.h`) and the media player mapping (`model/media_player_mapping.h`).
+Date header's time (`model/http_date.h`) and the media player mapping (`model/media_player_mapping.h`). Written new:
+the path the HTTP client logs (`model/http_log.h`: never the host or the query; a request's `log_path` instead of a
+personal path such as a notify action's).
 
 Ports: `port/http_client.h`, `port/ha_connection.h`, `port/ha_discovery.h` (the WebSocket port is `shared/port/ws_client.h`);
 their host fakes: `tests/host/fakes/fake_ha_*.h`, `fake_ws_client.h`.

@@ -12,7 +12,8 @@
 // day, the weekly target), POST /api/states/sensor.workout_last_session and sensor.workout_week. Home Assistant
 // answers 401 / 403 there to a user who is not an administrator (shared::Error::forbidden): then no stats post again
 // this run, is_stats_refused() says so and on_stats_refused is told once. Nothing here logs the notify action, the
-// text, a token or a network name. Callbacks after the notifier is freed do nothing.
+// text, a token or a network name, and the HTTP client logs the notify post as /api/services/notify/<redacted>
+// (home_assistant/model/http_log.h). Callbacks after the notifier is freed do nothing.
 #include <array>
 #include <cstdint>
 #include <functional>
