@@ -12,6 +12,8 @@ namespace session {
 // view builds grows with a wrong number.
 inline constexpr int32_t kMaxPlateWeightG = 100'000;
 inline constexpr int32_t kMaxPlateCount = 1'000;
+inline constexpr int32_t kMaxHandleWeightG = 100'000;  // likewise a handle (decode_handle)
+inline constexpr int32_t kMaxHandleCount = 100;
 
 struct WeightPlate {
   journal::RecordId id;

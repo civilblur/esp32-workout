@@ -151,8 +151,8 @@ shared::Result<Handle> decode_handle(const journal::Record& record) {
   handle.id = record.id;
   handle.is_hidden = record.is_hidden;
   handle.name = data->take_string("name").value_or("");
-  handle.weight_g = data->take_int("weight_g").value_or(0);
-  handle.count = data->take_int("count").value_or(0);
+  handle.weight_g = std::clamp<int32_t>(data->take_int("weight_g").value_or(0), 0, kMaxHandleWeightG);
+  handle.count = std::clamp<int32_t>(data->take_int("count").value_or(0), 0, kMaxHandleCount);
   handle.is_default = data->take_bool("is_default").value_or(false);
   handle.other_keys = data->take_rest();
   return handle;

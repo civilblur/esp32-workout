@@ -191,3 +191,40 @@ TEST_CASE("dumbbell_load: a handle heavier than the most has no next load") {
   CHECK_FALSE(session::find_next_load(0, 1, huge, kPlates, 2, 500'000));
   CHECK_FALSE(session::find_next_load(700'000, -1, huge, kPlates, 2, 500'000));
 }
+
+TEST_CASE("dumbbell_load: a negative handle weight builds no table past max_g") {
+  session::Handle negative = kHandle;
+  negative.weight_g = std::numeric_limits<int32_t>::min();
+  auto many = kPlates;
+  for (auto& plate : many) plate.count = session::kMaxPlateCount;
+  // Loads start at 0 then: the heaviest the 0.5s make under 500 kg is 499.5 a side x 2 ... within the cap, not past it.
+  const auto next = session::find_next_load(500'000, -1, negative, many, 2, 500'000);
+  REQUIRE(next);
+  CHECK(*next <= 500'000);
+  CHECK(session::plan_dumbbell(8000, negative, many, 2));
+}
+
+TEST_CASE("dumbbell_load: a huge or zero dumbbell count divides safely") {
+  session::Handle plenty = kHandle;
+  plenty.count = std::numeric_limits<int32_t>::max();
+  const int32_t huge = std::numeric_limits<int32_t>::max();
+  // So many dumbbells share the plates that none is left a side: the bare handle only.
+  const auto plan = session::plan_dumbbell(8000, plenty, kPlates, huge);
+  REQUIRE(plan);
+  CHECK_FALSE(plan->shortages.empty());
+  CHECK(session::find_next_load(8000, 1, plenty, kPlates, huge, 500'000) == std::nullopt);
+  CHECK(session::find_next_load(8000, -1, plenty, kPlates, huge, 500'000) == 1250);
+  // Zero is one dumbbell.
+  CHECK(session::find_next_load(8250, 1, kHandle, kPlates, 0, 500'000) == 9250);
+  CHECK(session::plan_dumbbell(8000, kHandle, kPlates, 0));
+}
+
+TEST_CASE("dumbbell_load: past 32 plate weights the lightest are left out") {
+  std::vector<session::WeightPlate> plates;
+  for (int32_t step = 1; step <= 100; ++step) {
+    plates.push_back({.id = {}, .weight_g = step * 250, .count = 4, .is_hidden = false, .other_keys = "{}"});
+  }
+  // The 32 heaviest are 17.25 to 25 kg: the lightest load past the bare handle has one 17.25 a side.
+  CHECK(session::find_next_load(1250, 1, kHandle, plates, 2, 500'000) == 1250 + 2 * 17'250);
+  CHECK(session::plan_dumbbell(8000, kHandle, plates, 2));
+}

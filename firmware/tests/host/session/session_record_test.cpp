@@ -51,6 +51,18 @@ TEST_CASE("session_record.weight_plate_out_of_range_is_clamped") {
   CHECK(negative->count == 0);
 }
 
+TEST_CASE("session_record.handle_out_of_range_is_clamped") {
+  const auto record = read_fixture("handle");
+  const auto huge = session::decode_handle(with_data(record, R"({"name":"h","weight_g":2000000000,"count":2000000000})"));
+  REQUIRE(huge.has_value());
+  CHECK(huge->weight_g == session::kMaxHandleWeightG);
+  CHECK(huge->count == session::kMaxHandleCount);
+  const auto negative = session::decode_handle(with_data(record, R"({"name":"h","weight_g":-1250,"count":-2})"));
+  REQUIRE(negative.has_value());
+  CHECK(negative->weight_g == 0);
+  CHECK(negative->count == 0);
+}
+
 TEST_CASE("session_record.session_fields") {
   auto record = read_fixture("session");
   record.is_approx = true;
