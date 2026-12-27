@@ -1,0 +1,144 @@
+// Copied from esp32-music-display tests/host/trigger/trigger_service_test.cpp at 63816ace; changed: only the setup; the cases are this firmware's (many trigger records, auto workout music)
+#include "trigger/service/trigger_service.h"
+
+#include <doctest/doctest.h>
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "fakes/fake_ha_connection.h"
+#include "fakes/fake_scheduler.h"
+#include "fakes/memory_kv_store.h"
+#include "journal/model/record.h"
+
+namespace {
+
+struct TriggerFixture {
+  TriggerFixture() { connection.status = home_assistant::HaStatus::connected; }
+
+  FakeHaConnection connection;
+  MemoryKvStore store;
+  FakeScheduler scheduler;
+  trigger::TriggerService service{connection, store, scheduler};
+  std::vector<shared::Result<void>> results;
+
+  void run(std::string entity_id) {
+    service.run({.label = "Music", .entity_id = std::move(entity_id)},
+                [this](shared::Result<void> result) { results.push_back(result); });
+  }
+};
+
+journal::RecordId make_id(uint8_t last) {
+  journal::RecordId id;
+  id.bytes.back() = last;
+  return id;
+}
+
+history::TrainingState make_music_state() {
+  history::TrainingState state;
+  journal::Record record;
+  record.id = make_id(1);
+  record.kind = journal::RecordKind::trigger;
+  record.changed_at_ms = 1000;
+  record.data = trigger::encode_trigger(
+      {.id = record.id, .label = "Music", .entity_id = "script.workout_playlist", .is_workout_music = true});
+  state.triggers.push_back(std::move(record));
+  return state;
+}
+
+home_assistant::HaSettings make_settings(bool is_auto) {
+  home_assistant::HaSettings settings;
+  settings.auto_workout_music = is_auto;
+  return settings;
+}
+
+}  // namespace
+
+TEST_CASE("trigger service runs a button's entity and reports done") {
+  TriggerFixture f;
+  f.run("scene.x");
+  REQUIRE(f.connection.calls.size() == 1);
+  CHECK(f.connection.calls[0].domain == "scene");
+  CHECK(f.connection.calls[0].service == "turn_on");
+  CHECK(f.connection.calls[0].entity_id == "scene.x");
+  CHECK(f.results.empty());  // no optimistic "done"
+  f.connection.answer_call({});
+  REQUIRE(f.results.size() == 1);
+  CHECK(f.results[0].has_value());
+  f.scheduler.advance_ms(trigger::kTriggerAnswerMs);
+  CHECK(f.results.size() == 1);
+}
+
+TEST_CASE("trigger service: an entity that is no action is unsupported, nothing sent") {
+  TriggerFixture f;
+  f.run("light.x");
+  CHECK(f.connection.calls.empty());
+  REQUIRE(f.results.size() == 1);
+  CHECK(f.results[0].error() == shared::Error::unsupported);
+}
+
+TEST_CASE("trigger fails offline") {
+  for (const auto status : {home_assistant::HaStatus::logged_out, home_assistant::HaStatus::connecting,
+                            home_assistant::HaStatus::unreachable}) {
+    TriggerFixture f;
+    f.connection.status = status;
+    f.run("script.x");
+    CHECK(f.connection.calls.empty());
+    REQUIRE(f.results.size() == 1);
+    CHECK(f.results[0].error() == shared::Error::network_unreachable);
+  }
+}
+
+TEST_CASE("trigger service: Home Assistant's error answer is remote_rejected") {
+  TriggerFixture f;
+  f.run("script.x");
+  f.connection.answer_call(std::unexpected(shared::Error::remote_rejected));
+  REQUIRE(f.results.size() == 1);
+  CHECK(f.results[0].error() == shared::Error::remote_rejected);
+}
+
+TEST_CASE("trigger service: no answer within 10 s is unreachable, a late answer is ignored") {
+  TriggerFixture f;
+  f.run("script.x");
+  f.scheduler.advance_ms(9999);
+  CHECK(f.results.empty());
+  f.scheduler.advance_ms(1);
+  REQUIRE(f.results.size() == 1);
+  CHECK(f.results[0].error() == shared::Error::network_unreachable);
+  f.connection.answer_call({});
+  CHECK(f.results.size() == 1);
+}
+
+TEST_CASE("auto workout music once per session") {
+  TriggerFixture f;
+  const history::TrainingState state = make_music_state();
+  f.service.run_auto_workout_music(make_id(7), make_settings(true), state);
+  f.service.run_auto_workout_music(make_id(7), make_settings(true), state);
+  REQUIRE(f.connection.calls.size() == 1);
+  CHECK(f.connection.calls[0].entity_id == "script.workout_playlist");
+  trigger::TriggerService restarted{f.connection, f.store, f.scheduler};  // a reboot mid-session
+  restarted.run_auto_workout_music(make_id(7), make_settings(true), state);
+  CHECK(f.connection.calls.size() == 1);
+  restarted.run_auto_workout_music(make_id(8), make_settings(true), state);  // the next session
+  CHECK(f.connection.calls.size() == 2);
+}
+
+TEST_CASE("auto workout music: nothing when off in settings or no button is the workout music") {
+  TriggerFixture f;
+  f.service.run_auto_workout_music(make_id(7), make_settings(false), make_music_state());
+  f.service.run_auto_workout_music(make_id(7), make_settings(true), history::TrainingState{});
+  CHECK(f.connection.calls.empty());
+  CHECK(f.store.get_write_count() == 0);
+}
+
+TEST_CASE("auto workout music: skipped for the session when Home Assistant is not connected") {
+  TriggerFixture f;
+  f.connection.status = home_assistant::HaStatus::unreachable;
+  const history::TrainingState state = make_music_state();
+  f.service.run_auto_workout_music(make_id(7), make_settings(true), state);
+  f.connection.set_status(home_assistant::HaStatus::connected);
+  f.scheduler.advance_ms(60'000);
+  f.service.run_auto_workout_music(make_id(7), make_settings(true), state);
+  CHECK(f.connection.calls.empty());
+}

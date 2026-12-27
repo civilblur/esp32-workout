@@ -40,6 +40,7 @@
 #include "sim_tab_check.h"
 #include "sync/model/server_address.h"
 #include "sync/service/sync_service.h"
+#include "trigger/service/trigger_service.h"
 #include "ui_kit/tokens.h"
 
 namespace sim {
@@ -56,7 +57,7 @@ journal::WriterId make_sim_writer_id() {
 
 // What a restart keeps: the NVS namespaces, the journal's files, and the sync server (it is not on the device).
 struct SimDisks {
-  SimMemoryKvStore app, network, clock, sync, home_assistant, display;
+  SimMemoryKvStore app, network, clock, sync, home_assistant, display, trigger;
   demo::MemoryJournalFiles journal_files;
   demo::DemoSyncServer server{SimMainLoop::get()};
   demo::DemoHomeAssistant ha{SimMainLoop::get()};
@@ -78,10 +79,12 @@ struct AppRun {
   SimMemoryKvStore& sync_values = disks->sync;
   SimMemoryKvStore& ha_values = disks->home_assistant;
   SimMemoryKvStore& display_values = disks->display;
+  SimMemoryKvStore& trigger_values = disks->trigger;
   demo::MemoryJournalFiles& journal_files = disks->journal_files;
   // What a safe start hands out instead, as app_main does.
   shared::ReadOnlyKvStore app_read_only{app}, network_read_only{network}, clock_read_only{clock},
-      sync_read_only{sync_values}, ha_read_only{ha_values}, display_read_only{display_values};
+      sync_read_only{sync_values}, ha_read_only{ha_values}, display_read_only{display_values},
+      trigger_read_only{trigger_values};
   shared::KvStore* app_store = &app;
   std::unique_ptr<journal::Journal> journal;
   std::unique_ptr<journal::InlineJournalWriter> journal_writer;
@@ -96,6 +99,7 @@ struct AppRun {
   std::unique_ptr<media::MediaSource> media;  // after ha: an HaMediaSource stops its watch on it when freed
   home_assistant::HaMediaSource* ha_media = nullptr;  // `media` when it is Home Assistant's (AppPorts::on_ha_status)
   std::unique_ptr<display::ScreenService> screen;
+  std::unique_ptr<trigger::TriggerService> triggers;
   float backlight_pct = 100;  // the level the screen service last gave the board
   std::vector<std::string> log;
   std::string stores_at_start;
@@ -259,6 +263,9 @@ void start_sim_app(const AppStart& start) {
     (void)display::write_ha_choices(display_settings, *start.ha_choices);
   }
   run.screen->set_watched(display::read_ha_choices(shared::SettingsStore{display_store}));  // as app_main
+  shared::KvStore& trigger_store =
+      is_read_only ? static_cast<shared::KvStore&>(run.trigger_read_only) : run.trigger_values;
+  run.triggers = std::make_unique<trigger::TriggerService>(*run.ha, trigger_store, loop);
   app::show_boot_screen({.is_safe_start = start.is_safe_start, .crashes_in_a_row = start.is_safe_start ? 3 : 0});
   if (start.stops_at_boot_screen) return;
   app::start_app({.network = *run.network_service,
@@ -276,6 +283,7 @@ void start_sim_app(const AppStart& start) {
                       [](home_assistant::HaStatus status) {
                         if (app_run && app_run->ha_media) app_run->ha_media->set_status(status);
                       },
+                  .triggers = *run.triggers,
                   .screen = *run.screen,
                   .display_store = display_store,
                   .record_time = record_time,
@@ -333,7 +341,8 @@ std::string describe_sim_stores() {
   if (!app_run) return {};
   std::string held;
   for (const SimMemoryKvStore* store :
-       {&app_run->app, &app_run->network, &app_run->clock, &app_run->sync_values, &app_run->display_values}) {
+       {&app_run->app, &app_run->network, &app_run->clock, &app_run->sync_values, &app_run->display_values,
+        &app_run->trigger_values}) {
     held += "[nvs]";
     for (const auto& [key, value] : store->get_values()) held += " " + key + "=" + value;
   }

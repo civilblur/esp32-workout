@@ -9,6 +9,7 @@
 
 #include "app/ui/exercise_edit_view_copy.h"
 #include "exercises/ui/how_to_layer.h"
+#include "home_assistant/model/ha_settings_record.h"
 #include "routines/model/routine.h"
 #include "session/model/dumbbell_load.h"
 #include "session/model/rest_timer.h"
@@ -350,6 +351,8 @@ void SessionController::log_set() {
   const Values values = get_values(now, item);
   const journal::RecordId exercise_id = item.exercise->id;
   values_[exercise_id] = values;  // the form keeps them if the write fails
+  // No running session of this routine (a pulled one counts as running): this set starts a session of the device's own.
+  const bool is_first_of_session = !now.session_id;
   error_.reset();
   ports_.training.log_set(
       {.routine_id = routine_id_,
@@ -359,7 +362,14 @@ void SessionController::log_set() {
        .reps = values.reps},
       now.time,
       [this, alive = std::weak_ptr<bool>(alive_), exercise_id, on_hold_off = hooks_.on_hold_off,
-       clock = &ports_.wall_clock](shared::Result<session::LoggedSet> written) {
+       clock = &ports_.wall_clock, is_first_of_session, triggers = &ports_.triggers,
+       training = &ports_.training](shared::Result<session::LoggedSet> written) {
+        // Before the check: the music starts even when ‹ HOME was tapped during the write.
+        if (written && is_first_of_session) {
+          const history::TrainingState& state = training->get_state();
+          triggers->run_auto_workout_music(written->session_id, home_assistant::read_ha_settings(state.ha_settings),
+                                           state);
+        }
         // Before the check: ‹ HOME and back inside the hold-off must still hold off.
         if (written && on_hold_off) on_hold_off(clock->get_uptime_ms() + kLogHoldOffMs);
         if (alive.expired()) return;

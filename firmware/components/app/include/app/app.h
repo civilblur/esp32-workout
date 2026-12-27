@@ -20,6 +20,7 @@
 #include "shared/port/kv_store.h"
 #include "shared/port/scheduler.h"
 #include "sync/service/sync_service.h"
+#include "trigger/service/trigger_service.h"
 
 namespace app {
 
@@ -46,6 +47,8 @@ struct AppPorts {
   // Home Assistant's status, after the app's own work on it (HaService::on_status_changed is the app's one slot): the
   // device and the simulator hand it to the media source (home_assistant::HaMediaSource::set_status). Empty: none.
   std::function<void(::home_assistant::HaStatus)> on_ha_status = {};
+  // Runs the trigger buttons; the session screen asks it for the auto workout music at a new session's first set.
+  ::trigger::TriggerService& triggers;
   // The screen's rules (GLOSSARY "Screen timeout", "Sleep schedule", "Auto-dim", "Kept on"): its settings pages, the
   // session screen's hold, the alert wakes and the wake overlay. start_app starts it once HOME first shows (a safe start
   // never does: the backlight stays full).

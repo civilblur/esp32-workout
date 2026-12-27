@@ -68,6 +68,7 @@
 #include "shared/adapter/system_clock.h"
 #include "shared/service/read_only_kv_store.h"
 #include "sync/service/sync_service.h"
+#include "trigger/service/trigger_service.h"
 #include "ui_kit/tokens.h"
 #include "ui_kit/ui/boot_screen.h"
 
@@ -214,6 +215,7 @@ struct Device {
         sync_store("sync", is_stores_read_only),
         home_assistant_store("home_assistant", is_stores_read_only),
         display_store(display::kDisplayStoreNamespace, is_stores_read_only),
+        trigger_store("trigger", is_stores_read_only),
         journal(opened_journal) {
     ha_service.log = log_app_line;
   }
@@ -234,6 +236,7 @@ struct Device {
   AppNvsStore sync_store;  // the server's address and the device token
   AppNvsStore home_assistant_store;  // the Home Assistant session (GLOSSARY "Home Assistant session")
   AppNvsStore display_store;  // the screen's settings (display/model/display_settings.h)
+  AppNvsStore trigger_store;  // the session auto workout music last ran for
   local_time::ClockService clock_service{clock_source, loop, clock_store.get(), sntp};
   network::NetworkService network_service{get_radio(), network_store.get(), loop};
   journal::Journal& journal;
@@ -270,6 +273,7 @@ struct Device {
                                 [this] { return local_time::to_stockholm(clock_source.get_unix_s()).minute_of_day; }};
   // The app's media port (AppPorts::media): Home Assistant's media player, made after ha_service, whose watch it takes.
   home_assistant::HaMediaSource ha_media{ha_service, clock_source, loop};
+  trigger::TriggerService triggers{ha_service, trigger_store.get(), loop};
 };
 
 // Loads the seeds and the journal into the training store, on app_main before anything is queued, then hands the
@@ -370,7 +374,7 @@ int32_t erase_user_data() {
   // The command is the way out of a bad stored value, so it erases in a safe start too: past the read-only wrappers.
   for (shared::NvsKvStore* store : {&device->app_store.nvs, &device->network_store.nvs, &device->clock_store.nvs,
                                     &device->sync_store.nvs, &device->home_assistant_store.nvs,
-                                    &device->display_store.nvs}) {
+                                    &device->display_store.nvs, &device->trigger_store.nvs}) {
     if (!store->erase_all_keys()) ++failed_count;
   }
   return failed_count;
@@ -471,6 +475,7 @@ extern "C" void app_main() {
                     .sync = device->sync,
                     .home_assistant = device->ha_service,
                     .on_ha_status = [](home_assistant::HaStatus status) { device->ha_media.set_status(status); },
+                    .triggers = device->triggers,
                     .screen = device->screen,
                     .display_store = device->display_store.get(),
                     .record_time = app::make_record_time_source(device->clock_service, device->clock_source,
