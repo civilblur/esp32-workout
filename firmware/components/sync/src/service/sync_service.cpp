@@ -178,6 +178,8 @@ void SyncService::finish_pair(const shared::Result<shared::HttpResponse>& reply,
   switch (judgement.result) {
     case PairResult::paired:
       log("sync: paired");
+      is_just_paired_ = true;
+      if (on_server_proof_needed) on_server_proof_needed(false);
       hand_on_server_time(*reply, {});  // taken only while no database is known: a pairing reply names none
       stop_cycle();  // a reply for the old token must never reach the new pairing
       token_ = std::move(judgement.token);
@@ -320,6 +322,7 @@ void SyncService::on_push_reply(const shared::Result<shared::HttpResponse>& repl
   const PushJudgement judgement = judge_push(reply, marks_.db_id, batch_[count - 1].seq, count);
   switch (judgement.verdict) {
     case PushVerdict::acked: {
+      is_just_paired_ = false;
       if (const auto counts = parse_push_reply(reply->body)) {
         hand_on_server_time(*reply, counts->db_id);
         log("sync: pushed " + std::to_string(count) + ", acked " + std::to_string(judgement.acked_seq) + ", stored " +
@@ -397,6 +400,7 @@ void SyncService::on_pull_reply(const shared::Result<shared::HttpResponse>& repl
   PullJudgement judgement = judge_pull(reply, marks_.db_id, marks_.pull_cursor);
   switch (judgement.verdict) {
     case PullVerdict::page:
+      is_just_paired_ = false;
       hand_on_server_time(*reply, judgement.page.db_id);
       db_change_count_ = 0;
       pull_limit_ = kPullLimit;
@@ -499,6 +503,8 @@ void SyncService::hand_on_server_time(const shared::HttpResponse& reply, std::st
 
 void SyncService::change_db(const std::string& db_id, std::function<void()> then) {
   ++db_change_count_;
+  // Not after a pairing: a database that changes under it may be another server at this address.
+  if (!std::exchange(is_just_paired_, false) && on_server_proof_needed) on_server_proof_needed(true);
   // Two servers answering at one address would otherwise resend the whole journal in a loop.
   if (++cycle_db_change_count_ >= 2) {
     end_cycle(SyncState::refused, "db_id_unstable");

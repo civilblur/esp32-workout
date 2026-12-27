@@ -137,6 +137,7 @@ class SyncService {
   bool is_past_deadline_ = false;  // the reply being handled is the deadline's, not the client's
   bool has_unsent_write_ = false;  // an own write the running cycle's outbox reads may have missed
   int32_t db_change_count_ = 0;   // database changes in a row, with no acked push or pulled page between them
+  bool is_just_paired_ = false;   // no push acked and no page pulled since the pairing: its database is the owner's
 
   // The running cycle.
   bool is_cycle_running_ = false;

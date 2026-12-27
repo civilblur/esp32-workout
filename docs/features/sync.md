@@ -77,8 +77,10 @@ Every reply of the server carries `X-Server-Time-Ms` (`protocol/README.md`). The
 last 5 replies (`server/web/src/model/serverClock.ts`, kept in the replica cache) and takes every time it logs or counts
 against from it (`web-session.md`). The device hands the header to its clock (`on_server_time` →
 `ClockService::apply_workout_server_time`, half the round trip added) from a genuine reply only: an acked push or a
-pulled page of the known database, or a pairing while none is known. Within 3 hours of SNTP setting or confirming the
-clock, a server time more than 5 minutes off it is refused. The order of sources is the workout server, SNTP,
+pulled page of the known database, or a pairing while none is known. The replies are not authenticated, so for 3 hours
+after an SNTP answer a server time more than 5 minutes off it is refused, and an SNTP answer that far off the clock
+wins over the server. After the database changes under a pairing (not at a pairing), the server's time waits until one
+agrees with a recent SNTP answer. The order of sources is the workout server, SNTP,
 Home Assistant's `Date` header: a source sets the clock when it is unknown, or at least 1 s off and no source above it
 set it in the last 3 hours. A reply without the header changes nothing: SNTP carries on (D3).
 
