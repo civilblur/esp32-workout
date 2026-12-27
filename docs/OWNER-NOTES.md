@@ -101,3 +101,7 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   the board sends the rest alarm to Home Assistant when a rest ends (new code, nothing to copy from NERV OS).
   Settings → HOME ASSISTANT → Rest alarm: Off (default), Notify (phone push) or Speaker (announce on a media player).
   Plan 6c, task 6c-6b.
+- 2026-12-27: "I want all future worktrees on orca": every new worktree is made with `orca worktree create --name
+  <name> --no-parent --branch <branch> --setup skip --json` (the orca-cli skill), never `git worktree add`; it is
+  removed with `orca worktree rm` once its branch is merged. The test queue's own temporary job worktrees are the
+  queue's and go when the job ends.
