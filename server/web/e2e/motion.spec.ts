@@ -407,7 +407,7 @@ async function openDumbbell(on: Page) {
   const escaped = name.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&');
   await on.getByRole('button', { name: new RegExp(`^${escaped}, `) }).first().click();
   const [load] = copy.session.dumbbell.open('|').split('|');
-  await on.getByRole('button', { name: new RegExp(`^${load}`) }).click();
+  await on.getByRole('button', { name: new RegExp(`^${(load ?? '').replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).click();
   const dialog = on.getByRole('dialog', { name: copy.session.dumbbell.label });
   await expect(dialog).toBeVisible();
   return {
