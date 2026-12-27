@@ -97,3 +97,7 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   version, you can keep the music player above the tab menus instead to show both of them at once. And for desktop,
   you can show the music player always at the bottom. On mobile while in workout, reduce the backbutton to a chevron
   only while keeping it tap friendly". Built in plan 6e-7 (the plan's task carries the details).
+- 2026-12-27: "the alarms could be sent over to home assistant righty to broadcast it?" and "nerv does not have it":
+  the board sends the rest alarm to Home Assistant when a rest ends (new code, nothing to copy from NERV OS).
+  Settings → HOME ASSISTANT → Rest alarm: Off (default), Notify (phone push) or Speaker (announce on a media player).
+  Plan 6c, task 6c-6b.
