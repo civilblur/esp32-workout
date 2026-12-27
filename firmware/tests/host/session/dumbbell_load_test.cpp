@@ -115,28 +115,37 @@ TEST_CASE("dumbbell_load: smaller owned plates that make the nearest load are no
   CHECK(two->shortages == std::vector<PlateShortage>{{2500, 4, 0}});
 }
 
-TEST_CASE("dumbbell_load: the next load lighter or heavier, from the one entered loads") {
+TEST_CASE("dumbbell_load: the next load the owned plates make, lighter or heavier than the weight entered") {
   using session::find_next_load;
   constexpr int32_t kMax = 500'000;
-  // 8 kg loads 8.25 (2.5 + 0.5 + 0.5 a side): the 0.5s make a load every kilogram.
-  CHECK(find_next_load(8000, 1, kHandle, kPlates, 2, kMax) == 9250);
+  // Two dumbbells, so a side has one 2.5 and two 0.5s at most: 1.25, 2.25, 3.25, 6.25, 7.25 and 8.25 kg.
+  CHECK(find_next_load(8000, 1, kHandle, kPlates, 2, kMax) == 8250);  // what 8 kg loads, in one tap
   CHECK(find_next_load(8000, -1, kHandle, kPlates, 2, kMax) == 7250);
   CHECK(find_next_load(7250, 1, kHandle, kPlates, 2, kMax) == 8250);
   CHECK(find_next_load(7250, -1, kHandle, kPlates, 2, kMax) == 6250);
-  // Plates not owned twice over still make a load (the view says what is short).
-  CHECK(find_next_load(9250, 1, kHandle, kPlates, 2, kMax) == 10250);
-  CHECK(find_next_load(10250, 1, kHandle, kPlates, 2, kMax) == 11250);
+  CHECK(find_next_load(6250, -1, kHandle, kPlates, 2, kMax) == 3250);
+  CHECK(find_next_load(3250, 1, kHandle, kPlates, 2, kMax) == 6250);
+  CHECK(find_next_load(2250, -1, kHandle, kPlates, 2, kMax) == 1250);
+  // Past what the plates make (a weight from the form): back down to the heaviest they make, nothing heavier.
+  CHECK(find_next_load(9250, -1, kHandle, kPlates, 2, kMax) == 8250);
+  CHECK_FALSE(find_next_load(9250, 1, kHandle, kPlates, 2, kMax));
+  CHECK_FALSE(find_next_load(8250, 1, kHandle, kPlates, 2, kMax));
+  // One dumbbell has every plate to itself.
+  CHECK(find_next_load(8250, 1, kHandle, kPlates, 1, kMax) == 9250);
 }
 
-TEST_CASE("dumbbell_load: no next load past the bare handle, past the most, or without plates") {
+TEST_CASE("dumbbell_load: no next load past the bare handle, past the most, or without handles") {
   using session::find_next_load;
   constexpr int32_t kMax = 500'000;
   CHECK_FALSE(find_next_load(1250, -1, kHandle, kPlates, 2, kMax));
-  CHECK_FALSE(find_next_load(1000, -1, kHandle, kPlates, 2, kMax));  // loads the bare handle too
-  CHECK(find_next_load(1250, 1, kHandle, kPlates, 2, kMax) == 2250);
-  CHECK_FALSE(find_next_load(8250, 1, kHandle, kPlates, 2, 9000));
-  CHECK(find_next_load(8250, 1, kHandle, kPlates, 2, 9250) == 9250);
+  CHECK_FALSE(find_next_load(1000, -1, kHandle, kPlates, 2, kMax));
+  CHECK(find_next_load(1000, 1, kHandle, kPlates, 2, kMax) == 1250);  // the bare handle
+  CHECK(find_next_load(0, 1, kHandle, kPlates, 2, kMax) == 1250);
+  CHECK_FALSE(find_next_load(6250, 1, kHandle, kPlates, 2, 7000));
+  CHECK(find_next_load(6250, 1, kHandle, kPlates, 2, 7250) == 7250);
+  // No plates: the bare handle is the one load.
   CHECK_FALSE(find_next_load(8000, 1, kHandle, {}, 2, kMax));
+  CHECK(find_next_load(8000, -1, kHandle, {}, 2, kMax) == 1250);
   session::Handle one = kHandle;
   one.count = 1;
   CHECK_FALSE(find_next_load(8000, 1, one, kPlates, 2, kMax));
@@ -148,5 +157,6 @@ TEST_CASE("dumbbell_load: big plates only, the next load is a plate a side away"
   std::erase_if(big, [](const session::WeightPlate& plate) { return plate.weight_g == 500; });
   CHECK(find_next_load(1250, 1, kHandle, big, 2, 500'000) == 6250);
   CHECK(find_next_load(6250, -1, kHandle, big, 2, 500'000) == 1250);
-  CHECK(find_next_load(4000, 1, kHandle, big, 2, 500'000) == 11250);  // 4 kg loads 6.25
+  CHECK(find_next_load(4000, 1, kHandle, big, 2, 500'000) == 6250);
+  CHECK_FALSE(find_next_load(6250, 1, kHandle, big, 2, 500'000));  // one 2.5 a side is all four
 }

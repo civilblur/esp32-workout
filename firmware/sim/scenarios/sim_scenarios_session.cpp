@@ -16,13 +16,14 @@
 //   session.dumbbell_short  too few 0.5 kg plates
 //   session.dumbbell_heavy      39 kg: a side longer than the sleeve, narrowed; USE stays inside the layer
 //   session.dumbbell_no_handle  too few handles
-//   session.dumbbell_more       ENTERED's + at 8 kg: 9.25 kg, short of 0.5s, NEAREST YOU CAN LOAD; only the drawing
-//                               redraws while the plates move; a fast run of taps ends exact (at rest)
-//   session.dumbbell_more_mid   the same, 50 ms into the run: the new 0.5 sliding on, dashed
+//   session.dumbbell_more       ENTERED's + at 8 kg takes 8.25 (no plate moves, + then grey: the plates make no more);
+//                               - to 7.25 and + back to 8.25: only the drawing redraws while the 0.5 goes on; a fast
+//                               run of taps ends exact (at rest)
+//   session.dumbbell_more_mid   the same, 220 ms into the last run: the 0.5 sliding on, the collar outside it
 //   session.dumbbell_less       ENTERED's - at 8 kg: 7.25 kg, exact, no USE (at rest)
-//   session.dumbbell_less_mid   the same, 50 ms in: the 0.5 coming off, fading
-//   session.dumbbell_swap_mid   + at 10.25 kg: the 0.5s off, then the 2.5 on; 60 ms in, the 0.5s coming off
-//   session.dumbbell_swap_on_mid  the same, 180 ms in: the 2.5 going on
+//   session.dumbbell_less_mid   the same, 60 ms in: the 0.5 coming off, fading, the collar outside it
+//   session.dumbbell_swap_mid   + at 3.25 kg: the 0.5s off, then the 2.5 on; 60 ms in, the 0.5s coming off
+//   session.dumbbell_swap_on_mid  the same, 220 ms in: the 2.5 going on
 //   session.howto           the how-to button: HOW TO · SHOULDER PRESS, the picture, NOTE beside it, STEPS under it;
 //                           × closes
 //   session.howto_no_note   no note: no NOTE, STEPS beside the picture
@@ -717,19 +718,37 @@ bool is_inside(const lv_area_t& area, const lv_area_t& frame) {
   return area.x1 >= frame.x1 && area.y1 >= frame.y1 && area.x2 <= frame.x2 && area.y2 <= frame.y2;
 }
 
-// Opened at the form's 8 kg (LOADED 8.25); the layer's + goes to the next load, 9.25.
+// Whether ENTERED's - or + in the layer takes a tap.
+bool can_step_in_layer(const char* glyph) {
+  lv_obj_t* icon = find_under(get_layer(), [glyph](lv_obj_t* obj) {
+    return lv_obj_check_type(obj, &lv_label_class) && std::string_view(lv_label_get_text(obj)) == glyph;
+  });
+  return icon != nullptr && lv_obj_has_flag(lv_obj_get_parent(icon), LV_OBJ_FLAG_CLICKABLE);
+}
+
+// Let a run end.
+void let_plates_settle() { run_sim_frames(ui_kit::kPlateRunMs + 50); }
+
+// Opened at the form's 8 kg: + takes what it loads (8.25, the plates stay), - goes to 7.25 (a 0.5 comes off), then +
+// puts it back on (the motion the scenario checks).
 void open_dumbbell_more_tap() {
   open_shoulder_press_at_8({});
   tap("Weight");
   expect_text("Use 7.25 kg");
   step_in_layer(ui_kit::kIconAdd);
   settle();
-  expect(is_weight("9.25"), "+ in the layer did not set the form's weight to 9.25");
-  expect_text("Each side 4 kg: 2.5 + 0.5 + 0.5 + 0.5");
-  expect_text("Short of 0.5 kg plates: need 12, you own 8");
-  expect_text("Nearest you can load");
-  expect_text("Use 8.25 kg");
-  expect_no_text("Use 7.25 kg");
+  expect(is_weight("8.25"), "+ at 8 kg did not take the 8.25 it loads");
+  expect(get_drawing() != nullptr && !ui_kit::is_dumbbell_drawing_moving(get_drawing()), "the same plates moved");
+  expect_no_text("Use 7.25 kg");  // exact: no other load
+  expect(!can_step_in_layer(ui_kit::kIconAdd), "+ takes a tap past the heaviest load the plates make");
+  step_in_layer(ui_kit::kIconRemove);
+  settle();
+  let_plates_settle();
+  expect(is_weight("7.25"), "- did not go to 7.25");
+  step_in_layer(ui_kit::kIconAdd);
+  settle();
+  expect(is_weight("8.25"), "+ did not go back to 8.25");
+  expect_text("Each side 3.5 kg: 2.5 + 0.5 + 0.5");
 }
 
 void open_dumbbell_more() {
@@ -744,7 +763,7 @@ void open_dumbbell_more() {
   lv_area_increase(&frame, 1, 1);
   get_redrawn().clear();
   lv_display_add_event_cb(lv_display_get_default(), record_redrawn, LV_EVENT_INVALIDATE_AREA, nullptr);
-  run_sim_frames(ui_kit::kPlateRunMs + 50);
+  let_plates_settle();
   lv_display_remove_event_cb_with_user_data(lv_display_get_default(), record_redrawn, nullptr);
   expect(!get_redrawn().empty(), "nothing redrawn while the plates move");
   for (const lv_area_t& area : get_redrawn()) {
@@ -754,21 +773,20 @@ void open_dumbbell_more() {
   }
   expect(!ui_kit::is_dumbbell_drawing_moving(drawing), "the plates still move after the run");
 
-  // A fast run of taps: + + + - with no frame between them; it ends exact on the last load, 11.25 kg.
-  step_in_layer(ui_kit::kIconAdd);
-  step_in_layer(ui_kit::kIconAdd);
-  step_in_layer(ui_kit::kIconAdd);
-  step_in_layer(ui_kit::kIconRemove);
+  // A fast run of taps: - - - + with no frame between them (7.25, 6.25, 3.25, 6.25 kg); it ends exact.
+  for (const char* glyph : {ui_kit::kIconRemove, ui_kit::kIconRemove, ui_kit::kIconRemove, ui_kit::kIconAdd}) {
+    step_in_layer(glyph);
+  }
   settle();
-  expect(is_weight("11.25"), "the fast run did not end at 11.25 kg");
-  expect_text("Each side 5 kg: 2.5 + 2.5");
-  run_sim_frames(ui_kit::kPlateRunMs + 50);
+  expect(is_weight("6.25"), "the fast run did not end at 6.25 kg");
+  expect_text("Each side 2.5 kg: 2.5");
+  let_plates_settle();
   expect(!ui_kit::is_dumbbell_drawing_moving(drawing), "the fast run left the plates moving");
-  // Back to 9.25 for the shot.
-  step_in_layer(ui_kit::kIconRemove);
-  step_in_layer(ui_kit::kIconRemove);
+  // Back to 8.25 for the shot.
+  step_in_layer(ui_kit::kIconAdd);
+  step_in_layer(ui_kit::kIconAdd);
   settle();
-  expect(is_weight("9.25"), "the weight is not back at 9.25");
+  expect(is_weight("8.25"), "the weight is not back at 8.25");
 }
 
 void open_dumbbell_less() {
@@ -782,18 +800,18 @@ void open_dumbbell_less() {
   expect_no_text("Use 7.25 kg");
 }
 
-// + at 10.25 kg (2.5 and four 0.5s a side): the 0.5s come off, then a 2.5 goes on.
+// + at 3.25 kg (two 0.5s a side) goes to 6.25 (one 2.5): the 0.5s come off, then the 2.5 goes on.
 void open_dumbbell_swap() {
   open_shoulder_press_at_8({});
   tap("Weight");
-  step_in_layer(ui_kit::kIconAdd);
+  for (int32_t i = 0; i < 3; ++i) step_in_layer(ui_kit::kIconRemove);
+  settle();
+  let_plates_settle();
+  expect(is_weight("3.25"), "the weight is not 3.25");
   step_in_layer(ui_kit::kIconAdd);
   settle();
-  run_sim_frames(ui_kit::kPlateRunMs + 50);
-  expect(is_weight("10.25"), "the weight is not 10.25");
-  step_in_layer(ui_kit::kIconAdd);
-  settle();
-  expect_text("Each side 5 kg: 2.5 + 2.5");
+  expect(is_weight("6.25"), "+ at 3.25 did not go to 6.25");
+  expect_text("Each side 2.5 kg: 2.5");
 }
 
 void open_dumbbell_no_handle() {
@@ -981,11 +999,11 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.dumbbell_heavy", open_dumbbell_heavy);
   add_sim_scenario(scenarios, "session.dumbbell_no_handle", open_dumbbell_no_handle);
   add_sim_scenario(scenarios, "session.dumbbell_more", open_dumbbell_more);
-  add_sim_scenario(scenarios, "session.dumbbell_more_mid", open_dumbbell_more_tap, 50);
+  add_sim_scenario(scenarios, "session.dumbbell_more_mid", open_dumbbell_more_tap, 220);
   add_sim_scenario(scenarios, "session.dumbbell_less", open_dumbbell_less);
-  add_sim_scenario(scenarios, "session.dumbbell_less_mid", open_dumbbell_less, 50);
+  add_sim_scenario(scenarios, "session.dumbbell_less_mid", open_dumbbell_less, 60);
   add_sim_scenario(scenarios, "session.dumbbell_swap_mid", open_dumbbell_swap, 60);
-  add_sim_scenario(scenarios, "session.dumbbell_swap_on_mid", open_dumbbell_swap, 180);
+  add_sim_scenario(scenarios, "session.dumbbell_swap_on_mid", open_dumbbell_swap, 220);
   add_sim_scenario(scenarios, "session.howto", open_how_to);
   add_sim_scenario(scenarios, "session.howto_no_note", open_how_to_no_note);
   add_sim_scenario(scenarios, "session.howto_scroll", open_how_to_scroll);

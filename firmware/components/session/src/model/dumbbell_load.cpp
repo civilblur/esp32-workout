@@ -132,22 +132,32 @@ std::optional<DumbbellPlan> plan_dumbbell(int32_t entered_g, const Handle& handl
 
 std::optional<int32_t> find_next_load(int32_t entered_g, int32_t direction, const Handle& handle,
                                       std::span<const WeightPlate> plates, int32_t dumbbells, int32_t max_g) {
-  const std::optional<DumbbellPlan> plan = plan_dumbbell(entered_g, handle, plates, dumbbells);
-  const bool has_plates = std::ranges::any_of(plates, [](const WeightPlate& plate) {
-    return !plate.is_hidden && plate.weight_g > 0 && plate.weight_g % kStepG == 0;
-  });
-  if (!plan || !has_plates || direction == 0) return std::nullopt;
-  // Loads lie on the handle plus whole steps on both sides; the first of those past the load whose nearest load is past
-  // it too is the next one (nothing makeable lies between).
-  const int32_t from_g = plan->ideal.loaded_g;
-  const int32_t step_g = (direction > 0 ? 2 : -2) * kStepG;
-  for (int32_t candidate_g = from_g + step_g; candidate_g >= 0 && candidate_g <= max_g; candidate_g += step_g) {
-    const int32_t loaded_g = plan_dumbbell(candidate_g, handle, plates, dumbbells)->ideal.loaded_g;
-    if (direction > 0 ? loaded_g > from_g : loaded_g < from_g) {
-      return loaded_g <= max_g ? std::optional<int32_t>(loaded_g) : std::nullopt;
-    }
+  dumbbells = std::max<int32_t>(dumbbells, 1);
+  if (handle.count < dumbbells || direction == 0) return std::nullopt;
+  std::map<int32_t, int32_t, std::greater<>> owned;  // steps -> count, heaviest first
+  for (const WeightPlate& plate : plates) {
+    if (plate.is_hidden || plate.weight_g <= 0 || plate.weight_g % kStepG != 0) continue;
+    owned[plate.weight_g / kStepG] += std::max<int32_t>(plate.count, 0);
   }
-  return std::nullopt;
+  std::vector<PlateType> types;
+  std::vector<int32_t> per_dumbbell_side;
+  int32_t most_steps = 0;  // a side with every owned plate it can have
+  for (const auto& [steps, count] : owned) {
+    types.push_back({steps, count});
+    per_dumbbell_side.push_back(count / (2 * dumbbells));
+    most_steps += steps * per_dumbbell_side.back();
+  }
+  const std::vector<std::optional<Side>> sides = make_sides(types, per_dumbbell_side, most_steps);
+  // The sides the plates make, as loads, from the bare handle up: the nearest past entered_g.
+  std::optional<int32_t> next;
+  for (int32_t steps = 0; steps <= most_steps; ++steps) {
+    if (!sides[static_cast<size_t>(steps)]) continue;
+    const int32_t loaded_g = handle.weight_g + 2 * steps * kStepG;
+    if (loaded_g > max_g) break;
+    if (direction > 0 && loaded_g > entered_g) return loaded_g;
+    if (direction < 0 && loaded_g < entered_g) next = loaded_g;
+  }
+  return direction < 0 ? next : std::nullopt;
 }
 
 }  // namespace session

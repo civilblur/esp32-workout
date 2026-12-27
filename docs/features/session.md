@@ -15,12 +15,13 @@ and how-to layers. Terms: GLOSSARY "Session screen", "Running session", "Rest ti
   (the record is hidden, not deleted). A variant change is saved on the running session.
 - The rest timer counts from the last set's record time, so it survives a restart. +1 MIN is saved too.
 - WEIGHT's dumbbell layer shows the plates to load on one dumbbell and what is short; USE takes the other load it
-  offers. Its ENTERED is a stepper: - and + go to the next lighter or heavier load the plates make
-  (`session::find_next_load`, however many are owned) and make it the form's weight. The plates slide on and off
-  (`ui_kit/dumbbell_motion.h`, mockup `docs/mockups/dumbbell-motion.html`): what both loads share from the grip stays,
-  the rest come off at the sleeve's end (slide out, fade), then the new ones go on there; 300 ms, ease-out, off then on
-  150 + 150 ms. A tap while they move starts from what is shown (nothing queues), and the end is exact. Figures and
-  words change at once. Each frame redraws only the drawing (405 × 116 px). The how-to layer (HOW TO · the exercise's name) shows the exercise picture (120 px) with the owner's note
+  offers. Its ENTERED is a stepper: - and + go to the next load the owned plates make for every dumbbell,
+  lighter or heavier than ENTERED (`session::find_next_load`), and make it the form's weight; + is grey at the heaviest
+  load they make. The plates slide on and off (`ui_kit/dumbbell_motion.h`, mockup `docs/mockups/dumbbell-motion.html`):
+  what both loads share from the grip stays, the rest come off at the sleeve's end (slide out, fade) in the first
+  150 ms, the new ones go on there in the last 150 ms; 300 ms, ease-out. The end collar never stands over a plate: it
+  steps out ahead of plates going on and comes back in after the ones coming off. A tap while they move starts from
+  what is shown (nothing queues), and the end is exact. Figures and words change at once. Each frame redraws only the drawing (405 × 116 px). The how-to layer (HOW TO · the exercise's name) shows the exercise picture (120 px) with the owner's note
   beside it (NOTE), then the exercise's how-to (STEPS, GLOSSARY "Exercise how-to") at full width, as written; without a
   note the steps stand beside the picture, without steps it says "No steps yet. Add them in the web app." The body
   scrolls. The seeded exercises come with their steps (seed revision 1, `protocol/README.md` "Seed data").

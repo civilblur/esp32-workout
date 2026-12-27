@@ -31,16 +31,18 @@
   code the board runs (`ui_kit/dumbbell_motion.h`, ported here to JavaScript), at the time above it.</p>
 <ul>
   <li>ENTERED becomes a stepper (− and +, the session form's stepper at its wide size; a long press repeats every
-    150 ms), so the weight can be changed with the plates in view. In this layer a tap goes to the next lighter or heavier
-    load the plates make (with these plates 1 kg: 0.5 kg each side), and that load becomes the set's weight: every tap
-    moves plates, and after a tap ENTERED and LOADED agree. − is grey on the bare handle, + at 500 kg.</li>
+    150 ms), so the weight can be changed with the plates in view. In this layer a tap goes to the next load the owned
+    plates make for every dumbbell, lighter or heavier than ENTERED, and that load becomes the set's weight: from a
+    weight the plates don't make (8 kg) + takes what it loads (8.25); from a load, every tap moves plates. − is grey on
+    the bare handle, + at the heaviest load the plates make (a heavier weight is still set on the session form).</li>
   <li>A run lasts 300 ms, ease-out, and plays once. Plates come off and go on at the sleeve's outer end, as on a real
-    dumbbell: the plates both loads share from the grip outwards stay; the rest slide off outwards and fade (gone
-    before they are deleted), then the new ones slide on from the end and fade in. Off then on: 150 ms each; only off or
-    only on: the whole 300 ms. A plate's weight label goes with it. A plate you don't own enough of is dashed amber from
-    the first frame and moves like any other.</li>
-  <li>The plates that stay, the end collar and the sleeve move to their new places over the same 300 ms (a side too long
-    for the sleeve narrows).</li>
+    dumbbell: the plates both loads share from the grip outwards stay; the rest slide off outwards and fade in the first
+    150 ms (gone before they are dropped), the new ones slide on from the end and fade in during the last 150 ms. A
+    plate's weight goes with it. A plate you don't own enough of is dashed amber from the first frame and moves like
+    any other.</li>
+  <li>The end collar never stands over a plate drawn: it steps out ahead of the plates going on (first half), rides
+    outside the plates coming off, and comes back in once they are gone (second half). The sleeve reaches the collar.
+    Plates that stay move to their new places over the whole run (a side too long for the sleeve narrows).</li>
   <li>Figures and words change at once, at the tap: ENTERED, LOADED (it steps straight to the new load, no counting
     through figures the plates don't make), EACH SIDE, the short-of-plates box, LIGHTER / HEAVIER / NEAREST YOU CAN LOAD
     and USE. Only the drawing moves. The EACH SIDE line never gets lower while the layer is open (once it needed two
@@ -90,11 +92,18 @@ function countKept(from, to) {
 }
 
 class Motion {
+  constructor(collarOffset) { this.offset = collarOffset; }
   show(plates, endX) {
     this.target = plates.map((p) => ({ ...p }));
     this.shown = plates.map((p, slot) => this.still(p, slot));
-    this.fromEnd = this.toEnd = endX;
+    this.fromEnd = this.midEnd = this.toEnd = endX;
+    this.stepping = false;
     this.start = 0; this.run = 0;
+  }
+  baseEnd(elapsed) {
+    if (!this.stepping) return lerp(this.fromEnd, this.toEnd, easeOut(Math.min(elapsed, this.run), this.run));
+    if (elapsed < PHASE_MS) return lerp(this.fromEnd, this.midEnd, easeOut(elapsed, PHASE_MS));
+    return lerp(this.midEnd, this.toEnd, easeOut(elapsed - PHASE_MS, RUN_MS - PHASE_MS));
   }
   still(p, slot) {
     const geo = { x: p.x, w: p.w, opa: OPA_FULL, label: p.isNamed ? OPA_FULL : 0 };
@@ -116,6 +125,7 @@ class Motion {
   moveTo(plates, endX, now) {
     if (this.same(plates, endX)) return;
     const elapsed = now - this.start;
+    const endNow = this.frame(now).endX;
     const kept = countKept(this.target, plates);
     const next = [];
     const ghosts = [];
@@ -150,14 +160,16 @@ class Motion {
       next.push({ plate: { ...s.plate }, slot: s.slot, leaving: true, from: geo,
                   to: { x: geo.x - SLIDE, w: geo.w, opa: 0, label: 0 }, kind: 'leave' });
     }
-    const leaveEnd = hasEntering ? PHASE_MS : RUN_MS;
-    const enterStart = hasLeaving ? PHASE_MS : 0;
+    // Plates come off in the first half, go on in the second; the collar steps out past them all, then comes in.
     for (const s of next) {
-      [s.t0, s.t1] = s.kind === 'leave' ? [0, leaveEnd] : s.kind === 'enter' ? [enterStart, RUN_MS] : [0, RUN_MS];
+      [s.t0, s.t1] = s.kind === 'leave' ? [0, PHASE_MS] : s.kind === 'enter' ? [PHASE_MS, RUN_MS] : [0, RUN_MS];
       delete s.kind;
     }
     next.sort((a, b) => (a.leaving - b.leaving) || (a.slot - b.slot));
-    const endNow = lerp(this.fromEnd, this.toEnd, easeOut(Math.min(elapsed, this.run), this.run));
+    this.stepping = hasLeaving || hasEntering || ghosts.length > 0;
+    let middle = Math.min(endNow, endX);
+    for (const s of next) middle = Math.min(middle, Math.min(s.from.x, s.to.x) - this.offset);
+    this.midEnd = middle;
     this.fromEnd = endNow; this.toEnd = endX;
     this.shown = next; this.target = plates.map((p) => ({ ...p }));
     this.start = now; this.run = RUN_MS;
@@ -170,10 +182,9 @@ class Motion {
       if (s.leaving && geo.opa <= 0) continue;
       plates.push({ weightG: s.plate.weightG, isMissing: s.plate.isMissing, label: s.plate.label, ...geo });
     }
-    const endX = lerp(this.fromEnd, this.toEnd, easeOut(Math.min(elapsed, this.run), this.run));
-    let reachX = endX;
-    for (const p of plates) reachX = Math.min(reachX, endX + Math.trunc((Math.min(endX, p.x) - endX) * p.opa / OPA_FULL));
-    return { plates, endX, reachX, moving: elapsed < this.run };
+    let endX = this.baseEnd(elapsed);
+    for (const p of plates) if (p.opa > 0) endX = Math.min(endX, p.x - this.offset);
+    return { plates, endX, moving: elapsed < this.run };
   }
 }
 
@@ -208,16 +219,13 @@ function plan(enteredG) {
   return { enteredG, loadedG: best.loaded, side, missing, shortages, other,
            otherLighter: !!other && other.loaded < enteredG };
 }
-// The layer's − and +: the next lighter or heavier load the plates make (session::find_next_load).
+// The layer's − and +: the next load the owned plates make, lighter or heavier than ENTERED (session::find_next_load).
 function nextLoad(enteredG, direction) {
-  const from = plan(enteredG).loadedG;
-  for (let k = 1; k <= MAX_G / 500; ++k) {
-    const candidate = from + direction * 500 * k;
-    if (candidate < 0 || candidate > MAX_G) return null;
-    const loaded = plan(candidate).loadedG;
-    if (direction > 0 ? loaded > from : loaded < from) return loaded;
-  }
-  return null;
+  const owned = [];
+  for (let big = 0; big <= 1; ++big) for (let small = 0; small <= 2; ++small) owned.push(HANDLE_G + 2 * (big * 2500 + small * 500));
+  owned.sort((a, b) => a - b);
+  if (direction > 0) return owned.find((l) => l > enteredG && l <= MAX_G) ?? null;
+  return owned.filter((l) => l < enteredG).pop() ?? null;
 }
 const kg = (g) => { const s = (g / 1000).toFixed(2); return s.replace(/\.?0+$/, ''); };
 
@@ -292,7 +300,7 @@ function boardDrawing(frame, c, ox, oy) {
   let s = '';
   const solid = (a) => rect(ox + a.x1, oy + a.y1, a.x2 - a.x1 + 1, a.y2 - a.y1 + 1, c.bg, c.dim);
   const collarX = B.gripX - B.innerW;
-  const sleeveX = frame.reachX - B.tail;
+  const sleeveX = frame.endX - B.tail;
   part(sleeveX, collarX - sleeveX, B.sleeveH).forEach((a) => { s += solid(a); });
   s += solid(part(B.gripX, B.gripW, B.gripH)[0]);
   for (const p of frame.plates) {
@@ -371,8 +379,8 @@ function boardLayer(state, c, whole) {
 }
 
 // ---- A scripted run: taps at given times (each to the next load), frames at given times ----
-function runScript(script, targetsOf) {
-  const motion = new Motion();
+function runScript(script, targetsOf, offset = B.gap + B.endW) {
+  const motion = new Motion(offset);
   let p = plan(script.start);
   const first = targetsOf(p);
   motion.show(first.plates, first.endX);
@@ -393,18 +401,18 @@ function runScript(script, targetsOf) {
 }
 
 const SCRIPTS = [
-  { caption: 'A. A plate goes on: + at 7.25 kg (2.5 + 0.5 → 2.5 + 0.5 + 0.5, 8.25 kg). Only on: 300 ms.',
-    start: 7250, taps: [{ at: 0, delta: 1 }], times: [0, 40, 80, 150, 220, 300] },
-  { caption: 'B. A plate comes off: − at 8.25 kg (→ 7.25 kg). Only off: it slides out and fades, then it is deleted.',
-    start: 8250, taps: [{ at: 0, delta: -1 }], times: [0, 40, 80, 150, 220, 300] },
-  { caption: 'C. Off, then on: + at 10.25 kg (2.5 + four 0.5 → 2.5 + 2.5, 11.25 kg). The 0.5s come off (0–150 ms), then the 2.5 goes on (150–300 ms). None of these are owned twice over: dashed amber throughout.',
-    start: 10250, taps: [{ at: 0, delta: 1 }], times: [0, 60, 120, 180, 240, 300] },
+  { caption: 'A. A plate goes on: + at 7.25 kg (→ 8.25 kg). The end collar steps out (0–150 ms), then the 0.5 slides on with the collar just outside it (150–300 ms).',
+    start: 7250, taps: [{ at: 0, delta: 1 }], times: [0, 60, 120, 180, 240, 300] },
+  { caption: 'B. A plate comes off: − at 8.25 kg (→ 7.25 kg). It slides out and fades with the collar outside it (0–150 ms), is gone, then the collar comes back in (150–300 ms).',
+    start: 8250, taps: [{ at: 0, delta: -1 }], times: [0, 60, 120, 180, 240, 300] },
+  { caption: 'C. Off, then on: + at 3.25 kg (two 0.5s a side → one 2.5, 6.25 kg). The 0.5s come off (0–150 ms), then the 2.5 goes on (150–300 ms).',
+    start: 3250, taps: [{ at: 0, delta: 1 }], times: [0, 60, 120, 180, 240, 300] },
   { caption: 'D. A fast change: − then + 90 ms later (8.25 → 7.25 → 8.25 kg). The 0.5 on its way off turns around; nothing jumps, the end is exact.',
     start: 8250, taps: [{ at: 0, delta: -1 }, { at: 90, delta: 1 }], times: [0, 60, 90, 150, 250, 390] },
-  { caption: 'E. Crossing into short: + at 8.25 kg (→ 9.25 kg: 12 × 0.5 needed, 8 owned). The new 0.5 slides on dashed amber, and the 0.5s already on turn dashed amber at the tap.',
-    start: 8250, taps: [{ at: 0, delta: 1 }], times: [0, 40, 80, 150, 220, 300] },
-  { caption: 'F. A long press: + held at 7.25 kg, a load every 150 ms (8.25, 9.25, 10.25, 11.25, 12.25 kg). Each step retargets from what is shown; the last run ends 300 ms after the last step.',
-    start: 7250, taps: [0, 150, 300, 450, 600].map((at) => ({ at, delta: 1 })),
+  { caption: 'E. From a weight the plates don\'t make: the form\'s 9.25 kg (12 × 0.5 needed, 8 owned, dashed amber), − → 8.25 kg. The plates turn solid at the tap; the outer 0.5 comes off.',
+    start: 9250, taps: [{ at: 0, delta: -1 }], times: [0, 60, 120, 180, 240, 300] },
+  { caption: 'F. A long press: − held at 8.25 kg, a load every 150 ms (7.25, 6.25, 3.25, 2.25, 1.25 kg). Each step retargets from what is shown; the last run ends 300 ms after the last step.',
+    start: 8250, taps: [0, 150, 300, 450, 600].map((at) => ({ at, delta: -1 })),
     times: [0, 75, 150, 225, 300, 375, 450, 525, 600, 700, 900] },
 ];
 
@@ -427,7 +435,7 @@ function renderBoard(el, theme, which) {
 function renderWhole(el) {
   const c = THEMES.dark;
   const pairs = [
-    { caption: 'Opened at the form\'s 8 kg (LOADED 8.25, LIGHTER 7.25 with USE), then + → 9.25 kg: short of 0.5s, NEAREST YOU CAN LOAD 8.25 with USE filled. All at the tap; mid-run frame at 150 ms.',
+    { caption: 'Opened at the form\'s 8 kg (LOADED 8.25, LIGHTER 7.25 with USE), then + → 8.25 kg, what 8 kg loads: exact, so no other load and no USE; + turns grey (the plates make nothing heavier). No plate moves.',
       start: 8000, delta: 1 },
     { caption: 'Opened at 8 kg, then − → 7.25 kg: exact, so no other load and no USE.', start: 8000, delta: -1 },
   ];
@@ -436,7 +444,7 @@ function renderWhole(el) {
     const script = { start: pair.start, taps: [{ at: 0, delta: pair.delta }], times: [0, 150, 300] };
     const before = plan(pair.start);
     const bt = boardTargets(before);
-    const motion = new Motion(); motion.show(bt.plates, bt.endX);
+    const motion = new Motion(B.gap + B.endW); motion.show(bt.plates, bt.endX);
     const frames = [{ label: 'BEFORE', f: { plan: before, frame: motion.frame(0) } },
                     ...runScript(script, boardTargets).slice(1).map((f) => ({ label: `${f.t} MS`, f }))];
     html += `<div class="row"><div class="caption">${pair.caption}</div><div class="frames">`;
@@ -479,7 +487,7 @@ function webFrame(state, c, labelYs) {
   let s = `<svg width="${WEB.width * 0.6}" height="${(WEB.height + 70) * 0.6}" viewBox="0 -70 ${WEB.width} ${WEB.height + 70}">`;
   s += `<rect x="0" y="-70" width="${WEB.width}" height="${WEB.height + 70}" fill="${c.bg}"/>`;
   s += `<text x="16" y="-30" font-size="28" font-weight="400" fill="${c.accentText}" style="font-variant-numeric: tabular-nums">${kg(state.plan.loadedG)} KG LOADED</text>`;
-  const shaft = Math.min(f.reachX, f.endX);
+  const shaft = f.endX;
   s += `<rect x="${shaft}" y="96" width="${WEB.width - 2 * shaft}" height="8" fill="none" stroke="${c.fg}"/>`;
   s += `<rect x="200" y="93" width="120" height="14" fill="${c.bg}" stroke="${c.fg}"/>`;
   s += `<rect x="192" y="84" width="8" height="32" fill="${c.bg}" stroke="${c.fg}"/>`;
@@ -510,7 +518,7 @@ function renderWeb(el, theme, which) {
       return t;
     };
     html += `<div class="row"><div class="caption">${script.caption.replace(/^(\w)\./, '$1 (web).')}</div><div class="frames">`;
-    for (const f of runScript(script, targetsOf)) {
+    for (const f of runScript(script, targetsOf, 24)) {
       html += `<div class="frame"><div class="t">${f.t} MS</div>${webFrame(f, c, labelYs)}</div>`;
     }
     html += '</div></div>';
@@ -526,7 +534,7 @@ renderWeb(document.getElementById('web-dark'), 'dark', [0, 2, 3]);
 // ---- Live ----
 (function live() {
   const el = document.getElementById('live-board');
-  const motion = new Motion();
+  const motion = new Motion(B.gap + B.endW);
   let p = plan(8000);
   const tg = boardTargets(p);
   motion.show(tg.plates, tg.endX);

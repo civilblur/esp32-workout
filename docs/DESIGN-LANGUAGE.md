@@ -51,11 +51,12 @@ Hex values are a first proposal; contrast is checked on the board (the panel sho
   row settles into it, 150 ms ease-out, whole pixels, only while the finger is down or settling. A second named
   exception, the dumbbell view's plates (owner 2026-12-26: "Add animation to when adjusting the dumbbell weight";
   mockup `docs/mockups/dumbbell-motion.html`): when the load changes, the plates both loads share from the grip stay
-  and move to their new places; the rest slide off at the sleeve's outer end and fade (gone before they are dropped),
-  then the new ones slide on there and fade in. One run of 300 ms, ease-out, once; off then on 150 ms each. A change
-  while they move starts from what is shown: nothing jumps or queues, and the end is exact. Figures and words change
-  at once (no counting). Only the drawing redraws. The board has no reduced-motion setting. The web app's
-  richer motion is below ("Motion (web app)").
+  and move to their new places; the rest slide off at the sleeve's outer end and fade (gone before they are dropped)
+  in the first 150 ms, then the new ones slide on there and fade in during the last 150 ms. One run of 300 ms,
+  ease-out, once. The end collar never stands over a plate drawn: it steps out ahead of plates going on and comes back
+  in after the ones coming off. A change while they move starts from what is shown: nothing jumps or queues, and the
+  end is exact. Figures and words change at once (no counting). Only the drawing redraws. The board has no
+  reduced-motion setting. The web app's richer motion is below ("Motion (web app)").
 
 ## Home screen (owner 2026-12-25: "a lot more tidy … caring about the full picture")
 
