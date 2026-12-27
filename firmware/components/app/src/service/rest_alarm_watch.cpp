@@ -6,7 +6,7 @@
 
 #include "app/model/running_rest.h"
 #include "home_assistant/model/ha_settings_record.h"
-#include "home_assistant/ui/rest_alarm_views.h"
+#include "home_assistant/model/rest_alarm.h"
 
 namespace app {
 namespace {
@@ -48,7 +48,8 @@ void RestAlarmWatch::check() {
   ports_.screen.start_alert_wake(stop_s == history::kRestAlarmStopNever ? display::kAlertUntilTouch
                                                                          : int64_t{stop_s} * 1000);
   if (ports_.log) ports_.log("rest alarm: the rest ran out");
-  if (ports_.sender == nullptr) return;
+  // Past the routine's last planned set, the speaker or the phone would name a set the routine doesn't have.
+  if (ports_.sender == nullptr || !rest->has_next) return;
   ports_.sender->on_rest_over(key, late_ms, home_assistant::read_ha_settings(state.ha_settings),
                               home_assistant::make_rest_alarm_message(rest->exercise_name, rest->set_number), stop_s);
 }

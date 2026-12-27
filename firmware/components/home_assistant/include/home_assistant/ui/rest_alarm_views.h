@@ -1,7 +1,7 @@
 #pragma once
 // What Settings → HOME ASSISTANT's Rest alarm on Home Assistant row and page show (Settings.dc.html,
 // RestAlarm.dc.html; GLOSSARY "Rest alarm on Home Assistant", "Voice"), as plain data with every word from the copy
-// table (no LVGL; src/ui/rest_alarm_view_copy.cpp), and the message itself.
+// table (no LVGL; src/ui/rest_alarm_view_copy.cpp). The message itself: home_assistant/model/rest_alarm.h.
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -9,15 +9,13 @@
 #include <vector>
 
 #include "home_assistant/model/ha_settings_record.h"
+#include "home_assistant/model/rest_alarm.h"
 #include "home_assistant/port/ha_connection.h"
 #include "home_assistant/service/entity_picker_source.h"
 #include "home_assistant/ui/ha_view.h"
 #include "shared/model/error.h"
 
 namespace home_assistant {
-
-// `Rest over. Shoulder press, set 2.`: the exercise and the number of the set to do next.
-std::string make_rest_alarm_message(std::string_view exercise_name, int32_t set_number);
 
 // The row's value: Off, Notify or Speaker; with a target missing what is missing, in warn (No Music player before No
 // voice).

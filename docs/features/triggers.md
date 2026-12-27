@@ -71,6 +71,7 @@ Only what Home Assistant answers is shown:
 
 `firmware/components/trigger/` (slice README): `model/` (`trigger_record`, `trigger_call`),
 `service/trigger_service`, `ui/` (`trigger_views`, `trigger_pages`). App: `trigger_settings_controller`,
-`trigger_taps.h`, `service/ha_settings_controller.h` (the writes). Host tests `tests/host/trigger/`; sim
+`app/ui/trigger_taps.h`, `service/ha_settings_controller.h` (the writes). Host tests `tests/host/trigger/`,
+`tests/host/app/trigger_taps_test.cpp`; sim
 `sim/scenarios/sim_scenarios_triggers.cpp` (`trigger.*`, `music.triggers*`, `session.media.*`). Copied in part from
 esp32-music-display's `trigger`.

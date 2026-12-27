@@ -10,7 +10,6 @@
 #include "app/model/running_rest.h"
 #include "app/ui/exercise_edit_view_copy.h"
 #include "exercises/ui/how_to_layer.h"
-#include "home_assistant/model/ha_settings_record.h"
 #include "home_assistant/ui/ha_settings_views.h"
 #include "media/ui/music_screen.h"
 #include "routines/model/routine.h"
@@ -31,9 +30,11 @@ constexpr int64_t kMinuteMs = 60'000;
 
 }  // namespace
 
-SessionController::SessionController(const AppPorts& ports, const std::optional<journal::RecordId>& routine_id,
-                                     int32_t variant_index, int64_t hold_off_until_ms, Hooks hooks)
+SessionController::SessionController(const AppPorts& ports, const HaSettingsController& ha_settings,
+                                     const std::optional<journal::RecordId>& routine_id, int32_t variant_index,
+                                     int64_t hold_off_until_ms, Hooks hooks)
     : ports_(ports),
+      ha_settings_(ha_settings),
       screen_control_(ports.screen),
       routine_id_(routine_id),
       variant_index_(variant_index),
@@ -106,8 +107,7 @@ void SessionController::add_media_bar() {
 }
 
 media::ui::MediaView SessionController::make_media_view() const {
-  const bool has_player =
-      home_assistant::read_ha_settings(ports_.training.get_state().ha_settings).media_player.has_value();
+  const bool has_player = ha_settings_.get_settings().media_player.has_value();  // as MUSIC: a pick not saved yet too
   return media::ui::make_media_view(ports_.media.get_state(),
                                     home_assistant::to_media_off(ports_.home_assistant.get_status(), has_player));
 }
@@ -379,14 +379,14 @@ void SessionController::log_set() {
        .reps = values.reps},
       now.time,
       [this, alive = std::weak_ptr<bool>(alive_), exercise_id, on_hold_off = hooks_.on_hold_off,
-       clock = &ports_.wall_clock, is_first_of_session, triggers = &ports_.triggers,
-       training = &ports_.training](shared::Result<session::LoggedSet> written) {
+       clock = &ports_.wall_clock, is_first_of_session, triggers = &ports_.triggers, training = &ports_.training,
+       ha_settings = &ha_settings_](shared::Result<session::LoggedSet> written) {
         // Before the check: the music starts even when ‹ HOME was tapped during the write. While this screen is
         // there, its media bar shows the run as a WORKOUT MUSIC tap (R44).
         if (written && is_first_of_session) {
           const history::TrainingState& state = training->get_state();
           triggers->run_auto_workout_music(
-              written->session_id, home_assistant::read_ha_settings(state.ha_settings), state,
+              written->session_id, ha_settings->get_settings(), state,
               [this, alive](const trigger::TriggerButton& button) {
                 if (!alive.expired()) taps_.show_sending(button);
               },

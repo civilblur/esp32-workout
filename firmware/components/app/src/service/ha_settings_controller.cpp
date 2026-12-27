@@ -13,12 +13,7 @@ namespace {
 
 using ::home_assistant::EntityOption;
 using ::home_assistant::HaSettings;
-
-// Of an entity only the id and name count (HaSettings keeps no more).
-bool is_same_entity(const std::optional<EntityOption>& a, const std::optional<EntityOption>& b) {
-  if (!a || !b) return !a && !b;
-  return a->entity_id == b->entity_id && a->name == b->name;
-}
+using ::home_assistant::is_same_entity;
 
 bool is_same_choices(const display::HaChoices& a, const display::HaChoices& b) {
   return is_same_entity(a.presence, b.presence) && is_same_entity(a.light, b.light) &&

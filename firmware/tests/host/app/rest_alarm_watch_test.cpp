@@ -198,6 +198,37 @@ TEST_CASE("rest_alarm_watch: the message names what comes next, past an exercise
   CHECK(rig.connection.posts.back().json_body.find("Rows%2C%20set%201.") != std::string::npos);
 }
 
+TEST_CASE("rest_alarm_watch: after the routine's last set, no rest alarm on Home Assistant") {
+  Rig rig;
+  for (int i = 0; i < 3; ++i) {
+    rig.log_set(rig.bench);
+    rig.advance(90'000);
+  }
+  for (int i = 0; i < 2; ++i) {
+    rig.log_set(rig.rows);
+    rig.advance(90'000);
+  }
+  REQUIRE(rig.count_announcements() == 5);
+  rig.log_set(rig.rows);  // the routine's last planned set
+  rig.advance(90'000);
+  CHECK(rig.count_announcements() == 5);              // nothing names a set the routine doesn't have
+  CHECK(rig.screen.alert_lengths.size() == 6);        // the board's own alert wake still ends the rest
+  const auto rest = app::find_running_rest(rig.state, rig.now_ms, std::nullopt);
+  REQUIRE(rest.has_value());
+  CHECK_FALSE(rest->has_next);
+}
+
+TEST_CASE("rest_alarm_watch: a session without a routine keeps naming the exercise's next set") {
+  Rig rig;
+  rig.state.sessions.back().routine_id = std::nullopt;  // a free session
+  for (int i = 0; i < 4; ++i) {  // past the exercise's 3 sets
+    rig.log_set(rig.rows);
+    rig.advance(90'000);
+  }
+  CHECK(rig.count_announcements() == 4);
+  CHECK(rig.connection.posts.back().json_body.find("Rows%2C%20set%205.") != std::string::npos);
+}
+
 TEST_CASE("running_rest: the end, the rest's source and +1 MIN's extra") {
   Rig rig;
   CHECK_FALSE(app::find_running_rest(rig.state, rig.now_ms, std::nullopt).has_value());  // no set yet

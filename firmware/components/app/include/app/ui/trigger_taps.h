@@ -1,10 +1,11 @@
 #pragma once
-// A screen's trigger taps (internal to the app slice; GLOSSARY "Trigger tap"): runs a tapped trigger button through
-// TriggerService and keeps what the screen shows of each button's tap: sending until Home Assistant answers (no second
-// tap on that button meanwhile; the others still send), then done for kTapDoneMs or failed for kTapFailedMs, then
-// nothing. Home Assistant not connected: failed at once with why (logged out, or unreachable), nothing sent. Nothing
-// shows done before the answer. A run started elsewhere (auto workout music, R44) shows the same way through
-// show_sending and show_answer. MUSIC and the session screen each hold one. Runs on the main loop.
+// A screen's trigger taps (the app slice's screens; GLOSSARY "Trigger tap"; no LVGL, so the host tests drive it): runs
+// a tapped trigger button through TriggerService and keeps what the screen shows of each button's tap: sending until
+// Home Assistant answers (no second tap on that button meanwhile; the others still send), then done for kTapDoneMs or
+// failed for kTapFailedMs, then nothing. Home Assistant not connected: failed at once with why (logged out, or
+// unreachable), nothing sent. Nothing shows done before the answer. A run started elsewhere (auto workout music, R44)
+// shows the same way through show_sending and show_answer. MUSIC and the session screen each hold one. Runs on the main
+// loop.
 #include <algorithm>
 #include <cstdint>
 #include <functional>
@@ -12,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-#include "home_assistant/service/ha_service.h"
+#include "home_assistant/port/ha_connection.h"
 #include "shared/port/scheduler.h"
 #include "trigger/model/trigger_record.h"
 #include "trigger/service/trigger_service.h"
@@ -23,7 +24,7 @@ namespace app::ui {
 class TriggerTaps {
  public:
   // on_change: what a tap shows changed (never inside tap's own call: the screen may be drawing the tapped button).
-  TriggerTaps(trigger::TriggerService& service, const ::home_assistant::HaService& home_assistant,
+  TriggerTaps(trigger::TriggerService& service, const ::home_assistant::HaConnection& home_assistant,
               shared::Scheduler& scheduler, std::function<void()> on_change)
       : service_(service), home_assistant_(home_assistant), scheduler_(scheduler), on_change_(std::move(on_change)) {}
   ~TriggerTaps() { *alive_ = false; }
@@ -105,7 +106,7 @@ class TriggerTaps {
   }
 
   trigger::TriggerService& service_;
-  const ::home_assistant::HaService& home_assistant_;
+  const ::home_assistant::HaConnection& home_assistant_;
   shared::Scheduler& scheduler_;
   std::function<void()> on_change_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);

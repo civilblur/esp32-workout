@@ -14,6 +14,7 @@
 #include "home_controller.h"
 #include "local_time/model/stockholm_time.h"
 #include "music_controller.h"
+#include "rest_alarm_controller.h"
 #include "routine_edit_controller.h"
 #include "routines_controller.h"
 #include "screen_settings_controller.h"
@@ -25,8 +26,6 @@
 #include "stats_controller.h"
 #include "sync/ui/sync_status_text.h"
 #include "trigger_settings_controller.h"
-#include "rest_alarm_controller.h"
-#include "app/service/rest_alarm_watch.h"
 #include "ui_kit/version_text.h"
 #include "wake_overlay.h"
 #include "wifi_settings_controller.h"
@@ -166,7 +165,6 @@ void AppController::start_normal() {
     is_training_change_posted_ = true;
     post_training_change(0);
   };
-  ha_settings_.start();  // the record's choices and player handed on; plan 6b's choices moved into it once
   // Before the network: the link it reports goes on to sync.
   ports_.sync.on_status_changed = [this, alive] {
     if (!alive.expired()) apply_sync_status();
@@ -177,6 +175,9 @@ void AppController::start_normal() {
   };
   ha_start_.start();  // the stored session and sync's address; it connects at the first link up
   ports_.clock.start();
+  // After the clock has loaded the last date (the move's save is the first record time; see record_time_source.h),
+  // before the network: the record's choices and player handed on; plan 6b's choices moved into it once.
+  ha_settings_.start();
   ports_.network.start();
   boot_->start(ports_.network.has_credentials());
 }
@@ -298,8 +299,8 @@ void AppController::open_session(const std::optional<journal::RecordId>& routine
   hooks.on_rest_changed = [this, alive] {
     if (!alive.expired() && rest_alarm_watch_) rest_alarm_watch_->refresh();
   };
-  auto session = std::make_unique<SessionController>(ports_, routine_id, variant_index, hold_off_until_ms_,
-                                                     std::move(hooks));
+  auto session = std::make_unique<SessionController>(ports_, ha_settings_, routine_id, variant_index,
+                                                     hold_off_until_ms_, std::move(hooks));
   // The session screen takes the media port's callback: MUSIC, when the pill is tapped there, gives it back first.
   music_->release();
   if (!session->open()) return music_->resume();

@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/src/model/entity_options.cpp at a4cb6b61; changed: options' strings std::pmr; parse_notify_options added (the same array walk); the R33 caps (the notify element by its leading domain key); sort_options_by_name
+// Copied from esp32-music-display components/home_assistant/src/model/entity_options.cpp at a4cb6b61; changed: options' strings std::pmr; parse_notify_options added (the same array walk); the R33 caps (the notify element by its leading domain key); sort_options_by_name; is_same_entity
 #include "home_assistant/model/entity_options.h"
 
 #include <algorithm>
@@ -101,6 +101,11 @@ bool is_notify_domain_element(std::string_view element_json) {
 }
 
 }  // namespace
+
+bool is_same_entity(const std::optional<EntityOption>& a, const std::optional<EntityOption>& b) {
+  if (!a || !b) return a.has_value() == b.has_value();
+  return a->entity_id == b->entity_id && a->name == b->name;
+}
 
 void sort_options_by_name(std::vector<EntityOption>& options) { std::ranges::sort(options, is_name_before); }
 

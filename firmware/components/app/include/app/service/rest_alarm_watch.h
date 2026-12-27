@@ -3,9 +3,11 @@
 // alarm on Home Assistant", "Alarm stops after"): the rest's end is worked out from the training state
 // (app/model/running_rest.h) at every store change, and a scheduler job waits for it (the end again at the job: +1
 // MIN moved it, a set cut it short). At the end, once per rest: the alert wake for Alarm stops after (Never: until a
-// touch) and the rest alarm on Home Assistant (home_assistant::RestAlarmSender). A rest cut short (a set logged, the
-// session over) never ends; one that ended more than home_assistant::kRestAlarmLateMs before it was seen (a restart,
-// the clock set) gets nothing. AppController holds one from the first HOME; the session screen no longer sends.
+// touch) and the rest alarm on Home Assistant (home_assistant::RestAlarmSender), but not after a routine's last
+// planned set (RunningRest::has_next: it would name a set the routine doesn't have). A rest cut short (a set logged,
+// the session over) never ends; one that ended more than home_assistant::kRestAlarmLateMs before it was seen (a
+// restart, the clock set) gets nothing. AppController holds one from the first HOME; the session screen no longer
+// sends.
 #include <cstdint>
 #include <functional>
 #include <memory>

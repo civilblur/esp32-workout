@@ -35,11 +35,12 @@ struct Rig {
   history::HaStats stats{kLastBody, kWeekBody};
   int32_t refused_count = 0;
   std::vector<std::string> log;
+  home_assistant::HaLogin login{.ha_url = "http://homeassistant.local:8123", .username = "planted_owner_name"};
 
   Rig() { boot(); }
 
   void boot() {
-    notifier = std::make_unique<reminder::HaNotifier>(connection, store, clock);
+    notifier = std::make_unique<reminder::HaNotifier>(connection, store, clock, [this] { return login; });
     notifier->make_stats = [this] { return stats; };
     notifier->on_stats_refused = [this] { ++refused_count; };
     notifier->log = [this](std::string_view line) { log.emplace_back(line); };
@@ -270,6 +271,80 @@ TEST_CASE("ha_notifier: a new login clears the stats refusal") {
   rig.connect();  // another user, an administrator
   rig.answer_posts(ok(), 1);
   CHECK(rig.connection.posts.size() == 3);
+  CHECK_FALSE(rig.notifier->is_stats_refused());
+}
+
+TEST_CASE("ha_notifier: the stats refusal is kept across a restart for the same login") {
+  Rig rig;
+  rig.connect();
+  rig.answer_posts(std::unexpected(shared::Error::forbidden));
+  REQUIRE(rig.notifier->is_stats_refused());
+  rig.boot();  // a restart: no 401 again at the connect (Home Assistant's ban counter)
+  CHECK(rig.notifier->is_stats_refused());
+  rig.connect();
+  rig.notifier->on_session_changed();
+  CHECK(rig.connection.posts.size() == 1);
+  CHECK(rig.refused_count == 1);
+  rig.remind();  // the notices still go
+  CHECK(rig.count_posts(kPhonePath) == 1);
+}
+
+TEST_CASE("ha_notifier: a kept stats refusal is only its own login's") {
+  for (const bool is_other_url : {false, true}) {
+    CAPTURE(is_other_url);
+    Rig rig;
+    rig.connect();
+    rig.answer_posts(std::unexpected(shared::Error::forbidden));
+    if (is_other_url) {
+      rig.login.ha_url = "http://192.168.1.20:8123";
+    } else {
+      rig.login.username = "admin";
+    }
+    rig.boot();
+    CHECK_FALSE(rig.notifier->is_stats_refused());
+    rig.connect();
+    CHECK(rig.connection.posts.size() == 2);  // the last session posted again
+  }
+}
+
+TEST_CASE("ha_notifier: log out clears the kept stats refusal") {
+  Rig rig;
+  rig.connect();
+  rig.answer_posts(std::unexpected(shared::Error::forbidden));
+  REQUIRE(rig.store.read_string(reminder::kStatsRefusedKey).has_value());
+  rig.connection.status = HaStatus::logged_out;
+  rig.notifier->on_logged_out();
+  CHECK_FALSE(rig.store.read_string(reminder::kStatsRefusedKey).has_value());
+  rig.boot();  // the same user logs in again, made an administrator meanwhile
+  CHECK_FALSE(rig.notifier->is_stats_refused());
+  rig.connect();
+  CHECK(rig.connection.posts.size() == 2);
+}
+
+TEST_CASE("ha_notifier: the kept stats refusal holds no URL or user name, and nothing logs them") {
+  Rig rig;
+  rig.connect();
+  rig.answer_posts(std::unexpected(shared::Error::forbidden));
+  const shared::Result<std::string> kept = rig.store.read_string(reminder::kStatsRefusedKey);
+  REQUIRE(kept.has_value());
+  CHECK(kept->size() == 16);
+  CHECK(kept->find("planted_owner_name") == std::string::npos);
+  CHECK(kept->find("homeassistant") == std::string::npos);
+  rig.notifier->on_logged_out();
+  for (const std::string& line : rig.log) {
+    CHECK(line.find("planted_owner_name") == std::string::npos);
+    CHECK(line.find("homeassistant") == std::string::npos);
+  }
+}
+
+TEST_CASE("ha_notifier: without a saved login the stats refusal lasts the run only") {
+  Rig rig;
+  rig.login = {};
+  rig.connect();
+  rig.answer_posts(std::unexpected(shared::Error::forbidden));
+  CHECK(rig.notifier->is_stats_refused());
+  CHECK_FALSE(rig.store.read_string(reminder::kStatsRefusedKey).has_value());
+  rig.boot();
   CHECK_FALSE(rig.notifier->is_stats_refused());
 }
 

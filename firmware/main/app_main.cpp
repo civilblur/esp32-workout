@@ -279,8 +279,12 @@ struct Device {
   // The app's media port (AppPorts::media): Home Assistant's media player, made after ha_service, whose watch it takes.
   home_assistant::HaMediaSource ha_media{ha_service, clock_source, loop};
   trigger::TriggerService triggers{ha_service, trigger_store.get(), loop};
-  // The reminder and heads-up to Home Assistant's notify action and the stats sensors (AppPorts::ha_notifier).
-  reminder::HaNotifier ha_notifier{ha_service, ha_notify_store.get(), clock_source};
+  // The reminder and heads-up to Home Assistant's notify action and the stats sensors (AppPorts::ha_notifier). The
+  // saved login names whose stats refusal is kept (never logged).
+  reminder::HaNotifier ha_notifier{ha_service, ha_notify_store.get(), clock_source, [this] {
+                                     return home_assistant::HaLogin{.ha_url = ha_service.get_ha_url(),
+                                                                    .username = ha_service.get_username()};
+                                   }};
   // The rest alarm on Home Assistant (AppPorts::rest_alarm); the announcement's check reads ha_media's player.
   home_assistant::RestAlarmSender rest_alarm{ha_service, loop};
 };

@@ -78,8 +78,9 @@ struct AppPorts {
   // (app/service/ha_notices.h) and the Home Assistant page says when the stats were refused. nullptr: none (a safe
   // start).
   ::reminder::HaNotifier* ha_notifier = nullptr;
-  // The rest alarm on Home Assistant (GLOSSARY): the session screen tells it when a rest runs out, the Rest alarm on
-  // Home Assistant page's SEND TEST sends through it. nullptr: none (a safe start).
+  // The rest alarm on Home Assistant (GLOSSARY): the app's rest-end watch (app/service/rest_alarm_watch.h) tells it
+  // when a rest runs out, the Rest alarm on Home Assistant page's SEND TEST sends through it. nullptr: none (a safe
+  // start).
   ::home_assistant::RestAlarmSender* rest_alarm = nullptr;
 };
 

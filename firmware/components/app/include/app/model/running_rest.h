@@ -34,6 +34,7 @@ struct RunningRest {
   int64_t ends_at_ms = 0;      // its rest's end (+1 MIN's included)
   std::string exercise_name;   // what comes next: the last set's exercise while it has planned sets left, else the
   int32_t set_number = 1;      // routine's next unfinished exercise; its next set
+  bool has_next = true;        // false: a routine session with no planned set left (the routine is done)
 };
 
 // The running session's rest at now_ms, or none: no running session, no set, or a rest of 0 s.

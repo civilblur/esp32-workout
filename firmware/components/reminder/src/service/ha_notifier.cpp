@@ -22,6 +22,27 @@ std::optional<int32_t> parse_number(std::string_view text) {
   return value;
 }
 
+// FNV-1a, 64 bits, as 16 hex digits: the kept refusal names its login without holding its URL or user name.
+std::string hash_login(const home_assistant::HaLogin& login) {
+  uint64_t hash = 14'695'981'039'346'656'037ULL;
+  const auto add = [&hash](std::string_view text) {
+    for (const char character : text) {
+      hash ^= static_cast<uint8_t>(character);
+      hash *= 1'099'511'628'211ULL;
+    }
+  };
+  add(login.ha_url);
+  add(std::string_view("\n", 1));  // the URL and the user name kept apart
+  add(login.username);
+  static constexpr char kHex[] = "0123456789abcdef";
+  std::string key(16, '0');
+  for (size_t i = key.size(); i > 0; --i) {
+    key[i - 1] = kHex[hash & 0xFU];
+    hash >>= 4;
+  }
+  return key;
+}
+
 }  // namespace
 
 std::string format_day(const calendar::Date& day) {
@@ -43,8 +64,9 @@ std::optional<calendar::Date> parse_day(std::string_view text) {
   return date;
 }
 
-HaNotifier::HaNotifier(home_assistant::HaConnection& connection, shared::KvStore& store, const shared::Clock& clock)
-    : connection_(connection), store_(store), clock_(clock) {}
+HaNotifier::HaNotifier(home_assistant::HaConnection& connection, shared::KvStore& store, const shared::Clock& clock,
+                       std::function<home_assistant::HaLogin()> get_login)
+    : connection_(connection), store_(store), clock_(clock), get_login_(std::move(get_login)) {}
 
 HaNotifier::~HaNotifier() { *alive_ = false; }
 
@@ -120,12 +142,44 @@ void HaNotifier::on_connected() {
 void HaNotifier::on_logged_out() {
   is_stats_refused_ = false;
   posted_ = {};
+  if (get_kept_refusal().empty()) return;
+  kept_refusal_ = std::string();
+  if (!store_.erase_key(kStatsRefusedKey)) write_log("ha stats: the kept refusal not erased");
+}
+
+bool HaNotifier::is_stats_refused() const {
+  if (is_stats_refused_) return true;
+  const std::string& kept = get_kept_refusal();
+  return !kept.empty() && kept == make_login_key();
+}
+
+std::string HaNotifier::make_login_key() const {
+  if (!get_login_) return {};
+  const home_assistant::HaLogin login = get_login_();
+  return login.ha_url.empty() ? std::string() : hash_login(login);
+}
+
+// Read when first needed (the store is read only after the start).
+const std::string& HaNotifier::get_kept_refusal() const {
+  if (!kept_refusal_) {
+    const shared::Result<std::string> stored = store_.read_string(kStatsRefusedKey);
+    kept_refusal_ = stored ? *stored : std::string();
+  }
+  return *kept_refusal_;
+}
+
+// The refusal kept for the saved login: the next start posts nothing for it.
+void HaNotifier::keep_refusal() {
+  const std::string key = make_login_key();
+  if (key.empty() || get_kept_refusal() == key) return;
+  kept_refusal_ = key;
+  if (!store_.write_string(kStatsRefusedKey, key)) write_log("ha stats: the refusal not kept");
 }
 
 void HaNotifier::on_session_changed() { post_stats(); }
 
 void HaNotifier::post_stats() {
-  if (is_stats_refused_ || !make_stats || connection_.get_status() != home_assistant::HaStatus::connected) return;
+  if (is_stats_refused() || !make_stats || connection_.get_status() != home_assistant::HaStatus::connected) return;
   if (is_stats_posting_) {
     is_stats_asked_again_ = true;  // after the answer
     return;
@@ -153,6 +207,7 @@ void HaNotifier::post_stats() {
           if (is_stats_refused_) return;
           is_stats_refused_ = true;
           write_log("ha stats: refused, the Home Assistant user is not an administrator");
+          keep_refusal();
           if (on_stats_refused) on_stats_refused();
           return;
         }

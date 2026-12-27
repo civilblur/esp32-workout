@@ -45,11 +45,6 @@ std::string_view to_rest_alarm_text(HaRestAlarm alarm) {
   return kRestAlarmOff;
 }
 
-bool is_same_entity(const std::optional<EntityOption>& a, const std::optional<EntityOption>& b) {
-  if (!a || !b) return a.has_value() == b.has_value();
-  return a->entity_id == b->entity_id && a->name == b->name;
-}
-
 }  // namespace
 
 bool HaSettings::operator==(const HaSettings& other) const {

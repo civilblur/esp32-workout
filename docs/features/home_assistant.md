@@ -78,7 +78,11 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   session's answer (a user who is not an administrator gets one refused post, not two). With the clock not set only
   the last session goes. A 401 (after the one token refresh) or 403 there
   is `shared::Error::forbidden` (HaService's `send_fetch_request`): a user who is not an administrator. Then no stats
-  post again until a log-out (another user may log in next), and the Home Assistant page says `Stats in Home Assistant need an administrator user` in warn
+  post again until a log-out (another user may log in next), also across a restart: the refusal is kept in NVS
+  `ha_notify` (`stats_refused`: a 64-bit hash of the saved login's URL and user name, never the names) and only the
+  same login's counts, so a board that restarts often never sends a 401 per boot for Home Assistant's ban middleware
+  (`http: login_attempts_threshold`) to count; a log-out erases it. The Home Assistant page says
+  `Stats in Home Assistant need an administrator user` in warn
   under STATUS (HomeAssistant.dc.html `notadmin`; the open page redraws when it happens).
 - **Rest alarm on Home Assistant** (task 6c-6b, rulings R50–R54; GLOSSARY "Rest alarm on Home Assistant", "Voice",
   "Alarm stops after"; `home_assistant/service/rest_alarm_sender.h`, `model/rest_alarm.h`): when the running session's
@@ -90,7 +94,10 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   `announce` true (a player that supports announce pauses the music and resumes it). After Alarm stops after
   (`settings.rest_alarm_stop_s`: 5, 10, 30 s; Never: none) `media_player.media_stop` goes only if the player's
   `media_content_id` (HaMediaSource's watch) is still a tts one (`media-source://tts/…` or `…/api/tts_proxy/…`) and
-  Home Assistant is still connected. Once per rest (its set and end); never for a rest cut short by the next set, an undo or the session's end, one
+  Home Assistant is still connected. Once per rest (its set and end); never after a routine session's last planned
+  set (the message would name a set the routine doesn't have; the alert wake still ends that rest; a session without
+  a routine keeps naming the exercise's next set), never for a rest cut short by the next set, an undo or the
+  session's end, one
   that ran out more than 10 s before it was seen (a restart, the clock set), Home Assistant not connected, or a target missing; no queue,
   no retry; a send not answered in 10 s is dropped. Settings → HOME ASSISTANT → `Rest alarm on Home Assistant`
   (RestAlarm.dc.html): OFF / NOTIFY / SPEAKER, the line that says where it goes or what is missing (PICK NOTIFY
@@ -213,7 +220,8 @@ stack in PSRAM, priority 3; `mdns_ha_discovery.h`: `_home-assistant._tcp`, 3 s, 
 10 s, 4 KB chunks, no auto-reconnect, 8 KB task stack in PSRAM, priority 5, core 1), `model/frame_assembler.h`,
 `model/outgoing_allowlist.h`, `service/outgoing_gate.h`, `adapter/psram_memory.h`, `adapter/heap_room.h`,
 `model/secret_log_tags.h`. App: `app/service/ha_start.h`, `app/service/ha_settings_controller.h`,
-`app/service/ha_notices.h`, `app/src/ui/ha_controller.{h,cpp}`, `firmware/main/app_main.cpp` (the store, adapters,
+`app/service/ha_notices.h`, `app/service/rest_alarm_watch.h`, `app/model/running_rest.h`,
+`app/src/ui/ha_controller.{h,cpp}`, `firmware/main/app_main.cpp` (the store, adapters,
 HaService and `reminder::HaNotifier` in `Device`). The rest alarm: `home_assistant/service/rest_alarm_sender.h`, `model/rest_alarm.h`, `ui/rest_alarm_views.h`,
 `ui/rest_alarm_page.h`, `app/src/ui/rest_alarm_controller.{h,cpp}`. Reminder: `reminder/service/ha_notifier.h`; history:
 `history/model/ha_stats.h`.
@@ -226,6 +234,5 @@ timeout); fakes `tests/host/fakes/fake_ha_*.h`, `fake_ws_client.h`. Managed comp
 
 - Plan 6c's parts are proven on the host and in the sim only; the board and owner checks are in `docs/RESUME.md`.
 - With the sleep schedule off, a notice due on a new day goes right after local midnight.
-- A rest that runs out while the session screen doesn't show sends no rest alarm (back within 10 s: once).
 - A stats post that keeps failing (not for want of an administrator) is tried every minute and holds back the week
   sensor behind it.

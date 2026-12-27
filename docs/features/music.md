@@ -36,7 +36,7 @@ The MUSIC tab and the session screen's media bar. Terms: GLOSSARY "Media bar", "
 ## Files
 
 `firmware/components/media/` (`port/media_source.h`, `ui/`), `app/src/ui/music_controller.{h,cpp}`,
-`app/src/ui/media_slot_hold.h`, `app/src/ui/trigger_taps.h`, `trigger/ui/trigger_views.h` (the tap's words),
+`app/src/ui/media_slot_hold.h`, `app/include/app/ui/trigger_taps.h`, `trigger/ui/trigger_views.h` (the tap's words),
 `ui_kit` (play ring, skip buttons, level bars, volume bar, trigger buttons),
 `demo/demo_media_source.h`, `home_assistant/service/ha_media_source.h`. Host tests: `tests/host/media/`,
 `tests/host/demo/demo_media_source_test.cpp`, `tests/host/home_assistant/ha_media_source_test.cpp`.

@@ -1,6 +1,7 @@
 #pragma once
-// The rest alarm on Home Assistant (GLOSSARY "Rest alarm on Home Assistant"; task 6c-6b, rulings R50, R53): when the
-// session screen sees a rest run out, one alarm with the message, by the `ha_settings` record's choice:
+// The rest alarm on Home Assistant (GLOSSARY "Rest alarm on Home Assistant"; task 6c-6b, rulings R50, R53, R56): when
+// the app's rest-end watch (app/service/rest_alarm_watch.h) sees a rest run out, one alarm with the message, by the
+// `ha_settings` record's choice:
 // - Notify: POST /api/services/notify/<name> {"message": …} (as reminder::HaNotifier; logged as
 //   kNotifyLoggedPath).
 // - Speaker: POST /api/services/media_player/play_media on the Music player, media_content_id
@@ -38,8 +39,9 @@ class RestAlarmSender {
   RestAlarmSender(const RestAlarmSender&) = delete;
   RestAlarmSender& operator=(const RestAlarmSender&) = delete;
 
-  // A rest ran out late_ms ago (the session screen's rest timer); rest_key names that rest (its set and its end), so
-  // a screen opened again sends nothing twice. stop_s: Alarm stops after (settings.rest_alarm_stop_s).
+  // A rest ran out late_ms ago (the app's rest-end watch, app/service/rest_alarm_watch.h); rest_key names that rest
+  // (its set and its end), so a rest seen again sends nothing twice. stop_s: Alarm stops after
+  // (settings.rest_alarm_stop_s).
   void on_rest_over(std::string_view rest_key, int64_t late_ms, const HaSettings& settings, std::string_view message,
                     int32_t stop_s);
   // SEND TEST: the alarm now with the choice given. on_done once: done, or why not: auth_rejected (logged out),

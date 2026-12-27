@@ -1,7 +1,10 @@
 // The rest alarm's rules and bodies: see home_assistant/model/rest_alarm.h.
 #include "home_assistant/model/rest_alarm.h"
 
+#include <array>
+
 #include "cJSON.h"
+#include "copy/copy.h"
 #include "shared/model/json.h"
 
 namespace home_assistant {
@@ -27,6 +30,12 @@ RestAlarmMissing get_rest_alarm_missing(const HaSettings& settings) {
       return settings.ha_rest_alarm_voice ? RestAlarmMissing::none : RestAlarmMissing::voice;
   }
   return RestAlarmMissing::none;
+}
+
+std::string make_rest_alarm_message(std::string_view exercise_name, int32_t set_number) {
+  const std::string number = std::to_string(set_number);
+  const std::array<std::string_view, 2> values{exercise_name, number};
+  return copy::format_copy(copy::CopyId::rest_alarm_message, copy::Language::en, values);
 }
 
 std::string encode_tts_media_id(std::string_view voice_entity_id, std::string_view message) {

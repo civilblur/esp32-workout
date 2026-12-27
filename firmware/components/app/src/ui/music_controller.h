@@ -8,11 +8,11 @@
 
 #include "app/app.h"
 #include "app/service/ha_settings_controller.h"
+#include "app/ui/trigger_taps.h"
 #include "lvgl.h"
 #include "media/ui/media_view.h"
 #include "media_slot_hold.h"
 #include "trigger/model/trigger_record.h"
-#include "trigger_taps.h"
 
 namespace app::ui {
 

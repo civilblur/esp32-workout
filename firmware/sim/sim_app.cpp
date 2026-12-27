@@ -262,7 +262,9 @@ void start_sim_app(const AppStart& start) {
   run.ha->log = log_line;
   shared::KvStore& ha_notify_store =
       is_read_only ? static_cast<shared::KvStore&>(run.ha_notify_read_only) : run.ha_notify_values;
-  run.ha_notifier = std::make_unique<reminder::HaNotifier>(*run.ha, ha_notify_store, *run.time);
+  run.ha_notifier = std::make_unique<reminder::HaNotifier>(*run.ha, ha_notify_store, *run.time, [ha = run.ha.get()] {
+    return home_assistant::HaLogin{.ha_url = ha->get_ha_url(), .username = ha->get_username()};
+  });
   run.rest_alarm = std::make_unique<home_assistant::RestAlarmSender>(*run.ha, loop);
   run.rest_alarm->log = log_line;
   // As app_main: Home Assistant's media player from the ha_settings record, none in a safe start.

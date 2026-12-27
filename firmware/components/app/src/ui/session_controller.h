@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "app/app.h"
+#include "app/service/ha_settings_controller.h"
+#include "app/ui/trigger_taps.h"
 #include "copy/copy.h"
 #include "journal/model/record.h"
 #include "lvgl.h"
@@ -17,7 +19,6 @@
 #include "session/ui/dumbbell_view.h"
 #include "session/ui/session_screen.h"
 #include "session/ui/session_view.h"
-#include "trigger_taps.h"
 
 namespace app::ui {
 
@@ -37,7 +38,10 @@ class SessionController {
   // hold_off_until_ms: the uptime until which LOG stays inert after a set saved on an earlier screen (0: none).
   // routine_id: the routine to do, or the running session's (none, unknown here, or with nothing to show: the screen
   // lists the exercises that session logged, so its sets can still be added to and undone).
-  SessionController(const AppPorts& ports, const std::optional<journal::RecordId>& routine_id, int32_t variant_index,
+  // ha_settings: the Home Assistant settings in use (the chosen player, auto workout music), as MUSIC reads them;
+  // AppController's, which outlives this and every write's answer.
+  SessionController(const AppPorts& ports, const HaSettingsController& ha_settings,
+                    const std::optional<journal::RecordId>& routine_id, int32_t variant_index,
                     int64_t hold_off_until_ms, Hooks hooks);
   ~SessionController();
   SessionController(const SessionController&) = delete;
@@ -100,6 +104,7 @@ class SessionController {
   void log(std::string_view line) const;
 
   AppPorts ports_;
+  const HaSettingsController& ha_settings_;
   // What this screen asks of the screen's rules (plan 6b: the controllers take ScreenControl, so a double can stand in).
   display::ScreenControl& screen_control_;
   std::optional<journal::RecordId> routine_id_;

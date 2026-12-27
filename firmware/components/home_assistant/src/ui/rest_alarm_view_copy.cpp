@@ -35,12 +35,6 @@ std::string get_test_failure(shared::Error error) {
 
 }  // namespace
 
-std::string make_rest_alarm_message(std::string_view exercise_name, int32_t set_number) {
-  const std::string number = std::to_string(set_number);
-  const std::array<std::string_view, 2> values{exercise_name, number};
-  return copy::format_copy(CopyId::rest_alarm_message, copy::Language::en, values);
-}
-
 HaRowValue make_rest_alarm_row_value(const HaSettings& settings) {
   switch (get_rest_alarm_missing(settings)) {
     case RestAlarmMissing::notify_action: return {.text = get_words(CopyId::rest_alarm_no_action), .is_warn = true};

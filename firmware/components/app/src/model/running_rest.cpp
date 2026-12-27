@@ -83,6 +83,7 @@ std::optional<RunningRest> find_running_rest(const history::TrainingState& state
     return item.entry.exercise_id == last->exercise_id && is_open(item);
   });
   const auto next = same != items.end() ? same : std::ranges::find_if(items, is_open);
+  rest.has_next = items.empty() || next != items.end();  // a session without a routine names the last exercise
   const journal::RecordId& next_id = next != items.end() ? next->entry.exercise_id : last->exercise_id;
   rest.exercise_name = name_of(next_id);
   rest.set_number = done_of(next_id) + 1;

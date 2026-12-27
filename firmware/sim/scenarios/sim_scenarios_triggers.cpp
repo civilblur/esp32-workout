@@ -52,6 +52,8 @@
 //                                        bar shows Gym playlist / Sending… then Done (R44); the second set does not
 //   session.media.auto_workout_music_unreachable  Home Assistant away at the first set: the bar says Can't reach
 //                                        Home Assistant, nothing sent, not tried again
+//   session.media.auto_workout_music_pulled  a running session of Routine B pulled from the server (the web logged
+//                                        its first set): LOG on the board joins it, nothing runs
 #include <algorithm>
 #include <optional>
 #include <string>
@@ -63,6 +65,9 @@
 #include "home_assistant/model/ha_settings_record.h"
 #include "home_assistant/service/ha_service.h"
 #include "journal/model/record.h"
+#include "routines/model/routine.h"
+#include "session/model/session_record.h"
+#include "local_time/model/stockholm_time.h"
 #include "lvgl.h"
 #include "media/port/media_source.h"
 #include "sim_app.h"
@@ -853,6 +858,68 @@ void open_auto_workout_music_unreachable() {
   expect_text("Can't reach Home Assistant");  // not tried again: TriggerService's host test (once per session id)
 }
 
+// A running session of Routine B (the demo's second in the rotation) and its first set, as the web app logs them and
+// a pull brings them: another writer's records, a minute old.
+std::vector<journal::Record> make_pulled_session() {
+  const history::TrainingState& state = get_sim_training()->get_state();
+  const routines::Routine* routine = state.find_routine(state.rotation.routine_ids.at(1));
+  if (routine == nullptr) return {};
+  const auto items = routines::get_session_items(*routine, 0);
+  if (items.empty()) return {};
+  const int64_t at_ms = local_time::from_stockholm({2026, 12, 24}, 9 * 60 + 41, 0, 0) * 1000;  // the sim's start
+  const journal::WriterId web = *journal::RecordId::parse_hex("0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e");
+  session::Session session{.id = *journal::RecordId::parse_hex("0e0e0e0e0e0e0e0e0e0e0e0e00000001"),
+                           .routine_id = routine->id,
+                           .variant_index = 0,
+                           .started_at_ms = at_ms,
+                           .day = local_time::to_stockholm(at_ms / 1000).date};
+  session::LoggedSet set{.id = *journal::RecordId::parse_hex("0e0e0e0e0e0e0e0e0e0e0e0e00000002"),
+                         .session_id = session.id,
+                         .exercise_id = items.front().entry.exercise_id,
+                         .set_number = 1,
+                         .weight_g = 20'000,
+                         .reps = items.front().entry.reps,
+                         .logged_at_ms = at_ms};
+  journal::Record session_record;
+  session_record.id = session.id;
+  session_record.kind = journal::RecordKind::session;
+  session_record.changed_at_ms = at_ms;
+  session_record.writer = web;
+  session_record.data = session::encode_session_data(session);
+  journal::Record set_record;
+  set_record.id = set.id;
+  set_record.kind = journal::RecordKind::set;
+  set_record.changed_at_ms = at_ms;
+  set_record.writer = web;
+  set_record.data = session::encode_set_data(set);
+  return {session_record, set_record};
+}
+
+// Auto workout music runs for a session the board starts, never for one the web started (a pulled running session).
+void open_auto_workout_music_pulled() {
+  start_sim_app(make_start({.choice = {.is_auto_on = true}}));
+  std::vector<journal::Record> pulled = make_pulled_session();
+  expect(pulled.size() == 2, "no pulled session made");
+  int32_t stored = 0;
+  get_sim_training()->store_pulled(std::move(pulled),
+                                   [&stored](shared::Result<int32_t> result) { stored = result.value_or(-1); });
+  settle(500);
+  expect(stored == 2, "the pull stored " + std::to_string(stored) + " records, not 2");
+  const size_t sets_before = get_sim_training()->get_state().sets.size();
+  tap("Routine B");  // HOME's split bar: IN PROGRESS
+  tap("Log set 2", 100);
+  const history::TrainingState& state = get_sim_training()->get_state();
+  expect(state.sets.size() == sets_before + 1, "LOG logged no set");
+  if (!state.sets.empty()) {
+    expect(state.sets.back().session_id == *journal::RecordId::parse_hex("0e0e0e0e0e0e0e0e0e0e0e0e00000001"),
+           "the set did not join the pulled session");
+  }
+  advance_sim_app(1'000);
+  settle();
+  expect(count_calls() == 0, std::to_string(count_calls()) + " calls for a pulled session, not 0");
+  expect_no_text("Sending…");
+}
+
 }  // namespace
 
 void add_sim_scenarios_triggers(std::vector<SimScenario>& scenarios) {
@@ -898,6 +965,7 @@ void add_sim_scenarios_triggers(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.media.workout_music_none", open_bar_none);
   add_sim_scenario(scenarios, "session.media.auto_workout_music", open_auto_workout_music);
   add_sim_scenario(scenarios, "session.media.auto_workout_music_unreachable", open_auto_workout_music_unreachable);
+  add_sim_scenario(scenarios, "session.media.auto_workout_music_pulled", open_auto_workout_music_pulled);
 }
 
 }  // namespace sim

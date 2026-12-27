@@ -14,9 +14,12 @@
 // one at a time: the second only after the first's answer. Home Assistant answers 401 / 403 there to a user who is
 // not an administrator (shared::Error::forbidden; its ban middleware may count each as a failed login): then no stats
 // post again until a log-out (on_logged_out: another user may log in), is_stats_refused() says so and
-// on_stats_refused is told once. Nothing here logs the notify action, the
-// text, a token or a network name, and the HTTP client logs the notify post as /api/services/notify/<redacted>
-// (home_assistant/model/http_log.h). Callbacks after the notifier is freed do nothing.
+// on_stats_refused is told once. The refusal is also kept in NVS `ha_notify` (kStatsRefusedKey: a hash of the saved
+// login's URL and user name, never the names), so a restart with the same login posts nothing (no 401 per boot for
+// the ban middleware to count); a log-out erases it, and another login's refusal never counts. Nothing here logs the
+// notify action, the text, a token, a network name, the URL or the user name, and the HTTP client logs the notify
+// post as /api/services/notify/<redacted> (home_assistant/model/http_log.h). Callbacks after the notifier is freed do
+// nothing.
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -27,6 +30,7 @@
 
 #include "calendar/date.h"
 #include "history/model/ha_stats.h"
+#include "home_assistant/model/ha_session.h"
 #include "home_assistant/port/ha_connection.h"
 #include "reminder/model/reminder.h"
 #include "shared/port/clock.h"
@@ -37,6 +41,7 @@ namespace reminder {
 inline constexpr const char* kHaNotifyNamespace = "ha_notify";  // NVS
 inline constexpr std::string_view kDayReminderKey = "day_reminder";
 inline constexpr std::string_view kDayHeadsUpKey = "day_heads_up";
+inline constexpr std::string_view kStatsRefusedKey = "stats_refused";  // the refused login's hash (16 hex digits)
 inline constexpr int64_t kNotifyRetryGapMs = 60'000;  // uptime between a failed send and the next try
 inline constexpr int64_t kNotifyRefusedGapMaxMs = 60 * 60'000;  // the longest wait after refused sends
 
@@ -46,8 +51,11 @@ std::optional<calendar::Date> parse_day(std::string_view text);
 
 class HaNotifier {
  public:
-  // store: NVS `ha_notify`. clock: its uptime spaces the retries. Each must outlive the notifier.
-  HaNotifier(home_assistant::HaConnection& connection, shared::KvStore& store, const shared::Clock& clock);
+  // store: NVS `ha_notify`. clock: its uptime spaces the retries. Each must outlive the notifier. get_login: the
+  // saved Home Assistant login (HaService's URL and user name; an empty URL: none), whose stats refusal is kept; none
+  // given, or no login: the refusal lasts the run only.
+  HaNotifier(home_assistant::HaConnection& connection, shared::KvStore& store, const shared::Clock& clock,
+             std::function<home_assistant::HaLogin()> get_login = {});
   ~HaNotifier();
   HaNotifier(const HaNotifier&) = delete;
   HaNotifier& operator=(const HaNotifier&) = delete;
@@ -57,12 +65,13 @@ class HaNotifier {
   void on_notice(Notice notice, std::string text, calendar::Date today, std::optional<std::string> notify_action);
   // Home Assistant connected (the AppPorts::on_ha_status forward): the retry gap is over and both stats go again.
   void on_connected();
-  // Logged out (the same forward): a new login may be another user, so the stats refusal ends.
+  // Logged out (the same forward): a new login may be another user, so the stats refusal ends, the kept one too.
   void on_logged_out();
   // The store changed, or a minute passed (a new week, the clock set): the stats that now say something else go (none
   // while not connected or refused).
   void on_session_changed();
-  bool is_stats_refused() const { return is_stats_refused_; }
+  // Refused this run, or kept refused for the saved login.
+  bool is_stats_refused() const;
 
   // The app's slots (AppController's HaNotices sets them). make_stats: both bodies now; empty: no stats.
   std::function<history::HaStats()> make_stats;
@@ -80,11 +89,15 @@ class HaNotifier {
   Kind& get_kind(Notice notice);
   void load(Kind& kind);
   void post_stats();  // the first stats body that changed, then (after its answer) the next
+  std::string make_login_key() const;  // the saved login's hash; empty: no login
+  const std::string& get_kept_refusal() const;  // kStatsRefusedKey's value, read once; empty: none
+  void keep_refusal();
   void write_log(std::string_view line) const;
 
   home_assistant::HaConnection& connection_;
   shared::KvStore& store_;
   const shared::Clock& clock_;
+  std::function<home_assistant::HaLogin()> get_login_;
   std::array<Kind, 2> kinds_{Kind{kDayReminderKey, "reminder", std::nullopt, false, false},
                               Kind{kDayHeadsUpKey, "heads-up", std::nullopt, false, false}};
   std::optional<int64_t> retry_at_ms_;  // uptime; after a failed send
@@ -93,6 +106,7 @@ class HaNotifier {
   bool is_stats_posting_ = false;       // a stats post on its way
   bool is_stats_asked_again_ = false;   // a change came meanwhile
   bool is_stats_refused_ = false;
+  mutable std::optional<std::string> kept_refusal_;  // the store's kStatsRefusedKey; none: not read yet
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 
