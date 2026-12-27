@@ -72,6 +72,8 @@ void HaNotices::post_tick() {
   ports_.scheduler.post_delayed_job(static_cast<uint32_t>(wait_ms),
                                     [this, alive = std::weak_ptr<bool>(alive_), tick = ++tick_] {
                                       if (alive.expired() || tick != tick_) return;
+                                      // A new week, or the clock set (no store change): the week sensor follows.
+                                      notifier_.on_session_changed();
                                       ask();
                                       post_tick();
                                     });

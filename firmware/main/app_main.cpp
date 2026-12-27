@@ -482,12 +482,14 @@ extern "C" void app_main() {
                     .set_media_player = set_media_player,
                     .sync = device->sync,
                     .home_assistant = device->ha_service,
-                    // The media source, and on a connect the notifier (stats sensors again, the retry gap over;
-                    // ruling R28: HaService::on_status_changed stays the app's).
+                    // The media source, and the notifier: a connect (stats sensors again, the retry gap over) and a
+                    // log-out (the stats refusal ends: another user may log in). Ruling R28: HaService's
+                    // on_status_changed stays the app's.
                     .on_ha_status =
                         [](home_assistant::HaStatus status) {
                           device->ha_media.set_status(status);
                           if (status == home_assistant::HaStatus::connected) device->ha_notifier.on_connected();
+                          if (status == home_assistant::HaStatus::logged_out) device->ha_notifier.on_logged_out();
                         },
                     .triggers = device->triggers,
                     .screen = device->screen,

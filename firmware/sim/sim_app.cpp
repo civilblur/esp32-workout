@@ -307,8 +307,9 @@ void start_sim_app(const AppStart& start) {
                       [](home_assistant::HaStatus status) {
                         if (!app_run) return;
                         if (app_run->ha_media) app_run->ha_media->set_status(status);
-                        // As app_main: a connect to the notifier (ruling R28).
+                        // As app_main: a connect and a log-out to the notifier (ruling R28).
                         if (status == home_assistant::HaStatus::connected) app_run->ha_notifier->on_connected();
+                        if (status == home_assistant::HaStatus::logged_out) app_run->ha_notifier->on_logged_out();
                       },
                   .triggers = *run.triggers,
                   .screen = *run.screen,

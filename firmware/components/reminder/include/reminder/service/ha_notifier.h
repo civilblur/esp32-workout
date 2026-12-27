@@ -6,12 +6,15 @@
 // at most once per day per kind: the day of the last send that succeeded is kept in NVS `ha_notify` (day_reminder,
 // day_heads_up), so a restart never sends it twice. Nothing is sent while Home Assistant is not connected, or for a
 // notify action that is not `notify.<name>`. A failed send is tried again at the next ask a minute or more later
-// (kNotifyRetryGapMs); a connect asks at once.
+// (kNotifyRetryGapMs); one Home Assistant refused (remote_rejected, forbidden: a removed phone, say) waits 1, 2, 4 …
+// up to 60 minutes, until a send succeeds. A connect ends the wait.
 //
 // The stats sensors go on every connect and after a change of what they say (a session's first set, a new training
-// day, the weekly target), POST /api/states/sensor.workout_last_session and sensor.workout_week. Home Assistant
-// answers 401 / 403 there to a user who is not an administrator (shared::Error::forbidden): then no stats post again
-// this run, is_stats_refused() says so and on_stats_refused is told once. Nothing here logs the notify action, the
+// day or week, the weekly target, the clock set), POST /api/states/sensor.workout_last_session and sensor.workout_week,
+// one at a time: the second only after the first's answer. Home Assistant answers 401 / 403 there to a user who is
+// not an administrator (shared::Error::forbidden; its ban middleware may count each as a failed login): then no stats
+// post again until a log-out (on_logged_out: another user may log in), is_stats_refused() says so and
+// on_stats_refused is told once. Nothing here logs the notify action, the
 // text, a token or a network name, and the HTTP client logs the notify post as /api/services/notify/<redacted>
 // (home_assistant/model/http_log.h). Callbacks after the notifier is freed do nothing.
 #include <array>
@@ -35,6 +38,7 @@ inline constexpr const char* kHaNotifyNamespace = "ha_notify";  // NVS
 inline constexpr std::string_view kDayReminderKey = "day_reminder";
 inline constexpr std::string_view kDayHeadsUpKey = "day_heads_up";
 inline constexpr int64_t kNotifyRetryGapMs = 60'000;  // uptime between a failed send and the next try
+inline constexpr int64_t kNotifyRefusedGapMaxMs = 60 * 60'000;  // the longest wait after refused sends
 
 // "mobile_app_phone" for "notify.mobile_app_phone"; empty for none, another domain, or a name with anything but
 // a-z, 0-9 and _ (it goes into the URL's path).
@@ -60,7 +64,10 @@ class HaNotifier {
   void on_notice(Notice notice, std::string text, calendar::Date today, std::optional<std::string> notify_action);
   // Home Assistant connected (the AppPorts::on_ha_status forward): the retry gap is over and both stats go again.
   void on_connected();
-  // The store changed: the stats that now say something else go (none while not connected or refused).
+  // Logged out (the same forward): a new login may be another user, so the stats refusal ends.
+  void on_logged_out();
+  // The store changed, or a minute passed (a new week, the clock set): the stats that now say something else go (none
+  // while not connected or refused).
   void on_session_changed();
   bool is_stats_refused() const { return is_stats_refused_; }
 
@@ -79,8 +86,7 @@ class HaNotifier {
   };
   Kind& get_kind(Notice notice);
   void load(Kind& kind);
-  void post_stats();
-  void post_stat(size_t index, std::string_view path, const std::optional<std::string>& body);
+  void post_stats();  // the first stats body that changed, then (after its answer) the next
   void write_log(std::string_view line) const;
 
   home_assistant::HaConnection& connection_;
@@ -89,7 +95,10 @@ class HaNotifier {
   std::array<Kind, 2> kinds_{Kind{kDayReminderKey, "reminder", std::nullopt, false, false},
                               Kind{kDayHeadsUpKey, "heads-up", std::nullopt, false, false}};
   std::optional<int64_t> retry_at_ms_;  // uptime; after a failed send
+  int32_t refused_count_ = 0;           // notify sends refused in a row: the wait doubles
   std::array<std::string, 2> posted_;   // the stats bodies posted since the connect (sent or on their way)
+  bool is_stats_posting_ = false;       // a stats post on its way
+  bool is_stats_asked_again_ = false;   // a change came meanwhile
   bool is_stats_refused_ = false;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };

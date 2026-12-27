@@ -4,8 +4,9 @@
 // text from the copy table) and hands it to the notifier with the notify action of the ha_settings record: at start,
 // when Home Assistant connects, at every store change and every wall-clock minute (so a new day, the end of the sleep
 // hours and a retry come within a minute). While the sleep schedule's off hours last it waits, as the banner's alert
-// wake does (GLOSSARY "Alert wake"); with the clock not set it waits too. At every store change the notifier hears of
-// it for the stats sensors. AppController holds one from the first HOME (the screen's settings are read by then).
+// wake does (GLOSSARY "Alert wake"); with the clock not set it waits too. At every store change and every minute the
+// notifier hears of it for the stats sensors (a new week, the clock set: no store change; it posts only a body that
+// changed). AppController holds one from the first HOME (the screen's settings are read by then).
 #include <cstdint>
 #include <functional>
 #include <memory>

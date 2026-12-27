@@ -1,6 +1,7 @@
 // HaNotifier: see reminder/service/ha_notifier.h.
 #include "reminder/service/ha_notifier.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cstdio>
 #include <utility>
@@ -104,12 +105,22 @@ void HaNotifier::on_notice(Notice notice, std::string text, calendar::Date today
         Kind& sent = kinds_[index];
         sent.is_sending = false;
         if (!reply) {
-          retry_at_ms_ = clock_.get_uptime_ms() + kNotifyRetryGapMs;
+          // Refused by Home Assistant (a removed phone): 1, 2, 4 … 60 min; else (the network) a minute.
+          const bool is_refused =
+              reply.error() == shared::Error::remote_rejected || reply.error() == shared::Error::forbidden;
+          int64_t gap_ms = kNotifyRetryGapMs;
+          if (is_refused) {
+            for (int32_t i = 0; i < refused_count_ && gap_ms < kNotifyRefusedGapMaxMs; ++i) gap_ms *= 2;
+            gap_ms = std::min(gap_ms, kNotifyRefusedGapMaxMs);
+            ++refused_count_;
+          }
+          retry_at_ms_ = clock_.get_uptime_ms() + gap_ms;
           write_log("ha notify: " + std::string(sent.name) + " not sent (" +
                     std::string(shared::to_error_name(reply.error())) + ")");
           return;
         }
         retry_at_ms_.reset();
+        refused_count_ = 0;
         // Kept in memory too: a failed write still sends once per day this run.
         sent.sent_day = calendar::to_day_number(today);
         if (!store_.write_string(sent.key, format_day(today))) {
@@ -127,22 +138,38 @@ void HaNotifier::on_connected() {
   post_stats();
 }
 
+void HaNotifier::on_logged_out() {
+  is_stats_refused_ = false;
+  posted_ = {};
+}
+
 void HaNotifier::on_session_changed() { post_stats(); }
 
 void HaNotifier::post_stats() {
   if (is_stats_refused_ || !make_stats || connection_.get_status() != home_assistant::HaStatus::connected) return;
+  if (is_stats_posting_) {
+    is_stats_asked_again_ = true;  // after the answer
+    return;
+  }
   const history::HaStats stats = make_stats();
-  post_stat(0, history::kLastSessionSensorPath, stats.last_session);
-  post_stat(1, history::kWeekSensorPath, stats.week);
-}
-
-void HaNotifier::post_stat(size_t index, std::string_view path, const std::optional<std::string>& body) {
-  if (is_stats_refused_ || !body || *body == posted_[index]) return;
-  posted_[index] = *body;
+  const std::array<const std::optional<std::string>*, 2> bodies{&stats.last_session, &stats.week};
+  const std::array<std::string_view, 2> paths{history::kLastSessionSensorPath, history::kWeekSensorPath};
+  size_t index = 0;
+  while (index < bodies.size() && (!*bodies[index] || **bodies[index] == posted_[index])) ++index;
+  if (index == bodies.size()) return;
+  posted_[index] = **bodies[index];
+  is_stats_posting_ = true;
+  is_stats_asked_again_ = false;
+  const std::string_view path = paths[index];
   connection_.post_resource(
-      std::string(path), *body,
+      std::string(path), posted_[index],
       [this, alive = std::weak_ptr<bool>(alive_), index, path](shared::Result<std::vector<uint8_t>> reply) {
-        if (alive.expired() || reply) return;
+        if (alive.expired()) return;
+        is_stats_posting_ = false;
+        if (reply) {
+          post_stats();  // the next body that changed, made now
+          return;
+        }
         if (reply.error() == shared::Error::forbidden) {
           if (is_stats_refused_) return;
           is_stats_refused_ = true;
@@ -153,6 +180,7 @@ void HaNotifier::post_stat(size_t index, std::string_view path, const std::optio
         posted_[index].clear();  // sent again at the next change or connect
         write_log("ha stats: " + std::string(path.substr(path.rfind('.') + 1)) + " not sent (" +
                   std::string(shared::to_error_name(reply.error())) + ")");
+        if (is_stats_asked_again_) post_stats();
       });
 }
 

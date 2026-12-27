@@ -190,18 +190,32 @@ TEST_CASE("ha_notifier: a stored day that is not a date is no send") {
   CHECK_FALSE(reminder::parse_day("2026-12-2").has_value());
 }
 
-TEST_CASE("ha_notifier: the stats go on every connect, with the bodies made then") {
+TEST_CASE("ha_notifier: the stats go on every connect, one after the other, with the bodies made then") {
   Rig rig;
   rig.connect();
-  REQUIRE(rig.connection.posts.size() == 2);
+  REQUIRE(rig.connection.posts.size() == 1);  // the week waits for the last session's answer
   CHECK(rig.connection.posts[0].path == "/api/states/sensor.workout_last_session");
   CHECK(rig.connection.posts[0].json_body == kLastBody);
-  CHECK(rig.connection.posts[1].path == "/api/states/sensor.workout_week");
-  CHECK(rig.connection.posts[1].json_body == kWeekBody);
   CHECK(rig.connection.posts[0].log_path.empty());  // the device's own sensor ids: logged as they are
   rig.answer_posts(ok());
+  REQUIRE(rig.connection.posts.size() == 2);
+  CHECK(rig.connection.posts[1].path == "/api/states/sensor.workout_week");
+  CHECK(rig.connection.posts[1].json_body == kWeekBody);
   rig.connect();  // again after a drop: sent again though unchanged
+  rig.answer_posts(ok(), 2);
   CHECK(rig.connection.posts.size() == 4);
+}
+
+TEST_CASE("ha_notifier: a change while a stats post is on its way goes after its answer") {
+  Rig rig;
+  rig.connect();
+  rig.stats.last_session = R"({"state":"2026-12-24T10:00:00+01:00"})";
+  rig.notifier->on_session_changed();
+  CHECK(rig.connection.posts.size() == 1);  // one stats post at a time
+  rig.answer_posts(ok());
+  REQUIRE(rig.connection.posts.size() == 3);
+  CHECK(rig.connection.posts[1].json_body == R"({"state":"2026-12-24T10:00:00+01:00"})");
+  CHECK(rig.connection.posts[2].path == "/api/states/sensor.workout_week");
 }
 
 TEST_CASE("ha_notifier: a store change posts only the stats that changed, and none while not connected") {
@@ -236,13 +250,67 @@ TEST_CASE("ha_notifier: a 403 on the stats refuses them for the run") {
   rig.answer_posts(std::unexpected(shared::Error::forbidden));
   CHECK(rig.notifier->is_stats_refused());
   CHECK(rig.refused_count == 1);
+  // The week was never tried: one refused post, not two (Home Assistant counts each 401 as a failed login).
+  CHECK(rig.connection.posts.size() == 1);
   rig.stats.week = R"({"state":"2"})";
   rig.notifier->on_session_changed();
   rig.connect();
-  CHECK(rig.connection.posts.size() == 2);
+  CHECK(rig.connection.posts.size() == 1);
   // The notices still go.
   rig.remind();
   CHECK(rig.count_posts(kPhonePath) == 1);
+}
+
+TEST_CASE("ha_notifier: a new login clears the stats refusal") {
+  Rig rig;
+  rig.connect();
+  rig.answer_posts(std::unexpected(shared::Error::forbidden));
+  REQUIRE(rig.notifier->is_stats_refused());
+  rig.connection.status = HaStatus::logged_out;
+  rig.notifier->on_logged_out();
+  CHECK_FALSE(rig.notifier->is_stats_refused());
+  rig.connect();  // another user, an administrator
+  rig.answer_posts(ok(), 1);
+  CHECK(rig.connection.posts.size() == 3);
+  CHECK_FALSE(rig.notifier->is_stats_refused());
+}
+
+TEST_CASE("ha_notifier: a forbidden notify post does not refuse the stats") {
+  Rig rig;
+  rig.connect();
+  rig.answer_posts(ok());
+  rig.remind();
+  rig.answer_posts(std::unexpected(shared::Error::forbidden), 2);
+  CHECK_FALSE(rig.notifier->is_stats_refused());
+  CHECK(rig.refused_count == 0);
+  rig.stats.week = R"({"state":"2"})";
+  rig.notifier->on_session_changed();
+  CHECK(rig.connection.posts.size() == 4);
+}
+
+TEST_CASE("ha_notifier: a rejected notify backs off 1, 2, 4 … 60 minutes; an answer resets it") {
+  Rig rig;
+  rig.connection.status = HaStatus::connected;
+  rig.notifier->make_stats = {};
+  rig.remind();
+  for (const int64_t gap_min : {1, 2, 4, 8, 16, 32, 60, 60}) {
+    rig.answer_posts(std::unexpected(shared::Error::remote_rejected), rig.connection.posts.size() - 1);
+    const size_t sent = rig.connection.posts.size();
+    rig.clock.uptime_ms += gap_min * 60'000 - 1;
+    rig.remind();
+    CHECK(rig.connection.posts.size() == sent);
+    rig.clock.uptime_ms += 1;
+    rig.remind();
+    CHECK(rig.connection.posts.size() == sent + 1);
+  }
+  rig.answer_posts(ok(), rig.connection.posts.size() - 1);
+  // The next day's first failure waits a minute again.
+  rig.remind(kNextDay);
+  rig.answer_posts(std::unexpected(shared::Error::remote_rejected), rig.connection.posts.size() - 1);
+  const size_t sent = rig.connection.posts.size();
+  rig.clock.uptime_ms += 60'000;
+  rig.remind(kNextDay);
+  CHECK(rig.connection.posts.size() == sent + 1);
 }
 
 TEST_CASE("ha_notifier: an answer after the notifier is freed does nothing") {

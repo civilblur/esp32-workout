@@ -43,6 +43,12 @@ struct Rig {
     state.settings.heads_up_days = 1;
     const auto exercise = state.exercises.front().id;
     add_set(state, add_session(state, make_december_ms(24 - days_ago, 8)), exercise, make_december_ms(24 - days_ago, 8));
+    boot();
+  }
+
+  // A start: a new notifier and a new HaNotices on the same NVS `ha_notify`.
+  void boot() {
+    notices.reset();
     notifier = std::make_unique<reminder::HaNotifier>(connection, store, clock);
     notices = std::make_unique<app::HaNotices>(
         app::HaNoticesPorts{
@@ -75,10 +81,11 @@ struct Rig {
     return count;
   }
   std::string get_message(size_t index) const { return connection.posts.at(index).json_body; }
-  void answer_all() {
-    for (auto& post : connection.posts) {
-      auto on_done = std::move(post.on_done);
-      if (on_done) on_done(std::vector<uint8_t>{});
+  // Every post on its way, the ones its answers bring too.
+  void answer_all(const shared::Result<std::vector<uint8_t>>& result = std::vector<uint8_t>{}) {
+    for (size_t i = 0; i < connection.posts.size(); ++i) {
+      auto on_done = std::move(connection.posts[i].on_done);
+      if (on_done) on_done(result);
     }
   }
 };
@@ -179,10 +186,7 @@ TEST_CASE("ha_notices: a failed send goes again at a minute tick") {
   rig.connection.status = HaStatus::connected;
   rig.notices->start();
   REQUIRE(rig.count_posts(kPhonePath) == 1);
-  for (auto& post : rig.connection.posts) {
-    auto on_done = std::move(post.on_done);
-    if (on_done) on_done(std::unexpected(shared::Error::network_unreachable));
-  }
+  rig.answer_all(std::unexpected(shared::Error::network_unreachable));
   rig.notices->refresh();  // a store change at once: still in the gap
   CHECK(rig.count_posts(kPhonePath) == 1);
   rig.advance(2 * kMinuteMs);
@@ -194,21 +198,58 @@ TEST_CASE("ha_notices: the stats follow the store and a refusal reaches the page
   rig.notify_action.reset();
   rig.notices->start();
   rig.connect();
+  rig.answer_all();
   REQUIRE(rig.count_posts("/api/states/sensor.workout_week") == 1);
+  // Monday the 21st is this week's one training day.
   CHECK(rig.connection.posts.back().json_body ==
         R"({"state":"1","attributes":{"target":2,"fulfilled":false,"friendly_name":"Workouts this week"}})");
-  rig.answer_all();
   // A session's first set today.
   add_set(rig.state, add_session(rig.state, rig.now_ms), rig.state.exercises.front().id, rig.now_ms);
   rig.notices->refresh();
   CHECK(rig.count_posts("/api/states/sensor.workout_last_session") == 2);
-  CHECK(rig.count_posts("/api/states/sensor.workout_week") == 2);
-  for (auto& post : rig.connection.posts) {
-    auto on_done = std::move(post.on_done);
-    if (on_done) on_done(std::unexpected(shared::Error::forbidden));
-  }
+  CHECK(rig.count_posts("/api/states/sensor.workout_week") == 1);  // after the last session's answer
+  rig.answer_all(std::unexpected(shared::Error::forbidden));
   CHECK(rig.refused_count == 1);
   CHECK(rig.notifier->is_stats_refused());
+  CHECK(rig.count_posts("/api/states/sensor.workout_week") == 1);
+}
+
+TEST_CASE("ha_notices: the week sensor follows a new week and a clock that becomes set") {
+  Rig rig(3);
+  rig.notify_action.reset();
+  rig.is_approximate = true;  // the clock not set yet
+  rig.notices->start();
+  rig.connect();
+  rig.answer_all();
+  CHECK(rig.count_posts("/api/states/sensor.workout_last_session") == 1);
+  CHECK(rig.count_posts("/api/states/sensor.workout_week") == 0);
+  rig.is_approximate = false;  // SNTP: not a store change
+  rig.advance(kMinuteMs);
+  rig.answer_all();
+  REQUIRE(rig.count_posts("/api/states/sensor.workout_week") == 1);
+  CHECK(rig.connection.posts.back().json_body.starts_with(R"({"state":"1",)"));
+  rig.advance(30 * kMinuteMs);  // nothing changed: nothing posted
+  CHECK(rig.count_posts("/api/states/sensor.workout_week") == 1);
+  // Thursday 12:31 to Monday 28 December 00:01: a new week, no training day in it yet.
+  rig.advance((3 * 24 + 11) * 60 * kMinuteMs + 30 * kMinuteMs);
+  rig.answer_all();
+  REQUIRE(rig.count_posts("/api/states/sensor.workout_week") == 2);
+  CHECK(rig.connection.posts.back().json_body.starts_with(R"({"state":"0",)"));
+  CHECK(rig.count_posts("/api/states/sensor.workout_last_session") == 1);
+}
+
+TEST_CASE("ha_notices: a restart the same day sends nothing") {
+  Rig rig(3);
+  rig.connection.status = HaStatus::connected;
+  rig.notices->start();
+  rig.answer_all();
+  REQUIRE(rig.count_posts(kPhonePath) == 1);
+  rig.boot();  // a restart: new notifier and HaNotices, the same store
+  rig.notices->start();
+  rig.connect();
+  rig.advance(10 * kMinuteMs);
+  rig.notices->refresh();
+  CHECK(rig.count_posts(kPhonePath) == 1);
 }
 
 TEST_CASE("ha_notices: freed, it gives the notifier's slots back and its ticks do nothing") {

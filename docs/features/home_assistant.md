@@ -60,7 +60,9 @@ is copied from esp32-music-display (NERV OS), each copied file marked on its fir
   Assistant connects, at every store change (a notify action picked later that day too) and every wall-clock minute
   (a new day, the end of the sleep hours). While the sleep schedule's off hours last it waits, as the banner's alert
   wake does; with the clock not set it waits. Home Assistant down at the notice → sent when it connects, the same day
-  only. A failed send is tried again at the next ask a minute or more later (60 s of uptime; a connect at once). None,
+  only. A failed send is tried again at the next ask a minute or more later (60 s of uptime; a connect at once); one
+  Home Assistant refused (`remote_rejected`, `forbidden`: a removed phone) waits 1, 2, 4 … 60 minutes, until a send
+  succeeds. None,
   or an action that is not `notify.<a-z 0-9 _>`, sends nothing. The log says `ha notify: reminder sent` / `not sent
   (<error>)`, never the action or the text; the HTTP client logs the post as `/api/services/notify/<redacted>`
   (`HttpRequest::log_path`, `model/http_log.h`): the service's name is the owner's phone.
@@ -68,11 +70,13 @@ is copied from esp32-music-display (NERV OS), each copied file marked on its fir
   /api/states/sensor.workout_last_session` (state: the last session's start, ISO 8601 with the Stockholm offset,
   `device_class: timestamp`, attributes `routine` and `variant`, null for a free session, `friendly_name` Last
   workout) and `sensor.workout_week` (state: training days this week, as HOME's THIS WEEK; attributes `target`,
-  `fulfilled`, `friendly_name` Workouts this week), on every connect and after a store change that changes a body
-  (a session's first set, a new training day, the weekly target); a body already posted since the connect is not
-  posted again. With the clock not set only the last session goes. A 401 (after the one token refresh) or 403 there
+  `fulfilled`, `friendly_name` Workouts this week), on every connect and whenever a body changes (asked at every
+  store change and every minute: a session's first set, a new training day, a new week, the weekly target, the clock
+  set); a body already posted since the connect is not posted again. One post at a time: the week goes after the last
+  session's answer (a user who is not an administrator gets one refused post, not two). With the clock not set only
+  the last session goes. A 401 (after the one token refresh) or 403 there
   is `shared::Error::forbidden` (HaService's `send_fetch_request`): a user who is not an administrator. Then no stats
-  post again this run, and the Home Assistant page says `Stats in Home Assistant need an administrator user` in warn
+  post again until a log-out (another user may log in next), and the Home Assistant page says `Stats in Home Assistant need an administrator user` in warn
   under STATUS (HomeAssistant.dc.html `notadmin`; the open page redraws when it happens).
 
 ## Rules (as built)
@@ -198,5 +202,4 @@ timeout); fakes `tests/host/fakes/fake_ha_*.h`, `fake_ws_client.h`. Managed comp
 
 ## Known limits
 
-- The stats refusal lasts the run: logging in again as an administrator posts the stats only after a restart.
 - Proven on the host and in the sim only; the board checks are listed in `docs/RESUME.md` ("needs the board").
