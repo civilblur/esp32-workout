@@ -78,31 +78,30 @@ function Load({ exercise, weightG, onClose, onUse, onStep }: Omit<DumbbellLayerP
   const heavier = nextLoad(weightG, 1);
   return (
     <>
-      <SbBox direction="row" gap="md" align="end" wrap>
-        <SbBox direction="column" gap="2xs">
-          <SbText id={enteredId} variant="label" tone="description">
-            {words.entered}
-          </SbText>
-          <SbStepper
-            label={words.entered}
-            aria-labelledby={enteredId}
-            size="xl"
-            value={weightG}
-            onValueChange={onStep}
-            min={0}
-            max={MAX_WEIGHT_G}
-            stepTo={(fromG, direction) =>
-              fromG === weightG ? (direction < 0 ? lighter : heavier) : nextLoad(fromG, direction)
-            }
-            format={formatKg}
-            unit={words.unit}
-            lessLabel={copy.session.lowerWeight}
-            moreLabel={copy.session.raiseWeight}
-          />
-        </SbBox>
-        <SbIcon name="forward" size="lg" className="mb-sb-md text-sb-description" />
-        <Figure label={words.loaded} weightG={ideal.loadedG} accent />
+      {/* ENTERED over LOADED: the layer is too narrow for the stepper and the figure side by side. */}
+      <SbBox direction="column" gap="2xs">
+        <SbText id={enteredId} variant="label" tone="description">
+          {words.entered}
+        </SbText>
+        <SbStepper
+          label={words.entered}
+          aria-labelledby={enteredId}
+          size="xl"
+          value={weightG}
+          onValueChange={onStep}
+          min={0}
+          max={MAX_WEIGHT_G}
+          stepTo={(fromG, direction) =>
+            fromG === weightG ? (direction < 0 ? lighter : heavier) : nextLoad(fromG, direction)
+          }
+          format={formatKg}
+          unit={words.unit}
+          lessLabel={copy.session.lowerWeight}
+          moreLabel={copy.session.raiseWeight}
+          className="self-start"
+        />
       </SbBox>
+      <Figure label={words.loaded} weightG={ideal.loadedG} accent />
       <SbText variant="label" tone="description" className="tabular-nums">
         {ideal.sidePlatesG.length === 0
           ? words.eachSideBare(eachSide)

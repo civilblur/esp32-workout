@@ -390,7 +390,9 @@ async function openDumbbell(on: Page) {
   const changes = (await (await on.context().request.get('/api/v1/changes?since=0&limit=500')).json()) as ChangesPage;
   const live = changes.records.filter((r: PulledRecord) => !r.hidden);
   const dumbbells = new Map(
-    live.filter((r) => r.kind === 'exercise' && r.data.equipment === 'dumbbell').map((r) => [r.id, r.data.name as string]),
+    live
+      .filter((r) => r.kind === 'exercise' && r.data.equipment === 'dumbbell')
+      .map((r) => [r.id, r.data.name as string]),
   );
   const items = (r: PulledRecord) => (r.data.items as { exercise_id?: string }[]).map((item) => item.exercise_id);
   const routine = live.find((r) => r.kind === 'routine' && items(r).some((id) => id && dumbbells.has(id)))!;
@@ -410,20 +412,19 @@ async function openDumbbell(on: Page) {
   };
 }
 
-/** The drawing as drawn, inside its own box: each plate, label and shaft part, and the looks they have. */
+/**
+ * The drawing as drawn, in its own units (the view may be wider after a heavier load: it never narrows while shown):
+ * each plate, label and shaft part, and the looks they have.
+ */
 const drawn = (on: Page = page) =>
   on.evaluate<{ plates: string[]; labels: string[]; shaft: string[]; looks: string[] }>(`(() => {
     const svg = document.querySelector('dialog[open] svg[data-graphic="dumbbell"]');
-    const origin = svg.getBoundingClientRect();
-    const box = (e) => {
-      const r = e.getBoundingClientRect();
-      return [r.x - origin.x, r.y - origin.y, r.width, r.height].map((n) => Math.round(n)).join(' ');
-    };
+    const at = (e, names) => names.map((name) => e.getAttribute(name)).join(' ');
     const parts = [...svg.querySelectorAll('[data-plate], [data-plate] text, [data-part^="shaft"]')];
     return {
-      plates: [...svg.querySelectorAll('[data-plate] rect')].map(box).sort(),
-      labels: [...svg.querySelectorAll('[data-plate] text')].map((t) => t.textContent + ' ' + box(t)).sort(),
-      shaft: [...svg.querySelectorAll('[data-part^="shaft"]')].map(box),
+      plates: [...svg.querySelectorAll('[data-plate] rect')].map((r) => at(r, ['x', 'y', 'width', 'height'])).sort(),
+      labels: [...svg.querySelectorAll('[data-plate] text')].map((t) => t.textContent + ' ' + at(t, ['x', 'y'])).sort(),
+      shaft: [...svg.querySelectorAll('[data-part^="shaft"]')].map((p) => p.getAttribute('d')),
       looks: [...new Set(parts.map((e) => getComputedStyle(e).opacity + ' ' + getComputedStyle(e).transform))],
     };
   })()`);
@@ -501,7 +502,7 @@ test("the dumbbell's plates slide on and off as ENTERED steps, a tap mid-run sta
   await settled();
   expectCleanPlates(await recorded(), 'some');
 
-  // At rest the drawing is the one a still layer opened at that weight draws.
+  // At rest the drawing is the one a still layer opened at that weight draws (in its units).
   const end = await drawn();
   expect(end.looks).toEqual(['1 none']);
   await page.keyboard.press('Escape');
@@ -548,7 +549,8 @@ test('with reduced motion nothing moves: no entrance, no draw, no marker, no sca
   }
   expect(changed, 'a step changed the plates').toBe(true);
   expect((await drawn(quiet)).looks).toEqual(['1 none']);
-  expect(await quiet.evaluate<number>('document.querySelectorAll("dialog[open] [data-plate]").length')).toBeGreaterThan(0);
+  const plates = await quiet.evaluate<number>('document.querySelectorAll("dialog[open] [data-plate]").length');
+  expect(plates).toBeGreaterThan(0);
   await quiet.keyboard.press('Escape');
 
   const motion = await recorded(quiet);
