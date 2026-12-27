@@ -85,6 +85,7 @@ AppController::~AppController() {
   server_.reset();
   ha_.reset();  // gives HaService's on_login_outcome back
   ports_.home_assistant.on_status_changed = {};
+  ha_notices_.reset();  // gives the notifier's slots back
   screen_settings_.reset();
   trigger_settings_.reset();
   ports_.screen.on_backlight_changed = {};
@@ -212,6 +213,7 @@ void AppController::open_home() {
   boot_.reset();
   log("app: home");
   start_screen();
+  start_ha_notices();
   const std::weak_ptr<bool> alive = alive_;
   home_ = std::make_unique<HomeController>(
       ports_, HomeController::Hooks{.on_pill_changed =
@@ -411,6 +413,28 @@ void AppController::start_screen() {
   ports_.screen.start();
 }
 
+// The day's reminder and heads-up to Home Assistant and the stats sensors, from the first HOME on: the screen's sleep
+// schedule is read by then (ScreenService::start), and nothing waits for HOME to show again.
+void AppController::start_ha_notices() {
+  if (ports_.ha_notifier == nullptr || ha_notices_) return;
+  const std::weak_ptr<bool> alive = alive_;
+  ha_notices_ = std::make_unique<HaNotices>(
+      HaNoticesPorts{.get_state = [&training = ports_.training]() -> const history::TrainingState& {
+                       return training.get_state();
+                     },
+                     .scheduler = ports_.scheduler,
+                     .record_time = ports_.record_time,
+                     .is_sleep_hours = [&screen = ports_.screen] { return screen.is_sleep_hours(); },
+                     .get_notify_action = [this] { return ha_settings_.get_settings().notify_action; },
+                     .on_stats_refused =
+                         [this, alive] {
+                           if (!alive.expired() && ha_) ha_->refresh();
+                         },
+                     .log = ports_.log},
+      *ports_.ha_notifier);
+  ha_notices_->start();
+}
+
 void AppController::open_screen_page(display::ui::ScreenPage page) {
   const std::weak_ptr<bool> alive = alive_;
   ScreenSettingsController::Hooks hooks;
@@ -524,6 +548,7 @@ void AppController::apply_ha_status() {
   if (ha_) ha_->refresh();
   if (screen_settings_) screen_settings_->refresh();
   if (ports_.on_ha_status) ports_.on_ha_status(ports_.home_assistant.get_status());
+  if (ha_notices_) ha_notices_->on_ha_status(ports_.home_assistant.get_status());  // after the notifier heard of it
   // After the media source heard of it: MUSIC and the media bar say why there is no player, the buttons dim.
   if (trigger_settings_) trigger_settings_->refresh();
   if (music_) music_->refresh();
@@ -546,6 +571,7 @@ void AppController::post_training_change(uint32_t delay_ms) {
 
 void AppController::apply_training_change() {
   ha_settings_.refresh();
+  if (ha_notices_) ha_notices_->refresh();  // the notify action, the day's notice, the stats
   if (screen_settings_) screen_settings_->refresh_choices();  // a pulled ha_settings on an open light follow page
   if (settings_) settings_->refresh();
   if (home_) home_->refresh();

@@ -125,6 +125,17 @@ home_assistant::HttpResponse DemoHomeAssistant::answer(const home_assistant::Htt
     return make_reply(200, huge);
   }
   if (path == "/api/services") return make_reply(200, kServices);
+  constexpr std::string_view kStatesPrefix = "/api/states/";
+  constexpr std::string_view kNotifyPrefix = "/api/services/notify/";
+  if (request.method == home_assistant::HttpMethod::post && path.starts_with(kStatesPrefix)) {
+    if (!is_admin) return make_reply(401, "401: Unauthorized");
+    posted_states_.insert_or_assign(std::string(path.substr(kStatesPrefix.size())), request.body);
+    return make_reply(200, request.body);
+  }
+  if (request.method == home_assistant::HttpMethod::post && path.starts_with(kNotifyPrefix)) {
+    notifications_.push_back(std::string(path.substr(kNotifyPrefix.size())) + " " + request.body);
+    return make_reply(200, "[]");
+  }
   return make_reply(404, "");
 }
 

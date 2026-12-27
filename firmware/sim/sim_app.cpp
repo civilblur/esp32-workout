@@ -33,6 +33,7 @@
 #include "lvgl.h"
 #include "media/service/no_media_source.h"
 #include "network/service/network_store.h"
+#include "reminder/service/ha_notifier.h"
 #include "settings/model/settings_rules.h"
 #include "shared/service/read_only_kv_store.h"
 #include "sim_display.h"
@@ -58,7 +59,7 @@ journal::WriterId make_sim_writer_id() {
 
 // What a restart keeps: the NVS namespaces, the journal's files, and the sync server (it is not on the device).
 struct SimDisks {
-  SimMemoryKvStore app, network, clock, sync, home_assistant, display, trigger;
+  SimMemoryKvStore app, network, clock, sync, home_assistant, display, trigger, ha_notify;
   demo::MemoryJournalFiles journal_files;
   demo::DemoSyncServer server{SimMainLoop::get()};
   demo::DemoHomeAssistant ha{SimMainLoop::get()};
@@ -81,11 +82,12 @@ struct AppRun {
   SimMemoryKvStore& ha_values = disks->home_assistant;
   SimMemoryKvStore& display_values = disks->display;
   SimMemoryKvStore& trigger_values = disks->trigger;
+  SimMemoryKvStore& ha_notify_values = disks->ha_notify;
   demo::MemoryJournalFiles& journal_files = disks->journal_files;
   // What a safe start hands out instead, as app_main does.
   shared::ReadOnlyKvStore app_read_only{app}, network_read_only{network}, clock_read_only{clock},
       sync_read_only{sync_values}, ha_read_only{ha_values}, display_read_only{display_values},
-      trigger_read_only{trigger_values};
+      trigger_read_only{trigger_values}, ha_notify_read_only{ha_notify_values};
   shared::KvStore* app_store = &app;
   std::unique_ptr<journal::Journal> journal;
   std::unique_ptr<journal::InlineJournalWriter> journal_writer;
@@ -97,6 +99,7 @@ struct AppRun {
   std::unique_ptr<local_time::ClockService> clock_service;
   std::unique_ptr<server_sync::SyncService> sync;
   std::unique_ptr<home_assistant::HaService> ha;
+  std::unique_ptr<reminder::HaNotifier> ha_notifier;  // after ha: freed first (its answers come through ha)
   std::unique_ptr<media::MediaSource> media;  // after ha: an HaMediaSource stops its watch on it when freed
   home_assistant::HaMediaSource* ha_media = nullptr;  // `media` when it is Home Assistant's (AppPorts::on_ha_status)
   std::unique_ptr<display::ScreenService> screen;
@@ -215,6 +218,7 @@ void start_sim_app(const AppStart& start) {
   ha.is_reachable = start.ha.is_reachable;
   ha.asks_two_factor = start.ha.asks_two_factor;
   ha.is_discoverable = start.ha.is_discoverable;
+  ha.is_admin = start.ha.is_admin;
   if (!keeps_stores && start.ha.is_logged_in) {
     const home_assistant::HaSession session{std::string(demo::kDemoHaUrl), std::string(demo::kDemoHaUsername),
                                             "demo-access", "demo-refresh", start_s + 86'400};
@@ -254,6 +258,9 @@ void start_sim_app(const AppStart& start) {
   run.ha = std::make_unique<home_assistant::HaService>(ha.get_http(), ha.get_ws(), ha.get_discovery(), ha_store,
                                                        *run.time, loop);
   run.ha->log = log_line;
+  shared::KvStore& ha_notify_store =
+      is_read_only ? static_cast<shared::KvStore&>(run.ha_notify_read_only) : run.ha_notify_values;
+  run.ha_notifier = std::make_unique<reminder::HaNotifier>(*run.ha, ha_notify_store, *run.time);
   // As app_main: Home Assistant's media player from the ha_settings record, none in a safe start.
   if (start.has_media) {
     run.media = std::make_unique<demo::DemoMediaSource>(loop);
@@ -298,7 +305,10 @@ void start_sim_app(const AppStart& start) {
                   .home_assistant = *run.ha,
                   .on_ha_status =
                       [](home_assistant::HaStatus status) {
-                        if (app_run && app_run->ha_media) app_run->ha_media->set_status(status);
+                        if (!app_run) return;
+                        if (app_run->ha_media) app_run->ha_media->set_status(status);
+                        // As app_main: a connect to the notifier (ruling R28).
+                        if (status == home_assistant::HaStatus::connected) app_run->ha_notifier->on_connected();
                       },
                   .triggers = *run.triggers,
                   .screen = *run.screen,
@@ -306,7 +316,8 @@ void start_sim_app(const AppStart& start) {
                   .record_time = record_time,
                   .restart = [] {},
                   .log = log_line,
-                  .record_count = run.record_count});  // starts Home Assistant at the first link up
+                  .record_count = run.record_count,
+                  .ha_notifier = start.is_safe_start ? nullptr : run.ha_notifier.get()});  // starts Home Assistant at the first link up
   advance_sim_app(start.settle_ms.value_or(kSettleMs));
 }
 
@@ -359,7 +370,7 @@ std::string describe_sim_stores() {
   std::string held;
   for (const SimMemoryKvStore* store :
        {&app_run->app, &app_run->network, &app_run->clock, &app_run->sync_values, &app_run->display_values,
-        &app_run->trigger_values}) {
+        &app_run->trigger_values, &app_run->ha_notify_values}) {
     held += "[nvs]";
     for (const auto& [key, value] : store->get_values()) held += " " + key + "=" + value;
   }

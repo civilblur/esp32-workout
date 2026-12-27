@@ -23,6 +23,10 @@ history::ui::HomeView make_home_view(const history::HomeSummary& summary,
                                      const reminder::ReminderView& reminder, const journal::JournalStatus& journal,
                                      const history::TrainingState& state);
 
+// The reminder or heads-up banner's line ("Train today", "Train by tomorrow", "Train within 3 days"); empty for none.
+// HOME's banner and the Home Assistant notification (app/service/ha_notices.h) both say it.
+std::string make_reminder_line(const reminder::ReminderView& reminder);
+
 // Everything the view says and opens, as one text: an equal one is on show already.
 std::string get_home_view_key(const history::ui::HomeView& view);
 

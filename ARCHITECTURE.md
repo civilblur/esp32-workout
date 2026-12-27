@@ -91,7 +91,7 @@ Built so far (firmware base, look, domain, screens and sync; features: `docs/fea
 | `history` | Training settings (the `settings` record), training days, the heat map, the home summary, the HOME screen, the stats model and the STATS tab |
 | `settings` | The SETTINGS tab, About, weight plates, handles, the Wi-Fi page and the theme |
 | `suggestion` | The next routine and its reason |
-| `reminder` | Reminder and heads-up |
+| `reminder` | Reminder and heads-up; their Home Assistant notification and the stats sensors (`HaNotifier`) |
 | `display` | The screen's rules (`ScreenService`): brightness, screen timeout, auto-dim, sleep schedule, presence and light follow from Home Assistant, kept on, alert wakes, fades; the SCREEN pages (Brightness, Light follow, Auto-dim, Sleep, Presence sensor). Ports: `HaConnection`, `KvStore` (NVS `display`), `Clock`, `Scheduler`; the app's `ScreenSettingsController` runs the pages (`docs/features/display.md`) |
 | `board` | Panel, touch, backlight (11-bit LEDC through the backlight curve), crash count in RTC memory, serial reader (device only) |
 | `app_shell` | The status bar, content area and five-tab bar (home, routines, stats, music, settings) |

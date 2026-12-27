@@ -19,6 +19,7 @@ std::string_view to_error_name(Error error) {
     case Error::storage_full: return "storage_full";
     case Error::busy: return "busy";
     case Error::outgoing_refused: return "outgoing_refused";
+    case Error::forbidden: return "forbidden";
   }
   return "unknown";
 }

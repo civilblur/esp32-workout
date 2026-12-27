@@ -131,7 +131,8 @@ class HaService final : public HaConnection {
   // refreshes and retries once. Before start(), waits for it.
   void send_authorized_request(HttpRequest request, bool can_refresh,
                                std::function<void(shared::Result<HttpResponse>)> on_done);
-  void send_fetch_request(HttpRequest request, BytesCallback on_done);  // non-2xx → remote_rejected
+  // 401 (after the one refresh) or 403 → forbidden; any other non-2xx → remote_rejected.
+  void send_fetch_request(HttpRequest request, BytesCallback on_done);
 
   HttpClient& http_;
   shared::WsClient& ws_;

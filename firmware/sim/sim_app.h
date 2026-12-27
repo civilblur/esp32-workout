@@ -60,6 +60,7 @@ struct HaStart {
   bool is_reachable = true;      // false: every request and socket fails
   bool asks_two_factor = false;  // the right credentials get the two-factor step (code demo::kDemoHaCode)
   bool is_discoverable = true;   // FIND finds it
+  bool is_admin = true;          // false: the user is not an administrator (POST /api/states answers 401)
 };
 
 struct AppStart {

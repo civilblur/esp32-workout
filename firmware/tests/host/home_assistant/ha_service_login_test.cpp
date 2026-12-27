@@ -215,7 +215,8 @@ TEST_CASE_FIXTURE(LoginFixture, "ha_service_login: a 401 refreshes once and retr
   http.send_reply(3, 200, "ok");
   http.send_reply(4, 401, "");
   CHECK(first->value() == std::vector<uint8_t>{'o', 'k'});
-  CHECK(second->error() == Error::remote_rejected);  // a second 401 is not refreshed again
+  // A second 401 is not refreshed again: with a fresh token it is forbidden (a user who may not; 6c-6's stats).
+  CHECK(second->error() == Error::forbidden);
   CHECK(http.pending.size() == 5);
 }
 

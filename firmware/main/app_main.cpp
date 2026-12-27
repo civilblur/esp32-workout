@@ -57,6 +57,7 @@
 #include "media/service/no_media_source.h"
 #include "network/adapter/esp_wifi_radio.h"
 #include "network/service/network_store.h"
+#include "reminder/service/ha_notifier.h"
 #include "sdkconfig.h"
 #include "settings/model/settings_rules.h"
 #include "shared/adapter/esp_http_client.h"
@@ -215,6 +216,7 @@ struct Device {
         home_assistant_store("home_assistant", is_stores_read_only),
         display_store(display::kDisplayStoreNamespace, is_stores_read_only),
         trigger_store("trigger", is_stores_read_only),
+        ha_notify_store(reminder::kHaNotifyNamespace, is_stores_read_only),
         journal(opened_journal) {
     ha_service.log = log_app_line;
   }
@@ -236,6 +238,7 @@ struct Device {
   AppNvsStore home_assistant_store;  // the Home Assistant session (GLOSSARY "Home Assistant session")
   AppNvsStore display_store;  // the screen's settings (display/model/display_settings.h)
   AppNvsStore trigger_store;  // the session auto workout music last ran for
+  AppNvsStore ha_notify_store;  // the day of the last reminder and heads-up sent to Home Assistant
   local_time::ClockService clock_service{clock_source, loop, clock_store.get(), sntp};
   network::NetworkService network_service{get_radio(), network_store.get(), loop};
   journal::Journal& journal;
@@ -273,6 +276,8 @@ struct Device {
   // The app's media port (AppPorts::media): Home Assistant's media player, made after ha_service, whose watch it takes.
   home_assistant::HaMediaSource ha_media{ha_service, clock_source, loop};
   trigger::TriggerService triggers{ha_service, trigger_store.get(), loop};
+  // The reminder and heads-up to Home Assistant's notify action and the stats sensors (AppPorts::ha_notifier).
+  reminder::HaNotifier ha_notifier{ha_service, ha_notify_store.get(), clock_source};
 };
 
 // Loads the seeds and the journal into the training store, on app_main before anything is queued, then hands the
@@ -373,7 +378,8 @@ int32_t erase_user_data() {
   // The command is the way out of a bad stored value, so it erases in a safe start too: past the read-only wrappers.
   for (shared::NvsKvStore* store : {&device->app_store.nvs, &device->network_store.nvs, &device->clock_store.nvs,
                                     &device->sync_store.nvs, &device->home_assistant_store.nvs,
-                                    &device->display_store.nvs, &device->trigger_store.nvs}) {
+                                    &device->display_store.nvs, &device->trigger_store.nvs,
+                                    &device->ha_notify_store.nvs}) {
     if (!store->erase_all_keys()) ++failed_count;
   }
   return failed_count;
@@ -476,7 +482,13 @@ extern "C" void app_main() {
                     .set_media_player = set_media_player,
                     .sync = device->sync,
                     .home_assistant = device->ha_service,
-                    .on_ha_status = [](home_assistant::HaStatus status) { device->ha_media.set_status(status); },
+                    // The media source, and on a connect the notifier (stats sensors again, the retry gap over;
+                    // ruling R28: HaService::on_status_changed stays the app's).
+                    .on_ha_status =
+                        [](home_assistant::HaStatus status) {
+                          device->ha_media.set_status(status);
+                          if (status == home_assistant::HaStatus::connected) device->ha_notifier.on_connected();
+                        },
                     .triggers = device->triggers,
                     .screen = device->screen,
                     .display_store = device->display_store.get(),
@@ -484,7 +496,8 @@ extern "C" void app_main() {
                                                                 device->journal_writer),
                     .restart = [] { esp_restart(); },
                     .log = log_app_line,
-                    .record_count = record_count});
+                    .record_count = record_count,
+                    .ha_notifier = is_safe_start ? nullptr : &device->ha_notifier});
     ESP_LOGI(kLogTag, "app started; free heap %u, %s", static_cast<unsigned>(esp_get_free_heap_size()),
              is_safe_start ? "safe start" : "live Wi-Fi, SNTP clock");
     log_memory("app started", true);

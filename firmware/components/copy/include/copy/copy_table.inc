@@ -528,3 +528,9 @@ COPY(boot_in_a_row, "In a row", "In a row", "In a row")
 COPY(boot_waiting_network, "Waiting for the network", "Waiting for the network", "Waiting for the network")
 COPY(boot_safe_start, "Safe start", "Safe start", "Safe start")
 COPY(boot_safe_detail, "Started with display and touch only", "Started with display and touch only", "Started with display and touch only")
+// The stats sensors (GLOSSARY "Stats sensors"): the Home Assistant page's warn line under STATUS when Home Assistant
+// refused them (a user who is not an administrator; HomeAssistant.dc.html `notadmin`), and the two sensors'
+// friendly_name in Home Assistant.
+COPY(ha_stats_need_admin, "Stats in Home Assistant need an administrator user", "Stats in Home Assistant need an administrator user", "Stats in Home Assistant need an administrator user")
+COPY(ha_sensor_last_session, "Last workout", "Last workout", "Last workout")
+COPY(ha_sensor_week, "Workouts this week", "Workouts this week", "Workouts this week")

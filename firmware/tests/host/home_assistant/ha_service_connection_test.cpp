@@ -330,7 +330,24 @@ TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: posts a JSON body w
   CHECK(request.bearer_token == "A");
   CHECK(request.max_bytes == 64 * 1024);
   http.send_reply(0, 403, "");
-  CHECK(bytes->error() == Error::remote_rejected);
+  CHECK(bytes->error() == Error::forbidden);  // a user who may not (the stats sensors' non-admin)
+}
+
+TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: a 401 again with a fresh token is forbidden; others stay remote_rejected") {
+  std::optional<shared::Result<std::vector<uint8_t>>> bytes;
+  service.post_resource("/api/states/sensor.workout_week", R"({"state":"3"})",
+                        [&](shared::Result<std::vector<uint8_t>> r) { bytes = r; });
+  http.send_reply(0, 401, "");
+  REQUIRE(http.pending[1].request.url.ends_with("/auth/token"));
+  http.send_reply(1, 200, kFreshTokenReply);
+  REQUIRE(http.pending[2].request.url.ends_with("/api/states/sensor.workout_week"));
+  http.send_reply(2, 401, "");
+  CHECK(bytes->error() == Error::forbidden);
+  CHECK(http.pending.size() == 3);  // one refresh, no more
+  std::optional<shared::Result<std::vector<uint8_t>>> other;
+  service.post_resource("/api/services/notify/x", "{}", [&](shared::Result<std::vector<uint8_t>> r) { other = r; });
+  http.send_reply(3, 500, "");
+  CHECK(other->error() == Error::remote_rejected);
 }
 
 TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: retries a fetch once after 401") {

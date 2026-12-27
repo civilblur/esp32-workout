@@ -664,6 +664,9 @@ void HaService::send_fetch_request(HttpRequest request, BytesCallback on_done) {
                           [on_done = std::move(on_done)](shared::Result<HttpResponse> reply) {
                             if (!reply) {
                               on_done(std::unexpected(reply.error()));
+                            } else if (reply->status_code == 401 || reply->status_code == 403) {
+                              // With a fresh token (a 401 was refreshed once already): this user may not.
+                              on_done(std::unexpected(shared::Error::forbidden));
                             } else if (!is_success_status(reply->status_code)) {
                               on_done(std::unexpected(shared::Error::remote_rejected));
                             } else {
