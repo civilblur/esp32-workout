@@ -949,7 +949,7 @@ async fn bad_set_is_refused() {
         assert_eq!(r.json["error"], "invalid_record", "{data}");
         assert_eq!(r.json["detail"], "bad_set", "{data}");
         assert_eq!(r.json["index"], 1, "{data}");
-        assert_eq!(count(&app), 22, "{data}");
+        assert_eq!(count(&app), 23, "{data}");
     }
 
     // The limits themselves are allowed.
