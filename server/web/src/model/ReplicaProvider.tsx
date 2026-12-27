@@ -11,11 +11,15 @@ import {
   type SetStateAction,
 } from 'react';
 
+import { openChangesStream } from '../api/stream';
 import { Outbox, type OutboxState } from './outbox';
 import type { Replica, Snapshot } from './replica';
 
 const REFRESH_MS = 60_000;
-/** While a session page is shown, so a set logged on the board shows within it (WS16, until plan 6d's channel). */
+/**
+ * While a session page is shown and the changes stream is down (or a pull has failed since the last good one), so a set
+ * logged on the board shows within it (WS16).
+ */
 export const QUICK_REFRESH_MS = 15_000;
 
 const ReplicaContext = createContext<Replica | null>(null);
@@ -35,13 +39,72 @@ function outboxOf(replica: Replica): Outbox {
   return outbox;
 }
 
+/**
+ * Keeps the changes stream open and pulls when it names a change not yet held. One pull at a time: what comes during
+ * one asks for one more at most. `refresh` is how it pulls. Returns the way to close it.
+ */
+function followChanges(replica: Replica, refresh: () => Promise<void>, onLive: (live: boolean) => void): () => void {
+  let pulling = false;
+  /** The newest `change_no` named during the pull under way. */
+  let named = 0;
+  const pull = () => {
+    pulling = true;
+    named = 0;
+    refresh().then(
+      () => {
+        pulling = false;
+        if (named > replica.getCursor()) pull();
+      },
+      // Left to the next message or refresh.
+      () => {
+        pulling = false;
+      },
+    );
+  };
+  return openChangesStream(
+    ({ changeNo }) => {
+      if (changeNo <= replica.getCursor()) return;
+      if (pulling) named = Math.max(named, changeNo);
+      else pull();
+    },
+    // The refresh is answered 401, which the API client reports: the app goes to the login.
+    { onLive, onSessionEnded: () => void refresh().catch(() => {}) },
+  );
+}
+
 export function ReplicaProvider({ replica, children }: { replica: Replica; children: ReactNode }) {
   const outbox = outboxOf(replica);
   const [quick, setQuick] = useState(0);
+  /** The changes stream is open. */
+  const [live, setLive] = useState(false);
+  /** A pull has failed and none has succeeded since: what a message named may be missing. */
+  const [behind, setBehind] = useState(false);
+  const fast = quick > 0 && (!live || behind);
+  /** Every pull the provider asks for. */
+  const pull = useCallback(
+    () =>
+      replica.refresh().then(
+        () => setBehind(false),
+        (error: unknown) => {
+          setBehind(true);
+          throw error;
+        },
+      ),
+    [replica],
+  );
+
+  // The provider is there only while logged in, and so is the stream.
+  useEffect(() => {
+    const close = followChanges(replica, pull, setLive);
+    return () => {
+      close();
+      setLive(false);
+    };
+  }, [replica, pull]);
 
   useEffect(() => {
     // A failed one is left to the next; a lost session is the API client's to report.
-    const refresh = () => void replica.refresh().catch(() => {});
+    const refresh = () => void pull().catch(() => {});
     const flush = () => void outbox.flush();
     const onVisibility = () => {
       if (document.visibilityState !== 'visible') return;
@@ -64,19 +127,19 @@ export function ReplicaProvider({ replica, children }: { replica: Replica; child
       // Closed for a login: its flush sends what waits.
       outbox.pause();
     };
-  }, [replica, outbox]);
+  }, [replica, outbox, pull]);
 
-  // Every minute; every 15 s while a page asks for it, then only while the tab is visible (its return refreshes).
+  // Every minute. While a page asks for it and the stream is down or behind: every 15 s instead, only while the tab is
+  // visible (its return refreshes).
   useEffect(() => {
-    const refresh = () => void replica.refresh().catch(() => {});
-    const timer =
-      quick === 0
-        ? window.setInterval(refresh, REFRESH_MS)
-        : window.setInterval(() => {
-            if (document.visibilityState === 'visible') refresh();
-          }, QUICK_REFRESH_MS);
+    const refresh = () => void pull().catch(() => {});
+    const timer = fast
+      ? window.setInterval(() => {
+          if (document.visibilityState === 'visible') refresh();
+        }, QUICK_REFRESH_MS)
+      : window.setInterval(refresh, REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [replica, quick]);
+  }, [pull, fast]);
 
   return (
     <ReplicaContext.Provider value={replica}>
@@ -93,7 +156,7 @@ export function useReplica(): Replica {
   return replica;
 }
 
-/** While the calling page is shown the replica is refreshed every 15 s, as long as the tab is visible (WS16). */
+/** While the calling page is shown and the stream is down or behind, a visible tab refreshes every 15 s (WS16). */
 export function useQuickRefresh(): void {
   const setQuick = useContext(QuickContext);
   if (setQuick === null) throw new Error('no ReplicaProvider above');

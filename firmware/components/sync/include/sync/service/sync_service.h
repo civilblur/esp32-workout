@@ -25,6 +25,7 @@
 #include "shared/port/http_client.h"
 #include "shared/port/kv_store.h"
 #include "shared/port/scheduler.h"
+#include "sync/model/changes_message.h"
 #include "sync/model/server_address.h"
 #include "sync/model/sync_rules.h"
 #include "sync/model/sync_status.h"
@@ -52,6 +53,17 @@ class SyncService {
   void start();
   void set_link_up(bool is_up);  // up: a cycle after kLinkUpDelayMs
   void sync_now();               // a cycle at once when one may start (ends a backoff)
+  // The changes channel's: the server is at change_no. Above the pull cursor → sync_now(), or, during a cycle whose
+  // pulls end short of it, one more cycle right after. At or below it, or while a backoff is waited out: nothing (the
+  // scheduled retry pulls).
+  void note_server_changes(int64_t change_no);
+  // The changes channel's, once per connection that stayed open: the server is reachable again, so a backoff after a
+  // cycle that couldn't reach it ends with a cycle at once. A refusal's backoff stays.
+  void end_offline_backoff();
+  // sync_now(), or one more cycle right after the running one: so the server is asked after this call.
+  void check_server_now();
+  // Where the changes channel connects; nothing while not paired.
+  std::optional<ChannelTarget> get_channel_target() const;
   SyncStatus get_status() const { return status_; }
   // The server's pages are coming in: the store changes once per appended chunk until this is false again.
   bool is_pulling() const { return is_pulling_; }
@@ -62,6 +74,14 @@ class SyncService {
   shared::Result<void> unpair();  // forgets the token; the journal and its marks stay
 
   std::function<void()> on_status_changed;
+  // true: just paired; false: the token is forgotten (unpair, another address) or refused. Inside the call that causes
+  // it.
+  std::function<void(bool is_paired)> on_pairing_changed;
+  // true: the server's database changed under this pairing; false: the owner paired. The app hands it to the clock.
+  std::function<void(bool is_needed)> on_server_proof_needed;
+  // The server's time (X-Server-Time-Ms) of a genuine reply only, for the clock: an acked push or a pulled page of the
+  // known database, or a pairing while none is known. Never an error, a refusal or a reply that doesn't parse.
+  std::function<void(int64_t unix_ms, int64_t round_trip_ms)> on_server_time;
 
  private:
   // One kind of request in flight at a time: its attempt number, shared with the HTTP worker's is_wanted. 0: none.
@@ -95,6 +115,8 @@ class SyncService {
   void store_chunk();
   void on_chunk_stored(const shared::Result<int32_t>& stored);
   void finish_page();
+  // on_server_time, for a reply the sync accepted that names reply_db_id (empty: it names none).
+  void hand_on_server_time(const shared::HttpResponse& reply, std::string_view reply_db_id);
   void change_db(const std::string& db_id, std::function<void()> then);
   void write_marks(std::function<void()> then);
   void end_cycle(SyncState state, std::string_view code = {});
@@ -130,11 +152,15 @@ class SyncService {
   bool is_past_deadline_ = false;  // the reply being handled is the deadline's, not the client's
   bool has_unsent_write_ = false;  // an own write the running cycle's outbox reads may have missed
   int32_t db_change_count_ = 0;   // database changes in a row, with no acked push or pulled page between them
+  bool is_just_paired_ = false;   // no push acked and no page pulled since the pairing: its database is the owner's
 
   // The running cycle.
   bool is_cycle_running_ = false;
   uint32_t cycle_number_ = 0;  // a job of an older cycle does nothing
   bool is_pulling_ = false;
+  // Asked for during the running cycle, for one more after it.
+  int64_t noted_change_no_ = 0;
+  bool is_check_wanted_ = false;
   int32_t cycle_db_change_count_ = 0;
   std::vector<journal::Record> batch_;
   int32_t pull_limit_ = kPullLimit;

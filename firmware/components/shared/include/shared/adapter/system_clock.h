@@ -11,6 +11,7 @@ namespace shared {
 class SystemClock final : public Clock {
  public:
   int64_t get_unix_s() const override;
+  int64_t get_unix_ms() const override;
   int64_t get_uptime_ms() const override;
 };
 

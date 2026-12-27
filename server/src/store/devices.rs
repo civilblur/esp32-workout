@@ -68,6 +68,15 @@ pub fn list(c: &Connection) -> Result<Vec<DeviceRow>, StoreError> {
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
+/// The device exists and is not revoked.
+pub fn is_live(c: &Connection, id: i64) -> Result<bool, StoreError> {
+    Ok(c.query_row(
+        "SELECT COUNT(*) FROM devices WHERE id = ?1 AND revoked_at_ms IS NULL",
+        [id],
+        |r| r.get::<_, i64>(0),
+    )? > 0)
+}
+
 /// False when no such device. Revoking twice keeps the first revocation time.
 pub fn revoke(c: &Connection, id: i64, now_ms: i64) -> Result<bool, StoreError> {
     c.execute(

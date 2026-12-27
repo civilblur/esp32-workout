@@ -1,6 +1,10 @@
 #pragma once
-// GLOSSARY "Rest timer": counted from the last set's record time, so it survives a restart.
+// GLOSSARY "Rest timer" and "Rest end": counted from the last set's record time, so it survives a restart; `+1 MIN`
+// moves the end, which the session record carries to the web app and back.
 #include <cstdint>
+#include <optional>
+
+#include "session/model/session.h"
 
 namespace session {
 
@@ -13,7 +17,17 @@ struct RestView {
   int32_t permille = 0;  // elapsed; 1000 when over
 };
 
-// Shown from the set until the readout would pass 9:59 over.
-RestView get_rest(int64_t last_set_ms, int32_t rest_s, int32_t extra_s, int64_t now_ms);
+// When the rest after `last`, the session's last counted set, ends: `rest`'s end when it names that set, else the
+// set's time plus its exercise's rest.
+int64_t get_rest_end_ms(const std::optional<RestEnd>& rest, const LoggedSet& last, int32_t rest_s);
+
+// What `+1 MIN` writes: the current end and a step.
+RestEnd add_rest_step(const std::optional<RestEnd>& rest, const LoggedSet& last, int32_t rest_s);
+
+// The whole rest's length, from the set to its end, a started second counted: 0 or more.
+int32_t get_rest_total_s(int64_t ends_at_ms, const LoggedSet& last);
+
+// A rest of `total_s` that ends at `ends_at_ms`. Shown until the readout would pass 9:59 over.
+RestView get_rest(int64_t ends_at_ms, int32_t total_s, int64_t now_ms);
 
 }  // namespace session

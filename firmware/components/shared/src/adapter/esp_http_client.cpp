@@ -85,10 +85,22 @@ std::optional<int32_t> parse_retry_after_s(std::string_view text) {
   return seconds;
 }
 
+// X-Server-Time-Ms: digits only; 15 of them are past any real time and fit int64.
+std::optional<int64_t> parse_server_time_ms(std::string_view text) {
+  if (text.empty() || text.size() > 15) return std::nullopt;
+  int64_t unix_ms = 0;
+  for (const char c : text) {
+    if (c < '0' || c > '9') return std::nullopt;
+    unix_ms = unix_ms * 10 + (c - '0');
+  }
+  return unix_ms;
+}
+
 // The reply headers this client reads, filled by on_http_event on the worker inside esp_http_client_fetch_headers.
 struct ReplyHeaders {
   std::string date;
   std::optional<int32_t> retry_after_s;
+  std::optional<int64_t> server_time_ms;
   bool has_content_length = false;
   bool is_connection_close = false;
 };
@@ -103,6 +115,8 @@ esp_err_t on_http_event(esp_http_client_event_t* event) {
     headers.date.assign(event->header_value);
   } else if (strcasecmp(event->header_key, "Retry-After") == 0) {
     headers.retry_after_s = parse_retry_after_s(event->header_value);
+  } else if (strcasecmp(event->header_key, "X-Server-Time-Ms") == 0) {
+    headers.server_time_ms = parse_server_time_ms(event->header_value);
   } else if (strcasecmp(event->header_key, "Content-Length") == 0) {
     headers.has_content_length = true;
   } else if (strcasecmp(event->header_key, "Connection") == 0 && strcasecmp(event->header_value, "close") == 0) {
@@ -417,6 +431,7 @@ Result<HttpResponse> exchange(Connection& connection, const HttpRequest& request
   response.round_trip_ms = get_now_ms() - sent_ms;
   response.date_header = std::move(connection.headers.date);
   response.retry_after_s = connection.headers.retry_after_s;
+  response.server_time_ms = connection.headers.server_time_ms;
   const bool is_success = response.status_code >= 200 && response.status_code < 300;
   const bool has_no_body = response.status_code == 204 || response.status_code == 304;
   if (has_no_body || (content_length == 0 && connection.headers.has_content_length)) {

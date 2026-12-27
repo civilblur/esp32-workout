@@ -1,8 +1,8 @@
 #pragma once
 // A made-up system clock and SNTP client, for the simulator (the device build does not use it).
 // It is also the app's wall clock (shared::Clock): unset, it reads the uptime as seconds since 1970 (a clock never
-// set, which ClockService does not believe); SNTP "syncs" 2 s after start_sntp and sets it to start_unix_s plus the
-// uptime since it was made. Answers go through the scheduler, as the hardware's.
+// set, which ClockService does not believe); SNTP "answers" 2 s after start_sntp with start_unix_s plus the uptime
+// since it was made. Answers go through the scheduler, as the hardware's.
 #include <cstdint>
 #include <functional>
 #include <string_view>
@@ -22,7 +22,7 @@ class DemoSystemTime final : public local_time::SystemTime, public shared::Clock
   DemoSystemTime(int64_t start_unix_s, const shared::Clock& uptime, shared::Scheduler& scheduler, bool is_set = true);
 
   void set_unix_ms(int64_t unix_ms) override;
-  void start_sntp(std::string_view server, std::function<void()> on_synced) override;
+  void start_sntp(std::string_view server, std::function<void(int64_t unix_ms)> on_synced) override;
   void stop_sntp() override;
 
   int64_t get_unix_s() const override;

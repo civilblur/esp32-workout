@@ -1,6 +1,8 @@
 // The session screen (session/ui/session_screen.h) in the real app on the demo journal, opened from HOME:
 //   session             Routine B · B1 from HOME's split bar: the list, the form, the variant tags; B2 and back
 //   session.rest        one set logged: the rest counts down, +1 MIN makes it longer and HOME and back keeps that
+//   session.rest_synced the web app's +1 MIN pulled in: the countdown grows by a minute on the next tick; +1 MIN on top
+//                       of it, and an older pulled version then changes nothing
 //   session.rest_over   past the rest: the time over it, no +1 MIN
 //   session.menu        the split button's menu (over +1 MIN whole) and UNDO
 //   session.double_tap  two taps on LOG log one set, also with HOME and back between them
@@ -217,6 +219,52 @@ void open_rest() {
   expect_text("In progress");
   tap("Routine B");
   expect_text("1:59");
+}
+
+journal::Record make_newer(const journal::RecordId& id, journal::RecordKind kind, std::string data);
+
+// The readout's time left, in seconds ("1:29").
+int32_t read_rest_left() {
+  const std::string text = lv_label_get_text(get_rest_time());
+  const size_t colon = text.find(':');
+  if (colon == std::string::npos || text.starts_with('+')) return -1;
+  return std::stoi(text.substr(0, colon)) * 60 + std::stoi(text.substr(colon + 1));
+}
+
+// The running session as the web app's `+1 MIN` writes it, pulled: the rest after the last set ends `after_s` past it.
+void pull_rest_end(int64_t changed_at_ms, int32_t after_s) {
+  history::TrainingStore& training = *get_sim_training();
+  const session::LoggedSet last = training.get_state().sets.back();
+  session::Session session = *training.get_state().find_session(last.session_id);
+  session.rest = session::RestEnd{last.id, last.logged_at_ms + int64_t{after_s} * 1000};
+  journal::Record record = make_newer(session.id, journal::RecordKind::session, session::encode_session_data(session));
+  record.changed_at_ms = changed_at_ms;
+  record.writer = journal::RecordId::parse_hex("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee").value();
+  training.store_pulled({record}, [](shared::Result<int32_t>) {});
+  advance_sim_app(1'000);  // the append, then the rest's next tick
+  settle();
+}
+
+void open_rest_synced() {
+  open_session({});
+  tap("Log set 1");
+  advance_sim_app(1'000);
+  settle();
+  const session::LoggedSet last = get_sim_training()->get_state().sets.back();
+  const int64_t kept_ms = get_sim_training()->get_state().find_session(last.session_id)->changed_at_ms;
+  int32_t before = read_rest_left();
+  pull_rest_end(kept_ms + 1, 150);
+  int32_t grown = read_rest_left() - before;
+  expect(grown >= 58 && grown <= 60, "a pulled rest end moved the readout by " + std::to_string(grown) + " s");
+  check_state("session rest synced");
+  before = read_rest_left();
+  tap("+1 min");
+  grown = read_rest_left() - before;
+  expect(grown >= 59 && grown <= 60, "+1 MIN on a pulled end moved the readout by " + std::to_string(grown) + " s");
+  before = read_rest_left();
+  pull_rest_end(kept_ms + 2, 90);  // older than +1 MIN's version
+  grown = read_rest_left() - before;
+  expect(grown >= -2 && grown <= 0, "an older pulled end moved the readout by " + std::to_string(grown) + " s");
 }
 
 void open_rest_over() {
@@ -1007,6 +1055,7 @@ void open_hidden_exercise() {
 void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session", open_first);
   add_sim_scenario(scenarios, "session.rest", open_rest);
+  add_sim_scenario(scenarios, "session.rest_synced", open_rest_synced);
   add_sim_scenario(scenarios, "session.rest_over", open_rest_over);
   add_sim_scenario(scenarios, "session.menu", open_menu_and_undo);
   add_sim_scenario(scenarios, "session.double_tap", open_double_tap);

@@ -46,6 +46,9 @@ class TrainingStore {
   void hide_set(const journal::RecordId& set_id, journal::RecordTime now, Done on_done);  // undo
   void set_session_variant(const journal::RecordId& session_id, int32_t variant_index, journal::RecordTime now,
                            Done on_done);
+  // The rest end `+1 MIN` moved: one new version of the session's record.
+  void set_session_rest(const journal::RecordId& session_id, const session::RestEnd& rest, journal::RecordTime now,
+                        Done on_done);
   // Edits. Each record's changed_at_ms and is_approx are its "now"; the store raises the time past the kept version's.
   void save(std::vector<journal::Record> records, Done on_done);
 
@@ -68,6 +71,9 @@ class TrainingStore {
     journal::WriterId writer;
   };
 
+  // A new version of a session's record with one thing changed.
+  void rewrite_session(const journal::RecordId& session_id, const std::function<void(session::Session&)>& change,
+                       journal::RecordTime now, Done on_done);
   bool apply_data(const journal::Record& record);  // false: the codec refused it
   bool is_newer_than_kept(const journal::Record& record) const;
   void put_set(session::LoggedSet set);

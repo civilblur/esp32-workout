@@ -10,3 +10,4 @@ pub mod protocol;
 pub mod seed;
 pub mod stats;
 pub mod store;
+pub mod stream_hub;
