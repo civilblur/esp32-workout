@@ -4,6 +4,7 @@ pub mod clock;
 pub mod config;
 pub mod conflict;
 pub mod error;
+pub mod ha;
 pub mod ids;
 pub mod pairing;
 pub mod protocol;

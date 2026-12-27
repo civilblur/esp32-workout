@@ -1,0 +1,205 @@
+mod common;
+
+use common::*;
+use std::collections::HashMap;
+use std::path::Path;
+use workoutd::config::Config;
+use workoutd::error::StoreError;
+use workoutd::ha::secret::Secret;
+use workoutd::ha::session_file::{HaSessionFile, erase, read, write};
+use workoutd::ha::url::normalize_ha_url;
+use workoutd::ha::{HaEnvLogin, StartupChoice, startup_choice};
+use workoutd::seed::ensure_seeded;
+use workoutd::store::Store;
+use workoutd::store::backup::backup_once;
+
+const PLANTED: &str = "planted-refresh-token-7f3a9c";
+const FILE: &str = "home-assistant.json";
+
+fn session() -> HaSessionFile {
+    HaSessionFile {
+        url: "http://192.168.1.20:8123".into(),
+        username: "fake-user".into(),
+        access_token: Secret::from("fake-access-token"),
+        refresh_token: Secret::from(PLANTED),
+        expires_at_ms: T0 + 1_800_000,
+    }
+}
+
+#[cfg(unix)]
+fn mode(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[test]
+fn urls_are_normalised() {
+    for (input, url) in [
+        ("192.168.1.20", "http://192.168.1.20:8123"),
+        (
+            "  homeassistant.local \n",
+            "http://homeassistant.local:8123",
+        ),
+        ("192.168.1.20:80", "http://192.168.1.20:80"),
+        ("192.168.1.20/", "http://192.168.1.20:8123"),
+        ("ha.lan/base/", "http://ha.lan:8123/base"),
+        ("https://ha.example/", "https://ha.example"),
+        ("http://ha.example//", "http://ha.example"),
+    ] {
+        assert_eq!(normalize_ha_url(input).unwrap(), url, "{input:?}");
+    }
+    for input in ["", "   ", "/", "ftp://x", "http://", "https:///", "ws://ha"] {
+        assert!(normalize_ha_url(input).is_err(), "{input:?}");
+    }
+}
+
+#[test]
+fn a_secret_never_prints() {
+    let s = Secret::from("abc");
+    assert_eq!(format!("{s:?}"), "***");
+    assert_eq!(format!("{s}"), "***");
+    assert_eq!(s.expose(), "abc");
+    let file = format!("{:?}", session());
+    assert!(!file.contains(PLANTED) && !file.contains("fake-access-token"));
+}
+
+#[test]
+fn write_then_read_round_trip() {
+    let dir = temp_dir();
+    assert_eq!(read(&dir).unwrap(), None);
+    // A leftover of a crashed write, readable by all, does not get in the way.
+    std::fs::write(dir.join("home-assistant.json.tmp"), b"stale").unwrap();
+
+    write(&dir, &session()).unwrap();
+    assert_eq!(read(&dir).unwrap(), Some(session()));
+    #[cfg(unix)]
+    assert_eq!(mode(&dir.join(FILE)), 0o600);
+    assert!(!dir.join("home-assistant.json.tmp").exists());
+
+    let mut next = session();
+    next.access_token = Secret::from("fake-access-token-2");
+    write(&dir, &next).unwrap();
+    assert_eq!(read(&dir).unwrap(), Some(next));
+}
+
+#[cfg(unix)]
+#[test]
+fn read_takes_others_off_the_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = temp_dir();
+    write(&dir, &session()).unwrap();
+    std::fs::set_permissions(dir.join(FILE), std::fs::Permissions::from_mode(0o644)).unwrap();
+    read(&dir).unwrap();
+    assert_eq!(mode(&dir.join(FILE)), 0o600);
+}
+
+#[test]
+fn erase_removes_the_tokens_and_takes_a_missing_file() {
+    let dir = temp_dir();
+    erase(&dir).unwrap();
+    write(&dir, &session()).unwrap();
+    std::fs::write(dir.join("home-assistant.json.tmp"), PLANTED).unwrap();
+    erase(&dir).unwrap();
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+    assert_eq!(read(&dir).unwrap(), None);
+}
+
+#[test]
+fn a_corrupt_file_is_an_error_that_does_not_quote_it() {
+    let dir = temp_dir();
+    for text in [
+        format!("{{\"url\":\"{PLANTED}"),
+        format!("{{\"expires_at_ms\":\"{PLANTED}\"}}"),
+    ] {
+        std::fs::write(dir.join(FILE), text).unwrap();
+        let e: StoreError = read(&dir).unwrap_err();
+        assert!(!format!("{e} {e:?}").contains(PLANTED), "{e}");
+    }
+}
+
+#[test]
+fn session_file_not_in_backup() {
+    let data = temp_dir();
+    write(&data, &session()).unwrap();
+    let store = Store::open(&data.join("workout.db")).unwrap();
+    ensure_seeded(&mut store.lock(), T0).unwrap();
+    let backups = data.join("backup");
+    let copy = backup_once(&store.lock(), &backups, "2026-12-24").unwrap();
+
+    for entry in std::fs::read_dir(&backups).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        assert!(!name.contains("home-assistant"), "{name}");
+    }
+    let bytes = std::fs::read(copy).unwrap();
+    assert!(
+        !bytes
+            .windows(PLANTED.len())
+            .any(|w| w == PLANTED.as_bytes())
+    );
+}
+
+const ENV: [(&str, &str); 3] = [
+    ("WORKOUTD_HA_URL", "192.168.1.20"),
+    ("WORKOUTD_HA_USERNAME", "fake-user"),
+    ("WORKOUTD_HA_PASSWORD", "fake-password"),
+];
+
+fn config(vars: &[(&str, &str)]) -> Config {
+    let m: HashMap<&str, &str> = vars.iter().copied().collect();
+    Config::from_vars(|k| m.get(k).map(|v| v.to_string())).unwrap()
+}
+
+fn env_login(url: &str, username: &str) -> HaEnvLogin {
+    HaEnvLogin {
+        url: url.into(),
+        username: username.into(),
+        password: Secret::from("fake-password"),
+    }
+}
+
+#[test]
+fn env_login_needs_all_three() {
+    assert_eq!(
+        config(&ENV).ha_login,
+        Some(env_login("192.168.1.20", "fake-user"))
+    );
+    assert_eq!(config(&[]).ha_login, None);
+    for i in 0..ENV.len() {
+        let mut missing = ENV.to_vec();
+        missing.remove(i);
+        assert_eq!(config(&missing).ha_login, None, "without {}", ENV[i].0);
+        let mut empty = ENV;
+        empty[i].1 = "";
+        assert_eq!(config(&empty).ha_login, None, "empty {}", ENV[i].0);
+    }
+    // A bad URL is reported by the login, it does not stop the server.
+    let mut bad = ENV;
+    bad[0].1 = "ftp://x";
+    assert!(config(&bad).ha_login.is_some());
+}
+
+#[test]
+fn config_debug_hides_the_password() {
+    let text = format!("{:?}", config(&ENV));
+    assert!(!text.contains("fake-password"), "{text}");
+    assert!(text.contains("password: ***"), "{text}");
+}
+
+#[test]
+fn the_session_file_wins_only_for_the_same_login() {
+    use StartupChoice::{LoginWithEnv, Nothing, UseFile};
+    let file = session();
+    let same = env_login("192.168.1.20/", "fake-user");
+    let other_url = env_login("192.168.1.21", "fake-user");
+    let other_user = env_login("192.168.1.20", "other-user");
+    let bad_url = env_login("ftp://x", "fake-user");
+
+    assert_eq!(startup_choice(Some(&file), Some(&same)), UseFile);
+    assert_eq!(startup_choice(Some(&file), Some(&other_url)), LoginWithEnv);
+    assert_eq!(startup_choice(Some(&file), Some(&other_user)), LoginWithEnv);
+    assert_eq!(startup_choice(Some(&file), Some(&bad_url)), LoginWithEnv);
+    assert_eq!(startup_choice(None, Some(&same)), LoginWithEnv);
+    assert_eq!(startup_choice(None, Some(&bad_url)), LoginWithEnv);
+    assert_eq!(startup_choice(Some(&file), None), UseFile);
+    assert_eq!(startup_choice(None, None), Nothing);
+}
