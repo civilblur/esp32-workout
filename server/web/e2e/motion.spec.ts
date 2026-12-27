@@ -446,8 +446,18 @@ async function press(button: Locator, holdAt?: number) {
 
 const release = () => page.evaluate('window.__motionRelease()');
 
-/** Only the drawing played, only paint (transform, opacity), and every animation ended or was cut off by a retarget. */
-function expectCleanPlates(motion: Motion, cut: 'none' | 'some') {
+/**
+ * Only the drawing played, only paint (transform, opacity), and every animation ended or was cut off by a retarget.
+ * An animation's finish event comes a little after it leaves `document.getAnimations()`, so its end is waited for.
+ */
+async function expectCleanPlates(cut: 'none' | 'some') {
+  await expect
+    .poll(async () => {
+      const { scripted, scriptedEnded, scriptedCancelled } = await recorded();
+      return scripted.length - scriptedEnded.length - scriptedCancelled.length;
+    })
+    .toBe(0);
+  const motion = await recorded();
   expect(motion.scripted.length, 'the plates moved').toBeGreaterThan(0);
   for (const played of motion.scripted) {
     const [graphic, moved] = played.split(':');
@@ -476,7 +486,7 @@ test("the dumbbell's plates slide on and off as ENTERED steps, a tap mid-run sta
   await shot('dumbbell-on-mid');
   await release();
   await settled();
-  expectCleanPlates(await recorded(), 'none');
+  await expectCleanPlates('none');
   expect((await drawn()).looks).toEqual(['1 none']);
 
   // Heavier again, then a load that takes plates off as well (held in its first half).
@@ -487,7 +497,7 @@ test("the dumbbell's plates slide on and off as ENTERED steps, a tap mid-run sta
     await shot('dumbbell-off-mid');
     await release();
     await settled();
-    expectCleanPlates(await recorded(), 'none');
+    await expectCleanPlates('none');
   }
 
   // Two taps, the second while the first's run is held: the first run is cut off where it is and the second starts
@@ -500,7 +510,7 @@ test("the dumbbell's plates slide on and off as ENTERED steps, a tap mid-run sta
   await shot('dumbbell-retarget-mid');
   await release();
   await settled();
-  expectCleanPlates(await recorded(), 'some');
+  await expectCleanPlates('some');
 
   // At rest the drawing is the one a still layer opened at that weight draws (in its units).
   const end = await drawn();
