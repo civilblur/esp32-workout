@@ -32,7 +32,12 @@ routine not started yet (NOT STARTED), unless it is the running one. Opening it 
 - Wide (900 px up): the list and the form side by side. Below: the list scrolls over the form. In a short window the
   two scroll as one, the form first, and LOG SET stays in view.
 - Look layers: HOW TO · the exercise (picture, NOTE, STEPS) and DUMBBELL LOAD (the plates, and USE for the other load
-  they make).
+  they make). DUMBBELL LOAD's ENTERED is a stepper, as on the board: − and + go to the next load the owned plates make
+  for every dumbbell (`findNextLoad` in `src/model/dumbbell.ts`, the board's `find_next_load`) and make it the form's
+  weight; each is grey at its end. The plates slide on and off as the load changes (the board's rules, ported to
+  `src/model/dumbbellMotion.ts`, played with the Web Animations API by `src/app/graphics/DumbbellDrawing.tsx`); with
+  reduced motion the new load shows at once. Equipment's LOAD A DUMBBELL draws the same drawing, so its plates move
+  too; its WEIGHT keeps its 0.25 kg steps.
 - While the page is shown the replica is refreshed every 15 s, so a set logged on the board appears.
 
 ### Rest, alarm, screen
