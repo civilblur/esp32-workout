@@ -897,6 +897,18 @@ Dashboard under NEXT, per the spec's pick 2, provisional, controller's pick 2026
 
 Plan 5b ruling WS22: the media bar goes on the session page (`WebSession.dc.html`'s `music` slot), not the Dashboard.
 
+**Owner, 2026-12-27 (binding; replaces WS22's placement):** where the media bar sits depends on the width.
+- **Phone, during a workout:** the bottom tab bar is replaced by the media bar (as on the board's session screen).
+  The session page's back button becomes a chevron only (no word; its tap area stays at least 44 × 44 px, with an
+  accessible label from `copy.ts`) and takes you to HOME (the Dashboard). Outside a workout the phone keeps its tab bar.
+- **Tablet:** the media bar sits above the tab bar, so both show at once (orchestrator's ruling: during a workout,
+  as on the phone; outside one, the tab bar alone).
+- **Desktop:** the media bar is always shown at the bottom of the window, in and out of a workout.
+- No media player chosen or Home Assistant unreachable: the bar shows its off notice in the same place (phone: the
+  tab bar comes back if there is no player chosen at all). Mockup the three widths first (6e-5) and run caw-ux-review.
+Files: the bar lives in the app shell (the layout that owns the tab bar), not in `pages/dashboard/MusicPanel.tsx`;
+tests cover each width, the chevron's size and label, and back → HOME.
+
 **Files:**
 - Create: `server/web/src/ds/components/SbMediaBar/` (component, css, examples, test), `server/web/src/app/pages/dashboard/MusicPanel.tsx` (+ test), `server/web/src/model/useHaLive.ts` (+ test)
 

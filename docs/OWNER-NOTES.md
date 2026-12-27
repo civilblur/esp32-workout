@@ -92,3 +92,8 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
 
 - "Add animation to when adjusting the dumbbell weight." The dumbbell view's plates slide on and off as the
   load changes, on the board and later on the web (DESIGN-LANGUAGE "Motion", mockup `docs/mockups/dumbbell-motion.html`).
+- 2026-12-27, the web media bar: "For the web mobile version, similar to the mobile, you can change the bottom tab
+  area to the music player control while in a workout, and have the back button take you back home … for the tablet
+  version, you can keep the music player above the tab menus instead to show both of them at once. And for desktop,
+  you can show the music player always at the bottom. On mobile while in workout, reduce the backbutton to a chevron
+  only while keeping it tap friendly". Built in plan 6e-7 (the plan's task carries the details).
