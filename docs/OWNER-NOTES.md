@@ -84,3 +84,6 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   media, notifications and the rest of the Home Assistant work (plans 6c, 6e), copy esp32-music-display's code first
   (`components/trigger`, `components/media_source`, `components/home_assistant`, read only) and fit it; write new code
   only where NERV OS has nothing. Each copied file keeps the "Copied from esp32-music-display" first line.
+- 2026-12-27: "consider that there are other agents, so don't run heavy tests all at once": anything beyond a single
+  test file (any e2e spec, a host-suite filter, sim shots, device and Docker builds, a whole-server cargo test) goes
+  through the test queue, never beside another run; with the 5-minute load over 20 even single files wait.
