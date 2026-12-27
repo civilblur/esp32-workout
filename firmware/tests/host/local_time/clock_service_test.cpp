@@ -1,5 +1,7 @@
 #include <doctest/doctest.h>
 
+#include <vector>
+
 #include "calendar/date.h"
 #include "fakes/fake_clock.h"
 #include "fakes/fake_scheduler.h"
@@ -24,11 +26,21 @@ struct Rig {
   Rig() {
     system_time.clock = &clock;
     service.on_time_known = [this] { ++known_count; };
+    service.on_clock_set = [this](ClockSetBy by) { set_by.push_back(by); };
   }
+  std::vector<ClockSetBy> set_by;
+
+  // An SNTP answer of `unix_ms`, handled on the main loop at once.
+  void sync_sntp(int64_t unix_ms) {
+    system_time.on_synced(unix_ms);
+    scheduler.run_due();
+  }
+  // What the clock reads now, as an answer that agrees with it.
+  int64_t get_read_ms() const { return clock.get_unix_ms(); }
 };
 }  // namespace
 
-TEST_CASE("server time sets an unknown clock, then only when 2 s off") {
+TEST_CASE("a date header sets an unknown clock, then only when 1 s off") {
   Rig rig;
   rig.service.start();
   CHECK_FALSE(rig.service.is_known());
@@ -41,16 +53,16 @@ TEST_CASE("server time sets an unknown clock, then only when 2 s off") {
   CHECK(rig.service.get_last_date() == calendar::Date{2026, 12, 5});
 
   // clock shows t (taken as t + 0.5 s); estimate for server time t + k is t + k + 0.5 s
-  rig.service.apply_server_time(t + 1, 0);  // 1 s off
+  rig.service.apply_server_time(t, 0);  // as the clock reads
   CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
-  rig.service.apply_server_time(t + 2, 0);  // 2 s off
+  rig.service.apply_server_time(t + 1, 0);  // 1 s off
   CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
   CHECK(rig.known_count == 1);
 }
 
 TEST_CASE("a synced clock stays put for a reply's header wait") {
   // HttpResponse::round_trip_ms is the header wait only (the device's client starts it after connect and TLS): a slow
-  // 1.5 s wait puts the estimate 0.75 s late, under the 2 s rule, so an SNTP-set clock is not moved.
+  // 1.5 s wait puts the estimate 0.75 s late, under the 1 s rule, so an SNTP-set clock is not moved.
   Rig rig;
   const int64_t t = utc(2026, 12, 5, 16, 0);
   rig.clock.unix_s = t;
@@ -82,8 +94,7 @@ TEST_CASE("an SNTP-synced clock is never moved by a date header until SNTP has b
   rig.service.set_link_up(true);
   const int64_t t = utc(2026, 12, 5, 16, 0);
   rig.clock.unix_s = t;
-  rig.system_time.on_synced();
-  rig.scheduler.run_due();
+  rig.sync_sntp(rig.get_read_ms());
   REQUIRE(rig.service.is_known());
   rig.service.apply_server_time(t - 60, 0);  // a cached reply, a minute old
   rig.service.apply_server_time(t + 60, 0);
@@ -91,8 +102,7 @@ TEST_CASE("an SNTP-synced clock is never moved by a date header until SNTP has b
 
   // SNTP's hourly polls keep the clock trusted (their callback comes from the round that already ended)
   rig.clock.advance_s(2 * 3600);
-  rig.system_time.on_synced();
-  rig.scheduler.run_due();
+  rig.sync_sntp(rig.get_read_ms());
   rig.clock.advance_s(2 * 3600);
   rig.service.apply_server_time(rig.clock.unix_s - 60, 0);
   CHECK(rig.system_time.set_unix_ms_calls.empty());
@@ -103,7 +113,7 @@ TEST_CASE("an SNTP-synced clock is never moved by a date header until SNTP has b
   REQUIRE(rig.system_time.set_unix_ms_calls.size() == 1);
 }
 
-TEST_CASE("a clock the system set but SNTP never synced takes a date header 2 s off") {
+TEST_CASE("a clock the system set but SNTP never synced takes a date header 1 s or more off") {
   Rig rig;
   const int64_t t = utc(2026, 12, 5, 16, 0);
   rig.clock.unix_s = t;
@@ -148,8 +158,7 @@ TEST_CASE("an SNTP answer makes the time known and cancels the timeout") {
   rig.service.start();
   rig.service.set_link_up(true);
   rig.clock.unix_s = utc(2026, 12, 5, 16, 0);
-  rig.system_time.on_synced();
-  rig.scheduler.run_due();
+  rig.sync_sntp(rig.get_read_ms());
   CHECK(rig.service.is_known());
   CHECK(rig.known_count == 1);
   rig.scheduler.advance_ms(60000);
@@ -185,4 +194,108 @@ TEST_CASE("last date is loaded and written at most once a day") {
   rig.scheduler.advance_ms(3600 * 1000);
   CHECK(rig.store.get_write_count() == before + 2);
   CHECK(rig.service.get_last_date() == calendar::Date{2026, 12, 6});
+}
+
+TEST_CASE("server time sets an unknown clock") {
+  Rig rig;
+  rig.service.start();
+  const int64_t t_ms = utc(2026, 12, 5, 16, 0) * 1000 + 250;
+  rig.service.apply_workout_server_time(t_ms, 200);
+  CHECK(rig.system_time.set_unix_ms_calls == std::vector<int64_t>{t_ms + 100});  // + half the round trip
+  CHECK(rig.service.is_known());
+  CHECK(rig.known_count == 1);
+  CHECK(rig.set_by == std::vector<ClockSetBy>{ClockSetBy::workout_server});
+}
+
+TEST_CASE("server time moves a known clock only when 1 s off, and is noted once while trusted") {
+  Rig rig;
+  rig.clock.unix_s = utc(2026, 12, 5, 16, 0);
+  rig.service.start();
+  rig.set_by.clear();
+  const int64_t read_ms = rig.get_read_ms();
+  rig.service.apply_workout_server_time(read_ms + 999, 0);
+  rig.service.apply_workout_server_time(read_ms - 999, 0);
+  CHECK(rig.system_time.set_unix_ms_calls.empty());
+  CHECK(rig.set_by == std::vector<ClockSetBy>{ClockSetBy::workout_server});  // the first confirms it
+  rig.service.apply_workout_server_time(read_ms + 1000, 0);
+  CHECK(rig.system_time.set_unix_ms_calls == std::vector<int64_t>{read_ms + 1000});
+  CHECK(rig.set_by.size() == 2);
+}
+
+TEST_CASE("an implausible server time is ignored") {
+  Rig rig;
+  rig.service.start();
+  rig.service.apply_workout_server_time(0, 0);
+  rig.service.apply_workout_server_time(utc(2100, 1, 1, 0, 0) * 1000, 0);
+  CHECK_FALSE(rig.service.is_known());
+  CHECK(rig.system_time.set_unix_ms_calls.empty());
+}
+
+TEST_CASE("sntp within 3 h of server time is ignored") {
+  Rig rig;
+  rig.service.start();
+  rig.service.set_link_up(true);
+  const int64_t t_ms = utc(2026, 12, 5, 16, 0) * 1000 + 500;
+  rig.service.apply_workout_server_time(t_ms, 0);
+  rig.sync_sntp(t_ms + 60'000);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
+  CHECK(rig.set_by == std::vector<ClockSetBy>{ClockSetBy::workout_server});
+  rig.scheduler.advance_ms(60'000);  // it answered: no move to the next server
+  CHECK(rig.system_time.started_servers.size() == 1);
+
+  // a confirming server reply keeps the trust going
+  rig.clock.advance_s(2 * 3600);
+  rig.service.apply_workout_server_time(rig.get_read_ms(), 0);
+  rig.clock.advance_s(2 * 3600);
+  rig.sync_sntp(rig.get_read_ms() + 60'000);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
+}
+
+TEST_CASE("sntp after 3 h without the server sets it") {
+  Rig rig;
+  rig.service.start();
+  rig.service.set_link_up(true);
+  rig.service.apply_workout_server_time(utc(2026, 12, 5, 16, 0) * 1000 + 500, 0);
+  rig.clock.advance_s(3 * 3600);
+  const int64_t sntp_ms = rig.get_read_ms() + 5'000;
+  rig.sync_sntp(sntp_ms);
+  REQUIRE(rig.system_time.set_unix_ms_calls.size() == 2);
+  CHECK(rig.system_time.set_unix_ms_calls[1] == sntp_ms);
+  CHECK(rig.set_by.back() == ClockSetBy::sntp);
+}
+
+TEST_CASE("an SNTP answer under 1 s off leaves the clock, and counts the wait for the main loop") {
+  Rig rig;
+  rig.service.start();
+  rig.service.set_link_up(true);
+  rig.clock.unix_s = utc(2026, 12, 5, 16, 0);
+  rig.sync_sntp(rig.get_read_ms() + 999);
+  CHECK(rig.system_time.set_unix_ms_calls.empty());
+  CHECK(rig.set_by == std::vector<ClockSetBy>{ClockSetBy::sntp});
+
+  const int64_t sntp_ms = rig.get_read_ms() + 10'000;
+  rig.system_time.on_synced(sntp_ms);
+  rig.clock.uptime_ms += 400;  // the main loop was busy
+  rig.scheduler.run_due();
+  CHECK(rig.system_time.set_unix_ms_calls == std::vector<int64_t>{sntp_ms + 400});
+}
+
+TEST_CASE("date header never beats sntp or server within 3 h") {
+  Rig rig;
+  rig.service.start();
+  rig.service.set_link_up(true);
+  rig.service.apply_workout_server_time(utc(2026, 12, 5, 16, 0) * 1000 + 500, 0);
+  rig.clock.advance_s(3 * 3600 - 1);
+  rig.service.apply_server_time(rig.clock.unix_s + 60, 0);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
+
+  rig.sync_sntp(rig.get_read_ms());  // ignored (the server is trusted), yet it keeps the header out
+  rig.clock.advance_s(3600);
+  rig.service.apply_server_time(rig.clock.unix_s + 60, 0);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
+
+  rig.clock.advance_s(2 * 3600);
+  rig.service.apply_server_time(rig.clock.unix_s + 60, 0);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
+  CHECK(rig.set_by.back() == ClockSetBy::date_header);
 }

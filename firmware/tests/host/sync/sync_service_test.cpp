@@ -783,3 +783,20 @@ TEST_CASE("sync.revoked_device_with_a_large_outbox_is_not_paired") {
   CHECK(rig.has_log("sync: token refused: not paired"));
   CHECK(rig.get_marks().acked_seq == 0);
 }
+
+TEST_CASE("sync.a_reply_with_the_server_time_hands_it_on_once") {
+  SyncRig rig;
+  std::vector<int64_t> times;
+  rig.service->on_server_time = [&times](int64_t unix_ms, int64_t round_trip_ms) {
+    CHECK(round_trip_ms == 0);  // the demo server's replies take none
+    times.push_back(unix_ms);
+  };
+  rig.pair_and_sync();
+  CHECK(times.empty());  // no header, no call (D3)
+  const size_t before = rig.http.requests.size();
+  rig.http.next_server_time_ms = sync_test::kStartMs + 12'345;
+  rig.log_set();
+  rig.sync_now();
+  CHECK(rig.http.requests.size() - before >= 2);  // the push and the pull
+  CHECK(times == std::vector<int64_t>{sync_test::kStartMs + 12'345});
+}
