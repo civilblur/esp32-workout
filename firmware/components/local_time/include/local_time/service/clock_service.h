@@ -37,6 +37,9 @@ class ClockService {
   // Only from a reply known to be the server's: it outranks every other source.
   void apply_workout_server_time(int64_t unix_ms, int64_t round_trip_ms);
 
+  // true: the server's database changed under the pairing; false: the owner paired.
+  void require_server_proof(bool is_required) { (void)is_required; }
+
   bool is_known() const { return is_known_; }
   // Both servers failed with the link up and the clock still unknown.
   bool is_date_fallback_due() const { return is_link_up_ && !is_known_ && have_both_failed_; }

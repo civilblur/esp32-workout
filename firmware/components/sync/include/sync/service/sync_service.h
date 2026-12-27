@@ -62,6 +62,8 @@ class SyncService {
   shared::Result<void> unpair();  // forgets the token; the journal and its marks stay
 
   std::function<void()> on_status_changed;
+  // true: the server's database changed under this pairing; false: the owner paired. The app hands it to the clock.
+  std::function<void(bool is_needed)> on_server_proof_needed;
   // The server's time (X-Server-Time-Ms) of a genuine reply only, for the clock: an acked push or a pulled page of the
   // known database, or a pairing while none is known. Never an error, a refusal or a reply that doesn't parse.
   std::function<void(int64_t unix_ms, int64_t round_trip_ms)> on_server_time;

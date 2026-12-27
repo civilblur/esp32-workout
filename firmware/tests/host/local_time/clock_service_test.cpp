@@ -329,20 +329,77 @@ TEST_CASE("a server time within 5 min of a recent SNTP clock is taken") {
   CHECK(rig.log_lines.empty());
 }
 
-TEST_CASE("an SNTP answer guards the clock only when it set it or agreed with it, for 3 h") {
+TEST_CASE("an SNTP answer bounds the server's time for 3 h, also one that was ignored") {
   Rig rig;
   rig.service.start();
   rig.service.set_link_up(true);
   rig.service.apply_workout_server_time(utc(2026, 12, 5, 16, 0) * 1000 + 500, 0);
-  rig.sync_sntp(rig.get_read_ms() + 60'000);  // ignored, and it disagrees: no guard
+  rig.sync_sntp(rig.get_read_ms() + 60'000);  // ignored: the server is trusted
   rig.service.apply_workout_server_time(rig.get_read_ms() + 600'000, 0);
-  CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
-
-  rig.sync_sntp(rig.get_read_ms());  // ignored (the server is trusted), but it confirms the clock
-  rig.service.apply_workout_server_time(rig.get_read_ms() + 600'000, 0);
-  CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
 
   rig.clock.advance_s(3 * 3600);
   rig.service.apply_workout_server_time(rig.get_read_ms() + 600'000, 0);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
+}
+
+TEST_CASE("server times creeping away from one SNTP answer are refused past the bound") {
+  Rig rig;
+  rig.service.start();
+  rig.service.set_link_up(true);
+  const int64_t sntp_ms = utc(2026, 12, 5, 16, 0) * 1000 + 500;
+  rig.sync_sntp(sntp_ms);
+  for (int64_t step = 1; step <= 5; ++step) {
+    rig.clock.advance_s(60);
+    rig.service.apply_workout_server_time(sntp_ms + step * 60'000 + step * 300'000, 0);
+  }
+  CHECK(rig.system_time.set_unix_ms_calls == std::vector<int64_t>{sntp_ms, sntp_ms + 360'000});  // only the first
+}
+
+TEST_CASE("an SNTP answer far off a server-set clock wins") {
+  Rig rig;
+  rig.service.start();
+  rig.service.set_link_up(true);
+  const int64_t t_ms = utc(2026, 12, 5, 16, 0) * 1000 + 500;
+  rig.service.apply_workout_server_time(t_ms + 600'000, 0);  // the first source, and 10 minutes wrong
+  rig.sync_sntp(t_ms);
+  CHECK(rig.system_time.set_unix_ms_calls == std::vector<int64_t>{t_ms + 600'000, t_ms});
+  CHECK(rig.set_by.back() == ClockSetBy::sntp);
+  rig.service.apply_workout_server_time(t_ms + 600'000, 0);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
+  rig.sync_sntp(t_ms + 2'000);  // the server no longer outranks it
   CHECK(rig.system_time.set_unix_ms_calls.size() == 3);
+}
+
+TEST_CASE("after a database change the server's time waits for SNTP to agree") {
+  Rig rig;
+  rig.service.start();
+  rig.service.set_link_up(true);
+  const int64_t t_ms = utc(2026, 12, 5, 16, 0) * 1000 + 500;
+  rig.service.require_server_proof(true);
+  rig.service.apply_workout_server_time(t_ms, 0);
+  CHECK_FALSE(rig.service.is_known());
+  CHECK(rig.system_time.set_unix_ms_calls.empty());
+
+  rig.sync_sntp(t_ms);
+  rig.service.apply_workout_server_time(t_ms + 600'000, 0);  // disagrees: still unproven
+  rig.clock.advance_s(3 * 3600);
+  rig.service.apply_workout_server_time(rig.get_read_ms() + 2'000, 0);  // no recent SNTP answer
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
+
+  rig.sync_sntp(rig.get_read_ms());
+  rig.service.apply_workout_server_time(rig.get_read_ms() + 2'000, 0);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
+  rig.clock.advance_s(3 * 3600);  // proven: it needs SNTP no more
+  rig.service.apply_workout_server_time(rig.get_read_ms() + 2'000, 0);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 3);
+}
+
+TEST_CASE("pairing again ends the wait for proof") {
+  Rig rig;
+  rig.service.start();
+  rig.service.require_server_proof(true);
+  rig.service.require_server_proof(false);
+  rig.service.apply_workout_server_time(utc(2026, 12, 5, 16, 0) * 1000, 0);
+  CHECK(rig.service.is_known());
 }

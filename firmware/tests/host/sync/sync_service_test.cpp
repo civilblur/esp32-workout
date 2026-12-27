@@ -849,3 +849,23 @@ TEST_CASE("sync.a_pairing_reply_hands_on_the_time_only_with_no_database_known") 
   REQUIRE(rig.pair() == PairResult::paired);  // the database is known now, and a pairing reply names none
   CHECK(call_count == 1);
 }
+
+TEST_CASE("sync.a_database_change_under_the_pairing_asks_for_server_proof") {
+  SyncRig rig;
+  std::vector<bool> calls;
+  rig.service->on_server_proof_needed = [&calls](bool is_needed) { calls.push_back(is_needed); };
+  rig.pair_and_sync();
+  CHECK(calls == std::vector<bool>{false});
+  rig.server.restore(rig.server.take_snapshot());  // another db_id
+  rig.sync_now();
+  rig.advance(3'000);
+  CHECK(calls == std::vector<bool>{false, true});
+
+  // pairing with a server of another database: the owner's doing, its database is trusted
+  calls.clear();
+  rig.server.restore(rig.server.take_snapshot());  // another db_id
+  rig.server.pairing_code = sync_test::kCode;
+  REQUIRE(rig.pair() == PairResult::paired);
+  rig.advance(3'000);
+  CHECK(calls == std::vector<bool>{false});
+}
