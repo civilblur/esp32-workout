@@ -19,12 +19,12 @@ namespace home_assistant {
 // watcher "media"), maps its state (make_now_playing, make_volume_state, can_previous_track) and sends the
 // media_player service calls. Available only with a player set, Home Assistant connected and a state reported that is
 // not unavailable; otherwise get_state() is MediaState{}. on_changed fires only when what MUSIC shows changed (all of
-// MediaState but the position); on_position when only the position moved: each second while playing (the scheduler),
-// and on a report that moves it. The position is extrapolated from the latest report (media_position +
-// media_position_updated_at, a clock behind the report counting as 0 s), clamped to the duration when known. Next on
-// an idle or off media player sends play first and next once it plays (is_play_before_next). A failed call changes
-// nothing. Main loop only; the connection and the scheduler must outlive it (a tick left after it is freed does
-// nothing).
+// MediaState but the position); on_position when only the position moved: each second while playing (the scheduler;
+// only a value not told yet), and on a report that moves it. LOG OUT forgets the player's state. The position is
+// extrapolated from the latest report (media_position + media_position_updated_at, a clock behind the report counting
+// as 0 s), clamped to the duration when known. Next on an idle or off media player sends play first and next once it
+// plays (is_play_before_next). A failed call changes nothing. Main loop only; the connection and the scheduler must
+// outlive it (a tick left after it is freed does nothing).
 class HaMediaSource final : public media::MediaSource {
  public:
   // Reads connection.get_status() once; set_status carries it on (HaConnection::on_status_changed is not its own).
@@ -50,6 +50,7 @@ class HaMediaSource final : public media::MediaSource {
   bool is_playing() const { return is_available() && now_playing_.state == PlaybackState::playing; }
   int32_t get_position_s() const;
   void apply_entity_state(const EntityState& entity);
+  void forget_report();  // the player's state and a waiting next: none (a new player, a LOG OUT)
   // After anything that may change the state: on_changed or on_position against `before`, and the ticks.
   void tell_change(const media::MediaState& before);
   void refresh_ticks();
@@ -68,6 +69,7 @@ class HaMediaSource final : public media::MediaSource {
   VolumeState volume_;
   bool can_previous_ = false;
   bool is_ticking_ = false;
+  int32_t told_position_s_ = 0;  // the position last told (on_changed or on_position): a tick repeats none
   uint32_t tick_generation_ = 0;  // a tick posted under an older one does nothing
   // Play sent for a next (is_play_before_next): next once it plays, until this uptime.
   std::optional<int64_t> next_after_play_until_ms_;

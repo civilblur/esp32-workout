@@ -93,11 +93,7 @@ void HaMediaSource::set_player(std::optional<EntityOption> player) {
   const media::MediaState before = get_state();
   stop_watch();
   player_id_ = std::string{new_id};
-  has_report_ = false;
-  now_playing_ = {};
-  volume_ = {};
-  can_previous_ = false;
-  next_after_play_until_ms_.reset();
+  forget_report();
   if (!player_id_.empty()) {
     connection_.start_entity_watch(
         player_id_, [this](const EntityState& entity) { apply_entity_state(entity); }, kWatcher);
@@ -109,7 +105,18 @@ void HaMediaSource::set_status(HaStatus status) {
   if (status == status_) return;
   const media::MediaState before = get_state();
   status_ = status;
+  // A new login may reach another Home Assistant: the old state counts no more (a state kept through unreachable
+  // does, as an unchanged one is not sent again).
+  if (status_ == HaStatus::logged_out) forget_report();
   tell_change(before);
+}
+
+void HaMediaSource::forget_report() {
+  has_report_ = false;
+  now_playing_ = {};
+  volume_ = {};
+  can_previous_ = false;
+  next_after_play_until_ms_.reset();
 }
 
 bool HaMediaSource::is_available() const {
@@ -140,6 +147,7 @@ void HaMediaSource::apply_entity_state(const EntityState& entity) {
 void HaMediaSource::tell_change(const media::MediaState& before) {
   const media::MediaState after = get_state();
   refresh_ticks();
+  told_position_s_ = after.position_s;  // a redraw shows it too
   if (without_position(before) != without_position(after)) {
     const std::function<void()> changed = on_changed;  // the holder may change in the call
     if (changed) changed();
@@ -161,8 +169,11 @@ void HaMediaSource::post_tick() {
   scheduler_.post_delayed_job(kTickMs, [this, alive = std::weak_ptr<bool>(alive_), generation = tick_generation_] {
     if (alive.expired() || generation != tick_generation_) return;
     post_tick();  // first: what hears the tick may free this
+    const int32_t position_s = get_position_s();
+    if (position_s == told_position_s_) return;  // e.g. held at the duration while still playing
+    told_position_s_ = position_s;
     const std::function<void(int32_t)> moved = on_position;
-    if (moved) moved(get_position_s());
+    if (moved) moved(position_s);
   });
 }
 

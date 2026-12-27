@@ -26,7 +26,7 @@ constexpr const char* kPlayer = "media_player.k";
 // "Midnight City" by M83, playing at 134 of 243 s (reported at ten o'clock), volume 0.45; VOLUME_SET and
 // PREVIOUS_TRACK supported.
 EntityState make_song(const char* state = "playing", const char* position = "134",
-                      const char* updated_at = kTenOClock) {
+                      const char* updated_at = kTenOClock, const char* features = "20") {
   return {kPlayer,
           state,
           {{"media_title", "Midnight City"},
@@ -35,7 +35,7 @@ EntityState make_song(const char* state = "playing", const char* position = "134
            {"media_duration", "243"},
            {"media_position_updated_at", updated_at},
            {"volume_level", "0.45"},
-           {"supported_features", "20"}}};
+           {"supported_features", features}}};
 }
 
 // The Home Assistant media source over a fake connection (connected), its player media_player.k, the clock at ten
@@ -122,6 +122,30 @@ TEST_CASE("ha_media: status unreachable makes it unavailable, connected again br
   CHECK(f.changes == changes_before + 2);
 }
 
+TEST_CASE("ha_media: logged out forgets the player's state and a waiting next") {
+  SourceFixture f;
+  f.emit({kPlayer, "idle", {{"media_title", "One"}}});
+  f.source->next();  // play sent, next waiting
+  f.source->set_status(HaStatus::logged_out);
+  f.source->set_status(HaStatus::connected);  // a new login
+  CHECK_FALSE(f.source->get_state().is_available);  // not the old song: none reported since
+  f.emit({kPlayer, "playing", {{"media_title", "Other"}}});
+  CHECK(f.source->get_state().title == "Other");
+  CHECK(f.connection.calls.size() == 1);  // the waiting next was dropped
+}
+
+TEST_CASE("ha_media: a player without previous or volume_set says so") {
+  SourceFixture f;
+  f.emit(make_song());
+  const int changes_before = f.changes;
+  f.emit(make_song("playing", "134", kTenOClock, "0"));
+  const media::MediaState state = f.source->get_state();
+  CHECK(state.is_available);
+  CHECK_FALSE(state.can_previous);
+  CHECK_FALSE(state.can_set_volume);
+  CHECK(f.changes == changes_before + 1);  // only the abilities changed
+}
+
 TEST_CASE("ha_media: position tick does not call on_changed") {
   SourceFixture f;
   f.emit(make_song());
@@ -151,6 +175,14 @@ TEST_CASE("ha_media: the position ticks once a second while playing, not while p
   f.advance_s(5);
   CHECK(f.positions.empty());
   CHECK(f.source->get_state().position_s == 137);
+}
+
+TEST_CASE("ha_media: a tick at the duration tells the position once") {
+  SourceFixture f;
+  f.emit(make_song("playing", "240"));  // Home Assistant still says playing past the end
+  f.positions.clear();
+  f.advance_s(6);
+  CHECK(f.positions == std::vector<int32_t>{241, 242, 243});
 }
 
 TEST_CASE("ha_media: the ticks stop while Home Assistant is unreachable") {
