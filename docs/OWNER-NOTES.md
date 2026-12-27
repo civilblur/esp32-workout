@@ -106,4 +106,5 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   removed with `orca worktree rm` once its branch is merged. The test queue's own temporary job worktrees are the
   queue's and go when the job ends.
 - 2026-12-27: "let it auto stop the alarm after 10s": every rest alarm (the board's, the web's and the Home Assistant
-  speaker announcement) stops on its own 10 s after it starts; a tap stops it sooner.
+  speaker announcement) stops on its own 10 s after it starts; a tap stops it sooner. "and expose this as an option":
+  a setting (settings record `rest_alarm_stop_s`: 5, 10 default, 30, or 0 = until tapped) on the board and the web.
