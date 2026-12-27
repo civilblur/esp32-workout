@@ -183,6 +183,18 @@ void TrainingStore::hide_set(const journal::RecordId& set_id, journal::RecordTim
 
 void TrainingStore::set_session_variant(const journal::RecordId& session_id, int32_t variant_index,
                                         journal::RecordTime now, Done on_done) {
+  rewrite_session(session_id, [&](session::Session& session) { session.variant_index = variant_index; }, now,
+                  std::move(on_done));
+}
+
+void TrainingStore::set_session_rest(const journal::RecordId& session_id, const session::RestEnd& rest,
+                                     journal::RecordTime now, Done on_done) {
+  rewrite_session(session_id, [&](session::Session& session) { session.rest = rest; }, now, std::move(on_done));
+}
+
+void TrainingStore::rewrite_session(const journal::RecordId& session_id,
+                                    const std::function<void(session::Session&)>& change, journal::RecordTime now,
+                                    Done on_done) {
   if (is_writing()) {
     on_done(std::unexpected(shared::Error::busy));
     return;
@@ -193,11 +205,11 @@ void TrainingStore::set_session_variant(const journal::RecordId& session_id, int
     return;
   }
   session::Session session = *found;
-  session.variant_index = variant_index;
+  change(session);
   // A deleted session that a later set brought back is written as not hidden: hidden with this newer time, it would
   // drop those sets again (R22).
   const bool is_hidden = !is_session_counted(state_, session);
-  // The set's reserve, not an edit's: the switch goes with the logging, as the undo does.
+  // The set's reserve, not an edit's: the switch and `+1 MIN` go with the logging, as the undo does.
   write({journal::make_own_record(session_id, journal::RecordKind::session, now, is_hidden,
                                   session::encode_session_data(session))},
         journal::AppendKind::set, [on_done = std::move(on_done)](shared::Result<std::vector<journal::Record>> written) {

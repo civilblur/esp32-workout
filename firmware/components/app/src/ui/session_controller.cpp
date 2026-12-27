@@ -2,7 +2,6 @@
 #include "session_controller.h"
 
 #include <algorithm>
-#include <charconv>
 #include <ranges>
 #include <string_view>
 #include <utility>
@@ -19,7 +18,6 @@
 namespace app::ui {
 namespace {
 
-constexpr std::string_view kRestExtraKey = "rest_extra";  // "<set id> <seconds>"
 constexpr uint32_t kRestTickMs = 1000;
 constexpr uint32_t kWritePollMs = 100;
 constexpr int64_t kMinuteMs = 60'000;
@@ -34,20 +32,7 @@ SessionController::SessionController(const AppPorts& ports, const std::optional<
       variant_index_(variant_index),
       hold_off_until_ms_(hold_off_until_ms),
       hooks_(std::move(hooks)),
-      media_hold_(ports.media) {
-  // A rest made longer before a restart.
-  const auto stored = ports_.store.read_string(kRestExtraKey);
-  if (!stored) return;
-  const size_t space = stored->find(' ');
-  if (space == std::string::npos) return;
-  const auto id = journal::RecordId::parse_hex(stored->substr(0, space));
-  int32_t seconds = 0;
-  const char* end = stored->data() + stored->size();
-  if (id && std::from_chars(stored->data() + space + 1, end, seconds).ptr == end && seconds > 0) {
-    extra_set_id_ = *id;
-    extra_s_ = seconds;
-  }
-}
+      media_hold_(ports.media) {}
 
 SessionController::~SessionController() {
   *alive_ = false;
@@ -134,7 +119,7 @@ SessionController::Now SessionController::read() const {
   if (now.session_id) {
     // The sets are in the order they were logged.
     for (const session::LoggedSet& set : std::views::reverse(state.sets)) {
-      if (set.session_id != *now.session_id || set.is_hidden) continue;
+      if (set.session_id != *now.session_id || !history::is_set_counted(state, set)) continue;
       now.last = &set;
       break;
     }
@@ -188,6 +173,12 @@ int32_t SessionController::get_rest_s(const Now& now) const {
   return exercise != nullptr ? exercise->rest_s : 0;
 }
 
+// When the running rest ends; only with a last set.
+int64_t SessionController::get_rest_end_ms(const Now& now) const {
+  const session::Session* session = ports_.training.get_state().find_session(*now.session_id);
+  return session::get_rest_end_ms(session->rest, *now.last, get_rest_s(now));
+}
+
 session::ui::SessionView SessionController::make_view(const Now& now) {
   session::ui::SessionModelInput input;
   input.selected = find_selected(now);
@@ -210,8 +201,8 @@ session::ui::SessionView SessionController::make_view(const Now& now) {
     }
   }
   if (now.last != nullptr) {
-    const int32_t extra = extra_set_id_ == now.last->id ? extra_s_ : 0;
-    input.rest = session::get_rest(now.last->logged_at_ms, get_rest_s(now), extra, now.time.unix_ms);
+    const int64_t end_ms = get_rest_end_ms(now);
+    input.rest = session::get_rest(end_ms, session::get_rest_total_s(end_ms, *now.last), now.time.unix_ms);
   }
   input.error = error_;
   input.journal_state = ports_.training.get_status().state;
@@ -388,17 +379,20 @@ void SessionController::undo() {
   update();
 }
 
+// One new version of the session's record, so the web app counts to the same end; a refused write says so, as a set's.
 void SessionController::add_minute() {
   const Now now = read();
   if (now.last == nullptr) return;
-  if (extra_set_id_ != now.last->id) extra_s_ = 0;
-  extra_set_id_ = now.last->id;
-  extra_s_ += session::kRestStepS;
-  // A store that can't be written loses the minute only at a restart.
-  if (!ports_.store.write_string(kRestExtraKey, now.last->id.to_hex() + " " + std::to_string(extra_s_))) {
-    log("app: the longer rest was not saved");
-  }
-  update();
+  const session::Session* session = ports_.training.get_state().find_session(*now.session_id);
+  error_.reset();
+  ports_.training.set_session_rest(
+      *now.session_id, session::add_rest_step(session->rest, *now.last, get_rest_s(now)), now.time,
+      [this, alive = std::weak_ptr<bool>(alive_)](shared::Result<void> written) {
+        if (alive.expired()) return;
+        if (!written) return fail(written.error());
+        update();
+      });
+  update();  // LOG is inert while the write is in flight
 }
 
 void SessionController::open_how_to() {

@@ -70,6 +70,7 @@ class SessionController {
   Values get_values(const Now& now, const Item& item) const;
   const session::LoggedSet* find_last_of(const Now& now, const journal::RecordId& exercise_id) const;
   int32_t get_rest_s(const Now& now) const;
+  int64_t get_rest_end_ms(const Now& now) const;
   session::ui::SessionView make_view(const Now& now);
   void update();
   void add_media_bar();
@@ -111,8 +112,6 @@ class SessionController {
   std::optional<journal::RecordId> dumbbell_exercise_;  // whose weight it shows
   bool is_keeping_screen_on_ = false;  // set_kept_on(true) was called: the destructor lets go
   bool was_rest_over_ = false;         // the last update's rest had run out (the alert wakes once)
-  std::optional<journal::RecordId> extra_set_id_;  // the set whose rest +1 MIN made longer
-  int32_t extra_s_ = 0;
   uint32_t tick_ = 0;  // the newest posted tick; older ones do nothing
 };
 

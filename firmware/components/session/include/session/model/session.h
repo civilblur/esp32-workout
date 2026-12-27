@@ -9,6 +9,15 @@
 
 namespace session {
 
+// The rest end `+1 MIN` moved (GLOSSARY "Rest end"), the session record's `rest`: it counts only while `set_id` is the
+// session's last counted set.
+struct RestEnd {
+  journal::RecordId set_id;
+  int64_t ends_at_ms = 0;
+
+  bool operator==(const RestEnd&) const = default;
+};
+
 struct Session {
   journal::RecordId id;
   std::optional<journal::RecordId> routine_id;
@@ -18,6 +27,7 @@ struct Session {
   bool is_approximate = false;
   bool is_hidden = false;
   int64_t changed_at_ms = 0;  // the record's (R22)
+  std::optional<RestEnd> rest;
   std::string other_keys = "{}";
 
   bool operator==(const Session&) const = default;
