@@ -7,7 +7,7 @@
 
 #include "display/model/display_brightness.h"
 #include "display/ui/light_follow_views.h"
-#include "home_assistant/ui/entity_picker_page.h"
+#include "entity_picker_opening.h"
 #include "shared/model/error.h"
 
 namespace app::ui {
@@ -96,21 +96,15 @@ void ScreenSettingsController::write_choices(const std::function<void(display::H
 void ScreenSettingsController::open_picker(const home_assistant::PickerSpec& spec,
                                            std::optional<std::string> selected_id,
                                            std::function<void(std::optional<home_assistant::EntityOption>)> on_pick) {
-  const std::weak_ptr<bool> alive = alive_;
-  home_assistant::open_entity_picker(lv_screen_active(),
-                                     {.source = picker_source_,
-                                      .scheduler = ports_.scheduler,
-                                      .open_ha_page =
-                                          [this, alive] {
-                                            if (!alive.expired() && hooks_.open_home_assistant) {
-                                              hooks_.open_home_assistant();
-                                            }
-                                          }},
-                                     spec, std::move(selected_id),
-                                     [alive, on_pick = std::move(on_pick)](
-                                         std::optional<home_assistant::EntityOption> option) {
-                                       if (!alive.expired()) on_pick(std::move(option));
-                                     });
+  open_owned_picker(lv_screen_active(),
+                    {.source = picker_source_,
+                     .scheduler = ports_.scheduler,
+                     .alive = alive_,
+                     .open_ha_page =
+                         [this] {
+                           if (hooks_.open_home_assistant) hooks_.open_home_assistant();
+                         }},
+                    spec, std::move(selected_id), std::move(on_pick));
 }
 
 void ScreenSettingsController::pick_choice(const home_assistant::PickerSpec& spec,

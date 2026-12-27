@@ -97,7 +97,7 @@ void render_segments(const std::shared_ptr<PickerState>& state, const EntityPick
                              render(live);
                            });
                          },
-                         {}, true);
+                         {}, true, true);  // compact: 8 px beside the words, so five domains fit the row
 }
 
 void render_pinned(const std::shared_ptr<PickerState>& state, const EntityPickerView& view) {

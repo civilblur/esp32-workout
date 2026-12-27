@@ -21,19 +21,21 @@
 
 namespace trigger::ui {
 
-// A label's most (GLOSSARY "Trigger record": 16 characters; the keyboard types ASCII, so bytes and characters agree
-// for a typed label, and a default label is cut to 16 bytes on a character's edge).
-inline constexpr size_t kLabelMaxBytes = 16;
+// A label's most (GLOSSARY "Trigger record": 16 characters, counted as UTF-8 code points, so a web-made å or 跑 is one).
+inline constexpr size_t kLabelMaxChars = 16;
 
-// The label a picked entity gives: its name, cut at the last word boundary within kLabelMaxBytes (inside the word when
-// the first word alone is longer), trailing spaces dropped.
+// The characters (UTF-8 code points) of a label.
+size_t get_label_char_count(std::string_view label);
+
+// The label a picked entity gives: its name, cut at the last word boundary within kLabelMaxChars (inside the word,
+// on a character's edge, when the first word alone is longer), trailing spaces dropped.
 std::string make_default_label(std::string_view name);
 
 // Settings → HOME ASSISTANT's Trigger buttons value: None yet, 1 button, {0} buttons.
 std::string make_trigger_buttons_row_text(size_t count);
 
 // RUNS' picker: scripts, scenes, automations and buttons (kActionDomains) with their segments, no None (a button must
-// run something); only scripts and automations show their state (is_trigger_state_shown).
+// run something); only automations show their state, On / Off (is_trigger_state_shown).
 ::home_assistant::PickerSpec make_trigger_picker_spec();
 
 // ---- The trigger buttons page ----
@@ -45,6 +47,7 @@ struct TriggerListInput {
   std::vector<::home_assistant::EntityOption> names;
   ::home_assistant::HaStatus status = ::home_assistant::HaStatus::logged_out;
   bool is_auto_on = false;  // ha_settings.auto_workout_music
+  std::string not_saved;    // a refused write's line (settings::ui::get_not_saved_text); empty: none
 };
 
 struct TriggerRow {
@@ -56,6 +59,7 @@ struct TriggerRow {
 struct TriggerListView {
   std::string title;  // Trigger buttons
   std::string back;
+  std::string not_saved;  // warn, at the top: the auto switch's change was refused; empty: none
   std::string log_in_line;    // logged out: Log in to Home Assistant first; empty: none
   std::string log_in_action;  // LOG IN, under it
   std::vector<TriggerRow> rows;
@@ -97,17 +101,19 @@ bool is_trigger_dirty(const TriggerDraft& draft);
 bool can_save_trigger(const TriggerDraft& draft);  // something changed and Runs is set
 // RUNS picked: the entity, and the label follows it when it is empty or still the old entity's default label.
 void pick_trigger_entity(TriggerDraft& draft, const ::home_assistant::EntityOption& entity);
-// LABEL typed (cut to kLabelMaxBytes); an emptied field takes the entity's default label again.
+// LABEL typed (cut to kLabelMaxChars); an emptied field takes the entity's default label again.
 void set_trigger_label(TriggerDraft& draft, std::string_view label);
 
 struct TriggerEditInput {
   // The other button that is the workout music now (find_workout_music, not this one); none: no other.
   std::optional<TriggerButton> other_workout_music;
   bool is_auto_on = false;
+  std::string not_saved;  // a refused save or delete's line (settings::ui::get_not_saved_text); empty: none
 };
 
 struct TriggerEditView {
   std::string back;
+  std::string not_saved;  // warn, under the header: SAVE or DELETE was refused, the edits stay; empty: none
   std::string unsaved;  // UNSAVED CHANGES, shown while is_dirty
   std::string save;
   bool is_dirty = false;
@@ -115,6 +121,7 @@ struct TriggerEditView {
   std::string title;  // the label, or New trigger button
   std::string label_label;  // Label
   std::string label_value;  // the label, or Named after what it runs
+  bool is_label_hint = false;  // the value in the hint style: none yet, or the default that follows Runs
   std::string runs_label;   // Runs
   std::string runs_value;   // the entity's name (its id when not known), or Not set
   std::string workout_title;  // Workout music
@@ -151,15 +158,18 @@ inline constexpr uint32_t kTapFailedMs = 4'000;
 // network_unreachable; none when connected.
 std::optional<shared::Error> get_offline_tap_error(::home_assistant::HaStatus status);
 
-// The words of a tap: Sending… (dim), Done, or why it failed in warn: Can't reach Home Assistant (no connection, no
-// answer in 10 s), Home Assistant couldn't run it (refused, or no action), Log in to Home Assistant first.
+// The words of a tap: Sending… (dim), Done, or why it failed: in warn Can't reach Home Assistant (not connected, the
+// socket dropped), Home Assistant didn't answer (connected, no answer in 10 s: timed_out), Home Assistant couldn't
+// run it (refused, or no action); dim Log in to Home Assistant first (a to-do, not a fault).
 media::ui::TapWords make_tap_words(const TriggerTapState& tap);
 
 // MUSIC's TRIGGERS from the buttons shown: the workout music one with the music glyph, dim while Home Assistant is not
-// connected, the tapped one in its phase.
+// connected, each tapped one in its own phase (taps: one per button, the latest last); the line says the latest shown
+// tap's words.
 media::ui::TriggersView make_triggers_view(const std::vector<TriggerButton>& buttons,
                                            const std::optional<journal::RecordId>& workout_music_id,
-                                           const TriggerTapState& tap, ::home_assistant::HaStatus status);
+                                           const std::vector<TriggerTapState>& taps,
+                                           ::home_assistant::HaStatus status);
 // The media bar's WORKOUT MUSIC button: none marked, none shown.
 media::ui::WorkoutMusicView make_workout_music_view(const std::optional<TriggerButton>& workout_music,
                                                     const TriggerTapState& tap, ::home_assistant::HaStatus status);

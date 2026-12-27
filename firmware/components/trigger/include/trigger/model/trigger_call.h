@@ -8,8 +8,9 @@
 
 namespace trigger {
 
-// Whether a picker row shows the entity's state: only scripts and automations have a state worth reading (on/off);
-// scenes and buttons hold the time they last ran.
+// Whether a picker row shows the entity's state: only automations have one worth reading (On / Off: enabled). A
+// script's Off only means "not running now" and reads as disabled (UX 6c-5b finding 10); scenes and buttons hold the
+// time they last ran.
 bool is_trigger_state_shown(std::string_view entity_id);
 
 // script/scene → turn_on, automation → trigger, button/input_button → press; unsupported for other domains.

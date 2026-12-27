@@ -64,6 +64,7 @@ class SettingsController {
   void open_picker(const home_assistant::PickerSpec& spec, std::optional<std::string> selected_id,
                    std::function<void(std::optional<home_assistant::EntityOption>)> on_pick);
   void log_choice(std::string_view line) const;  // never an entity's name
+  std::function<void(shared::Result<void>)> make_ha_written();  // a Notify or Music player save's answer
 
   AppPorts ports_;
   HaSettingsController& ha_settings_;
@@ -76,6 +77,7 @@ class SettingsController {
   uint32_t sent_ = 0;    // the number being written or written
   uint32_t timer_ = 0;   // the newest posted write; older ones do nothing
   bool has_failed_ = false;
+  bool has_ha_failed_ = false;  // the last Notify or Music player pick was refused
   int32_t kept_scroll_ = 0;
 };
 

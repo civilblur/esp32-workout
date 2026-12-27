@@ -98,14 +98,14 @@ TEST_CASE("trigger service: Home Assistant's error answer is remote_rejected") {
   CHECK(f.results[0].error() == shared::Error::remote_rejected);
 }
 
-TEST_CASE("trigger service: no answer within 10 s is unreachable, a late answer is ignored") {
+TEST_CASE("trigger service: no answer within 10 s is timed_out, a late answer is ignored") {
   TriggerFixture f;
   f.run("script.x");
   f.scheduler.advance_ms(9999);
   CHECK(f.results.empty());
   f.scheduler.advance_ms(1);
   REQUIRE(f.results.size() == 1);
-  CHECK(f.results[0].error() == shared::Error::network_unreachable);
+  CHECK(f.results[0].error() == shared::Error::timed_out);  // connected, no answer: not "can't reach"
   f.connection.answer_call({});
   CHECK(f.results.size() == 1);
 }
@@ -132,15 +132,40 @@ TEST_CASE("auto workout music: nothing when off in settings or no button is the 
   CHECK(f.store.get_write_count() == 0);
 }
 
-TEST_CASE("auto workout music: skipped for the session when Home Assistant is not connected") {
+TEST_CASE("auto workout music: Home Assistant not connected fails at once, not run later") {
   TriggerFixture f;
   f.connection.status = home_assistant::HaStatus::unreachable;
   const history::TrainingState state = make_music_state();
-  f.service.run_auto_workout_music(make_id(7), make_settings(true), state);
+  std::vector<std::string> sent;
+  std::vector<shared::Result<void>> answers;
+  const auto on_sent = [&sent](const trigger::TriggerButton& button) { sent.push_back(button.label); };
+  const auto on_done = [&answers](const trigger::TriggerButton&, shared::Result<void> result) {
+    answers.push_back(result);
+  };
+  f.service.run_auto_workout_music(make_id(7), make_settings(true), state, on_sent, on_done);
+  CHECK(sent == std::vector<std::string>{"Music"});  // the bar shows it as a tap (R44)
+  REQUIRE(answers.size() == 1);
+  CHECK(answers[0].error() == shared::Error::network_unreachable);
   f.connection.set_status(home_assistant::HaStatus::connected);
   f.scheduler.advance_ms(60'000);
-  f.service.run_auto_workout_music(make_id(7), make_settings(true), state);
-  CHECK(f.connection.calls.empty());
+  f.service.run_auto_workout_music(make_id(7), make_settings(true), state, on_sent, on_done);
+  CHECK(f.connection.calls.empty());  // once per session id, also when it failed
+  CHECK(sent.size() == 1);
+}
+
+TEST_CASE("auto workout music: the answer reaches on_done") {
+  TriggerFixture f;
+  std::vector<shared::Result<void>> answers;
+  f.service.run_auto_workout_music(make_id(7), make_settings(true), make_music_state(), {},
+                                   [&answers](const trigger::TriggerButton& button, shared::Result<void> result) {
+                                     CHECK(button.entity_id == "script.workout_playlist");
+                                     answers.push_back(result);
+                                   });
+  REQUIRE(f.connection.calls.size() == 1);
+  CHECK(answers.empty());  // nothing done before the answer
+  f.connection.answer_call({});
+  REQUIRE(answers.size() == 1);
+  CHECK(answers[0].has_value());
 }
 
 namespace {

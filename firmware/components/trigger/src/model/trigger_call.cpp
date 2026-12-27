@@ -6,7 +6,7 @@
 namespace trigger {
 
 bool is_trigger_state_shown(std::string_view entity_id) {
-  return entity_id.starts_with("script.") || entity_id.starts_with("automation.");
+  return entity_id.starts_with("automation.");  // a script's Off only means "not running now"
 }
 
 shared::Result<home_assistant::ServiceCall> make_trigger_call(std::string_view entity_id) {

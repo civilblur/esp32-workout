@@ -36,7 +36,7 @@ class MusicController {
   void update();
   media::ui::MediaView make_view() const;
   media::ui::TriggersView make_triggers();
-  void tap_trigger(size_t index);
+  void tap_trigger(const journal::RecordId& id);
 
   AppPorts ports_;
   const HaSettingsController& ha_settings_;

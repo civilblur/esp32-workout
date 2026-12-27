@@ -14,37 +14,44 @@
 //   trigger.list.empty               `none`: No trigger buttons yet, ADD the main action, the switch can't turn on
 //   trigger.list.logged_out          `logged out`: the line and LOG IN above the dim rows (ids), no ADD
 //   trigger.edit.new                 TriggerEdit.dc.html `new`: Not set, SAVE off, Currently Gym playlist
-//   trigger.edit.runs_picker         RUNS: the action entities, scenes and buttons without a state, no None
+//   trigger.edit.runs_picker         RUNS: the action entities, only automations with a state, no None; the five
+//                                    segments fit the row
 //   trigger.edit.picked              `picked`: Evening lights picked, the label from it, UNSAVED CHANGES
 //   trigger.edit.saved               SAVE: a third record, order 2; back on the list
 //   trigger.edit.filled              `filled`: Shuffle playlist's page
-//   trigger.edit.label               LABEL: the keyboard page, a longer label typed stops at 16; DONE: the page
-//                                    has it, unsaved
+//   trigger.edit.label               LABEL: the keyboard page with its 0/16 count, a longer label typed stops at
+//                                    16 (16/16); DONE: the page has it, unsaved, in the label colour
 //   trigger.edit.workout             `changed`: the switch on, Instead of Gym playlist; saved, the other unmarked
 //   trigger.edit.discard             BACK with changes: Discard changes?
 //   trigger.edit.confirm             `confirm`: Delete Shuffle playlist? It stays in Home Assistant.
 //   trigger.edit.confirm_workout     `confirm workout`: auto workout music on, the workout music button
 //   trigger.edit.deleted             DELETE: hidden, off the list
+//   trigger.edit.save_failed         a full journal: a refused Notify pick, auto switch and DELETE each say so where
+//                                    they were made; SAVE refused: the page keeps its edits and says why
 //   music.triggers                   Music.dc.html `playing` with TRIGGERS
-//   music.triggers.sending           `sending`: GYM PLAYLIST held, Sending…; a second tap sends nothing
+//   music.triggers.sending           `sending`: GYM PLAYLIST held, Sending…; a second tap on it sends nothing,
+//                                    SHUFFLE PLAYLIST still sends on its own
 //   music.triggers.done              `done`: the check, Done; idle again after 2 s
-//   music.triggers.failed            `failed`: no answer in 10 s: the warning glyph, Can't reach Home Assistant
+//   music.triggers.failed            `failed`: connected, no answer in 10 s: the warning glyph, Home Assistant
+//                                    didn't answer
 //   music.triggers.three             `three buttons`: 168 px each, the row scrolls
 //   music.triggers.unreachable       `unreachable`: Can't reach Home Assistant in the song's place, the buttons dim;
 //                                    a tap says why at once, nothing sent
-//   music.triggers.logged_out        `logged out`: Log in to Home Assistant first; the tap says so
+//   music.triggers.logged_out        `logged out`: Log in to Home Assistant first; the tap says so, dim too
 //   music.ha_player                  Home Assistant's player (the media source the device has): playing, the time
 //                                    ticks without a redraw; Home Assistant gone: Can't reach Home Assistant
 //   music.no_previous                `no previous`: the button hidden, its place kept
-//   music.fixed_volume               `fixed volume`: the segments off, 45 % dim, a tap sets nothing
+//   music.fixed_volume               `fixed volume`: the segments lit dim up to 45 %, 45 % dim, a tap sets nothing
 //   session.media.workout_music      SessionSet.dc.html `idle`: the WORKOUT MUSIC button at the bar's end
 //   session.media.workout_music_sending  `sending`: Gym playlist / Sending…
 //   session.media.workout_music_done     `done`
-//   session.media.workout_music_failed   `failed`: Can't reach Home Assistant in warn
+//   session.media.workout_music_failed   `failed`: connected, no answer: Home Assistant didn't answer in warn
 //   session.media.workout_music_unreachable  `unreachable`: the warn line, the button dim
 //   session.media.workout_music_none     `none marked`: no button
 //   session.media.auto_workout_music     auto workout music on: the first set of a new session runs it once, the
-//                                        second set does not
+//                                        bar shows Gym playlist / Sending… then Done (R44); the second set does not
+//   session.media.auto_workout_music_unreachable  Home Assistant away at the first set: the bar says Can't reach
+//                                        Home Assistant, nothing sent, not tried again
 #include <algorithm>
 #include <optional>
 #include <string>
@@ -68,6 +75,7 @@
 #include "trigger/model/trigger_record.h"
 #include "ui_kit/icons.h"
 #include "ui_kit/keyboard_keys.h"
+#include "ui_kit/text_case.h"
 #include "ui_kit/widgets.h"
 
 namespace sim {
@@ -82,6 +90,43 @@ void expect(bool is_ok, const std::string& what) {
 bool is_shown(std::string_view text) { return app::find_label_centre(text).has_value(); }
 void expect_text(std::string_view text) { expect(is_shown(text), "no '" + std::string(text) + "'"); }
 void expect_no_text(std::string_view text) { expect(!is_shown(text), "'" + std::string(text) + "' shows"); }
+
+// Every visible label whose text is exactly `text`, on the active screen and the top layer, in tree order.
+// (As shown: the label, button and title roles show it upper case, as app::find_label_centre knows.)
+void collect_labels(lv_obj_t* obj, std::string_view text, std::vector<lv_obj_t*>& found) {
+  if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return;
+  if (lv_obj_check_type(obj, &lv_label_class)) {
+    const std::string_view shown = lv_label_get_text(obj);
+    if (shown == text || shown == ui_kit::to_upper_latin1(text)) found.push_back(obj);
+  }
+  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
+    collect_labels(lv_obj_get_child(obj, static_cast<int32_t>(index)), text, found);
+  }
+}
+std::vector<lv_obj_t*> find_labels(std::string_view text) {
+  std::vector<lv_obj_t*> found;
+  collect_labels(lv_screen_active(), text, found);
+  collect_labels(lv_layer_top(), text, found);
+  return found;
+}
+
+lv_area_t area_of(lv_obj_t* obj) {
+  lv_area_t area;
+  lv_obj_get_coords(obj, &area);
+  return area;
+}
+
+bool has_color(lv_obj_t* label, lv_color_t color) {
+  return lv_color_eq(lv_obj_get_style_text_color(label, LV_PART_MAIN), color);
+}
+
+// A button page's value row's value label (trigger_pages' add_value_row: the title's column, then the value).
+lv_obj_t* get_row_value(std::string_view title) {
+  const std::vector<lv_obj_t*> titles = find_labels(title);
+  if (titles.empty()) return nullptr;
+  lv_obj_t* row = lv_obj_get_parent(lv_obj_get_parent(titles.front()));
+  return row != nullptr && lv_obj_get_child_count(row) > 1 ? lv_obj_get_child(row, 1) : nullptr;
+}
 
 void settle(int64_t ms = 20) {
   advance_sim_app(ms);
@@ -172,11 +217,13 @@ struct Start {
   HaChoice choice = {};
   std::vector<journal::Record> triggers = {make_gym(), make_shuffle()};
   std::optional<int32_t> running_minutes_ago = {};
+  bool is_journal_full = false;  // every save refused (no room)
 };
 
 AppStart make_start(const Start& start) {
   AppStart app{.has_media = start.has_media,
                .running_minutes_ago = start.running_minutes_ago,
+               .is_journal_full = start.is_journal_full,
                .ha = {.is_logged_in = start.is_logged_in, .is_reachable = start.is_reachable}};
   app.extra_records = start.triggers;
   app.extra_records.push_back(make_ha_settings(start.choice));
@@ -274,6 +321,13 @@ void open_notify_logged_out() {
   expect_text("Log in");
   expect_text("Gets the reminder and heads-up, once a day each.");
   expect_no_text("Search");
+  // The intro keeps its own gap above the list with the search part hidden (UX 13): the list state's 16 px.
+  const std::vector<lv_obj_t*> intro = find_labels("Gets the reminder and heads-up, once a day each.");
+  const std::vector<lv_obj_t*> none = find_labels("None");
+  if (!intro.empty() && !none.empty()) {
+    const int32_t gap = area_of(none.back()).y1 - area_of(intro.back()).y2;
+    expect(gap >= 16, "the intro is " + std::to_string(gap) + " px above None");
+  }
 }
 
 void open_music_player_picker() {
@@ -383,8 +437,17 @@ void open_runs_picker() {
   expect_text("Open blinds");
   expect_text("Restart speaker");
   expect_no_text("None");
-  expect_text("On");  // the automation's state; a scene's and a button's are not shown
+  expect_text("On");  // the automation's state; a script's, a scene's and a button's are not shown
+  expect_no_text("Off");
   expect_no_text("Unknown");
+  // The five segments fit inside the layer's row, BUTTON whole (UX 2).
+  const std::vector<lv_obj_t*> button = find_labels("Button");
+  expect(!button.empty(), "no Button segment");
+  if (!button.empty()) {
+    const int32_t right = area_of(button.back()).x2;
+    expect(right <= lv_display_get_horizontal_resolution(nullptr) - 28,
+           "the Button segment ends at x " + std::to_string(right));
+  }
 }
 
 void open_picked() {
@@ -393,6 +456,9 @@ void open_picked() {
   expect_text("Evening lights");
   expect_text("Unsaved changes");
   expect_no_text("Not set");
+  // The label from Runs follows it by itself: the hint's colour, not the label colour (UX 11).
+  lv_obj_t* value = get_row_value("Label");
+  expect(value != nullptr && !has_color(value, ui_kit::kColorLabel), "the default label is in the label colour");
   check_page("trigger edit picked");
 }
 
@@ -431,10 +497,15 @@ void open_label() {
   open_button({}, "Shuffle playlist");
   tap("Label");
   expect_text("Shuffle playlist");  // the field starts with the label
+  expect_text("16/16");
   std::vector<SimStep> steps;
   for (int count = 0; count < 16; ++count) {
     steps.push_back({.tap_key = std::string(ui_kit::kKeyBackspace), .wait_ms = 20});
   }
+  run_sim_walk(steps);
+  settle();
+  expect_text("0/16");
+  steps.clear();
   steps.push_back({.tap_key = std::string(ui_kit::kKeyShift), .wait_ms = 20});  // a capital, one key long
   steps.push_back({.type_text = "L", .wait_ms = 20});
   steps.push_back({.type_text = "iving room lights", .wait_ms = 100});
@@ -442,12 +513,16 @@ void open_label() {
   settle();
   expect_text("Living room ligh");  // the keyboard stops at 16
   expect_no_text("Living room lights");
+  expect_text("16/16");
   check_page("trigger edit label typing");
   const SimStep done{.tap_key = "Done", .wait_ms = 100};
   run_sim_walk(std::span<const SimStep>(&done, 1));
   settle();
   expect_text("Living room ligh");
   expect_text("Unsaved changes");
+  // The owner's own label in the label colour; a default one stays in the hint's (UX 11).
+  lv_obj_t* own = get_row_value("Label");
+  expect(own != nullptr && has_color(own, ui_kit::kColorLabel), "the own label is not in the label colour");
   check_page("trigger edit label");
 }
 
@@ -501,6 +576,38 @@ void open_deleted() {
   check_page("trigger edit deleted");
 }
 
+// A full journal: each refused write says so where it was made (I1, UX 4).
+void open_save_failed() {
+  open_ha_section({.choice = {.has_notify = true}, .is_journal_full = true});
+  tap("Notify", kAnswerMs);
+  tap("Kitchen tablet", 300);
+  expect(get_stored_settings().notify_action == std::optional<std::string>("notify.mobile_app_phone"),
+         "the refused pick is stored");
+  expect_text("Not saved. Try again");  // under HOME ASSISTANT
+  expect_text("Phone");                 // the row shows the record's again
+  tap("Trigger buttons", kAnswerMs);
+  expect_no_text("Not saved. Try again");
+  tap("Play workout music when a session starts", 300);
+  expect(!get_stored_settings().auto_workout_music, "the refused switch is stored");
+  expect_text("Not saved. Try again");
+  tap("Shuffle playlist", 100);
+  expect_no_text("Not saved. Try again");
+  tap("Delete trigger button", 100);
+  tap("Delete", 300);
+  expect(get_stored_triggers().size() == 2, "the refused delete hid the button");
+  expect_text("Not saved. Try again");
+  expect_text("Delete trigger button");  // still the button's page
+  tap("Workout music", 100);
+  tap("Save", 300);
+  expect_text("Not saved. Try again");
+  expect_text("Unsaved changes");
+  expect_text("Instead of Gym playlist");  // the edits stay
+  expect(!get_stored_triggers().empty() && !get_stored_triggers()[1].is_workout_music, "the refused save is stored");
+  const std::vector<lv_obj_t*> line = find_labels("Not saved. Try again");
+  expect(!line.empty() && has_color(line.back(), ui_kit::kColorWarn), "the line is not in warn");
+  check_page("trigger edit save failed");
+}
+
 // ---- MUSIC ----
 
 void open_music(const Start& start) {
@@ -528,6 +635,11 @@ void open_music_sending() {
     expect(get_sim_home_assistant()->get_service_calls()[0] == "script.turn_on script.workout_playlist",
            "the call is " + get_sim_home_assistant()->get_service_calls()[0]);
   }
+  // The other button sends on its own (UX 7).
+  tap("SHUFFLE PLAYLIST", 100);
+  expect(count_calls() == 2, std::to_string(count_calls()) + " calls after the second button, not 2");
+  expect(find_sim_tap_target("SHUFFLE PLAYLIST") == nullptr, "the second held button takes a tap");
+  expect_text("Sending…");
   check_tab("music triggers sending");
 }
 
@@ -552,7 +664,15 @@ void open_music_failed() {
   expect_text("Sending…");
   advance_sim_app(10'100);
   settle();
-  expect_text("Can't reach Home Assistant");
+  expect_text("Home Assistant didn't answer");  // connected: not "can't reach" (UX 5)
+  expect_no_text("Can't reach Home Assistant");
+  // Failed shows 4 s, then idle.
+  advance_sim_app(4'100);
+  settle();
+  expect_no_text("Home Assistant didn't answer");
+  tap("GYM PLAYLIST", 100);
+  advance_sim_app(10'100);
+  settle();
   check_tab("music triggers failed");
 }
 
@@ -578,6 +698,10 @@ void open_music_logged_out() {
   expect_text("Log in to Home Assistant first");
   tap("GYM PLAYLIST", 100);
   expect(count_calls() == 0, "a call was sent while logged out");
+  // The TRIGGERS line says it too, dim like the song's place (UX 8): the last of the two.
+  const std::vector<lv_obj_t*> said = find_labels("Log in to Home Assistant first");
+  expect(said.size() == 2, std::to_string(said.size()) + " lines say log in, not 2");
+  if (!said.empty()) expect(!has_color(said.back(), ui_kit::kColorWarn), "the TRIGGERS line is in warn");
   check_tab("music triggers logged out");
 }
 
@@ -677,7 +801,7 @@ void open_bar_failed() {
   tap(ui_kit::kIconQueueMusic, 100);
   advance_sim_app(10'100);
   settle();
-  expect_text("Can't reach Home Assistant");
+  expect_text("Home Assistant didn't answer");
   expect_text("Gym playlist");
 }
 
@@ -697,16 +821,36 @@ void open_auto_workout_music() {
   start_sim_app(make_start({.choice = {.is_auto_on = true}}));
   tap("Routine B");
   expect(count_calls() == 0, "a call before any set");
-  tap("Log set 1", kAnswerMs);
+  get_sim_home_assistant()->reply_delay_ms = 5'000;  // the answer comes after the second set, within 10 s
+  tap("Log set 1", 100);
   expect(count_calls() == 1, std::to_string(count_calls()) + " calls after the first set, not 1");
   if (count_calls() > 0) {
     expect(get_sim_home_assistant()->get_service_calls()[0] == "script.turn_on script.workout_playlist",
            "the first set ran " + get_sim_home_assistant()->get_service_calls()[0]);
   }
+  // The bar shows the run as a WORKOUT MUSIC tap (R44).
+  expect_text("Gym playlist");
+  expect_text("Sending…");
   advance_sim_app(1'200);  // LOG's hold-off
   settle();
-  tap("Log set 2", kAnswerMs);
+  tap("Log set 2", 100);
   expect(count_calls() == 1, "the second set ran it again");
+  // The shot: the answer, Done (shown 2 s).
+  for (int step = 0; step < 500 && !is_shown("Done"); ++step) advance_sim_app(50);
+  settle();
+  expect_text("Done");
+  expect_no_text("Sending…");
+}
+
+// Home Assistant away at the first set: the bar says why, once; nothing sent, not tried again (R44).
+void open_auto_workout_music_unreachable() {
+  start_sim_app(make_start({.is_reachable = false, .choice = {.is_auto_on = true}}));
+  wait_unreachable();
+  tap("Routine B");
+  tap("Log set 1", 100);
+  expect(count_calls() == 0, "a call was sent to an unreachable Home Assistant");
+  expect_text("Gym playlist");
+  expect_text("Can't reach Home Assistant");  // not tried again: TriggerService's host test (once per session id)
 }
 
 }  // namespace
@@ -735,6 +879,7 @@ void add_sim_scenarios_triggers(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "trigger.edit.confirm", open_confirm);
   add_sim_scenario(scenarios, "trigger.edit.confirm_workout", open_confirm_workout);
   add_sim_scenario(scenarios, "trigger.edit.deleted", open_deleted);
+  add_sim_scenario(scenarios, "trigger.edit.save_failed", open_save_failed);
   add_sim_scenario(scenarios, "music.triggers", open_music_triggers);
   add_sim_scenario(scenarios, "music.triggers.sending", open_music_sending);
   add_sim_scenario(scenarios, "music.triggers.done", open_music_done);
@@ -752,6 +897,7 @@ void add_sim_scenarios_triggers(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.media.workout_music_unreachable", open_bar_unreachable);
   add_sim_scenario(scenarios, "session.media.workout_music_none", open_bar_none);
   add_sim_scenario(scenarios, "session.media.auto_workout_music", open_auto_workout_music);
+  add_sim_scenario(scenarios, "session.media.auto_workout_music_unreachable", open_auto_workout_music_unreachable);
 }
 
 }  // namespace sim

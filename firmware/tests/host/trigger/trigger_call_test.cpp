@@ -3,8 +3,8 @@
 
 #include <doctest/doctest.h>
 
-TEST_CASE("is_trigger_state_shown only for scripts and automations") {
-  CHECK(trigger::is_trigger_state_shown("script.shuffle"));
+TEST_CASE("is_trigger_state_shown only for automations") {
+  CHECK_FALSE(trigger::is_trigger_state_shown("script.shuffle"));  // Off only means not running now (UX 10)
   CHECK(trigger::is_trigger_state_shown("automation.lights"));
   CHECK_FALSE(trigger::is_trigger_state_shown("scene.evening"));
   CHECK_FALSE(trigger::is_trigger_state_shown("button.doorbell"));

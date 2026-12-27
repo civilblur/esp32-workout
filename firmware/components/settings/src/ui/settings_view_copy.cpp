@@ -91,7 +91,8 @@ SettingsView make_settings_view(const SettingsInput& input) {
                            .rows = {make_link_row(RowId::notify, CopyId::ha_notify, input.ha.notify),
                                     make_link_row(RowId::music_player, CopyId::ha_music_player, input.ha.music_player),
                                     make_link_row(RowId::trigger_buttons, CopyId::trigger_buttons,
-                                                  input.ha.trigger_buttons)}});
+                                                  input.ha.trigger_buttons)},
+                           .notice = input.ha.has_failed ? get_not_saved_text(input.journal_state) : std::string()});
   view.sections.push_back(
       {.label = get_text(CopyId::settings_connections),
        .rows = {make_link_row(RowId::wifi, CopyId::setup_wifi_title,

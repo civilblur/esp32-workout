@@ -66,7 +66,22 @@ TEST_CASE("trigger views: the default label is the entity's name cut at a word b
   // Never half a character: "Kök" holds a two-byte ö.
   const std::string label = trigger::ui::make_default_label("Köksfläkt i köket");
   CHECK(label == "Köksfläkt i");
-  CHECK(trigger::ui::make_default_label("Ööööööööööööö").size() == 16);
+}
+
+TEST_CASE("trigger views: the label's 16 are characters, not bytes (å, ä, ö, CJK)") {
+  CHECK(trigger::ui::make_default_label("Ööööööööööööö") == "Ööööööööööööö");  // 13 characters, 26 bytes: whole
+  CHECK(trigger::ui::make_default_label("Träningsmusik år") == "Träningsmusik år");  // 16 characters, 18 bytes
+  CHECK(trigger::ui::make_default_label("Träningsmusik året") == "Träningsmusik");  // 18: a word boundary
+  CHECK(trigger::ui::make_default_label("健身音乐") == "健身音乐");
+  // 17 CJK characters and no space: cut inside the word, after 16 whole characters.
+  CHECK(trigger::ui::make_default_label("跑步音乐播放列表健身房晨练歌单合集") == "跑步音乐播放列表健身房晨练歌单合");
+  CHECK(trigger::ui::get_label_char_count("Träningsmusik år") == 16);
+  CHECK(trigger::ui::get_label_char_count("健身音乐") == 4);
+  TriggerDraft draft = trigger::ui::start_trigger_draft(std::nullopt, {});
+  trigger::ui::set_trigger_label(draft, "ÅÄÖåäöÅÄÖåäöÅÄÖåä");  // 17
+  CHECK(draft.button.label == "ÅÄÖåäöÅÄÖåäöÅÄÖå");
+  trigger::ui::set_trigger_label(draft, "跑步音乐播放列表健身房晨练歌单合集");
+  CHECK(draft.button.label == "跑步音乐播放列表健身房晨练歌单合");
 }
 
 TEST_CASE("trigger views: Settings' Trigger buttons value") {
@@ -75,14 +90,14 @@ TEST_CASE("trigger views: Settings' Trigger buttons value") {
   CHECK(trigger::ui::make_trigger_buttons_row_text(2) == "2 buttons");
 }
 
-TEST_CASE("trigger views: RUNS lists the action domains, no None, states of scripts and automations only") {
+TEST_CASE("trigger views: RUNS lists the action domains, no None, states of automations only") {
   const home_assistant::PickerSpec spec = trigger::ui::make_trigger_picker_spec();
   CHECK(spec.title == "Runs");
   CHECK(spec.domains.size() == home_assistant::kActionDomains.size());
   CHECK_FALSE(spec.pinned_label.has_value());
   CHECK(spec.shows_states);
   REQUIRE(spec.is_state_shown);
-  CHECK(spec.is_state_shown("script.x"));
+  CHECK_FALSE(spec.is_state_shown("script.x"));  // Off would read as disabled (UX 10)
   CHECK(spec.is_state_shown("automation.x"));
   CHECK_FALSE(spec.is_state_shown("scene.x"));
   CHECK_FALSE(spec.is_state_shown("button.x"));
@@ -250,8 +265,13 @@ TEST_CASE("trigger views: a tap's words") {
   CHECK(trigger::ui::make_tap_words(tap).text == "Home Assistant couldn't run it");
   tap.error = shared::Error::unsupported;
   CHECK(trigger::ui::make_tap_words(tap).text == "Home Assistant couldn't run it");
+  tap.error = shared::Error::timed_out;  // connected, no answer in 10 s (UX 5)
+  CHECK(trigger::ui::make_tap_words(tap).text == "Home Assistant didn't answer");
+  CHECK(trigger::ui::make_tap_words(tap).is_warn);
   tap.error = shared::Error::auth_rejected;
   CHECK(trigger::ui::make_tap_words(tap).text == "Log in to Home Assistant first");
+  CHECK_FALSE(trigger::ui::make_tap_words(tap).is_warn);  // a to-do, dim, as everywhere else (UX 8)
+  CHECK(trigger::ui::make_tap_words(tap).is_dim);
   CHECK(trigger::ui::make_tap_words({}).text.empty());
   CHECK(trigger::ui::get_offline_tap_error(HaStatus::connected) == std::nullopt);
   CHECK(trigger::ui::get_offline_tap_error(HaStatus::logged_out) == shared::Error::auth_rejected);
@@ -262,6 +282,7 @@ TEST_CASE("trigger views: a tap's words") {
 TEST_CASE("trigger views: MUSIC's TRIGGERS: the glyph kind, the tapped one's phase, dim while away") {
   const std::vector<TriggerButton> buttons{make_gym(), make_shuffle()};
   media::ui::TriggersView view = trigger::ui::make_triggers_view(buttons, make_id(1), {}, HaStatus::connected);
+  // (taps: one per button that shows one, the latest last)
   CHECK(view.title == "Triggers");
   REQUIRE(view.buttons.size() == 2);
   CHECK(view.buttons[0].label == "Gym playlist");
@@ -271,11 +292,21 @@ TEST_CASE("trigger views: MUSIC's TRIGGERS: the glyph kind, the tapped one's pha
   CHECK_FALSE(view.buttons[0].is_dim);
   CHECK(view.said.text.empty());
 
-  view = trigger::ui::make_triggers_view(buttons, make_id(1), {.id = make_id(1), .phase = TriggerTap::sending},
+  view = trigger::ui::make_triggers_view(buttons, make_id(1), {{.id = make_id(1), .phase = TriggerTap::sending}},
                                          HaStatus::connected);
   CHECK(view.buttons[0].tap == TriggerTap::sending);
   CHECK(view.buttons[1].tap == TriggerTap::idle);
   CHECK(view.said.text == "Sending…");
+
+  // Each button in its own phase; the line says the latest tap's words (UX 7).
+  view = trigger::ui::make_triggers_view(
+      buttons, make_id(1),
+      {{.id = make_id(1), .phase = TriggerTap::sending},
+       {.id = make_id(2), .phase = TriggerTap::failed, .error = shared::Error::remote_rejected}},
+      HaStatus::connected);
+  CHECK(view.buttons[0].tap == TriggerTap::sending);
+  CHECK(view.buttons[1].tap == TriggerTap::failed);
+  CHECK(view.said.text == "Home Assistant couldn't run it");
 
   view = trigger::ui::make_triggers_view(buttons, std::nullopt, {}, HaStatus::unreachable);
   CHECK(view.buttons[0].is_dim);
@@ -283,9 +314,11 @@ TEST_CASE("trigger views: MUSIC's TRIGGERS: the glyph kind, the tapped one's pha
   CHECK_FALSE(view.buttons[0].is_workout_music);
 
   // A tap on a button no longer shown says nothing.
-  view = trigger::ui::make_triggers_view(buttons, make_id(1), {.id = make_id(9), .phase = TriggerTap::done},
+  view = trigger::ui::make_triggers_view(buttons, make_id(1),
+                                         {{.id = make_id(1), .phase = TriggerTap::done},
+                                          {.id = make_id(9), .phase = TriggerTap::done}},
                                          HaStatus::connected);
-  CHECK(view.said.text.empty());
+  CHECK(view.said.text == "Done");  // the latest shown one
   CHECK(trigger::ui::make_triggers_view({}, std::nullopt, {}, HaStatus::connected).buttons.empty());
 }
 
@@ -303,4 +336,31 @@ TEST_CASE("trigger views: the media bar's WORKOUT MUSIC button") {
   CHECK(view.said.text == "Can't reach Home Assistant");
   CHECK(view.said.is_warn);
   CHECK(trigger::ui::make_workout_music_view(make_gym(), {}, HaStatus::logged_out).button.is_dim);
+}
+
+TEST_CASE("trigger views: a refused write's line on the list and the button's page") {
+  trigger::ui::TriggerListInput input = make_two();
+  CHECK(trigger::ui::make_trigger_list_view(input).not_saved.empty());
+  input.not_saved = "Not saved. Try again";
+  CHECK(trigger::ui::make_trigger_list_view(input).not_saved == "Not saved. Try again");
+  const TriggerDraft draft = trigger::ui::start_trigger_draft(make_shuffle(), "Shuffle playlist");
+  CHECK(trigger::ui::make_trigger_edit_view(draft, {}).not_saved.empty());
+  CHECK(trigger::ui::make_trigger_edit_view(draft, {.not_saved = "Not saved: the training log is full"}).not_saved ==
+        "Not saved: the training log is full");
+}
+
+TEST_CASE("trigger views: a default label shows as a hint until the owner types one") {
+  TriggerDraft draft = trigger::ui::start_trigger_draft(std::nullopt, {});
+  CHECK(trigger::ui::make_trigger_edit_view(draft, {}).is_label_hint);  // Named after what it runs
+  trigger::ui::pick_trigger_entity(draft, make_option("scene.evening_lights", "Evening lights"));
+  TriggerEditView view = trigger::ui::make_trigger_edit_view(draft, {});
+  CHECK(view.label_value == "Evening lights");
+  CHECK(view.is_label_hint);  // it follows Runs by itself (UX 11)
+  trigger::ui::set_trigger_label(draft, "Lights");
+  CHECK_FALSE(trigger::ui::make_trigger_edit_view(draft, {}).is_label_hint);
+  // A stored button whose label is the entity's own default: a hint too.
+  draft = trigger::ui::start_trigger_draft(make_shuffle(), "Shuffle playlist");
+  CHECK(trigger::ui::make_trigger_edit_view(draft, {}).is_label_hint);
+  draft = trigger::ui::start_trigger_draft(make_gym(), "Workout playlist");
+  CHECK_FALSE(trigger::ui::make_trigger_edit_view(draft, {}).is_label_hint);
 }

@@ -99,12 +99,14 @@ SearchLayer open_search_layer(lv_obj_t* screen, const SearchLayerSpec& spec) {
   if (!spec.intro.empty()) {
     lv_obj_t* intro = stack(column, Gap::paragraph);
     lv_obj_set_style_pad_hor(intro, kLayerSidePx, 0);
-    lv_obj_set_style_pad_top(intro, gap(Gap::in_group), 0);  // the search part's own top pad is the gap under it
+    // Its own gap under it, so it stays when the search part is hidden (a logged-out picker).
+    lv_obj_set_style_pad_ver(intro, gap(Gap::in_group), 0);
     paragraph(intro, Role::body, spec.intro, Tone::quiet);
   }
   made.search = stack(column, Gap::paragraph);
   lv_obj_set_style_pad_hor(made.search, kLayerSidePx, 0);
   lv_obj_set_style_pad_ver(made.search, gap(Gap::in_group), 0);
+  if (!spec.intro.empty()) lv_obj_set_style_pad_top(made.search, 0, 0);  // the intro's bottom pad is the gap
   tags::tag(made.search, tags::Kind::container).is_whole = true;  // the parts touch: their edges, not the field's
   made.field = make_search_field(made.search, spec);
 

@@ -155,3 +155,14 @@ TEST_CASE("settings_view.home_assistant_section_notify_music_player_trigger_butt
   CHECK(rows[2].value == "2 buttons");
   for (const SettingsRow& row : rows) CHECK(row.kind == RowKind::link);
 }
+
+TEST_CASE("settings_view.home_assistant_pick_not_saved") {
+  SettingsInput input = make_input();
+  input.ha = {.notify = "None", .music_player = "None", .trigger_buttons = "None yet", .has_failed = true};
+  input.journal_state = journal::JournalState::read_only;
+  const SettingsView view = make_settings_view(input);
+  CHECK(view.sections[3].notice == "Newer log version. Nothing is saved");
+  CHECK(view.sections[0].notice.empty());  // the training settings' line is their own
+  input.ha.has_failed = false;
+  CHECK(make_settings_view(input).sections[3].notice.empty());
+}

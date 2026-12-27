@@ -77,6 +77,7 @@ struct HaValues {
   std::string notify;           // the notify action's name, or None
   std::string music_player;     // the media player's name, or None
   std::string trigger_buttons;  // None yet, 1 button, {0} buttons
+  bool has_failed = false;      // a Notify or Music player pick was refused: the section's not-saved line
 };
 
 struct SettingsInput {

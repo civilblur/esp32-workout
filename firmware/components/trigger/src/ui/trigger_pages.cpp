@@ -37,10 +37,13 @@ lv_obj_t* add_switch_lines(lv_obj_t* list, const std::string& title, const std::
   return row;
 }
 
-// "Label  Gym playlist ›": the name in body (DESIGN-LANGUAGE "Settings rows"), the value the owner's own text.
-void add_value_row(lv_obj_t* list, const std::string& label, const std::string& value, std::function<void()> on_tap) {
+// "Label  Gym playlist ›": the name in body (DESIGN-LANGUAGE "Settings rows"), the value the owner's own text. A value
+// the owner set (is_own) in the label colour; a hint, or what follows by itself, in the secondary one.
+void add_value_row(lv_obj_t* list, const std::string& label, const std::string& value, std::function<void()> on_tap,
+                   bool is_own = false) {
   lv_obj_t* row = ui_kit::add_list_row(list, {label, {}}, value, true, std::move(on_tap));
   if (!value.empty()) lv_obj_add_flag(lv_obj_get_child(row, 1), ui_kit::kSlTextFlag);
+  if (is_own) ui_kit::set_tone(lv_obj_get_child(row, 1), Tone::label);
   lv_obj_t* name = ui_kit::text(ui_kit::replace_row_title(row), Role::body, label);
   lv_obj_set_width(name, LV_PCT(100));
   ui_kit::tags::tag(row, ui_kit::tags::get_tag(row)->kind).is_whole = true;
@@ -55,7 +58,17 @@ lv_obj_t* add_word_button(lv_obj_t* parent, const std::string& words, ui_kit::Bu
   return button;
 }
 
+// A refused write's line, warn, at the top of the column.
+void add_not_saved(lv_obj_t* column, const std::string& not_saved) {
+  if (not_saved.empty()) return;
+  lv_obj_t* box = ui_kit::stack(column, Gap::paragraph);
+  lv_obj_set_height(box, LV_SIZE_CONTENT);
+  ui_kit::set_edges(box, Gap::paragraph, Gap::in_group);  // the column's next part keeps its own gap
+  ui_kit::paragraph(box, Role::body, not_saved, Tone::warn);
+}
+
 void fill_list_column(lv_obj_t* column, const TriggerListView& view) {
+  add_not_saved(column, view.not_saved);
   if (!view.log_in_line.empty()) {
     lv_obj_t* log_in = ui_kit::stack(column, Gap::in_group);
     lv_obj_set_height(log_in, LV_SIZE_CONTENT);
@@ -88,11 +101,12 @@ void fill_list_column(lv_obj_t* column, const TriggerListView& view) {
 }
 
 void fill_edit_column(lv_obj_t* column, const TriggerEditView& view) {
+  add_not_saved(column, view.not_saved);
   lv_obj_t* title = ui_kit::text_cut(column, Role::title, view.title);
   lv_obj_set_width(title, LV_PCT(100));
   lv_obj_t* list = ui_kit::make_grouped_list(column);
   ui_kit::set_gap_before(list, Gap::in_group);
-  add_value_row(list, view.label_label, view.label_value, view.on_label);
+  add_value_row(list, view.label_label, view.label_value, view.on_label, !view.is_label_hint);
   add_value_row(list, view.runs_label, view.runs_value, view.on_runs);
   add_switch_lines(list, view.workout_title, view.workout_line, view.is_workout_on, false, true, view.on_workout);
   if (view.delete_text.empty()) return;

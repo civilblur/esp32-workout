@@ -400,9 +400,11 @@ bool is_keyboard_shown(lv_obj_t* keyboard);
 struct TextEntrySpec {
   std::string label;  // above the field
   std::string text;   // what the field starts with; the user's own, shown as given
-  size_t max_bytes = 0;
+  size_t max_bytes = 0;  // the return key's limit; ignored when max_chars is set
   bool allows_empty = false;  // the return key is ready for an empty text
-  bool stops_at_max = false;  // the keyboard types no more than max_bytes (its keys are ASCII: characters)
+  // Not 0: the keyboard types no more than this many characters (UTF-8 code points), the return key counts them, and a
+  // quiet `{0}/{1}` count (char_count) under the field says how many are typed (GLOSSARY "Character count").
+  size_t max_chars = 0;
   bool is_multi_line = false;  // three lines (Size::note_field)
   bool is_password = false;    // a password field (dots, SHOW / HIDE), never multi-line
   std::string return_word;
@@ -410,8 +412,8 @@ struct TextEntrySpec {
   std::function<void()> on_back;
 };
 // The page for typing a text (DESIGN-LANGUAGE "Edit"), loaded: ‹ BACK, the label, the field and the keyboard pinned at
-// the bottom. The return key is enabled while the text is 1 to max_bytes bytes (from 0 with allows_empty). Returns the
-// screen; its first child is the status bar.
+// the bottom. The return key is enabled while the text is 1 to max_bytes bytes, or max_chars characters (from 0 with
+// allows_empty). Returns the screen; its first child is the status bar.
 lv_obj_t* open_text_entry_page(const TextEntrySpec& spec);
 
 // ---- Code entry ----
@@ -740,9 +742,10 @@ void update_level_bars(lv_obj_t* bars, bool is_playing);
 
 // The volume: 24 rising segments (6..29 px, 3 px apart), the lit ones in the text colour, the rest off; Size::control
 // tall, full width. A tap or a drag sets it: the segments follow the finger, on_change gets the value (0..100) once, as
-// the finger lifts. Disabled: all off, untappable.
+// the finger lifts. Disabled: all off, untappable; is_readout (disabled, a level that can't be set from here): lit up
+// to the level in the secondary colour, untappable.
 lv_obj_t* make_volume_bar(lv_obj_t* parent, std::function<void(int32_t pct)> on_change);
-void update_volume_bar(lv_obj_t* bar, int32_t pct, bool is_enabled);
+void update_volume_bar(lv_obj_t* bar, int32_t pct, bool is_enabled, bool is_readout = false);
 
 // ---- The dumbbell and how-to layers' parts ----
 

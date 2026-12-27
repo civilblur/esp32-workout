@@ -118,8 +118,10 @@ media::ui::MediaView SessionController::make_media_view() const {
 }
 
 media::ui::WorkoutMusicView SessionController::make_workout_music_view() const {
-  return trigger::ui::make_workout_music_view(trigger::find_workout_music(ports_.training.get_state()),
-                                              taps_.get_state(), ports_.home_assistant.get_status());
+  const std::optional<trigger::TriggerButton> workout_music = trigger::find_workout_music(ports_.training.get_state());
+  return trigger::ui::make_workout_music_view(
+      workout_music, workout_music ? taps_.get_state(workout_music->id) : trigger::ui::TriggerTapState{},
+      ports_.home_assistant.get_status());
 }
 
 void SessionController::tap_workout_music() {
@@ -399,11 +401,18 @@ void SessionController::log_set() {
       [this, alive = std::weak_ptr<bool>(alive_), exercise_id, on_hold_off = hooks_.on_hold_off,
        clock = &ports_.wall_clock, is_first_of_session, triggers = &ports_.triggers,
        training = &ports_.training](shared::Result<session::LoggedSet> written) {
-        // Before the check: the music starts even when ‹ HOME was tapped during the write.
+        // Before the check: the music starts even when ‹ HOME was tapped during the write. While this screen is
+        // there, its media bar shows the run as a WORKOUT MUSIC tap (R44).
         if (written && is_first_of_session) {
           const history::TrainingState& state = training->get_state();
-          triggers->run_auto_workout_music(written->session_id, home_assistant::read_ha_settings(state.ha_settings),
-                                           state);
+          triggers->run_auto_workout_music(
+              written->session_id, home_assistant::read_ha_settings(state.ha_settings), state,
+              [this, alive](const trigger::TriggerButton& button) {
+                if (!alive.expired()) taps_.show_sending(button);
+              },
+              [this, alive](const trigger::TriggerButton& button, shared::Result<void> result) {
+                if (!alive.expired()) taps_.show_answer(button.id, result);
+              });
         }
         // Before the check: ‹ HOME and back inside the hold-off must still hold off.
         if (written && on_hold_off) on_hold_off(clock->get_uptime_ms() + kLogHoldOffMs);

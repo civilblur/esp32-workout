@@ -21,12 +21,17 @@ std::string format_text(CopyId id, std::string_view value) {
   return copy::format_copy(id, copy::Language::en, values);
 }
 
-// The bytes of a UTF-8 text up to max_bytes, never cutting a character.
-size_t get_cut_size(std::string_view text, size_t max_bytes) {
-  if (text.size() <= max_bytes) return text.size();
-  size_t size = max_bytes;
-  while (size > 0 && (static_cast<unsigned char>(text[size]) & 0xC0U) == 0x80U) --size;
-  return size;
+bool is_continuation(char byte) { return (static_cast<unsigned char>(byte) & 0xC0U) == 0x80U; }
+
+// The bytes of a UTF-8 text's first max_chars characters (all of it when shorter): never half a character.
+size_t get_cut_size(std::string_view text, size_t max_chars) {
+  size_t chars = 0;
+  for (size_t index = 0; index < text.size(); ++index) {
+    if (is_continuation(text[index])) continue;
+    if (chars == max_chars) return index;
+    ++chars;
+  }
+  return text.size();
 }
 
 std::string_view trim_end(std::string_view text) {
@@ -40,10 +45,14 @@ bool is_same_id(const std::optional<journal::RecordId>& left, const journal::Rec
 
 }  // namespace
 
+size_t get_label_char_count(std::string_view label) {
+  return static_cast<size_t>(std::ranges::count_if(label, [](char byte) { return !is_continuation(byte); }));
+}
+
 std::string make_default_label(std::string_view name) {
   name = trim_end(name);
-  if (name.size() <= kLabelMaxBytes) return std::string(name);
-  const size_t cut = get_cut_size(name, kLabelMaxBytes);
+  const size_t cut = get_cut_size(name, kLabelMaxChars);
+  if (cut == name.size()) return std::string(name);
   // The last word boundary within the cut: a space there, or the word ending right at it.
   if (name[cut] == ' ') return std::string(trim_end(name.substr(0, cut)));
   const size_t space = name.substr(0, cut).rfind(' ');
@@ -80,6 +89,7 @@ std::string find_entity_name(std::string_view entity_id, const std::vector<::hom
 TriggerListView make_trigger_list_view(const TriggerListInput& input) {
   TriggerListView view{.title = get_text(CopyId::trigger_buttons),
                        .back = get_text(CopyId::back),
+                       .not_saved = input.not_saved,
                        .workout_tag = get_text(CopyId::workout_music),
                        .add_text = get_text(CopyId::trigger_add),
                        .auto_title = get_text(CopyId::auto_workout_music)};
@@ -145,13 +155,14 @@ void pick_trigger_entity(TriggerDraft& draft, const ::home_assistant::EntityOpti
 }
 
 void set_trigger_label(TriggerDraft& draft, std::string_view label) {
-  label = label.substr(0, get_cut_size(label, kLabelMaxBytes));
+  label = label.substr(0, get_cut_size(label, kLabelMaxChars));
   draft.button.label = label.empty() ? make_default_label(draft.entity_name) : std::string(label);
 }
 
 TriggerEditView make_trigger_edit_view(const TriggerDraft& draft, const TriggerEditInput& input) {
   const TriggerButton& button = draft.button;
   TriggerEditView view{.back = get_text(CopyId::back),
+                       .not_saved = input.not_saved,
                        .unsaved = get_text(CopyId::unsaved),
                        .save = get_text(CopyId::save),
                        .is_dirty = is_trigger_dirty(draft),
@@ -159,6 +170,8 @@ TriggerEditView make_trigger_edit_view(const TriggerDraft& draft, const TriggerE
                        .title = button.label.empty() ? get_text(CopyId::trigger_new) : button.label,
                        .label_label = get_text(CopyId::trigger_label),
                        .label_value = button.label.empty() ? get_text(CopyId::trigger_label_hint) : button.label,
+                       .is_label_hint = button.label.empty() || (!draft.entity_name.empty() &&
+                                                                 button.label == make_default_label(draft.entity_name)),
                        .runs_label = get_text(CopyId::ha_runs),
                        .runs_value = button.entity_id.empty() ? get_text(CopyId::not_set)
                                      : draft.entity_name.empty() ? button.entity_id
@@ -198,7 +211,10 @@ media::ui::TapWords make_tap_words(const TriggerTapState& tap) {
     case media::ui::TriggerTap::done: return {.text = get_text(CopyId::done)};
     case media::ui::TriggerTap::failed: break;
   }
-  const CopyId why = tap.error == shared::Error::auth_rejected ? CopyId::picker_log_in_first
+  if (tap.error == shared::Error::auth_rejected) {
+    return {.text = get_text(CopyId::picker_log_in_first), .is_dim = true};
+  }
+  const CopyId why = tap.error == shared::Error::timed_out ? CopyId::trigger_no_answer
                      : tap.error == shared::Error::remote_rejected || tap.error == shared::Error::unsupported
                          ? CopyId::trigger_refused
                          : CopyId::ha_cant_reach;
@@ -219,14 +235,26 @@ media::ui::TriggerButtonView make_button_view(const TriggerButton& button, bool 
 
 media::ui::TriggersView make_triggers_view(const std::vector<TriggerButton>& buttons,
                                            const std::optional<journal::RecordId>& workout_music_id,
-                                           const TriggerTapState& tap, HaStatus status) {
+                                           const std::vector<TriggerTapState>& taps, HaStatus status) {
   media::ui::TriggersView view{.title = get_text(CopyId::triggers)};
-  bool is_tap_shown = false;
+  const auto find_tap = [&taps](const journal::RecordId& id) {
+    const auto found = std::ranges::find_if(taps, [&id](const TriggerTapState& tap) { return is_same_id(tap.id, id); });
+    return found == taps.end() ? TriggerTapState{} : *found;
+  };
   for (const TriggerButton& button : buttons) {
-    view.buttons.push_back(make_button_view(button, is_same_id(workout_music_id, button.id), tap, status));
-    is_tap_shown = is_tap_shown || is_same_id(tap.id, button.id);
+    view.buttons.push_back(
+        make_button_view(button, is_same_id(workout_music_id, button.id), find_tap(button.id), status));
   }
-  if (is_tap_shown) view.said = make_tap_words(tap);
+  // The latest tap of a button still shown.
+  for (auto tap = taps.rbegin(); tap != taps.rend(); ++tap) {
+    const bool is_shown = std::ranges::any_of(buttons, [&tap](const TriggerButton& button) {
+      return is_same_id(tap->id, button.id);
+    });
+    if (is_shown) {
+      view.said = make_tap_words(*tap);
+      break;
+    }
+  }
   return view;
 }
 

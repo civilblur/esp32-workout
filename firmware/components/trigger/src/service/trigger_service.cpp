@@ -34,13 +34,15 @@ void TriggerService::run(const TriggerButton& button, std::function<void(shared:
   connection_.send_service_call(*call, finish);
   if (*waiting) {
     scheduler_.post_delayed_job(kTriggerAnswerMs,
-                                [finish] { finish(std::unexpected(shared::Error::network_unreachable)); });
+                                [finish] { finish(std::unexpected(shared::Error::timed_out)); });
   }
 }
 
 void TriggerService::run_auto_workout_music(const journal::RecordId& session_id,
                                             const home_assistant::HaSettings& settings,
-                                            const history::TrainingState& state) {
+                                            const history::TrainingState& state,
+                                            std::function<void(const TriggerButton&)> on_sent,
+                                            std::function<void(const TriggerButton&, shared::Result<void>)> on_done) {
   if (!settings.auto_workout_music) return;
   const std::optional<TriggerButton> music = find_workout_music(state);
   if (!music) return;
@@ -48,7 +50,10 @@ void TriggerService::run_auto_workout_music(const journal::RecordId& session_id,
   if (store_.read_string(kAutoSessionKey) == id) return;
   // Stored before the call, so a restart mid-session never runs it twice; not stored, not run.
   if (!store_.write_string(kAutoSessionKey, id)) return;
-  run(*music, {});
+  if (on_sent) on_sent(*music);
+  run(*music, [music = *music, on_done = std::move(on_done)](shared::Result<void> result) {
+    if (on_done) on_done(music, result);
+  });
 }
 
 }  // namespace trigger

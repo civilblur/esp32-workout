@@ -485,12 +485,15 @@ COPY(delete_trigger, "Delete trigger button", "Delete trigger button", "Delete t
 COPY(delete_trigger_question, "Delete {0}? It stays in Home Assistant.", "Delete {0}? It stays in Home Assistant.", "Delete {0}? It stays in Home Assistant.")
 COPY(delete_trigger_music_question, "Delete {0}? Sessions will no longer start music.", "Delete {0}? Sessions will no longer start music.", "Delete {0}? Sessions will no longer start music.")
 // A trigger tap (GLOSSARY "Trigger tap"; Music.dc.html's TRIGGERS, SessionSet.dc.html's WORKOUT MUSIC): sending,
-// done (done) or why it failed: ha_cant_reach (no connection, no answer in 10 s), trigger_refused (Home Assistant
-// refused it), picker_log_in_first (logged out). MUSIC's place for a player says why there is none: ha_cant_reach,
+// done (done) or why it failed: ha_cant_reach (not connected, or the socket dropped), trigger_no_answer (connected,
+// no answer in 10 s), trigger_refused (Home Assistant refused it), picker_log_in_first (logged out, dim). MUSIC's place for a player says why there is none: ha_cant_reach,
 // picker_log_in_first, ha_connecting, ha_state_unavailable, or music_not_set_up (no Home Assistant or no player).
 COPY(triggers, "Triggers", "Triggers", "Triggers")
 COPY(trigger_sending, "Sending…", "Sending…", "Sending…")
 COPY(trigger_refused, "Home Assistant couldn't run it", "Home Assistant couldn't run it", "Home Assistant couldn't run it")
+COPY(trigger_no_answer, "Home Assistant didn't answer", "Home Assistant didn't answer", "Home Assistant didn't answer")
+// The keyboard page's count for a field the keyboard stops at (a trigger button's label): {0} typed of {1}.
+COPY(char_count, "{0}/{1}", "{0}/{1}", "{0}/{1}")
 // The boot screen (Boot.dc.html; GLOSSARY "Boot screen", "Boot line", "Training coefficient", "Verdict"). The
 // Japanese tags are drawn in the tag role's font (a small fixed set of glyphs); every language shows them as they are.
 COPY(boot_display, "Display", "Display", "Display")

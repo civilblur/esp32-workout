@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "app/app.h"
@@ -53,6 +54,7 @@ class TriggerSettingsController {
   void save();
   void delete_button();
   std::optional<trigger::TriggerButton> find_workout_music() const;
+  std::string make_not_saved() const;
   std::function<void()> post(std::function<void()> then);  // from the main loop, never inside a tap's own event
   void log(std::string_view line) const;
 
@@ -67,7 +69,8 @@ class TriggerSettingsController {
   trigger::ui::TriggerListPage list_;  // while it shows
   trigger::ui::TriggerEditPage edit_;  // while it shows
   trigger::ui::TriggerDraft draft_;
-  bool is_saving_ = false;
+  bool is_saving_ = false;  // a save or delete is waiting for the store
+  bool has_failed_ = false;  // the page's last write was refused: its line shows
 };
 
 }  // namespace app::ui

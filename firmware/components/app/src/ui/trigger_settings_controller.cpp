@@ -5,7 +5,8 @@
 #include <utility>
 
 #include "copy/copy.h"
-#include "home_assistant/ui/entity_picker_page.h"
+#include "entity_picker_opening.h"
+#include "settings/ui/settings_view.h"
 #include "ui_kit/widgets.h"
 
 namespace app::ui {
@@ -70,7 +71,8 @@ trigger::ui::TriggerListView TriggerSettingsController::make_list_view() {
        .workout_music_id = workout_music ? std::optional(workout_music->id) : std::nullopt,
        .names = names_,
        .status = ports_.home_assistant.get_status(),
-       .is_auto_on = ha_settings_.get_settings().auto_workout_music});
+       .is_auto_on = ha_settings_.get_settings().auto_workout_music,
+       .not_saved = make_not_saved()});
   view.on_back = post([this] {
     if (hooks_.on_close) hooks_.on_close();
   });
@@ -85,17 +87,30 @@ trigger::ui::TriggerListView TriggerSettingsController::make_list_view() {
   view.on_auto = [this, alive = std::weak_ptr<bool>(alive_)](bool is_on) {
     if (alive.expired()) return;
     log(is_on ? "trigger: auto workout music on" : "trigger: auto workout music off");
+    has_failed_ = false;
+    // A refusal puts the record's value back (HaSettingsController) and says so here.
     ha_settings_.change_settings([is_on](home_assistant::HaSettings& settings) { settings.auto_workout_music = is_on; },
-                                 [this, alive](shared::Result<void>) {
-                                   if (!alive.expired()) post([this] { fill_list(); })();
+                                 [this, alive](shared::Result<void> result) {
+                                   if (alive.expired()) return;
+                                   if (!result) log("trigger: auto workout music not saved");
+                                   post([this, is_saved = result.has_value()] {
+                                     has_failed_ = !is_saved;
+                                     fill_list();
+                                   })();
                                  });
     post([this] { fill_list(); })();
   };
   return view;
 }
 
+// The line of a refused write: why, from the journal's state (the routine editor's words).
+std::string TriggerSettingsController::make_not_saved() const {
+  return has_failed_ ? settings::ui::get_not_saved_text(ports_.training.get_status().state) : std::string();
+}
+
 void TriggerSettingsController::open_list() {
   edit_ = {};
+  has_failed_ = false;
   list_ = trigger::ui::open_trigger_list_page(make_list_view());
   if (hooks_.on_page) hooks_.on_page(lv_obj_get_child(list_.screen, 0));
 }
@@ -114,6 +129,7 @@ void TriggerSettingsController::open_edit(std::optional<trigger::TriggerButton> 
       saved ? trigger::ui::find_entity_name(saved->entity_id, names_) : std::string();
   draft_ = trigger::ui::start_trigger_draft(saved, saved && name != saved->entity_id ? name : std::string());
   is_saving_ = false;
+  has_failed_ = false;
   show_edit();
 }
 
@@ -121,7 +137,9 @@ trigger::ui::TriggerEditView TriggerSettingsController::make_edit_view() {
   std::optional<trigger::TriggerButton> other = find_workout_music();
   if (other && other->id == draft_.saved.id) other.reset();
   trigger::ui::TriggerEditView view = trigger::ui::make_trigger_edit_view(
-      draft_, {.other_workout_music = other, .is_auto_on = ha_settings_.get_settings().auto_workout_music});
+      draft_, {.other_workout_music = other,
+               .is_auto_on = ha_settings_.get_settings().auto_workout_music,
+               .not_saved = make_not_saved()});
   view.on_back = post([this] { leave_edit(); });
   view.on_save = post([this] { save(); });
   view.on_label = post([this] { open_label(); });
@@ -135,8 +153,8 @@ trigger::ui::TriggerEditView TriggerSettingsController::make_edit_view() {
     view.on_delete = post([this] {
       if (edit_.screen == nullptr) return;
       const trigger::ui::TriggerEditView asked = make_edit_view();
-      ui_kit::open_confirm(edit_.screen, asked.delete_question, asked.delete_action, ui_kit::ButtonStyle::filled,
-                           post([this] { delete_button(); }));
+      ui_kit::open_confirm(edit_.screen, asked.delete_question, asked.delete_action,
+                           ui_kit::ButtonStyle::destructive, post([this] { delete_button(); }));
     });
   }
   return view;
@@ -156,9 +174,8 @@ void TriggerSettingsController::open_label() {
   ui_kit::TextEntrySpec spec;
   spec.label = std::string(copy::get_copy(copy::CopyId::trigger_label, copy::Language::en));
   spec.text = draft_.button.label;
-  spec.max_bytes = trigger::ui::kLabelMaxBytes;
+  spec.max_chars = trigger::ui::kLabelMaxChars;  // the keyboard stops there, with a count (TriggerEdit.dc.html)
   spec.allows_empty = true;  // emptied: the entity's name again
-  spec.stops_at_max = true;  // the label's cap: the keyboard stops there (TriggerEdit.dc.html)
   spec.return_word = std::string(copy::get_copy(copy::CopyId::done, copy::Language::en));
   spec.on_done = [this, alive = std::weak_ptr<bool>(alive_)](std::string typed) {
     if (alive.expired()) return;
@@ -177,22 +194,20 @@ void TriggerSettingsController::open_runs() {
   if (edit_.screen == nullptr) return;
   std::optional<std::string> selected;
   if (!draft_.button.entity_id.empty()) selected = draft_.button.entity_id;
-  const std::weak_ptr<bool> alive = alive_;
-  home_assistant::open_entity_picker(edit_.screen,
-                                     {.source = picker_source_,
-                                      .scheduler = ports_.scheduler,
-                                      .open_ha_page =
-                                          [this, alive] {
-                                            if (!alive.expired() && hooks_.open_home_assistant) {
-                                              hooks_.open_home_assistant();
-                                            }
-                                          }},
-                                     trigger::ui::make_trigger_picker_spec(), std::move(selected),
-                                     [this, alive](std::optional<home_assistant::EntityOption> option) {
-                                       if (alive.expired() || !option) return;
-                                       trigger::ui::pick_trigger_entity(draft_, *option);
-                                       fill_edit();
-                                     });
+  open_owned_picker(edit_.screen,
+                    {.source = picker_source_,
+                     .scheduler = ports_.scheduler,
+                     .alive = alive_,
+                     .open_ha_page =
+                         [this] {
+                           if (hooks_.open_home_assistant) hooks_.open_home_assistant();
+                         }},
+                    trigger::ui::make_trigger_picker_spec(), std::move(selected),
+                    [this](std::optional<home_assistant::EntityOption> option) {
+                      if (!option) return;
+                      trigger::ui::pick_trigger_entity(draft_, *option);
+                      fill_edit();
+                    });
 }
 
 // BACK: with changes, Discard changes? first (the routine editor's box).
@@ -207,13 +222,16 @@ void TriggerSettingsController::leave_edit() {
 void TriggerSettingsController::save() {
   if (is_saving_ || !trigger::ui::can_save_trigger(draft_)) return;
   is_saving_ = true;
+  has_failed_ = false;
   log(trigger::ui::is_new_trigger(draft_) ? "trigger: button added" : "trigger: button saved");
   ha_settings_.save_trigger(draft_.button, [this, alive = std::weak_ptr<bool>(alive_)](shared::Result<void> result) {
     if (alive.expired()) return;
     post([this, is_saved = result.has_value()] {
       is_saving_ = false;
       if (!is_saved) {
+        // The page stays with its edits and says why; SAVE can be tried again.
         log("trigger: button not saved");
+        has_failed_ = true;
         return fill_edit();
       }
       if (edit_.screen != nullptr) open_list();
@@ -221,12 +239,24 @@ void TriggerSettingsController::save() {
   });
 }
 
+// The list once the delete is stored; refused, the button's page stays and says so.
 void TriggerSettingsController::delete_button() {
-  log("trigger: button deleted");
-  ha_settings_.delete_trigger(draft_.saved.id, [this, alive = std::weak_ptr<bool>(alive_)](shared::Result<void>) {
-    if (!alive.expired()) post([this] { fill_list(); })();
+  if (is_saving_) return;
+  is_saving_ = true;
+  has_failed_ = false;
+  ha_settings_.delete_trigger(draft_.saved.id, [this, alive = std::weak_ptr<bool>(alive_)](shared::Result<void> result) {
+    if (alive.expired()) return;
+    post([this, is_deleted = result.has_value()] {
+      is_saving_ = false;
+      if (!is_deleted) {
+        log("trigger: button not deleted");
+        has_failed_ = true;
+        return fill_edit();
+      }
+      log("trigger: button deleted");
+      if (edit_.screen != nullptr) open_list();
+    })();
   });
-  open_list();
 }
 
 }  // namespace app::ui

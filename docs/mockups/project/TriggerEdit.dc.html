@@ -40,6 +40,10 @@ button{cursor:pointer}
        on both sides), the one changed last counts, and this page shows the other as off.
        DELETE TRIGGER BUTTON asks first (the hidden flag is set); deleting returns to the list. The box says Home
        Assistant is left alone; for the workout music button with auto workout music on, that sessions stop starting it.
+       Its DELETE is destructive (warn outline and words), as every other delete or discard box (UX 6c-5b finding 1).
+       The label's keyboard page shows a quiet `{0}/16` count under the field (copy char_count, GLOSSARY "Character
+       count"; state `label`), so the keys stopping at 16 is no surprise (finding 9). A default label (from Runs) stays
+       in the dim hint colour; one the owner typed is in the text colour (finding 11).
        Heights: status 32 + top bar 56 + 12 + title 32 + 12 + 1 + 56 + 56 + 64; DELETE TRIGGER BUTTON 48 sits 16 above the bottom. -->
   <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px 0 8px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid {{c.line}}">
     <button type="button" aria-label="Back to trigger buttons" style="height: 48px; padding: 0 8px 0 4px; background: none; border: none; color: {{c.fg}}; display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>BACK</button>
@@ -75,6 +79,20 @@ button{cursor:pointer}
       <button type="button" aria-label="Delete this trigger button. Asks first" style="margin-top: auto; align-self: flex-start; flex-shrink: 0; height: 48px; padding: 0; border: none; background: none; color: {{c.dim}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">DELETE TRIGGER BUTTON</button>
     </sc-if>
   </div>
+  <sc-if value="{{typing}}" hint-placeholder-val="{{ false }}">
+  <!-- The label's keyboard page (Keyboard.dc.html), as far as it differs: the count under the field. -->
+  <div style="position: absolute; z-index: 4; inset: 32px 0 0 0; background: {{c.bg}}; display: flex; flex-direction: column">
+    <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px 0 8px; display: flex; align-items: center; border-bottom: 1px solid {{c.line}}">
+      <button type="button" aria-label="Back to the trigger button" style="height: 48px; padding: 0 8px 0 4px; background: none; border: none; color: {{c.fg}}; display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>BACK</button>
+    </div>
+    <div style="padding: 12px 20px 0; display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">LABEL</span>
+      <span style="height: 48px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{c.line}}; display: flex; align-items: center; font-size: 18px">Living room ligh</span>
+      <span role="status" style="align-self: flex-end; font-size: 16px; line-height: 20px; color: {{c.dim}}; font-variant-numeric: tabular-nums">16/16</span>
+    </div>
+    <div aria-hidden="true" style="margin-top: auto; height: 200px; border-top: 1px solid {{c.line}}; display: flex; align-items: center; justify-content: center; font-size: 12px; letter-spacing: 0.14em; color: {{c.dim}}">KEYBOARD (Keyboard.dc.html)</div>
+  </div>
+  </sc-if>
   <sc-if value="{{confirm}}" hint-placeholder-val="{{ false }}">
   <div style="position: absolute; z-index: 5; inset: 0; background: {{scrim}}; display: flex; align-items: center; justify-content: center">
     <div role="alertdialog" aria-labelledby="cf" style="width: 384px; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
@@ -82,7 +100,7 @@ button{cursor:pointer}
         <span id="cf" style="font-size: 16px; line-height: 22px">{{question}}</span>
         <div style="display: flex; gap: 8px">
           <button type="button" style="flex: 1 1 0; height: 48px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">CANCEL</button>
-          <button type="button" style="flex: 1 1 0; height: 48px; border: 1px solid {{c.accent}}; background: {{c.accentFill}}; color: {{c.accentText}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">DELETE</button>
+          <button type="button" style="flex: 1 1 0; height: 48px; border: 1px solid {{c.warn}}; background: none; color: {{c.warn}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">DELETE</button>
         </div>
       </div>
     </div>
@@ -90,7 +108,7 @@ button{cursor:pointer}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["new","first","picked","filled","changed","workout","confirm","confirm workout"],"default":"filled"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["new","first","picked","filled","changed","workout","confirm","confirm workout","label"],"default":"filled"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -122,7 +140,7 @@ class Component extends DCLogic {
       ? { off: 'false', border: c.accent, bg: c.accentFill, color: c.accentText }
       : { off: 'true', border: c.line, bg: 'none', color: c.dim };
     const scrim = dark ? 'rgba(11,16,22,0.78)' : 'rgba(255,255,255,0.78)';
-    return { c, title, label, runs, workout, workoutLine, unsaved, save, canDelete: !isNew, confirm: state === 'confirm' || state === 'confirm workout', question, scrim };
+    return { c, title, label, runs, workout, workoutLine, unsaved, save, canDelete: !isNew, confirm: state === 'confirm' || state === 'confirm workout', question, scrim, typing: state === 'label' };
   }
 }
 </script>

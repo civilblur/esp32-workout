@@ -16,14 +16,18 @@ The MUSIC tab and the session screen's media bar. Terms: GLOSSARY "Media bar", "
   to Home Assistant first`; unreachable `Can't reach Home Assistant` (warn); connecting `Connecting`; connected but
   the player not reported or unavailable `Unavailable`. A safe start has no player (`media::NoMediaSource`).
 - A player without previous (`MediaState::can_previous`): the button hidden, its place kept so the ring stays put. A
-  player without volume_set (`can_set_volume`): the volume bar is a readout (segments off, no touch), the value dim.
+  player without volume_set (`can_set_volume`): the volume bar is a readout (lit up to the level in dim, no touch;
+  R45), the value dim.
 - MUSIC's TRIGGERS row: the trigger buttons in their order (none: no section), the workout music one with the music
   glyph, the others the bolt; two share the row, three or more are 168 px each and the row scrolls sideways. A tap
   runs it (`trigger::TriggerService::run`) and shows only what Home Assistant answers: held with `Sending…`, then a
-  check and `Done` for 2 s or the warning glyph and why for 4 s (`Can't reach Home Assistant`, `Home Assistant
-  couldn't run it`, `Log in to Home Assistant first`), the words right after the TRIGGERS label. With Home Assistant
-  not connected the buttons are dim and a tap fails at once with why (nothing sent). The media bar's WORKOUT MUSIC
-  button does the same, its words in the song's two lines (the label, then the outcome).
+  check and `Done` for 2 s or the warning glyph and why for 4 s (`Can't reach Home Assistant` not connected or the
+  socket dropped, `Home Assistant didn't answer` connected but no answer in 10 s (`shared::Error::timed_out`), `Home
+  Assistant couldn't run it`, all warn; `Log in to Home Assistant first` dim), the words right after the TRIGGERS
+  label. Each button sends on its own (a held one takes no second tap); the line says the latest tap's words. With
+  Home Assistant not connected the buttons are dim and a tap fails at once with why (nothing sent). The media bar's
+  WORKOUT MUSIC button does the same, its words in the song's two lines (the label, then the outcome); auto workout
+  music's run at a session's first set shows there the same way (R44).
 
 ## Files
 
@@ -52,4 +56,5 @@ The MUSIC tab and the session screen's media bar. Terms: GLOSSARY "Media bar", "
 
 `music`, `music.paused`, `music.unavailable`, `session.media`, `session.media_unavailable`; plan 6c's in
 `sim/scenarios/sim_scenarios_triggers.cpp`: `music.triggers*`, `music.ha_player`, `music.no_previous`,
-`music.fixed_volume`, `session.media.workout_music*`, `session.media.auto_workout_music`.
+`music.fixed_volume`, `session.media.workout_music*`, `session.media.auto_workout_music`,
+`session.media.auto_workout_music_unreachable`.
