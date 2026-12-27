@@ -509,7 +509,10 @@ test("the dumbbell's plates slide on and off as ENTERED steps, a tap mid-run sta
   // Two taps 50 ms apart, the second in a frame callback (where the page's clock and the animations' agree): the first
   // run is cut off, and each plate the second run moves starts where it was shown at that tap.
   await reset();
-  const retargeted = await page.evaluate<{ before: number[]; after: number[] }[]>(`new Promise((resolve) => {
+  const { made, retargeted } = await page.evaluate<{
+    made: number;
+    retargeted: { before: number[]; after: number[] }[];
+  }>(`new Promise((resolve) => {
     const less = document.querySelector('dialog[open] button[aria-label=${JSON.stringify(copy.session.lowerWeight)}]');
     less.click();
     setTimeout(() => requestAnimationFrame(() => {
@@ -522,16 +525,21 @@ test("the dumbbell's plates slide on and off as ENTERED steps, a tap mid-run sta
       }
       const from = window.__motionFirsts.length;
       less.click();
-      // Where the second run starts each plate it moves: its new place and its first keyframe's shift.
-      resolve(window.__motionFirsts.slice(from).flatMap(({ element, frame }) => {
-        const before = shown.get(element);
-        if (!before || before[1] < 0.02) return []; // not seen at the tap
-        const shift = Number(/translateX\\((-?[0-9.e-]+)px\\)/.exec(frame.transform)?.[1] ?? 0);
-        return [{ before, after: [Number(element.querySelector('rect').getAttribute('x')) + shift, frame.opacity] }];
-      }));
+      // Where the second run starts each plate it moves: its new place and its first keyframe's shift. React renders a
+      // tap's update in a microtask, so the new run's animations are read in the next task.
+      setTimeout(() => {
+        const made = window.__motionFirsts.slice(from);
+        const retargeted = made.flatMap(({ element, frame }) => {
+          const before = shown.get(element);
+          if (!before || before[1] < 0.02) return []; // not seen at the tap
+          const shift = Number(/translateX\\((-?[0-9.e-]+)px\\)/.exec(frame.transform)?.[1] ?? 0);
+          return [{ before, after: [Number(element.querySelector('rect').getAttribute('x')) + shift, frame.opacity] }];
+        });
+        resolve({ made: made.length, retargeted });
+      });
     }), 50);
   })`);
-  expect(retargeted.length, 'plates seen at the second tap moved on').toBeGreaterThan(0);
+  expect(retargeted.length, `plates seen at the second tap moved on (of ${made} plate animations)`).toBeGreaterThan(0);
   for (const { before, after } of retargeted) {
     expect(Math.abs(after[0]! - before[0]!), `place ${before[0]} → ${after[0]}`).toBeLessThanOrEqual(1.5);
     expect(Math.abs(after[1]! - before[1]!), `opacity ${before[1]} → ${after[1]}`).toBeLessThanOrEqual(0.08);
