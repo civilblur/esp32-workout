@@ -15,6 +15,7 @@ constexpr std::string_view kTokenKey = "token";
 constexpr std::string_view kPairPath = "/api/v1/pair";
 constexpr std::string_view kPushPath = "/api/v1/sync";
 constexpr std::string_view kDevicePath = "/api/v1/device";
+constexpr std::string_view kStreamPath = "/api/v1/stream";
 constexpr size_t kTokenLength = 64;
 
 bool is_token(std::string_view text) {
@@ -107,6 +108,28 @@ void SyncService::sync_now() {
   begin_cycle();
 }
 
+void SyncService::note_server_changes(int64_t change_no) {
+  if (change_no <= marks_.pull_cursor) return;
+  if (is_cycle_running_) {
+    noted_change_no_ = change_no;  // the newest: compared with the cursor when the cycle ends
+    return;
+  }
+  sync_now();
+}
+
+void SyncService::check_server_now() {
+  if (is_cycle_running_) {
+    is_check_wanted_ = true;
+    return;
+  }
+  sync_now();
+}
+
+std::optional<ChannelTarget> SyncService::get_channel_target() const {
+  if (token_.empty() || !address_ || status_.is_rejected) return std::nullopt;
+  return ChannelTarget{"ws://" + to_shown_text(*address_) + std::string(kStreamPath), token_};
+}
+
 // Token first: a failed erase changes nothing. A failed `server` write after it leaves the device unpaired at the old
 // address (fails closed: an old token never goes with a new address).
 shared::Result<void> SyncService::set_server_address(const ServerAddress& address) {
@@ -141,6 +164,7 @@ void SyncService::forget_token() {
   status_.state = SyncState::not_paired;
   status_.is_rejected = false;
   announce();
+  if (on_pairing_changed) on_pairing_changed(false);
 }
 
 void SyncService::pair(std::string_view code, std::function<void(PairResult)> on_done) {
@@ -188,6 +212,7 @@ void SyncService::finish_pair(const shared::Result<shared::HttpResponse>& reply,
       failure_count_ = 0;
       db_change_count_ = 0;
       announce();
+      if (on_pairing_changed) on_pairing_changed(true);
       sync_now();
       break;
     case PairResult::wrong_code:
@@ -244,6 +269,8 @@ void SyncService::begin_cycle() {
   is_cycle_running_ = true;
   ++cycle_number_;
   cycle_db_change_count_ = 0;
+  noted_change_no_ = 0;
+  is_check_wanted_ = false;
   pull_limit_ = kPullLimit;
   batch_.clear();
   chunks_.reset();
@@ -556,7 +583,11 @@ void SyncService::end_cycle(SyncState state, std::string_view code) {
       failure_count_ = 0;
       const journal::RecordTime now = ports_.record_time();
       if (!now.is_approximate) status_.synced_at_unix_s = now.unix_ms / 1000;
-      schedule_cycle(has_unsent_write_ ? kOwnWritePushMs : kCycleEveryMs, false);
+      if (is_check_wanted_ || noted_change_no_ > marks_.pull_cursor) {
+        schedule_cycle(0, false);
+      } else {
+        schedule_cycle(has_unsent_write_ ? kOwnWritePushMs : kCycleEveryMs, false);
+      }
       break;
     }
     case SyncState::offline: {

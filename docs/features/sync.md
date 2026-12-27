@@ -71,6 +71,16 @@ goes from under a finger. STATS and ROUTINES are built again only when what they
 - Each request has a 60 s deadline (`kReplyDeadlineMs`); past it the attempt ends as no reply and a late reply is
   dropped. A busy journal (LOG writing) gets the same chunk or outbox read again after 1 s.
 
+## The changes channel
+
+`ChangesChannel` over a second `shared::EspWsClient` (GLOSSARY "Changes channel"): `ws://<server address>/api/v1/stream`
+with the device token as bearer, on its own task, so nothing waits for it (D3). It runs while the device is paired and
+the link is up; never in a safe start. Link up: a try after 1 s; a drop or a refusal: again after 1, 2, 4, 8, 16, then
+30 s, and a message starts them over. A message's `change_no` above the pull cursor runs a cycle (during a cycle: one
+more after it, unless that cycle pulled as far); its `server_time_ms` goes to the clock with no round trip. A 401 on
+the upgrade or a close 4401 stops it until the next pairing and runs a cycle, which reads the 401 (NOT PAIRED).
+Unpairing or a new address closes it. Its two frame buffers are `EspWsClient`'s (4100 bytes each, in PSRAM).
+
 ## Server time
 
 Every reply of the server carries `X-Server-Time-Ms` (`protocol/README.md`). The web app keeps the median offset of its
@@ -116,6 +126,8 @@ run: the next start sends the same batch again, which the server keeps (`kept`) 
 `sync: journal full: pulled records not stored`, `sync: marks not saved: <error>`,
 `sync: unreachable (<error or status>), next in <s> s`, `sync: next in <s> s` (after a local fault: the outbox or
 `sync: pulled records not stored: <error>`), `sync: token refused: not paired`, `sync: refused (<code>)`.
+The channel's: `changes channel: open`, `changes channel: closed <code>`, `changes channel: refused <status>`,
+`changes channel: bad message`.
 No line holds a token, a pairing code, an `Authorization` header or a record's data. A code from the server is logged
 only when it is 1 to 32 of `a-z 0-9 _`, else as `unknown_code` (the logbook keeps lines on flash: a server's newline or
 long text must not forge or flood it); with no error body it is `status <n>`.
@@ -123,7 +135,8 @@ long text must not forge or flood it); with no error body it is `status <n>`.
 ## Files
 
 `firmware/components/sync/` (`model/sync_wire.h`, `model/server_address.h`, `model/sync_rules.h`,
-`model/sync_status.h`, `ui/sync_status_text.h`, `service/sync_service.h`), `history/service/training_store.h`
+`model/sync_status.h`, `model/changes_message.h`, `ui/sync_status_text.h`, `service/sync_service.h`,
+`service/changes_channel.h`), `history/service/training_store.h`
 (`store_pulled`), `ui/server_view.h`, `ui/server_page.h`, `model/pairing_entry.h`,
 `app/src/ui/server_controller.{h,cpp}`, `journal/port/journal_writer.h` (outbox and marks jobs), `demo/demo_sync_server.h` (the server in
 memory). Host tests: `tests/host/sync/` (`sync_service_test.cpp` on `tests/host/sync_test_support.h`),

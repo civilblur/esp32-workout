@@ -86,6 +86,7 @@ AppController::~AppController() {
   ports_.clock.log = {};
   ports_.sync.on_status_changed = {};
   unlink_server_clock(ports_.sync);
+  if (ports_.changes != nullptr) unlink_changes_channel(*ports_.changes, ports_.sync);
   if (screen_ != nullptr) lv_obj_delete_async(screen_);
 }
 
@@ -155,6 +156,13 @@ void AppController::start_normal() {
   };
   link_server_clock(ports_.sync, ports_.clock);
   ports_.sync.start();
+  if (ports_.changes != nullptr) {
+    link_changes_channel(*ports_.changes, ports_.sync, ports_.clock);
+    ports_.changes->log = [this, alive](std::string_view line) {
+      if (!alive.expired()) log(line);
+    };
+    ports_.changes->start();  // it connects at link up, while paired
+  }
   ports_.home_assistant.on_status_changed = [this, alive](home_assistant::HaStatus) {
     if (!alive.expired()) apply_ha_status();
   };
@@ -573,6 +581,7 @@ void AppController::apply_link(const network::WifiLink& link) {
   ports_.event_log.note_link(state);
   ports_.clock.set_link_up(state == shared::LinkState::up);
   ports_.sync.set_link_up(state == shared::LinkState::up);
+  if (ports_.changes != nullptr) ports_.changes->set_link_up(state == shared::LinkState::up);
   ha_start_.set_link_up(state == shared::LinkState::up);
   if (boot_) boot_->on_link_changed(link);
   if (settings_) settings_->refresh();  // the Wi-Fi row names the joined network

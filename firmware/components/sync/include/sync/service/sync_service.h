@@ -25,6 +25,7 @@
 #include "shared/port/http_client.h"
 #include "shared/port/kv_store.h"
 #include "shared/port/scheduler.h"
+#include "sync/model/changes_message.h"
 #include "sync/model/server_address.h"
 #include "sync/model/sync_rules.h"
 #include "sync/model/sync_status.h"
@@ -52,6 +53,13 @@ class SyncService {
   void start();
   void set_link_up(bool is_up);  // up: a cycle after kLinkUpDelayMs
   void sync_now();               // a cycle at once when one may start (ends a backoff)
+  // The changes channel's: the server is at change_no. Above the pull cursor → sync_now(), or, during a cycle whose
+  // pulls end short of it, one more cycle right after. At or below it: nothing.
+  void note_server_changes(int64_t change_no);
+  // sync_now(), or one more cycle right after the running one: so the server is asked after this call.
+  void check_server_now();
+  // Where the changes channel connects; nothing while not paired.
+  std::optional<ChannelTarget> get_channel_target() const;
   SyncStatus get_status() const { return status_; }
   // The server's pages are coming in: the store changes once per appended chunk until this is false again.
   bool is_pulling() const { return is_pulling_; }
@@ -62,6 +70,8 @@ class SyncService {
   shared::Result<void> unpair();  // forgets the token; the journal and its marks stay
 
   std::function<void()> on_status_changed;
+  // true: just paired; false: the token is forgotten (unpair, another address). Inside the call that causes it.
+  std::function<void(bool is_paired)> on_pairing_changed;
   // true: the server's database changed under this pairing; false: the owner paired. The app hands it to the clock.
   std::function<void(bool is_needed)> on_server_proof_needed;
   // The server's time (X-Server-Time-Ms) of a genuine reply only, for the clock: an acked push or a pulled page of the
@@ -143,6 +153,9 @@ class SyncService {
   bool is_cycle_running_ = false;
   uint32_t cycle_number_ = 0;  // a job of an older cycle does nothing
   bool is_pulling_ = false;
+  // Asked for during the running cycle, for one more after it.
+  int64_t noted_change_no_ = 0;
+  bool is_check_wanted_ = false;
   int32_t cycle_db_change_count_ = 0;
   std::vector<journal::Record> batch_;
   int32_t pull_limit_ = kPullLimit;

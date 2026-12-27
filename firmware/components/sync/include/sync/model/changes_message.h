@@ -1,0 +1,28 @@
+#pragma once
+// The changes channel's words (protocol/README.md): the message the server sends on GET /api/v1/stream, and where the
+// device opens it.
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace server_sync {
+
+inline constexpr size_t kChangesMessageMaxBytes = 256;  // the server never sends a longer one
+
+struct ChangesMessage {
+  int64_t change_no;       // the server's newest change number
+  int64_t server_time_ms;  // the server's clock as the message left
+};
+
+// {"type":"changes","change_no":N,"server_time_ms":T}, N >= 0 and T > 0 whole numbers; anything else: nothing.
+std::optional<ChangesMessage> parse_changes_message(std::string_view text);
+
+struct ChannelTarget {
+  std::string url;    // ws://<server address>/api/v1/stream
+  std::string token;  // the device token: a secret, never logged
+};
+
+}  // namespace server_sync
