@@ -7,11 +7,11 @@
 #include <string_view>
 #include <utility>
 
+#include "app/model/running_rest.h"
 #include "app/ui/exercise_edit_view_copy.h"
 #include "exercises/ui/how_to_layer.h"
 #include "home_assistant/model/ha_settings_record.h"
 #include "home_assistant/ui/ha_settings_views.h"
-#include "home_assistant/ui/rest_alarm_views.h"
 #include "media/ui/music_screen.h"
 #include "routines/model/routine.h"
 #include "session/model/dumbbell_load.h"
@@ -25,7 +25,6 @@
 namespace app::ui {
 namespace {
 
-constexpr std::string_view kRestExtraKey = "rest_extra";  // "<set id> <seconds>"
 constexpr uint32_t kRestTickMs = 1000;
 constexpr uint32_t kWritePollMs = 100;
 constexpr int64_t kMinuteMs = 60'000;
@@ -45,14 +44,9 @@ SessionController::SessionController(const AppPorts& ports, const std::optional<
   // A rest made longer before a restart.
   const auto stored = ports_.store.read_string(kRestExtraKey);
   if (!stored) return;
-  const size_t space = stored->find(' ');
-  if (space == std::string::npos) return;
-  const auto id = journal::RecordId::parse_hex(stored->substr(0, space));
-  int32_t seconds = 0;
-  const char* end = stored->data() + stored->size();
-  if (id && std::from_chars(stored->data() + space + 1, end, seconds).ptr == end && seconds > 0) {
-    extra_set_id_ = *id;
-    extra_s_ = seconds;
+  if (const std::optional<RestExtra> extra = parse_rest_extra(*stored)) {
+    extra_set_id_ = extra->set_id;
+    extra_s_ = extra->seconds;
   }
 }
 
@@ -210,21 +204,9 @@ const session::LoggedSet* SessionController::find_last_of(const Now& now, const 
   return last;
 }
 
-// The rest of the last set's exercise: the routine's, whichever variant it is of; else the exercise's own.
+// The rest of the last set's exercise: one rule with the rest alarm's (app/model/running_rest.h).
 int32_t SessionController::get_rest_s(const Now& now) const {
-  const journal::RecordId& id = now.last->exercise_id;
-  for (const Item& item : now.items) {
-    if (item.exercise->id == id) return item.entry.rest_s;
-  }
-  if (now.routine != nullptr) {
-    for (const auto& variant : now.routine->variants) {
-      for (const routines::RoutineEntry& entry : variant) {
-        if (entry.exercise_id == id) return entry.rest_s;
-      }
-    }
-  }
-  const exercises::Exercise* exercise = ports_.training.get_state().find_exercise(id);
-  return exercise != nullptr ? exercise->rest_s : 0;
+  return app::get_rest_s(ports_.training.get_state(), now.routine, variant_index_, now.last->exercise_id);
 }
 
 session::ui::SessionView SessionController::make_view(const Now& now) {
@@ -304,30 +286,8 @@ void SessionController::update() {
   }
   const session::ui::SessionView view = make_view(now);
   session::ui::update_session_screen(screen_, view);
-  // The rest ran out: an alert wake (GLOSSARY), the brightness until a touch or Alarm stops after, and the rest alarm
-  // on Home Assistant. A rest cut short by the next set never gets here.
-  const bool is_rest_over = view.rest.is_shown && view.rest.is_over;
-  if (is_rest_over && !was_rest_over_) {
-    const int32_t stop_s = ports_.training.get_state().settings.rest_alarm_stop_s;
-    screen_control_.start_alert_wake(stop_s == history::kRestAlarmStopNever ? display::kAlertUntilTouch
-                                                                             : int64_t{stop_s} * 1000);
-    send_rest_alarm(now, stop_s);
-  }
-  was_rest_over_ = is_rest_over;
+  // The rest's end (its alert wake, the rest alarm on Home Assistant) is app::RestAlarmWatch's, whatever screen shows.
   post_tick(now, view.rest.is_shown);
-}
-
-// Once per rest (its set and its end); nothing for one that ran out long before this screen saw it (RestAlarmSender).
-// The message names what comes next: the selected exercise and its next set.
-void SessionController::send_rest_alarm(const Now& now, int32_t stop_s) {
-  if (ports_.rest_alarm == nullptr || now.last == nullptr || now.items.empty()) return;
-  const int32_t extra = extra_set_id_ == now.last->id ? extra_s_ : 0;
-  const int64_t ends_at_ms = now.last->logged_at_ms + int64_t{get_rest_s(now) + extra} * 1000;
-  const Item& item = now.items[static_cast<size_t>(find_selected(now))];
-  const history::TrainingState& state = ports_.training.get_state();
-  ports_.rest_alarm->on_rest_over(now.last->id.to_hex() + " " + std::to_string(ends_at_ms),
-                                  now.time.unix_ms - ends_at_ms, home_assistant::read_ha_settings(state.ha_settings),
-                                  home_assistant::make_rest_alarm_message(item.exercise->name, item.done + 1), stop_s);
 }
 
 // While a write is in flight, soon: another screen's write (SETTINGS' on leaving it) tells this one nothing, and LOG
@@ -469,9 +429,10 @@ void SessionController::add_minute() {
   extra_set_id_ = now.last->id;
   extra_s_ += session::kRestStepS;
   // A store that can't be written loses the minute only at a restart.
-  if (!ports_.store.write_string(kRestExtraKey, now.last->id.to_hex() + " " + std::to_string(extra_s_))) {
+  if (!ports_.store.write_string(kRestExtraKey, format_rest_extra({.set_id = now.last->id, .seconds = extra_s_}))) {
     log("app: the longer rest was not saved");
   }
+  if (hooks_.on_rest_changed) hooks_.on_rest_changed();  // the rest alarm's end moves now, not at the old end
   update();
 }
 

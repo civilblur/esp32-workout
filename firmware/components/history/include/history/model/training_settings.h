@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "journal/model/record.h"
@@ -21,6 +22,9 @@ struct TrainingSettings {
   int32_t heads_up_days = 1;
   int32_t session_gap_min = 120;
   int32_t rest_alarm_stop_s = kRestAlarmStopDefaultS;  // one of kRestAlarmStopValues; another reads 10
+  // A whole number not among them (a later web's): written back as it was until this device changes the value, so a
+  // write of another field doesn't turn the other side's choice into 10.
+  std::optional<int32_t> unknown_rest_alarm_stop_s;
   std::string other_keys = "{}";
   // The record's id it was read with (the seed's `settings/main` until a newer record is applied): a write goes there.
   journal::RecordId id = {};

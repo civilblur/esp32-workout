@@ -76,3 +76,13 @@ TEST_CASE("training_settings.the_id_is_the_records") {
   REQUIRE(settings.has_value());
   CHECK(settings->id == record.id);
 }
+
+// Review minor 8: a later web's value survives this device's write of another field.
+TEST_CASE("training_settings.an_unknown_rest_alarm_stop_is_written_back_as_it_was") {
+  auto settings =
+      history::decode_settings(with_data(read_fixture("settings"), R"({"weekly_target":2,"rest_alarm_stop_s":60})"));
+  REQUIRE(settings.has_value());
+  CHECK(settings->rest_alarm_stop_s == 10);
+  settings->weekly_target = 3;
+  CHECK(history::encode_settings_data(*settings).find(R"("rest_alarm_stop_s":60)") != std::string::npos);
+}

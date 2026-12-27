@@ -26,6 +26,8 @@ struct HaSettings {
   std::optional<std::string> notify_action;  // "notify.<service>"
   bool auto_workout_music = false;
   HaRestAlarm ha_rest_alarm = HaRestAlarm::off;     // "off", "notify", "speaker"
+  // Another text (a later web's): reads off, written back as it was until this device changes the choice.
+  std::optional<std::string> unknown_ha_rest_alarm;
   std::optional<EntityOption> ha_rest_alarm_voice;  // a tts entity (GLOSSARY "Voice")
   std::string other_keys = "{}";
 

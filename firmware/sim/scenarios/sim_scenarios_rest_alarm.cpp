@@ -16,6 +16,8 @@
 //   rest_alarm.test_sent              `test sent`: SEND TEST, one play_media, then Sent.
 //   session.rest_alarm                Speaker on: the rest runs out, one play_media with the announcement; the
 //                                     next rest cut short by a set sends nothing
+//   session.rest_alarm_home           the rest runs out with HOME showing: one play_media; back, not again (R56)
+//   session.rest_alarm_plus_minute    +1 MIN: nothing at the first end, one at the longer rest's end
 #include <optional>
 #include <string>
 #include <vector>
@@ -316,6 +318,41 @@ void open_session_rest_alarm() {
   expect(count_media_posts("play_media") == 1, "a rest cut short sent an alarm");
 }
 
+// Ruling R56: the rest runs out while HOME shows: one alarm then; back on the session screen, not again.
+void open_session_rest_alarm_home() {
+  start({});
+  tap("Routine B");
+  tap("Log set 1");
+  tap("HOME");
+  expect_text("In progress");
+  advance_sim_app(92'000);
+  settle();
+  expect(count_media_posts("play_media") == 1,
+         std::to_string(count_media_posts("play_media")) + " play_media with HOME showing, not 1");
+  tap("Routine B");
+  advance_sim_app(20'000);
+  settle();
+  expect(count_media_posts("play_media") == 1, "the session screen sent the same rest again");
+  expect_text("+0:22");
+}
+
+// +1 MIN during the rest: nothing at the first end (90 s), one at the new one (150 s).
+void open_session_rest_alarm_plus_minute() {
+  start({});
+  tap("Routine B");
+  tap("Log set 1");
+  advance_sim_app(30'000);
+  settle();
+  tap("+1 min");
+  advance_sim_app(62'000);  // past the first end
+  settle();
+  expect(count_media_posts("play_media") == 0, "an alarm at the rest's end before +1 MIN");
+  advance_sim_app(60'000);  // past the new end
+  settle();
+  expect(count_media_posts("play_media") == 1,
+         std::to_string(count_media_posts("play_media")) + " play_media at the longer rest's end, not 1");
+}
+
 }  // namespace
 
 void add_sim_scenarios_rest_alarm(std::vector<SimScenario>& scenarios) {
@@ -333,6 +370,8 @@ void add_sim_scenarios_rest_alarm(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "rest_alarm.first_voice", open_first_voice);
   add_sim_scenario(scenarios, "rest_alarm.test_sent", open_test_sent);
   add_sim_scenario(scenarios, "session.rest_alarm", open_session_rest_alarm);
+  add_sim_scenario(scenarios, "session.rest_alarm_home", open_session_rest_alarm_home);
+  add_sim_scenario(scenarios, "session.rest_alarm_plus_minute", open_session_rest_alarm_plus_minute);
 }
 
 }  // namespace sim

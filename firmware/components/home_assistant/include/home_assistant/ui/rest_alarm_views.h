@@ -29,9 +29,6 @@ PickerSpec make_voice_picker_spec();
 // SEND TEST's state.
 enum class RestAlarmTest { idle, sending, sent, failed };
 
-// The missing target a PICK … button opens the picker of.
-enum class RestAlarmPick { none, notify_action, media_player };
-
 struct RestAlarmInput {
   HaSettings settings;
   HaStatus status = HaStatus::logged_out;
@@ -52,12 +49,10 @@ struct RestAlarmView {
   int32_t selected = 0;
   std::string line;  // where it goes, or what is missing
   bool is_line_warn = false;
-  RestAlarmPick pick = RestAlarmPick::none;
   std::string pick_action;  // the PICK … button's words; empty with none
   bool has_voice = false;   // Speaker: the VOICE row
   std::string voice_label;
   std::string voice_value;  // the voice's name, or None
-  bool is_voice_dim = false;    // logged out
   std::string voice_warn;       // no voice; empty: none
   bool has_message = false;     // something can be sent
   std::string message_label;

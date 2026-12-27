@@ -129,3 +129,15 @@ TEST_CASE("ha_settings_record.read_ha_settings_takes_the_stored_record") {
   CHECK(home_assistant::read_ha_settings(hidden) == HaSettings{});
   CHECK(home_assistant::read_ha_settings(test_support::with_data(record, "[]")) == HaSettings{});
 }
+
+// Review minor 8: a later web's choice survives this device's write of another field.
+TEST_CASE("ha_settings_record.an_unknown_rest_alarm_is_written_back_as_it_was") {
+  HaSettings settings = parse(R"({"ha_rest_alarm":"both","notify_action":"notify.notify"})");
+  CHECK(settings.ha_rest_alarm == home_assistant::HaRestAlarm::off);  // reads off
+  settings.notify_action = "notify.mobile_app_phone";
+  const std::string written = home_assistant::encode_ha_settings(settings);
+  CHECK(written.find(R"("ha_rest_alarm":"both")") != std::string::npos);
+  settings.ha_rest_alarm = home_assistant::HaRestAlarm::notify;  // this device's own choice
+  settings.unknown_ha_rest_alarm.reset();
+  CHECK(home_assistant::encode_ha_settings(settings).find(R"("ha_rest_alarm":"notify")") != std::string::npos);
+}

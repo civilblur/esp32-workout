@@ -31,6 +31,7 @@ class SessionController {
     std::function<void()> on_home;  // ‹ HOME; may free the controller
     // A set was saved: LOG holds off until this uptime. Called even when the screen is closed by then.
     std::function<void(int64_t until_uptime_ms)> on_hold_off;
+    std::function<void()> on_rest_changed;  // +1 MIN moved the rest's end (app::RestAlarmWatch)
   };
 
   // hold_off_until_ms: the uptime until which LOG stays inert after a set saved on an earlier screen (0: none).
@@ -81,7 +82,6 @@ class SessionController {
   media::ui::WorkoutMusicView make_workout_music_view() const;
   void tap_workout_music();
   void post_tick(const Now& now, bool has_rest);
-  void send_rest_alarm(const Now& now, int32_t stop_s);  // the rest ran out: the rest alarm on Home Assistant
   void hold_off(int64_t ms);
 
   void select(int32_t index);
@@ -118,7 +118,6 @@ class SessionController {
   session::ui::DumbbellLayerRef dumbbell_layer_;  // the open dumbbell layer (it knows when it has closed)
   std::optional<journal::RecordId> dumbbell_exercise_;  // whose weight it shows
   bool is_keeping_screen_on_ = false;  // set_kept_on(true) was called: the destructor lets go
-  bool was_rest_over_ = false;         // the last update's rest had run out (the alert wakes once)
   std::optional<journal::RecordId> extra_set_id_;  // the set whose rest +1 MIN made longer
   int32_t extra_s_ = 0;
   uint32_t tick_ = 0;  // the newest posted tick; older ones do nothing

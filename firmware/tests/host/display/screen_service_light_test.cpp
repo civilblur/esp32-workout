@@ -342,3 +342,23 @@ TEST_CASE("the screen floor slider previews its own level") {
   finish_fade(f);
   CHECK(f.backlight_pcts.back() == 60);
 }
+
+// GLOSSARY "Alarm stops after" (review minor 3): with the light followed, the rest's alert holds the brightness for
+// exactly its length (5 s, 10 s), then the followed level comes back; the session keeps the screen on meanwhile.
+TEST_CASE("alert wake for a rest gives the light's level back at its length") {
+  for (const int64_t length_ms : {int64_t{5'000}, int64_t{10'000}}) {
+    CAPTURE(length_ms);
+    ScreenFixture f;
+    start_with_light(f);
+    report_light(f, 115);  // 45 %: level 50 %
+    finish_fade(f);
+    REQUIRE(f.service.get_backlight_pct() == 50);
+    f.service.set_kept_on(true);
+    f.service.start_alert_wake(length_ms);
+    CHECK(f.service.get_backlight_pct() == 75);  // the brightness
+    f.idle_ms(length_ms - 1'000);
+    CHECK(f.service.get_backlight_pct() == 75);
+    f.idle_ms(2'000);
+    CHECK(f.service.get_backlight_pct() == 50);  // the light's level again
+  }
+}

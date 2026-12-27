@@ -52,6 +52,7 @@ history::TrainingSettings step_setting(history::TrainingSettings values, Setting
       const int32_t last = static_cast<int32_t>(history::kRestAlarmStopValues.size()) - 1;
       const int32_t index = step_within(get_rest_alarm_stop_index(values.rest_alarm_stop_s), delta, {0, last});
       values.rest_alarm_stop_s = history::kRestAlarmStopValues[static_cast<size_t>(index)];
+      values.unknown_rest_alarm_stop_s.reset();  // this device's choice now
       break;
     }
   }

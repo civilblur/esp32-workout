@@ -11,7 +11,6 @@ using home_assistant::HaRestAlarm;
 using home_assistant::HaSettings;
 using home_assistant::HaStatus;
 using home_assistant::RestAlarmInput;
-using home_assistant::RestAlarmPick;
 using home_assistant::RestAlarmTest;
 using home_assistant::RestAlarmView;
 
@@ -67,7 +66,6 @@ TEST_CASE("rest_alarm_views: speaker") {
   CHECK(view.selected == 2);
   CHECK(view.line == "Spoken on Living room speaker when a rest runs out.");
   CHECK_FALSE(view.is_line_warn);
-  CHECK(view.pick == RestAlarmPick::none);
   CHECK(view.has_voice);
   CHECK(view.voice_label == "Voice");
   CHECK(view.voice_value == "Piper");
@@ -95,7 +93,6 @@ TEST_CASE("rest_alarm_views: speaker without a voice or a player") {
   view = make_view(settings);
   CHECK(view.line == "Pick a Music player in Settings first. Nothing is sent without one.");
   CHECK(view.is_line_warn);
-  CHECK(view.pick == RestAlarmPick::media_player);
   CHECK(view.pick_action == "Pick music player");
   CHECK(view.has_voice);
   CHECK_FALSE(view.has_message);
@@ -112,7 +109,6 @@ TEST_CASE("rest_alarm_views: notify, and without an action") {
   view = make_view(settings);
   CHECK(view.line == "Pick a Notify action in Settings first. Nothing is sent without one.");
   CHECK(view.is_line_warn);
-  CHECK(view.pick == RestAlarmPick::notify_action);
   CHECK(view.pick_action == "Pick notify action");
   CHECK_FALSE(view.has_message);
 }
@@ -136,7 +132,6 @@ TEST_CASE("rest_alarm_views: unreachable and logged out keep the choice, without
   CHECK(view.log_in_line == "Log in to Home Assistant first");
   CHECK(view.log_in_action == "Log in");
   CHECK(view.cant_reach.empty());
-  CHECK(view.is_voice_dim);
   CHECK_FALSE(view.has_test);
   CHECK_FALSE(make_view(make_settings(HaRestAlarm::speaker), HaStatus::connecting).has_test);
 }
@@ -156,6 +151,8 @@ TEST_CASE("rest_alarm_views: SEND TEST's sending, sent and why not") {
         "Home Assistant didn't answer");
   CHECK(make_view(settings, HaStatus::connected, RestAlarmTest::failed, shared::Error::network_unreachable)
             .test_result == "Can't reach Home Assistant");
+  CHECK(make_view(settings, HaStatus::connected, RestAlarmTest::failed, shared::Error::input_invalid).test_result ==
+        "Home Assistant couldn't run it");
 }
 
 TEST_CASE("rest_alarm_views: VOICE's picker") {

@@ -9,15 +9,11 @@
 
 #include "cJSON.h"
 #include "home_assistant/model/http_log.h"
+#include "home_assistant/model/notify_call.h"
 #include "shared/model/json.h"
 
 namespace reminder {
 namespace {
-
-constexpr std::string_view kNotifyPrefix = "notify.";
-constexpr std::string_view kNotifyPath = "/api/services/notify/";
-
-bool is_service_char(char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; }
 
 std::optional<int32_t> parse_number(std::string_view text) {
   int32_t value = 0;
@@ -27,23 +23,6 @@ std::optional<int32_t> parse_number(std::string_view text) {
 }
 
 }  // namespace
-
-std::string get_notify_service(const std::optional<std::string>& notify_action) {
-  if (!notify_action || !notify_action->starts_with(kNotifyPrefix)) return {};
-  const std::string_view name = std::string_view(*notify_action).substr(kNotifyPrefix.size());
-  if (name.empty()) return {};
-  for (const char c : name) {
-    if (!is_service_char(c)) return {};
-  }
-  return std::string(name);
-}
-
-std::string encode_notify_body(std::string_view text) {
-  shared::Json root{cJSON_CreateObject()};
-  if (!root) return {};
-  if (cJSON_AddStringToObject(root.get(), "message", std::string(text).c_str()) == nullptr) return {};
-  return shared::to_json_text(*root);
-}
 
 std::string format_day(const calendar::Date& day) {
   char text[16];
@@ -87,19 +66,19 @@ void HaNotifier::write_log(std::string_view line) const {
 void HaNotifier::on_notice(Notice notice, std::string text, calendar::Date today,
                            std::optional<std::string> notify_action) {
   if (notice == Notice::none) return;
-  const std::string service = get_notify_service(notify_action);
+  const std::string service = home_assistant::get_notify_service(notify_action);
   if (service.empty() || connection_.get_status() != home_assistant::HaStatus::connected) return;
   Kind& kind = get_kind(notice);
   load(kind);
   const int32_t day = calendar::to_day_number(today);
   if (kind.is_sending || kind.sent_day == day) return;
   if (retry_at_ms_ && clock_.get_uptime_ms() < *retry_at_ms_) return;
-  std::string body = encode_notify_body(text);
+  std::string body = home_assistant::encode_notify_body(text);
   if (body.empty()) return;
   kind.is_sending = true;
   const size_t index = notice == Notice::reminder ? 0 : 1;
   connection_.post_resource(
-      std::string(kNotifyPath) + service, std::move(body),
+      std::string(home_assistant::kNotifyPath) + service, std::move(body),
       [this, alive = std::weak_ptr<bool>(alive_), index, today](shared::Result<std::vector<uint8_t>> reply) {
         if (alive.expired()) return;
         Kind& sent = kinds_[index];

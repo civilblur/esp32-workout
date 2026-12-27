@@ -81,16 +81,17 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   post again until a log-out (another user may log in next), and the Home Assistant page says `Stats in Home Assistant need an administrator user` in warn
   under STATUS (HomeAssistant.dc.html `notadmin`; the open page redraws when it happens).
 - **Rest alarm on Home Assistant** (task 6c-6b, rulings R50–R54; GLOSSARY "Rest alarm on Home Assistant", "Voice",
-  "Alarm stops after"; `home_assistant/service/rest_alarm_sender.h`, `model/rest_alarm.h`): when a rest on the device
-  runs out (the session screen's rest timer, the moment of its alert wake), one alarm by `ha_settings.ha_rest_alarm`:
+  "Alarm stops after"; `home_assistant/service/rest_alarm_sender.h`, `model/rest_alarm.h`): when the running session's
+  rest runs out, whatever screen shows (`app/service/rest_alarm_watch.h`: its end from the records, `app/model/running_rest.h`, a
+  scheduler job at the end; ruling R56), with the rest-end alert wake, one alarm by `ha_settings.ha_rest_alarm`:
   Notify → `POST /api/services/notify/<name>` `{"message": "Rest over. Shoulder press, set 2."}` (logged as
   `/api/services/notify/<redacted>`); Speaker → `POST /api/services/media_player/play_media` on the Music player with
   `media_content_id` `media-source://tts/<voice>?message=<the message, percent-encoded>`, `media_content_type` music,
   `announce` true (a player that supports announce pauses the music and resumes it). After Alarm stops after
   (`settings.rest_alarm_stop_s`: 5, 10, 30 s; Never: none) `media_player.media_stop` goes only if the player's
   `media_content_id` (HaMediaSource's watch) is still a tts one (`media-source://tts/…` or `…/api/tts_proxy/…`) and
-  Home Assistant is still connected. Once per rest (its set and end); never for a rest cut short by the next set, one
-  that ran out more than 10 s before the screen saw it, Home Assistant not connected, or a target missing; no queue,
+  Home Assistant is still connected. Once per rest (its set and end); never for a rest cut short by the next set, an undo or the session's end, one
+  that ran out more than 10 s before it was seen (a restart, the clock set), Home Assistant not connected, or a target missing; no queue,
   no retry; a send not answered in 10 s is dropped. Settings → HOME ASSISTANT → `Rest alarm on Home Assistant`
   (RestAlarm.dc.html): OFF / NOTIFY / SPEAKER, the line that says where it goes or what is missing (PICK NOTIFY
   ACTION / PICK MUSIC PLAYER open those rows' pickers), VOICE (the tts picker, None pinned; choosing Speaker with no

@@ -40,13 +40,6 @@ inline constexpr std::string_view kDayHeadsUpKey = "day_heads_up";
 inline constexpr int64_t kNotifyRetryGapMs = 60'000;  // uptime between a failed send and the next try
 inline constexpr int64_t kNotifyRefusedGapMaxMs = 60 * 60'000;  // the longest wait after refused sends
 
-// "mobile_app_phone" for "notify.mobile_app_phone"; empty for none, another domain, or a name with anything but
-// a-z, 0-9 and _ (it goes into the URL's path).
-std::string get_notify_service(const std::optional<std::string>& notify_action);
-
-// {"message":"Train today"}, the text JSON-escaped. Empty when memory ran out.
-std::string encode_notify_body(std::string_view text);
-
 // "2026-12-24", as the day keys hold it; and back (none for anything else).
 std::string format_day(const calendar::Date& day);
 std::optional<calendar::Date> parse_day(std::string_view text);

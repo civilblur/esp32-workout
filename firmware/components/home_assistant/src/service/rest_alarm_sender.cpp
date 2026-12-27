@@ -5,38 +5,11 @@
 #include <utility>
 #include <vector>
 
-#include "cJSON.h"
 #include "home_assistant/model/http_log.h"
+#include "home_assistant/model/notify_call.h"
 #include "home_assistant/model/rest_alarm.h"
-#include "shared/model/json.h"
 
 namespace home_assistant {
-namespace {
-
-constexpr std::string_view kNotifyPrefix = "notify.";
-constexpr std::string_view kNotifyPath = "/api/services/notify/";
-
-bool is_service_char(char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; }
-
-// "mobile_app_phone" for "notify.mobile_app_phone"; empty for anything that could not go into the path.
-std::string get_service(const std::optional<std::string>& action) {
-  if (!action || !action->starts_with(kNotifyPrefix)) return {};
-  const std::string_view name = std::string_view(*action).substr(kNotifyPrefix.size());
-  if (name.empty()) return {};
-  for (const char c : name) {
-    if (!is_service_char(c)) return {};
-  }
-  return std::string(name);
-}
-
-std::string encode_message_body(std::string_view message) {
-  shared::Json root{cJSON_CreateObject()};
-  if (!root) return {};
-  if (cJSON_AddStringToObject(root.get(), "message", std::string(message).c_str()) == nullptr) return {};
-  return shared::to_json_text(*root);
-}
-
-}  // namespace
 
 RestAlarmSender::RestAlarmSender(HaConnection& connection, shared::Scheduler& scheduler)
     : connection_(connection), scheduler_(scheduler) {}
@@ -86,10 +59,10 @@ void RestAlarmSender::send(const HaSettings& settings, std::string_view message,
     path = std::string(kPlayMediaPath);
     body = encode_announce_body(player_id, encode_tts_media_id(settings.ha_rest_alarm_voice->entity_id, message));
   } else {
-    const std::string service = get_service(settings.notify_action);
+    const std::string service = get_notify_service(settings.notify_action);
     if (service.empty()) return finish(std::unexpected(shared::Error::input_invalid));
     path = std::string(kNotifyPath) + service;
-    body = encode_message_body(message);
+    body = encode_notify_body(message);
     log_path = std::string(kNotifyLoggedPath);  // the service's name is the owner's phone
   }
   if (body.empty()) return finish(std::unexpected(shared::Error::storage_failed));

@@ -20,12 +20,14 @@ std::string format_words(CopyId id, std::string_view value) {
   return copy::format_copy(id, copy::Language::en, values);
 }
 
-// Why SEND TEST failed, as a trigger tap says it.
+// Why SEND TEST failed, as a trigger tap says it. Connected but not sendable (a stored notify action that is not a
+// plain name, memory ran out): Home Assistant couldn't run it, not Can't reach.
 std::string get_test_failure(shared::Error error) {
   if (error == shared::Error::auth_rejected) return get_words(CopyId::picker_log_in_first);
   if (error == shared::Error::timed_out) return get_words(CopyId::trigger_no_answer);
   if (error == shared::Error::remote_rejected || error == shared::Error::unsupported ||
-      error == shared::Error::forbidden || error == shared::Error::not_found) {
+      error == shared::Error::forbidden || error == shared::Error::not_found ||
+      error == shared::Error::input_invalid || error == shared::Error::storage_failed) {
     return get_words(CopyId::trigger_refused);
   }
   return get_words(CopyId::ha_cant_reach);
@@ -93,7 +95,6 @@ RestAlarmView make_rest_alarm_view(const RestAlarmInput& input) {
       if (missing == RestAlarmMissing::notify_action) {
         view.line = get_words(CopyId::rest_alarm_pick_action);
         view.is_line_warn = true;
-        view.pick = RestAlarmPick::notify_action;
         view.pick_action = get_words(CopyId::rest_alarm_pick_action_button);
       } else {
         view.line = format_words(CopyId::rest_alarm_notify_line, make_notify_name(*settings.notify_action));
@@ -103,7 +104,6 @@ RestAlarmView make_rest_alarm_view(const RestAlarmInput& input) {
       if (missing == RestAlarmMissing::media_player) {
         view.line = get_words(CopyId::rest_alarm_pick_player);
         view.is_line_warn = true;
-        view.pick = RestAlarmPick::media_player;
         view.pick_action = get_words(CopyId::rest_alarm_pick_player_button);
       } else {
         view.line = format_words(CopyId::rest_alarm_speaker_line, settings.media_player->name);
@@ -112,7 +112,6 @@ RestAlarmView make_rest_alarm_view(const RestAlarmInput& input) {
       view.voice_label = get_words(CopyId::rest_alarm_voice);
       view.voice_value = settings.ha_rest_alarm_voice ? std::string(settings.ha_rest_alarm_voice->name)
                                                       : get_words(CopyId::picker_none);
-      view.is_voice_dim = is_logged_out;
       if (!settings.ha_rest_alarm_voice) view.voice_warn = get_words(CopyId::rest_alarm_pick_voice);
       break;
   }

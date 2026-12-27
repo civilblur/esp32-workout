@@ -106,7 +106,7 @@ Whether someone is in the room, from the presence sensor: a binary sensor with d
 - **Arrival:** turning occupied (from vacant or unknown, not when sent again) counts as a touch for the screen timeout,
   so the screen wakes. Where auto-dim applies and there was no touch for DIM AFTER, it wakes dimmed. Not in the sleep
   hours unless STAY ON WHILE SOMEONE IS THERE, and not while the light keeps the screen off.
-- **Alert in a vacant room:** the alert wake lights the screen (the brightness until a touch, at most its length).
+- **Alert in a vacant room:** the alert wake lights the screen (the brightness until a touch or its length; a vacant room still turns the screen off after the 30 s wake window, so Never lasts at most that there).
 - **STAY ON WHILE SOMEONE IS THERE:** the sleep hours give way while the sensor says someone is there (default off).
 
 ## Sent again and Home Assistant's status

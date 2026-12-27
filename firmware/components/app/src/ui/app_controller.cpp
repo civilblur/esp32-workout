@@ -26,6 +26,7 @@
 #include "sync/ui/sync_status_text.h"
 #include "trigger_settings_controller.h"
 #include "rest_alarm_controller.h"
+#include "app/service/rest_alarm_watch.h"
 #include "ui_kit/version_text.h"
 #include "wake_overlay.h"
 #include "wifi_settings_controller.h"
@@ -87,6 +88,7 @@ AppController::~AppController() {
   ha_.reset();  // gives HaService's on_login_outcome back
   ports_.home_assistant.on_status_changed = {};
   ha_notices_.reset();  // gives the notifier's slots back
+  rest_alarm_watch_.reset();
   screen_settings_.reset();
   trigger_settings_.reset();
   rest_alarm_.reset();
@@ -216,6 +218,7 @@ void AppController::open_home() {
   log("app: home");
   start_screen();
   start_ha_notices();
+  start_rest_alarm_watch();
   const std::weak_ptr<bool> alive = alive_;
   home_ = std::make_unique<HomeController>(
       ports_, HomeController::Hooks{.on_pill_changed =
@@ -291,6 +294,9 @@ void AppController::open_session(const std::optional<journal::RecordId>& routine
   };
   hooks.on_hold_off = [this, alive](int64_t until_uptime_ms) {
     if (!alive.expired()) hold_off_until_ms_ = until_uptime_ms;
+  };
+  hooks.on_rest_changed = [this, alive] {
+    if (!alive.expired() && rest_alarm_watch_) rest_alarm_watch_->refresh();
   };
   auto session = std::make_unique<SessionController>(ports_, routine_id, variant_index, hold_off_until_ms_,
                                                      std::move(hooks));
@@ -439,6 +445,22 @@ void AppController::start_ha_notices() {
                      .log = ports_.log},
       *ports_.ha_notifier);
   ha_notices_->start();
+}
+
+// The rest's end, whatever screen shows (ruling R56), from the first HOME: the screen's rules run by then.
+void AppController::start_rest_alarm_watch() {
+  if (ports_.start_mode == StartMode::safe || rest_alarm_watch_) return;
+  rest_alarm_watch_ = std::make_unique<RestAlarmWatch>(
+      RestAlarmWatchPorts{.get_state = [&training = ports_.training]() -> const history::TrainingState& {
+                            return training.get_state();
+                          },
+                          .store = ports_.store,
+                          .scheduler = ports_.scheduler,
+                          .record_time = ports_.record_time,
+                          .screen = ports_.screen,
+                          .sender = ports_.rest_alarm,
+                          .log = ports_.log});
+  rest_alarm_watch_->refresh();
 }
 
 void AppController::open_screen_page(display::ui::ScreenPage page) {
@@ -604,6 +626,7 @@ void AppController::post_training_change(uint32_t delay_ms) {
 void AppController::apply_training_change() {
   ha_settings_.refresh();
   if (ha_notices_) ha_notices_->refresh();  // the notify action, the day's notice, the stats
+  if (rest_alarm_watch_) rest_alarm_watch_->refresh();  // a set logged or undone: the running rest's end
   if (screen_settings_) screen_settings_->refresh_choices();  // a pulled ha_settings on an open light follow page
   if (settings_) settings_->refresh();
   if (home_) home_->refresh();

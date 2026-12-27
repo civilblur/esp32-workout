@@ -160,8 +160,6 @@ TEST_CASE("ha_notifier: no action, or one that is not notify.<name>, sends nothi
     rig.notifier->on_notice(Notice::reminder, "Train today", kDay, action);
   }
   CHECK(rig.connection.posts.empty());
-  CHECK(reminder::get_notify_service(kPhone) == "mobile_app_phone");
-  CHECK(reminder::get_notify_service(std::string("notify.notify")) == "notify");
 }
 
 TEST_CASE("ha_notifier: the text is JSON-escaped and nothing logs the action or the text") {

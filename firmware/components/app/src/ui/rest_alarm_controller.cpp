@@ -111,7 +111,11 @@ void RestAlarmController::change(const std::function<void(HaSettings&)>& change,
 void RestAlarmController::choose(int32_t choice) {
   const HaRestAlarm alarm = home_assistant::to_rest_alarm(choice);
   if (alarm == ha_settings_.get_settings().ha_rest_alarm) return;
-  change([alarm](HaSettings& settings) { settings.ha_rest_alarm = alarm; },
+  change(
+      [alarm](HaSettings& settings) {
+        settings.ha_rest_alarm = alarm;
+        settings.unknown_ha_rest_alarm.reset();  // this device's choice now
+      },
          alarm == HaRestAlarm::speaker  ? "rest alarm: speaker"
          : alarm == HaRestAlarm::notify ? "rest alarm: notify"
                                         : "rest alarm: off");
