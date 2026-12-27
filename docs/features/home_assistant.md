@@ -86,8 +86,9 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   under STATUS (HomeAssistant.dc.html `notadmin`; the open page redraws when it happens).
 - **Rest alarm on Home Assistant** (task 6c-6b, rulings R50–R54; GLOSSARY "Rest alarm on Home Assistant", "Voice",
   "Alarm stops after"; `home_assistant/service/rest_alarm_sender.h`, `model/rest_alarm.h`): when the running session's
-  rest runs out, whatever screen shows (`app/service/rest_alarm_watch.h`: its end from the records, `app/model/running_rest.h`, a
-  scheduler job at the end; ruling R56), with the rest-end alert wake, one alarm by `ha_settings.ha_rest_alarm`:
+  rest runs out, whatever screen shows (`app/service/rest_alarm_watch.h`: its end from the records,
+  `app/model/running_rest.h`, the session screen's GLOSSARY "Rest end", so `+1 MIN` on the device or a pulled `rest`
+  from the web moves it; looked at again at every store change and by a scheduler job at the end; ruling R56), with the rest-end alert wake, one alarm by `ha_settings.ha_rest_alarm`:
   Notify → `POST /api/services/notify/<name>` `{"message": "Rest over. Shoulder press, set 2."}` (logged as
   `/api/services/notify/<redacted>`); Speaker → `POST /api/services/media_player/play_media` on the Music player with
   `media_content_id` `media-source://tts/<voice>?message=<the message, percent-encoded>`, `media_content_type` music,

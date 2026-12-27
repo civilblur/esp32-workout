@@ -33,7 +33,6 @@ class SessionController {
     std::function<void()> on_home;  // ‹ HOME; may free the controller
     // A set was saved: LOG holds off until this uptime. Called even when the screen is closed by then.
     std::function<void(int64_t until_uptime_ms)> on_hold_off;
-    std::function<void()> on_rest_changed;  // +1 MIN moved the rest's end (app::RestAlarmWatch)
   };
 
   // hold_off_until_ms: the uptime until which LOG stays inert after a set saved on an earlier screen (0: none).

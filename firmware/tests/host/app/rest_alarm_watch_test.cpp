@@ -1,19 +1,28 @@
 // app::RestAlarmWatch and app/model/running_rest.h (ruling R56; review fixes of task 6c-6b): the running session's
 // rest end fires the alert wake and the rest alarm on Home Assistant whatever screen shows, once per rest; a rest cut
-// short sends nothing; +1 MIN moves the end; Alarm stops after gives the alert wake's length; the message names what
-// comes next. Over a real home_assistant::RestAlarmSender on a fake connection.
+// short sends nothing; +1 MIN moves the end (the session record's rest end, task 6c-8: a pulled `rest` from the web
+// too); Alarm stops after gives the alert wake's length; the message names what comes next. Over a real
+// home_assistant::RestAlarmSender on a fake connection; the record path over the real store and journal.
 #include "app/service/rest_alarm_watch.h"
 
 #include <doctest/doctest.h>
 
+#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "app/model/running_rest.h"
+#include "app/service/rest_minute.h"
+#include "demo/memory_journal_files.h"
 #include "fakes/fake_ha_connection.h"
 #include "fakes/fake_scheduler.h"
-#include "fakes/memory_kv_store.h"
+#include "history/service/training_store.h"
 #include "history_test_support.h"
+#include "journal/service/inline_journal_writer.h"
+#include "journal/service/journal.h"
+#include "session/model/rest_timer.h"
+#include "session/model/session_record.h"
 
 using home_assistant::HaStatus;
 using namespace test_support;
@@ -32,7 +41,6 @@ struct FakeScreen final : display::ScreenControl {
 struct Rig {
   FakeHaConnection connection;
   FakeScheduler scheduler;
-  MemoryKvStore store;
   FakeScreen screen;
   history::TrainingState state = make_seed_state();
   int64_t now_ms = make_december_ms(24, 9);
@@ -61,7 +69,6 @@ struct Rig {
     connection.status = HaStatus::connected;
     watch = std::make_unique<app::RestAlarmWatch>(app::RestAlarmWatchPorts{
         .get_state = [this]() -> const history::TrainingState& { return state; },
-        .store = store,
         .scheduler = scheduler,
         .record_time = [this] { return journal::RecordTime{.unix_ms = now_ms, .is_approximate = false}; },
         .screen = screen,
@@ -141,9 +148,10 @@ TEST_CASE("rest_alarm_watch: +1 MIN moves the end; nothing at the old one") {
   Rig rig;
   rig.log_set(rig.bench);
   rig.advance(30'000);
-  (void)rig.store.write_string(app::kRestExtraKey,
-                               app::format_rest_extra({.set_id = rig.state.sets.back().id, .seconds = 60}));
-  rig.watch->refresh();  // the session screen's on_rest_changed
+  // +1 MIN's session version: the record's rest end, 60 s past the old one.
+  const session::LoggedSet& set = rig.state.sets.back();
+  rig.state.sessions.back().rest = session::RestEnd{set.id, set.logged_at_ms + 150'000};
+  rig.watch->refresh();  // the store change AppController passes on
   rig.advance(60'000);   // the old end (90 s)
   CHECK(rig.count_announcements() == 0);
   rig.advance(59'999);
@@ -155,12 +163,23 @@ TEST_CASE("rest_alarm_watch: +1 MIN moves the end; nothing at the old one") {
 TEST_CASE("rest_alarm_watch: +1 MIN without a refresh still moves the end at the old one") {
   Rig rig;
   rig.log_set(rig.bench);
-  (void)rig.store.write_string(app::kRestExtraKey,
-                               app::format_rest_extra({.set_id = rig.state.sets.back().id, .seconds = 60}));
+  rig.state.sessions.back().rest = session::RestEnd{rig.state.sets.back().id, rig.now_ms + 150'000};
   rig.advance(90'000);
   CHECK(rig.count_announcements() == 0);
   rig.advance(60'000);
   CHECK(rig.count_announcements() == 1);
+}
+
+TEST_CASE("rest_alarm_watch: a rest end that names an earlier set is not this rest's") {
+  Rig rig;
+  rig.log_set(rig.bench);
+  const journal::RecordId first = rig.state.sets.back().id;
+  rig.state.sessions.back().rest = session::RestEnd{first, rig.now_ms + 150'000};
+  rig.advance(30'000);
+  rig.log_set(rig.bench);  // set 2: its own rest, 90 s
+  rig.advance(90'000);
+  CHECK(rig.count_announcements() == 1);
+  CHECK(rig.screen.alert_lengths.size() == 1);
 }
 
 TEST_CASE("rest_alarm_watch: Alarm stops after gives the alert wake's length; Never waits for a touch") {
@@ -229,35 +248,154 @@ TEST_CASE("rest_alarm_watch: a session without a routine keeps naming the exerci
   CHECK(rig.connection.posts.back().json_body.find("Rows%2C%20set%205.") != std::string::npos);
 }
 
-TEST_CASE("running_rest: the end, the rest's source and +1 MIN's extra") {
+TEST_CASE("running_rest: the end, the rest's source and the record's rest end") {
   Rig rig;
-  CHECK_FALSE(app::find_running_rest(rig.state, rig.now_ms, std::nullopt).has_value());  // no set yet
+  CHECK_FALSE(app::find_running_rest(rig.state, rig.now_ms).has_value());  // no set yet
   add_set(rig.state, rig.session_id, rig.rows, rig.now_ms);
-  std::optional<app::RunningRest> rest = app::find_running_rest(rig.state, rig.now_ms, std::nullopt);
+  std::optional<app::RunningRest> rest = app::find_running_rest(rig.state, rig.now_ms);
   REQUIRE(rest.has_value());
   CHECK(rest->ends_at_ms == rig.now_ms + 90'000);
   CHECK(rest->exercise_name == "Rows");
   CHECK(rest->set_number == 2);
-  const app::RestExtra extra{.set_id = rig.state.sets.back().id, .seconds = 120};
-  CHECK(app::find_running_rest(rig.state, rig.now_ms, extra)->ends_at_ms == rig.now_ms + 210'000);
-  CHECK(app::find_running_rest(rig.state, rig.now_ms, app::RestExtra{.set_id = rig.bench, .seconds = 60})->ends_at_ms ==
-        rig.now_ms + 90'000);  // another set's extra
+  // The session record's rest end, while it names the last set (session::get_rest_end_ms, the session screen's).
+  rig.state.sessions.back().rest = session::RestEnd{rig.state.sets.back().id, rig.now_ms + 210'000};
+  CHECK(app::find_running_rest(rig.state, rig.now_ms)->ends_at_ms == rig.now_ms + 210'000);
+  rig.state.sessions.back().rest = session::RestEnd{rig.bench, rig.now_ms + 150'000};  // another set's
+  CHECK(app::find_running_rest(rig.state, rig.now_ms)->ends_at_ms == rig.now_ms + 90'000);
+  rig.state.sessions.back().rest.reset();
   rig.state.routines.back().entries[1].rest_s = 0;  // no rest
-  CHECK_FALSE(app::find_running_rest(rig.state, rig.now_ms, std::nullopt).has_value());
+  CHECK_FALSE(app::find_running_rest(rig.state, rig.now_ms).has_value());
   // The session over (past the session gap): no rest.
   rig.state.routines.back().entries[1].rest_s = 90;
-  CHECK_FALSE(app::find_running_rest(rig.state, rig.now_ms + 3 * 60 * 60'000, std::nullopt).has_value());
+  CHECK_FALSE(app::find_running_rest(rig.state, rig.now_ms + 3 * 60 * 60'000).has_value());
 }
 
-TEST_CASE("running_rest: +1 MIN's stored text") {
-  const app::RestExtra extra{.set_id = make_id(7), .seconds = 120};
-  const auto parsed = app::parse_rest_extra(app::format_rest_extra(extra));
-  REQUIRE(parsed.has_value());
-  CHECK(parsed->set_id == extra.set_id);
-  CHECK(parsed->seconds == 120);
-  for (const char* text : {"", "nonsense", "0123 60", "0123456789abcdef0123456789abcdef 0",
-                           "0123456789abcdef0123456789abcdef x"}) {
-    CAPTURE(text);
-    CHECK_FALSE(app::parse_rest_extra(text).has_value());
+TEST_CASE("running_rest: the last set is the last counted one (history::is_set_counted)") {
+  Rig rig;
+  add_set(rig.state, rig.session_id, rig.rows, rig.now_ms);
+  add_set(rig.state, rig.session_id, rig.bench, rig.now_ms + 10'000);
+  rig.state.exercises.erase(rig.state.exercises.end() - 2);  // Bench press gone: its set no longer counts
+  const std::optional<app::RunningRest> rest = app::find_running_rest(rig.state, rig.now_ms + 10'000);
+  REQUIRE(rest.has_value());
+  CHECK(rest->set_id == rig.state.sets.front().id);
+  CHECK(rest->ends_at_ms == rig.now_ms + 90'000);
+}
+
+namespace {
+
+constexpr int64_t kStoreNow = journal::kBuildFloorUnixMs + 3'600'000;
+
+journal::RecordId make_writer(char digit) { return journal::RecordId::parse_hex(std::string(32, digit)).value(); }
+
+// The record path (task 6c-8): the watch over the real store and journal, refreshed at every store change as
+// AppController's apply_training_change does (a pulled version included). The alert wake only (no sender).
+struct StoreRig {
+  demo::MemoryJournalFiles files;
+  FakeScheduler scheduler;
+  journal::Journal journal{files, false};
+  journal::InlineJournalWriter writer{journal, scheduler};
+  history::TrainingStore store{writer};
+  FakeScreen screen;
+  int64_t now_ms = kStoreNow;
+  std::unique_ptr<app::RestAlarmWatch> watch;
+  int64_t first_end_ms = 0;  // the logged set's rest end before any +1 MIN
+
+  StoreRig() {
+    history::load_seeds(store);
+    REQUIRE(journal.open([] { return make_writer('d'); },
+                         [this](const journal::Record& record) { store.apply(record); })
+                .has_value());
+    store.finish_load();
+    watch = std::make_unique<app::RestAlarmWatch>(app::RestAlarmWatchPorts{
+        .get_state = [this]() -> const history::TrainingState& { return store.get_state(); },
+        .scheduler = scheduler,
+        .record_time = [this] { return journal::RecordTime{.unix_ms = now_ms, .is_approximate = false}; },
+        .screen = screen,
+        .sender = nullptr,
+        .log = {}});
+    store.on_changed = [this] { watch->refresh(); };
+    const auto& routine = store.get_state().routines.front();
+    store.log_set({.routine_id = routine.id,
+                   .variant_index = 0,
+                   .exercise_id = routine.entries.front().exercise_id,
+                   .weight_g = 8000,
+                   .reps = 10},
+                  {now_ms, false}, [](auto) {});
+    scheduler.run_due();
+    REQUIRE(store.get_state().sets.size() == 1);
+    const std::optional<app::RunningRest> rest = app::find_running_rest(store.get_state(), now_ms);
+    REQUIRE(rest.has_value());
+    first_end_ms = rest->ends_at_ms;
+    REQUIRE(first_end_ms > now_ms + 60'000);
   }
+  const session::Session& session() const { return store.get_state().sessions.at(0); }
+  const session::LoggedSet& last() const { return store.get_state().sets.back(); }
+
+  // The session as the web app wrote it: another writer's version of this device's record, pulled by sync.
+  void pull_rest(int64_t ends_at_ms) {
+    session::Session changed = session();
+    changed.rest = session::RestEnd{last().id, ends_at_ms};
+    journal::Record record{.id = changed.id, .kind = journal::RecordKind::session, .changed_at_ms = now_ms,
+                           .writer = make_writer('e'), .data = session::encode_session_data(changed)};
+    record.kind_name = "session";
+    store.store_pulled({record}, [](auto) {});
+    scheduler.run_due();
+  }
+
+  // The wall clock and the scheduler move together, job by job.
+  void advance(int64_t ms) {
+    const uint64_t target = scheduler.get_now_ms() + static_cast<uint64_t>(ms);
+    while (const auto next = scheduler.get_next_due_ms()) {
+      if (*next > target) break;
+      const uint64_t step = *next - scheduler.get_now_ms();
+      now_ms += static_cast<int64_t>(step);
+      scheduler.advance_ms(static_cast<uint32_t>(step));
+    }
+    now_ms += static_cast<int64_t>(target - scheduler.get_now_ms());
+    scheduler.advance_ms(static_cast<uint32_t>(target - scheduler.get_now_ms()));
+  }
+};
+
+}  // namespace
+
+TEST_CASE("rest_alarm_watch: a pulled rest end (the web's +1 MIN) moves the alarm") {
+  StoreRig rig;
+  rig.advance(30'000);
+  rig.pull_rest(rig.first_end_ms + 60'000);
+  REQUIRE(rig.session().rest.has_value());
+  rig.advance(rig.first_end_ms - rig.now_ms);  // the old end
+  CHECK(rig.screen.alert_lengths.empty());
+  rig.advance(59'999);
+  CHECK(rig.screen.alert_lengths.empty());
+  rig.advance(1);
+  CHECK(rig.screen.alert_lengths.size() == 1);
+}
+
+TEST_CASE("rest_alarm_watch: a pulled rest end sooner than the alarm's wait moves it sooner") {
+  StoreRig rig;
+  rig.advance(10'000);
+  rig.pull_rest(rig.now_ms + 5'000);  // the web app's rest, shortened by a newer version
+  rig.advance(4'999);
+  CHECK(rig.screen.alert_lengths.empty());
+  rig.advance(1);
+  CHECK(rig.screen.alert_lengths.size() == 1);
+  rig.advance(rig.first_end_ms - rig.now_ms + 1);  // the rest's own end: not a second time
+  CHECK(rig.screen.alert_lengths.size() == 1);
+}
+
+TEST_CASE("rest_alarm_watch: +1 MIN on the board (the record's rest end) moves the alarm") {
+  StoreRig rig;
+  app::RestMinute minute{rig.store};
+  rig.advance(30'000);
+  const int32_t rest_s = static_cast<int32_t>((rig.first_end_ms - rig.last().logged_at_ms) / 1000);
+  std::optional<shared::Result<void>> answer;
+  minute.tap(rig.last(), rest_s, {rig.now_ms, false}, [&](shared::Result<void> written) { answer = written; });
+  rig.scheduler.run_due();
+  REQUIRE(answer.has_value());
+  REQUIRE(answer->has_value());
+  REQUIRE(rig.session().rest == session::RestEnd{rig.last().id, rig.first_end_ms + 60'000});
+  rig.advance(rig.first_end_ms - rig.now_ms);  // the old end
+  CHECK(rig.screen.alert_lengths.empty());
+  rig.advance(60'000);
+  CHECK(rig.screen.alert_lengths.size() == 1);
 }

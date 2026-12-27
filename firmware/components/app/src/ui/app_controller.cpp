@@ -312,9 +312,6 @@ void AppController::open_session(const std::optional<journal::RecordId>& routine
   hooks.on_hold_off = [this, alive](int64_t until_uptime_ms) {
     if (!alive.expired()) hold_off_until_ms_ = until_uptime_ms;
   };
-  hooks.on_rest_changed = [this, alive] {
-    if (!alive.expired() && rest_alarm_watch_) rest_alarm_watch_->refresh();
-  };
   auto session = std::make_unique<SessionController>(ports_, ha_settings_, routine_id, variant_index,
                                                      hold_off_until_ms_, std::move(hooks));
   // The session screen takes the media port's callback: MUSIC, when the pill is tapped there, gives it back first.
@@ -471,7 +468,6 @@ void AppController::start_rest_alarm_watch() {
       RestAlarmWatchPorts{.get_state = [&training = ports_.training]() -> const history::TrainingState& {
                             return training.get_state();
                           },
-                          .store = ports_.store,
                           .scheduler = ports_.scheduler,
                           .record_time = ports_.record_time,
                           .screen = ports_.screen,
@@ -643,7 +639,8 @@ void AppController::post_training_change(uint32_t delay_ms) {
 void AppController::apply_training_change() {
   ha_settings_.refresh();
   if (ha_notices_) ha_notices_->refresh();  // the notify action, the day's notice, the stats
-  if (rest_alarm_watch_) rest_alarm_watch_->refresh();  // a set logged or undone: the running rest's end
+  // A set logged or undone, +1 MIN's session version, a pulled one (a `rest` from the web): the running rest's end.
+  if (rest_alarm_watch_) rest_alarm_watch_->refresh();
   if (screen_settings_) screen_settings_->refresh_choices();  // a pulled ha_settings on an open light follow page
   if (settings_) settings_->refresh();
   if (home_) home_->refresh();
