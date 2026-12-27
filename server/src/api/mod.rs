@@ -1,6 +1,7 @@
 use crate::auth::LoginLimiter;
 use crate::clock::Clock;
 use crate::error::ApiError;
+use crate::ha::HaState;
 use crate::pairing::Pairing;
 use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES, MAX_PICTURE_BYTES};
 use crate::store::Store;
@@ -15,6 +16,7 @@ use std::sync::{Arc, Mutex};
 
 pub mod accounts;
 pub mod extract;
+pub mod ha;
 pub mod health;
 pub mod pairing;
 pub mod pictures;
@@ -36,6 +38,9 @@ pub struct AppState {
     pub setup_token: Arc<Mutex<Option<String>>>,
     /// True when the server made the token itself (so `main` prints it once); false when it came from the environment.
     pub setup_token_generated: bool,
+    /// The web Home Assistant login: its pending login, the env login and the session file (Task 6e-3 adds the
+    /// connection).
+    pub ha: Arc<HaState>,
 }
 
 /// Room for a user name, a password and a token; nothing on a credential route is bigger.
@@ -60,7 +65,14 @@ impl AppState {
             login_limiter: Arc::new(LoginLimiter::new()),
             pairing: Arc::new(Pairing::new()),
             hub: Arc::default(),
+            ha: Arc::new(HaState::new(None, None)),
         }
+    }
+
+    /// The Home Assistant side with its data folder and the env login (`main`; tests that log in).
+    pub fn with_ha(mut self, ha: HaState) -> AppState {
+        self.ha = Arc::new(ha);
+        self
     }
 }
 
@@ -132,6 +144,16 @@ pub fn router(state: AppState) -> Router {
                 .put(sync::put_ha_options)
                 .layer(DefaultBodyLimit::max(MAX_HA_OPTIONS_BYTES)),
         )
+        .route("/api/v1/ha", get(ha::status))
+        .route(
+            "/api/v1/ha/login",
+            post(ha::login).layer(DefaultBodyLimit::max(CREDENTIALS_LIMIT)),
+        )
+        .route(
+            "/api/v1/ha/login/code",
+            post(ha::code).layer(DefaultBodyLimit::max(CREDENTIALS_LIMIT)),
+        )
+        .route("/api/v1/ha/session", delete(ha::logout))
         .route("/api/v1/stats/training-days", get(stats::training_days))
         .route("/api/v1/stats/muscle-groups", get(stats::muscle_groups))
         .route("/api/v1/stats/exercises", get(stats::exercises))

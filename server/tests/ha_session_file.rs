@@ -54,6 +54,23 @@ fn urls_are_normalised() {
 }
 
 #[test]
+fn urls_with_a_login_in_them_are_refused() {
+    for input in [
+        "http://user:pass@ha.lan:8123",
+        "https://user@ha.example",
+        "user:pass@192.168.1.20",
+        "user@ha.lan/base",
+    ] {
+        assert!(normalize_ha_url(input).is_err(), "{input:?}");
+    }
+    // An `@` after the host is a path, not a login.
+    assert_eq!(
+        normalize_ha_url("http://ha.lan:8123/a@b").unwrap(),
+        "http://ha.lan:8123/a@b"
+    );
+}
+
+#[test]
 fn a_secret_never_prints() {
     let s = Secret::from("abc");
     assert_eq!(format!("{s:?}"), "***");

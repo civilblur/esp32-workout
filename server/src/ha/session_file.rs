@@ -39,7 +39,8 @@ pub fn read(data_dir: &Path) -> Result<Option<HaSessionFile>, StoreError> {
     })
 }
 
-/// Replaces the file through a temporary one, so a crash leaves the old session or the new one.
+/// Replaces the file through a temporary one, so a crash leaves the old session or the new one. The temporary name
+/// is fixed, so writes and erases must not overlap: the server makes them under `HaState`'s one file lock.
 pub fn write(data_dir: &Path, s: &HaSessionFile) -> Result<(), StoreError> {
     private_or_safe_dir(data_dir).map_err(|e| StoreError::Io(std::io::Error::other(e)))?;
     let tmp = data_dir.join(TMP_NAME);
@@ -59,7 +60,7 @@ pub fn write(data_dir: &Path, s: &HaSessionFile) -> Result<(), StoreError> {
     std::fs::rename(&tmp, data_dir.join(NAME)).map_err(StoreError::Io)
 }
 
-/// Removes the file and a leftover temporary one; a missing file is fine.
+/// Removes the file and a leftover temporary one; a missing file is fine. Under the same lock as `write`.
 pub fn erase(data_dir: &Path) -> Result<(), StoreError> {
     remove(&data_dir.join(TMP_NAME))?;
     remove(&data_dir.join(NAME))

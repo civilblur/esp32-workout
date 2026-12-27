@@ -255,6 +255,10 @@ A at the end, Routine B after the shoulder press).
 | `GET /api/v1/pictures/{id}` | either | → the picture, `image/jpeg` | 404 `not_found` |
 | `PUT /api/v1/ha-options` | device | a JSON object, body ≤ 256 KiB → 204 | 413 `too_large`; 422 `bad_options` (JSON, but not an object) |
 | `GET /api/v1/ha-options` | either | → `{"options":{…},"updated_at_ms"}` (`{"options":null,"updated_at_ms":null}` before the first PUT) | |
+| `GET /api/v1/ha` | web | → `{"status","url","username","from_env":bool,"env_error":<code>\|null}`; see "Home Assistant login" | |
+| `POST /api/v1/ha/login` | web | `{"url","username","password"}`, body ≤ 4 KiB → `{"result":"logged_in"}` or `{"result":"two_factor"}` | 422 `bad_url`; 401 `wrong_login`; 403 `user_not_allowed`; 503 `ha_unreachable`; 502 `tls_untrusted`, `ha_refused`; 409 `login_running`, `env_login`; 410 `login_expired`; 500 `save_failed` |
+| `POST /api/v1/ha/login/code` | web | `{"code"}`, body ≤ 4 KiB → `{"result":"logged_in"}` | 401 `wrong_code` (may try again); 410 `login_expired`; 409 `login_running`, `env_login`; 503, 502 and 500 as the login |
+| `DELETE /api/v1/ha/session` | web | → 204: revokes the refresh token at Home Assistant (best effort), erases the session file; also 204 when logged out | 409 `env_login`; 500 `erase_failed` |
 | `GET /api/v1/stats/training-days?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
 | `GET /api/v1/stats/muscle-groups?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
 | `GET /api/v1/stats/exercises?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
@@ -267,6 +271,29 @@ Device auth is `Authorization: Bearer <64 hex>`; web auth is the cookie `sibyl_s
 
 The setup token: the server prints it at each start while no account exists (`setup token: …`), or takes env
 `WORKOUTD_SETUP_TOKEN` (at least 16 characters); it is void once an account exists.
+
+### Home Assistant login
+
+The server's own Home Assistant login, for the web app (GLOSSARY "Web Home Assistant login"). Its tokens stay in the
+server's session file, never in a reply; the password is sent to Home Assistant and dropped.
+
+- **Status** (`GET /api/v1/ha`): `status` is a GLOSSARY "Home Assistant status" (`logged_out`, `connecting`,
+  `connected`, `unreachable`); `url` and `username` are the session's (else the env login's, else `null`).
+  `from_env` is true while the login comes from the server's settings (`WORKOUTD_HA_URL`, `WORKOUTD_HA_USERNAME`,
+  `WORKOUTD_HA_PASSWORD`); `env_error` is why that login failed: an error code below, or `two_factor` (Home
+  Assistant asked for a code, which the env login can't type). A refusal is not tried again until the server
+  restarts; `ha_unreachable` is retried (1 s, 2, 4 … 30 s) and shows meanwhile.
+- **Login:** `url` is normalised as on the device (a bare host gets `http://` and `:8123`); a login in the address
+  (`user:pass@host`) is `bad_url`. One login at a time: it belongs to the web session that started it, and waits 5 min
+  for its code. Every Home Assistant request has a 10 s timeout and follows no redirect.
+- **Codes:** `wrong_login` (Home Assistant's `invalid_auth`), `user_not_allowed` (`user_not_allowed`, `not_allowed`),
+  `wrong_code` (`invalid_code`), `login_expired` (no login waiting for a code from this web session, older than
+  5 min, or Home Assistant forgot the flow), `login_running` (another login started less than 5 min ago, or this
+  one's code is on its way), `ha_unreachable` (DNS, connect, timeout, or a proxy's 502/503/504), `tls_untrusted` (the
+  certificate), `ha_refused` (anything else; `detail` is Home Assistant's reason or `HTTP <status>`), `env_login`
+  (the login comes from the server's settings: the web app can neither log in nor out), `save_failed` (logged in,
+  but the session file couldn't be written: "Login not saved. Try again"), `erase_failed` (logged out at Home
+  Assistant, but the session file couldn't be erased: "Logged out. The saved login couldn't be erased").
 
 ### Changes channel
 
@@ -298,7 +325,7 @@ Auth is checked before the query and the body.
 | 415 | `not_jpeg` | `POST /pictures` without `Content-Type: image/jpeg` |
 | 422 | `bad_picture` | `POST /pictures`: the body is not a JPEG |
 | 507 | `pictures_full` | `POST /pictures`: stored pictures and this one would pass 64 MiB |
-| 413 | `too_large` | body over the route's limit: 4 KiB for `POST` `/setup`, `/login`, `/accounts`, `/password`; 256 KiB for `PUT /ha-options` and `POST /pictures`; 2 MiB for `/pair` |
+| 413 | `too_large` | body over the route's limit: 4 KiB for `POST` `/setup`, `/login`, `/accounts`, `/password`, `/ha/login`, `/ha/login/code`; 256 KiB for `PUT /ha-options` and `POST /pictures`; 2 MiB for `/pair` |
 | 413 | `batch_too_large` | `/sync` and `/records` only: body over 1 MiB or more than 100 records |
 | 405 | `method_not_allowed` | a known path with the wrong method |
 | 404 | `not_found` | unknown `/api` path, a non-`GET` of any other path, or no such thing |

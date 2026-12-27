@@ -7,6 +7,10 @@ services:
       context: ..
       dockerfile: server/Dockerfile
     ports: ["8787:8787"]
+    # Optional: the Home Assistant login (WORKOUTD_HA_URL, WORKOUTD_HA_USERNAME, WORKOUTD_HA_PASSWORD), git-ignored.
+    env_file:
+      - path: .env
+        required: false
     environment:
       # Optional: passed through only when set in the shell that runs compose.
       - WORKOUTD_SETUP_TOKEN

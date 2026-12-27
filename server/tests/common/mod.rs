@@ -1,4 +1,6 @@
 #![allow(dead_code)]
+pub mod fake_ha;
+
 use axum::body::Body;
 use axum::http::{HeaderMap, Request};
 use http_body_util::BodyExt;
