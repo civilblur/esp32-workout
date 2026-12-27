@@ -110,6 +110,10 @@
   into 1, 2, 4, … parts, no side copied per step, planned up to 500 kg past the handle, only the 32 heaviest plate
   weights (the worst case the record limits allow stays under 1.5 M steps, pinned by a test). Its `handleG` is the
   handle's weight held to 0–100 kg.
+- The dumbbell drawing's bare handle: its shaft now ends at the mockup's 112 units, as a loaded one with up to three
+  plates does (it reached out to 88, past every plate it could hold), so the shaft's end stands still when the first
+  plate goes on.
+- DUMBBELL LOAD plans once per weight, handle, plates and dumbbells, not on every render.
 - Records read with the board's limits: a plate weight outside 0–100 kg reads as 0 (left out), a plate count is held to
   0–1000, a handle weight outside 0–100 kg makes the handle weight and count 0, a handle count is held to 0–100, and an
   exercise's dumbbells past 10 take the default.

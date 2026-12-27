@@ -125,8 +125,9 @@ export function DumbbellDrawing({ handleG, sidePlatesG, cropped = false }: Dumbb
 
   // Each run plays once; a new one starts from what the last one shows, so the last one's animations go. Once the
   // run is over and its animations have finished, the plates that came off go.
+  // Keyed on the run alone: a new view of the same run (a new width) replays nothing.
+  const { run } = view;
   useLayoutEffect(() => {
-    const { run } = view;
     const root = svg.current;
     if (!run || !root) return;
     const animations = playRun(
@@ -152,7 +153,7 @@ export function DumbbellDrawing({ handleG, sidePlatesG, cropped = false }: Dumbb
       clearTimeout(timer);
       for (const animation of animations) if (animation.playState !== 'finished') animation.cancel();
     };
-  }, [store, view]);
+  }, [store, run]);
 
   const outer = targets.length > 0 ? Math.min(...targets.map((p) => p.x)) : null;
   const edge = view.edge;

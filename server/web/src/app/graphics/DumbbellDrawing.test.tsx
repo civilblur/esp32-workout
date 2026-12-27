@@ -1,7 +1,7 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { setPrefersMotion } from '../../../test/setup';
+import { setPrefersMotion, setTestWidth } from '../../../test/setup';
 import { durationValues, easingValues, SbProvider } from '../../ds';
 import { PLATE_PHASE_MS, PLATE_RUN_MS } from '../../model/dumbbellMotion';
 import { DumbbellDrawing } from './DumbbellDrawing';
@@ -46,6 +46,7 @@ describe('the plates move when the load changes', () => {
     keyframes: Keyframe[];
     options: KeyframeAnimationOptions;
     startTime: number | null;
+    cancel: ReturnType<typeof vi.fn>;
   }
   let played: Played[] = [];
 
@@ -58,12 +59,13 @@ describe('the plates move when the load changes', () => {
         keyframes: keyframes as Keyframe[],
         options: options as KeyframeAnimationOptions,
         startTime: null,
+        cancel: vi.fn(),
       };
       played.push(record);
       return {
         playState: 'running',
         finished: Promise.resolve(),
-        cancel: vi.fn(),
+        cancel: record.cancel,
         set startTime(value: number | null) {
           record.startTime = value;
         },
@@ -150,8 +152,78 @@ describe('the plates move when the load changes', () => {
     rerender(drawing([2500]));
     expect(played).toEqual([]);
     expect(container.querySelectorAll('[data-plate]')).toHaveLength(2);
-    expect(labels([2500]).map((label) => label.text)).toEqual(['2.5', '2.5']);
+    expect([...container.querySelectorAll('[data-plate] text')].map((text) => text.textContent)).toEqual([
+      '2.5',
+      '2.5',
+    ]);
   });
+
+  /** Runs `body` with the clock and timers in the test's hands (the run's start is `performance.now()`). */
+  async function withClock(body: () => Promise<void> | void) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      await body();
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+  const advance = (ms: number) =>
+    act(async () => {
+      vi.advanceTimersByTime(ms);
+    });
+  const ofPlate = (id: string | null | undefined) => played.filter((p) => p.on.getAttribute('data-plate') === id);
+
+  test('a new load mid-run cuts the old run off and starts the new one from what is shown, at its tap', () =>
+    withClock(async () => {
+      setPrefersMotion(true);
+      const { container, rerender } = render(drawing([2500, 500, 500]));
+      const [, inner, outer] = plateIds(container);
+      rerender(drawing([2500, 500])); // the outer 0.5 comes off: 0–150 ms, 24 units out, fading
+      const first = ofPlate(outer);
+      expect(first).toHaveLength(2);
+      await advance(100);
+      const tap = performance.now();
+      rerender(drawing([2500])); // 100 ms in: the inner 0.5 comes off too
+      // The old run's animations are cancelled; the outer plate goes on from where it is shown: 100 ms into its slide
+      // (ease-out: 1 − (1/3)³ of the way, so a (1/3)³ opacity left), sliding another 24 units, with both plates.
+      for (const animation of first) expect(animation.cancel).toHaveBeenCalled();
+      const [left, right] = ofPlate(outer).slice(2);
+      expect(left!.startTime).toBe(tap);
+      expect(left!.options).toMatchObject({ delay: 0, duration: 150 });
+      expect(left!.keyframes[0]).toMatchObject({ transform: 'translateX(24px)' });
+      expect(left!.keyframes[0]!.opacity).toBeCloseTo(1 / 27, 9);
+      expect(right!.keyframes[0]).toMatchObject({ transform: 'translateX(-24px)' });
+      const innerOff = ofPlate(inner);
+      expect(innerOff[0]!.keyframes).toEqual([
+        { transform: 'translateX(24px)', opacity: 1 },
+        { transform: 'translateX(0px)', opacity: 0 },
+      ]);
+      await advance(400);
+      expect(plateIds(container)).toHaveLength(1);
+    }));
+
+  test('closing mid-run cancels the run, and nothing happens after', () =>
+    withClock(async () => {
+      setPrefersMotion(true);
+      const { rerender, unmount } = render(drawing([2500, 500]));
+      rerender(drawing([2500, 500, 500]));
+      expect(played.length).toBeGreaterThan(0);
+      unmount();
+      for (const animation of played) expect(animation.cancel).toHaveBeenCalled();
+      await advance(400); // no settle into an unmounted drawing (console.error would fail the test)
+    }));
+
+  test('a new width mid-run replays nothing and cuts nothing off', () =>
+    withClock(async () => {
+      setPrefersMotion(true);
+      const { rerender } = render(drawing([2500, 500]));
+      rerender(drawing([2500, 500, 500]));
+      const count = played.length;
+      await advance(50);
+      setTestWidth(390);
+      expect(played).toHaveLength(count);
+      for (const animation of played) expect(animation.cancel).not.toHaveBeenCalled();
+    }));
 
   test('the same weights again play nothing', () => {
     setPrefersMotion(true);

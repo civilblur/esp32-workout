@@ -4,7 +4,7 @@
  * load the owned plates make. ENTERED is a stepper, as on the board: − and + go to the next load the owned plates make
  * and make it the form's weight, and the plates slide on and off (mockup `docs/mockups/dumbbell-motion.html`).
  */
-import { useId } from 'react';
+import { useId, useMemo } from 'react';
 
 import { SbBox, SbButton, SbIcon, SbLayer, SbStepper, SbText } from '../../../ds';
 import { findNextLoad, planDumbbell } from '../../../model/dumbbell';
@@ -49,33 +49,31 @@ function Load({ exercise, weightG, onClose, onUse, onStep }: Omit<DumbbellLayerP
   // The exercise's handle, else the default one, else any (the board's `find_handle`).
   const handle = handles.find((h) => h.id === exercise.handleId) ?? handles.find((h) => h.isDefault) ?? handles[0];
   const dumbbells = exercise.dumbbells ?? DEFAULT_DUMBBELLS;
-  // Planned as if the handles were there: too few of them is said with what is short (E10).
-  const enough = handle && { ...handle, count: Math.max(handle.count, dumbbells) };
-  const plan = enough && planDumbbell(weightG, enough, snapshot.plates, dumbbells);
-  if (!handle || !plan) {
+  const { plates } = snapshot;
+  // Planned once per weight, handle, plates and dumbbells (the sums are bounded, but not free), as if the handles were
+  // there: too few of them is said with what is short (E10). Then the loads the owned plates make next to ENTERED
+  // (the board's `find_next_load`), with the handles counted the same way.
+  const loads = useMemo(() => {
+    if (!handle) return null;
+    const planned = { weightG: handle.weightG, count: Math.max(handle.count, dumbbells) };
+    const plan = planDumbbell(weightG, planned, plates, dumbbells);
+    if (!plan) return null;
+    const nextLoad = (fromG: number, direction: -1 | 1) =>
+      findNextLoad(fromG, direction, planned, plates, dumbbells, MAX_WEIGHT_G);
+    return { plan, nextLoad, lighter: nextLoad(weightG, -1), heavier: nextLoad(weightG, 1) };
+  }, [handle, weightG, plates, dumbbells]);
+  if (!handle || !loads) {
     return (
       <SbText variant="body" tone="description">
         {copy.equipment.noHandle}
       </SbText>
     );
   }
+  const { plan, nextLoad, lighter, heavier } = loads;
   const { handleG, ideal, other, shortages } = plan;
   const short = loadLine(plan, dumbbells, handle.count).short;
   const eachSide = sideKg(handleG, ideal.loadedG);
   const otherLabel = shortages.length > 0 ? words.nearest : plan.isOtherLighter ? words.lighter : words.heavier;
-  // The loads the owned plates make for every dumbbell, next to ENTERED (the board's `find_next_load`), with the
-  // handles there as in the plan.
-  const nextLoad = (fromG: number, direction: -1 | 1) =>
-    findNextLoad(
-      fromG,
-      direction,
-      { ...handle, count: Math.max(handle.count, dumbbells) },
-      snapshot.plates,
-      dumbbells,
-      MAX_WEIGHT_G,
-    );
-  const lighter = nextLoad(weightG, -1);
-  const heavier = nextLoad(weightG, 1);
   return (
     <>
       {/* ENTERED over LOADED: the layer is too narrow for the stepper and the figure side by side. */}
