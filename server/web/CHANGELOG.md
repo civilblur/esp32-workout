@@ -137,7 +137,7 @@
 
 ### Changed
 
-- A stepper shows only its number: its unit moved into its label (`WEIGHT (KG)`, `ENTERED (KG)`, `WEEKLY TARGET (DAYS)`,
+- A stepper shows only its number: its unit moved into its label (`WEIGHT (KG)`, `ENTERED (KG)` and `LOADED (KG)` under it, `WEEKLY TARGET (DAYS)`,
   `REMINDER AFTER (DAYS)`, `HEADS-UP (DAYS BEFORE)`), and `SbStepper unit` is read out after the value but not drawn
   (owner 2026-12-27).
 

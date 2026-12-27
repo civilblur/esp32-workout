@@ -164,7 +164,8 @@ Units sit on the number's baseline in `body` size, `c.dim` (`8 KG`, `2 DAYS AGO`
 A web stepper's unit stands in its label, not beside its number (owner 2026-12-27: "you can move the kg out to
 'weight (kg)' instead, and you won't have to change the font size of the inner number"): `WEIGHT (KG)`,
 `ENTERED (KG)`, `WEEKLY TARGET (DAYS)`; the value shows only the number, at one size, and is read out with its unit
-("8.25 kg"). Readouts keep their unit on the number's baseline.
+("8.25 kg"). Readouts keep their unit on the number's baseline, except a readout right under a stepper of the same
+quantity, which follows it (DUMBBELL LOAD's `LOADED (KG)` under `ENTERED (KG)`).
 
 ### Spacing
 

@@ -532,7 +532,8 @@ export const copy = {
       close: 'Close the dumbbell load',
       title: 'DUMBBELL LOAD',
       entered: 'ENTERED (KG)',
-      loaded: 'LOADED',
+      // ENTERED's twin under it: the unit in the label as the stepper's (owner 2026-12-27).
+      loaded: 'LOADED (KG)',
       unit: 'KG',
       eachSide: (side: string, plates: string) => `EACH SIDE ${side} KG: ${plates}`,
       eachSideBare: (side: string) => `EACH SIDE ${side} KG`,
