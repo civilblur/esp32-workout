@@ -38,6 +38,30 @@ TEST_CASE("ha_settings_record.round_trip_keeps_unknown_keys") {
       home_assistant::encode_ha_settings);
 }
 
+TEST_CASE("ha_settings_record.equality_reads_only_an_entitys_id_and_name") {
+  HaSettings picked;
+  picked.media_player = home_assistant::EntityOption{
+      .entity_id = "media_player.a", .name = "A", .state = "playing", .device_class = "speaker", .unit = "%"};
+  const HaSettings stored = parse(home_assistant::encode_ha_settings(picked));
+  CHECK(stored == picked);
+  HaSettings other = stored;
+  other.media_player->name = "B";
+  CHECK_FALSE(other == stored);
+  other = stored;
+  other.media_player->entity_id = "media_player.b";
+  CHECK_FALSE(other == stored);
+  other = stored;
+  other.media_player.reset();
+  CHECK_FALSE(other == stored);
+}
+
+TEST_CASE("ha_settings_record.a_failed_allocation_gives_an_empty_encode") {
+  HaSettings settings = parse(test_support::read_fixture("ha_settings").data);
+  settings.reference_light = home_assistant::EntityOption{.entity_id = "light.gym", .name = "Gym"};
+  REQUIRE((settings.media_player && settings.presence_sensor));
+  test_support::check_no_partial_encode([&] { return home_assistant::encode_ha_settings(settings); });
+}
+
 TEST_CASE("ha_settings_record.the_seed_is_the_defaults") {
   const auto samples = test_support::read_samples(journal::RecordKind::ha_settings);
   REQUIRE(samples.size() == 2);  // the fixture and the seed

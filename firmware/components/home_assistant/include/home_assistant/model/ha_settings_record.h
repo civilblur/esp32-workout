@@ -24,7 +24,8 @@ struct HaSettings {
   bool auto_workout_music = false;
   std::string other_keys = "{}";
 
-  bool operator==(const HaSettings&) const = default;
+  // Of an entity only the id and name count: a picker's option also carries a state, which the record does not keep.
+  bool operator==(const HaSettings& other) const;
 };
 
 // A record's `data`. protocol_invalid when it is not a JSON object; a key absent or of the wrong type reads as its

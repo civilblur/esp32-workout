@@ -26,7 +26,19 @@ shared::Json make_entity(const std::optional<EntityOption>& entity) {
   return is_complete ? std::move(item) : nullptr;
 }
 
+bool is_same_entity(const std::optional<EntityOption>& a, const std::optional<EntityOption>& b) {
+  if (!a || !b) return a.has_value() == b.has_value();
+  return a->entity_id == b->entity_id && a->name == b->name;
+}
+
 }  // namespace
+
+bool HaSettings::operator==(const HaSettings& other) const {
+  return is_same_entity(media_player, other.media_player) && is_same_entity(presence_sensor, other.presence_sensor) &&
+         is_same_entity(reference_light, other.reference_light) && reference_max_pct == other.reference_max_pct &&
+         notify_action == other.notify_action && auto_workout_music == other.auto_workout_music &&
+         other_keys == other.other_keys;
+}
 
 shared::Result<HaSettings> parse_ha_settings(std::string_view data_text) {
   journal::Record record;

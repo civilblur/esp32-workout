@@ -75,6 +75,12 @@ TEST_CASE("trigger_record.round_trip_keeps_unknown_keys") {
   test_support::check_round_trip(journal::RecordKind::trigger, trigger::parse_trigger, trigger::encode_trigger);
 }
 
+TEST_CASE("trigger_record.a_failed_allocation_gives_an_empty_encode") {
+  const auto button = trigger::parse_trigger(test_support::read_fixture("trigger"));
+  REQUIRE(button.has_value());
+  test_support::check_no_partial_encode([&] { return trigger::encode_trigger(*button); });
+}
+
 TEST_CASE("trigger_record.refuses_another_kind_and_a_button_without_an_entity") {
   const journal::Record record = test_support::read_fixture("trigger");
   CHECK_FALSE(trigger::parse_trigger(test_support::read_fixture("settings")).has_value());
@@ -99,7 +105,7 @@ TEST_CASE("trigger_record.a hidden trigger leaves the list") {
 }
 
 TEST_CASE("trigger_record.latest workout music wins") {
-  const auto state = make_state({make_trigger('a', "Older", 0, true, 2000), make_trigger('b', "Newer", 1, true, 3000),
+  const auto state = make_state({make_trigger('a', "Newer", 0, true, 3000), make_trigger('b', "Older", 1, true, 2000),
                                  make_trigger('c', "Not music", 2, false, 4000)});
   const auto music = trigger::find_workout_music(state);
   REQUIRE(music.has_value());
