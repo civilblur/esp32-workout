@@ -32,7 +32,8 @@ SessionController::SessionController(const AppPorts& ports, const std::optional<
       variant_index_(variant_index),
       hold_off_until_ms_(hold_off_until_ms),
       hooks_(std::move(hooks)),
-      media_hold_(ports.media) {}
+      media_hold_(ports.media),
+      rest_minute_(ports.training) {}
 
 SessionController::~SessionController() {
   *alive_ = false;
@@ -254,6 +255,8 @@ void SessionController::update() {
     });
     return;
   }
+  // A +1 MIN tapped during another write: the 100 ms poll (post_tick) comes here until that write has ended.
+  if (now.last != nullptr) rest_minute_.poll(*now.last, get_rest_s(now), now.time, on_minute_written());
   const session::ui::SessionView view = make_view(now);
   session::ui::update_session_screen(screen_, view);
   // The rest ran out: an alert wake (GLOSSARY), the brightness until a touch.
@@ -379,20 +382,23 @@ void SessionController::undo() {
   update();
 }
 
-// One new version of the session's record, so the web app counts to the same end; a refused write says so, as a set's.
+// One new version of the session's record, so the web app counts to the same end (RestMinute keeps a tap made during
+// another write).
 void SessionController::add_minute() {
   const Now now = read();
   if (now.last == nullptr) return;
-  const session::Session* session = ports_.training.get_state().find_session(*now.session_id);
   error_.reset();
-  ports_.training.set_session_rest(
-      *now.session_id, session::add_rest_step(session->rest, *now.last, get_rest_s(now)), now.time,
-      [this, alive = std::weak_ptr<bool>(alive_)](shared::Result<void> written) {
-        if (alive.expired()) return;
-        if (!written) return fail(written.error());
-        update();
-      });
-  update();  // LOG is inert while the write is in flight
+  rest_minute_.tap(*now.last, get_rest_s(now), now.time, on_minute_written());
+  update();  // LOG is inert while a write is in flight, and the tick looks again
+}
+
+// A refused write says so, as a set's.
+history::TrainingStore::Done SessionController::on_minute_written() {
+  return [this, alive = std::weak_ptr<bool>(alive_)](shared::Result<void> written) {
+    if (alive.expired()) return;
+    if (!written) return fail(written.error());
+    update();
+  };
 }
 
 void SessionController::open_how_to() {

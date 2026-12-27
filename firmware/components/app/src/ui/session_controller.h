@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "app/app.h"
+#include "app/service/rest_minute.h"
 #include "copy/copy.h"
 #include "journal/model/record.h"
 #include "lvgl.h"
@@ -84,6 +85,7 @@ class SessionController {
   void log_set();
   void undo();
   void add_minute();
+  history::TrainingStore::Done on_minute_written();
   void open_how_to();
   void open_dumbbell();
   session::ui::DumbbellView make_dumbbell_view(const Now& now, const Item& item) const;
@@ -104,6 +106,7 @@ class SessionController {
   lv_obj_t* screen_ = nullptr;  // until it is deleted
   lv_obj_t* media_bar_ = nullptr;  // on screen_, and gone with it
   MediaSlotHold media_hold_;
+  RestMinute rest_minute_;  // +1 MIN, kept while another write is in flight
   std::optional<journal::RecordId> selected_;  // the exercise
   std::map<journal::RecordId, Values> values_;  // what the form was set to, per exercise, until logged
   std::optional<copy::CopyId> error_;

@@ -18,8 +18,11 @@ The web app's port of this screen and its rules: `web-session.md`.
   exercise's rest, or at the session record's `rest.ends_at_ms` while `rest.set_id` is the last counted set (GLOSSARY
   "Rest end"). +1 MIN writes one new version of the session record with the current end + 60 s; the web app reads and
   writes the same field, so both count one countdown: a pulled version moves the readout at its next tick, and of two
-  versions the newer wins (R9). A journal that refuses the write says so on the error line, and the rest stays as it
-  was.
+  versions the newer wins (R9). A +1 MIN tapped while another write is in flight (a sync pull's) is written when that
+  write has ended: one minute is kept, so further taps during the same write add nothing, and it is dropped if another
+  set is logged or undone first, or the screen is left. While the journal refuses writes +1 MIN adds nothing and the
+  rest stays as it was: a read-only or unavailable journal already shows the storage line, a full one says so on the
+  error line when tapped.
   (NVS `rest_extra`, the earlier store, is no longer read or written, and is left where it is.)
 - WEIGHT's dumbbell layer shows the plates to load on one dumbbell and what is short; USE takes the other load it
   offers. Its ENTERED is a stepper: - and + go to the next load the owned plates make for every dumbbell,
