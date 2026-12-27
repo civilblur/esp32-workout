@@ -59,6 +59,32 @@ is copied from esp32-music-display (NERV OS), each copied file marked on its fir
   start and at every store change (own writes and pulled versions). A change is in use at once; a failed save goes
   back to the record's. A write the store answers `busy` is tried again 250 ms later. At the first 6c start it moves
   plan 6b's choices out of NVS `display` into the record (ruling R27; `display.md`). Never in a safe start.
+- **Notifications** (REQUIREMENTS T5; `reminder/service/ha_notifier.h`, asked by `app/service/ha_notices.h`): the
+  day's reminder or heads-up goes to the notify action as `POST /api/services/notify/<name>` `{"message": the banner's
+  line}` ("Train today", "Train by tomorrow", "Train within 3 days"; ruling R33), at most once per day per kind. The
+  day of the last send that succeeded is kept in NVS `ha_notify` (`day_reminder`, `day_heads_up`, "2026-12-24"), so a
+  restart never sends it again. The app asks from the first HOME, whatever screen shows (ruling R34): when Home
+  Assistant connects, at every store change (a notify action picked later that day too) and every wall-clock minute
+  (a new day, the end of the sleep hours). While the sleep schedule's off hours last it waits, as the banner's alert
+  wake does; with the clock not set it waits. Home Assistant down at the notice → sent when it connects, the same day
+  only. A failed send is tried again at the next ask a minute or more later (60 s of uptime; a connect at once); one
+  Home Assistant refused (`remote_rejected`, `forbidden`: a removed phone) waits 1, 2, 4 … 60 minutes, until a send
+  succeeds. None,
+  or an action that is not `notify.<a-z 0-9 _>`, sends nothing. The log says `ha notify: reminder sent` / `not sent
+  (<error>)`, never the action or the text; the HTTP client logs the post as `/api/services/notify/<redacted>`
+  (`HttpRequest::log_path`, `model/http_log.h`): the service's name is the owner's phone.
+- **Stats sensors** (REQUIREMENTS T7; GLOSSARY "Stats sensors"; `history/model/ha_stats.h`): `POST
+  /api/states/sensor.workout_last_session` (state: the last session's start, ISO 8601 with the Stockholm offset,
+  `device_class: timestamp`, attributes `routine` and `variant`, null for a free session, `friendly_name` Last
+  workout) and `sensor.workout_week` (state: training days this week, as HOME's THIS WEEK; attributes `target`,
+  `fulfilled`, `friendly_name` Workouts this week), on every connect and whenever a body changes (asked at every
+  store change and every minute: a session's first set, a new training day, a new week, the weekly target, the clock
+  set); a body already posted since the connect is not posted again. One post at a time: the week goes after the last
+  session's answer (a user who is not an administrator gets one refused post, not two). With the clock not set only
+  the last session goes. A 401 (after the one token refresh) or 403 there
+  is `shared::Error::forbidden` (HaService's `send_fetch_request`): a user who is not an administrator. Then no stats
+  post again until a log-out (another user may log in next), and the Home Assistant page says `Stats in Home Assistant need an administrator user` in warn
+  under STATUS (HomeAssistant.dc.html `notadmin`; the open page redraws when it happens).
 
 ## Rules (as built)
 
@@ -173,7 +199,9 @@ stack in PSRAM, priority 3; `mdns_ha_discovery.h`: `_home-assistant._tcp`, 3 s, 
 10 s, 4 KB chunks, no auto-reconnect, 8 KB task stack in PSRAM, priority 5, core 1), `model/frame_assembler.h`,
 `model/outgoing_allowlist.h`, `service/outgoing_gate.h`, `adapter/psram_memory.h`, `adapter/heap_room.h`,
 `model/secret_log_tags.h`. App: `app/service/ha_start.h`, `app/service/ha_settings_controller.h`,
-`app/src/ui/ha_controller.{h,cpp}`, `firmware/main/app_main.cpp` (the store, adapters and HaService in `Device`).
+`app/service/ha_notices.h`, `app/src/ui/ha_controller.{h,cpp}`, `firmware/main/app_main.cpp` (the store, adapters,
+HaService and `reminder::HaNotifier` in `Device`). Reminder: `reminder/service/ha_notifier.h`; history:
+`history/model/ha_stats.h`.
 Demo: `demo/demo_home_assistant.h`. Host tests: `tests/host/home_assistant/`, `tests/host/app/ha_start_test.cpp`,
 `tests/host/app/ha_settings_controller_test.cpp`, `tests/host/shared/` (allowlist, frame assembler, fake socket, step
 timeout); fakes `tests/host/fakes/fake_ha_*.h`, `fake_ws_client.h`. Managed components: `espressif/esp_websocket_client`
@@ -181,5 +209,4 @@ timeout); fakes `tests/host/fakes/fake_ha_*.h`, `fake_ws_client.h`. Managed comp
 
 ## Known limits
 
-- Not built yet: the non-administrator notice (with the stats sensors, a later sub-plan).
 - Proven on the host and in the sim only; the board checks are listed in `docs/RESUME.md` ("needs the board").

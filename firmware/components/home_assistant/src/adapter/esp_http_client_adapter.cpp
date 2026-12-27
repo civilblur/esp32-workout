@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/src/adapter/esp_http_client_adapter.cpp at a4cb6b61; changed: Scheduler given; secret log tags; whole-request deadline; no outgoing gate (HaService applies it) or activity tracking; ESP_LOG
+// Copied from esp32-music-display components/home_assistant/src/adapter/esp_http_client_adapter.cpp at a4cb6b61; changed: Scheduler given; secret log tags; the logged path from get_logged_path; whole-request deadline; no outgoing gate (HaService applies it) or activity tracking; ESP_LOG
 // HttpClient over esp_http_client: one worker task, requests in order, results posted to the main loop.
 // Memory: the worker's stack (TLS handshakes and streamed bodies run on it) is in PSRAM; nothing on this task touches
 // flash. esp_http_client's small header buffers are internal RAM; the response body is a std::vector sized from
@@ -27,6 +27,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/idf_additions.h"
+#include "home_assistant/model/http_log.h"
 #include "mbedtls/x509.h"
 #include "shared/adapter/heap_room.h"
 #include "shared/adapter/secret_log_levels.h"
@@ -295,11 +296,8 @@ void EspHttpClient::on_worker_started(void* arg) {
     PendingRequest next;
     while (self->get_next_request(next)) {
       shared::Result<HttpResponse> result = send_blocking_request(next.request, next.on_body_streamed);
-      // The path only: no host, no query.
-      const std::string_view url = next.request.url;
-      const size_t path_start = url.find('/', url.find("//") == std::string_view::npos ? 0 : url.find("//") + 2);
-      std::string path{path_start == std::string_view::npos ? std::string_view{} : url.substr(path_start)};
-      path = path.substr(0, path.find('?'));
+      // The path only: no host, no query; a request's log path instead of one that holds something personal.
+      const std::string path = get_logged_path(next.request);
       if (result) {
         ESP_LOGI(kLogTag, "http %s -> %d, %u bytes", path.c_str(), result->status_code,
                  static_cast<unsigned>(result->body.size()));

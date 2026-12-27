@@ -90,7 +90,8 @@ class HaService final : public HaConnection {
   // Both refuse a URL off the outgoing allowlist (outgoing_refused, nothing sent). A refresh they need while a refused
   // one backs off fails with network_unreachable, not sent.
   void fetch_resource(std::string path, size_t max_bytes, BytesCallback on_done) override;
-  void post_resource(std::string path, std::string json_body, BytesCallback on_done) override;
+  void post_resource(std::string path, std::string json_body, BytesCallback on_done,
+                     std::string log_path = {}) override;
   HaStatus get_status() const override;
 
  private:
@@ -133,7 +134,8 @@ class HaService final : public HaConnection {
   // refreshes and retries once. Before start(), waits for it.
   void send_authorized_request(HttpRequest request, bool can_refresh,
                                std::function<void(shared::Result<HttpResponse>)> on_done);
-  void send_fetch_request(HttpRequest request, BytesCallback on_done);  // non-2xx → remote_rejected
+  // 401 (after the one refresh) or 403 → forbidden; any other non-2xx → remote_rejected.
+  void send_fetch_request(HttpRequest request, BytesCallback on_done);
 
   HttpClient& http_;
   shared::WsClient& ws_;

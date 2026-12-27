@@ -16,12 +16,22 @@
 //   ha.unreachable      a session Home Assistant doesn't answer for: Unreachable, in warn
 //   ha.log_out          LOG OUT asks, with what stops
 //   ha.logged_out       the confirm's LOG OUT: revoked, erased, the form, the row Not logged in
+//   ha.stats_refused    a user who is not an administrator: Home Assistant refused the stats sensors (401), the page
+//                       says so under STATUS in warn (`notadmin`)
+//   ha.stats_refused_live  the page open, the stats posted (an administrator then); the user loses the right and a set
+//                       is logged: the refusal shows on the open page
+//   ha.notify           (checks, no new look) the day's heads-up reaches the notify action once with the banner's text,
+//                       not again after a restart the same day; the stats sensors posted on connect
 #include <string>
 #include <vector>
 
 #include "app/find_label.h"
 #include "demo/demo_home_assistant.h"
+#include "history/service/training_store.h"
+#include "home_assistant/model/ha_settings_record.h"
 #include "home_assistant/service/ha_service.h"
+#include "journal/model/record.h"
+#include "local_time/model/stockholm_time.h"
 #include "lvgl.h"
 #include "sim_app.h"
 #include "sim_display.h"
@@ -315,6 +325,71 @@ void open_logged_out() {
   check_page("ha logged out");
 }
 
+constexpr std::string_view kNotAdmin = "Stats in Home Assistant need an administrator user";
+
+void open_stats_refused() {
+  open_ha({.ha = {.is_logged_in = true, .is_admin = false}});
+  settle(kAnswerMs);
+  expect_text("Connected");
+  expect_text(kNotAdmin);
+  expect(get_sim_home_assistant()->get_posted_states().empty(), "a state was kept for a user who is not an admin");
+  check_page("ha stats refused");
+}
+
+void open_stats_refused_live() {
+  open_ha({.ha = {.is_logged_in = true}});
+  settle(kAnswerMs);
+  expect_text("Connected");
+  expect_no_text(kNotAdmin);
+  demo::DemoHomeAssistant& ha = *get_sim_home_assistant();
+  expect(ha.get_posted_states().contains("sensor.workout_week"), "the week sensor was not posted on connect");
+  ha.is_admin = false;
+  // A set logged: THIS WEEK says another count, so the week sensor goes again and is refused.
+  history::TrainingStore& training = *get_sim_training();
+  const auto& routine = training.get_state().routines.front();
+  // 09:45 on the sim's Thursday: a new training day this week.
+  const int64_t now_ms = local_time::from_stockholm({2026, 12, 24}, 9 * 60 + 45, 0, 0) * 1000;
+  training.log_set({.routine_id = routine.id,
+                    .variant_index = 0,
+                    .exercise_id = routine.entries.front().exercise_id,
+                    .weight_g = 60000,
+                    .reps = 8},
+                   {now_ms, false}, [](auto) {});
+  settle(kAnswerMs);
+  expect_text(kNotAdmin);
+  check_page("ha stats refused live");
+}
+
+journal::Record make_notify_settings() {
+  home_assistant::HaSettings settings;
+  settings.notify_action = "notify.mobile_app_phone";
+  journal::Record record;
+  record.id = *journal::RecordId::parse_hex(home_assistant::kHaSettingsId);
+  record.kind = journal::RecordKind::ha_settings;
+  record.changed_at_ms = 1;
+  record.data = home_assistant::encode_ha_settings(settings);
+  return record;
+}
+
+void open_notify() {
+  const AppStart start{.last_session_days_ago = 2,  // the heads-up's day
+                       .extra_records = {make_notify_settings()},
+                       .ha = {.is_logged_in = true}};
+  start_sim_app(start);
+  settle(kAnswerMs);
+  const std::vector<std::string> sent{R"(mobile_app_phone {"message":"Train by tomorrow"})"};
+  expect(get_sim_home_assistant()->get_notifications() == sent, "the heads-up did not reach the phone once");
+  const auto& states = get_sim_home_assistant()->get_posted_states();
+  expect(states.contains("sensor.workout_last_session") && states.contains("sensor.workout_week"),
+         "the stats sensors were not posted on connect");
+  AppStart again = start;
+  again.keeps_stores = true;
+  start_sim_app(again);  // a restart, the same day
+  settle(kAnswerMs);
+  expect(get_sim_home_assistant()->get_notifications() == sent, "the heads-up went again after the restart");
+  check_tab_layout("ha notify home");
+}
+
 }  // namespace
 
 void add_sim_scenarios_home_assistant(std::vector<SimScenario>& scenarios) {
@@ -334,6 +409,9 @@ void add_sim_scenarios_home_assistant(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "ha.unreachable", open_unreachable);
   add_sim_scenario(scenarios, "ha.log_out", open_log_out);
   add_sim_scenario(scenarios, "ha.logged_out", open_logged_out);
+  add_sim_scenario(scenarios, "ha.stats_refused", open_stats_refused);
+  add_sim_scenario(scenarios, "ha.stats_refused_live", open_stats_refused_live);
+  add_sim_scenario(scenarios, "ha.notify", open_notify);
 }
 
 }  // namespace sim

@@ -11,6 +11,7 @@
 
 #include "app/app.h"
 #include "app/model/boot_sequence.h"
+#include "app/service/ha_notices.h"
 #include "app/service/ha_settings_controller.h"
 #include "app/service/ha_start.h"
 #include "app_shell/frame.h"
@@ -62,6 +63,7 @@ class AppController {
   void open_screen_page(display::ui::ScreenPage page);  // Brightness, Auto-dim, Sleep or Presence sensor
   void open_trigger_buttons();           // the trigger buttons page, over the SETTINGS tab
   void start_screen();                   // the screen's rules and the wake overlay, at the first HOME
+  void start_ha_notices();               // the reminder and heads-up to Home Assistant, at the first HOME
   void open_routine(std::optional<journal::RecordId> routine_id);  // the editor, over ROUTINES; none: a new one
   void close_to_routines();
   void close_to_settings();  // from a page over the tab, back to where the list was
@@ -88,6 +90,8 @@ class AppController {
   // The ha_settings and trigger records behind the pages; started in a normal start (the choices and the player handed
   // on, the move of plan 6b's choices), told of every store change after.
   HaSettingsController ha_settings_;
+  // The reminder and heads-up to Home Assistant, from the first HOME (AppPorts::ha_notifier; none without one).
+  std::unique_ptr<HaNotices> ha_notices_;
   std::unique_ptr<BootController> boot_;  // while the boot screen runs its sequence
   std::unique_ptr<SetupController> setup_;
   std::unique_ptr<HomeController> home_;  // once the frame is up
