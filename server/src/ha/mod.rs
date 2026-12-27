@@ -7,7 +7,9 @@ pub mod session_file;
 pub mod url;
 
 use crate::clock::Clock;
+use crate::store::Store;
 use login::{Begun, HaError, LoginResult};
+use rusqlite::Connection;
 use secret::Secret;
 use serde_json::{Value, json};
 use session_file::HaSessionFile;
@@ -57,6 +59,24 @@ pub fn env_retry_delay(attempt: u32) -> Duration {
     Duration::from_secs(1u64.checked_shl(attempt).unwrap_or(u64::MAX).min(30))
 }
 
+/// The web session a request came with: checked again after Home Assistant answered, under the store lock in the
+/// same step as the session file's write or erase, so a session that ended meanwhile leaves no login behind.
+pub struct WebSession<'a> {
+    pub store: &'a Store,
+    pub hash: &'a str,
+}
+
+impl WebSession<'_> {
+    fn alive_in(&self, conn: &Connection, now_ms: i64) -> bool {
+        is_alive(conn, self.hash, now_ms)
+    }
+}
+
+/// A store error counts as ended: nothing is saved for a session that can't be shown to exist.
+fn is_alive(conn: &Connection, hash: &str, now_ms: i64) -> bool {
+    crate::store::accounts::session_account(conn, hash, now_ms).is_ok_and(|found| found.is_some())
+}
+
 /// The one login in progress: started (its first requests are on their way) or waiting for its code. It belongs to
 /// the web session that started it (`session_hash`).
 struct Pending {
@@ -84,7 +104,9 @@ pub struct HaState {
     next_id: Mutex<u64>,
     /// Why the env login failed (an error code, or `two_factor`); `None` before it ran and after it worked.
     env_error: Mutex<Option<&'static str>>,
-    /// Every write and erase of the session file holds this: the writer uses one fixed temporary name.
+    /// Every read-then-write and erase of the session file holds this: the writer uses one fixed temporary name,
+    /// and the session a write replaces or an erase removes is the one whose refresh token gets revoked. Lock order:
+    /// the store (when held) before this.
     file_lock: Mutex<()>,
 }
 
@@ -111,15 +133,12 @@ impl HaState {
     }
 
     /// `GET /api/v1/ha`. Until the connection exists (Task 6e-3): `connecting` with a session file, else
-    /// `logged_out`.
+    /// `logged_out`. An env URL that doesn't normalise shows as `null` (it may hold a login); `env_error` says why.
     pub fn status(&self) -> Value {
         let session = self.session();
         let (url, username) = match (&session, &self.env_login) {
             (Some(s), _) => (Some(s.url.clone()), Some(s.username.clone())),
-            (None, Some(e)) => (
-                Some(normalize_ha_url(&e.url).unwrap_or_else(|_| e.url.clone())),
-                Some(e.username.clone()),
-            ),
+            (None, Some(e)) => (normalize_ha_url(&e.url).ok(), Some(e.username.clone())),
             (None, None) => (None, None),
         };
         json!({
@@ -131,10 +150,10 @@ impl HaState {
         })
     }
 
-    /// `POST /api/v1/ha/login` from the web session `session_hash`.
+    /// `POST /api/v1/ha/login` from the web session `web`.
     pub async fn web_login(
         &self,
-        session_hash: &str,
+        web: &WebSession<'_>,
         url: &str,
         username: &str,
         password: &Secret,
@@ -144,7 +163,7 @@ impl HaState {
             return Err(HaError::EnvLogin);
         }
         normalize_ha_url(url).map_err(|_| HaError::BadUrl)?;
-        let id = self.claim(session_hash, clock.now_ms())?;
+        let id = self.claim(web, clock.now_ms())?;
         let begun = login::begin(&self.client, url, username, password, clock.now_ms()).await;
         let session = {
             let mut pending = lock(&self.pending);
@@ -176,14 +195,14 @@ impl HaState {
                 }
             }
         };
-        self.save(session).await?;
+        self.save(session, Some(web), clock).await?;
         Ok(LoginResult::LoggedIn)
     }
 
     /// `POST /api/v1/ha/login/code`: only the web session that started the login, within 5 min.
     pub async fn web_code(
         &self,
-        session_hash: &str,
+        web: &WebSession<'_>,
         code: &Secret,
         clock: &dyn Clock,
     ) -> Result<LoginResult, HaError> {
@@ -195,9 +214,7 @@ impl HaState {
         let (id, waiting) = {
             let mut pending = lock(&self.pending);
             match pending.as_mut() {
-                Some(p)
-                    if p.session_hash == session_hash && now - p.started_at_ms <= LOGIN_FLOW_MS =>
-                {
+                Some(p) if p.session_hash == web.hash && now - p.started_at_ms <= LOGIN_FLOW_MS => {
                     match p.waiting.take() {
                         Some(w) => (p.id, w),
                         None => return Err(HaError::LoginRunning),
@@ -223,54 +240,90 @@ impl HaState {
             let mut pending = lock(&self.pending);
             let ours = pending.as_ref().is_some_and(|p| p.id == id);
             match sent {
-                Err(HaError::WrongCode) => {
+                // The flow is still open at Home Assistant: the code may be sent again.
+                Err(e @ (HaError::WrongCode | HaError::HaUnreachable)) => {
                     if let (true, Some(p)) = (ours, pending.as_mut()) {
                         p.waiting = Some(waiting);
                     }
-                    log::line("login: wrong code");
-                    return Err(HaError::WrongCode);
+                    log::line(&format!(
+                        "login: code not taken ({}), may try again",
+                        e.code()
+                    ));
+                    return Err(e);
                 }
-                done => {
+                Err(e) => {
                     if ours {
                         *pending = None;
                     }
-                    done.map_err(|e| {
-                        log::line(&format!("login refused: {}", e.code()));
-                        e
-                    })?
+                    log::line(&format!("login refused: {}", e.code()));
+                    return Err(e);
+                }
+                Ok(session) => {
+                    if ours {
+                        *pending = None;
+                    }
+                    session
                 }
             }
         };
-        self.save(session).await?;
+        self.save(session, Some(web), clock).await?;
         Ok(LoginResult::LoggedIn)
     }
 
-    /// `DELETE /api/v1/ha/session`: revokes the refresh token at Home Assistant (a failure doesn't stop the logout),
-    /// then erases the file.
-    pub async fn logout(&self) -> Result<(), HaError> {
+    /// `DELETE /api/v1/ha/session`: takes the session and erases the file in one step, then revokes exactly that
+    /// refresh token at Home Assistant (best effort: a failure doesn't stop the logout, nor does a failed erase stop
+    /// the revoke).
+    pub async fn logout(&self, web: &WebSession<'_>, clock: &dyn Clock) -> Result<(), HaError> {
         if self.env_login.is_some() {
             return Err(HaError::EnvLogin);
         }
-        if let Some(s) = self.session() {
-            match login::revoke(&self.client, &s.url, &s.refresh_token).await {
-                Ok(()) => log::line("logout: refresh token revoked"),
-                Err(e) => log::line(&format!(
-                    "logout: revoke failed ({}), logging out anyway",
-                    e.code()
-                )),
+        let (removed, erased) = {
+            let conn = web.store.lock();
+            if !web.alive_in(&conn, clock.now_ms()) {
+                return Err(HaError::SessionEnded);
             }
+            match &self.data_dir {
+                None => (None, Ok(())),
+                Some(dir) => {
+                    let _file = lock(&self.file_lock);
+                    let removed = session_file::read(dir).ok().flatten();
+                    (removed, session_file::erase(dir))
+                }
+            }
+        };
+        if let Some(s) = removed {
+            self.revoke_best_effort(&s, "logout").await;
         }
-        self.erase()?;
+        erased.map_err(|e| {
+            log::line(&format!("session file not erased: {e}"));
+            HaError::EraseFailed
+        })?;
         log::line("logged out");
         Ok(())
     }
 
     /// At server start: with the env login set and no session file of the same Home Assistant and user, the same
-    /// login as the web login. `ha_unreachable` is retried (1 s → 30 s); any other failure waits for a restart.
+    /// login as the web login. A file of another Home Assistant or user is erased first (its refresh token revoked),
+    /// so a refused env login leaves `logged_out`. `ha_unreachable` is retried (1 s → 30 s); any other failure waits
+    /// for a restart.
     pub async fn env_login_at_start(&self, clock: &dyn Clock) {
         let Some(env) = &self.env_login else { return };
-        if startup_choice(self.session().as_ref(), Some(env)) != StartupChoice::LoginWithEnv {
+        let file = self.session();
+        if startup_choice(file.as_ref(), Some(env)) != StartupChoice::LoginWithEnv {
             return;
+        }
+        if let (Some(old), Some(dir)) = (file, &self.data_dir) {
+            let erased = {
+                let _file = lock(&self.file_lock);
+                session_file::erase(dir)
+            };
+            match erased {
+                Ok(()) => log::line("env login: the session of another login erased"),
+                Err(e) => log::line(&format!(
+                    "env login: the session of another login not erased: {e}"
+                )),
+            }
+            self.revoke_best_effort(&old, "env login").await;
         }
         let mut attempt = 0;
         loop {
@@ -283,7 +336,7 @@ impl HaState {
             )
             .await;
             let failed = match begun {
-                Ok(Begun::LoggedIn(session)) => match self.save(session).await {
+                Ok(Begun::LoggedIn(session)) => match self.save(session, None, clock).await {
                     Ok(()) => None,
                     Err(e) => Some(e.code()),
                 },
@@ -312,12 +365,14 @@ impl HaState {
         }
     }
 
-    /// Takes the one login slot for a new login; a login started less than 5 min ago keeps it.
-    fn claim(&self, session_hash: &str, now: i64) -> Result<u64, HaError> {
+    /// Takes the one login slot for a new login. The same web session replaces its own login; another session's
+    /// login keeps the slot for 5 min, unless that session has ended.
+    fn claim(&self, web: &WebSession<'_>, now: i64) -> Result<u64, HaError> {
         let mut pending = lock(&self.pending);
-        if pending
-            .as_ref()
-            .is_some_and(|p| now - p.started_at_ms <= LOGIN_FLOW_MS)
+        if let Some(p) = pending.as_ref()
+            && p.session_hash != web.hash
+            && now - p.started_at_ms <= LOGIN_FLOW_MS
+            && is_alive(&web.store.lock(), &p.session_hash, now)
         {
             return Err(HaError::LoginRunning);
         }
@@ -328,44 +383,72 @@ impl HaState {
         };
         *pending = Some(Pending {
             id,
-            session_hash: session_hash.to_string(),
+            session_hash: web.hash.to_string(),
             started_at_ms: now,
             waiting: None,
         });
         Ok(id)
     }
 
-    /// Writes the session file; when that fails the fresh tokens are revoked, since nothing keeps them.
-    async fn save(&self, session: HaSessionFile) -> Result<(), HaError> {
-        let written = match &self.data_dir {
-            None => Err("no data folder".to_string()),
-            Some(dir) => {
-                let _guard = lock(&self.file_lock);
-                session_file::write(dir, &session).map_err(|e| e.to_string())
+    /// Writes the session file, in one step with the web session's check (when there is one). The session it
+    /// replaces gets its refresh token revoked; when the write fails or the web session has ended, the fresh tokens
+    /// are revoked instead, since nothing keeps them.
+    async fn save(
+        &self,
+        session: HaSessionFile,
+        web: Option<&WebSession<'_>>,
+        clock: &dyn Clock,
+    ) -> Result<(), HaError> {
+        let written = {
+            let conn = web.map(|w| (w, w.store.lock()));
+            if let Some((w, conn)) = &conn
+                && !w.alive_in(conn, clock.now_ms())
+            {
+                Err(HaError::SessionEnded)
+            } else {
+                match &self.data_dir {
+                    None => {
+                        log::line("session file not written: no data folder");
+                        Err(HaError::SaveFailed)
+                    }
+                    Some(dir) => {
+                        let _file = lock(&self.file_lock);
+                        let previous = session_file::read(dir).ok().flatten();
+                        session_file::write(dir, &session)
+                            .map(|()| previous)
+                            .map_err(|e| {
+                                log::line(&format!("session file not written: {e}"));
+                                HaError::SaveFailed
+                            })
+                    }
+                }
             }
         };
         match written {
-            Ok(()) => {
+            Ok(previous) => {
                 log::line(&format!("logged in as {}", session.username));
+                if let Some(old) = previous
+                    && old.refresh_token != session.refresh_token
+                {
+                    self.revoke_best_effort(&old, "replaced login").await;
+                }
                 Ok(())
             }
             Err(e) => {
-                log::line(&format!("session file not written: {e}"));
-                let _ = login::revoke(&self.client, &session.url, &session.refresh_token).await;
-                Err(HaError::SaveFailed)
+                if e == HaError::SessionEnded {
+                    log::line("login dropped: the web session ended meanwhile");
+                }
+                self.revoke_best_effort(&session, "unsaved login").await;
+                Err(e)
             }
         }
     }
 
-    fn erase(&self) -> Result<(), HaError> {
-        let Some(dir) = &self.data_dir else {
-            return Ok(());
-        };
-        let _guard = lock(&self.file_lock);
-        session_file::erase(dir).map_err(|e| {
-            log::line(&format!("session file not erased: {e}"));
-            HaError::EraseFailed
-        })
+    async fn revoke_best_effort(&self, session: &HaSessionFile, why: &str) {
+        match login::revoke(&self.client, &session.url, &session.refresh_token).await {
+            Ok(()) => log::line(&format!("{why}: refresh token revoked")),
+            Err(e) => log::line(&format!("{why}: revoke failed ({})", e.code())),
+        }
     }
 }
 

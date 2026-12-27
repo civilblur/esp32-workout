@@ -51,6 +51,8 @@ pub enum HaError {
     SaveFailed,
     /// Logged out at Home Assistant, but the session file couldn't be erased.
     EraseFailed,
+    /// The web session ended while Home Assistant answered; nothing was saved (`unauthorized`, as any route).
+    SessionEnded,
 }
 
 impl HaError {
@@ -68,13 +70,16 @@ impl HaError {
             HaError::EnvLogin => "env_login",
             HaError::SaveFailed => "save_failed",
             HaError::EraseFailed => "erase_failed",
+            HaError::SessionEnded => "unauthorized",
         }
     }
 
     pub fn status(&self) -> StatusCode {
         match self {
             HaError::BadUrl => StatusCode::UNPROCESSABLE_ENTITY,
-            HaError::WrongLogin | HaError::WrongCode => StatusCode::UNAUTHORIZED,
+            HaError::WrongLogin | HaError::WrongCode | HaError::SessionEnded => {
+                StatusCode::UNAUTHORIZED
+            }
             HaError::UserNotAllowed => StatusCode::FORBIDDEN,
             HaError::HaUnreachable => StatusCode::SERVICE_UNAVAILABLE,
             HaError::TlsUntrusted | HaError::HaRefused(_) => StatusCode::BAD_GATEWAY,
@@ -98,6 +103,7 @@ impl HaError {
             HaError::EnvLogin => "the login comes from the server's settings".into(),
             HaError::SaveFailed => "logged in, but the login couldn't be saved; try again".into(),
             HaError::EraseFailed => "logged out, but the saved login couldn't be erased".into(),
+            HaError::SessionEnded => "authentication required".into(),
         }
     }
 }

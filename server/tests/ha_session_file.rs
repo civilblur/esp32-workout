@@ -71,6 +71,40 @@ fn urls_with_a_login_in_them_are_refused() {
 }
 
 #[test]
+fn a_user_name_in_the_url_is_refused() {
+    assert!(normalize_ha_url("http://a@b").is_err());
+}
+
+#[test]
+fn a_user_name_and_password_in_the_url_are_refused() {
+    assert!(normalize_ha_url("http://user:pw@h").is_err());
+}
+
+#[test]
+fn a_backslash_in_the_url_is_refused() {
+    // The HTTP client reads `\` as `/` (host `x`); a split by hand would see a login for host `y`.
+    assert!(normalize_ha_url("http://x\\@y").is_err());
+    assert!(normalize_ha_url("http://x\\y").is_err());
+}
+
+#[test]
+fn a_url_without_a_host_is_refused() {
+    assert!(normalize_ha_url("http://:8123").is_err());
+}
+
+#[test]
+fn a_query_in_the_url_is_refused() {
+    assert!(normalize_ha_url("http://h?q").is_err());
+    assert!(normalize_ha_url("h?q").is_err());
+}
+
+#[test]
+fn a_fragment_in_the_url_is_refused() {
+    assert!(normalize_ha_url("http://h#f").is_err());
+    assert!(normalize_ha_url("http://h:8123/base#f").is_err());
+}
+
+#[test]
 fn a_secret_never_prints() {
     let s = Secret::from("abc");
     assert_eq!(format!("{s:?}"), "***");

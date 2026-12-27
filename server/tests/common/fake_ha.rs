@@ -35,6 +35,12 @@ pub struct Script {
     pub unavailable: u32,
     /// `POST /auth/revoke` answers 500.
     pub revoke_fails: bool,
+    /// The next this many code steps answer 503 (Home Assistant away for a moment; the flow stays open).
+    pub code_unavailable: u32,
+    /// The code step answers 404, as a Home Assistant that forgot the flow (restarted, or its own timeout).
+    pub forget_flows: bool,
+    /// `POST /auth/token` answers after this long.
+    pub token_delay_ms: u64,
 }
 
 impl Default for Script {
@@ -48,6 +54,9 @@ impl Default for Script {
             abort_reason: None,
             unavailable: 0,
             revoke_fails: false,
+            code_unavailable: 0,
+            forget_flows: false,
+            token_delay_ms: 0,
         }
     }
 }
@@ -65,6 +74,8 @@ struct Inner {
     calls: Vec<Call>,
     flows: Vec<String>,
     next_flow: u32,
+    /// The refresh tokens handed out, in order: `REFRESH_TOKEN`, then `REFRESH_TOKEN-2`, `-3` …
+    refresh_tokens: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -106,6 +117,19 @@ impl FakeHa {
         self.inner.lock().unwrap().calls.clone()
     }
 
+    /// The refresh tokens handed out so far, in order.
+    pub fn refresh_tokens(&self) -> Vec<String> {
+        self.inner.lock().unwrap().refresh_tokens.clone()
+    }
+
+    /// The tokens `/auth/revoke` got, in order.
+    pub fn revoked(&self) -> Vec<String> {
+        self.calls_to("/auth/revoke")
+            .iter()
+            .map(|c| c.body["token"].as_str().unwrap_or_default().to_string())
+            .collect()
+    }
+
     /// The calls to one path.
     pub fn calls_to(&self, path: &str) -> Vec<Call> {
         self.calls()
@@ -138,7 +162,7 @@ async fn flow_start(State(inner): State<Shared>, Json(body): Json<Value>) -> Res
     record(&mut inner, "/auth/login_flow", body);
     if inner.script.unavailable > 0 {
         inner.script.unavailable -= 1;
-        return (StatusCode::SERVICE_UNAVAILABLE, "502 Bad Gateway").into_response();
+        return (StatusCode::SERVICE_UNAVAILABLE, "503 Service Unavailable").into_response();
     }
     inner.next_flow += 1;
     let flow_id = format!("flow{:04}", inner.next_flow);
@@ -164,6 +188,18 @@ async fn flow_step(
         "result": AUTH_CODE});
     let script = inner.script.clone();
     if let Some(code) = body.get("code").and_then(Value::as_str) {
+        if script.forget_flows {
+            inner.flows.retain(|f| f != &id);
+            return (
+                StatusCode::NOT_FOUND,
+                Json(json!({"message": "Invalid flow specified"})),
+            )
+                .into_response();
+        }
+        if script.code_unavailable > 0 {
+            inner.script.code_unavailable -= 1;
+            return (StatusCode::SERVICE_UNAVAILABLE, "503 Service Unavailable").into_response();
+        }
         return if code == script.code {
             inner.flows.retain(|f| f != &id);
             Json(done).into_response()
@@ -191,24 +227,40 @@ async fn flow_step(
 }
 
 async fn token(State(inner): State<Shared>, Form(form): Form<HashMap<String, String>>) -> Response {
+    let delay = {
+        let mut inner = inner.lock().unwrap();
+        record(&mut inner, "/auth/token", json!(form));
+        inner.script.token_delay_ms
+    };
+    if delay > 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+    }
     let mut inner = inner.lock().unwrap();
-    record(&mut inner, "/auth/token", json!(form));
     let field = |k: &str| form.get(k).map(String::as_str);
     match (field("grant_type"), field("code"), field("refresh_token")) {
-        (Some("authorization_code"), Some(AUTH_CODE), _) => Json(json!({
-            "access_token": ACCESS_TOKEN, "refresh_token": REFRESH_TOKEN,
-            "token_type": "Bearer", "expires_in": EXPIRES_IN_S})),
-        (Some("refresh_token"), _, Some(REFRESH_TOKEN)) => Json(json!({
-            "access_token": ACCESS_TOKEN, "token_type": "Bearer", "expires_in": EXPIRES_IN_S})),
-        _ => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(json!({"error": "invalid_grant"})),
+        (Some("authorization_code"), Some(AUTH_CODE), _) => {
+            let refresh = match inner.refresh_tokens.len() {
+                0 => REFRESH_TOKEN.to_string(),
+                n => format!("{REFRESH_TOKEN}-{}", n + 1),
+            };
+            inner.refresh_tokens.push(refresh.clone());
+            Json(
+                json!({"access_token": ACCESS_TOKEN, "refresh_token": refresh,
+                "token_type": "Bearer", "expires_in": EXPIRES_IN_S}),
             )
-                .into_response();
+            .into_response()
         }
+        (Some("refresh_token"), _, Some(t)) if inner.refresh_tokens.iter().any(|r| r == t) => {
+            Json(json!({"access_token": ACCESS_TOKEN, "token_type": "Bearer",
+                "expires_in": EXPIRES_IN_S}))
+            .into_response()
+        }
+        _ => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error": "invalid_grant"})),
+        )
+            .into_response(),
     }
-    .into_response()
 }
 
 async fn revoke(

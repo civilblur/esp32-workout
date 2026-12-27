@@ -5,6 +5,7 @@ use super::AppState;
 use super::extract::JsonBody;
 use crate::auth::AccountAuth;
 use crate::error::ApiError;
+use crate::ha::WebSession;
 use crate::ha::login::HaError;
 use crate::ha::secret::Secret;
 use axum::Json;
@@ -31,6 +32,14 @@ impl From<HaError> for ApiError {
     }
 }
 
+/// The request's web session, checked again after Home Assistant answers.
+fn web<'a>(state: &'a AppState, auth: &'a AccountAuth) -> WebSession<'a> {
+    WebSession {
+        store: &state.store,
+        hash: &auth.session_hash,
+    }
+}
+
 pub async fn status(_auth: AccountAuth, State(state): State<AppState>) -> Json<Value> {
     Json(state.ha.status())
 }
@@ -43,7 +52,7 @@ pub async fn login(
     let result = state
         .ha
         .web_login(
-            &auth.session_hash,
+            &web(&state, &auth),
             &body.url,
             &body.username,
             &body.password,
@@ -60,15 +69,15 @@ pub async fn code(
 ) -> Result<Json<Value>, ApiError> {
     let result = state
         .ha
-        .web_code(&auth.session_hash, &body.code, &*state.clock)
+        .web_code(&web(&state, &auth), &body.code, &*state.clock)
         .await?;
     Ok(Json(json!({"result": result.as_str()})))
 }
 
 pub async fn logout(
-    _auth: AccountAuth,
+    auth: AccountAuth,
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
-    state.ha.logout().await?;
+    state.ha.logout(&web(&state, &auth), &*state.clock).await?;
     Ok(StatusCode::NO_CONTENT)
 }

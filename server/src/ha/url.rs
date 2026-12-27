@@ -14,22 +14,21 @@ impl std::fmt::Display for HaUrlError {
 impl std::error::Error for HaUrlError {}
 
 /// Trims spaces; a bare host gets `http://` and, without a port, `:8123`; the scheme must be http or https; a
-/// trailing `/` is dropped. A login in the address (`user:pass@host`) is refused: it would travel in every request
-/// and could reach a log line.
+/// trailing `/` is dropped. The result is then read by the HTTP client's own URL parser, so both see the same host:
+/// a login in it (`user:pass@host`), no host, a query, a fragment or a backslash is refused (a login would travel in
+/// every request and could reach a log line).
 pub fn normalize_ha_url(input: &str) -> Result<String, HaUrlError> {
     let text = input.trim_matches([' ', '\t', '\r', '\n']);
-    let authority = text.split_once("://").map_or(text, |(_, rest)| rest);
-    let authority = &authority[..authority.find(['/', '?', '#']).unwrap_or(authority.len())];
-    if authority.contains('@') {
+    if text.contains('\\') {
         return Err(HaUrlError);
     }
-    match text.split_once("://") {
+    let url = match text.split_once("://") {
         Some((scheme, rest)) => {
             let rest = rest.trim_end_matches('/');
             if !matches!(scheme, "http" | "https") || rest.is_empty() {
                 return Err(HaUrlError);
             }
-            Ok(format!("{scheme}://{rest}"))
+            format!("{scheme}://{rest}")
         }
         None => {
             let text = text.trim_end_matches('/');
@@ -38,10 +37,17 @@ pub fn normalize_ha_url(input: &str) -> Result<String, HaUrlError> {
             }
             let (host, path) = text.split_at(text.find('/').unwrap_or(text.len()));
             if host.contains(':') {
-                Ok(format!("http://{text}"))
+                format!("http://{text}")
             } else {
-                Ok(format!("http://{host}:{DEFAULT_PORT}{path}"))
+                format!("http://{host}:{DEFAULT_PORT}{path}")
             }
         }
-    }
+    };
+    let parsed = reqwest::Url::parse(&url).map_err(|_| HaUrlError)?;
+    let plain = parsed.username().is_empty()
+        && parsed.password().is_none()
+        && parsed.host_str().is_some_and(|h| !h.is_empty())
+        && parsed.query().is_none()
+        && parsed.fragment().is_none();
+    if plain { Ok(url) } else { Err(HaUrlError) }
 }
