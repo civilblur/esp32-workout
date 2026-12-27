@@ -62,6 +62,8 @@ class SyncService {
   shared::Result<void> unpair();  // forgets the token; the journal and its marks stay
 
   std::function<void()> on_status_changed;
+  // Each reply taken that carries the server's time (X-Server-Time-Ms), before it is read; the app hands it to the clock.
+  std::function<void(int64_t unix_ms, int64_t round_trip_ms)> on_server_time;
 
  private:
   // One kind of request in flight at a time: its attempt number, shared with the HTTP worker's is_wanted. 0: none.

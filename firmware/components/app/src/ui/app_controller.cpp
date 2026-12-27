@@ -83,6 +83,7 @@ AppController::~AppController() {
   ports_.clock.on_time_known = {};
   ports_.clock.on_clock_set = {};
   ports_.sync.on_status_changed = {};
+  ports_.sync.on_server_time = {};
   if (screen_ != nullptr) lv_obj_delete_async(screen_);
 }
 
@@ -122,9 +123,10 @@ void AppController::start_normal() {
   };
   ports_.clock.on_clock_set = [this, alive](local_time::ClockSetBy by) {
     if (alive.expired()) return;
-    const std::string_view source = by == local_time::ClockSetBy::sntp          ? "sntp"
-                                    : by == local_time::ClockSetBy::date_header ? "date header"
-                                                                                : "system";
+    const std::string_view source = by == local_time::ClockSetBy::sntp             ? "sntp"
+                                    : by == local_time::ClockSetBy::date_header    ? "date header"
+                                    : by == local_time::ClockSetBy::workout_server ? "workout server"
+                                                                                   : "system";
     ports_.event_log.note_clock_set(source);
     log("clock: synced (" + std::string(source) + ")");
   };
@@ -145,6 +147,9 @@ void AppController::start_normal() {
   // Before the network: the link it reports goes on to sync.
   ports_.sync.on_status_changed = [this, alive] {
     if (!alive.expired()) apply_sync_status();
+  };
+  ports_.sync.on_server_time = [this, alive](int64_t unix_ms, int64_t round_trip_ms) {
+    if (!alive.expired()) ports_.clock.apply_workout_server_time(unix_ms, round_trip_ms);
   };
   ports_.sync.start();
   ports_.home_assistant.on_status_changed = [this, alive](home_assistant::HaStatus) {

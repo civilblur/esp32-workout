@@ -1,6 +1,8 @@
 #pragma once
-// Knows whether the clock is set, asks SNTP servers for the time, takes the time from an HTTP reply, and remembers
-// the last date for when no time source answers.
+// Knows whether the clock is set, takes the time from the workout server's replies, SNTP servers or an HTTP reply's
+// date header, and remembers the last date for when no time source answers. The sources in order: the workout server,
+// SNTP, the date header. A source sets the clock when it is unknown, or when it is at least 1 s off and no source above
+// it set (or confirmed) the clock in the last 3 hours. A time before 2025 or from 2100 on is ignored.
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -17,8 +19,8 @@ namespace local_time {
 
 inline constexpr std::array<std::string_view, 2> kTimeServers{"ntp.netnod.se", "pool.ntp.org"};
 
-// Who set the clock: already set at the start, an SNTP server, or a server's date header.
-enum class ClockSetBy { system, sntp, date_header };
+// Who set the clock: already set at the start, an SNTP server, a server's date header, or the workout server.
+enum class ClockSetBy { system, sntp, date_header, workout_server };
 
 class ClockService {
  public:
@@ -26,10 +28,11 @@ class ClockService {
 
   void start();  // loads the last date; a clock already set by the system counts as known
   void set_link_up(bool is_up);
-  // Sets the clock when it is unknown, or at least 2 s off while SNTP has not synced it in the last 3 hours (never
-  // after a recent sync: a cached reply's date is old); adds half the round trip and 500 ms (the header has whole
-  // seconds). A date before 2025 or from 2100 on is ignored.
+  // A date header: adds half the round trip and 500 ms (the header has whole seconds). Never after a recent SNTP answer:
+  // a cached reply's date is old.
   void apply_server_time(int64_t server_unix_s, int64_t round_trip_ms);
+  // The workout server's time (X-Server-Time-Ms, or the changes channel's with no round trip): adds half the round trip.
+  void apply_workout_server_time(int64_t unix_ms, int64_t round_trip_ms);
 
   bool is_known() const { return is_known_; }
   // Both servers failed with the link up and the clock still unknown.
@@ -37,12 +40,16 @@ class ClockService {
   std::optional<calendar::Date> get_last_date() const { return last_date_; }
 
   std::function<void()> on_time_known;
-  // Each time a source sets (or confirms) the clock, before on_time_known (the event log notes it).
+  // Before on_time_known, for the event log: each time a source sets the clock; also when an SNTP round's answer
+  // confirms it, and when the workout server confirms it after 3 hours or more without it.
   std::function<void(ClockSetBy)> on_clock_set;
 
  private:
   void begin_round(size_t server_index);
   void on_round_timeout(size_t server_index);
+  // Applies the order of sources to a time; is_news: tell on_clock_set even when the clock is only confirmed.
+  void offer_time(ClockSetBy source, int64_t unix_ms, bool is_news);
+  bool is_recent(const std::optional<int64_t>& at_uptime_ms) const;
   void mark_known();
   void write_last_date();
   void run_daily_check();
@@ -56,7 +63,8 @@ class ClockService {
   bool have_both_failed_ = false;
   bool is_daily_check_scheduled_ = false;
   uint32_t generation_ = 0;  // a posted job from an older round does nothing
-  std::optional<int64_t> last_sntp_sync_ms_;  // uptime of SNTP's last sync this run
+  std::optional<int64_t> server_time_at_ms_;  // uptime of the workout server's last time this run
+  std::optional<int64_t> sntp_time_at_ms_;    // uptime of SNTP's last answer this run, also one that was ignored
   std::optional<calendar::Date> last_date_;
 };
 

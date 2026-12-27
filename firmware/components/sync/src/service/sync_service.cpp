@@ -55,6 +55,7 @@ void SyncService::send(Attempt& attempt, shared::HttpRequest request, ReplyHandl
     uint32_t expected = number;
     if (!current->compare_exchange_strong(expected, 0)) return;  // ended: late, or dropped by unpair and the like
     is_past_deadline_ = is_past_deadline;
+    if (reply && reply->server_time_ms && on_server_time) on_server_time(*reply->server_time_ms, reply->round_trip_ms);
     (*handler)(reply);
   };
   ports_.scheduler.post_delayed_job(kReplyDeadlineMs, [take] {

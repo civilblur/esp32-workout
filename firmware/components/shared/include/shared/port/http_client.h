@@ -36,6 +36,7 @@ struct HttpResponse {
   std::string date_header;
   std::optional<int32_t> retry_after_s;
   int64_t round_trip_ms = 0;  // from the request written to the headers read: no connect or TLS handshake in it
+  std::optional<int64_t> server_time_ms{};  // X-Server-Time-Ms (workoutd): Unix ms as the reply left
 };
 
 // Any status is a response (Result holds an error only when no response arrived), with its body, capped by max_bytes. A

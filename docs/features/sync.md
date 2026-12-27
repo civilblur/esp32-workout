@@ -75,7 +75,10 @@ goes from under a finger. STATS and ROUTINES are built again only when what they
 
 Every reply of the server carries `X-Server-Time-Ms` (`protocol/README.md`). The web app keeps the median offset of its
 last 5 replies (`server/web/src/model/serverClock.ts`, kept in the replica cache) and takes every time it logs or counts
-against from it (`web-session.md`). The device does not read the header yet (plan 6).
+against from it (`web-session.md`). The device hands each reply's header to its clock (`on_server_time` →
+`ClockService::apply_workout_server_time`, half the round trip added). The order of sources is the workout server, SNTP,
+Home Assistant's `Date` header: a source sets the clock when it is unknown, or at least 1 s off and no source above it
+set it in the last 3 hours. A reply without the header changes nothing: SNTP carries on (D3).
 
 ## The marks
 
