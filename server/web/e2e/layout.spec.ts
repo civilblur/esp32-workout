@@ -335,7 +335,11 @@ test('at 1280 × 800 a row far down the exercises opens beside the list, and not
     expect(Math.round(box.y + box.height)).toBe(800);
   }
   const top = (pane: string) => page.evaluate<number>(`document.querySelector('[data-pane="${pane}"]').scrollTop`);
-  await list.evaluate('(element) => { element.scrollTop = element.scrollHeight; }');
+  // A function, not a string: a string is evaluated as an expression and never called.
+  await list.evaluate((element) => {
+    const pane = element as unknown as { scrollTop: number; scrollHeight: number };
+    pane.scrollTop = pane.scrollHeight;
+  });
   const scrolled = await top('start');
   expect(scrolled, 'the list has something to scroll').toBeGreaterThan(0);
   // The list's head stays at the pane's top.
