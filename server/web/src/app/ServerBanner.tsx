@@ -50,20 +50,23 @@ export function ServerBanner() {
   const { waiting, refused } = useOutboxState();
   if (!offline && refused === 0) return null;
   return (
+    // The line spans the page; the words and RETRY stay in the pages' content column (`SbPage`'s padding and width).
     <SbBox
-      direction="column"
-      gap="xs"
-      px="md"
       py="xs"
-      className="sticky bottom-0 z-[1] flex-none border-t border-sb-outline bg-sb-surface"
+      className={
+        'sticky bottom-0 z-[1] flex-none border-t border-sb-outline bg-sb-surface px-sb-md ' +
+        '@min-[600px]/sb-shell:px-sb-lg @min-[1280px]/sb-shell:px-sb-xl'
+      }
     >
-      {offline && (
-        <OfflineNotice
-          text={waiting > 0 ? copy.banner.waiting(waiting) : copy.banner.offline}
-          onRetry={() => void replica.refresh().catch(() => {})}
-        />
-      )}
-      {refused > 0 && <Warning>{copy.banner.refused(refused)}</Warning>}
+      <SbBox direction="column" gap="xs" className="mx-auto w-full max-w-sb-page">
+        {offline && (
+          <OfflineNotice
+            text={waiting > 0 ? copy.banner.waiting(waiting) : copy.banner.offline}
+            onRetry={() => void replica.refresh().catch(() => {})}
+          />
+        )}
+        {refused > 0 && <Warning>{copy.banner.refused(refused)}</Warning>}
+      </SbBox>
     </SbBox>
   );
 }

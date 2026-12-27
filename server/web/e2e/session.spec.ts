@@ -16,6 +16,7 @@ import {
   test,
   type APIRequestContext,
   type BrowserContext,
+  type Locator,
   type Page,
   type Request,
 } from '@playwright/test';
@@ -223,15 +224,41 @@ async function seed() {
   dumbbell = exercises.find((r) => r.data.equipment === 'dumbbell')!.data.name as string;
 }
 
-async function shot(name: string) {
+async function shot(name: string, folder?: string) {
   const { outputDir, name: project } = test.info().project;
-  const size = project.replace(/-session$/, '');
+  const size = folder ?? project.replace(/-session$/, '');
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme });
     await page.screenshot({ path: `${outputDir}/screens/${size}/session-${name}-${colorScheme}.png` });
   }
   await page.emulateMedia({ colorScheme: null });
 }
+
+/** The menu rail's range (RESPONSIVE.md "Tablet"). */
+const TABLETS = [
+  { width: 1024, height: 1366 },
+  { width: 908, height: 1000 },
+];
+
+/** The desktop walk only: the same state at the tablet sizes, in `screens/<width>x<height>/`. */
+async function tabletShots(name: string, ready: () => Promise<void>) {
+  if (phone) return;
+  const own = page.viewportSize()!;
+  for (const size of TABLETS) {
+    await page.setViewportSize(size);
+    await ready();
+    await shot(name, `${size.width}x${size.height}`);
+  }
+  await page.setViewportSize(own);
+  await ready();
+}
+
+const box = async (locator: Locator) => (await locator.boundingBox())!;
+const rightEdge = async (locator: Locator) => {
+  const { x, width } = await box(locator);
+  return x + width;
+};
+const column = () => page.locator('main [data-part="column"]').first();
 
 const heading = (name: string | RegExp) => page.getByRole('heading', { level: 1, name, exact: true });
 const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -351,6 +378,11 @@ test("the dashboard's bar opens Routine B not started", async () => {
   await expect(nextBar()).toContainText('B1');
   await dashboardDrawn();
   await shot('dashboard-next');
+  const chevron = button(copy.dashboard.otherRoutine.label);
+  // A phone's bar runs to the screen's edges, as its line does.
+  if (!phone) {
+    expect(await rightEdge(chevron), 'OTHER ROUTINE leaves the column').toBeLessThanOrEqual((await rightEdge(column())) + 0.5);
+  }
 
   await nextBar().click();
   await expect(page).toHaveURL(new RegExp(`/session\\?routine=${routineB.id}&variant=1$`));
@@ -359,6 +391,7 @@ test("the dashboard's bar opens Routine B not started", async () => {
   await expect(button(words.logSet(1))).toBeVisible();
   await expect(row(first, 0)).toBeVisible();
   await shot('start');
+  await tabletShots('start', () => expect(button(words.logSet(1))).toBeInViewport({ ratio: 1 }));
   // Looking at it starts nothing.
   expect((await records()).filter((r) => r.kind === 'session' && !r.hidden)).toHaveLength(2);
 
@@ -418,6 +451,7 @@ test('two sets logged, the rest counts down, +1 MIN adds a minute', async () => 
   expect(session.data).toMatchObject({ routine_id: routineB.id, variant: 1 });
   const before = sets[1]!.data.logged_at_ms as number;
   await shot('rest');
+  await tabletShots('rest', () => expect(timer()).toBeInViewport({ ratio: 1 }));
 
   await button(words.addMinuteLabel(3)).click();
   await expect
@@ -440,6 +474,14 @@ test('UNDO SET 2 hides it', async () => {
   const undo = page.getByRole('menuitem', { name: words.undoSetLabel(2, detail), exact: true });
   await expect(undo).toBeVisible();
   await shot('menu');
+  const covered = async () => {
+    const menu = page.getByRole('menu');
+    await expect
+      .poll(async () => (await box(menu)).y, 'the menu cuts the countdown')
+      .toBeLessThanOrEqual((await box(timer())).y + 0.5);
+  };
+  await covered();
+  await tabletShots('menu', covered);
   await undo.click();
   await expect(row(first, 1)).toBeVisible();
   await expect(button(words.logSet(2))).toBeVisible();
@@ -520,6 +562,11 @@ test('a set logged offline survives a reload and is sent once', () =>
     await expect(row(first, 2)).toBeVisible();
     await expect(page.getByRole('alert')).toHaveText(copy.banner.waiting(1));
     await shot('waiting');
+    const retry = button(copy.banner.retry);
+    const inColumn = async () =>
+      expect(await rightEdge(retry), 'RETRY leaves the column').toBeLessThanOrEqual((await rightEdge(column())) + 0.5);
+    if (!phone) await inColumn();
+    await tabletShots('waiting', inColumn);
 
     // No server for the worker either (the emulation reaches it), so the page comes from its cache.
     // (`fromServiceWorker` alone does not say that: it is true of a network answer the worker passed on too.)
@@ -562,6 +609,12 @@ test('a set is corrected on the session detail page', async () => {
   await button(words.raiseWeight).click();
   await expect(page.getByText(copy.unsaved, { exact: true }).first()).toBeVisible();
   await shot('detail-edit');
+  // Every HIDE and UNHIDE ends on one edge.
+  const edges = await Promise.all(
+    (await page.locator('main li > [data-component="SbButton"]').all()).map((each) => rightEdge(each)),
+  );
+  expect(new Set(edges.map(Math.round)).size).toBe(1);
+  await tabletShots('detail-edit', () => expect(button(copy.save)).toBeInViewport({ ratio: 1 }));
   await button(copy.save).click();
 
   await expect.poll(async () => (await byId(two!.id)).hidden).toBe(true);

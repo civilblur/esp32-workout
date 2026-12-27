@@ -2,7 +2,7 @@
  * The rest block (`WebSession.dc.html`, states `rest`, `over`, `waiting`): the countdown over a progress line with
  * `+1 MIN`; past the end it counts up in the accent, and past 9:59 over it is gone.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type Ref } from 'react';
 
 import { SbBox, SbButton, SbText } from '../../../ds';
 import { serverNow } from '../../../model/serverClock';
@@ -19,6 +19,8 @@ export interface RestBlockProps {
   setNumber: number;
   needsTap: boolean;
   onAddMinute: () => void;
+  /** The block, while it is shown. @default undefined */
+  ref?: Ref<HTMLDivElement>;
 }
 
 /** Redraws each time the shown second turns: at every whole second before and after the end. */
@@ -34,7 +36,7 @@ function useSecondTick(endMs: number, running: boolean): void {
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
-export function RestBlock({ endMs, totalMs, setNumber, needsTap, onAddMinute }: RestBlockProps) {
+export function RestBlock({ endMs, totalMs, setNumber, needsTap, onAddMinute, ref }: RestBlockProps) {
   const view = restView(endMs, totalMs, serverNow());
   useSecondTick(endMs, view.shown);
   if (!view.shown) return null;
@@ -42,7 +44,7 @@ export function RestBlock({ endMs, totalMs, setNumber, needsTap, onAddMinute }: 
     ? words.restOver(view.seconds, setNumber)
     : words.restLeft(view.seconds, setNumber, Math.round(totalMs / 1000));
   return (
-    <SbBox direction="column" gap="xs" role="timer" aria-label={label}>
+    <SbBox ref={ref} direction="column" gap="xs" role="timer" aria-label={label}>
       <SbBox direction="row" align="center" gap="sm">
         <SbText variant="display" size="2xl" tone={view.over ? 'accent' : 'default'} className="grow tabular-nums">
           {view.over ? `+${clock(view.seconds)}` : clock(view.seconds)}

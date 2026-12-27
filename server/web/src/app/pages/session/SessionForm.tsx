@@ -4,7 +4,7 @@
  * scrolls in the room left and the form stays under it; in a window too short for both (a phone on its side, the offline
  * banner up) they scroll as one, the form first, and LOG SET stays where it is.
  */
-import { useId, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 
 import { SbBox, SbCard, SbHeading, SbIcon, SbIconButton, SbScroll, SbSplitButton, SbStepper, SbText } from '../../../ds';
 import { formatKg } from '../../../model/kg';
@@ -49,6 +49,9 @@ export function SessionForm({ model, wide, list, needsTap, maySleep, tabOnly, la
   const titleId = useId();
   const weightId = useId();
   const repsId = useId();
+  // The rows right over LOG SET, which its open menu covers whole: the rest block, without one REPS.
+  const restRef = useRef<HTMLDivElement>(null);
+  const repsRef = useRef<HTMLDivElement>(null);
   const row = model.rows[model.selected];
   const { form, setNumber, lastSet } = model;
   if (!row || !form) return null;
@@ -123,6 +126,7 @@ export function SessionForm({ model, wide, list, needsTap, maySleep, tabOnly, la
           {words.reps}
         </SbText>
         <SbStepper
+          ref={repsRef}
           label={words.reps}
           aria-labelledby={repsId}
           size="xl"
@@ -139,6 +143,7 @@ export function SessionForm({ model, wide, list, needsTap, maySleep, tabOnly, la
   );
   const restBlock = model.rest && (
     <RestBlock
+      ref={restRef}
       endMs={model.rest.endMs}
       totalMs={model.rest.totalMs}
       setNumber={setNumber}
@@ -153,6 +158,7 @@ export function SessionForm({ model, wide, list, needsTap, maySleep, tabOnly, la
         onClick={model.logSet}
         menuLabel={words.moreForSet}
         menuDisabled={lastSet === null}
+        coverFrom={() => restRef.current ?? repsRef.current}
         menu={
           lastSet && (
             <button

@@ -1,6 +1,8 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   type HTMLAttributes,
@@ -29,6 +31,11 @@ export interface SbSplitButtonProps extends Omit<HTMLAttributes<HTMLDivElement>,
   disabled?: boolean;
   /** The chevron part opens nothing (nothing in the menu applies). @default false */
   menuDisabled?: boolean;
+  /**
+   * The row above the bar that the open menu must not cut: where the menu would reach only into it, the menu grows to
+   * that row's top. With it, the menu is as wide as the bar. @default undefined
+   */
+  coverFrom?: () => Element | null;
   /** The root element. @default undefined */
   ref?: Ref<HTMLDivElement>;
 }
@@ -46,12 +53,14 @@ export function SbSplitButton({
   menu,
   disabled = false,
   menuDisabled = false,
+  coverFrom,
   className,
   ref,
   ...rest
 }: SbSplitButtonProps) {
   const [asked, setAsked] = useState(false);
   const open = asked && !menuDisabled;
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
   const root = useRef<HTMLDivElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -60,6 +69,20 @@ export function SbSplitButton({
   // Turned off while open: it opens shut the next time it is allowed.
   if (asked && menuDisabled) setAsked(false);
 
+  // Before the paint, and again with every draw: the rows above may have changed.
+  useLayoutEffect(() => {
+    const menuElement = menuRef.current;
+    if (!menuElement) return;
+    menuElement.style.removeProperty('--sb-split-cover');
+    const row = coverFrom?.()?.getBoundingClientRect();
+    if (!row || !root.current) return;
+    const top = menuElement.getBoundingClientRect().top;
+    if (row.top < top && row.bottom > top) {
+      const height = root.current.getBoundingClientRect().top - row.top;
+      menuElement.style.setProperty('--sb-split-cover', `${height}px`);
+    }
+  });
+
   useEffect(() => {
     if (!open) return;
     menuRef.current?.querySelector<HTMLElement>(ITEM)?.focus();
@@ -67,7 +90,12 @@ export function SbSplitButton({
       if (!root.current?.contains(event.target as Node)) setAsked(false);
     };
     document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
+    // A resized window moves the rows the menu covers.
+    window.addEventListener('resize', redraw);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('resize', redraw);
+    };
   }, [open]);
 
   const setRoot = (element: HTMLDivElement | null) => {
@@ -121,7 +149,7 @@ export function SbSplitButton({
       }}
     >
       {open && (
-        <div ref={menuRef} id={menuId} data-part="menu" role="menu" aria-label={menuLabel} onClick={handleMenuClick}>
+        <div ref={menuRef} id={menuId} data-part="menu" data-cover={coverFrom ? true : undefined} role="menu" aria-label={menuLabel} onClick={handleMenuClick}>
           {menu}
         </div>
       )}

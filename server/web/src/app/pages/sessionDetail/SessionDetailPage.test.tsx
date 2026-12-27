@@ -165,6 +165,18 @@ describe('the session detail page', () => {
     expect(await pending()).toMatchObject([{ id: SESSION, hidden: false }]);
   });
 
+  it('HIDE and UNHIDE end on one edge; the phone chevron keeps its distance from them', async () => {
+    await open(PATH, 390);
+    const hide = button(words.hideSet(2, 'Bench press'));
+    expect(hide).toHaveClass('justify-end', 'pe-0');
+    expect(button(correctSecond)).toHaveClass('pe-sb-md');
+    await userEvent.click(hide);
+    expect(await screen.findByRole('button', { name: words.unhideSet(2, 'Bench press') })).toHaveClass(
+      'justify-end',
+      'pe-0',
+    );
+  });
+
   it('a hidden set opens no editor', async () => {
     const { user } = await open();
     await user.click(button(words.hideSet(2, 'Bench press')));

@@ -397,3 +397,8 @@ test('the numbers are asked again with each refresh, and a failed one keeps them
   expect(block('THIS WEEK')).toHaveTextContent('2 / 2');
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
+
+test('wide: the OTHER ROUTINE chevron does not run past the content column', async () => {
+  await open();
+  expect(chevron()!.className).not.toMatch(/(^| )-me-/);
+});

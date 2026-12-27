@@ -272,7 +272,10 @@ interface ListProps {
   onToggle: (set: LoggedSet) => void;
 }
 
-/** One exercise's sets: each row opens its editor (a hidden one does not), with HIDE or UNHIDE after it. */
+/**
+ * One exercise's sets: each row opens its editor (a hidden one does not), with HIDE or UNHIDE after it in a column of
+ * its own, its words ending at the list's edge and apart from the phone's chevron.
+ */
 function SetList({ group, selectedId, phone, onSelect, onToggle }: ListProps) {
   const name = group.exercise?.name ?? words.unknownExercise;
   return (
@@ -303,7 +306,7 @@ function SetList({ group, selectedId, phone, onSelect, onToggle }: ListProps) {
                 aria-current={selected || undefined}
                 aria-disabled={set.hidden || undefined}
                 onClick={() => !set.hidden && onSelect(set.id)}
-                className={`flex min-h-14 min-w-0 grow items-center gap-sb-sm pe-sb-xs text-start ${phone ? '' : 'border-s-2 ps-sb-sm'} ${phone ? '' : mark} ${set.hidden ? 'text-sb-description' : 'sb-state-layer sb-state-line'}`}
+                className={`flex min-h-14 min-w-0 grow items-center gap-sb-sm text-start ${phone ? 'pe-sb-md' : 'border-s-2 ps-sb-sm'} ${phone ? '' : `pe-sb-xs ${mark}`} ${set.hidden ? 'text-sb-description' : 'sb-state-layer sb-state-line'}`}
               >
                 <SbText variant="label" tone="inherit" className="w-16 flex-none">
                   {copy.session.setExtra(set.setNo)}
@@ -319,7 +322,7 @@ function SetList({ group, selectedId, phone, onSelect, onToggle }: ListProps) {
                 label={set.hidden ? copy.stats.unhide : copy.stats.hide}
                 ariaLabel={set.hidden ? words.unhideSet(set.setNo, name) : words.hideSet(set.setNo, name)}
                 onClick={() => onToggle(set)}
-                className="min-h-14 min-w-20 flex-none"
+                className="min-h-14 min-w-20 flex-none justify-end pe-0"
               />
             </li>
           );

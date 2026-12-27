@@ -9,6 +9,7 @@
 
 ### Added
 
+- `SbSplitButton coverFrom`: the open menu covers whole rows above the bar.
 - End to end: `e2e/session.spec.ts` walks logging on the web at both sizes (and runs the local store suite on IndexedDB
   in Chromium); `e2e/layout.spec.ts` checks the session and session detail pages, and the session page under the
   offline banner in short windows.
@@ -112,6 +113,8 @@
 
 ### Fixed
 
+- Session pages after the UX review: HIDE / UNHIDE share a right edge; LOG SET's menu no longer cuts the countdown; the
+  offline banner's RETRY and OTHER ROUTINE stay in the content column.
 - The session page in a short window (a phone on its side, the offline banner up): the list and the form scroll as one,
   the form first, and LOG SET stays in view, clear of the banner.
 - The offline banner keeps its words and RETRY on one row on a phone.

@@ -122,3 +122,23 @@ test('className and ref reach the root', () => {
   expect(ref.current).toHaveAttribute('data-component', 'SbSplitButton');
   expect(ref.current).toHaveClass('own');
 });
+
+test('coverFrom: a row the menu would cut is covered up to its top; one out of its way is left', async () => {
+  const row = document.createElement('div');
+  let rows = { top: 100, bottom: 160 };
+  const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (this === row) return rows as DOMRect;
+    // The bar's top is at 184; the menu by itself would start at 122.
+    return { top: this.getAttribute('role') === 'menu' ? 122 : 184 } as DOMRect;
+  });
+  const { trigger, user } = setup({ coverFrom: () => row });
+  await user.click(trigger);
+  const menu = screen.getByRole('menu');
+  expect(menu).toHaveAttribute('data-cover');
+  expect(menu.style.getPropertyValue('--sb-split-cover')).toBe('84px');
+  await user.click(trigger);
+  rows = { top: 20, bottom: 80 };
+  await user.click(trigger);
+  expect(screen.getByRole('menu').style.getPropertyValue('--sb-split-cover')).toBe('');
+  rect.mockRestore();
+});

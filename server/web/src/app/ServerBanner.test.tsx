@@ -96,3 +96,8 @@ test.each([
     expect(screen.getByRole('alert').textContent).toBe('1 refused by the server, kept on this browser.'),
   );
 });
+
+test("RETRY stays in the pages' content column", async () => {
+  await open({ api: { changes: offline } });
+  expect(retry()!.closest('.max-w-sb-page')).toHaveClass('mx-auto', 'w-full');
+});

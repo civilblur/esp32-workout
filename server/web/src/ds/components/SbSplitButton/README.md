@@ -16,6 +16,8 @@ actions for the same thing above it. Layer: composites (it holds the menu's open
 - `label` and `onClick`: the main part (`LOG SET 3`). `disabled` turns it off.
 - `menuLabel`: the read-out name of the chevron part and of its menu. `menu`: the items, each with `role="menuitem"`;
   the page draws them. `menuDisabled`: the chevron opens nothing (nothing to undo yet).
+- `coverFrom`: the row above the bar that the open menu must not cut. Where the menu would reach only into it, the menu
+  grows to that row's top, solid over all it covers; it is then as wide as the bar.
 - DESIGN-LANGUAGE "Menus": the menu opens above the bar, at its end, at most 22rem wide, and leaves the page visible. A
   tap outside, Escape (the focus goes back to the chevron), the chevron again or a click on an item closes it; Tab
   out of it too. Opening focuses the first item; the arrow keys, Home and End move between them.

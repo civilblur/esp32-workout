@@ -256,7 +256,7 @@ function NextBar({ width }: { width: SbWidth }) {
             aria-haspopup="dialog"
             aria-expanded={choosing}
             onClick={() => setChoosing(true)}
-            className={`sb-state-layer sb-state-line flex w-[56px] flex-none items-center justify-center ${choosing ? 'bg-sb-accent-container' : ''} ${wide ? '-me-sb-md' : ''}`}
+            className={`sb-state-layer sb-state-line flex w-[56px] flex-none items-center justify-center ${choosing ? 'bg-sb-accent-container' : ''}`}
           >
             <SbIcon name="chevronDown" size="md" />
           </button>
