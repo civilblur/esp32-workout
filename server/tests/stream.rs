@@ -12,6 +12,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use workoutd::api::router;
+use workoutd::auth::SESSION_MS;
 use workoutd::store::records;
 
 type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -457,4 +458,55 @@ async fn text_over_1_kib_closes_1009() {
     assert_quiet(&mut ws).await;
     ws.send(Message::text("x".repeat(1025))).await.unwrap();
     assert_eq!(close_code(&mut ws).await, 1009);
+}
+
+/// Past the end of a session made at T0.
+const EXPIRED: i64 = T0 + SESSION_MS;
+
+#[tokio::test]
+async fn an_expired_session_closes_the_stream_4401_before_it_says_more() {
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let token = app.pair_with_cookie(&cookie, "dev").await;
+    let addr = serve(&app).await;
+    let mut session = web(addr, &cookie).await.unwrap();
+    let mut device = device(addr, &token).await.unwrap();
+    message(&mut session).await;
+    message(&mut device).await;
+
+    app.clock.set(EXPIRED - 1);
+    commit(&app, 1);
+    assert_eq!(message(&mut session).await["change_no"], max_no(&app));
+    message(&mut device).await;
+
+    app.clock.set(EXPIRED);
+    commit(&app, 2);
+    assert_eq!(close_code(&mut session).await, 4401);
+    // A device's token has no end of its own.
+    assert_eq!(message(&mut device).await["change_no"], max_no(&app));
+}
+
+#[tokio::test]
+async fn an_idle_stream_of_an_expired_session_closes_at_the_next_ping() {
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let mut ws = web(serve(&app).await, &cookie).await.unwrap();
+    message(&mut ws).await;
+    app.clock.set(EXPIRED);
+    tokio::time::pause();
+    tokio::time::sleep(Duration::from_secs(31)).await;
+    tokio::time::resume();
+    assert_eq!(close_code(&mut ws).await, 4401);
+}
+
+#[tokio::test]
+async fn purging_an_expired_session_closes_its_stream() {
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let mut ws = web(serve(&app).await, &cookie).await.unwrap();
+    message(&mut ws).await;
+    app.clock.set(EXPIRED);
+    // Any login purges; this one brings no cookie, commits no change, and no ping is due.
+    login(&app).await;
+    assert_eq!(close_code(&mut ws).await, 4401);
 }

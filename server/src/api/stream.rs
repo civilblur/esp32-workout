@@ -77,10 +77,15 @@ pub async fn stream(
     }
     let ws = ws.map_err(|r| ApiError::new(r.status(), "not_websocket", r.body_text()))?;
     let place = open_place(&state, &auth)?;
+    // A device's token does not expire.
+    let expires_at_ms = match &auth {
+        AnyAuth::Account(a) => Some(a.expires_at_ms),
+        AnyAuth::Device(_) => None,
+    };
     Ok(ws
         .max_message_size(MAX_CLIENT_BYTES)
         .max_frame_size(MAX_CLIENT_BYTES)
-        .on_upgrade(move |socket| serve(socket, state, place)))
+        .on_upgrade(move |socket| serve(socket, state, place, expires_at_ms)))
 }
 
 /// False when the message could not be sent by `deadline`, so a client that stops reading cannot hold the task.
@@ -102,8 +107,15 @@ async fn close(mut socket: WebSocket, code: u16) {
 }
 
 /// One connection. Nothing queues for it: the store's watch holds only the newest `change_no`, read when a message is
-/// due.
-async fn serve(mut socket: WebSocket, state: AppState, mut place: Place) {
+/// due. A web session's stream ends with the session: its expiry is checked before anything is sent, so at the latest
+/// at the next ping.
+async fn serve(
+    mut socket: WebSocket,
+    state: AppState,
+    mut place: Place,
+    expires_at_ms: Option<i64>,
+) {
+    let expired = || expires_at_ms.is_some_and(|at| state.clock.now_ms() >= at);
     let mut changes = state.store.subscribe_changes();
     // The first message says where the store is now.
     changes.mark_changed();
@@ -118,11 +130,17 @@ async fn serve(mut socket: WebSocket, state: AppState, mut place: Place) {
             _ = &mut place.ended => break CLOSE_UNAUTHORIZED,
             _ = sleep_until(heard + SILENT_AFTER) => return,
             _ = ping.tick() => {
+                if expired() {
+                    break CLOSE_UNAUTHORIZED;
+                }
                 if !send(&mut socket, Message::Ping(Default::default()), heard + SILENT_AFTER).await {
                     return;
                 }
             }
             _ = sleep_until(next_send), if due => {
+                if expired() {
+                    break CLOSE_UNAUTHORIZED;
+                }
                 let change_no = *changes.borrow_and_update();
                 let text = format!(
                     r#"{{"type":"changes","change_no":{change_no},"server_time_ms":{}}}"#,

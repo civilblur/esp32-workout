@@ -279,7 +279,8 @@ The setup token: the server prints it at each start while no account exists (`se
 - **Client → server:** nothing. A message over 1 KiB closes with 1009.
 - **Liveness:** the server pings every 30 s and closes a connection silent for 75 s.
 - **Ends:** code 4401 when the device is revoked, or the web session ends (logout, a new login over its cookie, a
-  password change from another session, removal of the account). At most 64 streams; more get 503 `busy`.
+  password change from another session, removal of the account, expiry: seen before each message and at each ping).
+  At most 64 streams; more get 503 `busy`.
 
 ### Errors
 

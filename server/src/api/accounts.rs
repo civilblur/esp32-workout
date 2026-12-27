@@ -195,7 +195,10 @@ pub async fn login(
     let now = state.clock.now_ms();
     let found = {
         let conn = state.store.lock();
-        accounts::purge_expired_sessions(&conn, now).and_then(|_| accounts::find(&conn, &name))
+        for session in accounts::purge_expired_sessions(&conn, now)? {
+            state.hub.close_session(&session);
+        }
+        accounts::find(&conn, &name)
     }?;
     // The attempt is recorded before the password is checked: concurrent guesses cannot exceed the limit.
     if !state.login_limiter.try_begin(&name, found.is_some(), now) {

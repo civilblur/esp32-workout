@@ -77,12 +77,12 @@ pub fn delete_session(c: &Connection, token_hash: &str) -> Result<(), StoreError
     Ok(())
 }
 
-pub fn purge_expired_sessions(c: &Connection, now_ms: i64) -> Result<(), StoreError> {
-    c.execute(
-        "DELETE FROM web_sessions WHERE expires_at_ms <= ?1",
-        [now_ms],
-    )?;
-    Ok(())
+/// Deletes the expired sessions; returns their token hashes.
+pub fn purge_expired_sessions(c: &Connection, now_ms: i64) -> Result<Vec<String>, StoreError> {
+    let mut st =
+        c.prepare("DELETE FROM web_sessions WHERE expires_at_ms <= ?1 RETURNING token_hash")?;
+    let rows = st.query_map([now_ms], |r| r.get(0))?;
+    Ok(rows.collect::<Result<Vec<String>, _>>()?)
 }
 
 pub fn password_hash(c: &Connection, account_id: i64) -> Result<Option<String>, StoreError> {
