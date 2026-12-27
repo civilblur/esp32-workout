@@ -62,6 +62,7 @@ describe('the plates move when the load changes', () => {
       played.push(record);
       return {
         playState: 'running',
+        finished: Promise.resolve(),
         cancel: vi.fn(),
         set startTime(value: number | null) {
           record.startTime = value;
@@ -118,7 +119,7 @@ describe('the plates move when the load changes', () => {
     expect(played).toHaveLength(6);
   });
 
-  test('a lighter load: the outer plate slides off and fades in the first half, and goes after the run', () => {
+  test('a lighter load: the outer plate slides off and fades in the first half, and goes after the run', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     try {
       setPrefersMotion(true);
@@ -133,7 +134,9 @@ describe('the plates move when the load changes', () => {
       ]);
       // Still drawn (faded) until the run is over, then gone.
       expect(container.querySelectorAll(`[data-plate="${outer}"]`)).toHaveLength(2);
-      act(() => vi.advanceTimersByTime(400));
+      await act(async () => {
+        vi.advanceTimersByTime(400);
+      });
       expect(container.querySelectorAll(`[data-plate="${outer}"]`)).toHaveLength(0);
       expect(container.querySelectorAll('[data-plate]')).toHaveLength(4);
     } finally {

@@ -4,7 +4,7 @@
  * `docs/mockups/dumbbell-motion.html`): `model/dumbbellMotion.ts` says what moves when, `dumbbellPlates.ts` plays it
  * with the Web Animations API. With reduced motion the new load shows at once.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { prefersMotion, useSbWidth } from '../../ds';
 import { PLATE_RUN_MS, type PlateTarget } from '../../model/dumbbellMotion';
@@ -112,7 +112,8 @@ export function DumbbellDrawing({ handleG, sidePlatesG }: { handleG: number; sid
     store.update(targets, endX, edgeOf(endX, phone), phone, prefersMotion());
   }, [store, targets, endX, phone]);
 
-  // Each run plays once; a new one starts from what the last one shows, so the last one's animations go.
+  // Each run plays once; a new one starts from what the last one shows, so the last one's animations go. Once the
+  // run is over and its animations have finished, the plates that came off go.
   useLayoutEffect(() => {
     const { run } = view;
     const root = svg.current;
@@ -127,16 +128,19 @@ export function DumbbellDrawing({ handleG, sidePlatesG }: { handleG: number; sid
       run,
       { leftInner: LEFT_INNER, rightInner: RIGHT_INNER },
     );
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const over = new Promise((resolve) => {
+      timer = setTimeout(resolve, Math.max(0, run.startMs + PLATE_RUN_MS - performance.now()));
+    });
+    void Promise.allSettled([over, ...animations.map((animation) => animation.finished)]).then(
+      () => live && store.settle(run),
+    );
     return () => {
+      live = false;
+      clearTimeout(timer);
       for (const animation of animations) if (animation.playState !== 'finished') animation.cancel();
     };
-  }, [view]);
-  // After the run, the plates that came off go.
-  useEffect(() => {
-    const { run } = view;
-    if (!run) return;
-    const timer = setTimeout(() => store.settle(run), Math.max(0, run.startMs + PLATE_RUN_MS - performance.now()) + 20);
-    return () => clearTimeout(timer);
   }, [store, view]);
 
   const outer = targets.length > 0 ? Math.min(...targets.map((p) => p.x)) : null;

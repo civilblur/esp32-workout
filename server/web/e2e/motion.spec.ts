@@ -9,7 +9,7 @@
  */
 import { randomBytes } from 'node:crypto';
 
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 import type { ChangesPage, PulledRecord } from '../src/api/types';
 import { copy } from '../src/app/copy';
@@ -48,6 +48,11 @@ interface Motion {
   cancelled: string[];
   /** The transitions that ran: `property@part`. */
   transitions: string[];
+  /** The Web Animations a part played itself (`Element.animate`): `graphic:property,…`, and the ones that ended or
+   * were cut off (by their graphic). */
+  scripted: string[];
+  scriptedEnded: string[];
+  scriptedCancelled: string[];
 }
 
 /**
@@ -56,9 +61,43 @@ interface Motion {
  * each part that enters.
  */
 const RECORDER = `(() => {
-  const fresh = () => ({ entering: [], started: [], ended: [], cancelled: [], transitions: [] });
+  const fresh = () => ({ entering: [], started: [], ended: [], cancelled: [], transitions: [], scripted: [],
+    scriptedEnded: [], scriptedCancelled: [] });
   window.__motion = fresh();
   window.__motionReset = () => { window.__motion = fresh(); };
+  // A part that plays its own motion (the dumbbell's plates) calls Element.animate: each call is noted with the
+  // properties it moves. With window.__motionHold set, a new animation is held that far in (after the part has timed
+  // it), so a frame in the middle of the motion can be looked at; __motionRelease plays them on.
+  const animate = Element.prototype.animate;
+  const held = [];
+  Element.prototype.animate = function (keyframes, options) {
+    const animation = animate.call(this, keyframes, options);
+    const graphic = this.closest('[data-graphic]')?.getAttribute('data-graphic') ?? '';
+    const frames = Array.isArray(keyframes) ? keyframes : [keyframes];
+    const moved = [...new Set(frames.flatMap((frame) => Object.keys(frame)))]
+      .filter((key) => !['offset', 'easing', 'composite'].includes(key)).sort();
+    window.__motion.scripted.push(graphic + ':' + moved.join(','));
+    animation.addEventListener('finish', () => window.__motion.scriptedEnded.push(graphic));
+    animation.addEventListener('cancel', () => window.__motion.scriptedCancelled.push(graphic));
+    if (window.__motionHold !== undefined) {
+      const at = window.__motionHold;
+      queueMicrotask(() => {
+        animation.pause();
+        animation.currentTime = at;
+        held.push(animation);
+      });
+    }
+    return animation;
+  };
+  window.__motionRelease = () => {
+    window.__motionHold = undefined;
+    // One held past its end finishes there (play would start it again from the beginning).
+    for (const animation of held.splice(0)) {
+      if (animation.playState !== 'paused') continue;
+      if (animation.currentTime >= animation.effect.getComputedTiming().endTime) animation.finish();
+      else animation.play();
+    }
+  };
   const where = (e) => e.target.closest?.('[data-component]')?.getAttribute('data-component') ?? '';
   document.addEventListener('animationstart', (e) => window.__motion.started.push(e.animationName), true);
   document.addEventListener('animationend', (e) => window.__motion.ended.push(e.animationName), true);
@@ -77,6 +116,17 @@ const RECORDER = `(() => {
 })()`;
 
 const recorded = (on: Page = page) => on.evaluate<Motion>('window.__motion');
+/** Nothing moved. */
+const STILL: Motion = {
+  entering: [],
+  started: [],
+  ended: [],
+  cancelled: [],
+  transitions: [],
+  scripted: [],
+  scriptedEnded: [],
+  scriptedCancelled: [],
+};
 const reset = (on: Page = page) => on.evaluate('window.__motionReset()');
 
 /** The properties the recorded animations' keyframes and transitions change, from the page's own style sheets. */
@@ -210,7 +260,7 @@ test('the dashboard enters once: staggered sections, drawn lines and a wave, the
   await page.waitForTimeout(1_000);
   await page.evaluate(`document.dispatchEvent(new Event('visibilitychange'))`);
   await page.waitForTimeout(300);
-  expect(await recorded()).toEqual({ entering: [], started: [], ended: [], cancelled: [], transitions: [] });
+  expect(await recorded()).toEqual(STILL);
 });
 
 test('stats: the lines draw, the bars grow, the figures count, and all end at rest', async () => {
@@ -335,6 +385,136 @@ test('a layer comes in and leaves over the page, and the page takes input as soo
   await expect(pair).toBeFocused();
 });
 
+/** A session page with a dumbbell exercise selected, and its DUMBBELL LOAD open; its stepper and its drawing. */
+async function openDumbbell(on: Page) {
+  const changes = (await (await on.context().request.get('/api/v1/changes?since=0&limit=500')).json()) as ChangesPage;
+  const live = changes.records.filter((r: PulledRecord) => !r.hidden);
+  const dumbbells = new Map(
+    live.filter((r) => r.kind === 'exercise' && r.data.equipment === 'dumbbell').map((r) => [r.id, r.data.name as string]),
+  );
+  const items = (r: PulledRecord) => (r.data.items as { exercise_id?: string }[]).map((item) => item.exercise_id);
+  const routine = live.find((r) => r.kind === 'routine' && items(r).some((id) => id && dumbbells.has(id)))!;
+  const name = dumbbells.get(items(routine).find((id) => id && dumbbells.has(id))!)!;
+  await on.goto(`/session?routine=${routine.id}&variant=1`);
+  const escaped = name.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await on.getByRole('button', { name: new RegExp(`^${escaped}, `) }).first().click();
+  const [load] = copy.session.dumbbell.open('|').split('|');
+  await on.getByRole('button', { name: new RegExp(`^${load}`) }).click();
+  const dialog = on.getByRole('dialog', { name: copy.session.dumbbell.label });
+  await expect(dialog).toBeVisible();
+  return {
+    dialog,
+    less: dialog.getByRole('button', { name: copy.session.lowerWeight, exact: true }),
+    more: dialog.getByRole('button', { name: copy.session.raiseWeight, exact: true }),
+    entered: dialog.getByRole('spinbutton', { name: copy.session.dumbbell.entered, exact: true }),
+  };
+}
+
+/** The drawing as drawn, inside its own box: each plate, label and shaft part, and the looks they have. */
+const drawn = (on: Page = page) =>
+  on.evaluate<{ plates: string[]; labels: string[]; shaft: string[]; looks: string[] }>(`(() => {
+    const svg = document.querySelector('dialog[open] svg[data-graphic="dumbbell"]');
+    const origin = svg.getBoundingClientRect();
+    const box = (e) => {
+      const r = e.getBoundingClientRect();
+      return [r.x - origin.x, r.y - origin.y, r.width, r.height].map((n) => Math.round(n)).join(' ');
+    };
+    const parts = [...svg.querySelectorAll('[data-plate], [data-plate] text, [data-part^="shaft"]')];
+    return {
+      plates: [...svg.querySelectorAll('[data-plate] rect')].map(box).sort(),
+      labels: [...svg.querySelectorAll('[data-plate] text')].map((t) => t.textContent + ' ' + box(t)).sort(),
+      shaft: [...svg.querySelectorAll('[data-part^="shaft"]')].map(box),
+      looks: [...new Set(parts.map((e) => getComputedStyle(e).opacity + ' ' + getComputedStyle(e).transform))],
+    };
+  })()`);
+
+/** The plates' opacities as drawn now (a frame in the middle of a run has some between 0 and 1). */
+const plateOpacities = () =>
+  page.evaluate<number[]>(
+    `[...document.querySelectorAll('dialog[open] [data-plate]')].map((g) => Number(getComputedStyle(g).opacity))`,
+  );
+
+/** Presses a stepper button; with `holdAt`, the run it starts is held that far in. Says whether a plate moved. */
+async function press(button: Locator, holdAt?: number) {
+  await reset();
+  if (holdAt !== undefined) await page.evaluate(`window.__motionHold = ${holdAt}`);
+  await button.click();
+  await page.evaluate('new Promise(requestAnimationFrame)');
+  return (await recorded()).scripted.length > 0;
+}
+
+const release = () => page.evaluate('window.__motionRelease()');
+
+/** Only the drawing played, only paint (transform, opacity), and every animation ended or was cut off by a retarget. */
+function expectCleanPlates(motion: Motion, cut: 'none' | 'some') {
+  expect(motion.scripted.length, 'the plates moved').toBeGreaterThan(0);
+  for (const played of motion.scripted) {
+    const [graphic, moved] = played.split(':');
+    expect(graphic).toBe('dumbbell');
+    expect(moved!.split(',').filter((property) => !PAINT_ONLY.includes(property))).toEqual([]);
+  }
+  if (cut === 'none') expect(motion.scriptedCancelled).toEqual([]);
+  else expect(motion.scriptedCancelled.length).toBeGreaterThan(0);
+  expect(motion.scriptedEnded.length + motion.scriptedCancelled.length).toBe(motion.scripted.length);
+}
+
+test("the dumbbell's plates slide on and off as ENTERED steps, a tap mid-run starts from what is shown, the end is exact", async () => {
+  const { dialog, less, more } = await openDumbbell(page);
+  await settled();
+  // Down to the lightest load, then up: the first load with a plate slides it on (held in its second half to look).
+  while ((await less.getAttribute('aria-disabled')) !== 'true') await less.click();
+  await settled();
+  let moved = false;
+  for (let i = 0; i < 4 && !moved; i++) {
+    moved = await press(more, 225);
+    if (!moved) await release();
+  }
+  expect(moved, 'a heavier load put a plate on').toBe(true);
+  const opacities = await plateOpacities();
+  expect(opacities.some((o) => o > 0 && o < 1), `a plate half faded in: ${opacities.join(' ')}`).toBe(true);
+  await shot('dumbbell-on-mid');
+  await release();
+  await settled();
+  expectCleanPlates(await recorded(), 'none');
+  expect((await drawn()).looks).toEqual(['1 none']);
+
+  // Heavier again, then a load that takes plates off as well (held in its first half).
+  await press(more);
+  await settled();
+  if ((await more.getAttribute('aria-disabled')) !== 'true') {
+    expect(await press(more, 75)).toBe(true);
+    await shot('dumbbell-off-mid');
+    await release();
+    await settled();
+    expectCleanPlates(await recorded(), 'none');
+  }
+
+  // Two taps, the second while the first's run is held: the first run is cut off where it is and the second starts
+  // from there; nothing is left over at the end.
+  await reset();
+  await page.evaluate('window.__motionHold = 100');
+  await less.click();
+  await less.click();
+  await page.evaluate('new Promise(requestAnimationFrame)');
+  await shot('dumbbell-retarget-mid');
+  await release();
+  await settled();
+  expectCleanPlates(await recorded(), 'some');
+
+  // At rest the drawing is the one a still layer opened at that weight draws.
+  const end = await drawn();
+  expect(end.looks).toEqual(['1 none']);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  const [load] = copy.session.dumbbell.open('|').split('|');
+  await page.getByRole('button', { name: new RegExp(`^${load}`) }).click();
+  await expect(dialog).toBeVisible();
+  await settled();
+  expect(await drawn()).toEqual(end);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
 test('with reduced motion nothing moves: no entrance, no draw, no marker, no scan line, no fading copy', async ({
   browser,
 }, info) => {
@@ -357,9 +537,24 @@ test('with reduced motion nothing moves: no entrance, no draw, no marker, no sca
   expect(await quiet.evaluate<number>(`document.querySelectorAll('dialog').length`)).toBe(0);
   await expect(quiet.getByRole('dialog')).toHaveCount(0);
 
+  // The dumbbell's plates change at once: nothing is played, the new load is drawn.
+  const { less, more } = await openDumbbell(quiet);
+  const before = JSON.stringify(await drawn(quiet));
+  let changed = false;
+  for (let i = 0; i < 4 && !changed; i++) {
+    await ((await more.getAttribute('aria-disabled')) === 'true' ? less : more).click();
+    await quiet.evaluate('new Promise(requestAnimationFrame)');
+    changed = JSON.stringify(await drawn(quiet)) !== before;
+  }
+  expect(changed, 'a step changed the plates').toBe(true);
+  expect((await drawn(quiet)).looks).toEqual(['1 none']);
+  expect(await quiet.evaluate<number>('document.querySelectorAll("dialog[open] [data-plate]").length')).toBeGreaterThan(0);
+  await quiet.keyboard.press('Escape');
+
   const motion = await recorded(quiet);
   expect(motion.entering).toEqual([]);
   expect(motion.started).toEqual([]);
+  expect(motion.scripted).toEqual([]);
   // A pressed or hovered control's tint fades its colour (as before any motion); nothing else changes over time.
   expect(motion.transitions.filter((t) => !t.startsWith('background-color@'))).toEqual([]);
   expect(
