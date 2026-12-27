@@ -87,3 +87,8 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
 - 2026-12-27: "consider that there are other agents, so don't run heavy tests all at once": anything beyond a single
   test file (any e2e spec, a host-suite filter, sim shots, device and Docker builds, a whole-server cargo test) goes
   through the test queue, never beside another run; with the 5-minute load over 20 even single files wait.
+
+## Dumbbell motion (owner, 2026-12-26)
+
+- "Add animation to when adjusting the dumbbell weight." The dumbbell view's plates slide on and off as the
+  load changes, on the board and later on the web (DESIGN-LANGUAGE "Motion", mockup `docs/mockups/dumbbell-motion.html`).

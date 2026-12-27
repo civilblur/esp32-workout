@@ -1,5 +1,7 @@
 #include "session/model/session_record.h"
 
+#include <algorithm>
+
 #include <limits>
 #include <optional>
 
@@ -125,8 +127,11 @@ shared::Result<WeightPlate> decode_weight_plate(const journal::Record& record) {
   WeightPlate plate;
   plate.id = record.id;
   plate.is_hidden = record.is_hidden;
-  plate.weight_g = data->take_int("weight_g").value_or(0);
-  plate.count = data->take_int("count").value_or(0);
+  // A weight no plate can be reads as 0, which the dumbbell view leaves out (never a real 100 kg plate); the count is held
+  // to the most. The dumbbell view's tables grow with these.
+  const int32_t weight_g = data->take_int("weight_g").value_or(0);
+  plate.weight_g = weight_g >= 0 && weight_g <= kMaxPlateWeightG ? weight_g : 0;
+  plate.count = std::clamp<int32_t>(data->take_int("count").value_or(0), 0, kMaxPlateCount);
   plate.other_keys = data->take_rest();
   return plate;
 }
@@ -148,8 +153,12 @@ shared::Result<Handle> decode_handle(const journal::Record& record) {
   handle.id = record.id;
   handle.is_hidden = record.is_hidden;
   handle.name = data->take_string("name").value_or("");
-  handle.weight_g = data->take_int("weight_g").value_or(0);
-  handle.count = data->take_int("count").value_or(0);
+  // A weight no handle can be makes it none you can load with (weight and count 0), never a real 100 kg handle.
+  const int32_t weight_g = data->take_int("weight_g").value_or(0);
+  const int32_t count = data->take_int("count").value_or(0);  // taken either way: no key is left for other_keys
+  const bool is_weight_real = weight_g >= 0 && weight_g <= kMaxHandleWeightG;
+  handle.weight_g = is_weight_real ? weight_g : 0;
+  handle.count = is_weight_real ? std::clamp<int32_t>(count, 0, kMaxHandleCount) : 0;
   handle.is_default = data->take_bool("is_default").value_or(false);
   handle.other_keys = data->take_rest();
   return handle;

@@ -14,6 +14,8 @@
 #include "journal/model/record.h"
 #include "lvgl.h"
 #include "media_slot_hold.h"
+#include "session/ui/dumbbell_view.h"
+#include "session/ui/session_screen.h"
 #include "session/ui/session_view.h"
 
 namespace app::ui {
@@ -83,6 +85,8 @@ class SessionController {
   void add_minute();
   void open_how_to();
   void open_dumbbell();
+  session::ui::DumbbellView make_dumbbell_view(const Now& now, const Item& item) const;
+  void step_dumbbell(int32_t direction);
   const session::Handle* find_handle(const exercises::Exercise& exercise) const;
   void use_weight(const journal::RecordId& exercise_id, int32_t weight_g);
   void fail(shared::Error error);
@@ -103,6 +107,8 @@ class SessionController {
   std::map<journal::RecordId, Values> values_;  // what the form was set to, per exercise, until logged
   std::optional<copy::CopyId> error_;
   bool is_holding_off_ = false;
+  session::ui::DumbbellLayerRef dumbbell_layer_;  // the open dumbbell layer (it knows when it has closed)
+  std::optional<journal::RecordId> dumbbell_exercise_;  // whose weight it shows
   bool is_keeping_screen_on_ = false;  // set_kept_on(true) was called: the destructor lets go
   bool was_rest_over_ = false;         // the last update's rest had run out (the alert wakes once)
   std::optional<journal::RecordId> extra_set_id_;  // the set whose rest +1 MIN made longer
