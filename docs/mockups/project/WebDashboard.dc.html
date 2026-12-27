@@ -165,13 +165,15 @@ button{cursor:pointer}
        not_allowed), "Home Assistant couldn't run it" in warn (4 s; the button's outline warn): the "not run" line, the
        only warn line in the song's place. The button keeps its own glyph. A 503 on a tap turns the whole bar unreachable.
        Off: Home Assistant unreachable, logged out or the server's env login refused: every control off (transport,
-       triggers, volume, ⋯), play shows the play glyph with no ring, and the song's place says why: "Can't reach Home
-       Assistant" (warn); "Log in to Home Assistant first" and "The server can't log in to Home Assistant", links to
-       Settings → HOME ASSISTANT. No media player chosen (Home Assistant there): transport and volume off, the triggers
+       triggers, volume, ⋯), play shows the play glyph with no ring, and the song's place says why, as a link to Settings →
+       HOME ASSISTANT (where STATUS and URL show what is wrong): "Can't reach Home Assistant", "Log in to Home Assistant
+       first", "The server can't log in to Home Assistant". On a phone (390 px) the notice takes the transport's room
+       too, so it fits on two lines (the narrowest width's exception, as the glyph-only button). No media player chosen (Home Assistant there): transport and volume off, the triggers
        work, "Choose a media player in Settings", a link there too. The phone's dashboard has no bar, also while a session runs: there the tab bar is the way to every
        other page. Every state: WebSession.dc.html's media tweak. -->
   <sc-if value="{{bar}}" hint-placeholder-val="{{ true }}">
   <div role="region" aria-label="Music" style="position: relative; height: 64px; flex-shrink: 0; box-sizing: border-box; border-top: 1px solid {{c.line}}; background: {{c.bg}}; padding: 0 32px 0 20px; display: flex; align-items: center; gap: 16px">
+    <sc-if value="{{m.transport}}" hint-placeholder-val="{{ true }}">
     <div style="flex-shrink: 0; display: flex; align-items: center; gap: 4px">
       <button type="button" aria-label="Previous track" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; background: none; color: {{m.skip}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6v12M18 6l-9 6 9 6z"></path></svg></button>
       <button type="button" aria-label="{{m.toggleLabel}}" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; background: none; position: relative; color: {{m.icon}}">
@@ -184,6 +186,7 @@ button{cursor:pointer}
       </button>
       <button type="button" aria-label="Next track" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: none; background: none; color: {{m.skip}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M18 6v12M6 6l9 6-9 6z"></path></svg></button>
     </div>
+    </sc-if>
     <div role="status" style="flex: 1 1 0; min-width: 8rem; padding-left: 0; display: flex; flex-direction: column; line-height: {{m.lineH}}">
       <sc-if value="{{m.words}}" hint-placeholder-val="{{ true }}">
         <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{m.first}}</span>
@@ -294,7 +297,7 @@ class Component extends DCLogic {
     const musicGlyph = 'M3 6h11M3 11h11M3 16h6M17 17V6l4-1M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z';
     const boltGlyph = 'M13 3L5 14h6l-1 7 8-11h-6z';
     const said = { sending: ['Sending…', c.dim], done: ['Done', c.fg], failed: ["Home Assistant couldn't run it", c.warn] }[media];
-    const why = media === 'unreachable' ? { text: "Can't reach Home Assistant", color: c.warn, link: false }
+    const why = media === 'unreachable' ? { text: "Can't reach Home Assistant", color: c.accentText, link: true }
       : media === 'logged out' ? { text: 'Log in to Home Assistant first', color: c.accentText, link: true }
       : media === 'env refused' ? { text: "The server can't log in to Home Assistant", color: c.accentText, link: true }
       : { text: 'Choose a media player in Settings', color: c.accentText, link: true };
@@ -325,7 +328,9 @@ class Component extends DCLogic {
       fill: mOn ? c.accentFill : 'none', line: mOn ? c.accent : c.off, track: mOn ? c.off : 'none',
       toggleLabel: playing ? 'Pause, playing now, 2:14 of 4:03' : mOn ? 'Play, paused at 2:14 of 4:03' : 'Play',
       toggleIcon: playing ? 'M9 6v12M15 6v12' : 'M8 5l11 7-11 7z',
-      words: mOn, notice: !mOn, why, whyLink: why.link, whyText: !why.link,
+      words: mOn, notice: !mOn, why,
+      // 390 px, Home Assistant away: the notice takes the transport's room too (the narrowest width's exception)
+      transport: !(BW === 'phone' && haOff), whyLink: why.link, whyText: !why.link,
       first: said ? 'Workout music' : 'Midnight City', second: said ? said[0] : 'M83', secondColor: said ? said[1] : c.dim,
       secondWrap: BW === 'phone' && media === 'failed' ? 'normal' : 'nowrap',
       lineH: BW === 'phone' && media === 'failed' ? '18px' : '20px',

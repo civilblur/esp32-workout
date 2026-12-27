@@ -270,6 +270,7 @@ button{cursor:pointer}
                                     <sc-if value="{{r.id}}" hint-placeholder-val="{{ true }}"><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{c.dim}}">{{r.id}}</span></sc-if>
                                   </span>
                                   <span style="flex-shrink: 0; color: {{c.dim}}">{{r.state}}</span>
+                                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{r.check}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0; margin-left: -4px"><path d="M5 12l5 5 9-10"></path></svg>
                                 </button>
                               </sc-for>
                             </div>
@@ -315,6 +316,7 @@ button{cursor:pointer}
                                     <sc-if value="{{r.id}}" hint-placeholder-val="{{ true }}"><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{c.dim}}">{{r.id}}</span></sc-if>
                                   </span>
                                   <span style="flex-shrink: 0; color: {{c.dim}}">{{r.state}}</span>
+                                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{r.check}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0; margin-left: -4px"><path d="M5 12l5 5 9-10"></path></svg>
                                 </button>
                               </sc-for>
                             </div>
@@ -533,6 +535,7 @@ button{cursor:pointer}
                                     <sc-if value="{{r.id}}" hint-placeholder-val="{{ true }}"><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{c.dim}}">{{r.id}}</span></sc-if>
                                   </span>
                                   <span style="flex-shrink: 0; color: {{c.dim}}">{{r.state}}</span>
+                                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{r.check}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0; margin-left: -4px"><path d="M5 12l5 5 9-10"></path></svg>
                                 </button>
                               </sc-for>
                             </div>
@@ -670,7 +673,8 @@ class Component extends DCLogic {
     // The picker (state picker: MEDIA PLAYER open). A type-to-filter select: wide a popover under the field (SbSelect's,
     // web batch 2), phone SbSelect's sheet. Search by name or entity id; the media player's kinds ALL / ACTIVE /
     // AVAILABLE (6c's EntityPicker); NONE pinned first, the rest by name; each row the name, its entity id under it, its
-    // state at the end (Home Assistant's words, 6c copy). In place of the rows: Loading…; Nothing matches; Nothing to
+    // state at the end (Home Assistant's words, 6c copy); the chosen one as EntityPicker's: the fill, its name in accent
+    // and a check after the state. In place of the rows: Loading…; Nothing matches; Nothing to
     // choose from in Home Assistant; Can't reach Home Assistant with TRY AGAIN. Past the cap: Too many to list, and
     // under the rows Search to see more. A row picks and closes; Escape or a press outside (wide), × (phone) picks nothing.
     const picking = hs === 'picker';
@@ -678,7 +682,7 @@ class Component extends DCLogic {
       title: 'MEDIA PLAYER', sheet: picking && phone,
       segments: ['ALL', 'ACTIVE', 'AVAILABLE'].map((text, i) => ({ text, on: i === 0 ? 'true' : 'false', bg: i === 0 ? c.accentGrad : 'transparent', color: i === 0 ? c.accentText : c.dim })),
       rows: [['None', '', ''], ['Bedroom speaker', 'media_player.bedroom', 'Idle'], ['Kitchen speaker', 'media_player.kitchen', 'Paused'], ['Living room speaker', 'media_player.living_room', 'Playing'], ['Office speaker', 'media_player.office', 'Unavailable']]
-        .map(([name, id, state]) => ({ name, id, state, selected: name === 'Living room speaker' ? 'true' : 'false', bg: name === 'Living room speaker' ? c.accentFill : 'none', color: c.fg }))
+        .map(([name, id, state]) => ({ name, id, state, selected: name === 'Living room speaker' ? 'true' : 'false', bg: name === 'Living room speaker' ? c.accentFill : 'none', color: name === 'Living room speaker' ? c.accentText : c.fg, check: name === 'Living room speaker' ? c.accentText : 'transparent' }))
     };
     const withOpen = (p) => Object.assign({}, p, {
       title: p.label, popover: picking && wide && p.id === 'p-media',
