@@ -15,6 +15,7 @@
 #include "lvgl.h"
 #include "media_slot_hold.h"
 #include "session/ui/session_view.h"
+#include "trigger_taps.h"
 
 namespace app::ui {
 
@@ -41,6 +42,8 @@ class SessionController {
 
   // Builds and loads the screen; the caller owns it. False when the routine has no exercise to show.
   bool open();
+  // The store or Home Assistant's status changed: the media bar (its WORKOUT MUSIC button, why there is no player).
+  void refresh_media() { update_media(); }
 
  private:
   struct Values {
@@ -72,6 +75,9 @@ class SessionController {
   void update();
   void add_media_bar();
   void update_media();
+  media::ui::MediaView make_media_view() const;
+  media::ui::WorkoutMusicView make_workout_music_view() const;
+  void tap_workout_music();
   void post_tick(const Now& now, bool has_rest);
   void hold_off(int64_t ms);
 
@@ -99,6 +105,7 @@ class SessionController {
   lv_obj_t* screen_ = nullptr;  // until it is deleted
   lv_obj_t* media_bar_ = nullptr;  // on screen_, and gone with it
   MediaSlotHold media_hold_;
+  TriggerTaps taps_;  // the WORKOUT MUSIC button's
   std::optional<journal::RecordId> selected_;  // the exercise
   std::map<journal::RecordId, Values> values_;  // what the form was set to, per exercise, until logged
   std::optional<copy::CopyId> error_;

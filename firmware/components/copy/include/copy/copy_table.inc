@@ -448,6 +448,49 @@ COPY(paused, "Paused", "Paused", "Paused")
 COPY(volume, "Volume", "Volume", "Volume")
 COPY(percent, "{0} %", "{0} %", "{0} %")
 COPY(music_not_set_up, "Music controls come with Home Assistant", "Music controls come with Home Assistant", "Music controls come with Home Assistant")
+// Settings → HOME ASSISTANT (Settings.dc.html; the section's label is home_assistant): Notify, Music player, Trigger
+// buttons and their values (the notify action's name, picker_none; the player's name; none_yet, trigger_count_one,
+// trigger_count). The notify picker (NotifyPicker.dc.html): its line under the header; notify.notify's name. A
+// notify action's other names come from its id (GLOSSARY "Notify action").
+COPY(ha_notify, "Notify", "Notify", "Notify")
+COPY(ha_music_player, "Music player", "Music player", "Music player")
+COPY(trigger_buttons, "Trigger buttons", "Trigger buttons", "Trigger buttons")
+COPY(trigger_count, "{0} buttons", "{0} buttons", "{0} buttons")
+COPY(trigger_count_one, "1 button", "1 button", "1 button")
+COPY(notify_line, "Gets the reminder and heads-up, once a day each.", "Gets the reminder and heads-up, once a day each.", "Gets the reminder and heads-up, once a day each.")
+COPY(notify_default, "Default notifier", "Default notifier", "Default notifier")
+// The trigger buttons page (TriggerButtons.dc.html; GLOSSARY "Trigger buttons page"): a row's second line
+// (trigger_runs: the entity's name, its id while names can't be read), the workout music tag, ADD, the empty line and
+// the auto workout music switch with its line (trigger_uses: the workout music button's label; trigger_none_marked
+// in warn while the switch is on).
+COPY(trigger_runs, "Runs {0}", "Runs {0}", "Runs {0}")
+COPY(workout_music, "Workout music", "Workout music", "Workout music")
+COPY(trigger_add, "Add trigger button", "Add trigger button", "Add trigger button")
+COPY(trigger_none_yet, "No trigger buttons yet", "No trigger buttons yet", "No trigger buttons yet")
+COPY(auto_workout_music, "Play workout music when a session starts", "Play workout music when a session starts", "Play workout music when a session starts")
+COPY(trigger_uses, "Uses {0}", "Uses {0}", "Uses {0}")
+COPY(trigger_none_marked, "No button is marked workout music", "No button is marked workout music", "No button is marked workout music")
+// A trigger button's page (TriggerEdit.dc.html; GLOSSARY "Trigger button page"): the new button's title, LABEL
+// (trigger_label_hint until a label is set), Runs (ha_runs; not_set), the Workout music switch's line (another
+// button holds it: trigger_currently; taken from it, not saved: trigger_instead_of; else trigger_shown_in_session),
+// DELETE TRIGGER BUTTON and its question (delete_trigger_music_question for the workout music button while auto
+// workout music is on); {0} is the button's label.
+COPY(trigger_new, "New trigger button", "New trigger button", "New trigger button")
+COPY(trigger_label, "Label", "Label", "Label")
+COPY(trigger_label_hint, "Named after what it runs", "Named after what it runs", "Named after what it runs")
+COPY(trigger_currently, "Currently {0}", "Currently {0}", "Currently {0}")
+COPY(trigger_instead_of, "Instead of {0}", "Instead of {0}", "Instead of {0}")
+COPY(trigger_shown_in_session, "Shown during a session", "Shown during a session", "Shown during a session")
+COPY(delete_trigger, "Delete trigger button", "Delete trigger button", "Delete trigger button")
+COPY(delete_trigger_question, "Delete {0}? It stays in Home Assistant.", "Delete {0}? It stays in Home Assistant.", "Delete {0}? It stays in Home Assistant.")
+COPY(delete_trigger_music_question, "Delete {0}? Sessions will no longer start music.", "Delete {0}? Sessions will no longer start music.", "Delete {0}? Sessions will no longer start music.")
+// A trigger tap (GLOSSARY "Trigger tap"; Music.dc.html's TRIGGERS, SessionSet.dc.html's WORKOUT MUSIC): sending,
+// done (done) or why it failed: ha_cant_reach (no connection, no answer in 10 s), trigger_refused (Home Assistant
+// refused it), picker_log_in_first (logged out). MUSIC's place for a player says why there is none: ha_cant_reach,
+// picker_log_in_first, ha_connecting, ha_state_unavailable, or music_not_set_up (no Home Assistant or no player).
+COPY(triggers, "Triggers", "Triggers", "Triggers")
+COPY(trigger_sending, "Sending…", "Sending…", "Sending…")
+COPY(trigger_refused, "Home Assistant couldn't run it", "Home Assistant couldn't run it", "Home Assistant couldn't run it")
 // The boot screen (Boot.dc.html; GLOSSARY "Boot screen", "Boot line", "Training coefficient", "Verdict"). The
 // Japanese tags are drawn in the tag role's font (a small fixed set of glyphs); every language shows them as they are.
 COPY(boot_display, "Display", "Display", "Display")

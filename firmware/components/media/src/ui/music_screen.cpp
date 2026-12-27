@@ -1,6 +1,7 @@
-// fill_music, update_music: see media/ui/music_screen.h.
+// fill_music, update_music, update_music_position: see media/ui/music_screen.h.
 #include <array>
 #include <utility>
+#include <vector>
 
 #include "media/ui/music_screen.h"
 #include "parts.h"
@@ -30,12 +31,16 @@ struct Parts {
   lv_obj_t* duration = nullptr;
   lv_obj_t* volume = nullptr;
   lv_obj_t* percent = nullptr;
+  lv_obj_t* triggers = nullptr;  // TRIGGERS: hidden without buttons
+  lv_obj_t* triggers_said = nullptr;
+  lv_obj_t* trigger_row = nullptr;
+  std::function<void(size_t)> on_trigger;
 };
 
-// "45 %": the unit dim.
+// "45 %": the unit dim; the number too when the player's volume can't be set from here.
 std::array<ui_kit::TextPart, 2> make_percent_parts(const MediaView& view) {
   const size_t space = view.volume.find(' ');
-  const Tone tone = view.is_available ? Tone::normal : Tone::quiet;
+  const Tone tone = view.is_available && view.can_set_volume ? Tone::normal : Tone::quiet;
   return {ui_kit::TextPart{view.volume.substr(0, space), tone},
           ui_kit::TextPart{space == std::string::npos ? "" : view.volume.substr(space), Tone::quiet}};
 }
@@ -50,9 +55,36 @@ lv_obj_t* make_side(lv_obj_t* row, bool is_left) {
   return side;
 }
 
+// TRIGGERS: the label and the tap's words on one line, the buttons under it.
+void make_triggers(lv_obj_t* root, Parts& parts) {
+  parts.triggers = ui_kit::stack(root, Gap::tight);
+  lv_obj_set_height(parts.triggers, LV_SIZE_CONTENT);
+  ui_kit::set_gap_before(parts.triggers, Gap::columns);
+  lv_obj_t* heading = ui_kit::line(parts.triggers, Gap::columns);
+  lv_obj_set_width(heading, LV_PCT(100));
+  lv_obj_set_height(heading, ui_kit::line_box(Role::body));
+  ui_kit::text(heading, Role::label, {}, Tone::quiet);
+  parts.triggers_said = ui_kit::text_cut(heading, Role::body, {});
+  lv_obj_set_width(parts.triggers_said, 0);
+  lv_obj_set_flex_grow(parts.triggers_said, 1);
+  parts.trigger_row = ui_kit::make_trigger_row(parts.triggers);
+}
+
+void update_triggers(const Parts& parts, const TriggersView& triggers) {
+  set_shown(parts.triggers, !triggers.buttons.empty());
+  ui_kit::set_text(lv_obj_get_child(lv_obj_get_child(parts.triggers, 0), 0), triggers.title);
+  ui_kit::set_text(parts.triggers_said, triggers.said.text);
+  ui_kit::set_tone(parts.triggers_said, get_words_tone(triggers.said));
+  std::vector<ui_kit::TriggerButtonSpec> specs;
+  for (const TriggerButtonView& button : triggers.buttons) {
+    specs.push_back({.words = button.label, .glyph = get_trigger_glyph(button), .look = get_trigger_look(button)});
+  }
+  ui_kit::update_trigger_row(parts.trigger_row, specs, parts.on_trigger);
+}
+
 }  // namespace
 
-void fill_music(lv_obj_t* content, const MediaView& view, MediaActions actions) {
+void fill_music(lv_obj_t* content, const MediaView& view, const TriggersView& triggers, MediaActions actions) {
   lv_obj_t* root = ui_kit::stack(content, Gap::paragraph);
   lv_obj_set_height(root, LV_SIZE_CONTENT);
   auto* parts = new Parts;
@@ -99,10 +131,13 @@ void fill_music(lv_obj_t* content, const MediaView& view, MediaActions actions) 
   lv_obj_set_flex_align(value, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   parts->percent = ui_kit::text_line(value, Role::body, make_percent_parts(view));
 
-  update_music(content, view);
+  parts->on_trigger = std::move(actions.on_trigger);
+  make_triggers(root, *parts);
+
+  update_music(content, view, triggers);
 }
 
-void update_music(lv_obj_t* content, const MediaView& view) {
+void update_music(lv_obj_t* content, const MediaView& view, const TriggersView& triggers) {
   lv_obj_t* root = lv_obj_get_child(content, 0);
   if (root == nullptr) return;
   const Parts& parts = *static_cast<const Parts*>(lv_obj_get_user_data(root));
@@ -119,11 +154,24 @@ void update_music(lv_obj_t* content, const MediaView& view) {
   ui_kit::set_text(parts.position, view.position);
   ui_kit::set_tone(parts.position, is_available ? Tone::label : Tone::quiet);
   ui_kit::set_text(parts.duration, view.duration);
-  ui_kit::set_skip_button_enabled(parts.previous, is_available);
+  ui_kit::set_tone(parts.message, view.is_unavailable_warn ? Tone::warn : Tone::quiet);
+  ui_kit::set_text(parts.message, view.unavailable);
+  // A player without previous: the button hidden, its place kept so the ring stays centred.
+  ui_kit::set_skip_button_enabled(parts.previous, is_available && view.is_previous_shown);
+  lv_obj_set_style_opa(parts.previous, view.is_previous_shown ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
   ui_kit::update_play_ring(parts.ring, view.position_permille, view.is_playing, is_available);
   ui_kit::set_skip_button_enabled(parts.next, is_available);
-  ui_kit::update_volume_bar(parts.volume, view.volume_pct, is_available);
+  ui_kit::update_volume_bar(parts.volume, view.volume_pct, is_available && view.can_set_volume);
   ui_kit::update_text_line(parts.percent, make_percent_parts(view));
+  update_triggers(parts, triggers);
+}
+
+void update_music_position(lv_obj_t* content, const MediaView& view) {
+  lv_obj_t* root = lv_obj_get_child(content, 0);
+  if (root == nullptr) return;
+  const Parts& parts = *static_cast<const Parts*>(lv_obj_get_user_data(root));
+  ui_kit::set_text(parts.position, view.position);
+  ui_kit::update_play_ring(parts.ring, view.position_permille, view.is_playing, view.is_available);
 }
 
 }  // namespace media::ui

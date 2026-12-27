@@ -10,11 +10,15 @@
 #include "app/ui/exercise_edit_view_copy.h"
 #include "exercises/ui/how_to_layer.h"
 #include "home_assistant/model/ha_settings_record.h"
+#include "home_assistant/ui/ha_settings_views.h"
+#include "media/ui/music_screen.h"
 #include "routines/model/routine.h"
 #include "session/model/dumbbell_load.h"
 #include "session/model/rest_timer.h"
 #include "session/model/session_rules.h"
 #include "session/ui/session_screen.h"
+#include "trigger/model/trigger_record.h"
+#include "trigger/ui/trigger_views.h"
 #include "ui_kit/widgets.h"
 
 namespace app::ui {
@@ -35,7 +39,8 @@ SessionController::SessionController(const AppPorts& ports, const std::optional<
       variant_index_(variant_index),
       hold_off_until_ms_(hold_off_until_ms),
       hooks_(std::move(hooks)),
-      media_hold_(ports.media) {
+      media_hold_(ports.media),
+      taps_(ports.triggers, ports.home_assistant, ports.scheduler, [this] { update_media(); }) {
   // A rest made longer before a restart.
   const auto stored = ports_.store.read_string(kRestExtraKey);
   if (!stored) return;
@@ -86,18 +91,48 @@ bool SessionController::open() {
 }
 
 void SessionController::add_media_bar() {
-  media_bar_ = media::ui::make_media_bar(session::ui::get_media_slot(screen_),
-                                         media::ui::make_media_view(ports_.media.get_state()),
-                                         make_media_actions(ports_.media));
-  media_hold_.take([this, alive = std::weak_ptr<bool>(alive_)] {
-    if (!alive.expired()) update_media();
-  });
+  media::ui::MediaActions actions = make_media_actions(ports_.media);
+  actions.on_workout_music = [this, alive = std::weak_ptr<bool>(alive_)] {
+    if (!alive.expired()) tap_workout_music();
+  };
+  media_bar_ = media::ui::make_media_bar(session::ui::get_media_slot(screen_), make_media_view(),
+                                         make_workout_music_view(), std::move(actions));
+  const std::weak_ptr<bool> alive = alive_;
+  media_hold_.take(
+      [this, alive] {
+        if (!alive.expired()) update_media();
+      },
+      [this, alive](int32_t) {
+        // The position alone, each second while playing: no record read for it.
+        if (!alive.expired() && screen_ != nullptr) {
+          media::ui::update_media_bar_position(media_bar_, media::ui::make_media_view(ports_.media.get_state()));
+        }
+      });
+}
+
+media::ui::MediaView SessionController::make_media_view() const {
+  const bool has_player =
+      home_assistant::read_ha_settings(ports_.training.get_state().ha_settings).media_player.has_value();
+  return media::ui::make_media_view(ports_.media.get_state(),
+                                    home_assistant::to_media_off(ports_.home_assistant.get_status(), has_player));
+}
+
+media::ui::WorkoutMusicView SessionController::make_workout_music_view() const {
+  return trigger::ui::make_workout_music_view(trigger::find_workout_music(ports_.training.get_state()),
+                                              taps_.get_state(), ports_.home_assistant.get_status());
+}
+
+void SessionController::tap_workout_music() {
+  const std::optional<trigger::TriggerButton> workout_music = trigger::find_workout_music(ports_.training.get_state());
+  if (!workout_music) return;
+  log("session: workout music tapped");
+  taps_.tap(*workout_music);
 }
 
 void SessionController::update_media() {
   // The bar goes with the screen.
   if (screen_ == nullptr) return;
-  media::ui::update_media_bar(media_bar_, media::ui::make_media_view(ports_.media.get_state()));
+  media::ui::update_media_bar(media_bar_, make_media_view(), make_workout_music_view());
 }
 
 SessionController::Now SessionController::read() const {

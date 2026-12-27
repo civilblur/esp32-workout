@@ -96,6 +96,12 @@ SearchLayer open_search_layer(lv_obj_t* screen, const SearchLayerSpec& spec) {
   lv_obj_t* column = stack(body, Gap::paragraph);
   lv_obj_set_height(column, LV_PCT(100));
 
+  if (!spec.intro.empty()) {
+    lv_obj_t* intro = stack(column, Gap::paragraph);
+    lv_obj_set_style_pad_hor(intro, kLayerSidePx, 0);
+    lv_obj_set_style_pad_top(intro, gap(Gap::in_group), 0);  // the search part's own top pad is the gap under it
+    paragraph(intro, Role::body, spec.intro, Tone::quiet);
+  }
   made.search = stack(column, Gap::paragraph);
   lv_obj_set_style_pad_hor(made.search, kLayerSidePx, 0);
   lv_obj_set_style_pad_ver(made.search, gap(Gap::in_group), 0);

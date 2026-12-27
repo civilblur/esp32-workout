@@ -1,0 +1,758 @@
+// Settings → HOME ASSISTANT (Notify, Music player, Trigger buttons), the trigger buttons' pages, MUSIC's TRIGGERS row
+// and the session's WORKOUT MUSIC button in the real app, on the demo Home Assistant (logged in unless said; the
+// buttons Gym playlist → script.workout_playlist "Workout playlist", the workout music, and Shuffle playlist):
+//   settings.home_assistant          the section: Notify Phone, Music player Living room speaker, 2 buttons
+//   settings.home_assistant.none     nothing chosen: None, None, None yet
+//   trigger.notify_picker            NotifyPicker.dc.html `list`: the line, None, Default notifier … Phone chosen
+//   trigger.notify_picker.picked     Kitchen tablet picked: stored, the row says it
+//   trigger.notify_picker.logged_out `logged out`: the line and LOG IN, no search
+//   trigger.music_player_picker      ALL / ACTIVE / AVAILABLE with states; Kitchen picked and stored
+//   trigger.list                     TriggerButtons.dc.html `two`: Runs with the names, the tag, Uses Gym playlist
+//   trigger.list.auto_on             the switch tapped on: stored in ha_settings
+//   trigger.list.three               `three`: Lights down runs Evening lights
+//   trigger.list.none_marked         `none marked`, the switch left on: the warn line, it can be turned off
+//   trigger.list.empty               `none`: No trigger buttons yet, ADD the main action, the switch can't turn on
+//   trigger.list.logged_out          `logged out`: the line and LOG IN above the dim rows (ids), no ADD
+//   trigger.edit.new                 TriggerEdit.dc.html `new`: Not set, SAVE off, Currently Gym playlist
+//   trigger.edit.runs_picker         RUNS: the action entities, scenes and buttons without a state, no None
+//   trigger.edit.picked              `picked`: Evening lights picked, the label from it, UNSAVED CHANGES
+//   trigger.edit.saved               SAVE: a third record, order 2; back on the list
+//   trigger.edit.filled              `filled`: Shuffle playlist's page
+//   trigger.edit.label               LABEL: the keyboard page, a longer label typed stops at 16; DONE: the page
+//                                    has it, unsaved
+//   trigger.edit.workout             `changed`: the switch on, Instead of Gym playlist; saved, the other unmarked
+//   trigger.edit.discard             BACK with changes: Discard changes?
+//   trigger.edit.confirm             `confirm`: Delete Shuffle playlist? It stays in Home Assistant.
+//   trigger.edit.confirm_workout     `confirm workout`: auto workout music on, the workout music button
+//   trigger.edit.deleted             DELETE: hidden, off the list
+//   music.triggers                   Music.dc.html `playing` with TRIGGERS
+//   music.triggers.sending           `sending`: GYM PLAYLIST held, Sending…; a second tap sends nothing
+//   music.triggers.done              `done`: the check, Done; idle again after 2 s
+//   music.triggers.failed            `failed`: no answer in 10 s: the warning glyph, Can't reach Home Assistant
+//   music.triggers.three             `three buttons`: 168 px each, the row scrolls
+//   music.triggers.unreachable       `unreachable`: Can't reach Home Assistant in the song's place, the buttons dim;
+//                                    a tap says why at once, nothing sent
+//   music.triggers.logged_out        `logged out`: Log in to Home Assistant first; the tap says so
+//   music.ha_player                  Home Assistant's player (the media source the device has): playing, the time
+//                                    ticks without a redraw; Home Assistant gone: Can't reach Home Assistant
+//   music.no_previous                `no previous`: the button hidden, its place kept
+//   music.fixed_volume               `fixed volume`: the segments off, 45 % dim, a tap sets nothing
+//   session.media.workout_music      SessionSet.dc.html `idle`: the WORKOUT MUSIC button at the bar's end
+//   session.media.workout_music_sending  `sending`: Gym playlist / Sending…
+//   session.media.workout_music_done     `done`
+//   session.media.workout_music_failed   `failed`: Can't reach Home Assistant in warn
+//   session.media.workout_music_unreachable  `unreachable`: the warn line, the button dim
+//   session.media.workout_music_none     `none marked`: no button
+//   session.media.auto_workout_music     auto workout music on: the first set of a new session runs it once, the
+//                                        second set does not
+#include <algorithm>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "app/find_label.h"
+#include "demo/demo_home_assistant.h"
+#include "history/service/training_store.h"
+#include "home_assistant/model/ha_settings_record.h"
+#include "home_assistant/service/ha_service.h"
+#include "journal/model/record.h"
+#include "lvgl.h"
+#include "media/port/media_source.h"
+#include "sim_app.h"
+#include "sim_display.h"
+#include "sim_finger.h"
+#include "sim_layout_check.h"
+#include "sim_scenarios.h"
+#include "sim_tab_check.h"
+#include "sim_text_check.h"
+#include "trigger/model/trigger_record.h"
+#include "ui_kit/icons.h"
+#include "ui_kit/keyboard_keys.h"
+#include "ui_kit/widgets.h"
+
+namespace sim {
+namespace {
+
+constexpr int64_t kAnswerMs = 400;  // the demo's reply (300 ms) and the jobs after it
+
+void expect(bool is_ok, const std::string& what) {
+  if (!is_ok) set_sim_scenario_failed("triggers: " + what);
+}
+
+bool is_shown(std::string_view text) { return app::find_label_centre(text).has_value(); }
+void expect_text(std::string_view text) { expect(is_shown(text), "no '" + std::string(text) + "'"); }
+void expect_no_text(std::string_view text) { expect(!is_shown(text), "'" + std::string(text) + "' shows"); }
+
+void settle(int64_t ms = 20) {
+  advance_sim_app(ms);
+  lv_obj_update_layout(lv_screen_active());
+}
+
+bool tap(std::string_view text, int64_t ms = 20) {
+  if (!tap_sim_text(text)) return false;
+  settle(ms);
+  return true;
+}
+
+void check_page(const char* what) {
+  lv_obj_update_layout(lv_screen_active());
+  if (!has_sim_failure()) check_text_layout(what);
+  if (!has_sim_failure()) check_layout_system(what);
+  if (!has_sim_failure()) check_page_layout(what);
+}
+
+void check_tab(const char* what) {
+  lv_obj_update_layout(lv_screen_active());
+  if (!has_sim_failure()) check_text_layout(what);
+  if (!has_sim_failure()) check_layout_system(what);
+  if (!has_sim_failure()) check_tab_layout(what);
+}
+
+// ---- The records ----
+
+journal::RecordId make_trigger_id(uint8_t number) {
+  journal::RecordId id;
+  id.bytes.fill(0x7e);
+  id.bytes.back() = number;
+  return id;
+}
+
+journal::Record make_trigger_record(uint8_t number, std::string label, std::string entity_id, int32_t order,
+                                    bool is_workout_music, int64_t changed_at_ms = 1) {
+  journal::Record record;
+  record.id = make_trigger_id(number);
+  record.kind = journal::RecordKind::trigger;
+  record.changed_at_ms = changed_at_ms;
+  record.data = trigger::encode_trigger({.id = record.id,
+                                         .label = std::move(label),
+                                         .entity_id = std::move(entity_id),
+                                         .order = order,
+                                         .is_workout_music = is_workout_music});
+  return record;
+}
+
+journal::Record make_gym(bool is_workout_music = true) {
+  return make_trigger_record(1, "Gym playlist", "script.workout_playlist", 0, is_workout_music);
+}
+journal::Record make_shuffle() {
+  return make_trigger_record(2, "Shuffle playlist", "script.shuffle_playlist", 1, false);
+}
+journal::Record make_lights() { return make_trigger_record(3, "Lights down", "scene.evening_lights", 2, false); }
+
+home_assistant::EntityOption make_option(std::string_view entity_id, std::string_view name) {
+  home_assistant::EntityOption option;
+  option.entity_id = entity_id;
+  option.name = name;
+  return option;
+}
+
+struct HaChoice {
+  bool has_player = false;  // the living room speaker
+  bool has_notify = false;  // notify.mobile_app_phone
+  bool is_auto_on = false;
+};
+
+journal::Record make_ha_settings(const HaChoice& choice) {
+  home_assistant::HaSettings settings;
+  if (choice.has_player) settings.media_player = make_option("media_player.living_room", "Living room speaker");
+  if (choice.has_notify) settings.notify_action = "notify.mobile_app_phone";
+  settings.auto_workout_music = choice.is_auto_on;
+  journal::Record record;
+  record.id = *journal::RecordId::parse_hex(home_assistant::kHaSettingsId);
+  record.kind = journal::RecordKind::ha_settings;
+  record.changed_at_ms = 1;
+  record.data = home_assistant::encode_ha_settings(settings);
+  return record;
+}
+
+struct Start {
+  bool is_logged_in = true;
+  bool is_reachable = true;
+  bool has_media = true;  // the demo player; false: Home Assistant's (the device's source)
+  HaChoice choice = {};
+  std::vector<journal::Record> triggers = {make_gym(), make_shuffle()};
+  std::optional<int32_t> running_minutes_ago = {};
+};
+
+AppStart make_start(const Start& start) {
+  AppStart app{.has_media = start.has_media,
+               .running_minutes_ago = start.running_minutes_ago,
+               .ha = {.is_logged_in = start.is_logged_in, .is_reachable = start.is_reachable}};
+  app.extra_records = start.triggers;
+  app.extra_records.push_back(make_ha_settings(start.choice));
+  return app;
+}
+
+home_assistant::HaSettings get_stored_settings() {
+  const history::TrainingStore* training = get_sim_training();
+  return home_assistant::read_ha_settings(training != nullptr ? training->get_state().ha_settings : std::nullopt);
+}
+
+std::vector<trigger::TriggerButton> get_stored_triggers() {
+  return trigger::make_trigger_list(get_sim_training()->get_state());
+}
+
+size_t count_calls() { return get_sim_home_assistant()->get_service_calls().size(); }
+
+// Home Assistant away: HaService tries again after 1, 2, 4 … s, `connecting` meanwhile. Waits for the next failed try
+// to end in `unreachable`, so the shot has at least 2 s of it.
+void wait_unreachable() {
+  const auto status = [] { return get_sim_ha_service()->get_status(); };
+  for (int step = 0; step < 400 && status() != home_assistant::HaStatus::connecting; ++step) advance_sim_app(50);
+  for (int step = 0; step < 400 && status() != home_assistant::HaStatus::unreachable; ++step) advance_sim_app(50);
+  settle();
+  expect(status() == home_assistant::HaStatus::unreachable, "Home Assistant is not unreachable");
+}
+
+// ---- Settings → HOME ASSISTANT ----
+
+// SETTINGS, the list scrolled so HOME ASSISTANT's header is at the top (per section: header, rows, notice).
+void open_ha_section(const Start& start) {
+  start_sim_app(make_start(start));
+  tap("SETTINGS");
+  lv_obj_t* list = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 1), 0);
+  lv_obj_t* header = lv_obj_get_child(list, 3 * 3);
+  lv_obj_scroll_to_y(list, lv_obj_get_y(header) - lv_obj_get_style_pad_top(list, 0), LV_ANIM_OFF);
+  settle();
+}
+
+void open_settings_section() {
+  open_ha_section({.choice = {.has_player = true, .has_notify = true}});
+  expect_text("Home Assistant");
+  expect_text("Notify");
+  expect_text("Phone");
+  expect_text("Music player");
+  expect_text("Living room speaker");
+  expect_text("Trigger buttons");
+  expect_text("2 buttons");
+  check_tab("settings home assistant");
+}
+
+void open_settings_section_none() {
+  open_ha_section({.triggers = {}});
+  expect_text("None yet");
+  expect_no_text("Phone");
+  expect_text("None");
+  check_tab("settings home assistant none");
+}
+
+void open_notify_picker(const Start& start) {
+  open_ha_section(start);
+  tap("Notify", kAnswerMs);
+}
+
+void open_notify_list() {
+  open_notify_picker({.choice = {.has_notify = true}});
+  expect_text("Gets the reminder and heads-up, once a day each.");
+  expect_text("Default notifier");
+  expect_text("notify.notify");
+  expect_text("Kitchen tablet");
+  expect_text("Persistent notification");
+  expect_text("Phone");
+  expect_text("notify.mobile_app_phone");
+  expect_text("Search");
+  // Sorted by name (measured at their ids: None and Phone are also SETTINGS' rows under the layer).
+  const auto y_of = [](std::string_view text) { return app::find_label_centre(text).value_or(lv_point_t{0, 0}).y; };
+  expect(y_of("notify.notify") < y_of("notify.mobile_app_kitchen_tablet") &&
+             y_of("notify.mobile_app_kitchen_tablet") < y_of("notify.persistent_notification") &&
+             y_of("notify.persistent_notification") < y_of("notify.mobile_app_phone"),
+         "the notify actions are not sorted by name");
+}
+
+void open_notify_picked() {
+  open_notify_picker({.choice = {.has_notify = true}});
+  tap("Kitchen tablet", 200);
+  expect(get_stored_settings().notify_action == std::optional<std::string>("notify.mobile_app_kitchen_tablet"),
+         "the notify action is not stored");
+  expect_text("Kitchen tablet");
+  expect_no_text("Phone");
+  check_tab("settings notify picked");
+}
+
+void open_notify_logged_out() {
+  open_notify_picker({.is_logged_in = false});
+  expect_text("Log in to Home Assistant first");
+  expect_text("Log in");
+  expect_text("Gets the reminder and heads-up, once a day each.");
+  expect_no_text("Search");
+}
+
+void open_music_player_picker() {
+  open_ha_section({});
+  tap("Music player", kAnswerMs);
+  expect_text("All");
+  expect_text("Active");
+  expect_text("Available");
+  expect_text("Living room speaker");
+  expect_text("Playing");
+  expect_text("Kitchen");
+  tap("Kitchen", 200);
+  const std::optional<home_assistant::EntityOption> player = get_stored_settings().media_player;
+  expect(player && player->entity_id == "media_player.kitchen" && player->name == "Kitchen",
+         "the music player is not stored");
+  expect_text("Kitchen");
+  // The shot: the picker open.
+  tap("Music player", kAnswerMs);
+}
+
+// ---- The trigger buttons page ----
+
+void open_list_page(const Start& start) {
+  open_ha_section(start);
+  tap("Trigger buttons", kAnswerMs);  // the names' fetch answers
+}
+
+void open_list() {
+  open_list_page({});
+  expect_text("Trigger buttons");
+  expect_text("Gym playlist");
+  expect_text("Runs Workout playlist");
+  expect_text("Workout music");  // the tag (upper-cased by its role)
+  expect_text("Shuffle playlist");
+  expect_text("Runs Shuffle playlist");
+  expect_text("Add trigger button");
+  expect_text("Play workout music when a session starts");
+  expect_text("Uses Gym playlist");
+  check_page("trigger list");
+}
+
+void open_list_auto_on() {
+  open_list_page({});
+  tap("Play workout music when a session starts", 200);
+  expect(get_stored_settings().auto_workout_music, "auto workout music is not stored");
+  expect_text("Uses Gym playlist");
+  check_page("trigger list auto on");
+}
+
+void open_list_three() {
+  open_list_page({.triggers = {make_gym(), make_shuffle(), make_lights()}});
+  expect_text("Lights down");
+  expect_text("Runs Evening lights");
+  check_page("trigger list three");
+}
+
+void open_list_none_marked() {
+  open_list_page({.choice = {.is_auto_on = true}, .triggers = {make_gym(false), make_shuffle()}});
+  expect_text("No button is marked workout music");
+  expect_no_text("Workout music");
+  tap("Play workout music when a session starts", 200);
+  expect(!get_stored_settings().auto_workout_music, "the switch can't be turned off");
+  // The shot: left on.
+  open_list_page({.choice = {.is_auto_on = true}, .triggers = {make_gym(false), make_shuffle()}});
+  check_page("trigger list none marked");
+}
+
+void open_list_empty() {
+  open_list_page({.triggers = {}});
+  expect_text("No trigger buttons yet");
+  expect_text("Add trigger button");
+  expect_text("No button is marked workout music");
+  expect(find_sim_tap_target("Play workout music when a session starts") == nullptr,
+         "the switch takes a tap with no workout music button");
+  check_page("trigger list empty");
+}
+
+void open_list_logged_out() {
+  open_list_page({.is_logged_in = false});
+  expect_text("Log in to Home Assistant first");
+  expect_text("Log in");
+  expect_text("Gym playlist");
+  expect_text("Runs script.workout_playlist");
+  expect_no_text("Add trigger button");
+  expect_text("Play workout music when a session starts");
+  check_page("trigger list logged out");
+}
+
+// ---- A trigger button's page ----
+
+void open_new() {
+  open_list_page({});
+  tap("Add trigger button");
+  expect_text("New trigger button");
+  expect_text("Named after what it runs");
+  expect_text("Not set");
+  expect_text("Currently Gym playlist");
+  expect_no_text("Delete trigger button");
+  expect_no_text("Unsaved changes");
+  check_page("trigger edit new");
+}
+
+void open_runs_picker() {
+  open_new();
+  tap("Runs", kAnswerMs);
+  expect_text("Evening lights");  // the first rows, by name (the rest scroll)
+  expect_text("Open blinds");
+  expect_text("Restart speaker");
+  expect_no_text("None");
+  expect_text("On");  // the automation's state; a scene's and a button's are not shown
+  expect_no_text("Unknown");
+}
+
+void open_picked() {
+  open_runs_picker();
+  tap("Evening lights", 100);
+  expect_text("Evening lights");
+  expect_text("Unsaved changes");
+  expect_no_text("Not set");
+  check_page("trigger edit picked");
+}
+
+void open_saved() {
+  open_picked();
+  tap("Save", 300);
+  const std::vector<trigger::TriggerButton> buttons = get_stored_triggers();
+  expect(buttons.size() == 3, std::to_string(buttons.size()) + " buttons stored, not 3");
+  if (buttons.size() == 3) {
+    expect(buttons[2].label == "Evening lights" && buttons[2].entity_id == "scene.evening_lights" &&
+               buttons[2].order == 2 && !buttons[2].is_workout_music,
+           "the new button is not stored last as picked");
+  }
+  expect_text("Trigger buttons");
+  expect_text("Runs Evening lights");
+  check_page("trigger edit saved");
+}
+
+void open_button(const Start& start, std::string_view label) {
+  open_list_page(start);
+  tap(label);
+}
+
+void open_filled() {
+  open_button({}, "Shuffle playlist");
+  expect_text("Shuffle playlist");
+  expect_text("Label");
+  expect_text("Runs");
+  expect_text("Currently Gym playlist");
+  expect_text("Delete trigger button");
+  expect_no_text("Unsaved changes");
+  check_page("trigger edit filled");
+}
+
+void open_label() {
+  open_button({}, "Shuffle playlist");
+  tap("Label");
+  expect_text("Shuffle playlist");  // the field starts with the label
+  std::vector<SimStep> steps;
+  for (int count = 0; count < 16; ++count) {
+    steps.push_back({.tap_key = std::string(ui_kit::kKeyBackspace), .wait_ms = 20});
+  }
+  steps.push_back({.tap_key = std::string(ui_kit::kKeyShift), .wait_ms = 20});  // a capital, one key long
+  steps.push_back({.type_text = "L", .wait_ms = 20});
+  steps.push_back({.type_text = "iving room lights", .wait_ms = 100});
+  run_sim_walk(steps);
+  settle();
+  expect_text("Living room ligh");  // the keyboard stops at 16
+  expect_no_text("Living room lights");
+  check_page("trigger edit label typing");
+  const SimStep done{.tap_key = "Done", .wait_ms = 100};
+  run_sim_walk(std::span<const SimStep>(&done, 1));
+  settle();
+  expect_text("Living room ligh");
+  expect_text("Unsaved changes");
+  check_page("trigger edit label");
+}
+
+void open_workout() {
+  open_button({}, "Shuffle playlist");
+  tap("Workout music", 100);
+  expect_text("Instead of Gym playlist");
+  expect_text("Unsaved changes");
+  check_page("trigger edit workout");
+  tap("Save", 300);
+  const std::optional<trigger::TriggerButton> workout_music =
+      trigger::find_workout_music(get_sim_training()->get_state());
+  expect(workout_music && workout_music->label == "Shuffle playlist", "Shuffle playlist is not the workout music");
+  for (const trigger::TriggerButton& button : get_stored_triggers()) {
+    expect(button.label == "Shuffle playlist" || !button.is_workout_music, "the other is still marked");
+  }
+  expect_text("Uses Shuffle playlist");
+  // The shot: the page with the switch on, not saved.
+  open_button({}, "Shuffle playlist");
+  tap("Workout music", 100);
+}
+
+void open_discard() {
+  open_button({}, "Shuffle playlist");
+  tap("Workout music", 100);
+  tap("Back", 100);
+  expect_text("Discard changes?");
+  expect_text("Discard");
+}
+
+void open_confirm() {
+  open_button({}, "Shuffle playlist");
+  tap("Delete trigger button", 100);
+  expect_text("Delete Shuffle playlist? It stays in Home Assistant.");
+}
+
+void open_confirm_workout() {
+  open_button({.choice = {.is_auto_on = true}}, "Gym playlist");
+  expect_text("Shown during a session");
+  tap("Delete trigger button", 100);
+  expect_text("Delete Gym playlist? Sessions will no longer start music.");
+}
+
+void open_deleted() {
+  open_confirm();
+  tap("Delete", 300);
+  const std::vector<trigger::TriggerButton> buttons = get_stored_triggers();
+  expect(buttons.size() == 1 && buttons[0].label == "Gym playlist", "Shuffle playlist is still shown");
+  expect_text("Trigger buttons");
+  expect_no_text("Shuffle playlist");
+  check_page("trigger edit deleted");
+}
+
+// ---- MUSIC ----
+
+void open_music(const Start& start) {
+  start_sim_app(make_start(start));
+  tap("MUSIC");
+}
+
+void open_music_triggers() {
+  open_music({});
+  expect_text("Triggers");
+  expect_text("GYM PLAYLIST");
+  expect_text("SHUFFLE PLAYLIST");
+  expect_text("Midnight City");
+  check_tab("music triggers");
+}
+
+void open_music_sending() {
+  open_music({});
+  get_sim_home_assistant()->reply_delay_ms = 60'000;  // the answer comes after the shot
+  tap("GYM PLAYLIST", 100);
+  expect_text("Sending…");
+  expect(count_calls() == 1, std::to_string(count_calls()) + " calls, not 1");
+  expect(find_sim_tap_target("GYM PLAYLIST") == nullptr, "the held button takes a second tap");
+  if (count_calls() > 0) {
+    expect(get_sim_home_assistant()->get_service_calls()[0] == "script.turn_on script.workout_playlist",
+           "the call is " + get_sim_home_assistant()->get_service_calls()[0]);
+  }
+  check_tab("music triggers sending");
+}
+
+void open_music_done() {
+  open_music({});
+  tap("SHUFFLE PLAYLIST", kAnswerMs);
+  expect_text("Done");
+  expect_no_text("Sending…");
+  advance_sim_app(2'500);
+  settle();
+  expect_no_text("Done");
+  // The shot: just answered.
+  tap("GYM PLAYLIST", kAnswerMs);
+  expect_text("Done");
+  check_tab("music triggers done");
+}
+
+void open_music_failed() {
+  open_music({});
+  get_sim_home_assistant()->answers_calls = false;
+  tap("GYM PLAYLIST", 100);
+  expect_text("Sending…");
+  advance_sim_app(10'100);
+  settle();
+  expect_text("Can't reach Home Assistant");
+  check_tab("music triggers failed");
+}
+
+void open_music_three() {
+  open_music({.triggers = {make_gym(), make_shuffle(), make_lights()}});
+  expect_text("Triggers");
+  expect(is_shown(ui_kit::kIconBolt), "no bolt glyph");
+  check_tab("music triggers three");
+}
+
+void open_music_unreachable() {
+  open_music({.is_reachable = false, .has_media = false, .choice = {.has_player = true}});
+  wait_unreachable();
+  expect_text("Can't reach Home Assistant");
+  expect_no_text("Music controls come with Home Assistant");
+  tap("GYM PLAYLIST", 100);
+  expect(count_calls() == 0, "a call was sent to an unreachable Home Assistant");
+  check_tab("music triggers unreachable");
+}
+
+void open_music_logged_out() {
+  open_music({.is_logged_in = false, .has_media = false, .choice = {.has_player = true}});
+  expect_text("Log in to Home Assistant first");
+  tap("GYM PLAYLIST", 100);
+  expect(count_calls() == 0, "a call was sent while logged out");
+  check_tab("music triggers logged out");
+}
+
+// MUSIC's position label: the controls row's left side's first child.
+std::string get_position_text() {
+  lv_obj_t* music = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 1), 0);
+  lv_obj_t* label = lv_obj_get_child(lv_obj_get_child(lv_obj_get_child(music, 1), 0), 0);
+  return label != nullptr ? lv_label_get_text(label) : std::string();
+}
+
+void open_music_ha_player() {
+  open_music({.has_media = false, .choice = {.has_player = true}, .triggers = {}});
+  expect_text("Playing");
+  expect_text("MIDNIGHT CITY");
+  expect_text("M83");
+  // The time ticks between the player's reports (MediaSource::on_position), with no report coming.
+  const std::string before = get_position_text();
+  advance_sim_app(2'000);
+  settle();
+  expect(get_position_text() != before, "the time did not tick: '" + before + "'");
+  // Home Assistant goes: the status reaches MUSIC through AppPorts::on_ha_status (HaMediaSource::set_status).
+  get_sim_home_assistant()->drop_connection();
+  wait_unreachable();
+  expect_text("Can't reach Home Assistant");
+  expect_no_text("Playing");
+  check_tab("music ha player unreachable");
+}
+
+// Home Assistant's player with fewer supported features (the demo's speaker without one bit).
+void open_ha_player_without(uint32_t feature) {
+  open_music({.has_media = false, .choice = {.has_player = true}, .triggers = {}});
+  std::string state = get_sim_home_assistant()->entity_states.at("media_player.living_room");
+  const std::string features = "\"supported_features\":16437";
+  const size_t at = state.find(features);
+  if (at != std::string::npos) {
+    state.replace(at, features.size(), "\"supported_features\":" + std::to_string(16437 - feature));
+  }
+  get_sim_home_assistant()->send_entity_state("media_player.living_room", state);
+  advance_sim_app(kAnswerMs);
+  settle();
+  expect_text("MIDNIGHT CITY");
+}
+
+void open_no_previous() {
+  open_ha_player_without(16);
+  const media::MediaState player = get_sim_media()->get_state();
+  expect(!player.can_previous && player.can_set_volume, "the player still says it has previous");
+  check_tab("music no previous");
+}
+
+void open_fixed_volume() {
+  open_ha_player_without(4);
+  const media::MediaState player = get_sim_media()->get_state();
+  expect(player.can_previous && !player.can_set_volume, "the player still takes volume_set");
+  expect_text("45 %");
+  check_tab("music fixed volume");
+}
+
+// ---- The session's WORKOUT MUSIC ----
+
+void open_session(const Start& start) {
+  Start running = start;
+  running.running_minutes_ago = 5;
+  start_sim_app(make_start(running));
+  tap("Routine B");
+}
+
+void open_bar() {
+  open_session({});
+  expect_text("Midnight City");
+  expect(is_shown(ui_kit::kIconQueueMusic), "no WORKOUT MUSIC button");
+}
+
+void open_bar_sending() {
+  open_session({});
+  get_sim_home_assistant()->reply_delay_ms = 60'000;
+  tap(ui_kit::kIconQueueMusic, 100);
+  expect_text("Gym playlist");
+  expect_text("Sending…");
+  expect(count_calls() == 1, "no call sent");
+}
+
+void open_bar_done() {
+  open_session({});
+  tap(ui_kit::kIconQueueMusic, kAnswerMs);
+  expect_text("Gym playlist");
+  expect_text("Done");
+  advance_sim_app(2'500);
+  settle();
+  expect_text("Midnight City");
+  tap(ui_kit::kIconQueueMusic, kAnswerMs);  // the shot
+}
+
+void open_bar_failed() {
+  open_session({});
+  get_sim_home_assistant()->answers_calls = false;
+  tap(ui_kit::kIconQueueMusic, 100);
+  advance_sim_app(10'100);
+  settle();
+  expect_text("Can't reach Home Assistant");
+  expect_text("Gym playlist");
+}
+
+void open_bar_unreachable() {
+  open_session({.is_reachable = false, .has_media = false, .choice = {.has_player = true}});
+  wait_unreachable();
+  expect_text("Can't reach Home Assistant");
+  expect(is_shown(ui_kit::kIconQueueMusic), "the button is gone while Home Assistant is away");
+}
+
+void open_bar_none() {
+  open_session({.triggers = {make_gym(false), make_shuffle()}});
+  expect(!is_shown(ui_kit::kIconQueueMusic), "a WORKOUT MUSIC button with none marked");
+}
+
+void open_auto_workout_music() {
+  start_sim_app(make_start({.choice = {.is_auto_on = true}}));
+  tap("Routine B");
+  expect(count_calls() == 0, "a call before any set");
+  tap("Log set 1", kAnswerMs);
+  expect(count_calls() == 1, std::to_string(count_calls()) + " calls after the first set, not 1");
+  if (count_calls() > 0) {
+    expect(get_sim_home_assistant()->get_service_calls()[0] == "script.turn_on script.workout_playlist",
+           "the first set ran " + get_sim_home_assistant()->get_service_calls()[0]);
+  }
+  advance_sim_app(1'200);  // LOG's hold-off
+  settle();
+  tap("Log set 2", kAnswerMs);
+  expect(count_calls() == 1, "the second set ran it again");
+}
+
+}  // namespace
+
+void add_sim_scenarios_triggers(std::vector<SimScenario>& scenarios) {
+  add_sim_scenario(scenarios, "settings.home_assistant", open_settings_section);
+  add_sim_scenario(scenarios, "settings.home_assistant.none", open_settings_section_none);
+  add_sim_scenario(scenarios, "trigger.notify_picker", open_notify_list);
+  add_sim_scenario(scenarios, "trigger.notify_picker.picked", open_notify_picked);
+  add_sim_scenario(scenarios, "trigger.notify_picker.logged_out", open_notify_logged_out);
+  add_sim_scenario(scenarios, "trigger.music_player_picker", open_music_player_picker);
+  add_sim_scenario(scenarios, "trigger.list", open_list);
+  add_sim_scenario(scenarios, "trigger.list.auto_on", open_list_auto_on);
+  add_sim_scenario(scenarios, "trigger.list.three", open_list_three);
+  add_sim_scenario(scenarios, "trigger.list.none_marked", open_list_none_marked);
+  add_sim_scenario(scenarios, "trigger.list.empty", open_list_empty);
+  add_sim_scenario(scenarios, "trigger.list.logged_out", open_list_logged_out);
+  add_sim_scenario(scenarios, "trigger.edit.new", open_new);
+  add_sim_scenario(scenarios, "trigger.edit.runs_picker", open_runs_picker);
+  add_sim_scenario(scenarios, "trigger.edit.picked", open_picked);
+  add_sim_scenario(scenarios, "trigger.edit.saved", open_saved);
+  add_sim_scenario(scenarios, "trigger.edit.filled", open_filled);
+  add_sim_scenario(scenarios, "trigger.edit.label", open_label);
+  add_sim_scenario(scenarios, "trigger.edit.workout", open_workout);
+  add_sim_scenario(scenarios, "trigger.edit.discard", open_discard);
+  add_sim_scenario(scenarios, "trigger.edit.confirm", open_confirm);
+  add_sim_scenario(scenarios, "trigger.edit.confirm_workout", open_confirm_workout);
+  add_sim_scenario(scenarios, "trigger.edit.deleted", open_deleted);
+  add_sim_scenario(scenarios, "music.triggers", open_music_triggers);
+  add_sim_scenario(scenarios, "music.triggers.sending", open_music_sending);
+  add_sim_scenario(scenarios, "music.triggers.done", open_music_done);
+  add_sim_scenario(scenarios, "music.triggers.failed", open_music_failed);
+  add_sim_scenario(scenarios, "music.triggers.three", open_music_three);
+  add_sim_scenario(scenarios, "music.triggers.unreachable", open_music_unreachable);
+  add_sim_scenario(scenarios, "music.triggers.logged_out", open_music_logged_out);
+  add_sim_scenario(scenarios, "music.ha_player", open_music_ha_player);
+  add_sim_scenario(scenarios, "music.no_previous", open_no_previous);
+  add_sim_scenario(scenarios, "music.fixed_volume", open_fixed_volume);
+  add_sim_scenario(scenarios, "session.media.workout_music", open_bar);
+  add_sim_scenario(scenarios, "session.media.workout_music_sending", open_bar_sending);
+  add_sim_scenario(scenarios, "session.media.workout_music_done", open_bar_done);
+  add_sim_scenario(scenarios, "session.media.workout_music_failed", open_bar_failed);
+  add_sim_scenario(scenarios, "session.media.workout_music_unreachable", open_bar_unreachable);
+  add_sim_scenario(scenarios, "session.media.workout_music_none", open_bar_none);
+  add_sim_scenario(scenarios, "session.media.auto_workout_music", open_auto_workout_music);
+}
+
+}  // namespace sim

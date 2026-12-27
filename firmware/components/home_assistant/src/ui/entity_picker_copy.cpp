@@ -107,6 +107,7 @@ PickerLoad to_failed_load(shared::Error error) {
 EntityPickerView make_entity_picker_view(const PickerSpec& spec, const PickerEntry& entry) {
   EntityPickerView view;
   view.title = spec.title;
+  view.intro = spec.intro;
   view.search_placeholder = get_words(CopyId::search);
   view.search_text = entry.search_text;
   if (!entry.search_text.empty()) view.clear_text = get_words(CopyId::picker_clear);
@@ -162,7 +163,8 @@ EntityPickerView make_entity_picker_view(const PickerSpec& spec, const PickerEnt
     const EntityOption& option = entry.options[index];
     return PickerRow{.name = std::string(option.name),
                      .entity_id = std::string(option.entity_id),
-                     .state_text = !spec.shows_states ? std::string()
+                     .state_text = !spec.shows_states || (spec.is_state_shown && !spec.is_state_shown(option.entity_id))
+                                       ? std::string()
                                    : spec.to_state_text ? spec.to_state_text(option.state)
                                                         : std::string(to_entity_state_text(option.state)),
                      .is_selected = is_selected(option),

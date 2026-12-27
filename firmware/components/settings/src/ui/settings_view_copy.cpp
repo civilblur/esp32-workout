@@ -87,6 +87,11 @@ SettingsView make_settings_view(const SettingsInput& input) {
                  .options = {get_text(CopyId::theme_dark), get_text(CopyId::theme_light)},
                  .selected = input.theme == Theme::light ? 1 : 0}},
        .notice = screen.notice});
+  view.sections.push_back({.label = get_text(CopyId::home_assistant),
+                           .rows = {make_link_row(RowId::notify, CopyId::ha_notify, input.ha.notify),
+                                    make_link_row(RowId::music_player, CopyId::ha_music_player, input.ha.music_player),
+                                    make_link_row(RowId::trigger_buttons, CopyId::trigger_buttons,
+                                                  input.ha.trigger_buttons)}});
   view.sections.push_back(
       {.label = get_text(CopyId::settings_connections),
        .rows = {make_link_row(RowId::wifi, CopyId::setup_wifi_title,

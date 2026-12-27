@@ -73,7 +73,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Session detail | The web page of one logged session (`/sessions/<id>`), opened from Stats → SESSIONS: its sets by exercise, where a set is corrected, hidden or shown again, and the session hidden or shown. | Session page |
 | Set correction | A web fix of one logged set's weight or reps: the old set is hidden and a new set takes its place (same session, exercise, set number and time; `corrects` names the old one), so nothing is overwritten. Removing a set is HIDE, undone by UNHIDE. The device only undoes the last set (UNDO SET). | Hidden flag |
 | Screen wake lock | The browser's hold that keeps the screen on while the session page is shown (Screen Wake Lock API). Browsers grant it only over HTTPS or on `localhost`, so away from home the app is opened through `tailscale serve`. | Screen timeout |
-| Media bar | The 56 px strip at the foot of the session screen, a line over it, with the music controls: previous, play/pause (ringed by the track position), next, and the song. | Status bar |
+| Media bar | The 56 px strip at the foot of the session screen, a line over it, with the music controls: previous, play/pause (ringed by the track position), next, and the song; then the WORKOUT MUSIC button when a trigger button is the workout music. | Status bar |
 | Play ring | The round play/pause button, ringed by the track position: ticks round a 76 px disc on MUSIC, a plain ring in the media bar. | Media bar |
 | Volume bar | MUSIC's row of 24 rising segments, lit up to the volume; a tap or a drag sets it. | Level bars |
 | Session pill | The status bar's `● ROUTINE B · B1`, shown on every tab while a session runs; a tap goes back to it. In the web app: the side menu's first item on a wide page, the top bar's end below 900 px (the session page's own phone header shows it with the variant). | Status word |
@@ -182,6 +182,9 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Stats sensors | `sensor.workout_last_session` and `sensor.workout_week`, the two states the device sets in Home Assistant (REQUIREMENTS T7). | |
 | Trigger buttons page | Settings → HOME ASSISTANT → Trigger buttons: the buttons in their order, ADD TRIGGER BUTTON and the auto workout music switch. | Trigger button page |
 | Trigger button page | One trigger button's page: Label (default: the entity's name), Runs (the entity), the Workout music switch, SAVE and DELETE TRIGGER BUTTON. | Trigger buttons page |
+| Triggers row | MUSIC's TRIGGERS: one button per trigger button in their order (the workout music one with the music glyph, the others a bolt); a tap runs it. | Media bar |
+| Trigger tap | What a tap on a trigger button shows, and only what Home Assistant answers: Sending… (pressed, no second tap), Done (2 s) or why it failed (4 s, warn); with Home Assistant away the button is dim and the tap says why at once. On MUSIC the words stand on the TRIGGERS line; the media bar's WORKOUT MUSIC button says them in the song's two lines. | Trigger button |
+| Music player | Settings → HOME ASSISTANT's row and picker for the media player the music controls drive (`ha_settings.media_player`). | Media player |
 | Notify action | The Home Assistant `notify.*` action that gets the reminder and heads-up, picked in Settings → HOME ASSISTANT → Notify (None: no notification). Its name on screen comes from its id: `notify.mobile_app_phone` is Phone; `notify.notify` is Default notifier. | Reminder |
 
 ## Device screens

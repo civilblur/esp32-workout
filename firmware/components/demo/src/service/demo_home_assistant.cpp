@@ -24,7 +24,7 @@ std::string make_form(std::string_view step_id, std::string_view error) {
 
 // EntityPicker.dc.html's entities, and a door sensor the presence picker leaves out.
 constexpr std::string_view kStates =
-    R"([{"entity_id":"script.workout_playlist","state":"off","attributes":{"friendly_name":"Workout music"}},)"
+    R"([{"entity_id":"script.workout_playlist","state":"off","attributes":{"friendly_name":"Workout playlist"}},)"
     R"({"entity_id":"script.shuffle_playlist","state":"off","attributes":{"friendly_name":"Shuffle playlist"}},)"
     R"({"entity_id":"scene.evening_lights","state":"2026-12-23T18:00:00+00:00",)"
     R"("attributes":{"friendly_name":"Evening lights"}},)"
@@ -49,10 +49,20 @@ constexpr std::string_view kStates =
 
 constexpr std::string_view kServices =
     R"([{"domain":"light","services":{"turn_on":{"name":"Turn on"},"turn_off":{"name":"Turn off"}}},)"
-    R"({"domain":"notify","services":{"mobile_app_anna_phone":{"name":"Send a notification via mobile_app_anna_phone"},)"
-    R"("persistent_notification":{"name":"Send a persistent notification"}}}])";
+    R"({"domain":"notify","services":{"notify":{"name":"Send a notification with notify"},)"
+    R"("mobile_app_kitchen_tablet":{"name":"Send a notification via mobile_app_kitchen_tablet"},)"
+    R"("persistent_notification":{"name":"Send a persistent notification"},)"
+    R"("mobile_app_phone":{"name":"Send a notification via mobile_app_phone"}}}])";
 
 constexpr size_t kHugeStatesBytes = 2 * 1024 * 1024 + 1;
+
+// The living room speaker as its watch sees it: Midnight City by M83 at 2:14 of 4:03 when the demo clock starts
+// (Thursday 24 December 2026, 09:41 Stockholm), volume 45 %, every control (previous 16, volume_set 4, pause 1, play
+// 16384, next 32).
+constexpr std::string_view kLivingRoomPlaying =
+    R"({"s":"playing","a":{"media_title":"Midnight City","media_artist":"M83","media_duration":243,)"
+    R"("media_position":134,"media_position_updated_at":"2026-12-24T08:41:00+00:00","volume_level":0.45,)"
+    R"("supported_features":16437}})";
 
 }  // namespace
 
@@ -61,7 +71,8 @@ DemoHomeAssistant::DemoHomeAssistant(shared::Scheduler& scheduler)
                     {"light.hallway", R"({"s":"on","a":{"supported_color_modes":["onoff"]}})"},
                     {"sun.sun", R"({"s":"above_horizon","a":{}})"},
                     {"binary_sensor.living_room_presence", R"({"s":"on","a":{"device_class":"presence"}})"},
-                    {"binary_sensor.office_occupancy", R"({"s":"off","a":{"device_class":"occupancy"}})"}},
+                    {"binary_sensor.office_occupancy", R"({"s":"off","a":{"device_class":"occupancy"}})"},
+                    {"media_player.living_room", std::string(kLivingRoomPlaying)}},
       scheduler_(scheduler) {}
 
 void DemoHomeAssistant::send_entity_state(std::string_view entity_id, std::string compressed_state) {
@@ -201,6 +212,14 @@ void DemoHomeAssistant::Ws::send_text(std::string text) {
   }
   const std::optional<double> id = shared::get_json_number(parsed->get(), "id");
   if (!id) return;
+  if (type == "call_service") {
+    const std::string domain = shared::get_json_string(parsed->get(), "domain").value_or("");
+    const std::string service = shared::get_json_string(parsed->get(), "service").value_or("");
+    const cJSON* target = cJSON_GetObjectItemCaseSensitive(parsed->get(), "target");
+    const std::string entity_id = shared::get_json_string(target, "entity_id").value_or("");
+    owner_.service_calls_.push_back(domain + "." + service + " " + entity_id);
+    if (!owner_.answers_calls) return;  // no answer: the caller's own time limit ends it
+  }
   const std::string result =
       R"({"id":)" + std::to_string(static_cast<int64_t>(*id)) + R"(,"type":"result","success":true,"result":null})";
   post([this, result] {

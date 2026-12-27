@@ -24,6 +24,7 @@
 #include "setup_controller.h"
 #include "stats_controller.h"
 #include "sync/ui/sync_status_text.h"
+#include "trigger_settings_controller.h"
 #include "ui_kit/version_text.h"
 #include "wake_overlay.h"
 #include "wifi_settings_controller.h"
@@ -85,6 +86,7 @@ AppController::~AppController() {
   ha_.reset();  // gives HaService's on_login_outcome back
   ports_.home_assistant.on_status_changed = {};
   screen_settings_.reset();
+  trigger_settings_.reset();
   ports_.screen.on_backlight_changed = {};
   ports_.screen.log = {};
   wake_overlay_.reset();
@@ -262,8 +264,12 @@ void AppController::open_home() {
                                                       .open_screen_page =
                                                           [this, alive](display::ui::ScreenPage page) {
                                                             if (!alive.expired()) open_screen_page(page);
+                                                          },
+                                                      .open_trigger_buttons =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) open_trigger_buttons();
                                                           }});
-  music_ = std::make_unique<MusicController>(ports_);
+  music_ = std::make_unique<MusicController>(ports_, ha_settings_);
   stats_ = std::make_unique<StatsController>(ports_);
   show_tab(app_shell::AppTab::home);
   post_clock_tick();
@@ -429,6 +435,30 @@ void AppController::open_screen_page(display::ui::ScreenPage page) {
   screen_settings_->open(page);
 }
 
+void AppController::open_trigger_buttons() {
+  const std::weak_ptr<bool> alive = alive_;
+  TriggerSettingsController::Hooks hooks;
+  hooks.on_page = [this, alive](lv_obj_t* status_bar) {
+    if (alive.expired()) return;
+    adopt_screen();  // the frame goes, or the page before
+    page_bar_ = status_bar;
+    set_page_status();
+  };
+  hooks.on_close = [this, alive] {
+    if (!alive.expired()) close_to_settings();
+  };
+  // LOG IN: the Home Assistant page in place of the trigger pages (posted: this hook goes with them).
+  hooks.open_home_assistant = [this, alive] {
+    ports_.scheduler.post_job([this, alive] {
+      if (alive.expired()) return;
+      trigger_settings_.reset();
+      open_home_assistant();
+    });
+  };
+  trigger_settings_ = std::make_unique<TriggerSettingsController>(ports_, ha_settings_, std::move(hooks));
+  trigger_settings_->open();
+}
+
 void AppController::open_routine(std::optional<journal::RecordId> routine_id) {
   const std::weak_ptr<bool> alive = alive_;
   RoutineEditController::Hooks hooks;
@@ -463,6 +493,7 @@ void AppController::close_to_settings() {
   server_.reset();
   ha_.reset();
   screen_settings_.reset();
+  trigger_settings_.reset();
   show_tab(app_shell::AppTab::settings);
   settings_->restore_scroll();
 }
@@ -493,6 +524,10 @@ void AppController::apply_ha_status() {
   if (ha_) ha_->refresh();
   if (screen_settings_) screen_settings_->refresh();
   if (ports_.on_ha_status) ports_.on_ha_status(ports_.home_assistant.get_status());
+  // After the media source heard of it: MUSIC and the media bar say why there is no player, the buttons dim.
+  if (trigger_settings_) trigger_settings_->refresh();
+  if (music_) music_->refresh();
+  if (session_) session_->refresh_media();
 }
 
 // A pull appends chunk by chunk: the tabs are read again once, when it has ended. A tab opened meanwhile is built
@@ -515,6 +550,9 @@ void AppController::apply_training_change() {
   if (home_) home_->refresh();
   if (routines_) routines_->refresh();
   if (stats_) stats_->update_data();
+  if (trigger_settings_) trigger_settings_->refresh();
+  if (music_) music_->refresh();  // the TRIGGERS row, the chosen player
+  if (session_) session_->refresh_media();
 }
 
 app_shell::FrameView AppController::make_frame_view() {

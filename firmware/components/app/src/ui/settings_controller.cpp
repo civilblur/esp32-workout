@@ -6,10 +6,14 @@
 #include "display/model/screen_timeout.h"
 #include "display/ui/presence_views.h"
 #include "display/ui/screen_views.h"
+#include "home_assistant/ui/entity_picker_page.h"
+#include "home_assistant/ui/ha_settings_views.h"
 #include "home_assistant/ui/ha_view.h"
 #include "settings/ui/settings_page.h"
 #include "sync/ui/sync_status_text.h"
 #include "synced_clock_text.h"
+#include "trigger/model/trigger_record.h"
+#include "trigger/ui/trigger_views.h"
 #include "ui_kit/tokens.h"
 #include "ui_kit/version_text.h"
 
@@ -23,8 +27,8 @@ constexpr uint32_t kWriteAfterMs = 1500;  // after the last tap
 
 }  // namespace
 
-SettingsController::SettingsController(const AppPorts& ports, const HaSettingsController& ha_settings, Hooks hooks)
-    : ports_(ports), ha_settings_(ha_settings), hooks_(std::move(hooks)) {}
+SettingsController::SettingsController(const AppPorts& ports, HaSettingsController& ha_settings, Hooks hooks)
+    : ports_(ports), ha_settings_(ha_settings), picker_source_(ports_.home_assistant), hooks_(std::move(hooks)) {}
 
 SettingsController::~SettingsController() { *alive_ = false; }
 
@@ -75,6 +79,10 @@ settings::ui::SettingsView SettingsController::make_view() {
                   .presence_sensor = display::ui::make_presence_sensor_row_text(ha_settings_.get_choices()),
                   .notice = screen.notice,
                   .is_auto_dim_warn = !screen.notice.empty()};
+  const home_assistant::HaSettings ha_settings = ha_settings_.get_settings();
+  input.ha = {.notify = home_assistant::make_notify_row_text(ha_settings.notify_action),
+              .music_player = home_assistant::make_music_player_row_text(ha_settings.media_player),
+              .trigger_buttons = trigger::ui::make_trigger_buttons_row_text(ha_settings_.get_triggers().size())};
   input.version = ui_kit::get_version_text();
   input.has_failed = has_failed_;
   input.journal_state = ports_.training.get_status().state;
@@ -158,6 +166,21 @@ settings::ui::SettingsView SettingsController::make_view() {
             if (!alive.expired()) open_page(hooks_.open_home_assistant);
           };
           break;
+        case RowId::notify:
+          row.on_tap = [this, alive] {
+            if (!alive.expired()) open_page([this] { open_notify_picker(); });
+          };
+          break;
+        case RowId::music_player:
+          row.on_tap = [this, alive] {
+            if (!alive.expired()) open_page([this] { open_music_player_picker(); });
+          };
+          break;
+        case RowId::trigger_buttons:
+          row.on_tap = [this, alive] {
+            if (!alive.expired()) open_page(hooks_.open_trigger_buttons);
+          };
+          break;
       }
     }
   }
@@ -232,6 +255,56 @@ void SettingsController::open_page(std::function<void()> open) {
     keep_scroll();
     if (open) open();
   });
+}
+
+void SettingsController::open_picker(const home_assistant::PickerSpec& spec, std::optional<std::string> selected_id,
+                                     std::function<void(std::optional<home_assistant::EntityOption>)> on_pick) {
+  const std::weak_ptr<bool> alive = alive_;
+  home_assistant::open_entity_picker(lv_screen_active(),
+                                     {.source = picker_source_,
+                                      .scheduler = ports_.scheduler,
+                                      .open_ha_page =
+                                          [this, alive] {
+                                            if (!alive.expired()) open_page(hooks_.open_home_assistant);
+                                          }},
+                                     spec, std::move(selected_id),
+                                     [alive, on_pick = std::move(on_pick)](
+                                         std::optional<home_assistant::EntityOption> option) {
+                                       if (!alive.expired()) on_pick(std::move(option));
+                                     });
+}
+
+// The pick is in use at once (the row shows it); a failed save puts the record's back (HaSettingsController).
+void SettingsController::open_notify_picker() {
+  std::optional<std::string> selected = ha_settings_.get_settings().notify_action;
+  open_picker(home_assistant::make_notify_picker_spec(), std::move(selected),
+              [this](std::optional<home_assistant::EntityOption> option) {
+                std::optional<std::string> action;
+                if (option) action = std::string(option->entity_id);
+                log_choice(action ? "settings: notify action set" : "settings: no notify action");
+                ha_settings_.change_settings([&action](home_assistant::HaSettings& settings) {
+                  settings.notify_action = action;
+                });
+                refresh();
+              });
+}
+
+void SettingsController::open_music_player_picker() {
+  const std::optional<home_assistant::EntityOption> player = ha_settings_.get_settings().media_player;
+  std::optional<std::string> selected;
+  if (player) selected = std::string(player->entity_id);
+  open_picker(home_assistant::make_music_player_picker_spec(), std::move(selected),
+              [this](std::optional<home_assistant::EntityOption> option) {
+                log_choice(option ? "settings: music player set" : "settings: no music player");
+                ha_settings_.change_settings([&option](home_assistant::HaSettings& settings) {
+                  settings.media_player = std::move(option);
+                });
+                refresh();
+              });
+}
+
+void SettingsController::log_choice(std::string_view line) const {
+  if (ports_.log) ports_.log(line);
 }
 
 }  // namespace app::ui

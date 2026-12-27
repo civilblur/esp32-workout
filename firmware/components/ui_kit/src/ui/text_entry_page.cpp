@@ -54,6 +54,7 @@ lv_obj_t* open_text_entry_page(const TextEntrySpec& spec) {
     if (spec.is_multi_line) make_multi_line(field, textarea);
   }
   set_gap_before(field, Gap::tight);
+  if (spec.stops_at_max) lv_textarea_set_max_length(textarea, static_cast<uint32_t>(spec.max_bytes));
 
   const size_t max_bytes = spec.max_bytes;
   const bool allows_empty = spec.allows_empty;

@@ -28,7 +28,15 @@ is copied from esp32-music-display (NERV OS), each copied file marked on its fir
 - **REST**: `fetch_resource` / `post_resource` with the bearer token, only to Home Assistant's own URL.
 - **The entity picker** (a layer; GLOSSARY "Entity picker"): `/api/states` (or `/api/services` for notify) under the
   2 MB cap, search, domain segments, a pinned NONE row where the choice can be empty. The presence sensor
-  and light follow pages open it (6b, `display.md`); music and triggers come with 6c.
+  and light follow pages open it (6b, `display.md`), so do Settings → HOME ASSISTANT's `Notify` (the notify actions
+  of `/api/services`, named from their ids, `notify.notify` = Default notifier, with a line under the header) and
+  `Music player` (ALL / ACTIVE / AVAILABLE), and a trigger button's RUNS (6c, `music.md`).
+- **Settings → HOME ASSISTANT** (Settings.dc.html): `Notify` (the action's name, or None), `Music player` (the
+  player's name, or None), `Trigger buttons` (None yet, 1 button, {0} buttons) → the trigger buttons page
+  (TriggerButtons.dc.html: the buttons with what they run, ADD TRIGGER BUTTON, the auto workout music switch; logged
+  out the rows stay, dim, under the line and LOG IN, only ADD hidden) and a button's page (TriggerEdit.dc.html: a
+  draft with SAVE; LABEL on the keyboard, at most 16 characters, the default the entity's name cut at a word; RUNS;
+  the Workout music switch; DELETE TRIGGER BUTTON asks first). `app/src/ui/trigger_settings_controller.h`.
 - **Start** (`app/service/ha_start.h`, held by the app's controller): in a normal start the stored session is read at
   once (the Settings row shows `Connecting`, not `Not logged in`, before Wi-Fi), sync's server address goes on the
   outgoing allowlist straight from sync's memory (never a request, never a wait: D3), HaService starts at the first

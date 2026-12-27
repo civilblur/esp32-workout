@@ -99,7 +99,7 @@ Built so far (firmware base, look, domain, screens and sync; features: `docs/fea
 | `app` | Start plan (crash count, safe start), the boot sequence (the boot screen, the Wi-Fi join on it, the training coefficient), page stack, serial commands, record times, the setup, session and tab controllers (HOME, ROUTINES and its editors, STATS, MUSIC, SETTINGS and its pages), the media slot's hold, Home Assistant's start (`app/service/ha_start.h`), the Home Assistant settings and trigger records behind the pages (`app/service/ha_settings_controller.h`); `app::start_app` |
 | `sync` | The server address, the wire codec, the sync rules, the sync state and its words, pairing and the sync cycle, the Server, pairing and address pages (`docs/features/sync.md`) |
 | `home_assistant` | Home Assistant on the device: the login flow and its session, token refresh, the WebSocket, entity watches, actions and REST fetches (`HaService`), the outgoing allowlist's use, mDNS FIND, the Home Assistant page and the entity picker; device adapters `ha_http` and mDNS (`docs/features/home_assistant.md`) |
-| `trigger` | The `trigger` record and the list of trigger buttons it gives; the service call, the auto workout music; the buttons on screen come with plan 6c |
+| `trigger` | The `trigger` record and the list of trigger buttons it gives; the service call, the auto workout music; the trigger buttons page and a button's page, and the words of a trigger tap (`ui/`) |
 | `demo` | Fakes for the simulator and tests: radio, time, stores, journal files, the demo history, the media player, the sync server (`DemoSyncServer`), Home Assistant (`DemoHomeAssistant`) |
 
 Any other folder under `firmware/components/` is a placeholder for a later plan.

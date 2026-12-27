@@ -195,6 +195,7 @@ void open_entity_picker(lv_obj_t* screen, const EntityPickerPorts& ports, const 
   const StateRef weak = state;
   state->layer = ui_kit::open_search_layer(
       screen, {.title = first.title,
+               .intro = first.intro,
                .placeholder = first.search_placeholder,
                .clear_words = get_words(copy::CopyId::picker_clear),
                .return_word = get_words(copy::CopyId::done),

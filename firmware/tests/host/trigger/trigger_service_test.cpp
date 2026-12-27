@@ -142,3 +142,32 @@ TEST_CASE("auto workout music: skipped for the session when Home Assistant is no
   f.service.run_auto_workout_music(make_id(7), make_settings(true), state);
   CHECK(f.connection.calls.empty());
 }
+
+namespace {
+
+// A store whose every write fails (a full or broken NVS).
+class RefusingKvStore final : public shared::KvStore {
+ public:
+  shared::Result<std::string> read_string(std::string_view) const override {
+    return std::unexpected(shared::Error::not_found);
+  }
+  shared::Result<void> write_string(std::string_view, std::string_view) override {
+    ++write_count;
+    return std::unexpected(shared::Error::storage_failed);
+  }
+  shared::Result<void> erase_key(std::string_view) override { return {}; }
+  shared::Result<void> erase_all_keys() override { return {}; }
+  bool is_empty() const override { return true; }
+  int write_count = 0;
+};
+
+}  // namespace
+
+TEST_CASE("auto workout music: the session not stored, nothing sent") {
+  TriggerFixture f;
+  RefusingKvStore refusing;
+  trigger::TriggerService service{f.connection, refusing, f.scheduler};
+  service.run_auto_workout_music(make_id(7), make_settings(true), make_music_state());
+  CHECK(refusing.write_count == 1);  // stored before the call: the call waits for the write
+  CHECK(f.connection.calls.empty());
+}
