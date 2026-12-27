@@ -443,6 +443,14 @@
       "w": 480,
       "x": 5040,
       "y": 1120
+    },
+    "WakeOnPresence.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Presence sensor",
+      "w": 480,
+      "x": 5600,
+      "y": 1120
     }
   },
   "createdOnFiles": {
@@ -558,7 +566,8 @@
     "WebSessionDetailPhone.dc.html",
     "ScreenBrightness.dc.html",
     "AutoDim.dc.html",
-    "Sleep.dc.html"
+    "Sleep.dc.html",
+    "WakeOnPresence.dc.html"
   ],
   "pages": [
     {

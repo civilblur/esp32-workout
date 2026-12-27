@@ -4,7 +4,10 @@
 #include <utility>
 
 #include "display/model/screen_timeout.h"
+#include "display/model/ha_choices.h"
+#include "display/ui/presence_views.h"
 #include "display/ui/screen_views.h"
+#include "home_assistant/ui/ha_view.h"
 #include "settings/ui/settings_page.h"
 #include "sync/ui/sync_status_text.h"
 #include "synced_clock_text.h"
@@ -57,6 +60,9 @@ settings::ui::SettingsView SettingsController::make_view() {
   input.wifi_name = ports_.network.get_current_ssid();
   const server_sync::SyncStatus sync = ports_.sync.get_status();
   input.server_value = server_sync::make_server_value(sync, get_synced_clock_text(sync));
+  const home_assistant::HaRowValue ha = home_assistant::make_ha_row_value(ports_.home_assistant);
+  input.ha_value = ha.text;
+  input.is_ha_warn = ha.is_warn;
   // The appearance on show: it holds also when the theme could not be saved.
   input.theme = ui_kit::get_appearance() == ui_kit::Appearance::light ? settings::Theme::light : settings::Theme::dark;
   const display::ui::ScreenRows screen = display::ui::make_screen_rows(ports_.screen);
@@ -66,6 +72,8 @@ settings::ui::SettingsView SettingsController::make_view() {
                   .can_shorten_timeout = screen.can_shorten_timeout,
                   .can_lengthen_timeout = screen.can_lengthen_timeout,
                   .sleep = screen.sleep,
+                  .presence_sensor = display::ui::make_presence_sensor_row_text(
+                      display::read_ha_choices(shared::SettingsStore{ports_.display_store})),
                   .notice = screen.notice,
                   .is_auto_dim_warn = !screen.notice.empty()};
   input.version = ui_kit::get_version_text();
@@ -96,10 +104,12 @@ settings::ui::SettingsView SettingsController::make_view() {
           break;
         case RowId::brightness:
         case RowId::auto_dim:
-        case RowId::sleep: {
+        case RowId::sleep:
+        case RowId::presence_sensor: {
           const display::ui::ScreenPage page = row.id == RowId::brightness ? display::ui::ScreenPage::brightness
                                                : row.id == RowId::auto_dim ? display::ui::ScreenPage::auto_dim
-                                                                           : display::ui::ScreenPage::sleep;
+                                               : row.id == RowId::sleep    ? display::ui::ScreenPage::sleep
+                                                                           : display::ui::ScreenPage::presence_sensor;
           row.on_tap = [this, alive, page] {
             if (alive.expired() || !hooks_.open_screen_page) return;
             open_page([open = hooks_.open_screen_page, page] { open(page); });
@@ -142,6 +152,11 @@ settings::ui::SettingsView SettingsController::make_view() {
         case RowId::server:
           row.on_tap = [this, alive] {
             if (!alive.expired()) open_page(hooks_.open_server);
+          };
+          break;
+        case RowId::home_assistant:
+          row.on_tap = [this, alive] {
+            if (!alive.expired()) open_page(hooks_.open_home_assistant);
           };
           break;
       }

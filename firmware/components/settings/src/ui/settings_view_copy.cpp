@@ -80,6 +80,7 @@ SettingsView make_settings_view(const SettingsInput& input) {
                  .can_less = screen.can_shorten_timeout,
                  .can_more = screen.can_lengthen_timeout},
                 make_link_row(RowId::sleep, CopyId::sleep, screen.sleep),
+                make_link_row(RowId::presence_sensor, CopyId::ha_presence_sensor, screen.presence_sensor),
                 {.id = RowId::theme,
                  .kind = RowKind::segmented,
                  .label = get_text(CopyId::theme),
@@ -90,6 +91,11 @@ SettingsView make_settings_view(const SettingsInput& input) {
       {.label = get_text(CopyId::settings_connections),
        .rows = {make_link_row(RowId::wifi, CopyId::setup_wifi_title,
                               input.wifi_name.empty() ? get_text(CopyId::not_connected) : input.wifi_name),
+                {.id = RowId::home_assistant,
+                 .kind = RowKind::link,
+                 .label = get_text(CopyId::home_assistant),
+                 .value = input.ha_value,
+                 .is_value_warn = input.is_ha_warn},
                 make_link_row(RowId::server, CopyId::server, input.server_value)}});
   view.sections.push_back(
       {.label = get_text(CopyId::settings_system),

@@ -84,6 +84,23 @@ TEST_CASE("settings_view.a_stored_target_above_the_limit") {
   CHECK(row.can_less);
 }
 
+TEST_CASE("settings_view.home_assistant_row_between_wifi_and_server") {
+  SettingsInput input = make_input();
+  input.ha_value = "Unreachable";
+  input.is_ha_warn = true;
+  const SettingsView view = make_settings_view(input);
+  const std::vector<SettingsRow>& rows = view.sections[3].rows;
+  REQUIRE(rows.size() == 3);
+  CHECK(rows[0].id == RowId::wifi);
+  CHECK(rows[1].id == RowId::home_assistant);
+  CHECK(rows[1].label == "Home Assistant");
+  CHECK(rows[1].kind == RowKind::link);
+  CHECK(rows[1].value == "Unreachable");
+  CHECK(rows[1].is_value_warn);
+  CHECK(rows[2].id == RowId::server);
+  CHECK_FALSE(rows[2].is_value_warn);
+}
+
 TEST_CASE("settings_view.screen_rows") {
   SettingsInput input = make_input();
   input.screen = {.brightness = "75 %",
@@ -92,11 +109,12 @@ TEST_CASE("settings_view.screen_rows") {
                   .can_shorten_timeout = false,
                   .can_lengthen_timeout = true,
                   .sleep = "23:00–07:00",
+                  .presence_sensor = "Living room presence",
                   .notice = "The screen turns off before it would dim.",
                   .is_auto_dim_warn = true};
   const SettingsView view = make_settings_view(input);
   const auto& rows = view.sections[2].rows;
-  REQUIRE(rows.size() == 5);
+  REQUIRE(rows.size() == 6);
   CHECK(rows[0].label == "Brightness");
   CHECK(rows[0].kind == RowKind::link);
   CHECK(rows[0].value == "75 %");
@@ -111,6 +129,10 @@ TEST_CASE("settings_view.screen_rows") {
   CHECK(rows[2].can_more);
   CHECK(rows[3].label == "Sleep");
   CHECK(rows[3].value == "23:00–07:00");
-  CHECK(rows[4].id == RowId::theme);
+  CHECK(rows[4].id == RowId::presence_sensor);
+  CHECK(rows[4].label == "Presence sensor");
+  CHECK(rows[4].kind == RowKind::link);
+  CHECK(rows[4].value == "Living room presence");
+  CHECK(rows[5].id == RowId::theme);
   CHECK(view.sections[2].notice == "The screen turns off before it would dim.");
 }

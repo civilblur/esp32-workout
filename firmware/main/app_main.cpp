@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <memory_resource>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -29,6 +30,7 @@
 #include "bootloader_random.h"
 #include "cJSON.h"
 #include "display/model/display_settings.h"
+#include "display/model/ha_choices.h"
 #include "display/service/screen_service.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -39,6 +41,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "history/service/load_training.h"
+#include "home_assistant/adapter/esp_http_client_adapter.h"
+#include "home_assistant/adapter/mdns_ha_discovery.h"
+#include "home_assistant/service/ha_service.h"
 #include "journal/adapter/journal_partition.h"
 #include "journal/adapter/littlefs_journal_files.h"
 #include "journal/adapter/worker_journal_writer.h"
@@ -54,8 +59,10 @@
 #include "sdkconfig.h"
 #include "settings/model/settings_rules.h"
 #include "shared/adapter/esp_http_client.h"
+#include "shared/adapter/esp_ws_client.h"
 #include "shared/adapter/main_loop.h"
 #include "shared/adapter/nvs_kv_store.h"
+#include "shared/adapter/psram_memory.h"
 #include "shared/adapter/system_clock.h"
 #include "shared/service/read_only_kv_store.h"
 #include "sync/service/sync_service.h"
@@ -203,8 +210,11 @@ struct Device {
         network_store("network", is_stores_read_only),
         clock_store("clock", is_stores_read_only),
         sync_store("sync", is_stores_read_only),
+        home_assistant_store("home_assistant", is_stores_read_only),
         display_store(display::kDisplayStoreNamespace, is_stores_read_only),
-        journal(opened_journal) {}
+        journal(opened_journal) {
+    ha_service.log = log_app_line;
+  }
   network::WifiRadio& get_radio() {
     if (wifi_radio != nullptr) return *wifi_radio;
     return no_radio;
@@ -220,17 +230,10 @@ struct Device {
   AppNvsStore network_store;
   AppNvsStore clock_store;
   AppNvsStore sync_store;  // the server's address and the device token
+  AppNvsStore home_assistant_store;  // the Home Assistant session (GLOSSARY "Home Assistant session")
   AppNvsStore display_store;  // the screen's settings (display/model/display_settings.h)
   local_time::ClockService clock_service{clock_source, loop, clock_store.get(), sntp};
   network::NetworkService network_service{get_radio(), network_store.get(), loop};
-  // The screen's rules on the main loop, which holds the LVGL lock (lv_display_get_inactive_time: the last touch).
-  display::ScreenService screen{display_store.get(),
-                                clock_source,
-                                loop,
-                                [](float level_pct) { board::set_backlight_level(level_pct); },
-                                [] { return static_cast<int64_t>(lv_display_get_inactive_time(nullptr)); },
-                                [this] { return clock_service.is_known(); },
-                                [this] { return local_time::to_stockholm(clock_source.get_unix_s()).minute_of_day; }};
   journal::Journal& journal;
   journal::WorkerJournalWriter journal_writer{journal, loop};
   history::TrainingStore training{journal_writer};
@@ -246,6 +249,23 @@ struct Device {
       .device_name = network::read_default_device_name(),
       .log = log_app_line,
   }};
+  // Home Assistant: its own HTTP worker (D3: never behind the server's), its WebSocket and mDNS. The app starts the
+  // service at the first link up (app/service/ha_start.h); in a safe start never, so nothing connects (the worker task
+  // is made all the same).
+  home_assistant::EspHttpClient ha_http{loop};
+  shared::EspWsClient ha_ws{loop};
+  home_assistant::MdnsHaDiscovery ha_discovery{loop};
+  home_assistant::HaService ha_service{ha_http, ha_ws, ha_discovery, home_assistant_store.get(), clock_source, loop};
+  // The screen's rules on the main loop, which holds the LVGL lock (lv_display_get_inactive_time: the last touch);
+  // made after ha_service, whose entity watches it takes.
+  display::ScreenService screen{ha_service,
+                                display_store.get(),
+                                clock_source,
+                                loop,
+                                [](float level_pct) { board::set_backlight_level(level_pct); },
+                                [] { return static_cast<int64_t>(lv_display_get_inactive_time(nullptr)); },
+                                [this] { return clock_service.is_known(); },
+                                [this] { return local_time::to_stockholm(clock_source.get_unix_s()).minute_of_day; }};
 };
 
 // Loads the seeds and the journal into the training store, on app_main before anything is queued, then hands the
@@ -345,7 +365,8 @@ int32_t erase_user_data() {
   int32_t failed_count = 0;
   // The command is the way out of a bad stored value, so it erases in a safe start too: past the read-only wrappers.
   for (shared::NvsKvStore* store : {&device->app_store.nvs, &device->network_store.nvs, &device->clock_store.nvs,
-                                    &device->sync_store.nvs, &device->display_store.nvs}) {
+                                    &device->sync_store.nvs, &device->home_assistant_store.nvs,
+                                    &device->display_store.nvs}) {
     if (!store->erase_all_keys()) ++failed_count;
   }
   return failed_count;
@@ -359,6 +380,10 @@ void on_serial_command(app::SerialCommand command) {
 }  // namespace
 
 extern "C" void app_main() {
+  // std::pmr containers that aren't given a resource (Home Assistant's entity states and watches) live in PSRAM: their
+  // many small strings would otherwise land in the chip's scarce RAM (as esp32-music-display's app_main). First, before
+  // anything that holds one is made (HaService, in Device).
+  std::pmr::set_default_resource(shared::get_psram_memory());
   // The Wi-Fi driver logs "connected with <network name>" at info level: nothing may log a network name.
   esp_log_level_set("wifi", ESP_LOG_WARN);
   // First: the crash count, then the logs (the boot record carries the count).
@@ -420,6 +445,8 @@ extern "C" void app_main() {
                                 .erase_user_data = kHasTestCommands ? std::function<int32_t()>(erase_user_data)
                                                                     : std::function<int32_t()>()});
     static logbook::NullEventLog no_event_log;  // the event log is off without the `log` partition
+    // The Home Assistant choices the display store holds (ruling R2); the screen pages change them (AppPorts).
+    device->screen.set_watched(display::read_ha_choices(shared::SettingsStore{device->display_store.get()}));
     static media::NoMediaSource no_media;  // until Home Assistant is connected (plan 6)
     logbook::EventLog* event_log = logbook::get_event_log();
     app::start_app({.network = device->network_service,
@@ -432,7 +459,9 @@ extern "C" void app_main() {
                     .training = device->training,
                     .media = no_media,
                     .sync = device->sync,
+                    .home_assistant = device->ha_service,
                     .screen = device->screen,
+                    .display_store = device->display_store.get(),
                     .record_time = app::make_record_time_source(device->clock_service, device->clock_source,
                                                                 device->journal_writer),
                     .restart = [] { esp_restart(); },

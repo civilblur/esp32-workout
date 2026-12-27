@@ -198,7 +198,8 @@ Owner, 2026-12-24: each exercise has a rest time; the timer runs by itself after
 - Rest time on the exercise (default 90 s *(my call)*), changeable per exercise inside a routine.
 - Logging a set starts it. The form shows the countdown (no label) directly above the log button, with a progress
   line and a `+1 MIN` button (owner, 2026-12-24); logging the next set ends it, so there is no skip button.
-- The end: the screen wakes (it never sleeps during a session); no flashing. **The device makes no sound**: no
+- The end: the screen wakes (it never sleeps during a session, unless the room is vacant,
+  owner 2026-12-26); no flashing. **The device makes no sound**: no
   speaker is connected (owner, 2026-12-24; `docs/HARDWARE.md`, "Speaker").
 - **Web app (phone) plays the alarm (owner, 2026-12-24):** one sound, once, when the rest runs out. The owner picks it
   in web Settings → TRAINING → `REST ALARM`: predefined sounds only (Off, Chime, Pulse, Bell, Triple beep; a play
@@ -277,7 +278,8 @@ light off   → screen off  (setting "Screen off when the light is off", default
 - Changes fade over ~1 s; a touch while the screen is off for this reason wakes it for the screen timeout.
 - Combined with the esp32-music-display rules: the sleep schedule and the screen timeout can still turn it off;
   light follow replaces the fixed brightness; auto-dim uses `min(auto-dim level, light follow level)`.
-- Home Assistant unreachable or the light `unavailable`: keep the last real value (the same rule as presence there).
+- Home Assistant unreachable or the light `unavailable`: keep the last real value (presence is unknown there instead,
+  owner 2026-12-26).
 
 ## Suggestion
 

@@ -1,10 +1,23 @@
-// Copied from esp32-music-display tests/host/screen_schedule/presence_test.cpp at 63816ace; changed: namespace display;
-// is_presence_sensor's case waits for plan 6b.
+// Copied from esp32-music-display tests/host/screen_schedule/presence_test.cpp at 63816ace; changed: namespace display.
 #include "display/model/presence.h"
 
 #include <doctest/doctest.h>
 
 using display::Presence;
+
+TEST_CASE("is_presence_sensor takes only occupancy, presence and motion binary sensors") {
+  using display::is_presence_sensor;
+  CHECK(is_presence_sensor({.entity_id = "binary_sensor.office", .name = "Office", .state = "on",
+                            .device_class = "occupancy"}));
+  CHECK(is_presence_sensor({.entity_id = "binary_sensor.desk", .name = "Desk", .state = "on",
+                            .device_class = "presence"}));
+  CHECK(is_presence_sensor({.entity_id = "binary_sensor.hall", .name = "Hall", .state = "off",
+                            .device_class = "motion"}));
+  CHECK_FALSE(is_presence_sensor({.entity_id = "binary_sensor.door", .name = "Door", .state = "off",
+                                  .device_class = "door"}));
+  CHECK_FALSE(is_presence_sensor({.entity_id = "sensor.room", .name = "Room", .state = "1",
+                                  .device_class = "occupancy"}));
+}
 
 TEST_CASE("to_presence reads on as occupied, off as vacant and anything else as unknown") {
   CHECK(display::to_presence("on") == Presence::occupied);

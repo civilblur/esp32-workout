@@ -157,7 +157,18 @@ void check_page_layout(const char* what) {
   }
   lv_obj_t* keyboard = find_keyboard(screen);
   if (keyboard != nullptr && lv_obj_has_flag(keyboard, LV_OBJ_FLAG_HIDDEN)) keyboard = nullptr;  // not on screen
-  if (!check_page_object(screen, whole, keyboard, what)) return;
+  // A keyboard docked in a layer (a full-screen floating box, ui_kit::open_search_layer): the page under the layer's
+  // scrim may run under the keys; nothing in the layer may.
+  lv_obj_t* layer = keyboard;
+  while (layer != nullptr && lv_obj_get_parent(layer) != screen) layer = lv_obj_get_parent(layer);
+  const bool is_in_layer = layer != nullptr && layer != keyboard && lv_obj_has_flag(layer, LV_OBJ_FLAG_FLOATING) &&
+                           lv_obj_get_width(layer) >= kScreenPx && lv_obj_get_height(layer) >= kScreenPx;
+  if (is_in_layer) {
+    if (!check_page_object(screen, whole, nullptr, what)) return;
+    if (!check_page_object(layer, whole, keyboard, what)) return;
+  } else if (!check_page_object(screen, whole, keyboard, what)) {
+    return;
+  }
   check_row_siblings(screen, what);
 }
 

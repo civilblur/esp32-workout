@@ -74,15 +74,17 @@ and an arrival is not a request to use the screen. A touch is.
 **Mistake it prevents:** someone walking into a dark room and being met by a full-brightness screen, or an alert that
 appears at 5 % and goes unseen.
 
-### Treat a missing presence value as no news, and never go dark because a connection dropped
+### Treat a missing presence value as unknown, and never go dark because a connection dropped
 
 A presence sensor that reports through a server can be missing for many reasons: the server or Wi-Fi is down, the
-session ended, the sensor reports `unavailable` or `unknown`. Keep the sensor's last real state until a real "vacant"
-arrives. Before any real state is known, fall back to the plain touch timeout, counted at the earliest from the moment
-presence became unknown while the screen was lit; a dark screen stays dark. Let the sensor's own clear delay be the
-grace period rather than adding a second one.
+session ended, the sensor reports `unavailable` or `unknown`. Then presence is unknown: neither vacant nor the last
+state, and the screen works as without a sensor (the plain touch timeout, counted at the earliest from the moment
+presence became unknown while the screen was lit; a dark screen stays dark until a touch). A real "vacant" turns the
+screen off before any other rule keeps it on, since with no one there it need not stay on (owner, 2026-12-26; NERV OS
+kept the last state instead). Let the sensor's own clear delay be the grace period rather than adding a second one.
 
-**Why:** only an actual "nobody is here" should turn the screen off. A lost connection says nothing about the room.
+**Why:** only an actual "nobody is here" should turn the screen off. A lost connection says nothing about the room, in
+either direction: it neither empties the room nor keeps someone in it.
 
 **Mistake it prevents:** a screen that goes dark in an occupied room every time the router restarts or the server
 updates.

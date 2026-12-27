@@ -54,6 +54,11 @@ float to_dim_fade_pct(float from_pct, int32_t to_pct, int64_t elapsed_ms, int64_
   return from_pct + (static_cast<float>(to_pct) - from_pct) * share;
 }
 
+int32_t to_applied_timeout_s(Presence presence, int32_t timeout_s, bool is_kept_on) {
+  if (presence == Presence::vacant) return timeout_s > 0 ? timeout_s : static_cast<int32_t>(kWakeWindowMs / 1000);
+  return is_kept_on ? 0 : timeout_s;
+}
+
 int32_t to_backlight_pct(const BacklightSettings& settings, bool is_due_on, Presence presence, int64_t presence_ms,
                          int64_t touch_idle_ms, int64_t now_ms, int64_t wake_until_ms, bool is_sleep_hours,
                          std::optional<int64_t> dim_idle_ms) {

@@ -90,6 +90,14 @@ void place_in_bar(lv_obj_t* obj, BarPlace place) {
   lv_obj_align(obj, place == BarPlace::middle ? LV_ALIGN_CENTER : LV_ALIGN_RIGHT_MID, 0, 0);
 }
 
+void pin_to_bottom(lv_obj_t* obj) {
+  lv_obj_add_flag(obj, LV_OBJ_FLAG_FLOATING);
+  lv_obj_set_width(obj, LV_PCT(100));
+  lv_obj_align(obj, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+  lv_obj_set_style_bg_color(obj, kColorBackground, 0);
+  lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+}
+
 void set_button_enabled(lv_obj_t* button, bool is_enabled) {
   const auto style = static_cast<ButtonStyle>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(button)));
   apply_look(button, get_look(style, is_enabled));  // disabled: the off outline and dim words, in every style
@@ -100,6 +108,11 @@ void set_button_enabled(lv_obj_t* button, bool is_enabled) {
     lv_obj_remove_flag(button, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_state(button, LV_STATE_PRESSED);  // disabled under the finger
   }
+}
+
+void set_button_text(lv_obj_t* button, std::string_view words) {
+  lv_obj_t* label = lv_obj_get_child(lv_obj_get_child(button, 0), 0);  // the words' box, its primary line
+  set_text(label, words);
 }
 
 }  // namespace ui_kit

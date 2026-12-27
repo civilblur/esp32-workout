@@ -20,6 +20,7 @@ class ServerController {
   struct Hooks {
     std::function<void(lv_obj_t* status_bar)> on_page;  // a screen of ours was loaded
     std::function<void()> on_close;                     // back to SETTINGS; may free the controller
+    std::function<void()> on_address_saved;             // sync holds a new server address
   };
 
   ServerController(const AppPorts& ports, Hooks hooks);

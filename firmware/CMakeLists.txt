@@ -55,6 +55,13 @@ target_compile_definitions(lvgl_port_lib PRIVATE LV_COLOR_FORMAT_RGB565_SWAPPED=
 idf_component_get_property(lvgl_lib lvgl__lvgl COMPONENT_LIB)
 target_compile_definitions(${lvgl_lib} PRIVATE "LV_ASSERT_HANDLER=abort()\;")
 
+# esp_websocket_client has no option for its task's memory or against following a redirect: two headers put before its
+# sources change both (the managed component itself stays as downloaded).
+idf_component_get_property(websocket_lib espressif__esp_websocket_client COMPONENT_LIB)
+target_compile_options(${websocket_lib} PRIVATE
+  "SHELL:-include ${CMAKE_SOURCE_DIR}/components/shared/src/adapter/websocket_task_memory.h"
+  "SHELL:-include ${CMAKE_SOURCE_DIR}/components/shared/src/adapter/websocket_no_redirect.h")
+
 # cJSON's nesting limit (shared/model/json.h, kJsonNestingLimit): 32 levels instead of 1000, so a deeply nested reply
 # or phone POST fails to parse instead of overflowing a task's stack. PUBLIC: every component that includes cJSON.h
 # sees the same value (shared's json.cpp checks it).

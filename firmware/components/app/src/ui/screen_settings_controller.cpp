@@ -1,39 +1,59 @@
 // ScreenSettingsController: see screen_settings_controller.h.
 #include "screen_settings_controller.h"
 
+#include <algorithm>
 #include <string>
 #include <utility>
 
 #include "display/model/display_brightness.h"
+#include "display/ui/light_follow_views.h"
+#include "home_assistant/ui/entity_picker_page.h"
+#include "shared/model/setting.h"
 
 namespace app::ui {
 
 ScreenSettingsController::ScreenSettingsController(const AppPorts& ports, Hooks hooks)
-    : ports_(ports), hooks_(std::move(hooks)) {}
+    : ports_(ports), hooks_(std::move(hooks)), picker_source_(ports_.home_assistant) {}
 
-ScreenSettingsController::~ScreenSettingsController() { *alive_ = false; }
+ScreenSettingsController::~ScreenSettingsController() {
+  *alive_ = false;
+  ports_.screen.on_relative_light_changed = {};
+  ports_.screen.on_presence_changed = {};
+}
 
 void ScreenSettingsController::open(display::ui::ScreenPage page) {
   switch (page) {
     case display::ui::ScreenPage::brightness: return open_brightness();
     case display::ui::ScreenPage::auto_dim: return open_auto_dim();
     case display::ui::ScreenPage::sleep: return open_sleep();
+    case display::ui::ScreenPage::presence_sensor: return open_presence_sensor();
   }
 }
 
-// ‹ leaves for SETTINGS from the main loop, not inside the button's own event: the page goes with its screen.
-std::function<void()> ScreenSettingsController::make_back() {
-  return [this, alive = std::weak_ptr<bool>(alive_)] {
+void ScreenSettingsController::refresh() {
+  refresh_light_follow();
+  refresh_presence_sensor();
+}
+
+std::function<void()> ScreenSettingsController::post(std::function<void()> then) {
+  return [this, alive = std::weak_ptr<bool>(alive_), then = std::move(then)] {
     if (alive.expired()) return;
-    ports_.scheduler.post_job([this, alive] {
-      if (!alive.expired() && hooks_.on_close) hooks_.on_close();
+    ports_.scheduler.post_job([alive, then] {
+      if (!alive.expired()) then();
     });
   };
 }
 
+// ‹ leaves for SETTINGS from the main loop, not inside the button's own event: the page goes with its screen.
+std::function<void()> ScreenSettingsController::make_back() {
+  return post([this] {
+    if (hooks_.on_close) hooks_.on_close();
+  });
+}
+
 void ScreenSettingsController::open_brightness() {
   const std::weak_ptr<bool> alive = alive_;
-  display::ui::BrightnessView view = display::ui::make_brightness_view(ports_.screen);
+  display::ui::BrightnessView view = display::ui::make_brightness_view(ports_.screen, read_choices());
   view.on_back = make_back();
   const std::string unit = view.unit;
   view.on_slide = [this, alive, unit](int32_t slider_pct) {
@@ -49,8 +69,174 @@ void ScreenSettingsController::open_brightness() {
     display::ui::update_brightness_readout(brightness_, display::ui::make_level_text(level_pct), unit);
     if (ports_.log) ports_.log("screen: brightness " + std::to_string(level_pct) + "%");
   };
+  view.on_light_follow = post([this] { open_light_follow(); });
   brightness_ = display::ui::open_brightness_page(view);
   if (hooks_.on_page) hooks_.on_page(lv_obj_get_child(brightness_.screen, 0));
+}
+
+display::HaChoices ScreenSettingsController::read_choices() const {
+  return display::read_ha_choices(shared::SettingsStore{ports_.display_store});
+}
+
+void ScreenSettingsController::write_choices(const std::function<void(display::HaChoices&)>& change) {
+  // While a page of them shows its choices are the ones in use (a write that failed included), else NVS's.
+  const bool is_choices_page = light_follow_.screen != nullptr || presence_sensor_.screen != nullptr;
+  display::HaChoices choices = is_choices_page ? choices_ : read_choices();
+  change(choices);
+  choices_ = choices;
+  shared::SettingsStore settings{ports_.display_store};
+  if (!display::write_ha_choices(settings, choices) && ports_.log) {
+    ports_.log("screen: Home Assistant choices not saved");
+  }
+  ports_.screen.set_watched(choices);  // in use until the next start even when not saved
+}
+
+void ScreenSettingsController::open_picker(const home_assistant::PickerSpec& spec,
+                                           std::optional<std::string> selected_id,
+                                           std::function<void(std::optional<home_assistant::EntityOption>)> on_pick) {
+  const std::weak_ptr<bool> alive = alive_;
+  home_assistant::open_entity_picker(lv_screen_active(),
+                                     {.source = picker_source_,
+                                      .scheduler = ports_.scheduler,
+                                      .open_ha_page =
+                                          [this, alive] {
+                                            if (!alive.expired() && hooks_.open_home_assistant) {
+                                              hooks_.open_home_assistant();
+                                            }
+                                          }},
+                                     spec, std::move(selected_id),
+                                     [alive, on_pick = std::move(on_pick)](
+                                         std::optional<home_assistant::EntityOption> option) {
+                                       if (!alive.expired()) on_pick(std::move(option));
+                                     });
+}
+
+void ScreenSettingsController::pick_choice(const home_assistant::PickerSpec& spec,
+                                           std::optional<home_assistant::EntityOption> display::HaChoices::* member,
+                                           std::function<void()> then) {
+  std::optional<std::string> selected_id;
+  if (choices_.*member) selected_id = std::string((choices_.*member)->entity_id);
+  open_picker(spec, std::move(selected_id),
+              [this, member, then = std::move(then)](std::optional<home_assistant::EntityOption> option) {
+                write_choices([&option, member](display::HaChoices& choices) { choices.*member = std::move(option); });
+                then();
+              });
+}
+
+display::ui::LightFollowView ScreenSettingsController::make_light_follow_view() {
+  const std::weak_ptr<bool> alive = alive_;
+  const display::HaChoices& choices = choices_;
+  display::ui::LightFollowView view = display::ui::make_light_follow_view(ports_.screen, choices, draft_);
+  view.on_back = post([this] {
+    leave_light_follow();
+    open_brightness();
+  });
+  view.on_light = post([this] {
+    pick_choice(display::ui::make_reference_light_picker_spec(), &display::HaChoices::light, [this] {
+      if (ports_.log) ports_.log(choices_.light ? "screen: reference light set" : "screen: no reference light");
+      refresh_light_follow();
+    });
+  });
+  // REFERENCE MAX: the level the light would give, then the choice stored.
+  view.reference_max.on_slide = [this, alive](int32_t pct) {
+    if (alive.expired()) return;
+    draft_.reference_max_pct = pct;
+    ports_.screen.set_reference_max_preview_pct(pct);
+    refresh_light_follow();
+  };
+  view.reference_max.on_release = [this, alive](int32_t pct) {
+    if (alive.expired()) return;
+    draft_ = {};
+    write_choices([pct](display::HaChoices& choices) { choices.reference_max_pct = pct; });
+    refresh_light_follow();
+  };
+  // SCREEN FLOOR: its own level while it moves; never stored above the ceiling.
+  view.floor.on_slide = [this, alive](int32_t slider_pct) {
+    if (alive.expired()) return;
+    const int32_t floor_pct = display::to_brightness_step_pct(slider_pct);
+    draft_.floor_pct = floor_pct;
+    ports_.screen.set_level_preview_pct(std::min(floor_pct, ports_.screen.get_brightness_pct()));
+    refresh_light_follow();
+  };
+  view.floor.on_release = [this, alive](int32_t slider_pct) {
+    if (alive.expired()) return;
+    draft_ = {};
+    const int32_t floor_pct =
+        std::min(display::to_brightness_step_pct(slider_pct), ports_.screen.get_brightness_pct());
+    ports_.screen.write_screen_floor_pct(floor_pct);
+    refresh_light_follow();
+    if (ports_.log) ports_.log("screen: screen floor " + std::to_string(floor_pct) + "%");
+  };
+  // SCREEN CEILING: the brightness, as the Brightness page's slider.
+  view.ceiling.on_slide = [this, alive](int32_t slider_pct) {
+    if (alive.expired()) return;
+    const int32_t level_pct = display::to_brightness_step_pct(slider_pct);
+    draft_.ceiling_pct = level_pct;
+    ports_.screen.set_level_preview_pct(level_pct);
+    refresh_light_follow();
+  };
+  view.ceiling.on_release = [this, alive](int32_t slider_pct) {
+    if (alive.expired()) return;
+    draft_ = {};
+    const int32_t level_pct = display::to_brightness_step_pct(slider_pct);
+    ports_.screen.write_brightness_pct(level_pct);
+    refresh_light_follow();
+    if (ports_.log) ports_.log("screen: brightness " + std::to_string(level_pct) + "%");
+  };
+  view.on_light_off = [this, alive](bool is_screen_off) {
+    if (alive.expired()) return;
+    ports_.screen.write_light_off_screen_off(is_screen_off);
+    refresh_light_follow();
+  };
+  return view;
+}
+
+void ScreenSettingsController::open_light_follow() {
+  draft_ = {};
+  choices_ = read_choices();
+  light_follow_ = display::ui::open_light_follow_page(make_light_follow_view());
+  brightness_ = {};
+  // The light's level and Home Assistant's status redraw the page in place.
+  ports_.screen.on_relative_light_changed = [this, alive = std::weak_ptr<bool>(alive_)] {
+    if (!alive.expired()) refresh_light_follow();
+  };
+  if (hooks_.on_page) hooks_.on_page(lv_obj_get_child(light_follow_.screen, 0));
+}
+
+void ScreenSettingsController::refresh_light_follow() {
+  if (light_follow_.screen != nullptr) display::ui::update_light_follow_page(light_follow_, make_light_follow_view());
+}
+
+void ScreenSettingsController::leave_light_follow() {
+  ports_.screen.on_relative_light_changed = {};
+  light_follow_ = {};
+  draft_ = {};
+}
+
+display::ui::PresenceSensorView ScreenSettingsController::make_presence_sensor_view() {
+  display::ui::PresenceSensorView view = display::ui::make_presence_sensor_view(ports_.screen, choices_);
+  view.on_back = make_back();
+  view.on_sensor = post([this] {
+    pick_choice(display::ui::make_presence_sensor_picker_spec(), &display::HaChoices::presence,
+                [this] { refresh_presence_sensor(); });
+  });
+  return view;
+}
+
+void ScreenSettingsController::open_presence_sensor() {
+  choices_ = read_choices();
+  presence_sensor_ = display::ui::open_presence_sensor_page(make_presence_sensor_view());
+  // The sensor's state and Home Assistant's status (as the screen reads them) redraw the page in place.
+  ports_.screen.on_presence_changed = [this, alive = std::weak_ptr<bool>(alive_)] {
+    if (!alive.expired()) refresh_presence_sensor();
+  };
+  if (hooks_.on_page) hooks_.on_page(lv_obj_get_child(presence_sensor_.screen, 0));
+}
+
+void ScreenSettingsController::refresh_presence_sensor() {
+  if (presence_sensor_.screen != nullptr) {
+    display::ui::update_presence_sensor_page(presence_sensor_, make_presence_sensor_view());
+  }
 }
 
 display::ui::AutoDimView ScreenSettingsController::make_auto_dim_view() {
@@ -100,6 +286,12 @@ display::ui::SleepView ScreenSettingsController::make_sleep_view() {
     if (alive.expired()) return;
     display::DisplaySchedule schedule = ports_.screen.get_schedule();
     schedule.is_enabled = is_on;
+    write_schedule(schedule);
+  };
+  view.on_stay_on = [this, alive](bool is_on) {
+    if (alive.expired()) return;
+    display::DisplaySchedule schedule = ports_.screen.get_schedule();
+    schedule.is_on_while_occupied = is_on;
     write_schedule(schedule);
   };
   view.on_off_minute = [this, alive](int32_t minute) {

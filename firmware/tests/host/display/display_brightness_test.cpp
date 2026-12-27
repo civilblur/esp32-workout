@@ -82,9 +82,9 @@ TEST_CASE("to_backlight_pct keeps the off hours dark and never dims with auto di
   CHECK(to_backlight_pct(settings, false, kNoPresence, kNoGraceMs, 0, 1'000, 2'000) == 40);  // inside the wake window
 }
 
-TEST_CASE("to_backlight_pct lets the sleep hours beat presence and keeps ALWAYS ON on with a vacant room") {
+TEST_CASE("to_backlight_pct lets the sleep hours beat presence and runs no timeout when given none") {
   using display::Presence;
-  const display::BacklightSettings settings{.timeout_s = 0, .brightness_pct = 60};  // ALWAYS ON
+  const display::BacklightSettings settings{.timeout_s = 0, .brightness_pct = 60};  // to_applied_timeout_s gave none
   CHECK(to_backlight_pct(settings, false, Presence::occupied, 0, 0, 1'000, 0) == 0);  // sleep hours win
   CHECK(to_backlight_pct(settings, true, Presence::vacant, 999'999, 999'999, 1'000, 0) == 60);
 }
@@ -97,6 +97,20 @@ TEST_CASE("to_backlight_pct runs the screen timeout from the room going vacant, 
   CHECK(to_backlight_pct(settings, true, Presence::vacant, 300'000, 999'999, 0, 0) == 0);
   CHECK(to_backlight_pct(settings, true, Presence::unknown, 999'999, 300'000, 0, 0) == 0);  // the last touch
   CHECK(to_backlight_pct(settings, true, Presence::unknown, 299'999, 999'999, 0, 0) == 60);  // just became unknown
+}
+
+TEST_CASE("to_applied_timeout_s gives a vacant room Screen off after, 30 s for Never, even while kept on") {
+  using display::Presence;
+  using display::to_applied_timeout_s;
+  CHECK(to_applied_timeout_s(Presence::vacant, 300, false) == 300);
+  CHECK(to_applied_timeout_s(Presence::vacant, 300, true) == 300);  // presence has priority over the session hold
+  CHECK(to_applied_timeout_s(Presence::vacant, 0, false) == 30);   // Never: the wake window's 30 s
+  CHECK(to_applied_timeout_s(Presence::vacant, 0, true) == 30);
+  CHECK(to_applied_timeout_s(Presence::occupied, 300, false) == 300);  // occupied: to_timeout_idle_ms stops it
+  CHECK(to_applied_timeout_s(Presence::occupied, 300, true) == 0);
+  CHECK(to_applied_timeout_s(Presence::unknown, 300, false) == 300);  // unknown: the other rules
+  CHECK(to_applied_timeout_s(Presence::unknown, 300, true) == 0);
+  CHECK(to_applied_timeout_s(Presence::unknown, 0, false) == 0);
 }
 
 TEST_CASE("to_backlight_pct with SLEEP HOURS ONLY dims only in the sleep hours") {

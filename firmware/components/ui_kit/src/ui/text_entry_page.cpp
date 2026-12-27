@@ -1,5 +1,6 @@
 // open_text_entry_page: DESIGN-LANGUAGE's "Edit" page for typing a text. The header is ‹ BACK with no title, then the
 // label, the field and the keyboard pinned to the bottom, whose return key is the only way to finish.
+#include <algorithm>
 #include <utility>
 
 #include "copy/copy.h"
@@ -38,17 +39,33 @@ lv_obj_t* open_text_entry_page(const TextEntrySpec& spec) {
   lv_obj_set_scroll_dir(page.column, LV_DIR_NONE);  // the keyboard stays pinned; the page does not move
 
   text(page.column, Role::label, spec.label);
-  lv_obj_t* field = make_text_field(page.column, spec.text, {});
+  lv_obj_t* field = nullptr;
+  lv_obj_t* textarea = nullptr;
+  if (spec.is_password) {
+    const auto words = [](copy::CopyId id) {
+      return BilingualText{std::string(copy::get_copy(id, copy::Language::en)), {}};
+    };
+    field = make_password_field(page.column, spec.text, words(copy::CopyId::show_password),
+                                words(copy::CopyId::hide_password), false);
+    textarea = get_password_field_textarea(field);
+  } else {
+    field = make_text_field(page.column, spec.text, {});
+    textarea = get_text_field_textarea(field);
+    if (spec.is_multi_line) make_multi_line(field, textarea);
+  }
   set_gap_before(field, Gap::tight);
-  lv_obj_t* textarea = get_text_field_textarea(field);
-  if (spec.is_multi_line) make_multi_line(field, textarea);
 
   const size_t max_bytes = spec.max_bytes;
   const bool allows_empty = spec.allows_empty;
   ReturnKey done{spec.return_word,
                  [textarea, on_done = spec.on_done] {
                    if (!on_done) return;
-                   run_later([on_done, typed = std::string(lv_textarea_get_text(textarea))] { on_done(typed); });
+                   // on_done gets its own copy, then this closure's is overwritten: a password typed here leaves no
+                   // bytes behind (a move would, for a short one, in the string's own small buffer).
+                   run_later([on_done, typed = std::string(lv_textarea_get_text(textarea))]() mutable {
+                     on_done(typed);
+                     std::fill(typed.begin(), typed.end(), '\0');
+                   });
                  },
                  [max_bytes, allows_empty](std::string_view typed) {
                    return typed.size() <= max_bytes && (allows_empty || !typed.empty());

@@ -46,6 +46,74 @@ COPY(set_address, "Set address", "Set address", "Set address")
 COPY(server_address_title, "Server address", "Server address", "Server address")
 COPY(server_address_hint, "192.168.1.20:8787", "192.168.1.20:8787", "192.168.1.20:8787")
 COPY(address_invalid, "Not a server address", "Not a server address", "Not a server address")
+// Settings → Home Assistant (GLOSSARY "Home Assistant page", HomeAssistant.dc.html): the row, the login form, the
+// two-factor step, the logged-in page and its log-out confirm; the Home Assistant status words. ha_refused's {0} is
+// Home Assistant's own reason, as it sends it (only when it sent one; else ha_login_failed). The label above the status is sync_status.
+// ha_erase_failed is a plain note at the top of the form (the log-out is done), not an error under PASSWORD.
+COPY(home_assistant, "Home Assistant", "Home Assistant", "Home Assistant")
+COPY(ha_not_logged_in, "Not logged in", "Not logged in", "Not logged in")
+COPY(ha_url, "URL", "URL", "URL")
+COPY(ha_find, "Find", "Find", "Find")
+COPY(ha_searching, "Searching…", "Searching…", "Searching…")
+COPY(ha_not_found, "No Home Assistant found. Type its URL", "No Home Assistant found. Type its URL", "No Home Assistant found. Type its URL")
+COPY(ha_user_name, "User name", "User name", "User name")
+COPY(ha_log_in, "Log in", "Log in", "Log in")
+COPY(ha_logging_in, "Logging in…", "Logging in…", "Logging in…")
+COPY(ha_two_factor_code, "Two-factor code", "Two-factor code", "Two-factor code")
+COPY(ha_two_factor_hint, "From your authenticator app", "From your authenticator app", "From your authenticator app")
+COPY(ha_verify, "Verify", "Verify", "Verify")
+COPY(ha_log_out, "Log out", "Log out", "Log out")
+COPY(ha_log_out_confirm, "Log out of Home Assistant?", "Log out of Home Assistant?", "Log out of Home Assistant?")
+COPY(ha_log_out_detail, "Music, trigger buttons and light follow stop until you log in again. Your choices are kept.", "Music, trigger buttons and light follow stop until you log in again. Your choices are kept.", "Music, trigger buttons and light follow stop until you log in again. Your choices are kept.")
+COPY(ha_connected, "Connected", "Connected", "Connected")
+COPY(ha_connecting, "Connecting", "Connecting", "Connecting")
+COPY(ha_unreachable, "Unreachable", "Unreachable", "Unreachable")
+COPY(ha_cant_reach, "Can't reach Home Assistant", "Can't reach Home Assistant", "Can't reach Home Assistant")
+COPY(ha_certificate, "Home Assistant's certificate isn't trusted", "Home Assistant's certificate isn't trusted", "Home Assistant's certificate isn't trusted")
+COPY(ha_wrong_login, "Wrong user name or password", "Wrong user name or password", "Wrong user name or password")
+COPY(ha_wrong_code, "Wrong code", "Wrong code", "Wrong code")
+COPY(ha_not_allowed, "User isn't allowed to log in", "User isn't allowed to log in", "User isn't allowed to log in")
+COPY(ha_login_expired, "Login took too long. Try again", "Login took too long. Try again", "Login took too long. Try again")
+COPY(ha_refused, "Home Assistant refused the login: {0}", "Home Assistant refused the login: {0}", "Home Assistant refused the login: {0}")
+COPY(ha_login_failed, "Login failed. Try again", "Login failed. Try again", "Login failed. Try again")
+COPY(ha_save_failed, "Login not saved. Try again", "Login not saved. Try again", "Login not saved. Try again")
+COPY(ha_erase_failed, "Logged out. The saved login couldn't be erased", "Logged out. The saved login couldn't be erased", "Logged out. The saved login couldn't be erased")
+// The entity picker (GLOSSARY "Entity picker", EntityPicker.dc.html): the pinned row, the segments (shown upper case;
+// BUTTON holds button and input_button; ACTIVE and AVAILABLE a media player picker's), the search field's CLEAR and
+// what shows in place of the rows (picker_too_many: Home Assistant's list is past the picker's caps) and under them
+// (picker_search_for_more: more match than the rows shown). The search field's placeholder is search; TRY AGAIN is
+// try_again; the failed line is ha_cant_reach; the logged-out button is ha_log_in. Titles: the label of the row that
+// opened the picker.
+COPY(picker_none, "None", "None", "None")
+COPY(picker_all, "All", "All", "All")
+COPY(picker_script, "Script", "Script", "Script")
+COPY(picker_scene, "Scene", "Scene", "Scene")
+COPY(picker_automation, "Automation", "Automation", "Automation")
+COPY(picker_button, "Button", "Button", "Button")
+COPY(picker_active, "Active", "Active", "Active")
+COPY(picker_available, "Available", "Available", "Available")
+COPY(picker_clear, "Clear", "Clear", "Clear")
+COPY(picker_loading, "Loading…", "Loading…", "Loading…")
+COPY(picker_nothing_matches, "Nothing matches", "Nothing matches", "Nothing matches")
+COPY(picker_empty, "Nothing to choose from in Home Assistant", "Nothing to choose from in Home Assistant", "Nothing to choose from in Home Assistant")
+COPY(picker_log_in_first, "Log in to Home Assistant first", "Log in to Home Assistant first", "Log in to Home Assistant first")
+COPY(picker_too_many, "Too many to list", "Too many to list", "Too many to list")
+COPY(picker_search_for_more, "Search to see more", "Search to see more", "Search to see more")
+// The rows that open a picker (plan 6b, 6c); the simulator's pickers use them now.
+COPY(ha_presence_sensor, "Presence sensor", "Presence sensor", "Presence sensor")
+COPY(ha_runs, "Runs", "Runs", "Runs")
+COPY(ha_media_player, "Media player", "Media player", "Media player")
+// An entity's state on a picker that shows states (presence, light, media player), as Home Assistant names it;
+// another state shows nothing.
+COPY(ha_state_on, "On", "On", "On")
+COPY(ha_state_off, "Off", "Off", "Off")
+COPY(ha_state_playing, "Playing", "Playing", "Playing")
+COPY(ha_state_paused, "Paused", "Paused", "Paused")
+COPY(ha_state_idle, "Idle", "Idle", "Idle")
+COPY(ha_state_standby, "Standby", "Standby", "Standby")
+COPY(ha_state_buffering, "Buffering", "Buffering", "Buffering")
+COPY(ha_state_unavailable, "Unavailable", "Unavailable", "Unavailable")
+COPY(ha_state_unknown, "Unknown", "Unknown", "Unknown")
 // The page under Allmänt with "Börja om" (GLOSSARY "Reset page"), as iOS's "Överför eller återställ".
 COPY(reset, "Återställ", "重設", "Reset")
 COPY(done, "Klar", "完成", "Done")
@@ -227,6 +295,44 @@ COPY(sleep_to, "To", "To", "To")
 COPY(sleep_tap_note, "A tap lights the screen for 30 s.", "A tap lights the screen for 30 s.", "A tap lights the screen for 30 s.")
 COPY(sleep_waits_for_clock, "The schedule starts once the clock is set.", "The schedule starts once the clock is set.", "The schedule starts once the clock is set.")
 COPY(sleep_same_times, "Off from and to are the same, so the screen stays on.", "Off from and to are the same, so the screen stays on.", "Off from and to are the same, so the screen stays on.")
+// Light follow (GLOSSARY "Light follow", "Light follow readout"; LightFollow.dc.html, ScreenBrightness.dc.html):
+// the Brightness page's row and its value, the light follow page's rows, the readout's two labels, the DAY / NIGHT
+// line, the chart's MAX ({0}: the reference max) and the lines under the row or in the panel. follow_stays_at's {0}
+// is the brightness. The Brightness page's label while light follow is on is screen_ceiling.
+COPY(light_follow, "Light follow", "Light follow", "Light follow")
+COPY(follows_light, "Follows light", "Follows light", "Follows light")
+COPY(reference_light, "Reference light", "Reference light", "Reference light")
+COPY(reference_max, "Reference max", "Reference max", "Reference max")
+COPY(screen_floor, "Screen floor", "Screen floor", "Screen floor")
+COPY(screen_ceiling, "Screen ceiling", "Screen ceiling", "Screen ceiling")
+COPY(light_off_screen_off, "Screen off when the light is off", "Screen off when the light is off", "Screen off when the light is off")
+COPY(only_at_night, "Only at night", "Only at night", "Only at night")
+COPY(follow_light, "Light", "Light", "Light")
+COPY(follow_screen, "Screen", "Screen", "Screen")
+COPY(follow_day, "Day", "Day", "Day")
+COPY(follow_night, "Night", "Night", "Night")
+COPY(follow_max, "Max {0}", "Max {0}", "Max {0}")
+COPY(follow_pick_light, "Pick a light and the screen dims with it.", "Pick a light and the screen dims with it.", "Pick a light and the screen dims with it.")
+COPY(follow_light_unavailable, "Light unavailable. The last level is kept.", "Light unavailable. The last level is kept.", "Light unavailable. The last level is kept.")
+COPY(follow_cant_reach, "Can't reach Home Assistant. The last level is kept.", "Can't reach Home Assistant. The last level is kept.", "Can't reach Home Assistant. The last level is kept.")
+COPY(follow_stays_at, "The screen stays at {0} %.", "The screen stays at {0} %.", "The screen stays at {0} %.")
+// The presence sensor (GLOSSARY "Presence sensor", "Stay on while someone is there"; WakeOnPresence.dc.html,
+// Settings.dc.html, Sleep.dc.html, EntityPicker.dc.html): the SCREEN row's and the page's title is ha_presence_sensor;
+// the PRESENCE SENSOR row's state and the picker's state words for on / off (Unknown is ha_state_unknown), the lines
+// under the row (while presence is unknown: the reason, ha_cant_reach / presence_sensor_unavailable in warn or
+// ha_connecting / picker_loading dim, then presence_until_then or presence_until_back) and the Sleep page's switch.
+// presence_not_in_sleep_hours' {0} is sleep_range; presence_turns_off_after's {0} is Screen off after's value (30 s
+// with Never).
+COPY(presence_someone_there, "Someone there", "Someone there", "Someone there")
+COPY(presence_no_one_there, "No one there", "No one there", "No one there")
+COPY(presence_wakes, "The screen wakes when someone comes in.", "The screen wakes when someone comes in.", "The screen wakes when someone comes in.")
+COPY(presence_not_in_sleep_hours, "Not in sleep hours ({0}).", "Not in sleep hours ({0}).", "Not in sleep hours ({0}).")
+COPY(presence_turns_off_after, "It turns off after {0} with no one there, even during a session.", "It turns off after {0} with no one there, even during a session.", "It turns off after {0} with no one there, even during a session.")
+COPY(presence_pick_sensor, "Pick a sensor to wake the screen when someone comes in.", "Pick a sensor to wake the screen when someone comes in.", "Pick a sensor to wake the screen when someone comes in.")
+COPY(presence_sensor_unavailable, "Sensor unavailable", "Sensor unavailable", "Sensor unavailable")
+COPY(presence_until_back, "Until it's back the screen works as without a sensor.", "Until it's back the screen works as without a sensor.", "Until it's back the screen works as without a sensor.")
+COPY(presence_until_then, "Until then the screen works as without a sensor.", "Until then the screen works as without a sensor.", "Until then the screen works as without a sensor.")
+COPY(stay_on_while_occupied, "Stay on while someone is there", "Stay on while someone is there", "Stay on while someone is there")
 COPY(settings_connections, "Connections", "Connections", "Connections")
 COPY(not_connected, "Not connected", "Not connected", "Not connected")
 COPY(settings_system, "System", "System", "System")

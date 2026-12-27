@@ -2,34 +2,39 @@
 
 When the screen is lit and how bright: Settings → SCREEN (Brightness, Auto-dim, Screen off after, Sleep), the session
 screen's hold, alert wakes and the wake overlay. Copied from esp32-music-display's `screen_schedule` (the backlight
-half, at 63816ace); Home Assistant's parts (presence sensor, light follow, `sun.sun`) come with plan 6b. Terms:
+half, at 63816ace), with Home Assistant's parts (presence sensor, light follow, `sun.sun`) from plan 6b. Spec:
+`docs/superpowers/specs/2026-12-25-home-assistant-design.md` "6b". Terms:
 GLOSSARY "Brightness", "Screen timeout", "Sleep schedule", "Sleep hours", "Auto-dim", "Sleep hours only", "Kept on",
-"Alert wake", "Wake overlay", "Wake window", "Level preview", "Backlight curve", "Dim fade", "Presence". Mockups:
-`ScreenBrightness`, `AutoDim`, `Sleep`, `Settings` (SCREEN).
+"Alert wake", "Wake overlay", "Wake window", "Level preview", "Backlight curve", "Follow fade, dim fade", "Presence",
+"Arrival", "Light follow", "Reference light", "Reference max", "Screen floor", "Night", "Sent again". Mockups:
+`ScreenBrightness`, `AutoDim`, `Sleep`, `Settings` (SCREEN), `LightFollow`, `WakeOnPresence`.
 
 ## When the screen is lit
 
 The first rule that applies (spec 6b, esp32-music-display's order):
 
-1. Sleep hours, outside the wake window: off (not with STAY ON WHILE SOMEONE IS THERE and someone there; 6b).
-2. *(6b)* The reference light off at night with *Screen off when the light is off*: off.
-3. The screen timeout has run out (with a presence sensor: counted from when no one is there): off.
-4. An alert wake, until a touch or 30 s: the brightness, never dimmed.
-5. Auto-dim: the dimmed level, faded over 60 s.
-6. The brightness (6b: the level light follow gives).
+0. A vacant room (presence has priority, owner 2026-12-26), outside the wake window: off once Screen off after (30 s
+   with Never) has run from the later of going vacant and the last touch, kept on or not.
+1. Sleep hours, outside the wake window: off (not with STAY ON WHILE SOMEONE IS THERE and someone there).
+2. The reference light off at night with *Screen off when the light is off*, outside the wake window: off.
+3. The screen timeout has run out, outside the wake window: off. With a presence sensor it never runs while someone is
+   there; presence unknown: from the last touch, or from when presence became unknown while lit.
+4. An alert wake, until a touch or 30 s: the brightness, never dimmed (not the followed level).
+5. Auto-dim: the dimmed level of the level below, faded over 60 s.
+6. The level light follow gives, or the brightness with no reference light or none reported yet.
 
-**Kept on:** while the session screen shows, rules 1, 2, 3 and 5 don't apply. Leaving it (‹ HOME) keeps the screen lit
-for the wake window from that touch, so it never goes black under the finger at night.
+**Kept on:** while the session screen shows, rules 1, 2, 3 and 5 don't apply; rule 0 does (a vacant room turns it off,
+and an alert lights it for the alert wake). Leaving it (‹ HOME) keeps the screen lit for the wake window from the last
+touch, so it never goes black under the finger at night.
 
-Worked out every second and on every change; the board is given a level only when it is new, and at each 100 ms step of
-the dim fade.
+Worked out every second and on every change; the board is given a level only when it is new, and at each step of a fade.
 
 ## Rules
 
 - **Brightness** 10–100 % in 5 % steps (default 100). The slider shows its level at once and stores on release; a lost
   release ends the preview 2 s after the last touch.
-- **Screen off after** 30 s, 60 s, 5 min, 10 min, 60 min, 120 min, Never (default Never: always on). A stepper in the
-  SCREEN list, stored at once.
+- **Screen off after** 30 s, 60 s, 5 min, 10 min, 60 min, 120 min, Never (default Never: always on; a vacant room
+  still turns it off after 30 s). A stepper in the SCREEN list, stored at once.
 - **Auto-dim**: DIM AFTER Never (default), 15 s, 30 s, 60 s, 5 min, 10 min; DIM BY 25 %, 50 %, 75 % of the brightness,
   or Lowest (5 %, the default); rounded down to 5 %, never below 5 %, always a step below the brightness. SLEEP HOURS
   ONLY dims only in the sleep hours. The page's line says what will happen: "Fades to 35 % over a minute.", "The
@@ -39,53 +44,150 @@ the dim fade.
   23:00–07:00). The row reads `23:00–07:00` or `Off`. While the clock is not set the screen counts as on ("The schedule
   starts once the clock is set."); equal times keep it on. A schedule that puts now into the sleep hours opens the
   wake window first, so the page doesn't go black while it is set.
-- **The sleep hours beginning** (OFF FROM, or the clock first set inside them) while the screen is lit keep it for
-  the wake window from the last touch, so it never goes black under a moving finger (new here: esp32-music-display
-  goes dark at once). A start inside the sleep hours is dark at once.
+- **Never black under a finger:** whenever a lit screen stops being due on (the sleep hours begin or the clock is
+  first set inside them, the light starts to keep it off, STAY ON WHILE SOMEONE IS THERE turned off or the sensor
+  cleared in the sleep hours, ‹ HOME from the session screen), it stays lit for the wake window from the last touch
+  (new here: esp32-music-display did this for the light only). A start inside the sleep hours is dark at once.
 - **HOME's first show** counts as the last touch: the boot and a Wi-Fi join may take longer than a short Screen off
   after.
 - **A touch on a dark screen** only wakes it: the wake overlay (black, on LVGL's top layer) takes the press; the finger
   must lift before anything else takes a touch. A touch on a dimmed screen undims it and still acts.
 - **Alert wakes**: the session's rest running out; a reminder or heads-up banner that comes up by itself on HOME,
   outside the sleep hours.
-- **Dark wakes bright**: a touch or an alert lights a dark screen at the brightness at once, no fade.
+- **Dark wakes bright**: a touch or an alert lights a dark screen at once, no fade: an alert at the brightness, a touch
+  at the level of rules 5 and 6 (with light follow the followed level: the screen floor while the light is off at
+  night).
 - **The backlight curve** (owner on esp32-music-display, 2026-12-25): each level becomes the LED's power on a 2.2
   curve above 5 %; the LEDC runs at 11 bits and 25 kHz so the dim fade's steps stay under 1.5 % of the light.
 - The rules start at the first HOME: the boot screen and the first-run setup stay at full brightness. A safe start
   never starts them.
 - Every value is the device's own (NVS `display`), never a record: the web app never sets the screen (REQUIREMENTS
-  Y11; spec 6b "Settings"). None of the writes is checked (as esp32-music-display): a failed one lasts until a restart.
+  Y11; spec 6b "Settings"). The screen settings' writes are not checked (as esp32-music-display): a failed one lasts until
+  a restart. A failed write of the Home Assistant choices is logged; they stay in use until a restart.
+
+## Light follow
+
+The screen dims with a Home Assistant light or light group, the reference light (REQUIREMENTS A5–A8; GLOSSARY "Light
+follow"). It is on while a reference light is chosen and Home Assistant is logged in.
+
+- **Formula:** `screen = floor + min(light / reference max, 1) × (brightness − floor)`, to the nearest 5 %.
+- **Ceiling and floor:** the screen ceiling is the brightness itself. The screen floor (default 10 %) is never above it.
+- **Light level:** the light's brightness in percent; on without a level counts as 100 %. A group reports the mean of
+  its lamps that are on.
+- **Night:** `sun.sun` is `below_horizon`; any other state, or none, is day.
+- **Light off:** by day the brightness. At night the screen is off (*Screen off when the light is off*, default on), or
+  at the screen floor with the toggle off. STAY ON WHILE SOMEONE IS THERE does not override this; kept on does.
+- **Follow fade:** a new level fades over 1 s (`kFollowFadeMs`), also with auto-dim set; going dark doesn't fade.
+  Auto-dim dims from the followed level.
+- **Turning on** is an arrival (not when sent again). The light going off (or sunset) just after a touch keeps the
+  wake window from that touch.
+- **Light unavailable or unknown, Home Assistant connecting or unreachable:** the last level is kept.
+- **Logged out:** as without a light (the brightness, never rule 2). The choice is kept.
+
+## Presence
+
+Whether someone is in the room, from the presence sensor: a binary sensor with device class `occupancy`, `presence` or
+`motion` (GLOSSARY "Presence"). `on` is occupied, `off` is vacant. Only a real `off` turns the screen off.
+
+- **Priority** (owner 2026-12-26): a vacant room turns the screen off after Screen off after, also during a session
+  (rule 0). With Never: after 30 s.
+- **Unknown:** no sensor, none reported yet, the sensor `unavailable` or `unknown`, or Home Assistant not connected
+  (connecting, unreachable, logged out). Never taken as vacant, and no last state is kept: the screen works as without
+  a sensor (screen timeout, sleep hours, auto-dim, the session hold). The timeout counts from the last touch, or from
+  when presence became unknown while lit, so it never goes dark at once.
+- **A dark screen when a vacant room's presence becomes unknown** stays dark until a touch or an arrival (the
+  reference light turned on), also with Never or kept on. An alert still lights it for the alert wake.
+- **Connected again**, presence stays unknown until the sensor's state comes (sent again: it changed meanwhile) or
+  the quiet window (`kHaQuietMs`, 3 s) ends; then the last state counts (unchanged: HaService sends again only states
+  that changed). So an `on` from before the dropout never lights a room the person left meanwhile. A vacancy counts
+  from that moment on a lit screen, and from the last touch on a dark one.
+- **Arrival:** turning occupied (from vacant or unknown, not when sent again) counts as a touch for the screen timeout,
+  so the screen wakes. Where auto-dim applies and there was no touch for DIM AFTER, it wakes dimmed. Not in the sleep
+  hours unless STAY ON WHILE SOMEONE IS THERE, and not while the light keeps the screen off.
+- **Alert in a vacant room:** the alert wake lights the screen (the brightness until a touch, at most 30 s).
+- **STAY ON WHILE SOMEONE IS THERE:** the sleep hours give way while the sensor says someone is there (default off).
+
+## Sent again and Home Assistant's status
+
+- `ScreenService` takes a `HaConnection`. The app reads the Home Assistant choices (`read_ha_choices`, NVS `display`)
+  and hands them to `set_watched` at start and on each change; the service never stores them. It watches the presence
+  sensor, the reference light and, while a light is set, `sun.sun` as watcher `display`; a choice changed or cleared
+  stops its watch.
+- **Sent again** states (`is_resent`) are values, never an arrival.
+- Home Assistant's status is read on the 1 s tick and in each entity callback. Logged out drops the last states; a
+  login starts again from fresh ones.
+
+## Pages
+
+- **SCREEN rows** (SETTINGS): `Brightness` (the percent, or `Follows light` while light follow is on), `Auto-dim`,
+  `Screen off after`, `Sleep`, `Presence sensor` (the sensor's name, or `Off`).
+- **Brightness:** the slider. While light follow is on its number is labelled `SCREEN CEILING`. Once Home Assistant is
+  logged in (unreachable too) the `Light follow` row (the light's name, or `Off`) opens the light follow page
+  (`ScreenBrightness.dc.html`).
+- **Light follow** (`LightFollow.dc.html`): REFERENCE LIGHT (the entity picker, `kLightDomains`, `None` pinned: light
+  follow off), REFERENCE MAX (1–100, default 70, previewed while it moves, stored on release), SCREEN FLOOR and SCREEN
+  CEILING (10–100 in 5 % steps; the floor is never stored above the ceiling, the ceiling is the brightness), *Screen
+  off when the light is off* with `Only at night`, and the panel: the readout `LIGHT 35 % → SCREEN 60 %` (`OFF` / `ON`
+  in place of a number, `–` with no level yet), DAY / NIGHT while the toggle is on, the chart, and one warn line when
+  the level is kept (the light unavailable, Home Assistant unreachable). A light that can only be on or off has no
+  REFERENCE MAX and no chart. No light: one line. Logged out: the row, `Log in to Home Assistant first` and the level
+  the screen stays at. It redraws in place on the light's changes and Home Assistant's status.
+- **Presence sensor** (`WakeOnPresence.dc.html`; renamed from Wake on presence, UX review 2026-12-26: the sensor also
+  turns the screen off, and that comes first): the PRESENCE SENSOR row (the name or `None`; at its right `Someone
+  there`, `No one there`, or `Unknown` dim) opens the entity picker (presence binary sensors, each as `Someone there` /
+  `No one there`, `None` pinned). With a known presence the lines under it: `The screen wakes when someone comes in.`,
+  `Not in sleep hours (23:00–07:00).` (sleep schedule on, Stay on while someone is there off), `It turns off after 10
+  min with no one there, even during a session.` (30 s with Never). Unknown shows only why and that the screen works as
+  without a sensor: `Sensor unavailable` (warn; also for `unknown`) + `Until it's back …`, `Can't reach Home
+  Assistant` (warn) + `Until then …`, `Connecting` or, before the sensor's first state, `Loading…` (dim) + `Until then
+  …`. No sensor: `Pick a sensor to wake the screen when someone comes in.` Logged out: the name kept, `Log in to Home
+  Assistant first` and `Until then the screen works as without a sensor.` It redraws in place.
+- **Sleep:** `Stay on while someone is there` shows only with a presence sensor (kept while logged out).
+- **The app** (`ScreenSettingsController`) writes each pick to the choices and hands them to `set_watched`; the picker
+  opens over the page on show, its LOG IN opens the Home Assistant page.
 
 ## Stored values (NVS namespace `display`)
 
 | Key | Value |
 | --- | --- |
 | `brightness_pct` | 10–100 (default 100) |
-| `timeout_s` | 30, 60, 300, 600, 3600, 7200 or 0 = always on (default 0) |
+| `timeout_s` | 30, 60, 300, 600, 3600, 7200 or 0 = Never (default 0) |
 | `auto_dim_s` | 0 = never, 15, 30, 60, 300, 600 (default 0) |
 | `auto_dim_by_pct` | 25, 50, 75 or 0 = lowest (default 0) |
 | `dim_sleep_only` | SLEEP HOURS ONLY, `1` / `0` (default 0) |
 | `enabled`, `off_minute`, `on_minute` | the sleep schedule (defaults 0, 1380, 420) |
 | `on_if_occupied` | STAY ON WHILE SOMEONE IS THERE (default 0; its row with a sensor, 6b) |
+| `rel_least` | screen floor, 10–100 (default 10) |
+| `rel_light_off` | Screen off when the light is off, `1` / `0` (default 1) |
+| `presence_entity`, `presence_name` | the presence sensor (empty = none; until `ha_settings`, 6c) |
+| `rel_light`, `rel_light_name` | the reference light (empty = none; until `ha_settings`, 6c) |
+| `rel_strongest` | reference max, 1–100 (default 70; until `ha_settings`, 6c) |
 
 Any other stored value reads as the default. `erase-user-data` erases the namespace.
 
 ## Files
 
 `firmware/components/display/`: `model/` (display_brightness, display_schedule, screen_timeout, presence,
-display_settings, option_step), `service/screen_service` (`ScreenService`, `ScreenControl`), `ui/screen_views.h` +
-`screen_view_copy.cpp` (texts, host-tested), `ui/screen_pages` (LVGL). `board/model/backlight_curve`,
+display_settings, option_step, relative_brightness, ha_choices), `service/screen_service` (`ScreenService`,
+`ScreenControl`), `ui/` (screen_views.h, light_follow_views.h, presence_views.h and their `*_view_copy.cpp` texts,
+host-tested; screen_pages, light_follow_page, presence_sensor_page in LVGL). `board/model/backlight_curve`,
 `board::set_backlight_level`. App: `screen_settings_controller`, `wake_overlay`, the session controller (kept on, rest
-end), the HOME controller (banner wake), `AppPorts::screen`. Host tests `tests/host/display/`, `board/`, `shared/setting_test.cpp`.
+end), the HOME controller (banner wake), `AppPorts::screen`, `AppPorts::display_store`. Host tests
+`tests/host/display/`, `board/`, `shared/setting_test.cpp`; sim `sim/scenarios/sim_scenarios_display.cpp`.
 
-## What plan 6b adds
+## Log lines
 
-- The presence sensor: its picker (`Wake on presence`), the entity watch calling `ScreenService::apply_presence_state`
-  and `set_has_presence_sensor`, `is_presence_sensor`, the STAY ON WHILE SOMEONE IS THERE row on the Sleep page.
-- Light follow: `relative_brightness`, the light and `sun.sun` watches, rule 2, the follow fade (1 s), the screen floor
-  (`rel_least`, `rel_light_off`), `get_undimmed_pct` from the light, the Brightness page's `Light follow` row and the
-  light follow page; the Brightness row's `Follows light`.
-- `HaConnection&` as ScreenService's first argument.
+All start `screen:`.
+
+- Backlight: `backlight on 60%`, `backlight off`, `light off at night, backlight off`, `dimming to 35%`, `alert wake`,
+  `kept on`, `no longer kept on`.
+- Presence: `presence sensor set`, `no presence sensor`, `presence vacant, backlight 60%` (occupied, unknown),
+  `presence sensor unavailable, presence unknown`, `Home Assistant connected, presence occupied`,
+  `Home Assistant not connected, presence unknown`, `Home Assistant logged out, no presence or light until a login`.
+- Light: `light follow, reference max 70%`, `no light follow`, `light reports 35%`, `light unavailable, level kept`,
+  `night`, `day`, `light 35%, level 60%` (once a follow fade lands).
+- Settings pages: `brightness 60%`, `screen floor 15%`, `reference light set`, `no reference light`,
+  `Home Assistant choices not saved`.
 
 ## Sim scenarios
 
@@ -93,10 +195,25 @@ end), the HOME controller (banner wake), `AppPorts::screen`. Host tests `tests/h
 `display.auto_dim`, `display.auto_dim.never`, `display.auto_dim.off_first`, `display.auto_dim.sleep_off`,
 `display.sleep`, `display.sleep.off`, `display.sleep.clock_not_set`, `display.dark`, `display.session_kept_on` (a
 rest past Screen off after in the sleep hours stays lit, one alert wake, ‹ HOME lets go: lit 30 s, then dark),
-`display.banner_wakes`, `display.banner_sleep_hours`; walk `display.wake_overlay`.
+`display.banner_wakes`, `display.banner_sleep_hours`, `display.settings_rows.follows`,
+`display.brightness.light_follow`, `display.brightness.follows`, `display.light_follow` and its states (`above_max`,
+`night_off`, `day_off`, `unavailable`, `unreachable`, `on_off`, `on_off_unavailable`, `no_light`, `logged_out`, `picker`, `picked`, `slide`);
+`display.settings_rows.presence`, `display.presence_sensor` and its states (`vacant`, `never`, `screen_never_off`,
+`unavailable`, `unreachable`, `logged_out`, `picker`, `picked`), `display.sleep.stay_on`; the owner's presence rule,
+timed on the demo sensor: `display.presence.vacant_beats_session.before` / `.vacant_beats_session` and
+`display.presence.arrival.before` / `.arrival.lit_60` (on the session screen), `.unknown_falls_back`, `.ha_drop`,
+`.only_real_off`; walk `display.wake_overlay`.
 
 ## For the owner
 
+Open; each stands as built until the owner says otherwise.
+
+- The light off turns the screen off only at night (`sun.sun`), not at any hour (provisional, spec 6b pick 1; A6).
+- With Home Assistant unreachable, light follow keeps the last level for as long as it takes; no fallback to the
+  brightness after some minutes (provisional, pick 4).
+- With Screen off after on Never, a vacant room goes dark after 30 s. Right span?
+- The light follow readout says `OFF` / `ON` in capitals (the readout's font has capitals and figures only). `Off` needs
+  a font rebuild.
 - At Brightness 10 % auto-dim's lowest level (5 %) is barely darker on the backlight curve (5.15 % against 5.00 % of
   the LED's power; 15 %: 5.67 %). The page still says "Fades to 5 %". The same constants as esp32-music-display:
   raise the brightness floor, or lower the lowest level?

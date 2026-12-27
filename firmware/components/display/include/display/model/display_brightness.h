@@ -1,6 +1,6 @@
 // Copied from esp32-music-display components/screen_schedule/include/screen_schedule/model/display_brightness.h at
 // 63816ace; changed: namespace display; the texts are the copy table's (display/ui/screen_views.h), so the option
-// lists hold numbers only; no follow fade yet (light follow, plan 6b); step_auto_dim_s and step_dim_by_pct for the
+// lists hold numbers only; step_auto_dim_s and step_dim_by_pct for the
 // Auto-dim page's steppers.
 #pragma once
 
@@ -28,6 +28,11 @@ inline constexpr int32_t kAutoDimPct = 5;
 // every kDimFadeStepMs: small enough that no step shows (at most 1.5 % of the light, at the dark end).
 inline constexpr int64_t kDimFadeMs = 60'000;
 inline constexpr uint32_t kDimFadeStepMs = 100;
+
+// The follow fade (GLOSSARY "Follow fade, dim fade"): the screen goes to a new level light follow gave it over this
+// long, one step every kFollowFadeStepMs.
+inline constexpr int64_t kFollowFadeMs = 1'000;
+inline constexpr uint32_t kFollowFadeStepMs = 30;
 
 // DIM BY: how much of the brightness auto-dim takes away, in the stepper's order (− dims less, + more); 0 = down to
 // the lowest level, kAutoDimPct (Lowest, the default).
@@ -67,10 +72,18 @@ int32_t to_dimmed_pct(int32_t brightness_pct, int32_t dim_by_pct);
 // the level into the LED's power, so the light falls fast while bright and slowly near the dark end.
 float to_dim_fade_pct(float from_pct, int32_t to_pct, int64_t elapsed_ms, int64_t length_ms = kDimFadeMs);
 
+// The screen timeout that applies, in seconds (0 = none): a vacant room (the sensor's real "off") always has one, even
+// while kept on: Screen off after, or kWakeWindowMs with Never (owner 2026-12-26: presence has priority, no need to
+// keep the screen on with no one there); otherwise Screen off after, none while kept on (the session hold). Occupied:
+// to_timeout_idle_ms stops it.
+int32_t to_applied_timeout_s(Presence presence, int32_t timeout_s, bool is_kept_on);
+
 // The backlight's level now (the dim fade's end while it runs), the first rule that applies: 0 in the schedule's off
-// hours (is_due_on false) outside the wake window; 0 after the screen timeout, counted as to_timeout_idle_ms says
-// (presence); to_dimmed_pct after auto_dim_s without a touch (with is_dim_in_sleep_hours_only, only while
-// is_sleep_hours: lit by presence or the wake window); else the chosen brightness. touch_idle_ms: since the last touch,
+// hours (is_due_on false) outside the wake window; 0 after the screen timeout (settings.timeout_s, as
+// to_applied_timeout_s gives it: a vacant room's applies even while kept on), counted as to_timeout_idle_ms says
+// (presence), outside the wake window; to_dimmed_pct after auto_dim_s without a touch (with
+// is_dim_in_sleep_hours_only, only while is_sleep_hours: lit by presence or the wake window); else the chosen
+// brightness. touch_idle_ms: since the last touch,
 // or since someone arrived (ScreenService counts an arrival as a touch for the timeout); presence_ms: how long presence
 // has been what it is now (to_timeout_idle_ms); dim_idle_ms: what auto-dim counts, when not touch_idle_ms (an arrival
 // wakes the screen at the dim level; only a touch or an alert brings back the brightness).
