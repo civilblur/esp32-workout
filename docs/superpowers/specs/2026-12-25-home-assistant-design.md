@@ -277,7 +277,9 @@ within a round trip, and with the server down SNTP carries on (D3). The web app 
   paired and the link is up; reconnects 1, 2, 4, 8, 16, then 30 s; link up → a try after 1 s. A `changes` with N above
   the pull cursor → `SyncService::sync_now()`, or, during a cycle, one more pull after it. 401 or close 4401 → the
   channel stops until the next pairing and calls `sync_now()` so the sync reads the 401 (NOT PAIRED). Its
-  `server_time_ms` goes to the clock like a reply's. Cost: an 8 KB PSRAM task stack, a 1 KB receive buffer, one lwIP
+  `server_time_ms` does not go to the clock (6d-5 security review: an unchecked socket message would pass the database
+  and server-proof gate); the pull it starts brings the time. A notice during a sync backoff waits for the retry; the
+  channel's own backoff starts over only after a connection stayed open 30 s. Cost: an 8 KB PSRAM task stack, a 1 KB receive buffer, one lwIP
   socket (~1–2 KB internal); no TLS on the LAN.
 - **Web** (`src/api/stream.ts`): opens when logged in, reconnects 1 → 30 s, closes on logout; a `changes` with N above
   the replica's cursor runs the replica's pull. Down → the replica pulls as it does now.

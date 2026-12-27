@@ -157,7 +157,7 @@ void AppController::start_normal() {
   link_server_clock(ports_.sync, ports_.clock);
   ports_.sync.start();
   if (ports_.changes != nullptr) {
-    link_changes_channel(*ports_.changes, ports_.sync, ports_.clock);
+    link_changes_channel(*ports_.changes, ports_.sync);
     ports_.changes->log = [this, alive](std::string_view line) {
       if (!alive.expired()) log(line);
     };

@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <memory>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "fakes/fake_ws_client.h"
@@ -26,7 +25,6 @@ struct Rig {
   sync_test::SyncRig sync;
   FakeWsClient ws;
   std::vector<std::string> lines;
-  std::vector<std::pair<int64_t, int64_t>> times;
   std::unique_ptr<server_sync::ChangesChannel> channel;
   bool is_target_gone = false;
 
@@ -38,9 +36,6 @@ struct Rig {
           return is_target_gone ? std::nullopt : sync.service->get_channel_target();
         });
     channel->log = [this](std::string_view line) { lines.emplace_back(line); };
-    channel->on_server_time = [this](int64_t unix_ms, int64_t round_trip_ms) {
-      times.emplace_back(unix_ms, round_trip_ms);
-    };
     sync.service->on_pairing_changed = [this](bool is_paired) {
       if (is_paired) {
         channel->on_paired();
@@ -99,16 +94,15 @@ TEST_CASE("changes.opens_with_the_token_as_bearer") {
   }
 }
 
-TEST_CASE("changes.a_message_above_the_cursor_pulls_and_passes_the_time_on") {
+TEST_CASE("changes.a_message_above_the_cursor_pulls") {
   Rig rig;
   rig.open_channel();
   rig.sync.add_web(1, 1);
   const size_t pulls = rig.count_pulls();
-  rig.ws.receive(make_message(rig.sync.server.get_last_change_no(), 1798106409000));
+  rig.ws.receive(make_message(rig.sync.server.get_last_change_no()));
   rig.sync.advance(3'000);
   CHECK(rig.count_pulls() == pulls + 1);
   CHECK(rig.sync.get_marks().pull_cursor == rig.sync.server.get_last_change_no());
-  CHECK(rig.times == std::vector<std::pair<int64_t, int64_t>>{{1798106409000, 0}});
 }
 
 TEST_CASE("changes.a_broken_message_is_ignored") {
@@ -119,7 +113,6 @@ TEST_CASE("changes.a_broken_message_is_ignored") {
   rig.sync.advance(3'000);
   CHECK(rig.has_line("changes channel: bad message"));
   CHECK(rig.count_pulls() == pulls);
-  CHECK(rig.times.empty());
 }
 
 TEST_CASE("changes.4401 stops the channel and syncs") {

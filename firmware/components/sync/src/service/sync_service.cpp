@@ -114,6 +114,7 @@ void SyncService::note_server_changes(int64_t change_no) {
     noted_change_no_ = change_no;  // the newest: compared with the cursor when the cycle ends
     return;
   }
+  if (is_backing_off_) return;  // the scheduled retry pulls it: notices must not end a backoff
   sync_now();
 }
 
@@ -573,6 +574,7 @@ void SyncService::reject() {
   status_.is_rejected = true;  // the token stays until a new pairing
   refresh_waiting();
   announce();
+  if (on_pairing_changed) on_pairing_changed(false);
 }
 
 void SyncService::end_cycle(SyncState state, std::string_view code) {

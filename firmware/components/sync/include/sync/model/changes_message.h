@@ -14,7 +14,7 @@ inline constexpr size_t kChangesMessageMaxBytes = 256;  // the server never send
 
 struct ChangesMessage {
   int64_t change_no;       // the server's newest change number
-  int64_t server_time_ms;  // the server's clock as the message left
+  int64_t server_time_ms;  // the server's clock as the message left; the device's clock does not take it
 };
 
 // {"type":"changes","change_no":N,"server_time_ms":T}, N >= 0 and T > 0 whole numbers; anything else: nothing.

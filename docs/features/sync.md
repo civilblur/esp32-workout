@@ -76,10 +76,12 @@ goes from under a finger. STATS and ROUTINES are built again only when what they
 `ChangesChannel` over a second `shared::EspWsClient` (GLOSSARY "Changes channel"): `ws://<server address>/api/v1/stream`
 with the device token as bearer, on its own task, so nothing waits for it (D3). It runs while the device is paired and
 the link is up; never in a safe start. Link up: a try after 1 s; a drop or a refusal: again after 1, 2, 4, 8, 16, then
-30 s, and a message starts them over. A message's `change_no` above the pull cursor runs a cycle (during a cycle: one
-more after it, unless that cycle pulled as far); its `server_time_ms` goes to the clock with no round trip. A 401 on
-the upgrade or a close 4401 stops it until the next pairing and runs a cycle, which reads the 401 (NOT PAIRED).
-Unpairing or a new address closes it. Its two frame buffers are `EspWsClient`'s (4100 bytes each, in PSRAM).
+30 s, and a connection that stays open 30 s starts them over. A message's `change_no` above the pull cursor runs a
+cycle (during a cycle: one more after it, unless that cycle pulled as far; during a backoff: none, the scheduled retry
+pulls it). Its `server_time_ms` is not used: the clock takes the server's time only from a checked sync reply
+("Server time"). A 401 on the upgrade or a close 4401 stops it until the next pairing and runs a cycle, which reads the
+401 (NOT PAIRED). Unpairing, a new address or a refused token closes it, and a message that still arrives then is
+ignored. Its two frame buffers are `EspWsClient`'s (4100 bytes each, in PSRAM).
 
 ## Server time
 

@@ -15,7 +15,7 @@ constexpr int32_t kUnauthorized = 401;
 ChangesChannel::ChangesChannel(shared::WsClient& ws, SyncService& sync, shared::Scheduler& scheduler,
                                std::function<std::optional<ChannelTarget>()> get_target)
     : ws_(ws), sync_(sync), scheduler_(scheduler), get_target_(std::move(get_target)) {
-  ws_.on_socket_opened = [this] { write_log("changes channel: open"); };
+  ws_.on_socket_opened = [this] { apply_opened(); };
   ws_.on_text_received = [this](std::string_view text) { apply_text(text); };
   ws_.on_socket_closed = [this](int32_t close_code) {
     write_log("changes channel: closed " + std::to_string(close_code));
@@ -73,6 +73,7 @@ void ChangesChannel::connect() {
   std::optional<ChannelTarget> target = get_target_();
   if (!target) return;
   is_socket_started_ = true;
+  ++socket_number_;
   ws_.start_socket(std::move(target->url), std::move(target->token));
 }
 
@@ -80,6 +81,7 @@ void ChangesChannel::close_socket() {
   ++schedule_number_;
   if (!is_socket_started_) return;
   is_socket_started_ = false;
+  ++socket_number_;
   ws_.stop_socket();
 }
 
@@ -92,19 +94,28 @@ void ChangesChannel::schedule_connect() {
   });
 }
 
+// Only a connection that stays starts the backoff over: one that drops at once keeps backing off.
+void ChangesChannel::apply_opened() {
+  write_log("changes channel: open");
+  scheduler_.post_delayed_job(kChannelStableOpenMs,
+                              [this, alive = std::weak_ptr<bool>(alive_), number = socket_number_] {
+                                if (!alive.expired() && number == socket_number_) attempt_count_ = 0;
+                              });
+}
+
 void ChangesChannel::apply_text(std::string_view text) {
+  if (!get_target_()) return;  // no longer paired: whatever still arrives is nobody's
   const std::optional<ChangesMessage> message = parse_changes_message(text);
   if (!message) {
     write_log("changes channel: bad message");
     return;
   }
-  attempt_count_ = 0;
-  if (on_server_time) on_server_time(message->server_time_ms, 0);  // first: what the pull stores is timed by it
   sync_.note_server_changes(message->change_no);
 }
 
 void ChangesChannel::apply_finished(bool is_token_refused) {
   is_socket_started_ = false;
+  ++socket_number_;
   if (is_token_refused) {
     is_token_refused_ = true;
     ++schedule_number_;

@@ -3,7 +3,8 @@
 // change number the server is at, so sync pulls at once. It runs from start() while the device is paired and the link
 // is up, and nothing waits for it (D3): without it the scheduled cycle carries on. A drop or a refusal is tried again
 // after kChannelReconnectDelaysMs; a refused token (401 on the upgrade, or close 4401) stops it until the next pairing
-// and has sync ask the server, which reads the 401. Feature doc: docs/features/sync.md.
+// and has sync ask the server, which reads the 401. A message only says how far the server is: its time never reaches
+// the clock (the pull's reply brings the time, checked). Feature doc: docs/features/sync.md.
 //
 // Logs only its four short lines: never the URL, the server's address or the token.
 
@@ -22,8 +23,10 @@
 
 namespace server_sync {
 
-// The waits before reconnects 1, 2, 3 …; a message starts them over. Link up: the first.
+// The waits before reconnects 1, 2, 3 …; a connection open for kChannelStableOpenMs starts them over. Link up: the
+// first.
 inline constexpr std::array<uint32_t, 6> kChannelReconnectDelaysMs = {1000, 2000, 4000, 8000, 16000, 30000};
+inline constexpr uint32_t kChannelStableOpenMs = 30'000;  // one server ping interval
 inline constexpr int32_t kChannelRevokedCloseCode = 4401;
 
 class ChangesChannel {
@@ -41,14 +44,13 @@ class ChangesChannel {
   void on_paired();    // a new pairing: connects with its target, also after a refused token
   void on_unpaired();  // the token or the address is gone: closes
 
-  // Each message's server time, for the clock (round trip 0: it has none).
-  std::function<void(int64_t unix_ms, int64_t round_trip_ms)> on_server_time;
   std::function<void(std::string_view)> log;
 
  private:
   void connect();
   void close_socket();  // and drops a waiting reconnect
   void schedule_connect();
+  void apply_opened();
   void apply_text(std::string_view text);
   void apply_finished(bool is_token_refused);
   void write_log(std::string_view line) const;
@@ -62,7 +64,8 @@ class ChangesChannel {
   bool is_link_up_ = false;
   bool is_token_refused_ = false;  // until on_paired()
   bool is_socket_started_ = false;
-  size_t attempt_count_ = 0;       // reconnects since the last message, for backoff
+  size_t attempt_count_ = 0;       // reconnects since the last stable connection, for backoff
+  uint32_t socket_number_ = 0;     // moves as a socket starts and ends: names the one still open
   uint32_t schedule_number_ = 0;   // a scheduled connect whose number is no longer this one does nothing
 };
 

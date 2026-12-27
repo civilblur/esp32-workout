@@ -10,11 +10,9 @@ namespace app {
 void link_server_clock(server_sync::SyncService& sync, local_time::ClockService& clock);
 void unlink_server_clock(server_sync::SyncService& sync);
 
-// The changes channel: its message's time to the clock as a reply's (ruling R2: round trip 0, no database id to check;
-// the clock's own guards still apply), and a new or ended pairing to the channel. Link before channel.start(); unlink
-// stops the channel.
-void link_changes_channel(server_sync::ChangesChannel& channel, server_sync::SyncService& sync,
-                          local_time::ClockService& clock);
+// The changes channel: a new or ended pairing to the channel. Not the clock: a message's time is not checked against
+// the database, so only the pull it starts brings time. Link before channel.start(); unlink stops the channel.
+void link_changes_channel(server_sync::ChangesChannel& channel, server_sync::SyncService& sync);
 void unlink_changes_channel(server_sync::ChangesChannel& channel, server_sync::SyncService& sync);
 
 }  // namespace app

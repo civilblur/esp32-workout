@@ -61,7 +61,7 @@ TEST_CASE("app.changes_channel_link") {
   FakeWsClient ws;
   server_sync::ChangesChannel channel{ws, *rig.sync.service, rig.sync.scheduler,
                                       [&rig] { return rig.sync.service->get_channel_target(); }};
-  app::link_changes_channel(channel, *rig.sync.service, rig.clock_service);
+  app::link_changes_channel(channel, *rig.sync.service);
   channel.start();
   channel.set_link_up(true);
   rig.sync.advance(1'000);
