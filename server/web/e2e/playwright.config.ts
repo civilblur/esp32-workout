@@ -31,13 +31,21 @@ export default defineConfig({
           dependencies: [name],
           use: { ...use, reducedMotion: 'no-preference' as const },
         },
+        // After both, on the same server: it puts the records it needs back itself.
+        {
+          name: `${name}-session`,
+          testMatch: 'session.spec.ts',
+          dependencies: [`${name}-motion`],
+          use: { ...use, reducedMotion: 'reduce' as const },
+        },
       ];
     }),
-    // Its own sizes and its own Chromium (with scrollbars), on the desktop server after the motion spec seeded it.
+    // Its own sizes and its own Chromium (with scrollbars), on the desktop server after the motion spec seeded it and
+    // the session spec logged on it.
     {
       name: 'layout',
       testMatch: 'layout.spec.ts',
-      dependencies: ['desktop-motion'],
+      dependencies: ['desktop-session'],
       use: { baseURL: `http://127.0.0.1:${SIZES[0].port}` },
     },
   ],

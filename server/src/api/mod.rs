@@ -2,11 +2,13 @@ use crate::auth::LoginLimiter;
 use crate::clock::Clock;
 use crate::error::ApiError;
 use crate::pairing::Pairing;
-use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES};
+use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES, MAX_PICTURE_BYTES};
 use crate::store::Store;
 use axum::Router;
-use axum::extract::DefaultBodyLimit;
-use axum::http::StatusCode;
+use axum::extract::{DefaultBodyLimit, State};
+use axum::http::{HeaderValue, StatusCode};
+use axum::middleware::map_response_with_state;
+use axum::response::Response;
 use axum::routing::{delete, get, post};
 use std::sync::{Arc, Mutex};
 
@@ -14,6 +16,7 @@ pub mod accounts;
 pub mod extract;
 pub mod health;
 pub mod pairing;
+pub mod pictures;
 pub mod records;
 pub mod stats;
 pub mod sync;
@@ -64,6 +67,14 @@ async fn method_not_allowed() -> ApiError {
     )
 }
 
+/// The web app counts against the server's clock (GLOSSARY "Server time"), so every reply carries it.
+async fn server_time(State(state): State<AppState>, mut reply: Response) -> Response {
+    reply
+        .headers_mut()
+        .insert("x-server-time-ms", HeaderValue::from(state.clock.now_ms()));
+    reply
+}
+
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/health", get(health::health))
@@ -105,6 +116,11 @@ pub fn router(state: AppState) -> Router {
             post(records::write).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
         )
         .route(
+            "/api/v1/pictures",
+            post(pictures::upload).layer(DefaultBodyLimit::max(MAX_PICTURE_BYTES)),
+        )
+        .route("/api/v1/pictures/{id}", get(pictures::read))
+        .route(
             "/api/v1/ha-options",
             get(sync::get_ha_options)
                 .put(sync::put_ha_options)
@@ -117,5 +133,7 @@ pub fn router(state: AppState) -> Router {
         .fallback(web::fallback)
         // After the routes: it covers only those already added.
         .method_not_allowed_fallback(method_not_allowed)
+        // Last, so it is outermost and covers the fallbacks too.
+        .layer(map_response_with_state(state.clone(), server_time))
         .with_state(state)
 }

@@ -35,8 +35,8 @@ async function rejection(promise: Promise<unknown>): Promise<ApiError> {
 test('setup, then me', async () => {
   await expect(api.health()).resolves.toMatchObject({ ok: true });
   await expect(api.setupStatus()).resolves.toEqual({ needs_setup: true });
-  await expect(api.setup({ ...OWNER, setup_token: SETUP_TOKEN })).resolves.toEqual({ username: 'owner' });
-  await expect(api.me()).resolves.toEqual({ username: 'owner' });
+  await expect(api.setup({ ...OWNER, setup_token: SETUP_TOKEN })).resolves.toEqual({ username: 'owner', expires_at_ms: expect.any(Number) });
+  await expect(api.me()).resolves.toEqual({ username: 'owner', expires_at_ms: expect.any(Number) });
   await expect(api.setupStatus()).resolves.toEqual({ needs_setup: false });
 });
 
@@ -104,7 +104,7 @@ test('password change and account removal', async () => {
   await expect(api.accounts()).resolves.toEqual(['guest', 'owner']);
   await api.changePassword({ current_password: 'secret1', new_password: 'secret2' });
   await expect(newClient().login(OWNER)).rejects.toMatchObject({ code: 'bad_login' });
-  await expect(newClient().login({ ...OWNER, password: 'secret2' })).resolves.toEqual({ username: 'owner' });
+  await expect(newClient().login({ ...OWNER, password: 'secret2' })).resolves.toEqual({ username: 'owner', expires_at_ms: expect.any(Number) });
   await expect(api.removeAccount('owner')).rejects.toMatchObject({ status: 409, code: 'cannot_remove_self' });
   await api.removeAccount('guest');
   await expect(api.accounts()).resolves.toEqual(['owner']);

@@ -71,6 +71,12 @@ goes from under a finger. STATS and ROUTINES are built again only when what they
 - Each request has a 60 s deadline (`kReplyDeadlineMs`); past it the attempt ends as no reply and a late reply is
   dropped. A busy journal (LOG writing) gets the same chunk or outbox read again after 1 s.
 
+## Server time
+
+Every reply of the server carries `X-Server-Time-Ms` (`protocol/README.md`). The web app keeps the median offset of its
+last 5 replies (`server/web/src/model/serverClock.ts`, kept in the replica cache) and takes every time it logs or counts
+against from it (`web-session.md`). The device does not read the header yet (plan 6).
+
 ## The marks
 
 `meta.json`'s acknowledged sequence number, database id and pull cursor (GLOSSARY "Sync marks"), written together

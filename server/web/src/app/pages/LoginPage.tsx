@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { ApiError } from '../../api/client';
+import type { SessionReply } from '../../api/types';
 import { SbBox, SbButton, SbCard, SbField, SbHeading, SbText, useSbWidth } from '../../ds';
 import { useApi } from '../context';
 import { copy } from '../copy';
@@ -31,12 +32,14 @@ export interface LoginPageProps {
   mode: 'login' | 'setup';
   /** Why this form is shown, when that needs saying. */
   notice?: string;
-  onSignedIn: (username: string) => void | Promise<void>;
+  /** Waited for before the form is sent. */
+  onBeforeSubmit?: () => Promise<void>;
+  onSignedIn: (session: SessionReply) => void | Promise<void>;
   /** The first account was made meanwhile. */
   onAlreadySetUp: () => void;
 }
 
-export function LoginPage({ mode, notice, onSignedIn, onAlreadySetUp }: LoginPageProps) {
+export function LoginPage({ mode, notice, onBeforeSubmit, onSignedIn, onAlreadySetUp }: LoginPageProps) {
   const api = useApi();
   const phone = useSbWidth() === 'phone';
   const setup = mode === 'setup';
@@ -64,11 +67,12 @@ export function LoginPage({ mode, notice, onSignedIn, onAlreadySetUp }: LoginPag
     setBusy(true);
     setCode(null);
     try {
+      await onBeforeSubmit?.();
       const reply = setup
         ? await api.setup({ username, password, setup_token: token })
         : await api.login({ username, password });
       setPassword('');
-      await onSignedIn(reply.username);
+      await onSignedIn(reply);
     } catch (error) {
       setPassword('');
       const failed = error instanceof ApiError ? error.code : 'unknown';

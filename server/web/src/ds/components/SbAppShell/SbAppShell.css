@@ -93,6 +93,25 @@
     color: rgb(var(--sb-color-accent-strong));
   }
 
+  /* The session pill, the list's first item: in the accent on every page, its dot where an item's icon is. */
+  [data-component="SbAppShell"] [data-part="nav"] > [data-part="item"][data-pill] {
+    color: rgb(var(--sb-color-accent-strong));
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+  }
+
+  [data-component="SbAppShell"] [data-part="pill-dot"] {
+    display: flex;
+    flex: none;
+    justify-content: center;
+    /* approved-override: an icon's 18 px */
+    width: 18px;
+  }
+
+  [data-component="SbAppShell"] [data-part="pill-rule"] {
+    margin-block: var(--sb-space-2xs);
+  }
+
   [data-component="SbAppShell"] [data-part="foot"] {
     display: flex;
     flex-direction: column;
@@ -292,6 +311,14 @@
       /* approved-override: the rail's tracking */
       letter-spacing: 0.06em;
       white-space: nowrap;
+    }
+
+    /* The pill's words are the routine's own: they wrap, centred under the dot. */
+    [data-component="SbAppShell"] > [data-part="side"] [data-pill] > [data-part="label"] {
+      max-width: 100%;
+      padding-inline: var(--sb-space-2xs);
+      text-align: center;
+      white-space: normal;
     }
   }
 }

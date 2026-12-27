@@ -74,7 +74,7 @@ async fn remove(app: &TestApp, by: &str, name: &str) {
 fn auth_of(app: &TestApp, cookie: &str) -> AccountAuth {
     let token = cookie.strip_prefix("sibyl_session=").unwrap();
     let session_hash = workoutd::ids::sha256_hex(token);
-    let (account_id, username) =
+    let (account_id, username, expires_at_ms) =
         accounts::session_account(&app.state.store.lock(), &session_hash, T0)
             .unwrap()
             .expect("a live session");
@@ -82,6 +82,7 @@ fn auth_of(app: &TestApp, cookie: &str) -> AccountAuth {
         account_id,
         username,
         session_hash,
+        expires_at_ms,
     }
 }
 

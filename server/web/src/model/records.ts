@@ -55,6 +55,8 @@ export interface Exercise extends Base {
   /** GLOSSARY "Exercise how-to": one step per line; empty when the record has none. */
   how: string;
   picture: string | null;
+  /** GLOSSARY "Uploaded picture": its picture id. */
+  pictureUpload: string | null;
   handleId: string | null;
 }
 
@@ -94,6 +96,8 @@ export interface Session extends Base {
   variant: number | null;
   startedAtMs: number | null;
   day: string | null;
+  /** GLOSSARY "Rest end": set once `+1 MIN` moved the end of the rest after `setId`. */
+  rest: { setId: string; endsAtMs: number } | null;
 }
 
 export interface LoggedSet extends Base {
@@ -103,6 +107,8 @@ export interface LoggedSet extends Base {
   weightG: number;
   reps: number;
   loggedAtMs: number;
+  /** GLOSSARY "Set correction": the id of the set this one corrects. */
+  corrects: string | null;
 }
 
 export interface WeightPlate extends Base {
@@ -156,6 +162,11 @@ const oneOf =
   (v) =>
     all.find((each) => each === v);
 const day: Read<string> = (v) => (typeof v === 'string' && isDay(v) ? v : undefined);
+const restMoved: Read<Session['rest']> = (v) => {
+  const { set_id: setId, ends_at_ms: endsAtMs } = object(v);
+  const end = whole(endsAtMs);
+  return typeof setId === 'string' && end !== undefined ? { setId, endsAtMs: end } : undefined;
+};
 
 /** Takes the fields out of an object; a value leaves `rest` only when it parsed. */
 function reader(data: unknown) {
@@ -217,6 +228,7 @@ export function parseRecord(r: PulledRecord): Parsed | null {
           note: take('note', text, ''),
           how: take('how', text, ''),
           picture: take('picture', orNull(text), null),
+          pictureUpload: take('picture_upload', orNull(text), null),
           handleId: take('handle_id', orNull(text), null),
         },
       };
@@ -261,6 +273,7 @@ export function parseRecord(r: PulledRecord): Parsed | null {
           variant: take('variant', orNull(positive), null),
           startedAtMs: take('started_at_ms', whole, null),
           day: take('day', day, null),
+          rest: take('rest', restMoved, null),
         },
       };
     case 'set': {
@@ -271,7 +284,8 @@ export function parseRecord(r: PulledRecord): Parsed | null {
       if (sessionId === null || exerciseId === null || weightG === null || reps === null) return null;
       const setNo = take('set_no', whole, 1);
       const loggedAtMs = take('logged_at_ms', whole, r.changed_at_ms);
-      return { kind: r.kind, value: { ...base, sessionId, exerciseId, setNo, weightG, reps, loggedAtMs } };
+      const corrects = take('corrects', text, null);
+      return { kind: r.kind, value: { ...base, sessionId, exerciseId, setNo, weightG, reps, loggedAtMs, corrects } };
     }
     case 'weight_chip':
       return {
@@ -321,6 +335,8 @@ export function exerciseWrite(e: Exercise, hidden = e.hidden): WebWrite {
     note: e.note,
     how: e.how,
     picture: e.picture,
+    // Optional on the wire: absent, not null.
+    ...(e.pictureUpload === null ? {} : { picture_upload: e.pictureUpload }),
     handle_id: e.handleId,
   });
 }

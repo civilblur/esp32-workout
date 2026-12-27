@@ -1,12 +1,16 @@
 /** The fields of an exercise that the exercise editor and the routine editor's panel share. */
-import { useId, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-import { SbBox, SbChip, SbField, SbText } from '../../../ds';
+import { SbBox, SbButton, SbChip, SbField, SbText } from '../../../ds';
 import { MUSCLE_GROUPS, utf8Length, type MuscleGroup } from '../../../model/records';
+import { useSnapshot } from '../../../model/ReplicaProvider';
 import type { Snapshot } from '../../../model/replica';
+import { useApi } from '../../context';
 import { copy } from '../../copy';
 import { ExercisePicture } from '../../graphics/ExercisePicture';
 import { pictureLayers } from '../../graphics/pictures';
+import { makeJpeg, MakeJpegError } from '../../pictures/makeJpeg';
+import { Warning } from '../../ServerBanner';
 import {
   equipmentOptions,
   equipmentValue,
@@ -122,23 +126,113 @@ export function StepsField({ draft, onChange, error }: FieldProps & { error: str
   );
 }
 
-export function PictureField({ draft }: { draft: ExerciseDraft }) {
+/** PICTURE: the built-in one, or an image chosen here, uploaded at once and saved with the exercise. */
+export function PictureField(props: FieldProps) {
+  // Per exercise: an upload still out when another one is shown is dropped.
+  return <Picture key={props.draft.id} {...props} />;
+}
+
+function Picture({ draft, onChange }: FieldProps) {
+  const api = useApi();
+  const saved = useSnapshot().exercises.find((e) => e.id === draft.id)?.pictureUpload;
+  const input = useRef<HTMLInputElement>(null);
+  const helpId = useId();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<keyof typeof words.pictureErrors | null>(null);
+  // The upload answers later: it goes on the draft as it is then.
+  const latest = useRef<FieldProps | null>(null);
+  useLayoutEffect(() => {
+    latest.current = { draft, onChange };
+    return () => {
+      latest.current = null;
+    };
+  });
+
+  const put = (pictureUpload: string | null) => {
+    if (latest.current) latest.current.onChange({ ...latest.current.draft, pictureUpload });
+  };
+  const choose = async (file: File) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const { picture_id } = await api.uploadPicture(await makeJpeg(file));
+      put(picture_id);
+    } catch (error) {
+      setProblem(error instanceof MakeJpegError ? error.code : 'failed');
+    }
+    setBusy(false);
+  };
+
+  const builtIn = draft.picture !== null && pictureLayers(draft.picture) !== null;
+  const status =
+    draft.pictureUpload !== null
+      ? draft.pictureUpload === saved
+        ? words.pictureUploaded
+        : words.pictureNew
+      : builtIn
+        ? words.builtIn
+        : words.noPicture;
   return (
     <Group label={words.picture}>
-      <SbBox direction="row" gap="md" align="end">
+      <SbBox direction="row" gap="md" align="end" wrap>
         <SbBox align="center" justify="center" className="size-[120px] shrink-0 overflow-hidden border border-sb-outline">
           <ExercisePicture
             slug={draft.picture}
+            uploadId={draft.pictureUpload}
+            uploadLabel={words.uploadedLabel(draft.name)}
             primary={draft.primary}
             secondary={draft.secondary}
             size={120}
             label={draft.primary === null ? draft.name : copy.trains(groupsLine(draft))}
           />
         </SbBox>
-        <SbText variant="body" tone="description">
-          {draft.picture !== null && pictureLayers(draft.picture) ? words.builtIn : words.noPicture}
-        </SbText>
+        <SbBox direction="column" gap="xs" align="start">
+          {/* Read out when it changes. Not a second status role: the page's is "Unsaved changes". */}
+          <SbBox aria-live="polite">
+            <SbText variant="body" tone="description">
+              {status}
+            </SbText>
+          </SbBox>
+          <SbButton
+            label={words.choosePicture}
+            iconStart="upload"
+            aria-describedby={helpId}
+            loading={busy}
+            onClick={() => input.current?.click()}
+          />
+          {draft.pictureUpload !== null && (
+            <SbButton
+              label={builtIn ? words.useBuiltIn : words.removePicture}
+              disabled={busy}
+              onClick={() => {
+                setProblem(null);
+                put(null);
+              }}
+            />
+          )}
+          <input
+            ref={input}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              // Cleared, so the same file can be chosen again.
+              event.target.value = '';
+              if (file) void choose(file);
+            }}
+          />
+        </SbBox>
       </SbBox>
+      <SbText id={helpId} variant="body" tone="description">
+        {words.pictureHelp}
+      </SbText>
+      {draft.pictureUpload !== null && (
+        <SbText variant="body" tone="description">
+          {words.pictureBoard}
+        </SbText>
+      )}
+      {problem && <Warning>{words.pictureErrors[problem]}</Warning>}
     </Group>
   );
 }

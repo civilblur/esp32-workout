@@ -26,4 +26,13 @@ export const iconPaths = {
   branch: 'M3 12h6M9 12l5-6h7M9 12l5 6h7',
   drag: 'M8.3 6a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0zM14.3 6a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0zM8.3 12a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0zM14.3 12a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0zM8.3 18a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0zM14.3 18a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0z',
   logout: 'M14 4H5v16h9M10 12h10M16 8l4 4-4 4',
+  // `WebSession.dc.html`'s split LOG button: its chevron part (a menu opens above, or is open) and UNDO.
+  // `WebExercises.dc.html`'s CHOOSE PICTURE.
+  upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
+  chevronUp: 'M6 15l6-6 6 6',
+  chevronDown: 'M6 9l6 6 6-6',
+  undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
+  // `WebSession.dc.html`'s how-to button and WEIGHT's dumbbell button.
+  note: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
+  dumbbell: 'M3 9v6M6.5 6v12M17.5 6v12M21 9v6M6.5 12h11',
 } as const;

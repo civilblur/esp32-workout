@@ -33,9 +33,26 @@ function parsed<K extends Parsed['kind']>(record: PulledRecord, kind: K): Extrac
 }
 
 test('the protocol fixtures parse', () => {
-  const names = readdirSync(FIXTURES).map((file) => file.replace('.json', ''));
-  expect(names).toHaveLength(8);
-  for (const name of names) expect(parseRecord(fixture(name))?.kind).toBe(name);
+  // <kind>.json or <kind>-<variant>.json, at least one of every kind the app reads.
+  const kinds = new Set<string>();
+  for (const file of readdirSync(FIXTURES)) {
+    expect(file).toMatch(/^[a-z_]+(-[a-z0-9_-]+)?\.json$/);
+    const name = file.replace('.json', '');
+    const kind = name.split('-')[0];
+    expect(parseRecord(fixture(name))?.kind).toBe(kind);
+    kinds.add(kind!);
+  }
+  const every: Record<Parsed['kind'], true> = {
+    exercise: true,
+    routine: true,
+    rotation: true,
+    settings: true,
+    session: true,
+    set: true,
+    weight_chip: true,
+    handle: true,
+  };
+  expect([...kinds].sort()).toEqual(Object.keys(every).sort());
   expect(parsed(fixture('exercise'), 'exercise')).toMatchObject({
     name: 'Dumbbell shoulder press',
     short: 'Press',
@@ -188,6 +205,16 @@ test('unknown_keys_round_trip', () => {
   expect(written.variants[0]![0]!.cue).toBe('fast');
 });
 
+test('picture_upload round-trips and unknown keys stay', () => {
+  const record = fixture('exercise');
+  const exercise = parsed({ ...record, data: { ...record.data, picture_upload: 'ab12', future_field: 1 } }, 'exercise');
+  expect(exercise.pictureUpload).toBe('ab12');
+  expect(exercise.extra).toEqual({ future_field: 1 });
+  expect(exerciseWrite(exercise).data).toMatchObject({ picture_upload: 'ab12', future_field: 1 });
+  expect(exerciseWrite({ ...exercise, pictureUpload: null }).data).not.toHaveProperty('picture_upload');
+  expect(parsed(record, 'exercise').pictureUpload).toBeNull();
+});
+
 test('a write carries the base change number', () => {
   const exercise = parsed(fixture('exercise'), 'exercise');
   expect(exerciseWrite(exercise).base_change_no).toBe(42);
@@ -201,6 +228,29 @@ test('hide_keeps_the_stored_data', () => {
   session.data = { ...session.data, day: 20261221, future: { x: 1 } };
   const write = hiddenWrite('session', parsed(session, 'session'), true);
   expect(write).toEqual({ id: session.id, kind: 'session', hidden: true, data: session.data, base_change_no: 42 });
+});
+
+test('rest and corrects round-trip, unknown keys stay', () => {
+  const record = fixture('session-rest');
+  record.data = { ...record.data, future: { x: 1 } };
+  const session = parsed(record, 'session');
+  expect(session.rest).toEqual({ setId: '5e000000000000000000000000000001', endsAtMs: 1797872610000 });
+  expect(session.extra).toEqual({ future: { x: 1 } });
+  expect(hiddenWrite('session', session, false).data).toEqual(record.data);
+
+  const corrected = fixture('set-corrects');
+  corrected.data = { ...corrected.data, future: 2 };
+  const set = parsed(corrected, 'set');
+  expect(set.corrects).toBe('5e000000000000000000000000000001');
+  expect(set.extra).toEqual({ future: 2 });
+  expect(hiddenWrite('set', set, false).data).toEqual(corrected.data);
+
+  expect(parsed(fixture('session'), 'session').rest).toBeNull();
+  expect(parsed(fixture('set'), 'set').corrects).toBeNull();
+  // A rest without both its keys is none, and stays in the data.
+  const broken = parsed({ ...record, data: { ...record.data, rest: { set_id: 'a' } } }, 'session');
+  expect(broken.rest).toBeNull();
+  expect(broken.extra.rest).toEqual({ set_id: 'a' });
 });
 
 test('utf8 length counts bytes', () => {

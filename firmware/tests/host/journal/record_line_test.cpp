@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
 
@@ -195,18 +196,21 @@ TEST_CASE("journal.conflicts_fixture") {
   CHECK(count == 8);
 }
 
+// Fixtures are <kind>.json or <kind>-<variant>.json, at least one of every kind.
 TEST_CASE("journal.protocol_fixtures_decode") {
-  int count = 0;
+  std::set<RecordKind> kinds;
   for (const auto& entry : std::filesystem::directory_iterator(PROTOCOL_DIR "/fixtures/records")) {
-    if (entry.path().extension() != ".json") continue;
     CAPTURE(entry.path().string());
+    REQUIRE(entry.path().extension() == ".json");
     const auto decoded = journal::decode_record_json(read_protocol_file(entry.path()));
     REQUIRE(decoded.has_value());
     CHECK(decoded->kind != RecordKind::other);
-    CHECK(decoded->kind_name == entry.path().stem().string());
-    ++count;
+    const std::string stem = entry.path().stem().string();
+    CHECK(decoded->kind_name == stem.substr(0, stem.find('-')));
+    kinds.insert(decoded->kind);
   }
-  CHECK(count == 8);
+  // Every kind comes before `other`.
+  CHECK(kinds.size() == static_cast<size_t>(RecordKind::other));
 }
 
 TEST_CASE("record_line.json_is_the_line_without_crc") {

@@ -96,6 +96,7 @@ test('a session without a routine is a free session, an unknown one says nothing
     variant: null,
     startedAtMs: null,
     day: '2026-12-21',
+    rest: null,
   };
   const snapshot = snapshotOf({ sessions: [session] });
   expect(pointDetail(snapshot, 's')).toBe('Free session');

@@ -48,6 +48,7 @@ export function newExerciseDraft(): ExerciseDraft {
     note: '',
     how: '',
     picture: null,
+    pictureUpload: null,
     handleId: null,
   };
 }

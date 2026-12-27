@@ -17,10 +17,12 @@ export interface SbLayerProps extends Omit<
 > {
   /** Shown, over everything. */
   open: boolean;
-  /** The header's text; it names the dialog. */
+  /** The header's text; it names the dialog, unless `aria-label` does. */
   title: string;
   /** ×, Escape or the browser's back gesture asks to close. */
   onClose: () => void;
+  /** The read-out name of ×. @default "Close" */
+  closeLabel?: string;
   /** Fixed under the scrolling body (actions). @default undefined */
   footer?: ReactNode;
   /**
@@ -37,7 +39,7 @@ export function SbLayer({ open, ...rest }: SbLayerProps) {
   return open ? <SbLayerDialog {...rest} /> : null;
 }
 
-function SbLayerDialog({ title, onClose, footer, side: edge, children, className, ...rest }: Omit<SbLayerProps, 'open'>) {
+function SbLayerDialog({ title, onClose, closeLabel, footer, side: edge, children, className, ...rest }: Omit<SbLayerProps, 'open'>) {
   const dialog = useModalDialog(onClose);
   const messages = useSbMessages();
   const phone = useSbWidth() === 'phone';
@@ -49,7 +51,7 @@ function SbLayerDialog({ title, onClose, footer, side: edge, children, className
     <dialog
       {...rest}
       {...dialog}
-      aria-labelledby={titleId}
+      aria-labelledby={rest['aria-label'] ? undefined : titleId}
       data-component="SbLayer"
       data-phone={phone || undefined}
       data-side={(!phone && edge) || undefined}
@@ -70,10 +72,10 @@ function SbLayerDialog({ title, onClose, footer, side: edge, children, className
     >
       <SbSurface cut={!phone && !edge} outline={!phone && !edge}>
         <SbBox as="header" data-part="header" direction="row" gap="sm" align="center" justify="between" ps={side}>
-          <SbHeading level={2} variant="title" id={titleId} className="min-w-0">
+          <SbHeading level={2} variant="title" id={titleId} className="line-clamp-2 min-w-0 wrap-anywhere">
             {title}
           </SbHeading>
-          <SbIconButton icon="close" iconSize="md" label={messages.layer.close} onClick={onClose} />
+          <SbIconButton icon="close" iconSize="md" label={closeLabel ?? messages.layer.close} onClick={onClose} />
         </SbBox>
         <SbDivider />
         <SbScroll className="grow">

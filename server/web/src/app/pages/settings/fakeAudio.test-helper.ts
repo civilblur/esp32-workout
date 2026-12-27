@@ -9,10 +9,12 @@ export interface Voice {
   from: number;
   to: number;
   gain: GainStep[];
+  /** Stopped again, before its own end. */
+  cancelled?: true;
 }
 
 export function fakeAudio(currentTime = 0) {
-  const oscillators: { type: string; hz: number; from: number; to: number; out: unknown }[] = [];
+  const oscillators: (Omit<Voice, 'gain'> & { out: unknown })[] = [];
   const gains = new Map<unknown, GainStep[]>();
   const destination = {};
   // Times from `currentTime`, without the float's tail.
@@ -21,7 +23,7 @@ export function fakeAudio(currentTime = 0) {
     currentTime,
     destination,
     createOscillator() {
-      const voice = { type: 'sine', hz: 440, from: NaN, to: NaN, out: null as unknown };
+      const voice: (typeof oscillators)[number] = { type: 'sine', hz: 440, from: NaN, to: NaN, out: null };
       oscillators.push(voice);
       return {
         set type(type: string) {
@@ -39,7 +41,8 @@ export function fakeAudio(currentTime = 0) {
           voice.from = since(at);
         },
         stop: (at: number) => {
-          voice.to = since(at);
+          if (Number.isNaN(voice.to)) voice.to = since(at);
+          else voice.cancelled = true;
         },
       };
     },

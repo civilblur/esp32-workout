@@ -10,6 +10,8 @@ firmware's host tests, so the two sides can't drift apart. Design: `docs/superpo
 JSON field names are `snake_case`. Times are integer milliseconds since the Unix epoch, UTC, named `*_ms`. Weights
 are integer grams, named `*_g` (R6). Ids and writer ids are 32 lowercase hex characters (128 bits).
 
+Every reply carries `X-Server-Time-Ms`, the server's Unix time in ms as the reply leaves (GLOSSARY "Server time").
+
 ## The record envelope (R5)
 
 ```json
@@ -29,12 +31,12 @@ Fields the server reads are in bold; others pass through untouched.
 
 | Kind | `data` fields |
 | --- | --- |
-| `exercise` | **`name`**, `short`, **`primary`** (muscle group key), **`secondary`** (keys), **`equipment`** (`dumbbell`, `barbell`, `bodyweight`, `machine`), **`dumbbells`** (optional positive integer, R45), `weight_g`, `sets`, `reps`, `rest_s`, `note`, `how` (optional: the how-to, text of at most 600 bytes of UTF-8, one step per line; absent reads as empty), `picture` (built-in slug or null), `handle_id` (a `handle`'s id or null; written by the device) |
+| `exercise` | **`name`**, `short`, **`primary`** (muscle group key), **`secondary`** (keys), **`equipment`** (`dumbbell`, `barbell`, `bodyweight`, `machine`), **`dumbbells`** (optional positive integer, R45), `weight_g`, `sets`, `reps`, `rest_s`, `note`, `how` (optional: the how-to, text of at most 600 bytes of UTF-8, one step per line; absent reads as empty), `picture` (built-in slug or null), `picture_upload` (optional: a picture id from `POST /api/v1/pictures`, or null; see "Pictures"), `handle_id` (a `handle`'s id or null; written by the device) |
 | `routine` | `name`, `short`, `type`, `note`, `items` (`{"exercise_id","sets","reps","rest_s"}` or `{"variant_block":true}`), `variants` (list of item lists; names are `short` + 1-based number) |
 | `rotation` | `routine_ids` (in order) |
 | `settings` | **`weekly_target`**, `remind_after_days`, `heads_up_days`, `session_gap_min` |
-| `session` | `routine_id` (or null), `variant` (1-based or null), `started_at_ms`, **`day`** (`YYYY-MM-DD`, the writer's local date when it started) |
-| `set` | **`session_id`**, **`exercise_id`**, `set_no` (1-based), **`weight_g`**, **`reps`**, **`logged_at_ms`** |
+| `session` | `routine_id` (or null), `variant` (1-based or null), `started_at_ms`, **`day`** (`YYYY-MM-DD`, the writer's local date when it started), `rest` (optional: `{"set_id","ends_at_ms"}`, when the rest after that set ends, written by the web app) |
+| `set` | **`session_id`**, **`exercise_id`**, `set_no` (1-based), **`weight_g`**, **`reps`**, **`logged_at_ms`**, `corrects` (optional: the id of the set this one corrects) |
 | `weight_chip` | `weight_g`, `count` (how many the owner has) |
 | `handle` | `name`, `weight_g`, `count`, `is_default` |
 | `trigger` | reserved name |
@@ -134,9 +136,15 @@ transaction.
   records; here the server makes the time). This is the conflict rule as it stands: a device version still unpushed
   when the web saves competes by its own time when it arrives. Made before the save, it loses (counted in `kept`) and
   the device takes the web version on its next pull; made after the save, it wins.
-- A logged set is never replaced (P1, W41): a write to a **stored** `set` is refused, and a write to a stored
-  `session` may change only `hidden` (its `data` must equal the stored `data`); either is 422 `invalid_record`
-  `logged_record`. A new `set` or `session` (base 0) is a plain web write.
+- **Repeated write:** a write whose kind, `hidden` and `data` equal the stored version's is answered with the stored
+  version and writes nothing (no new `change_no`), whatever its `base_change_no`; it is checked before `stale`. So a
+  write sent again after a lost reply is confirmed, and two tabs sending the same one store it once.
+- A logged set's numbers never change in place (P1, W41): a **stored** `set` may change only `hidden` (its `data` must
+  equal the stored `data`), and a stored `session` only `hidden`, `variant` and `rest` (`routine_id`, `started_at_ms`,
+  `day` and every other key must equal); anything else is 422 `invalid_record` `logged_record`. A correction hides the
+  old set and writes a new one with `corrects`.
+- A **new** `set` (base 0) has a `weight_g` that is an integer 0–500000 and `reps` an integer 0–100, else 422
+  `invalid_record` `bad_set`. Only web writes check this; a device push is never refused for it.
 - Web writes reach the devices through the normal pull: a device's `exclude_writer` is its own writer, never the
   server's.
 
@@ -152,9 +160,9 @@ Checks run in this order and the first fault is returned:
    nothing; checked before the body is read, so also when it is over 1 MiB); over 1 MiB → 413 `batch_too_large`; not
    JSON (400) or not the shape above (422) → `bad_json`;
 3. record count: 0 → 422 `empty_batch`; more than 100 → 413 `batch_too_large`;
-4. each record by index: `bad_id`, `bad_kind`, `bad_data`, `data_too_large`, `data_too_deep`, `bad_how`, `bad_base`,
-   `duplicate_id`, as 422 `{"error":"invalid_record","detail":"<code>","index":N}`;
-5. against the store, by index: 409 `{"error":"stale","detail":"the record changed since it was read","index":N}`;
+4. each record by index: `bad_id`, `bad_kind`, `bad_data`, `data_too_large`, `data_too_deep`, `bad_how`, `bad_set`,
+   `bad_base`, `duplicate_id`, as 422 `{"error":"invalid_record","detail":"<code>","index":N}`;
+5. against the store, by index (a repeated write passes): 409 `{"error":"stale","detail":"the record changed since it was read","index":N}`;
    422 `invalid_record` `kind_mismatch`, then `logged_record`, with `index`.
 
 | code in `detail` | meaning |
@@ -165,10 +173,29 @@ Checks run in this order and the first fault is returned:
 | `data_too_large` | `data` over 16 KiB |
 | `data_too_deep` | `data` nests more than 16 deep |
 | `bad_how` | an `exercise` whose `how` is present and is neither null nor text of at most 600 bytes of UTF-8 (only web writes check it; a device push is never refused for it) |
+| `bad_set` | a new `set` (base 0) whose `weight_g` is not an integer 0–500000 or `reps` not an integer 0–100 |
 | `bad_base` | `base_change_no` < 0 |
 | `duplicate_id` | the id is earlier in the batch |
 | `kind_mismatch` | the id is stored with another kind |
-| `logged_record` | the id is a stored `set`, or a stored `session` whose `data` would change |
+| `logged_record` | the id is a stored `set` whose `data` would change, or a stored `session` whose `data` would change outside `variant` and `rest` |
+
+## Pictures
+
+`POST /api/v1/pictures` (web auth) takes a picture's bytes as they are, `Content-Type: image/jpeg`, at most 262144
+bytes; all pictures together are at most 67108864 bytes. The picture id is the first 32 hex characters of the SHA-256
+of the bytes, so the same bytes are stored once: 201 `{"picture_id"}` when new, 200 when already stored. Pictures are
+never deleted, and backups carry them.
+
+Checks run in this order and the first fault is returned: the web session (401 `unauthorized`); the type (415
+`not_jpeg`, checked before the body is read, so another page's form stores nothing); over 262144 bytes → 413
+`too_large`; not starting `FF D8 FF` or not ending `FF D9` → 422 `bad_picture`; a new picture that would pass the
+total → 507 `pictures_full`.
+
+`GET /api/v1/pictures/{id}` (either auth) → the bytes, `image/jpeg`, `Cache-Control: private, max-age=31536000,
+immutable`, `X-Content-Type-Options: nosniff`; 404 `not_found` (also for an id that is not 32 lowercase hex).
+
+An exercise names its uploaded picture in `picture_upload`; `picture` stays the built-in slug, the only one the board
+reads.
 
 ## Database id
 
@@ -207,10 +234,10 @@ A at the end, Routine B after the shoulder press).
 | --- | --- | --- | --- |
 | `GET /api/v1/health` | none | → `{"ok":true,"name":"SIBYL SYSTEM OS","version":"0.1.0"}` | |
 | `GET /api/v1/setup` | none | → `{"needs_setup":bool}` | |
-| `POST /api/v1/setup` | none | `{"username","password","setup_token"}` → 201 `{"username"}` + cookie | in this order: 409 `already_set_up`; 401 `bad_setup_token` (missing or wrong); 422 `bad_username`, `bad_password` |
-| `POST /api/v1/login` | none | `{"username","password"}` → 200 `{"username"}` + cookie | 429 `rate_limited`; 401 `bad_login` |
+| `POST /api/v1/setup` | none | `{"username","password","setup_token"}` → 201 `{"username","expires_at_ms"}` + cookie; ends the session of a cookie sent with it | in this order: 409 `already_set_up`; 401 `bad_setup_token` (missing or wrong); 422 `bad_username`, `bad_password` |
+| `POST /api/v1/login` | none | `{"username","password"}` → 200 `{"username","expires_at_ms"}` + cookie; ends the session of a cookie sent with it | 429 `rate_limited`; 401 `bad_login` |
 | `POST /api/v1/logout` | none | → 204 + expired cookie, with or without a session | |
-| `GET /api/v1/me` | web | → `{"username"}` | |
+| `GET /api/v1/me` | web | → `{"username","expires_at_ms"}` | |
 | `GET /api/v1/accounts` | web | → `{"accounts":["guest","owner"]}` | |
 | `POST /api/v1/accounts` | web | `{"username","password"}` → 201 `{"username"}` | 422 `bad_username`, `bad_password`; 409 `username_taken` |
 | `POST /api/v1/password` | web | `{"current_password","new_password"}` → 204; ends the account's other sessions | in this order: 429 `rate_limited` (the login's limiter); 401 `bad_login` (wrong current password); 422 `bad_password` (the new one) |
@@ -223,12 +250,16 @@ A at the end, Routine B after the shoulder press).
 | `POST /api/v1/sync` | device | `{"writer","sent_at_ms","records":[…]}` → `{"acked_seq","stored","kept","future","server_time_ms","db_id"}` | see "Push" |
 | `GET /api/v1/changes?since&limit&exclude_writer` | either | → `{"records":[…+change_no],"next","more","db_id"}` | 400 `bad_since`, `bad_limit`, `bad_writer`; see "Pull" |
 | `POST /api/v1/records` | web | `{"records":[{"id","kind","hidden","data","base_change_no"}]}` → `{"records":[…+change_no],"db_id"}` | see "Web writes" |
+| `POST /api/v1/pictures` | web | `image/jpeg` bytes, ≤ 256 KiB → 201 (new) or 200 (known) `{"picture_id"}` | 415 `not_jpeg`; 413 `too_large`; 422 `bad_picture`; 507 `pictures_full`; see "Pictures" |
+| `GET /api/v1/pictures/{id}` | either | → the picture, `image/jpeg` | 404 `not_found` |
 | `PUT /api/v1/ha-options` | device | a JSON object, body ≤ 256 KiB → 204 | 413 `too_large`; 422 `bad_options` (JSON, but not an object) |
 | `GET /api/v1/ha-options` | either | → `{"options":{…},"updated_at_ms"}` (`{"options":null,"updated_at_ms":null}` before the first PUT) | |
 | `GET /api/v1/stats/training-days?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
 | `GET /api/v1/stats/muscle-groups?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
 | `GET /api/v1/stats/exercises?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
 | `GET /api/v1/stats/exercises/{id}?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today`; 404 `not_found` |
+
+`expires_at_ms` in the replies of `/setup`, `/login` and `/me` is when the web session ends (Unix ms), fixed at login.
 
 Device auth is `Authorization: Bearer <64 hex>`; web auth is the cookie `sibyl_session` (R23, 30 days). On an
 "either" route a request with an `Authorization` header is judged as a device only, never by its cookie.
@@ -248,8 +279,11 @@ Auth is checked before the query and the body.
 | 400 | `bad_query` | the query string doesn't parse (such as `since=abc`) |
 | 400 | `bad_json` | the body is not JSON |
 | 422 | `bad_json` | the body is JSON of the wrong shape (a missing field, a wrong type) |
-| 415 | `not_json` | a body route without a JSON `Content-Type` |
-| 413 | `too_large` | body over the route's limit: 4 KiB for `POST` `/setup`, `/login`, `/accounts`, `/password`; 256 KiB for `PUT /ha-options`; 2 MiB for `/pair` |
+| 415 | `not_json` | a JSON body route without a JSON `Content-Type` |
+| 415 | `not_jpeg` | `POST /pictures` without `Content-Type: image/jpeg` |
+| 422 | `bad_picture` | `POST /pictures`: the body is not a JPEG |
+| 507 | `pictures_full` | `POST /pictures`: stored pictures and this one would pass 64 MiB |
+| 413 | `too_large` | body over the route's limit: 4 KiB for `POST` `/setup`, `/login`, `/accounts`, `/password`; 256 KiB for `PUT /ha-options` and `POST /pictures`; 2 MiB for `/pair` |
 | 413 | `batch_too_large` | `/sync` and `/records` only: body over 1 MiB or more than 100 records |
 | 405 | `method_not_allowed` | a known path with the wrong method |
 | 404 | `not_found` | unknown `/api` path, a non-`GET` of any other path, or no such thing |
@@ -287,6 +321,6 @@ older clients ignore them.
 
 ## Fixtures
 
-`fixtures/records/*.json` (one valid record per kind), `push-request`, `push-response`, `changes-response`,
+`fixtures/records/*.json` (valid records, at least one per kind, named `<kind>.json` or `<kind>-<variant>.json`), `push-request`, `push-response`, `changes-response`,
 `pair-request`, `pair-response`, `error-invalid-record`, `ha-options` (an example only), and `conflicts.json`.
 All use writer `d1d1…d1` (16 × `d1`); the pair token is an obvious fake.

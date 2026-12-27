@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod backup;
 pub mod devices;
 pub mod ha_options;
+pub mod pictures;
 pub mod records;
 
 use crate::error::StoreError;
@@ -10,9 +11,12 @@ use rusqlite::{Connection, OptionalExtension};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
-const MIGRATIONS: &[(i64, &str)] = &[(1, include_str!("../../migrations/0001_init.sql"))];
+const MIGRATIONS: &[(i64, &str)] = &[
+    (1, include_str!("../../migrations/0001_init.sql")),
+    (2, include_str!("../../migrations/0002_pictures.sql")),
+];
 
 pub struct Store {
     conn: Mutex<Connection>,

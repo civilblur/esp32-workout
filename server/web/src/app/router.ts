@@ -15,25 +15,48 @@ export type Route =
   | { name: 'equipment' }
   | { name: 'settings' }
   | { name: 'more' }
+  /**
+   * The session page: the running session, or with `routineId` that routine (not started yet unless it is the running
+   * session's). `variant` is 1-based; `null` without one, or to take the routine's next.
+   */
+  | { name: 'session'; routineId: string | null; variant: number | null }
+  /** One logged session, by its id. */
+  | { name: 'session_detail'; id: string }
   | { name: 'not_found' };
 
 const ranges: readonly StatsRange[] = ['4w', '12w', '6m', '1y', 'all'];
 const DEFAULT_RANGE: StatsRange = '12w';
 const NOT_FOUND: Route = { name: 'not_found' };
 
+/** The pages of one record, by the folder of their address. */
+const byFolder = new Map<string, 'routine' | 'exercise' | 'session_detail'>([
+  ['routines', 'routine'],
+  ['exercises', 'exercise'],
+  ['sessions', 'session_detail'],
+]);
+
+/** A variant is a whole number from 1; anything else, or a variant without a routine, is none. */
+function parseSession(query: URLSearchParams): Route {
+  const routineId = query.get('routine') || null;
+  const variant = Number(query.get('variant') ?? '');
+  const valid = routineId !== null && Number.isSafeInteger(variant) && variant >= 1;
+  return { name: 'session', routineId, variant: valid ? variant : null };
+}
+
 // Ids are hex, so no page path holds a dot: the server answers a dotted one with 404 (W15).
 export function parseRoute(path: string, search = ''): Route {
   const [first = '', second, ...rest] = path.split('/').filter((part) => part !== '');
   if (rest.length > 0) return NOT_FOUND;
   if (second !== undefined) {
-    if (first !== 'routines' && first !== 'exercises') return NOT_FOUND;
+    const name = byFolder.get(first);
+    if (name === undefined) return NOT_FOUND;
     let id: string;
     try {
       id = decodeURIComponent(second);
     } catch {
       return NOT_FOUND;
     }
-    return { name: first === 'routines' ? 'routine' : 'exercise', id };
+    return { name, id };
   }
   switch (first) {
     case '':
@@ -42,6 +65,8 @@ export function parseRoute(path: string, search = ''): Route {
       const asked = new URLSearchParams(search).get('range');
       return { name: 'stats', range: ranges.find((range) => range === asked) ?? DEFAULT_RANGE };
     }
+    case 'session':
+      return parseSession(new URLSearchParams(search));
     case 'routines':
     case 'exercises':
     case 'equipment':
@@ -63,6 +88,14 @@ export function hrefOf(route: Route): string {
       return `/routines/${encodeURIComponent(route.id)}`;
     case 'exercise':
       return `/exercises/${encodeURIComponent(route.id)}`;
+    case 'session': {
+      if (route.routineId === null) return '/session';
+      const query = new URLSearchParams({ routine: route.routineId });
+      if (route.variant !== null) query.set('variant', String(route.variant));
+      return `/session?${query}`;
+    }
+    case 'session_detail':
+      return `/sessions/${encodeURIComponent(route.id)}`;
     case 'not_found':
       return '/not-found';
     default:
@@ -90,6 +123,9 @@ const entryIndex = () => (history.state as { idx?: number } | null)?.idx ?? 0;
 
 // An entry of the same page with something of it open (a sub-view).
 const entryMark = () => (history.state as { mark?: string } | null)?.mark ?? null;
+
+/** The mark of the entry shown now, for what finishes later. */
+export const currentMark = entryMark;
 
 function show(): void {
   shown = address();

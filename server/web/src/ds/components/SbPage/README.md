@@ -17,5 +17,15 @@ A page: its level 1 heading, header and padding. Layer: layouts. Put it in `SbAp
   top bar shows neither: a page that needs the line elsewhere below 900 px draws it in its content.
 - `bodyPx="none"` (medium and phone only): rows such as `SbListRow` reach the screen's edges, on their own padding.
   Give anything else in that page its inset with `SbBox px="md"`.
+- `titleLabel` (with `titleLabelTone`, `description` by default): a label over the title, saying what is so about
+  what the page shows (the session page's IN PROGRESS). The title then takes a list row's size, wide and in the top
+  bar, where both stand after `back` on one line each and `titlePlacement` has no say. `back.ariaLabel`: the link's
+  read-out name where its label is not enough.
+- `height="full"`: the page takes the room its parent flex column leaves (the app's frame is one as high as the shell's
+  scroller, with the server banner under the page) and its column is a flex column, so a section with `grow` takes the
+  room left (the session page's list over its form on a phone). `bodyPy` (medium and phone): the body's
+  padding above and below; `none` puts the content against the top bar.
+- The shell's `pill` ends the top bar (at most 12rem, a long `label` cut before its last `·`; under 600 px its `shortLabel` where the bar has `back` or
+  `actions`, and a `titlePlacement="bar"` title is centred in the room left). `hidePill` leaves it out.
 - `status` is a live region. Sections sit 32 px apart when wide, else 24.
 - Types: `SbPageProps`, `SbPageLink`, `SbPageTitlePlacement` (`SbPage.tsx`).

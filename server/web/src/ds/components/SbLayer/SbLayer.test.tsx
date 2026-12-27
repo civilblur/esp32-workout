@@ -196,3 +196,12 @@ test('the page header and the phone bar are drawn over a chart tooltip (z-index 
   expect(page.match(/position: sticky;\s+top: 0;\s+(?:\/\*[^*]*\*\/\s+)?z-index: (\d)/g)?.map((rule) => rule.slice(-1))).toEqual(['2', '2']);
   expect(chart).toMatch(/\.sb-chart-tooltip \{[^}]*z-index: 1;/);
 });
+
+test('a passed aria-label names the dialog and closeLabel names ×; without them the title and "Close"', () => {
+  const { rerender } = render(<SbLayer open title="HOW TO" onClose={() => {}} />);
+  expect(screen.getByRole('dialog', { name: 'HOW TO' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+  rerender(<SbLayer open title="HOW TO" aria-label="How to do it" closeLabel="Close how to" onClose={() => {}} />);
+  expect(screen.getByRole('dialog', { name: 'How to do it' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Close how to' })).toBeInTheDocument();
+});

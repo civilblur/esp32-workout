@@ -24,7 +24,9 @@ In: the session page (wide and phone), its rules ported from the device, the res
 lock, the web outbox and the replica cache in IndexedDB, set corrections on a session detail page, picture upload,
 the dashboard's START and OTHER ROUTINE, the session pill, the web REORDER's plain DONE (RESUME follow-up), and the
 server changes these need: server time on every reply, the rest end in the session record, set corrections and
-repeated writes on `POST /records`, a pictures route.
+repeated writes on `POST /records`, a pictures route. *(Ruling made in the build: also `expires_at_ms` in the replies
+of `/setup`, `/login` and `/me`, which bounds how long the app opens offline, and a login or setup ends the session it
+replaces; `protocol/README.md`.)*
 
 Out (and where it goes): the changes channel and the device's synced rest end (plan 6d); the media bar and trigger
 buttons on the session page (plan 6e); the board showing an uploaded picture (a firmware plan); the board's HOME storage
@@ -66,7 +68,9 @@ As on the device (`docs/features/home.md`, DESIGN-LANGUAGE "Home screen"), mocku
   routine's session page. Without another startable routine the chevron part isn't there.
 - **The session pill** (GLOSSARY): while a session runs, `● ROUTINE B · B1` in the accent on every page: the side
   menu's first item on a wide page (marked current on the session page), the top bar's end below 900 px. On the phone
-  session page its header shows it with the variant instead. A tap opens `/session`.
+  session page its header shows it with the variant instead. A tap opens `/session`. *(Ruling R16, made in the build: a
+  phone's top bar that also holds a back link or an action shows the short form `● B1`, read out in full; the full
+  words cut titles at 390 px.)*
 - **ROUTINES** stays an editor; it gets no START *(my call: one way in, as on the device)*.
 
 ## The session page
@@ -326,6 +330,8 @@ cut to a square.", "New picture, not saved yet", "Uploaded picture", "Built-in p
 before set 3", "52 seconds until set 3, of a 1 minute 30 rest", "Rest over 8 seconds ago, set 3 is up", "Home. The
 session keeps running" (only "Home" before the first set), "Variant", "Other routine", "Correct set 3 of Bench press, 55 kg × 7", "Hide set 3 of Bench press", "Hide the
 session of Tue 22 Dec").
+*(Ruling R18, made in the build: also "Back to session", the board's words, on the dashboard bar's second line while a
+session runs.)*
 
 ## Approaches considered
 

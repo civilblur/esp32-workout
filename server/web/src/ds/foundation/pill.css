@@ -1,0 +1,11 @@
+/* The session pill's dot (the status bar's ●), in the side menu and the top bar. */
+@layer components {
+  .sb-pill-dot {
+    flex: none;
+    /* approved-override: the mockups' 8 px dot */
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: rgb(var(--sb-color-accent));
+  }
+}

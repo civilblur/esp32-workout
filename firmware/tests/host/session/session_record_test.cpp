@@ -27,6 +27,16 @@ std::string without(const char* kind_name, const char* key) {
   return shared::to_json_text(**json);
 }
 
+// Both texts have `key`, with equal values.
+bool has_same_value(const std::string& data, const std::string& other, const char* key) {
+  const auto first = shared::parse_json(data);
+  const auto second = shared::parse_json(other);
+  REQUIRE(first.has_value());
+  REQUIRE(second.has_value());
+  const cJSON* value = cJSON_GetObjectItemCaseSensitive(first->get(), key);
+  return value != nullptr && cJSON_Compare(value, cJSON_GetObjectItemCaseSensitive(second->get(), key), true);
+}
+
 }  // namespace
 
 TEST_CASE("session_record.round_trips") {
@@ -134,6 +144,19 @@ TEST_CASE("session_record.set_needs_its_required_fields") {
                       weight + "}",
                   session::decode_set);
   }
+}
+
+// The board has no field for these two keys of the web's (protocol/README.md): it must write them back.
+TEST_CASE("session_record.keeps_rest") {
+  const auto session = session::decode_session(read_fixture("session-rest"));
+  REQUIRE(session.has_value());
+  CHECK(has_same_value(session::encode_session_data(*session), read_fixture("session-rest").data, "rest"));
+}
+
+TEST_CASE("session_record.set_keeps_corrects") {
+  const auto set = session::decode_set(read_fixture("set-corrects"));
+  REQUIRE(set.has_value());
+  CHECK(has_same_value(session::encode_set_data(*set), read_fixture("set-corrects").data, "corrects"));
 }
 
 TEST_CASE("session_record.seed_equipment") {

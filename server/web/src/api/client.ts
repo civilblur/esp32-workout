@@ -1,10 +1,13 @@
 /** The client for every route of `protocol/README.md` that the web app uses. Same origin, cookie session. */
+import { noteServerTime } from '../model/serverClock';
 import type {
   ChangesPage,
   DeviceRow,
   ExerciseListReply,
   ExerciseSeriesReply,
   MuscleGroupsReply,
+  PictureReply,
+  SessionReply,
   StatsQuery,
   TrainingDaysReply,
   WebWrite,
@@ -31,6 +34,10 @@ export type ApiErrorCode =
   | 'not_found'
   | 'stale'
   | 'invalid_record'
+  | 'not_jpeg'
+  | 'too_large'
+  | 'bad_picture'
+  | 'pictures_full'
   | (string & {});
 
 export class ApiError extends Error {
@@ -57,10 +64,10 @@ export interface ApiClientOptions {
 export interface ApiClient {
   health(): Promise<{ ok: boolean; name: string; version: string }>;
   setupStatus(): Promise<{ needs_setup: boolean }>;
-  setup(b: { username: string; password: string; setup_token: string }): Promise<{ username: string }>;
-  login(b: { username: string; password: string }): Promise<{ username: string }>;
+  setup(b: { username: string; password: string; setup_token: string }): Promise<SessionReply>;
+  login(b: { username: string; password: string }): Promise<SessionReply>;
   logout(): Promise<void>;
-  me(): Promise<{ username: string }>;
+  me(): Promise<SessionReply>;
   accounts(): Promise<string[]>;
   createAccount(b: { username: string; password: string }): Promise<void>;
   removeAccount(username: string): Promise<void>;
@@ -71,6 +78,8 @@ export interface ApiClient {
   issuePairingCode(): Promise<{ code: string; expires_at_ms: number }>;
   changes(since: number, limit?: number): Promise<ChangesPage>;
   writeRecords(records: WebWrite[]): Promise<WriteReply>;
+  /** JPEG bytes, at most 256 KiB. The same bytes give the same id. */
+  uploadPicture(jpeg: Blob): Promise<PictureReply>;
   trainingDays(q: StatsQuery): Promise<TrainingDaysReply>;
   muscleGroups(q: StatsQuery): Promise<MuscleGroupsReply>;
   exerciseList(q: StatsQuery): Promise<ExerciseListReply>;
@@ -104,21 +113,32 @@ function statsQuery({ range, today }: StatsQuery): string {
   return `?${new URLSearchParams({ range, today }).toString()}`;
 }
 
+/** Where an uploaded picture is read (an exercise's `picture_upload`). */
+export function pictureUrl(id: string): string {
+  return `/api/v1/pictures/${encodeURIComponent(id)}`;
+}
+
+/** Every reply carries the server's time; one from something in between (a proxy) does not. */
+function noteReplyTime(response: Response, sentAt: number): void {
+  // An empty one is no time: `Number` would read it as 0.
+  const header = response.headers.get('x-server-time-ms')?.trim();
+  const serverMs = header ? Number(header) : NaN;
+  if (Number.isFinite(serverMs)) noteServerTime(serverMs, sentAt, Date.now());
+}
+
 export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const base = `${options.baseUrl ?? ''}/api/v1`;
   // Looked up per call, and never called as a method of `options` (a browser's `fetch` refuses that).
   const send: typeof fetch = options.fetch ?? ((input, init) => fetch(input, init));
 
-  async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
-    const init: RequestInit = { method, credentials: 'same-origin' };
-    if (body !== undefined) {
-      init.headers = { 'content-type': 'application/json' };
-      init.body = JSON.stringify(body);
-    }
+  async function exchange<T>(method: Method, path: string, content: Pick<RequestInit, 'headers' | 'body'>): Promise<T> {
+    const init: RequestInit = { method, credentials: 'same-origin', ...content };
     let response: Response;
     let text: string;
     try {
+      const sentAt = Date.now();
       response = await send(base + path, init);
+      noteReplyTime(response, sentAt);
       text = await response.text();
     } catch {
       throw new ApiError(0, 'offline', 'the server did not answer');
@@ -132,6 +152,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     if (text !== '' && reply === undefined) throw toApiError(response.status, reply);
     return reply as T;
   }
+
+  const request = <T>(method: Method, path: string, body?: unknown) =>
+    exchange<T>(
+      method,
+      path,
+      body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
+    );
 
   const get = <T>(path: string) => request<T>('GET', path);
   const post = <T>(path: string, body?: unknown) => request<T>('POST', path, body);
@@ -155,6 +182,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     issuePairingCode: () => post('/pairing-codes'),
     changes: (since, limit) => get(`/changes?since=${since}${limit === undefined ? '' : `&limit=${limit}`}`),
     writeRecords: (records) => post('/records', { records }),
+    uploadPicture: (jpeg) => exchange('POST', '/pictures', { headers: { 'content-type': 'image/jpeg' }, body: jpeg }),
     trainingDays: (q) => get(`/stats/training-days${statsQuery(q)}`),
     muscleGroups: (q) => get(`/stats/muscle-groups${statsQuery(q)}`),
     exerciseList: (q) => get(`/stats/exercises${statsQuery(q)}`),

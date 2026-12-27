@@ -1,4 +1,4 @@
-import { getAudioContext, playRestAlarm, REST_ALARMS, type AudioLike } from './sounds';
+import { getAudioContext, playRestAlarm, REST_ALARMS, scheduleRestAlarm, type AudioLike } from './sounds';
 import { fakeAudio } from './fakeAudio.test-helper';
 
 /** What one oscillator does, times counted from the context's `currentTime`. */
@@ -53,6 +53,18 @@ test('triple beep is three square beeps', () => {
     gain: [['set', 0.15, from], ['set', 0, to]],
   });
   expect(played('triple_beep')).toEqual([beep(0, 0.1), beep(0.2, 0.3), beep(0.4, 0.5)]);
+});
+
+test('scheduleRestAlarm starts each tone after inS', () => {
+  const audio = fakeAudio(10);
+  scheduleRestAlarm('triple_beep', audio.context, 52);
+  expect(audio.voices().map((v) => [v.from, v.to])).toEqual([[52, 52.1], [52.2, 52.3], [52.4, 52.5]]);
+});
+
+test('what scheduleRestAlarm returns stops the tones', () => {
+  const audio = fakeAudio();
+  scheduleRestAlarm('bell', audio.context, 52)();
+  expect(audio.voices().map((v) => v.cancelled)).toEqual([true, true]);
 });
 
 describe('the shared context', () => {

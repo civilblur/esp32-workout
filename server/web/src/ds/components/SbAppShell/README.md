@@ -11,6 +11,10 @@ layouts.
 
 - `brand`, `nav`, `phoneNav` (`SbNavItem`: `key`, `label`, `icon`, `href`, `current`), `navLabel`, `foot` (side menu
   only: medium and phone show it nowhere, so the app puts it on its own page).
+- `pill` (`SbPill`): what runs now, in the accent behind a dot, on every page. Wide it is the side menu's first item
+  over a divider (in the rail, dot over its words, which wrap; in the menu layer too), `current` marking it; medium and
+  phone it ends the top bar of every `SbPage` without `hidePill`. Without `href` it takes no tap. On a phone, a bar with
+  a back link or an action shows `shortLabel` in its place.
 - `onNavigate`: a plain click on a menu item, a tab, or an `SbPage`'s back link or breadcrumb. `preventDefault` routes
   in the app; a modified click stays the browser's.
 - `viewportRef`: the element that scrolls the page (the document does not).

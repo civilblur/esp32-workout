@@ -1,0 +1,1 @@
+CREATE TABLE pictures (id TEXT PRIMARY KEY, bytes BLOB NOT NULL, created_at_ms INTEGER NOT NULL);

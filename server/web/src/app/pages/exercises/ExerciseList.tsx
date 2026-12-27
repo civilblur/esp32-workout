@@ -94,6 +94,7 @@ function Row({ snapshot, exercise, selected, wide }: RowProps) {
         <SbBox align="center" justify="center" className="size-12 overflow-hidden border border-sb-outline">
           <ExercisePicture
             slug={exercise.picture}
+            uploadId={exercise.pictureUpload}
             primary={exercise.primary}
             secondary={exercise.secondary}
             size={46}

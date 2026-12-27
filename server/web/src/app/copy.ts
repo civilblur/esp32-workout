@@ -1,4 +1,22 @@
 /** Every word on a web screen (ruling W30). */
+const counted = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+
+/** A length of time read out: `52 seconds`, `1 minute 5 seconds`, `2 minutes`. */
+function spokenTime(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  if (minutes === 0) return counted(rest, 'second');
+  return rest === 0 ? counted(minutes, 'minute') : `${counted(minutes, 'minute')} ${counted(rest, 'second')}`;
+}
+
+/** A rest's length before the word "rest": `45 second`, `1 minute`, `1 minute 30`. */
+function spokenRest(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  if (minutes === 0) return `${rest} second`;
+  return rest === 0 ? `${minutes} minute` : `${minutes} minute ${rest}`;
+}
+
 export const copy = {
   saveFailed: 'Not saved. Try again.',
   brand: 'SIBYL SYSTEM OS',
@@ -31,6 +49,11 @@ export const copy = {
   },
   /** What a muscle icon says: the groups it colours. */
   trains: (groups: string) => `Trains ${groups}`,
+  /** The session pill's read-out name; its words are the routine's and the variant's own. */
+  sessionPill: (routine: string, variant: string) =>
+    variant ? `Running session, ${routine}, variant ${variant}` : `Running session, ${routine}`,
+  /** The session pill's words. The no-break space keeps the dot with the variant where the rail wraps them. */
+  pill: (routine: string, variant: string) => (variant ? `${routine} ·\u00a0${variant}` : routine),
   dashboard: {
     title: 'DASHBOARD',
     thisWeek: 'THIS WEEK',
@@ -42,6 +65,14 @@ export const copy = {
     inProgress: 'IN PROGRESS',
     setsLogged: (n: number) => (n === 1 ? '1 set logged' : `${n} sets logged`),
     noRoutine: 'No routines yet',
+    backToSession: 'Back to session',
+    /** OTHER ROUTINE (GLOSSARY): the chevron part's name and the layer's. */
+    otherRoutine: {
+      title: 'OTHER ROUTINE',
+      label: 'Other routine',
+      close: 'Close other routine',
+      row: (routine: string, variant: string) => (variant ? `${routine}, variant ${variant}` : routine),
+    },
     reasonRotation: 'Next in rotation',
     reasonRotationCore: 'Next in rotation, add core',
     reasonRested: (group: string, days: number) => `${group} rested ${days} days`,
@@ -262,8 +293,22 @@ export const copy = {
     /** Under STEPS, not blocking: what the board's font has no drawing for. */
     stepsUnseen: (chars: string) => `The board can't show ${chars} and leaves it out`,
     picture: 'PICTURE',
-    builtIn: 'Built-in',
+    builtIn: 'Built-in picture',
     noPicture: 'No picture yet',
+    pictureUploaded: 'Uploaded picture',
+    pictureNew: 'New picture, not saved yet',
+    choosePicture: 'CHOOSE PICTURE',
+    useBuiltIn: 'USE BUILT-IN',
+    removePicture: 'REMOVE PICTURE',
+    pictureHelp: 'A photo or image up to 20 MB, cut to a square.',
+    pictureBoard: 'The display keeps its own picture.',
+    uploadedLabel: (name: string) => `Uploaded picture of ${name.toLowerCase()}`,
+    pictureErrors: {
+      unreadable: "Can't read this picture.",
+      too_small: 'Too small: at least 120 px.',
+      too_large: 'Too large: 20 MB at most.',
+      failed: 'Not uploaded. Try again.',
+    },
     usedIn: 'USED IN',
     delete: 'DELETE EXERCISE',
     deleteLabel: (name: string) => `Delete ${name.toLowerCase()}`,
@@ -407,20 +452,113 @@ export const copy = {
     busy: 'The server is busy. Try again.',
     alreadySetUp: 'An account already exists. Log in.',
     offline: "Can't reach the server",
+    eraseFailed: "Couldn't erase this browser's copy of the data.",
   },
   /** The side menu's foot, and the top of MORE. */
   frame: {
     device: 'DEVICE',
     logOut: 'LOG OUT',
+    /** Asked while writes still wait in this browser. */
+    logOutWaiting: (n: number) => `Log out with ${n} waiting?`,
+    logOutKept: 'They stay on this browser and are sent when you log in again.',
+    /** The same where the browser keeps nothing on disk. */
+    logOutKeptInTab: 'They stay in this tab until it closes, and are sent when you log in again.',
     version: (version: string) => `V${version}`,
     synced: (when: string) => `Synced ${when}`,
     neverSynced: 'Never synced',
     noDevice: 'No device paired',
   },
+  /** The session page (`WebSession.dc.html`). */
+  session: {
+    inProgress: 'IN PROGRESS',
+    notStarted: 'NOT STARTED',
+    home: 'HOME',
+    homeLabel: 'Home. The session keeps running',
+    homeLabelNotStarted: 'Home',
+    variant: 'VARIANT',
+    variantLabel: 'Variant',
+    exercises: 'EXERCISES',
+    exercisesLabel: 'Exercises in this session',
+    rowLabel: (name: string, tag: string | null, done: number, sets: number, shown: boolean) =>
+      `${name}${tag ? `, ${tag}` : ''}, ${done} of ${sets} sets${shown ? ', shown' : ''}`,
+    setOf: (n: number, m: number) => `SET ${n} OF ${m}`,
+    setExtra: (n: number) => `SET ${n}`,
+    weight: 'WEIGHT',
+    reps: 'REPS',
+    kg: 'kg',
+    lowerWeight: 'Lower weight',
+    raiseWeight: 'Raise weight',
+    fewerReps: 'Fewer reps',
+    moreReps: 'More reps',
+    logSet: (n: number) => `LOG SET ${n}`,
+    moreForSet: 'More for this set',
+    undoSet: (n: number) => `UNDO SET ${n}`,
+    undoSetLabel: (n: number, detail: string) => `Undo set ${n}, ${detail}`,
+    setDetail: (kg: string, reps: number) => `${kg} kg × ${reps}`,
+    addMinute: '+1 MIN',
+    addMinuteLabel: (n: number) => `Wait 1 minute longer before set ${n}`,
+    restLeft: (leftS: number, set: number, totalS: number) =>
+      `${spokenTime(leftS)} until set ${set}, of a ${spokenRest(totalS)} rest`,
+    restOver: (overS: number, set: number) => `Rest over ${spokenTime(overS)} ago, set ${set} is up`,
+    tapForAlarm: 'Tap anywhere to hear the rest alarm.',
+    screenMaySleep: 'The screen may sleep. Open the app at its https:// address to keep it on.',
+    notKeptOffline: "This browser can't keep sets while offline.",
+    howTo: {
+      open: (name: string) => `How to do ${name.toLowerCase()}: picture, note and steps`,
+      label: (name: string) => `How to do ${name.toLowerCase()}`,
+      close: 'Close how to',
+      title: (name: string) => `HOW TO · ${name.toUpperCase()}`,
+      note: 'NOTE',
+      steps: 'STEPS',
+      noSteps: 'No steps yet.',
+      editSteps: 'EDIT STEPS',
+    },
+    dumbbell: {
+      // Starts with the button's visible word (WCAG 2.5.3, ruling R15).
+      open: (kg: string) => `Weight, show how to load the dumbbell for ${kg} kg`,
+      label: 'Dumbbell load',
+      close: 'Close the dumbbell load',
+      title: 'DUMBBELL LOAD',
+      entered: 'ENTERED',
+      loaded: 'LOADED',
+      unit: 'KG',
+      eachSide: (side: string, plates: string) => `EACH SIDE ${side} KG: ${plates}`,
+      eachSideBare: (side: string) => `EACH SIDE ${side} KG`,
+      handle: 'HANDLE',
+      dumbbells: 'DUMBBELLS',
+      lighter: 'LIGHTER',
+      heavier: 'HEAVIER',
+      nearest: 'NEAREST YOU CAN LOAD',
+      other: (kg: string, plates: string) => `${kg} kg · ${plates} each side`,
+      otherBare: (kg: string) => `${kg} kg · handle only`,
+      use: (kg: string) => `USE ${kg} KG`,
+    },
+  },
+  /** The session detail page (`WebSessionDetail.dc.html`). */
+  sessionDetail: {
+    routine: 'ROUTINE',
+    started: 'STARTED',
+    sets: 'SETS',
+    logged: 'LOGGED',
+    loggedAt: (detail: string, time: string) => `${detail} at ${time}`,
+    hideSession: 'HIDE SESSION',
+    unhideSession: 'UNHIDE SESSION',
+    correct: (n: number, name: string, value: string) => `Correct set ${n} of ${name}, ${value}`,
+    hiddenSet: (n: number, name: string, value: string) => `Set ${n} of ${name}, ${value}, hidden`,
+    hideSet: (n: number, name: string) => `Hide set ${n} of ${name}`,
+    unhideSet: (n: number, name: string) => `Unhide set ${n} of ${name}`,
+    /** A set of an exercise the records do not hold. */
+    unknownExercise: 'Unknown exercise',
+  },
   leave: { title: 'Leave without saving?', leave: 'LEAVE' },
   /** In a page's place when the first load of the records failed. */
   load: { failed: "Can't load your data." },
-  banner: { offline: "Can't reach the server.", retry: 'RETRY' },
+  banner: {
+    offline: "Can't reach the server.",
+    waiting: (n: number) => `Can't reach the server. ${n} waiting on this browser.`,
+    refused: (n: number) => `${n} refused by the server, kept on this browser.`,
+    retry: 'RETRY',
+  },
   stale: 'This changed elsewhere since you opened it. Your changes are kept: SAVE again to replace it.',
   unsaved: 'Unsaved changes',
   save: 'SAVE',

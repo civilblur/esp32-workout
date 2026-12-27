@@ -7,6 +7,7 @@ import { setPrefersMotion, setTestWidth } from '../../../../test/setup';
 import { delayValues, durationValues } from '../../tokens/values';
 import { SbButton } from '../SbButton';
 import { SbCard } from '../SbCard';
+import { SbPillContext } from '../../foundation/pill';
 import { SbScroll } from '../SbScroll';
 import { SbPage, type SbPageProps } from './SbPage';
 
@@ -181,6 +182,34 @@ test.each([390, 700])("bodyPx 'none' runs the body edge to edge at %i px", (widt
   expect(part('body')).toHaveClass('px-0');
 });
 
+test('titleLabel stands over a row-sized title, wide and in the top bar after the back link', () => {
+  const props = { titleLabel: 'IN PROGRESS', titleLabelTone: 'accent' as const, back: { ...back, ariaLabel: 'Back' } };
+  const { rerender } = render(page(props));
+  const label = screen.getByText('IN PROGRESS');
+  expect(part('header')).toContainElement(label);
+  expect(label).toHaveClass('text-sb-accent-strong');
+  expect(label.compareDocumentPosition(heading()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(heading()).toHaveAttribute('data-variant', 'title');
+  setTestWidth(390);
+  rerender(page(props));
+  const bar = part('bar')!;
+  expect(within(bar).getByRole('link', { name: 'Back' })).toHaveTextContent('ROUTINES');
+  expect(within(bar).getByText('IN PROGRESS')).toBeInTheDocument();
+  expect(bar).toContainElement(heading());
+  expect(heading()).not.toHaveClass('sr-only');
+  expect(heading()).toHaveClass('truncate');
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+});
+
+test("height 'full' and bodyPy: a page as high as its scroller, its content against the bar", () => {
+  setTestWidth(390);
+  const { container, rerender } = render(page({ height: 'full', bodyPy: 'none' }));
+  expect(container.firstElementChild).toHaveAttribute('data-height', 'full');
+  expect(part('body')).toHaveClass('py-0');
+  rerender(page());
+  expect(container.firstElementChild).toHaveAttribute('data-height', 'auto');
+});
+
 test('bodyPx leaves the wide page alone, and is unset by default', () => {
   const { rerender } = render(page({ bodyPx: 'none' }));
   expect(part('body')).not.toHaveClass('px-0');
@@ -218,4 +247,21 @@ test("wide, the sticky header's height is its scroller's scroll padding, so a fo
   expect(shell).toMatch(/\[data-width="wide"\] > \[data-part="content"\] > \[data-component="SbScroll"\] \{\s*scroll-padding-block-start: var\(--sb-page-header-size, 0px\);/);
   unmount();
   expect(scroller.style.getPropertyValue('--sb-page-header-size')).toBe('');
+});
+
+test('a long name in the pill is cut before its last dot: the variant is always whole', () => {
+  setTestWidth(390);
+  const label = 'A very long routine name ·\u00a0B1';
+  render(
+    <SbPillContext value={{ label, ariaLabel: 'Running session' }}>
+      <SbPage title="Stats">body</SbPage>
+    </SbPillContext>,
+  );
+  const words = part('pill-words')!;
+  const [name, variant] = Array.from(words.children);
+  expect(words.textContent).toBe(label);
+  expect(name).toHaveClass('truncate');
+  expect(variant).not.toHaveClass('truncate');
+  expect(variant).toHaveClass('flex-none');
+  expect(variant!.textContent).toBe(' ·\u00a0B1');
 });
