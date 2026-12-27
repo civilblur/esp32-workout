@@ -73,28 +73,55 @@ goes from under a finger. STATS and ROUTINES are built again only when what they
 
 ## The changes channel
 
-`ChangesChannel` over a second `shared::EspWsClient` (GLOSSARY "Changes channel"): `ws://<server address>/api/v1/stream`
-with the device token as bearer, on its own task, so nothing waits for it (D3). It runs while the device is paired and
-the link is up; never in a safe start. Link up: a try after 1 s; a drop or a refusal: again after 1, 2, 4, 8, 16, then
-30 s, and a connection that stays open 30 s starts them over. A message's `change_no` above the pull cursor runs a
-cycle (during a cycle: one more after it, unless that cycle pulled as far; during a backoff: none, the scheduled retry
-pulls it). Its `server_time_ms` is not used: the clock takes the server's time only from a checked sync reply
-("Server time"). A 401 on the upgrade or a close 4401 stops it until the next pairing and runs a cycle, which reads the
-401 (NOT PAIRED). Unpairing, a new address or a refused token closes it, and a message that still arrives then is
-ignored. Its two frame buffers are `EspWsClient`'s (4100 bytes each, in PSRAM).
+GLOSSARY "Changes channel": one WebSocket from the server to each client that only says "changes up to N exist"; the
+client then runs its normal pull. Nothing waits for it (D3), and with it down the schedule above carries on. The wire
+rules are in `protocol/README.md`, "Changes channel".
+
+**Server** (`server/src/api/stream.rs`, `stream_hub.rs`). `GET /api/v1/stream` takes a device's bearer token, or the
+web app's cookie with an `Origin` that names the request's `Host`; a bad credential is refused before the upgrade. It
+sends one `changes` message at open and one when the newest `change_no` rises, at most one per 200 ms. The number sits
+in a `watch` channel, so a slow client gets only the latest and nothing queues. It pings every 30 s, closes a
+connection silent for 75 s, and holds at most 64 streams. Revoking a device or ending a web session closes its streams
+with 4401.
+
+**Device** (`ChangesChannel` over a second `shared::EspWsClient`): `ws://<server address>/api/v1/stream` with the device
+token as bearer, on its own task. It runs while the device is paired and the link is up; never in a safe start.
+
+- Link up: a try after 1 s; a drop or a refusal: again after 1, 2, 4, 8, 16, then 30 s. Only a connection that stayed
+  open 30 s starts these waits over, so a socket that opens and drops cannot hammer the server.
+- A message's `change_no` above the pull cursor runs a cycle; during a cycle, one more after it, unless that cycle
+  pulled as far. During the sync's backoff the notice is only remembered: nothing starts, and the scheduled retry pulls.
+- A message never sets the clock: its `server_time_ms` is not used. The pull it triggers brings the server's time
+  through the checks under "Server time".
+- A 401 on the upgrade or a close 4401 stops it until the next pairing and runs a cycle, which reads the 401
+  (NOT PAIRED). A token the sync sees rejected closes it too, as do unpairing and a new address; a message that still
+  arrives then is ignored.
+- Its two frame buffers are `EspWsClient`'s (4100 bytes each, in PSRAM).
+
+**Web:** `web-app.md`, "Changes stream".
 
 ## Server time
 
 Every reply of the server carries `X-Server-Time-Ms` (`protocol/README.md`). The web app keeps the median offset of its
 last 5 replies (`server/web/src/model/serverClock.ts`, kept in the replica cache) and takes every time it logs or counts
-against from it (`web-session.md`). The device hands the header to its clock (`on_server_time` →
-`ClockService::apply_workout_server_time`, half the round trip added) from a genuine reply only: an acked push or a
-pulled page of the known database, or a pairing while none is known. The replies are not authenticated, so for 3 hours
-after an SNTP answer a server time more than 5 minutes off it is refused, and an SNTP answer that far off the clock
-wins over the server. After the database changes under a pairing (not at a pairing), the server's time waits until one
-agrees with a recent SNTP answer. The order of sources is the workout server, SNTP,
-Home Assistant's `Date` header: a source sets the clock when it is unknown, or at least 1 s off and no source above it
-set it in the last 3 hours. A reply without the header changes nothing: SNTP carries on (D3).
+against from it (`web-session.md`).
+
+The device sets its clock from it. The order of sources is the workout server, SNTP, Home Assistant's `Date` header: a
+source sets the clock when it is unknown, or at least 1 s off and no source above it set it in the last 3 hours. The
+sync hands the header on (`on_server_time` → `ClockService::apply_workout_server_time`, half the round trip added) from
+a genuine reply only: an acked push or a pulled page of the known database, or a pairing while none is known. A reply
+without the header changes nothing: SNTP carries on (D3).
+
+The replies are not authenticated, so SNTP bounds the server:
+
+- For 3 hours after an SNTP answer, a server time more than 5 minutes off it (the answer carried on by uptime) is
+  refused and logged. A refused time is not recorded as a server set, so it keeps no other source out.
+- An SNTP answer more than 5 minutes off the clock wins over a clock the server set.
+- **Server proof** (GLOSSARY): after the database changes under a pairing, the server's time waits until one agrees
+  within 5 minutes with an SNTP answer of the last 3 hours. The flag survives a restart. Pairing counts as the owner's
+  confirmation (they typed the code): the database first seen after it is trusted. On a network without SNTP a changed
+  database therefore gives no time until the owner pairs again; the clock runs on, and Home Assistant's `Date` header
+  can still set it.
 
 ## The marks
 
@@ -152,3 +179,7 @@ memory). Host tests: `tests/host/sync/` (`sync_service_test.cpp` on `tests/host/
 - Plain HTTP: the device token crosses the home network unencrypted (TLS is a later plan).
 - A reply is judged, and a batch encoded, on the main loop (only the request itself is on the HTTP worker): not yet
   measured on the board with real pages.
+- A stuck pull cursor (the journal full or read-only) leaves it below the newest `change_no`, so every channel notice
+  turns into a cycle.
+- The server's replies and channel messages are not authenticated; TLS, or an HMAC keyed by the pairing token, is a
+  follow-up.

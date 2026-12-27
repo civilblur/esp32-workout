@@ -33,7 +33,8 @@ routine not started yet (NOT STARTED), unless it is the running one. Opening it 
   two scroll as one, the form first, and LOG SET stays in view.
 - Look layers: HOW TO · the exercise (picture, NOTE, STEPS) and DUMBBELL LOAD (the plates, and USE for the other load
   they make).
-- While the page is shown the replica is refreshed every 15 s, so a set logged on the board appears.
+- A set logged on the board appears through the changes stream (`web-app.md`); while the stream is down the page
+  refreshes the replica every 15 s.
 
 ### Rest, alarm, screen
 

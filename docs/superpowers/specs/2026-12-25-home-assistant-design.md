@@ -243,12 +243,23 @@ TRIGGER BUTTON, a button's page: label (keyboard), entity (picker of the action 
 ### Server time (Y13)
 
 Every `workoutd` reply carries `X-Server-Time-Ms` (Unix ms, written as the reply leaves). The device's HTTP adapter
-reads it into `shared::HttpResponse::server_time_ms`; the sync hands each to
+reads it into `shared::HttpResponse::server_time_ms`; the sync hands it on from a genuine reply only (an acked push or a
+pulled page of the known database, or a pairing while none is known) to
 `ClockService::apply_workout_server_time(unix_ms, round_trip_ms)` (adds half the round trip). Order of sources:
 **workout server, SNTP, Home Assistant's `Date` header**: a source sets the clock when it is unknown, or when it is
 at least 1 s off and no source above it set the clock in the last 3 hours. So the board's clock is the server's
-within a round trip, and with the server down SNTP carries on (D3). The web app keeps a **server clock offset**
-(`serverNow()`): server ms + half the round trip − the local time the reply arrived, the median of the last 5.
+within a round trip, and with the server down SNTP carries on (D3).
+
+The replies are not authenticated, so two guards bound the server:
+
+- **SNTP bound:** for 3 hours after an SNTP answer, a server time more than 5 minutes off it is refused, logged and not
+  recorded as a server set; an SNTP answer that far off the clock wins over the server.
+- **Server proof:** after the server's database changes under a pairing, its time waits until it agrees within
+  5 minutes with a recent SNTP answer. Pairing counts as the owner's confirmation. Without SNTP the server therefore
+  gives no time until the owner pairs again.
+
+The web app keeps a **server clock offset** (`serverNow()`): server ms + half the round trip − the local time the reply
+arrived, the median of the last 5.
 
 ### The changes channel
 
@@ -276,11 +287,11 @@ within a round trip, and with the server down SNTP carries on (D3). The web app 
 - **Device** (`server_sync::ChangesChannel`, a second `EspWsClient`, plain `ws://` to the server address): runs while
   paired and the link is up; reconnects 1, 2, 4, 8, 16, then 30 s; link up → a try after 1 s. A `changes` with N above
   the pull cursor → `SyncService::sync_now()`, or, during a cycle, one more pull after it. 401 or close 4401 → the
-  channel stops until the next pairing and calls `sync_now()` so the sync reads the 401 (NOT PAIRED). Its
-  `server_time_ms` does not go to the clock (6d-5 security review: an unchecked socket message would pass the database
-  and server-proof gate); the pull it starts brings the time. A notice during a sync backoff waits for the retry; the
-  channel's own backoff starts over only after a connection stayed open 30 s. Cost: an 8 KB PSRAM task stack, a 1 KB receive buffer, one lwIP
-  socket (~1–2 KB internal); no TLS on the LAN.
+  channel stops until the next pairing and calls `sync_now()` so the sync reads the 401 (NOT PAIRED); a token the sync
+  sees rejected closes it too. Its `server_time_ms` does not go to the clock (an unchecked socket message would pass the
+  database and server-proof gate); the pull it starts brings the time. A notice during a sync backoff is only
+  remembered, for the retry; the channel's own backoff starts over only after a connection stayed open 30 s. Cost: an
+  8 KB PSRAM task stack, two 4100-byte PSRAM buffers, one lwIP socket (~1–2 KB internal); no TLS on the LAN.
 - **Web** (`src/api/stream.ts`): opens when logged in, reconnects 1 → 30 s, closes on logout; a `changes` with N above
   the replica's cursor runs the replica's pull. Down → the replica pulls as it does now.
 - **Pushing at once:** the device already pushes 1 s after its own write (`kOwnWritePushMs`; it groups a set with its
