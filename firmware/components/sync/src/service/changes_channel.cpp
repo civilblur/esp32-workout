@@ -100,12 +100,15 @@ void ChangesChannel::schedule_connect() {
   });
 }
 
-// Only a connection that stays starts the backoff over: one that drops at once keeps backing off.
+// Only a connection that stays starts the backoff over: one that drops at once keeps backing off. One that stays also
+// shows the server is back, so the sync need not wait out its own.
 void ChangesChannel::apply_opened() {
   write_log("changes channel: open");
   scheduler_.post_delayed_job(kChannelStableOpenMs,
                               [this, alive = std::weak_ptr<bool>(alive_), number = socket_number_] {
-                                if (!alive.expired() && number == socket_number_) attempt_count_ = 0;
+                                if (alive.expired() || number != socket_number_) return;
+                                attempt_count_ = 0;
+                                sync_.end_offline_backoff();
                               });
 }
 

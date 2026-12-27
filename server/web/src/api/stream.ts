@@ -33,7 +33,10 @@ function parseChanges(data: unknown): ChangesMessage | null {
   return { changeNo: change_no, serverTimeMs: server_time_ms };
 }
 
-/** Keeps the channel open until the returned function is called. */
+/**
+ * Keeps the channel open until the returned function is called. A connection can die unheard (a phone that slept or
+ * changed network), so it is opened anew when the tab becomes visible again and when the browser is online again.
+ */
 export function openChangesStream(
   onChanges: (message: ChangesMessage) => void,
   { onLive, onSessionEnded }: ChangesStreamOptions = {},
@@ -43,6 +46,8 @@ export function openChangesStream(
   let retry: number | undefined;
   /** Tries since the last message: an open alone proves nothing. */
   let tries = 0;
+  /** The server ended the session (4401). */
+  let ended = false;
 
   const connect = () => {
     socket = new WebSocket(url);
@@ -56,15 +61,35 @@ export function openChangesStream(
     // A failed upgrade ends here too.
     socket.onclose = (event) => {
       onLive?.(false);
-      if (event.code === CLOSE_UNAUTHORIZED) return onSessionEnded?.();
+      if (event.code === CLOSE_UNAUTHORIZED) {
+        ended = true;
+        return onSessionEnded?.();
+      }
       retry = window.setTimeout(connect, RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)]);
     };
   };
-  connect();
-
-  return () => {
+  /** Nothing is heard from the socket after this. */
+  const drop = () => {
     window.clearTimeout(retry);
     socket.onopen = socket.onmessage = socket.onclose = null;
     socket.close();
+  };
+  const reopen = () => {
+    if (ended) return;
+    drop();
+    onLive?.(false);
+    connect();
+  };
+  const onVisibility = () => {
+    if (document.visibilityState === 'visible') reopen();
+  };
+  connect();
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('online', reopen);
+
+  return () => {
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('online', reopen);
+    drop();
   };
 }

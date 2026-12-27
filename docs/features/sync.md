@@ -60,6 +60,8 @@ goes from under a finger. STATS and ROUTINES are built again only when what they
 
 - A cycle 2 s after the link comes up (`kLinkUpDelayMs`), every 15 min (`kCycleEveryMs`) and at once on `sync_now`
   (which ends a backoff) or after a pairing.
+- A check asked for during a cycle (the channel's after a 401) runs right after it, also when the cycle ended refused,
+  journal full or paired.
 - After a write of the device's own records (`TrainingStore::on_own_write`) the waiting count (`last_seq − acked_seq`,
   from the writer's cached values) is computed at once, and 1 s later (`kOwnWritePushMs`) a cycle starts, unless one
   runs or a backoff is waited out. So a logged set reads `1 WAITING` at once and goes within seconds. A write during a
@@ -91,6 +93,9 @@ token as bearer, on its own task. It runs while the device is paired and the lin
   open 30 s starts these waits over, so a socket that opens and drops cannot hammer the server.
 - A message's `change_no` above the pull cursor runs a cycle; during a cycle, one more after it, unless that cycle
   pulled as far. During the sync's backoff the notice is only remembered: nothing starts, and the scheduled retry pulls.
+- A connection open for 30 s ends an offline backoff with a cycle at once (`end_offline_backoff`), so after an outage
+  sync carries on within about a minute of the server's return, not at a retry up to 15 min later. Once per connection,
+  so at most one extra cycle per 30 s; a refusal's backoff stays.
 - A message never sets the clock: its `server_time_ms` is not used. The pull it triggers brings the server's time
   through the checks under "Server time".
 - A 401 on the upgrade or a close 4401 stops it until the next pairing and runs a cycle, which reads the 401

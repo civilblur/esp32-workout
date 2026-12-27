@@ -1,7 +1,8 @@
 /**
- * The end-to-end walk's `globalSetup`: one `workoutd` per window size and one for the stream spec, each with an empty data
- * folder, so each starts at FIRST ACCOUNT. Never the owner's server (port 8787, the compose volume). The setup token is read from each
- * server's log and handed to the tests through the environment, as is the account's password; neither is printed.
+ * The end-to-end walk's `globalSetup`: one `workoutd` per window size and one for the stream spec, each with an empty
+ * data folder, so each starts at FIRST ACCOUNT. Never the owner's server (port 8787, the compose volume). The setup
+ * token is read from each server's log and handed to the tests through the environment, as is the account's password;
+ * neither is printed.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';

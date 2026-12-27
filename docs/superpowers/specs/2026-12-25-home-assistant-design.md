@@ -290,7 +290,8 @@ arrived, the median of the last 5.
   channel stops until the next pairing and calls `sync_now()` so the sync reads the 401 (NOT PAIRED); a token the sync
   sees rejected closes it too. Its `server_time_ms` does not go to the clock (an unchecked socket message would pass the
   database and server-proof gate); the pull it starts brings the time. A notice during a sync backoff is only
-  remembered, for the retry; the channel's own backoff starts over only after a connection stayed open 30 s. Cost: an
+  remembered, for the retry; the channel's own backoff starts over only after a connection stayed open 30 s, and such a
+  connection also ends an offline (never a refused) sync backoff once, so sync carries on soon after an outage. Cost: an
   8 KB PSRAM task stack, two 4100-byte PSRAM buffers, one lwIP socket (~1–2 KB internal); no TLS on the LAN.
 - **Web** (`src/api/stream.ts`): opens when logged in, reconnects 1 → 30 s, closes on logout; a `changes` with N above
   the replica's cursor runs the replica's pull. Down → the replica pulls as it does now.

@@ -118,6 +118,10 @@ void SyncService::note_server_changes(int64_t change_no) {
   sync_now();
 }
 
+void SyncService::end_offline_backoff() {
+  if (is_backing_off_ && status_.state == SyncState::offline) sync_now();
+}
+
 void SyncService::check_server_now() {
   if (is_cycle_running_) {
     is_check_wanted_ = true;
@@ -580,6 +584,9 @@ void SyncService::reject() {
 void SyncService::end_cycle(SyncState state, std::string_view code) {
   stop_cycle();
   status_.state = state;
+  // A check asked for during this cycle gets its own right after, also where this one ended short: it may be the
+  // channel's after a 4401. Never noted_change_no_ there: a cursor that can't move would loop.
+  const uint32_t next_ms = is_check_wanted_ ? 0 : kCycleEveryMs;
   switch (state) {
     case SyncState::synced: {
       failure_count_ = 0;
@@ -604,16 +611,16 @@ void SyncService::end_cycle(SyncState state, std::string_view code) {
     case SyncState::refused:
       failure_count_ = 0;
       log("sync: refused (" + std::string(code) + ")");
-      schedule_cycle(kRefusedRetryMs, true);
+      schedule_cycle(is_check_wanted_ ? 0 : kRefusedRetryMs, !is_check_wanted_);
       break;
     case SyncState::journal_full:
       // The push still works: a logged set goes at the next outbox check; the pull is tried again each cycle.
       failure_count_ = 0;
-      schedule_cycle(kCycleEveryMs, false);
+      schedule_cycle(next_ms, false);
       break;
     case SyncState::paired:  // a read-only journal: sent, not pulled
       failure_count_ = 0;
-      schedule_cycle(kCycleEveryMs, false);
+      schedule_cycle(next_ms, false);
       break;
     case SyncState::not_paired:
       break;

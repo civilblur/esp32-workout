@@ -300,3 +300,46 @@ test('no 15 s refresh while the stream is open; the 60 s and visibility ones sta
   await act(() => vi.advanceTimersByTimeAsync(QUICK_REFRESH_MS));
   expect(changes).toHaveBeenCalledTimes(3);
 });
+
+test.each([
+  ['the tab is visible again', () => showPage('visible')],
+  ['the browser is online again', () => window.dispatchEvent(new Event('online'))],
+])('a stream that may be dead is opened anew when %s', async (_, wake) => {
+  const { view } = await withStream();
+  const first = FakeSocket.last();
+  await act(async () => first.open());
+  await act(async () => showPage('hidden'));
+  expect(FakeSocket.made).toHaveLength(1);
+  await act(async () => void wake());
+  expect(first.closed).toBe(true);
+  expect(FakeSocket.made).toHaveLength(2);
+  view.unmount();
+  expect(FakeSocket.last().closed).toBe(true);
+  await act(async () => void wake());
+  expect(FakeSocket.made).toHaveLength(2);
+});
+
+test('a session the server ended is not opened anew', async () => {
+  await withStream();
+  await act(async () => FakeSocket.last().drop(4401));
+  await act(async () => void window.dispatchEvent(new Event('online')));
+  expect(FakeSocket.made).toHaveLength(1);
+});
+
+test('after a failed pull the 15 s refresh runs until a pull succeeds, though the stream is open', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  function Quick() {
+    useQuickRefresh();
+    return null;
+  }
+  const { changes, send } = await withStream(Quick);
+  await act(async () => FakeSocket.last().open());
+  changes.mockRejectedValueOnce(new ApiError(0, 'offline', ''));
+  await send(11);
+  expect(changes).toHaveBeenCalledTimes(1);
+  await act(() => vi.advanceTimersByTimeAsync(QUICK_REFRESH_MS));
+  expect(changes).toHaveBeenCalledTimes(2);
+  await act(() => vi.advanceTimersByTimeAsync(2 * QUICK_REFRESH_MS));
+  expect(changes).toHaveBeenCalledTimes(2);
+});

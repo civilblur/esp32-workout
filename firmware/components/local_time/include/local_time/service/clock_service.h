@@ -35,8 +35,8 @@ class ClockService {
   // A date header: adds half the round trip and 500 ms (the header has whole seconds). Never after a recent SNTP answer:
   // a cached reply's date is old.
   void apply_server_time(int64_t server_unix_s, int64_t round_trip_ms);
-  // The workout server's time (X-Server-Time-Ms, or the changes channel's with no round trip): adds half the round trip.
-  // Only from a reply known to be the server's: it outranks every other source.
+  // The workout server's time (X-Server-Time-Ms): adds half the round trip. Only from a reply known to be the server's:
+  // it outranks every other source.
   void apply_workout_server_time(int64_t unix_ms, int64_t round_trip_ms);
 
   // true: the server's database changed under the pairing, so its time is not taken until one agrees with a recent

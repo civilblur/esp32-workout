@@ -2,7 +2,8 @@
 // The device's local_time::SystemTime (device only): settimeofday for the clock that shared::SystemClock reads, and
 // lwIP's SNTP client (esp_netif_sntp) with the one server ClockService asks for (CONFIG_LWIP_SNTP_MAX_SERVERS 1:
 // ClockService keeps the order ntp.netnod.se, then pool.ntp.org, itself). An answer never sets the clock: the adapter
-// replaces lwIP's weak sntp_sync_time and hands the time to ClockService. Copied from esp32-music-display's
+// replaces lwIP's weak sntp_sync_time and hands the time to ClockService. So lwIP's sync status (sntp_get_sync_status,
+// esp_netif_sntp_sync_wait) never reaches COMPLETED: don't wait on it. Copied from esp32-music-display's
 // screen_schedule/adapter/time_sync.cpp. The device never sets TZ: local_time computes Stockholm's time itself.
 // start_sntp and stop_sntp from the main loop; on_synced runs on lwIP's task (ClockService posts it on). One instance.
 #include <cstdint>

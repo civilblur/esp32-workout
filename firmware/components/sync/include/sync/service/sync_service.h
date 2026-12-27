@@ -57,6 +57,9 @@ class SyncService {
   // pulls end short of it, one more cycle right after. At or below it, or while a backoff is waited out: nothing (the
   // scheduled retry pulls).
   void note_server_changes(int64_t change_no);
+  // The changes channel's, once per connection that stayed open: the server is reachable again, so a backoff after a
+  // cycle that couldn't reach it ends with a cycle at once. A refusal's backoff stays.
+  void end_offline_backoff();
   // sync_now(), or one more cycle right after the running one: so the server is asked after this call.
   void check_server_now();
   // Where the changes channel connects; nothing while not paired.

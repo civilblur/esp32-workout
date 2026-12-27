@@ -233,7 +233,7 @@ async fn a_plain_get_is_refused_in_the_error_shape() {
     let r = app
         .call("GET", "/api/v1/stream", None, &Auth::Bearer(token))
         .await;
-    assert!(r.status >= 400, "{}", r.status);
+    assert!(matches!(r.status, 400 | 426), "{}", r.status);
     assert_eq!(r.json["error"], "not_websocket", "{}", r.text);
 }
 

@@ -56,9 +56,9 @@ SAVE.
 
 - **Records.** Each tab keeps a **replica** (GLOSSARY "Replica") that pages read, pulled with `GET /api/v1/changes` in
   pages of 500: after login, then what changed when the changes stream (below) names it, when the tab becomes visible
-  again and every 60 s (15 s while the session page is shown and the stream is down). It is cached in IndexedDB
-  (GLOSSARY "Replica cache"), so the app shows its records at once. A database with a new `db_id` (a restored backup)
-  is pulled again from the start.
+  again and every 60 s (15 s while the session page is shown and the stream is down or behind, below). It is cached in
+  IndexedDB (GLOSSARY "Replica cache"), so the app shows its records at once. A database with a new `db_id` (a restored
+  backup) is pulled again from the start.
 - **Edits** of exercises, routines, equipment and settings go to the server first (`POST /api/v1/records`,
   `protocol/README.md` "Web writes"), and the replica takes the stored versions. The device gets them with its next
   pull.
@@ -74,9 +74,12 @@ SAVE.
 While logged in, the app holds one WebSocket to `GET /api/v1/stream` (`src/api/stream.ts`, the browser sends the
 session cookie). A `changes` message with a number above the replica's cursor runs the replica's pull, one at a time.
 A dropped or refused connection is tried again after 1, 2, 4, 8, 16, then 30 s; logging out closes it. A close 4401
-(the session is over) refreshes the replica once, so the API's 401 leads to LOG IN, and stops. While the stream is open
-the 15 s quick refresh of the session page is off; the 60 s and on-visible refreshes stay. Behind `npm run dev`, Vite's
-`/api` proxy passes the upgrade on (`ws: true`) and keeps `Host`, which the server compares with `Origin`.
+(the session is over) refreshes the replica once, so the API's 401 leads to LOG IN, and stops. A connection can die
+unheard (a phone that slept or changed network), so the app opens it anew when the tab becomes visible again and on the
+browser's `online` event. While the stream is open the 15 s quick refresh of the session page is off; the 60 s and
+on-visible refreshes stay. From a failed pull until the next good one the quick refresh runs too: what a message named
+may be missing. Behind `npm run dev`, Vite's `/api` proxy passes the upgrade on (`ws: true`) and keeps `Host`, which
+the server compares with `Origin`.
 
 ## Saving and deleting
 

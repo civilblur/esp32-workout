@@ -67,6 +67,8 @@ void ClockService::begin_round(size_t server_index) {
   system_time_.start_sntp(kTimeServers[server_index], [this, generation](int64_t unix_ms) {
     const int64_t answered_ms = clock_.get_uptime_ms();
     scheduler_.post_job([this, generation, unix_ms, answered_ms] {
+      // An implausible answer is none: the round's timeout stays, and nothing is held against it.
+      if (unix_ms < kPlausibleUnixS * 1000 || unix_ms >= kImplausibleUnixS * 1000) return;
       // every answer counts, also SNTP's hourly ones after the round ended
       const bool is_round_answer = generation == generation_;
       if (is_round_answer) {
