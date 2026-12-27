@@ -9,6 +9,10 @@ import {
   exerciseWrite,
   handleWrite,
   hiddenWrite,
+  MAX_DUMBBELLS,
+  MAX_HANDLE_COUNT,
+  MAX_PLATE_COUNT,
+  MAX_PLATE_WEIGHT_G,
   MUSCLE_GROUPS,
   parseRecord,
   rotationWrite,
@@ -255,4 +259,37 @@ test('rest and corrects round-trip, unknown keys stay', () => {
 
 test('utf8 length counts bytes', () => {
   expect(utf8Length('Bänk')).toBe(5);
+});
+
+// The device's limits (security review of the dumbbell sums): a wrong or hostile record never makes them large.
+test('a plate weight no plate can be reads as 0, and counts are held to the limits', () => {
+  const plate = (data: Record<string, unknown>) =>
+    parsed({ ...fixture('weight_chip'), data: { ...fixture('weight_chip').data, ...data } }, 'weight_chip');
+  expect(plate({ weight_g: 2_000_000_000 })).toMatchObject({ weightG: 0 });
+  expect(plate({ weight_g: -500 })).toMatchObject({ weightG: 0 });
+  expect(plate({ weight_g: MAX_PLATE_WEIGHT_G })).toMatchObject({ weightG: MAX_PLATE_WEIGHT_G });
+  expect(plate({ count: 2_000_000_000 })).toMatchObject({ count: MAX_PLATE_COUNT });
+  expect(plate({ count: -3 })).toMatchObject({ count: 0 });
+  // The editor's most (25 kg, 40) stays well inside them.
+  expect(plate({ weight_g: 25_000, count: 40 })).toMatchObject({ weightG: 25_000, count: 40 });
+});
+
+test('a handle weight no handle can be makes a handle you cannot load with', () => {
+  const handle = (data: Record<string, unknown>) =>
+    parsed({ ...fixture('handle'), data: { ...fixture('handle').data, ...data } }, 'handle');
+  expect(handle({ weight_g: 600_000, count: 2 })).toMatchObject({ weightG: 0, count: 0 });
+  expect(handle({ weight_g: -1, count: 2 })).toMatchObject({ weightG: 0, count: 0 });
+  // Taken either way: no key is left aside.
+  expect(handle({ weight_g: 600_000, count: 2 }).extra).not.toHaveProperty('count');
+  expect(handle({ weight_g: 1250, count: 5000 })).toMatchObject({ weightG: 1250, count: MAX_HANDLE_COUNT });
+  expect(handle({ weight_g: 10_000, count: 10 })).toMatchObject({ weightG: 10_000, count: 10 });
+});
+
+test("an exercise's dumbbells past the limit take the default", () => {
+  const dumbbells = (value: unknown) =>
+    parsed({ ...fixture('exercise'), data: { ...fixture('exercise').data, dumbbells: value } }, 'exercise').dumbbells;
+  expect(dumbbells(MAX_DUMBBELLS)).toBe(MAX_DUMBBELLS);
+  expect(dumbbells(MAX_DUMBBELLS + 1)).toBeNull();
+  expect(dumbbells(2_000_000_000)).toBeNull();
+  expect(dumbbells(0)).toBeNull();
 });
