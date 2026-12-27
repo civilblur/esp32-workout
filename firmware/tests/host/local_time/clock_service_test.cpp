@@ -96,6 +96,7 @@ TEST_CASE("an SNTP-synced clock is never moved by a date header until SNTP has b
   rig.clock.unix_s = t;
   rig.sync_sntp(rig.get_read_ms());
   REQUIRE(rig.service.is_known());
+  rig.system_time.set_unix_ms_calls.clear();  // the first answer set the unknown clock
   rig.service.apply_server_time(t - 60, 0);  // a cached reply, a minute old
   rig.service.apply_server_time(t + 60, 0);
   CHECK(rig.system_time.set_unix_ms_calls.empty());
@@ -266,9 +267,10 @@ TEST_CASE("sntp after 3 h without the server sets it") {
 
 TEST_CASE("an SNTP answer under 1 s off leaves the clock, and counts the wait for the main loop") {
   Rig rig;
-  rig.service.start();
-  rig.service.set_link_up(true);
   rig.clock.unix_s = utc(2026, 12, 5, 16, 0);
+  rig.service.start();  // known: the system already set it
+  rig.service.set_link_up(true);
+  rig.set_by.clear();
   rig.sync_sntp(rig.get_read_ms() + 999);
   CHECK(rig.system_time.set_unix_ms_calls.empty());
   CHECK(rig.set_by == std::vector<ClockSetBy>{ClockSetBy::sntp});
