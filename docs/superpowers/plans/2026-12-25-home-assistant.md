@@ -781,6 +781,15 @@ section; nothing else depends on it.
 
 ### Task 6e-1: URL, secrets and the session file
 
+**Owner, 2026-12-27 (binding):** "Can i place the login in an env for now?" The server also takes its Home Assistant
+login from the environment: `WORKOUTD_HA_URL` and `WORKOUTD_HA_TOKEN` (a Home Assistant long-lived access token,
+made under the owner's HA profile → Security), set in the git-ignored `server/.env` that `compose.yaml` reads
+(`env_file`, optional: the server starts without it). When both are set they win over the session file and the web
+login is not needed (Settings → HOME ASSISTANT shows "from the server's settings", with no log out). The token is a
+`Secret`: never logged, never sent to the browser, never in a backup or an error body. A long-lived token is not
+refreshed; a 401 shows "the server's token was refused". Tests: env read, precedence over the file, `Debug` = `***`,
+the env token absent from logs and API replies.
+
 **Files:**
 - Modify: `server/Cargo.toml` (`reqwest` no default features + `rustls-tls`, `json`; `tokio-tungstenite` with `rustls-tls-webpki-roots`), run `server/tools/vendor.sh`
 - Create: `server/src/ha/{mod.rs,url.rs,secret.rs,session_file.rs}`
