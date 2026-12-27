@@ -869,3 +869,43 @@ TEST_CASE("sync.a_database_change_under_the_pairing_asks_for_server_proof") {
   rig.advance(3'000);
   CHECK(calls == std::vector<bool>{false});
 }
+
+TEST_CASE("sync_service.note_server_changes") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  const int64_t cursor = rig.get_marks().pull_cursor;
+  const size_t requests = rig.http.requests.size();
+
+  rig.service->note_server_changes(cursor);  // at the cursor, and below: nothing
+  rig.service->note_server_changes(cursor - 1);
+  rig.advance(3'000);
+  CHECK(rig.http.requests.size() == requests);
+
+  rig.add_web(1, 1);
+  rig.service->note_server_changes(rig.server.get_last_change_no());
+  rig.advance(3'000);
+  CHECK(rig.http.requests.size() == requests + 1);
+  CHECK(rig.get_marks().pull_cursor == rig.server.get_last_change_no());
+}
+
+TEST_CASE("sync_service.note_server_changes_during_a_cycle") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  rig.server.reply_delay_ms = 500;
+  const size_t requests = rig.http.requests.size();
+
+  rig.sync_now();  // its pull is on the way
+  const int64_t above = rig.get_marks().pull_cursor + 1;
+  rig.service->note_server_changes(above);
+  rig.service->note_server_changes(above);  // a flag, not a queue
+  CHECK(rig.http.requests.size() == requests + 1);
+  rig.advance(10'000);
+  CHECK(rig.http.requests.size() == requests + 2);
+
+  // What the running cycle's own pull brings needs no other.
+  rig.add_web(1, 1);
+  rig.sync_now();
+  rig.service->note_server_changes(rig.server.get_last_change_no());
+  rig.advance(10'000);
+  CHECK(rig.http.requests.size() == requests + 3);
+}

@@ -5,6 +5,7 @@
 #include "app/service/server_clock_link.h"
 #include "fakes/fake_clock.h"
 #include "fakes/fake_system_time.h"
+#include "fakes/fake_ws_client.h"
 #include "fakes/memory_kv_store.h"
 #include "sync_test_support.h"
 
@@ -52,4 +53,32 @@ TEST_CASE("app.server_clock_link") {
   rig.sync.settle();
   rig.sync_with_time(rig.clock.get_unix_ms() + 60'000);
   CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
+}
+
+TEST_CASE("app.changes_channel_link") {
+  Rig rig;
+  rig.sync.pair_and_sync();
+  FakeWsClient ws;
+  server_sync::ChangesChannel channel{ws, *rig.sync.service, rig.sync.scheduler,
+                                      [&rig] { return rig.sync.service->get_channel_target(); }};
+  app::link_changes_channel(channel, *rig.sync.service, rig.clock_service);
+  channel.start();
+  channel.set_link_up(true);
+  rig.sync.advance(1'000);
+  ws.open();
+  ws.receive(R"({"type":"changes","change_no":0,"server_time_ms":1798106400000})");
+  CHECK(rig.clock_service.is_known());
+  REQUIRE(rig.system_time.set_unix_ms_calls.size() == 1);
+  CHECK(rig.system_time.set_unix_ms_calls.front() == 1798106400000);
+
+  REQUIRE(rig.sync.service->unpair());  // the pairing's end closes the channel
+  CHECK_FALSE(ws.is_open);
+  rig.sync.server.pairing_code = sync_test::kCode;
+  REQUIRE(rig.sync.pair() == server_sync::PairResult::paired);
+  CHECK(ws.start_count == 2);
+
+  app::unlink_changes_channel(channel, *rig.sync.service);
+  CHECK_FALSE(ws.is_open);
+  CHECK_FALSE(channel.on_server_time);
+  CHECK_FALSE(rig.sync.service->on_pairing_changed);
 }
