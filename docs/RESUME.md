@@ -1,7 +1,7 @@
 # Resume point
 
-Updated 2026-12-27: plan 5b (logging on the web) merged to main (58a6b13), pushed; the real server runs image
-  `sibyl-workoutd:58a6b13`. Checks on the merge, through the queue: firmware host suite, `cargo test`, `npm run check`
+Updated 2026-12-27: web dumbbell plate motion merged (a8ae668); the real server runs image `sibyl-workoutd:a8ae668`
+  (merge checks: npm check 1268, e2e 118/118, docker + SMOKE OK). Plan 5b (logging on the web) merged (58a6b13). Checks on the merge, through the queue: firmware host suite, `cargo test`, `npm run check`
   (1229), `npm run e2e` 116/116 (incl. the offline reload), docker build + SMOKE OK. 👉 Owner walk on the phone over
   `tailscale serve` (HTTPS): log a set, airplane mode on, log another, close the tab, open it, airplane mode off; both
   sets show in Stats once each, the rest alarm sounds, the screen stays on during a rest. Rulings R1–R24, UX1–UX13 in
