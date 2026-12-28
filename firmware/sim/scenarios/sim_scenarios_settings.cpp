@@ -19,7 +19,12 @@
 //   settings.wifi.page        a joined and a saved network
 //   settings.wifi.password    JOIN ANOTHER NETWORK, a refused password, then the right one
 //   settings.wifi.failed      a saved network that does not join; a forget that cannot be written
+//   settings.rotation         SCREEN's last row, Screen rotation, at 0°; settings.rotation_90, _180, _270 turned
+//   settings.rotation_persists  180° at once (the list keeps its place), before the boot screen after a restart, back
+//   home.rotation_90, home.rotation_180  HOME turned, as the panel shows it
+//   walk settings.rotation_touch  the finger taps the picture turned 90° where it shows: 270°, then 0°
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -186,6 +191,74 @@ void open_theme_persists() {
   tap_sim_text(own_word);
   settle();
   expect(is_sim_pixel(240, 200, own), "(240, 200) is not the run's background again");
+}
+
+// Screen rotation (GLOSSARY): SCREEN's last row into view, the list's foot.
+lv_obj_t* get_rotation_row() { return get_row(2, 6); }
+
+void show_rotation_row() {
+  lv_obj_scroll_to_view_recursive(get_rotation_row(), LV_ANIM_OFF);
+  settle();
+}
+
+lv_display_rotation_t get_rotation() { return lv_display_get_rotation(lv_display_get_default()); }
+
+// Whether Screen rotation's segment at index is the selected one.
+bool is_rotation_selected(int32_t index) {
+  lv_obj_t* segments = get_control(2, 6);
+  return lv_obj_has_state(lv_obj_get_child(segments, index), LV_STATE_CHECKED);
+}
+
+void open_rotation(std::optional<int32_t> rotation_deg) {
+  open_tab({.rotation_deg = rotation_deg});
+  show_rotation_row();
+  expect_text("Screen rotation");
+  for (const char* angle : {"0°", "90°", "180°", "270°"}) expect_text(angle);
+  const int32_t deg = rotation_deg.value_or(0);
+  expect(is_rotation_selected(deg / 90), "the stored rotation's segment is not selected");
+  expect(get_rotation() == static_cast<lv_display_rotation_t>(deg / 90), "the screen is not turned as stored");
+  expect(get_area(get_rotation_row()).y2 <= 480 - 56, "the Screen rotation row is under the tab bar");
+  check_state("settings rotation");
+}
+
+void open_rotation_persists() {
+  open_tab({});
+  show_rotation_row();
+  const int32_t scroll = lv_obj_get_scroll_y(get_list());
+  tap_sim_text("180°");
+  settle();
+  expect(get_rotation() == LV_DISPLAY_ROTATION_180, "180° did not turn the screen at once");
+  expect(get_sim_stores().display->read_string("rotation_deg").value_or("") == "180", "180° was not stored");
+  expect(std::ranges::count(get_sim_app_log(), std::string("screen: rotation 180")) == 1, "no rotation log line");
+  expect(lv_obj_get_scroll_y(get_list()) == scroll, "the list moved with the rotation");
+  expect(is_rotation_selected(2), "180° is not selected");
+
+  stop_sim_app();
+  expect(get_rotation() == LV_DISPLAY_ROTATION_0, "a stopped run kept the rotation");
+  start_sim_app({.stops_at_boot_screen = true, .keeps_stores = true});
+  settle();
+  expect(get_rotation() == LV_DISPLAY_ROTATION_180, "the boot screen is not turned");
+
+  stop_sim_app();
+  open_tab({.keeps_stores = true});
+  show_rotation_row();
+  expect(get_rotation() == LV_DISPLAY_ROTATION_180, "the rotation did not survive the restart");
+  expect(is_rotation_selected(2), "180° is not selected after the restart");
+  check_state("settings rotation persists");
+}
+
+void open_home_rotated(int32_t rotation_deg) {
+  start_sim_app({.rotation_deg = rotation_deg});
+  settle();
+  expect_text("Next");
+  expect_text("This week");
+  expect(get_rotation() == static_cast<lv_display_rotation_t>(rotation_deg / 90), "HOME is not turned");
+}
+
+std::vector<SimStep> make_rotation_touch_walk() {
+  return {{.tap_text = "270°", .expect_log = "screen: rotation 270", .shot = "rotation-270.png"},
+          {.tap_text = "0°", .expect_log = "screen: rotation 0", .shot = "rotation-0.png"},
+          {.tap_text = "Sleep", .expect_text = "Off from", .shot = "sleep-page.png"}};
 }
 
 void open_about() {
@@ -753,6 +826,17 @@ void add_sim_scenarios_settings(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "settings.wifi.page", open_wifi_page);
   add_sim_scenario(scenarios, "settings.wifi.password", open_wifi_password);
   add_sim_scenario(scenarios, "settings.wifi.failed", open_wifi_failed);
+  add_sim_scenario(scenarios, "settings.rotation", [] { open_rotation(std::nullopt); });
+  add_sim_scenario(scenarios, "settings.rotation_90", [] { open_rotation(90); });
+  add_sim_scenario(scenarios, "settings.rotation_180", [] { open_rotation(180); });
+  add_sim_scenario(scenarios, "settings.rotation_270", [] { open_rotation(270); });
+  add_sim_scenario(scenarios, "settings.rotation_persists", open_rotation_persists);
+  add_sim_scenario(scenarios, "home.rotation_90", [] { open_home_rotated(90); });
+  add_sim_scenario(scenarios, "home.rotation_180", [] { open_home_rotated(180); });
+  add_sim_walk(scenarios, "settings.rotation_touch", make_rotation_touch_walk(), [] {
+    open_tab({.rotation_deg = 90});
+    show_rotation_row();
+  });
 }
 
 }  // namespace sim

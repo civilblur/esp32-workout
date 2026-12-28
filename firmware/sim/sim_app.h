@@ -96,6 +96,9 @@ struct AppStart {
   // The Home Assistant choices as plan 6b left them in NVS `display`: a normal start moves them into the ha_settings
   // record (ruling R27). None: NVS as stored (nothing, or what a keeps_stores start kept).
   std::optional<display::HaChoices> ha_choices = {};
+  // The screen rotation in NVS `display` (GLOSSARY "Screen rotation"), turned before the boot screen as app_main does.
+  // None: NVS as stored (nothing, or what a keeps_stores start kept).
+  std::optional<int32_t> rotation_deg = {};
 };
 
 // Starts the app on the demo sources, Thursday 24 December 2026, 09:41 Stockholm time.
