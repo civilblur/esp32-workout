@@ -32,12 +32,12 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
 - **REST**: `fetch_resource` / `post_resource` with the bearer token, only to Home Assistant's own URL.
 - **The entity picker** (a layer; GLOSSARY "Entity picker"): `/api/states` (or `/api/services` for notify) under the
   2 MB cap, search, domain segments, a pinned NONE row where the choice can be empty. The presence sensor
-  and light follow pages open it (6b, `display.md`), so do Settings → HOME ASSISTANT's `Notify` (the notify actions
-  of `/api/services`, named from their ids, `notify.notify` = Default notifier, with a line under the header) and
-  `Music player` (ALL / ACTIVE / AVAILABLE), and a trigger button's RUNS (`triggers.md`).
-- **Settings → HOME ASSISTANT** (Settings.dc.html): `Notify` (the action's name, or None), `Music player` (the
+  and light follow pages open it (6b, `display.md`), so do Settings → HOME ASSISTANT's `Notify action` (the notify
+  actions of `/api/services`, named from their ids, `notify.notify` = Default notifier, with a line under the header)
+  and `Media player` (ALL / ACTIVE / AVAILABLE), and a trigger button's RUNS (`triggers.md`).
+- **Settings → HOME ASSISTANT** (Settings.dc.html): `Notify action` (the action's name, or None), `Media player` (the
   player's name, or None), `Trigger buttons` (None yet, 1 button, {0} buttons; its pages: `triggers.md`). A refused
-  write says why where it was made (`settings::ui::get_not_saved_text`): a Notify or Music player pick under HOME
+  write says why where it was made (`settings::ui::get_not_saved_text`): a Notify action or Media player pick under HOME
   ASSISTANT's rows. The pickers open through `app/src/ui/entity_picker_opening.h`.
 - **Start** (`app/service/ha_start.h`, held by the app's controller): in a normal start the stored session is read at
   once (the Settings row shows `Connecting`, not `Not logged in`, before Wi-Fi), sync's server address goes on the
@@ -91,7 +91,7 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   from the web moves it; looked at again at every store change and by a scheduler job at the end; ruling R56), with
   the rest-end alert wake, one alarm by `ha_settings.ha_rest_alarm`:
   Notify → `POST /api/services/notify/<name>` `{"message": "Rest over. Shoulder press, set 2."}` (logged as
-  `/api/services/notify/<redacted>`); Speaker → `POST /api/services/media_player/play_media` on the Music player with
+  `/api/services/notify/<redacted>`); Speaker → `POST /api/services/media_player/play_media` on the Media player with
   `media_content_id` `media-source://tts/<voice>?message=<the message, percent-encoded>`, `media_content_type` music,
   `announce` true (a player that supports announce pauses the music and resumes it). After Alarm stops after
   (`settings.rest_alarm_stop_s`: 5, 10, 30 s; Never: none) `media_player.media_stop` goes only if the player's

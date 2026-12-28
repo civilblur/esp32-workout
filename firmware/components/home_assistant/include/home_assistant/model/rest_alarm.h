@@ -10,7 +10,7 @@
 
 namespace home_assistant {
 
-// What the choice needs and the record lacks: Notify a notify action, Speaker a Music player and then a voice. Off
+// What the choice needs and the record lacks: Notify a notify action, Speaker a Media player and then a voice. Off
 // lacks nothing.
 enum class RestAlarmMissing { none, notify_action, media_player, voice };
 RestAlarmMissing get_rest_alarm_missing(const HaSettings& settings);

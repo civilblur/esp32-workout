@@ -34,7 +34,9 @@ The web app's port of this screen and its rules: `web-session.md`.
   what both loads share from the grip stays, the rest come off at the sleeve's end (slide out, fade) in the first
   150 ms, the new ones go on there in the last 150 ms; 300 ms, ease-out. The end collar never stands over a plate: it
   steps out ahead of plates going on and comes back in after the ones coming off. A tap while they move starts from
-  what is shown (nothing queues), and the end is exact. Figures and words change at once. Each frame redraws only the drawing (405 × 116 px). The how-to layer (HOW TO · the exercise's name) shows the exercise picture (120 px) with the owner's note
+  what is shown (nothing queues), and the end is exact. Figures and words change at once. Each frame redraws only the drawing (405 × 116 px).
+  Under the grip the handle bracket says the owned handle's weight (`Handle {0} kg`, HANDLE 1.25 KG), between the
+  sides' plates and above their weights; it stands still and shows on a bare handle too. The how-to layer (HOW TO · the exercise's name) shows the exercise picture (120 px) with the owner's note
   beside it (NOTE), then the exercise's how-to (STEPS, GLOSSARY "Exercise how-to") at full width, as written; without a
   note the steps stand beside the picture, without steps it says "No steps yet. Add them in the web app." The body
   scrolls. The seeded exercises come with their steps (seed revision 1, `protocol/README.md` "Seed data").

@@ -358,8 +358,11 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
   The handle has its own bracket (owner 2026-12-27: "the handle has brackets to show total weight of the sides, but it
   doesn't have a bracket to say the size of the handle"): under the grip, from inner collar to inner collar, its ticks
   pointing up at it as the side brackets' point at their plates, the same line and label style, labelled
-  `HANDLE 1.25 KG`. It stands still (the plates stay outside the collars) and shows on a bare handle too. Web first;
-  the board's twin is a firmware follow-up.
+  `HANDLE 1.25 KG`. It stands still (the plates stay outside the collars) and shows on a bare handle too. The board
+  has it too (2026-12-28): the line in its words' colour (the secondary label: the separator, at 2:1, was too faint),
+  its words in the label role without tracking (as the drawing's weights: with it `HANDLE 12.75 KG` would not fit
+  between the plates), above the plates' weights. The board's drawing has no side brackets: its EACH SIDE line above
+  the drawing says the side's weight.
 - **No scan line** (owner, 2026-12-27: removed from the app's first load). No grid backdrop: the page's only
   gradients are those above ("Gradients"), and the charts have grids of their own.
 - **Never**: a layout that moves (only opacity, transforms and paint change: no layout shift), a motion that blocks

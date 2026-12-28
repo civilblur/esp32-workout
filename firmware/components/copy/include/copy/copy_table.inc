@@ -99,7 +99,7 @@ COPY(picker_empty, "Nothing to choose from in Home Assistant", "Nothing to choos
 COPY(picker_log_in_first, "Log in to Home Assistant first", "Log in to Home Assistant first", "Log in to Home Assistant first")
 COPY(picker_too_many, "Too many to list", "Too many to list", "Too many to list")
 COPY(picker_search_for_more, "Search to see more", "Search to see more", "Search to see more")
-// The rows that open a picker (plan 6b, 6c); the simulator's pickers use them now.
+// The rows that open a picker (plan 6b, 6c): ha_media_player is also Settings → HOME ASSISTANT's row.
 COPY(ha_presence_sensor, "Presence sensor", "Presence sensor", "Presence sensor")
 COPY(ha_runs, "Runs", "Runs", "Runs")
 COPY(ha_media_player, "Media player", "Media player", "Media player")
@@ -249,6 +249,8 @@ COPY(nearest_you_can_load, "Nearest you can load", "Nearest you can load", "Near
 COPY(use_weight, "Use {0} kg", "Use {0} kg", "Use {0} kg")
 COPY(short_of_plates, "Short of {0} kg plates: need {1}, you own {2}", "Short of {0} kg plates: need {1}, you own {2}", "Short of {0} kg plates: need {1}, you own {2}")
 COPY(handle_detail, "{0}, {1} kg", "{0}, {1} kg", "{0}, {1} kg")
+// The dumbbell drawing's handle bracket, under the grip ({0}: the handle's weight; GLOSSARY "Dumbbell view").
+COPY(handle_weight, "Handle {0} kg", "Handle {0} kg", "Handle {0} kg")
 COPY(other_detail, "{0} kg · {1} each side", "{0} kg · {1} each side", "{0} kg · {1} each side")
 COPY(other_detail_bare, "{0} kg · handle only", "{0} kg · handle only", "{0} kg · handle only")
 COPY(no_handle, "Add your handles and weight plates in Settings", "Add your handles and weight plates in Settings", "Add your handles and weight plates in Settings")
@@ -448,12 +450,13 @@ COPY(paused, "Paused", "Paused", "Paused")
 COPY(volume, "Volume", "Volume", "Volume")
 COPY(percent, "{0} %", "{0} %", "{0} %")
 COPY(music_not_set_up, "Music controls come with Home Assistant", "Music controls come with Home Assistant", "Music controls come with Home Assistant")
-// Settings → HOME ASSISTANT (Settings.dc.html; the section's label is home_assistant): Notify, Music player, Trigger
-// buttons and their values (the notify action's name, picker_none; the player's name; none_yet, trigger_count_one,
-// trigger_count). The notify picker (NotifyPicker.dc.html): its line under the header; notify.notify's name. A
-// notify action's other names come from its id (GLOSSARY "Notify action").
+// Settings → HOME ASSISTANT (Settings.dc.html; the section's label is home_assistant): Notify action, Media player
+// (ha_media_player), Trigger buttons and their values (the notify action's name, picker_none; the player's name;
+// none_yet, trigger_count_one, trigger_count). The notify picker (NotifyPicker.dc.html): its line under the header;
+// notify.notify's name. A notify action's other names come from its id (GLOSSARY "Notify action"). ha_notify is the
+// Rest alarm on Home Assistant's choice (below).
+COPY(ha_notify_action, "Notify action", "Notify action", "Notify action")
 COPY(ha_notify, "Notify", "Notify", "Notify")
-COPY(ha_music_player, "Music player", "Music player", "Music player")
 COPY(trigger_buttons, "Trigger buttons", "Trigger buttons", "Trigger buttons")
 COPY(trigger_count, "{0} buttons", "{0} buttons", "{0} buttons")
 COPY(trigger_count_one, "1 button", "1 button", "1 button")
@@ -542,22 +545,22 @@ COPY(alarm_stops_after, "Alarm stops after", "Alarm stops after", "Alarm stops a
 // Settings → HOME ASSISTANT → Rest alarm on Home Assistant (RestAlarm.dc.html; GLOSSARY "Rest alarm on Home
 // Assistant", "Voice"): the row's and the page's title; the row's value (off, ha_notify, rest_alarm_speaker, or what
 // is missing: rest_alarm_no_voice, rest_alarm_no_player, rest_alarm_no_action, in warn); the choice's segments (off,
-// ha_notify, rest_alarm_speaker); the line under it ({0}: the notify action's or the Music player's name) or what is
+// ha_notify, rest_alarm_speaker); the line under it ({0}: the notify action's or the Media player's name) or what is
 // missing (warn) with its button; VOICE (picker_none); MESSAGE and the message itself ({0} the exercise, {1} the set
 // to do next); SEND TEST (trigger_sending while it sends), then rest_alarm_sent or the trigger tap's reasons; the
 // warn line while Home Assistant can't be reached (logged out: picker_log_in_first and ha_log_in).
 COPY(rest_alarm_ha, "Rest alarm on Home Assistant", "Rest alarm on Home Assistant", "Rest alarm on Home Assistant")
 COPY(rest_alarm_speaker, "Speaker", "Speaker", "Speaker")
 COPY(rest_alarm_no_voice, "No voice", "No voice", "No voice")
-COPY(rest_alarm_no_player, "No Music player", "No Music player", "No Music player")
+COPY(rest_alarm_no_player, "No Media player", "No Media player", "No Media player")
 COPY(rest_alarm_no_action, "No Notify action", "No Notify action", "No Notify action")
 COPY(rest_alarm_off_line, "Nothing is sent to Home Assistant.", "Nothing is sent to Home Assistant.", "Nothing is sent to Home Assistant.")
 COPY(rest_alarm_notify_line, "Sent to {0} when a rest runs out.", "Sent to {0} when a rest runs out.", "Sent to {0} when a rest runs out.")
 COPY(rest_alarm_speaker_line, "Spoken on {0} when a rest runs out.", "Spoken on {0} when a rest runs out.", "Spoken on {0} when a rest runs out.")
 COPY(rest_alarm_pick_action, "Pick a Notify action in Settings first. Nothing is sent without one.", "Pick a Notify action in Settings first. Nothing is sent without one.", "Pick a Notify action in Settings first. Nothing is sent without one.")
-COPY(rest_alarm_pick_player, "Pick a Music player in Settings first. Nothing is sent without one.", "Pick a Music player in Settings first. Nothing is sent without one.", "Pick a Music player in Settings first. Nothing is sent without one.")
+COPY(rest_alarm_pick_player, "Pick a Media player in Settings first. Nothing is sent without one.", "Pick a Media player in Settings first. Nothing is sent without one.", "Pick a Media player in Settings first. Nothing is sent without one.")
 COPY(rest_alarm_pick_action_button, "Pick notify action", "Pick notify action", "Pick notify action")
-COPY(rest_alarm_pick_player_button, "Pick music player", "Pick music player", "Pick music player")
+COPY(rest_alarm_pick_player_button, "Pick media player", "Pick media player", "Pick media player")
 COPY(rest_alarm_voice, "Voice", "Voice", "Voice")
 COPY(rest_alarm_pick_voice, "Pick a voice. Nothing is sent without one.", "Pick a voice. Nothing is sent without one.", "Pick a voice. Nothing is sent without one.")
 COPY(rest_alarm_message_label, "Message", "Message", "Message")
