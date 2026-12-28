@@ -957,3 +957,26 @@ async fn try_again_never_sends_a_login_the_servers_settings_must_fix() {
         assert_eq!(ha.status().await["env_error"], code);
     }
 }
+
+#[tokio::test]
+async fn try_again_never_sends_a_login_for_an_untrusted_certificate() {
+    // The fake speaks plain HTTP, so the env login's `tls_untrusted` is set directly.
+    let fake = FakeHa::start(Script::default()).await;
+    let env = HaEnvLogin {
+        url: fake.url.clone(),
+        username: fake_ha::USERNAME.into(),
+        password: Secret::from(fake_ha::PASSWORD),
+    };
+    let ha = HaState::new(Some(temp_dir()), Some(env))
+        .allowing_loopback_for_tests()
+        .with_env_error_for_tests("tls_untrusted");
+    let mut app = TestApp::new();
+    app.state = app.state.clone().with_ha(ha);
+    let auth = Auth::Cookie(app.account_cookie().await);
+    let r = app.call("POST", "/api/v1/ha/retry", None, &auth).await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json["result"], "nothing");
+    assert!(fake.calls().is_empty());
+    let s = app.call("GET", "/api/v1/ha", None, &auth).await;
+    assert_eq!(s.json["env_error"], "tls_untrusted", "{}", s.text);
+}

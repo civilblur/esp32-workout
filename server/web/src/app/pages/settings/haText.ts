@@ -70,10 +70,10 @@ export function envRefusal(code: string): { reason: string; fix: string } {
 }
 
 /**
- * Env login failures TRY AGAIN can't help with: their fix line says to change the server's settings (and a wrong login
- * tried again only brings Home Assistant's IP ban nearer).
+ * The env login failures TRY AGAIN runs the env login again for: the server's own list (`RETRYABLE_ENV_ERRORS`). Any
+ * other needs the server's settings changed (and a wrong login tried again only brings Home Assistant's IP ban nearer).
  */
-const NEEDS_THE_SETTINGS = new Set(['bad_url', 'two_factor', 'wrong_login', 'user_not_allowed', 'tls_untrusted']);
+const RETRYABLE_ENV_ERRORS = new Set(['ha_unreachable', 'ha_refused', 'save_failed']);
 
 /**
  * Whether HOME ASSISTANT offers TRY AGAIN: unreachable, or the env login failed in a way that may pass by itself (Home
@@ -82,7 +82,7 @@ const NEEDS_THE_SETTINGS = new Set(['bad_url', 'two_factor', 'wrong_login', 'use
 export function canRetry(reply: HaStatusReply): boolean {
   if (reply.status === 'connected') return false;
   if (reply.status === 'unreachable') return true;
-  return reply.env_error !== null && !NEEDS_THE_SETTINGS.has(reply.env_error);
+  return reply.env_error !== null && RETRYABLE_ENV_ERRORS.has(reply.env_error);
 }
 
 /** A picker list that couldn't be read: its line, whether it is a warning, and whether TRY AGAIN can help. */
