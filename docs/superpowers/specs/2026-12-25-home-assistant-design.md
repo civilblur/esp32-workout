@@ -233,8 +233,8 @@ sent when it connects, the same day only. **Stats sensors** (T7): `POST /api/sta
 `sensor.workout_week` (training days this week; attributes target, fulfilled), after a session's first set and on
 every connect. A 401/403 there (a non-admin user) stops them for the run and the Home Assistant page says so.
 
-**Pages** (Settings mockup's HOME ASSISTANT section; mockups first, 6c Task 4): `Notify` (picker of `notify.*`
-services from `/api/services`), `Music player` (picker with ALL / ACTIVE / AVAILABLE), `Trigger buttons` (list, ADD
+**Pages** (Settings mockup's HOME ASSISTANT section; mockups first, 6c Task 4): `Notify action` (picker of `notify.*`
+services from `/api/services`), `Media player` (picker with ALL / ACTIVE / AVAILABLE), `Trigger buttons` (list, ADD
 TRIGGER BUTTON, a button's page: label (keyboard), entity (picker of the action domains), WORKOUT MUSIC, DELETE; and
 *Play workout music when a session starts*).
 

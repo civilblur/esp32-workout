@@ -212,8 +212,8 @@ void open_speaker_no_voice() {
 
 void open_speaker_no_player() {
   open_page({.choice = {.has_player = false}});
-  expect_text("Pick a Music player in Settings first. Nothing is sent without one.");
-  expect_text("Pick music player");
+  expect_text("Pick a Media player in Settings first. Nothing is sent without one.");
+  expect_text("Pick media player");
   check_page("rest alarm no player");
 }
 

@@ -4,7 +4,7 @@
 // `ha_settings` record's choice:
 // - Notify: POST /api/services/notify/<name> {"message": …} (as reminder::HaNotifier; logged as
 //   kNotifyLoggedPath).
-// - Speaker: POST /api/services/media_player/play_media on the Music player, media_content_id
+// - Speaker: POST /api/services/media_player/play_media on the Media player, media_content_id
 //   media-source://tts/<voice>?message=…, announce true (a player that can pauses its music and resumes it). After
 //   stop_s (Alarm stops after; 0: never) media_player.media_stop goes only if the player still plays the announcement
 //   (get_player_content_id says so) and Home Assistant is still connected; else nothing.
@@ -48,7 +48,7 @@ class RestAlarmSender {
   // network_unreachable (not connected), not_found (off, or a target missing), timed_out, or Home Assistant's refusal.
   void send_test(const HaSettings& settings, std::string_view message, int32_t stop_s, Done on_done);
 
-  // The Music player's media_content_id now (home_assistant::HaMediaSource); empty: none known.
+  // The Media player's media_content_id now (home_assistant::HaMediaSource); empty: none known.
   std::function<std::string()> get_player_content_id;
   std::function<void(std::string_view)> log;  // never the action, an entity, the message, a token or a network name
 

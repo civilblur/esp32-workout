@@ -52,7 +52,7 @@ TEST_CASE("rest_alarm_views: the row says the choice, or what is missing in warn
   CHECK(row(settings).text == "No voice");
   CHECK(row(settings).is_warn);
   settings.media_player.reset();
-  CHECK(row(settings).text == "No Music player");
+  CHECK(row(settings).text == "No Media player");
   settings = make_settings(HaRestAlarm::notify);
   settings.notify_action.reset();
   CHECK(row(settings).text == "No Notify action");
@@ -91,9 +91,9 @@ TEST_CASE("rest_alarm_views: speaker without a voice or a player") {
   settings = make_settings(HaRestAlarm::speaker);
   settings.media_player.reset();
   view = make_view(settings);
-  CHECK(view.line == "Pick a Music player in Settings first. Nothing is sent without one.");
+  CHECK(view.line == "Pick a Media player in Settings first. Nothing is sent without one.");
   CHECK(view.is_line_warn);
-  CHECK(view.pick_action == "Pick music player");
+  CHECK(view.pick_action == "Pick media player");
   CHECK(view.has_voice);
   CHECK_FALSE(view.has_message);
 }

@@ -81,7 +81,7 @@ struct HaValues {
   std::string trigger_buttons;  // None yet, 1 button, {0} buttons
   std::string rest_alarm;       // Off, Notify, Speaker, or what is missing (No voice, …)
   bool is_rest_alarm_warn = false;  // rest_alarm says what is missing
-  bool has_failed = false;      // a Notify or Music player pick was refused: the section's not-saved line
+  bool has_failed = false;      // a Notify action or Media player pick was refused: the section's not-saved line
 };
 
 struct SettingsInput {

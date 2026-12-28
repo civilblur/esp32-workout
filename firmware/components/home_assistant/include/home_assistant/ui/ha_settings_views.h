@@ -1,6 +1,6 @@
 #pragma once
-// What Settings → HOME ASSISTANT's Notify and Music player rows and their pickers show (Settings.dc.html,
-// NotifyPicker.dc.html; GLOSSARY "Notify action", "Music player"), and why MUSIC has no player, as plain data with
+// What Settings → HOME ASSISTANT's Notify action and Media player rows and their pickers show (Settings.dc.html,
+// NotifyPicker.dc.html; GLOSSARY "Notify action", "Media player"), and why MUSIC has no player, as plain data with
 // every word from the copy table (no LVGL; src/ui/ha_settings_view_copy.cpp).
 #include <optional>
 #include <string>
@@ -23,7 +23,7 @@ std::string make_notify_row_text(const std::optional<std::string>& notify_action
 // says what is sent.
 PickerSpec make_notify_picker_spec();
 
-// The Music player row's value: the player's name as stored, or None.
+// The Media player row's value: the player's name as stored, or None.
 std::string make_music_player_row_text(const std::optional<EntityOption>& player);
 // MUSIC PLAYER's picker: media players with their states, ALL / ACTIVE / AVAILABLE, None pinned first.
 PickerSpec make_music_player_picker_spec();

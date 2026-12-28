@@ -17,7 +17,7 @@
 
 namespace home_assistant {
 
-// The row's value: Off, Notify or Speaker; with a target missing what is missing, in warn (No Music player before No
+// The row's value: Off, Notify or Speaker; with a target missing what is missing, in warn (No Media player before No
 // voice).
 HaRowValue make_rest_alarm_row_value(const HaSettings& settings);
 

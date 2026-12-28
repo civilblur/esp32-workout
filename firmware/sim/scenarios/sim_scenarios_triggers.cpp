@@ -1,7 +1,8 @@
-// Settings → HOME ASSISTANT (Notify, Music player, Trigger buttons), the trigger buttons' pages, MUSIC's TRIGGERS row
-// and the session's WORKOUT MUSIC button in the real app, on the demo Home Assistant (logged in unless said; the
-// buttons Gym playlist → script.workout_playlist "Workout playlist", the workout music, and Shuffle playlist):
-//   settings.home_assistant          the section: Notify Phone, Music player Living room speaker, 2 buttons
+// Settings → HOME ASSISTANT (Notify action, Media player, Trigger buttons), the trigger buttons' pages, MUSIC's
+// TRIGGERS row and the session's WORKOUT MUSIC button in the real app, on the demo Home Assistant (logged in unless
+// said; the buttons Gym playlist → script.workout_playlist "Workout playlist", the workout music, and Shuffle
+// playlist):
+//   settings.home_assistant          the section: Notify action Phone, Media player Living room speaker, 2 buttons
 //   settings.home_assistant.none     nothing chosen: None, None, None yet
 //   trigger.notify_picker            NotifyPicker.dc.html `list`: the line, None, Default notifier … Phone chosen
 //   trigger.notify_picker.picked     Kitchen tablet picked: stored, the row says it
@@ -270,9 +271,9 @@ void open_ha_section(const Start& start) {
 void open_settings_section() {
   open_ha_section({.choice = {.has_player = true, .has_notify = true}});
   expect_text("Home Assistant");
-  expect_text("Notify");
+  expect_text("Notify action");
   expect_text("Phone");
-  expect_text("Music player");
+  expect_text("Media player");
   expect_text("Living room speaker");
   expect_text("Trigger buttons");
   expect_text("2 buttons");
@@ -289,7 +290,7 @@ void open_settings_section_none() {
 
 void open_notify_picker(const Start& start) {
   open_ha_section(start);
-  tap("Notify", kAnswerMs);
+  tap("Notify action", kAnswerMs);
 }
 
 void open_notify_list() {
@@ -337,7 +338,7 @@ void open_notify_logged_out() {
 
 void open_music_player_picker() {
   open_ha_section({});
-  tap("Music player", kAnswerMs);
+  tap("Media player", kAnswerMs);
   expect_text("All");
   expect_text("Active");
   expect_text("Available");
@@ -350,7 +351,7 @@ void open_music_player_picker() {
          "the music player is not stored");
   expect_text("Kitchen");
   // The shot: the picker open.
-  tap("Music player", kAnswerMs);
+  tap("Media player", kAnswerMs);
 }
 
 // ---- The trigger buttons page ----
@@ -584,7 +585,7 @@ void open_deleted() {
 // A full journal: each refused write says so where it was made (I1, UX 4).
 void open_save_failed() {
   open_ha_section({.choice = {.has_notify = true}, .is_journal_full = true});
-  tap("Notify", kAnswerMs);
+  tap("Notify action", kAnswerMs);
   tap("Kitchen tablet", 300);
   expect(get_stored_settings().notify_action == std::optional<std::string>("notify.mobile_app_phone"),
          "the refused pick is stored");

@@ -146,10 +146,10 @@ TEST_CASE("settings_view.home_assistant_section_notify_music_player_trigger_butt
   const std::vector<SettingsRow>& rows = view.sections[3].rows;
   REQUIRE(rows.size() == 4);
   CHECK(rows[0].id == RowId::notify);
-  CHECK(rows[0].label == "Notify");
+  CHECK(rows[0].label == "Notify action");
   CHECK(rows[0].value == "Phone");
   CHECK(rows[1].id == RowId::music_player);
-  CHECK(rows[1].label == "Music player");
+  CHECK(rows[1].label == "Media player");
   CHECK(rows[1].value == "Living room speaker");
   CHECK(rows[2].id == RowId::trigger_buttons);
   CHECK(rows[2].label == "Trigger buttons");
