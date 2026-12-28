@@ -30,6 +30,7 @@ struct HaPage {
   lv_obj_t* verify = nullptr;
   // Logged in.
   lv_obj_t* status = nullptr;
+  lv_obj_t* stats_note = nullptr;  // under STATUS, warn: the stats sensors refused (hidden when not)
 };
 
 struct HaPageCallbacks {

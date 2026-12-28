@@ -189,6 +189,18 @@ TEST_CASE_FIXTURE(ViewFixture, "ha_view: a session is the logged-in page with it
   CHECK_FALSE(view.is_status_warn);
 }
 
+TEST_CASE_FIXTURE(ViewFixture, "ha_view: refused stats say an administrator is needed, only while logged in") {
+  connect();
+  CHECK(make_ha_view(service, nullptr).stats_note.empty());
+  const HaView view = make_ha_view(service, nullptr, {}, true);
+  CHECK(view.stats_note == "Stats in Home Assistant need an administrator user");
+  CHECK(make_ha_view(service, nullptr, {}, true).mode == HaView::Mode::logged_in);
+}
+
+TEST_CASE_FIXTURE(ViewFixture, "ha_view: refused stats say nothing on the login form") {
+  CHECK(make_ha_view(service, nullptr, {}, true).stats_note.empty());
+}
+
 TEST_CASE_FIXTURE(ViewFixture, "ha_view: a session not yet started reads Connecting, not Not logged in") {
   read_session();
   const HaView view = make_ha_view(service, nullptr);

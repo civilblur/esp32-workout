@@ -39,12 +39,13 @@ const SettingsRow& find_row(const SettingsView& view, RowId id) {
 
 TEST_CASE("settings_view.sections_and_values") {
   const SettingsView view = make_settings_view(make_input());
-  REQUIRE(view.sections.size() == 5);
+  REQUIRE(view.sections.size() == 6);
   CHECK(view.sections[0].label == "Training");
   CHECK(view.sections[1].label == "Equipment");
   CHECK(view.sections[2].label == "Screen");
-  CHECK(view.sections[3].label == "Connections");
-  CHECK(view.sections[4].label == "System");
+  CHECK(view.sections[3].label == "Home Assistant");
+  CHECK(view.sections[4].label == "Connections");
+  CHECK(view.sections[5].label == "System");
   CHECK(find_row(view, RowId::weekly_target).value == "2 days");
   CHECK(find_row(view, RowId::remind_after).value == "3 days");
   CHECK(find_row(view, RowId::heads_up).value == "1 day");
@@ -89,7 +90,7 @@ TEST_CASE("settings_view.home_assistant_row_between_wifi_and_server") {
   input.ha_value = "Unreachable";
   input.is_ha_warn = true;
   const SettingsView view = make_settings_view(input);
-  const std::vector<SettingsRow>& rows = view.sections[3].rows;
+  const std::vector<SettingsRow>& rows = view.sections[4].rows;
   REQUIRE(rows.size() == 3);
   CHECK(rows[0].id == RowId::wifi);
   CHECK(rows[1].id == RowId::home_assistant);
@@ -135,4 +136,64 @@ TEST_CASE("settings_view.screen_rows") {
   CHECK(rows[4].value == "Living room presence");
   CHECK(rows[5].id == RowId::theme);
   CHECK(view.sections[2].notice == "The screen turns off before it would dim.");
+}
+
+TEST_CASE("settings_view.home_assistant_section_notify_music_player_trigger_buttons") {
+  SettingsInput input = make_input();
+  input.ha = {.notify = "Phone", .music_player = "Living room speaker", .trigger_buttons = "2 buttons",
+              .rest_alarm = "Speaker"};
+  const SettingsView view = make_settings_view(input);
+  const std::vector<SettingsRow>& rows = view.sections[3].rows;
+  REQUIRE(rows.size() == 4);
+  CHECK(rows[0].id == RowId::notify);
+  CHECK(rows[0].label == "Notify");
+  CHECK(rows[0].value == "Phone");
+  CHECK(rows[1].id == RowId::music_player);
+  CHECK(rows[1].label == "Music player");
+  CHECK(rows[1].value == "Living room speaker");
+  CHECK(rows[2].id == RowId::trigger_buttons);
+  CHECK(rows[2].label == "Trigger buttons");
+  CHECK(rows[2].value == "2 buttons");
+  CHECK(rows[3].id == RowId::rest_alarm);
+  CHECK(rows[3].label == "Rest alarm on Home Assistant");
+  CHECK(rows[3].value == "Speaker");
+  CHECK_FALSE(rows[3].is_value_warn);
+  for (const SettingsRow& row : rows) CHECK(row.kind == RowKind::link);
+  input.ha.rest_alarm = "No voice";
+  input.ha.is_rest_alarm_warn = true;
+  CHECK(make_settings_view(input).sections[3].rows[3].is_value_warn);
+}
+
+TEST_CASE("settings_view.alarm_stops_after_steps_to_never") {
+  SettingsInput input = make_input();
+  const SettingsView view = make_settings_view(input);
+  REQUIRE(view.sections[0].rows.size() == 4);
+  const SettingsRow& row = view.sections[0].rows[3];
+  CHECK(row.id == RowId::rest_alarm_stop);
+  CHECK(row.label == "Alarm stops after");
+  CHECK(row.kind == RowKind::stepper);
+  CHECK(row.value == "10 s");
+  CHECK(row.can_less);
+  CHECK(row.can_more);
+  const std::vector<std::pair<int32_t, std::string>> values{{5, "5 s"}, {10, "10 s"}, {30, "30 s"}, {0, "Never"}};
+  for (const auto& [stop_s, text] : values) {
+    CAPTURE(stop_s);
+    input.settings.rest_alarm_stop_s = stop_s;
+    const SettingsView shown_view = make_settings_view(input);
+    const SettingsRow& shown = find_row(shown_view, RowId::rest_alarm_stop);
+    CHECK(shown.value == text);
+    CHECK(shown.can_less == (stop_s != 5));
+    CHECK(shown.can_more == (stop_s != 0));
+  }
+}
+
+TEST_CASE("settings_view.home_assistant_pick_not_saved") {
+  SettingsInput input = make_input();
+  input.ha = {.notify = "None", .music_player = "None", .trigger_buttons = "None yet", .has_failed = true};
+  input.journal_state = journal::JournalState::read_only;
+  const SettingsView view = make_settings_view(input);
+  CHECK(view.sections[3].notice == "Newer log version. Nothing is saved");
+  CHECK(view.sections[0].notice.empty());  // the training settings' line is their own
+  input.ha.has_failed = false;
+  CHECK(make_settings_view(input).sections[3].notice.empty());
 }

@@ -1,5 +1,7 @@
 #include "history/model/training_settings.h"
 
+#include <algorithm>
+
 #include "journal/model/record_data.h"
 #include "journal/model/seed_records.h"
 
@@ -11,6 +13,7 @@ std::string encode_settings_data(const TrainingSettings& settings) {
   data.add_int("remind_after_days", settings.remind_after_days);
   data.add_int("heads_up_days", settings.heads_up_days);
   data.add_int("session_gap_min", settings.session_gap_min);
+  data.add_int("rest_alarm_stop_s", settings.unknown_rest_alarm_stop_s.value_or(settings.rest_alarm_stop_s));
   return data.finish(settings.other_keys);
 }
 
@@ -27,6 +30,12 @@ shared::Result<TrainingSettings> decode_settings(const journal::Record& record) 
   settings.remind_after_days = data->take_int("remind_after_days").value_or(settings.remind_after_days);
   settings.heads_up_days = data->take_int("heads_up_days").value_or(settings.heads_up_days);
   settings.session_gap_min = data->take_int("session_gap_min").value_or(settings.session_gap_min);
+  const auto stop_s = data->take_int("rest_alarm_stop_s");
+  if (stop_s && std::ranges::find(kRestAlarmStopValues, *stop_s) != kRestAlarmStopValues.end()) {
+    settings.rest_alarm_stop_s = *stop_s;
+  } else if (stop_s) {
+    settings.unknown_rest_alarm_stop_s = *stop_s;  // reads 10, written back as it was
+  }
   settings.other_keys = data->take_rest();
   return settings;
 }

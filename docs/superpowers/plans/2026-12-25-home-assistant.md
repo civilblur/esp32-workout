@@ -756,7 +756,7 @@ read one `changes`), `docs/features/sync.md` ("The changes channel", "Server tim
   `docker compose -f server/compose.yaml up -d`); board flashed; `monitor 60`: `changes channel: open`, memory floor.
 - [ ] **Step 3: Proof:** rename Routine A in the web app → the board shows it within 5 s (watch with `device.sh
   run`); rename it back. Stop the server: the board logs a set (it reads `1 WAITING`), the rest timer runs; start the
-  server: `SYNCED` within 30 s.
+  server: `SYNCED` within 60 s.
 - [ ] **Step 4: Commit** `docs: real-time sync, plan 6d done`.
 
 ---

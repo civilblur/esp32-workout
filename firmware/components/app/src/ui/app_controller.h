@@ -11,7 +11,10 @@
 
 #include "app/app.h"
 #include "app/model/boot_sequence.h"
+#include "app/service/ha_notices.h"
+#include "app/service/ha_settings_controller.h"
 #include "app/service/ha_start.h"
+#include "app/service/rest_alarm_watch.h"
 #include "app_shell/frame.h"
 #include "display/ui/screen_views.h"
 #include "lvgl.h"
@@ -31,6 +34,8 @@ class SessionController;
 class SettingsController;
 class StatsController;
 class SetupController;
+class TriggerSettingsController;
+class RestAlarmController;
 class WakeOverlay;
 class WifiSettingsController;
 
@@ -58,7 +63,11 @@ class AppController {
   void open_server();                    // the Server page, over the SETTINGS tab
   void open_home_assistant();            // the Home Assistant page, over the SETTINGS tab
   void open_screen_page(display::ui::ScreenPage page);  // Brightness, Auto-dim, Sleep or Presence sensor
+  void open_trigger_buttons();           // the trigger buttons page, over the SETTINGS tab
+  void open_rest_alarm();                // the Rest alarm on Home Assistant page, over the SETTINGS tab
   void start_screen();                   // the screen's rules and the wake overlay, at the first HOME
+  void start_ha_notices();               // the reminder and heads-up to Home Assistant, at the first HOME
+  void start_rest_alarm_watch();         // the rest's end, whatever screen shows, from the first HOME
   void open_routine(std::optional<journal::RecordId> routine_id);  // the editor, over ROUTINES; none: a new one
   void close_to_routines();
   void close_to_settings();  // from a page over the tab, back to where the list was
@@ -67,7 +76,7 @@ class AppController {
   void adopt_screen();  // the screen just loaded is the app's; the one it replaces is freed
   void apply_link(const network::WifiLink& link);
   void apply_sync_status();
-  void apply_ha_status();  // the Settings row and the Home Assistant page follow
+  void apply_ha_status();  // the Settings row and the Home Assistant page follow, then AppPorts::on_ha_status
   // The store changed: one job at a time reads it again, after the pull when one is coming in.
   void post_training_change(uint32_t delay_ms);
   void apply_training_change();  // SETTINGS, HOME, ROUTINES and STATS read the store again
@@ -82,6 +91,12 @@ class AppController {
   AppPorts ports_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   HaStart ha_start_;  // Home Assistant: started at the first link up, never in a safe start
+  // The ha_settings and trigger records behind the pages; started in a normal start (the choices and the player handed
+  // on, the move of plan 6b's choices), told of every store change after.
+  HaSettingsController ha_settings_;
+  // The reminder and heads-up to Home Assistant, from the first HOME (AppPorts::ha_notifier; none without one).
+  std::unique_ptr<HaNotices> ha_notices_;
+  std::unique_ptr<RestAlarmWatch> rest_alarm_watch_;
   std::unique_ptr<BootController> boot_;  // while the boot screen runs its sequence
   std::unique_ptr<SetupController> setup_;
   std::unique_ptr<HomeController> home_;  // once the frame is up
@@ -98,6 +113,9 @@ class AppController {
   std::unique_ptr<HaController> ha_;                // while the Home Assistant page or a typing page is up
   // While Brightness (or the light follow page behind it), Auto-dim, Sleep or Presence sensor is up.
   std::unique_ptr<ScreenSettingsController> screen_settings_;
+  // While the trigger buttons page, a button's page or its keyboard page is up.
+  std::unique_ptr<TriggerSettingsController> trigger_settings_;
+  std::unique_ptr<RestAlarmController> rest_alarm_;
   std::unique_ptr<WakeOverlay> wake_overlay_;       // from the first HOME on
   std::unique_ptr<MusicController> music_;          // once the frame is up
   lv_obj_t* page_bar_ = nullptr;  // the status bar of a page over a tab (About, equipment, Wi-Fi, routine)

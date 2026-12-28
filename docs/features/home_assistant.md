@@ -1,10 +1,11 @@
 # Home Assistant
 
 The device logs in to the owner's Home Assistant by itself, keeps the session, holds one WebSocket to it and offers
-entity watches, actions and REST fetches to the features that use it (the
-screen rules, `display.md`; 6c's music and triggers come later). It never goes through the workout server (D3): Home
-Assistant works with the server down, and the server never waits on Home Assistant. Plan 6a (spec `docs/superpowers/specs/2026-12-25-home-assistant-design.md` → "6a"); most of the slice
-is copied from esp32-music-display (NERV OS), each copied file marked on its first line.
+entity watches, actions and REST fetches to the features that use it (the screen rules, `display.md`; the music
+controls, `music.md`; the trigger buttons, `triggers.md`; the reminders, stats sensors and rest alarm below). It never
+goes through the workout server (D3): Home Assistant works with the server down, and the server never waits on Home
+Assistant. Plans 6a and 6c (spec `docs/superpowers/specs/2026-12-25-home-assistant-design.md` → "6a", "6c"); most of
+the slice is copied from esp32-music-display (NERV OS), each copied file marked on its first line.
 
 ## What it does
 
@@ -22,13 +23,22 @@ is copied from esp32-music-display (NERV OS), each copied file marked on its fir
 - **The WebSocket** (`ws://` or `wss://<host>/api/websocket`): one socket, reconnect after 1, 2, 4, 8, 16, then 30 s;
   Wi-Fi back → a waiting try runs after 1 s and the waits start over. `auth_invalid` → one refresh, then reconnect;
   refused again → the backoff (never a tight loop: Home Assistant's IP ban).
+  The status every page reads: once an attempt has failed it stays `unreachable` through every retry until a
+  connect succeeds; `connecting` only for the first attempt after boot, a new login or Wi-Fi back (R43; HaService
+  keeps its own state for the backoff and reports this one).
 - **Watches**: one `subscribe_entities` for the whole watched set after every (re)connect; states within 3 s of
   `auth_ok` are `is_resent` (sent again, not a change from outside).
 - **Actions** only while connected; calls still waiting fail with `network_unreachable` when the socket drops.
 - **REST**: `fetch_resource` / `post_resource` with the bearer token, only to Home Assistant's own URL.
 - **The entity picker** (a layer; GLOSSARY "Entity picker"): `/api/states` (or `/api/services` for notify) under the
   2 MB cap, search, domain segments, a pinned NONE row where the choice can be empty. The presence sensor
-  and light follow pages open it (6b, `display.md`); music and triggers come with 6c.
+  and light follow pages open it (6b, `display.md`), so do Settings → HOME ASSISTANT's `Notify` (the notify actions
+  of `/api/services`, named from their ids, `notify.notify` = Default notifier, with a line under the header) and
+  `Music player` (ALL / ACTIVE / AVAILABLE), and a trigger button's RUNS (`triggers.md`).
+- **Settings → HOME ASSISTANT** (Settings.dc.html): `Notify` (the action's name, or None), `Music player` (the
+  player's name, or None), `Trigger buttons` (None yet, 1 button, {0} buttons; its pages: `triggers.md`). A refused
+  write says why where it was made (`settings::ui::get_not_saved_text`): a Notify or Music player pick under HOME
+  ASSISTANT's rows. The pickers open through `app/src/ui/entity_picker_opening.h`.
 - **Start** (`app/service/ha_start.h`, held by the app's controller): in a normal start the stored session is read at
   once (the Settings row shows `Connecting`, not `Not logged in`, before Wi-Fi), sync's server address goes on the
   outgoing allowlist straight from sync's memory (never a request, never a wait: D3), HaService starts at the first
@@ -36,6 +46,67 @@ is copied from esp32-music-display (NERV OS), each copied file marked on its fir
   saves one (an unpaired device's new address changes no sync status, so that can't be the signal). A safe start
   does none of it: HaService is never started, reads nothing and never connects; its `ha_http` worker task exists
   from boot all the same (12 KB in PSRAM).
+- **Settings** (`app/service/ha_settings_controller.h`, held by the app's controller; GLOSSARY "Home Assistant
+  settings", "Trigger record"): reads the newest `ha_settings` record and the `trigger` records, writes new versions
+  through `TrainingStore::save` (the seed's id for `ha_settings`, every other field and unknown key kept; a trigger's
+  delete is the hidden flag; marking one button the workout music unmarks the others in the same save), and hands the
+  screen's choices to `ScreenService::set_watched` and the media player to `HaMediaSource::set_player` at a normal
+  start and at every store change (own writes and pulled versions). A change is in use at once; a failed save goes
+  back to the record's. A write the store answers `busy` is tried again 250 ms later. At the first 6c start it moves
+  plan 6b's choices out of NVS `display` into the record (ruling R27; `display.md`). Never in a safe start.
+- **Notifications** (REQUIREMENTS T5; `reminder/service/ha_notifier.h`, asked by `app/service/ha_notices.h`): the
+  day's reminder or heads-up goes to the notify action as `POST /api/services/notify/<name>` `{"message": the banner's
+  line}` ("Train today", "Train by tomorrow", "Train within 3 days"; ruling R33), at most once per day per kind. The
+  day of the last send that succeeded is kept in NVS `ha_notify` (`day_reminder`, `day_heads_up`, "2026-12-24"), so a
+  restart never sends it again. The app asks from the first HOME, whatever screen shows (ruling R34): when Home
+  Assistant connects, at every store change (a notify action picked later that day too) and every wall-clock minute
+  (a new day, the end of the sleep hours). While the sleep schedule's off hours last it waits, as the banner's alert
+  wake does; with the clock not set it waits. Home Assistant down at the notice → sent when it connects, the same day
+  only. A failed send is tried again at the next ask a minute or more later (60 s of uptime; a connect at once); one
+  Home Assistant refused (`remote_rejected`, `forbidden`: a removed phone) waits 1, 2, 4 … 60 minutes, until a send
+  succeeds. None,
+  or an action that is not `notify.<a-z 0-9 _>`, sends nothing. The log says `ha notify: reminder sent` / `not sent
+  (<error>)`, never the action or the text; the HTTP client logs the post as `/api/services/notify/<redacted>`
+  (`HttpRequest::log_path`, `model/http_log.h`): the service's name is the owner's phone.
+- **Stats sensors** (REQUIREMENTS T7; GLOSSARY "Stats sensors"; `history/model/ha_stats.h`): `POST
+  /api/states/sensor.workout_last_session` (state: the last session's start, ISO 8601 with the Stockholm offset,
+  `device_class: timestamp`, attributes `routine` and `variant`, null for a free session, `friendly_name` Last
+  workout) and `sensor.workout_week` (state: training days this week, as HOME's THIS WEEK; attributes `target`,
+  `fulfilled`, `friendly_name` Workouts this week), on every connect and whenever a body changes (asked at every
+  store change and every minute: a session's first set, a new training day, a new week, the weekly target, the clock
+  set); a body already posted since the connect is not posted again. One post at a time: the week goes after the last
+  session's answer (a user who is not an administrator gets one refused post, not two). With the clock not set only
+  the last session goes. A 401 (after the one token refresh) or 403 there
+  is `shared::Error::forbidden` (HaService's `send_fetch_request`): a user who is not an administrator. Then no stats
+  post again until a log-out (another user may log in next), also across a restart: the refusal is kept in NVS
+  `ha_notify` (`stats_refused`: a 64-bit hash of the saved login's URL and user name, never the names) and only the
+  same login's counts, so a board that restarts often never sends a 401 per boot for Home Assistant's ban middleware
+  (`http: login_attempts_threshold`) to count; a log-out erases it. The Home Assistant page says
+  `Stats in Home Assistant need an administrator user` in warn
+  under STATUS (HomeAssistant.dc.html `notadmin`; the open page redraws when it happens).
+- **Rest alarm on Home Assistant** (task 6c-6b, rulings R50–R54; GLOSSARY "Rest alarm on Home Assistant", "Voice",
+  "Alarm stops after"; `home_assistant/service/rest_alarm_sender.h`, `model/rest_alarm.h`): when the running session's
+  rest runs out, whatever screen shows (`app/service/rest_alarm_watch.h`: its end from the records,
+  `app/model/running_rest.h`, the session screen's GLOSSARY "Rest end", so `+1 MIN` on the device or a pulled `rest`
+  from the web moves it; looked at again at every store change and by a scheduler job at the end; ruling R56), with
+  the rest-end alert wake, one alarm by `ha_settings.ha_rest_alarm`:
+  Notify → `POST /api/services/notify/<name>` `{"message": "Rest over. Shoulder press, set 2."}` (logged as
+  `/api/services/notify/<redacted>`); Speaker → `POST /api/services/media_player/play_media` on the Music player with
+  `media_content_id` `media-source://tts/<voice>?message=<the message, percent-encoded>`, `media_content_type` music,
+  `announce` true (a player that supports announce pauses the music and resumes it). After Alarm stops after
+  (`settings.rest_alarm_stop_s`: 5, 10, 30 s; Never: none) `media_player.media_stop` goes only if the player's
+  `media_content_id` (HaMediaSource's watch) is still a tts one (`media-source://tts/…` or `…/api/tts_proxy/…`) and
+  Home Assistant is still connected. Once per rest (its set and end); never after a routine session's last planned
+  set (the message would name a set the routine doesn't have; the alert wake still ends that rest; a session without
+  a routine keeps naming the exercise's next set), never for a rest cut short by the next set, an undo or the
+  session's end, one
+  that ran out more than 10 s before it was seen (a restart, the clock set), Home Assistant not connected, or a target missing; no queue,
+  no retry; a send not answered in 10 s is dropped. Settings → HOME ASSISTANT → `Rest alarm on Home Assistant`
+  (RestAlarm.dc.html): OFF / NOTIFY / SPEAKER, the line that says where it goes or what is missing (PICK NOTIFY
+  ACTION / PICK MUSIC PLAYER open those rows' pickers), VOICE (the tts picker, None pinned; choosing Speaker with no
+  voice picks the first by name), MESSAGE and SEND TEST. The row's value says what is missing in warn. Logs: `rest
+  alarm: notify sent`, `… not sent (<error>)`, `rest alarm: dropped, no answer in 10 s`, `rest alarm: announcement
+  stopped`; never the action, an entity or the message.
 
 ## Rules (as built)
 
@@ -142,20 +213,28 @@ On `demo::DemoHomeAssistant` (answers at `http://192.168.1.20:8123`; `is_reachab
 
 `firmware/components/home_assistant/` (slice README): `model/` (`ha_url`, `login_flow`, `ha_session`, `ws_protocol`,
 `entity_table`, `entity_options`, `entity_filter`, `entity_picker`, `value_placeholder`, `entity_label`,
-`entity_domains`, `http_date`, `media_player_mapping`), `port/` (`http_client.h`, `ha_connection.h`,
-`ha_discovery.h`), `service/ha_service.h`, `service/entity_picker_source.h`, `ui/` (`ha_page.h`, `ha_view.h`,
+`entity_domains`, `http_date`, `media_player_mapping`, `ha_settings_record`, `rest_alarm`, `http_log`), `port/`
+(`http_client.h`, `ha_connection.h`, `ha_discovery.h`), `service/ha_service.h`, `service/entity_picker_source.h`,
+`service/ha_media_source.h` (`music.md`), `ui/` (`ha_page.h`, `ha_view.h`, `ha_settings_views.h`,
 `entity_picker_page.h`, `entity_picker_view.h`), `adapter/` (`esp_http_client_adapter.h`: worker `ha_http`, 12 KB
 stack in PSRAM, priority 3; `mdns_ha_discovery.h`: `_home-assistant._tcp`, 3 s, freed after each search).
 `firmware/components/shared/`: `port/ws_client.h`, `adapter/esp_ws_client.h` (10 s network timeout, ping 30 s, pong
 10 s, 4 KB chunks, no auto-reconnect, 8 KB task stack in PSRAM, priority 5, core 1), `model/frame_assembler.h`,
 `model/outgoing_allowlist.h`, `service/outgoing_gate.h`, `adapter/psram_memory.h`, `adapter/heap_room.h`,
-`model/secret_log_tags.h`. App: `app/service/ha_start.h`, `app/src/ui/ha_controller.{h,cpp}`,
-`firmware/main/app_main.cpp` (the store, adapters and HaService in `Device`). Demo: `demo/demo_home_assistant.h`. Host tests:
-`tests/host/home_assistant/`, `tests/host/app/ha_start_test.cpp`, `tests/host/shared/` (allowlist, frame assembler,
-fake socket, step timeout); fakes `tests/host/fakes/fake_ha_*.h`, `fake_ws_client.h`. Managed components:
-`espressif/esp_websocket_client` (shared), `espressif/mdns` (home_assistant), pinned as NERV OS pins them.
+`model/secret_log_tags.h`. App: `app/service/ha_start.h`, `app/service/ha_settings_controller.h`,
+`app/service/ha_notices.h`, `app/service/rest_alarm_watch.h`, `app/model/running_rest.h`,
+`app/src/ui/ha_controller.{h,cpp}`, `firmware/main/app_main.cpp` (the store, adapters,
+HaService and `reminder::HaNotifier` in `Device`). The rest alarm: `home_assistant/service/rest_alarm_sender.h`, `model/rest_alarm.h`, `ui/rest_alarm_views.h`,
+`ui/rest_alarm_page.h`, `app/src/ui/rest_alarm_controller.{h,cpp}`. Reminder: `reminder/service/ha_notifier.h`; history:
+`history/model/ha_stats.h`.
+Demo: `demo/demo_home_assistant.h`. Host tests: `tests/host/home_assistant/`, `tests/host/app/ha_start_test.cpp`,
+`tests/host/app/ha_settings_controller_test.cpp`, `tests/host/shared/` (allowlist, frame assembler, fake socket, step
+timeout); fakes `tests/host/fakes/fake_ha_*.h`, `fake_ws_client.h`. Managed components: `espressif/esp_websocket_client`
+(shared), `espressif/mdns` (home_assistant), pinned as NERV OS pins them.
 
 ## Known limits
 
-- Not built yet: the non-administrator notice (with the stats sensors, a later sub-plan).
-- Proven on the host and in the sim only; the board checks are listed in `docs/RESUME.md` ("needs the board").
+- Plan 6c's parts are proven on the host and in the sim only; the board and owner checks are in `docs/RESUME.md`.
+- With the sleep schedule off, a notice due on a new day goes right after local midnight.
+- A stats post that keeps failing (not for want of an administrator) is tried every minute and holds back the week
+  sensor behind it.

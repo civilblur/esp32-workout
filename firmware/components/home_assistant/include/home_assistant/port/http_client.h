@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/include/home_assistant/port/http_client.h at a4cb6b61; changed: nothing
+// Copied from esp32-music-display components/home_assistant/include/home_assistant/port/http_client.h at a4cb6b61; changed: log_path
 #pragma once
 
 #include <cstddef>
@@ -21,6 +21,9 @@ struct HttpRequest {
   std::string bearer_token;  // empty: no Authorization header
   std::string body;
   size_t max_bytes = 0;  // a longer response body fails with too_large
+  // What the client logs instead of the URL's path (model/http_log.h); empty: the path. Set where the path holds
+  // something personal (a notify action's name).
+  std::string log_path{};
 };
 
 struct HttpResponse {

@@ -45,7 +45,7 @@ void HomeController::update(bool is_forced) {
     // (design spec "Reminder").
     if (shown_notice_ && *shown_notice_ == reminder::Notice::none && reminder.notice != reminder::Notice::none &&
         !screen_control_.is_sleep_hours()) {
-      screen_control_.start_alert_wake();
+      screen_control_.start_alert_wake(display::kWakeWindowMs);  // a banner: 30 s
     }
     shown_notice_ = reminder.notice;
     history::ui::HomeView view = make_home_view(summary, next, reminder, ports_.training.get_status(), state);

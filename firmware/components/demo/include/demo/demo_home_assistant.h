@@ -3,9 +3,13 @@
 // behind HaService's three ports. It answers at kDemoHaUrl only (anything else is network_unreachable), after
 // reply_delay_ms, on the scheduler: POST /auth/login_flow (start, credentials, the two-factor code), /auth/token (code
 // exchange and refresh), /auth/revoke; GET /api/states (the entity pickers' scripts, scenes, automation, button,
-// binary sensors, lights and media players) and /api/services (two notify services); the socket's auth_required →
-// auth_ok, a success for every command, and for subscribe_entities the states it holds of the ids asked for
-// (entity_states), then each one send_entity_state changes. A reply longer than the request's max_bytes fails with too_large, as the
+// binary sensors, lights, media players and tts voices) and /api/services (four notify services); POST /api/states/<entity id>
+// (kept in posted_states; 401 when is_admin is false, as Home Assistant answers a user who is not an administrator),
+// /api/services/notify/<name> (kept in notifications) and /api/services/media_player/<service> (kept in
+// media_posts); the socket's auth_required →
+// auth_ok, a success for every command (a call_service is kept in service_calls; answers_calls false leaves it
+// unanswered), and for subscribe_entities the states it holds of the ids asked for (entity_states), then each one
+// send_entity_state changes. A reply longer than the request's max_bytes fails with too_large, as the
 // device's HTTP client does. The credentials are kDemoHaUsername / kDemoHaPassword, the code kDemoHaCode. Nothing here
 // logs; request lines hold no body.
 
@@ -46,10 +50,13 @@ class DemoHomeAssistant {
   uint32_t extra_scripts = 0;     // that many more scripts in /api/states ("Script 001", …): a long picker
   uint32_t reply_delay_ms = 300;  // each HTTP reply and socket message
   uint32_t search_ms = 1500;      // FIND's search
+  bool answers_calls = true;      // false: a call_service gets no answer (a Home Assistant that hangs)
+  bool is_admin = true;           // false: POST /api/states/<entity id> answers 401
 
   // The socket's entity states, by id, as Home Assistant's compressed state ({"s":"on","a":{"brightness":89}}): to
   // start with the living room lights at 35 % (89 of 255), the hallway switch (on or off only) on, sun.sun above the
-  // horizon, the living room presence sensor on (someone there) and the office occupancy sensor off.
+  // horizon, the living room presence sensor on (someone there), the office occupancy sensor off and the living room
+  // speaker playing Midnight City.
   std::map<std::string, std::string, std::less<>> entity_states;
   // Changes one and sends it to a live subscription that holds its id.
   void send_entity_state(std::string_view entity_id, std::string compressed_state);
@@ -58,6 +65,14 @@ class DemoHomeAssistant {
 
   // "POST /auth/login_flow", … in order (no bodies: they hold the password and the tokens).
   const std::vector<std::string>& get_request_lines() const { return request_lines_; }
+  // The socket's call_service commands in order: "script.turn_on script.workout_playlist".
+  const std::vector<std::string>& get_service_calls() const { return service_calls_; }
+  // The states posted (an administrator's), by entity id: the last body of each.
+  const std::map<std::string, std::string, std::less<>>& get_posted_states() const { return posted_states_; }
+  // The notify actions' posts in order: "mobile_app_phone {\"message\":\"Train today\"}".
+  const std::vector<std::string>& get_notifications() const { return notifications_; }
+  // The media_player service posts in order (the rest alarm's): "play_media {…}", "media_stop {…}".
+  const std::vector<std::string>& get_media_posts() const { return media_posts_; }
 
  private:
   class Http final : public home_assistant::HttpClient {
@@ -106,6 +121,10 @@ class DemoHomeAssistant {
   Ws ws_{*this};
   Discovery discovery_{*this};
   std::vector<std::string> request_lines_;
+  std::vector<std::string> service_calls_;
+  std::map<std::string, std::string, std::less<>> posted_states_;
+  std::vector<std::string> notifications_;
+  std::vector<std::string> media_posts_;
 };
 
 }  // namespace demo

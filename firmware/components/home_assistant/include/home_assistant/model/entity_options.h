@@ -1,8 +1,9 @@
-// Copied from esp32-music-display components/home_assistant/include/home_assistant/model/entity_options.h at a4cb6b61; changed: strings on the default std::pmr resource (PSRAM on the device); parse_notify_options added; at most kPickerOptionsMax options (R33)
+// Copied from esp32-music-display components/home_assistant/include/home_assistant/model/entity_options.h at a4cb6b61; changed: strings on the default std::pmr resource (PSRAM on the device); parse_notify_options added; at most kPickerOptionsMax options (R33); sort_options_by_name exposed; is_same_entity added
 #pragma once
 
 #include <cstddef>
 #include <memory_resource>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -27,6 +28,13 @@ struct EntityOption {
 inline constexpr size_t kPickerOptionsMax = 2000;
 // The notify domain's part of `/api/services` is parsed whole (cJSON) only up to this size; larger is too_large.
 inline constexpr size_t kNotifyDomainMaxBytes = 64 * 1024;
+
+// Two chosen entities (or none) are the same: of an entity only the id and the name count (a stored choice keeps no
+// more).
+bool is_same_entity(const std::optional<EntityOption>& a, const std::optional<EntityOption>& b);
+
+// Sorts options by name, ASCII case ignored, then by entity id (as the parsers below sort them).
+void sort_options_by_name(std::vector<EntityOption>& options);
 
 // Home Assistant's `/api/states` reply → the entities in `domains` as options sorted by name (case ignored for ASCII
 // letters), name = `friendly_name` (else the entity id). Reads one state at a time, so a large reply needs no more

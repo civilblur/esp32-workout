@@ -1,7 +1,7 @@
 // Copied from esp32-music-display components/screen_schedule/include/screen_schedule/model/screen_schedule_settings.h
 // at 63816ace; changed: namespace display, NVS namespace `display` (spec 6b "Settings"); only the backlight's keys: no
 // clock, time zone, rotation, colour or TIMEOUT toggle; `rel_light_off` is the toggle's bool; the presence sensor,
-// reference light and reference max stay here only until the Home Assistant settings record (6c).
+// reference light and reference max were kept here until the Home Assistant settings record (6c), which took them.
 #pragma once
 
 #include <cstdint>
@@ -41,11 +41,15 @@ inline constexpr shared::Setting<int32_t> kScreenFloorSetting{"rel_least", kDefa
 // Screen off when the light is off (make_light_off_choice): on = the screen off, off = at the screen floor.
 inline constexpr shared::Setting<bool> kLightOffScreenOffSetting{"rel_light_off", true};
 
-// The Home Assistant choices (model/ha_choices.h; an empty entity id = none).
+// Where plan 6b kept the Home Assistant choices (model/ha_choices.h; an empty entity id = none). Since plan 6c they
+// live in the `ha_settings` record: the app's first 6c start moves them there once and sets kHaMovedSetting (ruling
+// R27). The keys are never erased and never read again after the move.
 inline const shared::Setting<std::string> kPresenceEntitySetting{"presence_entity", ""};
 inline const shared::Setting<std::string> kPresenceNameSetting{"presence_name", ""};
 inline const shared::Setting<std::string> kReferenceLightEntitySetting{"rel_light", ""};
 inline const shared::Setting<std::string> kReferenceLightNameSetting{"rel_light_name", ""};
 inline constexpr shared::Setting<int32_t> kReferenceMaxSetting{"rel_strongest", kDefaultLightStrongestPct};
+// Set (1) once the choices above are saved in the `ha_settings` record (app/service/ha_settings_controller.h).
+inline constexpr shared::Setting<bool> kHaMovedSetting{"ha_moved", false};
 
 }  // namespace display

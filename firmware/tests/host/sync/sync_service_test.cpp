@@ -296,21 +296,21 @@ TEST_CASE("sync.second_pull_writes_nothing") {
   // The same server again under a new database id: the whole history comes a second time, the 3 included.
   rig.server.restore(rig.server.take_snapshot());
   rig.sync_now();
-  CHECK(rig.has_log("sync: pulled 25, stored 0, cursor 25"));
+  CHECK(rig.has_log("sync: pulled 26, stored 0, cursor 26"));
   CHECK(rig.get_month_sizes() == sizes);
 }
 
 TEST_CASE("sync.pull_pages_by_100") {
   SyncRig rig;
   rig.add_web(1, 250);
-  REQUIRE(rig.server.get_last_change_no() == 272);
+  REQUIRE(rig.server.get_last_change_no() == 273);
   rig.pair_and_sync();
   std::vector<std::string> pulls;
   for (const auto& sent : rig.http.requests) {
     if (sent.line.starts_with("GET /api/v1/changes")) pulls.push_back(sent.line);
   }
   CHECK(pulls == std::vector<std::string>{make_pull_line(0), make_pull_line(100), make_pull_line(200)});
-  CHECK(rig.get_marks().pull_cursor == 272);
+  CHECK(rig.get_marks().pull_cursor == 273);
   CHECK(rig.training->get_state().exercises.size() == 15 + 250);
 }
 
@@ -421,10 +421,10 @@ TEST_CASE("sync.restart_between_append_and_cursor_writes_nothing") {
   REQUIRE(rig.files.replace_file("meta.json", old_meta));  // the cursor write was lost
   rig.restart();
   rig.advance(3'000);
-  CHECK(rig.has_log("sync: pulled 3, stored 0, cursor 25"));
+  CHECK(rig.has_log("sync: pulled 3, stored 0, cursor 26"));
   CHECK(rig.read_months() == months);
   CHECK(rig.training->get_state().exercises.size() == 18);
-  CHECK(rig.get_marks().pull_cursor == 25);
+  CHECK(rig.get_marks().pull_cursor == 26);
 }
 
 TEST_CASE("sync.busy_store_retries_the_chunk") {

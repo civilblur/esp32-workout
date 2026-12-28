@@ -19,6 +19,7 @@ struct Volume {
   int32_t pct = 0;                // the value given
   std::optional<int32_t> picked;  // under the finger
   bool is_enabled = false;
+  bool is_readout = false;  // disabled, its level shown dim
   std::function<void(int32_t)> on_change;
 };
 
@@ -27,14 +28,16 @@ void draw_segments(lv_event_t* e, const Volume& volume) {
   lv_area_t area;
   lv_obj_get_coords(obj, &area);
   const int32_t pitch = lv_area_get_width(&area) + kSegmentGapPx;  // over kSegmentCount segments
-  const int32_t lit = volume.is_enabled ? (volume.picked.value_or(volume.pct) * kSegmentCount + 50) / 100 : 0;
+  const bool is_shown = volume.is_enabled || volume.is_readout;
+  const int32_t lit = is_shown ? (volume.picked.value_or(volume.pct) * kSegmentCount + 50) / 100 : 0;
+  const lv_color_t lit_color = volume.is_enabled ? kColorLabel : kColorSecondaryLabel;
   const int32_t bottom = area.y2 - kFootPx;
   lv_draw_rect_dsc_t dsc;
   lv_draw_rect_dsc_init(&dsc);
   for (int32_t index = 0; index < kSegmentCount; ++index) {
     const lv_area_t segment{area.x1 + index * pitch / kSegmentCount, bottom - (kFirstSegmentPx + index) + 1,
                             area.x1 + (index + 1) * pitch / kSegmentCount - kSegmentGapPx - 1, bottom};
-    dsc.bg_color = index < lit ? kColorLabel : kColorOff;
+    dsc.bg_color = index < lit ? lit_color : kColorOff;
     lv_draw_rect(lv_event_get_layer(e), &dsc, &segment);
   }
 }
@@ -82,7 +85,7 @@ lv_obj_t* make_volume_bar(lv_obj_t* parent, std::function<void(int32_t pct)> on_
   return obj;
 }
 
-void update_volume_bar(lv_obj_t* obj, int32_t pct, bool is_enabled) {
+void update_volume_bar(lv_obj_t* obj, int32_t pct, bool is_enabled, bool is_readout) {
   Volume& volume = *static_cast<Volume*>(lv_obj_get_user_data(obj));
   const int32_t clamped = std::clamp<int32_t>(pct, 0, 100);
   if (is_enabled) {
@@ -91,9 +94,11 @@ void update_volume_bar(lv_obj_t* obj, int32_t pct, bool is_enabled) {
     lv_obj_remove_flag(obj, LV_OBJ_FLAG_CLICKABLE);
     volume.picked.reset();
   }
-  if (volume.pct == clamped && volume.is_enabled == is_enabled) return;
+  is_readout = is_readout && !is_enabled;
+  if (volume.pct == clamped && volume.is_enabled == is_enabled && volume.is_readout == is_readout) return;
   volume.pct = clamped;
   volume.is_enabled = is_enabled;
+  volume.is_readout = is_readout;
   lv_obj_invalidate(obj);
 }
 

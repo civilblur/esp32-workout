@@ -60,6 +60,7 @@ struct HaStart {
   bool is_reachable = true;      // false: every request and socket fails
   bool asks_two_factor = false;  // the right credentials get the two-factor step (code demo::kDemoHaCode)
   bool is_discoverable = true;   // FIND finds it
+  bool is_admin = true;          // false: the user is not an administrator (POST /api/states answers 401)
 };
 
 struct AppStart {
@@ -69,7 +70,10 @@ struct AppStart {
   bool is_safe_start = false;
   bool stops_at_boot_screen = false;  // returns with the boot screen up, before start_app (the start_up scenario)
   bool is_light = false;  // the store's theme is light (a SIM_LIGHT=1 run's is too)
-  bool has_media = true;  // a music player (demo/demo_media_source.h); false: none (media::NoMediaSource)
+  // A made-up music player (demo/demo_media_source.h). false: as the device, Home Assistant's media player
+  // (home_assistant::HaMediaSource; the seed chooses none, so MUSIC is off), none in a safe start
+  // (media::NoMediaSource).
+  bool has_media = true;
   // Starts again on the memory stores and memory journal of the previous start_sim_app, as after a restart.
   bool keeps_stores = false;
   std::vector<network::AccessPoint> extra_networks = {};  // heard after the demo's three (DemoWifiRadio::add_network)
@@ -89,8 +93,8 @@ struct AppStart {
   SyncStart sync = {};
   // The service starts with the app (not in a safe start), as plan 6a Task 9 will have start_app do.
   HaStart ha = {};
-  // The Home Assistant choices in NVS `display` (ruling R2) as the start finds them; none: as stored (nothing, or what a
-  // keeps_stores start kept).
+  // The Home Assistant choices as plan 6b left them in NVS `display`: a normal start moves them into the ha_settings
+  // record (ruling R27). None: NVS as stored (nothing, or what a keeps_stores start kept).
   std::optional<display::HaChoices> ha_choices = {};
 };
 

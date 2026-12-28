@@ -6,10 +6,14 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
+#include <string_view>
 
 #include "app/app.h"
+#include "app/service/ha_settings_controller.h"
 #include "display/ui/screen_views.h"
 #include "history/model/training_settings.h"
+#include "home_assistant/service/entity_picker_source.h"
 #include "lvgl.h"
 #include "settings/ui/settings_view.h"
 
@@ -27,9 +31,13 @@ class SettingsController {
     std::function<void()> open_home_assistant = {};  // and Home Assistant
     // Brightness, Auto-dim, Sleep or Presence sensor.
     std::function<void(display::ui::ScreenPage)> open_screen_page = {};
+    std::function<void()> open_trigger_buttons = {};  // and the trigger buttons page
+    std::function<void()> open_rest_alarm = {};       // and the Rest alarm on Home Assistant page
   };
 
-  SettingsController(const AppPorts& ports, Hooks hooks);
+  // ha_settings: the Home Assistant settings the SCREEN and HOME ASSISTANT rows show, and Notify's and Music
+  // player's pickers write (in the entity picker over the tab); AppController's, which outlives this.
+  SettingsController(const AppPorts& ports, HaSettingsController& ha_settings, Hooks hooks);
   ~SettingsController();
   SettingsController(const SettingsController&) = delete;
   SettingsController& operator=(const SettingsController&) = delete;
@@ -51,8 +59,17 @@ class SettingsController {
   void set_theme(int32_t index);
   void open_page(std::function<void()> open);
   void keep_scroll();
+  // Notify's or Music player's picker over the tab; a pick is written (HaSettingsController) and the rows follow.
+  void open_notify_picker();
+  void open_music_player_picker();
+  void open_picker(const home_assistant::PickerSpec& spec, std::optional<std::string> selected_id,
+                   std::function<void(std::optional<home_assistant::EntityOption>)> on_pick);
+  void log_choice(std::string_view line) const;  // never an entity's name
+  std::function<void(shared::Result<void>)> make_ha_written();  // a Notify or Music player save's answer
 
   AppPorts ports_;
+  HaSettingsController& ha_settings_;
+  home_assistant::EntityPickerSource picker_source_;
   Hooks hooks_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   lv_obj_t* content_ = nullptr;
@@ -61,6 +78,7 @@ class SettingsController {
   uint32_t sent_ = 0;    // the number being written or written
   uint32_t timer_ = 0;   // the newest posted write; older ones do nothing
   bool has_failed_ = false;
+  bool has_ha_failed_ = false;  // the last Notify or Music player pick was refused
   int32_t kept_scroll_ = 0;
 };
 

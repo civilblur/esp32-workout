@@ -1,0 +1,193 @@
+// Copied from esp32-music-display components/home_assistant/src/service/ha_media_source.cpp at 63816ace, the position from components/player/src/model/now_playing.cpp (get_position_s, get_play_times); changed: media::MediaSource's get_state, on_changed only on a real change and on_position ticked on the Scheduler; set_player and set_status in place of start/stop, the NVS settings and set_link; no volume entities, covers, player check, logs or done callbacks
+#include "home_assistant/service/ha_media_source.h"
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <limits>
+#include <string_view>
+#include <utility>
+
+namespace home_assistant {
+namespace {
+
+constexpr std::string_view kWatcher = "media";
+constexpr uint32_t kTickMs = 1000;
+constexpr double kMaxSeconds = std::numeric_limits<int32_t>::max();
+
+bool has_duration(const NowPlaying& now_playing) {
+  return std::isfinite(now_playing.duration_s) && now_playing.duration_s > 0.0;
+}
+
+// The reported position, moved on by the time since the report while playing; not clamped.
+double get_reported_position_s(const NowPlaying& now_playing, int64_t now_unix_s) {
+  double position_s = std::isfinite(now_playing.position_s) ? now_playing.position_s : 0.0;
+  if (now_playing.state == PlaybackState::playing && now_playing.position_updated_at_s > 0) {
+    position_s += static_cast<double>(std::max<int64_t>(0, now_unix_s - now_playing.position_updated_at_s));
+  }
+  return position_s;
+}
+
+// What MUSIC redraws for: all of the state but the position.
+media::MediaState without_position(media::MediaState state) {
+  state.position_s = 0;
+  return state;
+}
+
+}  // namespace
+
+HaMediaSource::HaMediaSource(HaConnection& connection, const shared::Clock& clock, shared::Scheduler& scheduler)
+    : connection_(connection), clock_(clock), scheduler_(scheduler), status_(connection.get_status()) {}
+
+HaMediaSource::~HaMediaSource() { stop_watch(); }
+
+media::MediaState HaMediaSource::get_state() const {
+  if (!is_available()) return {};
+  int32_t duration_s = 0;
+  if (has_duration(now_playing_)) {
+    duration_s = static_cast<int32_t>(std::lround(std::min(now_playing_.duration_s, kMaxSeconds)));
+  }
+  return {.is_available = true,
+          .title = now_playing_.title,
+          .artist = now_playing_.artist,
+          .is_playing = now_playing_.state == PlaybackState::playing,
+          .position_s = get_position_s(),
+          .duration_s = duration_s,
+          .volume_pct = volume_.level_pct.value_or(0),
+          .can_previous = can_previous_,
+          .can_set_volume = volume_.can_set};
+}
+
+void HaMediaSource::play_pause() {
+  if (player_id_.empty()) return;
+  next_after_play_until_ms_.reset();
+  send_call(make_playback_call(player_id_, PlaybackCommand::play_pause));
+}
+
+void HaMediaSource::next() {
+  if (player_id_.empty()) return;
+  next_after_play_until_ms_.reset();
+  if (is_play_before_next(now_playing_.state)) {
+    next_after_play_until_ms_ = clock_.get_uptime_ms() + kNextAfterPlayMs;  // before the call: it may fail at once
+    send_call(make_play_call(player_id_));
+    return;
+  }
+  send_call(make_playback_call(player_id_, PlaybackCommand::next_track));
+}
+
+void HaMediaSource::previous() {
+  if (player_id_.empty()) return;
+  next_after_play_until_ms_.reset();
+  send_call(make_playback_call(player_id_, PlaybackCommand::previous_track));
+}
+
+void HaMediaSource::set_volume(int32_t pct) {
+  if (player_id_.empty()) return;
+  const auto level_pct = static_cast<uint8_t>(std::clamp<int32_t>(pct, 0, 100));
+  connection_.send_service_call(make_volume_set_call(player_id_, level_pct), [](shared::Result<void>) {});
+}
+
+void HaMediaSource::set_player(std::optional<EntityOption> player) {
+  const std::string_view new_id = player ? std::string_view{player->entity_id} : std::string_view{};
+  if (new_id == player_id_) return;
+  const media::MediaState before = get_state();
+  stop_watch();
+  player_id_ = std::string{new_id};
+  forget_report();
+  if (!player_id_.empty()) {
+    connection_.start_entity_watch(
+        player_id_, [this](const EntityState& entity) { apply_entity_state(entity); }, kWatcher);
+  }
+  tell_change(before);
+}
+
+void HaMediaSource::set_status(HaStatus status) {
+  if (status == status_) return;
+  const media::MediaState before = get_state();
+  status_ = status;
+  // A new login may reach another Home Assistant: the old state counts no more (a state kept through unreachable
+  // does, as an unchanged one is not sent again).
+  if (status_ == HaStatus::logged_out) forget_report();
+  tell_change(before);
+}
+
+void HaMediaSource::forget_report() {
+  has_report_ = false;
+  now_playing_ = {};
+  media_content_id_.clear();
+  volume_ = {};
+  can_previous_ = false;
+  next_after_play_until_ms_.reset();
+}
+
+bool HaMediaSource::is_available() const {
+  return !player_id_.empty() && status_ == HaStatus::connected && has_report_ &&
+         now_playing_.state != PlaybackState::unavailable;
+}
+
+int32_t HaMediaSource::get_position_s() const {
+  double position_s = std::max(0.0, get_reported_position_s(now_playing_, clock_.get_unix_s()));
+  if (has_duration(now_playing_)) position_s = std::min(position_s, now_playing_.duration_s);
+  return static_cast<int32_t>(std::min(position_s, kMaxSeconds));  // whole seconds, rounded down
+}
+
+void HaMediaSource::apply_entity_state(const EntityState& entity) {
+  const media::MediaState before = get_state();
+  has_report_ = true;
+  now_playing_ = make_now_playing(entity);
+  media_content_id_ = std::string(get_entity_attribute(entity, "media_content_id"));
+  volume_ = make_volume_state(entity);
+  can_previous_ = can_previous_track(entity);
+  if (next_after_play_until_ms_ && now_playing_.state == PlaybackState::playing) {
+    const bool is_in_time = clock_.get_uptime_ms() < *next_after_play_until_ms_;  // woken: now the next
+    next_after_play_until_ms_.reset();
+    if (is_in_time) send_call(make_playback_call(player_id_, PlaybackCommand::next_track));
+  }
+  tell_change(before);
+}
+
+void HaMediaSource::tell_change(const media::MediaState& before) {
+  const media::MediaState after = get_state();
+  refresh_ticks();
+  told_position_s_ = after.position_s;  // a redraw shows it too
+  if (without_position(before) != without_position(after)) {
+    const std::function<void()> changed = on_changed;  // the holder may change in the call
+    if (changed) changed();
+  } else if (before.position_s != after.position_s) {
+    const std::function<void(int32_t)> moved = on_position;
+    if (moved) moved(after.position_s);
+  }
+}
+
+void HaMediaSource::refresh_ticks() {
+  const bool should_tick = is_playing();
+  if (should_tick == is_ticking_) return;
+  is_ticking_ = should_tick;
+  ++tick_generation_;
+  if (is_ticking_) post_tick();
+}
+
+void HaMediaSource::post_tick() {
+  scheduler_.post_delayed_job(kTickMs, [this, alive = std::weak_ptr<bool>(alive_), generation = tick_generation_] {
+    if (alive.expired() || generation != tick_generation_) return;
+    post_tick();  // first: what hears the tick may free this
+    const int32_t position_s = get_position_s();
+    if (position_s == told_position_s_) return;  // e.g. held at the duration while still playing
+    told_position_s_ = position_s;
+    const std::function<void(int32_t)> moved = on_position;
+    if (moved) moved(position_s);
+  });
+}
+
+// A failed playback call changes nothing shown; a next waiting for its play is given up.
+void HaMediaSource::send_call(const ServiceCall& call) {
+  connection_.send_service_call(call, [this, alive = std::weak_ptr<bool>(alive_)](shared::Result<void> result) {
+    if (!result && !alive.expired()) next_after_play_until_ms_.reset();
+  });
+}
+
+void HaMediaSource::stop_watch() {
+  if (!player_id_.empty()) connection_.stop_entity_watch(player_id_, kWatcher);
+}
+
+}  // namespace home_assistant

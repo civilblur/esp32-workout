@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <functional>
 #include <memory_resource>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -30,7 +31,6 @@
 #include "bootloader_random.h"
 #include "cJSON.h"
 #include "display/model/display_settings.h"
-#include "display/model/ha_choices.h"
 #include "display/service/screen_service.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -43,6 +43,7 @@
 #include "history/service/load_training.h"
 #include "home_assistant/adapter/esp_http_client_adapter.h"
 #include "home_assistant/adapter/mdns_ha_discovery.h"
+#include "home_assistant/service/ha_media_source.h"
 #include "home_assistant/service/ha_service.h"
 #include "journal/adapter/journal_partition.h"
 #include "journal/adapter/littlefs_journal_files.h"
@@ -56,6 +57,8 @@
 #include "media/service/no_media_source.h"
 #include "network/adapter/esp_wifi_radio.h"
 #include "network/service/network_store.h"
+#include "reminder/service/ha_notifier.h"
+#include "home_assistant/service/rest_alarm_sender.h"
 #include "sdkconfig.h"
 #include "settings/model/settings_rules.h"
 #include "shared/adapter/esp_http_client.h"
@@ -66,6 +69,7 @@
 #include "shared/adapter/system_clock.h"
 #include "shared/service/read_only_kv_store.h"
 #include "sync/service/sync_service.h"
+#include "trigger/service/trigger_service.h"
 #include "ui_kit/tokens.h"
 #include "ui_kit/ui/boot_screen.h"
 
@@ -212,8 +216,12 @@ struct Device {
         sync_store("sync", is_stores_read_only),
         home_assistant_store("home_assistant", is_stores_read_only),
         display_store(display::kDisplayStoreNamespace, is_stores_read_only),
+        trigger_store("trigger", is_stores_read_only),
+        ha_notify_store(reminder::kHaNotifyNamespace, is_stores_read_only),
         journal(opened_journal) {
     ha_service.log = log_app_line;
+    rest_alarm.get_player_content_id = [this] { return ha_media.get_media_content_id(); };
+    rest_alarm.log = log_app_line;
   }
   network::WifiRadio& get_radio() {
     if (wifi_radio != nullptr) return *wifi_radio;
@@ -232,6 +240,8 @@ struct Device {
   AppNvsStore sync_store;  // the server's address and the device token
   AppNvsStore home_assistant_store;  // the Home Assistant session (GLOSSARY "Home Assistant session")
   AppNvsStore display_store;  // the screen's settings (display/model/display_settings.h)
+  AppNvsStore trigger_store;  // the session auto workout music last ran for
+  AppNvsStore ha_notify_store;  // the day of the last reminder and heads-up sent to Home Assistant
   local_time::ClockService clock_service{clock_source, loop, clock_store.get(), sntp};
   network::NetworkService network_service{get_radio(), network_store.get(), loop};
   journal::Journal& journal;
@@ -270,6 +280,17 @@ struct Device {
                                 [] { return static_cast<int64_t>(lv_display_get_inactive_time(nullptr)); },
                                 [this] { return clock_service.is_known(); },
                                 [this] { return local_time::to_stockholm(clock_source.get_unix_s()).minute_of_day; }};
+  // The app's media port (AppPorts::media): Home Assistant's media player, made after ha_service, whose watch it takes.
+  home_assistant::HaMediaSource ha_media{ha_service, clock_source, loop};
+  trigger::TriggerService triggers{ha_service, trigger_store.get(), loop};
+  // The reminder and heads-up to Home Assistant's notify action and the stats sensors (AppPorts::ha_notifier). The
+  // saved login names whose stats refusal is kept (never logged).
+  reminder::HaNotifier ha_notifier{ha_service, ha_notify_store.get(), clock_source, [this] {
+                                     return home_assistant::HaLogin{.ha_url = ha_service.get_ha_url(),
+                                                                    .username = ha_service.get_username()};
+                                   }};
+  // The rest alarm on Home Assistant (AppPorts::rest_alarm); the announcement's check reads ha_media's player.
+  home_assistant::RestAlarmSender rest_alarm{ha_service, loop};
 };
 
 // Loads the seeds and the journal into the training store, on app_main before anything is queued, then hands the
@@ -370,7 +391,8 @@ int32_t erase_user_data() {
   // The command is the way out of a bad stored value, so it erases in a safe start too: past the read-only wrappers.
   for (shared::NvsKvStore* store : {&device->app_store.nvs, &device->network_store.nvs, &device->clock_store.nvs,
                                     &device->sync_store.nvs, &device->home_assistant_store.nvs,
-                                    &device->display_store.nvs}) {
+                                    &device->display_store.nvs, &device->trigger_store.nvs,
+                                    &device->ha_notify_store.nvs}) {
     if (!store->erase_all_keys()) ++failed_count;
   }
   return failed_count;
@@ -449,9 +471,16 @@ extern "C" void app_main() {
                                 .erase_user_data = kHasTestCommands ? std::function<int32_t()>(erase_user_data)
                                                                     : std::function<int32_t()>()});
     static logbook::NullEventLog no_event_log;  // the event log is off without the `log` partition
-    // The Home Assistant choices the display store holds (ruling R2); the screen pages change them (AppPorts).
-    device->screen.set_watched(display::read_ha_choices(shared::SettingsStore{device->display_store.get()}));
-    static media::NoMediaSource no_media;  // until Home Assistant is connected (plan 6)
+    // The screen's Home Assistant choices and the media player come from the ha_settings record: a normal start hands
+    // them on (and moves plan 6b's choices out of NVS `display` once), then every change of the record
+    // (app/service/ha_settings_controller.h). A safe start has no player (Home Assistant never connects).
+    static media::NoMediaSource no_media;
+    std::function<void(std::optional<home_assistant::EntityOption>)> set_media_player;
+    if (!is_safe_start) {
+      set_media_player = [](std::optional<home_assistant::EntityOption> player) {
+        device->ha_media.set_player(std::move(player));
+      };
+    }
     logbook::EventLog* event_log = logbook::get_event_log();
     app::start_app({.network = device->network_service,
                     .store = device->app_store.get(),
@@ -461,9 +490,21 @@ extern "C" void app_main() {
                     .scheduler = device->loop,
                     .wall_clock = device->clock_source,
                     .training = device->training,
-                    .media = no_media,
+                    .media = is_safe_start ? static_cast<media::MediaSource&>(no_media)
+                                           : static_cast<media::MediaSource&>(device->ha_media),
+                    .set_media_player = set_media_player,
                     .sync = device->sync,
                     .home_assistant = device->ha_service,
+                    // The media source, and the notifier: a connect (stats sensors again, the retry gap over) and a
+                    // log-out (the stats refusal ends: another user may log in). Ruling R28: HaService's
+                    // on_status_changed stays the app's.
+                    .on_ha_status =
+                        [](home_assistant::HaStatus status) {
+                          device->ha_media.set_status(status);
+                          if (status == home_assistant::HaStatus::connected) device->ha_notifier.on_connected();
+                          if (status == home_assistant::HaStatus::logged_out) device->ha_notifier.on_logged_out();
+                        },
+                    .triggers = device->triggers,
                     .screen = device->screen,
                     .display_store = device->display_store.get(),
                     .record_time = app::make_record_time_source(device->clock_service, device->clock_source,
@@ -471,6 +512,8 @@ extern "C" void app_main() {
                     .restart = [] { esp_restart(); },
                     .log = log_app_line,
                     .record_count = record_count,
+                    .ha_notifier = is_safe_start ? nullptr : &device->ha_notifier,
+                    .rest_alarm = is_safe_start ? nullptr : &device->rest_alarm,
                     .changes = &device->changes});
     ESP_LOGI(kLogTag, "app started; free heap %u, %s", static_cast<unsigned>(esp_get_free_heap_size()),
              is_safe_start ? "safe start" : "live Wi-Fi, SNTP clock");

@@ -7,7 +7,9 @@ Built (pure models only, copied from esp32-music-display): the Home Assistant UR
 (`model/ws_protocol.h`), the watched entities (`model/entity_table.h`), the entity picker's
 options, filter and rows (`model/entity_options.h`, `model/entity_filter.h`, `model/entity_picker.h`,
 `model/value_placeholder.h`), custom labels (`model/entity_label.h`), the picker domains (`model/entity_domains.h`), the
-Date header's time (`model/http_date.h`) and the media player mapping (`model/media_player_mapping.h`).
+Date header's time (`model/http_date.h`) and the media player mapping (`model/media_player_mapping.h`). Written new:
+the path the HTTP client logs (`model/http_log.h`: never the host or the query; a request's `log_path` instead of a
+personal path such as a notify action's).
 
 Ports: `port/http_client.h`, `port/ha_connection.h`, `port/ha_discovery.h` (the WebSocket port is `shared/port/ws_client.h`);
 their host fakes: `tests/host/fakes/fake_ha_*.h`, `fake_ws_client.h`.
@@ -16,6 +18,12 @@ Service: `service/ha_service.h` (`HaService`): login, two-factor, the session an
 with its backoff, entity watches (one `subscribe_entities`, sent again after each reconnect; states in the quiet window
 are `is_resent`), actions, `fetch_resource` / `post_resource`, LOG OUT with the refresh token's revocation, and the
 outgoing allowlist (`shared/service/outgoing_gate.h`: Home Assistant's URL, a login in progress, the server address).
+`service/ha_media_source.h` (`HaMediaSource`): the media player as the app's `media::MediaSource` (watcher "media";
+`on_changed` only on a real change, `on_position` each second while playing; the status through `set_status`, from
+`app::AppPorts::on_ha_status`). The `ha_settings` record's codec: `model/ha_settings_record.h` (`read_ha_settings`).
+`service/rest_alarm_sender.h` (`RestAlarmSender`, written new: NERV OS has no announce): the rest alarm on Home
+Assistant (notify, or a tts announcement with play_media and its media_stop), its rules and bodies in
+`model/rest_alarm.h`; its row, page and voice picker in `ui/rest_alarm_views.h` and `ui/rest_alarm_page.h`.
 
 Device adapters (`adapter/`): `EspHttpClient` (worker `ha_http`) and `MdnsHaDiscovery`; the WebSocket one is
 `shared/adapter/esp_ws_client.h`. `firmware/main` makes them and the service; the app starts it at the first link up

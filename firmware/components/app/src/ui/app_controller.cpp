@@ -15,6 +15,7 @@
 #include "home_controller.h"
 #include "local_time/model/stockholm_time.h"
 #include "music_controller.h"
+#include "rest_alarm_controller.h"
 #include "routine_edit_controller.h"
 #include "routines_controller.h"
 #include "screen_settings_controller.h"
@@ -25,6 +26,7 @@
 #include "setup_controller.h"
 #include "stats_controller.h"
 #include "sync/ui/sync_status_text.h"
+#include "trigger_settings_controller.h"
 #include "ui_kit/version_text.h"
 #include "wake_overlay.h"
 #include "wifi_settings_controller.h"
@@ -57,7 +59,17 @@ const char* to_tab_name(app_shell::AppTab tab) {
 }  // namespace
 
 AppController::AppController(const AppPorts& ports)
-    : ports_(ports), ha_start_(ports_.home_assistant, ports_.sync, ports_.start_mode) {}
+    : ports_(ports),
+      ha_start_(ports_.home_assistant, ports_.sync, ports_.start_mode),
+      ha_settings_({.training = ports_.training,
+                    .scheduler = ports_.scheduler,
+                    .record_time = ports_.record_time,
+                    .display_store = ports_.display_store,
+                    .set_watched = [&screen = ports_.screen](const display::HaChoices& choices) {
+                      screen.set_watched(choices);
+                    },
+                    .set_player = ports_.set_media_player,
+                    .log = ports_.log}) {}
 
 AppController::~AppController() {
   *alive_ = false;
@@ -75,7 +87,11 @@ AppController::~AppController() {
   server_.reset();
   ha_.reset();  // gives HaService's on_login_outcome back
   ports_.home_assistant.on_status_changed = {};
+  ha_notices_.reset();  // gives the notifier's slots back
+  rest_alarm_watch_.reset();
   screen_settings_.reset();
+  trigger_settings_.reset();
+  rest_alarm_.reset();
   ports_.screen.on_backlight_changed = {};
   ports_.screen.log = {};
   wake_overlay_.reset();
@@ -150,6 +166,13 @@ void AppController::start_normal() {
     if (!alive.expired()) log(line);
   };
   boot_ = std::make_unique<BootController>(ports_, std::move(hooks));
+  // From the start (the move's own write, a pull during the boot screen): the Home Assistant settings follow every
+  // change; the tabs, once they are up. Posted: the write that changed the store may come from a widget's own event.
+  ports_.training.on_changed = [this, alive] {
+    if (alive.expired() || is_training_change_posted_) return;  // the waiting job reads this change too
+    is_training_change_posted_ = true;
+    post_training_change(0);
+  };
   // Before the network: the link it reports goes on to sync.
   ports_.sync.on_status_changed = [this, alive] {
     if (!alive.expired()) apply_sync_status();
@@ -168,6 +191,9 @@ void AppController::start_normal() {
   };
   ha_start_.start();  // the stored session and sync's address; it connects at the first link up
   ports_.clock.start();
+  // After the clock has loaded the last date (the move's save is the first record time; see record_time_source.h),
+  // before the network: the record's choices and player handed on; plan 6b's choices moved into it once.
+  ha_settings_.start();
   ports_.network.start();
   boot_->start(ports_.network.has_credentials());
 }
@@ -208,6 +234,8 @@ void AppController::open_home() {
   boot_.reset();
   log("app: home");
   start_screen();
+  start_ha_notices();
+  start_rest_alarm_watch();
   const std::weak_ptr<bool> alive = alive_;
   home_ = std::make_unique<HomeController>(
       ports_, HomeController::Hooks{.on_pill_changed =
@@ -229,46 +257,48 @@ void AppController::open_home() {
                                               if (!alive.expired()) open_routine(std::nullopt);
                                             }});
   settings_ = std::make_unique<SettingsController>(
-      ports_, SettingsController::Hooks{.rebuild =
-                                            [this, alive] {
-                                              if (!alive.expired()) show_tab(tab_);
-                                            },
-                                        .open_about =
-                                            [this, alive] {
-                                              if (!alive.expired()) open_about();
-                                            },
-                                        .open_plates =
-                                            [this, alive] {
-                                              if (!alive.expired()) open_equipment(false);
-                                            },
-                                        .open_handles =
-                                            [this, alive] {
-                                              if (!alive.expired()) open_equipment(true);
-                                            },
-                                        .open_wifi =
-                                            [this, alive] {
-                                              if (!alive.expired()) open_wifi();
-                                            },
-                                        .open_server =
-                                            [this, alive] {
-                                              if (!alive.expired()) open_server();
-                                            },
-                                        .open_home_assistant =
-                                            [this, alive] {
-                                              if (!alive.expired()) open_home_assistant();
-                                            },
-                                        .open_screen_page =
-                                            [this, alive](display::ui::ScreenPage page) {
-                                              if (!alive.expired()) open_screen_page(page);
-                                            }});
-  music_ = std::make_unique<MusicController>(ports_);
+      ports_, ha_settings_, SettingsController::Hooks{.rebuild =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) show_tab(tab_);
+                                                          },
+                                                      .open_about =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) open_about();
+                                                          },
+                                                      .open_plates =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) open_equipment(false);
+                                                          },
+                                                      .open_handles =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) open_equipment(true);
+                                                          },
+                                                      .open_wifi =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) open_wifi();
+                                                          },
+                                                      .open_server =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) open_server();
+                                                          },
+                                                      .open_home_assistant =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) open_home_assistant();
+                                                          },
+                                                      .open_screen_page =
+                                                          [this, alive](display::ui::ScreenPage page) {
+                                                            if (!alive.expired()) open_screen_page(page);
+                                                          },
+                                                      .open_trigger_buttons =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) open_trigger_buttons();
+                                                          },
+                                                      .open_rest_alarm =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) open_rest_alarm();
+                                                          }});
+  music_ = std::make_unique<MusicController>(ports_, ha_settings_);
   stats_ = std::make_unique<StatsController>(ports_);
-  // Posted: the write that changed the store may come from a widget's own event.
-  ports_.training.on_changed = [this, alive] {
-    if (alive.expired() || is_training_change_posted_) return;  // the waiting job reads this change too
-    is_training_change_posted_ = true;
-    post_training_change(0);
-  };
   show_tab(app_shell::AppTab::home);
   post_clock_tick();
 }
@@ -282,8 +312,8 @@ void AppController::open_session(const std::optional<journal::RecordId>& routine
   hooks.on_hold_off = [this, alive](int64_t until_uptime_ms) {
     if (!alive.expired()) hold_off_until_ms_ = until_uptime_ms;
   };
-  auto session = std::make_unique<SessionController>(ports_, routine_id, variant_index, hold_off_until_ms_,
-                                                     std::move(hooks));
+  auto session = std::make_unique<SessionController>(ports_, ha_settings_, routine_id, variant_index,
+                                                     hold_off_until_ms_, std::move(hooks));
   // The session screen takes the media port's callback: MUSIC, when the pill is tapped there, gives it back first.
   music_->release();
   if (!session->open()) return music_->resume();
@@ -409,6 +439,43 @@ void AppController::start_screen() {
   ports_.screen.start();
 }
 
+// The day's reminder and heads-up to Home Assistant and the stats sensors, from the first HOME on: the screen's sleep
+// schedule is read by then (ScreenService::start), and nothing waits for HOME to show again.
+void AppController::start_ha_notices() {
+  if (ports_.ha_notifier == nullptr || ha_notices_) return;
+  const std::weak_ptr<bool> alive = alive_;
+  ha_notices_ = std::make_unique<HaNotices>(
+      HaNoticesPorts{.get_state = [&training = ports_.training]() -> const history::TrainingState& {
+                       return training.get_state();
+                     },
+                     .scheduler = ports_.scheduler,
+                     .record_time = ports_.record_time,
+                     .is_sleep_hours = [&screen = ports_.screen] { return screen.is_sleep_hours(); },
+                     .get_notify_action = [this] { return ha_settings_.get_settings().notify_action; },
+                     .on_stats_refused =
+                         [this, alive] {
+                           if (!alive.expired() && ha_) ha_->refresh();
+                         },
+                     .log = ports_.log},
+      *ports_.ha_notifier);
+  ha_notices_->start();
+}
+
+// The rest's end, whatever screen shows (ruling R56), from the first HOME: the screen's rules run by then.
+void AppController::start_rest_alarm_watch() {
+  if (ports_.start_mode == StartMode::safe || rest_alarm_watch_) return;
+  rest_alarm_watch_ = std::make_unique<RestAlarmWatch>(
+      RestAlarmWatchPorts{.get_state = [&training = ports_.training]() -> const history::TrainingState& {
+                            return training.get_state();
+                          },
+                          .scheduler = ports_.scheduler,
+                          .record_time = ports_.record_time,
+                          .screen = ports_.screen,
+                          .sender = ports_.rest_alarm,
+                          .log = ports_.log});
+  rest_alarm_watch_->refresh();
+}
+
 void AppController::open_screen_page(display::ui::ScreenPage page) {
   const std::weak_ptr<bool> alive = alive_;
   ScreenSettingsController::Hooks hooks;
@@ -429,8 +496,56 @@ void AppController::open_screen_page(display::ui::ScreenPage page) {
       open_home_assistant();
     });
   };
-  screen_settings_ = std::make_unique<ScreenSettingsController>(ports_, std::move(hooks));
+  screen_settings_ = std::make_unique<ScreenSettingsController>(ports_, ha_settings_, std::move(hooks));
   screen_settings_->open(page);
+}
+
+void AppController::open_trigger_buttons() {
+  const std::weak_ptr<bool> alive = alive_;
+  TriggerSettingsController::Hooks hooks;
+  hooks.on_page = [this, alive](lv_obj_t* status_bar) {
+    if (alive.expired()) return;
+    adopt_screen();  // the frame goes, or the page before
+    page_bar_ = status_bar;
+    set_page_status();
+  };
+  hooks.on_close = [this, alive] {
+    if (!alive.expired()) close_to_settings();
+  };
+  // LOG IN: the Home Assistant page in place of the trigger pages (posted: this hook goes with them).
+  hooks.open_home_assistant = [this, alive] {
+    ports_.scheduler.post_job([this, alive] {
+      if (alive.expired()) return;
+      trigger_settings_.reset();
+      open_home_assistant();
+    });
+  };
+  trigger_settings_ = std::make_unique<TriggerSettingsController>(ports_, ha_settings_, std::move(hooks));
+  trigger_settings_->open();
+}
+
+void AppController::open_rest_alarm() {
+  const std::weak_ptr<bool> alive = alive_;
+  RestAlarmController::Hooks hooks;
+  hooks.on_page = [this, alive](lv_obj_t* status_bar) {
+    if (alive.expired()) return;
+    adopt_screen();  // the frame goes, or the page before
+    page_bar_ = status_bar;
+    set_page_status();
+  };
+  hooks.on_close = [this, alive] {
+    if (!alive.expired()) close_to_settings();
+  };
+  // LOG IN: the Home Assistant page in place of this one (posted: this hook goes with it).
+  hooks.open_home_assistant = [this, alive] {
+    ports_.scheduler.post_job([this, alive] {
+      if (alive.expired()) return;
+      rest_alarm_.reset();
+      open_home_assistant();
+    });
+  };
+  rest_alarm_ = std::make_unique<RestAlarmController>(ports_, ha_settings_, std::move(hooks));
+  rest_alarm_->open();
 }
 
 void AppController::open_routine(std::optional<journal::RecordId> routine_id) {
@@ -467,6 +582,8 @@ void AppController::close_to_settings() {
   server_.reset();
   ha_.reset();
   screen_settings_.reset();
+  trigger_settings_.reset();
+  rest_alarm_.reset();
   show_tab(app_shell::AppTab::settings);
   settings_->restore_scroll();
 }
@@ -496,6 +613,13 @@ void AppController::apply_ha_status() {
   if (settings_) settings_->refresh();
   if (ha_) ha_->refresh();
   if (screen_settings_) screen_settings_->refresh();
+  if (ports_.on_ha_status) ports_.on_ha_status(ports_.home_assistant.get_status());
+  if (ha_notices_) ha_notices_->on_ha_status(ports_.home_assistant.get_status());  // after the notifier heard of it
+  // After the media source heard of it: MUSIC and the media bar say why there is no player, the buttons dim.
+  if (trigger_settings_) trigger_settings_->refresh();
+  if (rest_alarm_) rest_alarm_->refresh();
+  if (music_) music_->refresh();
+  if (session_) session_->refresh_media();
 }
 
 // A pull appends chunk by chunk: the tabs are read again once, when it has ended. A tab opened meanwhile is built
@@ -513,10 +637,19 @@ void AppController::post_training_change(uint32_t delay_ms) {
 }
 
 void AppController::apply_training_change() {
+  ha_settings_.refresh();
+  if (ha_notices_) ha_notices_->refresh();  // the notify action, the day's notice, the stats
+  // A set logged or undone, +1 MIN's session version, a pulled one (a `rest` from the web): the running rest's end.
+  if (rest_alarm_watch_) rest_alarm_watch_->refresh();
+  if (screen_settings_) screen_settings_->refresh_choices();  // a pulled ha_settings on an open light follow page
   if (settings_) settings_->refresh();
   if (home_) home_->refresh();
   if (routines_) routines_->refresh();
   if (stats_) stats_->update_data();
+  if (trigger_settings_) trigger_settings_->refresh();
+  if (rest_alarm_) rest_alarm_->refresh();
+  if (music_) music_->refresh();  // the TRIGGERS row, the chosen player
+  if (session_) session_->refresh_media();
 }
 
 app_shell::FrameView AppController::make_frame_view() {
