@@ -134,6 +134,13 @@ export function SbSelect({
     return from;
   };
 
+  /** While typing, a space that some option's label goes on with ("long" + " h…"); else Space picks. */
+  const spaceGoesOn = () => {
+    if (Date.now() - typed.current.at >= TYPE_AHEAD_MS) return false;
+    const word = `${typed.current.text} `;
+    return options.some((option) => !option.disabled && option.label.toLowerCase().startsWith(word));
+  };
+
   const handleFieldKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     onKeyDown?.(event);
     if (event.defaultPrevented || disabled || open) return;
@@ -157,7 +164,7 @@ export function SbSelect({
     if (move) {
       event.preventDefault();
       setActive(move());
-    } else if (event.key === ' ' && Date.now() - typed.current.at < TYPE_AHEAD_MS) {
+    } else if (event.key === ' ' && spaceGoesOn()) {
       // A space while typing is part of the word ("Long h…"), not a pick.
       event.preventDefault();
       setActive(typeAhead(event.key, active));
@@ -305,13 +312,28 @@ interface PopoverProps {
   listProps: ListProps;
   /** The active option's id: scrolled into view. */
   active: string;
-  /** Closed by a press outside: `true` when that press took no focus, so the focus goes back to the field. */
+  /** Closed by a press outside. */
   onClose: (focusField: boolean) => void;
   children: ReactNode;
 }
 
-/** What a press can give the focus to. */
-const FOCUSABLE = 'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]';
+/**
+ * After a press outside, once the browser has moved the focus (a mouse's at its mousedown, a touch's at its click):
+ * where the press took no focus and dropped it to the page, it goes back to the field. On the document, not in the
+ * popover, which is gone by then.
+ */
+function refocusAfterPress(field: HTMLElement) {
+  const check = () => {
+    document.removeEventListener('click', onClick, true);
+    clearTimeout(giveUp);
+    const at = document.activeElement;
+    if ((at === null || at === document.body) && field.isConnected) field.focus();
+  };
+  const onClick = () => setTimeout(check);
+  document.addEventListener('click', onClick, true);
+  // A press that never became a click (a drag): looked at once, a moment later.
+  const giveUp = setTimeout(check, 1000);
+}
 
 /** Under the field in the top layer (so no scroller or layer cuts it), placed by the field, kept there while open. */
 function Popover({ trigger, listProps, active, onClose, children }: PopoverProps) {
@@ -350,8 +372,8 @@ function Popover({ trigger, listProps, active, onClose, children }: PopoverProps
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (element.contains(target) || trigger.current?.contains(target)) return;
-      // A press on nothing focusable would drop the focus to the page: it goes back to the field.
-      closing.current(!(target instanceof Element && target.closest(FOCUSABLE)));
+      if (trigger.current) refocusAfterPress(trigger.current);
+      closing.current(false);
     };
     document.addEventListener('pointerdown', onPointerDown);
     return () => {

@@ -199,6 +199,11 @@ test("a stop the web does not know (a later board's) is written back as it was, 
   // A stop picked: it is written.
   expect(settingsWrite({ ...read, restAlarmStopS: 30 }).data).toMatchObject({ rest_alarm_stop_s: 30 });
   expect(settingsWrite({ ...read, restAlarmStopS: 0 }).data).toMatchObject({ rest_alarm_stop_s: 0 });
+  // Not a whole number: written as 10, as the board does.
+  for (const junk of ['abc', null, 7.5, 2 ** 40]) {
+    const odd = parsed({ ...settings, data: { ...settings.data, rest_alarm_stop_s: junk } }, 'settings');
+    expect(settingsWrite(odd).data).toMatchObject({ rest_alarm_stop_s: 10 });
+  }
 });
 
 test('the other writes give back the fixture data', () => {

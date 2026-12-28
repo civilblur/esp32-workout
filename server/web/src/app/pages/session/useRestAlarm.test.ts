@@ -253,7 +253,7 @@ test('never, with a late timer: what it sets next starts from now, on the beat, 
   expect(added.length).toBeGreaterThan(0);
   // Sound times count from the clock's 10 s at the start: now is 490 on them, the first sound was at 1.
   const first = Math.min(...starts(added));
-  expect(first).toBeGreaterThanOrEqual(490);
+  expect(first).toBeCloseTo(491);
   // On the beat: a whole number of 1.25 s periods after the first sound.
   expect(((first - 1) / 1.25) % 1).toBeCloseTo(0);
 });

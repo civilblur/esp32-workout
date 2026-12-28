@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 
@@ -153,10 +153,10 @@ test('Escape and a press outside close it without a change, the focus back on th
   expect(screen.queryByRole('listbox')).toBeNull();
   expect(field()).toHaveFocus();
   await user.click(field());
-  fireEvent.pointerDown(document.body);
+  // A press on nothing focusable: the browser drops the focus to the page at its mousedown; it comes back to the field.
+  await user.click(document.body);
   expect(screen.queryByRole('listbox')).toBeNull();
-  // A press on nothing focusable: the focus is not dropped to the page, it goes back to the field.
-  expect(field()).toHaveFocus();
+  await waitFor(() => expect(field()).toHaveFocus());
   expect(onValueChange).not.toHaveBeenCalled();
 });
 
@@ -166,6 +166,7 @@ test('a press on another control closes it and leaves the focus to that control'
   await user.click(field());
   await user.click(screen.getByRole('button', { name: 'After' }));
   expect(screen.queryByRole('listbox')).toBeNull();
+  await new Promise((resolve) => setTimeout(resolve, 10));
   expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
 });
 
@@ -196,6 +197,15 @@ test('while typing, a space is part of the word, not a pick', async () => {
   await new Promise((resolve) => setTimeout(resolve, 600));
   await user.keyboard(' ');
   expect(onValueChange).toHaveBeenCalledWith('c');
+});
+
+test('a letter, then Space at once: no label goes on with a space there, so Space picks', async () => {
+  const user = userEvent.setup();
+  const onValueChange = vi.fn();
+  render(<Held onValueChange={onValueChange} />);
+  field().focus();
+  await user.keyboard('c ');
+  expect(onValueChange).toHaveBeenCalledWith('chest');
 });
 
 test("the list's own scrolling does not measure the field again; a scroll elsewhere does", async () => {

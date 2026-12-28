@@ -393,6 +393,10 @@ export function rotationWrite(r: Rotation, hidden = r.hidden): WebWrite {
   return write('rotation', r, hidden, { ...r.extra, routine_ids: r.routineIds });
 }
 
+/** A stop the board keeps as it is (its `take_int`): a whole number in int32; anything else is written as 10. */
+const keptStop = (value: unknown): value is number =>
+  Number.isInteger(value) && Math.abs(value as number) <= 2 ** 31 - 1;
+
 export function settingsWrite(s: TrainingSettings, hidden = s.hidden): WebWrite {
   return write('settings', s, hidden, {
     ...s.extra,
@@ -402,9 +406,9 @@ export function settingsWrite(s: TrainingSettings, hidden = s.hidden): WebWrite 
     session_gap_min: s.sessionGapMin,
     rest_alarm: s.restAlarm,
     // A stop the web does not know stays in `extra` (it reads as 10): kept as it was unless another stop is picked,
-    // as the board keeps it (picking 10 over it changes nothing anyone sees).
+    // as the board keeps a whole number (picking 10 over it changes nothing anyone sees); junk is written as 10.
     rest_alarm_stop_s:
-      Object.hasOwn(s.extra, 'rest_alarm_stop_s') && s.restAlarmStopS === defaultSettings.restAlarmStopS
+      keptStop(s.extra.rest_alarm_stop_s) && s.restAlarmStopS === defaultSettings.restAlarmStopS
         ? s.extra.rest_alarm_stop_s
         : s.restAlarmStopS,
   });
