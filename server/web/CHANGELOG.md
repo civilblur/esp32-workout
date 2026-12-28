@@ -17,6 +17,39 @@
 
 ### Added
 
+- The web media bar (GLOSSARY "Web media bar", plan 6e; owner 2026-12-27, rulings R6, R19, R30) in the app's shell:
+  previous, play/pause ringed by the track position, next, the song, the trigger buttons and volume as far as they
+  fit, the rest in More music controls (⋯). A desktop (from 1280 px) has it always, a tablet while a session runs, a
+  phone in the tab bar's place on the session page in a workout with a media player chosen; tablet and desktop none
+  while neither a media player nor a trigger button is stored. Off notices link to Settings. It shows only what Home
+  Assistant reports, live from the changes channel, which now gives `ha_status` and `ha_state` to `openChangesStream`'s
+  `onHa`; `useHaLive()` (`src/model/useHaLive.ts`) and `HaStatusFeed`, which keeps Settings → HOME ASSISTANT live.
+- `e2e/ha.spec.ts`: the Home Assistant screens in the browser, every state at 390, 768, 1024 and 1280 px, saved as
+  screenshots for a visual review; Home Assistant mocked in the page, its own server on port 18793.
+- The media bar's off notices lead to Settings → HOME ASSISTANT (`/settings#home-assistant`, scrolled into view);
+  `useHash()` in the router. More music controls takes the arrow keys, Home and End.
+- While the changes channel is down the media bar is off: `HaFeed.reset()` drops the last `ha_status` and `ha_state`
+  (controls disabled, the position no longer counts), after a second's grace, so a return to the tab (which opens the
+  channel anew at once) does not blink the bar off. The first `ha_status` of a channel opened again is laid over the
+  status, then `GET /api/v1/ha` is read anew, so a change without a status of its own (such as `env_error`) shows in
+  Settings and the bar, and a failed read still shows the new status; a read on its way when a live status comes no
+  longer lands over it.
+- `SbMediaBar` (composites), `SbAppShell`'s `mediaBar` slot, `SbPageLink.labelHidden` (the chevron alone, the session
+  page's way to HOME), icons `previous`, `next`, `pause`, `music`, `bolt` and `volume`.
+- Settings → HOME ASSISTANT (`WebSettings.dc.html`, plan 6e): the server's own Home Assistant login (STATUS, URL,
+  USER NAME, LOG OUT with its confirm; the LOG IN form and the TWO-FACTOR CODE step; the env login's line, or why it
+  was refused and what to do), the pickers NOTIFY ACTION, MEDIA PLAYER, REFERENCE LIGHT, PRESENCE SENSOR and VOICE,
+  REFERENCE MAX, REST ALARM ON HOME ASSISTANT, the TRIGGER BUTTONS rows (LABEL, RUNS, WORKOUT MUSIC, ×; ADD TRIGGER
+  BUTTON) and "Play workout music when a session starts", saved with the page's SAVE as the `ha_settings` and
+  `trigger` records; UPDATE LISTS. `createHaApi` (`src/api/ha.ts`) for every `/api/v1/ha*` route.
+- `SbSelect`: `filterable` (a search field over the list that narrows the rows by label or second line), segments
+  between it and the rows (`segmentOptions`, `segmentValue`, `onSegmentValueChange`, `segmentLabel`), `loading`, and
+  a `notice` in place of the rows with an optional action (`noticeTone`, `noticeActionLabel`, `onNoticeAction`).
+  `SbOptionItem` takes `description` (a second line in the list), `end` (text at the row's end) and `pinned` (kept
+  beside a notice). The popover counts the search field, segments and notice in its height (`placePopover` takes
+  `extraPx`), and Escape closes it from anywhere in it. Existing selects are unchanged.
+- `SbCheckbox` (elements): one native checkbox, its 18 px box and check, and its text.
+
 - The session form has a dumbbell button beside the how-to button on a dumbbell exercise (owner 2026-12-27): it opens
   DUMBBELL LOAD for the weight set now, as WEIGHT's button does; ENTERED there still sets the form's weight.
 - The dumbbell drawing (DUMBBELL LOAD, Equipment's LOAD A DUMBBELL) has a bracket under the grip that says what the
@@ -175,6 +208,22 @@
 
 ### Fixed
 
+- Home Assistant screens after the visual review (plan 6e): the media bar measures its trigger buttons as drawn
+  (hidden), so SHUFFLE PLAYLIST fits beside the song at 1280 px; More music controls closes on any press outside it,
+  the rest of the bar too, and after any trigger runs. A switched-off select shows its value in description (AA),
+  only its line and chevron faint. A filterable select's rows have lines, and its popover stays inside the field's
+  panel, its border counted. REFERENCE MAX (%) carries its unit; the trigger buttons' LABEL has room for 16
+  characters, WORKOUT MUSIC is as wide as its radio; the two-factor hint has the whole row; LOG IN and VERIFY are
+  10rem. New lines: an env login refused for its certificate or a bad URL says what to set, and every env fix ends
+  with the restart; "Choose what it runs to save it."; REST ALARM ON HOME ASSISTANT says nothing is sent until Home
+  Assistant is connected.
+- Home Assistant screens after the UX re-check: the media bar keeps the song room for its widest status line ("Home
+  Assistant couldn't run it" on one line), a trigger that would leave it less going into ⋯; while Home Assistant is
+  away the trigger buttons leave the bar so its notice keeps one line; connecting, it says "Connecting…" over the
+  chosen player. A trigger row keeps its controls on one line, "Choose what it runs to save it." under LABEL and RUNS,
+  and an empty RUNS says "Choose…" (SbSelect's new `placeholder`). At 390 the login readout is one layout in every
+  state, a long URL wrapping in the card. A select's popover opens down whenever two rows fit there, kept over the
+  field's scroller (not over the media bar), and no longer flips over its own field's label at 1024.
 - Log-out leaves nothing on disk: a send under way goes no further and nothing is cached after it. The log-out
   question says when waiting writes stay only in the tab. An empty server-time header is ignored.
 - Session pages after the UX review: HIDE / UNHIDE share a right edge; LOG SET's menu no longer cuts the countdown; the

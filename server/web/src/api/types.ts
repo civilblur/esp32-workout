@@ -99,3 +99,45 @@ export interface ExerciseSeriesReply {
 export interface PictureReply {
   picture_id: string;
 }
+
+/** GLOSSARY "Home Assistant status". */
+export type HaStatus = 'logged_out' | 'connecting' | 'connected' | 'unreachable';
+
+/** `GET /api/v1/ha`: the server's own Home Assistant login (GLOSSARY "Web Home Assistant login"). */
+export interface HaStatusReply {
+  status: HaStatus;
+  /** The session's, else the env login's, else `null`. */
+  url: string | null;
+  username: string | null;
+  /** The login comes from the server's settings: the web app can neither log in nor out. */
+  from_env: boolean;
+  /** Why the env login failed: an error code of the login, or `two_factor`. */
+  env_error: string | null;
+}
+
+/** `POST /api/v1/ha/login` and `/ha/login/code`. */
+export interface HaLoginReply {
+  result: 'logged_in' | 'two_factor';
+}
+
+/** What `GET /api/v1/ha/options` lists. */
+export type HaOptionKind = 'media_player' | 'light' | 'presence' | 'action' | 'notify' | 'tts';
+
+/** One entity of a picker's list: `name` is its friendly name, else its id; `state` is `null` for a notify action. */
+export interface HaOption {
+  entity_id: string;
+  name: string;
+  state: string | null;
+}
+
+export interface HaOptionsReply {
+  options: HaOption[];
+  /** When the server fetched the list from Home Assistant (Unix ms). */
+  fetched_at_ms: number;
+}
+
+/** `POST /api/v1/ha/actions`: a media command or a trigger button, nothing else. */
+export type HaAction =
+  | { action: 'media'; entity_id: string; command: 'play_pause' | 'next' | 'previous' }
+  | { action: 'media'; entity_id: string; command: 'volume'; volume_pct: number }
+  | { action: 'trigger'; entity_id: string };

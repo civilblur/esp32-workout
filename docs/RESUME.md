@@ -26,6 +26,8 @@ Updated 2026-12-28: **plan 6c (Home Assistant on the board) and web batch 2 are 
   hour would need a new setting. (b) Undoing a session's only set and logging again counts as a new session, so auto
   workout music runs again. (c) With ALARM STOPS AFTER = Never in an empty room, the screen still goes dark after 30 s
   (presence wins).
+- **Plan 6e (Home Assistant on the web) is built and reviewed** on `plan-6e-web-ha`, not merged (see "Plan 6e"
+  below); its checkpoint runs next.
 - **Next:** board follow-up on branch `board-followups` (handle bracket on the board's drawing; Home Assistant labels
   MEDIA PLAYER / NOTIFY ACTION). Plan 6e on `plan-6e-web-ha` (the server's Home Assistant login from `server/.env`, web
   Settings → HOME ASSISTANT, the media bar per width). Then the final walk and handover.
@@ -149,6 +151,23 @@ For plan 6e:
 - `triggers.md` → "For the web app".
 
 👉 Owner, open: auto workout music is not retried when Home Assistant is down at the first set (keep?).
+
+## Plan 6e: built and reviewed on `plan-6e-web-ha`, not merged
+
+The web app's Home Assistant through the server's own login: login with two-factor or the env login, the connection
+task, pickers and trigger buttons, live state, Settings → HOME ASSISTANT, the media bar.
+`docs/features/web-home-assistant.md`; rulings in the ledger `.superpowers/sdd/2026-12-25-home-assistant/progress.md`.
+Worktree `/Users/caw/git/esp32-workout/esp32-workout-6e-2`.
+
+Next: the checkpoint (server checks, web checks with `npm run e2e` logged out of Home Assistant, the screenshot pass of
+`e2e/ha.spec.ts` with its UX review, the smoke test), merge to main, the image (`server/tools/docker-build.sh` on a
+clean main), restart the real server.
+
+👉 Owner, after the merge and the restart: in the web app, Settings → HOME ASSISTANT, log in with the IP address URL
+(two-factor if set); pick the media player; play/pause from the Dashboard's media bar (a window at least 1280 px wide;
+on a phone or tablet the bar shows in a session); run the workout music trigger; log out. If `server/.env` holds the
+login, the page says it is from the server's settings: there is nothing to log in or out. Then
+`docker compose -f server/compose.yaml logs workoutd | grep -i -E 'token|password'` → nothing.
 
 ## Needs the board (plan 6a)
 
@@ -419,8 +438,8 @@ eviction accepted; permission hardening stops at 0700/0600 + umask + exact names
 
 ## Next plans
 
-- Board follow-up (`board-followups`) and plan 6e (`plan-6e-web-ha`), then the final walk and handover (carried notes
-  below).
+- Board follow-up (`board-followups`) and plan 6e's checkpoint and merge (`plan-6e-web-ha`, built and reviewed), then
+  the final walk and handover (carried notes below).
 
 ## Still open from plan 3c Task 10's review (music)
 

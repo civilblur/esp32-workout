@@ -1,0 +1,62 @@
+/* A native checkbox, unseen over the mockups' 18 px box, in a 44 px row with its text beside it. */
+@layer components {
+  [data-component="SbCheckbox"] {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sb-space-xs);
+    /* approved-override: the 44 px control */
+    min-height: 44px;
+    cursor: pointer;
+  }
+
+  [data-component="SbCheckbox"][data-disabled] {
+    color: rgb(var(--sb-color-disabled));
+    cursor: default;
+  }
+
+  [data-component="SbCheckbox"] > [data-part="box"] {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    /* approved-override: the 44 px control */
+    width: 44px;
+    /* approved-override: the 44 px control */
+    height: 44px;
+    margin-inline-start: calc(-1 * var(--sb-space-sm));
+  }
+
+  [data-component="SbCheckbox"] [data-part="box"] > input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+
+  [data-component="SbCheckbox"] [data-part="mark"] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    /* approved-override: the mockup's 18 px box */
+    width: 18px;
+    /* approved-override: the mockup's 18 px box */
+    height: 18px;
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid rgb(var(--sb-color-description));
+    pointer-events: none;
+  }
+
+  [data-component="SbCheckbox"] input:checked + [data-part="mark"] {
+    border-color: rgb(var(--sb-color-accent-strong));
+    color: rgb(var(--sb-color-accent-strong));
+  }
+
+  [data-component="SbCheckbox"] input:disabled + [data-part="mark"] {
+    border-color: rgb(var(--sb-color-disabled));
+    color: rgb(var(--sb-color-disabled));
+  }
+}

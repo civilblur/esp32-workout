@@ -99,6 +99,12 @@ export interface SbOptionItem {
   disabled?: boolean;
   /** Before the label in a select's row and its field (an icon); a segmented switch shows none. */
   start?: ReactNode;
+  /** A dim second line under the label, in a select's list only (an entity id); a filter searches it too. */
+  description?: string;
+  /** A short text at the end of a select's row, before the check (a state); the field shows none. */
+  end?: string;
+  /** A select keeps this row (NONE) while loading or a notice takes the others' place. */
+  pinned?: boolean;
 }
 
 export interface SbFieldTextAreaProps extends Omit<

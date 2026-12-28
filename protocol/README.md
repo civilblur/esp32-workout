@@ -257,6 +257,12 @@ A at the end, Routine B after the shoulder press).
 | `GET /api/v1/pictures/{id}` | either | → the picture, `image/jpeg` | 404 `not_found` |
 | `PUT /api/v1/ha-options` | device | a JSON object, body ≤ 256 KiB → 204 | 413 `too_large`; 422 `bad_options` (JSON, but not an object) |
 | `GET /api/v1/ha-options` | either | → `{"options":{…},"updated_at_ms"}` (`{"options":null,"updated_at_ms":null}` before the first PUT) | |
+| `GET /api/v1/ha` | web | → `{"status","url","username","from_env":bool,"env_error":<code>\|null}`; see "Home Assistant login" | |
+| `POST /api/v1/ha/login` | web | `{"url","username","password"}`, body ≤ 4 KiB → `{"result":"logged_in"}` or `{"result":"two_factor"}` | 422 `bad_url`; 401 `wrong_login`; 403 `user_not_allowed`; 503 `ha_unreachable`; 502 `tls_untrusted`, `ha_refused`; 409 `login_running`, `env_login`; 410 `login_expired`; 500 `save_failed` |
+| `POST /api/v1/ha/login/code` | web | `{"code"}`, body ≤ 4 KiB → `{"result":"logged_in"}` | 401 `wrong_code` and 503 `ha_unreachable` (may try again); 410 `login_expired`; 409 `login_running`, `env_login`; 502 and 500 as the login |
+| `DELETE /api/v1/ha/session` | web | → 204: erases the session file, then revokes its refresh token at Home Assistant (best effort); also 204 when logged out | 409 `env_login`; 500 `erase_failed` |
+| `GET /api/v1/ha/options?kind&refresh` | web | `kind` = `media_player`, `light`, `presence`, `action`, `notify` or `tts`; `refresh=1` fetches again → `{"options":[{"entity_id","name","state"}],"fetched_at_ms"}`; see "Home Assistant options and actions" | 400 `bad_kind`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` (the session ended meanwhile) |
+| `POST /api/v1/ha/actions` | web | `{"action":"media","entity_id","command","volume_pct"}` or `{"action":"trigger","entity_id"}`, body ≤ 4 KiB → 204; see "Home Assistant options and actions" | 422 `not_allowed`, `bad_action`, `bad_json`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` (the session ended meanwhile) |
 | `GET /api/v1/stats/training-days?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
 | `GET /api/v1/stats/muscle-groups?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
 | `GET /api/v1/stats/exercises?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
@@ -270,6 +276,91 @@ Device auth is `Authorization: Bearer <64 hex>`; web auth is the cookie `sibyl_s
 The setup token: the server prints it at each start while no account exists (`setup token: …`), or takes env
 `WORKOUTD_SETUP_TOKEN` (at least 16 characters); it is void once an account exists.
 
+### Home Assistant login
+
+The server's own Home Assistant login, for the web app (GLOSSARY "Web Home Assistant login"). Its tokens stay in the
+server's session file, never in a reply; the password is sent to Home Assistant and dropped.
+
+- **Status** (`GET /api/v1/ha`): `status` is a GLOSSARY "Home Assistant status" (`logged_out`, `connecting`,
+  `connected`, `unreachable`); `url` and `username` are the session's (else the env login's, else `null`).
+  `from_env` is true while the login comes from the server's settings (`WORKOUTD_HA_URL`, `WORKOUTD_HA_USERNAME`,
+  `WORKOUTD_HA_PASSWORD`); `env_error` is why that login failed: an error code below, or `two_factor` (Home
+  Assistant asked for a code, which the env login can't type). A refusal is not tried again until the server
+  restarts; `ha_unreachable` is retried (1 s, 2, 4 … 30 s) and shows meanwhile. A session file of another Home
+  Assistant or user is erased (its refresh token revoked) before the env login runs, so a refused env login leaves
+  `logged_out`. An env URL that doesn't normalise shows as `url` `null` with `env_error` `bad_url`. With only one or
+  two of the three set there is no env login; the server logs one startup line naming the missing ones
+  (`home assistant: env login incomplete; ignored (missing: url, username, secret)`, `secret` for
+  `WORKOUTD_HA_PASSWORD`).
+- **Connection** (the server's connection task; nothing on the device depends on it): `status` is the task's. It
+  connects at server start when a session file exists and after every login; a logout stops it (`logged_out`).
+  The access token goes in the WebSocket `auth` message, never in a URL. It subscribes only to the `ha_settings`
+  record's `media_player.entity_id` (none while the record is absent or hidden, the player null or `""`, or the id
+  not `media_player.<[a-z0-9_]+>` of at most 255 bytes), re-read on every record change. The token is refreshed 60 s
+  before it expires, before a connect with a stale one, after the first `auth_invalid` and on a REST 401 (one
+  refresh, then one retry); the scheduled refresh is never less than 30 s after the last one. A refresh answered
+  `invalid_grant` or `access_denied` erases the session file (`logged_out`; with the env login set, that login runs
+  once more); any other failure, a proxy's HTML 403 included, keeps the file (`unreachable`) and is tried again
+  after the backoff: 1 s, doubling, capped at 30 s, reset by a successful connect. A ping every 30 s; no pong within
+  10 s drops the socket, and a dropped socket is opened again after 1 s and subscribed again. A call or a fetch
+  answers at once unless connected, never waits more than 10 s, and is dropped unsent when its caller gave up.
+- **Login:** `url` is normalised as on the device (a bare host gets `http://` and `:8123`); a login in the address
+  (`user:pass@host`, an empty one such as `@host` too), an empty port (`host:`), no host, a query, a fragment or a
+  backslash is `bad_url`. One login at a time: it belongs to the web session that started it and waits 5 min for its
+  code; a new login from the same web session replaces it, one from another session is `login_running`, unless that
+  session has ended. A web session that ends while Home Assistant answers gets 401 `unauthorized` and nothing is saved
+  (the new tokens are revoked). A login that replaces a saved one revokes the old refresh token. `password` and `code`
+  must be JSON strings; any other type is 422 `bad_json` without the value. Every Home Assistant request has a 10 s
+  timeout and follows no redirect.
+- **Codes:** `wrong_login` (Home Assistant's `invalid_auth`), `user_not_allowed` (`user_not_allowed`, `not_allowed`),
+  `wrong_code` (`invalid_code`; the code may be sent again, as after `ha_unreachable` on the code step), `login_expired` (no login waiting for a code from this web session, older than
+  5 min, or Home Assistant forgot the flow), `login_running` (another web session's login started less than 5
+  min ago, or this one's code is on its way), `ha_unreachable` (DNS, connect, timeout, or a proxy's 502/503/504), `tls_untrusted` (the
+  certificate), `ha_refused` (anything else; `detail` is Home Assistant's reason or `HTTP <status>`), `env_login`
+  (the login comes from the server's settings: the web app can neither log in nor out), `save_failed` (logged in,
+  but the session file couldn't be written: "Login not saved. Try again"), `erase_failed` (the refresh token was revoked
+  all the same, but the session file couldn't be erased: "Logged out. The saved login couldn't be erased").
+
+### Home Assistant options and actions
+
+Through the server's own login (above), for the web app's pickers and its media bar and trigger buttons.
+
+- **Options** (`GET /api/v1/ha/options`): the picker list of one `kind`, sorted by `name` (case ignored), then
+  `entity_id`. `name` is the entity's `friendly_name`, else its entity id. Every kind but `notify` comes from
+  Home Assistant's `/api/states`:
+  - `media_player`: `media_player.*`; `light`: `light.*`; `tts`: `tts.*` (the speaker rest alarm's voice,
+    `ha_settings.ha_rest_alarm_voice`);
+  - `presence`: `binary_sensor.*` whose `device_class` is `occupancy`, `presence` or `motion`;
+  - `action`: `script.*`, `scene.*`, `automation.*`, `button.*`, `input_button.*` (what a trigger button runs).
+  `notify` comes from `/api/services`: each service of the `notify` domain as `notify.<service>`, `name` the service,
+  `state` `null`. An entity id that isn't `<domain>.<object id>` (both `[a-z0-9_]+`, at most 255 bytes) is left out.
+  The two lists are cached 60 s by the server's clock (`fetched_at_ms` is when the list was fetched), per login: a
+  logout or another login never sees the old lists. `refresh=1` fetches again, unless the last fetch is less than
+  5 s old; requests that miss at once share one fetch, and a fetch that failed (or ran past 10 s) is the answer for
+  5 s. Every request ends within 10 s. Only while connected: logged out is `ha_logged_out` and connecting or
+  unreachable is `ha_unreachable`, even with a list cached. The web session is checked again before the reply: one
+  that ended meanwhile gets 401 `unauthorized`.
+- **Actions** (`POST /api/v1/ha/actions`): exactly these service calls, nothing else:
+
+  | Body | Entity | Service | Data |
+  | --- | --- | --- | --- |
+  | `"action":"media"`, `"command":"play_pause"` | `media_player.*` | `media_player.media_play_pause` | |
+  | `"command":"next"` | `media_player.*` | `media_player.media_next_track` | |
+  | `"command":"previous"` | `media_player.*` | `media_player.media_previous_track` | |
+  | `"command":"volume"`, `"volume_pct"` 0–100 | `media_player.*` | `media_player.volume_set` | `volume_level` = `volume_pct` / 100 |
+  | `"action":"trigger"` | `script.*` / `scene.*` | `script.turn_on` / `scene.turn_on` | |
+  | `"action":"trigger"` | `automation.*` | `automation.trigger` | |
+  | `"action":"trigger"` | `button.*` / `input_button.*` | `button.press` / `input_button.press` | |
+
+  `volume_pct` is read only for `volume` (any value is ignored for the other commands). Any other entity, or an
+  entity id not of the form above, is 422 `not_allowed` (checked first, and never logged). `volume` without a
+  `volume_pct` that is an integer 0–100 is 422 `bad_action`; an unknown `action` or `command`, or a missing field, is
+  422 `bad_json`. The web session is checked again just before the call is sent (it can wait behind another request):
+  one that ended meanwhile sends nothing and gets 401 `unauthorized`.
+- **Codes** (both routes): `ha_logged_out` (409: no Home Assistant login on the server), `ha_unreachable` (503: not
+  connected yet, Home Assistant away, or no answer within 10 s), `ha_refused` (502: Home Assistant answered with an
+  error; `detail` is the HTTP status' short reason, never its body). A device token gets 401 `unauthorized`.
+
 ### Changes channel
 
 `GET /api/v1/stream`, upgraded to a WebSocket, only says "changes up to N exist"; the client then pulls as usual.
@@ -278,6 +369,18 @@ The setup token: the server prints it at each start while no account exists (`se
   its cookie, and `Origin` must name the request's own `Host`, else 403 `bad_origin`.
 - **Server → client** (text, ≤ 256 bytes): `{"type":"changes","change_no":N,"server_time_ms":T}` at open and whenever
   the newest `change_no` rises. A slow client gets only the latest; at most one message per 200 ms.
+- **Home Assistant, web streams only** (a device's stream never gets these):
+  - `{"type":"ha_status","status"}` (a GLOSSARY "Home Assistant status") whenever the server's connection changes;
+  - `{"type":"ha_state","entity_id","state","attributes":{…}}` whenever the watched media player (`ha_settings`'
+    `media_player`) really changes, and never for another entity, whatever Home Assistant sends; `attributes` holds
+    only `media_title`, `media_artist`, `media_duration`, `media_position`, `media_position_updated_at` and
+    `volume_level`. Text, at most 1 KiB: a string value is cut to 256 bytes on a character boundary (shorter if
+    escapes would still pass 1 KiB).
+  - A web stream opens with the current `ha_status`, then the player's current `ha_state` when one is known
+    (connected, and that player), before its first `changes`. A stream that falls more than 64 events behind gets
+    the current `ha_status` and `ha_state` again instead of what it missed, then only what comes after. A state
+    names its `entity_id`: one of a player no longer chosen is stale. These are sent as they come, outside the
+    200 ms gap.
 - **Client → server:** nothing. A message over 1 KiB closes with 1009.
 - **Liveness:** the server pings every 30 s and closes a connection silent for 75 s.
 - **Ends:** code 4401 when the device is revoked, or the web session ends (logout, a new login over its cookie, a
@@ -300,7 +403,7 @@ Auth is checked before the query and the body.
 | 415 | `not_jpeg` | `POST /pictures` without `Content-Type: image/jpeg` |
 | 422 | `bad_picture` | `POST /pictures`: the body is not a JPEG |
 | 507 | `pictures_full` | `POST /pictures`: stored pictures and this one would pass 64 MiB |
-| 413 | `too_large` | body over the route's limit: 4 KiB for `POST` `/setup`, `/login`, `/accounts`, `/password`; 256 KiB for `PUT /ha-options` and `POST /pictures`; 2 MiB for `/pair` |
+| 413 | `too_large` | body over the route's limit: 4 KiB for `POST` `/setup`, `/login`, `/accounts`, `/password`, `/ha/login`, `/ha/login/code`, `/ha/actions`; 256 KiB for `PUT /ha-options` and `POST /pictures`; 2 MiB for `/pair` |
 | 413 | `batch_too_large` | `/sync` and `/records` only: body over 1 MiB or more than 100 records |
 | 405 | `method_not_allowed` | a known path with the wrong method |
 | 404 | `not_found` | unknown `/api` path, a non-`GET` of any other path, or no such thing |

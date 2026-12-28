@@ -1,0 +1,180 @@
+//! The web app's Home Assistant (plan 6e): the login (`GET /api/v1/ha`, `POST /api/v1/ha/login`,
+//! `POST /api/v1/ha/login/code`, `DELETE /api/v1/ha/session`), the picker lists (`GET /api/v1/ha/options`) and the
+//! allowlisted actions (`POST /api/v1/ha/actions`). Web session only: a device token gets 401.
+
+use super::AppState;
+use super::extract::{JsonBody, QueryParams};
+use crate::auth::{AccountAuth, require_session};
+use crate::error::ApiError;
+use crate::ha::actions::{ActionError, WebAction, to_service_call};
+use crate::ha::client::HaCallError;
+use crate::ha::login::HaError;
+use crate::ha::options::{OptionKind, OptionsReply};
+use crate::ha::secret::Secret;
+use crate::ha::{WebSession, log};
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Deserialize)]
+pub struct LoginBody {
+    pub url: String,
+    pub username: String,
+    pub password: Secret,
+}
+
+#[derive(Deserialize)]
+pub struct CodeBody {
+    pub code: Secret,
+}
+
+impl From<HaError> for ApiError {
+    fn from(e: HaError) -> Self {
+        ApiError::new(e.status(), e.code(), e.detail())
+    }
+}
+
+/// The request's web session, checked again after Home Assistant answers.
+fn web<'a>(state: &'a AppState, auth: &'a AccountAuth) -> WebSession<'a> {
+    WebSession {
+        store: &state.store,
+        hash: &auth.session_hash,
+    }
+}
+
+pub async fn status(_auth: AccountAuth, State(state): State<AppState>) -> Json<Value> {
+    Json(state.ha.status())
+}
+
+pub async fn login(
+    auth: AccountAuth,
+    State(state): State<AppState>,
+    JsonBody(body): JsonBody<LoginBody>,
+) -> Result<Json<Value>, ApiError> {
+    let result = state
+        .ha
+        .web_login(
+            &web(&state, &auth),
+            &body.url,
+            &body.username,
+            &body.password,
+            &*state.clock,
+        )
+        .await?;
+    Ok(Json(json!({"result": result.as_str()})))
+}
+
+pub async fn code(
+    auth: AccountAuth,
+    State(state): State<AppState>,
+    JsonBody(body): JsonBody<CodeBody>,
+) -> Result<Json<Value>, ApiError> {
+    let result = state
+        .ha
+        .web_code(&web(&state, &auth), &body.code, &*state.clock)
+        .await?;
+    Ok(Json(json!({"result": result.as_str()})))
+}
+
+pub async fn logout(
+    auth: AccountAuth,
+    State(state): State<AppState>,
+) -> Result<StatusCode, ApiError> {
+    state.ha.logout(&web(&state, &auth), &*state.clock).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A call through the connection task that failed. Logged out → 409 `ha_logged_out`; no connection, still
+/// connecting, or no answer within 10 s → 503 `ha_unreachable`; refused → 502 `ha_refused`, with the status' short
+/// reason only (never a reply body); the web session ended before the call was sent → 401 `unauthorized`.
+fn call_error(e: HaCallError) -> ApiError {
+    match e {
+        HaCallError::LoggedOut => ApiError::new(
+            StatusCode::CONFLICT,
+            "ha_logged_out",
+            "log in to Home Assistant first",
+        ),
+        HaCallError::Unreachable | HaCallError::Timeout => ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "ha_unreachable",
+            "Home Assistant can't be reached",
+        ),
+        HaCallError::Refused { reason, .. } => {
+            ApiError::new(StatusCode::BAD_GATEWAY, "ha_refused", reason)
+        }
+        HaCallError::SessionEnded => ApiError::unauthorized(),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct OptionsQuery {
+    kind: Option<String>,
+    refresh: Option<String>,
+}
+
+pub async fn options(
+    auth: AccountAuth,
+    State(state): State<AppState>,
+    QueryParams(q): QueryParams<OptionsQuery>,
+) -> Result<Json<OptionsReply>, ApiError> {
+    let kind = q
+        .kind
+        .as_deref()
+        .and_then(OptionKind::parse)
+        .ok_or_else(|| {
+            ApiError::new(
+                StatusCode::BAD_REQUEST,
+                "bad_kind",
+                "kind is media_player, light, presence, action, notify or tts",
+            )
+        })?;
+    let refresh = q.refresh.as_deref() == Some("1");
+    // Checked at dispatch and again before replying (read-only: a fetch that waits in the queue changes nothing).
+    require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
+    let reply = state
+        .ha
+        .options
+        .list(&state.ha_client, &*state.clock, kind, refresh)
+        .await
+        .map_err(call_error)?;
+    // Again after the fetch (up to 10 s): a session that ended meanwhile gets nothing.
+    require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
+    Ok(Json(reply))
+}
+
+pub async fn action(
+    auth: AccountAuth,
+    State(state): State<AppState>,
+    JsonBody(body): JsonBody<WebAction>,
+) -> Result<StatusCode, ApiError> {
+    let call = to_service_call(&body).map_err(|e| match e {
+        ActionError::NotAllowed => {
+            // Without the value: it is whatever the page sent.
+            log::line("action refused: not allowed");
+            ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "not_allowed",
+                "not an allowed media command or trigger",
+            )
+        }
+        ActionError::BadAction(why) => {
+            ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "bad_action", why)
+        }
+    })?;
+    // The web session may have ended while the body was read, or end while the call waits in the connection task's
+    // queue: checked now, and again by the task just before it sends (an ended session sends nothing: 401).
+    require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
+    let (store, clock, hash) = (state.store.clone(), state.clock.clone(), auth.session_hash);
+    let alive = move || {
+        crate::store::accounts::session_account(&store.lock(), &hash, clock.now_ms())
+            .is_ok_and(|found| found.is_some())
+    };
+    state
+        .ha_client
+        .call_while(call, alive)
+        .await
+        .map_err(call_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}

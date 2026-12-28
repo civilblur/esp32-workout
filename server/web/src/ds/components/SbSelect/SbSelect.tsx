@@ -1,33 +1,25 @@
 import {
-  useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
   type ButtonHTMLAttributes,
   type FocusEvent,
   type KeyboardEvent,
-  type ReactNode,
   type Ref,
 } from 'react';
 import { cx } from '../../foundation/cx';
-import '../../foundation/modal.css';
 import '../../foundation/motion.css';
 import '../../foundation/stateLayer.css';
 import { useSbMessages } from '../../foundation/SbProvider';
-import { useModalDialog } from '../../foundation/useModalDialog';
 import { useSbWidth } from '../../foundation/width';
 import { SbBox } from '../SbBox';
-import { SbDivider } from '../SbDivider';
 import type { SbOptionItem } from '../SbField';
 import { useSbField, useSbFieldControl } from '../SbField/fieldContext';
-import { SbHeading } from '../SbHeading';
 import { SbIcon } from '../SbIcon';
-import { SbIconButton } from '../SbIconButton';
-import { SbScroll } from '../SbScroll';
-import { SbSurface } from '../SbSurface';
 import { SbText } from '../SbText';
-import { placePopover, type SbPopoverPlace } from './place';
+import type { SbTone } from '../../foundation/types';
+import { ListHead, ListNotice } from './listFrame';
+import { Popover, Sheet } from './listLayers';
 import './SbSelect.css';
 
 export interface SbSelectProps extends Omit<
@@ -48,10 +40,29 @@ export interface SbSelectProps extends Omit<
   onBlur?: (event: FocusEvent<HTMLElement>) => void;
   /** The field's `button`. @default undefined */
   ref?: Ref<HTMLButtonElement>;
+  /** A search field heads the list: typing narrows the rows to those whose label or description holds it. @default false */
+  filterable?: boolean;
+  /** A segmented switch between the search field and the rows; the app narrows `options` by it. @default undefined */
+  segmentOptions?: SbOptionItem[];
+  /** The chosen segment. @default undefined */
+  segmentValue?: string;
+  /** Another segment was chosen. @default undefined */
+  onSegmentValueChange?: (value: string) => void;
+  /** The segments' name, read out. @default undefined */
+  segmentLabel?: string;
+  /** The rows are on their way: "Loading…" in their place. @default false */
+  loading?: boolean;
+  /** A line in place of the rows (nothing to choose, a failed load). @default undefined */
+  notice?: string;
+  /** The notice's colour role. @default 'description' */
+  noticeTone?: Extract<SbTone, 'description' | 'warning'>;
+  /** A button under the notice, with `onNoticeAction`. @default undefined */
+  noticeActionLabel?: string;
+  /** The notice's button was pressed. @default undefined */
+  onNoticeAction?: () => void;
+  /** Shown dim in the field while no option is chosen. @default undefined */
+  placeholder?: string;
 }
-
-/** A browser without the top layer's popovers (jsdom) shows it in place. */
-const topLayer = () => typeof HTMLElement.prototype.showPopover === 'function';
 
 /** Letters typed this close together search as one word. */
 const TYPE_AHEAD_MS = 500;
@@ -66,6 +77,18 @@ function nextEnabled(options: SbOptionItem[], from: number, step: 1 | -1): numbe
 
 const firstEnabled = (options: SbOptionItem[]) => options.findIndex((option) => !option.disabled);
 const lastEnabled = (options: SbOptionItem[]) => options.findLastIndex((option) => !option.disabled);
+
+/** The rows a list shows: while a notice takes the rows' place, only the pinned ones (NONE) stay. */
+const listed = (options: SbOptionItem[], noticed: boolean) => (noticed ? options.filter((o) => o.pinned) : options);
+
+/** The options whose label or description holds the text, case and outer spaces ignored. */
+function narrowed(options: SbOptionItem[], query: string): SbOptionItem[] {
+  const text = query.trim().toLowerCase();
+  if (text === '') return options;
+  return options.filter((option) =>
+    [option.label, option.description ?? ''].some((part) => part.toLowerCase().includes(text)),
+  );
+}
 
 /**
  * A select in the design language: the field shows the chosen option; it opens a list of the options as a popover
@@ -84,6 +107,17 @@ export function SbSelect({
   onKeyDown,
   onClick,
   onBlur,
+  filterable = false,
+  segmentOptions,
+  segmentValue,
+  onSegmentValueChange,
+  segmentLabel,
+  loading = false,
+  notice,
+  noticeTone = 'description',
+  noticeActionLabel,
+  onNoticeAction,
+  placeholder,
   ...rest
 }: SbSelectProps) {
   const field = useSbField();
@@ -94,8 +128,13 @@ export function SbSelect({
   const [active, setActive] = useState(0);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const typed = useRef({ text: '', at: 0 });
-  const chosenAt = options.findIndex((option) => option.value === value);
-  const chosen = options[chosenAt];
+  const search = useRef<HTMLInputElement | null>(null);
+  const messages = useSbMessages();
+  const [query, setQuery] = useState('');
+  const chosen = options.find((option) => option.value === value);
+  // The rows the list shows: all of them, or what the search field leaves; none while a notice takes their place.
+  const shown = narrowed(listed(options, loading || notice !== undefined), filterable ? query : '');
+  const chosenAt = shown.findIndex((option) => option.value === value);
 
   const setTrigger = (element: HTMLButtonElement | null) => {
     trigger.current = element;
@@ -103,16 +142,23 @@ export function SbSelect({
     else if (ref) ref.current = element;
   };
 
-  const show = (at: number) => {
-    setActive(at >= 0 ? at : firstEnabled(options));
+  const show = (at: number, text = '') => {
+    const rows = filterable ? narrowed(shown, text) : shown;
+    setQuery(text);
+    setActive(text === '' && at >= 0 ? at : firstEnabled(rows));
     setOpen(true);
+  };
+  const narrow = (text: string) => {
+    setQuery(text);
+    setActive(firstEnabled(narrowed(listed(options, loading || notice !== undefined), text)));
   };
   const close = (focusField: boolean) => {
     setOpen(false);
+    setQuery('');
     if (focusField) trigger.current?.focus();
   };
   const pick = (at: number) => {
-    const option = options[at];
+    const option = shown[at];
     if (!option || option.disabled) return;
     close(true);
     if (option.value !== value) onValueChange(option.value);
@@ -126,9 +172,9 @@ export function SbSelect({
     const again = text.length > 1 && [...text].every((letter) => letter === text[0]);
     const word = again ? text[0]! : text;
     const start = again || text.length === 1 ? from + 1 : from;
-    for (let n = 0; n < options.length; n++) {
-      const at = (start + n) % options.length;
-      const option = options[at]!;
+    for (let n = 0; n < shown.length; n++) {
+      const at = (start + n) % shown.length;
+      const option = shown[at]!;
       if (!option.disabled && option.label.toLowerCase().startsWith(word)) return at;
     }
     return from;
@@ -138,7 +184,7 @@ export function SbSelect({
   const spaceGoesOn = () => {
     if (Date.now() - typed.current.at >= TYPE_AHEAD_MS) return false;
     const word = `${typed.current.text} `;
-    return options.some((option) => !option.disabled && option.label.toLowerCase().startsWith(word));
+    return shown.some((option) => !option.disabled && option.label.toLowerCase().startsWith(word));
   };
 
   const handleFieldKey = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -149,16 +195,18 @@ export function SbSelect({
       show(chosenAt);
     } else if (event.key.length === 1 && event.key !== ' ' && !event.metaKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();
-      show(typeAhead(event.key, chosenAt));
+      // With a search field the letter starts the search; else it goes to the option it starts.
+      if (filterable) show(-1, event.key);
+      else show(typeAhead(event.key, chosenAt));
     }
   };
 
   const handleListKey = (event: KeyboardEvent<HTMLElement>) => {
     const moves: Record<string, () => number> = {
-      ArrowDown: () => nextEnabled(options, active, 1),
-      ArrowUp: () => nextEnabled(options, active, -1),
-      Home: () => firstEnabled(options),
-      End: () => lastEnabled(options),
+      ArrowDown: () => nextEnabled(shown, active, 1),
+      ArrowUp: () => nextEnabled(shown, active, -1),
+      Home: () => firstEnabled(shown),
+      End: () => lastEnabled(shown),
     };
     const move = moves[event.key];
     if (move) {
@@ -187,18 +235,63 @@ export function SbSelect({
     }
   };
 
+  /** The search field's keys: the arrows move in the rows, Enter picks, Escape closes; the rest types. */
+  const handleSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActive(nextEnabled(shown, active, event.key === 'ArrowDown' ? 1 : -1));
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      pick(active);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+    }
+  };
+
   const optionId = (at: number) => `${listId}-${at}`;
+  const activeId = open && shown[active] ? optionId(active) : undefined;
   const listProps = {
     id: listId,
     role: 'listbox',
     tabIndex: -1,
     'aria-labelledby': field.labelId,
-    'aria-activedescendant': open && options[active] ? optionId(active) : undefined,
+    'aria-activedescendant': filterable ? undefined : activeId,
     onKeyDown: handleListKey,
   } as const;
+  const head = (filterable || segmentOptions) && (
+    <ListHead
+      search={
+        filterable
+          ? { listId, activeId, value: query, onValueChange: narrow, onKeyDown: handleSearchKey }
+          : undefined
+      }
+      searchRef={search}
+      segments={
+        segmentOptions && segmentValue !== undefined && onSegmentValueChange
+          ? { label: segmentLabel ?? '', value: segmentValue, options: segmentOptions, onValueChange: onSegmentValueChange }
+          : undefined
+      }
+    />
+  );
+  const noticeText = loading
+    ? messages.select.loading
+    : (notice ?? (shown.length === 0 && options.length > 0 ? messages.select.noMatch : undefined));
+  const foot = noticeText !== undefined && (
+    <ListNotice
+      text={noticeText}
+      tone={loading || notice === undefined ? 'description' : noticeTone}
+      action={
+        !loading && notice !== undefined && noticeActionLabel && onNoticeAction
+          ? { label: noticeActionLabel, onClick: onNoticeAction }
+          : undefined
+      }
+    />
+  );
   const rows = (
     <Rows
-      options={options}
+      options={shown}
       value={value}
       active={active}
       optionId={optionId}
@@ -211,6 +304,7 @@ export function SbSelect({
   return (
     <span
       data-component="SbSelect"
+      data-filterable={filterable || undefined}
       className={cx('block', className)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) onBlur?.(event);
@@ -240,19 +334,41 @@ export function SbSelect({
             {chosen.start}
           </span>
         )}
-        <SbText variant="body" tone="inherit" truncate data-part="value" className="grow">
-          {chosen?.label ?? ''}
-        </SbText>
+        {chosen || placeholder === undefined ? (
+          <SbText variant="body" tone="inherit" truncate data-part="value" className="grow">
+            {chosen?.label ?? ''}
+          </SbText>
+        ) : (
+          <SbText variant="body" tone="description" truncate data-part="placeholder" className="grow">
+            {placeholder}
+          </SbText>
+        )}
         <SbIcon name="chevronDown" size="sm" data-part="chevron" />
       </button>
       {name !== undefined && <input type="hidden" name={name} value={value} />}
       {open &&
         (phone ? (
-          <Sheet title={field.label} onClose={() => close(false)} listProps={listProps}>
+          <Sheet
+            title={field.label}
+            onClose={() => close(false)}
+            listProps={listProps}
+            head={head}
+            foot={foot}
+            focus={filterable ? search : undefined}
+          >
             {rows}
           </Sheet>
         ) : (
-          <Popover trigger={trigger} listProps={listProps} active={optionId(active)} onClose={close}>
+          <Popover
+            measureKey={`${shown.length}:${noticeText ?? ''}`}
+            trigger={trigger}
+            listProps={listProps}
+            active={optionId(active)}
+            onClose={close}
+            head={head}
+            foot={foot}
+            focus={filterable ? search : undefined}
+          >
             {rows}
           </Popover>
         ))}
@@ -296,150 +412,32 @@ function Rows({ options, value, active, optionId, size, onActive, onPick }: Rows
             {option.start}
           </span>
         )}
-        <SbText variant={size === 'lg' ? 'title' : 'body'} tone="inherit" className="min-w-0 grow wrap-anywhere">
-          {option.label}
-        </SbText>
+        {option.description === undefined ? (
+          <SbText
+            variant={size === 'lg' ? 'title' : 'body'}
+            tone="inherit"
+            data-part="label"
+            className="min-w-0 grow wrap-anywhere"
+          >
+            {option.label}
+          </SbText>
+        ) : (
+          <SbBox direction="column" className="min-w-0 grow">
+            <SbText variant="body" tone="inherit" truncate data-part="label">
+              {option.label}
+            </SbText>
+            <SbText variant="body" tone="description" truncate data-part="description">
+              {option.description}
+            </SbText>
+          </SbBox>
+        )}
+        {option.end && (
+          <SbText variant="body" tone="description" data-part="end" className="shrink-0">
+            {option.end}
+          </SbText>
+        )}
         {selected && <SbIcon name="check" size={size === 'lg' ? 'lg' : 'md'} />}
       </div>
     );
   });
-}
-
-type ListProps = Record<string, unknown> & { onKeyDown: (event: KeyboardEvent<HTMLElement>) => void };
-
-interface PopoverProps {
-  trigger: { current: HTMLButtonElement | null };
-  listProps: ListProps;
-  /** The active option's id: scrolled into view. */
-  active: string;
-  /** Closed by a press outside. */
-  onClose: (focusField: boolean) => void;
-  children: ReactNode;
-}
-
-/**
- * After a press outside, once the browser has moved the focus (a mouse's at its mousedown, a touch's at its click):
- * where the press took no focus and dropped it to the page, it goes back to the field. On the document, not in the
- * popover, which is gone by then.
- */
-function refocusAfterPress(field: HTMLElement) {
-  const check = () => {
-    document.removeEventListener('click', onClick, true);
-    clearTimeout(giveUp);
-    const at = document.activeElement;
-    if ((at === null || at === document.body) && field.isConnected) field.focus();
-  };
-  const onClick = () => setTimeout(check);
-  document.addEventListener('click', onClick, true);
-  // A press that never became a click (a drag): looked at once, a moment later.
-  const giveUp = setTimeout(check, 1000);
-}
-
-/** Under the field in the top layer (so no scroller or layer cuts it), placed by the field, kept there while open. */
-function Popover({ trigger, listProps, active, onClose, children }: PopoverProps) {
-  const root = useRef<HTMLDivElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState<SbPopoverPlace | null>(null);
-  // The latest, without opening it anew on each draw.
-  const closing = useRef(onClose);
-  useLayoutEffect(() => {
-    closing.current = onClose;
-  });
-
-  useLayoutEffect(() => {
-    const element = root.current!;
-    element.showPopover?.();
-    const measure = () => {
-      const box = trigger.current?.getBoundingClientRect();
-      if (!box) return;
-      // Its width with every label on one line, before the place sets one.
-      const held = element.style.width;
-      element.style.width = 'max-content';
-      const natural = Math.ceil(element.getBoundingClientRect().width);
-      element.style.width = held;
-      const view = { width: window.innerWidth, height: window.innerHeight };
-      setPlace(placePopover(box, view, list.current?.scrollHeight ?? 0, natural));
-    };
-    measure();
-    list.current?.focus();
-    // A scroll anywhere (a pane, the page) or a resize moves the field.
-    // Not the list's own scrolling: that moves nothing, and a layout a pointer move is not worth.
-    const onScroll = (event: Event) => {
-      if (!element.contains(event.target as Node)) measure();
-    };
-    window.addEventListener('resize', measure);
-    document.addEventListener('scroll', onScroll, true);
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (element.contains(target) || trigger.current?.contains(target)) return;
-      if (trigger.current) refocusAfterPress(trigger.current);
-      closing.current(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => {
-      window.removeEventListener('resize', measure);
-      document.removeEventListener('scroll', onScroll, true);
-      document.removeEventListener('pointerdown', onPointerDown);
-      if (element.isConnected) element.hidePopover?.();
-    };
-  }, [trigger]);
-
-  useEffect(() => {
-    document.getElementById(active)?.scrollIntoView?.({ block: 'nearest' });
-  }, [active]);
-
-  return (
-    <div
-      ref={root}
-      popover={topLayer() ? 'manual' : undefined}
-      data-part="popover"
-      // The place is measured from the field each time it moves: no class can say it.
-      style={place ? { top: place.top, bottom: place.bottom, left: place.left, width: place.width } : undefined}
-    >
-      <SbScroll
-        {...listProps}
-        viewportRef={list}
-        // Measured too: the room above or below the field.
-        style={place ? { maxHeight: place.maxHeight } : undefined}
-      >
-        {children}
-      </SbScroll>
-    </div>
-  );
-}
-
-interface SheetProps {
-  title: string;
-  onClose: () => void;
-  listProps: ListProps;
-  children: ReactNode;
-}
-
-/** The phone's sheet: a look or quick choice layer, 12 px from every edge, × in its header, only the list scrolling. */
-function Sheet({ title, onClose, listProps, children }: SheetProps) {
-  const dialog = useModalDialog(onClose);
-  const messages = useSbMessages();
-  const titleId = useId();
-  const list = useRef<HTMLDivElement>(null);
-  // After the dialog's own effect, which focuses its first control (×).
-  useLayoutEffect(() => {
-    list.current?.focus();
-    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
-  }, []);
-  return (
-    <dialog {...dialog} aria-labelledby={titleId} data-part="sheet" className="sb-modal">
-      <SbSurface cut>
-        <SbBox as="header" data-part="header" direction="row" gap="sm" align="center" justify="between" ps="md">
-          <SbHeading level={2} variant="title" id={titleId} className="line-clamp-2 min-w-0 wrap-anywhere">
-            {title}
-          </SbHeading>
-          <SbIconButton icon="close" iconSize="md" label={messages.layer.close} onClick={onClose} />
-        </SbBox>
-        <SbDivider />
-        <SbScroll {...listProps} viewportRef={list} className="grow">
-          {children}
-        </SbScroll>
-      </SbSurface>
-    </dialog>
-  );
 }

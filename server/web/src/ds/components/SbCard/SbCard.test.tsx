@@ -24,6 +24,11 @@ test('cut by default; without a title there is no header', () => {
   expect(container.firstElementChild).not.toHaveAttribute('aria-labelledby');
 });
 
+test("its body is the bounds a popover in it stays inside (data-bounds), padding and all", () => {
+  const { container } = render(<SbCard>body</SbCard>);
+  expect(container.querySelector('[data-part="body"]')).toHaveAttribute('data-bounds');
+});
+
 test('cut off, as a div; the root takes className, ref and attributes', () => {
   const ref = createRef<HTMLElement>();
   const { container } = render(

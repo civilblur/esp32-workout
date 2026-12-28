@@ -1,7 +1,7 @@
 /** `npm run e2e`: the web app, built and embedded in a real `workoutd`, walked in headless Chromium. */
 import { defineConfig } from '@playwright/test';
 
-import { SIZES, STREAM } from './sizes';
+import { HA, SIZES, STREAM } from './sizes';
 
 export default defineConfig({
   testDir: '.',
@@ -46,6 +46,20 @@ export default defineConfig({
       testMatch: 'stream.spec.ts',
       use: { baseURL: `http://127.0.0.1:${STREAM.port}`, reducedMotion: 'reduce' as const },
     },
+    // The Home Assistant screens, drawn for a visual review: their own server, so they depend on nothing. Home Assistant
+    // itself is mocked in the page; no service worker, so the page's routes see every request.
+    ...HA.sizes.map(({ width, height, mobile }) => ({
+      name: `ha-${width}`,
+      testMatch: 'ha.spec.ts',
+      use: {
+        baseURL: `http://127.0.0.1:${HA.port}`,
+        viewport: { width, height },
+        isMobile: mobile,
+        hasTouch: mobile,
+        reducedMotion: 'reduce' as const,
+        serviceWorkers: 'block' as const,
+      },
+    })),
     // Its own sizes and its own Chromium (with scrollbars), on the desktop server after the motion spec seeded it and
     // the session spec logged on it.
     {

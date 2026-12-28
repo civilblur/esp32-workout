@@ -272,3 +272,15 @@ test("wide, height 'full' leaves the body's foot open: panes inside it run to th
     /\[data-component="SbPage"\]\[data-height="full"\]\[data-width="wide"\] > \[data-part="body"\] \{\s+padding-bottom: 0;/,
   );
 });
+
+test('labelHidden: the back link is the chevron alone, a 44 px square named by ariaLabel', () => {
+  setTestWidth(390);
+  render(page({ back: { label: 'HOME', href: '/', ariaLabel: 'Home. The session keeps running', labelHidden: true } }));
+  const link = within(part('bar')!).getByRole('link', { name: 'Home. The session keeps running' });
+  expect(link).toHaveAttribute('href', '/');
+  expect(link).toHaveAttribute('data-label-hidden');
+  expect(link).not.toHaveTextContent('HOME');
+  expect(link.querySelector('svg')).toBeInTheDocument();
+  const css = readFileSync(join(import.meta.dirname, 'SbPage.css'), 'utf8');
+  expect(css).toMatch(/\[data-part="back"\]\[data-label-hidden\]\s*\{[^}]*width: 44px;[^}]*height: 44px;/);
+});

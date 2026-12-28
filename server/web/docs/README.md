@@ -82,7 +82,9 @@ builds the app and `workoutd` and walks it in headless Chromium with Playwright 
 once: `npx playwright install chromium`), at 1280 × 900 and 390 × 844. The walk runs with reduced motion, so its frames
 are the end state; `e2e/motion.spec.ts` runs after it, with motion on, and checks that the motion ends there; then
 `e2e/session.spec.ts` logs a session on the web (its own account; it also runs the local store suite on IndexedDB in
-Chromium, and can run alone with `--no-deps`), and `e2e/layout.spec.ts` checks every page's layout. The run starts
-its own servers on `127.0.0.1:18790` and `:18791` with temporary data folders, never the real server's port 8787 or its
+Chromium, and can run alone with `--no-deps`), and `e2e/layout.spec.ts` checks every page's layout. `e2e/ha.spec.ts` draws the Home Assistant screens (Settings →
+HOME ASSISTANT and the media bar, each state) at 390, 768, 1024 and 1280 px on its own server, with Home Assistant
+mocked in the page, into `HA_SHOTS_DIR` (else `test-results/ha-shots`). The run starts
+its own servers on `127.0.0.1:18790` to `:18793` with temporary data folders, never the real server's port 8787 or its
 Docker volume. Screenshots land in `test-results/screens/<size>/`. What only a layout engine can tell (cut-off text,
 gaps) is checked there.

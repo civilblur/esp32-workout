@@ -1,0 +1,295 @@
+/**
+ * HOME ASSISTANT's login (`WebSettings.dc.html`, the `ha` states): who the server is logged in as with LOG OUT, the env
+ * login's line or why it was refused, or the LOG IN form and its TWO-FACTOR CODE step. These act at once; they are not
+ * edits under SAVE. The password lives only in its field until LOG IN sends it.
+ */
+import { useState, type FormEvent } from 'react';
+
+import { SbBox, SbButton, SbConfirm, SbField, SbText, useSbWidth } from '../../../ds';
+import type { HaStatusReply } from '../../../api/types';
+import { useHaApi } from '../../context';
+import { copy } from '../../copy';
+import { OfflineNotice, Warning } from '../../ServerBanner';
+import { codeOf } from './failureText';
+import { codeLine, envRefusal, loginLine, type LoginLine } from './haText';
+import type { HaStatusState } from '../../haStatus';
+
+const words = copy.homeAssistant;
+
+/** The detail of a refusal, as the server wrote it (Home Assistant's reason for `ha_refused`). */
+const detailOf = (error: unknown) =>
+  typeof error === 'object' && error !== null && 'detail' in error && typeof error.detail === 'string'
+    ? error.detail
+    : '';
+
+/** A label over its value, as the mockup's STATUS, URL and USER NAME. */
+function Readout({ label, value, tone, live }: { label: string; value: string; tone?: 'description' | 'warning'; live?: boolean }) {
+  return (
+    <SbBox direction="column" gap="2xs" className="min-w-0">
+      <SbText variant="label" tone="description">
+        {label}
+      </SbText>
+      <SbText variant="title" tone={tone} className="wrap-anywhere" aria-live={live ? 'polite' : undefined}>
+        {value}
+      </SbText>
+    </SbBox>
+  );
+}
+
+function StatusReadout({ status }: { status: HaStatusReply['status'] }) {
+  const tone = status === 'unreachable' ? 'warning' : status === 'logged_out' ? 'description' : undefined;
+  return <Readout label={words.status} value={words.statuses[status]} tone={tone} live />;
+}
+
+export function HaLogin({ state }: { state: HaStatusState }) {
+  const ha = useHaApi();
+  const phone = useSbWidth() === 'phone';
+  const { reply } = state;
+  const [step, setStep] = useState<'form' | 'code'>('form');
+  const [url, setUrl] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [line, setLine] = useState<LoginLine | null>(null);
+  const [codeProblem, setCodeProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [logoutProblem, setLogoutProblem] = useState<string | null>(null);
+
+  // The status never came: say so, with RETRY; nothing else can be shown.
+  if (!reply) return state.failed ? <OfflineNotice onRetry={() => void state.reload()} /> : null;
+
+  /** The login is over (logged in, or refused in a way that ends it): read where it stands now. */
+  const settled = async () => {
+    setStep('form');
+    setCode('');
+    setCodeProblem(null);
+    await state.reload();
+  };
+
+  const logIn = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setLine(null);
+    setNote(null);
+    try {
+      const { result } = await ha.login(url.trim(), username, password);
+      if (result === 'two_factor') {
+        setStep('code');
+        setCode('');
+        setCodeProblem(null);
+      } else await settled();
+    } catch (error) {
+      const failed = codeOf(error);
+      // The login came from the server's settings meanwhile: show that.
+      if (failed === 'env_login') await state.reload();
+      else setLine(loginLine(failed, detailOf(error), url));
+    } finally {
+      // Never kept once sent.
+      setPassword('');
+      setBusy(false);
+    }
+  };
+
+  const verify = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setCodeProblem(null);
+    try {
+      await ha.sendCode(code.trim());
+      await settled();
+    } catch (error) {
+      const failed = codeOf(error);
+      const again = codeLine(failed);
+      if (again) setCodeProblem(again);
+      else {
+        // The login is over: back to the form, saying why.
+        setStep('form');
+        setLine(failed === 'env_login' ? null : loginLine(failed, detailOf(error), url));
+        if (failed === 'env_login') await state.reload();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const logOut = async () => {
+    setBusy(true);
+    setLogoutProblem(null);
+    try {
+      await ha.logout();
+      setAsking(false);
+      await settled();
+    } catch (error) {
+      const failed = codeOf(error);
+      if (failed === 'erase_failed' || failed === 'env_login') {
+        setAsking(false);
+        if (failed === 'erase_failed') setNote(words.eraseFailed);
+        await settled();
+      } else {
+        // Said in the section, not behind the dialog where nobody sees it.
+        setAsking(false);
+        setLogoutProblem(copy.settings.failed);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loggedIn = reply.status !== 'logged_out';
+  // A read after the last answer failed: what is shown may be old, so say so above it.
+  const stale = state.failed && <OfflineNotice onRetry={() => void state.reload()} />;
+
+  if (reply.from_env || loggedIn) {
+    const refusal = reply.env_error ? envRefusal(reply.env_error) : null;
+    const logOutButton = !reply.from_env && (
+      <SbBox className="ms-auto shrink-0">
+        <SbButton
+          label={words.logOut}
+          aria-haspopup="dialog"
+          onClick={() => {
+            setLogoutProblem(null);
+            setAsking(true);
+          }}
+        />
+      </SbBox>
+    );
+    const username = reply.username && <Readout label={words.username} value={reply.username} />;
+    return (
+      <SbBox direction="column" gap="sm">
+        {stale}
+        {phone ? (
+          // One layout at 390 whatever the state: STATUS, URL (wrapped anywhere), then USER NAME with LOG OUT.
+          <SbBox direction="column" gap="md">
+            <StatusReadout status={reply.status} />
+            {reply.url && <Readout label={words.url} value={reply.url} />}
+            {(username || logOutButton) && (
+              <SbBox direction="row" align="end" gap="md">
+                {username}
+                {logOutButton}
+              </SbBox>
+            )}
+          </SbBox>
+        ) : (
+          <SbBox direction="row" wrap align="end" gap="md" className="gap-x-sb-xl">
+            <StatusReadout status={reply.status} />
+            {reply.url && <Readout label={words.url} value={reply.url} />}
+            {username}
+            {logOutButton}
+          </SbBox>
+        )}
+        {reply.from_env && !refusal && (
+          <SbText variant="body" tone="description">
+            {words.envLine}
+          </SbText>
+        )}
+        {refusal && (
+          <SbBox direction="column" gap="2xs">
+            <Warning>{refusal.reason}</Warning>
+            <SbText variant="body" tone="description">
+              {refusal.fix}
+            </SbText>
+          </SbBox>
+        )}
+        {logoutProblem && <Warning>{logoutProblem}</Warning>}
+        <SbConfirm
+          open={asking}
+          title={words.logOutTitle}
+          description={words.logOutBody}
+          confirmLabel={words.logOut}
+          busy={busy}
+          onConfirm={() => void logOut()}
+          onCancel={() => setAsking(false)}
+        />
+      </SbBox>
+    );
+  }
+
+  if (step === 'code') {
+    return (
+      <SbBox as="form" aria-label={words.codeForm} direction="column" gap="md" onSubmit={(e: FormEvent) => void verify(e)}>
+        {stale}
+        <StatusReadout status={reply.status} />
+        {/* The input 12rem as the mockup; its line has the whole row. */}
+        <SbField label={words.code} description={codeProblem ? undefined : words.codeHint} error={codeProblem ?? undefined}>
+          <SbField.Input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            autoFocus
+            value={code}
+            onValueChange={setCode}
+            className="max-w-[12rem]"
+          />
+        </SbField>
+        <SbBox direction="row" wrap gap="xs">
+          <SbButton label={words.verify} variant="primary" type="submit" loading={busy} className="min-w-[10rem]" />
+          <SbButton
+            label={words.cancel}
+            onClick={() => {
+              setStep('form');
+              setCodeProblem(null);
+            }}
+          />
+        </SbBox>
+      </SbBox>
+    );
+  }
+
+  const urlLine = line?.at === 'url' ? line.text : undefined;
+  const credLine = line?.at === 'login' ? line.text : undefined;
+  return (
+    <SbBox as="form" aria-label={words.loginForm} direction="column" gap="md" onSubmit={(e: FormEvent) => void logIn(e)}>
+      {stale}
+      {note && (
+        <SbText variant="body" tone="description">
+          {note}
+        </SbText>
+      )}
+      <StatusReadout status={reply.status} />
+      <SbBox className="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-x-sb-lg gap-y-sb-md">
+        <SbField label={words.url} error={urlLine} className="col-span-full">
+          <SbField.Input
+            type="text"
+            inputMode="url"
+            autoComplete="url"
+            placeholder={words.urlPlaceholder}
+            readOnly={busy}
+            value={url}
+            onValueChange={setUrl}
+          />
+        </SbField>
+        <SbField label={words.username}>
+          <SbField.Input
+            autoComplete="username"
+            readOnly={busy}
+            aria-invalid={credLine ? true : undefined}
+            value={username}
+            onValueChange={setUsername}
+          />
+        </SbField>
+        <SbField label={words.password} error={credLine}>
+          <SbField.Input
+            type="password"
+            autoComplete="current-password"
+            readOnly={busy}
+            value={password}
+            onValueChange={setPassword}
+          />
+        </SbField>
+      </SbBox>
+      <SbBox>
+        {/* 10rem as the mockup, so LOGGING IN… keeps its place. */}
+        <SbButton
+          label={busy ? words.loggingIn : words.logIn}
+          variant="primary"
+          type="submit"
+          disabled={busy}
+          className="min-w-[10rem]"
+        />
+      </SbBox>
+    </SbBox>
+  );
+}

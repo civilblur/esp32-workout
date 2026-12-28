@@ -1,4 +1,6 @@
 #![allow(dead_code)]
+pub mod fake_ha;
+
 use axum::body::Body;
 use axum::http::{HeaderMap, Request};
 use http_body_util::BodyExt;
@@ -271,4 +273,52 @@ pub fn hex_id(n: u32) -> String {
 pub fn cookie_pair(headers: &HeaderMap) -> String {
     let c = headers["set-cookie"].to_str().unwrap();
     c.split(';').next().unwrap().to_string()
+}
+
+/// Runs `f`, failing the test after 60 s of real time: a guard against a hang, never a race (the tests sequence with
+/// channels and `Notify`, so a correct run is done long before). Its watchdog thread ends as soon as `f` does.
+pub async fn within<F: std::future::Future>(what: &str, f: F) -> F::Output {
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let (cancel, cancelled) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        if let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
+            cancelled.recv_timeout(std::time::Duration::from_secs(60))
+        {
+            let _ = tx.send(());
+        }
+    });
+    let out = tokio::select! {
+        out = f => out,
+        _ = rx => panic!("timed out waiting for {what}"),
+    };
+    drop(cancel);
+    out
+}
+
+/// Freezes the paused tokio clock for as long as it lives: a running `spawn_blocking` task stops tokio's auto-advance
+/// (which would otherwise jump to the next timer whenever the runtime waits on socket I/O to the in-process fake), so
+/// time moves only by `tokio::time::advance`. For `#[tokio::test(start_paused = true)]` tests.
+pub struct Frozen(Option<std::sync::mpsc::Sender<()>>);
+
+impl Frozen {
+    pub fn new() -> Frozen {
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        tokio::task::spawn_blocking(move || {
+            let _ = rx.recv();
+        });
+        Frozen(Some(tx))
+    }
+}
+
+impl Default for Frozen {
+    fn default() -> Self {
+        Frozen::new()
+    }
+}
+
+impl Drop for Frozen {
+    fn drop(&mut self) {
+        // The blocking task ends, so the runtime can shut down.
+        self.0.take();
+    }
 }

@@ -11,7 +11,8 @@ import {
   type SetStateAction,
 } from 'react';
 
-import { openChangesStream } from '../api/stream';
+import { openChangesStream, type HaMessage } from '../api/stream';
+import { HaFeed, HaFeedContext } from './haFeed';
 import { Outbox, type OutboxState } from './outbox';
 import type { Replica, Snapshot } from './replica';
 
@@ -21,6 +22,8 @@ const REFRESH_MS = 60_000;
  * logged on the board shows within it (WS16).
  */
 export const QUICK_REFRESH_MS = 15_000;
+/** How long Home Assistant as last heard stays while the stream is down, for one that opens again at once. */
+const HA_GRACE_MS = 1000;
 
 const ReplicaContext = createContext<Replica | null>(null);
 const OutboxContext = createContext<Outbox | null>(null);
@@ -43,7 +46,12 @@ function outboxOf(replica: Replica): Outbox {
  * Keeps the changes stream open and pulls when it names a change not yet held. One pull at a time: what comes during
  * one asks for one more at most. `refresh` is how it pulls. Returns the way to close it.
  */
-function followChanges(replica: Replica, refresh: () => Promise<void>, onLive: (live: boolean) => void): () => void {
+function followChanges(
+  replica: Replica,
+  refresh: () => Promise<void>,
+  onLive: (live: boolean) => void,
+  onHa: (message: HaMessage) => void,
+): () => void {
   let pulling = false;
   /** The newest `change_no` named during the pull under way. */
   let named = 0;
@@ -68,12 +76,14 @@ function followChanges(replica: Replica, refresh: () => Promise<void>, onLive: (
       else pull();
     },
     // The refresh is answered 401, which the API client reports: the app goes to the login.
-    { onLive, onSessionEnded: () => void refresh().catch(() => {}) },
+    { onLive, onHa, onSessionEnded: () => void refresh().catch(() => {}) },
   );
 }
 
 export function ReplicaProvider({ replica, children }: { replica: Replica; children: ReactNode }) {
   const outbox = outboxOf(replica);
+  // Home Assistant as the stream says it (web streams only): one per login, as the stream is.
+  const [haFeed] = useState(() => new HaFeed());
   const [quick, setQuick] = useState(0);
   /** The changes stream is open. */
   const [live, setLive] = useState(false);
@@ -95,12 +105,27 @@ export function ReplicaProvider({ replica, children }: { replica: Replica; child
 
   // The provider is there only while logged in, and so is the stream.
   useEffect(() => {
-    const close = followChanges(replica, pull, setLive);
+    let grace: number | undefined;
+    const onLive = (open: boolean) => {
+      setLive(open);
+      window.clearTimeout(grace);
+      if (open) {
+        haFeed.opened();
+        return;
+      }
+      // Home Assistant as last heard is not live any more: the media bar goes off, its position stops. Not before a
+      // second has passed without the stream open again: a return to the tab opens it anew at once, and the bar must
+      // not blink off each time.
+      grace = window.setTimeout(() => haFeed.reset(), HA_GRACE_MS);
+    };
+    const close = followChanges(replica, pull, onLive, (message) => haFeed.take(message));
     return () => {
+      window.clearTimeout(grace);
       close();
       setLive(false);
+      haFeed.reset();
     };
-  }, [replica, pull]);
+  }, [replica, pull, haFeed]);
 
   useEffect(() => {
     // A failed one is left to the next; a lost session is the API client's to report.
@@ -144,7 +169,9 @@ export function ReplicaProvider({ replica, children }: { replica: Replica; child
   return (
     <ReplicaContext.Provider value={replica}>
       <OutboxContext.Provider value={outbox}>
-        <QuickContext.Provider value={setQuick}>{children}</QuickContext.Provider>
+        <QuickContext.Provider value={setQuick}>
+          <HaFeedContext.Provider value={haFeed}>{children}</HaFeedContext.Provider>
+        </QuickContext.Provider>
       </OutboxContext.Provider>
     </ReplicaContext.Provider>
   );

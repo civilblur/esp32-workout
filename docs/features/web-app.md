@@ -125,9 +125,9 @@ the stats' consistency figures count up once, charts draw and the heat map fills
 with a sliding marker, and a layer's scrim fades in and out. Each motion plays once when its part appears; nothing loops
 or moves the layout, and with reduced motion nothing moves. How: `server/web/docs/motion.md`.
 
-## Not here yet
+## Home Assistant
 
-Home Assistant pickers, media controls and trigger buttons are plan 6.
+Pickers, media controls and trigger buttons: `web-home-assistant.md`.
 
 ## Run and test
 

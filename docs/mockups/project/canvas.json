@@ -220,7 +220,7 @@
     },
     "WebDashboard.dc.html": {
       "expand": "fill",
-      "h": 600,
+      "h": 688,
       "page": "web",
       "title": "Dashboard",
       "w": 1280,
@@ -343,7 +343,7 @@
       "title": "Rest timer (web)",
       "w": 1280,
       "x": 1360,
-      "y": 2760
+      "y": 2860
     },
     "WebSessionRestPhone.dc.html": {
       "h": 844,
@@ -355,7 +355,7 @@
     },
     "WebSettings.dc.html": {
       "expand": "fill",
-      "h": 1020,
+      "h": 1256,
       "page": "web",
       "title": "Settings",
       "w": 1280,
@@ -363,7 +363,7 @@
       "y": 1560
     },
     "WebSettingsPhone.dc.html": {
-      "h": 2040,
+      "h": 2560,
       "page": "web",
       "title": "Settings · phone",
       "w": 390,

@@ -56,6 +56,34 @@ to survive a lost disk.
 Uploaded exercise pictures (at most 64 MiB in all) are in the database, not in files, so every backup carries them and a
 restore brings them back. None is ever deleted.
 
+## Home Assistant
+
+The web app's Home Assistant goes through the server's own login (`docs/features/web-home-assistant.md`). Nothing on the
+device depends on it.
+
+**Session file.** The login is kept in `<data>/home-assistant.json` (0600): URL, user name and tokens, never a
+password. It is outside the database and its backups, so a restore neither carries nor brings back a login. LOG OUT
+erases it and revokes the refresh token at Home Assistant (best effort). The token is also listed in your Home Assistant
+profile under `http://sibyl-workoutd.local/`, where you can revoke it too. A copy of the whole data folder (as under
+"Restore") holds this file: delete it from the copy.
+
+**Env login (optional).** Instead of typing the login in the web app, put it in `server/.env`, which compose reads if
+it is there. It is git-ignored; never commit it.
+
+```
+WORKOUTD_HA_URL=http://192.168.1.20:8123
+WORKOUTD_HA_USERNAME=<user name>
+WORKOUTD_HA_PASSWORD=<password>
+```
+
+All three, or none. Put a value holding `$` or `#` in single quotes. Apply a change with
+`docker compose -f server/compose.yaml up -d` (`restart` does not read the file again). Settings → HOME ASSISTANT then
+says the login is from the server's settings, with no log in or log out. A user with two-factor login can't be used. A
+refused login is not tried again until the server restarts; an unreachable Home Assistant is retried.
+
+**Use the IP address.** Inside Docker on the Mac, `homeassistant.local` may not resolve (multicast doesn't reach the
+container): give the address, such as `http://192.168.1.20:8123`.
+
 ## Restore
 
 A backup is a whole database. From the repo root, with the date of the copy you want:

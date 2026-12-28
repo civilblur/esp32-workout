@@ -1,0 +1,334 @@
+/* The web media bar (WebSession.dc.html, WebTablet.dc.html, WebDashboard.dc.html): 64 px with a line over it; the
+   transport, the song, then the trigger buttons, volume and ⋯; the menu opens above the bar at its end. */
+@layer components {
+  [data-component="SbMediaBar"] {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--sb-space-md);
+    /* approved-override: the mockup's 64 px bar, its line included */
+    height: 64px;
+    /* approved-override: the tablet's 12 px start inset, which puts the previous-track glyph 24 px in */
+    padding-inline: 12px var(--sb-space-lg);
+    /* approved-override: a hairline's 1 px */
+    border-top: 1px solid rgb(var(--sb-color-outline));
+    background-color: rgb(var(--sb-color-surface));
+    color: rgb(var(--sb-color-on-surface));
+  }
+
+  /* The phone: tighter, as the board's session bar. */
+  [data-component="SbMediaBar"][data-width="phone"] {
+    gap: var(--sb-space-2xs);
+    padding-inline: var(--sb-space-2xs) var(--sb-space-xs);
+  }
+
+  [data-component="SbMediaBar"] [data-part="transport"] {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sb-space-2xs);
+  }
+
+  [data-component="SbMediaBar"] :is([data-part="skip"], [data-part="toggle"], [data-part="more"]) {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    /* approved-override: the 44 px control */
+    width: 44px;
+    /* approved-override: the 44 px control */
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background-color: transparent;
+    color: rgb(var(--sb-color-on-surface));
+  }
+
+  [data-component="SbMediaBar"] :is([data-part="skip"], [data-part="more"]):disabled {
+    color: rgb(var(--sb-color-disabled));
+  }
+
+  /* The play ring (GLOSSARY "Play ring"): the track as a plain ring round the disc, lit from the top as it plays. */
+  [data-component="SbMediaBar"] [data-part="toggle"] {
+    position: relative;
+    color: rgb(var(--sb-color-accent-strong));
+  }
+
+  [data-component="SbMediaBar"] [data-part="toggle"]:disabled {
+    color: rgb(var(--sb-color-disabled));
+  }
+
+  [data-component="SbMediaBar"] [data-part="ring-frame"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: none;
+  }
+
+  [data-component="SbMediaBar"] [data-part="track"] {
+    stroke: rgb(var(--sb-color-disabled));
+    stroke-width: 2;
+  }
+
+  [data-component="SbMediaBar"] [data-part="ring"] {
+    stroke: rgb(var(--sb-color-accent));
+    stroke-width: 2;
+    transform: rotate(-90deg);
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  [data-component="SbMediaBar"] [data-part="disc"] {
+    fill: rgb(var(--sb-color-accent-container));
+    stroke: rgb(var(--sb-color-accent));
+    stroke-width: 1;
+  }
+
+  [data-component="SbMediaBar"] [data-part="toggle"]:disabled [data-part="disc"] {
+    fill: none;
+    stroke: rgb(var(--sb-color-disabled));
+  }
+
+  [data-component="SbMediaBar"] [data-part="toggle"] > [data-component="SbIcon"] {
+    position: relative;
+  }
+
+  /* The song's two lines, or what stands in for them. */
+  [data-component="SbMediaBar"] [data-part="song"] {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  [data-component="SbMediaBar"][data-width="wide"] [data-part="song"] {
+    min-width: 8rem;
+  }
+
+  /* A phone with Home Assistant away: the notice starts where the previous-track glyph does. */
+  [data-component="SbMediaBar"][data-width="phone"][data-disabled] [data-part="song"] {
+    /* approved-override: 16 px from the edge with the bar's 4 px, as the mockup */
+    padding-inline: 12px var(--sb-space-2xs);
+  }
+
+  [data-component="SbMediaBar"] [data-part="description"][data-tone="warning"] {
+    line-height: 1.2;
+  }
+
+  [data-component="SbMediaBar"] [data-part="notice"] {
+    display: flex;
+    align-items: center;
+    align-self: flex-start;
+    /* approved-override: the 44 px control */
+    min-height: 44px;
+    color: rgb(var(--sb-color-accent-strong));
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  /* A trigger button: glyph and label, outlined; on a phone the glyph alone in a 48 px square. */
+  [data-component="SbMediaBar"] [data-part="trigger"] {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sb-space-xs);
+    /* approved-override: the 44 px control */
+    height: 44px;
+    padding-inline: var(--sb-space-sm) var(--sb-space-md);
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid rgb(var(--sb-color-outline));
+    background-color: transparent;
+    color: rgb(var(--sb-color-on-surface));
+    white-space: nowrap;
+  }
+
+  /* The trigger buttons drawn hidden for their widths: clipped to nothing, so the bar never scrolls for them. */
+  [data-component="SbMediaBar"] > [data-part="measure"] {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    display: flex;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  [data-component="SbMediaBar"] > [data-part="measure"] > [data-part="status-text"] {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  [data-component="SbMediaBar"] > [data-part="measure"] > [data-part="status-text"]::before {
+    content: attr(data-text);
+  }
+
+  [data-component="SbMediaBar"] [data-part="trigger"][data-glyph-only] {
+    justify-content: center;
+    /* approved-override: the phone's 48 px glyph button */
+    width: 48px;
+    /* approved-override: the phone's 48 px glyph button */
+    height: 48px;
+    padding: 0;
+  }
+
+  [data-component="SbMediaBar"] :is([data-part="trigger"], [data-part="item"])[aria-busy="true"] {
+    background-color: rgb(var(--sb-color-accent-container));
+  }
+
+  [data-component="SbMediaBar"] [data-part="trigger"][data-failed] {
+    border-color: rgb(var(--sb-color-warning));
+    color: rgb(var(--sb-color-warning));
+  }
+
+  [data-component="SbMediaBar"] [data-part="item"][data-failed] {
+    color: rgb(var(--sb-color-warning));
+  }
+
+  [data-component="SbMediaBar"] [data-part="trigger"]:disabled {
+    border-color: rgb(var(--sb-color-disabled));
+    color: rgb(var(--sb-color-disabled));
+  }
+
+  [data-component="SbMediaBar"] [data-part="more"] {
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid rgb(var(--sb-color-outline));
+  }
+
+  [data-component="SbMediaBar"] [data-part="more"][aria-expanded="true"] {
+    background-color: rgb(var(--sb-color-accent-container));
+  }
+
+  [data-component="SbMediaBar"] [data-part="more"]:disabled {
+    border-color: rgb(var(--sb-color-disabled));
+  }
+
+  /* Volume: the glyph, 16 rising segments, the value. */
+  [data-component="SbMediaBar"] [data-part="volume"] {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sb-space-sm);
+    color: rgb(var(--sb-color-disabled));
+  }
+
+  [data-component="SbMediaBar"] [data-part="volume"][data-live] {
+    color: rgb(var(--sb-color-on-surface));
+  }
+
+  [data-component="SbMediaBar"] [data-part="segments"] {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    /* approved-override: the segments' 2 px gaps */
+    gap: 2px;
+    /* approved-override: the mockup's 96 px volume */
+    width: 96px;
+    /* approved-override: the 44 px control */
+    height: 44px;
+    padding-bottom: var(--sb-space-sm);
+  }
+
+  [data-component="SbMediaBar"] [data-part="segments"] > span {
+    flex: 1 1 0;
+    background-color: rgb(var(--sb-color-disabled));
+  }
+
+  [data-component="SbMediaBar"] [data-part="segments"] > span[data-lit] {
+    background-color: rgb(var(--sb-color-on-surface));
+  }
+
+  [data-component="SbMediaBar"] [data-part="segments"] > input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  [data-component="SbMediaBar"] [data-part="segments"] > input:disabled {
+    cursor: default;
+  }
+
+  [data-component="SbMediaBar"] [data-part="segments"]:has(> input:focus-visible) {
+    /* approved-override: the focus ring's 2 px line and 2 px offset */
+    outline: 2px solid rgb(var(--sb-color-accent));
+    outline-offset: 2px;
+  }
+
+  [data-component="SbMediaBar"] [data-part="value"] {
+    /* approved-override: the mockup's 48 px value */
+    width: 48px;
+    text-align: end;
+  }
+
+  /* More music controls: above the bar at its end (DESIGN-LANGUAGE "Menus"). */
+  [data-component="SbMediaBar"] > [data-part="menu"] {
+    position: absolute;
+    z-index: 3;
+    inset-inline-end: var(--sb-space-lg);
+    bottom: 100%;
+    /* approved-override: the mockup's 18rem menu */
+    width: 18rem;
+    max-width: calc(100% - var(--sb-space-md));
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid rgb(var(--sb-color-outline));
+    background-color: rgb(var(--sb-color-surface));
+  }
+
+  [data-component="SbMediaBar"][data-width="phone"] > [data-part="menu"] {
+    inset-inline-end: var(--sb-space-xs);
+  }
+
+  [data-component="SbMediaBar"] [data-part="menu"] > [data-part="item"] {
+    display: flex;
+    align-items: center;
+    gap: var(--sb-space-sm);
+    width: 100%;
+    /* approved-override: the mockup's 56 px menu rows */
+    height: 56px;
+    padding-inline: var(--sb-space-md);
+    border: 0;
+    /* approved-override: a hairline's 1 px */
+    border-bottom: 1px solid rgb(var(--sb-color-outline));
+    background-color: transparent;
+    color: rgb(var(--sb-color-on-surface));
+    text-align: start;
+  }
+
+  [data-component="SbMediaBar"] [data-part="menu-volume"] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sb-space-2xs);
+    padding: var(--sb-space-sm) var(--sb-space-md) var(--sb-space-xs);
+  }
+
+  [data-component="SbMediaBar"] [data-part="menu-volume"] [data-part="volume"] {
+    flex: 1;
+    gap: var(--sb-space-md);
+  }
+
+  [data-component="SbMediaBar"] [data-part="menu-volume"] [data-part="segments"] {
+    flex-grow: 1;
+    width: auto;
+  }
+}
+
+/* The desktop (from 1280 px of the shell): the side menu's column, wider insets. */
+@layer components {
+  @container sb-shell (width >= 1280px) {
+    [data-component="SbMediaBar"][data-width="wide"] {
+      /* approved-override: the desktop's 20 px start inset */
+      padding-inline: 20px var(--sb-space-xl);
+    }
+
+    [data-component="SbMediaBar"][data-width="wide"] > [data-part="menu"] {
+      inset-inline-end: var(--sb-space-xl);
+    }
+  }
+}

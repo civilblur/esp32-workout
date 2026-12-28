@@ -40,8 +40,9 @@ contract `protocol/README.md`. Reference (read only, never build or run there): 
 - GLOSSARY first: a new term goes into `docs/GLOSSARY.md` before any code or screen uses it.
 - New packages need a line in this plan: firmware `espressif/esp_websocket_client`, `espressif/mdns` (6a); server
   axum feature `ws` and dev-dependency `tokio-tungstenite` (6d), `reqwest` (no default features; `rustls-tls`,
-  `json`) and `tokio-tungstenite` with `rustls-tls-webpki-roots` (6e); web none. Rerun `server/tools/vendor.sh` after
-  a server dependency.
+  `json`) and `tokio-tungstenite` with `rustls-tls-webpki-roots` (6e); 6e also moved `futures-util` (already locked)
+  from dev-dependencies to dependencies (ruling R22); web none. Rerun `server/tools/vendor.sh` after a server
+  dependency.
 - Board: only `/dev/cu.usbserial-16`, only in the checkpoint tasks; small flash/monitor runs may use
   `firmware/tools/device.sh` directly, heavy runs go through the test queue.
 - Fast checks per task (named in each task). Heavy checks only at each sub-plan's checkpoint: `firmware/tools/test-host.sh`

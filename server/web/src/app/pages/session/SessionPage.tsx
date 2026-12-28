@@ -58,10 +58,12 @@ export function SessionPage({ route }: { route: SessionRoute }) {
       titleLabelTone={running ? 'accent' : 'description'}
       // Without that label the title would be read out only, below the wide width.
       titlePlacement={model.title === null ? 'bar' : undefined}
+      // The chevron alone, to HOME (owner 2026-12-27): on a phone the media bar has the tab bar's place.
       back={{
         label: words.home,
         href: hrefOf({ name: 'dashboard' }),
         ariaLabel: running ? words.homeLabel : words.homeLabelNotStarted,
+        labelHidden: true,
       }}
       actions={model.variantNames.length > 0 && <VariantSwitch model={model} wide={wide} />}
       height={wide ? 'auto' : 'full'}

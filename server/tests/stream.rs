@@ -50,12 +50,18 @@ async fn device(addr: SocketAddr, token: &str) -> Result<Ws, (u16, Value)> {
     connect(addr, &[("authorization", format!("Bearer {token}"))]).await
 }
 
+/// A web stream opens with the Home Assistant status (plan 6e); these servers have no Home Assistant login.
 async fn web(addr: SocketAddr, cookie: &str) -> Result<Ws, (u16, Value)> {
     let headers = [
         ("cookie", cookie.to_string()),
         ("origin", format!("http://{addr}")),
     ];
-    connect(addr, &headers).await
+    let mut ws = connect(addr, &headers).await?;
+    assert_eq!(
+        message(&mut ws).await,
+        json!({"type": "ha_status", "status": "logged_out"})
+    );
+    Ok(ws)
 }
 
 /// The next frame that is not a ping or pong; `None` when the connection is over.

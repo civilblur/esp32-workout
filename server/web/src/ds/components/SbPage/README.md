@@ -20,7 +20,8 @@ A page: its level 1 heading, header and padding. Layer: layouts. Put it in `SbAp
 - `titleLabel` (with `titleLabelTone`, `description` by default): a label over the title, saying what is so about
   what the page shows (the session page's IN PROGRESS). The title then takes a list row's size, wide and in the top
   bar, where both stand after `back` on one line each and `titlePlacement` has no say. `back.ariaLabel`: the link's
-  read-out name where its label is not enough.
+  read-out name where its label is not enough. `back.labelHidden`: the chevron alone in a 44 px square (the session
+  page's way to HOME, owner 2026-12-27), read out by `ariaLabel`.
 - `height="full"`: the page takes the room its parent flex column leaves (the app's frame is one as high as the shell's
   scroller, with the server banner under the page) and its column is a flex column, so a section with `grow` takes the
   room left (the session page's list over its form on a phone). Wide, its body has no bottom padding: the content is

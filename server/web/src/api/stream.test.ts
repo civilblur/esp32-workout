@@ -96,3 +96,62 @@ test('closing it between two tries stops the next one', () => {
   vi.advanceTimersByTime(60_000);
   expect(FakeSocket.made).toHaveLength(1);
 });
+
+describe("Home Assistant's frames (web streams only)", () => {
+  const state = {
+    type: 'ha_state',
+    entity_id: 'media_player.living_room',
+    state: 'playing',
+    attributes: { media_title: 'Midnight City', media_artist: 'M83', volume_level: 0.45 },
+  };
+
+  test('gives ha_status and ha_state to onHa, and not to onChanges', () => {
+    const onChanges = vi.fn();
+    const onHa = vi.fn();
+    openChangesStream(onChanges, { onHa });
+    const socket = FakeSocket.last();
+    socket.send({ type: 'ha_status', status: 'connected' });
+    socket.send(state);
+    expect(onHa.mock.calls).toEqual([
+      [{ type: 'ha_status', status: 'connected' }],
+      [
+        {
+          type: 'ha_state',
+          entityId: 'media_player.living_room',
+          state: 'playing',
+          attributes: { media_title: 'Midnight City', media_artist: 'M83', volume_level: 0.45 },
+        },
+      ],
+    ]);
+    expect(onChanges).not.toHaveBeenCalled();
+  });
+
+  test('passes over a frame that is not one', () => {
+    const onHa = vi.fn();
+    openChangesStream(vi.fn(), { onHa });
+    const socket = FakeSocket.last();
+    for (const bad of [
+      { type: 'ha_status' },
+      { type: 'ha_status', status: 'asleep' },
+      { type: 'ha_state', state: 'playing', attributes: {} },
+      { type: 'ha_state', entity_id: 'media_player.x', state: 'playing', attributes: null },
+      { type: 'ha_state', entity_id: 'media_player.x', state: 3, attributes: {} },
+    ]) {
+      socket.send(bad);
+    }
+    expect(onHa).not.toHaveBeenCalled();
+  });
+
+  test('a frame counts as heard: the next try waits 1 s again', () => {
+    openChangesStream(vi.fn(), { onHa: vi.fn() });
+    FakeSocket.last().drop();
+    vi.advanceTimersByTime(1000);
+    FakeSocket.last().drop();
+    vi.advanceTimersByTime(2000);
+    FakeSocket.last().send({ type: 'ha_status', status: 'connected' });
+    const before = FakeSocket.made.length;
+    FakeSocket.last().drop();
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.made).toHaveLength(before + 1);
+  });
+});

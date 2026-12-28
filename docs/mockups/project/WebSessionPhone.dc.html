@@ -13,16 +13,18 @@ body{margin:0}
 </style>
 </helmet>
 <div style="width: 390px; height: 844px; overflow: hidden">
-<dc-import name="WebSession" viewport="phone" state="{{state}}" theme="{{theme}}" hint-size="390px,844px"></dc-import>
+<dc-import name="WebSession" viewport="phone" state="{{state}}" media="{{media}}" theme="{{theme}}" hint-size="390px,844px"></dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["log","rest","over","menu","howto","dumbbell","start","waiting","variant"],"default":"log"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["log","rest","over","menu","howto","dumbbell","start","waiting","variant"],"default":"log"},"media":{"editor":"enum","options":["playing","paused","sending","done","failed","more","no player","unreachable","logged out","env refused","nothing set up"],"default":"playing"},"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark';
     const states = ['log', 'rest', 'over', 'menu', 'howto', 'dumbbell', 'start', 'waiting', 'variant'];
     const state = states.includes(this.props.state) ? this.props.state : 'log';
-    return { theme, state };
+    const medias = ['playing', 'paused', 'sending', 'done', 'failed', 'more', 'no player', 'unreachable', 'logged out', 'env refused', 'nothing set up'];
+    const media = medias.includes(this.props.media) ? this.props.media : 'playing';
+    return { theme, state, media };
   }
 }
 </script>

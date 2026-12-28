@@ -7,6 +7,7 @@ use workoutd::api::{AppState, router};
 use workoutd::clock::{Clock, SystemClock};
 use workoutd::config::Config;
 use workoutd::error::StoreError;
+use workoutd::ha::HaState;
 use workoutd::seed::ensure_seeded;
 use workoutd::stats::days::Day;
 use workoutd::store::Store;
@@ -30,13 +31,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // Every file the server makes (database, journal, backups) is for its own user only.
     umask(0o077);
     let config = Config::from_env()?;
+    if let Some(line) = &config.ha_login_incomplete {
+        workoutd::ha::log::line(line);
+    }
     private_or_safe_dir(&config.data_dir)?;
     private_files(&config.db_path(), &config.backup_dir())?;
     let store = Store::open(&config.db_path())?;
     let clock = Arc::new(SystemClock);
     ensure_seeded(&mut store.lock(), clock.now_ms())?;
 
-    let state = AppState::new(store, clock);
+    let state = AppState::new(store, clock).with_ha(HaState::new(
+        Some(config.data_dir.clone()),
+        config.ha_login.clone(),
+    ));
     if state.setup_token_generated
         && let Some(t) = state.setup_token.lock().unwrap().as_ref()
     {
@@ -56,6 +63,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
         config.data_dir.display()
     );
     tokio::spawn(backup_daily(state.clone(), config.clone()));
+    // The Home Assistant connection task: connects now when there is a session file, and after every login. Only the
+    // web app uses it; the device never goes through the server for Home Assistant.
+    state.start_ha();
+    // The env login (when set and no session file of that Home Assistant and user): in the background, so a Home
+    // Assistant that starts after the server is waited for.
+    let (ha, ha_clock) = (state.ha.clone(), state.clock.clone());
+    tokio::spawn(async move { ha.env_login_at_start(&*ha_clock).await });
     axum::serve(listener, router(state))
         .with_graceful_shutdown(async move {
             tokio::select! {

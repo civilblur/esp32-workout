@@ -48,6 +48,8 @@ export { SbIconButton } from './components/SbIconButton/SbIconButton';
 export type { SbIconButtonProps, SbIconButtonTone, SbIconButtonVariant } from './components/SbIconButton/SbIconButton';
 export { SbRadio } from './components/SbRadio/SbRadio';
 export type { SbRadioProps } from './components/SbRadio/SbRadio';
+export { SbCheckbox } from './components/SbCheckbox/SbCheckbox';
+export type { SbCheckboxProps } from './components/SbCheckbox/SbCheckbox';
 
 // Shells.
 export { SbActionGroup } from './components/SbActionGroup/SbActionGroup';
@@ -83,6 +85,8 @@ export { SbSegmented } from './components/SbSegmented/SbSegmented';
 export type { SbSegmentedProps } from './components/SbSegmented/SbSegmented';
 export { SbSplitButton } from './components/SbSplitButton/SbSplitButton';
 export type { SbSplitButtonProps } from './components/SbSplitButton/SbSplitButton';
+export { SbMediaBar } from './components/SbMediaBar/SbMediaBar';
+export type { SbMediaBarProps, SbMediaBarStatus, SbMediaBarTrigger } from './components/SbMediaBar/SbMediaBar';
 export { SbStepper } from './components/SbStepper/SbStepper';
 export type { SbStepperProps } from './components/SbStepper/SbStepper';
 export { SbTable } from './components/SbTable/SbTable';

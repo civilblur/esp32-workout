@@ -40,12 +40,13 @@ The general rules the firmware follows (feature slices, layers, purity, one main
 | `config` | The environment variables and the paths under the data dir |
 | `protocol`, `conflict` | Wire types and their validation; the one comparison rule |
 | `store/` | SQLite: `records`, `accounts`, `devices`, `ha_options`, `pictures`, `backup` (daily copy, private directories) |
+| `ha/` | The web Home Assistant login: URL normalising, `Secret`, the session file, the env login and which of the two the start uses; the connection task (`client`, `ws`, `rest`, `entities`); the picker lists (`options`), the allowlisted actions (`actions`) and the changes channel's Home Assistant frames (`live`) |
 | `seed` | Applies `protocol/seed.json` on every start (an edit or hide wins) |
 | `auth`, `pairing`, `ids`, `clock` | Password and token hashing, the login limiter, pairing codes, random ids, the time source |
 | `api/` | HTTP handlers and the router; `extract` gives rejections the API's error shape |
 | `api/records` | `POST /api/v1/records`, the web app's edits (web writes) |
 | `api/pictures` | `POST` and `GET /api/v1/pictures`, the uploaded exercise pictures |
-| `api/stream`, `stream_hub` | `GET /api/v1/stream`, the changes channel; the open streams, their cap and their end on revocation or logout |
+| `api/stream`, `stream_hub` | `GET /api/v1/stream`, the changes channel (web streams also get the Home Assistant status and player state); the open streams, their cap and their end on revocation or logout |
 | `api/web` | Serves the web app embedded from `web/dist`, or the placeholder page without a build |
 | `stats/` | The data points behind the graphs |
 | `error` | Store and API errors |

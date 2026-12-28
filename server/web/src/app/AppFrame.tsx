@@ -9,13 +9,17 @@ import {
   SbDivider,
   SbPage,
   SbText,
+  useSbFits,
   useSbWidth,
   type SbNavItem,
   type SbPill,
 } from '../ds';
-import { useOutboxState, useReplica } from '../model/ReplicaProvider';
+import { readHaSettings, readTriggers } from '../model/haSettings';
+import { useOutboxState, useReplica, useSnapshot } from '../model/ReplicaProvider';
 import { useApi } from './context';
 import { copy } from './copy';
+import { HaStatusFeed, HaStatusProvider } from './haStatus';
+import { MediaBar, mediaBarShown } from './MediaBar';
 import { DashboardPage } from './pages/DashboardPage';
 import { EquipmentPage } from './pages/equipment/EquipmentPage';
 import { ExercisesPage } from './pages/exercises/ExercisesPage';
@@ -100,7 +104,43 @@ function useLoad() {
   return { loaded, failed };
 }
 
-export function AppFrame({ username, onLogOut }: { username: string; onLogOut: () => void }) {
+/** Whether the web media bar shows here and now (`mediaBarShown`); `desktop` is measured on the shell. */
+function useMediaBar(pill: SbPill | undefined) {
+  const width = useSbWidth();
+  const { ref: shellRef, fits } = useSbFits(DESKTOP_PX);
+  const snapshot = useSnapshot();
+  const hasPlayer = readHaSettings(snapshot).mediaPlayer !== null;
+  const shown = mediaBarShown({
+    width,
+    desktop: fits === true,
+    // The pill is there exactly while a session runs, and current on that session's own page.
+    running: pill !== undefined,
+    onSessionPage: pill?.current === true,
+    hasPlayer,
+    stored: hasPlayer || readTriggers(snapshot).length > 0,
+  });
+  return [shown, shellRef] as const;
+}
+
+/**
+ * The side menu's width (RESPONSIVE.md): below it the menu rail. `useSbFits` turns true again only from 1296 px
+ * (its margin against a scrollbar flipping it), while the shell's CSS container query switches at 1280 itself: a window
+ * widened from the rail to between 1280 and 1295 px has the side menu but keeps the rail's rule for the bar (only in a
+ * workout). Accepted: no state is lost, and it settles with the next 16 px.
+ */
+const DESKTOP_PX = 1280;
+
+export function AppFrame(props: { username: string; onLogOut: () => void }) {
+  // Settings and the media bar share one Home Assistant status, live from the changes channel.
+  return (
+    <HaStatusProvider>
+      <HaStatusFeed />
+      <Frame {...props} />
+    </HaStatusProvider>
+  );
+}
+
+function Frame({ username, onLogOut }: { username: string; onLogOut: () => void }) {
   const route = useRoute();
   // The window's width, which is the shell's: asked outside the shell, right from the first render.
   const wide = useSbWidth() === 'wide';
@@ -108,6 +148,7 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
   const version = useVersion();
   const { loaded, failed } = useLoad();
   const pill = useSessionPill(route);
+  const [barShown, shellRef] = useMediaBar(pill);
   // MORE and a wrong address show nothing of the records.
   const needsRecords = route.name !== 'more' && route.name !== 'not_found';
   const viewport = useRef<HTMLDivElement>(null);
@@ -143,8 +184,10 @@ export function AppFrame({ username, onLogOut }: { username: string; onLogOut: (
         ),
       )}
       foot={<Foot device={device} username={username} version={version} onLogOut={logOut} />}
+      mediaBar={barShown ? <MediaBar /> : undefined}
       onNavigate={openInApp}
       viewportRef={viewport}
+      ref={shellRef}
     >
       {needsRecords && !loaded ? (
         <SbPage title={copy.nav[sectionOf(route) as Section]} {...wayBack(route)}>

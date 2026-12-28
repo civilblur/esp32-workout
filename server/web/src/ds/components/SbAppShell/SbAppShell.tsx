@@ -40,6 +40,9 @@ export interface SbAppShellProps extends Omit<HTMLAttributes<HTMLDivElement>, 'c
   /** A plain click on a menu item, tab, back link or breadcrumb. Call `preventDefault` to route in the app; without
    * it the link loads its page. @default undefined */
   onNavigate?: SbNavigate;
+  /** The web media bar (GLOSSARY "Web media bar"): wide under the page beside the side menu, medium above the tab bar,
+   * phone in the tab bar's place. The app decides when there is one. @default undefined */
+  mediaBar?: ReactNode;
   /** The element that scrolls the page, for scroll-to work. @default undefined */
   viewportRef?: Ref<HTMLDivElement>;
   /** The root element. @default undefined */
@@ -61,7 +64,19 @@ export function SbAppShell({ onNavigate, ...rest }: SbAppShellProps) {
 
 type FrameProps = Omit<SbAppShellProps, 'onNavigate'>;
 
-function Frame({ brand, nav, phoneNav, pill, foot, navLabel, viewportRef, className, children, ...rest }: FrameProps) {
+function Frame({
+  brand,
+  nav,
+  phoneNav,
+  pill,
+  foot,
+  navLabel,
+  mediaBar,
+  viewportRef,
+  className,
+  children,
+  ...rest
+}: FrameProps) {
   const width = useSbWidth();
   const wide = width === 'wide';
   const messages = useSbMessages();
@@ -82,7 +97,8 @@ function Frame({ brand, nav, phoneNav, pill, foot, navLabel, viewportRef, classN
       {foot && <div data-part="foot">{foot}</div>}
     </>
   );
-  // `main` stays the second child in both forms, so the page is never mounted anew when the width changes.
+  // `main` stays the second child in every form, so the page is never mounted anew when the width changes or the media
+  // bar comes and goes.
   return (
     <div {...rest} data-component="SbAppShell" data-width={width} className={cx(className)}>
       {wide && (
@@ -108,7 +124,9 @@ function Frame({ brand, nav, phoneNav, pill, foot, navLabel, viewportRef, classN
           <SbPillContext value={wide ? undefined : pill}>{children}</SbPillContext>
         </SbScroll>
       </main>
-      {!wide && <NavList part="tabs" items={phoneNav} label={navLabel} iconSize="md" />}
+      {mediaBar && <div data-part="media-bar">{mediaBar}</div>}
+      {/* A phone's media bar takes the tab bar's place. */}
+      {!wide && !(width === 'phone' && mediaBar) && <NavList part="tabs" items={phoneNav} label={navLabel} iconSize="md" />}
       <SbLayer
         open={wide && menuOpen}
         side="start"

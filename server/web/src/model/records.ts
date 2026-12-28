@@ -140,6 +140,38 @@ export interface Handle extends Base {
   isDefault: boolean;
 }
 
+/** A Home Assistant entity as a record keeps it: its id and the name it had when it was picked. */
+export interface EntityChoice {
+  entityId: string;
+  name: string;
+}
+
+/** GLOSSARY "Rest alarm on Home Assistant". */
+export const HA_REST_ALARMS = ['off', 'notify', 'speaker'] as const;
+export type HaRestAlarm = (typeof HA_REST_ALARMS)[number];
+
+/** GLOSSARY "Home Assistant settings": the `ha_settings` record. */
+export interface HaSettings extends Base {
+  mediaPlayer: EntityChoice | null;
+  presenceSensor: EntityChoice | null;
+  referenceLight: EntityChoice | null;
+  /** 1–100. */
+  referenceMaxPct: number;
+  /** `notify.<service>`; its name comes from the id (GLOSSARY "Notify action"). */
+  notifyAction: string | null;
+  autoWorkoutMusic: boolean;
+  haRestAlarm: HaRestAlarm;
+  haRestAlarmVoice: EntityChoice | null;
+}
+
+/** GLOSSARY "Trigger record": one trigger button. */
+export interface TriggerButton extends Base {
+  label: string;
+  entityId: string;
+  order: number;
+  workoutMusic: boolean;
+}
+
 export type Parsed =
   | { kind: 'exercise'; value: Exercise }
   | { kind: 'routine'; value: Routine }
@@ -148,10 +180,25 @@ export type Parsed =
   | { kind: 'session'; value: Session }
   | { kind: 'set'; value: LoggedSet }
   | { kind: 'weight_chip'; value: WeightPlate }
-  | { kind: 'handle'; value: Handle };
+  | { kind: 'handle'; value: Handle }
+  | { kind: 'ha_settings'; value: HaSettings }
+  | { kind: 'trigger'; value: TriggerButton };
 
 export const SEED_SETTINGS_ID = 'e4e53ab7f7349569bc7546f9eccb9f85';
 export const SEED_ROTATION_ID = '74d6a05d3fc075f17322ad6a1afd22e9';
+/** `ha_settings` `main`: SHA-256 of `sibyl-seed/ha_settings/main`, its first 32 hex. */
+export const SEED_HA_SETTINGS_ID = '9b136563f5e411d4799922166284d2b5';
+
+export const defaultHaSettings: Omit<HaSettings, keyof Base> = {
+  mediaPlayer: null,
+  presenceSensor: null,
+  referenceLight: null,
+  referenceMaxPct: 70,
+  notifyAction: null,
+  autoWorkoutMusic: false,
+  haRestAlarm: 'off',
+  haRestAlarmVoice: null,
+};
 
 export const defaultSettings: Omit<TrainingSettings, keyof Base> = {
   weeklyTarget: 2,
@@ -190,6 +237,13 @@ const restMoved: Read<Session['rest']> = (v) => {
   const end = whole(endsAtMs);
   return typeof setId === 'string' && end !== undefined ? { setId, endsAtMs: end } : undefined;
 };
+
+const entity: Read<EntityChoice> = (v) => {
+  const { entity_id: entityId, name } = object(v);
+  if (typeof entityId !== 'string' || entityId === '') return undefined;
+  return { entityId, name: typeof name === 'string' && name !== '' ? name : entityId };
+};
+const notifyId: Read<string> = (v) => (typeof v === 'string' && /^notify\.[a-z0-9_]+$/.test(v) ? v : undefined);
 
 /** A weight no plate or handle can be reads as 0. */
 const realOr0 = (weightG: number, max: number) => (weightG >= 0 && weightG <= max ? weightG : 0);
@@ -339,6 +393,32 @@ export function parseRecord(r: PulledRecord): Parsed | null {
         },
       };
     }
+    case 'ha_settings':
+      return {
+        kind: r.kind,
+        value: {
+          ...base,
+          mediaPlayer: take('media_player', orNull(entity), null),
+          presenceSensor: take('presence_sensor', orNull(entity), null),
+          referenceLight: take('reference_light', orNull(entity), null),
+          referenceMaxPct: take('reference_max_pct', within(1, 100), defaultHaSettings.referenceMaxPct),
+          notifyAction: take('notify_action', orNull(notifyId), null),
+          autoWorkoutMusic: take('auto_workout_music', flag, false),
+          haRestAlarm: take('ha_rest_alarm', oneOf(HA_REST_ALARMS), 'off'),
+          haRestAlarmVoice: take('ha_rest_alarm_voice', orNull(entity), null),
+        },
+      };
+    case 'trigger':
+      return {
+        kind: r.kind,
+        value: {
+          ...base,
+          label: take('label', text, ''),
+          entityId: take('entity_id', text, ''),
+          order: take('order', whole, 0),
+          workoutMusic: take('workout_music', flag, false),
+        },
+      };
     default:
       return null;
   }
@@ -425,6 +505,33 @@ export function handleWrite(h: Handle, hidden = h.hidden): WebWrite {
     weight_g: h.weightG,
     count: h.count,
     is_default: h.isDefault,
+  });
+}
+
+const entityData = (choice: EntityChoice | null) =>
+  choice === null ? null : { entity_id: choice.entityId, name: choice.name };
+
+export function haSettingsWrite(s: HaSettings, hidden = s.hidden): WebWrite {
+  return write('ha_settings', s, hidden, {
+    ...s.extra,
+    media_player: entityData(s.mediaPlayer),
+    presence_sensor: entityData(s.presenceSensor),
+    reference_light: entityData(s.referenceLight),
+    reference_max_pct: s.referenceMaxPct,
+    notify_action: s.notifyAction,
+    auto_workout_music: s.autoWorkoutMusic,
+    ha_rest_alarm: s.haRestAlarm,
+    ha_rest_alarm_voice: entityData(s.haRestAlarmVoice),
+  });
+}
+
+export function triggerWrite(t: TriggerButton, hidden = t.hidden): WebWrite {
+  return write('trigger', t, hidden, {
+    ...t.extra,
+    label: t.label,
+    entity_id: t.entityId,
+    order: t.order,
+    workout_music: t.workoutMusic,
   });
 }
 
