@@ -12,7 +12,7 @@ import { copy } from '../../copy';
 import { OfflineNotice, Warning } from '../../ServerBanner';
 import { codeOf } from './failureText';
 import { codeLine, envRefusal, loginLine, type LoginLine } from './haText';
-import type { HaStatusState } from './useHaStatus';
+import type { HaStatusState } from '../../haStatus';
 
 const words = copy.homeAssistant;
 
@@ -128,25 +128,39 @@ export function HaLogin({ state }: { state: HaStatusState }) {
         setAsking(false);
         if (failed === 'erase_failed') setNote(words.eraseFailed);
         await settled();
-      } else setLogoutProblem(copy.settings.failed);
+      } else {
+        // Said in the section, not behind the dialog where nobody sees it.
+        setAsking(false);
+        setLogoutProblem(copy.settings.failed);
+      }
     } finally {
       setBusy(false);
     }
   };
 
   const loggedIn = reply.status !== 'logged_out';
+  // A read after the last answer failed: what is shown may be old, so say so above it.
+  const stale = state.failed && <OfflineNotice onRetry={() => void state.reload()} />;
 
   if (reply.from_env || loggedIn) {
     const refusal = reply.env_error ? envRefusal(reply.env_error) : null;
     return (
       <SbBox direction="column" gap="sm">
+        {stale}
         <SbBox direction="row" wrap align="end" gap="md" className="gap-x-sb-xl">
           <StatusReadout status={reply.status} />
           {reply.url && <Readout label={words.url} value={reply.url} />}
           {reply.username && <Readout label={words.username} value={reply.username} />}
           {!reply.from_env && (
             <SbBox className="ms-auto">
-              <SbButton label={words.logOut} aria-haspopup="dialog" onClick={() => setAsking(true)} />
+              <SbButton
+                label={words.logOut}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setLogoutProblem(null);
+                  setAsking(true);
+                }}
+              />
             </SbBox>
           )}
         </SbBox>
@@ -171,10 +185,7 @@ export function HaLogin({ state }: { state: HaStatusState }) {
           confirmLabel={words.logOut}
           busy={busy}
           onConfirm={() => void logOut()}
-          onCancel={() => {
-            setAsking(false);
-            setLogoutProblem(null);
-          }}
+          onCancel={() => setAsking(false)}
         />
       </SbBox>
     );
@@ -183,6 +194,7 @@ export function HaLogin({ state }: { state: HaStatusState }) {
   if (step === 'code') {
     return (
       <SbBox as="form" aria-label={words.codeForm} direction="column" gap="md" onSubmit={(e: FormEvent) => void verify(e)}>
+        {stale}
         <StatusReadout status={reply.status} />
         <SbField
           label={words.code}
@@ -210,6 +222,7 @@ export function HaLogin({ state }: { state: HaStatusState }) {
   const credLine = line?.at === 'login' ? line.text : undefined;
   return (
     <SbBox as="form" aria-label={words.loginForm} direction="column" gap="md" onSubmit={(e: FormEvent) => void logIn(e)}>
+      {stale}
       {note && (
         <SbText variant="body" tone="description">
           {note}

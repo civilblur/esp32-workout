@@ -4,9 +4,9 @@
  * × (the hidden flag on SAVE). ADD TRIGGER BUTTON adds an empty row; "Play workout music when a session starts" is the
  * `ha_settings` record's.
  */
-import { useId, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
-import { SbBox, SbButton, SbField, SbIconButton, SbRadio, SbText, useSbWidth } from '../../../ds';
+import { SbBox, SbButton, SbCheckbox, SbField, SbIconButton, SbRadio, SbText, useSbWidth } from '../../../ds';
 import type { TriggerButton } from '../../../model/records';
 import {
   addTrigger,
@@ -49,10 +49,10 @@ export function TriggerButtonsEditor({
 }: TriggerButtonsEditorProps) {
   const snapshot = useSnapshot();
   const phone = useSbWidth() === 'phone';
-  const autoId = useId();
   const rows = draftTriggers(snapshot, edit);
+  // Home Assistant's name while its list can be read; else the entity id, as the record holds no name.
   const nameOf = (entityId: string) =>
-    (list.phase === 'loaded' ? list.options.find((o) => o.entity_id === entityId)?.name : undefined) ?? entityId;
+    (on && list.phase === 'loaded' ? list.options.find((o) => o.entity_id === entityId)?.name : undefined) ?? entityId;
 
   return (
     <SbBox direction="column" gap="xs" className="border-t border-sb-outline pt-sb-sm">
@@ -83,6 +83,7 @@ export function TriggerButtonsEditor({
             on={on}
             onRetry={onRetry}
             onChange={(update) => onEditChange(updateTrigger(snapshot, edit, row.id, update))}
+            waiting={row.changeNo === 0 && row.entityId === '' && (row.label.trim() !== '' || row.workoutMusic)}
             onWorkoutMusic={() => onEditChange(setWorkoutMusic(snapshot, edit, row.id))}
             onRemove={() => onEditChange(removeTrigger(snapshot, edit, row.id))}
           />
@@ -95,16 +96,7 @@ export function TriggerButtonsEditor({
           disabled={!on}
           onClick={() => onEditChange(addTrigger(snapshot, edit, newId()))}
         />
-        <label htmlFor={autoId} className="flex min-h-[44px] cursor-pointer items-center gap-sb-sm">
-          <input
-            id={autoId}
-            type="checkbox"
-            className="size-[18px] shrink-0 accent-sb-accent"
-            checked={autoWorkoutMusic}
-            onChange={(event) => onAutoWorkoutMusicChange(event.target.checked)}
-          />
-          <SbText variant="body">{words.autoWorkoutMusic}</SbText>
-        </label>
+        <SbCheckbox label={words.autoWorkoutMusic} checked={autoWorkoutMusic} onCheckedChange={onAutoWorkoutMusicChange} />
       </SbBox>
     </SbBox>
   );
@@ -117,12 +109,14 @@ interface RowProps {
   list: HaList;
   on: boolean;
   onRetry: () => void;
-  onChange: (update: { label?: string; entityId?: string; name?: string }) => void;
+  /** A new row that runs nothing yet, with something typed: SAVE can't write it until RUNS is picked. */
+  waiting: boolean;
+  onChange: (update: { label?: string; entityId?: string; name?: string; previousName?: string }) => void;
   onWorkoutMusic: () => void;
   onRemove: () => void;
 }
 
-function Row({ row, phone, runsName, list, on, onRetry, onChange, onWorkoutMusic, onRemove }: RowProps) {
+function Row({ row, phone, runsName, waiting, list, on, onRetry, onChange, onWorkoutMusic, onRemove }: RowProps) {
   const subject = row.label.trim() || words.newTrigger;
   const label = (
     <SbField label={words.labelOf(subject)} labelHidden>
@@ -136,7 +130,10 @@ function Row({ row, phone, runsName, list, on, onRetry, onChange, onWorkoutMusic
       kind="action"
       none={false}
       value={row.entityId === '' ? null : { entityId: row.entityId, name: runsName }}
-      onChange={(choice) => choice && onChange({ entityId: choice.entityId, name: choice.name })}
+      onChange={(choice) =>
+        choice && onChange({ entityId: choice.entityId, name: choice.name, previousName: runsName || undefined })
+      }
+      description={waiting ? words.savedOnceItRuns : undefined}
       list={list}
       on={on}
       onRetry={onRetry}

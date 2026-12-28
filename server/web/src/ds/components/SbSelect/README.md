@@ -30,6 +30,11 @@ One of a list, in a field: the field shows the chosen option and opens the list.
   between the search field and the rows; the app narrows `options` by it.
 - `loading` shows "Loading…" in place of the rows; `notice` shows the app's own line there (`noticeTone`
   `description` or `warning`), with a button under it when `noticeActionLabel` and `onNoticeAction` are given.
+  An option marked `pinned` (NONE) stays above the notice, so a stored choice can still be cleared. Escape closes the
+  popover from anywhere in it (the segments, the notice's button). The popover counts the search field, segments and
+  notice in its height (`placePopover`'s `extraPx`): they choose the side, and the rows scroll in what is left.
+- Files: `SbSelect.tsx` (the field and its keys), `listFrame.tsx` (search, segments, notice), `listLayers.tsx` (the
+  popover and the sheet), `place.ts`.
 
 ```tsx
 <SbField label={copy.mediaPlayer}>

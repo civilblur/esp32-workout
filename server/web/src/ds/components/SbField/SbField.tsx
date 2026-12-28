@@ -103,6 +103,8 @@ export interface SbOptionItem {
   description?: string;
   /** A short text at the end of a select's row, before the check (a state); the field shows none. */
   end?: string;
+  /** A select keeps this row (NONE) while loading or a notice takes the others' place. */
+  pinned?: boolean;
 }
 
 export interface SbFieldTextAreaProps extends Omit<

@@ -5,6 +5,7 @@ import {
   defaultLabel,
   draftTriggers,
   emptyTriggerEdit,
+  hasWaitingTriggers,
   haChanged,
   notifyName,
   pruneTriggerEdit,
@@ -228,4 +229,33 @@ test('once saved, an edit keeps only what was not written', () => {
   expect(left.changes).toEqual({});
   expect(left.added.map((t) => t.id)).toEqual(['m'.repeat(32)]);
   expect(triggerWrites(saved, left)).toEqual([]);
+});
+
+test('a default label follows RUNS until the owner types one', () => {
+  const s = two();
+  const id = 'n'.repeat(32);
+  let edit = addTrigger(s, emptyTriggerEdit, id);
+  edit = updateTrigger(s, edit, id, { entityId: 'script.shuffle', name: 'Shuffle playlist' });
+  edit = updateTrigger(s, edit, id, { entityId: 'scene.x', name: 'Lights down', previousName: 'Shuffle playlist' });
+  expect(draftTriggers(s, edit).at(-1)!.label).toBe('Lights down');
+  edit = updateTrigger(s, edit, id, { label: 'Mine' });
+  edit = updateTrigger(s, edit, id, { entityId: 'script.shuffle', name: 'Shuffle playlist', previousName: 'Lights down' });
+  expect(draftTriggers(s, edit).at(-1)!.label).toBe('Mine');
+});
+
+test('a new row that runs nothing is unsaved once something is typed, and keeps the stored workout music', () => {
+  const s = two();
+  const id = 'n'.repeat(32);
+  let edit = addTrigger(s, emptyTriggerEdit, id);
+  expect(hasWaitingTriggers(s, edit)).toBe(false);
+  edit = updateTrigger(s, edit, id, { label: 'Typed' });
+  expect(hasWaitingTriggers(s, edit)).toBe(true);
+  edit = setWorkoutMusic(s, edit, id);
+  // Nothing to write: the stored workout music stays until the new row runs something.
+  expect(triggerWrites(s, edit)).toEqual([]);
+  edit = updateTrigger(s, edit, id, { entityId: 'scene.x', name: 'X' });
+  expect(triggerWrites(s, edit).map((w) => [w.data.label, w.data.workout_music])).toEqual([
+    ['Workout music', false],
+    ['Typed', true],
+  ]);
 });

@@ -24,21 +24,25 @@ interface Box {
   width: number;
 }
 
-/** `wantPx`: the list's full height; `naturalPx`: its width with every label on one line. */
+/**
+ * `wantPx`: the list's full height; `naturalPx`: its width with every label on one line; `extraPx`: what the popover
+ * holds beside the rows (a search field, segments, a notice), which never scrolls: `maxHeight` is the rows' alone.
+ */
 export function placePopover(
   field: Box,
   view: { width: number; height: number },
   wantPx: number,
   naturalPx = 0,
+  extraPx = 0,
 ): SbPopoverPlace {
-  const want = Math.min(wantPx, POPOVER_MAX_PX);
+  const want = Math.min(wantPx, POPOVER_MAX_PX) + extraPx;
   const below = view.height - field.bottom - POPOVER_GAP_PX - POPOVER_EDGE_PX;
   const above = field.top - POPOVER_GAP_PX - POPOVER_EDGE_PX;
   const down = below >= want || below >= above;
   // As wide as the field, or as its longest label needs (a label on one line reads at a glance), inside the window.
   const width = Math.min(Math.max(field.width, POPOVER_MIN_WIDTH_PX, naturalPx), view.width - 2 * POPOVER_EDGE_PX);
   const left = Math.max(POPOVER_EDGE_PX, Math.min(field.left, view.width - POPOVER_EDGE_PX - width));
-  const maxHeight = Math.max(0, Math.min(down ? below : above, POPOVER_MAX_PX));
+  const maxHeight = Math.max(0, Math.min((down ? below : above) - extraPx, POPOVER_MAX_PX));
   return down
     ? { top: field.bottom + POPOVER_GAP_PX, left, width, maxHeight }
     : { bottom: view.height - field.top + POPOVER_GAP_PX, left, width, maxHeight };

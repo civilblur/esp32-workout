@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 
-import { fakeHa, haRecord, loggedOut, openHa, saveButton, triggerRecord, words } from './renderHa.test-helper';
+import { fakeHa, haRecord, loggedOut, openHa, saveButton, status, triggerRecord, words } from './renderHa.test-helper';
 
 const triggers = [
   haRecord({}),
@@ -81,4 +81,31 @@ test('auto workout music saves in ha_settings', async () => {
   expect(written()[0]).toEqual([
     expect.objectContaining({ kind: 'ha_settings', data: expect.objectContaining({ auto_workout_music: true }) }),
   ]);
+});
+
+test('a new row with a label but nothing to run is unsaved, and says it is saved once it runs something', async () => {
+  const { user } = await openHa({ records: triggers });
+  expect(saveButton()).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: words.addTrigger }));
+  expect(saveButton()).toBeDisabled();
+  await user.type(screen.getByRole('textbox', { name: words.labelOf(words.newTrigger) }), 'Lights');
+  expect(saveButton()).toBeEnabled();
+  expect(runs('Lights')).toHaveAccessibleDescription(words.savedOnceItRuns);
+});
+
+test('after LOG OUT, RUNS shows the entity, not a name from the old list', async () => {
+  let reply = status();
+  const ha = fakeHa({
+    status: () => Promise.resolve(reply),
+    logout: vi.fn(() => {
+      reply = loggedOut;
+      return Promise.resolve();
+    }),
+  });
+  const { user } = await openHa({ records: triggers, ha });
+  expect(runs('Workout music')).toHaveTextContent('Workout playlist');
+  const haSection = screen.getByRole('region', { name: words.title });
+  await user.click(within(haSection).getByRole('button', { name: words.logOut }));
+  await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: words.logOut }));
+  expect(runs('Workout music')).toHaveTextContent('script.workout');
 });

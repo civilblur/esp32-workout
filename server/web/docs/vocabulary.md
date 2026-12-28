@@ -195,10 +195,14 @@ phone's layer), `header`, `option` (a row); `active` (`data-active`: the row the
 (`data-size`: `md` popover rows, `lg` sheet rows), `search` (the filter field over the list), `segments` (the
 switch between it and the rows), `notice` (what shows in place of the rows: loading, nothing matches, the app's own
 line and its action), `label`, `description` and `end` (a row's name, its second line and the text at its end). Option
-fields `start`, `description` (a dim second line in the list only) and `end` (text at the row's end, before the check)
+fields `start`, `description` (a dim second line in the list only), `end` (text at the row's end, before the check) and
+`pinned` (kept beside a notice: NONE)
 (`SbOptionItem`). Props `filterable` (the search field: typing narrows the rows by label or description),
 `segmentOptions` / `segmentValue` / `onSegmentValueChange` / `segmentLabel`, `loading`, `notice` / `noticeTone` /
 `noticeActionLabel` / `onNoticeAction`.
+
+**Checkbox** (`SbCheckbox`): parts `box` (the 44 px target over the native input) and `mark` (the 18 px box and its
+check).
 
 **Composite parts:** `segment` (one of a segmented switch), `row`, `primary`, `action` (a stacked table row's).
 

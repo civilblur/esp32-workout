@@ -26,8 +26,10 @@
 - `SbSelect`: `filterable` (a search field over the list that narrows the rows by label or second line), segments
   between it and the rows (`segmentOptions`, `segmentValue`, `onSegmentValueChange`, `segmentLabel`), `loading`, and
   a `notice` in place of the rows with an optional action (`noticeTone`, `noticeActionLabel`, `onNoticeAction`).
-  `SbOptionItem` takes `description` (a second line in the list) and `end` (text at the row's end). Existing selects
-  are unchanged.
+  `SbOptionItem` takes `description` (a second line in the list), `end` (text at the row's end) and `pinned` (kept
+  beside a notice). The popover counts the search field, segments and notice in its height (`placePopover` takes
+  `extraPx`), and Escape closes it from anywhere in it. Existing selects are unchanged.
+- `SbCheckbox` (elements): one native checkbox, its 18 px box and check, and its text.
 
 - The session form has a dumbbell button beside the how-to button on a dumbbell exercise (owner 2026-12-27): it opens
   DUMBBELL LOAD for the weight set now, as WEIGHT's button does; ENTERED there still sets the form's weight.

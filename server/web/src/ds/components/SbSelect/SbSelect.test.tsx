@@ -437,6 +437,37 @@ test('on a phone the sheet has the search field too', async () => {
   expect(playerField()).toHaveTextContent('Bedroom speaker');
 });
 
+test('NONE, pinned, stays pickable beside a notice', async () => {
+  const user = userEvent.setup();
+  render(
+    <Filtered
+      options={[{ value: '', label: 'None', pinned: true }, ...players.slice(1)]}
+      notice="Can't reach Home Assistant"
+    />,
+  );
+  await user.click(playerField());
+  expect(rowNames()).toEqual(['None']);
+  expect(screen.getByText("Can't reach Home Assistant")).toBeInTheDocument();
+  await user.click(screen.getByRole('option', { name: 'None' }));
+  expect(playerField()).toHaveTextContent(/^None$/);
+});
+
+test('Escape closes the popover from the segments and the notice\'s button too', async () => {
+  const user = userEvent.setup();
+  const segments = { segmentOptions: [{ value: 'all', label: 'ALL' }], segmentValue: 'all', segmentLabel: 'Kind', onSegmentValueChange: () => {} };
+  const { rerender } = render(<Filtered {...segments} />);
+  await user.click(playerField());
+  screen.getByRole('radio', { name: 'ALL' }).focus();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(playerField()).toHaveFocus();
+  rerender(<Filtered notice="Failed" noticeActionLabel="TRY AGAIN" onNoticeAction={() => {}} />);
+  await user.click(playerField());
+  screen.getByRole('button', { name: 'TRY AGAIN' }).focus();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('listbox')).toBeNull();
+});
+
 describe('placePopover', () => {
   const view = { width: 1280, height: 800 };
   test('under the field when the list fits', () => {
@@ -454,6 +485,16 @@ describe('placePopover', () => {
       width: 400,
       maxHeight: POPOVER_MAX_PX,
     });
+  });
+  test('the search field, segments and notice count: they choose the side and leave the rows the rest', () => {
+    const field = { top: 500, bottom: 544, left: 300, width: 400 };
+    // 200 px of rows fit under it (244 px of room); with 110 px of head and notice they don't, and above has more.
+    expect(placePopover(field, view, 200)).toEqual(expect.objectContaining({ top: 548 }));
+    expect(placePopover(field, view, 200, 0, 110)).toEqual({ bottom: 304, left: 300, width: 400, maxHeight: POPOVER_MAX_PX });
+    // Under it still (above has less room): the rows get what the head and notice leave.
+    expect(placePopover({ top: 40, bottom: 84, left: 300, width: 400 }, { width: 1280, height: 400 }, 200, 0, 110)).toEqual(
+      { top: 88, left: 300, width: 400, maxHeight: 194 },
+    );
   });
   test('as wide as its longest label needs, inside the window', () => {
     expect(placePopover({ top: 100, bottom: 144, left: 300, width: 220 }, view, 200, 300).width).toBe(300);

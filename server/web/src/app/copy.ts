@@ -547,6 +547,8 @@ export const copy = {
     isWorkoutMusic: (label: string) => `${label} is the workout music`,
     makeWorkoutMusic: (label: string) => `Make ${label} the workout music`,
     removeTrigger: (label: string) => `Remove ${label}`,
+    /** Under RUNS of a new row with a label but nothing to run: SAVE writes it once it runs something. */
+    savedOnceItRuns: 'Saved once it runs something',
     addTrigger: 'ADD TRIGGER BUTTON',
     autoWorkoutMusic: 'Play workout music when a session starts',
   },

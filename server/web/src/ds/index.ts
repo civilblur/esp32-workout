@@ -48,6 +48,8 @@ export { SbIconButton } from './components/SbIconButton/SbIconButton';
 export type { SbIconButtonProps, SbIconButtonTone, SbIconButtonVariant } from './components/SbIconButton/SbIconButton';
 export { SbRadio } from './components/SbRadio/SbRadio';
 export type { SbRadioProps } from './components/SbRadio/SbRadio';
+export { SbCheckbox } from './components/SbCheckbox/SbCheckbox';
+export type { SbCheckboxProps } from './components/SbCheckbox/SbCheckbox';
 
 // Shells.
 export { SbActionGroup } from './components/SbActionGroup/SbActionGroup';

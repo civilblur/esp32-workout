@@ -21,7 +21,7 @@ import { HaLogin } from './HaLogin';
 import { HaPicker } from './HaPicker';
 import { TriggerButtonsEditor } from './TriggerButtonsEditor';
 import { useHaLists, type HaLists } from './useHaLists';
-import { useHaStatus } from './useHaStatus';
+import { useHaStatus } from '../../haStatus';
 
 const words = copy.homeAssistant;
 
@@ -169,6 +169,13 @@ function RestAlarm({
   on: boolean;
 }) {
   const line = alarmLine(draft);
+  // GLOSSARY "Voice": choosing Speaker with none picks the first by name (when the list can be read).
+  const firstVoice = (alarm: HaRestAlarm): HaSettingsChange => {
+    const voices = lists.lists.tts;
+    if (alarm !== 'speaker' || draft.haRestAlarmVoice || !on || voices.phase !== 'loaded') return {};
+    const first = [...voices.options].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))[0];
+    return first ? { haRestAlarmVoice: { entityId: first.entity_id, name: first.name } } : {};
+  };
   return (
     <SbBox className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] items-start gap-sb-lg">
       <SbBox direction="column" gap="2xs">
@@ -180,7 +187,7 @@ function RestAlarm({
           width="full"
           value={draft.haRestAlarm}
           options={alarmOptions}
-          onValueChange={(haRestAlarm) => set({ haRestAlarm })}
+          onValueChange={(haRestAlarm) => set({ haRestAlarm, ...firstVoice(haRestAlarm) })}
         />
         {line.warn ? (
           <Warning>{line.text}</Warning>

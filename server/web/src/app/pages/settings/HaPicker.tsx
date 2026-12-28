@@ -49,6 +49,8 @@ export interface HaPickerProps {
   none?: boolean;
   /** The name a row and the field show (a notify action's comes from its id). */
   nameOf?: (option: HaOption) => string;
+  /** A dim line under the field. */
+  description?: string;
 }
 
 export function HaPicker({
@@ -62,6 +64,7 @@ export function HaPicker({
   onRetry,
   none = true,
   nameOf = (option) => option.name,
+  description,
 }: HaPickerProps) {
   const [playerKind, setPlayerKind] = useState<PlayerKind>('all');
   const loaded = on && list.phase === 'loaded' ? list.options : [];
@@ -81,7 +84,8 @@ export function HaPicker({
       ? [{ value: value.entityId, label: value.name, description: value.entityId }]
       : [];
   // NONE is in no kind: it shows only with ALL.
-  const lead = none && playerKind === 'all' ? [{ value: '', label: words.none }] : [];
+  // Pinned: it stays beside a notice, so a stored choice can be cleared while the list can't be read.
+  const lead = none && playerKind === 'all' ? [{ value: '', label: words.none, pinned: true }] : [];
   const options = [...lead, ...rows, ...stored];
 
   const failure = list.phase === 'failed' ? listLine(list.code) : null;
@@ -95,7 +99,7 @@ export function HaPicker({
   };
 
   return (
-    <SbField label={label} labelHidden={labelHidden}>
+    <SbField label={label} labelHidden={labelHidden} description={description}>
       <SbSelect
         filterable
         disabled={!on}

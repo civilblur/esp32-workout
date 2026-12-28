@@ -146,20 +146,23 @@ export function addTrigger(s: Snapshot, edit: TriggerEdit, id: string): TriggerE
 export interface TriggerUpdate {
   label?: string;
   entityId?: string;
-  /** Home Assistant's name of `entityId`: a row with no label takes it, cut to fit. */
+  /** Home Assistant's name of `entityId`: a row with no label, or still the old one's default, takes it cut to fit. */
   name?: string;
+  /** The name of what the row ran before: a label that is still its default follows the new one. */
+  previousName?: string;
   workoutMusic?: boolean;
 }
 
 export function updateTrigger(s: Snapshot, edit: TriggerEdit, id: string, update: TriggerUpdate): TriggerEdit {
   const row = draftTriggers(s, edit).find((t) => t.id === id);
   if (!row) return edit;
-  const { name, ...rest } = update;
+  const { name, previousName, ...rest } = update;
   const change: TriggerChange = { ...rest };
   if (change.label !== undefined) change.label = clipLabel(change.label);
-  if (change.entityId !== undefined && name !== undefined && (change.label ?? row.label).trim() === '') {
-    change.label = defaultLabel(name);
-  }
+  // A label the owner never typed follows RUNS (GLOSSARY "Trigger record", the device's `pick_trigger_entity`).
+  const label = change.label ?? row.label;
+  const isDefault = label.trim() === '' || (previousName !== undefined && label === defaultLabel(previousName));
+  if (change.entityId !== undefined && name !== undefined && isDefault) change.label = defaultLabel(name);
   if (edit.added.some((t) => t.id === id)) {
     return { ...edit, added: edit.added.map((t) => (t.id === id ? { ...t, ...change } : t)) };
   }
@@ -181,13 +184,24 @@ export function setWorkoutMusic(s: Snapshot, edit: TriggerEdit, id: string): Tri
 
 const TRIGGER_FIELDS = ['label', 'entityId', 'workoutMusic'] as const;
 
+/** New rows that run nothing yet, so SAVE can't write them, with something typed: still unsaved. */
+const waiting = (s: Snapshot, edit: TriggerEdit) =>
+  edit.added.filter((t) => !isStored(s, t.id) && t.entityId === '');
+
+export function hasWaitingTriggers(s: Snapshot, edit: TriggerEdit): boolean {
+  return waiting(s, edit).some((t) => t.label.trim() !== '' || t.workoutMusic);
+}
+
 /** The writes of SAVE: a changed stored button, a removed one (hidden, its data untouched), a new one that runs something. */
 export function triggerWrites(s: Snapshot, edit: TriggerEdit): WebWrite[] {
+  // The workout music marked on a row that can't be written yet: the stored one keeps it until that row can.
+  const musicWaits = waiting(s, edit).some((t) => t.workoutMusic);
   const stored = readTriggers(s).flatMap((t): WebWrite[] => {
     const change = edit.changes[t.id];
     if (!change) return [];
     if (change.hidden) return [hiddenWrite('trigger', t, true)];
     const next = { ...t, ...change };
+    if (musicWaits && change.workoutMusic === false) next.workoutMusic = t.workoutMusic;
     return TRIGGER_FIELDS.some((field) => next[field] !== t[field]) ? [triggerWrite(next, false)] : [];
   });
   // A new row that runs nothing yet is not a button: it stays here until it does.

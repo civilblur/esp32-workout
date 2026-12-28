@@ -10,6 +10,7 @@ import type { WebWrite } from '../../../api/types';
 import {
   emptyTriggerEdit,
   haChanged,
+  hasWaitingTriggers,
   pruneHaChange,
   pruneTriggerEdit,
   readHaSettings,
@@ -85,7 +86,8 @@ export function SettingsPage({ username }: { username: string }) {
     ...(haChanged(readHaSettings(s), haChange) ? [writeHaSettings(s, haChange)] : []),
     ...triggerWrites(s, triggers),
   ];
-  const dirty = held.edit !== null || haWrites().length > 0;
+  // A new trigger row with a label but nothing to run can't be written yet, but leaving would lose it.
+  const dirty = held.edit !== null || haWrites().length > 0 || hasWaitingTriggers(snapshot, triggers);
   const { confirm: leaveConfirm } = useLeaveGuard(dirty);
 
   const change = (next: TrainingSettings) =>

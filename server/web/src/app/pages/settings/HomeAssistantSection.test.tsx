@@ -287,7 +287,9 @@ test('the rest alarm on Home Assistant: OFF, NOTIFY or SPEAKER, its line, and VO
 
 test('a missing target is said in warn', async () => {
   await openHa({ records: [haRecord({ ha_rest_alarm: 'speaker' })] });
-  expect(within(section()).getByText(words.pickPlayer)).toBeInTheDocument();
+  const line = within(section()).getByRole('alert');
+  expect(line).toHaveTextContent(words.pickPlayer);
+  expect(line).toHaveClass('text-sb-warning');
 });
 
 test('UPDATE LISTS fetches every list again', async () => {
@@ -295,8 +297,10 @@ test('UPDATE LISTS fetches every list again', async () => {
   const { user } = await openHa({ ha });
   vi.mocked(ha.options).mockClear();
   await user.click(screen.getByRole('button', { name: words.updateListsLabel('07:30') }));
-  const kinds = vi.mocked(ha.options).mock.calls.map(([kind, refresh]) => [kind, refresh]);
-  expect(kinds).toEqual(expect.arrayContaining([['media_player', true], ['action', true], ['tts', true]]));
+  const kinds = vi.mocked(ha.options).mock.calls.map(([kind, refresh]) => `${kind}:${String(refresh)}`);
+  expect(kinds.sort()).toEqual(
+    ['action', 'light', 'media_player', 'notify', 'presence', 'tts'].map((kind) => `${kind}:true`),
+  );
 });
 
 test('an empty list and a failed one say so in place of the rows; TRY AGAIN loads it again', async () => {
@@ -326,4 +330,73 @@ test('a status that never came says so, and RETRY reads it again', async () => {
   expect(picker(words.mediaPlayer)).toBeDisabled();
   await user.click(button(copy.banner.retry));
   expect(within(section()).getByText(words.statuses.connected)).toBeInTheDocument();
+});
+
+test('a failed LOG OUT closes the confirm and says so in the section', async () => {
+  const ha = fakeHa({ logout: vi.fn(() => Promise.reject(refusal(500, 'internal'))) });
+  const { user } = await openHa({ ha });
+  await user.click(button(words.logOut));
+  await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: words.logOut }));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(within(section()).getByRole('alert')).toHaveTextContent(copy.settings.failed);
+  expect(within(section()).getByText(words.statuses.connected)).toBeInTheDocument();
+});
+
+test('a status read that fails after an answer says so above what was shown', async () => {
+  const statusCall = vi.fn().mockResolvedValueOnce(status()).mockRejectedValue(refusal(0, 'offline'));
+  const { user } = await openHa({ ha: fakeHa({ status: statusCall }) });
+  await user.click(button(words.logOut));
+  await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: words.logOut }));
+  expect(within(section()).getByRole('alert')).toHaveTextContent(copy.banner.offline);
+  expect(within(section()).getByRole('button', { name: copy.banner.retry })).toBeInTheDocument();
+});
+
+test('choosing SPEAKER with no voice picks the first voice by name', async () => {
+  const options = vi.fn((kind: string) =>
+    Promise.resolve({
+      options:
+        kind === 'tts'
+          ? [
+              { entity_id: 'tts.zed', name: 'Zed', state: 'unknown' },
+              { entity_id: 'tts.amy', name: 'amy', state: 'unknown' },
+            ]
+          : [],
+      fetched_at_ms: 1,
+    }),
+  );
+  const { user, written } = await openHa({
+    ha: fakeHa({ options }),
+    records: [haRecord({ media_player: chosen.media_player, ha_rest_alarm: 'off' })],
+  });
+  await user.click(screen.getByRole('radio', { name: words.restAlarms.speaker }));
+  expect(picker(words.voice)).toHaveTextContent('amy');
+  expect(within(section()).queryByText(words.pickVoice)).toBeNull();
+  await user.click(saveButton());
+  expect(written()[0]![0]!.data).toMatchObject({
+    ha_rest_alarm: 'speaker',
+    ha_rest_alarm_voice: { entity_id: 'tts.amy', name: 'amy' },
+  });
+});
+
+test('with no voice to pick, SPEAKER says so in warn', async () => {
+  const options = vi.fn(() => Promise.resolve({ options: [], fetched_at_ms: 1 }));
+  const { user } = await openHa({
+    ha: fakeHa({ options }),
+    records: [haRecord({ media_player: chosen.media_player, ha_rest_alarm: 'off' })],
+  });
+  await user.click(screen.getByRole('radio', { name: words.restAlarms.speaker }));
+  expect(within(section()).getByRole('alert')).toHaveTextContent(words.pickVoice);
+});
+
+test('NONE stays pickable while a list failed, so a stored choice can be cleared', async () => {
+  const options = vi.fn((kind: string) =>
+    kind === 'presence' ? Promise.reject(refusal(503, 'ha_unreachable')) : Promise.resolve({ options: [], fetched_at_ms: 1 }),
+  );
+  const { user, written } = await openHa({ ha: fakeHa({ options }) });
+  await user.click(picker(words.presenceSensor));
+  expect(screen.getByText(words.cantReach)).toBeInTheDocument();
+  await user.click(screen.getByRole('option', { name: words.none }));
+  expect(picker(words.presenceSensor)).toHaveTextContent(words.none);
+  await user.click(saveButton());
+  expect(written()[0]![0]!.data).toMatchObject({ presence_sensor: null });
 });
