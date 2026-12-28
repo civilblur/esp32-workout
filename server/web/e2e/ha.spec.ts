@@ -12,7 +12,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { expect, test, type APIRequestContext, type Page, type WebSocketRoute } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page, type WebSocketRoute } from '@playwright/test';
 
 import type { ChangesPage, HaOption, HaOptionKind, HaStatus, HaStatusReply } from '../src/api/types';
 import { copy } from '../src/app/copy';
@@ -91,11 +91,23 @@ interface Answer {
   body?: unknown;
 }
 
+/** A promise let go by hand: an answer held back while a screenshot shows the wait. */
+function heldBack() {
+  let release = () => {};
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
 /** Home Assistant as this test plays it: the server's routes to it, and the channel's frames. */
 class FakeHa {
   reply: HaStatusReply = reply();
   login: Answer = { status: 200, body: { result: 'logged_in' } };
+  code: Answer = { status: 200, body: { result: 'logged_in' } };
   act: Answer = { status: 204 };
+  /** Answers held back until let go: LOGGING IN…, a trigger tap's Sending…. */
+  hold: { login?: Promise<void>; act?: Promise<void> } = {};
   private frames: { status: HaStatus; state: unknown } = { status: 'connected', state: midnightCity('playing') };
   private socket: WebSocketRoute | null = null;
 
@@ -116,12 +128,14 @@ class FakeHa {
             return answer({ status: 200, body: { options: LISTS[kind] ?? [], fetched_at_ms: Date.now() } });
           }
           case '/api/v1/ha/login':
+            await this.hold.login;
             return answer(this.login);
           case '/api/v1/ha/login/code':
-            return answer({ status: 200, body: { result: 'logged_in' } });
+            return answer(this.code);
           case '/api/v1/ha/session':
             return answer({ status: 204 });
           case '/api/v1/ha/actions':
+            await this.hold.act;
             return answer(this.act);
           default:
             return answer({ status: 404, body: { error: 'not_found' } });
@@ -237,6 +251,17 @@ async function shot(page: Page, pageName: string, state: string) {
   await page.screenshot({ path: join(SHOTS, `${width()}-${pageName}-${state}.png`), fullPage: true });
 }
 
+/** Puts `target` at the top of its scroller (or `block`), so the shot shows that part. */
+async function scrollTo(target: Locator, block: 'start' | 'center' | 'end' = 'start') {
+  await target.evaluate((element, at) => element.scrollIntoView({ block: at, behavior: 'instant' }), block);
+}
+
+/** The dark theme pass: at 390 and 1280 only. */
+const darkWidths = [390, 1280];
+
+/** `description` in each theme (`src/ds/tokens/source.ts`): a switched-off picker's value. */
+const DESCRIPTION = { light: 'rgb(103, 103, 103)', dark: 'rgb(154, 158, 162)' };
+
 let ha: FakeHa;
 
 test.beforeEach(async ({ page }) => {
@@ -257,61 +282,141 @@ test.describe('Settings → HOME ASSISTANT', () => {
     await expect(section(page).getByRole('heading', { name: words.title })).toBeVisible();
   }
 
-  test('logged out: the form, wrong login, the two-factor step', async ({ page }) => {
+  /** A shot with the section's top in view: STATUS, URL, LOG OUT or the form, UPDATE LISTS, the env line. */
+  async function topShot(page: Page, state: string) {
+    await scrollTo(section(page));
+    await shot(page, 'settings', state);
+  }
+
+  async function fillForm(page: Page, url = 'http://192.168.1.20:8123') {
+    const form = page.getByRole('form', { name: words.loginForm });
+    await form.getByRole('textbox', { name: words.url }).fill(url);
+    await form.getByRole('textbox', { name: words.username }).fill('anna');
+    await form.getByLabel(words.password).fill('the password');
+    return form;
+  }
+
+  test('logged out: the form, logging in, wrong login, the two-factor step, wrong code', async ({ page }) => {
     await open(page, LOGGED_OUT);
     const form = page.getByRole('form', { name: words.loginForm });
     await expect(form).toBeVisible();
-    await shot(page, 'settings', 'logged-out');
+    // A switched-off picker's stored value reads in description, its line faint (AA).
+    await expect(section(page).getByRole('combobox', { name: words.mediaPlayer })).toHaveCSS('color', DESCRIPTION.light);
+    await topShot(page, 'logged-out');
 
-    await form.getByRole('textbox', { name: words.url }).fill('http://192.168.1.20:8123');
-    await form.getByRole('textbox', { name: words.username }).fill('anna');
-    await form.getByLabel(words.password).fill('not the password');
+    await fillForm(page);
+    const wait = heldBack();
+    ha.hold.login = wait.promise;
     ha.login = { status: 401, body: { error: 'wrong_login', detail: '' } };
     await form.getByRole('button', { name: words.logIn }).click();
+    await expect(form.getByRole('button', { name: words.loggingIn })).toBeVisible();
+    await topShot(page, 'logging-in');
+    wait.release();
+    ha.hold.login = undefined;
     await expect(form.getByText(words.wrongLogin)).toBeVisible();
-    await shot(page, 'settings', 'wrong-login');
+    // LOG IN as wide as the mockup's (10rem).
+    expect((await form.getByRole('button', { name: words.logIn }).boundingBox())!.width).toBeGreaterThanOrEqual(160);
+    await topShot(page, 'wrong-login');
 
     await form.getByLabel(words.password).fill('the password');
     ha.login = { status: 200, body: { result: 'two_factor' } };
     await form.getByRole('button', { name: words.logIn }).click();
-    await expect(page.getByRole('form', { name: words.codeForm })).toBeVisible();
-    await shot(page, 'settings', 'two-factor');
+    const codeForm = page.getByRole('form', { name: words.codeForm });
+    await expect(codeForm).toBeVisible();
+    // The hint on one line: it has the row, not the 12rem input's width.
+    const hint = codeForm.getByText(words.codeHint);
+    expect((await hint.boundingBox())!.height).toBeLessThan(30);
+    await topShot(page, 'two-factor');
+
+    ha.code = { status: 401, body: { error: 'wrong_code', detail: '' } };
+    await codeForm.getByRole('textbox', { name: words.code }).fill('123456');
+    await codeForm.getByRole('button', { name: words.verify }).click();
+    await expect(codeForm.getByText(words.wrongCode)).toBeVisible();
+    await topShot(page, 'wrong-code');
+  });
+
+  test("can't reach a .local name: the line says to try its IP address", async ({ page }) => {
+    await open(page, LOGGED_OUT);
+    const form = await fillForm(page, 'http://homeassistant.local:8123');
+    ha.login = { status: 503, body: { error: 'ha_unreachable', detail: '' } };
+    await form.getByRole('button', { name: words.logIn }).click();
+    await expect(form.getByText(words.cantReachLocal('homeassistant.local'))).toBeVisible();
+    await topShot(page, 'cant-reach');
+  });
+
+  test('connecting', async ({ page }) => {
+    await open(page, reply({ status: 'connecting' }));
+    await expect(section(page).getByText(words.statuses.connecting)).toBeVisible();
+    await topShot(page, 'connecting');
   });
 
   test('connected: STATUS and the pickers, MEDIA PLAYER open', async ({ page }) => {
     await open(page, reply());
     await expect(section(page).getByText(words.statuses.connected)).toBeVisible();
-    await shot(page, 'settings', 'connected');
+    await expect(section(page).getByText(words.updateLists, { exact: true })).toBeVisible();
+    await topShot(page, 'connected');
     await section(page).getByRole('combobox', { name: words.mediaPlayer }).click();
     await expect(page.getByRole('option', { name: /Bedroom speaker/ })).toBeVisible();
+    if (width() >= 600) {
+      // A popover (not the phone's sheet): inside the panel, its rows with lines.
+      const popover = (await page.locator('[data-part="popover"]').boundingBox())!;
+      const panel = (await section(page).boundingBox())!;
+      expect(popover.x).toBeGreaterThanOrEqual(panel.x);
+      expect(popover.x + popover.width).toBeLessThanOrEqual(panel.x + panel.width);
+    }
+    await expect(page.getByRole('option', { name: /Bedroom speaker/ })).toHaveCSS('border-top-style', 'solid');
     await shot(page, 'settings', 'picker');
   });
 
-  test("the env login, and the env login refused", async ({ page }) => {
+  test('LOG OUT asks first', async ({ page }) => {
+    await open(page, reply());
+    await section(page).getByRole('button', { name: words.logOut }).click();
+    await expect(page.getByRole('alertdialog', { name: words.logOutTitle })).toBeVisible();
+    await shot(page, 'settings', 'log-out');
+  });
+
+  test('the env login, and the env login refused', async ({ page }) => {
     await open(page, reply({ from_env: true }));
     await expect(section(page).getByText(words.envLine)).toBeVisible();
-    await shot(page, 'settings', 'env-login');
+    await topShot(page, 'env-login');
     await open(page, reply({ status: 'logged_out', from_env: true, env_error: 'wrong_login' }));
     await expect(section(page).getByText(words.envReasons.wrong_login)).toBeVisible();
-    await shot(page, 'settings', 'env-refused');
+    await topShot(page, 'env-refused');
+    await open(page, reply({ status: 'logged_out', from_env: true, env_error: 'tls_untrusted' }));
+    await expect(section(page).getByText(words.envFixCertificate)).toBeVisible();
+    await topShot(page, 'env-refused-certificate');
   });
 
   test('unreachable', async ({ page }) => {
     await open(page, reply({ status: 'unreachable' }));
     await expect(section(page).getByText(words.statuses.unreachable)).toBeVisible();
-    await shot(page, 'settings', 'unreachable');
+    await expect(section(page).getByText(words.restAlarmNotConnected)).toBeVisible();
+    await topShot(page, 'unreachable');
   });
 
   test('the trigger buttons, and the rest alarm on Speaker', async ({ page }) => {
     await open(page, reply());
     const list = section(page).getByRole('list', { name: words.triggers });
-    await list.scrollIntoViewIfNeeded();
     await expect(list.getByRole('textbox', { name: words.labelOf('Workout music') })).toHaveValue('Workout music');
+    // LABEL has room for its 16 characters: "Shuffle playlist" is not cut.
+    const label = list.getByRole('textbox', { name: words.labelOf('Shuffle playlist') });
+    expect(await label.evaluate((input: HTMLInputElement) => input.scrollWidth <= input.clientWidth)).toBe(true);
+    await scrollTo(list, 'end');
     await shot(page, 'settings', 'triggers');
-    const speaker = section(page).getByText(words.restAlarmSpeaker(PLAYER.name));
-    await speaker.scrollIntoViewIfNeeded();
-    await expect(speaker).toBeVisible();
+    const alarm = section(page).getByRole('radiogroup', { name: words.restAlarm });
+    await scrollTo(alarm);
+    await expect(section(page).getByText(words.restAlarmSpeaker(PLAYER.name))).toBeVisible();
     await shot(page, 'settings', 'rest-alarm-speaker');
+  });
+
+  test('a new trigger button with a label and nothing to run says how to save it', async ({ page }) => {
+    await open(page, reply());
+    await section(page).getByRole('button', { name: words.addTrigger }).click();
+    await section(page).getByRole('textbox', { name: words.labelOf(words.newTrigger) }).fill('Fan on');
+    const line = section(page).getByText(words.chooseToSave);
+    await expect(line).toBeVisible();
+    await scrollTo(line, 'center');
+    await shot(page, 'settings', 'trigger-unsaved');
   });
 });
 
@@ -326,6 +431,10 @@ test.describe('the media bar, in a session', () => {
 
   test('playing, paused, unreachable, logged out', async ({ page }) => {
     await open(page);
+    if (width() === 1280) {
+      // Measured, not guessed: SHUFFLE PLAYLIST fits beside the song with WORKOUT MUSIC (WebSession.dc.html).
+      await expect(region(page).getByRole('button', { name: 'Shuffle playlist', exact: true })).toBeVisible();
+    }
     await shot(page, 'session', 'playing');
     ha.set(reply(), midnightCity('paused'));
     await expect(region(page).getByRole('button', { name: bar.playAt('2:14', '4:03') })).toBeVisible();
@@ -346,12 +455,31 @@ test.describe('the media bar, in a session', () => {
     await shot(page, 'session', 'failed-tap');
   });
 
-  test('More music controls open', async ({ page }) => {
+  test('a trigger tap: Sending…, then Done', async ({ page }) => {
+    await open(page);
+    const wait = heldBack();
+    ha.hold.act = wait.promise;
+    await region(page).getByRole('button', { name: 'Workout music', exact: true }).click();
+    await expect(region(page).getByText(bar.sending)).toBeVisible();
+    await shot(page, 'session', 'sending');
+    wait.release();
+    await expect(region(page).getByText(bar.done)).toBeVisible();
+    await shot(page, 'session', 'done');
+  });
+
+  test('More music controls open; it closes on a tap outside it and after a trigger in it runs', async ({ page }) => {
     await open(page);
     const more = region(page).getByRole('button', { name: bar.more });
+    const menu = page.getByRole('menu', { name: bar.more });
     await more.click();
-    await expect(page.getByRole('menu', { name: bar.more })).toBeVisible();
+    await expect(menu).toBeVisible();
     await shot(page, 'session', 'more');
+    // A tap outside it, the bar's song too (the phone's menu covers the rest countdown).
+    await region(page).getByText('Midnight City').click();
+    await expect(menu).toBeHidden();
+    await more.click();
+    await menu.getByRole('menuitem', { name: 'Lights down' }).click();
+    await expect(menu).toBeHidden();
   });
 
   test('no media player chosen', async ({ page }) => {
@@ -383,5 +511,39 @@ test.describe('the media bar, in a session', () => {
     await open(page, '/');
     await expect(page.getByRole('heading', { level: 1, name: copy.dashboard.title })).toBeVisible();
     await shot(page, 'dashboard', 'playing');
+  });
+});
+
+test.describe('the dark theme', () => {
+  test.beforeEach(async ({ page }) => {
+    test.skip(!darkWidths.includes(width()), 'the dark pass is drawn at 390 and 1280');
+    // The app follows `prefers-color-scheme` (SbProvider).
+    await page.emulateMedia({ colorScheme: 'dark' });
+  });
+
+  test('Settings connected, and unreachable with its pickers off', async ({ page }) => {
+    const section = page.locator('#home-assistant');
+    ha.set(reply());
+    await page.goto('/settings#home-assistant');
+    await expect(section.getByText(words.statuses.connected)).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await scrollTo(section);
+    await shot(page, 'settings', 'connected-dark');
+    ha.set(reply({ status: 'unreachable' }));
+    await page.reload();
+    await expect(section.getByText(words.statuses.unreachable)).toBeVisible();
+    await expect(section.getByRole('combobox', { name: words.mediaPlayer })).toHaveCSS('color', DESCRIPTION.dark);
+    await scrollTo(section);
+    await shot(page, 'settings', 'unreachable-dark');
+  });
+
+  test('the bar playing, and unreachable', async ({ page }) => {
+    const region = page.getByRole('region', { name: bar.label, exact: true });
+    await page.goto('/session');
+    await expect(region.getByText('Midnight City')).toBeVisible();
+    await shot(page, 'session', 'playing-dark');
+    ha.set(reply({ status: 'unreachable' }));
+    await expect(region.getByRole('link', { name: bar.cantReach })).toBeVisible();
+    await shot(page, 'session', 'unreachable-dark');
   });
 });
