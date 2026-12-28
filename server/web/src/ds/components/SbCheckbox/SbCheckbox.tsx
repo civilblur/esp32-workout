@@ -27,7 +27,8 @@ export interface SbCheckboxProps extends Omit<
 export function SbCheckbox({ label, checked, onCheckedChange, disabled, className, ...rest }: SbCheckboxProps) {
   return (
     <label data-component="SbCheckbox" data-disabled={disabled || undefined} className={cx(className)}>
-      <span data-part="box" className="sb-state-layer">
+      {/* The state layer and its disabled mark on one element, as SbRadio: a disabled box takes no tint. */}
+      <span data-part="box" data-disabled={disabled || undefined} className="sb-state-layer">
         <input
           {...rest}
           type="checkbox"

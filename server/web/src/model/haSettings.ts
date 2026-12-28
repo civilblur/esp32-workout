@@ -202,10 +202,14 @@ export function triggerWrites(s: Snapshot, edit: TriggerEdit): WebWrite[] {
     if (change.hidden) return [hiddenWrite('trigger', t, true)];
     const next = { ...t, ...change };
     if (musicWaits && change.workoutMusic === false) next.workoutMusic = t.workoutMusic;
+    // Never an empty label (the device refuses one): the stored one, else the entity's id cut to fit.
+    if (next.label.trim() === '') next.label = t.label.trim() !== '' ? t.label : defaultLabel(next.entityId);
     return TRIGGER_FIELDS.some((field) => next[field] !== t[field]) ? [triggerWrite(next, false)] : [];
   });
   // A new row that runs nothing yet is not a button: it stays here until it does.
-  const added = edit.added.filter((t) => !isStored(s, t.id) && t.entityId !== '').map((t) => triggerWrite(t, false));
+  const added = edit.added
+    .filter((t) => !isStored(s, t.id) && t.entityId !== '')
+    .map((t) => triggerWrite(t.label.trim() === '' ? { ...t, label: defaultLabel(t.entityId) } : t, false));
   return [...stored, ...added];
 }
 

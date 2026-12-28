@@ -49,3 +49,38 @@ test('an env login keeps its URL and user when logged out', async () => {
   act(() => live.feed!('logged_out'));
   expect(screen.getByText('logged_out http://192.168.1.20:8123 anna')).toBeInTheDocument();
 });
+
+test('a live status with no answer yet, or a login coming back, reads the whole status again', async () => {
+  let reply = status({ status: 'logged_out', url: null, username: null });
+  const ha = fakeHa({ status: vi.fn(() => Promise.resolve(reply)) });
+  render(
+    <AppServicesProvider api={fakeApi()} ha={ha}>
+      <HaStatusProvider>
+        <Live />
+        <Shown />
+      </HaStatusProvider>
+    </AppServicesProvider>,
+  );
+  await act(async () => {});
+  expect(screen.getByText('logged_out - -')).toBeInTheDocument();
+  reply = status();
+  await act(async () => live.feed!('connected'));
+  expect(ha.status).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('connected http://192.168.1.20:8123 anna')).toBeInTheDocument();
+});
+
+test('a live status before the first answer is not dropped: it reads the status', async () => {
+  const ha = fakeHa();
+  render(
+    <AppServicesProvider api={fakeApi()} ha={ha}>
+      <HaStatusProvider>
+        <Live />
+      </HaStatusProvider>
+    </AppServicesProvider>,
+  );
+  await act(async () => {});
+  // Nobody has read it: the provider alone does not.
+  expect(ha.status).not.toHaveBeenCalled();
+  await act(async () => live.feed!('connected'));
+  expect(ha.status).toHaveBeenCalledOnce();
+});

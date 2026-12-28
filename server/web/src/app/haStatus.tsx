@@ -39,14 +39,26 @@ function useHaStatusState(): HaStatusState {
     );
   }, [ha]);
 
+  // What setStatus decides on: the reply shown now.
+  const shown = useRef(state.reply);
+  useEffect(() => {
+    shown.current = state.reply;
+  });
+
   const setStatus = useCallback(
-    (status: HaStatus) =>
-      setState((held) => {
-        if (!held.reply) return held;
-        const gone = status === 'logged_out' && !held.reply.from_env;
-        return { ...held, reply: { ...held.reply, status, ...(gone && { url: null, username: null }) } };
-      }),
-    [],
+    (status: HaStatus) => {
+      const held = shown.current;
+      // No reply to lay it over yet, or a login that came back (its URL and user unknown here): read it all.
+      if (!held || (held.status === 'logged_out' && status !== 'logged_out')) {
+        void reload();
+        return;
+      }
+      const gone = status === 'logged_out' && !held.from_env;
+      setState((now) =>
+        now.reply ? { ...now, reply: { ...now.reply, status, ...(gone && { url: null, username: null }) } } : now,
+      );
+    },
+    [reload],
   );
 
   return useMemo(() => ({ ...state, reload, setStatus }), [state, reload, setStatus]);

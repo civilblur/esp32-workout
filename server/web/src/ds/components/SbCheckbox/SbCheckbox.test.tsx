@@ -38,6 +38,10 @@ test('disabled, it does nothing; the root takes className, the input ref', async
   expect(container.firstElementChild).toHaveAttribute('data-component', 'SbCheckbox');
   expect(container.firstElementChild).toHaveAttribute('data-disabled', 'true');
   expect(container.firstElementChild).toHaveClass('own');
+  // The state layer is told too: a disabled box takes no hover or pressed tint.
+  const box = container.querySelector('[data-part="box"]');
+  expect(box).toHaveClass('sb-state-layer');
+  expect(box).toHaveAttribute('data-disabled', 'true');
   expect(ref.current).toBeDisabled();
   await userEvent.click(screen.getByRole('checkbox'));
   expect(onCheckedChange).not.toHaveBeenCalled();

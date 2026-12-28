@@ -10,6 +10,7 @@ import { SbBox, SbButton, SbCheckbox, SbField, SbIconButton, SbRadio, SbText, us
 import type { TriggerButton } from '../../../model/records';
 import {
   addTrigger,
+  defaultLabel,
   draftTriggers,
   removeTrigger,
   setWorkoutMusic,
@@ -120,7 +121,14 @@ function Row({ row, phone, runsName, waiting, list, on, onRetry, onChange, onWor
   const subject = row.label.trim() || words.newTrigger;
   const label = (
     <SbField label={words.labelOf(subject)} labelHidden>
-      <SbField.Input value={row.label} onValueChange={(value) => onChange({ label: value })} />
+      <SbField.Input
+        value={row.label}
+        onValueChange={(value) => onChange({ label: value })}
+        // As the device's `set_trigger_label`: an emptied label on a row that runs something is its default again.
+        onBlur={() => {
+          if (row.entityId !== '' && row.label.trim() === '') onChange({ label: defaultLabel(runsName || row.entityId) });
+        }}
+      />
     </SbField>
   );
   const runs = (

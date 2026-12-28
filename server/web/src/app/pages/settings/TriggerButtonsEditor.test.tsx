@@ -1,5 +1,7 @@
 import { screen, within } from '@testing-library/react';
 
+import { copy } from '../../copy';
+
 import { fakeHa, haRecord, loggedOut, openHa, saveButton, status, triggerRecord, words } from './renderHa.test-helper';
 
 const triggers = [
@@ -83,14 +85,30 @@ test('auto workout music saves in ha_settings', async () => {
   ]);
 });
 
-test('a new row with a label but nothing to run is unsaved, and says it is saved once it runs something', async () => {
+/** Whether leaving the page (closing or reloading the tab) is asked about first. */
+const guarded = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+test('a new row with a label but nothing to run guards the leave; SAVE stays off, the row says why', async () => {
   const { user } = await openHa({ records: triggers });
-  expect(saveButton()).toBeDisabled();
+  expect(guarded()).toBe(false);
   await user.click(screen.getByRole('button', { name: words.addTrigger }));
-  expect(saveButton()).toBeDisabled();
+  expect(guarded()).toBe(false);
   await user.type(screen.getByRole('textbox', { name: words.labelOf(words.newTrigger) }), 'Lights');
-  expect(saveButton()).toBeEnabled();
+  expect(guarded()).toBe(true);
+  expect(saveButton()).toBeDisabled();
+  expect(screen.getByText(copy.unsaved)).toBeInTheDocument();
   expect(runs('Lights')).toHaveAccessibleDescription(words.savedOnceItRuns);
+});
+
+test('an emptied label is the default again when the field is left', async () => {
+  const { user, written } = await openHa({ records: triggers });
+  const label = screen.getByRole('textbox', { name: words.labelOf('Workout music') });
+  await user.clear(label);
+  await user.tab();
+  // Named after what it runs: Workout playlist.
+  expect(label).toHaveValue('Workout playlist');
+  await user.click(saveButton());
+  expect(written()[0]!.map((w) => w.data.label)).toEqual(['Workout playlist']);
 });
 
 test('after LOG OUT, RUNS shows the entity, not a name from the old list', async () => {

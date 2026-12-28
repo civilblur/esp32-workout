@@ -259,3 +259,13 @@ test('a new row that runs nothing is unsaved once something is typed, and keeps 
     ['Typed', true],
   ]);
 });
+
+test('an empty label is never written: the stored one, or the entity id cut to fit', () => {
+  const s = two();
+  let edit = updateTrigger(s, emptyTriggerEdit, 'a'.repeat(32), { label: ' ', workoutMusic: true });
+  edit = addTrigger(s, edit, 'n'.repeat(32));
+  edit = updateTrigger(s, edit, 'n'.repeat(32), { entityId: 'script.a_very_long_entity_id' });
+  edit = updateTrigger(s, edit, 'n'.repeat(32), { label: '' });
+  const labels = triggerWrites(s, edit).map((w) => w.data.label);
+  expect(labels).toEqual(['Shuffle', 'script.a_very_lo']);
+});

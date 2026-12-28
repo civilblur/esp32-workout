@@ -86,8 +86,9 @@ export function SettingsPage({ username }: { username: string }) {
     ...(haChanged(readHaSettings(s), haChange) ? [writeHaSettings(s, haChange)] : []),
     ...triggerWrites(s, triggers),
   ];
+  const canSave = held.edit !== null || haWrites().length > 0;
   // A new trigger row with a label but nothing to run can't be written yet, but leaving would lose it.
-  const dirty = held.edit !== null || haWrites().length > 0 || hasWaitingTriggers(snapshot, triggers);
+  const dirty = canSave || hasWaitingTriggers(snapshot, triggers);
   const { confirm: leaveConfirm } = useLeaveGuard(dirty);
 
   const change = (next: TrainingSettings) =>
@@ -132,7 +133,7 @@ export function SettingsPage({ username }: { username: string }) {
       back={{ label: copy.nav.more, href: hrefOf({ name: 'more' }) }}
       titlePlacement="bar"
       status={dirty ? copy.unsaved : undefined}
-      actions={<SbButton label={copy.save} variant="primary" disabled={!dirty} loading={held.busy} onClick={save} />}
+      actions={<SbButton label={copy.save} variant="primary" disabled={!canSave} loading={held.busy} onClick={save} />}
     >
       <SbBox direction="column" gap="lg">
         {held.problem && <Warning>{held.problem === 'stale' ? copy.stale : copy.saveFailed}</Warning>}
