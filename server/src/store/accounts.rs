@@ -77,12 +77,12 @@ pub fn delete_session(c: &Connection, token_hash: &str) -> Result<(), StoreError
     Ok(())
 }
 
-pub fn purge_expired_sessions(c: &Connection, now_ms: i64) -> Result<(), StoreError> {
-    c.execute(
-        "DELETE FROM web_sessions WHERE expires_at_ms <= ?1",
-        [now_ms],
-    )?;
-    Ok(())
+/// Deletes the expired sessions; returns their token hashes.
+pub fn purge_expired_sessions(c: &Connection, now_ms: i64) -> Result<Vec<String>, StoreError> {
+    let mut st =
+        c.prepare("DELETE FROM web_sessions WHERE expires_at_ms <= ?1 RETURNING token_hash")?;
+    let rows = st.query_map([now_ms], |r| r.get(0))?;
+    Ok(rows.collect::<Result<Vec<String>, _>>()?)
 }
 
 pub fn password_hash(c: &Connection, account_id: i64) -> Result<Option<String>, StoreError> {
@@ -102,16 +102,26 @@ pub fn set_password(c: &Connection, account_id: i64, phc: &str) -> Result<(), St
     Ok(())
 }
 
-/// Ends every session of the account but the one with `keep_hash`; returns how many.
+/// The token hashes of the account's sessions; none when no account has this name.
+pub fn session_hashes(c: &Connection, username: &str) -> Result<Vec<String>, StoreError> {
+    let mut st = c.prepare(
+        "SELECT s.token_hash FROM web_sessions s JOIN accounts a ON a.id = s.account_id WHERE a.username = ?1",
+    )?;
+    let rows = st.query_map([username], |r| r.get(0))?;
+    Ok(rows.collect::<Result<Vec<String>, _>>()?)
+}
+
+/// Ends every session of the account but the one with `keep_hash`; returns their token hashes.
 pub fn delete_other_sessions(
     c: &Connection,
     account_id: i64,
     keep_hash: &str,
-) -> Result<usize, StoreError> {
-    Ok(c.execute(
-        "DELETE FROM web_sessions WHERE account_id = ?1 AND token_hash <> ?2",
-        params![account_id, keep_hash],
-    )?)
+) -> Result<Vec<String>, StoreError> {
+    let mut st = c.prepare(
+        "DELETE FROM web_sessions WHERE account_id = ?1 AND token_hash <> ?2 RETURNING token_hash",
+    )?;
+    let rows = st.query_map(params![account_id, keep_hash], |r| r.get(0))?;
+    Ok(rows.collect::<Result<Vec<String>, _>>()?)
 }
 
 /// False when no account has this (lowercased) name. Its sessions go with it (ON DELETE CASCADE). The id may be

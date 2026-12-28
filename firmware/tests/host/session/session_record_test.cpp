@@ -173,3 +173,35 @@ TEST_CASE("session_record.seed_equipment") {
   CHECK(plates[1].weight_g == 500);
   CHECK(plates[1].count == 8);
 }
+
+// The rest end the web app or this device moved (protocol/README.md `session`): read, written back, and never dropped
+// by a rewrite of the session.
+TEST_CASE("session_record.rest") {
+  const auto record = read_fixture("session-rest");
+  const auto session = session::decode_session(record);
+  REQUIRE(session.has_value());
+  const session::RestEnd rest{journal::RecordId::parse_hex("5e000000000000000000000000000001").value(), 1797872610000};
+  CHECK(session->rest == rest);
+  CHECK(session->other_keys == "{}");
+  journal::Record again = record;
+  again.data = session::encode_session_data(*session);
+  CHECK(has_same_value(record.data, again.data, "rest"));
+  CHECK(session::decode_session(again).value() == *session);
+  test_support::check_no_partial_encode([&] { return session::encode_session_data(*session); });
+
+  CHECK_FALSE(session::decode_session(read_fixture("session"))->rest.has_value());
+}
+
+// A rest this firmware can't read is kept as any unknown key is.
+TEST_CASE("session_record.rest_of_another_shape_is_kept") {
+  const auto record = read_fixture("session");
+  for (const char* rest : {R"("soon")", "null", R"({"set_id":"nope","ends_at_ms":1})",
+                           R"({"set_id":"5e000000000000000000000000000001"})"}) {
+    CAPTURE(rest);
+    const std::string data = std::string(R"({"day":"2026-12-21","rest":)") + rest + "}";
+    const auto session = session::decode_session(with_data(record, data));
+    REQUIRE(session.has_value());
+    CHECK_FALSE(session->rest.has_value());
+    CHECK(has_same_value(data, session::encode_session_data(*session), "rest"));
+  }
+}

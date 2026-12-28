@@ -36,6 +36,30 @@ std::string to_day_text(const calendar::Date& day) {
   return pad(day.year, 4) + '-' + pad(day.month, 2) + '-' + pad(day.day, 2);
 }
 
+// The session's `rest`; none when it is absent or not of this shape (then it stays among the unknown keys).
+std::optional<RestEnd> parse_rest(const std::string& data) {
+  const auto json = shared::parse_json(data);
+  if (!json) return std::nullopt;
+  const cJSON* rest = cJSON_GetObjectItemCaseSensitive(json->get(), "rest");
+  const cJSON* set_id = cJSON_GetObjectItemCaseSensitive(rest, "set_id");
+  const cJSON* ends_at_ms = cJSON_GetObjectItemCaseSensitive(rest, "ends_at_ms");
+  if (!cJSON_IsString(set_id) || ends_at_ms == nullptr) return std::nullopt;
+  const auto id = journal::RecordId::parse_hex(set_id->valuestring);
+  const auto end = journal::to_whole(*ends_at_ms);
+  if (!id || !end) return std::nullopt;
+  return RestEnd{*id, *end};
+}
+
+// Null when memory ran out, which DataWriter::add takes as a failed encode.
+shared::Json make_rest(const RestEnd& rest) {
+  shared::Json object{cJSON_CreateObject()};
+  if (!object || !cJSON_AddStringToObject(object.get(), "set_id", rest.set_id.to_hex().c_str()) ||
+      !cJSON_AddNumberToObject(object.get(), "ends_at_ms", static_cast<double>(rest.ends_at_ms))) {
+    return nullptr;
+  }
+  return object;
+}
+
 }  // namespace
 
 std::string encode_session_data(const Session& session) {
@@ -48,6 +72,7 @@ std::string encode_session_data(const Session& session) {
   }
   data.add_int("started_at_ms", session.started_at_ms);
   data.add_string("day", to_day_text(session.day));
+  if (session.rest) data.add("rest", make_rest(*session.rest));
   return data.finish(session.other_keys);
 }
 
@@ -69,6 +94,8 @@ shared::Result<Session> decode_session(const journal::Record& record) {
   const auto variant = data->take_int("variant");
   session.variant_index = variant && *variant > 0 ? *variant - 1 : -1;
   session.started_at_ms = data->take_whole("started_at_ms").value_or(0);
+  session.rest = parse_rest(record.data);
+  if (session.rest) data->take("rest");
   session.other_keys = data->take_rest();
   return session;
 }

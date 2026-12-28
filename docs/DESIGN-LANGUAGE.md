@@ -360,9 +360,8 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
   pointing up at it as the side brackets' point at their plates, the same line and label style, labelled
   `HANDLE 1.25 KG`. It stands still (the plates stay outside the collars) and shows on a bare handle too. Web first;
   the board's twin is a firmware follow-up.
-- **Scan line** (the one named exception in length): on the app's first load, one thin accent line runs once down the
-  content, 600 ms, and is gone for good. No grid backdrop: the page's only gradients are those above ("Gradients"),
-  and the charts have grids of their own.
+- **No scan line** (owner, 2026-12-27: removed from the app's first load). No grid backdrop: the page's only
+  gradients are those above ("Gradients"), and the charts have grids of their own.
 - **Never**: a layout that moves (only opacity, transforms and paint change: no layout shift), a motion that blocks
   input, a motion played again on a later render, a loop.
 - **Reduced motion** (`prefers-reduced-motion: reduce`, or no answer): nothing moves; every part is where it ends.

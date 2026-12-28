@@ -712,8 +712,8 @@ test('a session the server has ended lands on LOG IN', async () => {
   expect((await other.post('/api/v1/logout')).status()).toBe(204);
   await other.dispose();
 
-  await navLink(copy.nav.stats).click();
-  await expect(heading(copy.login.title)).toBeVisible();
+  // The server closes this page's changes channel (4401) at the logout, so LOG IN comes without a tap (plan 6d).
+  await expect(heading(copy.login.title)).toBeVisible({ timeout: 5000 });
   await page.reload();
   await expect(heading(copy.login.title)).toBeVisible();
   await shot('session-lost');

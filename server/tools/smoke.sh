@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Run the built image and walk the whole API once: setup, pair, push, pull, stats, restart, backup, user.
+# Run the built image and walk the whole API once: setup, pair, push, pull, changes channel (if websocat is there),
+# stats, restart, backup, user.
 # IMAGE names the image; by default the one docker-build.sh tagged for HEAD.
 # Uses only its own container and volume. Prints status lines only, never a token, cookie or pairing code (R48).
 set -euo pipefail
@@ -104,6 +105,18 @@ pulled_db_id() {
   api -H @"$tmp/device-header" "$base/api/v1/changes?since=0" | jq -r .db_id
 }
 expect "pull db_id" "$(pulled_db_id)" "$db_id"
+
+# The changes channel says the newest change_no as it opens. websocat takes a header only as an argument, so this
+# token, of a throwaway server, is on its command line while it runs.
+if command -v websocat >/dev/null 2>&1; then
+  # perl's alarm: macOS has no `timeout`.
+  message=$(perl -e 'alarm 10; exec @ARGV' websocat -U -n1 \
+    "--header=authorization: Bearer $(jq -er .token "$tmp/pair.json")" \
+    "ws://${base#http://}/api/v1/stream") || fail "changes channel: no message"
+  expect "changes channel message" "$(jq -r '"\(.type) \(.change_no > 0)"' <<<"$message")" "changes true"
+else
+  echo "note: websocat not found, the changes channel step is skipped"
+fi
 
 count=$(api -b "$tmp/cookies" "$base/api/v1/stats/training-days?range=4w&today=2026-12-24" |
   jq -r '.weeks[] | select(.start == "2026-12-21") | .count')

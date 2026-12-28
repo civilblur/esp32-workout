@@ -8,8 +8,10 @@ pub mod records;
 use crate::error::StoreError;
 use crate::ids::random_hex;
 use rusqlite::{Connection, OptionalExtension};
+use std::ops::{Deref, DerefMut};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
+use tokio::sync::watch;
 
 pub const SCHEMA_VERSION: i64 = 2;
 
@@ -20,6 +22,46 @@ const MIGRATIONS: &[(i64, &str)] = &[
 
 pub struct Store {
     conn: Mutex<Connection>,
+    /// The newest `change_no`, for the changes channel.
+    changes: watch::Sender<i64>,
+}
+
+/// The locked connection. Giving it back tells the subscribers when the newest `change_no` rose, so no write path
+/// has to remember to.
+pub struct StoreGuard<'a> {
+    conn: MutexGuard<'a, Connection>,
+    changes: &'a watch::Sender<i64>,
+}
+
+impl Deref for StoreGuard<'_> {
+    type Target = Connection;
+    fn deref(&self) -> &Connection {
+        &self.conn
+    }
+}
+
+impl DerefMut for StoreGuard<'_> {
+    fn deref_mut(&mut self) -> &mut Connection {
+        &mut self.conn
+    }
+}
+
+impl Drop for StoreGuard<'_> {
+    fn drop(&mut self) {
+        // Still locked, so the numbers are told in order. A transaction cannot outlive the guard: all is committed.
+        match records::max_change_no(&self.conn) {
+            Ok(newest) => {
+                self.changes.send_if_modified(|told| {
+                    let rose = newest > *told;
+                    if rose {
+                        *told = newest;
+                    }
+                    rose
+                });
+            }
+            Err(e) => eprintln!("changes channel: {e}"),
+        }
+    }
 }
 
 impl Store {
@@ -49,14 +91,24 @@ impl Store {
         }
         // Made here when absent: a new database, or a restored backup copy (which holds none).
         db_id(&conn)?;
+        let changes = watch::Sender::new(records::max_change_no(&conn)?);
         Ok(Store {
             conn: Mutex::new(conn),
+            changes,
         })
     }
 
     /// Recovers a poisoned lock (R29). Never hold the guard across an `.await`.
-    pub fn lock(&self) -> MutexGuard<'_, Connection> {
-        self.conn.lock().unwrap_or_else(|e| e.into_inner())
+    pub fn lock(&self) -> StoreGuard<'_> {
+        StoreGuard {
+            conn: self.conn.lock().unwrap_or_else(|e| e.into_inner()),
+            changes: &self.changes,
+        }
+    }
+
+    /// The newest `change_no`; a reader that falls behind sees only the latest.
+    pub fn subscribe_changes(&self) -> watch::Receiver<i64> {
+        self.changes.subscribe()
     }
 }
 

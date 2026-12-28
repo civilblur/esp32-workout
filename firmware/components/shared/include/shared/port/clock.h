@@ -4,11 +4,13 @@
 
 namespace shared {
 
-// Wall clock (Unix seconds) and uptime.
+// Wall clock (Unix seconds, and ms where the source has them) and uptime.
 class Clock {
  public:
   virtual ~Clock() = default;
   virtual int64_t get_unix_s() const = 0;
+  // A clock that reads whole seconds only: the middle of the second it shows.
+  virtual int64_t get_unix_ms() const { return get_unix_s() * 1000 + 500; }
   virtual int64_t get_uptime_ms() const = 0;
 };
 

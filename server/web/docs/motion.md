@@ -49,7 +49,7 @@ animation filling backwards only and timed from the run's start, so what is left
 | `SbHeatMap` | The squares fill in a wave, oldest first, top to bottom |
 | `SbSelect` | The popover fades in as it opens (`short`); the phone's sheet moves as a layer does |
 | `SbLayer`, `SbConfirm` | The scrim fades in, the opaque box grows from 97 % (full screen: there at once, its body enters, and gone at once on close); closing, the box is gone at once and a closed copy's scrim fades out over the page (or over the dialog it was opened from) |
-| `SbAppShell` | The current item's marker (side menu: its fill and line) slides to the item opened, whose text turns accent as it arrives; on a resize it moves with the items at once (`data-instant`); the one-shot scan line on the first load |
+| `SbAppShell` | The current item's marker (side menu: its fill and line) slides to the item opened, whose text turns accent as it arrives; on a resize it moves with the items at once (`data-instant`) |
 | `sb-state-line` | The hover line sweeps in from the start; not on the current page's item |
 | `sb-state-layer` | The focus ring settles onto its control |
 | `SbButton`, `SbIconButton` | A press gives a little (97 %) |

@@ -4,6 +4,7 @@ use crate::error::ApiError;
 use crate::pairing::Pairing;
 use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES, MAX_PICTURE_BYTES};
 use crate::store::Store;
+use crate::stream_hub::StreamHub;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderValue, StatusCode};
@@ -19,6 +20,7 @@ pub mod pairing;
 pub mod pictures;
 pub mod records;
 pub mod stats;
+pub mod stream;
 pub mod sync;
 pub mod web;
 
@@ -28,6 +30,8 @@ pub struct AppState {
     pub clock: Arc<dyn Clock>,
     pub login_limiter: Arc<LoginLimiter>,
     pub pairing: Arc<Pairing>,
+    /// The open changes channel streams.
+    pub hub: Arc<StreamHub>,
     /// The one-time token `POST /setup` demands while no account exists; `None` once one does.
     pub setup_token: Arc<Mutex<Option<String>>>,
     /// True when the server made the token itself (so `main` prints it once); false when it came from the environment.
@@ -55,6 +59,7 @@ impl AppState {
             clock,
             login_limiter: Arc::new(LoginLimiter::new()),
             pairing: Arc::new(Pairing::new()),
+            hub: Arc::default(),
         }
     }
 }
@@ -111,6 +116,7 @@ pub fn router(state: AppState) -> Router {
             post(sync::push).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),
         )
         .route("/api/v1/changes", get(sync::changes))
+        .route("/api/v1/stream", get(stream::stream))
         .route(
             "/api/v1/records",
             post(records::write).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),

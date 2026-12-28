@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "app/model/start_plan.h"
+#include "app/service/server_clock_link.h"
 #include "app_shell/frame.h"
 #include "boot_controller.h"
 #include "boot_screen.h"
@@ -82,7 +83,10 @@ AppController::~AppController() {
   ports_.network.on_link_changed = {};
   ports_.clock.on_time_known = {};
   ports_.clock.on_clock_set = {};
+  ports_.clock.log = {};
   ports_.sync.on_status_changed = {};
+  unlink_server_clock(ports_.sync);
+  if (ports_.changes != nullptr) unlink_changes_channel(*ports_.changes, ports_.sync);
   if (screen_ != nullptr) lv_obj_delete_async(screen_);
 }
 
@@ -122,11 +126,15 @@ void AppController::start_normal() {
   };
   ports_.clock.on_clock_set = [this, alive](local_time::ClockSetBy by) {
     if (alive.expired()) return;
-    const std::string_view source = by == local_time::ClockSetBy::sntp          ? "sntp"
-                                    : by == local_time::ClockSetBy::date_header ? "date header"
-                                                                                : "system";
+    const std::string_view source = by == local_time::ClockSetBy::sntp             ? "sntp"
+                                    : by == local_time::ClockSetBy::date_header    ? "date header"
+                                    : by == local_time::ClockSetBy::workout_server ? "workout server"
+                                                                                   : "system";
     ports_.event_log.note_clock_set(source);
     log("clock: synced (" + std::string(source) + ")");
+  };
+  ports_.clock.log = [this, alive](std::string_view line) {
+    if (!alive.expired()) log(line);
   };
   ports_.clock.on_time_known = [this, alive] {
     if (alive.expired()) return;
@@ -146,7 +154,15 @@ void AppController::start_normal() {
   ports_.sync.on_status_changed = [this, alive] {
     if (!alive.expired()) apply_sync_status();
   };
+  link_server_clock(ports_.sync, ports_.clock);
   ports_.sync.start();
+  if (ports_.changes != nullptr) {
+    link_changes_channel(*ports_.changes, ports_.sync);
+    ports_.changes->log = [this, alive](std::string_view line) {
+      if (!alive.expired()) log(line);
+    };
+    ports_.changes->start();  // it connects at link up, while paired
+  }
   ports_.home_assistant.on_status_changed = [this, alive](home_assistant::HaStatus) {
     if (!alive.expired()) apply_ha_status();
   };
@@ -565,6 +581,7 @@ void AppController::apply_link(const network::WifiLink& link) {
   ports_.event_log.note_link(state);
   ports_.clock.set_link_up(state == shared::LinkState::up);
   ports_.sync.set_link_up(state == shared::LinkState::up);
+  if (ports_.changes != nullptr) ports_.changes->set_link_up(state == shared::LinkState::up);
   ha_start_.set_link_up(state == shared::LinkState::up);
   if (boot_) boot_->on_link_changed(link);
   if (settings_) settings_->refresh();  // the Wi-Fi row names the joined network

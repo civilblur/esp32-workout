@@ -245,10 +245,10 @@ test('the dashboard enters once: staggered sections, drawn lines and a wave, the
   await page.goto('/');
   await expect(heading(copy.dashboard.title)).toBeVisible();
   await settled();
-  // It moved: the page entered, its sections and lines came in, the map filled, the scan line ran once.
+  // It moved: the page entered, its sections and lines came in, the map filled.
   const motion = await recorded();
   expect(motion.entering).toEqual(expect.arrayContaining(['SbPage', 'SbHeatMap']));
-  expect(motion.started).toEqual(expect.arrayContaining(['sb-enter', 'sb-draw-x', 'sb-fade-in', 'sb-scan']));
+  expect(motion.started).toEqual(expect.arrayContaining(['sb-enter', 'sb-draw-x', 'sb-fade-in']));
   await expectCleanMotion(motion);
 
   await shot('dashboard');
@@ -562,7 +562,7 @@ test("the dumbbell's plates slide on and off as ENTERED steps, a tap mid-run sta
   await expect(dialog).toHaveCount(0);
 });
 
-test('with reduced motion nothing moves: no entrance, no draw, no marker, no scan line, no fading copy', async ({
+test('with reduced motion nothing moves: no entrance, no draw, no marker, no fading copy', async ({
   browser,
 }, info) => {
   const still = await browser.newContext({ ...info.project.use, reducedMotion: 'reduce' });
@@ -609,6 +609,5 @@ test('with reduced motion nothing moves: no entrance, no draw, no marker, no sca
     await quiet.evaluate<number>(`document.getAnimations().filter((a) => a.transitionProperty !== 'background-color').length`),
   ).toBe(0);
   await expect(quiet.locator('[data-part="marker"]:visible')).toHaveCount(0);
-  await expect(quiet.locator('[data-part="scan"]')).toHaveCount(0);
   await still.close();
 });

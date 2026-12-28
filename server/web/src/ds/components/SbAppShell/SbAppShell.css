@@ -220,28 +220,6 @@
       transition-delay: var(--sb-duration-short);
     }
 
-    /* The one-shot scan line (DESIGN-LANGUAGE "Motion", its one named exception in length): a box over the content
-       that clips a 1 px accent line running from its top to its bottom. */
-    [data-component="SbAppShell"] > [data-part="content"] {
-      position: relative;
-    }
-
-    [data-component="SbAppShell"] [data-part="scan"] {
-      position: absolute;
-      inset: 0;
-      z-index: 2;
-      overflow: clip;
-      pointer-events: none;
-    }
-
-    [data-component="SbAppShell"] [data-part="scan"]::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      /* approved-override: a hairline's 1 px */
-      border-top: 1px solid rgb(var(--sb-color-accent) / 0.6);
-      animation: sb-scan var(--sb-duration-long) var(--sb-easing-move) forwards;
-    }
   }
 }
 

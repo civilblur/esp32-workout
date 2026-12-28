@@ -15,6 +15,7 @@ constexpr std::string_view kTokenKey = "token";
 constexpr std::string_view kPairPath = "/api/v1/pair";
 constexpr std::string_view kPushPath = "/api/v1/sync";
 constexpr std::string_view kDevicePath = "/api/v1/device";
+constexpr std::string_view kStreamPath = "/api/v1/stream";
 constexpr size_t kTokenLength = 64;
 
 bool is_token(std::string_view text) {
@@ -107,6 +108,33 @@ void SyncService::sync_now() {
   begin_cycle();
 }
 
+void SyncService::note_server_changes(int64_t change_no) {
+  if (change_no <= marks_.pull_cursor) return;
+  if (is_cycle_running_) {
+    noted_change_no_ = change_no;  // the newest: compared with the cursor when the cycle ends
+    return;
+  }
+  if (is_backing_off_) return;  // the scheduled retry pulls it: notices must not end a backoff
+  sync_now();
+}
+
+void SyncService::end_offline_backoff() {
+  if (is_backing_off_ && status_.state == SyncState::offline) sync_now();
+}
+
+void SyncService::check_server_now() {
+  if (is_cycle_running_) {
+    is_check_wanted_ = true;
+    return;
+  }
+  sync_now();
+}
+
+std::optional<ChannelTarget> SyncService::get_channel_target() const {
+  if (token_.empty() || !address_ || status_.is_rejected) return std::nullopt;
+  return ChannelTarget{"ws://" + to_shown_text(*address_) + std::string(kStreamPath), token_};
+}
+
 // Token first: a failed erase changes nothing. A failed `server` write after it leaves the device unpaired at the old
 // address (fails closed: an old token never goes with a new address).
 shared::Result<void> SyncService::set_server_address(const ServerAddress& address) {
@@ -141,6 +169,7 @@ void SyncService::forget_token() {
   status_.state = SyncState::not_paired;
   status_.is_rejected = false;
   announce();
+  if (on_pairing_changed) on_pairing_changed(false);
 }
 
 void SyncService::pair(std::string_view code, std::function<void(PairResult)> on_done) {
@@ -178,6 +207,9 @@ void SyncService::finish_pair(const shared::Result<shared::HttpResponse>& reply,
   switch (judgement.result) {
     case PairResult::paired:
       log("sync: paired");
+      is_just_paired_ = true;
+      if (on_server_proof_needed) on_server_proof_needed(false);
+      hand_on_server_time(*reply, {});  // taken only while no database is known: a pairing reply names none
       stop_cycle();  // a reply for the old token must never reach the new pairing
       token_ = std::move(judgement.token);
       status_.state = SyncState::paired;
@@ -185,6 +217,7 @@ void SyncService::finish_pair(const shared::Result<shared::HttpResponse>& reply,
       failure_count_ = 0;
       db_change_count_ = 0;
       announce();
+      if (on_pairing_changed) on_pairing_changed(true);
       sync_now();
       break;
     case PairResult::wrong_code:
@@ -241,6 +274,8 @@ void SyncService::begin_cycle() {
   is_cycle_running_ = true;
   ++cycle_number_;
   cycle_db_change_count_ = 0;
+  noted_change_no_ = 0;
+  is_check_wanted_ = false;
   pull_limit_ = kPullLimit;
   batch_.clear();
   chunks_.reset();
@@ -319,7 +354,9 @@ void SyncService::on_push_reply(const shared::Result<shared::HttpResponse>& repl
   const PushJudgement judgement = judge_push(reply, marks_.db_id, batch_[count - 1].seq, count);
   switch (judgement.verdict) {
     case PushVerdict::acked: {
+      is_just_paired_ = false;
       if (const auto counts = parse_push_reply(reply->body)) {
+        hand_on_server_time(*reply, counts->db_id);
         log("sync: pushed " + std::to_string(count) + ", acked " + std::to_string(judgement.acked_seq) + ", stored " +
             std::to_string(counts->stored) + ", kept " + std::to_string(counts->kept));
         if (counts->future > 0) log("sync: " + std::to_string(counts->future) + " ahead of the server's clock");
@@ -395,6 +432,8 @@ void SyncService::on_pull_reply(const shared::Result<shared::HttpResponse>& repl
   PullJudgement judgement = judge_pull(reply, marks_.db_id, marks_.pull_cursor);
   switch (judgement.verdict) {
     case PullVerdict::page:
+      is_just_paired_ = false;
+      hand_on_server_time(*reply, judgement.page.db_id);
       db_change_count_ = 0;
       pull_limit_ = kPullLimit;
       page_record_count_ = static_cast<int32_t>(judgement.page.records.size());
@@ -489,8 +528,15 @@ void SyncService::finish_page() {
 
 // ---- Both ----
 
+void SyncService::hand_on_server_time(const shared::HttpResponse& reply, std::string_view reply_db_id) {
+  if (!marks_.db_id.empty() && reply_db_id != marks_.db_id) return;
+  if (reply.server_time_ms && on_server_time) on_server_time(*reply.server_time_ms, reply.round_trip_ms);
+}
+
 void SyncService::change_db(const std::string& db_id, std::function<void()> then) {
   ++db_change_count_;
+  // Not after a pairing: a database that changes under it may be another server at this address.
+  if (!std::exchange(is_just_paired_, false) && on_server_proof_needed) on_server_proof_needed(true);
   // Two servers answering at one address would otherwise resend the whole journal in a loop.
   if (++cycle_db_change_count_ >= 2) {
     end_cycle(SyncState::refused, "db_id_unstable");
@@ -532,17 +578,25 @@ void SyncService::reject() {
   status_.is_rejected = true;  // the token stays until a new pairing
   refresh_waiting();
   announce();
+  if (on_pairing_changed) on_pairing_changed(false);
 }
 
 void SyncService::end_cycle(SyncState state, std::string_view code) {
   stop_cycle();
   status_.state = state;
+  // A check asked for during this cycle gets its own right after, also where this one ended short: it may be the
+  // channel's after a 4401. Never noted_change_no_ there: a cursor that can't move would loop.
+  const uint32_t next_ms = is_check_wanted_ ? 0 : kCycleEveryMs;
   switch (state) {
     case SyncState::synced: {
       failure_count_ = 0;
       const journal::RecordTime now = ports_.record_time();
       if (!now.is_approximate) status_.synced_at_unix_s = now.unix_ms / 1000;
-      schedule_cycle(has_unsent_write_ ? kOwnWritePushMs : kCycleEveryMs, false);
+      if (is_check_wanted_ || noted_change_no_ > marks_.pull_cursor) {
+        schedule_cycle(0, false);
+      } else {
+        schedule_cycle(has_unsent_write_ ? kOwnWritePushMs : kCycleEveryMs, false);
+      }
       break;
     }
     case SyncState::offline: {
@@ -557,16 +611,16 @@ void SyncService::end_cycle(SyncState state, std::string_view code) {
     case SyncState::refused:
       failure_count_ = 0;
       log("sync: refused (" + std::string(code) + ")");
-      schedule_cycle(kRefusedRetryMs, true);
+      schedule_cycle(is_check_wanted_ ? 0 : kRefusedRetryMs, !is_check_wanted_);
       break;
     case SyncState::journal_full:
       // The push still works: a logged set goes at the next outbox check; the pull is tried again each cycle.
       failure_count_ = 0;
-      schedule_cycle(kCycleEveryMs, false);
+      schedule_cycle(next_ms, false);
       break;
     case SyncState::paired:  // a read-only journal: sent, not pulled
       failure_count_ = 0;
-      schedule_cycle(kCycleEveryMs, false);
+      schedule_cycle(next_ms, false);
       break;
     case SyncState::not_paired:
       break;

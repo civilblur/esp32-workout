@@ -2,6 +2,8 @@ import '@testing-library/jest-dom/vitest';
 import { act } from 'react';
 import type { MockInstance } from 'vitest';
 
+import { FakeSocket } from './fakeSocket';
+
 const LIGHT_QUERY = '(prefers-color-scheme: light)';
 const MOTION_QUERY = '(prefers-reduced-motion: no-preference)';
 const DEFAULT_WIDTH = 1280;
@@ -93,6 +95,9 @@ class TestResizeObserver implements ResizeObserver {
 
 window.ResizeObserver = TestResizeObserver;
 
+// jsdom's own would try to connect, and report the failure.
+window.WebSocket = FakeSocket as unknown as typeof WebSocket;
+
 export function setTestWidth(px: number): void {
   width = px;
   // The width provider's first render reads it, before any element is measured.
@@ -134,6 +139,7 @@ afterEach(() => {
   window.innerWidth = DEFAULT_WIDTH;
   mediaListeners.clear();
   resizeObservers.clear();
+  FakeSocket.made = [];
   localStorage.clear();
   if (calls.length > 0) {
     throw new Error(`console.error was called:\n${calls.map((call) => call.map(String).join(' ')).join('\n')}`);
