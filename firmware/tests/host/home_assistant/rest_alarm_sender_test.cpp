@@ -213,15 +213,6 @@ TEST_CASE("rest_alarm: the speaker's media_stop follows Alarm stops after") {
   }
 }
 
-TEST_CASE("rest_alarm: never sends no media_stop") {
-  Rig rig;
-  rig.rest_over(make_settings(HaRestAlarm::speaker), "set-1 1000", 0, 0);
-  rig.answer(0);
-  rig.content_id = kAnnounceId;
-  rig.scheduler.advance_ms(10 * 60'000);
-  CHECK(rig.connection.posts.size() == 1);
-}
-
 TEST_CASE("rest_alarm: media_stop only while the announcement plays, and only connected") {
   Rig rig;
   rig.rest_over(make_settings(HaRestAlarm::speaker), "set-1 1000", 0, 10);

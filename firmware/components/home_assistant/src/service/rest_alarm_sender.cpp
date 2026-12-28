@@ -94,7 +94,7 @@ void RestAlarmSender::send(const HaSettings& settings, std::string_view message,
 // Alarm stops after: counted from the announcement's start (Home Assistant's answer).
 void RestAlarmSender::post_stop(std::string player_id, int32_t stop_s) {
   const uint32_t generation = ++stop_generation_;
-  if (stop_s <= 0) return;  // Never: a tap on the player, or the message's own end
+  if (stop_s <= 0) return;  // never given (Alarm stops after is 5, 10 or 30 s); the message's own end then
   scheduler_.post_delayed_job(
       static_cast<uint32_t>(stop_s) * 1000U,
       [this, alive = std::weak_ptr<bool>(alive_), generation, player_id = std::move(player_id)] {

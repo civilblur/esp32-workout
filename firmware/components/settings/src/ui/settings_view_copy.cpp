@@ -20,9 +20,8 @@ std::string get_days_text(int32_t days) {
   return days == 1 ? get_text(CopyId::unit_day) : format_text(CopyId::unit_days, std::to_string(days));
 }
 
-// Alarm stops after's value: 5 s, 10 s, 30 s or Never.
+// Alarm stops after's value: 5 s, 10 s or 30 s.
 std::string get_rest_alarm_stop_text(int32_t stop_s) {
-  if (stop_s == history::kRestAlarmStopNever) return get_text(CopyId::never);
   return format_text(CopyId::unit_seconds, std::to_string(stop_s));
 }
 

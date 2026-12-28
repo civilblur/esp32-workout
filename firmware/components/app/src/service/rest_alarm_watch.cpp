@@ -43,8 +43,7 @@ void RestAlarmWatch::check() {
   const int64_t late_ms = now_ms - rest->ends_at_ms;
   if (late_ms > home_assistant::kRestAlarmLateMs) return;  // seen too late: a restart, the clock set
   const int32_t stop_s = state.settings.rest_alarm_stop_s;
-  ports_.screen.start_alert_wake(stop_s == history::kRestAlarmStopNever ? display::kAlertUntilTouch
-                                                                         : int64_t{stop_s} * 1000);
+  ports_.screen.start_alert_wake(int64_t{stop_s} * 1000);
   if (ports_.log) ports_.log("rest alarm: the rest ran out");
   // Past the routine's last planned set, the speaker or the phone would name a set the routine doesn't have.
   if (ports_.sender == nullptr || !rest->has_next) return;

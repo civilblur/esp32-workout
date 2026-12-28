@@ -5,7 +5,7 @@ import { resetServerClockForTest } from '../../../model/serverClock';
 import { fakeAudio } from '../settings/fakeAudio.test-helper';
 import { getAudioContext, resetAudioContextForTest } from '../settings/sounds';
 import { useAudioUnlock } from './useAudioUnlock';
-import { EXTEND_MS, useRestAlarm } from './useRestAlarm';
+import { useRestAlarm } from './useRestAlarm';
 
 const NOW = 1_000_000;
 
@@ -212,48 +212,4 @@ test('a tap or a key while it rings stops it; one before the end does nothing to
   alarm(NOW, 'chime', 10);
   act(() => void fireEvent.keyDown(document.body, { key: 'a' }));
   expect(keyed.voices().every((v) => v.cancelled)).toBe(true);
-});
-
-test('never: it rings on, set ahead a stretch at a time, until a tap', () => {
-  const audio = stubAudio();
-  getAudioContext();
-  alarm(NOW + 1000, 'pulse', 0);
-  // 1.25 s apart, two tones a sound: 120 s ahead, then more before it runs out.
-  const sounds = () => audio.voices().filter((v) => !v.cancelled).length / 2;
-  expect(sounds()).toBe(96);
-  audio.context.currentTime = 10 + 60;
-  act(() => void vi.advanceTimersByTime(EXTEND_MS));
-  expect(sounds()).toBe(192);
-  act(() => void fireEvent.pointerDown(document.body));
-  expect(sounds()).toBe(0);
-  audio.context.currentTime = 10 + 400;
-  act(() => void vi.advanceTimersByTime(EXTEND_MS * 4));
-  expect(sounds()).toBe(0);
-});
-
-test('never, with a long rest: the first stretch is set at once, not left to a timer a hidden tab may hold back', () => {
-  const audio = stubAudio();
-  getAudioContext();
-  alarm(NOW + 200_000, 'pulse', 0);
-  const voices = audio.voices().filter((v) => !v.cancelled);
-  expect(voices.length / 2).toBe(96);
-  // Sound times count from the clock's 10 s at the start.
-  expect(Math.min(...starts(voices))).toBeCloseTo(200);
-});
-
-test('never, with a late timer: what it sets next starts from now, on the beat, never in the past', () => {
-  const audio = stubAudio();
-  getAudioContext();
-  alarm(NOW + 1000, 'pulse', 0);
-  const before = audio.voices().length;
-  // The tab was held back far past the stretch set: 11 + 120 s is long gone.
-  audio.context.currentTime = 500;
-  act(() => void vi.advanceTimersByTime(EXTEND_MS));
-  const added = audio.voices().slice(before);
-  expect(added.length).toBeGreaterThan(0);
-  // Sound times count from the clock's 10 s at the start: now is 490 on them, the first sound was at 1.
-  const first = Math.min(...starts(added));
-  expect(first).toBeCloseTo(491);
-  // On the beat: a whole number of 1.25 s periods after the first sound.
-  expect(((first - 1) / 1.25) % 1).toBeCloseTo(0);
 });

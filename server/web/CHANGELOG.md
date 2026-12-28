@@ -12,6 +12,10 @@
 
 ### Removed
 
+- ALARM STOPS AFTER's `Never` (owner 2026-12-28: "the never should not be an option"): 5 s, 10 s or 30 s only; a stored
+  `rest_alarm_stop_s` of 0 reads as 10, like any value the web does not know, and is written back as it was until
+  another stop is picked. `REST_ALARM_STOPS` is `[5, 10, 30]`; the ring-until-tapped path (`EXTEND_MS`) is gone.
+
 - The session form's "The screen may sleep. Open the app at its https:// address to keep it on." (owner 2026-12-27:
   run locally over HTTP it kept nagging). The wake lock is still held where the browser allows it.
 

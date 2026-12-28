@@ -19,7 +19,7 @@ The first rule that applies (spec 6b, esp32-music-display's order):
 2. The reference light off at night with *Screen off when the light is off*, outside the wake window: off.
 3. The screen timeout has run out, outside the wake window: off. With a presence sensor it never runs while someone is
    there; presence unknown: from the last touch, or from when presence became unknown while lit.
-4. An alert wake, until a touch or its length: the brightness, never dimmed (not the followed level). A rest's end lasts Alarm stops after (5, 10 or 30 s; Never: until a touch; `settings.rest_alarm_stop_s`), a banner 30 s. Before task 6c-6b every alert lasted 30 s.
+4. An alert wake, until a touch or its length: the brightness, never dimmed (not the followed level). A rest's end lasts Alarm stops after (5, 10 or 30 s; `settings.rest_alarm_stop_s`; no Never since 2026-12-28), a banner 30 s. Before task 6c-6b every alert lasted 30 s.
 5. Auto-dim: the dimmed level of the level below, faded over 60 s.
 6. The level light follow gives, or the brightness with no reference light or none reported yet.
 
@@ -106,7 +106,7 @@ Whether someone is in the room, from the presence sensor: a binary sensor with d
 - **Arrival:** turning occupied (from vacant or unknown, not when sent again) counts as a touch for the screen timeout,
   so the screen wakes. Where auto-dim applies and there was no touch for DIM AFTER, it wakes dimmed. Not in the sleep
   hours unless STAY ON WHILE SOMEONE IS THERE, and not while the light keeps the screen off.
-- **Alert in a vacant room:** the alert wake lights the screen (the brightness until a touch or its length; a vacant room still turns the screen off after the 30 s wake window, so Never lasts at most that there).
+- **Alert in a vacant room:** the alert wake lights the screen (the brightness until a touch or its length; a vacant room still turns the screen off after the 30 s wake window).
 - **STAY ON WHILE SOMEONE IS THERE:** the sleep hours give way while the sensor says someone is there (default off).
 
 ## Sent again and Home Assistant's status

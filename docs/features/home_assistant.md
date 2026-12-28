@@ -94,7 +94,7 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   `/api/services/notify/<redacted>`); Speaker → `POST /api/services/media_player/play_media` on the Media player with
   `media_content_id` `media-source://tts/<voice>?message=<the message, percent-encoded>`, `media_content_type` music,
   `announce` true (a player that supports announce pauses the music and resumes it). After Alarm stops after
-  (`settings.rest_alarm_stop_s`: 5, 10, 30 s; Never: none) `media_player.media_stop` goes only if the player's
+  (`settings.rest_alarm_stop_s`: 5, 10 or 30 s) `media_player.media_stop` goes only if the player's
   `media_content_id` (HaMediaSource's watch) is still a tts one (`media-source://tts/…` or `…/api/tts_proxy/…`) and
   Home Assistant is still connected. Once per rest (its set and end); never after a routine session's last planned
   set (the message would name a set the routine doesn't have; the alert wake still ends that rest; a session without

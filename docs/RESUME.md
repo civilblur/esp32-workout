@@ -85,8 +85,7 @@ map, session log, the dashboard's NEXT icon at 43 px).
 
 👉 From 6c: (a) with the sleep schedule off, a reminder goes out just after local midnight; a morning hour would need a
 new setting. (b) Undoing a session's only set and logging again counts as a new session, so auto workout music runs
-again. (c) With ALARM STOPS AFTER = Never in an empty room, the screen still goes dark after 30 s (presence wins).
-(d) Auto workout music is not retried when Home Assistant is down at the first set (keep?).
+again. (c) answered 2026-12-28: ALARM STOPS AFTER has no Never any more. (d) Auto workout music is not retried when Home Assistant is down at the first set (keep?).
 
 👉 Screen (`docs/features/display.md` → "For the owner"): light off turns the screen off only at night?; keep the
 light's last level however long Home Assistant is gone?; with Never, a vacant room goes dark after 30 s?; `OFF` / `ON`

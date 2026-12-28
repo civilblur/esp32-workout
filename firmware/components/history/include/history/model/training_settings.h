@@ -10,10 +10,10 @@
 
 namespace history {
 
-// GLOSSARY "Alarm stops after": the values `rest_alarm_stop_s` may hold, in the stepper's order (0, Never, last).
-inline constexpr std::array<int32_t, 4> kRestAlarmStopValues{5, 10, 30, 0};
+// GLOSSARY "Alarm stops after": the values `rest_alarm_stop_s` may hold, in the stepper's order. No Never (owner
+// 2026-12-28: "the never should not be an option"): a stored 0, the old Never, is unknown and reads 10.
+inline constexpr std::array<int32_t, 3> kRestAlarmStopValues{5, 10, 30};
 inline constexpr int32_t kRestAlarmStopDefaultS = 10;
-inline constexpr int32_t kRestAlarmStopNever = 0;  // until a tap
 
 // GLOSSARY "Training settings": the `settings` record.
 struct TrainingSettings {
