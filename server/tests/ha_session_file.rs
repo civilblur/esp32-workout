@@ -5,9 +5,10 @@ use std::collections::HashMap;
 use std::path::Path;
 use workoutd::config::Config;
 use workoutd::error::StoreError;
+use workoutd::ha::address::AddressPolicy;
 use workoutd::ha::secret::Secret;
 use workoutd::ha::session_file::{HaSessionFile, erase, read, write};
-use workoutd::ha::url::normalize_ha_url;
+use workoutd::ha::url::{normalize_ha_url, normalize_ha_url_for};
 use workoutd::ha::{HaEnvLogin, StartupChoice, startup_choice};
 use workoutd::seed::ensure_seeded;
 use workoutd::store::Store;
@@ -51,6 +52,42 @@ fn urls_are_normalised() {
     for input in ["", "   ", "/", "ftp://x", "http://", "https:///", "ws://ha"] {
         assert!(normalize_ha_url(input).is_err(), "{input:?}");
     }
+}
+
+#[test]
+fn urls_at_refused_addresses_are_refused() {
+    for input in [
+        "http://127.0.0.1:8123",
+        "127.0.0.1",
+        "http://127.1:8123",
+        "http://169.254.169.254",
+        "http://[::1]:8123",
+        "http://[::ffff:127.0.0.1]",
+        "http://[::ffff:169.254.169.254]:8123",
+        "http://0.0.0.0",
+        "http://[::]:8123",
+        "http://224.0.0.251:8123",
+        "http://255.255.255.255",
+        "http://[fe80::1]:8123",
+        "http://[ff02::1]:8123",
+    ] {
+        assert!(normalize_ha_url(input).is_err(), "{input:?}");
+    }
+    for (input, url) in [
+        ("192.168.1.20", "http://192.168.1.20:8123"),
+        ("http://10.0.0.5:8123", "http://10.0.0.5:8123"),
+        ("172.16.0.1", "http://172.16.0.1:8123"),
+        ("https://[fc00::1]", "https://[fc00::1]"),
+        ("https://93.184.216.34", "https://93.184.216.34"),
+    ] {
+        assert_eq!(normalize_ha_url(input).unwrap(), url, "{input:?}");
+    }
+    // The test escape allows loopback only.
+    let tests = AddressPolicy::loopback_for_tests();
+    assert!(normalize_ha_url_for("http://127.0.0.1:8123", tests).is_ok());
+    assert!(normalize_ha_url_for("http://[::1]:8123", tests).is_ok());
+    assert!(normalize_ha_url_for("http://169.254.169.254", tests).is_err());
+    assert!(normalize_ha_url_for("http://0.0.0.0", tests).is_err());
 }
 
 #[test]

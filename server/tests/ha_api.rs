@@ -73,7 +73,10 @@ async fn start(script: Script, logged_in: bool) -> Ha {
         session_file::write(&dir, &session).unwrap();
     }
     let mut app = TestApp::new();
-    app.state = app.state.clone().with_ha(HaState::new(Some(dir), None));
+    app.state = app
+        .state
+        .clone()
+        .with_ha(HaState::new(Some(dir), None).allowing_loopback_for_tests());
     let mut r = rec(
         "ha_settings",
         &seed_id("ha_settings", "main"),

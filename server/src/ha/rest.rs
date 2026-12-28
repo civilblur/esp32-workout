@@ -134,9 +134,17 @@ fn refused(status: reqwest::StatusCode) -> HaCallError {
     }
 }
 
-/// A request that got no answer: `Timeout` after 10 s, else `Unreachable`. Logged as a kind only (no URL).
+/// A request that got no answer: `Timeout` after 10 s, else `Unreachable`; a name that resolves to a refused address
+/// is refused before it is sent (`status` 0). Logged as a kind only (no URL, no address).
 fn call_error(e: reqwest::Error) -> HaCallError {
     let e = e.without_url();
+    if crate::ha::address::is_not_allowed(&e) {
+        log::line("request refused: address not allowed");
+        return HaCallError::Refused {
+            status: 0,
+            reason: "address not allowed".into(),
+        };
+    }
     if e.is_timeout() {
         log::line("request failed: timed out");
         return HaCallError::Timeout;

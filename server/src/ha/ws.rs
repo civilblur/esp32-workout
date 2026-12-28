@@ -2,6 +2,7 @@
 //! messages, opening and authenticating a socket, and one live socket's subscription and ping state. The access token
 //! travels only in the `auth` message, never in the URL. The connection task (`client.rs`) decides what to do.
 
+use crate::ha::address::{self, AddressPolicy, ResolveError, literal_ip};
 use crate::ha::entities::EntityTable;
 use crate::ha::log;
 use crate::ha::login::REQUEST_TIMEOUT;
@@ -9,6 +10,7 @@ use crate::ha::secret::Secret;
 use crate::ha::session_file::HaSessionFile;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
+use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::time::{Instant, timeout};
@@ -26,6 +28,8 @@ pub(crate) type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 pub(crate) enum OpenError {
     Unreachable,
     AuthInvalid,
+    /// The host is, or resolves to, an address Home Assistant can't be at (`address.rs`): nothing was sent.
+    NotAllowed,
 }
 
 /// `http(s)://host:port/base` → `ws(s)://host:port/base/api/websocket`. `None` for any other scheme.
@@ -163,25 +167,18 @@ impl Live {
 }
 
 /// Opens the socket and authenticates: `auth_required` → `auth` → `auth_ok` / `auth_invalid`, each step within the
-/// request timeout.
-pub(crate) async fn open(session: &HaSessionFile) -> Result<Socket, OpenError> {
+/// request timeout. The host is checked as the HTTP client checks it (`address.rs`), and the socket goes to an address
+/// that was checked.
+pub(crate) async fn open(
+    session: &HaSessionFile,
+    addresses: AddressPolicy,
+) -> Result<Socket, OpenError> {
     let Some(url) = websocket_url(&session.url) else {
         return Err(OpenError::Unreachable);
     };
-    let config = WebSocketConfig::default()
-        .max_message_size(Some(MAX_MESSAGE_BYTES))
-        .max_frame_size(Some(MAX_MESSAGE_BYTES));
-    let connected = timeout(
-        REQUEST_TIMEOUT,
-        tokio_tungstenite::connect_async_with_config(url.as_str(), Some(config), false),
-    )
-    .await;
-    let mut socket = match connected {
-        Ok(Ok((socket, _))) => socket,
-        Ok(Err(e)) => {
-            log::line(&format!("socket not opened: {}", ws_error_kind(&e)));
-            return Err(OpenError::Unreachable);
-        }
+    let mut socket = match timeout(REQUEST_TIMEOUT, connect(&url, addresses)).await {
+        Ok(Ok(socket)) => socket,
+        Ok(Err(e)) => return Err(e),
         Err(_) => {
             log::line("socket not opened: timed out");
             return Err(OpenError::Unreachable);
@@ -207,6 +204,54 @@ pub(crate) async fn open(session: &HaSessionFile) -> Result<Socket, OpenError> {
             Err(OpenError::Unreachable)
         }
     }
+}
+
+/// Resolves the host through the address check, connects a TCP stream to the first checked address that answers, and
+/// opens the WebSocket on it: TLS and its server name use the URL's own host, and tokio-tungstenite never resolves
+/// the name itself.
+async fn connect(url: &str, addresses: AddressPolicy) -> Result<Socket, OpenError> {
+    let parsed = reqwest::Url::parse(url).map_err(|_| OpenError::Unreachable)?;
+    let (Some(host), Some(port)) = (parsed.host_str(), parsed.port_or_known_default()) else {
+        return Err(OpenError::Unreachable);
+    };
+    let targets = match literal_ip(&parsed) {
+        Some(ip) if addresses.allows(ip) => vec![SocketAddr::new(ip, port)],
+        Some(_) => Err(not_allowed())?,
+        None => match address::resolve(host, port, addresses).await {
+            Ok(targets) => targets,
+            Err(ResolveError::NotAllowed) => Err(not_allowed())?,
+            Err(ResolveError::Failed(_)) => {
+                log::line("socket not opened: name not resolved");
+                return Err(OpenError::Unreachable);
+            }
+        },
+    };
+    let mut stream = None;
+    for target in targets {
+        if let Ok(s) = TcpStream::connect(target).await {
+            stream = Some(s);
+            break;
+        }
+    }
+    let Some(stream) = stream else {
+        log::line("socket not opened: can't connect");
+        return Err(OpenError::Unreachable);
+    };
+    let config = WebSocketConfig::default()
+        .max_message_size(Some(MAX_MESSAGE_BYTES))
+        .max_frame_size(Some(MAX_MESSAGE_BYTES));
+    match tokio_tungstenite::client_async_tls_with_config(url, stream, Some(config), None).await {
+        Ok((socket, _)) => Ok(socket),
+        Err(e) => {
+            log::line(&format!("socket not opened: {}", ws_error_kind(&e)));
+            Err(OpenError::Unreachable)
+        }
+    }
+}
+
+fn not_allowed() -> OpenError {
+    log::line("socket not opened: address not allowed");
+    OpenError::NotAllowed
 }
 
 /// The next message during the auth, within the request timeout.
