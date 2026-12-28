@@ -10,8 +10,8 @@ Opening the port restarts the board (macOS, the USB bridge), so every run starts
 first tap lands on HOME or the Wi-Fi list. Steps
 (each one argument):
   watch <s>           read the log for s seconds, printing the lines that matter
-  wifi-wait <s>       wait up to s seconds for `wifi: connected` (the board's saved network); else `skipped: no Wi-Fi
-                      on the board`, and the run carries on
+  wifi-wait <s>       wait up to s seconds for `network: connected` (the board's saved network); else `skipped: no
+                      Wi-Fi on the board`, and the run carries on
   watch-net <s>, refresh, qr-url, http-get <path>, http-post <path> @<file>
                       need Wi-Fi: without a link they print `skipped: no Wi-Fi on the board` and the run carries on
   qr-url              (test builds) the phone setup page's address with its setup token; the run keeps both for:
@@ -74,7 +74,10 @@ SHOWN_KEYS = ("serial:", "app: wifi:", "network:", "saved Wi-Fi", "app started",
               "before the display started", "log-dump:", "app: clock:",
               "http:", "sntp:")
 DUMP_END = "log-dump: end"  # logbook::print_log_dump's last line
-WIFI_LINE = re.compile(r"\bwifi: (connected|joining|no saved|wrong password|unreachable|off)")
+# The network adapter's link lines (`network: connected, address …`), and the older `wifi:` ones.
+LINK_UP = ("network: connected", "wifi: connected")
+WIFI_LINE = re.compile(r"\b(?:wifi: (connected|joining|no saved|wrong password|unreachable|off)"
+                       r"|network: (connected|joining|disconnected|left the network|Wi-Fi off))")
 # Where a line names a Wi-Fi network: the adapter's quoted join, the app's link lines, ESP-IDF's own connect line.
 NETWORK_NAME_PATTERNS = (
     re.compile(r'network: joining "([^"]*)"'),
@@ -227,7 +230,7 @@ class Session:
         self.lines.append(text)
         match = WIFI_LINE.search(text)
         if match:
-            self.has_link = match.group(1) == "connected"
+            self.has_link = "connected" in match.groups()
         elif START_LINE in text or "reset reason:" in text:
             self.has_link = False
         if any(key in text for key in SHOWN_KEYS):
@@ -330,8 +333,8 @@ class Session:
             self.pump(seconds)
             return True
         if word == "wifi-wait":
-            if self.has_link or self.wait_for("wifi: connected", seconds) is not None:
-                self.say(f"{self.redactor.label(step)}: wifi: connected")
+            if self.has_link or self.wait_for(LINK_UP, seconds) is not None:
+                self.say(f"{self.redactor.label(step)}: network: connected")
             else:
                 self.skip(step)
             return True

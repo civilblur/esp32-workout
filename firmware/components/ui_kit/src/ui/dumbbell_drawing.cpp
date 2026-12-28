@@ -73,7 +73,9 @@ int32_t get_label_width(const std::string& words) {
 }
 
 // The handle bracket's words, centred under the grip, without the label role's tracking (as the weights): with it,
-// HANDLE 12.75 KG would be wider than the room between the plates.
+// HANDLE 12.75 KG would be wider than the room between the plates. Handles stop at 10 kg in 0.25 kg steps
+// (equipment_draft.cpp, the web's HANDLE_MAX_G), so the widest, HANDLE 9.75 KG (about 95 px of the about 111 free),
+// stays clear of them; decode_handle and plan_dumbbell take up to 100 kg, so a higher cap needs this checked again.
 lv_obj_t* add_handle_label(lv_obj_t* drawing, const std::string& words) {
   lv_obj_t* label = text(drawing, Role::label, words);
   lv_obj_set_style_text_letter_space(label, 0, 0);
