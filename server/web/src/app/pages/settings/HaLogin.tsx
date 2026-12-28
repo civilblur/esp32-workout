@@ -7,8 +7,9 @@ import { useState, type FormEvent } from 'react';
 
 import { SbBox, SbButton, SbConfirm, SbField, SbText, useSbWidth } from '../../../ds';
 import type { HaStatusReply } from '../../../api/types';
-import { useHaApi } from '../../context';
+import { useHaApi, useNow } from '../../context';
 import { copy } from '../../copy';
+import { formatTime } from '../../dates';
 import { OfflineNotice, Warning } from '../../ServerBanner';
 import { codeOf } from './failureText';
 import { canRetry, codeLine, envRefusal, loginLine, type LoginLine } from './haText';
@@ -43,6 +44,7 @@ function StatusReadout({ status }: { status: HaStatusReply['status'] }) {
 
 export function HaLogin({ state }: { state: HaStatusState }) {
   const ha = useHaApi();
+  const now = useNow();
   const phone = useSbWidth() === 'phone';
   const { reply } = state;
   const [step, setStep] = useState<'form' | 'code'>('form');
@@ -58,6 +60,8 @@ export function HaLogin({ state }: { state: HaStatusState }) {
   const [logoutProblem, setLogoutProblem] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [retryProblem, setRetryProblem] = useState<string | null>(null);
+  /** When the last TRY AGAIN ended: said under the button while Home Assistant is still away. */
+  const [triedAt, setTriedAt] = useState<number | null>(null);
 
   // The status never came: say so, with RETRY; nothing else can be shown.
   if (!reply) return state.failed ? <OfflineNotice onRetry={() => void state.reload()} /> : null;
@@ -146,8 +150,10 @@ export function HaLogin({ state }: { state: HaStatusState }) {
     if (retrying) return;
     setRetrying(true);
     setRetryProblem(null);
+    setTriedAt(null);
     try {
       await ha.retry();
+      setTriedAt(now());
     } catch (error) {
       setRetryProblem(codeOf(error) === 'offline' ? copy.login.offline : copy.settings.failed);
     } finally {
@@ -211,7 +217,7 @@ export function HaLogin({ state }: { state: HaStatusState }) {
             </SbText>
           </SbBox>
         )}
-        {canRetry(reply) && (
+        {canRetry(reply) && !state.failed && (
           <SbBox direction="column" gap="2xs" className="items-start">
             {/* 10rem, so TRYING… keeps its place. */}
             <SbButton
@@ -222,6 +228,11 @@ export function HaLogin({ state }: { state: HaStatusState }) {
               className="min-w-[10rem]"
             />
             {retryProblem && <Warning>{retryProblem}</Warning>}
+            {!retrying && !retryProblem && triedAt !== null && (
+              <SbText variant="body" tone="description" role="status" className="tabular-nums">
+                {words.stillOff(formatTime(triedAt))}
+              </SbText>
+            )}
           </SbBox>
         )}
         {logoutProblem && <Warning>{logoutProblem}</Warning>}

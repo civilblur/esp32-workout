@@ -69,12 +69,15 @@ export function envRefusal(code: string): { reason: string; fix: string } {
   return { reason, fix: words.envFixRestart };
 }
 
-/** Env login refusals TRY AGAIN can't help with: they need the server's settings changed. */
-const NEEDS_THE_SETTINGS = new Set(['bad_url', 'two_factor']);
+/**
+ * Env login failures TRY AGAIN can't help with: their fix line says to change the server's settings (and a wrong login
+ * tried again only brings Home Assistant's IP ban nearer).
+ */
+const NEEDS_THE_SETTINGS = new Set(['bad_url', 'two_factor', 'wrong_login', 'user_not_allowed', 'tls_untrusted']);
 
 /**
- * Whether HOME ASSISTANT offers TRY AGAIN: unreachable, or the env login refused in a way Home Assistant's side may have
- * fixed meanwhile (a firewall opened, the user's password changed back). Never while connected.
+ * Whether HOME ASSISTANT offers TRY AGAIN: unreachable, or the env login failed in a way that may pass by itself (Home
+ * Assistant blocked or down, the login not saved, Home Assistant refusing for its own reason). Never while connected.
  */
 export function canRetry(reply: HaStatusReply): boolean {
   if (reply.status === 'connected') return false;

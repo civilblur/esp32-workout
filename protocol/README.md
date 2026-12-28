@@ -307,8 +307,8 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   answers at once unless connected, never waits more than 10 s, and is dropped unsent when its caller gave up.
 - **TRY AGAIN** (`POST /api/v1/ha/retry`, web session only, checked again just before anything is sent and before
   the reply): tries to reach Home Assistant now, its backoff reset. The env login runs at once: its backoff after
-  `ha_unreachable` is cut short, and after a refusal it runs once more (`two_factor` and `bad_url` included: the page
-  doesn't offer it there). With a session file and `unreachable`, the connection task connects at once (a parked
+  `ha_unreachable` is cut short, and after a refusal it runs once more (whatever the refusal; the page offers it only for
+  `ha_unreachable`, `save_failed` and `ha_refused`, the others need the server's settings changed). With a session file and `unreachable`, the connection task connects at once (a parked
   task too). `result` `tried`: an attempt started; `running`: one was already on its way, nothing more started;
   `nothing`: nothing to try (connected, or logged out with no env login). The reply comes once that attempt ended,
   or after 15 s; the page then reads the status. At most one attempt starts per 5 s: a second TRY AGAIN within them
