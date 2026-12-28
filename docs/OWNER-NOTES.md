@@ -129,3 +129,4 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   still wins, an empty room stays dark). The sleep schedule stays a display setting.
 - 2026-12-28: "the never should not be an option": ALARM STOPS AFTER offers 5, 10 (default) and 30 s only, on the
   board and the web. A stored 0 (the old "Never") reads as 10, like any other unknown value.
+- 2026-12-28: "jrn is more important so don't restart without their permission, there are time they cannot answer either when eg their session runs out." Colima/Docker is shared with the jrn repo sessions: never restart Colima or touch shared Docker without a fresh ok from the jrn sessions (jrn dev and jrn subdev) at that moment; no answer means no restart, and never block their queue jobs waiting for one.
