@@ -135,10 +135,10 @@ On this board never erase NVS, run `erase-user-data` or `journal-init`, or log H
 
 Owner proofs, on the board:
 
-👉 Settings → HOME ASSISTANT → `Music player`: pick your player, then play from MUSIC.
+👉 Settings → HOME ASSISTANT → `Media player`: pick your player, then play from MUSIC.
 👉 Settings → HOME ASSISTANT → `Trigger buttons`: add the button that runs your workout playlist script, turn its
 `Workout music` on, and run it from the session screen.
-👉 Settings → HOME ASSISTANT → `Notify`: pick the notify action.
+👉 Settings → HOME ASSISTANT → `Notify action`: pick the notify action.
 👉 `Rest alarm on Home Assistant`: pick NOTIFY or SPEAKER (with a voice) and tap SEND TEST.
 👉 Server down (D3): stop it yourself (`docker compose -f server/compose.yaml stop workoutd`), check that music, the
 triggers and the screen still work, then `docker compose -f server/compose.yaml start workoutd`.
