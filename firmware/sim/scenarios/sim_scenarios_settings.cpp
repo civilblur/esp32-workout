@@ -20,9 +20,10 @@
 //   settings.wifi.password    JOIN ANOTHER NETWORK, a refused password, then the right one
 //   settings.wifi.failed      a saved network that does not join; a forget that cannot be written
 //   settings.rotation         SCREEN's last row, Screen rotation, at 0°; settings.rotation_90, _180, _270 turned
-//   settings.rotation_persists  180° at once (the list keeps its place), before the boot screen after a restart, back
+//   settings.rotation_persists  180° at once (the list keeps its place), before the boot screen after a restart
 //   home.rotation_90, home.rotation_180  HOME turned, as the panel shows it
-//   walk settings.rotation_touch  the finger taps the picture turned 90° where it shows: 270°, then 0°
+//   walk settings.rotation_touch  the finger taps the turned picture where it shows: 270° (at 90°), 180° (at
+//                             270°), then Sleep (at 180°) opens its page
 #include <algorithm>
 #include <optional>
 #include <string>
@@ -255,10 +256,23 @@ void open_home_rotated(int32_t rotation_deg) {
   expect(get_rotation() == static_cast<lv_display_rotation_t>(rotation_deg / 90), "HOME is not turned");
 }
 
+// The tap before turned the screen: the screen service logged it and LVGL turns this way now.
+SimStep make_turned_check(int32_t rotation_deg) {
+  return {.run =
+              [rotation_deg] {
+                const std::string line = "screen: rotation " + std::to_string(rotation_deg);
+                expect(std::ranges::count(get_sim_app_log(), line) == 1, "no '" + line + "'");
+                expect(get_rotation() == static_cast<lv_display_rotation_t>(rotation_deg / 90), "not turned");
+              },
+          .wait_ms = 0};
+}
+
 std::vector<SimStep> make_rotation_touch_walk() {
-  return {{.tap_text = "270°", .expect_log = "screen: rotation 270", .shot = "rotation-270.png"},
-          {.tap_text = "0°", .expect_log = "screen: rotation 0", .shot = "rotation-0.png"},
-          {.tap_text = "Sleep", .expect_text = "Off from", .shot = "sleep-page.png"}};
+  return {{.tap_text = "270°", .shot = "rotation-270.png"},
+          make_turned_check(270),
+          {.tap_text = "180°", .shot = "rotation-180.png"},
+          make_turned_check(180),
+          {.tap_text = "Sleep", .expect_text = "Sleep schedule", .shot = "sleep-page-180.png"}};
 }
 
 void open_about() {
