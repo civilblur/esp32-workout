@@ -42,8 +42,9 @@ DumbbellView make_dumbbell_view(const DumbbellPlan& plan, const Handle& handle, 
                        ? format_word(CopyId::each_side_bare, {side_kg})
                        : format_word(CopyId::each_side, {side_kg, join_plates(plan.ideal.side_plates_g)});
 
+  const std::string handle_kg = exercises::to_kg_text(plan.handle_g);
   view.drawing.handle_g = plan.handle_g;
-  view.drawing.handle_label = exercises::to_kg_text(plan.handle_g);
+  view.drawing.handle_label = format_word(CopyId::handle_weight, {handle_kg});
   for (const int32_t plate_g : plan.ideal.side_plates_g) {
     const bool is_missing = std::ranges::any_of(plan.shortages,
                                                 [plate_g](const PlateShortage& shortage) {
@@ -53,7 +54,7 @@ DumbbellView make_dumbbell_view(const DumbbellPlan& plan, const Handle& handle, 
   }
 
   view.handle_label = get_word(CopyId::handle);
-  view.handle = format_word(CopyId::handle_detail, {handle.name, view.drawing.handle_label});
+  view.handle = format_word(CopyId::handle_detail, {handle.name, handle_kg});
   view.dumbbells_label = get_word(CopyId::dumbbells);
   view.dumbbells = std::to_string(dumbbells);
 

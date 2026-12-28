@@ -249,6 +249,8 @@ COPY(nearest_you_can_load, "Nearest you can load", "Nearest you can load", "Near
 COPY(use_weight, "Use {0} kg", "Use {0} kg", "Use {0} kg")
 COPY(short_of_plates, "Short of {0} kg plates: need {1}, you own {2}", "Short of {0} kg plates: need {1}, you own {2}", "Short of {0} kg plates: need {1}, you own {2}")
 COPY(handle_detail, "{0}, {1} kg", "{0}, {1} kg", "{0}, {1} kg")
+// The dumbbell drawing's handle bracket, under the grip ({0}: the handle's weight; GLOSSARY "Dumbbell view").
+COPY(handle_weight, "Handle {0} kg", "Handle {0} kg", "Handle {0} kg")
 COPY(other_detail, "{0} kg · {1} each side", "{0} kg · {1} each side", "{0} kg · {1} each side")
 COPY(other_detail_bare, "{0} kg · handle only", "{0} kg · handle only", "{0} kg · handle only")
 COPY(no_handle, "Add your handles and weight plates in Settings", "Add your handles and weight plates in Settings", "Add your handles and weight plates in Settings")

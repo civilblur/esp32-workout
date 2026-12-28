@@ -28,7 +28,7 @@ TEST_CASE("dumbbell_view: the mockup's 8 kg") {
   REQUIRE(view.drawing.side.size() == 3);
   CHECK(view.drawing.side[0].label == "2.5");
   CHECK_FALSE(view.drawing.side[1].is_missing);
-  CHECK(view.drawing.handle_label == "1.25");
+  CHECK(view.drawing.handle_label == "Handle 1.25 kg");
   CHECK(view.handle == "Dumbbell handle, 1.25 kg");
   CHECK(view.dumbbells == "2");
   CHECK_FALSE(view.shortage);
@@ -59,9 +59,21 @@ TEST_CASE("dumbbell_view: heavier, exact and the handle alone") {
   const auto bare = make_view(1000);
   CHECK(bare.each_side == "Each side 0 kg");
   CHECK(bare.use_label.empty());
+  CHECK(bare.drawing.side.empty());
+  CHECK(bare.drawing.handle_label == "Handle 1.25 kg");  // the bracket on a bare handle too
   // The handle alone, with a heavier load beside it.
   CHECK(make_view(1500, 8).loaded == "1.25");
   CHECK(make_view(1500, 8).other_detail == "2.25 kg · 0.5 each side");
+}
+
+TEST_CASE("dumbbell_view: the handle bracket says the owned handle's weight") {
+  session::Handle handle = kHandle;
+  handle.weight_g = 2'500;
+  const auto plates = session::make_seed_plates();
+  const auto view = make_dumbbell_view(*session::plan_dumbbell(8000, handle, plates, 2), handle, 2);
+  CHECK(view.drawing.handle_g == 2'500);
+  CHECK(view.drawing.handle_label == "Handle 2.5 kg");
+  CHECK(view.handle == "Dumbbell handle, 2.5 kg");
 }
 
 TEST_CASE("dumbbell_view: no handle") {
