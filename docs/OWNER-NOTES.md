@@ -122,3 +122,8 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
 - 2026-12-28: "There should never be an alarm that remind me to workout, they are only alarms between my sets": no
   alarm (sound, ringing) ever reminds the owner to train. Alarms exist only for the rest between sets. The T2 reminder
   ("you haven't worked out in X days") stays a silent banner on the home screen plus a Home Assistant notification.
+- 2026-12-28: the workout reminder (T2, and its heads-up T3): "You can show it on the monitor to take over the screen at
+  large, so that it requires a manual tap to dismiss it, no need for home assistant sound, so this reminder can show
+  from the sleep schedule yes". The reminder is a full-screen takeover on the board that stays until tapped; no Home
+  Assistant notification for it; it shows when the display's sleep window ends (never during sleep hours; presence
+  still wins, an empty room stays dark). The sleep schedule stays a display setting.
