@@ -44,6 +44,10 @@ struct Setup {
     /// The `ha_settings` record's media player.
     player: Option<&'static str>,
     env: bool,
+    /// The session file names the fake as `localhost` (a name that resolves to loopback) instead of 127.0.0.1.
+    file_at_localhost: bool,
+    /// Without the test escape: loopback is refused as in production.
+    production_addresses: bool,
 }
 
 impl Default for Setup {
@@ -53,6 +57,8 @@ impl Default for Setup {
             file: Some(FRESH),
             player: Some(MP),
             env: false,
+            file_at_localhost: false,
+            production_addresses: false,
         }
     }
 }
@@ -90,18 +96,24 @@ async fn start(s: Setup) -> Conn {
     let fake = FakeHa::start(s.script).await;
     let dir = temp_dir();
     if let Some(expires) = s.file {
-        session_file::write(&dir, &session_at(&fake.url, expires)).unwrap();
+        let url = if s.file_at_localhost {
+            fake.url.replace("127.0.0.1", "localhost")
+        } else {
+            fake.url.clone()
+        };
+        session_file::write(&dir, &session_at(&url, expires)).unwrap();
     }
     let env = s.env.then(|| HaEnvLogin {
         url: fake.url.clone(),
         username: fake_ha::USERNAME.into(),
         password: Secret::from(fake_ha::PASSWORD),
     });
+    let mut ha = HaState::new(Some(dir.clone()), env);
+    if !s.production_addresses {
+        ha = ha.allowing_loopback_for_tests();
+    }
     let mut app = TestApp::new();
-    app.state = app
-        .state
-        .clone()
-        .with_ha(HaState::new(Some(dir.clone()), env));
+    app.state = app.state.clone().with_ha(ha);
     if let Some(p) = s.player {
         set_player(&app, Some(p), false, 1);
     }
@@ -658,7 +670,10 @@ async fn rest_errors_are_logged_out_unreachable_and_timeout() {
     drop(listener);
     session_file::write(&dir, &session_at(&dead, FRESH)).unwrap();
     let mut app = TestApp::new();
-    app.state = app.state.clone().with_ha(HaState::new(Some(dir), None));
+    app.state = app
+        .state
+        .clone()
+        .with_ha(HaState::new(Some(dir), None).allowing_loopback_for_tests());
     let mut events = app.state.ha_client.subscribe();
     app.state.start_ha();
     loop {
@@ -1408,4 +1423,67 @@ async fn an_event_naming_another_entity_emits_nothing() {
     assert!(
         matches!(client.current_state(), Some(HaEvent::State { entity_id, .. }) if entity_id == MP)
     );
+}
+
+/// Status events still queued: the task's moves since the last `next_event`.
+fn queued_statuses(c: &mut Conn) -> Vec<HaStatus> {
+    let mut out = Vec::new();
+    while let Ok(e) = c.events.try_recv() {
+        if let HaEvent::Status(s) = e {
+            out.push(s);
+        }
+    }
+    out
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_at_a_name_resolving_to_loopback_never_connects_and_is_not_retried() {
+    // FRESH goes straight to the socket; STALE refreshes first (the HTTP client's resolver refuses it).
+    for expires in [FRESH, STALE] {
+        let mut c = start(Setup {
+            file: Some(expires),
+            file_at_localhost: true,
+            production_addresses: true,
+            ..Setup::default()
+        })
+        .await;
+        c.wait_status(HaStatus::Connecting).await;
+        c.wait_status(HaStatus::Unreachable).await;
+        advance(Duration::from_secs(120)).await;
+        settle().await;
+        assert_eq!(queued_statuses(&mut c), [], "{expires}");
+        assert_eq!(c.status(), HaStatus::Unreachable);
+        assert_eq!(c.connects(), 0);
+        assert!(c.fake.calls().is_empty(), "{:?}", c.fake.calls());
+        // The file is kept: a new login replaces it.
+        assert!(c.file().is_some());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_file_at_a_literal_loopback_address_is_not_used() {
+    let mut c = start(Setup {
+        production_addresses: true,
+        ..Setup::default()
+    })
+    .await;
+    settle().await;
+    advance(Duration::from_secs(120)).await;
+    settle().await;
+    assert!(!queued_statuses(&mut c).contains(&HaStatus::Connecting));
+    assert_eq!(c.status(), HaStatus::LoggedOut);
+    assert_eq!(c.connects(), 0);
+    assert!(c.fake.calls().is_empty(), "{:?}", c.fake.calls());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_at_a_name_connects_to_its_checked_address() {
+    // With the test escape, `localhost` resolves to loopback and the socket goes to the address checked.
+    let mut c = start(Setup {
+        file_at_localhost: true,
+        ..Setup::default()
+    })
+    .await;
+    c.connected_and_subscribed(1).await;
+    assert_eq!(c.connects(), 1);
 }

@@ -1,14 +1,16 @@
 //! Home Assistant's login flow (`/auth/login_flow`), the two-factor code and the code exchange (`/auth/token`), by
 //! the rules of NERV OS's `home_assistant/model/login_flow` and `HaService` (ported, not copied), plus revocation.
 
+use crate::ha::address::{AddressPolicy, CheckedResolver, is_not_allowed};
 use crate::ha::log;
 use crate::ha::rest::{Capped, read_capped};
 use crate::ha::secret::Secret;
 use crate::ha::session_file::HaSessionFile;
-use crate::ha::url::normalize_ha_url;
+use crate::ha::url::{HaUrlError, normalize_ha_url_for};
 use axum::http::StatusCode;
 use reqwest::Client;
 use serde_json::{Value, json};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// This server's identity in Home Assistant (listed under the user's refresh tokens, where the owner can revoke it).
@@ -53,6 +55,8 @@ impl LoginResult {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HaError {
     BadUrl,
+    /// The address is, or resolves to, one Home Assistant can't be at (`address.rs`): `bad_url` with its own detail.
+    AddressNotAllowed,
     WrongLogin,
     UserNotAllowed,
     HaUnreachable,
@@ -74,7 +78,7 @@ pub enum HaError {
 impl HaError {
     pub fn code(&self) -> &'static str {
         match self {
-            HaError::BadUrl => "bad_url",
+            HaError::BadUrl | HaError::AddressNotAllowed => "bad_url",
             HaError::WrongLogin => "wrong_login",
             HaError::UserNotAllowed => "user_not_allowed",
             HaError::HaUnreachable => "ha_unreachable",
@@ -92,7 +96,7 @@ impl HaError {
 
     pub fn status(&self) -> StatusCode {
         match self {
-            HaError::BadUrl => StatusCode::UNPROCESSABLE_ENTITY,
+            HaError::BadUrl | HaError::AddressNotAllowed => StatusCode::UNPROCESSABLE_ENTITY,
             HaError::WrongLogin | HaError::WrongCode | HaError::SessionEnded => {
                 StatusCode::UNAUTHORIZED
             }
@@ -108,6 +112,9 @@ impl HaError {
     pub fn detail(&self) -> String {
         match self {
             HaError::BadUrl => "not an http or https address of Home Assistant".into(),
+            HaError::AddressNotAllowed => {
+                "this address isn't allowed (loopback, link-local, multicast or broadcast)".into()
+            }
             HaError::WrongLogin => "wrong user name or password".into(),
             HaError::UserNotAllowed => "this user isn't allowed to log in".into(),
             HaError::HaUnreachable => "can't reach Home Assistant; try its IP address".into(),
@@ -124,12 +131,24 @@ impl HaError {
     }
 }
 
+impl From<HaUrlError> for HaError {
+    fn from(e: HaUrlError) -> HaError {
+        match e {
+            HaUrlError::NotHttp => HaError::BadUrl,
+            HaUrlError::NotAllowed => HaError::AddressNotAllowed,
+        }
+    }
+}
+
 /// One HTTP client for every Home Assistant request: 10 s timeout, rustls, no redirects (a token or a password never
-/// follows one to another host).
-pub fn http_client() -> Client {
+/// follows one to another host), names resolved through `CheckedResolver` (a name that resolves to a refused address
+/// is refused, and the connection goes to a checked one), and no proxy (a proxy would resolve the name itself).
+pub fn http_client(addresses: AddressPolicy) -> Client {
     Client::builder()
         .timeout(REQUEST_TIMEOUT)
         .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
+        .dns_resolver(Arc::new(CheckedResolver::new(addresses)))
         .build()
         .expect("the Home Assistant HTTP client builds")
 }
@@ -158,12 +177,13 @@ enum Step {
 /// Starts a flow and sends the credentials; on `create_entry` trades the code for tokens.
 pub async fn begin(
     client: &Client,
+    addresses: AddressPolicy,
     typed_url: &str,
     username: &str,
     password: &Secret,
     now_ms: i64,
 ) -> Result<Begun, HaError> {
-    let url = normalize_ha_url(typed_url).map_err(|_| HaError::BadUrl)?;
+    let url = normalize_ha_url_for(typed_url, addresses)?;
     let start = json!({"client_id": CLIENT_ID, "handler": ["homeassistant", null],
         "redirect_uri": REDIRECT_URI});
     let flow_id = match post_step(client, &format!("{url}/auth/login_flow"), &start).await? {
@@ -240,6 +260,8 @@ pub enum RefreshError {
     Revoked,
     /// Anything else, a proxy's HTML 403 included: the session is kept. The reason holds no body.
     Failed(String),
+    /// Home Assistant's name resolves to an address it can't be at: nothing was sent.
+    NotAllowed,
 }
 
 /// Trades the refresh token for a new access token (`grant_type=refresh_token`): the token and its expiry
@@ -259,7 +281,10 @@ pub async fn refresh(
         ])
         .send()
         .await
-        .map_err(|e| RefreshError::Failed(send_error(e).code().into()))?;
+        .map_err(|e| match send_error(e) {
+            HaError::AddressNotAllowed => RefreshError::NotAllowed,
+            e => RefreshError::Failed(e.code().into()),
+        })?;
     let status = reply.status();
     let body = token_reply(reply)
         .await
@@ -409,10 +434,15 @@ fn short(s: &str) -> String {
     s.chars().take(80).collect()
 }
 
-/// A certificate failure is `tls_untrusted`; anything else on the way (DNS, connect, timeout, reset) is
+/// A name that resolves to a refused address is `AddressNotAllowed` (never retried, unlike `ha_unreachable`); a
+/// certificate failure is `tls_untrusted`; anything else on the way (DNS, connect, timeout, reset) is
 /// `ha_unreachable`. rustls is not a direct dependency, so the certificate is found by its message in the chain.
 fn send_error(e: reqwest::Error) -> HaError {
     let e = e.without_url();
+    if is_not_allowed(&e) {
+        log::line("request refused: address not allowed");
+        return HaError::AddressNotAllowed;
+    }
     let mut source: Option<&dyn std::error::Error> = Some(&e);
     while let Some(err) = source {
         if err.to_string().to_ascii_lowercase().contains("certificate") {

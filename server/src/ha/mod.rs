@@ -1,6 +1,7 @@
 //! The server's own Home Assistant login, for the web app only (GLOSSARY "Web Home Assistant login"; plan 6e).
 
 pub mod actions;
+pub mod address;
 pub mod client;
 pub mod entities;
 pub mod live;
@@ -15,6 +16,7 @@ pub mod ws;
 
 use crate::clock::Clock;
 use crate::store::Store;
+use address::AddressPolicy;
 use client::HaHandle;
 use login::{Begun, HaError, LoginResult};
 use rusqlite::Connection;
@@ -24,7 +26,7 @@ use session_file::HaSessionFile;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
-use url::normalize_ha_url;
+use url::{normalize_ha_url_for, normalize_syntax};
 
 /// How long a login waits for its two-factor code; after that the code is `login_expired` and another login may
 /// replace it.
@@ -52,7 +54,7 @@ pub fn startup_choice(file: Option<&HaSessionFile>, env: Option<&HaEnvLogin>) ->
     match (file, env) {
         (Some(f), Some(e))
             if f.username == e.username
-                && normalize_ha_url(&e.url).is_ok_and(|url| url == f.url) =>
+                && normalize_syntax(&e.url).is_ok_and(|url| url == f.url) =>
         {
             StartupChoice::UseFile
         }
@@ -118,6 +120,8 @@ pub struct HaState {
     data_dir: Option<PathBuf>,
     /// The login from the server's settings; while set, the web app can neither log in nor out.
     pub env_login: Option<HaEnvLogin>,
+    /// Which addresses Home Assistant may be at (`address.rs`); `client` resolves names by it.
+    addresses: AddressPolicy,
     pub client: reqwest::Client,
     pending: Mutex<Option<Pending>>,
     next_id: Mutex<u64>,
@@ -138,7 +142,8 @@ impl HaState {
         HaState {
             data_dir,
             env_login,
-            client: login::http_client(),
+            addresses: AddressPolicy::default(),
+            client: login::http_client(AddressPolicy::default()),
             pending: Mutex::new(None),
             next_id: Mutex::new(0),
             env_error: Mutex::new(None),
@@ -146,6 +151,20 @@ impl HaState {
             connection: HaHandle::new(),
             options: options::OptionsCache::default(),
         }
+    }
+
+    /// Tests only: the fake Home Assistant listens on 127.0.0.1, so loopback is allowed (and nothing else of
+    /// `address.rs`'s refused list). Only the test helpers call this; `main` doesn't, and no setting or env var leads
+    /// here.
+    #[doc(hidden)]
+    pub fn allowing_loopback_for_tests(mut self) -> HaState {
+        self.addresses = AddressPolicy::loopback_for_tests();
+        self.client = login::http_client(self.addresses);
+        self
+    }
+
+    pub(crate) fn addresses(&self) -> AddressPolicy {
+        self.addresses
     }
 
     /// Tells the connection task the session file changed (a login, a logout, the env login's erase).
@@ -194,13 +213,26 @@ impl HaState {
         }
     }
 
-    /// The session file, if there is one. A file that can't be read counts as none (and is logged).
+    /// The session file, if there is one. A file that can't be read counts as none (and is logged), and so does one
+    /// whose URL isn't allowed (a literal address `address.rs` refuses, saved before that rule): nothing is ever sent
+    /// there, and a new login replaces it.
     pub fn session(&self) -> Option<HaSessionFile> {
         let dir = self.data_dir.as_ref()?;
-        session_file::read(dir).unwrap_or_else(|e| {
+        let file = session_file::read(dir).unwrap_or_else(|e| {
             log::line(&format!("session file unreadable: {e}"));
             None
-        })
+        })?;
+        if !self.allows_url(&file.url) {
+            log::line("session file not used: its address isn't allowed");
+            return None;
+        }
+        Some(file)
+    }
+
+    /// A saved URL is still one the login would take: its literal address, if it has one, is allowed (a name is
+    /// checked when it is resolved).
+    fn allows_url(&self, url: &str) -> bool {
+        normalize_ha_url_for(url, self.addresses).is_ok()
     }
 
     /// `GET /api/v1/ha`. The status is the connection task's. An env URL that doesn't normalise shows as `null` (it
@@ -209,7 +241,10 @@ impl HaState {
         let session = self.session();
         let (url, username) = match (&session, &self.env_login) {
             (Some(s), _) => (Some(s.url.clone()), Some(s.username.clone())),
-            (None, Some(e)) => (normalize_ha_url(&e.url).ok(), Some(e.username.clone())),
+            (None, Some(e)) => (
+                normalize_ha_url_for(&e.url, self.addresses).ok(),
+                Some(e.username.clone()),
+            ),
             (None, None) => (None, None),
         };
         json!({
@@ -233,9 +268,17 @@ impl HaState {
         if self.env_login.is_some() {
             return Err(HaError::EnvLogin);
         }
-        normalize_ha_url(url).map_err(|_| HaError::BadUrl)?;
+        normalize_ha_url_for(url, self.addresses)?;
         let id = self.claim(web, clock.now_ms())?;
-        let begun = login::begin(&self.client, url, username, password, clock.now_ms()).await;
+        let begun = login::begin(
+            &self.client,
+            self.addresses,
+            url,
+            username,
+            password,
+            clock.now_ms(),
+        )
+        .await;
         let session = {
             let mut pending = lock(&self.pending);
             let ours = pending.as_ref().is_some_and(|p| p.id == id);
@@ -402,6 +445,7 @@ impl HaState {
         loop {
             let begun = login::begin(
                 &self.client,
+                self.addresses,
                 &env.url,
                 &env.username,
                 &env.password,
@@ -519,6 +563,10 @@ impl HaState {
     }
 
     async fn revoke_best_effort(&self, session: &HaSessionFile, why: &str) {
+        if !self.allows_url(&session.url) {
+            log::line(&format!("{why}: not revoked: its address isn't allowed"));
+            return;
+        }
         match login::revoke(&self.client, &session.url, &session.refresh_token).await {
             Ok(()) => log::line(&format!("{why}: saved login revoked")),
             Err(e) => log::line(&format!("{why}: revoke failed ({})", e.code())),

@@ -30,18 +30,34 @@ async fn setup_with(script: Script, env: bool) -> Ha {
 
 /// `env`: `Some(None)` sets the env login at the fake, `Some(Some(url))` at `url`.
 async fn setup_full(script: Script, env: Option<Option<&str>>) -> Ha {
+    setup_as(
+        script,
+        |fake| env.map(|url| url.map_or(fake.url.clone(), String::from)),
+        true,
+    )
+    .await
+}
+
+/// `env_url`: the env login's URL, from the fake's. `loopback`: the test escape (false: loopback is refused as in
+/// production).
+async fn setup_as(
+    script: Script,
+    env_url: impl FnOnce(&FakeHa) -> Option<String>,
+    loopback: bool,
+) -> Ha {
     let fake = FakeHa::start(script).await;
     let dir = temp_dir();
-    let env_login = env.map(|url| HaEnvLogin {
-        url: url.map_or(fake.url.clone(), String::from),
+    let env_login = env_url(&fake).map(|url| HaEnvLogin {
+        url,
         username: fake_ha::USERNAME.into(),
         password: Secret::from(fake_ha::PASSWORD),
     });
+    let mut ha = HaState::new(Some(dir.clone()), env_login);
+    if loopback {
+        ha = ha.allowing_loopback_for_tests();
+    }
     let mut app = TestApp::new();
-    app.state = app
-        .state
-        .clone()
-        .with_ha(HaState::new(Some(dir.clone()), env_login));
+    app.state = app.state.clone().with_ha(ha);
     let cookie = app.account_cookie().await;
     Ha {
         app,
@@ -272,6 +288,60 @@ async fn bad_url_is_422() {
             .call("POST", "/api/v1/ha/login", Some(body), &ha.auth())
             .await;
         assert_error(&r, 422, "bad_url");
+    }
+}
+
+/// The fake as `localhost`: a name that resolves to loopback.
+fn localhost_url(fake: &FakeHa) -> String {
+    fake.url.replace("127.0.0.1", "localhost")
+}
+
+#[tokio::test]
+async fn a_loopback_address_is_bad_url_and_never_reached() {
+    let ha = setup_as(Script::default(), |_| None, false).await;
+    for url in [localhost_url(&ha.fake), ha.fake.url.clone()] {
+        let body =
+            json!({"url": url, "username": fake_ha::USERNAME, "password": fake_ha::PASSWORD});
+        let r = ha
+            .app
+            .call("POST", "/api/v1/ha/login", Some(body), &ha.auth())
+            .await;
+        assert_error(&r, 422, "bad_url");
+        assert!(
+            r.json["detail"].as_str().unwrap().contains("isn't allowed"),
+            "{}",
+            r.text
+        );
+    }
+    assert!(ha.fake.calls().is_empty(), "{:?}", ha.fake.calls());
+    assert!(ha.file().is_none());
+}
+
+#[tokio::test]
+async fn env_login_at_a_loopback_address_is_bad_url_and_not_retried() {
+    for name in [false, true] {
+        let ha = setup_as(
+            Script::default(),
+            |fake| {
+                Some(if name {
+                    localhost_url(fake)
+                } else {
+                    fake.url.clone()
+                })
+            },
+            false,
+        )
+        .await;
+        within(
+            "the env login",
+            ha.app.state.ha.env_login_at_start(&*ha.app.clock),
+        )
+        .await;
+        assert!(ha.file().is_none());
+        let s = ha.status().await;
+        assert_eq!(s["status"], "logged_out", "{s}");
+        assert_eq!(s["env_error"], "bad_url", "{s}");
+        assert!(ha.fake.calls().is_empty(), "{:?}", ha.fake.calls());
     }
 }
 

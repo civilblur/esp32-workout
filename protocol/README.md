@@ -306,7 +306,16 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   answers at once unless connected, never waits more than 10 s, and is dropped unsent when its caller gave up.
 - **Login:** `url` is normalised as on the device (a bare host gets `http://` and `:8123`); a login in the address
   (`user:pass@host`, an empty one such as `@host` too), an empty port (`host:`), no host, a query, a fragment or a
-  backslash is `bad_url`. One login at a time: it belongs to the web session that started it and waits 5 min for its
+  backslash is `bad_url`. So is an address Home Assistant can't be at (`detail` "this address isn't allowed …"):
+  loopback (127.0.0.0/8, `::1`), link-local (169.254.0.0/16, `fe80::/10`), unspecified (0.0.0.0/8, `::`),
+  multicast (224.0.0.0/4, `ff00::/8`) and broadcast (255.255.255.255), their IPv4-mapped forms (`::ffff:127.0.0.1`)
+  too. LAN (10/8, 172.16/12, 192.168/16, `fc00::/7`) and public addresses are allowed. A name is checked after DNS
+  (any refused address refuses it) and every request and the WebSocket go only to an address that was checked; the
+  env login treats it as any other `bad_url` (not retried). A session file saved at a refused literal address counts
+  as none (`logged_out`; nothing is sent there, its refresh token isn't revoked); a session whose name resolves to a
+  refused address makes the connection task stop at `unreachable`, not retried until the next login (a REST request
+  refused that way is `ha_refused`, `detail` `address not allowed`). No Home Assistant request goes through an HTTP
+  proxy. One login at a time: it belongs to the web session that started it and waits 5 min for its
   code; a new login from the same web session replaces it, one from another session is `login_running`, unless that
   session has ended. A web session that ends while Home Assistant answers gets 401 `unauthorized` and nothing is saved
   (the new tokens are revoked). A login that replaces a saved one revokes the old refresh token. `password` and `code`

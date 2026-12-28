@@ -387,6 +387,8 @@ enum Next {
     Backoff,
     /// The session changed (logged out, replaced): start over with the file as it is now.
     Reload,
+    /// Home Assistant's address isn't allowed (`address.rs`): no retry; wait for the session to change.
+    Park,
 }
 
 /// How a refresh went.
@@ -396,6 +398,8 @@ enum Refreshed {
     Gone,
     /// Not refreshed; the session is kept and the refresh tried again after the backoff.
     Failed,
+    /// Home Assistant's name resolves to an address it can't be at: nothing was sent; not tried again.
+    NotAllowed,
 }
 
 struct Task {
@@ -437,6 +441,13 @@ impl Task {
             }
             match self.connect_and_serve().await {
                 Next::Reload => {}
+                Next::Park => {
+                    self.set_status(HaStatus::Unreachable);
+                    log::line(
+                        "not connecting: the address isn't allowed; waiting for another login",
+                    );
+                    self.wait(None).await;
+                }
                 Next::Backoff => {
                     self.set_status(HaStatus::Unreachable);
                     let delay = env_retry_delay(self.attempt);
@@ -532,6 +543,7 @@ impl Task {
                 Refreshed::Ok => {}
                 Refreshed::Gone => return Next::Reload,
                 Refreshed::Failed => return Next::Backoff,
+                Refreshed::NotAllowed => return Next::Park,
             }
         }
         let Some(session) = self.session.clone() else {
@@ -539,9 +551,10 @@ impl Task {
         };
         let epoch = self.epoch;
         self.set_status(HaStatus::Connecting);
-        let socket = match ws::open(&session).await {
+        let socket = match ws::open(&session, self.ha.addresses()).await {
             Ok(socket) => socket,
             Err(OpenError::Unreachable) => return Next::Backoff,
+            Err(OpenError::NotAllowed) => return Next::Park,
             Err(OpenError::AuthInvalid) => {
                 if self.auth_refreshed {
                     log::line("socket auth invalid again; trying again after the backoff");
@@ -551,6 +564,7 @@ impl Task {
                 self.auth_refreshed = true;
                 return match self.refresh().await {
                     Refreshed::Gone => Next::Reload,
+                    Refreshed::NotAllowed => Next::Park,
                     Refreshed::Ok | Refreshed::Failed => Next::Backoff,
                 };
             }
@@ -649,6 +663,8 @@ impl Task {
                     match self.refresh().await {
                         Refreshed::Ok if self.epoch == epoch => {}
                         Refreshed::Ok | Refreshed::Gone => return Next::Reload,
+                        // The name now resolves to a refused address: the socket is dropped.
+                        Refreshed::NotAllowed => return Next::Park,
                         // The socket stays up; the refresh is tried again after the backoff.
                         Refreshed::Failed => {
                             let delay = env_retry_delay(self.attempt);
@@ -796,6 +812,12 @@ impl Task {
                 }
                 Refreshed::Gone => return Err(HaCallError::LoggedOut),
                 Refreshed::Failed => return Err(HaCallError::Unreachable),
+                Refreshed::NotAllowed => {
+                    return Err(HaCallError::Refused {
+                        status: 0,
+                        reason: "address not allowed".into(),
+                    });
+                }
             }
             if let Some(e) = stop() {
                 log::line("retry dropped: its caller gave up or its web session ended");
@@ -850,6 +872,10 @@ impl Task {
                     tokio::spawn(async move { ha.env_login_at_start(&*clock).await });
                 }
                 Refreshed::Gone
+            }
+            Err(RefreshError::NotAllowed) => {
+                log::line("refresh refused: the address isn't allowed");
+                Refreshed::NotAllowed
             }
             Err(RefreshError::Failed(why)) => {
                 log::line(&format!(
