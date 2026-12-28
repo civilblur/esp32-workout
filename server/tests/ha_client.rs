@@ -1487,3 +1487,189 @@ async fn a_session_at_a_name_connects_to_its_checked_address() {
     c.connected_and_subscribed(1).await;
     assert_eq!(c.connects(), 1);
 }
+
+/// TRY AGAIN, straight to `HaState::retry` (its web session alive).
+async fn retry(c: &Conn) -> workoutd::ha::Retry {
+    let clock: Arc<dyn workoutd::clock::Clock> = c.app.clock.clone();
+    within("TRY AGAIN", c.app.state.ha.retry(clock, || true)).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn try_again_ends_the_backoff_now_and_resets_it() {
+    let mut script = playing();
+    script.refresh_answers = VecDeque::from([
+        RefreshAnswer::Html403,
+        RefreshAnswer::Html403,
+        RefreshAnswer::Html403,
+    ]);
+    let mut c = start(Setup {
+        script,
+        file: Some(STALE),
+        ..Setup::default()
+    })
+    .await;
+    c.wait_status(HaStatus::Unreachable).await;
+    advance(Duration::from_secs(1)).await;
+    c.fake
+        .wait_until("the second try", |f| f.refresh_calls() == 2)
+        .await;
+    // Now waiting 2 s.
+    settle().await;
+    let cookie = Auth::Cookie(c.app.account_cookie().await);
+    let r = c.app.call("POST", "/api/v1/ha/retry", None, &cookie).await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json["result"], "tried");
+    // Tried at once (no time passed), and answered once that try failed.
+    assert_eq!(c.fake.refresh_calls(), 3);
+    assert_eq!(c.status(), HaStatus::Unreachable);
+    // The backoff starts over: 1 s, not 4.
+    advance(Duration::from_millis(999)).await;
+    settle().await;
+    assert_eq!(c.fake.refresh_calls(), 3);
+    advance(Duration::from_millis(1)).await;
+    c.wait_status(HaStatus::Connected).await;
+    assert_eq!(c.fake.refresh_calls(), 4);
+
+    // Connected: nothing to try.
+    assert_eq!(retry(&c).await, workoutd::ha::Retry::Nothing);
+    settle().await;
+    assert_eq!(c.connects(), 1);
+}
+
+/// A connection task with no session and the env login refused once (`ha_refused`), on the frozen clock.
+async fn env_refused() -> Conn {
+    let mut script = playing();
+    script.abort_reason = Some("something_new".into());
+    let c = start(Setup {
+        script,
+        file: None,
+        env: true,
+        ..Setup::default()
+    })
+    .await;
+    c.app.state.ha.env_login_at_start(&*c.app.clock).await;
+    assert_eq!(c.fake.calls_to("/auth/login_flow").len(), 1);
+    c
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_second_try_again_within_5_s_waits_out_the_rest() {
+    let c = env_refused().await;
+    assert_eq!(retry(&c).await, workoutd::ha::Retry::Tried);
+    assert_eq!(c.fake.calls_to("/auth/login_flow").len(), 2);
+    let tries = || c.fake.calls_to("/auth/login_flow").len();
+    let (second, ()) = tokio::join!(retry(&c), async {
+        settle().await;
+        assert_eq!(tries(), 2);
+        advance(Duration::from_millis(4999)).await;
+        settle().await;
+        assert_eq!(tries(), 2, "not before 5 s");
+        advance(Duration::from_millis(1)).await;
+    });
+    assert_eq!(second, workoutd::ha::Retry::Tried);
+    assert_eq!(tries(), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_web_session_that_ends_during_the_wait_tries_nothing() {
+    let c = env_refused().await;
+    let cookie = Auth::Cookie(c.app.account_cookie().await);
+    let r = c.app.call("POST", "/api/v1/ha/retry", None, &cookie).await;
+    assert_eq!(r.json["result"], "tried", "{}", r.text);
+    let tries = || c.fake.calls_to("/auth/login_flow").len();
+    assert_eq!(tries(), 2);
+    let (second, ()) = tokio::join!(
+        c.app.call("POST", "/api/v1/ha/retry", None, &cookie),
+        async {
+            settle().await;
+            let out = c.app.call("POST", "/api/v1/logout", None, &cookie).await;
+            assert_eq!(out.status, 204, "{}", out.text);
+            advance(Duration::from_secs(5)).await;
+        }
+    );
+    assert_eq!(second.status, 401, "{}", second.text);
+    settle().await;
+    assert_eq!(tries(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn try_again_while_the_env_login_runs_starts_nothing_more() {
+    let gate = Arc::new(Notify::new());
+    let mut script = playing();
+    script.token_gate = Some(gate.clone());
+    let c = start(Setup {
+        script,
+        file: None,
+        env: true,
+        ..Setup::default()
+    })
+    .await;
+    let (ha, clock) = (c.app.state.ha.clone(), c.app.clock.clone());
+    let env = tokio::spawn(async move { ha.env_login_at_start(&*clock).await });
+    c.fake
+        .wait_until("the token step", |f| !f.calls_to("/auth/token").is_empty())
+        .await;
+    let (asked, ()) = tokio::join!(retry(&c), async {
+        settle().await;
+        gate.notify_one();
+    });
+    assert_eq!(asked, workoutd::ha::Retry::Running);
+    within("the env login", env).await.unwrap();
+    assert_eq!(c.fake.calls_to("/auth/login_flow").len(), 1);
+    assert!(c.file().is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn try_again_waits_for_its_own_attempt_not_one_that_ended_during_its_wait() {
+    let mut script = playing();
+    script.refresh_answers = VecDeque::from(vec![RefreshAnswer::Html403; 6]);
+    let mut c = start(Setup {
+        script,
+        file: Some(STALE),
+        ..Setup::default()
+    })
+    .await;
+    c.wait_status(HaStatus::Unreachable).await;
+    settle().await;
+    // The first TRY AGAIN at T: one try, then the backoff from 1 s.
+    assert_eq!(retry(&c).await, workoutd::ha::Retry::Tried);
+    assert_eq!(c.fake.refresh_calls(), 2);
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let gate = Arc::new(Notify::new());
+    let (second, ()) = tokio::join!(
+        async {
+            let r = retry(&c).await;
+            done.store(true, std::sync::atomic::Ordering::SeqCst);
+            r
+        },
+        async {
+            // While the second waits out its 5 s, the backoff's tries end (T+1, T+3).
+            settle().await;
+            advance(Duration::from_secs(1)).await;
+            c.fake
+                .wait_until("the try at T+1", |f| f.refresh_calls() == 3)
+                .await;
+            settle().await;
+            advance(Duration::from_secs(2)).await;
+            c.fake
+                .wait_until("the try at T+3", |f| f.refresh_calls() == 4)
+                .await;
+            settle().await;
+            let g = gate.clone();
+            c.fake.script(|s| s.refresh_gate = Some(g));
+            // T+5: its own try starts, held at the fake.
+            advance(Duration::from_secs(2)).await;
+            c.fake
+                .wait_until("its own try", |f| f.refresh_calls() == 5)
+                .await;
+            settle().await;
+            assert!(
+                !done.load(std::sync::atomic::Ordering::SeqCst),
+                "answered before its own try ended"
+            );
+            gate.notify_one();
+        }
+    );
+    assert_eq!(second, workoutd::ha::Retry::Tried);
+    assert!(done.load(std::sync::atomic::Ordering::SeqCst));
+}

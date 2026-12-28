@@ -7,11 +7,12 @@ import { useState, type FormEvent } from 'react';
 
 import { SbBox, SbButton, SbConfirm, SbField, SbText, useSbWidth } from '../../../ds';
 import type { HaStatusReply } from '../../../api/types';
-import { useHaApi } from '../../context';
+import { useHaApi, useNow } from '../../context';
 import { copy } from '../../copy';
+import { formatTime } from '../../dates';
 import { OfflineNotice, Warning } from '../../ServerBanner';
 import { codeOf } from './failureText';
-import { codeLine, envRefusal, loginLine, type LoginLine } from './haText';
+import { canRetry, codeLine, envRefusal, loginLine, type LoginLine } from './haText';
 import type { HaStatusState } from '../../haStatus';
 
 const words = copy.homeAssistant;
@@ -43,6 +44,7 @@ function StatusReadout({ status }: { status: HaStatusReply['status'] }) {
 
 export function HaLogin({ state }: { state: HaStatusState }) {
   const ha = useHaApi();
+  const now = useNow();
   const phone = useSbWidth() === 'phone';
   const { reply } = state;
   const [step, setStep] = useState<'form' | 'code'>('form');
@@ -56,6 +58,19 @@ export function HaLogin({ state }: { state: HaStatusState }) {
   const [note, setNote] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [logoutProblem, setLogoutProblem] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [retryProblem, setRetryProblem] = useState<string | null>(null);
+  /** When the last TRY AGAIN ended: said under the button while Home Assistant is still away. */
+  const [triedAt, setTriedAt] = useState<number | null>(null);
+  // Said only while nothing changed since: connected, logged out or another env_error is another story (forgotten while
+  // rendering). The connection task's own tries (unreachable → connecting → unreachable) are not a change.
+  const away = reply?.status === 'connecting' || reply?.status === 'unreachable';
+  const shownKey = `${away ? 'away' : reply?.status}|${reply?.env_error}`;
+  const [triedKey, setTriedKey] = useState(shownKey);
+  if (triedKey !== shownKey) {
+    setTriedKey(shownKey);
+    setTriedAt(null);
+  }
 
   // The status never came: say so, with RETRY; nothing else can be shown.
   if (!reply) return state.failed ? <OfflineNotice onRetry={() => void state.reload()} /> : null;
@@ -139,6 +154,23 @@ export function HaLogin({ state }: { state: HaStatusState }) {
     }
   };
 
+  /** TRY AGAIN: the server tries now (its answer comes once that try ended), then the status is read again. */
+  const retry = async () => {
+    if (retrying) return;
+    setRetrying(true);
+    setRetryProblem(null);
+    setTriedAt(null);
+    try {
+      await ha.retry();
+      setTriedAt(now());
+    } catch (error) {
+      setRetryProblem(codeOf(error) === 'offline' ? copy.login.offline : copy.settings.failed);
+    } finally {
+      await state.reload();
+      setRetrying(false);
+    }
+  };
+
   const loggedIn = reply.status !== 'logged_out';
   // A read after the last answer failed: what is shown may be old, so say so above it.
   const stale = state.failed && <OfflineNotice onRetry={() => void state.reload()} />;
@@ -192,6 +224,24 @@ export function HaLogin({ state }: { state: HaStatusState }) {
             <SbText variant="body" tone="description">
               {refusal.fix}
             </SbText>
+          </SbBox>
+        )}
+        {canRetry(reply) && !state.failed && (
+          <SbBox direction="column" gap="2xs" className="items-start">
+            {/* 10rem, so TRYING… keeps its place. */}
+            <SbButton
+              label={retrying ? words.trying : words.tryAgain}
+              ariaLabel={retrying ? undefined : words.retryLabel}
+              loading={retrying}
+              onClick={() => void retry()}
+              className="min-w-[10rem]"
+            />
+            {retryProblem && <Warning>{retryProblem}</Warning>}
+            {!retrying && !retryProblem && triedAt !== null && (
+              <SbText variant="body" tone="description" role="status" className="tabular-nums">
+                {words.stillOff(formatTime(triedAt))}
+              </SbText>
+            )}
           </SbBox>
         )}
         {logoutProblem && <Warning>{logoutProblem}</Warning>}

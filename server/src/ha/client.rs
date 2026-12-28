@@ -8,7 +8,8 @@
 //!   after the first `auth_invalid`. A refresh answered `invalid_grant` or `access_denied` erases the session file
 //!   (logged out; with the env login set, that login runs once more); any other failure, a proxy's HTML 403 included,
 //!   keeps it and is tried again after the backoff.
-//! - Backoff 1 s, doubling, capped at 30 s, reset by a successful connect. A ping every 30 s; no pong within 10 s
+//! - Backoff 1 s, doubling, capped at 30 s, reset by a successful connect. TRY AGAIN (`HaState::retry`) ends a
+//!   backoff (or a parked wait) at once and resets it. A ping every 30 s; no pong within 10 s
 //!   drops the socket.
 //! - Every log line goes through `ha::log`, without a token or a URL.
 
@@ -19,7 +20,7 @@ use crate::ha::session_file::HaSessionFile;
 use crate::ha::ws::{self, Incoming, Live, OpenError};
 use crate::ha::{HaState, Stored, env_retry_delay, log};
 use crate::store::Store;
-use futures_util::StreamExt;
+use futures_util::{FutureExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -173,6 +174,10 @@ struct Shared {
     running: AtomicBool,
     /// Rung after the session file was written or erased by a login, a logout or the env login.
     session_changed: Notify,
+    /// Rung by TRY AGAIN (`HaState::retry`): a backoff (or a parked wait) ends now.
+    retry: Notify,
+    /// Counts the attempts that ended (a connect, the env login's try), for TRY AGAIN to wait on.
+    attempts: watch::Sender<u64>,
 }
 
 /// The way in to the connection task. Cheap to clone; `AppState::ha_client` holds one.
@@ -203,6 +208,8 @@ impl HaHandle {
                 waiting: Mutex::new(Some(waiting)),
                 running: AtomicBool::new(false),
                 session_changed: Notify::new(),
+                retry: Notify::new(),
+                attempts: watch::channel(0).0,
             }),
         }
     }
@@ -282,6 +289,21 @@ impl HaHandle {
         timeout(REQUEST_TIMEOUT, asked)
             .await
             .unwrap_or(Err(HaCallError::Timeout))
+    }
+
+    /// TRY AGAIN: a backoff (or a parked wait) of the task ends now, the backoff reset.
+    pub(crate) fn retry_now(&self) {
+        self.shared.retry.notify_one();
+    }
+
+    /// Changes each time an attempt to reach Home Assistant ends (`attempt_done`).
+    pub fn attempts(&self) -> watch::Receiver<u64> {
+        self.shared.attempts.subscribe()
+    }
+
+    /// An attempt ended: connected, failed, or the env login's try answered.
+    pub(crate) fn attempt_done(&self) {
+        self.shared.attempts.send_modify(|n| *n = n.wrapping_add(1));
     }
 
     /// The session file was written (`has_session`) or erased: the status says so at once (`connecting` or
@@ -443,6 +465,7 @@ impl Task {
                 Next::Reload => {}
                 Next::Park => {
                     self.set_status(HaStatus::Unreachable);
+                    self.handle.attempt_done();
                     log::line(
                         "not connecting: the address isn't allowed; waiting for another login",
                     );
@@ -450,6 +473,7 @@ impl Task {
                 }
                 Next::Backoff => {
                     self.set_status(HaStatus::Unreachable);
+                    self.handle.attempt_done();
                     let delay = env_retry_delay(self.attempt);
                     self.attempt = self.attempt.saturating_add(1);
                     log::line(&format!("connecting again in {} s", delay.as_secs()));
@@ -526,6 +550,11 @@ impl Task {
                         return;
                     }
                 }
+                _ = shared.retry.notified(), if self.session.is_some() => {
+                    log::line("trying again now (TRY AGAIN)");
+                    self.attempt = 0;
+                    return;
+                }
                 Some(command) = self.commands.recv() => {
                     self.serve(command).await;
                     if self.epoch != epoch {
@@ -538,6 +567,8 @@ impl Task {
     }
 
     async fn connect_and_serve(&mut self) -> Next {
+        // This attempt answers any TRY AGAIN rung before it: a wake left over would cut the next backoff short.
+        let _ = self.handle.shared.retry.notified().now_or_never();
         if self.needs_refresh || self.is_stale() {
             match self.refresh().await {
                 Refreshed::Ok => {}
@@ -572,6 +603,7 @@ impl Task {
         self.attempt = 0;
         self.auth_refreshed = false;
         self.set_status(HaStatus::Connected);
+        self.handle.attempt_done();
         log::line("connected");
         let mut live = Live::new(socket);
         let next = self.serve_socket(&mut live, epoch).await;
