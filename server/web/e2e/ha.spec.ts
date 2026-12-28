@@ -106,8 +106,9 @@ class FakeHa {
   login: Answer = { status: 200, body: { result: 'logged_in' } };
   code: Answer = { status: 200, body: { result: 'logged_in' } };
   act: Answer = { status: 204 };
-  /** Answers held back until let go: LOGGING IN…, a trigger tap's Sending…. */
-  hold: { login?: Promise<void>; act?: Promise<void> } = {};
+  /** Answers held back until let go: LOGGING IN…, a trigger tap's Sending…, TRYING…. */
+  hold: { login?: Promise<void>; act?: Promise<void>; retry?: Promise<void> } = {};
+  retries = 0;
   private frames: { status: HaStatus; state: unknown } = { status: 'connected', state: midnightCity('playing') };
   private socket: WebSocketRoute | null = null;
 
@@ -134,6 +135,10 @@ class FakeHa {
             return answer(this.code);
           case '/api/v1/ha/session':
             return answer({ status: 204 });
+          case '/api/v1/ha/retry':
+            this.retries++;
+            await this.hold.retry;
+            return answer({ status: 200, body: { result: 'tried' } });
           case '/api/v1/ha/actions':
             await this.hold.act;
             return answer(this.act);
@@ -419,10 +424,33 @@ test.describe('Settings → HOME ASSISTANT', () => {
     await topShot(page, 'env-refused-certificate');
   });
 
+  test("TRY AGAIN when the env login can't reach Home Assistant", async ({ page }) => {
+    await open(page, reply({ status: 'logged_out', from_env: true, env_error: 'ha_unreachable' }));
+    const tryAgain = section(page).getByRole('button', { name: words.retryLabel });
+    await expect(tryAgain).toBeVisible();
+    // As wide as LOG IN (10rem), so TRYING… keeps its place.
+    expect((await tryAgain.boundingBox())!.width).toBeGreaterThanOrEqual(160);
+    await topShot(page, 'env-unreachable');
+    const wait = heldBack();
+    ha.hold.retry = wait.promise;
+    await tryAgain.click();
+    const busy = section(page).getByRole('button', { name: words.trying });
+    await expect(busy).toHaveAttribute('aria-busy', 'true');
+    await topShot(page, 'trying');
+    // The server got in meanwhile: the read after the answer shows it.
+    ha.set(reply({ status: 'connecting', from_env: true }));
+    wait.release();
+    ha.hold.retry = undefined;
+    await expect(section(page).getByText(words.statuses.connecting)).toBeVisible();
+    await expect(section(page).getByRole('button', { name: words.retryLabel })).toHaveCount(0);
+    expect(ha.retries).toBe(1);
+  });
+
   test('unreachable', async ({ page }) => {
     await open(page, reply({ status: 'unreachable' }));
     await expect(section(page).getByText(words.statuses.unreachable)).toBeVisible();
     await expect(section(page).getByText(words.restAlarmNotConnected)).toBeVisible();
+    await expect(section(page).getByRole('button', { name: words.retryLabel })).toBeVisible();
     await topShot(page, 'unreachable');
   });
 

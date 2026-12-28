@@ -261,6 +261,7 @@ A at the end, Routine B after the shoulder press).
 | `POST /api/v1/ha/login` | web | `{"url","username","password"}`, body ≤ 4 KiB → `{"result":"logged_in"}` or `{"result":"two_factor"}` | 422 `bad_url`; 401 `wrong_login`; 403 `user_not_allowed`; 503 `ha_unreachable`; 502 `tls_untrusted`, `ha_refused`; 409 `login_running`, `env_login`; 410 `login_expired`; 500 `save_failed` |
 | `POST /api/v1/ha/login/code` | web | `{"code"}`, body ≤ 4 KiB → `{"result":"logged_in"}` | 401 `wrong_code` and 503 `ha_unreachable` (may try again); 410 `login_expired`; 409 `login_running`, `env_login`; 502 and 500 as the login |
 | `DELETE /api/v1/ha/session` | web | → 204: erases the session file, then revokes its refresh token at Home Assistant (best effort); also 204 when logged out | 409 `env_login`; 500 `erase_failed` |
+| `POST /api/v1/ha/retry` | web | no body → `{"result":"tried"\|"running"\|"nothing"}` once the attempt ended (up to 15 s); see "Home Assistant login", TRY AGAIN | 401 `unauthorized` (also when the session ended meanwhile) |
 | `GET /api/v1/ha/options?kind&refresh` | web | `kind` = `media_player`, `light`, `presence`, `action`, `notify` or `tts`; `refresh=1` fetches again → `{"options":[{"entity_id","name","state"}],"fetched_at_ms"}`; see "Home Assistant options and actions" | 400 `bad_kind`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` (the session ended meanwhile) |
 | `POST /api/v1/ha/actions` | web | `{"action":"media","entity_id","command","volume_pct"}` or `{"action":"trigger","entity_id"}`, body ≤ 4 KiB → 204; see "Home Assistant options and actions" | 422 `not_allowed`, `bad_action`, `bad_json`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` (the session ended meanwhile) |
 | `GET /api/v1/stats/training-days?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
@@ -286,7 +287,7 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   `from_env` is true while the login comes from the server's settings (`WORKOUTD_HA_URL`, `WORKOUTD_HA_USERNAME`,
   `WORKOUTD_HA_PASSWORD`); `env_error` is why that login failed: an error code below, or `two_factor` (Home
   Assistant asked for a code, which the env login can't type). A refusal is not tried again until the server
-  restarts; `ha_unreachable` is retried (1 s, 2, 4 … 30 s) and shows meanwhile. A session file of another Home
+  restarts or TRY AGAIN; `ha_unreachable` is retried (1 s, 2, 4 … 30 s) and shows meanwhile. A session file of another Home
   Assistant or user is erased (its refresh token revoked) before the env login runs, so a refused env login leaves
   `logged_out`. An env URL that doesn't normalise shows as `url` `null` with `env_error` `bad_url`. With only one or
   two of the three set there is no env login; the server logs one startup line naming the missing ones
@@ -304,6 +305,15 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   after the backoff: 1 s, doubling, capped at 30 s, reset by a successful connect. A ping every 30 s; no pong within
   10 s drops the socket, and a dropped socket is opened again after 1 s and subscribed again. A call or a fetch
   answers at once unless connected, never waits more than 10 s, and is dropped unsent when its caller gave up.
+- **TRY AGAIN** (`POST /api/v1/ha/retry`, web session only, checked again just before anything is sent and before
+  the reply): tries to reach Home Assistant now, its backoff reset. The env login runs at once: its backoff after
+  `ha_unreachable` is cut short, and after a refusal it runs once more (`two_factor` and `bad_url` included: the page
+  doesn't offer it there). With a session file and `unreachable`, the connection task connects at once (a parked
+  task too). `result` `tried`: an attempt started; `running`: one was already on its way, nothing more started;
+  `nothing`: nothing to try (connected, or logged out with no env login). The reply comes once that attempt ended,
+  or after 15 s; the page then reads the status. At most one attempt starts per 5 s: a second TRY AGAIN within them
+  waits out the rest (so it can't hammer Home Assistant toward an IP ban); while one is waiting or at work, another is
+  `running`.
 - **Login:** `url` is normalised as on the device (a bare host gets `http://` and `:8123`); a login in the address
   (`user:pass@host`, an empty one such as `@host` too), an empty port (`host:`), no host, a query, a fragment or a
   backslash is `bad_url`. So is an address Home Assistant can't be at (`detail` "this address isn't allowed …"):

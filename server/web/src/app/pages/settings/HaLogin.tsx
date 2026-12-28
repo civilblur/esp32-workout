@@ -11,7 +11,7 @@ import { useHaApi } from '../../context';
 import { copy } from '../../copy';
 import { OfflineNotice, Warning } from '../../ServerBanner';
 import { codeOf } from './failureText';
-import { codeLine, envRefusal, loginLine, type LoginLine } from './haText';
+import { canRetry, codeLine, envRefusal, loginLine, type LoginLine } from './haText';
 import type { HaStatusState } from '../../haStatus';
 
 const words = copy.homeAssistant;
@@ -56,6 +56,8 @@ export function HaLogin({ state }: { state: HaStatusState }) {
   const [note, setNote] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [logoutProblem, setLogoutProblem] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [retryProblem, setRetryProblem] = useState<string | null>(null);
 
   // The status never came: say so, with RETRY; nothing else can be shown.
   if (!reply) return state.failed ? <OfflineNotice onRetry={() => void state.reload()} /> : null;
@@ -139,6 +141,21 @@ export function HaLogin({ state }: { state: HaStatusState }) {
     }
   };
 
+  /** TRY AGAIN: the server tries now (its answer comes once that try ended), then the status is read again. */
+  const retry = async () => {
+    if (retrying) return;
+    setRetrying(true);
+    setRetryProblem(null);
+    try {
+      await ha.retry();
+    } catch (error) {
+      setRetryProblem(codeOf(error) === 'offline' ? copy.login.offline : copy.settings.failed);
+    } finally {
+      await state.reload();
+      setRetrying(false);
+    }
+  };
+
   const loggedIn = reply.status !== 'logged_out';
   // A read after the last answer failed: what is shown may be old, so say so above it.
   const stale = state.failed && <OfflineNotice onRetry={() => void state.reload()} />;
@@ -192,6 +209,19 @@ export function HaLogin({ state }: { state: HaStatusState }) {
             <SbText variant="body" tone="description">
               {refusal.fix}
             </SbText>
+          </SbBox>
+        )}
+        {canRetry(reply) && (
+          <SbBox direction="column" gap="2xs" className="items-start">
+            {/* 10rem, so TRYING… keeps its place. */}
+            <SbButton
+              label={retrying ? words.trying : words.tryAgain}
+              ariaLabel={retrying ? undefined : words.retryLabel}
+              loading={retrying}
+              onClick={() => void retry()}
+              className="min-w-[10rem]"
+            />
+            {retryProblem && <Warning>{retryProblem}</Warning>}
           </SbBox>
         )}
         {logoutProblem && <Warning>{logoutProblem}</Warning>}

@@ -120,6 +120,11 @@ export interface HaLoginReply {
   result: 'logged_in' | 'two_factor';
 }
 
+/** `POST /api/v1/ha/retry` (TRY AGAIN): an attempt started, one was already on its way, or nothing to try. */
+export interface HaRetryReply {
+  result: 'tried' | 'running' | 'nothing';
+}
+
 /** What `GET /api/v1/ha/options` lists. */
 export type HaOptionKind = 'media_player' | 'light' | 'presence' | 'action' | 'notify' | 'tts';
 

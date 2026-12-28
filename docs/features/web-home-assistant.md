@@ -47,6 +47,10 @@ beside the song goes into More music controls (⋯).
   record change).
 - **Refresh and backoff**: the access token is refreshed 60 s before it expires and on a 401. A lost connection is
   tried again after 1, 2, 4 … 30 s.
+- **TRY AGAIN** (`POST /api/v1/ha/retry`): Settings → HOME ASSISTANT offers it while `unreachable` or the env login
+  failed (not for `two_factor` or `bad_url`, which need the server's settings). The server tries now and resets the
+  backoff: the env login runs at once (again after a refusal), or the connection task connects at once. At most one
+  try per 5 s, none while one runs. The button shows TRYING… until that try ended, then the status is read again.
 - **Revocation**: only `invalid_grant` or `access_denied` on a refresh erases the session (`logged_out`; the env login
   then runs once more). Any other failure, a proxy's 403 page too, keeps it (`unreachable`).
 - **Live state**: the changes channel carries `ha_status` and the media player's `ha_state`, to web streams only. A
@@ -80,7 +84,7 @@ beside the song goes into More music controls (⋯).
 | The server is away | `Can't reach the server` |
 
 The bar's off notices link to Settings → HOME ASSISTANT. An env login that Home Assistant refuses (or that asks for a
-two-factor code) is not tried again until the server restarts; `ha_unreachable` is retried.
+two-factor code) is not tried again until the server restarts or TRY AGAIN; `ha_unreachable` is retried.
 
 ## Security
 

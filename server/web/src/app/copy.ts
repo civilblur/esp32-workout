@@ -485,7 +485,10 @@ export const copy = {
     envFixBadUrl: 'Set WORKOUTD_HA_URL to an address such as http://192.168.1.20:8123, then restart the server.',
     envFixCertificate:
       "Use an http:// address or the name on Home Assistant's certificate in WORKOUTD_HA_URL, then restart the server.",
-    envFixRestart: 'Restart the server to try again.',
+    envFixRestart: 'Try again, or restart the server.',
+    /** TRY AGAIN under STATUS (GLOSSARY "Web Home Assistant login"): the server tries to reach Home Assistant now. */
+    retryLabel: 'Try to reach Home Assistant again',
+    trying: 'TRYING…',
     /** The login form's lines, from the server's answer. */
     badUrl: 'Type an address such as 192.168.1.20',
     cantReach: "Can't reach Home Assistant",
