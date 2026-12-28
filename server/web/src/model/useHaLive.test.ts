@@ -170,9 +170,25 @@ test('the changes channel lost: no status, no player, and the position no longer
   expect(hook.result.current.status).toBe('connected');
   expect(hook.result.current.player?.positionS).toBe(104);
   act(() => FakeSocket.last().drop());
+  // A second's grace, for a channel that opens again at once (a return to the tab).
+  act(() => vi.advanceTimersByTime(999));
+  expect(hook.result.current.status).toBe('connected');
+  act(() => vi.advanceTimersByTime(1));
   expect(hook.result.current.status).toBeNull();
   expect(hook.result.current.player).toBeNull();
   const before = renders();
   act(() => vi.advanceTimersByTime(3000));
   expect(renders()).toBe(before);
+});
+
+test('a channel opened again within the grace keeps what was heard: no blink on a return to the tab', async () => {
+  const { hook, send } = await live();
+  send({ type: 'ha_status', status: 'connected' });
+  send(playing());
+  act(() => window.dispatchEvent(new Event('online')));
+  expect(hook.result.current.status).toBe('connected');
+  act(() => FakeSocket.last().open());
+  act(() => vi.advanceTimersByTime(5000));
+  expect(hook.result.current.status).toBe('connected');
+  expect(hook.result.current.player?.title).toBe('Midnight City');
 });

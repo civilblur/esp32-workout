@@ -75,6 +75,12 @@ export function useHaLiveStatus(): HaStatus | null {
   return useSyncExternalStore(feed.subscribe, () => feed.read().status);
 }
 
+/** Which opening of the changes channel the status was heard on (`HaFeedState.statusOpening`). */
+export function useHaLiveStatusOpening(): number | null {
+  const feed = useHaFeed();
+  return useSyncExternalStore(feed.subscribe, () => feed.read().statusOpening);
+}
+
 export function useHaLive(): HaLive {
   const feed = useHaFeed();
   const { status, state } = useSyncExternalStore(feed.subscribe, feed.read);

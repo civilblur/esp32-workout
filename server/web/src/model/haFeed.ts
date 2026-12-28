@@ -15,22 +15,33 @@ export interface HaFeedState {
   status: HaStatus | null;
   /** Whichever entity it names: a player no longer chosen is stale, and the reader passes it over. */
   state: HaStateMessage | null;
+  /** Which opening of the stream `status` was heard on (counted from 1); `null` before any. A new number with the same
+   * status is the first word of a stream opened again. */
+  statusOpening: number | null;
 }
 
 export class HaFeed {
-  private current: HaFeedState = { status: null, state: null };
+  private current: HaFeedState = { status: null, state: null, statusOpening: null };
+  private openings = 0;
   private readonly listeners = new Set<() => void>();
+
+  /** The stream is open (again). */
+  opened(): void {
+    this.openings += 1;
+  }
 
   take(message: HaMessage): void {
     this.current =
-      message.type === 'ha_status' ? { ...this.current, status: message.status } : { ...this.current, state: message };
+      message.type === 'ha_status'
+        ? { ...this.current, status: message.status, statusOpening: this.openings }
+        : { ...this.current, state: message };
     for (const listener of this.listeners) listener();
   }
 
   /** The stream is down: nothing heard counts until it is open again and says (its open snapshot does). */
   reset(): void {
     if (this.current.status === null && this.current.state === null) return;
-    this.current = { status: null, state: null };
+    this.current = { ...this.current, status: null, state: null };
     for (const listener of this.listeners) listener();
   }
 

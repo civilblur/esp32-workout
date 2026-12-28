@@ -11,7 +11,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { HaStatus, HaStatusReply } from '../api/types';
-import { useHaLiveStatus } from '../model/useHaLive';
+import { useHaLiveStatus, useHaLiveStatusOpening } from '../model/useHaLive';
 import { useHaApi } from './context';
 
 export interface HaStatusState {
@@ -91,31 +91,26 @@ export function useHaStatus(): HaStatusState {
 export const useSharedHaStatus = (): HaStatusState | null => useContext(Context);
 
 /**
- * Lays each `ha_status` of the changes channel over the provider's status. The first after the stream opens again (the
- * live status went back to `null` while it was down) reads it all instead; the first after the app opens needn't, as
- * every user reads it when it mounts. Renders nothing.
+ * Lays each `ha_status` of the changes channel over the provider's status. The first of a stream opened again (a return
+ * to the tab, the network back) is laid over it too, then everything is read again (`env_error` changes with no status
+ * frame); should that read fail, the live status is still shown. The first after the app opens needn't read, as every
+ * user reads it when it mounts. Renders nothing.
  */
 export function HaStatusFeed(): null {
   // Not `useHaLive`: that one redraws each second while the player plays.
   const status = useHaLiveStatus();
+  const opening = useHaLiveStatusOpening();
   const shared = useSharedHaStatus();
   const setStatus = shared?.setStatus;
   const reload = shared?.reload;
-  /** A status was heard, then the stream went down: the next status is the first of a stream opened again. */
-  const heard = useRef(false);
-  const again = useRef(false);
+  /** The opening of the stream whose status was last laid over. */
+  const laid = useRef<number | null>(null);
   useEffect(() => {
-    if (status === null) {
-      again.current = heard.current;
-      return;
-    }
-    heard.current = true;
-    if (again.current) {
-      again.current = false;
-      void reload?.();
-      return;
-    }
+    if (status === null || opening === null) return;
+    const reopened = laid.current !== null && laid.current !== opening;
+    laid.current = opening;
     setStatus?.(status);
-  }, [status, setStatus, reload]);
+    if (reopened) void reload?.();
+  }, [status, opening, setStatus, reload]);
   return null;
 }

@@ -319,7 +319,11 @@ describe('the changes channel lost', () => {
     send(connected);
     send(midnightCity);
     expect(within(bar()!).getByRole('button', { name: words.next })).toBeEnabled();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     act(() => FakeSocket.last().drop());
+    // A second's grace first: a channel that opens again at once keeps the bar.
+    expect(within(bar()!).getByText('Midnight City')).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1000));
     expect(within(bar()!).queryByText('Midnight City')).toBeNull();
     expect(within(bar()!).getByRole('button', { name: words.next })).toBeDisabled();
     // No position any more: nothing counts on.
@@ -347,6 +351,35 @@ describe('the changes channel lost', () => {
     // Not read again by itself, nor by a later frame of the same stream.
     await act(async () => {});
     await act(async () => socket.send({ type: 'ha_status', status: 'logged_out' }));
+    expect(ha.status).toHaveBeenCalledTimes(before + 1);
+  });
+});
+
+describe('a return to the tab (the channel opened again)', () => {
+  test('the bar keeps its state: it does not blink off', async () => {
+    const { send } = await open('/');
+    send(connected);
+    send(midnightCity);
+    act(() => window.dispatchEvent(new Event('online')));
+    expect(within(bar()!).getByText('Midnight City')).toBeInTheDocument();
+    expect(within(bar()!).getByRole('button', { name: words.next })).toBeEnabled();
+    act(() => FakeSocket.last().open());
+    expect(within(bar()!).getByText('Midnight City')).toBeInTheDocument();
+  });
+
+  test('Settings takes the new status even when its read fails', async () => {
+    const ha = fakeHa();
+    const { send } = await open('/settings', { ha });
+    send(connected);
+    expect(await screen.findByText(copy.homeAssistant.statuses.connected)).toBeInTheDocument();
+    vi.mocked(ha.status).mockImplementation(() => Promise.reject(new ApiError(0, 'offline', 'x')));
+    const before = vi.mocked(ha.status).mock.calls.length;
+    act(() => window.dispatchEvent(new Event('online')));
+    const socket = FakeSocket.last();
+    act(() => socket.open());
+    await act(async () => socket.send({ type: 'ha_status', status: 'unreachable' }));
+    expect(screen.getByText(copy.homeAssistant.statuses.unreachable)).toBeInTheDocument();
+    // Read again once, as the first status of a channel opened again; it failed, and the status stays.
     expect(ha.status).toHaveBeenCalledTimes(before + 1);
   });
 });

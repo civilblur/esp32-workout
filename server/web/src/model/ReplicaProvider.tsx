@@ -22,6 +22,8 @@ const REFRESH_MS = 60_000;
  * logged on the board shows within it (WS16).
  */
 export const QUICK_REFRESH_MS = 15_000;
+/** How long Home Assistant as last heard stays while the stream is down, for one that opens again at once. */
+const HA_GRACE_MS = 1000;
 
 const ReplicaContext = createContext<Replica | null>(null);
 const OutboxContext = createContext<Outbox | null>(null);
@@ -103,13 +105,22 @@ export function ReplicaProvider({ replica, children }: { replica: Replica; child
 
   // The provider is there only while logged in, and so is the stream.
   useEffect(() => {
+    let grace: number | undefined;
     const onLive = (open: boolean) => {
       setLive(open);
-      // Home Assistant as last heard is not live any more: the media bar goes off, its position stops.
-      if (!open) haFeed.reset();
+      window.clearTimeout(grace);
+      if (open) {
+        haFeed.opened();
+        return;
+      }
+      // Home Assistant as last heard is not live any more: the media bar goes off, its position stops. Not before a
+      // second has passed without the stream open again: a return to the tab opens it anew at once, and the bar must
+      // not blink off each time.
+      grace = window.setTimeout(() => haFeed.reset(), HA_GRACE_MS);
     };
     const close = followChanges(replica, pull, onLive, (message) => haFeed.take(message));
     return () => {
+      window.clearTimeout(grace);
       close();
       setLive(false);
       haFeed.reset();
