@@ -1,9 +1,12 @@
 //! The changes channel, `GET /api/v1/stream`: a WebSocket that only says "changes up to N exist" and the server's
-//! time (spec 6d; `protocol/README.md`, "Changes channel"). The client then pulls as usual.
+//! time (spec 6d; `protocol/README.md`, "Changes channel"). The client then pulls as usual. A web stream also gets the
+//! server's Home Assistant status and the watched media player's state (plan 6e, `ha::live`); a device's never does.
 
 use super::AppState;
 use crate::auth::{AnyAuth, require_session};
 use crate::error::ApiError;
+use crate::ha::client::HaEvent;
+use crate::ha::live;
 use crate::store::devices;
 use crate::stream_hub::{Owner, Place};
 use axum::extract::State;
@@ -12,6 +15,7 @@ use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::Response;
 use std::time::Duration;
+use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::time::{Instant, interval_at, sleep_until, timeout, timeout_at};
 
 /// The most a client may send in one message; the channel takes nothing from it.
@@ -77,15 +81,15 @@ pub async fn stream(
     }
     let ws = ws.map_err(|r| ApiError::new(r.status(), "not_websocket", r.body_text()))?;
     let place = open_place(&state, &auth)?;
-    // A device's token does not expire.
-    let expires_at_ms = match &auth {
-        AnyAuth::Account(a) => Some(a.expires_at_ms),
-        AnyAuth::Device(_) => None,
+    // A device's token does not expire. Only a web stream hears Home Assistant.
+    let (expires_at_ms, web) = match &auth {
+        AnyAuth::Account(a) => (Some(a.expires_at_ms), true),
+        AnyAuth::Device(_) => (None, false),
     };
     Ok(ws
         .max_message_size(MAX_CLIENT_BYTES)
         .max_frame_size(MAX_CLIENT_BYTES)
-        .on_upgrade(move |socket| serve(socket, state, place, expires_at_ms)))
+        .on_upgrade(move |socket| serve(socket, state, place, expires_at_ms, web)))
 }
 
 /// False when the message could not be sent by `deadline`, so a client that stops reading cannot hold the task.
@@ -106,14 +110,28 @@ async fn close(mut socket: WebSocket, code: u16) {
     .await;
 }
 
+/// The next Home Assistant event of a web stream; never, for a device's (`None`).
+async fn next_ha(events: &mut Option<broadcast::Receiver<HaEvent>>) -> Result<HaEvent, RecvError> {
+    match events {
+        Some(rx) => rx.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
 /// One connection. Nothing queues for it: the store's watch holds only the newest `change_no`, read when a message is
 /// due. A web session's stream ends with the session: its expiry is checked before anything is sent, so at the latest
 /// at the next ping.
+///
+/// A web stream (`web`) opens with the Home Assistant status and the watched player's state when known (R23), then
+/// sends each Home Assistant event as it comes (not held by the 200 ms gap, which is for `changes`). Those events
+/// queue in the connection task's 64-slot broadcast; a stream that falls further behind gets the status and state
+/// again from the snapshot instead of what it missed.
 async fn serve(
     mut socket: WebSocket,
     state: AppState,
     mut place: Place,
     expires_at_ms: Option<i64>,
+    web: bool,
 ) {
     let expired = || expires_at_ms.is_some_and(|at| state.clock.now_ms() >= at);
     let mut changes = state.store.subscribe_changes();
@@ -123,49 +141,78 @@ async fn serve(
     let mut next_send = Instant::now();
     let mut heard = Instant::now();
     let mut ping = interval_at(Instant::now() + PING_EVERY, PING_EVERY);
-    let code = loop {
-        tokio::select! {
-            // In this order: an ended stream says nothing more, and a busy client cannot hold off the timers.
-            biased;
-            _ = &mut place.ended => break CLOSE_UNAUTHORIZED,
-            _ = sleep_until(heard + SILENT_AFTER) => return,
-            _ = ping.tick() => {
-                if expired() {
-                    break CLOSE_UNAUTHORIZED;
-                }
-                if !send(&mut socket, Message::Ping(Default::default()), heard + SILENT_AFTER).await {
+    // Subscribed before the snapshot is read, so nothing between the two is missed (at worst a frame comes twice).
+    let mut ha_events = web.then(|| state.ha_client.subscribe());
+    let code = 'serve: {
+        if web {
+            if expired() {
+                break 'serve CLOSE_UNAUTHORIZED;
+            }
+            for frame in live::snapshot_frames(state.ha_client.snapshot()) {
+                if !send(&mut socket, Message::text(frame), heard + SILENT_AFTER).await {
                     return;
                 }
             }
-            _ = sleep_until(next_send), if due => {
-                if expired() {
-                    break CLOSE_UNAUTHORIZED;
+        }
+        loop {
+            tokio::select! {
+                // In this order: an ended stream says nothing more, and a busy client cannot hold off the timers.
+                biased;
+                _ = &mut place.ended => break CLOSE_UNAUTHORIZED,
+                _ = sleep_until(heard + SILENT_AFTER) => return,
+                _ = ping.tick() => {
+                    if expired() {
+                        break CLOSE_UNAUTHORIZED;
+                    }
+                    if !send(&mut socket, Message::Ping(Default::default()), heard + SILENT_AFTER).await {
+                        return;
+                    }
                 }
-                let change_no = *changes.borrow_and_update();
-                let text = format!(
-                    r#"{{"type":"changes","change_no":{change_no},"server_time_ms":{}}}"#,
-                    state.clock.now_ms()
-                );
-                if !send(&mut socket, Message::text(text), heard + SILENT_AFTER).await {
-                    return;
+                _ = sleep_until(next_send), if due => {
+                    if expired() {
+                        break CLOSE_UNAUTHORIZED;
+                    }
+                    let change_no = *changes.borrow_and_update();
+                    let text = format!(
+                        r#"{{"type":"changes","change_no":{change_no},"server_time_ms":{}}}"#,
+                        state.clock.now_ms()
+                    );
+                    if !send(&mut socket, Message::text(text), heard + SILENT_AFTER).await {
+                        return;
+                    }
+                    due = false;
+                    next_send = Instant::now() + MESSAGE_GAP;
                 }
-                due = false;
-                next_send = Instant::now() + MESSAGE_GAP;
+                changed = changes.changed(), if !due => match changed {
+                    Ok(()) => due = true,
+                    Err(_) => return,
+                },
+                received = socket.recv() => match received {
+                    Some(Ok(Message::Close(_))) | None => {
+                        // Flushes the reply to the client's close.
+                        let _ = timeout(CLOSE_WAIT, socket.recv()).await;
+                        return;
+                    }
+                    Some(Ok(_)) => heard = Instant::now(),
+                    // Over the size limit; on a broken connection the close is not delivered anyway.
+                    Some(Err(_)) => break CLOSE_TOO_BIG,
+                },
+                // Last: a burst of Home Assistant events never holds off the client's pongs.
+                received = next_ha(&mut ha_events), if ha_events.is_some() => {
+                    if expired() {
+                        break CLOSE_UNAUTHORIZED;
+                    }
+                    let Some(frames) = live::frames_for(received, || state.ha_client.snapshot()) else {
+                        ha_events = None;
+                        continue;
+                    };
+                    for frame in frames {
+                        if !send(&mut socket, Message::text(frame), heard + SILENT_AFTER).await {
+                            return;
+                        }
+                    }
+                }
             }
-            changed = changes.changed(), if !due => match changed {
-                Ok(()) => due = true,
-                Err(_) => return,
-            },
-            received = socket.recv() => match received {
-                Some(Ok(Message::Close(_))) | None => {
-                    // Flushes the reply to the client's close.
-                    let _ = timeout(CLOSE_WAIT, socket.recv()).await;
-                    return;
-                }
-                Some(Ok(_)) => heard = Instant::now(),
-                // Over the size limit; on a broken connection the close is not delivered anyway.
-                Some(Err(_)) => break CLOSE_TOO_BIG,
-            },
         }
     };
     // The place is free while the close is still on its way.

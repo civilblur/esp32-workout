@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Notify, broadcast};
 use tokio::time::advance;
-use workoutd::ha::client::{HaCallError, HaEvent, HaStatus, ServiceCall};
+use workoutd::ha::client::{HaCallError, HaEvent, HaStatus, ServiceCall, ServiceDomainJson};
 use workoutd::ha::secret::Secret;
 use workoutd::ha::session_file::{self, HaSessionFile};
 use workoutd::ha::{HaEnvLogin, HaState};
@@ -1235,4 +1235,127 @@ async fn a_call_whose_caller_gave_up_is_never_sent() {
             .calls_to("/api/services/media_player/media_play_pause")
             .is_empty()
     );
+}
+
+/// 6e-3 review leftover: the retry after a 401 and its refresh is a second send, so it too is dropped when the caller
+/// gave up while the refresh ran.
+#[tokio::test(start_paused = true)]
+async fn the_retry_after_a_401_is_not_sent_when_the_caller_gave_up() {
+    let gate = Arc::new(Notify::new());
+    let mut script = playing();
+    script.refresh_gate = Some(gate.clone());
+    let mut c = start(Setup {
+        script,
+        ..Setup::default()
+    })
+    .await;
+    c.connected_and_subscribed(1).await;
+    c.fake.expire_access_tokens();
+    let client = c.app.state.ha_client.clone();
+    let asked = tokio::spawn({
+        let client = client.clone();
+        async move {
+            client
+                .call(ServiceCall {
+                    domain: "media_player".into(),
+                    service: "media_play_pause".into(),
+                    entity_id: MP.into(),
+                    data: json!({}),
+                })
+                .await
+        }
+    });
+    // The first try was answered 401; the refresh is held by the gate.
+    c.fake
+        .wait_until("the refresh", |f| f.refresh_calls() == 1)
+        .await;
+    asked.abort();
+    assert!(within("the abort", asked).await.unwrap_err().is_cancelled());
+    gate.notify_one();
+    // A fetch after it is served after it, so by its answer the call had its turn.
+    assert_eq!(within("the fetch", client.fetch_states()).await, Ok(vec![]));
+    assert_eq!(
+        c.fake
+            .calls_to("/api/services/media_player/media_play_pause")
+            .len(),
+        1,
+        "the first try only"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn fetch_services_reads_the_names_and_refreshes_on_a_401() {
+    let mut script = playing();
+    script.services = json!([
+        {"domain": "notify", "services": {"notify": {}, "mobile_app_phone": {"name": "Send", "fields": {}}}},
+        {"domain": "light", "services": {"turn_on": {"fields": {"brightness": {}}}}},
+    ]);
+    let mut c = start(Setup {
+        script,
+        ..Setup::default()
+    })
+    .await;
+    c.connected_and_subscribed(1).await;
+    c.fake.expire_access_tokens();
+    let got = within("the services", c.app.state.ha_client.fetch_services())
+        .await
+        .unwrap();
+    assert_eq!(
+        got,
+        vec![
+            ServiceDomainJson {
+                domain: "notify".into(),
+                services: vec!["mobile_app_phone".into(), "notify".into()],
+            },
+            ServiceDomainJson {
+                domain: "light".into(),
+                services: vec!["turn_on".into()],
+            },
+        ]
+    );
+    assert_eq!(c.fake.refresh_calls(), 1);
+    assert_eq!(c.fake.calls_to("/api/services").len(), 2);
+}
+
+/// R23: the task keeps the watched player's last state, so a web client that joins mid-way gets it at once. It is
+/// forgotten when it no longer holds: the player changed, or the connection is gone.
+#[tokio::test(start_paused = true)]
+async fn the_current_state_is_kept_while_it_holds() {
+    let mut c = start(Setup::default()).await;
+    let client = c.app.state.ha_client.clone();
+    let first = c.next_state().await;
+    let state = |(id, state, attributes): (String, String, Value)| HaEvent::State {
+        entity_id: id,
+        state,
+        attributes,
+    };
+    let first = state(first);
+    assert_eq!(client.current_state(), Some(first.clone()));
+    assert_eq!(client.snapshot(), (HaStatus::Connected, Some(first)));
+
+    c.fake.push_change(MP, json!({"+": {"s": "paused"}}));
+    let paused = state(c.next_state().await);
+    assert_eq!(client.current_state(), Some(paused));
+
+    // Another player: the old one's state is forgotten before the new subscription.
+    set_player(&c.app, Some(MP2), false, 2);
+    c.fake
+        .wait_until("the unsubscribe", |f| f.ws().unsubscribes.len() == 1)
+        .await;
+    let second = state(c.next_state().await);
+    assert!(matches!(&second, HaEvent::State { entity_id, .. } if entity_id == MP2));
+    assert_eq!(client.current_state(), Some(second));
+    set_player(&c.app, None, false, 3);
+    c.fake
+        .wait_until("the unsubscribe", |f| f.ws().unsubscribes.len() == 2)
+        .await;
+    assert_eq!(client.current_state(), None);
+
+    // The connection drops: `unreachable` and no state.
+    set_player(&c.app, Some(MP), false, 4);
+    state(c.next_state().await);
+    assert!(client.current_state().is_some());
+    c.fake.drop_socket();
+    c.wait_status(HaStatus::Unreachable).await;
+    assert_eq!(client.snapshot(), (HaStatus::Unreachable, None));
 }

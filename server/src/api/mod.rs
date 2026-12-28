@@ -48,6 +48,8 @@ pub struct AppState {
 
 /// Room for a user name, a password and a token; nothing on a credential route is bigger.
 const CREDENTIALS_LIMIT: usize = 4096;
+/// A Home Assistant action is an entity id and a command.
+const HA_ACTION_LIMIT: usize = 4096;
 
 impl AppState {
     pub fn new(store: Store, clock: Arc<dyn Clock>) -> AppState {
@@ -166,6 +168,11 @@ pub fn router(state: AppState) -> Router {
             post(ha::code).layer(DefaultBodyLimit::max(CREDENTIALS_LIMIT)),
         )
         .route("/api/v1/ha/session", delete(ha::logout))
+        .route("/api/v1/ha/options", get(ha::options))
+        .route(
+            "/api/v1/ha/actions",
+            post(ha::action).layer(DefaultBodyLimit::max(HA_ACTION_LIMIT)),
+        )
         .route("/api/v1/stats/training-days", get(stats::training_days))
         .route("/api/v1/stats/muscle-groups", get(stats::muscle_groups))
         .route("/api/v1/stats/exercises", get(stats::exercises))

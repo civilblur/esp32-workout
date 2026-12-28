@@ -1,9 +1,12 @@
 //! The server's own Home Assistant login, for the web app only (GLOSSARY "Web Home Assistant login"; plan 6e).
 
+pub mod actions;
 pub mod client;
 pub mod entities;
+pub mod live;
 pub mod log;
 pub mod login;
+pub mod options;
 pub mod rest;
 pub mod secret;
 pub mod session_file;
@@ -126,6 +129,8 @@ pub struct HaState {
     file_lock: Mutex<()>,
     /// The connection task (`client::spawn` starts it); told after every write or erase of the session file.
     pub connection: HaHandle,
+    /// The picker lists' cached `/api/states` and `/api/services`.
+    pub options: options::OptionsCache,
 }
 
 impl HaState {
@@ -139,6 +144,7 @@ impl HaState {
             env_error: Mutex::new(None),
             file_lock: Mutex::new(()),
             connection: HaHandle::new(),
+            options: options::OptionsCache::default(),
         }
     }
 

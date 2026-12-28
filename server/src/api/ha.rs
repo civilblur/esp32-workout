@@ -1,13 +1,17 @@
-//! The web app's Home Assistant login (plan 6e): `GET /api/v1/ha`, `POST /api/v1/ha/login`,
-//! `POST /api/v1/ha/login/code`, `DELETE /api/v1/ha/session`. Web session only: a device token gets 401.
+//! The web app's Home Assistant (plan 6e): the login (`GET /api/v1/ha`, `POST /api/v1/ha/login`,
+//! `POST /api/v1/ha/login/code`, `DELETE /api/v1/ha/session`), the picker lists (`GET /api/v1/ha/options`) and the
+//! allowlisted actions (`POST /api/v1/ha/actions`). Web session only: a device token gets 401.
 
 use super::AppState;
-use super::extract::JsonBody;
+use super::extract::{JsonBody, QueryParams};
 use crate::auth::AccountAuth;
 use crate::error::ApiError;
-use crate::ha::WebSession;
+use crate::ha::actions::{ActionError, WebAction, to_service_call};
+use crate::ha::client::HaCallError;
 use crate::ha::login::HaError;
+use crate::ha::options::{OptionKind, OptionsReply};
 use crate::ha::secret::Secret;
+use crate::ha::{WebSession, log};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -79,5 +83,81 @@ pub async fn logout(
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
     state.ha.logout(&web(&state, &auth), &*state.clock).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A call through the connection task that failed. Logged out → 409 `ha_logged_out`; no connection, still
+/// connecting, or no answer within 10 s → 503 `ha_unreachable`; refused → 502 `ha_refused`, with the status' short
+/// reason only (never a reply body).
+fn call_error(e: HaCallError) -> ApiError {
+    match e {
+        HaCallError::LoggedOut => ApiError::new(
+            StatusCode::CONFLICT,
+            "ha_logged_out",
+            "log in to Home Assistant first",
+        ),
+        HaCallError::Unreachable | HaCallError::Timeout => ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "ha_unreachable",
+            "Home Assistant can't be reached",
+        ),
+        HaCallError::Refused { reason, .. } => {
+            ApiError::new(StatusCode::BAD_GATEWAY, "ha_refused", reason)
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct OptionsQuery {
+    kind: Option<String>,
+    refresh: Option<String>,
+}
+
+pub async fn options(
+    _auth: AccountAuth,
+    State(state): State<AppState>,
+    QueryParams(q): QueryParams<OptionsQuery>,
+) -> Result<Json<OptionsReply>, ApiError> {
+    let kind = q
+        .kind
+        .as_deref()
+        .and_then(OptionKind::parse)
+        .ok_or_else(|| {
+            ApiError::new(
+                StatusCode::BAD_REQUEST,
+                "bad_kind",
+                "kind is media_player, light, presence, action, notify or tts",
+            )
+        })?;
+    let refresh = q.refresh.as_deref() == Some("1");
+    let reply = state
+        .ha
+        .options
+        .list(&state.ha_client, &*state.clock, kind, refresh)
+        .await
+        .map_err(call_error)?;
+    Ok(Json(reply))
+}
+
+pub async fn action(
+    _auth: AccountAuth,
+    State(state): State<AppState>,
+    JsonBody(body): JsonBody<WebAction>,
+) -> Result<StatusCode, ApiError> {
+    let call = to_service_call(&body).map_err(|e| match e {
+        ActionError::NotAllowed => {
+            // Without the value: it is whatever the page sent.
+            log::line("action refused: not allowed");
+            ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "not_allowed",
+                "not an allowed media command or trigger",
+            )
+        }
+        ActionError::BadAction(why) => {
+            ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "bad_action", why)
+        }
+    })?;
+    state.ha_client.call(call).await.map_err(call_error)?;
     Ok(StatusCode::NO_CONTENT)
 }

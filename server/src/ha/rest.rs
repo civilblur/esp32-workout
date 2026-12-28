@@ -1,14 +1,16 @@
-//! The REST side of the connection (plan 6e): service calls and `GET /api/states` with the bearer token, only ever to
-//! the session's own Home Assistant URL. The connection task (`client.rs`) owns the rule "a 401: one refresh, then one
-//! retry"; this file builds the requests, reads the replies and maps the errors to `HaCallError`, which never carries
-//! a reply body.
+//! The REST side of the connection (plan 6e): service calls, `GET /api/states` and `GET /api/services` with the
+//! bearer token, only ever to the session's own Home Assistant URL. The connection task (`client.rs`) owns the rule
+//! "a 401: one refresh, then one retry"; this file builds the requests, reads the replies and maps the errors to
+//! `HaCallError`, which never carries a reply body.
 
-use crate::ha::client::{EntityStateJson, HaCallError, ServiceCall};
+use crate::ha::client::{HaCallError, ServiceCall};
 use crate::ha::log;
 use crate::ha::session_file::HaSessionFile;
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
-/// `/api/states` of a large Home Assistant is a few MB; a bigger reply is refused (`Refused`, "reply too large").
+/// `/api/states` of a large Home Assistant is a few MB; a bigger reply (of it or of `/api/services`) is refused
+/// (`Refused`, "reply too large").
 pub const MAX_STATES_BYTES: usize = 16 << 20;
 
 /// The path and body of `call`: `/api/services/<domain>/<service>` with `{"entity_id", ...data}`. Refused before it
@@ -65,8 +67,10 @@ pub fn call_answer(reply: &reqwest::Response) -> Result<(), HaCallError> {
     }
 }
 
-/// `GET /api/states`' answer, read up to `MAX_STATES_BYTES`.
-pub async fn read_states(reply: reqwest::Response) -> Result<Vec<EntityStateJson>, HaCallError> {
+/// The JSON list `GET /api/states` or `GET /api/services` answers, read up to `MAX_STATES_BYTES`.
+pub async fn read_list<T: DeserializeOwned>(
+    reply: reqwest::Response,
+) -> Result<Vec<T>, HaCallError> {
     let status = reply.status();
     if !status.is_success() {
         return Err(refused(status));
@@ -79,7 +83,7 @@ pub async fn read_states(reply: reqwest::Response) -> Result<Vec<EntityStateJson
         .await
         .map_err(|e| match e {
             Capped::TooLarge => {
-                log::line("states not read: reply too large");
+                log::line("reply not read: too large");
                 refusal("reply too large")
             }
             Capped::Failed(e) => match call_error(e) {

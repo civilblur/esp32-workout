@@ -261,6 +261,8 @@ A at the end, Routine B after the shoulder press).
 | `POST /api/v1/ha/login` | web | `{"url","username","password"}`, body ≤ 4 KiB → `{"result":"logged_in"}` or `{"result":"two_factor"}` | 422 `bad_url`; 401 `wrong_login`; 403 `user_not_allowed`; 503 `ha_unreachable`; 502 `tls_untrusted`, `ha_refused`; 409 `login_running`, `env_login`; 410 `login_expired`; 500 `save_failed` |
 | `POST /api/v1/ha/login/code` | web | `{"code"}`, body ≤ 4 KiB → `{"result":"logged_in"}` | 401 `wrong_code` and 503 `ha_unreachable` (may try again); 410 `login_expired`; 409 `login_running`, `env_login`; 502 and 500 as the login |
 | `DELETE /api/v1/ha/session` | web | → 204: erases the session file, then revokes its refresh token at Home Assistant (best effort); also 204 when logged out | 409 `env_login`; 500 `erase_failed` |
+| `GET /api/v1/ha/options?kind&refresh` | web | `kind` = `media_player`, `light`, `presence`, `action`, `notify` or `tts`; `refresh=1` fetches again → `{"options":[{"entity_id","name","state"}],"fetched_at_ms"}`; see "Home Assistant options and actions" | 400 `bad_kind`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused` |
+| `POST /api/v1/ha/actions` | web | `{"action":"media","entity_id","command","volume_pct"}` or `{"action":"trigger","entity_id"}`, body ≤ 4 KiB → 204; see "Home Assistant options and actions" | 422 `not_allowed`, `bad_action`, `bad_json`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused` |
 | `GET /api/v1/stats/training-days?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
 | `GET /api/v1/stats/muscle-groups?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
 | `GET /api/v1/stats/exercises?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
@@ -316,6 +318,41 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   but the session file couldn't be written: "Login not saved. Try again"), `erase_failed` (the refresh token was revoked
   all the same, but the session file couldn't be erased: "Logged out. The saved login couldn't be erased").
 
+### Home Assistant options and actions
+
+Through the server's own login (above), for the web app's pickers and its media bar and trigger buttons.
+
+- **Options** (`GET /api/v1/ha/options`): the picker list of one `kind`, sorted by `name` (case ignored), then
+  `entity_id`. `name` is the entity's `friendly_name`, else its entity id. Every kind but `notify` comes from
+  Home Assistant's `/api/states`:
+  - `media_player`: `media_player.*`; `light`: `light.*`; `tts`: `tts.*` (the speaker rest alarm's voice,
+    `ha_settings.ha_rest_alarm_voice`);
+  - `presence`: `binary_sensor.*` whose `device_class` is `occupancy`, `presence` or `motion`;
+  - `action`: `script.*`, `scene.*`, `automation.*`, `button.*`, `input_button.*` (what a trigger button runs).
+  `notify` comes from `/api/services`: each service of the `notify` domain as `notify.<service>`, `name` the service,
+  `state` `null`. An entity id that isn't `<domain>.<object id>` (both `[a-z0-9_]+`, at most 255 bytes) is left out.
+  The two lists are cached 60 s by the server's clock (`fetched_at_ms` is when the list was fetched), per login: a
+  logout or another login never sees the old lists; `refresh=1` fetches again. Logged out is `ha_logged_out` even
+  with a list cached; while connecting or unreachable, a list still in the cache is served, else `ha_unreachable`.
+- **Actions** (`POST /api/v1/ha/actions`): exactly these service calls, nothing else:
+
+  | Body | Entity | Service | Data |
+  | --- | --- | --- | --- |
+  | `"action":"media"`, `"command":"play_pause"` | `media_player.*` | `media_player.media_play_pause` | |
+  | `"command":"next"` | `media_player.*` | `media_player.media_next_track` | |
+  | `"command":"previous"` | `media_player.*` | `media_player.media_previous_track` | |
+  | `"command":"volume"`, `"volume_pct"` 0–100 | `media_player.*` | `media_player.volume_set` | `volume_level` = `volume_pct` / 100 |
+  | `"action":"trigger"` | `script.*` / `scene.*` | `script.turn_on` / `scene.turn_on` | |
+  | `"action":"trigger"` | `automation.*` | `automation.trigger` | |
+  | `"action":"trigger"` | `button.*` / `input_button.*` | `button.press` / `input_button.press` | |
+
+  `volume_pct` is ignored for the other commands. Any other entity, or an entity id not of the form above, is 422
+  `not_allowed` (checked first, and never logged). `volume` without `volume_pct`, or over 100, is 422 `bad_action`; an
+  unknown `action` or `command`, a missing field, or a `volume_pct` that isn't an integer 0–255 is 422 `bad_json`.
+- **Codes** (both routes): `ha_logged_out` (409: no Home Assistant login on the server), `ha_unreachable` (503: not
+  connected yet, Home Assistant away, or no answer within 10 s), `ha_refused` (502: Home Assistant answered with an
+  error; `detail` is the HTTP status' short reason, never its body). A device token gets 401 `unauthorized`.
+
 ### Changes channel
 
 `GET /api/v1/stream`, upgraded to a WebSocket, only says "changes up to N exist"; the client then pulls as usual.
@@ -324,6 +361,16 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   its cookie, and `Origin` must name the request's own `Host`, else 403 `bad_origin`.
 - **Server → client** (text, ≤ 256 bytes): `{"type":"changes","change_no":N,"server_time_ms":T}` at open and whenever
   the newest `change_no` rises. A slow client gets only the latest; at most one message per 200 ms.
+- **Home Assistant, web streams only** (a device's stream never gets these):
+  - `{"type":"ha_status","status"}` (a GLOSSARY "Home Assistant status") whenever the server's connection changes;
+  - `{"type":"ha_state","entity_id","state","attributes":{…}}` whenever the watched media player (`ha_settings`'
+    `media_player`) really changes; `attributes` holds only `media_title`, `media_artist`, `media_duration`,
+    `media_position`, `media_position_updated_at` and `volume_level`. Text, at most 1 KiB: a string value is cut to
+    256 bytes on a character boundary (shorter if escapes would still pass 1 KiB).
+  - A web stream opens with the current `ha_status`, then the player's current `ha_state` when one is known
+    (connected, and that player), before its first `changes`. A stream that falls more than 64 events behind gets
+    the current `ha_status` and `ha_state` again instead of what it missed. A state names its `entity_id`: one of a
+    player no longer chosen is stale. These are sent as they come, outside the 200 ms gap.
 - **Client → server:** nothing. A message over 1 KiB closes with 1009.
 - **Liveness:** the server pings every 30 s and closes a connection silent for 75 s.
 - **Ends:** code 4401 when the device is revoked, or the web session ends (logout, a new login over its cookie, a
@@ -346,7 +393,7 @@ Auth is checked before the query and the body.
 | 415 | `not_jpeg` | `POST /pictures` without `Content-Type: image/jpeg` |
 | 422 | `bad_picture` | `POST /pictures`: the body is not a JPEG |
 | 507 | `pictures_full` | `POST /pictures`: stored pictures and this one would pass 64 MiB |
-| 413 | `too_large` | body over the route's limit: 4 KiB for `POST` `/setup`, `/login`, `/accounts`, `/password`, `/ha/login`, `/ha/login/code`; 256 KiB for `PUT /ha-options` and `POST /pictures`; 2 MiB for `/pair` |
+| 413 | `too_large` | body over the route's limit: 4 KiB for `POST` `/setup`, `/login`, `/accounts`, `/password`, `/ha/login`, `/ha/login/code`, `/ha/actions`; 256 KiB for `PUT /ha-options` and `POST /pictures`; 2 MiB for `/pair` |
 | 413 | `batch_too_large` | `/sync` and `/records` only: body over 1 MiB or more than 100 records |
 | 405 | `method_not_allowed` | a known path with the wrong method |
 | 404 | `not_found` | unknown `/api` path, a non-`GET` of any other path, or no such thing |

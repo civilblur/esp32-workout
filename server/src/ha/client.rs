@@ -38,7 +38,7 @@ const MAX_REFRESH_WAIT_MS: i64 = 24 * 60 * 60 * 1000;
 /// make refreshes run back to back).
 pub const MIN_REFRESH_WAIT_MS: i64 = 30_000;
 /// Room for a burst of state changes to a slow reader (the changes channel); a reader that falls further behind
-/// gets `Lagged` and the newest state on the next change.
+/// gets `Lagged` and reads `snapshot()` instead.
 pub const EVENTS_CAPACITY: usize = 64;
 const COMMANDS_CAPACITY: usize = 32;
 /// The longest watched entity id accepted (Home Assistant's own ids are far shorter).
@@ -96,6 +96,22 @@ pub struct EntityStateJson {
     pub attributes: Value,
 }
 
+/// One entry of `GET /api/services`: a domain and the names of its services (their field descriptions are not
+/// kept).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ServiceDomainJson {
+    pub domain: String,
+    #[serde(default, deserialize_with = "service_names")]
+    pub services: Vec<String>,
+}
+
+/// The keys of `{"<service>": {…}, …}`, in order.
+fn service_names<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let map: std::collections::BTreeMap<String, serde::de::IgnoredAny> =
+        Deserialize::deserialize(d)?;
+    Ok(map.into_keys().collect())
+}
+
 /// Why a call or a fetch failed. Never carries a reply body (it could hold a secret).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HaCallError {
@@ -115,6 +131,18 @@ pub enum HaCallError {
 enum Command {
     Call(ServiceCall, oneshot::Sender<Result<(), HaCallError>>),
     FetchStates(oneshot::Sender<Result<Vec<EntityStateJson>, HaCallError>>),
+    FetchServices(oneshot::Sender<Result<Vec<ServiceDomainJson>, HaCallError>>),
+}
+
+impl Command {
+    /// The caller stopped waiting (its 10 s passed, or it was dropped).
+    fn given_up(&self) -> bool {
+        match self {
+            Command::Call(_, reply) => reply.is_closed(),
+            Command::FetchStates(reply) => reply.is_closed(),
+            Command::FetchServices(reply) => reply.is_closed(),
+        }
+    }
 }
 
 /// The status and the session generation it belongs to: every session change (login, logout, env login) bumps the
@@ -122,6 +150,9 @@ enum Command {
 struct StatusSlot {
     status: HaStatus,
     generation: u64,
+    /// The watched player's last `HaEvent::State` while it holds: connected, and the same player. Set and cleared
+    /// under this lock with the events, so `snapshot()` never contradicts the events around it.
+    current: Option<HaEvent>,
 }
 
 struct Shared {
@@ -156,6 +187,7 @@ impl HaHandle {
                 slot: Mutex::new(StatusSlot {
                     status: HaStatus::LoggedOut,
                     generation: 0,
+                    current: None,
                 }),
                 events: broadcast::channel(EVENTS_CAPACITY).0,
                 commands,
@@ -174,12 +206,28 @@ impl HaHandle {
         self.shared.events.subscribe()
     }
 
+    /// The watched player's last state (an `HaEvent::State`), while connected and still that player; else `None`.
+    pub fn current_state(&self) -> Option<HaEvent> {
+        lock(&self.shared.slot).current.clone()
+    }
+
+    /// The status and the current state, read together: what a reader that joins (or lagged) needs to catch up.
+    pub fn snapshot(&self) -> (HaStatus, Option<HaEvent>) {
+        let slot = lock(&self.shared.slot);
+        (slot.status, slot.current.clone())
+    }
+
     pub async fn call(&self, call: ServiceCall) -> Result<(), HaCallError> {
         self.ask(|reply| Command::Call(call, reply)).await
     }
 
     pub async fn fetch_states(&self) -> Result<Vec<EntityStateJson>, HaCallError> {
         self.ask(Command::FetchStates).await
+    }
+
+    /// `GET /api/services`, by the same rules as `fetch_states`.
+    pub async fn fetch_services(&self) -> Result<Vec<ServiceDomainJson>, HaCallError> {
+        self.ask(Command::FetchServices).await
     }
 
     /// Only while connected; any other status answers at once. The whole ask, its wait in the queue included, is
@@ -228,7 +276,9 @@ impl HaHandle {
         self.put(&mut slot, status);
     }
 
-    fn generation(&self) -> u64 {
+    /// Bumped by every session change (login, logout, env login): what was read from Home Assistant under another
+    /// generation belongs to another session.
+    pub(crate) fn generation(&self) -> u64 {
         lock(&self.shared.slot).generation
     }
 
@@ -240,20 +290,37 @@ impl HaHandle {
         }
     }
 
-    /// Under the slot's lock, so the events go out in the order the statuses were set.
+    /// Under the slot's lock, so the events go out in the order the statuses were set. Any status but `connected`
+    /// forgets the current state (a new subscription sends its first state again).
     fn put(&self, slot: &mut StatusSlot, status: HaStatus) {
+        if status != HaStatus::Connected {
+            slot.current = None;
+        }
         if slot.status != status {
             slot.status = status;
             let _ = self.shared.events.send(HaEvent::Status(status));
         }
     }
 
-    fn send_state(&self, entity_id: String, state: String, attributes: Value) {
-        let _ = self.shared.events.send(HaEvent::State {
+    /// A state of the session of `generation`; dropped (neither kept nor sent) when that session has changed since or
+    /// the status isn't `connected`, so a state read just after a logout never shows.
+    fn send_state(&self, generation: u64, entity_id: String, state: String, attributes: Value) {
+        let mut slot = lock(&self.shared.slot);
+        if slot.generation != generation || slot.status != HaStatus::Connected {
+            return;
+        }
+        let event = HaEvent::State {
             entity_id,
             state,
             attributes,
-        });
+        };
+        slot.current = Some(event.clone());
+        let _ = self.shared.events.send(event);
+    }
+
+    /// The watched player changed: its old state no longer holds.
+    fn forget_state(&self) {
+        lock(&self.shared.slot).current = None;
     }
 }
 
@@ -496,7 +563,8 @@ impl Task {
                     Some(Ok(Message::Text(text))) => match ws::parse(text.as_str()) {
                         Some(Incoming::Event { id, event }) if Some(id) == live.subscription => {
                             for s in live.table.apply(&event) {
-                                self.handle.send_state(s.entity_id, s.state, s.attributes);
+                                self.handle
+                                    .send_state(self.generation, s.entity_id, s.state, s.attributes);
                             }
                         }
                         Some(Incoming::Pong { id }) if live.pong.is_some_and(|(p, _)| p == id) => {
@@ -529,9 +597,12 @@ impl Task {
                 }
                 Ok(()) = self.store_changes.changed() => {
                     let watched = self.watched();
-                    if watched != live.watched && live.watch(watched).await.is_err() {
-                        log::line("socket dropped");
-                        return Next::Backoff;
+                    if watched != live.watched {
+                        self.handle.forget_state();
+                        if live.watch(watched).await.is_err() {
+                            log::line("socket dropped");
+                            return Next::Backoff;
+                        }
                     }
                 }
                 _ = sleep_until(pong_by.unwrap_or_else(Instant::now)), if pong_by.is_some() => {
@@ -593,45 +664,70 @@ impl Task {
     /// A command whose caller has given up (its 10 s passed while it waited in the queue) is dropped unsent: a
     /// play/pause the page was told failed must not run later.
     async fn serve(&mut self, command: Command) {
-        let given_up = match &command {
-            Command::Call(_, reply) => reply.is_closed(),
-            Command::FetchStates(reply) => reply.is_closed(),
-        };
-        if given_up {
+        if command.given_up() {
             log::line("request dropped: its caller gave up");
             return;
         }
         match command {
             Command::Call(call, reply) => {
-                let r = self.call(&call).await;
+                let r = self.call(&call, &|| reply.is_closed()).await;
                 let _ = reply.send(r);
             }
             Command::FetchStates(reply) => {
-                let r = self.fetch_states().await;
+                let r = self.fetch_states(&|| reply.is_closed()).await;
+                let _ = reply.send(r);
+            }
+            Command::FetchServices(reply) => {
+                let r = self.fetch_services(&|| reply.is_closed()).await;
                 let _ = reply.send(r);
             }
         }
     }
 
-    async fn call(&mut self, call: &ServiceCall) -> Result<(), HaCallError> {
+    async fn call(
+        &mut self,
+        call: &ServiceCall,
+        given_up: &(dyn Fn() -> bool + Sync),
+    ) -> Result<(), HaCallError> {
         let (path, body) = rest::service_request(call)?;
         let reply = self
-            .rest(|client, url| client.post(format!("{url}{path}")).json(&body))
+            .rest(given_up, |client, url| {
+                client.post(format!("{url}{path}")).json(&body)
+            })
             .await?;
         rest::call_answer(&reply)
     }
 
-    async fn fetch_states(&mut self) -> Result<Vec<EntityStateJson>, HaCallError> {
+    async fn fetch_states(
+        &mut self,
+        given_up: &(dyn Fn() -> bool + Sync),
+    ) -> Result<Vec<EntityStateJson>, HaCallError> {
         let reply = self
-            .rest(|client, url| client.get(format!("{url}/api/states")))
+            .rest(given_up, |client, url| {
+                client.get(format!("{url}/api/states"))
+            })
             .await?;
-        rest::read_states(reply).await
+        rest::read_list(reply).await
+    }
+
+    async fn fetch_services(
+        &mut self,
+        given_up: &(dyn Fn() -> bool + Sync),
+    ) -> Result<Vec<ServiceDomainJson>, HaCallError> {
+        let reply = self
+            .rest(given_up, |client, url| {
+                client.get(format!("{url}/api/services"))
+            })
+            .await?;
+        rest::read_list(reply).await
     }
 
     /// One request with the session's bearer token, to its own URL only. A 401: one refresh, then one retry (with
-    /// the new session, when another login replaced it meanwhile).
+    /// the new session, when another login replaced it meanwhile), unless the caller gave up meanwhile: then the
+    /// retry is not sent (a play/pause the page was told failed must not run later).
     async fn rest(
         &mut self,
+        given_up: &(dyn Fn() -> bool + Sync),
         build: impl Fn(&reqwest::Client, &str) -> reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, HaCallError> {
         let mut refreshed = false;
@@ -652,6 +748,10 @@ impl Task {
                 }
                 Refreshed::Gone => return Err(HaCallError::LoggedOut),
                 Refreshed::Failed => return Err(HaCallError::Unreachable),
+            }
+            if given_up() {
+                log::line("retry dropped: its caller gave up");
+                return Err(HaCallError::Timeout);
             }
         }
     }
@@ -751,10 +851,18 @@ impl RefusedOnce {
 
 /// `media_player.<object id>`: the object id `[a-z0-9_]+`, the whole at most `MAX_ENTITY_ID_BYTES`.
 fn is_media_player_id(id: &str) -> bool {
-    id.len() <= MAX_ENTITY_ID_BYTES
-        && id
-            .split_once('.')
-            .is_some_and(|(domain, object)| domain == "media_player" && rest::is_name(object))
+    entity_domain(id) == Some("media_player")
+}
+
+/// The domain of an entity id of the form `<domain>.<object id>`, both `[a-z0-9_]+` (one `.`), the whole at most
+/// `MAX_ENTITY_ID_BYTES`; `None` for anything else. The one check every entity id from outside goes through (the
+/// watched player, a web action, a picker option).
+pub fn entity_domain(id: &str) -> Option<&str> {
+    if id.len() > MAX_ENTITY_ID_BYTES {
+        return None;
+    }
+    let (domain, object) = id.split_once('.')?;
+    (rest::is_name(domain) && rest::is_name(object)).then_some(domain)
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

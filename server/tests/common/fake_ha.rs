@@ -1,7 +1,7 @@
 //! A fake Home Assistant on 127.0.0.1 for the server's Home Assistant tests: the login flow, the token endpoint
-//! (code exchange and refresh), revocation, `/api/states`, `/api/services/<domain>/<service>` and `/api/websocket`
-//! (auth, `subscribe_entities`, ping), scripted per test through `FakeHa::script`, recording every call. A test waits
-//! for what the fake saw with `wait_until`, never with a fixed sleep.
+//! (code exchange and refresh), revocation, `/api/states`, `/api/services`, `/api/services/<domain>/<service>` and
+//! `/api/websocket` (auth, `subscribe_entities`, ping), scripted per test through `FakeHa::script`, recording every
+//! call. A test waits for what the fake saw with `wait_until`, never with a fixed sleep.
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
@@ -79,6 +79,8 @@ pub struct Script {
     pub states: Value,
     /// `GET /api/states` records the call and never answers.
     pub states_hang: bool,
+    /// What `GET /api/services` answers (`[{"domain", "services": {name: {…}}}]`).
+    pub services: Value,
     /// What `POST /api/services/…` answers: status and body.
     pub service_status: u16,
     pub service_body: String,
@@ -107,6 +109,7 @@ impl Default for Script {
             entities: HashMap::new(),
             states: json!([]),
             states_hang: false,
+            services: json!([]),
             service_status: 200,
             service_body: "[]".into(),
         }
@@ -529,14 +532,14 @@ async fn states(State(fake): State<Shared>, headers: HeaderMap) -> Response {
 }
 
 async fn services(State(fake): State<Shared>, headers: HeaderMap) -> Response {
-    let ok = fake.with(|inner| {
+    let (ok, body) = fake.with(|inner| {
         record(inner, "/api/services", Value::Null);
-        bearer_ok(inner, &headers)
+        (bearer_ok(inner, &headers), inner.script.services.clone())
     });
     if !ok {
         return StatusCode::UNAUTHORIZED.into_response();
     }
-    Json(json!([])).into_response()
+    Json(body).into_response()
 }
 
 async fn service_call(
