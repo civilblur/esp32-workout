@@ -240,6 +240,17 @@
     color: rgb(var(--sb-color-on-surface));
   }
 
+  /* The chevron alone (`labelHidden`): a 44 px square. */
+  [data-component="SbPage"] [data-part="back"][data-label-hidden] {
+    flex: none;
+    justify-content: center;
+    /* approved-override: the 44 px control */
+    width: 44px;
+    /* approved-override: the 44 px control */
+    height: 44px;
+    padding: 0;
+  }
+
   /* Where the bar has no room for it on one line, the status takes two: it is never cut, and nothing under the bar
      moves when it appears. */
   [data-component="SbPage"] > [data-part="bar"] [data-part="status"] {

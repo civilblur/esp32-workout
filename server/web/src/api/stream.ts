@@ -1,14 +1,32 @@
 /**
  * The changes channel (`protocol/README.md`, "Changes channel"): a WebSocket on which the server only says "changes up
- * to N exist". The browser sends the session cookie with the upgrade; the client sends nothing.
+ * to N exist", and, on a web stream, how its Home Assistant connection stands and what the watched media player does.
+ * The browser sends the session cookie with the upgrade; the client sends nothing.
  */
+import type { HaStatus } from './types';
 
 export interface ChangesMessage {
   changeNo: number;
   serverTimeMs: number;
 }
 
+/** A web stream's Home Assistant frames: the connection (`ha_status`) and the watched media player (`ha_state`). */
+export type HaMessage =
+  | { type: 'ha_status'; status: HaStatus }
+  | {
+      type: 'ha_state';
+      entityId: string;
+      state: string;
+      /** Only `media_title`, `media_artist`, `media_duration`, `media_position`, `media_position_updated_at` and
+       * `volume_level`, as Home Assistant gave them. */
+      attributes: Record<string, unknown>;
+    };
+
+const HA_STATUSES: readonly HaStatus[] = ['logged_out', 'connecting', 'connected', 'unreachable'];
+
 export interface ChangesStreamOptions {
+  /** A Home Assistant frame (web streams only). */
+  onHa?: (message: HaMessage) => void;
   /** True once a connection is open, false when it ends. */
   onLive?: (live: boolean) => void;
   /** The server closed it because the session is over (4401). No further try is made. */
@@ -19,8 +37,10 @@ export interface ChangesStreamOptions {
 const RETRY_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
 const CLOSE_UNAUTHORIZED = 4401;
 
-/** The message, or `null` for anything but a `changes` one. */
-function parseChanges(data: unknown): ChangesMessage | null {
+type Parsed = { type: 'changes'; message: ChangesMessage } | { type: 'ha'; message: HaMessage };
+
+/** The message, or `null` for anything this client does not know. */
+function parse(data: unknown): Parsed | null {
   let message: unknown;
   try {
     message = JSON.parse(String(data));
@@ -28,9 +48,27 @@ function parseChanges(data: unknown): ChangesMessage | null {
     return null;
   }
   if (typeof message !== 'object' || message === null) return null;
-  const { type, change_no, server_time_ms } = message as Record<string, unknown>;
-  if (type !== 'changes' || typeof change_no !== 'number' || typeof server_time_ms !== 'number') return null;
-  return { changeNo: change_no, serverTimeMs: server_time_ms };
+  const fields = message as Record<string, unknown>;
+  const { type } = fields;
+  if (type === 'changes') {
+    const { change_no, server_time_ms } = fields;
+    if (typeof change_no !== 'number' || typeof server_time_ms !== 'number') return null;
+    return { type: 'changes', message: { changeNo: change_no, serverTimeMs: server_time_ms } };
+  }
+  if (type === 'ha_status') {
+    const status = HA_STATUSES.find((known) => known === fields.status);
+    return status ? { type: 'ha', message: { type: 'ha_status', status } } : null;
+  }
+  if (type === 'ha_state') {
+    const { entity_id, state, attributes } = fields;
+    if (typeof entity_id !== 'string' || typeof state !== 'string') return null;
+    if (typeof attributes !== 'object' || attributes === null || Array.isArray(attributes)) return null;
+    return {
+      type: 'ha',
+      message: { type: 'ha_state', entityId: entity_id, state, attributes: attributes as Record<string, unknown> },
+    };
+  }
+  return null;
 }
 
 /**
@@ -39,7 +77,7 @@ function parseChanges(data: unknown): ChangesMessage | null {
  */
 export function openChangesStream(
   onChanges: (message: ChangesMessage) => void,
-  { onLive, onSessionEnded }: ChangesStreamOptions = {},
+  { onLive, onSessionEnded, onHa }: ChangesStreamOptions = {},
 ): () => void {
   const url = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/v1/stream`;
   let socket: WebSocket;
@@ -53,10 +91,11 @@ export function openChangesStream(
     socket = new WebSocket(url);
     socket.onopen = () => onLive?.(true);
     socket.onmessage = (event) => {
-      const message = parseChanges(event.data);
-      if (message === null) return;
+      const parsed = parse(event.data);
+      if (parsed === null) return;
       tries = 0;
-      onChanges(message);
+      if (parsed.type === 'changes') onChanges(parsed.message);
+      else onHa?.(parsed.message);
     };
     // A failed upgrade ends here too.
     socket.onclose = (event) => {

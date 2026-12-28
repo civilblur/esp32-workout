@@ -552,6 +552,30 @@ export const copy = {
     addTrigger: 'ADD TRIGGER BUTTON',
     autoWorkoutMusic: 'Play workout music when a session starts',
   },
+  /** The web media bar (GLOSSARY "Web media bar"; `WebSession.dc.html`'s `media` states). */
+  mediaBar: {
+    label: 'Music',
+    previous: 'Previous track',
+    next: 'Next track',
+    play: 'Play',
+    pause: 'Pause, playing now',
+    /** Positions as m:ss (`clock`). */
+    pauseAt: (at: string, of: string) => `Pause, playing now, ${at} of ${of}`,
+    playAt: (at: string, of: string) => `Play, paused at ${at} of ${of}`,
+    volume: 'Volume',
+    more: 'More music controls',
+    /** A trigger tap (GLOSSARY "Trigger tap"), in the song's two lines under the button's label. */
+    sending: 'Sending…',
+    done: 'Done',
+    notRun: "Home Assistant couldn't run it",
+    /** The off notices, links to Settings → HOME ASSISTANT. */
+    cantReach: "Can't reach Home Assistant",
+    logInFirst: 'Log in to Home Assistant first',
+    envRefused: "The server can't log in to Home Assistant",
+    choosePlayer: 'Choose a media player in Settings',
+    /** A command that never reached the server. */
+    serverAway: "Can't reach the server",
+  },
   login: {
     title: 'LOG IN',
     firstAccount: 'FIRST ACCOUNT',

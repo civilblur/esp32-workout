@@ -19,6 +19,8 @@ export interface SbPageLink {
   href: string;
   /** The read-out name, where the label does not say enough. @default undefined */
   ariaLabel?: string;
+  /** A back link only: the chevron alone in a 44 px square, read out by `ariaLabel` (else `label`). @default false */
+  labelHidden?: boolean;
 }
 
 export type SbPageTitlePlacement = 'hidden' | 'bar' | 'body';
@@ -226,14 +228,17 @@ export function SbPage({
             <a
               href={back.href}
               onClick={navigate(back.href)}
-              aria-label={back.ariaLabel}
+              aria-label={back.ariaLabel ?? (back.labelHidden ? back.label : undefined)}
               data-part="back"
+              data-label-hidden={back.labelHidden || undefined}
               className="sb-state-layer sb-state-line"
             >
               <SbIcon name="back" />
-              <SbText variant="label" size="sm" tone="inherit" className="line-clamp-2 min-w-0 wrap-anywhere">
-                {back.label}
-              </SbText>
+              {!back.labelHidden && (
+                <SbText variant="label" size="sm" tone="inherit" className="line-clamp-2 min-w-0 wrap-anywhere">
+                  {back.label}
+                </SbText>
+              )}
             </a>
           ) : (
             titleLabel === undefined && barTitle(false)

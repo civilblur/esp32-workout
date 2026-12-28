@@ -9,8 +9,31 @@
     overflow: clip;
   }
 
+  /* Wide: the side menu the whole height, the page over the media bar beside it. */
   [data-component="SbAppShell"][data-width="wide"] {
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  [data-component="SbAppShell"][data-width="wide"] > [data-part="side"] {
+    grid-row: 1 / -1;
+    grid-column: 1;
+  }
+
+  [data-component="SbAppShell"][data-width="wide"] > [data-part="content"] {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  [data-component="SbAppShell"][data-width="wide"] > [data-part="media-bar"] {
+    grid-row: 2;
+    grid-column: 2;
+  }
+
+  [data-component="SbAppShell"] > [data-part="media-bar"] {
+    flex: none;
+    min-width: 0;
   }
 
   [data-component="SbAppShell"] > [data-part="content"] {

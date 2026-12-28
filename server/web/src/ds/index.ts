@@ -85,6 +85,8 @@ export { SbSegmented } from './components/SbSegmented/SbSegmented';
 export type { SbSegmentedProps } from './components/SbSegmented/SbSegmented';
 export { SbSplitButton } from './components/SbSplitButton/SbSplitButton';
 export type { SbSplitButtonProps } from './components/SbSplitButton/SbSplitButton';
+export { SbMediaBar } from './components/SbMediaBar/SbMediaBar';
+export type { SbMediaBarProps, SbMediaBarStatus, SbMediaBarTrigger } from './components/SbMediaBar/SbMediaBar';
 export { SbStepper } from './components/SbStepper/SbStepper';
 export type { SbStepperProps } from './components/SbStepper/SbStepper';
 export { SbTable } from './components/SbTable/SbTable';

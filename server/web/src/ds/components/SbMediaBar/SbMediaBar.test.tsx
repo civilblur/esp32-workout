@@ -1,0 +1,284 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { setTestWidth } from '../../../../test/setup';
+import { SbNavigateContext } from '../../foundation/navigation';
+import { SbMediaBar, type SbMediaBarProps, type SbMediaBarTrigger } from './SbMediaBar';
+
+const shuffle: SbMediaBarTrigger = { key: 's', label: 'Shuffle playlist' };
+const music: SbMediaBarTrigger = { key: 'w', label: 'Workout music', workoutMusic: true };
+
+function bar(props: Partial<SbMediaBarProps> = {}) {
+  const handlers = {
+    onPrevious: vi.fn(),
+    onPlayPause: vi.fn(),
+    onNext: vi.fn(),
+    onVolume: vi.fn(),
+    onTriggerClick: vi.fn(),
+  };
+  const view = render(
+    <SbMediaBar
+      label="Music"
+      title="Midnight City"
+      artist="M83"
+      isPlaying
+      positionS={134}
+      durationS={243}
+      volumePct={45}
+      isAvailable
+      previousLabel="Previous track"
+      nextLabel="Next track"
+      playLabel="Pause, playing now, 2:14 of 4:03"
+      volumeLabel="Volume"
+      volumeUnit="%"
+      menuLabel="More music controls"
+      triggers={[shuffle, music]}
+      {...handlers}
+      {...props}
+    />,
+  );
+  return { ...handlers, ...view };
+}
+
+const region = () => screen.getByRole('region', { name: 'Music' });
+const button = (name: string) => screen.getByRole('button', { name });
+const more = () => screen.queryByRole('button', { name: 'More music controls' });
+
+test('the song, the transport and the play ring', async () => {
+  const { onPrevious, onPlayPause, onNext } = bar();
+  expect(within(region()).getByText('Midnight City')).toBeInTheDocument();
+  expect(within(region()).getByText('M83')).toBeInTheDocument();
+  await userEvent.click(button('Previous track'));
+  await userEvent.click(button('Pause, playing now, 2:14 of 4:03'));
+  await userEvent.click(button('Next track'));
+  expect(onPrevious).toHaveBeenCalledOnce();
+  expect(onPlayPause).toHaveBeenCalledOnce();
+  expect(onNext).toHaveBeenCalledOnce();
+  // The ring: 134 of 243 s.
+  const ring = document.querySelector('[data-part="ring"]');
+  expect(ring).toHaveAttribute('data-progress', String(134 / 243));
+});
+
+test('paused, play shows; playing, pause', () => {
+  const { rerender } = bar({ isPlaying: false, playLabel: 'Play, paused at 2:14 of 4:03' });
+  expect(document.querySelector('[data-part="toggle"]')).toHaveAttribute('data-playing', 'false');
+  rerender(
+    <SbMediaBar
+      label="Music"
+      title="Midnight City"
+      artist="M83"
+      isPlaying
+      positionS={0}
+      durationS={null}
+      volumePct={45}
+      isAvailable
+      previousLabel="Previous track"
+      nextLabel="Next track"
+      playLabel="Pause, playing now"
+      volumeLabel="Volume"
+      volumeUnit="%"
+      menuLabel="More music controls"
+      onPrevious={() => {}}
+      onPlayPause={() => {}}
+      onNext={() => {}}
+      onVolume={() => {}}
+    />,
+  );
+  expect(document.querySelector('[data-part="toggle"]')).toHaveAttribute('data-playing', 'true');
+  // No duration: the ring is there, with nothing of it lit.
+  expect(document.querySelector('[data-part="ring"]')).toHaveAttribute('data-progress', '0');
+});
+
+test('wide: the triggers with their labels in their order, and volume, no ⋯ when all fit', async () => {
+  setTestWidth(1280);
+  const { onTriggerClick } = bar();
+  const shown = within(region())
+    .getAllByRole('button')
+    .filter((b) => b.dataset.part === 'trigger');
+  expect(shown.map((b) => b.textContent)).toEqual(['Shuffle playlist', 'Workout music']);
+  expect(shown.map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Shuffle playlist', 'Workout music']);
+  expect(screen.getByRole('slider', { name: 'Volume' })).toHaveValue('45');
+  expect(within(region()).getByText('45 %')).toBeInTheDocument();
+  expect(more()).toBeNull();
+  await userEvent.click(button('Workout music'));
+  expect(onTriggerClick).toHaveBeenCalledExactlyOnceWith('w');
+});
+
+test('wide: what does not fit beside the song goes into More music controls, the workout music kept first', async () => {
+  setTestWidth(1280);
+  const many = Array.from({ length: 6 }, (_, i) => ({ key: `t${i}`, label: `Trigger number ${i}` }));
+  const { onTriggerClick } = bar({ triggers: [...many, music] });
+  const inBar = within(region())
+    .getAllByRole('button')
+    .filter((b) => b.dataset.part === 'trigger')
+    .map((b) => b.textContent);
+  expect(inBar[0]).toBe('Trigger number 0');
+  expect(inBar).toContain('Workout music');
+  expect(inBar.length).toBeLessThan(7);
+  await userEvent.click(more()!);
+  const menu = screen.getByRole('menu', { name: 'More music controls' });
+  const items = within(menu).getAllByRole('menuitem');
+  expect(items.length + inBar.length).toBe(7);
+  // Volume stays in the bar while it is wide.
+  expect(within(menu).queryByRole('slider')).toBeNull();
+  await userEvent.click(items[0]!);
+  expect(onTriggerClick).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('menu')).toBeNull();
+});
+
+test('medium: the workout music button with its label; the others and VOLUME in ⋯', async () => {
+  setTestWidth(768);
+  const { onVolume } = bar();
+  const inBar = within(region())
+    .getAllByRole('button')
+    .filter((b) => b.dataset.part === 'trigger');
+  expect(inBar.map((b) => b.textContent)).toEqual(['Workout music']);
+  expect(screen.queryByRole('slider')).toBeNull();
+  await userEvent.click(more()!);
+  expect(more()).toHaveAttribute('aria-expanded', 'true');
+  const menu = screen.getByRole('menu', { name: 'More music controls' });
+  expect(within(menu).getByRole('menuitem', { name: 'Shuffle playlist' })).toBeInTheDocument();
+  expect(within(menu).getByText('Volume')).toBeInTheDocument();
+  fireEvent.change(within(menu).getByRole('slider', { name: 'Volume' }), { target: { value: '60' } });
+  expect(onVolume).toHaveBeenCalledExactlyOnceWith(60);
+});
+
+test('phone: the workout music button is its glyph alone, named by its label', () => {
+  setTestWidth(390);
+  bar();
+  const glyph = button('Workout music');
+  expect(glyph).toHaveTextContent('');
+  expect(glyph.dataset.part).toBe('trigger');
+  expect(within(region()).queryByRole('button', { name: 'Shuffle playlist' })).toBeNull();
+  expect(more()).toBeInTheDocument();
+});
+
+test('More music controls closes on ⋯ again, Escape and a press outside', async () => {
+  setTestWidth(390);
+  bar();
+  const user = userEvent.setup();
+  await user.click(more()!);
+  await user.click(more()!);
+  expect(screen.queryByRole('menu')).toBeNull();
+  await user.click(more()!);
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(more()).toHaveFocus();
+  await user.click(more()!);
+  fireEvent.pointerDown(document.body);
+  expect(screen.queryByRole('menu')).toBeNull();
+});
+
+test('a tap being sent: the button is pressed and takes no second tap; failed: a warn outline, its glyph kept', async () => {
+  setTestWidth(1280);
+  const { onTriggerClick, rerender } = bar({ triggers: [shuffle, { ...music, busy: true }] });
+  const sending = button('Workout music');
+  expect(sending).toHaveAttribute('aria-busy', 'true');
+  await userEvent.click(sending);
+  expect(onTriggerClick).not.toHaveBeenCalled();
+  rerender(
+    <SbMediaBar
+      label="Music"
+      title="Midnight City"
+      artist="M83"
+      isPlaying
+      positionS={0}
+      durationS={243}
+      volumePct={45}
+      isAvailable
+      previousLabel="Previous track"
+      nextLabel="Next track"
+      playLabel="Pause"
+      volumeLabel="Volume"
+      volumeUnit="%"
+      menuLabel="More music controls"
+      onPrevious={() => {}}
+      onPlayPause={() => {}}
+      onNext={() => {}}
+      onVolume={() => {}}
+      triggers={[shuffle, { ...music, failed: true }]}
+      status={{ title: 'Workout music', description: "Home Assistant couldn't run it", tone: 'warning' }}
+    />,
+  );
+  const failed = button('Workout music');
+  expect(failed).toHaveAttribute('data-failed');
+  expect(failed.querySelector('svg')).toBeInTheDocument();
+  expect(within(region()).getByText("Home Assistant couldn't run it")).toHaveAttribute('data-tone', 'warning');
+  expect(within(region()).queryByText('Midnight City')).toBeNull();
+});
+
+test('no player: transport and volume off, play without its ring; the triggers still work; the notice is a link', async () => {
+  setTestWidth(1280);
+  const navigate = vi.fn((_href: string, event: { preventDefault: () => void }) => event.preventDefault());
+  const onTriggerClick = vi.fn();
+  render(
+    <SbNavigateContext value={navigate}>
+      <SbMediaBar
+        label="Music"
+        title=""
+        artist=""
+        isPlaying={false}
+        positionS={null}
+        durationS={null}
+        volumePct={null}
+        isAvailable={false}
+        previousLabel="Previous track"
+        nextLabel="Next track"
+        playLabel="Play"
+        volumeLabel="Volume"
+        volumeUnit="%"
+        menuLabel="More music controls"
+        onPrevious={() => {}}
+        onPlayPause={() => {}}
+        onNext={() => {}}
+        onVolume={() => {}}
+        triggers={[shuffle, music]}
+        onTriggerClick={onTriggerClick}
+        notice="Choose a media player in Settings"
+        noticeHref="/settings"
+      />
+    </SbNavigateContext>,
+  );
+  for (const name of ['Previous track', 'Play', 'Next track']) expect(button(name)).toBeDisabled();
+  expect(screen.getByRole('slider', { name: 'Volume' })).toBeDisabled();
+  expect(document.querySelector('[data-part="ring"]')).toBeNull();
+  await userEvent.click(button('Workout music'));
+  expect(onTriggerClick).toHaveBeenCalledWith('w');
+  await userEvent.click(screen.getByRole('link', { name: 'Choose a media player in Settings' }));
+  expect(navigate).toHaveBeenCalledWith('/settings', expect.anything());
+});
+
+test('disabled (Home Assistant away): every control off, the notice in the song’s place', () => {
+  setTestWidth(1280);
+  bar({ disabled: true, isAvailable: false, notice: "Can't reach Home Assistant", noticeHref: '/settings' });
+  for (const name of ['Previous track', 'Next track', 'Shuffle playlist', 'Workout music']) {
+    expect(button(name)).toBeDisabled();
+  }
+  expect(screen.getByRole('link', { name: "Can't reach Home Assistant" })).toHaveAttribute('href', '/settings');
+  expect(within(region()).queryByText('Midnight City')).toBeNull();
+  expect(within(region()).queryByText('45 %')).toBeNull();
+});
+
+test('phone, disabled: the notice takes the transport’s room', () => {
+  setTestWidth(390);
+  bar({ disabled: true, isAvailable: false, notice: 'Log in to Home Assistant first', noticeHref: '/settings' });
+  expect(screen.queryByRole('button', { name: 'Previous track' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Log in to Home Assistant first' })).toBeInTheDocument();
+  expect(more()).toBeDisabled();
+});
+
+test('the sizes are the mockups', () => {
+  const css = readFileSync(join(import.meta.dirname, 'SbMediaBar.css'), 'utf8');
+  for (const rule of ['height: 64px;', 'width: 44px;', 'min-width: 8rem;', 'width: 18rem;', 'width: 96px;']) {
+    expect(css).toContain(rule);
+  }
+});
+
+test('it takes className, ref and attributes', () => {
+  const ref = { current: null as HTMLDivElement | null };
+  bar({ className: 'own', id: 'music', ref });
+  expect(ref.current).toBe(region());
+  expect(region()).toHaveClass('own');
+  expect(region()).toHaveAttribute('id', 'music');
+});

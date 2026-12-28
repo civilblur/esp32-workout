@@ -277,12 +277,14 @@ describe('widths', () => {
     expect(switches[0]).toHaveAccessibleName(width === 390 ? words.variantLabel : words.variant);
   });
 
-  test("the phone header's ‹ HOME is read out \"Home\" before the first set", async () => {
+  test("the phone header's chevron is read out \"Home\" before the first set", async () => {
     const { user } = await open({ width: 390 });
     const bar = document.querySelector<HTMLElement>('[data-part="bar"]')!;
     const home = within(bar).getByRole('link', { name: words.homeLabelNotStarted });
     expect(home).toHaveAttribute('href', '/');
-    expect(home).toHaveTextContent(words.home);
+    // The chevron alone (owner 2026-12-27): no word, named from copy.
+    expect(home).toHaveAttribute('data-label-hidden');
+    expect(home).not.toHaveTextContent(words.home);
     expect(within(bar).getByText(words.notStarted)).toBeInTheDocument();
     expect(within(bar).getByRole('heading', { level: 1, name: 'Routine B' })).toBeInTheDocument();
     await user.click(logButton(1));

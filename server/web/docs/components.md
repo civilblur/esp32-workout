@@ -32,7 +32,8 @@ The layer of each is declared in its examples file and checked; a README in its 
 | `SbHeatMap` | composites | Training days as squares, the weeks that fit | yes |
 | `SbPointChart` | composites | A line through values placed by date; point selection | yes |
 | `SbBars` | composites | A row of small bars, one a week | yes |
-| `SbAppShell` | layouts | The app's frame: side menu or tab bar, the page's scroller, the app's width | yes |
+| `SbMediaBar` | composites | The web media bar: transport and play ring, the song, trigger buttons and volume as far as they fit, More music controls | yes |
+| `SbAppShell` | layouts | The app's frame: side menu or tab bar, the page's scroller, the media bar's place, the app's width | yes |
 | `SbPage` | layouts | A page's heading, header row or top bar, and padding | yes |
 
 The charts share `foundation/chart/`: the measured width, the one tab stop over the marks (`useChartCursor`), the

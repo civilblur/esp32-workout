@@ -39,4 +39,12 @@ export const iconPaths = {
   barbell: 'M1 12h22M3.5 8.5v7M5.5 6.5v11M18.5 6.5v11M20.5 8.5v7',
   bodyweight: 'M12 2.5l1.75 1v2L12 6.5l-1.75-1v-2zM5 9.5h14M12 9.5v6M12 15.5l-3.5 6M12 15.5l3.5 6',
   machine: 'M3 21h18M5 21V3h14v18M12 3v8M9 11h6v8H9zM9 15h6',
+  // The web media bar (`WebSession.dc.html`): the transport, the trigger buttons' glyphs (the workout music one's
+  // music, the others' bolt, as MUSIC's TRIGGERS on the board) and volume.
+  previous: 'M6 6v12M18 6l-9 6 9 6z',
+  next: 'M18 6v12M6 6l9 6-9 6z',
+  pause: 'M9 6v12M15 6v12',
+  music: 'M3 6h11M3 11h11M3 16h6M17 17V6l4-1M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
+  bolt: 'M13 3L5 14h6l-1 7 8-11h-6z',
+  volume: 'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11',
 } as const;

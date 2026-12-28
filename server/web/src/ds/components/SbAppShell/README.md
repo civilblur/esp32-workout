@@ -17,6 +17,10 @@ layouts.
   a back link or an action shows `shortLabel` in its place.
 - `onNavigate`: a plain click on a menu item, a tab, or an `SbPage`'s back link or breadcrumb. `preventDefault` routes
   in the app; a modified click stays the browser's.
+- `mediaBar`: the web media bar (`SbMediaBar`, GLOSSARY "Web media bar"), a free slot at the window's foot: wide under
+  the page, beside the side menu (which keeps its height); medium above the tab bar, both shown; phone in the tab
+  bar's place. When there is one is the app's to decide (RESPONSIVE.md "Media bar"); the page stays mounted as it
+  comes and goes.
 - `viewportRef`: the element that scrolls the page (the document does not).
 - It gives everything inside its width: `useSbWidth` (tables stack, layers fill the phone) and the `sb-shell` CSS
   container (cards and rows pad by it).

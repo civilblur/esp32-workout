@@ -17,6 +17,15 @@
 
 ### Added
 
+- The web media bar (GLOSSARY "Web media bar", plan 6e; owner 2026-12-27, rulings R6, R19, R30) in the app's shell:
+  previous, play/pause ringed by the track position, next, the song, the trigger buttons and volume as far as they
+  fit, the rest in More music controls (⋯). A desktop (from 1280 px) has it always, a tablet while a session runs, a
+  phone in the tab bar's place on the session page in a workout with a media player chosen; tablet and desktop none
+  while neither a media player nor a trigger button is stored. Off notices link to Settings. It shows only what Home
+  Assistant reports, live from the changes channel, which now gives `ha_status` and `ha_state` to `openChangesStream`'s
+  `onHa`; `useHaLive()` (`src/model/useHaLive.ts`) and `HaStatusFeed`, which keeps Settings → HOME ASSISTANT live.
+- `SbMediaBar` (composites), `SbAppShell`'s `mediaBar` slot, `SbPageLink.labelHidden` (the chevron alone, the session
+  page's way to HOME), icons `previous`, `next`, `pause`, `music`, `bolt` and `volume`.
 - Settings → HOME ASSISTANT (`WebSettings.dc.html`, plan 6e): the server's own Home Assistant login (STATUS, URL,
   USER NAME, LOG OUT with its confirm; the LOG IN form and the TWO-FACTOR CODE step; the env login's line, or why it
   was refused and what to do), the pickers NOTIFY ACTION, MEDIA PLAYER, REFERENCE LIGHT, PRESENCE SENSOR and VOICE,

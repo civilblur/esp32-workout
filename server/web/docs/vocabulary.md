@@ -163,8 +163,9 @@ names only and never appear in a token name.
 
 **Layouts:** `brand` (the product's name), `nav` (the side menu's items; `SbNavItem`), `phoneNav` (the tab bar's),
 `navLabel`, `foot` (the free slot at the side menu's bottom), `current` (the item of the page shown), `href`,
-`onNavigate` (a plain click on an internal link; `SbNavigate`), `back`, `breadcrumb` (`SbPageLink`; its `ariaLabel`
-is the link's read-out name), `status` (what is so about the page), `actions` (its free slot), `titlePlacement` (`hidden`, `bar`, `body`), `media` (a free slot for a picture or icon beside the title), `description` (the line
+`onNavigate` (a plain click on an internal link; `SbNavigate`), `mediaBar` (the shell's slot for the web media bar,
+part `media-bar`), `back`, `breadcrumb` (`SbPageLink`; its `ariaLabel` is the link's read-out name; `labelHidden` on a
+back link: the chevron alone), `status` (what is so about the page), `actions` (its free slot), `titlePlacement` (`hidden`, `bar`, `body`), `media` (a free slot for a picture or icon beside the title), `description` (the line
 under the title), `bodyPx` (the body's side padding), `bodyPy` (a card body's padding above and below, `none`; a page
 body's, medium and phone), `height` (a page's: `auto`, or `full`, as high as the shell's scroller). Parts: `side`,
 `side-body`, `brand`, `nav`, `item`, `foot`, `tabs`, `content`, `bar`, `back`, `body`, `column`, `heading`,
@@ -200,6 +201,19 @@ fields `start`, `description` (a dim second line in the list only), `end` (text 
 (`SbOptionItem`). Props `filterable` (the search field: typing narrows the rows by label or description),
 `segmentOptions` / `segmentValue` / `onSegmentValueChange` / `segmentLabel`, `loading`, `notice` / `noticeTone` /
 `noticeActionLabel` / `onNoticeAction`.
+
+**Media bar** (`SbMediaBar`, GLOSSARY "Web media bar"): props `title`, `artist`, `isPlaying`, `positionS` and
+`durationS` (the track's place and length, seconds), `volumePct`, `isAvailable` (the media player can be driven; the
+brief's names, kept), `onPrevious`, `onPlayPause`, `onNext`, `onVolume`, `previousLabel`, `nextLabel`, `playLabel`
+(play/pause's read-out name), `volumeLabel`, `volumeUnit`, `menuLabel` (⋯ and its menu), `triggers`
+(`SbMediaBarTrigger`: `key`, `label`, `workoutMusic`, `busy`, `failed`), `onTriggerClick`, `notice` and `noticeHref`
+(why the bar is off, a link), `status` (`SbMediaBarStatus`: what stands in the song's lines a while). Parts
+`transport`, `skip` (previous and next), `toggle` (play/pause), `ring-frame`, `track`, `ring` (the play ring) and
+`disc`, `song`, `title`, `description`, `notice`, `trigger`, `volume`, `segments`, `value`, `more` (⋯), `menu`, `item`,
+`menu-volume`; `playing` (`data-playing`), `progress` (`data-progress`: the ring's share, 0 to 1), `glyph-only`
+(`data-glyph-only`: a phone's trigger button), `failed` (`data-failed`), `lit` (`data-lit`: a volume segment),
+`live` (`data-live`: volume can be set), `tone` (`data-tone`: the second line's colour role). Icons `previous`,
+`next`, `pause`, `music`, `bolt`, `volume`.
 
 **Checkbox** (`SbCheckbox`): parts `box` (the 44 px target over the native input) and `mark` (the 18 px box and its
 check).

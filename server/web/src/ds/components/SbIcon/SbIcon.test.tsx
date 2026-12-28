@@ -6,7 +6,8 @@ import { SbIcon, type SbIconName } from './SbIcon';
 const NAMES: SbIconName[] = [
   'dashboard', 'stats', 'routines', 'exercises', 'equipment', 'settings', 'more', 'plus', 'close', 'back',
   'forward', 'up', 'down', 'search', 'play', 'check', 'warning', 'remove', 'reorder', 'drag', 'branch', 'logout', 'menu',
-  'chevronUp', 'chevronDown', 'undo', 'note', 'dumbbell', 'upload', 'barbell', 'bodyweight', 'machine',
+  'chevronUp', 'chevronDown', 'undo', 'note', 'dumbbell', 'upload', 'barbell', 'bodyweight', 'machine', 'previous',
+  'next', 'pause', 'music', 'bolt', 'volume',
 ];
 
 test('SbIcon is hidden without a label and an image with one', () => {

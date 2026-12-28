@@ -306,3 +306,47 @@ test("the rail's MENU layer has the pill, marked there too; a tap closes the men
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('/session', expect.anything()));
 });
+
+describe('the media bar slot', () => {
+  const music = <div role="region" aria-label="Music" />;
+
+  test('wide: under the page, beside the side menu', () => {
+    setTestWidth(1280);
+    render(shell({ mediaBar: music }));
+    const slot = part('media-bar');
+    expect(slot).toContainElement(screen.getByRole('region', { name: 'Music' }));
+    expect(screen.getByRole('main')).not.toContainElement(slot as HTMLElement);
+    expect(part('side')).toBeInTheDocument();
+  });
+
+  test('medium: above the tab bar, both shown', () => {
+    setTestWidth(700);
+    render(shell({ mediaBar: music }));
+    const slot = part('media-bar')!;
+    expect(slot.nextElementSibling).toBe(part('tabs'));
+    expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
+  });
+
+  test("phone: in the tab bar's place", () => {
+    setTestWidth(390);
+    render(shell({ mediaBar: music }));
+    expect(part('media-bar')).toContainElement(screen.getByRole('region', { name: 'Music' }));
+    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
+  });
+
+  test('without it, nothing of it', () => {
+    setTestWidth(390);
+    render(shell());
+    expect(part('media-bar')).toBeNull();
+    expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
+  });
+
+  test('the page keeps its state when the bar comes and goes', async () => {
+    setTestWidth(1280);
+    const { rerender } = render(shell());
+    const input = screen.getByRole('textbox', { name: 'draft' });
+    await userEvent.type(input, 'abc');
+    rerender(shell({ mediaBar: music }));
+    expect(screen.getByRole('textbox', { name: 'draft' })).toBe(input);
+  });
+});

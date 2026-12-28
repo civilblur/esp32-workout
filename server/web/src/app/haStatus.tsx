@@ -2,13 +2,14 @@
  * Where the server's Home Assistant login stands (`GET /api/v1/ha`), shared by whoever shows it.
  *
  * `useHaStatus()` reads it when its user mounts and gives `reload` for after a login, a code or a logout. Under an
- * `HaStatusProvider` every user shares one status; that is the seam for live status (plan 6e Task 7): `useHaLive`,
- * under the same provider, feeds the changes channel's `ha_status` messages in with `setStatus`. Without a provider
- * (Settings alone, as now) the user keeps its own.
+ * `HaStatusProvider` every user shares one status, and `HaStatusFeed` under it lays the changes channel's `ha_status`
+ * messages (`useHaLive`) over it with `setStatus`: the app's frame mounts both, so Settings and the media bar go live
+ * together. Without a provider (Settings alone, in its tests) the user keeps its own.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { HaStatus, HaStatusReply } from '../api/types';
+import { useHaLive } from '../model/useHaLive';
 import { useHaApi } from './context';
 
 export interface HaStatusState {
@@ -84,3 +85,13 @@ export function useHaStatus(): HaStatusState {
 
 /** The provider's status, for what feeds it (`useHaLive`); `null` without a provider. */
 export const useSharedHaStatus = (): HaStatusState | null => useContext(Context);
+
+/** Lays each `ha_status` of the changes channel over the provider's status. Renders nothing. */
+export function HaStatusFeed(): null {
+  const { status } = useHaLive();
+  const setStatus = useSharedHaStatus()?.setStatus;
+  useEffect(() => {
+    if (status !== null) setStatus?.(status);
+  }, [status, setStatus]);
+  return null;
+}
