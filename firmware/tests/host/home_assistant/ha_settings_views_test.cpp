@@ -41,7 +41,7 @@ TEST_CASE("ha_settings_views: the notify picker lists /api/services' notify acti
   CHECK(spec.domains[0] == home_assistant::kNotifyDomain);
   CHECK(spec.pinned_label == std::optional<std::string>("None"));
   CHECK_FALSE(spec.shows_states);
-  CHECK(spec.intro == "Gets the reminder and heads-up, once a day each.");
+  CHECK(spec.intro == "Gets the rest alarm when it is set to Notify.");
   REQUIRE(spec.to_name);
   CHECK(spec.to_name(make_option("notify.notify", "notify")) == "Default notifier");
 }

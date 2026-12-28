@@ -9,6 +9,11 @@
 //   home.running              a session 12 min old: the pill and the IN PROGRESS bar, both opening the session screen and
 //                             HOME coming back; 2 h after its last set both are gone
 //   home.reminder             the heads-up, two days after the last session
+//   home.takeover_reminder    the reminder takeover (ReminderTakeover.dc.html `reminder`): 3 DAYS AGO in warn,
+//                             REMINDER / TRAIN TODAY, DISMISS, over HOME and its bars; a tap beside DISMISS does nothing
+//   home.takeover_heads_up    `heads_up`, two days after the last session: HEADS-UP / TRAIN BY TOMORROW
+//   home.takeover_dismissed   DISMISS: HOME with its REMINDER notice under LAST SESSION; the dismissal kept in NVS
+//                             `reminder`, so a restart the same day shows no takeover
 //   home.empty                no session yet
 //   home.no_clock             the clock not set and no link: the setup waits 20 s for the join, then HOME from the
 //                             approximate day
@@ -57,6 +62,9 @@
 
 namespace sim {
 namespace {
+
+// Where HOME's split bar is (its main part), under the takeover.
+constexpr lv_point_t kBarPoint{120, 380};
 
 constexpr int64_t kMinuteMs = 60'000;
 // The demo journal's first cycle: some 640 records at 50 a push, then the pull, each reply 300 ms away.
@@ -284,6 +292,56 @@ void open_reminder() {
   check_tab_layout("home reminder layout");
   expect_text("Heads-up");
   expect_text("Train by tomorrow");
+}
+
+// The reminder takeover over HOME (GLOSSARY "Reminder takeover").
+void open_takeover(const AppStart& start, std::string_view kind, std::string_view message, std::string_view days) {
+  start_sim_app(start);
+  lv_obj_update_layout(lv_layer_top());
+  expect_text("DISMISS");
+  expect_text(kind);
+  expect_text(message);
+  expect_text(days);
+  expect_text("LAST SESSION");
+}
+
+void open_takeover_reminder() {
+  open_takeover({.has_reminder_takeover = true}, "REMINDER", "TRAIN TODAY", "3");
+  // A press beside DISMISS (on the open split bar's place) does nothing: the takeover stays, no session opens.
+  lv_point_t point = kBarPoint;
+  lv_obj_t* hit = lv_indev_search_obj(lv_layer_top(), &point);
+  if (hit == nullptr) return set_sim_scenario_failed("home: the takeover does not take a press beside DISMISS");
+  lv_obj_send_event(hit, LV_EVENT_CLICKED, nullptr);
+  advance_sim_app(500);
+  expect_text("DISMISS");
+  for (const std::string& line : get_sim_app_log()) {
+    if (line.starts_with("app: open session")) set_sim_scenario_failed("home: a session opened from under the takeover");
+  }
+}
+
+void open_takeover_heads_up() {
+  open_takeover({.last_session_days_ago = 2, .has_reminder_takeover = true}, "HEADS-UP", "TRAIN BY TOMORROW", "2");
+}
+
+void open_takeover_dismissed() {
+  const AppStart start{.has_reminder_takeover = true};
+  start_sim_app(start);
+  if (!tap_sim_text("DISMISS")) return set_sim_scenario_failed("home: no DISMISS to tap");
+  advance_sim_app(500);
+  lv_obj_update_layout(lv_screen_active());
+  expect_no_text("DISMISS");
+  expect_text("Reminder");  // HOME's notice stays
+  expect_text("Train today");
+  shared::KvStore* store = get_sim_reminder_store();
+  const shared::Result<std::string> kept =
+      store != nullptr ? store->read_string("dismissed") : shared::Result<std::string>(std::string());
+  if (!kept || *kept != "2026-12-24 reminder") set_sim_scenario_failed("home: the dismissal is not kept");
+  AppStart again = start;
+  again.keeps_stores = true;
+  start_sim_app(again);  // a restart the same day
+  lv_obj_update_layout(lv_screen_active());
+  expect_no_text("DISMISS");
+  check_tab_layout("home takeover dismissed layout");
 }
 
 void open_empty() {
@@ -675,6 +733,9 @@ void add_sim_scenarios_home(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "home.sync_stopped", open_sync_stopped);
   add_sim_scenario(scenarios, "home.running", open_running);
   add_sim_scenario(scenarios, "home.reminder", open_reminder);
+  add_sim_scenario(scenarios, "home.takeover_reminder", open_takeover_reminder);
+  add_sim_scenario(scenarios, "home.takeover_heads_up", open_takeover_heads_up);
+  add_sim_scenario(scenarios, "home.takeover_dismissed", open_takeover_dismissed);
   add_sim_scenario(scenarios, "home.empty", open_empty);
   add_sim_scenario(scenarios, "home.no_clock", open_no_clock);
   add_sim_scenario(scenarios, "home.journal_full", open_journal_full);

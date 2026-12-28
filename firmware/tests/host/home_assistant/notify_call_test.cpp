@@ -1,5 +1,5 @@
 // A notify action's call (home_assistant/model/notify_call.h): the one check that keeps the name out of the path's
-// other parts, and the body; reminder::HaNotifier and RestAlarmSender both use them.
+// other parts, and the body; RestAlarmSender uses them.
 #include "home_assistant/model/notify_call.h"
 
 #include <doctest/doctest.h>

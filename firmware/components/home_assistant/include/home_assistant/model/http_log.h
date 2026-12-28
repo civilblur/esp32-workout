@@ -9,7 +9,7 @@
 
 namespace home_assistant {
 
-// The log path of POST /api/services/notify/<name> (reminder::HaNotifier).
+// The log path of POST /api/services/notify/<name> (the rest alarm's Notify, home_assistant::RestAlarmSender).
 inline constexpr std::string_view kNotifyLoggedPath = "/api/services/notify/<redacted>";
 
 // The request's log_path when set; else its URL's path without the host and the query ("" without a path).

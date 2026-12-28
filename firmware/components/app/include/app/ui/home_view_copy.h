@@ -10,6 +10,7 @@
 #include "history/ui/home_view.h"
 #include "journal/model/record.h"
 #include "reminder/model/reminder.h"
+#include "reminder/ui/takeover_view.h"
 #include "suggestion/model/suggestion.h"
 
 namespace app::ui {
@@ -23,9 +24,12 @@ history::ui::HomeView make_home_view(const history::HomeSummary& summary,
                                      const reminder::ReminderView& reminder, const journal::JournalStatus& journal,
                                      const history::TrainingState& state);
 
-// The reminder or heads-up banner's line ("Train today", "Train by tomorrow", "Train within 3 days"); empty for none.
-// HOME's banner and the Home Assistant notification (app/service/ha_notices.h) both say it.
+// The reminder or heads-up notice's line ("Train today", "Train by tomorrow", "Train within 3 days"); empty for none.
+// HOME's notice and the reminder takeover both say it.
 std::string make_reminder_line(const reminder::ReminderView& reminder);
+
+// The reminder takeover's words for a reminder or heads-up (ReminderTakeover.dc.html), without its callback.
+reminder::ui::TakeoverView make_takeover_view(const reminder::ReminderView& reminder);
 
 // Everything the view says and opens, as one text: an equal one is on show already.
 std::string get_home_view_key(const history::ui::HomeView& view);

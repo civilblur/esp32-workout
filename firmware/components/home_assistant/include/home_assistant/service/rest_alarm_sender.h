@@ -2,7 +2,7 @@
 // The rest alarm on Home Assistant (GLOSSARY "Rest alarm on Home Assistant"; task 6c-6b, rulings R50, R53, R56): when
 // the app's rest-end watch (app/service/rest_alarm_watch.h) sees a rest run out, one alarm with the message, by the
 // `ha_settings` record's choice:
-// - Notify: POST /api/services/notify/<name> {"message": …} (as reminder::HaNotifier; logged as
+// - Notify: POST /api/services/notify/<name> {"message": …} (logged as
 //   kNotifyLoggedPath).
 // - Speaker: POST /api/services/media_player/play_media on the Media player, media_content_id
 //   media-source://tts/<voice>?message=…, announce true (a player that can pauses its music and resumes it). After

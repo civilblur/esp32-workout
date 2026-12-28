@@ -58,7 +58,7 @@ struct HaView {
 // last: the newest answer to a login this page sent (nullptr: none, or the owner left that login). Logged in when the
 // service has a session; else the two-factor step after a needs_two_factor answer or a wrong code; else the form.
 // is_stats_refused: Home Assistant refused the stats sensors, this run or kept for the saved login
-// (reminder::HaNotifier::is_stats_refused).
+// (reminder::HaStatsSender::is_stats_refused).
 HaView make_ha_view(const HaService& service, const LoginOutcome* last, const HaEntry& entry = {},
                     bool is_stats_refused = false);
 

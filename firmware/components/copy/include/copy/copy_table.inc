@@ -162,6 +162,9 @@ COPY(heads_up_tomorrow, "Train by tomorrow", "Train by tomorrow", "Train by tomo
 COPY(heads_up_days, "Train within {0} days", "Train within {0} days", "Train within {0} days")
 COPY(reminder, "Reminder", "Reminder", "Reminder")
 COPY(reminder_today, "Train today", "Train today", "Train today")
+// The reminder takeover (ReminderTakeover.dc.html; GLOSSARY "Reminder takeover"): its one action. Its other words are
+// HOME's (last_session, unit_day_ago, unit_days_ago, reminder, heads_up and the notice's line).
+COPY(dismiss, "Dismiss", "Dismiss", "Dismiss")
 COPY(reminder_days, "{0} days without training", "{0} days without training", "{0} days without training")
 COPY(reminder_days_one, "1 day without training", "1 day without training", "1 day without training")
 COPY(storage, "Storage", "Storage", "Storage")
@@ -460,7 +463,7 @@ COPY(ha_notify, "Notify", "Notify", "Notify")
 COPY(trigger_buttons, "Trigger buttons", "Trigger buttons", "Trigger buttons")
 COPY(trigger_count, "{0} buttons", "{0} buttons", "{0} buttons")
 COPY(trigger_count_one, "1 button", "1 button", "1 button")
-COPY(notify_line, "Gets the reminder and heads-up, once a day each.", "Gets the reminder and heads-up, once a day each.", "Gets the reminder and heads-up, once a day each.")
+COPY(notify_line, "Gets the rest alarm when it is set to Notify.", "Gets the rest alarm when it is set to Notify.", "Gets the rest alarm when it is set to Notify.")
 COPY(notify_default, "Default notifier", "Default notifier", "Default notifier")
 // The trigger buttons page (TriggerButtons.dc.html; GLOSSARY "Trigger buttons page"): a row's second line
 // (trigger_runs: the entity's name, its id while names can't be read), the workout music tag, ADD, the empty line and

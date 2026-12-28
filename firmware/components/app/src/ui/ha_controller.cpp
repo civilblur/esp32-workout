@@ -65,7 +65,7 @@ void HaController::refresh() {
 }
 
 HaView HaController::make_view() const {
-  const bool is_stats_refused = ports_.ha_notifier != nullptr && ports_.ha_notifier->is_stats_refused();
+  const bool is_stats_refused = ports_.ha_stats != nullptr && ports_.ha_stats->is_stats_refused();
   return home_assistant::make_ha_view(ports_.home_assistant, last_ ? &*last_ : nullptr, entry_, is_stats_refused);
 }
 
