@@ -232,7 +232,7 @@ TEST_CASE("rest_alarm_watch: after the routine's last set, no rest alarm on Home
   rig.advance(90'000);
   CHECK(rig.count_announcements() == 5);              // nothing names a set the routine doesn't have
   CHECK(rig.screen.alert_lengths.size() == 6);        // the board's own alert wake still ends the rest
-  const auto rest = app::find_running_rest(rig.state, rig.now_ms, std::nullopt);
+  const auto rest = app::find_running_rest(rig.state, rig.now_ms);
   REQUIRE(rest.has_value());
   CHECK_FALSE(rest->has_next);
 }

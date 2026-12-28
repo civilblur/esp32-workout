@@ -43,6 +43,11 @@ test('the protocol fixtures parse', () => {
     expect(file).toMatch(/^[a-z_]+(-[a-z0-9_-]+)?\.json$/);
     const name = file.replace('.json', '');
     const kind = name.split('-')[0];
+    // Home Assistant kinds the web app doesn't read yet (plan 6e): they parse to null.
+    if (kind === 'ha_settings' || kind === 'trigger') {
+      expect(parseRecord(fixture(name))).toBeNull();
+      continue;
+    }
     expect(parseRecord(fixture(name))?.kind).toBe(kind);
     kinds.add(kind!);
   }
