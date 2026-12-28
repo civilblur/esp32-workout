@@ -8,7 +8,8 @@
 // arrival ends that), the wake window whenever a lit screen stops being due on (was: the light's keep-off only); new:
 // kept on (the session screen), a vacant room turning the screen off even while kept on or with Never (owner
 // 2026-12-26), no auto-dim during an alert wake, the reference max preview, what the Presence sensor page reads
-// (is_presence_unavailable, on_presence_changed).
+// (is_presence_unavailable, on_presence_changed). The rotation came back on 2026-12-28 (GLOSSARY "Screen rotation"):
+// read when made, not applied by start (the device turns the picture before the boot screen), turned at each write.
 #include "display/service/screen_service.h"
 
 #include <algorithm>
@@ -18,6 +19,7 @@
 
 #include "display/model/display_brightness.h"
 #include "display/model/display_settings.h"
+#include "display/model/screen_rotation.h"
 #include "display/model/screen_timeout.h"
 
 namespace display {
@@ -43,7 +45,8 @@ ScreenService::ScreenService(home_assistant::HaConnection& connection, shared::K
       set_backlight_(std::move(set_backlight)),
       get_touch_idle_ms_(std::move(get_touch_idle_ms)),
       is_clock_known_(std::move(is_clock_known)),
-      get_local_minute_(std::move(get_local_minute)) {}
+      get_local_minute_(std::move(get_local_minute)),
+      rotation_deg_(read_rotation_deg(settings_)) {}
 
 void ScreenService::start() {
   if (is_started_) return;  // one tick chain
@@ -89,6 +92,14 @@ void ScreenService::write_timeout_s(int32_t timeout_s) {
   timeout_s_ = make_timeout_s(timeout_s);
   (void)settings_.write_setting(kScreenTimeoutSetting, timeout_s_);
   refresh_backlight();
+}
+
+// A failed save still turns the picture: it lasts until a restart (as the theme), and says so in the log.
+void ScreenService::write_rotation_deg(int32_t rotation_deg) {
+  rotation_deg_ = make_rotation_deg(rotation_deg);
+  if (!settings_.write_setting(kScreenRotationSetting, rotation_deg_)) write_log("screen: rotation not saved");
+  write_log("screen: rotation " + std::to_string(rotation_deg_));
+  if (set_rotation) set_rotation(rotation_deg_);
 }
 
 void ScreenService::set_brightness_pct(int32_t brightness_pct) {

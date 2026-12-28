@@ -87,6 +87,18 @@ TEST_CASE("SCREEN's rows: the values, the stepper's ends and the auto-dim notice
   CHECK(rows.notice.empty());
 }
 
+TEST_CASE("SCREEN's rows: Screen rotation's four segments and the stored one selected") {
+  ViewsFixture f;
+  CHECK(display::ui::make_rotation_text(270) == "270°");
+  CHECK(display::ui::make_rotation_text(45) == "0°");
+  display::ui::ScreenRows rows = display::ui::make_screen_rows(f.screen);
+  CHECK(rows.rotations == std::vector<std::string>{"0°", "90°", "180°", "270°"});
+  CHECK(rows.rotation_index == 0);
+  f.screen.write_rotation_deg(180);
+  rows = display::ui::make_screen_rows(f.screen);
+  CHECK(rows.rotation_index == 2);
+}
+
 TEST_CASE("the Brightness page: LEVEL, the stored level, the slider's range") {
   ViewsFixture f;
   f.screen.write_brightness_pct(75);

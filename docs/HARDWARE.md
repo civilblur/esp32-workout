@@ -179,7 +179,8 @@ The ESPHome device page uses H 8/20/10 and V 8/10/10. Raise PCLK only after the 
   esp32-smartdisplay; ESPHome's `GUITION-4848S040` model is the same with `CDh 00h`.
 - Framebuffers: two, in PSRAM, handed to LVGL as its draw buffers (`avoid_tearing`, direct mode); bounce buffer of
   15 lines (`480 * 15` px, two of them in internal DMA RAM, 28.8 KB).
-- Rotation (`board::set_display_rotation_deg`, the `rotation_deg` setting): the RGB interface always scans the panel
+- Rotation (`board::set_display_rotation_deg`, the `rotation_deg` setting in NVS `display`, Settings → SCREEN →
+  Screen rotation since 2026-12-28; `docs/features/display.md` "Screen rotation"): the RGB interface always scans the panel
   the same way and LVGL draws straight into the framebuffers, so esp_lcd's `swap_xy`/`mirror` (which only apply when
   a separate buffer is copied in) cannot turn the picture. The board takes over esp_lvgl_port's flush and the
   panel's frame-end callback: at 0° nothing changes; turned, LVGL draws (direct mode, `lv_display_set_rotation`)

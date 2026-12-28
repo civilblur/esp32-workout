@@ -8,7 +8,8 @@ The SETTINGS tab, Weight plates, Handles, the Wi-Fi page and About. Terms: GLOSS
 - TRAINING: weekly target (1 to 7), remind after (2 to 14 days), heads-up (off, up to one day less than remind after).
 - EQUIPMENT: Weight plates (how many of each, ADD PLATE) and Handles (name, weight, count, default; ADD HANDLE, DELETE
   HANDLE).
-- SCREEN: Brightness, Auto-dim, Screen off after, Sleep (`docs/features/display.md`) and the theme, dark or light.
+- SCREEN: Brightness, Auto-dim, Screen off after, Sleep, Presence sensor (`docs/features/display.md`), the theme, dark
+  or light, and Screen rotation, 0° 90° 180° 270° (`docs/features/display.md` "Screen rotation").
 - CONNECTIONS: Wi-Fi: the joined and the saved networks, join a saved one, forget the joined one (asks), join another
   (setup's list and password pages). Server: pairing and the address (`docs/features/sync.md`). Home Assistant:
   the login and its status (`docs/features/home_assistant.md`).
@@ -32,4 +33,5 @@ The SETTINGS tab, Weight plates, Handles, the Wi-Fi page and About. Terms: GLOSS
 ## Sim scenarios
 
 `settings`, `settings.bottom`, `settings.theme_persists`, `settings.about`, `settings.target`, `settings.target_full`, `settings.target_read_only`, `settings.plates.read_only`,
-`settings.plates*`, `settings.handles`, `settings.handle*`, `settings.wifi*`, `settings.server_row`.
+`settings.plates*`, `settings.handles`, `settings.handle*`, `settings.wifi*`, `settings.server_row`,
+`settings.rotation*` (and walk `settings.rotation_touch`).

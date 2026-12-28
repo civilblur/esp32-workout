@@ -1,6 +1,6 @@
 // Settings → SCREEN and its pages (display/ui/screen_pages.h) and the screen's rules in the real app:
 //   display.settings_rows        SETTINGS scrolled to SCREEN: Brightness, Auto-dim, Screen off after, Sleep, Presence
-//                                sensor (Off), Theme
+//                                sensor (Off), Theme (Screen rotation under it: settings.rotation)
 //   display.settings_rows.notice after a restart, the stored values; auto-dim's time longer than the screen timeout:
 //                                the section says the screen is off first
 //   display.brightness           the Brightness page at 75 %
@@ -151,6 +151,10 @@ void open_settings_rows_notice() {
   expect_text("60 s");
   expect_text("30 s");
   expect_text("23:00–07:00");
+  // The notice under SCREEN's last row (Screen rotation, 2026-12-28) into view.
+  lv_obj_t* list = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 1), 0);
+  lv_obj_scroll_to_view(lv_obj_get_child(list, 2 * 3 + 2), LV_ANIM_OFF);
+  settle();
   expect_text("The screen turns off before it would dim.");
   check_state("display settings rows notice");
 }

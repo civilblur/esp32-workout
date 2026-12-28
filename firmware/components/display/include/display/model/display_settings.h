@@ -1,7 +1,8 @@
 // Copied from esp32-music-display components/screen_schedule/include/screen_schedule/model/screen_schedule_settings.h
-// at 63816ace; changed: namespace display, NVS namespace `display` (spec 6b "Settings"); only the backlight's keys: no
-// clock, time zone, rotation, colour or TIMEOUT toggle; `rel_light_off` is the toggle's bool; the presence sensor,
-// reference light and reference max were kept here until the Home Assistant settings record (6c), which took them.
+// at 63816ace; changed: namespace display, NVS namespace `display` (spec 6b "Settings"); only the backlight's keys and
+// the rotation (added 2026-12-28): no clock, time zone, colour or TIMEOUT toggle; `rel_light_off` is the toggle's
+// bool; the presence sensor, reference light and reference max were kept here until the Home Assistant settings
+// record (6c), which took them.
 #pragma once
 
 #include <cstdint>
@@ -40,6 +41,9 @@ inline constexpr shared::Setting<bool> kAutoDimSleepHoursOnlySetting{"dim_sleep_
 inline constexpr shared::Setting<int32_t> kScreenFloorSetting{"rel_least", kDefaultScreenLeastPct};
 // Screen off when the light is off (make_light_off_choice): on = the screen off, off = at the screen floor.
 inline constexpr shared::Setting<bool> kLightOffScreenOffSetting{"rel_light_off", true};
+// Screen rotation in degrees (kScreenRotationsDeg, display/model/screen_rotation.h); any other value reads as 0. The
+// device turns the picture from it before the boot screen (main/app_main.cpp), the screen service at each change.
+inline constexpr shared::Setting<int32_t> kScreenRotationSetting{"rotation_deg", 0};
 
 // Where plan 6b kept the Home Assistant choices (model/ha_choices.h; an empty entity id = none). Since plan 6c they
 // live in the `ha_settings` record: the app's first 6c start moves them there once and sets kHaMovedSetting (ruling
