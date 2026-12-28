@@ -99,8 +99,8 @@ that dims and sleeps with the room.
 | T1 | A weekly target, default 2 a week, adjustable; counted in training days of any routine (the owner's goal: two lit dots each week). | Owner |
 | T2 | Reminder: "you haven't worked out in X days" (X adjustable). | Owner |
 | T3 | Heads-up before that: "X days is close, get ready", by default 1 day before X, adjustable. | Owner |
-| T4 | Reminders show on the display (a banner on the home screen). They wake the screen only outside the sleep hours. | Proposed |
-| T5 | Also sent as a Home Assistant notification (a `notify.*` action you pick), so they reach the phone. | Owner (2026-12-24) |
+| T4 | **Reminders take over the board's screen:** the reminder or heads-up shows full screen over whatever shows and stays until tapped away (DISMISS; not again that day); then HOME's notice under LAST SESSION remains. Never during a session (it waits), never in the sleep hours (it comes when they end; with the schedule off, as soon as it is due), never a sound; in an empty room the screen stays dark (presence wins). GLOSSARY "Reminder takeover". | Owner (2026-12-28: "You can show it on the monitor to take over the screen at large, so that it requires a manual tap to dismiss it, no need for home assistant sound, so this reminder can show from the sleep schedule yes"; "There should never be an alarm that remind me to workout") |
+| T5 | ~~Also sent as a Home Assistant notification (a `notify.*` action you pick), so they reach the phone.~~ Dropped 2026-12-28: no Home Assistant notice for the reminder (T4); the notify action is the rest alarm's. | Owner (2026-12-24; dropped 2026-12-28: "no need for home assistant sound") |
 | T7 | **Home Assistant stats, kept small:** Home Assistant can show when you last worked out and which routine it was (and, cheaply, training days this week against the target; Home Assistant shows "days since" itself). | Owner (2026-12-24: "don't want to over engineer it") |
 | T6 | **Home screen when not working out: a binary heat map** of training days: seven dots per week, one per day, Monday first, lit if you trained that day (no shades). A week with as many lit dots as the weekly target (2) is fulfilled and marked. | Owner (2026-12-24) |
 
@@ -169,7 +169,7 @@ web app through the server's own login). A1 stays as written. Design: `docs/supe
 | Q4 | ~~kg?~~ Answered 2026-12-24: kg, per dumbbell, user-defined weight plates (E6–E8). The weight includes the handle (E9). |
 | Q5 | ~~Variants?~~ Answered 2026-12-24: inside the routine, with a good UX (R4). |
 | Q6 | ~~Rest timer?~~ Answered 2026-12-24: per exercise, starts after a set is logged (S5). |
-| Q7 | ~~Reminders to the phone?~~ Answered 2026-12-24: yes, plus small stats in Home Assistant (T5, T7); the notify action is picked in settings (A12). |
+| Q7 | ~~Reminders to the phone?~~ Answered 2026-12-24: yes, plus small stats in Home Assistant (T5, T7); the notify action is picked in settings (A12). Changed 2026-12-28: the reminder takes over the board's screen instead (T4); the stats stay. |
 | Q8 | ~~More from esp32-music-display?~~ Answered 2026-12-24: trigger buttons, incl. a workout music trigger (A9, A10). |
 | Q10 | ~~Web app protection?~~ Answered 2026-12-24: reachable by anyone on the network, with a simple password login; several logins (Y9, Y10). |
 | Q9 | ~~Which serial port is this project's board?~~ Answered 2026-12-24: `/dev/cu.usbserial-16` (`CLAUDE.md` → "Device"). |

@@ -295,18 +295,18 @@ void open_reminder() {
 }
 
 // The reminder takeover over HOME (GLOSSARY "Reminder takeover").
-void open_takeover(const AppStart& start, std::string_view kind, std::string_view message, std::string_view days) {
+// (The days and their unit are one mixed line, not a label to find: the shot shows them.)
+void open_takeover(const AppStart& start, std::string_view kind, std::string_view message) {
   start_sim_app(start);
   lv_obj_update_layout(lv_layer_top());
   expect_text("DISMISS");
   expect_text(kind);
   expect_text(message);
-  expect_text(days);
   expect_text("LAST SESSION");
 }
 
 void open_takeover_reminder() {
-  open_takeover({.has_reminder_takeover = true}, "REMINDER", "TRAIN TODAY", "3");
+  open_takeover({.has_reminder_takeover = true}, "REMINDER", "TRAIN TODAY");
   // A press beside DISMISS (on the open split bar's place) does nothing: the takeover stays, no session opens.
   lv_point_t point = kBarPoint;
   lv_obj_t* hit = lv_indev_search_obj(lv_layer_top(), &point);
@@ -320,7 +320,7 @@ void open_takeover_reminder() {
 }
 
 void open_takeover_heads_up() {
-  open_takeover({.last_session_days_ago = 2, .has_reminder_takeover = true}, "HEADS-UP", "TRAIN BY TOMORROW", "2");
+  open_takeover({.last_session_days_ago = 2, .has_reminder_takeover = true}, "HEADS-UP", "TRAIN BY TOMORROW");
 }
 
 void open_takeover_dismissed() {

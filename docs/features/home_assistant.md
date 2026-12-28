@@ -2,7 +2,7 @@
 
 The device logs in to the owner's Home Assistant by itself, keeps the session, holds one WebSocket to it and offers
 entity watches, actions and REST fetches to the features that use it (the screen rules, `display.md`; the music
-controls, `music.md`; the trigger buttons, `triggers.md`; the reminders, stats sensors and rest alarm below). It never
+controls, `music.md`; the trigger buttons, `triggers.md`; the stats sensors and rest alarm below; the reminders are the board's own, not Home Assistant's). It never
 goes through the workout server (D3): Home Assistant works with the server down, and the server never waits on Home
 Assistant. Plans 6a and 6c (spec `docs/superpowers/specs/2026-12-25-home-assistant-design.md` → "6a", "6c"); most of
 the slice is copied from esp32-music-display (NERV OS), each copied file marked on its first line.
@@ -33,7 +33,7 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
 - **The entity picker** (a layer; GLOSSARY "Entity picker"): `/api/states` (or `/api/services` for notify) under the
   2 MB cap, search, domain segments, a pinned NONE row where the choice can be empty. The presence sensor
   and light follow pages open it (6b, `display.md`), so do Settings → HOME ASSISTANT's `Notify action` (the notify
-  actions of `/api/services`, named from their ids, `notify.notify` = Default notifier, with a line under the header)
+  actions of `/api/services`, named from their ids, `notify.notify` = Default notifier, with the line "Gets the rest alarm when it is set to Notify." under the header)
   and `Media player` (ALL / ACTIVE / AVAILABLE), and a trigger button's RUNS (`triggers.md`).
 - **Settings → HOME ASSISTANT** (Settings.dc.html): `Notify action` (the action's name, or None), `Media player` (the
   player's name, or None), `Trigger buttons` (None yet, 1 button, {0} buttons; its pages: `triggers.md`). A refused
@@ -54,20 +54,11 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   start and at every store change (own writes and pulled versions). A change is in use at once; a failed save goes
   back to the record's. A write the store answers `busy` is tried again 250 ms later. At the first 6c start it moves
   plan 6b's choices out of NVS `display` into the record (ruling R27; `display.md`). Never in a safe start.
-- **Notifications** (REQUIREMENTS T5; `reminder/service/ha_notifier.h`, asked by `app/service/ha_notices.h`): the
-  day's reminder or heads-up goes to the notify action as `POST /api/services/notify/<name>` `{"message": the banner's
-  line}` ("Train today", "Train by tomorrow", "Train within 3 days"; ruling R33), at most once per day per kind. The
-  day of the last send that succeeded is kept in NVS `ha_notify` (`day_reminder`, `day_heads_up`, "2026-12-24"), so a
-  restart never sends it again. The app asks from the first HOME, whatever screen shows (ruling R34): when Home
-  Assistant connects, at every store change (a notify action picked later that day too) and every wall-clock minute
-  (a new day, the end of the sleep hours). While the sleep schedule's off hours last it waits, as the banner's alert
-  wake does; with the clock not set it waits. Home Assistant down at the notice → sent when it connects, the same day
-  only. A failed send is tried again at the next ask a minute or more later (60 s of uptime; a connect at once); one
-  Home Assistant refused (`remote_rejected`, `forbidden`: a removed phone) waits 1, 2, 4 … 60 minutes, until a send
-  succeeds. None,
-  or an action that is not `notify.<a-z 0-9 _>`, sends nothing. The log says `ha notify: reminder sent` / `not sent
-  (<error>)`, never the action or the text; the HTTP client logs the post as `/api/services/notify/<redacted>`
-  (`HttpRequest::log_path`, `model/http_log.h`): the service's name is the owner's phone.
+- **No reminder notifications** (owner 2026-12-28: "no need for home assistant sound"; REQUIREMENTS T5): the reminder
+  and heads-up are the board's reminder takeover (`display.md`, GLOSSARY "Reminder takeover"), never sent to Home
+  Assistant. Until then they went to the notify action once a day each (ruling R33, R34); the NVS `ha_notify` keys
+  `day_reminder` and `day_heads_up` they kept are never read again and never erased. The notify action is the rest
+  alarm's (below).
 - **Stats sensors** (REQUIREMENTS T7; GLOSSARY "Stats sensors"; `history/model/ha_stats.h`): `POST
   /api/states/sensor.workout_last_session` (state: the last session's start, ISO 8601 with the Stockholm offset,
   `device_class: timestamp`, attributes `routine` and `variant`, null for a free session, `friendly_name` Last
@@ -222,10 +213,10 @@ stack in PSRAM, priority 3; `mdns_ha_discovery.h`: `_home-assistant._tcp`, 3 s, 
 10 s, 4 KB chunks, no auto-reconnect, 8 KB task stack in PSRAM, priority 5, core 1), `model/frame_assembler.h`,
 `model/outgoing_allowlist.h`, `service/outgoing_gate.h`, `adapter/psram_memory.h`, `adapter/heap_room.h`,
 `model/secret_log_tags.h`. App: `app/service/ha_start.h`, `app/service/ha_settings_controller.h`,
-`app/service/ha_notices.h`, `app/service/rest_alarm_watch.h`, `app/model/running_rest.h`,
+`app/service/ha_stats_watch.h`, `app/service/rest_alarm_watch.h`, `app/model/running_rest.h`,
 `app/src/ui/ha_controller.{h,cpp}`, `firmware/main/app_main.cpp` (the store, adapters,
-HaService and `reminder::HaNotifier` in `Device`). The rest alarm: `home_assistant/service/rest_alarm_sender.h`, `model/rest_alarm.h`, `ui/rest_alarm_views.h`,
-`ui/rest_alarm_page.h`, `app/src/ui/rest_alarm_controller.{h,cpp}`. Reminder: `reminder/service/ha_notifier.h`; history:
+HaService and `reminder::HaStatsSender` in `Device`). The rest alarm: `home_assistant/service/rest_alarm_sender.h`, `model/rest_alarm.h`, `ui/rest_alarm_views.h`,
+`ui/rest_alarm_page.h`, `app/src/ui/rest_alarm_controller.{h,cpp}`. Stats: `reminder/service/ha_stats_sender.h`; history:
 `history/model/ha_stats.h`.
 Demo: `demo/demo_home_assistant.h`. Host tests: `tests/host/home_assistant/`, `tests/host/app/ha_start_test.cpp`,
 `tests/host/app/ha_settings_controller_test.cpp`, `tests/host/shared/` (allowlist, frame assembler, fake socket, step
@@ -235,6 +226,5 @@ timeout); fakes `tests/host/fakes/fake_ha_*.h`, `fake_ws_client.h`. Managed comp
 ## Known limits
 
 - Plan 6c's parts are proven on the host and in the sim only; the board and owner checks are in `docs/RESUME.md`.
-- With the sleep schedule off, a notice due on a new day goes right after local midnight.
 - A stats post that keeps failing (not for want of an administrator) is tried every minute and holds back the week
   sensor behind it.
