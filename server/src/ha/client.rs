@@ -283,6 +283,7 @@ pub fn spawn(ha: Arc<HaState>, store: Arc<Store>, clock: Arc<dyn Clock>) {
         attempt: 0,
         auth_refreshed: false,
         needs_refresh: false,
+        refused: RefusedOnce::default(),
     };
     tokio::spawn(task.run());
 }
@@ -328,6 +329,8 @@ struct Task {
     auth_refreshed: bool,
     /// A refresh failed (not revoked): the next connect refreshes first.
     needs_refresh: bool,
+    /// The media player id last refused, so its refusal is logged once.
+    refused: RefusedOnce,
 }
 
 impl Task {
@@ -560,7 +563,7 @@ impl Task {
     /// The watched media player: the `ha_settings` record's `media_player.entity_id`. No record, a hidden one, or no
     /// player: nothing. An id that isn't `media_player.<[a-z0-9_]+>` of at most `MAX_ENTITY_ID_BYTES` is nothing
     /// too (it would reach the socket and the log); the refusal is logged without the value.
-    fn watched(&self) -> Option<String> {
+    fn watched(&mut self) -> Option<String> {
         let id = crate::ids::seed_id("ha_settings", "main");
         let found = crate::store::records::get(&self.store.lock(), &id);
         let record = match found {
@@ -571,17 +574,33 @@ impl Task {
                 return None;
             }
         };
-        match &record.data["media_player"]["entity_id"] {
-            Value::Null => None,
-            Value::String(id) if is_media_player_id(id) => Some(id.clone()),
-            _ => {
-                log::line("media player id refused");
+        let raw = &record.data["media_player"]["entity_id"];
+        match watched_id(raw) {
+            Ok(id) => {
+                self.refused.clear();
+                id
+            }
+            Err(()) => {
+                // Once per refused value, not on every store change while it stays.
+                if self.refused.is_new(raw) {
+                    log::line("media player id refused");
+                }
                 None
             }
         }
     }
 
+    /// A command whose caller has given up (its 10 s passed while it waited in the queue) is dropped unsent: a
+    /// play/pause the page was told failed must not run later.
     async fn serve(&mut self, command: Command) {
+        let given_up = match &command {
+            Command::Call(_, reply) => reply.is_closed(),
+            Command::FetchStates(reply) => reply.is_closed(),
+        };
+        if given_up {
+            log::line("request dropped: its caller gave up");
+            return;
+        }
         match command {
             Command::Call(call, reply) => {
                 let r = self.call(&call).await;
@@ -695,6 +714,41 @@ impl Task {
     }
 }
 
+/// The `ha_settings` record's `media_player.entity_id` as the id to watch: null, absent or `""` is none; a
+/// `media_player.<object id>` is that id; anything else is refused (`Err`).
+fn watched_id(raw: &Value) -> Result<Option<String>, ()> {
+    match raw {
+        Value::Null => Ok(None),
+        Value::String(id) if id.is_empty() => Ok(None),
+        Value::String(id) if is_media_player_id(id) => Ok(Some(id.clone())),
+        _ => Err(()),
+    }
+}
+
+/// Remembers the last refused value by its hash only (the value itself may be anything and is never logged).
+#[derive(Debug, Default)]
+struct RefusedOnce {
+    last: Option<u64>,
+}
+
+impl RefusedOnce {
+    /// True when `raw` is not the value refused last time (and remembers it).
+    fn is_new(&mut self, raw: &Value) -> bool {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut h = DefaultHasher::new();
+        raw.to_string().hash(&mut h);
+        let hash = h.finish();
+        let new = self.last != Some(hash);
+        self.last = Some(hash);
+        new
+    }
+
+    /// A good id (or none) was read: the next refusal is logged again.
+    fn clear(&mut self) {
+        self.last = None;
+    }
+}
+
 /// `media_player.<object id>`: the object id `[a-z0-9_]+`, the whole at most `MAX_ENTITY_ID_BYTES`.
 fn is_media_player_id(id: &str) -> bool {
     id.len() <= MAX_ENTITY_ID_BYTES
@@ -705,4 +759,38 @@ fn is_media_player_id(id: &str) -> bool {
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn watched_ids() {
+        assert_eq!(watched_id(&Value::Null), Ok(None));
+        assert_eq!(watched_id(&json!("")), Ok(None));
+        assert_eq!(
+            watched_id(&json!("media_player.kitchen_2")),
+            Ok(Some("media_player.kitchen_2".into()))
+        );
+        for bad in [
+            json!("light.x"),
+            json!("media_player.a\nb"),
+            json!(3),
+            json!({}),
+        ] {
+            assert_eq!(watched_id(&bad), Err(()), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_refusal_is_logged_once_per_value() {
+        let mut once = RefusedOnce::default();
+        assert!(once.is_new(&json!("light.a")));
+        assert!(!once.is_new(&json!("light.a")));
+        assert!(once.is_new(&json!("light.b")));
+        once.clear();
+        assert!(once.is_new(&json!("light.b")));
+    }
 }

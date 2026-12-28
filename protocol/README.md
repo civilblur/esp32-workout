@@ -288,20 +288,23 @@ server's session file, never in a reply; the password is sent to Home Assistant 
 - **Connection** (the server's connection task; nothing on the device depends on it): `status` is the task's. It
   connects at server start when a session file exists and after every login; a logout stops it (`logged_out`).
   The access token goes in the WebSocket `auth` message, never in a URL. It subscribes only to the `ha_settings`
-  record's `media_player.entity_id` (none while the record is absent or hidden, the player null, or the id not
-  `media_player.<[a-z0-9_]+>` of at most 255 bytes), re-read on every record change. The token is refreshed 60 s before it expires, before a connect with a stale one, after the first
-  `auth_invalid` and on a REST 401 (one refresh, then one retry), never less than 30 s after the last one. A refresh answered `invalid_grant` or
-  `access_denied` erases the session file (`logged_out`; with the env login set, that login runs once more); any
-  other failure, a proxy's HTML 403 included, keeps the file (`unreachable`) and is tried again after the backoff:
-  1 s, doubling, capped at 30 s, reset by a successful connect. A ping every 30 s; no pong within 10 s drops the
-  socket, and a dropped socket is opened again after 1 s and subscribed again.
+  record's `media_player.entity_id` (none while the record is absent or hidden, the player null or `""`, or the id
+  not `media_player.<[a-z0-9_]+>` of at most 255 bytes), re-read on every record change. The token is refreshed 60 s
+  before it expires, before a connect with a stale one, after the first `auth_invalid` and on a REST 401 (one
+  refresh, then one retry); the scheduled refresh is never less than 30 s after the last one. A refresh answered
+  `invalid_grant` or `access_denied` erases the session file (`logged_out`; with the env login set, that login runs
+  once more); any other failure, a proxy's HTML 403 included, keeps the file (`unreachable`) and is tried again
+  after the backoff: 1 s, doubling, capped at 30 s, reset by a successful connect. A ping every 30 s; no pong within
+  10 s drops the socket, and a dropped socket is opened again after 1 s and subscribed again. A call or a fetch
+  answers at once unless connected, never waits more than 10 s, and is dropped unsent when its caller gave up.
 - **Login:** `url` is normalised as on the device (a bare host gets `http://` and `:8123`); a login in the address
-  (`user:pass@host`, an empty one such as `@host` too), an empty port (`host:`), no host, a query, a fragment or a backslash is `bad_url`. One login at a time: it belongs to the
-  web session that started it and waits 5 min for its code; a new login from the same web session replaces it, one
-  from another session is `login_running`, unless that session has ended. A web session that ends while Home
-  Assistant answers gets 401 `unauthorized` and nothing is saved (the new tokens are revoked). A login that replaces
-  a saved one revokes the old refresh token. `password` and `code` must be JSON strings; any other type is 422
-  `bad_json` without the value. Every Home Assistant request has a 10 s timeout and follows no redirect.
+  (`user:pass@host`, an empty one such as `@host` too), an empty port (`host:`), no host, a query, a fragment or a
+  backslash is `bad_url`. One login at a time: it belongs to the web session that started it and waits 5 min for its
+  code; a new login from the same web session replaces it, one from another session is `login_running`, unless that
+  session has ended. A web session that ends while Home Assistant answers gets 401 `unauthorized` and nothing is saved
+  (the new tokens are revoked). A login that replaces a saved one revokes the old refresh token. `password` and `code`
+  must be JSON strings; any other type is 422 `bad_json` without the value. Every Home Assistant request has a 10 s
+  timeout and follows no redirect.
 - **Codes:** `wrong_login` (Home Assistant's `invalid_auth`), `user_not_allowed` (`user_not_allowed`, `not_allowed`),
   `wrong_code` (`invalid_code`; the code may be sent again, as after `ha_unreachable` on the code step), `login_expired` (no login waiting for a code from this web session, older than
   5 min, or Home Assistant forgot the flow), `login_running` (another web session's login started less than 5

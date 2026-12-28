@@ -1038,18 +1038,45 @@ async fn a_call_never_waits_more_than_10_s() {
     c.wait_status(HaStatus::Connected).await;
 }
 
+/// Makes a folder read-only until dropped (a panic included), so it stays removable.
+struct ReadOnly(PathBuf);
+
+impl ReadOnly {
+    /// `None` when the folder stays writable anyway (root ignores the mode).
+    fn new(dir: &std::path::Path) -> Option<ReadOnly> {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let guard = ReadOnly(dir.to_path_buf());
+        let probe = dir.join("probe");
+        if std::fs::write(&probe, b"x").is_ok() {
+            let _ = std::fs::remove_file(probe);
+            return None;
+        }
+        Some(guard)
+    }
+}
+
+impl Drop for ReadOnly {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o700));
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_logout_whose_erase_failed_shows_the_connection_again() {
-    use std::os::unix::fs::PermissionsExt;
     let mut c = start(Setup::default()).await;
     c.connected_and_subscribed(1).await;
     let cookie = Auth::Cookie(c.app.account_cookie().await);
-    std::fs::set_permissions(&c.dir, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let Some(read_only) = ReadOnly::new(&c.dir) else {
+        eprintln!("skipped: the folder stays writable (running as root)");
+        return;
+    };
     let r = c
         .app
         .call("DELETE", "/api/v1/ha/session", None, &cookie)
         .await;
-    std::fs::set_permissions(&c.dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    drop(read_only);
     assert_eq!(r.status, 500, "{}", r.text);
     // The file is still there: `connecting` at once, then the task finds the same session and shows its own status.
     c.wait_status(HaStatus::Connecting).await;
@@ -1144,4 +1171,68 @@ async fn nothing_is_subscribed_for_a_session_that_ended_while_the_socket_opened(
     assert!(c.fake.ws().subscriptions.is_empty());
     assert_eq!(c.status(), HaStatus::LoggedOut);
     c.wait_status(HaStatus::LoggedOut).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_call_whose_caller_gave_up_is_never_sent() {
+    let mut script = playing();
+    script.states_hang = true;
+    let mut c = start(Setup {
+        script,
+        ..Setup::default()
+    })
+    .await;
+    c.connected_and_subscribed(1).await;
+    let client = c.app.state.ha_client.clone();
+    // t = 0: a fetch that hangs holds the task until its own timeout at t = 10.
+    let first = tokio::spawn({
+        let client = client.clone();
+        async move { client.fetch_states().await }
+    });
+    c.fake
+        .wait_until("the first request", |f| {
+            f.calls_to("/api/states").len() == 1
+        })
+        .await;
+    // t = 1: a second fetch, served at t = 10, holds the task until t = 20.
+    advance(Duration::from_secs(1)).await;
+    let second = client.fetch_states();
+    tokio::pin!(second);
+    assert!(futures_util::poll!(&mut second).is_pending());
+    // t = 5: a play/pause, still queued when its caller gives up at t = 15.
+    advance(Duration::from_secs(4)).await;
+    let play = client.call(ServiceCall {
+        domain: "media_player".into(),
+        service: "media_play_pause".into(),
+        entity_id: MP.into(),
+        data: json!({}),
+    });
+    tokio::pin!(play);
+    assert!(futures_util::poll!(&mut play).is_pending());
+    advance(Duration::from_secs(5)).await;
+    assert_eq!(
+        within("the first", first).await.unwrap(),
+        Err(HaCallError::Timeout)
+    );
+    c.fake
+        .wait_until("the second request", |f| {
+            f.calls_to("/api/states").len() == 2
+        })
+        .await;
+    advance(Duration::from_secs(5)).await;
+    assert_eq!(within("the play", play).await, Err(HaCallError::Timeout));
+    assert_eq!(
+        within("the second", second).await,
+        Err(HaCallError::Timeout)
+    );
+    // t = 20: the task is free; the play/pause comes up with nobody waiting for it.
+    c.fake.script(|s| s.states_hang = false);
+    advance(Duration::from_secs(5)).await;
+    // A fetch after it is served after it, so by its answer the play/pause had its turn.
+    assert_eq!(client.fetch_states().await, Ok(vec![]));
+    assert!(
+        c.fake
+            .calls_to("/api/services/media_player/media_play_pause")
+            .is_empty()
+    );
 }
