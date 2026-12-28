@@ -180,7 +180,7 @@ void draw_part(lv_layer_t* layer, const Part& part, lv_point_t origin) {
 void draw_handle_bracket(lv_layer_t* layer, lv_point_t origin) {
   lv_draw_line_dsc_t line;
   lv_draw_line_dsc_init(&line);
-  line.color = kColorSeparator;
+  line.color = kColorSecondaryLabel;  // as its words: the separator colour is too faint to tie them to the grip
   line.width = kSeparatorPx;
   const int32_t left = origin.x + to_px(kGripX), right = origin.x + to_px(kGripX + kGripW) - 1;
   const int32_t y = origin.y + kHandleBracketY, top = y - kBracketTickPx;
