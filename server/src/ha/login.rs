@@ -20,13 +20,13 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// A token reply is a few hundred bytes; one bigger than this is not Home Assistant's.
 pub const MAX_TOKEN_REPLY_BYTES: usize = 64 << 10;
 
-/// A token reply's JSON, read up to `MAX_TOKEN_REPLY_BYTES`. `Err(())` when it is bigger; `Ok(None)` when it isn't
-/// JSON or couldn't be read.
+/// A token or login flow reply's JSON, read up to `MAX_TOKEN_REPLY_BYTES`. `Err(())` when it is bigger; `Ok(None)`
+/// when it isn't JSON or couldn't be read.
 async fn token_reply(reply: reqwest::Response) -> Result<Option<Value>, ()> {
     match read_capped(reply, MAX_TOKEN_REPLY_BYTES).await {
         Ok(bytes) => Ok(serde_json::from_slice(&bytes).ok()),
         Err(Capped::TooLarge) => {
-            log::line("token reply too large");
+            log::line("login reply too large");
             Err(())
         }
         Err(Capped::Failed(_)) => Ok(None),
@@ -343,7 +343,10 @@ async fn post_step(client: &Client, url: &str, body: &Value) -> Result<Step, HaE
     if !reply.status().is_success() {
         return Err(status_error(reply.status()));
     }
-    let body: Value = reply.json().await.map_err(|_| not_ha())?;
+    let body = token_reply(reply)
+        .await
+        .map_err(|()| not_ha())?
+        .ok_or_else(not_ha)?;
     let text = |k: &str| body[k].as_str().map(String::from);
     match body["type"].as_str() {
         Some("form") => Ok(Step::Form {

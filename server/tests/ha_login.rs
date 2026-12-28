@@ -232,6 +232,21 @@ async fn refusals_map_to_their_codes() {
 }
 
 #[tokio::test]
+async fn an_oversized_login_flow_reply_is_ha_refused() {
+    let ha = setup(Script {
+        huge_flow_reply: true,
+        ..Script::default()
+    })
+    .await;
+    let r = ha.login(fake_ha::USERNAME, fake_ha::PASSWORD).await;
+    assert_error(&r, 502, "ha_refused");
+    assert_eq!(r.json["detail"], "not a Home Assistant reply", "{}", r.text);
+    // The credentials never followed the oversized first step.
+    assert!(ha.fake.calls_to("/auth/login_flow/{id}").is_empty());
+    assert!(ha.file().is_none());
+}
+
+#[tokio::test]
 async fn a_flow_home_assistant_forgot_is_login_expired() {
     let ha = setup(Script {
         two_factor: true,
@@ -562,6 +577,14 @@ async fn no_token_in_logs_or_errors() {
 
     let logs = workoutd::ha::log::captured();
     assert!(!logs.is_empty(), "the login logs something");
+    // R31: `docker compose logs workoutd | grep -i -E 'token|password'` prints nothing.
+    for line in &logs {
+        let lower = line.to_lowercase();
+        assert!(
+            !lower.contains("token") && !lower.contains("password"),
+            "a log line names a token or a password: {line}"
+        );
+    }
     let text = format!("{}\n{}", logs.join("\n"), bodies.join("\n"));
     for secret in [
         fake_ha::ACCESS_TOKEN,

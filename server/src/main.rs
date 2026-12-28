@@ -31,6 +31,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // Every file the server makes (database, journal, backups) is for its own user only.
     umask(0o077);
     let config = Config::from_env()?;
+    if let Some(line) = &config.ha_login_incomplete {
+        workoutd::ha::log::line(line);
+    }
     private_or_safe_dir(&config.data_dir)?;
     private_files(&config.db_path(), &config.backup_dir())?;
     let store = Store::open(&config.db_path())?;

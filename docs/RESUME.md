@@ -151,8 +151,7 @@ clean main), restart the real server.
 (two-factor if set); pick the media player; play/pause from the Dashboard's media bar (a window at least 1280 px wide;
 on a phone or tablet the bar shows in a session); run the workout music trigger; log out. If `server/.env` holds the
 login, the page says it is from the server's settings: there is nothing to log in or out. Then
-`docker compose -f server/compose.yaml logs workoutd | grep -i -E 'token|password'`: no token or password value. Lines
-such as `home assistant: token refreshed` or `…: refresh token revoked` are fine.
+`docker compose -f server/compose.yaml logs workoutd | grep -i -E 'token|password'` → nothing.
 
 ## Needs the board (plan 6a)
 

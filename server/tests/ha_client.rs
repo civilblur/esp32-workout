@@ -706,6 +706,12 @@ async fn no_token_in_logs_during_connect_and_refresh() {
 
     let log = workoutd::ha::log::captured().join("\n");
     assert!(log.contains("connected"), "{log}");
+    // R31: `docker compose logs workoutd | grep -i -E 'token|password'` prints nothing.
+    let lower = log.to_lowercase();
+    assert!(
+        !lower.contains("token") && !lower.contains("password"),
+        "a log line names a token or a password:\n{log}"
+    );
     for secret in [
         fake_ha::ACCESS_TOKEN,
         fake_ha::REFRESH_TOKEN,
@@ -819,6 +825,11 @@ async fn a_media_player_id_that_is_not_one_is_never_subscribed_nor_logged() {
 
     let log = workoutd::ha::log::captured().join("\n");
     assert!(log.contains("media player id refused"), "{log}");
+    let lower = log.to_lowercase();
+    assert!(
+        !lower.contains("token") && !lower.contains("password"),
+        "a log line names a token or a password:\n{log}"
+    );
     assert!(!log.to_lowercase().contains("planted"), "{log}");
     assert!(!log.contains(&"a".repeat(300)));
 }

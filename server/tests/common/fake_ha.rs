@@ -52,6 +52,8 @@ pub struct Script {
     pub abort_reason: Option<String>,
     /// The next this many `POST /auth/login_flow` answer 503 (a proxy in front of a Home Assistant still starting).
     pub unavailable: u32,
+    /// `POST /auth/login_flow` answers its form padded over the server's login reply cap.
+    pub huge_flow_reply: bool,
     /// `POST /auth/revoke` answers 500.
     pub revoke_fails: bool,
     /// The next this many code steps answer 503 (Home Assistant away for a moment; the flow stays open).
@@ -98,6 +100,7 @@ impl Default for Script {
             form_error: None,
             abort_reason: None,
             unavailable: 0,
+            huge_flow_reply: false,
             revoke_fails: false,
             code_unavailable: 0,
             forget_flows: false,
@@ -356,7 +359,11 @@ async fn flow_start(State(fake): State<Shared>, Json(body): Json<Value>) -> Resp
         inner.next_flow += 1;
         let flow_id = format!("flow{:04}", inner.next_flow);
         inner.flows.push(flow_id.clone());
-        Json(form_step(&flow_id, "init", None)).into_response()
+        let mut form = form_step(&flow_id, "init", None);
+        if inner.script.huge_flow_reply {
+            form["padding"] = json!("p".repeat(70 << 10));
+        }
+        Json(form).into_response()
     })
 }
 

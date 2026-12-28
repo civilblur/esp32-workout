@@ -14,6 +14,10 @@ pub struct Config {
     pub listen: SocketAddr,
     /// The Home Assistant login from the server's settings, when all three are set.
     pub ha_login: Option<HaEnvLogin>,
+    /// The startup log line when one or two of the three are set (so the login is ignored): the missing ones by name
+    /// only, never a value, and without the words the owner greps the logs for (R31): `WORKOUTD_HA_PASSWORD` is
+    /// "secret".
+    pub ha_login_incomplete: Option<String>,
 }
 
 impl Config {
@@ -22,6 +26,23 @@ impl Config {
     pub fn from_vars(get: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
         let set = |name: &str| get(name).filter(|v| !v.is_empty());
         let var = |name: &str, default: &str| set(name).unwrap_or_else(|| default.to_string());
+        let ha_vars = [
+            ("WORKOUTD_HA_URL", "url"),
+            ("WORKOUTD_HA_USERNAME", "username"),
+            ("WORKOUTD_HA_PASSWORD", "secret"),
+        ];
+        let missing: Vec<&str> = ha_vars
+            .iter()
+            .filter(|(name, _)| set(name).is_none())
+            .map(|&(_, word)| word)
+            .collect();
+        let ha_login_incomplete =
+            (!missing.is_empty() && missing.len() < ha_vars.len()).then(|| {
+                format!(
+                    "env login incomplete; ignored (missing: {})",
+                    missing.join(", ")
+                )
+            });
         let ha_login = || {
             Some(HaEnvLogin {
                 url: set("WORKOUTD_HA_URL")?,
@@ -36,6 +57,7 @@ impl Config {
                 .parse()
                 .map_err(|_| format!("WORKOUT_LISTEN is not an address:port: {listen}"))?,
             ha_login: ha_login(),
+            ha_login_incomplete,
         })
     }
 

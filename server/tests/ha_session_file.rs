@@ -237,6 +237,59 @@ fn env_login_needs_all_three() {
 }
 
 #[test]
+fn a_partly_set_env_login_is_reported_by_name_only() {
+    // All three or none: nothing to report.
+    assert_eq!(config(&ENV).ha_login_incomplete, None);
+    assert_eq!(config(&[]).ha_login_incomplete, None);
+    let words = ["url", "username", "secret"];
+    for i in 0..ENV.len() {
+        // One missing (unset or empty): named.
+        for missing in [
+            ENV.iter()
+                .enumerate()
+                .filter(|(j, _)| *j != i)
+                .map(|(_, v)| *v)
+                .collect::<Vec<_>>(),
+            ENV.iter()
+                .map(|&(k, v)| if k == ENV[i].0 { (k, "") } else { (k, v) })
+                .collect(),
+        ] {
+            let c = config(&missing);
+            assert_eq!(c.ha_login, None);
+            let line = c.ha_login_incomplete.expect("reported");
+            assert_eq!(
+                line,
+                format!("env login incomplete; ignored (missing: {})", words[i])
+            );
+        }
+        // Only one set: the two others named, in order.
+        let c = config(&[ENV[i]]);
+        let others: Vec<&str> = (0..3).filter(|j| *j != i).map(|j| words[j]).collect();
+        assert_eq!(
+            c.ha_login_incomplete.as_deref(),
+            Some(
+                format!(
+                    "env login incomplete; ignored (missing: {})",
+                    others.join(", ")
+                )
+                .as_str()
+            )
+        );
+    }
+    // Names only: no value, and none of the words the owner greps the logs for (R31).
+    let line = config(&ENV[..2]).ha_login_incomplete.unwrap();
+    for word in [
+        "192.168.1.20",
+        "fake-user",
+        "fake-password",
+        "token",
+        "password",
+    ] {
+        assert!(!line.to_lowercase().contains(word), "{line}");
+    }
+}
+
+#[test]
 fn config_debug_hides_the_password() {
     let text = format!("{:?}", config(&ENV));
     assert!(!text.contains("fake-password"), "{text}");

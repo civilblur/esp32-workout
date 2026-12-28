@@ -288,7 +288,10 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   Assistant asked for a code, which the env login can't type). A refusal is not tried again until the server
   restarts; `ha_unreachable` is retried (1 s, 2, 4 … 30 s) and shows meanwhile. A session file of another Home
   Assistant or user is erased (its refresh token revoked) before the env login runs, so a refused env login leaves
-  `logged_out`. An env URL that doesn't normalise shows as `url` `null` with `env_error` `bad_url`.
+  `logged_out`. An env URL that doesn't normalise shows as `url` `null` with `env_error` `bad_url`. With only one or
+  two of the three set there is no env login; the server logs one startup line naming the missing ones
+  (`home assistant: env login incomplete; ignored (missing: url, username, secret)`, `secret` for
+  `WORKOUTD_HA_PASSWORD`).
 - **Connection** (the server's connection task; nothing on the device depends on it): `status` is the task's. It
   connects at server start when a session file exists and after every login; a logout stops it (`logged_out`).
   The access token goes in the WebSocket `auth` message, never in a URL. It subscribes only to the `ha_settings`

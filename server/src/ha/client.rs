@@ -547,7 +547,7 @@ impl Task {
                     log::line("socket auth invalid again; trying again after the backoff");
                     return Next::Backoff;
                 }
-                log::line("socket auth invalid; refreshing the token");
+                log::line("socket auth invalid; renewing the login");
                 self.auth_refreshed = true;
                 return match self.refresh().await {
                     Refreshed::Gone => Next::Reload,
@@ -787,7 +787,7 @@ impl Task {
             if reply.status() != reqwest::StatusCode::UNAUTHORIZED || refreshed {
                 return Ok(reply);
             }
-            log::line("request answered 401; refreshing the token");
+            log::line("request answered 401; renewing the login");
             refreshed = true;
             match self.refresh().await {
                 Refreshed::Ok => {}
@@ -823,10 +823,10 @@ impl Task {
                     ..session
                 };
                 match self.ha.store_refreshed(&next) {
-                    Stored::Written => log::line("token refreshed"),
-                    Stored::Failed => log::line("token refreshed, not saved"),
+                    Stored::Written => log::line("login renewed"),
+                    Stored::Failed => log::line("login renewed, not saved"),
                     Stored::NotOurs => {
-                        log::line("token refreshed for a session that has ended");
+                        log::line("login renewed for a session that has ended");
                         self.reload();
                         return Refreshed::Gone;
                     }

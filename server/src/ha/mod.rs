@@ -520,7 +520,7 @@ impl HaState {
 
     async fn revoke_best_effort(&self, session: &HaSessionFile, why: &str) {
         match login::revoke(&self.client, &session.url, &session.refresh_token).await {
-            Ok(()) => log::line(&format!("{why}: refresh token revoked")),
+            Ok(()) => log::line(&format!("{why}: saved login revoked")),
             Err(e) => log::line(&format!("{why}: revoke failed ({})", e.code())),
         }
     }
