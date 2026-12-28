@@ -70,7 +70,7 @@ def test_refresh_skipped_without_a_link():
     check(name, link.written == ["tap 240 400"], f"sent {link.written}")
     check(name, "tap 240 400: I (5000) app: serial: tap: tapped at 240,400" in out, out)
     # With a link the command goes out.
-    connected = BOOT + ["I (4000) app: wifi: connected to Hemma"]
+    connected = BOOT + ["I (4000) network: connected, address 192.168.1.40"]
     code, out, link, _ = run_fake(["refresh"], {"refresh": ["I (5100) app: serial: refresh: asked"]}, connected)
     check(name, code == 0 and link.written == ["refresh"], f"with a link: {link.written}\n{out}")
 
@@ -86,8 +86,12 @@ def test_wifi_wait_times_out():
     check(name, 7 <= clock.now_s <= 12, f"took {clock.now_s} s on the fake clock")
     check(name, not link.written, f"sent {link.written}")
     # A link that comes up in time.
-    code, out, _, _ = run_fake(["wifi-wait 5"], {}, BOOT + ["I (2000) app: wifi: connected to Hemma"])
-    check(name, "wifi-wait 5: wifi: connected" in out, out)
+    code, out, _, _ = run_fake(["wifi-wait 5"], {}, BOOT + ["I (2000) network: connected, address 192.168.1.40"])
+    check(name, "wifi-wait 5: network: connected" in out, out)
+    # A link that drops again: the network steps are skipped.
+    dropped = BOOT + ["I (2000) network: connected, address 192.168.1.40", "I (3000) network: disconnected, reason 8"]
+    code, out, link, _ = run_fake(["watch 1", "refresh"], {}, dropped)
+    check(name, f"refresh: {device_run.SKIP_LINE}" in out and not link.written, out)
 
 
 def test_network_names_not_shown():
@@ -104,7 +108,7 @@ def test_network_names_not_shown():
     check(name, "Hemma" not in shown, shown)
     check(name, 'network: joining "<ssid>"' in shown and "app: wifi: connected to <ssid>" in shown, shown)
     check(name, "network: connected, address 192.168.1.40" in shown and "scan done: 3 networks" in shown, shown)
-    check(name, "wifi-wait 5: wifi: connected" in shown, shown)
+    check(name, "wifi-wait 5: network: connected" in shown, shown)
     check(name, "Min Hemma" in log.getvalue(), "the run's own log lost the name")
 
 
@@ -229,7 +233,7 @@ def test_failed_step_stops_the_run():
 
 
 TOKEN = "00112233445566778899aabbccddeeff"
-CONNECTED = BOOT + ["I (4000) app: wifi: connected to Hemma"]
+CONNECTED = BOOT + ["I (4000) network: connected, address 192.168.1.40"]
 QR_ANSWER = {"qr-url": [f"serial: qr-url: http://192.168.1.40/#t={TOKEN}"]}
 
 
