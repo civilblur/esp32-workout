@@ -7,6 +7,7 @@
  *
  * Screenshots go to `HA_SHOTS_DIR` when it is set, else `test-results/ha-shots`, named `<width>-<page>-<state>.png`.
  */
+import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,8 +41,6 @@ const TRIGGERS = [
   { id: id(2), data: { label: 'Workout music', entity_id: 'script.workout', order: 1, workout_music: true } },
   { id: id(3), data: { label: 'Lights down', entity_id: 'scene.lights_down', order: 2, workout_music: false } },
 ];
-const SESSION_ID = id(10);
-const SET_ID = id(11);
 
 const option = (entity_id: string, name: string, state: string | null): HaOption => ({ entity_id, name, state });
 const LISTS: Record<HaOptionKind, HaOption[]> = {
@@ -155,15 +154,27 @@ class FakeHa {
   }
 }
 
-/** The records as the server holds them, then each written over its stored one (or new). */
+const held = async (request: APIRequestContext) =>
+  ((await (await request.get('/api/v1/changes?since=0&limit=500')).json()) as ChangesPage).records;
+
+/**
+ * Each record written over its stored one, or new; one stored with the same data is left as it is. Only for records
+ * the web may write again (`ha_settings`, `trigger`): a logged session's or set's data may not change
+ * (`protocol/README.md`, `logged_record`).
+ */
 async function upsert(request: APIRequestContext, records: { id: string; kind: string; data: object }[]) {
-  const held = (await (await request.get('/api/v1/changes?since=0&limit=500')).json()) as ChangesPage;
+  const stored = await held(request);
+  const changed = records.filter((r) => {
+    const now = stored.find((h) => h.id === r.id);
+    return !now || now.hidden || JSON.stringify(now.data) !== JSON.stringify(r.data);
+  });
+  if (changed.length === 0) return;
   const written = await request.post('/api/v1/records', {
     data: {
-      records: records.map((r) => ({
+      records: changed.map((r) => ({
         ...r,
         hidden: false,
-        base_change_no: held.records.find((h) => h.id === r.id)?.change_no ?? 0,
+        base_change_no: stored.find((h) => h.id === r.id)?.change_no ?? 0,
       })),
     },
   });
@@ -171,8 +182,32 @@ async function upsert(request: APIRequestContext, records: { id: string; kind: s
 }
 
 async function haSettingsId(request: APIRequestContext): Promise<string> {
-  const held = (await (await request.get('/api/v1/changes?since=0&limit=500')).json()) as ChangesPage;
-  return held.records.find((r) => r.kind === 'ha_settings')!.id;
+  return (await held(request)).find((r) => r.kind === 'ha_settings')!.id;
+}
+
+/** A session started now with one set, written once per worker (each size's run): it runs for the session gap. */
+let sessionWritten = false;
+
+async function writeSession(request: APIRequestContext) {
+  const routine = (await held(request)).find((r) => r.kind === 'routine' && !r.hidden)!;
+  const exercise = (routine.data.items as { exercise_id?: string }[]).find((item) => item.exercise_id)!.exercise_id;
+  const sessionId = randomBytes(16).toString('hex');
+  const atMs = Date.now();
+  const at = new Date(atMs);
+  const day = [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  const written = await request.post('/api/v1/records', {
+    data: {
+      records: [
+        { id: sessionId, kind: 'session', data: { routine_id: routine.id, variant: 1, started_at_ms: atMs, day } },
+        {
+          id: randomBytes(16).toString('hex'),
+          kind: 'set',
+          data: { session_id: sessionId, exercise_id: exercise, set_no: 1, weight_g: 10_000, reps: 8, logged_at_ms: atMs },
+        },
+      ].map((record) => ({ ...record, hidden: false, base_change_no: 0 })),
+    },
+  });
+  expect(written.ok(), await written.text()).toBe(true);
 }
 
 /** The account (made by the first size, logged into by the others), the choices, and a session running now. */
@@ -184,22 +219,15 @@ async function prepare(page: Page) {
   if (made.status() !== 201) {
     expect((await request.post('/api/v1/login', { data: { username: USERNAME, password: PASSWORD } })).status()).toBe(200);
   }
-  const held = (await (await request.get('/api/v1/changes?since=0&limit=500')).json()) as ChangesPage;
-  const routine = held.records.find((r) => r.kind === 'routine' && !r.hidden)!;
-  const exercise = (routine.data.items as { exercise_id?: string }[]).find((item) => item.exercise_id)!.exercise_id;
-  const atMs = Date.now();
-  const at = new Date(atMs);
-  const day = [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  // Put back before each test: "no media player chosen" changes them.
   await upsert(request, [
     { id: await haSettingsId(request), kind: 'ha_settings', data: HA_SETTINGS },
     ...TRIGGERS.map((t) => ({ ...t, kind: 'trigger' })),
-    { id: SESSION_ID, kind: 'session', data: { routine_id: routine.id, variant: 1, started_at_ms: atMs, day } },
-    {
-      id: SET_ID,
-      kind: 'set',
-      data: { session_id: SESSION_ID, exercise_id: exercise, set_no: 1, weight_g: 10_000, reps: 8, logged_at_ms: atMs },
-    },
   ]);
+  if (!sessionWritten) {
+    await writeSession(request);
+    sessionWritten = true;
+  }
 }
 
 const width = () => test.info().project.use.viewport!.width;
