@@ -105,7 +105,7 @@ function useLoad() {
 }
 
 /** Whether the web media bar shows here and now (`mediaBarShown`); `desktop` is measured on the shell. */
-function useMediaBar(route: Route, running: boolean) {
+function useMediaBar(pill: SbPill | undefined) {
   const width = useSbWidth();
   const { ref: shellRef, fits } = useSbFits(DESKTOP_PX);
   const snapshot = useSnapshot();
@@ -113,15 +113,21 @@ function useMediaBar(route: Route, running: boolean) {
   const shown = mediaBarShown({
     width,
     desktop: fits === true,
-    running,
-    onSessionPage: route.name === 'session',
+    // The pill is there exactly while a session runs, and current on that session's own page.
+    running: pill !== undefined,
+    onSessionPage: pill?.current === true,
     hasPlayer,
     stored: hasPlayer || readTriggers(snapshot).length > 0,
   });
   return [shown, shellRef] as const;
 }
 
-/** The side menu's width (RESPONSIVE.md): below it the menu rail. */
+/**
+ * The side menu's width (RESPONSIVE.md): below it the menu rail. `useSbFits` turns true again only from 1296 px
+ * (its margin against a scrollbar flipping it), while the shell's CSS container query switches at 1280 itself: a window
+ * widened from the rail to between 1280 and 1295 px has the side menu but keeps the rail's rule for the bar (only in a
+ * workout). Accepted: no state is lost, and it settles with the next 16 px.
+ */
 const DESKTOP_PX = 1280;
 
 export function AppFrame(props: { username: string; onLogOut: () => void }) {
@@ -142,8 +148,7 @@ function Frame({ username, onLogOut }: { username: string; onLogOut: () => void 
   const version = useVersion();
   const { loaded, failed } = useLoad();
   const pill = useSessionPill(route);
-  // The pill is there exactly while a session runs.
-  const [barShown, shellRef] = useMediaBar(route, pill !== undefined);
+  const [barShown, shellRef] = useMediaBar(pill);
   // MORE and a wrong address show nothing of the records.
   const needsRecords = route.name !== 'more' && route.name !== 'not_found';
   const viewport = useRef<HTMLDivElement>(null);

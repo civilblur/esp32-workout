@@ -85,9 +85,9 @@ GLOSSARY "Web media bar"; mockups `WebSession.dc.html` (its `media` tweak: every
 What fits beside the song (8rem at least) goes in this order: WORKOUT MUSIC, volume, the other trigger buttons; shown
 ones keep their order. The phone keeps the bar to the session page because elsewhere the tab bar is the only way
 between pages. Tablet and desktop show no bar while neither a media player nor a trigger button is stored (R19).
-Home Assistant unreachable, logged out or the env login refused: every control off and why in the song's place (the
-last two link to Settings); no media player chosen (wider than a phone): "Choose a media player in Settings" (a
-link), the trigger buttons still work.
+Home Assistant unreachable, logged out or the env login refused: every control off and why in the song's place; no
+media player chosen (wider than a phone): "Choose a media player in Settings", the trigger buttons still work. All
+four notices are links to Settings → HOME ASSISTANT (`/settings#home-assistant`, scrolled into view).
 
 ## Phone navigation
 

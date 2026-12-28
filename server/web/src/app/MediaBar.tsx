@@ -15,13 +15,12 @@ import { useHaLive } from '../model/useHaLive';
 import { useHaApi } from './context';
 import { copy } from './copy';
 import { useHaStatus } from './haStatus';
-import { hrefOf } from './router';
+import { HA_SECTION_HREF } from './pages/settings/HomeAssistantSection';
 
 const words = copy.mediaBar;
 /** GLOSSARY "Trigger tap": Done shows 2 s, why it failed 4 s; a 503 keeps the bar unreachable as long. */
 const DONE_MS = 2000;
 const FAILED_MS = 4000;
-const SETTINGS = hrefOf({ name: 'settings' });
 
 /** A position as m:ss. */
 export function clock(seconds: number): string {
@@ -35,7 +34,7 @@ export interface MediaBarPlace {
   desktop: boolean;
   /** A session runs. */
   running: boolean;
-  /** The session page is shown. */
+  /** The running session's own page is shown (not another routine's, not started). */
   onSessionPage: boolean;
   /** A media player is chosen. */
   hasPlayer: boolean;
@@ -76,7 +75,8 @@ export function MediaBar() {
   const snapshot = useSnapshot();
   const chosen = readHaSettings(snapshot).mediaPlayer;
   const triggers = readTriggers(snapshot);
-  // A 503 on a tap turns the whole bar unreachable for a while, or until the server says how it stands.
+  // A 503 on a tap turns the whole bar unreachable for FAILED_MS, or until the live status changes (a repeat of the same
+  // status does not end it: the server sends ha_status only when its connection changes).
   const [away, setAway] = useState(false);
   const [awayOver, setAwayOver] = useState<HaStatus | null>(live.status);
   if (awayOver !== live.status) {
@@ -137,13 +137,15 @@ export function MediaBar() {
           awayFor(FAILED_MS, () => setAway(false));
           return;
         }
-        const why: Pick<Said, 'description' | 'tone'> =
+        // Only "Home Assistant couldn't run it" is warn, with the button's warn outline (GLOSSARY "Trigger tap"): a
+        // missing login is a to-do and a server out of reach says so elsewhere (the server banner), both dim.
+        const why: Pick<Said, 'description' | 'tone' | 'failed'> =
           code === 409
-            ? { description: words.logInFirst, tone: 'description' }
+            ? { description: words.logInFirst, tone: 'description', failed: false }
             : code === 0
-              ? { description: words.serverAway, tone: 'warning' }
-              : { description: words.notRun, tone: 'warning' };
-        setSaid({ key, title: label, ...why, failed: true });
+              ? { description: words.serverAway, tone: 'description', failed: false }
+              : { description: words.notRun, tone: 'warning', failed: true };
+        setSaid({ key, title: label, ...why });
         sayFor(FAILED_MS, () => setSaid(null));
       },
     ).finally(() => {
@@ -197,7 +199,7 @@ export function MediaBar() {
       }}
       disabled={disabled}
       notice={notice}
-      noticeHref={notice ? SETTINGS : undefined}
+      noticeHref={notice ? HA_SECTION_HREF : undefined}
       status={said && !disabled ? said : undefined}
     />
   );

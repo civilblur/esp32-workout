@@ -10,7 +10,7 @@ import { SEED_HA_SETTINGS_ID } from './records';
 import { Replica } from './replica';
 import { ReplicaProvider } from './ReplicaProvider';
 import { noteServerTime, resetServerClockForTest } from './serverClock';
-import { useHaLive } from './useHaLive';
+import { useHaLive, useHaLiveStatus } from './useHaLive';
 
 const PLAYER = 'media_player.living_room';
 const T = Date.UTC(2026, 11, 28, 10, 0);
@@ -33,7 +33,7 @@ const haSettings = (mediaPlayer: string | null): PulledRecord => ({
   change_no: 9000,
 });
 
-async function live(mediaPlayer: string | null = PLAYER) {
+async function live(mediaPlayer: string | null = PLAYER, use: () => unknown = useHaLive) {
   const records = [...seedRecords.filter((r) => r.kind !== 'ha_settings'), haSettings(mediaPlayer)];
   const api = fakeApi({ changes: () => Promise.resolve({ records, next: 9999, more: false, db_id: 'd'.repeat(32) }) });
   const replica = new Replica(api, { store: memoryStore() });
@@ -41,11 +41,18 @@ async function live(mediaPlayer: string | null = PLAYER) {
   vi.useFakeTimers();
   vi.setSystemTime(T);
   const wrapper = ({ children }: { children: ReactNode }) => createElement(ReplicaProvider, { replica, children });
-  const hook = renderHook(() => useHaLive(), { wrapper });
+  let renders = 0;
+  const hook = renderHook(
+    () => {
+      renders += 1;
+      return use() as ReturnType<typeof useHaLive>;
+    },
+    { wrapper },
+  );
   const socket = FakeSocket.last();
   act(() => socket.open());
   const send = (message: unknown) => act(() => socket.send(message));
-  return { hook, send };
+  return { hook, send, renders: () => renders };
 }
 
 const playing = (over: Record<string, unknown> = {}, entityId = PLAYER, state = 'playing') => ({
@@ -144,4 +151,14 @@ test('what Home Assistant does not say is null', async () => {
     positionS: null,
     volumePct: null,
   });
+});
+
+test('the status alone does not redraw with the position each second', async () => {
+  const { hook, send, renders } = await live(PLAYER, useHaLiveStatus);
+  send({ type: 'ha_status', status: 'connected' });
+  expect(hook.result.current).toBe('connected');
+  send(playing());
+  const before = renders();
+  act(() => vi.advanceTimersByTime(3000));
+  expect(renders()).toBe(before);
 });

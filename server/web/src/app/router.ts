@@ -180,6 +180,11 @@ export function useRoute(): Route {
   }, [href]);
 }
 
+/** The address's `#` part (`#home-assistant`), read again with every move of the router; `''` without one. */
+export function useHash(): string {
+  return useSyncExternalStore(subscribe, () => location.hash);
+}
+
 /** The shown entry's mark; `null` for the page itself. */
 export function useEntryMark(): string | null {
   return useSyncExternalStore(subscribe, () => (listeners.size === 0 ? entryMark() : shownMark));

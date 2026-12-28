@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { setTestWidth } from '../../../../test/setup';
 import { SbNavigateContext } from '../../foundation/navigation';
+import { layOut } from './layOut';
 import { SbMediaBar, type SbMediaBarProps, type SbMediaBarTrigger } from './SbMediaBar';
 
 const shuffle: SbMediaBarTrigger = { key: 's', label: 'Shuffle playlist' };
@@ -281,4 +282,63 @@ test('it takes className, ref and attributes', () => {
   expect(ref.current).toBe(region());
   expect(region()).toHaveClass('own');
   expect(region()).toHaveAttribute('id', 'music');
+});
+
+test('More music controls: the arrow keys, Home and End move between its triggers; volume keeps its own', async () => {
+  setTestWidth(768);
+  bar({ triggers: [shuffle, music, { key: 'l', label: 'Lights down' }, { key: 'f', label: 'Fan on' }] });
+  const user = userEvent.setup();
+  await user.click(more()!);
+  const menu = screen.getByRole('menu', { name: 'More music controls' });
+  const [first, second, third] = within(menu).getAllByRole('menuitem');
+  expect(first).toHaveFocus();
+  await user.keyboard('{ArrowDown}');
+  expect(second).toHaveFocus();
+  await user.keyboard('{End}');
+  expect(third).toHaveFocus();
+  await user.keyboard('{ArrowDown}');
+  expect(first).toHaveFocus();
+  await user.keyboard('{ArrowUp}');
+  expect(third).toHaveFocus();
+  await user.keyboard('{Home}');
+  expect(first).toHaveFocus();
+  const slider = within(menu).getByRole('slider', { name: 'Volume' });
+  slider.focus();
+  await user.keyboard('{ArrowDown}');
+  expect(slider).toHaveFocus();
+});
+
+describe('what fits beside the song', () => {
+  const sample = [shuffle, music];
+
+  test("the mockup's measures: 1280 both triggers and volume, 1024 the workout music one, the other in ⋯", () => {
+    // The bar's content box: 1280 − the 220 px side menu − 20 + 32 px insets; 1024 − the 96 px rail − 12 + 24.
+    expect([...layOut(sample, true, 1008).shown].map((t) => t.label).sort()).toEqual(['Shuffle playlist', 'Workout music']);
+    expect([...layOut(sample, true, 892).shown].map((t) => t.label)).toEqual(['Workout music']);
+    expect(layOut(sample, true, 892).volumeInBar).toBe(true);
+  });
+
+  test('under 900 px: the workout music one alone, volume in ⋯; none without a workout music one', () => {
+    expect([...layOut(sample, false, 700).shown].map((t) => t.label)).toEqual(['Workout music']);
+    expect(layOut(sample, false, 700).volumeInBar).toBe(false);
+    expect(layOut([shuffle], false, 700).shown.size).toBe(0);
+  });
+
+  test('drawn wider than its room: one more goes into ⋯ until it fits', async () => {
+    setTestWidth(1280);
+    const trigger = (el: Element) => el.querySelectorAll('[data-part="trigger"]').length;
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.component === 'SbMediaBar' ? 1000 + 100 * trigger(this) : 0;
+    });
+    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.component === 'SbMediaBar' ? 1100 : 0;
+    });
+    bar({ triggers: [shuffle, music, { key: 'l', label: 'Lights down' }] });
+    await waitFor(() =>
+      expect(within(region()).getAllByRole('button').filter((b) => b.dataset.part === 'trigger')).toHaveLength(1),
+    );
+    expect(more()).toBeInTheDocument();
+    scroll.mockRestore();
+    client.mockRestore();
+  });
 });

@@ -69,6 +69,12 @@ function useHaFeed() {
   return feed;
 }
 
+/** The status alone: it redraws only when the status changes, not with the player's position each second. */
+export function useHaLiveStatus(): HaStatus | null {
+  const feed = useHaFeed();
+  return useSyncExternalStore(feed.subscribe, () => feed.read().status);
+}
+
 export function useHaLive(): HaLive {
   const feed = useHaFeed();
   const { status, state } = useSyncExternalStore(feed.subscribe, feed.read);

@@ -3,13 +3,13 @@
  *
  * `useHaStatus()` reads it when its user mounts and gives `reload` for after a login, a code or a logout. Under an
  * `HaStatusProvider` every user shares one status, and `HaStatusFeed` under it lays the changes channel's `ha_status`
- * messages (`useHaLive`) over it with `setStatus`: the app's frame mounts both, so Settings and the media bar go live
+ * messages (`useHaLiveStatus`) over it with `setStatus`: the app's frame mounts both, so Settings and the media bar go live
  * together. Without a provider (Settings alone, in its tests) the user keeps its own.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { HaStatus, HaStatusReply } from '../api/types';
-import { useHaLive } from '../model/useHaLive';
+import { useHaLiveStatus } from '../model/useHaLive';
 import { useHaApi } from './context';
 
 export interface HaStatusState {
@@ -88,7 +88,8 @@ export const useSharedHaStatus = (): HaStatusState | null => useContext(Context)
 
 /** Lays each `ha_status` of the changes channel over the provider's status. Renders nothing. */
 export function HaStatusFeed(): null {
-  const { status } = useHaLive();
+  // Not `useHaLive`: that one redraws each second while the player plays.
+  const status = useHaLiveStatus();
   const setStatus = useSharedHaStatus()?.setStatus;
   useEffect(() => {
     if (status !== null) setStatus?.(status);

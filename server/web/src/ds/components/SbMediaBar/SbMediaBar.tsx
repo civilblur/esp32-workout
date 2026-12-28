@@ -1,14 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type HTMLAttributes,
-  type KeyboardEvent,
-  type Ref,
-} from 'react';
+import { useEffect, useId, useRef, useState, type HTMLAttributes, type KeyboardEvent, type Ref } from 'react';
 import { cx } from '../../foundation/cx';
 import { useSbNavigate } from '../../foundation/navigation';
 import '../../foundation/stateLayer.css';
@@ -16,7 +6,9 @@ import type { SbTone } from '../../foundation/types';
 import { useSbWidth } from '../../foundation/width';
 import { SbIcon } from '../SbIcon';
 import { SbText } from '../SbText';
+import { useBarLayout } from './layOut';
 import './SbMediaBar.css';
+import { Volume } from './Volume';
 
 /** One trigger button (GLOSSARY "Trigger record", "Trigger tap"). */
 export interface SbMediaBarTrigger {
@@ -92,65 +84,7 @@ export interface SbMediaBarProps extends Omit<HTMLAttributes<HTMLDivElement>, 't
   ref?: Ref<HTMLDivElement>;
 }
 
-/**
- * What fits beside the song on a wide bar, measured with the mockup's sizes (`WebSession.dc.html`): the parts that are
- * always there take their room, a trigger button its glyph, padding and label. A label's width is estimated by its
- * characters (14 px, 0.12em tracking, upper case: 11 px is the widest of the sample's), so the bar needs no second
- * layout pass to decide.
- */
-const FIT = {
-  transport: 140,
-  songMin: 128,
-  volume: 188,
-  gap: 16,
-  more: 44,
-  triggerFixed: 58,
-  character: 11,
-};
-
-const triggerWidth = (label: string) => FIT.triggerFixed + [...label].length * FIT.character;
-
-/** The triggers shown in the bar and the rest, and whether volume is in the bar. */
-function layOut(triggers: SbMediaBarTrigger[], wide: boolean, contentPx: number) {
-  // WORKOUT MUSIC first, then volume, then the others in their order (RESPONSIVE.md "Media bar").
-  const ranked = [...triggers.filter((t) => t.workoutMusic), ...triggers.filter((t) => !t.workoutMusic)];
-  if (!wide) {
-    // Under 900 px, volume does not fit: neither does anything after it.
-    const shown = new Set(ranked.slice(0, 1).filter((t) => t.workoutMusic));
-    return { shown, volumeInBar: false };
-  }
-  let room = contentPx - FIT.transport - FIT.songMin - FIT.volume - 2 * FIT.gap;
-  const shown = new Set<SbMediaBarTrigger>();
-  for (const [index, trigger] of ranked.entries()) {
-    const width = FIT.gap + triggerWidth(trigger.label);
-    // The ⋯ needs its room as long as one is left out.
-    const moreNeeded = index < ranked.length - 1 ? FIT.gap + FIT.more : 0;
-    if (width + moreNeeded > room && !(index === ranked.length - 1 && width <= room)) break;
-    shown.add(trigger);
-    room -= width;
-  }
-  return { shown, volumeInBar: true };
-}
-
-/** The element's content box width, measured before the first paint and on every resize. */
-function useContentWidth(element: { current: HTMLElement | null }) {
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const node = element.current;
-    if (!node) return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry && entry.contentRect.width > 0) setWidth(entry.contentRect.width);
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [element]);
-  return width;
-}
-
-const ITEM = '[role="menuitem"], input';
-const SEGMENTS = 16;
-/** How long a volume set shows before Home Assistant's own value comes back, if it says nothing. */
-const HELD_MS = 4000;
+const ITEM = '[role="menuitem"]';
 
 /**
  * GLOSSARY "Web media bar": previous, play/pause ringed by the track position, next, the song, then the trigger buttons
@@ -189,14 +123,13 @@ export function SbMediaBar({
   const phone = width === 'phone';
   const navigate = useSbNavigate();
   const root = useRef<HTMLDivElement | null>(null);
-  const contentWidth = useContentWidth(root);
   const moreButton = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const volumeLabelId = useId();
   const [asked, setAsked] = useState(false);
 
-  const { shown, volumeInBar } = layOut(triggers, width === 'wide', contentWidth);
+  const { shown, volumeInBar } = useBarLayout(root, triggers, width === 'wide');
   const inMenu = triggers.filter((t) => !shown.has(t));
   const hasMenu = inMenu.length > 0 || !volumeInBar;
   const open = asked && hasMenu && !disabled;
@@ -209,7 +142,8 @@ export function SbMediaBar({
 
   useEffect(() => {
     if (!open) return;
-    menuRef.current?.querySelector<HTMLElement>(ITEM)?.focus();
+    // The first trigger in it, else volume.
+    menuRef.current?.querySelector<HTMLElement>(`${ITEM}, input`)?.focus();
     const onPointerDown = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) setAsked(false);
     };
@@ -228,10 +162,23 @@ export function SbMediaBar({
     if (focusMore) moreButton.current?.focus();
   };
 
+  // DESIGN-LANGUAGE "Menus", as SbSplitButton: Escape closes; the arrow keys, Home and End move between its triggers.
+  // On volume they are the slider's own.
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (!open || event.key !== 'Escape') return;
+    if (!open) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      close(true);
+      return;
+    }
+    const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>(ITEM) ?? []);
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    if (at < 0) return;
+    const targets: Record<string, number> = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 };
+    const next = targets[event.key];
+    if (next === undefined) return;
     event.preventDefault();
-    close(true);
+    items[(next + items.length) % items.length]?.focus();
   };
 
   const tap = (trigger: SbMediaBarTrigger, inMenuNow: boolean) => () => {
@@ -419,75 +366,6 @@ export function SbMediaBar({
           )}
         </div>
       )}
-    </div>
-  );
-}
-
-interface VolumeProps {
-  pct: number | null;
-  live: boolean;
-  label: string;
-  unit: string;
-  onVolume: (pct: number) => void;
-  showIcon?: boolean;
-}
-
-/** MUSIC's volume bar, smaller: 16 rising segments lit up to the volume, a range input over them for a tap or a drag. */
-function Volume({ pct, live, label, unit, onVolume, showIcon = false }: VolumeProps) {
-  // The finger's value while it moves and a while after it is let go; Home Assistant's as soon as it says another.
-  const [held, setHeld] = useState<number | null>(null);
-  const [heldOver, setHeldOver] = useState(pct);
-  if (heldOver !== pct) {
-    setHeldOver(pct);
-    setHeld(null);
-  }
-  const input = useRef<HTMLInputElement>(null);
-  const sendRef = useRef(onVolume);
-  useEffect(() => {
-    sendRef.current = onVolume;
-  });
-  // The browser's `change` comes when the value is let go (a drag ended, a key step): one set per move. Without an
-  // answer from Home Assistant, its value comes back after a while: the bar shows only what it reports.
-  useEffect(() => {
-    const element = input.current;
-    if (!element) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const commit = () => {
-      sendRef.current(Number(element.value));
-      clearTimeout(timer);
-      timer = setTimeout(() => setHeld(null), HELD_MS);
-    };
-    element.addEventListener('change', commit);
-    return () => {
-      element.removeEventListener('change', commit);
-      clearTimeout(timer);
-    };
-  }, []);
-  const value = held ?? pct;
-  const lit = live && value !== null ? Math.round((SEGMENTS * value) / 100) : 0;
-  return (
-    <div data-part="volume" data-live={live || undefined}>
-      {showIcon && <SbIcon name="volume" />}
-      <div data-part="segments">
-        {Array.from({ length: SEGMENTS }, (_, k) => (
-          // The segments rise a pixel each (MUSIC's volume bar): a height per segment, which no token or utility has.
-          <span key={k} aria-hidden="true" data-lit={k < lit || undefined} style={{ height: `${4 + k}px` }} />
-        ))}
-        <input
-          ref={input}
-          type="range"
-          min={0}
-          max={100}
-          step={1}
-          value={value ?? 0}
-          aria-label={label}
-          disabled={!live}
-          onChange={(event: ChangeEvent<HTMLInputElement>) => setHeld(Number(event.target.value))}
-        />
-      </div>
-      <SbText variant="body" tone="inherit" data-part="value" className="tabular-nums">
-        {live && value !== null ? `${value} ${unit}` : ''}
-      </SbText>
     </div>
   );
 }

@@ -24,6 +24,8 @@
   while neither a media player nor a trigger button is stored. Off notices link to Settings. It shows only what Home
   Assistant reports, live from the changes channel, which now gives `ha_status` and `ha_state` to `openChangesStream`'s
   `onHa`; `useHaLive()` (`src/model/useHaLive.ts`) and `HaStatusFeed`, which keeps Settings → HOME ASSISTANT live.
+- The media bar's off notices lead to Settings → HOME ASSISTANT (`/settings#home-assistant`, scrolled into view);
+  `useHash()` in the router. More music controls takes the arrow keys, Home and End.
 - `SbMediaBar` (composites), `SbAppShell`'s `mediaBar` slot, `SbPageLink.labelHidden` (the chevron alone, the session
   page's way to HOME), icons `previous`, `next`, `pause`, `music`, `bolt` and `volume`.
 - Settings → HOME ASSISTANT (`WebSettings.dc.html`, plan 6e): the server's own Home Assistant login (STATUS, URL,

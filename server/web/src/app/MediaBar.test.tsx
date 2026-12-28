@@ -196,6 +196,29 @@ describe('where it shows', () => {
     expect(tabs()).toBeInTheDocument();
   });
 
+  test("phone: another routine's session page, not started, keeps its tab bar while a session runs", async () => {
+    const other = seedRecords.find((r) => r.kind === 'routine' && r.data.name === 'Routine A')!;
+    await open(`/session?routine=${other.id}&variant=1`, { width: 390, session: true });
+    expect(bar()).toBeNull();
+    expect(tabs()).toBeInTheDocument();
+  });
+
+  test.each([
+    // [width, in a workout, page, shown]
+    [599, true, '/stats', false],
+    [600, true, '/stats', true],
+    [599, true, '/session', true],
+    [899, true, '/stats', true],
+    [900, true, '/stats', true],
+    [900, false, '/stats', false],
+    [1279, false, '/stats', false],
+    [1280, false, '/stats', true],
+    [1279, true, '/stats', true],
+  ] as const)('at the breakpoint edges: %i px, in a workout %s, %s → bar %s', async (width, session, path, shown) => {
+    await open(path, { width, session });
+    expect(bar() !== null).toBe(shown);
+  });
+
   test('phone: no media player chosen, the tab bar comes back in a workout', async () => {
     await open('/session', { width: 390, session: true, player: null });
     expect(bar()).toBeNull();
@@ -256,7 +279,7 @@ describe('what it shows', () => {
     const { send } = await open('/');
     send({ type: 'ha_status', status: 'unreachable' });
     const notice = within(bar()!).getByRole('link', { name: words.cantReach });
-    expect(notice).toHaveAttribute('href', '/settings');
+    expect(notice).toHaveAttribute('href', '/settings#home-assistant');
     expect(within(bar()!).getByRole('button', { name: words.next })).toBeDisabled();
     send(connected);
     send(midnightCity);
@@ -268,7 +291,7 @@ describe('what it shows', () => {
   test('logged out: "Log in to Home Assistant first", a link to Settings', async () => {
     const { send } = await open('/', { ha: fakeHa({ status: vi.fn(() => Promise.resolve(status({ status: 'logged_out' }))) }) });
     send({ type: 'ha_status', status: 'logged_out' });
-    expect(within(bar()!).getByRole('link', { name: words.logInFirst })).toHaveAttribute('href', '/settings');
+    expect(within(bar()!).getByRole('link', { name: words.logInFirst })).toHaveAttribute('href', '/settings#home-assistant');
     expect(within(bar()!).getByRole('button', { name: 'Workout music' })).toBeDisabled();
   });
 
@@ -283,7 +306,7 @@ describe('what it shows', () => {
   test('no media player chosen: the off notice says so, and the trigger buttons still work', async () => {
     const { send, ha, user } = await open('/', { player: null });
     send(connected);
-    expect(within(bar()!).getByRole('link', { name: words.choosePlayer })).toHaveAttribute('href', '/settings');
+    expect(within(bar()!).getByRole('link', { name: words.choosePlayer })).toHaveAttribute('href', '/settings#home-assistant');
     expect(within(bar()!).getByRole('button', { name: words.play })).toBeDisabled();
     await user.click(within(bar()!).getByRole('button', { name: 'Shuffle playlist' }));
     expect(ha.act).toHaveBeenCalledWith({ action: 'trigger', entity_id: 'script.shuffle' });
@@ -326,6 +349,35 @@ describe('trigger buttons', () => {
     expect(within(bar()!).getByRole('button', { name: 'Workout music' })).toHaveAttribute('data-failed');
     expect(within(bar()!).queryByText('Midnight City')).toBeNull();
   });
+});
+
+describe('a tap Home Assistant did not run', () => {
+  test.each([
+    ['409: no login, dim, as a to-do', new ApiError(409, 'ha_logged_out', 'x'), words.logInFirst],
+    ['no answer from the server: dim', new ApiError(0, 'offline', 'x'), words.serverAway],
+  ])('%s, and no warn outline', async (_name, error, line) => {
+    const ha = fakeHa({ act: vi.fn(() => Promise.reject(error)) });
+    const { send, user } = await open('/', { ha });
+    send(connected);
+    send(midnightCity);
+    await user.click(within(bar()!).getByRole('button', { name: 'Workout music' }));
+    expect(within(bar()!).getByText(line)).toHaveAttribute('data-tone', 'description');
+    expect(within(bar()!).getByRole('button', { name: 'Workout music' })).not.toHaveAttribute('data-failed');
+  });
+});
+
+test('an off notice leads to Settings → HOME ASSISTANT and scrolls it into view', async () => {
+  const scrolled = vi.fn();
+  Element.prototype.scrollIntoView = scrolled;
+  const { send, user } = await open('/stats');
+  send({ type: 'ha_status', status: 'unreachable' });
+  await user.click(within(bar()!).getByRole('link', { name: words.cantReach }));
+  expect(location.pathname).toBe('/settings');
+  expect(location.hash).toBe('#home-assistant');
+  const section = document.getElementById('home-assistant');
+  expect(section).toHaveTextContent(copy.homeAssistant.title);
+  expect(scrolled.mock.contexts).toContain(section);
+  delete (Element.prototype as Partial<Element>).scrollIntoView;
 });
 
 test('Settings goes live too: ha_status feeds its STATUS', async () => {

@@ -3,6 +3,8 @@
  * app only; the device keeps its own), then the choices: the `ha_settings` record and the trigger buttons, edited
  * under the page's SAVE like TRAINING (one save point per page). The lists come through the server's login.
  */
+import { useEffect } from 'react';
+
 import { SbBox, SbButton, SbCard, SbSegmented, SbStepper, SbText } from '../../../ds';
 import type { HaOption } from '../../../api/types';
 import {
@@ -22,8 +24,21 @@ import { HaPicker } from './HaPicker';
 import { TriggerButtonsEditor } from './TriggerButtonsEditor';
 import { useHaLists, type HaLists } from './useHaLists';
 import { useHaStatus } from '../../haStatus';
+import { hrefOf, useHash } from '../../router';
 
 const words = copy.homeAssistant;
+
+/** The section's id: the media bar's off notices lead here (`HA_SECTION_HREF`). */
+export const HA_SECTION_ID = 'home-assistant';
+export const HA_SECTION_HREF = `${hrefOf({ name: 'settings' })}#${HA_SECTION_ID}`;
+
+/** Arriving with the section's `#`: it is scrolled to, once the page has been put at its top. */
+function useScrolledToOnArrival() {
+  const hash = useHash();
+  useEffect(() => {
+    if (hash === `#${HA_SECTION_ID}`) document.getElementById(HA_SECTION_ID)?.scrollIntoView?.({ block: 'start' });
+  }, [hash]);
+}
 
 const notifyLabel = (id: string) => notifyName(id, words.notifyDefault);
 const notifyOptionName = (option: HaOption) => notifyLabel(option.entity_id);
@@ -43,6 +58,7 @@ export interface HomeAssistantSectionProps {
 export function HomeAssistantSection({ change, onChange, triggers, onTriggersChange, className }: HomeAssistantSectionProps) {
   const snapshot = useSnapshot();
   const status = useHaStatus();
+  useScrolledToOnArrival();
   const reply = status.reply;
   const connected = reply?.status === 'connected';
   const lists = useHaLists(connected);
@@ -80,7 +96,7 @@ export function HomeAssistantSection({ change, onChange, triggers, onTriggersCha
   );
 
   return (
-    <SbCard title={words.title} action={action} className={className}>
+    <SbCard id={HA_SECTION_ID} title={words.title} action={action} className={className}>
       <SbBox direction="column" gap="lg">
         <HaLogin state={status} />
         <SbBox direction="column" gap="md" className="border-t border-sb-outline pt-sb-sm">
