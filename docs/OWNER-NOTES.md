@@ -119,3 +119,6 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   room stays dark).
 - 2026-12-28: on the sleep schedule: "it should be possible to set any range, eg 20:00 to 06:00" (the schedule takes
   any OFF FROM / TO range, crossing midnight).
+- 2026-12-28: "There should never be an alarm that remind me to workout, they are only alarms between my sets": no
+  alarm (sound, ringing) ever reminds the owner to train. Alarms exist only for the rest between sets. The T2 reminder
+  ("you haven't worked out in X days") stays a silent banner on the home screen plus a Home Assistant notification.
