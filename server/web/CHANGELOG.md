@@ -24,6 +24,8 @@
   while neither a media player nor a trigger button is stored. Off notices link to Settings. It shows only what Home
   Assistant reports, live from the changes channel, which now gives `ha_status` and `ha_state` to `openChangesStream`'s
   `onHa`; `useHaLive()` (`src/model/useHaLive.ts`) and `HaStatusFeed`, which keeps Settings → HOME ASSISTANT live.
+- `e2e/ha.spec.ts`: the Home Assistant screens in the browser, every state at 390, 768, 1024 and 1280 px, saved as
+  screenshots for a visual review; Home Assistant mocked in the page, its own server on port 18793.
 - The media bar's off notices lead to Settings → HOME ASSISTANT (`/settings#home-assistant`, scrolled into view);
   `useHash()` in the router. More music controls takes the arrow keys, Home and End.
 - `SbMediaBar` (composites), `SbAppShell`'s `mediaBar` slot, `SbPageLink.labelHidden` (the chevron alone, the session
