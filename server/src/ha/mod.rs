@@ -4,6 +4,7 @@ pub mod client;
 pub mod entities;
 pub mod log;
 pub mod login;
+pub mod rest;
 pub mod secret;
 pub mod session_file;
 pub mod url;

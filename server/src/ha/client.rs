@@ -13,36 +13,36 @@
 //! - Every log line goes through `ha::log`, without a token or a URL.
 
 use crate::clock::Clock;
-use crate::ha::entities::EntityTable;
 use crate::ha::login::{self, REQUEST_TIMEOUT, RefreshError};
+use crate::ha::rest;
 use crate::ha::session_file::HaSessionFile;
-use crate::ha::ws::{self, Incoming};
+use crate::ha::ws::{self, Incoming, Live, OpenError};
 use crate::ha::{HaState, Stored, env_retry_delay, log};
 use crate::store::Store;
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::net::TcpStream;
 use tokio::sync::{Notify, broadcast, mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep_until, timeout};
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
+
+pub use crate::ha::ws::{PING_EVERY, PONG_WITHIN};
 
 /// The refresh goes this long before the access token expires.
 pub const REFRESH_MARGIN_MS: i64 = 60_000;
 const MAX_REFRESH_WAIT_MS: i64 = 24 * 60 * 60 * 1000;
-pub const PING_EVERY: Duration = Duration::from_secs(30);
-pub const PONG_WITHIN: Duration = Duration::from_secs(10);
+/// At least this long between two refreshes, however short the token's `expires_in` (a tiny one would otherwise
+/// make refreshes run back to back).
+pub const MIN_REFRESH_WAIT_MS: i64 = 30_000;
 /// Room for a burst of state changes to a slow reader (the changes channel); a reader that falls further behind
 /// gets `Lagged` and the newest state on the next change.
 pub const EVENTS_CAPACITY: usize = 64;
 const COMMANDS_CAPACITY: usize = 32;
-/// One subscription's message: a media player's state is a few KB.
-const MAX_MESSAGE_BYTES: usize = 1 << 20;
+/// The longest watched entity id accepted (Home Assistant's own ids are far shorter).
+pub const MAX_ENTITY_ID_BYTES: usize = 255;
 
 /// Where the connection stands (GLOSSARY "Home Assistant status").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -182,23 +182,32 @@ impl HaHandle {
         self.ask(Command::FetchStates).await
     }
 
+    /// Only while connected; any other status answers at once. The whole ask, its wait in the queue included, is
+    /// capped at the request timeout (10 s): past it, `Timeout`, while the task finishes the request on its own.
     async fn ask<T>(
         &self,
         command: impl FnOnce(oneshot::Sender<Result<T, HaCallError>>) -> Command,
     ) -> Result<T, HaCallError> {
-        if self.status() == HaStatus::LoggedOut {
-            return Err(HaCallError::LoggedOut);
+        match self.status() {
+            HaStatus::LoggedOut => return Err(HaCallError::LoggedOut),
+            HaStatus::Connecting | HaStatus::Unreachable => return Err(HaCallError::Unreachable),
+            HaStatus::Connected => {}
         }
         if !self.shared.running.load(Ordering::SeqCst) {
             return Err(HaCallError::Unreachable);
         }
         let (reply, answer) = oneshot::channel();
-        self.shared
-            .commands
-            .send(command(reply))
+        let asked = async {
+            self.shared
+                .commands
+                .send(command(reply))
+                .await
+                .map_err(|_| HaCallError::Unreachable)?;
+            answer.await.unwrap_or(Err(HaCallError::Unreachable))
+        };
+        timeout(REQUEST_TIMEOUT, asked)
             .await
-            .map_err(|_| HaCallError::Unreachable)?;
-        answer.await.unwrap_or(Err(HaCallError::Unreachable))
+            .unwrap_or(Err(HaCallError::Timeout))
     }
 
     /// The session file was written (`has_session`) or erased: the status says so at once (`connecting` or
@@ -261,6 +270,7 @@ pub fn spawn(ha: Arc<HaState>, store: Arc<Store>, clock: Arc<dyn Clock>) {
     let store_changes = store.subscribe_changes();
     let task = Task {
         generation: handle.generation(),
+        status: handle.status(),
         ha,
         store,
         clock,
@@ -268,6 +278,7 @@ pub fn spawn(ha: Arc<HaState>, store: Arc<Store>, clock: Arc<dyn Clock>) {
         commands,
         store_changes,
         session: None,
+        epoch: 0,
         refresh_at: None,
         attempt: 0,
         auth_refreshed: false,
@@ -275,8 +286,6 @@ pub fn spawn(ha: Arc<HaState>, store: Arc<Store>, clock: Arc<dyn Clock>) {
     };
     tokio::spawn(task.run());
 }
-
-type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// How a connection ended.
 enum Next {
@@ -295,11 +304,6 @@ enum Refreshed {
     Failed,
 }
 
-enum OpenError {
-    Unreachable,
-    AuthInvalid,
-}
-
 struct Task {
     ha: Arc<HaState>,
     store: Arc<Store>,
@@ -309,7 +313,13 @@ struct Task {
     store_changes: watch::Receiver<i64>,
     /// The session generation the task last read the file at.
     generation: u64,
+    /// The status the task last set (put back when a session change turns out to be none).
+    status: HaStatus,
     session: Option<HaSessionFile>,
+    /// Bumped whenever `session` becomes another session (or none), wherever that happens (a re-read after a login,
+    /// a refresh that found the file replaced, a revocation). A socket or a wait opened for one epoch ends when it
+    /// changes, so the old socket never outlives its session.
+    epoch: u64,
     /// When the next refresh is due (scheduled from `expires_at_ms` by `AppState.clock`), or its retry.
     refresh_at: Option<Instant>,
     /// Backoff steps taken since the last successful connect.
@@ -342,7 +352,8 @@ impl Task {
         }
     }
 
-    fn set_status(&self, status: HaStatus) {
+    fn set_status(&mut self, status: HaStatus) {
+        self.status = status;
         self.handle.set_for(self.generation, status);
     }
 
@@ -356,13 +367,23 @@ impl Task {
             (None, None) => true,
             _ => false,
         };
-        if !same {
+        if same {
+            // `session_changed` showed `connecting` (or `logged_out`) at once; the session is the one held (a logout
+            // whose erase failed, say), so the task's own status goes back.
+            self.handle.set_for(self.generation, self.status);
+        } else {
             self.attempt = 0;
             self.auth_refreshed = false;
             self.needs_refresh = false;
-            self.set_session(next);
+            self.replace_session(next);
         }
         !same
+    }
+
+    /// `session` becomes another one (or none): a new epoch.
+    fn replace_session(&mut self, session: Option<HaSessionFile>) {
+        self.epoch = self.epoch.wrapping_add(1);
+        self.set_session(session);
     }
 
     fn set_session(&mut self, session: Option<HaSessionFile>) {
@@ -370,7 +391,10 @@ impl Task {
             let wait_ms = s.expires_at_ms - REFRESH_MARGIN_MS - self.clock.now_ms();
             // Clamped: a file's expiry far in the future can't overflow the timer (a day is far above Home
             // Assistant's 30 min).
-            Instant::now() + Duration::from_millis(wait_ms.clamp(0, MAX_REFRESH_WAIT_MS) as u64)
+            Instant::now()
+                + Duration::from_millis(
+                    wait_ms.clamp(MIN_REFRESH_WAIT_MS, MAX_REFRESH_WAIT_MS) as u64
+                )
         });
         self.session = session;
     }
@@ -386,6 +410,7 @@ impl Task {
     async fn wait(&mut self, delay: Option<Duration>) {
         let deadline = delay.map(|d| Instant::now() + d);
         let shared = self.handle.shared.clone();
+        let epoch = self.epoch;
         loop {
             tokio::select! {
                 biased;
@@ -395,9 +420,8 @@ impl Task {
                     }
                 }
                 Some(command) = self.commands.recv() => {
-                    let before = self.session.is_some();
                     self.serve(command).await;
-                    if before && self.session.is_none() {
+                    if self.epoch != epoch {
                         return;
                     }
                 }
@@ -417,8 +441,9 @@ impl Task {
         let Some(session) = self.session.clone() else {
             return Next::Reload;
         };
+        let epoch = self.epoch;
         self.set_status(HaStatus::Connecting);
-        let socket = match open(&session).await {
+        let socket = match ws::open(&session).await {
             Ok(socket) => socket,
             Err(OpenError::Unreachable) => return Next::Backoff,
             Err(OpenError::AuthInvalid) => {
@@ -439,12 +464,18 @@ impl Task {
         self.set_status(HaStatus::Connected);
         log::line("connected");
         let mut live = Live::new(socket);
-        let next = self.serve_socket(&mut live).await;
+        let next = self.serve_socket(&mut live, epoch).await;
         live.close().await;
         next
     }
 
-    async fn serve_socket(&mut self, live: &mut Live) -> Next {
+    /// Serves the socket opened for the session of `epoch`; ends when that session ends or is replaced.
+    async fn serve_socket(&mut self, live: &mut Live, epoch: u64) -> Next {
+        // A login or logout that came while the socket opened: nothing is subscribed for an ended session.
+        if self.handle.generation() != self.generation && self.reload() {
+            log::line("session changed; socket closed");
+            return Next::Reload;
+        }
         self.store_changes.borrow_and_update();
         if live.watch(self.watched()).await.is_err() {
             log::line("socket dropped");
@@ -487,7 +518,9 @@ impl Task {
                 }
                 Some(command) = self.commands.recv() => {
                     self.serve(command).await;
-                    if self.session.is_none() {
+                    // Its refresh may have found the session revoked, or replaced by another login.
+                    if self.epoch != epoch {
+                        log::line("session changed; socket closed");
                         return Next::Reload;
                     }
                 }
@@ -510,8 +543,8 @@ impl Task {
                 }
                 _ = sleep_until(refresh_at), if self.refresh_at.is_some() => {
                     match self.refresh().await {
-                        Refreshed::Ok => {}
-                        Refreshed::Gone => return Next::Reload,
+                        Refreshed::Ok if self.epoch == epoch => {}
+                        Refreshed::Ok | Refreshed::Gone => return Next::Reload,
                         // The socket stays up; the refresh is tried again after the backoff.
                         Refreshed::Failed => {
                             let delay = env_retry_delay(self.attempt);
@@ -525,7 +558,8 @@ impl Task {
     }
 
     /// The watched media player: the `ha_settings` record's `media_player.entity_id`. No record, a hidden one, or no
-    /// player: nothing.
+    /// player: nothing. An id that isn't `media_player.<[a-z0-9_]+>` of at most `MAX_ENTITY_ID_BYTES` is nothing
+    /// too (it would reach the socket and the log); the refusal is logged without the value.
     fn watched(&self) -> Option<String> {
         let id = crate::ids::seed_id("ha_settings", "main");
         let found = crate::store::records::get(&self.store.lock(), &id);
@@ -537,10 +571,14 @@ impl Task {
                 return None;
             }
         };
-        record.data["media_player"]["entity_id"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .map(String::from)
+        match &record.data["media_player"]["entity_id"] {
+            Value::Null => None,
+            Value::String(id) if is_media_player_id(id) => Some(id.clone()),
+            _ => {
+                log::line("media player id refused");
+                None
+            }
+        }
     }
 
     async fn serve(&mut self, command: Command) {
@@ -557,62 +595,22 @@ impl Task {
     }
 
     async fn call(&mut self, call: &ServiceCall) -> Result<(), HaCallError> {
-        if !is_name(&call.domain) || !is_name(&call.service) {
-            log::line("service call refused: not a service name");
-            return Err(HaCallError::Refused {
-                status: 0,
-                reason: "not a service name".into(),
-            });
-        }
-        let mut body = Map::new();
-        body.insert("entity_id".into(), Value::String(call.entity_id.clone()));
-        match &call.data {
-            Value::Object(data) => {
-                for (k, v) in data.iter().filter(|(k, _)| *k != "entity_id") {
-                    body.insert(k.clone(), v.clone());
-                }
-            }
-            Value::Null => {}
-            _ => {
-                return Err(HaCallError::Refused {
-                    status: 0,
-                    reason: "data is not an object".into(),
-                });
-            }
-        }
-        let path = format!("/api/services/{}/{}", call.domain, call.service);
-        let body = Value::Object(body);
+        let (path, body) = rest::service_request(call)?;
         let reply = self
             .rest(|client, url| client.post(format!("{url}{path}")).json(&body))
             .await?;
-        if reply.status().is_success() {
-            Ok(())
-        } else {
-            Err(refused(reply.status()))
-        }
+        rest::call_answer(&reply)
     }
 
     async fn fetch_states(&mut self) -> Result<Vec<EntityStateJson>, HaCallError> {
         let reply = self
             .rest(|client, url| client.get(format!("{url}/api/states")))
             .await?;
-        let status = reply.status();
-        if !status.is_success() {
-            return Err(refused(status));
-        }
-        reply
-            .json::<Vec<EntityStateJson>>()
-            .await
-            .map_err(|e| match call_error(e) {
-                HaCallError::Timeout => HaCallError::Timeout,
-                _ => HaCallError::Refused {
-                    status: status.as_u16(),
-                    reason: "not a Home Assistant reply".into(),
-                },
-            })
+        rest::read_states(reply).await
     }
 
-    /// One request with the bearer token, to the session's own URL only. A 401: one refresh, then one retry.
+    /// One request with the session's bearer token, to its own URL only. A 401: one refresh, then one retry (with
+    /// the new session, when another login replaced it meanwhile).
     async fn rest(
         &mut self,
         build: impl Fn(&reqwest::Client, &str) -> reqwest::RequestBuilder,
@@ -622,11 +620,7 @@ impl Task {
             let Some(session) = &self.session else {
                 return Err(HaCallError::LoggedOut);
             };
-            let reply = build(&self.ha.client, &session.url)
-                .bearer_auth(session.access_token.expose())
-                .send()
-                .await
-                .map_err(call_error)?;
+            let reply = rest::send(&self.ha.client, session, &build).await?;
             if reply.status() != reqwest::StatusCode::UNAUTHORIZED || refreshed {
                 return Ok(reply);
             }
@@ -634,6 +628,9 @@ impl Task {
             refreshed = true;
             match self.refresh().await {
                 Refreshed::Ok => {}
+                Refreshed::Gone if self.session.is_some() => {
+                    log::line("session replaced meanwhile; trying with the new one");
+                }
                 Refreshed::Gone => return Err(HaCallError::LoggedOut),
                 Refreshed::Failed => return Err(HaCallError::Unreachable),
             }
@@ -678,7 +675,7 @@ impl Task {
                     self.reload();
                     return Refreshed::Gone;
                 }
-                self.set_session(None);
+                self.replace_session(None);
                 self.set_status(HaStatus::LoggedOut);
                 if self.ha.env_login.is_some() {
                     log::line("env login: logging in again");
@@ -698,194 +695,12 @@ impl Task {
     }
 }
 
-/// One live socket: its message ids, the subscription, the watched entity's table and the ping state.
-struct Live {
-    socket: Socket,
-    last_id: u64,
-    subscription: Option<u64>,
-    watched: Option<String>,
-    table: EntityTable,
-    next_ping: Instant,
-    /// The ping waiting for its pong, and by when.
-    pong: Option<(u64, Instant)>,
-}
-
-impl Live {
-    fn new(socket: Socket) -> Live {
-        Live {
-            socket,
-            last_id: 0,
-            subscription: None,
-            watched: None,
-            table: EntityTable::new(),
-            next_ping: Instant::now() + PING_EVERY,
-            pong: None,
-        }
-    }
-
-    fn next_id(&mut self) -> u64 {
-        self.last_id += 1;
-        self.last_id
-    }
-
-    async fn send(&mut self, text: String) -> Result<(), ()> {
-        self.socket
-            .send(Message::Text(text.into()))
-            .await
-            .map_err(|_| ())
-    }
-
-    /// Unsubscribes the old entity (if any), then subscribes `watched` (if any). A new subscription starts a new
-    /// table, so its first state goes out.
-    async fn watch(&mut self, watched: Option<String>) -> Result<(), ()> {
-        if let Some(old) = self.subscription.take() {
-            let id = self.next_id();
-            self.send(ws::unsubscribe(id, old)).await?;
-        }
-        self.table = EntityTable::new();
-        self.watched = watched;
-        match self.watched.clone() {
-            Some(entity) => {
-                let id = self.next_id();
-                self.send(ws::subscribe_entities(id, &[entity.as_str()]))
-                    .await?;
-                self.subscription = Some(id);
-                log::line(&format!("watching {entity}"));
-            }
-            None => log::line("nothing to watch"),
-        }
-        Ok(())
-    }
-
-    async fn ping(&mut self) -> Result<(), ()> {
-        let id = self.next_id();
-        self.send(ws::ping(id)).await?;
-        let now = Instant::now();
-        self.pong = Some((id, now + PONG_WITHIN));
-        self.next_ping = now + PING_EVERY;
-        Ok(())
-    }
-
-    async fn close(mut self) {
-        let _ = timeout(Duration::from_secs(1), self.socket.close(None)).await;
-    }
-}
-
-/// Opens the socket and authenticates: `auth_required` → `auth` → `auth_ok` / `auth_invalid`, each step within the
-/// request timeout.
-async fn open(session: &HaSessionFile) -> Result<Socket, OpenError> {
-    let Some(url) = ws::websocket_url(&session.url) else {
-        return Err(OpenError::Unreachable);
-    };
-    let config = WebSocketConfig::default()
-        .max_message_size(Some(MAX_MESSAGE_BYTES))
-        .max_frame_size(Some(MAX_MESSAGE_BYTES));
-    let connected = timeout(
-        REQUEST_TIMEOUT,
-        tokio_tungstenite::connect_async_with_config(url.as_str(), Some(config), false),
-    )
-    .await;
-    let mut socket = match connected {
-        Ok(Ok((socket, _))) => socket,
-        Ok(Err(e)) => {
-            log::line(&format!("socket not opened: {}", ws_error_kind(&e)));
-            return Err(OpenError::Unreachable);
-        }
-        Err(_) => {
-            log::line("socket not opened: timed out");
-            return Err(OpenError::Unreachable);
-        }
-    };
-    if next_message(&mut socket).await? != Incoming::AuthRequired {
-        log::line("socket: no auth_required; not Home Assistant");
-        return Err(OpenError::Unreachable);
-    }
-    if socket
-        .send(Message::Text(ws::auth(&session.access_token).into()))
-        .await
-        .is_err()
-    {
-        log::line("socket dropped during auth");
-        return Err(OpenError::Unreachable);
-    }
-    match next_message(&mut socket).await? {
-        Incoming::AuthOk => Ok(socket),
-        Incoming::AuthInvalid => Err(OpenError::AuthInvalid),
-        _ => {
-            log::line("socket: no auth answer");
-            Err(OpenError::Unreachable)
-        }
-    }
-}
-
-/// The next message during the auth, within the request timeout.
-async fn next_message(socket: &mut Socket) -> Result<Incoming, OpenError> {
-    let read = async {
-        loop {
-            match socket.next().await {
-                Some(Ok(Message::Text(text))) => return ws::parse(text.as_str()),
-                Some(Ok(Message::Close(_))) | Some(Err(_)) | None => return None,
-                Some(Ok(_)) => {}
-            }
-        }
-    };
-    match timeout(REQUEST_TIMEOUT, read).await {
-        Ok(Some(message)) => Ok(message),
-        Ok(None) => {
-            log::line("socket dropped during auth");
-            Err(OpenError::Unreachable)
-        }
-        Err(_) => {
-            log::line("socket: auth timed out");
-            Err(OpenError::Unreachable)
-        }
-    }
-}
-
-/// A kind only: an error's own text could name the URL.
-fn ws_error_kind(e: &tokio_tungstenite::tungstenite::Error) -> String {
-    use tokio_tungstenite::tungstenite::Error;
-    match e {
-        Error::Io(_) => "can't connect".into(),
-        Error::Tls(_) => "TLS failed".into(),
-        Error::Http(reply) => format!("HTTP {}", reply.status().as_u16()),
-        _ => "no reply".into(),
-    }
-}
-
-/// A Home Assistant domain or service name: `[a-z0-9_]+`.
-fn is_name(s: &str) -> bool {
-    !s.is_empty()
-        && s.bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
-}
-
-fn refused(status: reqwest::StatusCode) -> HaCallError {
-    log::line(&format!("request refused: HTTP {}", status.as_u16()));
-    match status.as_u16() {
-        502..=504 => HaCallError::Unreachable,
-        s => HaCallError::Refused {
-            status: s,
-            reason: status
-                .canonical_reason()
-                .map_or_else(|| format!("HTTP {s}"), String::from),
-        },
-    }
-}
-
-fn call_error(e: reqwest::Error) -> HaCallError {
-    let e = e.without_url();
-    if e.is_timeout() {
-        log::line("request failed: timed out");
-        return HaCallError::Timeout;
-    }
-    let kind = if e.is_connect() {
-        "can't connect"
-    } else {
-        "no reply"
-    };
-    log::line(&format!("request failed: {kind}"));
-    HaCallError::Unreachable
+/// `media_player.<object id>`: the object id `[a-z0-9_]+`, the whole at most `MAX_ENTITY_ID_BYTES`.
+fn is_media_player_id(id: &str) -> bool {
+    id.len() <= MAX_ENTITY_ID_BYTES
+        && id
+            .split_once('.')
+            .is_some_and(|(domain, object)| domain == "media_player" && rest::is_name(object))
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

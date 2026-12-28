@@ -276,17 +276,23 @@ pub fn cookie_pair(headers: &HeaderMap) -> String {
 }
 
 /// Runs `f`, failing the test after 60 s of real time: a guard against a hang, never a race (the tests sequence with
-/// channels and `Notify`, so a correct run is done long before).
+/// channels and `Notify`, so a correct run is done long before). Its watchdog thread ends as soon as `f` does.
 pub async fn within<F: std::future::Future>(what: &str, f: F) -> F::Output {
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let (cancel, cancelled) = std::sync::mpsc::channel::<()>();
     std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_secs(60));
-        let _ = tx.send(());
+        if let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
+            cancelled.recv_timeout(std::time::Duration::from_secs(60))
+        {
+            let _ = tx.send(());
+        }
     });
-    tokio::select! {
+    let out = tokio::select! {
         out = f => out,
         _ = rx => panic!("timed out waiting for {what}"),
-    }
+    };
+    drop(cancel);
+    out
 }
 
 /// Freezes the paused tokio clock for as long as it lives: a running `spawn_blocking` task stops tokio's auto-advance

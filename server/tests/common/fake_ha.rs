@@ -34,6 +34,8 @@ pub enum RefreshAnswer {
     AccessDenied,
     /// 403 with an HTML page, as a proxy in front of Home Assistant.
     Html403,
+    /// 200 with a JSON body over the server's token reply cap.
+    Huge,
 }
 
 /// What the fake answers. The defaults log `USERNAME` / `PASSWORD` in without a code.
@@ -58,8 +60,15 @@ pub struct Script {
     pub forget_flows: bool,
     /// `POST /auth/token` records the call, then waits for this before answering.
     pub token_gate: Option<Arc<Notify>>,
+    /// A refresh grant decides its answer, then waits for this before sending it (so the session file can change
+    /// while a refresh that will succeed is on its way).
+    pub refresh_gate: Option<Arc<Notify>>,
     /// The answers of the next refresh grants, in order; when empty, `Ok`.
     pub refresh_answers: VecDeque<RefreshAnswer>,
+    /// The `expires_in` of a refreshed token.
+    pub refresh_expires_in: i64,
+    /// An accepted socket waits for this before it sends `auth_required`.
+    pub ws_gate: Option<Arc<Notify>>,
     /// The next this many socket auths answer `auth_invalid`, whatever the token.
     pub auth_invalid: u32,
     /// The socket answers `ping` with `pong`.
@@ -89,7 +98,10 @@ impl Default for Script {
             code_unavailable: 0,
             forget_flows: false,
             token_gate: None,
+            refresh_gate: None,
             refresh_answers: VecDeque::new(),
+            refresh_expires_in: EXPIRES_IN_S,
+            ws_gate: None,
             auth_invalid: 0,
             answer_pings: true,
             entities: HashMap::new(),
@@ -142,6 +154,8 @@ struct Inner {
     /// The refresh tokens handed out, in order: `REFRESH_TOKEN`, then `REFRESH_TOKEN-2`, `-3` …
     refresh_tokens: Vec<String>,
     revoked: Vec<String>,
+    /// When each refresh grant came (tokio time).
+    refresh_times: Vec<Instant>,
     /// The access tokens Home Assistant takes now (`ACCESS_TOKEN` and those refreshes handed out).
     access_tokens: Vec<String>,
     refreshes: u32,
@@ -239,6 +253,11 @@ impl FakeHa {
             .count()
     }
 
+    /// When each refresh grant came (tokio time), in order.
+    pub fn refresh_times(&self) -> Vec<Instant> {
+        self.fake.inner.lock().unwrap().refresh_times.clone()
+    }
+
     /// The access tokens the refreshes handed out, in order.
     pub fn refreshed_access_tokens(&self) -> Vec<String> {
         let n = self.fake.inner.lock().unwrap().refreshes;
@@ -281,6 +300,14 @@ impl FakeHa {
             }
         })
         .await;
+    }
+}
+
+/// The access token login `n` (from 1) gets: `ACCESS_TOKEN`, then `ACCESS_TOKEN-2`, `-3` …
+pub fn login_access_token(n: usize) -> String {
+    match n {
+        0 | 1 => ACCESS_TOKEN.to_string(),
+        n => format!("{ACCESS_TOKEN}-{n}"),
     }
 }
 
@@ -385,7 +412,24 @@ async fn token(State(fake): State<Shared>, Form(form): Form<HashMap<String, Stri
     if let Some(gate) = gate {
         gate.notified().await;
     }
-    fake.with(|inner| {
+    let (reply, refresh_gate) = fake.with(|inner| {
+        let refresh_gate = match form.get("grant_type").map(String::as_str) {
+            Some("refresh_token") => {
+                inner.refresh_times.push(Instant::now());
+                inner.script.refresh_gate.clone()
+            }
+            _ => None,
+        };
+        (token_answer(inner, &form), refresh_gate)
+    });
+    if let Some(gate) = refresh_gate {
+        gate.notified().await;
+    }
+    reply
+}
+
+fn token_answer(inner: &mut Inner, form: &HashMap<String, String>) -> Response {
+    {
         let field = |k: &str| form.get(k).map(String::as_str);
         match (field("grant_type"), field("code"), field("refresh_token")) {
             (Some("authorization_code"), Some(AUTH_CODE), _) => {
@@ -394,13 +438,12 @@ async fn token(State(fake): State<Shared>, Form(form): Form<HashMap<String, Stri
                     n => format!("{REFRESH_TOKEN}-{}", n + 1),
                 };
                 inner.refresh_tokens.push(refresh.clone());
-                if !inner.access_tokens.iter().any(|t| t == ACCESS_TOKEN) {
-                    inner.access_tokens.push(ACCESS_TOKEN.to_string());
+                let access = login_access_token(inner.refresh_tokens.len());
+                if !inner.access_tokens.contains(&access) {
+                    inner.access_tokens.push(access.clone());
                 }
-                Json(
-                    json!({"access_token": ACCESS_TOKEN, "refresh_token": refresh,
-                    "token_type": "Bearer", "expires_in": EXPIRES_IN_S}),
-                )
+                Json(json!({"access_token": access, "refresh_token": refresh,
+                    "token_type": "Bearer", "expires_in": EXPIRES_IN_S}))
                 .into_response()
             }
             (Some("refresh_token"), _, Some(t))
@@ -413,7 +456,7 @@ async fn token(State(fake): State<Shared>, Form(form): Form<HashMap<String, Stri
                         let access = refreshed_token(inner.refreshes);
                         inner.access_tokens.push(access.clone());
                         Json(json!({"access_token": access, "token_type": "Bearer",
-                            "expires_in": EXPIRES_IN_S}))
+                            "expires_in": inner.script.refresh_expires_in}))
                         .into_response()
                     }
                     Some(RefreshAnswer::InvalidGrant) => (
@@ -426,6 +469,9 @@ async fn token(State(fake): State<Shared>, Form(form): Form<HashMap<String, Stri
                         Json(json!({"error": "access_denied"})),
                     )
                         .into_response(),
+                    Some(RefreshAnswer::Huge) => Json(json!({"access_token": "x",
+                        "expires_in": EXPIRES_IN_S, "padding": "p".repeat(70 << 10)}))
+                    .into_response(),
                     Some(RefreshAnswer::Html403) => (
                         StatusCode::FORBIDDEN,
                         [("content-type", "text/html")],
@@ -440,7 +486,7 @@ async fn token(State(fake): State<Shared>, Form(form): Form<HashMap<String, Stri
             )
                 .into_response(),
         }
-    })
+    }
 }
 
 async fn revoke(State(fake): State<Shared>, Form(form): Form<HashMap<String, String>>) -> Response {
@@ -537,10 +583,14 @@ async fn next_text(socket: &mut WebSocket) -> Option<Value> {
 
 async fn ws_session(fake: Shared, mut socket: WebSocket) {
     let (tx, mut rx) = mpsc::unbounded_channel();
-    fake.with(|inner| {
+    let gate = fake.with(|inner| {
         inner.ws.connects.push(Instant::now());
         inner.ctl = Some(tx.clone());
+        inner.script.ws_gate.clone()
     });
+    if let Some(gate) = gate {
+        gate.notified().await;
+    }
     ws_auth_and_serve(&fake, &mut socket, &mut rx).await;
     fake.with(|inner| {
         inner.ws.closed += 1;

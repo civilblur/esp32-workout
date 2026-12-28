@@ -2,6 +2,7 @@
 //! the rules of NERV OS's `home_assistant/model/login_flow` and `HaService` (ported, not copied), plus revocation.
 
 use crate::ha::log;
+use crate::ha::rest::{Capped, read_capped};
 use crate::ha::secret::Secret;
 use crate::ha::session_file::HaSessionFile;
 use crate::ha::url::normalize_ha_url;
@@ -16,6 +17,21 @@ pub const CLIENT_ID: &str = "http://sibyl-workoutd.local/";
 pub const REDIRECT_URI: &str = "http://sibyl-workoutd.local/auth_callback";
 /// Every Home Assistant request, connect and reply included.
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// A token reply is a few hundred bytes; one bigger than this is not Home Assistant's.
+pub const MAX_TOKEN_REPLY_BYTES: usize = 64 << 10;
+
+/// A token reply's JSON, read up to `MAX_TOKEN_REPLY_BYTES`. `Err(())` when it is bigger; `Ok(None)` when it isn't
+/// JSON or couldn't be read.
+async fn token_reply(reply: reqwest::Response) -> Result<Option<Value>, ()> {
+    match read_capped(reply, MAX_TOKEN_REPLY_BYTES).await {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes).ok()),
+        Err(Capped::TooLarge) => {
+            log::line("token reply too large");
+            Err(())
+        }
+        Err(Capped::Failed(_)) => Ok(None),
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoginResult {
@@ -245,7 +261,9 @@ pub async fn refresh(
         .await
         .map_err(|e| RefreshError::Failed(send_error(e).code().into()))?;
     let status = reply.status();
-    let body: Option<Value> = reply.json().await.ok();
+    let body = token_reply(reply)
+        .await
+        .map_err(|()| RefreshError::Failed("reply too large".into()))?;
     let error = body.as_ref().and_then(|b| b["error"].as_str());
     if matches!(status.as_u16(), 400 | 401 | 403)
         && matches!(error, Some("invalid_grant" | "access_denied"))
@@ -286,7 +304,7 @@ async fn exchange(
         .await
         .map_err(send_error)?;
     let status = reply.status();
-    let body: Option<Value> = reply.json().await.ok();
+    let body = token_reply(reply).await.map_err(|()| not_ha())?;
     if !status.is_success() {
         // Home Assistant's `error` (such as `invalid_request`), else the status.
         return Err(

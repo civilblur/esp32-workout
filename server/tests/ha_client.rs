@@ -12,8 +12,9 @@ use common::*;
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::broadcast;
+use tokio::sync::{Notify, broadcast};
 use tokio::time::advance;
 use workoutd::ha::client::{HaCallError, HaEvent, HaStatus, ServiceCall};
 use workoutd::ha::secret::Secret;
@@ -391,6 +392,8 @@ async fn proxy_403_keeps_the_session() {
     advance(Duration::from_millis(1)).await;
     c.wait_status(HaStatus::Connected).await;
     assert_eq!(c.fake.refresh_calls(), 2);
+    let times = c.fake.refresh_times();
+    assert_eq!(times[1] - times[0], Duration::from_secs(1));
     assert_eq!(
         c.file().unwrap().access_token.expose(),
         c.fake.refreshed_access_tokens()[0]
@@ -767,4 +770,378 @@ async fn invalid_grant_with_the_env_login_logs_in_again_once() {
     settle().await;
     assert_eq!(c.fake.calls_to("/auth/login_flow").len(), 1);
     assert_eq!(c.connects(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_media_player_id_that_is_not_one_is_never_subscribed_nor_logged() {
+    workoutd::ha::log::capture_start();
+    for bad in [
+        "media_player.a\nplanted-newline-7c1",
+        "media_player.a\"planted-quote-q2",
+        "light.planted_domain_x9",
+        "media_player.Planted_Upper",
+        "media_player.",
+        "media_player.a.planted_dot",
+    ] {
+        // The bad id is in the record when the socket opens, so the task reads it for sure.
+        let mut c = start(Setup {
+            player: Some(bad),
+            ..Setup::default()
+        })
+        .await;
+        c.wait_status(HaStatus::Connected).await;
+        set_player(&c.app, Some(MP), false, 2);
+        c.fake
+            .wait_until("the subscription", |f| f.ws().subscriptions.len() == 1)
+            .await;
+        // Nothing was subscribed for the bad id: the first subscription is the good one's.
+        assert_eq!(
+            c.fake.ws().subscriptions,
+            vec![vec![MP.to_string()]],
+            "{bad:?}"
+        );
+        assert!(c.fake.ws().unsubscribes.is_empty(), "{bad:?}");
+    }
+    // An id over the cap.
+    let long: &'static str =
+        Box::leak(format!("media_player.{}", "a".repeat(300)).into_boxed_str());
+    let mut c = start(Setup {
+        player: Some(long),
+        ..Setup::default()
+    })
+    .await;
+    c.wait_status(HaStatus::Connected).await;
+    set_player(&c.app, Some(MP), false, 2);
+    c.fake
+        .wait_until("the subscription", |f| f.ws().subscriptions.len() == 1)
+        .await;
+    assert_eq!(c.fake.ws().subscriptions, vec![vec![MP.to_string()]]);
+
+    let log = workoutd::ha::log::captured().join("\n");
+    assert!(log.contains("media player id refused"), "{log}");
+    assert!(!log.to_lowercase().contains("planted"), "{log}");
+    assert!(!log.contains(&"a".repeat(300)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_replaced_during_a_refresh_drops_the_old_socket() {
+    let mut c = start(Setup {
+        file: None,
+        ..Setup::default()
+    })
+    .await;
+    let cookie = Auth::Cookie(c.app.account_cookie().await);
+    let login =
+        json!({"url": c.fake.url, "username": fake_ha::USERNAME, "password": fake_ha::PASSWORD});
+    let r = c
+        .app
+        .call("POST", "/api/v1/ha/login", Some(login.clone()), &cookie)
+        .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    c.connected_and_subscribed(1).await;
+
+    // A REST 401 starts a refresh that will succeed; while its answer waits, a new login replaces the session.
+    let gate = Arc::new(Notify::new());
+    let g = gate.clone();
+    c.fake.script(|s| s.refresh_gate = Some(g));
+    c.fake.expire_access_tokens();
+    let client = c.app.state.ha_client.clone();
+    let fetch = tokio::spawn(async move { client.fetch_states().await });
+    c.fake
+        .wait_until("the refresh", |f| f.refresh_calls() == 1)
+        .await;
+    let r = c
+        .app
+        .call("POST", "/api/v1/ha/login", Some(login), &cookie)
+        .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    let new_token = fake_ha::login_access_token(2);
+    assert_eq!(c.file().unwrap().access_token.expose(), new_token);
+    gate.notify_one();
+    // Retried once with the new session (I1).
+    assert_eq!(within("the fetch", fetch).await.unwrap(), Ok(vec![]));
+    assert_eq!(c.fake.calls_to("/api/states").len(), 2);
+
+    // The old socket is closed and the new session connects with its own token.
+    c.fake
+        .wait_until("the new connect", |f| f.ws().connects.len() == 2)
+        .await;
+    c.fake
+        .wait_until("the old socket closed", |f| f.ws().closed >= 1)
+        .await;
+    c.wait_status(HaStatus::Connected).await;
+    let ws = c.fake.ws();
+    assert_eq!(ws.auths.last().unwrap(), &new_token);
+    assert_eq!(c.connects(), 2);
+    // The refreshed token of the old session was not written over the new one.
+    assert_eq!(c.file().unwrap().access_token.expose(), new_token);
+}
+
+/// A connection through a web login (so a second login can replace it with other tokens).
+async fn connected_by_web_login() -> (Conn, Auth, Value) {
+    let mut c = start(Setup {
+        file: None,
+        ..Setup::default()
+    })
+    .await;
+    let cookie = Auth::Cookie(c.app.account_cookie().await);
+    let login =
+        json!({"url": c.fake.url, "username": fake_ha::USERNAME, "password": fake_ha::PASSWORD});
+    let r = c
+        .app
+        .call("POST", "/api/v1/ha/login", Some(login.clone()), &cookie)
+        .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    c.connected_and_subscribed(1).await;
+    (c, cookie, login)
+}
+
+/// A REST 401 starts a refresh whose answer (`answer`) is decided at once but held at the fake until the returned
+/// gate is rung. Returns the fetch's join handle.
+async fn fetch_with_a_held_refresh(
+    c: &Conn,
+    answer: RefreshAnswer,
+) -> (
+    Arc<Notify>,
+    tokio::task::JoinHandle<Result<Vec<workoutd::ha::client::EntityStateJson>, HaCallError>>,
+) {
+    let gate = Arc::new(Notify::new());
+    let g = gate.clone();
+    c.fake.script(|s| {
+        s.refresh_gate = Some(g);
+        s.refresh_answers = VecDeque::from([answer]);
+    });
+    c.fake.expire_access_tokens();
+    let client = c.app.state.ha_client.clone();
+    let fetch = tokio::spawn(async move { client.fetch_states().await });
+    let before = c.fake.refresh_calls();
+    c.fake
+        .wait_until("the refresh", |f| f.refresh_calls() == before + 1)
+        .await;
+    (gate, fetch)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_logout_during_a_refresh_drops_the_socket_and_writes_nothing() {
+    let (mut c, cookie, _) = connected_by_web_login().await;
+    let (gate, fetch) = fetch_with_a_held_refresh(&c, RefreshAnswer::Ok).await;
+    let r = c
+        .app
+        .call("DELETE", "/api/v1/ha/session", None, &cookie)
+        .await;
+    assert_eq!(r.status, 204, "{}", r.text);
+    gate.notify_one();
+    assert_eq!(
+        within("the fetch", fetch).await.unwrap(),
+        Err(HaCallError::LoggedOut)
+    );
+    c.fake
+        .wait_until("the socket closed", |f| f.ws().closed == 1)
+        .await;
+    c.wait_status(HaStatus::LoggedOut).await;
+    // The refreshed token didn't bring the session back.
+    assert!(c.file().is_none());
+    advance(Duration::from_secs(60)).await;
+    settle().await;
+    assert_eq!(c.connects(), 1);
+    assert_eq!(c.status(), HaStatus::LoggedOut);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refresh_revoked_after_a_new_login_keeps_the_new_session() {
+    let (mut c, cookie, login) = connected_by_web_login().await;
+    let (gate, fetch) = fetch_with_a_held_refresh(&c, RefreshAnswer::InvalidGrant).await;
+    let r = c
+        .app
+        .call("POST", "/api/v1/ha/login", Some(login), &cookie)
+        .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    gate.notify_one();
+    // Revoked, but the file is another login's now: it is kept and used (erase_revoked is false).
+    assert_eq!(within("the fetch", fetch).await.unwrap(), Ok(vec![]));
+    c.fake
+        .wait_until("the new connect", |f| f.ws().connects.len() == 2)
+        .await;
+    c.wait_status(HaStatus::Connected).await;
+    let file = c.file().expect("the new login's session is kept");
+    assert_eq!(file.refresh_token.expose(), c.fake.refresh_tokens()[1]);
+    assert_eq!(
+        c.fake.ws().auths.last().unwrap(),
+        &fake_ha::login_access_token(2)
+    );
+    assert!(c.fake.ws().closed >= 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_call_never_waits_more_than_10_s() {
+    // Queued behind a request that hangs: `Timeout` 10 s after it was asked, not when its own request gives up.
+    let mut script = playing();
+    script.states_hang = true;
+    let mut c = start(Setup {
+        script,
+        ..Setup::default()
+    })
+    .await;
+    c.connected_and_subscribed(1).await;
+    let client = c.app.state.ha_client.clone();
+    let first = tokio::spawn({
+        let client = client.clone();
+        async move { client.fetch_states().await }
+    });
+    c.fake
+        .wait_until("the first request", |f| {
+            f.calls_to("/api/states").len() == 1
+        })
+        .await;
+    advance(Duration::from_secs(5)).await;
+    let asked_at = tokio::time::Instant::now();
+    let second = client.fetch_states();
+    tokio::pin!(second);
+    assert!(futures_util::poll!(&mut second).is_pending());
+    advance(Duration::from_secs(5)).await;
+    assert_eq!(
+        within("the first", first).await.unwrap(),
+        Err(HaCallError::Timeout)
+    );
+    c.fake
+        .wait_until("the second request", |f| {
+            f.calls_to("/api/states").len() == 2
+        })
+        .await;
+    advance(Duration::from_secs(5)).await;
+    assert_eq!(
+        within("the second", second).await,
+        Err(HaCallError::Timeout)
+    );
+    assert_eq!(asked_at.elapsed(), Duration::from_secs(10));
+
+    // While the socket is still opening, a call answers at once.
+    let gate = Arc::new(Notify::new());
+    let mut script = playing();
+    script.ws_gate = Some(gate.clone());
+    let mut c = start(Setup {
+        script,
+        ..Setup::default()
+    })
+    .await;
+    c.fake
+        .wait_until("the socket", |f| f.ws().connects.len() == 1)
+        .await;
+    assert_eq!(c.status(), HaStatus::Connecting);
+    let at = tokio::time::Instant::now();
+    assert_eq!(
+        c.app.state.ha_client.fetch_states().await,
+        Err(HaCallError::Unreachable)
+    );
+    assert_eq!(at.elapsed(), Duration::ZERO);
+    gate.notify_one();
+    c.wait_status(HaStatus::Connected).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_logout_whose_erase_failed_shows_the_connection_again() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut c = start(Setup::default()).await;
+    c.connected_and_subscribed(1).await;
+    let cookie = Auth::Cookie(c.app.account_cookie().await);
+    std::fs::set_permissions(&c.dir, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let r = c
+        .app
+        .call("DELETE", "/api/v1/ha/session", None, &cookie)
+        .await;
+    std::fs::set_permissions(&c.dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(r.status, 500, "{}", r.text);
+    // The file is still there: `connecting` at once, then the task finds the same session and shows its own status.
+    c.wait_status(HaStatus::Connecting).await;
+    c.wait_status(HaStatus::Connected).await;
+    assert_eq!(c.connects(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn replies_over_their_caps_are_refused() {
+    // `/api/states` over 16 MiB: refused, not read whole.
+    let mut script = playing();
+    script.states = json!([{"entity_id": MP, "state": "on",
+        "attributes": {"padding": "p".repeat(workoutd::ha::rest::MAX_STATES_BYTES)}}]);
+    let mut c = start(Setup {
+        script,
+        ..Setup::default()
+    })
+    .await;
+    c.connected_and_subscribed(1).await;
+    match c.app.state.ha_client.fetch_states().await {
+        Err(HaCallError::Refused {
+            status: 200,
+            reason,
+        }) => assert_eq!(reason, "reply too large"),
+        other => panic!("{other:?}"),
+    }
+
+    // A token reply over 64 KiB: not a refresh, the session kept, tried again after the backoff.
+    let mut script = playing();
+    script.refresh_answers = VecDeque::from([RefreshAnswer::Huge]);
+    let mut c = start(Setup {
+        script,
+        file: Some(STALE),
+        ..Setup::default()
+    })
+    .await;
+    c.wait_status(HaStatus::Unreachable).await;
+    assert_eq!(
+        c.file().unwrap().access_token.expose(),
+        fake_ha::ACCESS_TOKEN
+    );
+    advance(Duration::from_secs(1)).await;
+    c.wait_status(HaStatus::Connected).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_tiny_expires_in_refreshes_30_s_apart() {
+    let mut script = playing();
+    script.refresh_expires_in = 10;
+    let mut c = start(Setup {
+        script,
+        file: Some(STALE),
+        ..Setup::default()
+    })
+    .await;
+    c.connected_and_subscribed(1).await;
+    assert_eq!(c.fake.refresh_calls(), 1);
+    advance(Duration::from_secs(29)).await;
+    settle().await;
+    assert_eq!(c.fake.refresh_calls(), 1);
+    advance(Duration::from_secs(1)).await;
+    c.fake
+        .wait_until("the second refresh", |f| f.refresh_calls() == 2)
+        .await;
+    let times = c.fake.refresh_times();
+    assert_eq!(times[1] - times[0], Duration::from_secs(30));
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_subscribed_for_a_session_that_ended_while_the_socket_opened() {
+    let gate = Arc::new(Notify::new());
+    let mut script = playing();
+    script.ws_gate = Some(gate.clone());
+    let mut c = start(Setup {
+        script,
+        ..Setup::default()
+    })
+    .await;
+    c.fake
+        .wait_until("the socket", |f| f.ws().connects.len() == 1)
+        .await;
+    let cookie = Auth::Cookie(c.app.account_cookie().await);
+    let r = c
+        .app
+        .call("DELETE", "/api/v1/ha/session", None, &cookie)
+        .await;
+    assert_eq!(r.status, 204, "{}", r.text);
+    gate.notify_one();
+    c.fake
+        .wait_until("the socket closed", |f| f.ws().closed == 1)
+        .await;
+    assert!(c.fake.ws().subscriptions.is_empty());
+    assert_eq!(c.status(), HaStatus::LoggedOut);
+    c.wait_status(HaStatus::LoggedOut).await;
 }

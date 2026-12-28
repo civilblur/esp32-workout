@@ -288,9 +288,9 @@ server's session file, never in a reply; the password is sent to Home Assistant 
 - **Connection** (the server's connection task; nothing on the device depends on it): `status` is the task's. It
   connects at server start when a session file exists and after every login; a logout stops it (`logged_out`).
   The access token goes in the WebSocket `auth` message, never in a URL. It subscribes only to the `ha_settings`
-  record's `media_player.entity_id` (none while the record is absent or hidden, or the player null), re-read on every
-  record change. The token is refreshed 60 s before it expires, before a connect with a stale one, after the first
-  `auth_invalid` and on a REST 401 (one refresh, then one retry). A refresh answered `invalid_grant` or
+  record's `media_player.entity_id` (none while the record is absent or hidden, the player null, or the id not
+  `media_player.<[a-z0-9_]+>` of at most 255 bytes), re-read on every record change. The token is refreshed 60 s before it expires, before a connect with a stale one, after the first
+  `auth_invalid` and on a REST 401 (one refresh, then one retry), never less than 30 s after the last one. A refresh answered `invalid_grant` or
   `access_denied` erases the session file (`logged_out`; with the env login set, that login runs once more); any
   other failure, a proxy's HTML 403 included, keeps the file (`unreachable`) and is tried again after the backoff:
   1 s, doubling, capped at 30 s, reset by a successful connect. A ping every 30 s; no pong within 10 s drops the
