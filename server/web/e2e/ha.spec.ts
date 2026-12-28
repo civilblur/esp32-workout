@@ -446,8 +446,10 @@ test.describe('Settings → HOME ASSISTANT', () => {
     await open(page, reply());
     await section(page).getByRole('button', { name: words.addTrigger }).click();
     await expect(section(page).getByText(words.choosePlaceholder)).toBeVisible();
-    const label = section(page).getByRole('textbox', { name: words.labelOf(words.newTrigger) });
-    await label.fill('Fan on');
+    await section(page).getByRole('textbox', { name: words.labelOf(words.newTrigger) }).fill('Fan on');
+    // Named by its label once it has one.
+    const label = section(page).getByRole('textbox', { name: words.labelOf('Fan on') });
+    await expect(label).toHaveValue('Fan on');
     const line = section(page).getByText(words.chooseToSave);
     await expect(line).toBeVisible();
     if (width() >= 600) {
