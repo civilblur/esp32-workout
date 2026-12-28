@@ -25,6 +25,14 @@ void set_segment_look(lv_obj_t* segment, bool is_selected, bool is_enabled = tru
     internal::set_bilingual_colors(first, color, color);
   }
 }
+
+// Every label under obj without its role's letter tracking (set_segmented_figures).
+void set_untracked(lv_obj_t* obj) {
+  if (lv_obj_check_type(obj, &lv_label_class)) lv_obj_set_style_text_letter_space(obj, 0, 0);
+  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
+    set_untracked(lv_obj_get_child(obj, static_cast<int32_t>(index)));
+  }
+}
 }  // namespace
 
 lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items, int32_t selected,
@@ -115,5 +123,7 @@ void set_segmented_enabled(lv_obj_t* segmented, bool is_enabled) {
     }
   }
 }
+
+void set_segmented_figures(lv_obj_t* segmented) { set_untracked(segmented); }
 
 }  // namespace ui_kit

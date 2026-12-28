@@ -25,6 +25,7 @@ enum class RowId {
   sleep,
   presence_sensor,
   theme,
+  screen_rotation,
   notify,
   music_player,
   trigger_buttons,
@@ -44,6 +45,7 @@ struct SettingsRow {
   bool can_less = false;
   bool can_more = false;
   std::vector<std::string> options = {};  // a segmented row's
+  bool is_figures = false;  // a segmented row of numbers (0°, 90°): without the button's letter tracking
   int32_t selected = 0;
   std::function<void()> on_less = {};
   std::function<void()> on_more = {};
@@ -72,6 +74,8 @@ struct ScreenValues {
   std::string presence_sensor;  // the presence sensor's name, or Off
   std::string notice;  // under the section, in warn; empty: none
   bool is_auto_dim_warn = false;  // the Auto-dim row's value in warn: the screen is off before it would dim
+  std::vector<std::string> rotations;  // Screen rotation's segments ("0°" … "270°")
+  int32_t rotation_index = 0;          // the selected one
 };
 
 // HOME ASSISTANT's values (made by the app from the ha_settings and trigger records: this slice doesn't know them).
