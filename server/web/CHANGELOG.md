@@ -4,10 +4,41 @@
 
 ### Breaking Changes
 
+- `SbField.Select` is gone: a choice from a list is `SbSelect` (composites), inside `SbField` as before:
+  `<SbField.Select … />` → `<SbSelect … />`. The type `SbFieldSelectProps` is gone with it; `SbOptionItem` stays in
+  `SbField` and takes `start`.
 - The framework's layer type `SbLayer` is now `SbComponentLayer` (`SbLayer` is the layer component):
   `export const layer: SbLayer` → `export const layer: SbComponentLayer`.
 
+### Removed
+
+- The session form's "The screen may sleep. Open the app at its https:// address to keep it on." (owner 2026-12-27:
+  run locally over HTTP it kept nagging). The wake lock is still held where the browser allows it.
+
 ### Added
+
+- The session form has a dumbbell button beside the how-to button on a dumbbell exercise (owner 2026-12-27): it opens
+  DUMBBELL LOAD for the weight set now, as WEIGHT's button does; ENTERED there still sets the form's weight.
+- The dumbbell drawing (DUMBBELL LOAD, Equipment's LOAD A DUMBBELL) has a bracket under the grip that says what the
+  handle weighs (`HANDLE 1.25 KG`), bare handle included (owner 2026-12-27).
+- `SbSelect`: the select in the design language (owner 2026-12-27: "make them a custom popover instead. For mobile …
+  almost like a dialog"): a popover under the field from 600 px, in the top layer; a sheet 12 px from every edge on a
+  phone. The list box keys (arrows, Home, End, typed letters, Enter, Space, Escape, Tab), the focus back on the field,
+  a hidden input for forms, the popover's fade only with motion. `SbOptionItem start`: an icon before an option's
+  label, in its row and in the field. Every select of the app uses it.
+- PRIMARY's options and SECONDARY's chips show their muscle group on the body map (`SbChip start`); EQUIPMENT's
+  options and the exercise list's equipment column show the equipment's icon: new `SbIcon` names `barbell`,
+  `bodyweight`, `machine` beside `dumbbell` (DESIGN-LANGUAGE "Equipment icons").
+- Wide, with a list beside its editor (the exercises; a routine's rows and its selected exercise), the page holds still
+  and the two are panes that each scroll (`app/pages/SidePanes.tsx`, `SbPage height="full"` now wide too, its body
+  open at the foot): picking a row far down no longer moves the list, and the newly picked editor starts at its top.
+  The exercise list's head stays at its pane's top (`SbCard sticky`). The routine's ROTATION and DELETE ROUTINE are in
+  its pane, under the rows.
+- The undo menu opens with nothing to undo: a greyed UNDO SET that says "No set of this exercise logged yet" and does
+  nothing (`SbSplitButton`: an `aria-disabled` item leaves the menu open).
+- The rest alarm rings, its sound again and again, until ALARM STOPS AFTER (new in Settings → TRAINING; the settings
+  record's `rest_alarm_stop_s`: 5, 10 by default, 30 or 0 for Never, until a tap) has passed; a tap or a key on the
+  page stops it sooner. `scheduleRestAlarm(kind, ctx, inS, forS)`, `ringPeriodS`.
 
 - The dumbbell drawing's plates slide on and off when the load changes, as on the board (DESIGN-LANGUAGE "Motion (web
   app)", "Dumbbell plates"): `model/dumbbellMotion.ts` (the port of `ui_kit/dumbbell_motion.cpp`, its host tests
@@ -50,7 +81,7 @@
 - The session page's rest block: the countdown over a progress line with `+1 MIN` (writes the session's `rest`), counting
   up in the accent past the end, gone past 9:59 over. The rest alarm picked in Settings is set on the Web Audio clock
   (never played more than 2 s late; "Tap anywhere to hear the rest alarm." until a tap turned sound on). The screen
-  wake lock is held while the page is shown; over plain HTTP the form says the screen may sleep. Below 900 px the state
+  wake lock is held while the page is shown (where it cannot be had, nothing is said). Below 900 px the state
   stands in the bar when the records hold no routine for the running session.
 - The session page (`/session`, `/session?routine=<id>&variant=<n>`; `src/app/pages/session/`): IN PROGRESS or NOT
   STARTED over the routine, the segmented variant switch, the exercises (set bars, variant tags) and the form (SET n OF
@@ -106,6 +137,10 @@
 - A page's entrance lasts until the sections that came during it have played theirs (`useSbEntering` with a root).
 
 ### Changed
+
+- A stepper shows only its number: its unit moved into its label (`WEIGHT (KG)`, `ENTERED (KG)` and `LOADED (KG)` under it, `WEEKLY TARGET (DAYS)`,
+  `REMINDER AFTER (DAYS)`, `HEADS-UP (DAYS BEFORE)`), and `SbStepper unit` is read out after the value but not drawn
+  (owner 2026-12-27).
 
 - `planDumbbell` builds its sums as the board does since its security review: one layer per plate weight, counts split
   into 1, 2, 4, … parts, no side copied per step, planned up to 500 kg past the handle, only the 32 heaviest plate

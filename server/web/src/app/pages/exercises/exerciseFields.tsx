@@ -1,13 +1,14 @@
 /** The fields of an exercise that the exercise editor and the routine editor's panel share. */
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-import { SbBox, SbButton, SbChip, SbField, SbText } from '../../../ds';
+import { SbBox, SbButton, SbChip, SbField, SbIcon, SbSelect, SbText, useSbWidth } from '../../../ds';
 import { MUSCLE_GROUPS, utf8Length, type MuscleGroup } from '../../../model/records';
 import { useSnapshot } from '../../../model/ReplicaProvider';
 import type { Snapshot } from '../../../model/replica';
 import { useApi } from '../../context';
 import { copy } from '../../copy';
 import { ExercisePicture } from '../../graphics/ExercisePicture';
+import { MuscleIcon } from '../../graphics/MuscleIcon';
 import { pictureLayers } from '../../graphics/pictures';
 import { makeJpeg, MakeJpegError } from '../../pictures/makeJpeg';
 import { Warning } from '../../ServerBanner';
@@ -41,7 +42,14 @@ export function Group({ label, className, children }: { label: string; className
   );
 }
 
+/** A group on the body map, alone and solid: it names the group (the label beside it says which). */
+const groupFigure = (group: MuscleGroup, size: number) => (
+  <MuscleIcon primary={group} secondary={[]} size={size} label={copy.groups[group]} />
+);
+
 export function MuscleFields({ draft, onChange, error }: FieldProps & { error: string | undefined }) {
+  // A phone's select is a sheet of 56 px rows: the figure is bigger there, so the groups are told apart.
+  const figurePx = useSbWidth() === 'phone' ? 40 : 32;
   const groups = MUSCLE_GROUPS.filter((group) => group !== draft.primary);
   const setPrimary = (value: string) => {
     const primary = MUSCLE_GROUPS.find((group) => group === value) ?? null;
@@ -55,11 +63,11 @@ export function MuscleFields({ draft, onChange, error }: FieldProps & { error: s
   return (
     <>
       <SbField label={words.primary} error={error}>
-        <SbField.Select
+        <SbSelect
           value={draft.primary ?? ''}
           options={[
             ...(draft.primary === null ? [{ value: '', label: words.pickGroup }] : []),
-            ...MUSCLE_GROUPS.map((group) => ({ value: group, label: copy.groups[group] })),
+            ...MUSCLE_GROUPS.map((group) => ({ value: group, label: copy.groups[group], start: groupFigure(group, figurePx) })),
           ]}
           onValueChange={setPrimary}
         />
@@ -72,6 +80,7 @@ export function MuscleFields({ draft, onChange, error }: FieldProps & { error: s
               label={copy.groups[group]}
               pressed={draft.secondary.includes(group)}
               onPressedChange={(on) => toggle(group, on)}
+              start={groupFigure(group, 24)}
             />
           ))}
         </SbBox>
@@ -84,9 +93,9 @@ export function EquipmentField({ draft, onChange, snapshot, className }: FieldPr
   const options = equipmentOptions(snapshot);
   return (
     <SbField label={words.equipment} className={className}>
-      <SbField.Select
+      <SbSelect
         value={equipmentValue(draft, snapshot)}
-        options={options}
+        options={options.map((option) => ({ ...option, start: <SbIcon name={option.equipment} /> }))}
         onValueChange={(value) => onChange(setEquipment(draft, options.find((o) => o.value === value)!))}
       />
     </SbField>

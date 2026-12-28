@@ -26,7 +26,8 @@ export interface SbStepperProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
   stepTo?: (value: number, direction: -1 | 1) => number | null;
   /** The number as text. @default String */
   format?: (value: number) => string;
-  /** A small word or sign after the value. @default undefined */
+  /** The value's unit, read out after it ("8.25 kg"); not shown: the visible label carries it ("WEIGHT (KG)"), so the
+   * number has the room and keeps one size. @default undefined */
   unit?: string;
   /** The name of the − button. */
   lessLabel: string;
@@ -118,16 +119,11 @@ export function SbStepper({
         aria-disabled={disabled || undefined}
         onKeyDown={handleKeyDown}
       >
-        <SbBox as="span" data-part="text" direction="row" gap="2xs" align="baseline">
+        <span data-part="text">
           <SbText {...(size === 'xl' ? readout : plain)} tone="inherit">
             {text}
           </SbText>
-          {unit && (
-            <SbText variant="body" tone={disabled ? 'inherit' : 'description'}>
-              {unit}
-            </SbText>
-          )}
-        </SbBox>
+        </span>
       </div>
       {button(moreLabel, 'plus', higher, max)}
     </SbBox>

@@ -1,7 +1,7 @@
 /** EDIT ROTATION: the order's routines, moved, removed and added; SAVE ROTATION writes it at once. */
 import { useState } from 'react';
 
-import { SbBox, SbButton, SbField, SbIconButton, SbLayer, SbText } from '../../../ds';
+import { SbBox, SbButton, SbField, SbIconButton, SbLayer, SbSelect, SbText } from '../../../ds';
 import { useReplica, useSnapshot } from '../../../model/ReplicaProvider';
 import { StaleError } from '../../../model/replica';
 import { copy } from '../../copy';
@@ -86,7 +86,7 @@ export function RotationLayer({ onClose }: { onClose: () => void }) {
           ))}
         </SbBox>
         <SbField label={words.addToRotation}>
-          <SbField.Select
+          <SbSelect
             value=""
             options={[
               { value: '', label: words.pickRoutine },

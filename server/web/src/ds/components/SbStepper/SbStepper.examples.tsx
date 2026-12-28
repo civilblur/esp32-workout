@@ -19,7 +19,7 @@ export const examples: SbExample[] = [
       <SbBox direction="row" gap="md" wrap>
         <Held {...words} initial={2} min={1} max={7} />
         <Held {...words} initial={4} min={2} max={14} unit="days" />
-        <Held {...words} initial={90} min={0} max={600} step={15} format={(s) => `${s} s`} />
+        <Held {...words} initial={90} min={0} max={600} step={15} unit="s" />
       </SbBox>
     ),
   },

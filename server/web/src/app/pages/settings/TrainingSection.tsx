@@ -4,7 +4,7 @@ import { useId } from 'react';
 import { SbBox, SbCard, SbStepper, SbText, type SbStepperProps } from '../../../ds';
 import type { TrainingSettings } from '../../../model/records';
 import { copy } from '../../copy';
-import { RestAlarmRow } from './RestAlarmRow';
+import { AlarmStopRow, RestAlarmRow } from './RestAlarmRow';
 
 const words = copy.settings;
 
@@ -63,6 +63,10 @@ export function TrainingSection({ draft, onChange, className }: SectionProps) {
           onValueChange={(headsUpDays) => onChange({ ...draft, headsUpDays })}
         />
         <RestAlarmRow value={draft.restAlarm} onChange={(restAlarm) => onChange({ ...draft, restAlarm })} />
+        <AlarmStopRow
+          value={draft.restAlarmStopS}
+          onChange={(restAlarmStopS) => onChange({ ...draft, restAlarmStopS })}
+        />
       </SbBox>
     </SbCard>
   );

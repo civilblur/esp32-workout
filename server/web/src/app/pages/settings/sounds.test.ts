@@ -1,4 +1,4 @@
-import { getAudioContext, playRestAlarm, REST_ALARMS, scheduleRestAlarm, type AudioLike } from './sounds';
+import { getAudioContext, playRestAlarm, REST_ALARMS, ringPeriodS, scheduleRestAlarm, type AudioLike } from './sounds';
 import { fakeAudio } from './fakeAudio.test-helper';
 
 /** What one oscillator does, times counted from the context's `currentTime`. */
@@ -65,6 +65,22 @@ test('what scheduleRestAlarm returns stops the tones', () => {
   const audio = fakeAudio();
   scheduleRestAlarm('bell', audio.context, 52)();
   expect(audio.voices().map((v) => v.cancelled)).toEqual([true, true]);
+});
+
+test('a ringing alarm plays its sound again, 0.8 s after each ends, until forS', () => {
+  expect(REST_ALARMS.map(ringPeriodS)).toEqual([0.8, 2, 1.25, 2.8, 1.3]);
+  const audio = fakeAudio(10);
+  scheduleRestAlarm('chime', audio.context, 52, 5);
+  // 0, 2 and 4 s in; the last is cut at 5 s.
+  expect(audio.voices().map((v) => [v.from, v.to])).toEqual([[52, 53.2], [54, 55.2], [56, 57]]);
+  expect(audio.voices()[2]!.gain).toEqual([['set', 0.3, 56], ['ramp', 0.001, 57]]);
+});
+
+test('a ringing alarm stops at once with what it returns', () => {
+  const audio = fakeAudio();
+  scheduleRestAlarm('pulse', audio.context, 0, 10)();
+  expect(audio.voices()).toHaveLength(16);
+  expect(audio.voices().every((v) => v.cancelled)).toBe(true);
 });
 
 describe('the shared context', () => {

@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web follow-ups 2: undo menu, desktop panes, select, icons, alarm stop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500&amp;display=swap" rel="stylesheet">
+<style>
+  :root {
+    --surface: #0B1016; --on: #F2F5F7; --dim: #9A9EA2; --line: #244B54; --accent: #5FD4E6; --fill: #15282F;
+    --off: #3E4248; --warn: #E6B35F; --scrim: rgb(11 16 22 / 0.8);
+  }
+  .light {
+    --surface: #FFFFFF; --on: #0A0A0A; --dim: #676767; --line: #80CEDF; --accent: #00809C; --fill: #E0F3F7;
+    --off: #C9C9C9; --warn: #9A6417; --scrim: rgb(255 255 255 / 0.8);
+  }
+  body { margin: 0; padding: 24px 32px 64px; background: #05080B; color: #F2F5F7; font-family: Saira, sans-serif; }
+  h1 { font-size: 22px; font-weight: 400; letter-spacing: 0.04em; margin: 0 0 8px; }
+  h2 { font-size: 15px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; margin: 40px 0 4px; }
+  .notes p, .notes li { font-size: 14px; line-height: 20px; color: #C9CDD1; max-width: 1100px; }
+  .notes ul { margin: 4px 0 0; padding-left: 20px; }
+  .boards { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; margin-top: 12px; }
+  .cap { font-size: 12px; font-weight: 500; letter-spacing: 0.14em; color: #9A9EA2; margin: 0 0 6px; text-transform: uppercase; }
+
+  /* The app's pieces, in its tokens. */
+  .app { background: var(--surface); color: var(--on); position: relative; overflow: hidden; font-size: 15px; }
+  .label { font-size: 12px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+  .btn { font-size: 14px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
+  .item { font-size: 18px; }
+  .title { font-size: 32px; font-weight: 300; letter-spacing: 0.04em; text-transform: uppercase; }
+  .body { font-size: 15px; }
+  .dim { color: var(--dim); }
+  .accent { color: var(--accent); }
+  .row { display: flex; align-items: center; }
+  .col { display: flex; flex-direction: column; }
+  .field-trigger { height: 44px; box-sizing: border-box; border: 1px solid var(--line); display: flex; align-items: center;
+    gap: 8px; padding: 0 12px; }
+  .field-trigger .v { flex: 1; }
+  .field-trigger.open { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .pop { border: 1px solid var(--line); background: var(--surface); position: absolute; z-index: 3; }
+  .opt { height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; box-sizing: border-box; }
+  .opt.sel { color: var(--accent); }
+  .opt.act { background: var(--fill); }
+  .opt .v { flex: 1; }
+  .thumb { position: absolute; right: 2px; width: 4px; background: var(--off); }
+  .card { border: 1px solid var(--line); clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+    padding: 16px 24px; box-sizing: border-box; position: relative; }
+  .card::after { content: ''; position: absolute; top: 0; right: 0; width: 22.6px; height: 1px; background: var(--line);
+    transform-origin: right top; transform: translate(0, 0) rotate(45deg); }
+  .chip { height: 44px; border: 1px solid var(--line); display: inline-flex; align-items: center; gap: 8px; padding: 0 12px 0 8px;
+    box-sizing: border-box; }
+  .chip.on { background: var(--fill); border-color: var(--accent); }
+  .primary { background: linear-gradient(135deg, rgb(95 212 230 / 0.32) 0px, rgb(95 212 230 / 0.06) 200px); border: 1px solid var(--accent);
+    color: var(--accent); height: 44px; display: inline-flex; align-items: center; padding: 0 16px; }
+  .ghost { border: 1px solid var(--line); height: 44px; display: inline-flex; align-items: center; padding: 0 16px; gap: 8px; }
+  svg.i { fill: none; stroke: currentColor; stroke-width: 1.5; flex: none; }
+  .divider { height: 1px; background: var(--line); }
+  .mark { position: absolute; font: 500 11px Saira, sans-serif; letter-spacing: 0.1em; color: #05080B; background: #FFBF1A;
+    padding: 1px 5px; z-index: 9; }
+</style>
+</head>
+<body>
+<h1>Web follow-ups 2</h1>
+<div class="notes">
+<p>Six owner requests in one sheet. Dark theme; the icons are shown in both themes. Yellow tags (A, B, …) are notes,
+  not part of the screens.</p>
+</div>
+
+<!-- 1 ------------------------------------------------------------------------------------------------------------>
+<h2>1. Undo menu: open with nothing to undo</h2>
+<div class="notes"><ul>
+  <li>Owner: "when no sets are logged, the menu for undoing shows nothing … show the menu with a disabled undo button,
+    and add description that there's nothing to undo now. While when active, you just show it as usual without
+    description".</li>
+  <li>The focus ring shows only on keyboard focus, so a pointer user sees no active frame on the greyed item.</li>
+  <li>The chevron part always opens the menu. With no set of this exercise logged, its one item is UNDO SET, greyed
+    (the `off` colour), with the line "No set of this exercise logged yet" under it. It takes the focus (so a screen
+    reader reads it, `aria-disabled`), a click on it does nothing and the menu stays open; Escape, a tap outside or the
+    chevron closes it.</li>
+  <li>With a set: the item as today, UNDO SET 2 and its weight × reps, no description.</li>
+</ul></div>
+<div class="boards">
+  <div><p class="cap">No set yet (new)</p><div class="app" id="undo-empty" style="width:420px;height:300px"></div></div>
+  <div><p class="cap">After set 2 (as today)</p><div class="app" id="undo-full" style="width:420px;height:300px"></div></div>
+</div>
+
+<!-- 2 ------------------------------------------------------------------------------------------------------------>
+<h2>2. Exercises at desktop width: two panes, each its own scroll</h2>
+<div class="notes"><ul>
+  <li>Owner: "make the exercise list and the editor on the right independently scrolled while limiting the content to
+    the max height of the page, so … you don't need to automatically force the jump scroll to top when the user picks
+    an exercise that is far down".</li>
+  <li>Wide with the list and its editor side by side (exercises; a routine's rows and its selected exercise): the page
+    is as high as the window and does not scroll. The header (title, "Unsaved changes", SAVE) stays where it is. Under
+    it the list and the editor are two panes, as high as the room left, each with its own scrollbar (A, B). The panes
+    reach the window's bottom edge; their content keeps 32 px under its end.</li>
+  <li>Picking a row far down opens it in the editor pane; the list stays where it was scrolled. The editor pane starts
+    at its top for the newly picked exercise (its content is new); typing in it never moves the list.</li>
+  <li>The list's own header (the count, search, NEW EXERCISE) stays at the top of its pane while the rows scroll under
+    it, so search and add are in reach however far down the list is.</li>
+  <li>The routine editor does the same: the routine's parts (name, short name, type, the rows, then ROTATION and DELETE
+    ROUTINE, which belong to the routine) in the left pane; the selected exercise alone in the right pane. Not drawn:
+    the panes are as above, the content as today.</li>
+  <li>The list's equipment column shows the equipment's icon before its name, as the editor's field does.</li>
+  <li>Equipment keeps one scroll: it has no list with an editor beside it (plates and handles are edited in their rows),
+    so nothing jumps there. The tablet's editor panel and the phone's pages are unchanged.</li>
+</ul></div>
+<div class="boards">
+  <div><p class="cap">1280 × 800, a row far down picked</p><div class="app" id="split" style="width:1280px;height:800px"></div></div>
+</div>
+
+<!-- 3 ------------------------------------------------------------------------------------------------------------>
+<h2>3–4. The select: a popover from 600 px, a sheet on a phone; muscle icons</h2>
+<div class="notes"><ul>
+  <li>Owner: "For the dropdown fields on the web version, can you make them a custom popover instead. For mobile, they
+    would show up almost like a dialog that take up bigger part of the screen." Every select in the app (PRIMARY,
+    EQUIPMENT, REST ALARM, ALARM STOPS AFTER, the routine row's type on a phone, ADD TO ROTATION, the load card's
+    HANDLE) becomes one design-system select.</li>
+  <li><b>The field</b> looks as now: 44 px, 1 px line, the value, the down chevron at the end; the chosen option's icon
+    before the value where options have icons.</li>
+  <li><b>Popover</b> (600 px and wider): opens under the field (over it where there is more room above), as wide as the
+    field and at least 14rem, 4 px from it, 1 px line, opaque, no shadow, no radius. Rows 44 px: an optional icon, the
+    name, a check on the chosen one (accent). The row under the keyboard or pointer has the pressed fill. Taller than
+    the room (or than 8 rows): it scrolls inside, the chosen row in view when it opens. A tap outside or Escape
+    closes it without a change and the focus goes back to the field; Tab closes it and moves on to the next control,
+    as a native select does.</li>
+  <li><b>Sheet</b> (phone, under 600 px): the "look or quick choice" layer of DESIGN-LANGUAGE ("Close or back"), a frame
+    12 px from every screen edge with a cut corner, a 56 px header with the field's name and × in a 56 px square, then
+    the options in 56 px rows (icon, name in `item`, check), only the list scrolling. A tap on a row picks it and closes;
+    × or the back gesture closes without a change. The scrim keeps the page behind visible at its edges.</li>
+  <li>Keyboard: on the field ↓, ↑, Enter, Space open it; in the list ↓ ↑ move, Home and End go to the ends, typing a
+    name's first letters goes to it, Enter or Space picks and closes, Escape closes. A screen reader hears a combobox
+    named by the field's label with its value, then a listbox of options with the chosen one marked selected.</li>
+  <li><b>Muscle icons</b> (request 4): each PRIMARY option shows that group on the body map (the view that holds it,
+    the group solid in its colour): 32 px in a popover row, 40 px in a sheet row. The SECONDARY chips get the same
+    figure, solid, 24 px, at their start: it names the group; the chip's fill and line stay the only "selected" sign.</li>
+  <li>With reduced motion nothing moves; otherwise the popover fades in (150 ms) and the sheet's scrim fades in while
+    its frame grows from 97 %, as every layer.</li>
+</ul></div>
+<div class="boards">
+  <div><p class="cap">Wide: PRIMARY open (popover), SECONDARY chips</p><div class="app" id="pop-primary" style="width:440px;height:690px"></div></div>
+  <div><p class="cap">Wide: EQUIPMENT open (popover)</p><div class="app" id="pop-equip" style="width:440px;height:420px"></div></div>
+  <div><p class="cap">Phone 390 × 844: PRIMARY (sheet)</p><div class="app" id="sheet" style="width:390px;height:844px"></div></div>
+</div>
+
+<!-- 5 ------------------------------------------------------------------------------------------------------------>
+<h2>5. Equipment icons</h2>
+<div class="notes"><ul>
+  <li>Owner: "Equipment option can also get their own icons in the menu." One per kind, in SbIcon's style (24 × 24
+    field, 1.5 line, straight strokes, no fill): DUMBBELL (the session form's existing dumbbell: a short grip between
+    two plates a side), BARBELL (thin plates near the ends of a long bar that runs past them: a long grip, against the dumbbell's
+    short one between big plates), BODYWEIGHT (a standing figure with
+    the exercise pictures' hexagon head), MACHINE (a frame with a cable down to a weight stack).</li>
+  <li>Every dumbbell option (the default handle and each other handle) takes the dumbbell icon.</li>
+</ul></div>
+<div class="boards">
+  <div class="app" id="icons-dark" style="width:520px;height:190px"></div>
+  <div class="app light" id="icons-light" style="width:520px;height:190px"></div>
+</div>
+
+<!-- 6 ------------------------------------------------------------------------------------------------------------>
+<h2>6. Rest alarm: stops on its own</h2>
+<div class="notes"><ul>
+  <li>Owner: "let it auto stop the alarm after 10s" and "expose this as an option".</li>
+  <li>The web's alarm rings (its sound again and again, 0.8 s apart) from the end of the rest until the time set here
+    has passed: 5 s, 10 s (the default), 30 s, or Never (until a tap; the board's word, CopyId::never). A tap or a key anywhere on the page stops it sooner;
+    LOG SET and leaving the page stop it as before.</li>
+  <li>TRAINING gets ALARM STOPS AFTER beside REST ALARM (the settings record's `rest_alarm_stop_s`: 5, 10, 30, 0). The
+    options are sentence case, as REST ALARM's sounds. The play button still plays the sound once.</li>
+  <li>The one setting governs every rest alarm: the web's sound, the board's and the Home Assistant announcement (owner
+    2026-12-27). The board shows it in its own Settings (plan 6c). So it stays available with REST ALARM Off: the
+    board's alarm still uses it.</li>
+</ul></div>
+<div class="boards">
+  <div><p class="cap">TRAINING, wide, ALARM STOPS AFTER open</p><div class="app" id="settings" style="width:900px;height:420px"></div></div>
+</div>
+
+<!-- 7 ------------------------------------------------------------------------------------------------------------>
+<h2>7. The dumbbell drawing: a bracket for the handle</h2>
+<div class="notes"><ul>
+  <li>Owner: "the handle has brackets to show total weight of the sides, but it doesn't have a bracket to say the size
+    of the handle in the preview". In DUMBBELL LOAD and Equipment's LOAD A DUMBBELL.</li>
+  <li>Under the grip, from inner collar to inner collar, a bracket like the side brackets (the 1 px line colour, 4 px
+    ticks) with its ticks pointing up at the grip, and under it HANDLE and the handle's weight (the side labels' style:
+    12 px, 500, tracked, dim). It replaces the plain HANDLE word that stood there.</li>
+  <li>It never meets a plate or a plate's weight: the plates stay outside the collars however they slide, and their
+    weights sit lower, under the plates. It stays put while the plates move, and shows on a bare handle too.</li>
+  <li>Web only for now; the board's drawing gets its twin in a firmware follow-up.</li>
+</ul></div>
+<div class="boards">
+  <div><p class="cap">2.5 + 1.25 a side, 1.25 kg handle</p><div class="app" id="db-loaded" style="width:520px;height:196px"></div></div>
+  <div><p class="cap">Bare 2 kg handle</p><div class="app" id="db-bare" style="width:520px;height:196px"></div></div>
+</div>
+
+<!-- 8 ------------------------------------------------------------------------------------------------------------>
+<h2>8. Session form: a dumbbell button beside the how-to</h2>
+<div class="notes"><ul>
+  <li>Owner: "the place where you have the document icon on a routine, you could likely be able to add a dumbbell icon
+    there too, to showcase the load needed to reach the set weight currently on the exercise in real time" and "the
+    dumbbell icon shows the plates in a dialog".</li>
+  <li>The document icon is the session form's how-to button beside the exercise's name. On a dumbbell exercise a
+    dumbbell button (44 px, the same dim icon) stands right after it; other equipment gets none.</li>
+  <li>It opens DUMBBELL LOAD, the dialog WEIGHT's dumbbell already opens (unchanged, `WebSession.dc.html` state
+    `dumbbell`): the drawing with the side brackets and the new handle bracket (section 7), LOADED, EACH SIDE, for the
+    weight set on the form now. Its ENTERED stepper changes the form's weight, as it does today, and the plates move;
+    with reduced motion they show at once. × or Escape closes it and the focus goes back to the button; as every look
+    layer, a press beside it does nothing. On a phone it fills the screen as DUMBBELL LOAD does today.</li>
+  <li>Read out: "Show how to load the dumbbell for Shoulder press, 8 kg". WEIGHT's button stays.</li>
+</ul></div>
+<div class="boards">
+  <div><p class="cap">Wide, the form's head</p><div class="app" id="head-wide" style="width:560px;height:150px"></div></div>
+</div>
+
+<script>
+const ICON = {
+  dumbbell: 'M3 9v6M6.5 6v12M17.5 6v12M21 9v6M6.5 12h11',
+  barbell: 'M1 12h22M3.5 8.5v7M5.5 6.5v11M18.5 6.5v11M20.5 8.5v7',
+  bodyweight: 'M12 2.5l1.75 1v2L12 6.5l-1.75-1v-2zM5 9.5h14M12 9.5v6M12 15.5l-3.5 6M12 15.5l3.5 6',
+  machine: 'M3 21h18M5 21V3h14v18M12 3v8M9 11h6v8H9zM9 15h6',
+  chevronUp: 'M6 15l6-6 6 6', chevronDown: 'M6 9l6 6 6-6', undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
+  down: 'M12 5v14M6 13l6 6 6-6', check: 'M4 12.5l5 5L20 6.5', close: 'M6 6l12 12M18 6L6 18', play: 'M7 5l12 7-12 7z',
+  search: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM16 16l4 4', plus: 'M12 4v16M4 12h16',
+  dashboard: 'M4 20V10M10 20V4M16 20v-7M22 20H2', stats: 'M2 18l6-6 4 4 9-9M15 7h6v6', routines: 'M5 6h14M5 12h14M5 18h9',
+  exercises: 'M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12',
+  note: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
+  equipment: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z',
+  settings: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
+};
+const icon = (name, px = 20, extra = '') =>
+  `<svg class="i" width="${px}" height="${px}" viewBox="0 0 24 24" ${extra}><path d="${ICON[name]}"/></svg>`;
+
+// The body map (server/web/src/app/graphics/bodyMap.ts).
+const U = 36;
+const poly = (p) => `M${p.join(' L')} Z `;
+const mirror = (p) => p.map((q) => { const [x, y] = q.split(',').map(Number); return `${U - x},${y}`; }).reverse();
+const pair = (p) => poly(p) + poly(mirror(p));
+const head = poly(['16,0.5', '20,0.5', '21.5,3', '20,5.5', '16,5.5', '14.5,3']);
+const shoulders = pair(['7.5,8', '12.5,7', '12,11.5', '7,12']);
+const upperArm = pair(['7,12.8', '11.8,12.3', '11.5,17', '7,17']);
+const forearms = pair(['6.5,17.8', '11.3,17.8', '10.8,22', '6,22']);
+const thigh = pair(['13,24', '17.4,24', '17.2,30', '13.5,30']);
+const calves = pair(['13.5,30.8', '17.2,30.8', '17,35.5', '14,35.5']);
+const FIG = {
+  front: [['head', head], ['traps', poly(['15.5,6.2', '20.5,6.2', '23,7.2', '13,7.2'])], ['shoulders', shoulders],
+    ['chest', pair(['13.2,7.8', '17.5,7.8', '17.5,12', '13,12.5'])], ['biceps', upperArm], ['forearms', forearms],
+    ['core', poly(['13.5,13.2', '22.5,13.2', '21.8,19.2', '14.2,19.2'])], ['hips', poly(['14.2,20', '21.8,20', '22.6,23.2', '13.4,23.2'])],
+    ['quads', thigh], ['calves', calves]],
+  back: [['head', head], ['traps', poly(['15,6.2', '21,6.2', '23.5,7.6', '19.2,11.5', '16.8,11.5', '12.5,7.6'])], ['shoulders', shoulders],
+    ['back', poly(['13,8.6', '16.5,12.3', '19.5,12.3', '23,8.6', '22.4,17.5', '18,19.5', '13.6,17.5'])], ['triceps', upperArm],
+    ['forearms', forearms], ['glutes', poly(['13.8,20.2', '22.2,20.2', '22.8,23.2', '13.2,23.2'])], ['hamstrings', thigh], ['calves', calves]],
+};
+const BACK = ['back', 'traps', 'triceps', 'glutes', 'hamstrings', 'calves'];
+const HUE = { shoulders: '#3D9BFF', traps: '#82BEFC', chest: '#FF6F1F', back: '#FC9A64', core: '#A58CFF', glutes: '#C1B0FC',
+  forearms: '#FFBF1A', calves: '#FDD25F', biceps: '#FF4D9A', triceps: '#FC82B8', quads: '#26D158', hamstrings: '#64DE89' };
+const muscle = (group, px = 24, helping = false) => {
+  const view = BACK.includes(group) ? 'back' : 'front';
+  const paths = FIG[view].map(([r, d]) => {
+    if (r !== group) return `<path d="${d}" fill="none" stroke="rgb(242 245 247 / 0.45)" stroke-width="1" stroke-linejoin="round"/>`;
+    return `<path d="${d}" fill="${HUE[r]}" fill-opacity="${helping ? 0.5 : 1}" stroke="${HUE[r]}" stroke-width="1" stroke-linejoin="round"/>`;
+  }).join('');
+  return `<svg width="${px}" height="${px}" viewBox="0 0 36 36" style="flex:none">${paths}</svg>`;
+};
+const GROUPS = [['chest', 'Chest'], ['back', 'Back'], ['shoulders', 'Shoulders'], ['biceps', 'Biceps'], ['triceps', 'Triceps'],
+  ['forearms', 'Forearms'], ['core', 'Abs / core'], ['quads', 'Quads'], ['hamstrings', 'Hamstrings'], ['glutes', 'Glutes'],
+  ['calves', 'Calves'], ['traps', 'Traps']];
+const tag = (t, x, y) => `<span class="mark" style="left:${x}px;top:${y}px">${t}</span>`;
+
+// 1. Undo menu
+const formFoot = (menu) => `
+  <div style="position:absolute;left:16px;right:16px;top:20px" class="col">
+    <div class="label">REPS</div>
+    <div class="row" style="gap:12px;margin-top:4px;height:56px">
+      <div class="ghost" style="width:44px;justify-content:center;padding:0">−</div>
+      <div style="font-size:40px;font-weight:300;width:64px;text-align:center">8</div>
+      <div class="ghost" style="width:44px;justify-content:center;padding:0">+</div>
+    </div>
+  </div>
+  ${menu}
+  <div style="position:absolute;left:16px;right:16px;bottom:24px;height:56px;border:1px solid var(--accent);display:flex;
+    background:linear-gradient(135deg, rgb(95 212 230 / 0.32) 0px, rgb(95 212 230 / 0.06) 200px)">
+    <div class="btn accent row" style="flex:1;justify-content:center">LOG SET ${menu.includes('Nothing') || menu.includes('No set') ? 1 : 3}</div>
+    <div style="width:1px;margin:12px 0;background:var(--line)"></div>
+    <div class="row accent" style="width:56px;justify-content:center;background:var(--fill)">${icon('chevronDown')}</div>
+  </div>`;
+document.getElementById('undo-empty').innerHTML = formFoot(`
+  <div class="pop" style="right:16px;bottom:88px;width:352px">
+    <div class="row" style="height:72px;gap:12px;padding:0 16px;color:var(--off)">
+      ${icon('undo')}
+      <div class="col" style="flex:1;gap:2px">
+        <span class="btn">UNDO SET</span>
+        <span class="body dim">No set of this exercise logged yet</span>
+      </div>
+    </div>
+  </div>`) + tag('A: greyed, focusable, no number', 150, 128);
+document.getElementById('undo-full').innerHTML = formFoot(`
+  <div class="pop" style="right:16px;bottom:88px;width:352px">
+    <div class="row" style="height:56px;gap:12px;padding:0 16px;outline:2px solid var(--accent);outline-offset:-2px">
+      ${icon('undo')}<span class="btn" style="flex:1">UNDO SET 2</span><span class="body dim">10 kg × 8</span>
+    </div>
+  </div>`);
+
+// 2. Split panes
+const listRows = [
+  ['Bench press', 'Chest + triceps, shoulders', 'Dumbbell', 'Routine A'],
+  ['Incline press', 'Chest + shoulders', 'Dumbbell', 'Routine A'],
+  ['Row', 'Back + biceps', 'Dumbbell', 'Routine A, B'],
+  ['Curl', 'Biceps + forearms', 'Dumbbell', 'Routine B'],
+  ['Skull crusher', 'Triceps', 'Barbell', 'Routine A'],
+  ['Shoulder press', 'Shoulders + triceps', 'Dumbbell', 'Routine B'],
+  ['Lateral raise', 'Shoulders', 'Dumbbell', 'Routine B'],
+  ['Shrug', 'Traps', 'Dumbbell', 'Not in a routine'],
+  ['Front squat', 'Quads + glutes', 'Barbell', 'Routine A'],
+  ['Romanian deadlift', 'Hamstrings + glutes, back', 'Barbell', 'Routine B'],
+  ['Calf raise', 'Calves', 'Machine', 'Routine A'],
+  ['Plank', 'Abs / core', 'Bodyweight', 'Routine B'],
+];
+const nav = ['dashboard', 'stats', 'routines', 'exercises', 'equipment', 'settings'];
+const navNames = { dashboard: 'DASHBOARD', stats: 'STATS', routines: 'ROUTINES', exercises: 'EXERCISES', equipment: 'EQUIPMENT', settings: 'SETTINGS' };
+document.getElementById('split').innerHTML = `
+  <div style="position:absolute;left:0;top:0;bottom:0;width:220px;border-right:1px solid var(--line);padding:24px 16px;box-sizing:border-box" class="col">
+    <div class="label" style="color:var(--on);margin-bottom:24px">SIBYL SYSTEM OS</div>
+    ${nav.map((n) => `<div class="row btn ${n === 'exercises' ? 'accent' : ''}" style="height:44px;gap:12px;padding:0 8px;${n === 'exercises' ? 'background:var(--fill);border-left:2px solid var(--accent)' : ''}">${icon(n, 16)}${navNames[n]}</div>`).join('')}
+  </div>
+  <div style="position:absolute;left:220px;right:15px;top:0;bottom:0;padding:24px 32px 0;box-sizing:border-box" class="col">
+    <div class="row" style="justify-content:space-between;align-items:flex-end;padding-bottom:16px;border-bottom:1px solid var(--line)">
+      <div class="title">EXERCISES</div>
+      <div class="row" style="gap:16px"><span class="body dim">Unsaved changes</span><span class="primary btn">SAVE</span></div>
+    </div>
+    <div class="row" style="gap:24px;align-items:stretch;flex:1;min-height:0;margin-top:32px">
+      <div style="flex:1;position:relative;overflow:hidden">
+        <div class="card" style="position:absolute;left:0;right:15px;bottom:32px">
+          <div class="row" style="justify-content:space-between;height:44px"><span class="label">12 EXERCISES</span>
+            <div class="row" style="gap:8px"><div class="field-trigger" style="width:192px">${icon('search', 16)}<span class="dim">Search</span></div><span class="ghost btn">${icon('plus', 16)}NEW EXERCISE</span></div></div>
+          ${listRows.map(([n, g, e, u], i) => `<div class="row" style="height:64px;gap:12px;padding:0 8px;border-bottom:1px solid var(--line);${i === 10 ? 'background:var(--fill);box-shadow:inset 2px 0 var(--accent)' : ''}">
+            <div style="width:48px;height:48px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center">${muscle(['chest','chest','back','biceps','triceps','shoulders','shoulders','traps','quads','hamstrings','calves','core'][i], 34)}</div>
+            <div class="col" style="flex:1;min-width:0"><span style="font-size:16px">${n}</span><span class="body dim">${g}</span></div>
+            <span class="body dim row" style="width:128px;gap:8px">${icon(e.toLowerCase(), 20)}${e}</span><span class="body dim" style="width:144px">${u}</span></div>`).join('')}
+        </div>
+        <div class="thumb" style="bottom:4px;height:420px"></div>
+      </div>
+      <div style="width:390px;position:relative;overflow:hidden">
+        <div class="card col" style="position:absolute;left:0;right:15px;top:0;gap:16px">
+          <div class="label" style="height:24px">CALF RAISE</div>
+          <div class="col" style="gap:4px"><span class="label">NAME</span><div class="field-trigger"><span class="v">Calf raise</span></div></div>
+          <div class="col" style="gap:4px"><span class="label">PRIMARY</span><div class="field-trigger">${muscle('calves')}<span class="v">Calves</span>${icon('chevronDown', 16, 'style="color:var(--dim)"')}</div></div>
+          <div class="col" style="gap:4px"><span class="label">SECONDARY</span><div class="row" style="gap:4px;flex-wrap:wrap">
+            ${['Chest', 'Back', 'Shoulders', 'Biceps'].map((g) => `<span class="chip">${muscle(g.toLowerCase(), 24)}<span>${g}</span></span>`).join('')}</div></div>
+          <div class="row" style="gap:16px"><div class="col" style="gap:4px;flex:2"><span class="label">EQUIPMENT</span><div class="field-trigger">${icon('machine')}<span class="v">Machine</span>${icon('chevronDown', 16, 'style="color:var(--dim)"')}</div></div>
+            <div class="col" style="gap:4px;flex:1"><span class="label">REST</span><div class="field-trigger" style="justify-content:center">1:30</div></div></div>
+          <div class="col" style="gap:4px"><span class="label">NOTE</span><div class="field-trigger" style="height:88px"></div></div>
+        </div>
+        <div class="thumb" style="top:0;height:380px"></div>
+      </div>
+    </div>
+  </div>
+  ${tag('A: the list pane, scrolled far down; picking a row does not move it', 260, 700)}
+  ${tag('B: the editor pane, its own scroll, at its top', 900, 640)}
+  ${tag('C: header and SAVE never scroll', 760, 40)}`;
+
+// 3. Popover
+const popRows = (rows, chosen, active, px = 24) => rows.map(([k, n]) =>
+  `<div class="opt ${k === chosen ? 'sel' : ''} ${k === active ? 'act' : ''}">${ICON[k] ? icon(k, 20) : muscle(k, 32)}<span class="v">${n}</span>${k === chosen ? icon('check', 20) : ''}</div>`).join('');
+document.getElementById('pop-primary').innerHTML = `
+  <div class="col" style="position:absolute;left:24px;right:24px;top:16px;gap:16px">
+    <div class="col" style="gap:4px"><span class="label">NAME</span><div class="field-trigger"><span class="v">Calf raise</span></div></div>
+    <div class="col" style="gap:4px;position:relative"><span class="label">PRIMARY</span>
+      <div class="field-trigger open">${muscle('calves')}<span class="v">Calves</span>${icon('chevronDown', 16, 'style="color:var(--dim)"')}</div>
+      <div class="pop" style="left:0;right:0;top:68px;height:354px;overflow:hidden">${popRows(GROUPS.slice(3, 11), 'calves', 'core')}
+        <div class="thumb" style="top:120px;height:200px"></div></div>
+    </div>
+    <div class="col" style="gap:4px;margin-top:368px"><span class="label">SECONDARY</span><div class="row" style="gap:4px;flex-wrap:wrap">
+      ${GROUPS.filter(([k]) => k !== 'calves').map(([k, n], i) => `<span class="chip ${i === 7 || i === 8 ? 'on' : ''}">${muscle(k, 24)}<span>${n}</span></span>`).join('')}</div></div>
+  </div>
+  ${tag('A: under the field, 4 px; scrolls past 8 rows', 200, 110)}
+  ${tag('B: keyboard row', 300, 312)}`;
+document.getElementById('pop-equip').innerHTML = `
+  <div class="col" style="position:absolute;left:24px;right:24px;top:16px;gap:4px">
+    <span class="label">EQUIPMENT</span>
+    <div class="field-trigger open">${icon('dumbbell')}<span class="v">Dumbbell, default handle</span>${icon('chevronDown', 16, 'style="color:var(--dim)"')}</div>
+    <div class="pop" style="left:0;right:0;top:72px">
+      ${[['dumbbell', 'Dumbbell, default handle', 1], ['dumbbell', 'Dumbbell, EZ bar', 0], ['barbell', 'Barbell', 0], ['bodyweight', 'Bodyweight', 0], ['machine', 'Machine', 0]]
+        .map(([k, n, s]) => `<div class="opt ${s ? 'sel' : ''}">${icon(k)}<span class="v">${n}</span>${s ? icon('check') : ''}</div>`).join('')}
+    </div>
+  </div>`;
+document.getElementById('sheet').innerHTML = `
+  <div style="position:absolute;inset:0;padding:56px 16px" class="col">
+    <div class="item" style="height:56px;display:flex;align-items:center">‹ EXERCISES</div>
+    <div class="label">NAME</div><div class="field-trigger" style="margin-top:4px">Calf raise</div>
+    <div class="label" style="margin-top:16px">PRIMARY</div><div class="field-trigger" style="margin-top:4px">${muscle('calves')}<span class="v">Calves</span></div>
+  </div>
+  <div style="position:absolute;inset:0;background:var(--scrim)"></div>
+  <div class="card col" style="position:absolute;left:12px;right:12px;top:12px;bottom:12px;padding:0;background:var(--surface)">
+    <div class="row" style="height:56px;padding-left:16px;justify-content:space-between;flex:none">
+      <span class="item" style="font-size:18px">PRIMARY</span><span class="row" style="width:56px;height:56px;justify-content:center">${icon('close')}</span></div>
+    <div class="divider"></div>
+    <div class="col" style="position:relative;flex:1;overflow:hidden">
+      ${GROUPS.map(([k, n]) => `<div class="row ${k === 'calves' ? 'accent' : ''}" style="height:56px;gap:16px;padding:0 16px;flex:none">${muscle(k, 40)}<span class="item" style="flex:1">${n}</span>${k === 'calves' ? icon('check', 24) : ''}</div>`).join('')}
+    </div>
+  </div>
+  ${tag('A: 12 px from every edge, × always here', 150, 70)}
+  ${tag('B: tap a row picks and closes', 170, 520)}`;
+
+// 5. Icons
+const iconSheet = (id) => {
+  const kinds = [['dumbbell', 'DUMBBELL'], ['barbell', 'BARBELL'], ['bodyweight', 'BODYWEIGHT'], ['machine', 'MACHINE']];
+  document.getElementById(id).innerHTML = `<div class="row" style="position:absolute;inset:24px;gap:24px;align-items:flex-start">
+    ${kinds.map(([k, n]) => `<div class="col" style="gap:12px;width:100px">
+      <div class="row" style="gap:12px;align-items:flex-end">${icon(k, 16)}${icon(k, 20)}${icon(k, 24)}</div>
+      ${icon(k, 72, 'style="stroke-width:1.5;border:1px dashed var(--off)"')}
+      <span class="label">${n}</span></div>`).join('')}</div>`;
+};
+iconSheet('icons-dark');
+iconSheet('icons-light');
+
+// 6. Settings
+const stepper = (l, v, u) => `<div class="col" style="gap:4px"><span class="label">${l}</span><div class="row" style="gap:12px;height:44px">
+  <span class="ghost" style="width:44px;padding:0;justify-content:center">−</span><span style="font-size:18px">${v} <span class="dim body">${u}</span></span>
+  <span class="ghost" style="width:44px;padding:0;justify-content:center">+</span></div></div>`;
+document.getElementById('settings').innerHTML = `
+  <div class="card" style="position:absolute;left:24px;right:24px;top:16px;height:216px">
+    <div class="label" style="height:32px">TRAINING</div>
+    <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:24px">
+      ${stepper('WEEKLY TARGET', 2, 'days')}${stepper('REMINDER AFTER', 3, 'days')}${stepper('HEADS-UP', 1, 'day before')}
+      <div class="row" style="gap:8px;align-items:flex-end"><div class="col" style="gap:4px;flex:1"><span class="label">REST ALARM</span>
+        <div class="field-trigger"><span class="v">Chime</span>${icon('chevronDown', 16, 'style="color:var(--dim)"')}</div></div>
+        <span class="ghost" style="width:44px;padding:0;justify-content:center">${icon('play')}</span></div>
+      <div class="col" style="gap:4px;position:relative"><span class="label">ALARM STOPS AFTER</span>
+        <div class="field-trigger open"><span class="v">10 s</span>${icon('chevronDown', 16, 'style="color:var(--dim)"')}</div>
+</div></div>
+    </div>
+  </div>
+  <div class="pop" style="left:322px;width:256px;top:218px">
+          ${['5 s', '10 s', '30 s', 'Never'].map((n) => `<div class="opt ${n === '10 s' ? 'sel' : ''}"><span class="v">${n}</span>${n === '10 s' ? icon('check') : ''}</div>`).join('')}
+        </div>
+  ${tag('A: new, beside REST ALARM', 470, 196)}`;
+
+// 7. The dumbbell drawing (DumbbellDrawing.tsx's geometry)
+const drawing = (handleKg, side) => {
+  const widthOf = (g) => (g >= 2500 ? 16 : g >= 1000 ? 13 : 10);
+  const heightOf = (g) => Math.min(120, 50 + 28 * (g / 1000));
+  let out = 0;
+  const plates = side.map((g) => { const w = widthOf(g); const p = { g, x: 189 - out - w, w }; out += w + 8; return p; });
+  const outer = plates.length ? Math.min(...plates.map((p) => p.x)) : null;
+  const shaft = Math.min(112, (outer ?? 136) - 24);
+  const sum = side.reduce((a, b) => a + b, 0) / 1000;
+  const lineC = 'var(--on)';
+  let svg = `<svg viewBox="0 0 520 196" width="520" height="196" style="font-family:Saira">`;
+  if (outer !== null) {
+    for (const x of [(outer + 189) / 2, 520 - (outer + 189) / 2]) svg += `<text x="${x}" y="20" text-anchor="middle" font-size="12" font-weight="500" letter-spacing="1.7" fill="var(--dim)">${sum} KG</text>`;
+    svg += `<path d="M${outer} 32v-4h${189 - outer}v4M331 32v-4h${189 - outer}v4" fill="none" stroke="var(--line)"/>`;
+  }
+  svg += `<path d="M${shaft} 96H196M${shaft} 104H196M324 96H${520 - shaft}M324 104H${520 - shaft}M${shaft} 96V104M${520 - shaft} 96V104" fill="none" stroke="${lineC}"/>`;
+  svg += `<rect x="200" y="93" width="120" height="14" fill="var(--surface)" stroke="${lineC}"/>`;
+  svg += `<path d="M215 93v14M230 93v14M245 93v14M260 93v14M275 93v14M290 93v14M305 93v14" stroke="var(--off)"/>`;
+  svg += `<rect x="192" y="84" width="8" height="32" fill="var(--surface)" stroke="${lineC}"/><rect x="320" y="84" width="8" height="32" fill="var(--surface)" stroke="${lineC}"/>`;
+  for (const p of plates) for (const x of [p.x, 520 - p.x - p.w]) {
+    const h = heightOf(p.g);
+    svg += `<rect x="${x}" y="${100 - h / 2}" width="${p.w}" height="${h}" fill="rgb(95 212 230 / 0.12)" stroke="var(--accent)"/>`;
+    svg += `<text x="${x + p.w / 2}" y="186" text-anchor="middle" font-size="12" font-weight="500" fill="var(--on)">${p.g / 1000}</text>`;
+  }
+  svg += `<path d="M200 120v4h120v-4" fill="none" stroke="var(--line)"/>`;
+  svg += `<text x="260" y="140" text-anchor="middle" font-size="12" font-weight="500" letter-spacing="1.7" fill="var(--dim)">HANDLE ${handleKg} KG</text>`;
+  return svg + '</svg>';
+};
+document.getElementById('db-loaded').innerHTML = drawing(1.25, [2500, 1250]) + tag('A: new, under the grip', 300, 150);
+document.getElementById('db-bare').innerHTML = drawing(2, []);
+
+// 8. The form's head
+document.getElementById('head-wide').innerHTML = `
+  <div class="col" style="position:absolute;left:24px;top:20px;gap:8px">
+    <div class="row" style="gap:8px">
+      <span class="title">SHOULDER PRESS</span>
+      <span class="row dim" style="width:44px;height:44px;justify-content:center">${icon('note' in ICON ? 'note' : 'search')}</span>
+      <span class="row dim" style="width:44px;height:44px;justify-content:center;margin-left:-8px;background:var(--fill)">${icon('dumbbell')}</span>
+    </div>
+    <div class="row" style="gap:12px"><span class="label accent">SET 1 OF 3</span>
+      <span class="row" style="gap:4px"><span style="width:24px;height:4px;background:var(--accent)"></span><span style="width:24px;height:4px;background:var(--off)"></span><span style="width:24px;height:4px;background:var(--off)"></span></span></div>
+  </div>
+  ${tag('A: new, opens DUMBBELL LOAD (shown open: accent fill)', 300, 70)}`;
+</script>
+</body>
+</html>

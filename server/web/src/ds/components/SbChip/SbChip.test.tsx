@@ -42,3 +42,11 @@ test('a disabled chip does not toggle; className and ref reach the button', asyn
   await userEvent.click(screen.getByRole('button'));
   expect(onPressedChange).not.toHaveBeenCalled();
 });
+
+test('a start goes before the label and is not read out', () => {
+  render(<SbChip label="Back" pressed={false} onPressedChange={() => {}} start={<span role="img" aria-label="Figure" />} />);
+  const chip = screen.getByRole('button', { name: 'Back' });
+  expect(chip).toHaveAttribute('data-start', 'true');
+  expect(chip.firstElementChild).toHaveAttribute('aria-hidden', 'true');
+  expect(chip.firstElementChild).toHaveAttribute('data-part', 'start');
+});

@@ -29,6 +29,31 @@
     }
   }
 
+  /* `sticky`: the header stays at the top of the card's scroller, opaque, with the body's padding above it, so the rows
+     scroll under it; the card's top line and cut corner scroll away. */
+  [data-component="SbCard"][data-sticky] [data-part="header"] {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin-top: calc(-1 * var(--sb-space-md));
+    /* Its line lies on the first row's own at rest (the body's gap taken back), and stays under it while stuck. */
+    margin-bottom: calc(-1 * var(--sb-space-md) - 1px);
+    padding-block: var(--sb-space-md) calc(var(--sb-space-xs) + var(--sb-space-md));
+    background-color: rgb(var(--sb-color-surface));
+  }
+
+  /* Its face reaches across the card's side padding too, so the rows that run edge to edge pass under it whole. */
+  [data-component="SbCard"][data-sticky] [data-part="header"]::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline: calc(-1 * var(--sb-card-px));
+    z-index: -1;
+    /* approved-override: a hairline's 1 px */
+    border-bottom: 1px solid rgb(var(--sb-color-outline));
+    background-color: rgb(var(--sb-color-surface));
+  }
+
   /* A card of nothing but rows: they meet its lines, which stand in for the first and last row's own. Twice the
      attribute: it has to beat the wider card's padding above. */
   [data-component="SbCard"][data-body-py="none"][data-body-py] [data-part="body"] {

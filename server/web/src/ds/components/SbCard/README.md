@@ -12,3 +12,5 @@ The padded section: a heading, a line, an action and content, outlined with the 
 - Content sits 16 px apart: wrap rows that touch in one `SbBox`.
 - A `SbListRow` inside: a button, link or selected row runs edge to edge; a plain row sits inside the padding, without the mark's space.
 - Types: `SbCardProps` (`SbCard.tsx`).
+- `sticky`: the header stays at the top of the scroller the card is in, opaque, while the body scrolls under it (the
+  exercise list in its pane).

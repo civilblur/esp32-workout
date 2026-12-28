@@ -49,8 +49,8 @@ routine not started yet (NOT STARTED), unless it is the running one. Opening it 
 - The rest alarm picked in Settings is set on the Web Audio clock when the rest starts, and never played more than 2 s
   late. A browser plays sound only after a tap: until then the page says "Tap anywhere to hear the rest alarm." There
   is no notification.
-- The screen wake lock holds the screen on while the page is shown. Over plain HTTP to a LAN address it cannot be had,
-  and the form says the screen may sleep.
+- The screen wake lock holds the screen on while the page is shown. Over plain HTTP to a LAN address it cannot be had;
+  the page says nothing of it (owner 2026-12-27: "I will primarily run this locally so it will keep nagging me").
 
 ### The outbox and the replica cache
 

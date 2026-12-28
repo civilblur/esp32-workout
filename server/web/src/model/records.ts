@@ -27,6 +27,10 @@ export type Equipment = (typeof EQUIPMENT)[number];
 export const REST_ALARMS = ['off', 'chime', 'pulse', 'bell', 'triple_beep'] as const;
 export type RestAlarm = (typeof REST_ALARMS)[number];
 
+/** GLOSSARY "Alarm stops after": seconds after the rest's end, 0 for Never, until a tap (`rest_alarm_stop_s`). */
+export const REST_ALARM_STOPS = [5, 10, 30, 0] as const;
+export type RestAlarmStop = (typeof REST_ALARM_STOPS)[number];
+
 /**
  * The device's record limits (`session/model/equipment.h`, `exercises/model/exercise.h`), so a wrong or
  * hostile record never makes the dumbbell sums large: a plate weight past them reads as 0 (left out, never a real
@@ -101,6 +105,7 @@ export interface TrainingSettings extends Base {
   headsUpDays: number;
   sessionGapMin: number;
   restAlarm: RestAlarm;
+  restAlarmStopS: RestAlarmStop;
 }
 
 export interface Session extends Base {
@@ -154,6 +159,7 @@ export const defaultSettings: Omit<TrainingSettings, keyof Base> = {
   headsUpDays: 1,
   sessionGapMin: 120,
   restAlarm: 'chime',
+  restAlarmStopS: 10,
 };
 
 /** A field's reader: `undefined` when the value is not one. */
@@ -175,7 +181,7 @@ const orNull =
   (v) =>
     v === null ? null : read(v);
 const oneOf =
-  <T extends string>(all: readonly T[]): Read<T> =>
+  <T extends string | number>(all: readonly T[]): Read<T> =>
   (v) =>
     all.find((each) => each === v);
 const day: Read<string> = (v) => (typeof v === 'string' && isDay(v) ? v : undefined);
@@ -282,6 +288,7 @@ export function parseRecord(r: PulledRecord): Parsed | null {
           headsUpDays: take('heads_up_days', whole, defaultSettings.headsUpDays),
           sessionGapMin: take('session_gap_min', whole, defaultSettings.sessionGapMin),
           restAlarm: take('rest_alarm', oneOf(REST_ALARMS), defaultSettings.restAlarm),
+          restAlarmStopS: take('rest_alarm_stop_s', oneOf(REST_ALARM_STOPS), defaultSettings.restAlarmStopS),
         },
       };
     case 'session':
@@ -386,6 +393,10 @@ export function rotationWrite(r: Rotation, hidden = r.hidden): WebWrite {
   return write('rotation', r, hidden, { ...r.extra, routine_ids: r.routineIds });
 }
 
+/** A stop the board keeps as it is (its `take_int`): a whole number in int32; anything else is written as 10. */
+const keptStop = (value: unknown): value is number =>
+  Number.isInteger(value) && Math.abs(value as number) <= 2 ** 31 - 1;
+
 export function settingsWrite(s: TrainingSettings, hidden = s.hidden): WebWrite {
   return write('settings', s, hidden, {
     ...s.extra,
@@ -394,6 +405,12 @@ export function settingsWrite(s: TrainingSettings, hidden = s.hidden): WebWrite 
     heads_up_days: s.headsUpDays,
     session_gap_min: s.sessionGapMin,
     rest_alarm: s.restAlarm,
+    // A stop the web does not know stays in `extra` (it reads as 10): kept as it was unless another stop is picked,
+    // as the board keeps a whole number (picking 10 over it changes nothing anyone sees); junk is written as 10.
+    rest_alarm_stop_s:
+      keptStop(s.extra.rest_alarm_stop_s) && s.restAlarmStopS === defaultSettings.restAlarmStopS
+        ? s.extra.rest_alarm_stop_s
+        : s.restAlarmStopS,
   });
 }
 

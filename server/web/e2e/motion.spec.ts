@@ -407,7 +407,7 @@ async function openDumbbell(on: Page) {
   const escaped = name.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&');
   await on.getByRole('button', { name: new RegExp(`^${escaped}, `) }).first().click();
   const [load] = copy.session.dumbbell.open('|').split('|');
-  await on.getByRole('button', { name: new RegExp(`^${load}`) }).click();
+  await on.getByRole('button', { name: new RegExp(`^${(load ?? '').replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).click();
   const dialog = on.getByRole('dialog', { name: copy.session.dumbbell.label });
   await expect(dialog).toBeVisible();
   return {
@@ -554,7 +554,7 @@ test("the dumbbell's plates slide on and off as ENTERED steps, a tap mid-run sta
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   const [load] = copy.session.dumbbell.open('|').split('|');
-  await page.getByRole('button', { name: new RegExp(`^${load}`) }).click();
+  await page.getByRole('button', { name: new RegExp(`^${(load ?? '').replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).click();
   await expect(dialog).toBeVisible();
   await settled();
   expect(await drawn()).toEqual(end);

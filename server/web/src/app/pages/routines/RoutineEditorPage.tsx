@@ -53,6 +53,7 @@ import { RoutineItemSubview } from './RoutineItemSubview';
 import { RoutinePhoneEditor } from './RoutinePhoneEditor';
 import { RoutineTable } from './RoutineTable';
 import { SelectedExercisePanel } from './SelectedExercisePanel';
+import { SidePanes } from '../SidePanes';
 import { draftSnapshot, draftVariantName, exerciseRows, rotationTurns, typeLabel } from './routineView';
 
 const words = copy.routines;
@@ -218,6 +219,12 @@ export function RoutineEditorPage({ id }: { id: string }) {
   }, [orphan]);
 
   const page = useRef<HTMLDivElement>(null);
+  // Side by side, another selected exercise starts at its pane's top; the rows stay where they were scrolled.
+  const selectedPane = useRef<HTMLDivElement>(null);
+  const selectedKey = held.selected;
+  useLayoutEffect(() => {
+    if (selectedPane.current) selectedPane.current.scrollTop = 0;
+  }, [selectedKey]);
   const openKey = open?.key;
   // A sub-view starts at its top (jsdom has no scrolling).
   useLayoutEffect(() => {
@@ -374,6 +381,59 @@ export function RoutineEditorPage({ id }: { id: string }) {
     if (mark === null) openMark(PANEL_MARK);
   };
 
+  // The routine's own parts: its fields, its rows, then the rotation and DELETE ROUTINE, which are the routine's too.
+  const routineParts = (
+    <SbBox direction="column" gap="lg" className="min-w-0">
+      {held.problem && <Warning>{problems[held.problem]}</Warning>}
+      <SbBox direction="row" gap="md" align="start" wrap>
+        <SbField label={words.name} error={errors.name} className="grow-[2] basis-56">
+          <SbField.Input value={routine.name} onValueChange={(value) => change(setRoutineField(draft, 'name', value))} />
+        </SbField>
+        <SbField label={words.short} error={errors.short} className="basis-28">
+          <SbField.Input
+            value={routine.short ?? ''}
+            onValueChange={(value) => change(setRoutineField(draft, 'short', value))}
+          />
+        </SbField>
+        <SbBox direction="column" gap="2xs">
+          {/* The switch is named; the caption is for the eye. */}
+          <SbText variant="label" tone="description" aria-hidden="true">
+            {words.type}
+          </SbText>
+          <SbSegmented
+            label={words.type}
+            value={routine.type}
+            options={[...ROUTINE_TYPES, ...type].map((value) => ({ value, label: typeLabel(value) }))}
+            onValueChange={(value) => change(setRoutineField(draft, 'type', value))}
+          />
+        </SbBox>
+      </SbBox>
+      <RoutineTable
+        draft={draft}
+        snapshot={view}
+        variant={variant}
+        selectedId={selectedId}
+        onChange={change}
+        onVariantChange={(next) => patch({ variant: next })}
+        onSelect={(exerciseId) => patch({ selected: exerciseId })}
+        onOpen={panelMode ? openPanel : undefined}
+        onAdd={(to) => patch({ picking: to })}
+        onTyping={(typing) => patch({ typing })}
+      />
+      <SbCard title={words.rotation}>
+        <RotationTurns turns={turns} />
+        <SbBox>
+          <SbButton label={words.editRotation} onClick={() => patch({ rotating: true })} />
+        </SbBox>
+      </SbCard>
+      {record && (
+        <SbBox>
+          <SbButton variant="ghost" label={words.deleteRoutine} onClick={() => patch({ asking: true })} />
+        </SbBox>
+      )}
+    </SbBox>
+  );
+
   return (
     <SbPage
       ref={page}
@@ -395,76 +455,34 @@ export function RoutineEditorPage({ id }: { id: string }) {
       }
       status={status}
       actions={saveButton(copy.save)}
+      height={sideBySide ? 'full' : 'auto'}
     >
       {phone && held.problem && <Warning>{problems[held.problem]}</Warning>}
       {!phone ? (
-        // Measured whatever it holds: the page column's own width. As a panel, the rotation comes under the rows.
-        <div ref={splitRef}>
-          <SbBox direction={panelMode ? 'column' : 'row'} gap="lg" align={panelMode ? 'stretch' : 'start'}>
-            <SbBox direction="column" gap="lg" className={panelMode ? 'min-w-0' : 'min-w-0 grow-[999] basis-[34rem]'}>
-              {held.problem && <Warning>{problems[held.problem]}</Warning>}
-              <SbBox direction="row" gap="md" align="start" wrap>
-                <SbField label={words.name} error={errors.name} className="grow-[2] basis-56">
-                  <SbField.Input
-                    value={routine.name}
-                    onValueChange={(value) => change(setRoutineField(draft, 'name', value))}
+        // Measured whatever it holds: the page column's own width. Side by side, the routine's parts and the selected
+        // exercise are panes that each scroll; as a panel, the routine's parts are the page.
+        <div ref={splitRef} className={sideBySide ? 'min-h-0 flex-1' : undefined}>
+          {sideBySide ? (
+            <SidePanes
+              start={routineParts}
+              end={
+                selected && (
+                  <SelectedExercisePanel
+                    key={selected.id}
+                    snapshot={snapshot}
+                    exercise={selected}
+                    tried={held.tried}
+                    onChange={(exercise) => change(editExercise(draft, snapshot, exercise.id, exercise))}
                   />
-                </SbField>
-                <SbField label={words.short} error={errors.short} className="basis-28">
-                  <SbField.Input
-                    value={routine.short ?? ''}
-                    onValueChange={(value) => change(setRoutineField(draft, 'short', value))}
-                  />
-                </SbField>
-                <SbBox direction="column" gap="2xs">
-                  {/* The switch is named; the caption is for the eye. */}
-                  <SbText variant="label" tone="description" aria-hidden="true">
-                    {words.type}
-                  </SbText>
-                  <SbSegmented
-                    label={words.type}
-                    value={routine.type}
-                    options={[...ROUTINE_TYPES, ...type].map((value) => ({ value, label: typeLabel(value) }))}
-                    onValueChange={(value) => change(setRoutineField(draft, 'type', value))}
-                  />
-                </SbBox>
-              </SbBox>
-              <RoutineTable
-                draft={draft}
-                snapshot={view}
-                variant={variant}
-                selectedId={selectedId}
-                onChange={change}
-                onVariantChange={(next) => patch({ variant: next })}
-                onSelect={(exerciseId) => patch({ selected: exerciseId })}
-                onOpen={panelMode ? openPanel : undefined}
-                onAdd={(to) => patch({ picking: to })}
-                onTyping={(typing) => patch({ typing })}
-              />
-            </SbBox>
-            <SbBox direction="column" gap="lg" className={panelMode ? 'min-w-0' : 'min-w-0 grow basis-72'}>
-              {sideBySide && selected && (
-                <SelectedExercisePanel
-                  key={selected.id}
-                  snapshot={snapshot}
-                  exercise={selected}
-                  tried={held.tried}
-                  onChange={(exercise) => change(editExercise(draft, snapshot, exercise.id, exercise))}
-                />
-              )}
-              <SbCard title={words.rotation}>
-                <RotationTurns turns={turns} />
-                <SbBox>
-                  <SbButton label={words.editRotation} onClick={() => patch({ rotating: true })} />
-                </SbBox>
-              </SbCard>
-              {record && (
-                <SbBox>
-                  <SbButton variant="ghost" label={words.deleteRoutine} onClick={() => patch({ asking: true })} />
-                </SbBox>
-              )}
-            </SbBox>
-          </SbBox>
+                )
+              }
+              startClassName="min-w-0 grow-[999] basis-[34rem]"
+              endClassName="min-w-0 grow basis-72"
+              endRef={selectedPane}
+            />
+          ) : (
+            routineParts
+          )}
         </div>
       ) : open ? (
         <RoutineItemSubview

@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { NewPendingWrite } from '../../../model/localStore';
-import type { LoggedSet, RestAlarm, Routine } from '../../../model/records';
+import type { LoggedSet, RestAlarm, RestAlarmStop, Routine } from '../../../model/records';
 import { useOutbox, useOutboxState, useSnapshot } from '../../../model/ReplicaProvider';
 import { serverNow } from '../../../model/serverClock';
 import {
@@ -74,6 +74,8 @@ export interface SessionModel {
   rest: SessionRest | null;
   /** The rest alarm picked in Settings. */
   restAlarm: RestAlarm;
+  /** How long it rings (GLOSSARY "Alarm stops after"). */
+  restAlarmStopS: RestAlarmStop;
   logSet(): void;
   /** `+1 MIN`: the rest ends a minute later. */
   addRestMinute(): void;
@@ -214,6 +216,7 @@ export function useSessionModel(route: SessionRoute): SessionModel {
     canLog: ready && row !== undefined && !busy && !held,
     rest,
     restAlarm: snapshot.settings.restAlarm,
+    restAlarmStopS: snapshot.settings.restAlarmStopS,
     logSet,
     addRestMinute,
     undo,

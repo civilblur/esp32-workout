@@ -99,7 +99,7 @@ echo "ok: push db_id is 32 hex"
 pulled() {
   api -H @"$tmp/device-header" "$base/api/v1/changes?since=0" | jq -r '.records | length'
 }
-expect "pulled records" "$(pulled)" 25
+expect "pulled records" "$(pulled)" 26
 
 pulled_db_id() {
   api -H @"$tmp/device-header" "$base/api/v1/changes?since=0" | jq -r .db_id
@@ -124,7 +124,7 @@ expect "training days in the week of 12-21" "$count" 1
 
 docker restart "$name" >/dev/null
 wait_health
-expect "pulled records after restart" "$(pulled)" 25
+expect "pulled records after restart" "$(pulled)" 26
 expect "db_id after restart" "$(pulled_db_id)" "$db_id"
 
 docker exec "$name" sh -c 'ls /data/backup/workout-*.db' >/dev/null || fail "no backup in /data/backup"

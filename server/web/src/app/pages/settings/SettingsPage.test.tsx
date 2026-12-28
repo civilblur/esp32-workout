@@ -15,6 +15,7 @@ import { AppServicesProvider } from '../../context';
 import { copy } from '../../copy';
 import { fakeAudio } from './fakeAudio.test-helper';
 import { formatCountdown, formatPairingCode } from './pairingFormat';
+import { optionNames, pick } from '../../../../test/select';
 
 const words = copy.settings;
 const DB = 'd'.repeat(32);
@@ -89,22 +90,19 @@ const save = () => button(copy.save);
 const value = (name: string) => screen.getByRole('spinbutton', { name });
 const reads = (name: string) => value(name).getAttribute('aria-valuetext') ?? value(name).textContent;
 const alarm = () => screen.getByRole('combobox', { name: words.restAlarm });
+const stop = () => screen.getByRole('combobox', { name: words.alarmStopsAfter });
 const written = (api: ApiClient) => vi.mocked(api.writeRecords).mock.calls.map(([writes]) => writes);
 
 test.each([1280, 390])('shows the training settings and the rest alarm at %i px', async (width) => {
-  await open({ width });
+  const { user } = await open({ width });
   expect(screen.getByRole('region', { name: words.training })).toBeInTheDocument();
   expect(reads(words.weeklyTarget)).toBe('2 days');
   expect(reads(words.reminderAfter)).toBe('3 days');
   expect(reads(words.headsUp)).toBe('1 day before');
-  expect(alarm()).toHaveDisplayValue('Chime');
-  expect([...(alarm() as HTMLSelectElement).options].map((o) => o.text)).toEqual([
-    'Off',
-    'Chime',
-    'Pulse',
-    'Bell',
-    'Triple beep',
-  ]);
+  expect(alarm()).toHaveTextContent('Chime');
+  expect(await optionNames(user, alarm())).toEqual(['Off', 'Chime', 'Pulse', 'Bell', 'Triple beep']);
+  expect(stop()).toHaveTextContent('10 s');
+  expect(await optionNames(user, stop())).toEqual(['5 s', '10 s', '30 s', 'Never']);
   expect(save()).toBeDisabled();
 });
 
@@ -150,7 +148,7 @@ test('heads-up 0 reads Off', async () => {
 test('training and alarm save as one settings record keeping other keys', async () => {
   const { user, api } = await open({ settings: { session_gap_min: 90, future_field: 'kept' } });
   await user.click(button(words.raiseTarget));
-  await user.selectOptions(alarm(), 'bell');
+  await pick(user, alarm(), 'Bell');
   expect(screen.getByRole('status')).toHaveTextContent(copy.unsaved);
   await user.click(save());
   expect(written(api)).toEqual([
@@ -166,6 +164,7 @@ test('training and alarm save as one settings record keeping other keys', async 
           heads_up_days: 1,
           session_gap_min: 90,
           rest_alarm: 'bell',
+          rest_alarm_stop_s: 10,
           future_field: 'kept',
         },
       },
@@ -173,7 +172,7 @@ test('training and alarm save as one settings record keeping other keys', async 
   ]);
   expect(screen.getByRole('status')).toBeEmptyDOMElement();
   expect(save()).toBeDisabled();
-  expect(alarm()).toHaveDisplayValue('Bell');
+  expect(alarm()).toHaveTextContent('Bell');
 });
 
 test('a change taken back is no change', async () => {
@@ -265,6 +264,7 @@ test('the first SAVE makes the settings record', async () => {
           heads_up_days: 1,
           session_gap_min: 120,
           rest_alarm: 'chime',
+          rest_alarm_stop_s: 10,
         },
       },
     ],
@@ -304,9 +304,9 @@ test('what is changed while the answer is out stays unsaved', async () => {
   );
   await user.click(button(words.raiseTarget));
   await user.click(save());
-  await user.selectOptions(alarm(), 'pulse');
+  await pick(user, alarm(), 'Pulse');
   await act(async () => answer());
-  expect(alarm()).toHaveDisplayValue('Pulse');
+  expect(alarm()).toHaveTextContent('Pulse');
   expect(reads(words.weeklyTarget)).toBe('3 days');
   await user.click(save());
   expect(written(api)[1]).toEqual([
@@ -325,7 +325,7 @@ test('the play button plays the selected alarm', async () => {
     },
   );
   const { user, api } = await open();
-  await user.selectOptions(alarm(), 'triple_beep');
+  await pick(user, alarm(), 'Triple beep');
   expect(audio.voices()).toEqual([]);
   await user.click(button(words.playAlarm));
   expect(audio.voices().map((v) => [v.type, v.from])).toEqual([
@@ -336,9 +336,20 @@ test('the play button plays the selected alarm', async () => {
   expect(written(api)).toEqual([]);
 });
 
+test('ALARM STOPS AFTER saves in the same record, beside the sound', async () => {
+  const { user, api } = await open({ settings: { rest_alarm_stop_s: 30 } });
+  expect(stop()).toHaveTextContent('30 s');
+  await pick(user, stop(), 'Never');
+  expect(screen.getByRole('status')).toHaveTextContent(copy.unsaved);
+  await user.click(save());
+  expect(written(api)[0]).toEqual([
+    expect.objectContaining({ data: expect.objectContaining({ rest_alarm: 'chime', rest_alarm_stop_s: 0 }) }),
+  ]);
+});
+
 test('leaving with unsaved changes asks first', async () => {
   const { user } = await open();
-  await user.selectOptions(alarm(), 'off');
+  await pick(user, alarm(), 'Off');
   await user.click(screen.getByRole('link', { name: 'STATS' }));
   expect(screen.getByRole('alertdialog', { name: copy.leave.title })).toBeInTheDocument();
   expect(location.pathname).toBe('/settings');
