@@ -1,6 +1,22 @@
 # Resume point
 
-Updated 2026-12-27: web dumbbell plate motion merged (a8ae668); the real server runs image `sibyl-workoutd:a8ae668`
+Updated 2026-12-28: **plan 6d (real-time sync) is merged and live** (merge 5874b88, pushed as 4e6812a): a changes
+channel on server, board and web; the board's clock takes the server's time first. **Next:** plan 6c (Home Assistant
+on the board: rest alarm, triggers, notify), web batch 2 and plan 6e, then the final walk.
+
+- Server: image `sibyl-workoutd:5874b88` runs as `:local`.
+- Board: flashed with main 4e6812a on 2026-12-28: 0 crashes, `changes channel: open`, `clock: synced (workout server)`,
+  Home Assistant auth ok. Memory at 30 s: internal free 116955, lowest 111891 (floor 100 KB met); after 10 min lowest
+  112195.
+- Proof: renaming Routine A on the web reached the board 0.3 s after save.
+- Proof: server stopped 11 min; the board's sync backoff grew 60→120→300→900 s, the channel retried every 30 s, opened
+  as the server came back and pulled 30 s later.
+- 👉 Owner walk: stop the server, log a set on the board, start it again → `SYNCED` within 60 s. Revoking the device
+  (expect `closed 4401`, then NOT PAIRED) was not run on the real board because it unpairs it (tests cover it).
+- Follow-ups: the smoke script's stream step has never run (`websocat` not installed); server replies are not
+  authenticated (TLS, or an HMAC keyed by the pairing token).
+
+Earlier, 2026-12-27: web dumbbell plate motion merged (a8ae668); the real server runs image `sibyl-workoutd:a8ae668`
   (merge checks: npm check 1268, e2e 118/118, docker + SMOKE OK). Plan 5b (logging on the web) merged (58a6b13). Checks on the merge, through the queue: firmware host suite, `cargo test`, `npm run check`
   (1229), `npm run e2e` 116/116 (incl. the offline reload), docker build + SMOKE OK. 👉 Owner walk on the phone over
   `tailscale serve` (HTTPS): log a set, airplane mode on, log another, close the tab, open it, airplane mode off; both
@@ -356,7 +372,7 @@ eviction accepted; permission hardening stops at 0700/0600 + umask + exact names
 
 ## Next plans
 
-- Plan 6c, then 6d and 6e, Home Assistant (the 6b entry above; carried notes below).
+- Plan 6c, web batch 2 and plan 6e, then the final walk (6d is done; the 6b entry above; carried notes below).
 
 ## Carry into plan 6c (Home Assistant), from plan 3c Task 10's review
 
