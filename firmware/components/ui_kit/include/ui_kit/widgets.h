@@ -283,7 +283,8 @@ lv_obj_t* make_segmented(lv_obj_t* parent, std::span<const BilingualText> items,
 // fill. Or back.
 void set_segmented_enabled(lv_obj_t* segmented, bool is_enabled);
 // Figures for words (Screen rotation's 0°, 90°): the segments' words without the button role's letter tracking, so a
-// number reads as one, as a row's values do (UX review 2026-12-28). Content-width segments narrow with them.
+// number reads as one, as a row's values do, and centred by their ink (a trailing ° has a wide right bearing; UX
+// review 2026-12-28). Content-width segments narrow with them.
 void set_segmented_figures(lv_obj_t* segmented);
 
 // The wheels below: rows in the title font, the middle one (label colour, on an accent_fill band) selected, the others

@@ -50,8 +50,8 @@ class ScreenControl {
 // The display slice's public face (spec 6b "The rule, first that applies"): the sleep schedule (`enabled`,
 // `off_minute`, `on_minute`, `on_if_occupied`), the screen timeout (`timeout_s`), brightness (`brightness_pct`) and
 // auto-dim (`auto_dim_s`, `auto_dim_by_pct`, `dim_sleep_only`), light follow's screen floor (`rel_least`) and
-// toggle (`rel_light_off`) and the screen rotation (`rotation_deg`) in NVS namespace `display`; presence and light follow from Home Assistant (set_watched); the
-// wake window and the backlight's level (to_backlight_pct). Runs on the main loop only. Home Assistant's status is read
+// toggle (`rel_light_off`) and the screen rotation (`rotation_deg`) in NVS namespace `display`; presence and light
+// follow from Home Assistant (set_watched); the wake window and the backlight's level (to_backlight_pct). Runs on the main loop only. Home Assistant's status is read
 // on each tick and entity callback: connecting or unreachable make presence unknown and keep the light's last level;
 // logged out runs as without them (presence unknown, the brightness), the choices kept.
 class ScreenService final : public ScreenControl {

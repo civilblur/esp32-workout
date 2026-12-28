@@ -268,11 +268,12 @@ SimStep make_turned_check(int32_t rotation_deg) {
 }
 
 std::vector<SimStep> make_rotation_touch_walk() {
-  return {{.tap_text = "270°", .shot = "rotation-270.png"},
+  const std::string shots = "build/sim-walks/settings.rotation_touch/";
+  return {{.tap_text = "270°", .shot = shots + "rotation-270.png"},
           make_turned_check(270),
-          {.tap_text = "180°", .shot = "rotation-180.png"},
+          {.tap_text = "180°", .shot = shots + "rotation-180.png"},
           make_turned_check(180),
-          {.tap_text = "Sleep", .expect_text = "Sleep schedule", .shot = "sleep-page-180.png"}};
+          {.tap_text = "Sleep", .expect_text = "Sleep schedule", .shot = shots + "sleep-page-180.png"}};
 }
 
 void open_about() {
