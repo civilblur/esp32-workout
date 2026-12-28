@@ -28,8 +28,6 @@ export interface SessionFormProps {
   list?: ReactNode;
   /** The rest alarm waits for a tap to be heard. */
   needsTap: boolean;
-  /** No screen wake lock can be had here (plain HTTP). */
-  maySleep: boolean;
   /** This browser keeps no outbox: what waits goes with the tab. */
   tabOnly: boolean;
   /** The layer open over the page. */
@@ -45,10 +43,11 @@ const STACK = 'flex h-full flex-col [@container_session-room_(height<27rem)]:h-a
 /** In the short room the form goes first. */
 const STACKED_FORM = 'flex flex-none flex-col p-sb-md pb-0 [@container_session-room_(height<27rem)]:-order-1';
 
-export function SessionForm({ model, wide, list, needsTap, maySleep, tabOnly, layer, onOpenLayer }: SessionFormProps) {
+export function SessionForm({ model, wide, list, needsTap, tabOnly, layer, onOpenLayer }: SessionFormProps) {
   const titleId = useId();
   const weightId = useId();
   const repsId = useId();
+  const noneId = useId();
   // The rows right over LOG SET, which its open menu covers whole: the rest block, without one REPS.
   const restRef = useRef<HTMLDivElement>(null);
   const repsRef = useRef<HTMLDivElement>(null);
@@ -75,6 +74,19 @@ export function SessionForm({ model, wide, list, needsTap, maySleep, tabOnly, la
             onClick={() => onOpenLayer('howTo')}
             className="flex-none aria-expanded:bg-sb-accent-container aria-expanded:text-sb-on-accent-container"
           />
+          {row.exercise.equipment === 'dumbbell' && (
+            // Owner 2026-12-27: beside the how-to, the plates for the weight set now (DUMBBELL LOAD, as WEIGHT's button).
+            <SbIconButton
+              icon="dumbbell"
+              iconSize="md"
+              tone="description"
+              label={words.dumbbell.show(row.exercise.name, formatKg(form.weightG))}
+              aria-haspopup="dialog"
+              aria-expanded={layer === 'dumbbell'}
+              onClick={() => onOpenLayer('dumbbell')}
+              className="-ms-sb-xs flex-none aria-expanded:bg-sb-accent-container aria-expanded:text-sb-on-accent-container"
+            />
+          )}
         </SbBox>
         <SbBox direction="row" align="center" gap="sm">
           <SbText variant="label" tone="accent">
@@ -157,10 +169,9 @@ export function SessionForm({ model, wide, list, needsTap, maySleep, tabOnly, la
         label={words.logSet(setNumber)}
         onClick={model.logSet}
         menuLabel={words.moreForSet}
-        menuDisabled={lastSet === null}
         coverFrom={() => restRef.current ?? repsRef.current}
         menu={
-          lastSet && (
+          lastSet ? (
             <button
               type="button"
               role="menuitem"
@@ -176,14 +187,30 @@ export function SessionForm({ model, wide, list, needsTap, maySleep, tabOnly, la
                 {lastDetail}
               </SbText>
             </button>
+          ) : (
+            // Nothing to undo: still there and read out, greyed, saying why (owner 2026-12-27).
+            <button
+              type="button"
+              role="menuitem"
+              aria-disabled="true"
+              aria-labelledby={`${noneId}-label`}
+              aria-describedby={noneId}
+              data-disabled
+              className="sb-state-layer flex min-h-14 w-full items-center gap-sb-sm px-sb-md py-sb-xs text-start text-sb-disabled"
+            >
+              <SbIcon name="undo" />
+              <SbBox direction="column" gap="2xs" grow>
+                <SbText variant="label" size="sm" tone="inherit" id={`${noneId}-label`}>
+                  {words.undoSetNone}
+                </SbText>
+                <SbText variant="body" tone="description" id={noneId}>
+                  {words.nothingToUndo}
+                </SbText>
+              </SbBox>
+            </button>
           )
         }
       />
-      {maySleep && (
-        <SbText as="p" variant="body" tone="description">
-          {words.screenMaySleep}
-        </SbText>
-      )}
       {tabOnly && (
         <SbText as="p" variant="body" tone="description">
           {words.notKeptOffline}

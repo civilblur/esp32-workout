@@ -1,5 +1,5 @@
 /** The exercises: count, search, NEW and a row each (`WebExercises.dc.html`). */
-import { SbBox, SbButton, SbCard, SbField, SbListRow, SbText } from '../../../ds';
+import { SbBox, SbButton, SbCard, SbField, SbIcon, SbListRow, SbText } from '../../../ds';
 import type { Exercise } from '../../../model/records';
 import type { Snapshot } from '../../../model/replica';
 import { copy } from '../../copy';
@@ -18,9 +18,11 @@ interface ListProps {
   selectedId: string | undefined;
   /** Wide: a panel with two more columns. Else the page itself. */
   wide: boolean;
+  /** In a pane of its own: its head stays at the pane's top. @default false */
+  sticky?: boolean;
 }
 
-export function ExerciseList({ snapshot, query, onQueryChange, selectedId, wide }: ListProps) {
+export function ExerciseList({ snapshot, query, onQueryChange, selectedId, wide, sticky = false }: ListProps) {
   const all = visibleExercises(snapshot);
   const wanted = query.trim().toLowerCase();
   const shown = all.filter((exercise) => exercise.name.toLowerCase().includes(wanted));
@@ -61,6 +63,7 @@ export function ExerciseList({ snapshot, query, onQueryChange, selectedId, wide 
           <SbButton label={words.newExercise} iconStart="plus" onClick={newExercise} />
         </SbBox>
       }
+      sticky={sticky}
       className="grow-[999] basis-[30rem]"
     >
       {rows}
@@ -105,10 +108,14 @@ function Row({ snapshot, exercise, selected, wide }: RowProps) {
       end={
         wide && (
           <SbBox direction="row" gap="md">
-            <SbText variant="body" tone="description" truncate className="w-28">
-              {words.equipmentNames[exercise.equipment]}
-            </SbText>
-            <SbText variant="body" tone="description" truncate className="w-36">
+            <SbBox direction="row" gap="xs" align="center" className="w-32 text-sb-description">
+              <SbIcon name={exercise.equipment} />
+              <SbText variant="body" tone="inherit" truncate>
+                {words.equipmentNames[exercise.equipment]}
+              </SbText>
+            </SbBox>
+            {/* Two lines, so a list of routines shows whole. */}
+            <SbText variant="body" tone="description" className="line-clamp-2 w-32">
               {used ?? words.notInRoutine}
             </SbText>
           </SbBox>

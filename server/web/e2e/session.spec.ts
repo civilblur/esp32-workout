@@ -522,7 +522,7 @@ test('the pill leads back to the session from Stats', async () => {
   await page.getByRole('button', { name: new RegExp(`^(${anyState.join('|')})$`) }).click();
   // Its words up to the weight, whatever that is.
   const [load] = words.dumbbell.open('|').split('|');
-  await page.getByRole('button', { name: new RegExp(`^${load}`) }).click();
+  await page.getByRole('button', { name: new RegExp(`^${(load ?? '').replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).click();
   await expect(page.getByRole('dialog', { name: words.dumbbell.label })).toBeVisible();
   await shot('dumbbell');
   await page.keyboard.press('Escape');

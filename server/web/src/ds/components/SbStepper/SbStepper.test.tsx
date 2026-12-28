@@ -126,14 +126,16 @@ test('a visible label can name the value', () => {
 });
 
 // jsdom lays nothing out: this pins the structure and the two rules that place the text.
-test('the value is centred with the buttons, the number and its unit on one baseline', () => {
+test('the value is centred with the buttons; the unit is read out, not shown (it is in the label)', () => {
   render(<SbStepper {...words} value={4} min={1} max={7} unit="days" onValueChange={() => {}} />);
   const value = screen.getByRole('spinbutton');
   const text = value.firstElementChild!;
   expect(value.children).toHaveLength(1);
   expect(text).toHaveAttribute('data-part', 'text');
-  expect(text).toHaveClass('flex', 'items-baseline');
-  expect(text).toHaveTextContent('4days');
+  expect(text).toHaveTextContent(/^4$/);
+  expect(value).toHaveAttribute('aria-valuetext', '4 days');
+  // One size whatever the number's length.
+  expect(text.querySelectorAll('[data-component="SbText"]')).toHaveLength(1);
   const css = readFileSync(join(import.meta.dirname, 'SbStepper.css'), 'utf8');
   const rule = /\[data-part="value"\] \{([^}]*)\}/.exec(css)![1];
   expect(rule).toContain('align-items: center;');

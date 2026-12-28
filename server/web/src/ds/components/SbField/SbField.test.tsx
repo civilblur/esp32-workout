@@ -52,26 +52,13 @@ test('an error marks the input invalid and describes it', () => {
   expect(screen.getByRole('alert')).toHaveTextContent('Wrong password');
 });
 
-test('SbField.Select reports the picked value', async () => {
-  const onValueChange = vi.fn();
+test('the label has an id of its own, for a list the control opens', () => {
   render(
     <SbField label="TYPE">
-      <SbField.Select
-        value="push"
-        onValueChange={onValueChange}
-        options={[
-          { value: 'push', label: 'Push' },
-          { value: 'pull', label: 'Pull' },
-          { value: 'legs', label: 'Legs', disabled: true },
-        ]}
-      />
+      <SbField.Input value="" onValueChange={() => {}} />
     </SbField>,
   );
-  const select = screen.getByRole('combobox', { name: 'TYPE' });
-  expect(select).toHaveValue('push');
-  expect(screen.getByRole('option', { name: 'Legs' })).toBeDisabled();
-  await userEvent.selectOptions(select, 'pull');
-  expect(onValueChange).toHaveBeenCalledWith('pull');
+  expect(screen.getByText('TYPE').id).toBe(`${screen.getByLabelText('TYPE').id}-label`);
 });
 
 test('SbField.TextArea reports its text', async () => {

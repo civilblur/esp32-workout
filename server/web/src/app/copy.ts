@@ -332,6 +332,8 @@ export const copy = {
     title: 'EQUIPMENT',
     plates: 'WEIGHT PLATES',
     weight: 'WEIGHT',
+    /** LOAD A DUMBBELL's stepper: its unit in the label. */
+    weightKg: 'WEIGHT (KG)',
     owned: 'OWNED',
     kg: 'KG',
     addPlate: 'ADD PLATE',
@@ -383,16 +385,18 @@ export const copy = {
         ? `One dumbbell: a ${handleKg} kg handle with no plates`
         : `One dumbbell: a ${handleKg} kg handle with ${plates} kg plates on each side, heaviest nearest the grip`,
     drawingList: (first: string, last: string) => `${first} and ${last}`,
-    drawingHandle: 'HANDLE',
+    /** Under the handle's bracket in the drawing: what the grip weighs. */
+    drawingHandleWeight: (kg: string) => `HANDLE ${kg} KG`,
     drawingSide: (kg: string) => `${kg} KG`,
     saveLabel: 'Save the equipment',
   },
   settings: {
     title: 'SETTINGS',
     training: 'TRAINING',
-    weeklyTarget: 'WEEKLY TARGET',
-    reminderAfter: 'REMINDER AFTER',
-    headsUp: 'HEADS-UP',
+    // A stepper's unit is in its label; the value shows only the number (owner 2026-12-27).
+    weeklyTarget: 'WEEKLY TARGET (DAYS)',
+    reminderAfter: 'REMINDER AFTER (DAYS)',
+    headsUp: 'HEADS-UP (DAYS BEFORE)',
     days: (n: number) => (n === 1 ? 'day' : 'days'),
     dayBefore: (n: number) => (n === 1 ? 'day before' : 'days before'),
     off: 'Off',
@@ -405,6 +409,9 @@ export const copy = {
     restAlarm: 'REST ALARM',
     alarms: { off: 'Off', chime: 'Chime', pulse: 'Pulse', bell: 'Bell', triple_beep: 'Triple beep' },
     playAlarm: 'Play the rest alarm',
+    /** GLOSSARY "Alarm stops after": how long every rest alarm rings. */
+    alarmStopsAfter: 'ALARM STOPS AFTER',
+    alarmStops: { 5: '5 s', 10: '10 s', 30: '30 s', 0: 'Never' },
     /** An action of DEVICES or ACCOUNTS that the server failed. */
     failed: 'That did not work. Try again.',
     devices: 'DEVICES',
@@ -483,7 +490,8 @@ export const copy = {
       `${name}${tag ? `, ${tag}` : ''}, ${done} of ${sets} sets${shown ? ', shown' : ''}`,
     setOf: (n: number, m: number) => `SET ${n} OF ${m}`,
     setExtra: (n: number) => `SET ${n}`,
-    weight: 'WEIGHT',
+    /** A weight stepper's label: the unit is here, the value shows only the number (owner 2026-12-27). */
+    weight: 'WEIGHT (KG)',
     reps: 'REPS',
     kg: 'kg',
     lowerWeight: 'Lower weight',
@@ -493,6 +501,9 @@ export const copy = {
     logSet: (n: number) => `LOG SET ${n}`,
     moreForSet: 'More for this set',
     undoSet: (n: number) => `UNDO SET ${n}`,
+    /** The undo item when the exercise has no set to undo: greyed, with `nothingToUndo` under it. */
+    undoSetNone: 'UNDO SET',
+    nothingToUndo: 'No set of this exercise logged yet',
     undoSetLabel: (n: number, detail: string) => `Undo set ${n}, ${detail}`,
     setDetail: (kg: string, reps: number) => `${kg} kg × ${reps}`,
     addMinute: '+1 MIN',
@@ -501,7 +512,6 @@ export const copy = {
       `${spokenTime(leftS)} until set ${set}, of a ${spokenRest(totalS)} rest`,
     restOver: (overS: number, set: number) => `Rest over ${spokenTime(overS)} ago, set ${set} is up`,
     tapForAlarm: 'Tap anywhere to hear the rest alarm.',
-    screenMaySleep: 'The screen may sleep. Open the app at its https:// address to keep it on.',
     notKeptOffline: "This browser can't keep sets while offline.",
     howTo: {
       open: (name: string) => `How to do ${name.toLowerCase()}: picture, note and steps`,
@@ -515,12 +525,15 @@ export const copy = {
     },
     dumbbell: {
       // Starts with the button's visible word (WCAG 2.5.3, ruling R15).
-      open: (kg: string) => `Weight, show how to load the dumbbell for ${kg} kg`,
+      open: (kg: string) => `Weight (kg), show how to load the dumbbell for ${kg} kg`,
+      /** The dumbbell button beside the exercise's how-to button. */
+      show: (name: string, kg: string) => `Show how to load the dumbbell for ${name}, ${kg} kg`,
       label: 'Dumbbell load',
       close: 'Close the dumbbell load',
       title: 'DUMBBELL LOAD',
-      entered: 'ENTERED',
-      loaded: 'LOADED',
+      entered: 'ENTERED (KG)',
+      // ENTERED's twin under it: the unit in the label as the stepper's (owner 2026-12-27).
+      loaded: 'LOADED (KG)',
       unit: 'KG',
       eachSide: (side: string, plates: string) => `EACH SIDE ${side} KG: ${plates}`,
       eachSideBare: (side: string) => `EACH SIDE ${side} KG`,

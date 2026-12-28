@@ -34,6 +34,11 @@ const PHONE_EDGE = 100;
 const COLLAR_OFFSET = 24;
 /** The sleeves' lines start under the inner collars, so a line that stretches never shows its inner end. */
 const LEFT_INNER = 196;
+/** The grip between the inner collars, and its bracket's line and label under it. */
+const GRIP_START = 200;
+const GRIP_END = 320;
+const HANDLE_BRACKET_Y = 124;
+const HANDLE_LABEL_Y = 140;
 const RIGHT_INNER = WIDTH - LEFT_INNER;
 
 const line = (fill: string) => ({ className: `${fill} stroke-sb-on-surface`, strokeWidth: 1 });
@@ -186,6 +191,7 @@ export function DumbbellDrawing({ handleG, sidePlatesG, cropped = false }: Dumbb
         ))}
       {outer !== null && (
         <path
+          data-part="side-brackets"
           d={`M${outer} 32v-4h${LEFT_COLLAR - outer}v4M${RIGHT_COLLAR} 32v-4h${LEFT_COLLAR - outer}v4`}
           fill="none"
           strokeWidth={1}
@@ -241,17 +247,28 @@ export function DumbbellDrawing({ handleG, sidePlatesG, cropped = false }: Dumbb
           );
         }),
       )}
-      <text
-        x={260}
-        y={132}
-        textAnchor="middle"
-        fontSize={12}
-        fontWeight={500}
-        letterSpacing={1.7}
-        className="fill-sb-description"
-      >
-        {words.drawingHandle}
-      </text>
+      {/* The handle's bracket: under the grip, from inner collar to inner collar, its ticks pointing up at it, as the
+          side brackets point at their plates; its label says what the handle weighs. Clear of the plates, which stay
+          outside the collars however they move. */}
+      <g data-part="handle-bracket">
+        <path
+          d={`M${GRIP_START} ${HANDLE_BRACKET_Y - 4}v4h${GRIP_END - GRIP_START}v-4`}
+          fill="none"
+          strokeWidth={1}
+          className="stroke-sb-outline"
+        />
+        <text
+          x={WIDTH / 2}
+          y={HANDLE_LABEL_Y}
+          textAnchor="middle"
+          fontSize={12}
+          fontWeight={500}
+          letterSpacing={1.7}
+          className="fill-sb-description"
+        >
+          {words.drawingHandleWeight(formatKg(handleG))}
+        </text>
+      </g>
     </svg>
   );
 }

@@ -186,8 +186,13 @@ short step into its section's fade),
 
 **Containers:** `sb-shell`: the app shell's width; shells pad more from 600 px of it.
 
-**Field parts:** `control` (the input, select or text area), `select` (the select and its chevron), `content`, `value`
-and `body`, `header`, `title` (a row's and a card's regions).
+**Field parts:** `control` (the input, text area or select's field), `content`, `value` and `body`, `header`, `title`
+(a row's and a card's regions).
+
+**Select** (`SbSelect`): parts `control` (the field), `start` (an option's free slot before its label, in its row and,
+chosen, in the field), `value` (the chosen label), `chevron`, `popover` (the list under the field), `sheet` (the
+phone's layer), `header`, `option` (a row); `active` (`data-active`: the row the keys or the pointer moved to), `size`
+(`data-size`: `md` popover rows, `lg` sheet rows). Option field `start` (`SbOptionItem`).
 
 **Composite parts:** `segment` (one of a segmented switch), `row`, `primary`, `action` (a stacked table row's).
 
@@ -196,6 +201,8 @@ part), `divider`, `trigger` (the chevron part) and `menu` (the menu above it); `
 Icons `chevronUp`, `chevronDown` (the chevron part shut and open) and `undo`.
 
 **Session form's icons:** `note` (the how-to button) and `dumbbell` (WEIGHT's button on a dumbbell exercise).
+
+**Equipment icons:** `dumbbell`, `barbell`, `bodyweight`, `machine`: the equipment's kinds (`EQUIPMENT`).
 
 **Parts:** `frame` (a cut surface's line layer), `face` (the layer 1 px inside it). **Regions of a scroller:**
 `viewport` (the element that scrolls; `viewportRef`).
@@ -252,4 +259,5 @@ Parts: `area`, `area-start`, `area-end`, `fill-start`, `fill-end`, `grid`, `base
 **Data shapes:** `Sb{Noun}Item`.
 
 **States:** `disabled`, `loading`, `busy` (`SbConfirm`: its action is running), `active`, `selected`, `dimmed`,
-`required`, `readOnly`, `interactive`, `truncate` (one line, cut with an ellipsis), `tabular` (digits of equal width).
+`required`, `readOnly`, `interactive`, `truncate` (one line, cut with an ellipsis), `tabular` (digits of equal width),
+`sticky` (`SbCard`: its header stays at the top of its scroller while the body scrolls under it).

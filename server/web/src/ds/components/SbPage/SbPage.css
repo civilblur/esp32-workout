@@ -215,6 +215,12 @@
     min-height: 0;
   }
 
+  /* Wide, a full page's content is panes that each scroll (a list beside its editor): they run to the window's bottom
+     edge, their content keeping its own room under its end. */
+  [data-component="SbPage"][data-height="full"][data-width="wide"] > [data-part="body"] {
+    padding-bottom: 0;
+  }
+
   [data-component="SbPage"][data-height="full"] [data-part="column"] {
     flex: 1;
     width: 100%;

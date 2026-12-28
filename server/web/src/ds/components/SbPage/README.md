@@ -23,7 +23,8 @@ A page: its level 1 heading, header and padding. Layer: layouts. Put it in `SbAp
   read-out name where its label is not enough.
 - `height="full"`: the page takes the room its parent flex column leaves (the app's frame is one as high as the shell's
   scroller, with the server banner under the page) and its column is a flex column, so a section with `grow` takes the
-  room left (the session page's list over its form on a phone). `bodyPy` (medium and phone): the body's
+  room left (the session page's list over its form on a phone). Wide, its body has no bottom padding: the content is
+  panes that each scroll to the window's bottom edge (a list beside its editor, RESPONSIVE.md "One scroll per page"). `bodyPy` (medium and phone): the body's
   padding above and below; `none` puts the content against the top bar.
 - The shell's `pill` ends the top bar (at most 12rem, a long `label` cut before its last `·`; under 600 px its `shortLabel` where the bar has `back` or
   `actions`, and a `titlePlacement="bar"` title is centred in the room left). `hidePill` leaves it out.

@@ -58,7 +58,6 @@ export { SbField } from './components/SbField/SbField';
 export type {
   SbFieldInputProps,
   SbFieldProps,
-  SbFieldSelectProps,
   SbFieldTextAreaProps,
   SbOptionItem,
 } from './components/SbField/SbField';
@@ -78,6 +77,8 @@ export { SbLayer } from './components/SbLayer/SbLayer';
 export type { SbLayerProps } from './components/SbLayer/SbLayer';
 export { SbPointChart } from './components/SbPointChart/SbPointChart';
 export type { SbChartPoint, SbPointChartProps } from './components/SbPointChart/SbPointChart';
+export { SbSelect } from './components/SbSelect/SbSelect';
+export type { SbSelectProps } from './components/SbSelect/SbSelect';
 export { SbSegmented } from './components/SbSegmented/SbSegmented';
 export type { SbSegmentedProps } from './components/SbSegmented/SbSegmented';
 export { SbSplitButton } from './components/SbSplitButton/SbSplitButton';

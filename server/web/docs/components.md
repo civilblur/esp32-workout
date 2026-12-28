@@ -18,10 +18,11 @@ The layer of each is declared in its examples file and checked; a README in its 
 | `SbBadge` | elements | The outlined tag | yes |
 | `SbCard` | shells | The padded section: heading, line, action, content | yes |
 | `SbListRow` | shells | A list row: its slots; static, button or link | yes |
-| `SbField` | shells | Field chrome: label, input, select, text area, description, error | yes |
+| `SbField` | shells | Field chrome: label, input, text area, description, error | yes |
 | `SbReadout` | shells | A label over a big number | yes |
 | `SbActionGroup` | shells | A wrapping row of actions | yes |
 | `SbStepper` | composites | A number with − and +: bounds, keys, `spinbutton` | yes |
+| `SbSelect` | composites | One of a list in a field: a popover under it, a sheet on a phone; the list box keys | yes |
 | `SbSegmented` | composites | One of a few, side by side: a native radio group | yes |
 | `SbSplitButton` | composites | The main action and a chevron that opens a menu of the rarer ones above it | yes |
 | `SbLayer` | composites | The layer: modal dialog, header with ×, scrolling body, footer | yes |

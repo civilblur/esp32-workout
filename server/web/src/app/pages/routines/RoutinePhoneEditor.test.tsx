@@ -4,6 +4,7 @@ import { ApiError, type ApiClient } from '../../../api/client';
 import type { WebWrite } from '../../../api/types';
 import { copy } from '../../copy';
 import { dragBy, idOf, open } from './pageTest';
+import { pick } from '../../../../test/select';
 
 const words = copy.routines;
 const B = idOf('routine', 'Routine B');
@@ -93,7 +94,7 @@ test('a row turns into its input in place, and back', async () => {
   await user.clear(screen.getByRole('textbox', { name: words.rowShort }));
   await user.tab();
   await user.click(press(words.changeType('Full body')));
-  await user.selectOptions(screen.getByRole('combobox', { name: words.rowType }), 'Legs');
+  await pick(user, screen.getByRole('combobox', { name: words.rowType }), 'Legs');
   await user.tab();
   expect(press(words.changeType('Legs'))).toBeInTheDocument();
   expect(screen.getByRole('status')).toHaveTextContent(copy.unsaved);

@@ -172,14 +172,10 @@ function Figure({ label, weightG, accent }: { label: string; weightG: number; ac
       <SbText variant="label" tone="description">
         {label}
       </SbText>
-      <SbBox direction="row" gap="2xs" align="baseline" className="tabular-nums">
-        <SbText variant="display" size="2xl" tone={accent ? 'accent' : 'default'}>
-          {formatKg(weightG)}
-        </SbText>
-        <SbText variant="body" tone="description">
-          {words.unit}
-        </SbText>
-      </SbBox>
+      {/* The unit is in the label, as ENTERED's above it. */}
+      <SbText variant="display" size="2xl" tone={accent ? 'accent' : 'default'} className="tabular-nums">
+        {formatKg(weightG)}
+      </SbText>
     </SbBox>
   );
 }

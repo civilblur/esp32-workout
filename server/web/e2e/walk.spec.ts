@@ -556,9 +556,11 @@ test("a routine's exercises are reordered by dragging", async () => {
 test('a drag near the edge scrolls the page, and a cancel puts the row back', async () => {
   const routine = await stored((each) => each.kind === 'routine' && !each.hidden && each.data.name === 'Routine B');
   const before = routine.data.items;
-  const scroller = page.locator('main[data-part="content"] > [data-component="SbScroll"]');
-  const scrolled = () => scroller.evaluate((element) => (element as unknown as { scrollTop: number }).scrollTop);
   await expect(heading(routine.data.name as string)).toBeVisible();
+  // Side by side, the list has its own pane, and that is what scrolls; else the page.
+  const pane = page.locator('[data-pane="start"]');
+  const scroller = (await pane.count()) > 0 ? pane : page.locator('main[data-part="content"] > [data-component="SbScroll"]');
+  const scrolled = () => scroller.evaluate((element) => (element as unknown as { scrollTop: number }).scrollTop);
   if (phone) await button(copy.routines.reorder).click();
   await scroller.evaluate((element) => {
     (element as unknown as { scrollTop: number }).scrollTop = 0;

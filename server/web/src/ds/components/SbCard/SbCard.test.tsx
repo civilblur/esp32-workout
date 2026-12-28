@@ -58,3 +58,15 @@ test("bodyPy 'none' runs a card's rows to its own lines, which replace the rows'
   expect(css).toMatch(/li:first-child > \[data-component="SbListRow"\] \{\s*border-top-width: 0;/);
   expect(css).toMatch(/li:last-child > \[data-component="SbListRow"\] \{\s*border-bottom-width: 0;/);
 });
+
+test('sticky: the header stays at the top of the scroller, opaque, while the body scrolls under it', () => {
+  const { container } = render(
+    <SbCard title="Exercises" sticky>
+      rows
+    </SbCard>,
+  );
+  expect(container.firstElementChild).toHaveAttribute('data-sticky', 'true');
+  const css = readFileSync(join(import.meta.dirname, 'SbCard.css'), 'utf8');
+  expect(css).toMatch(/\[data-sticky\][^{]*\[data-part="header"\] \{\s+position: sticky;\s+top: 0;/);
+  expect(css).toContain('background-color: rgb(var(--sb-color-surface));');
+});

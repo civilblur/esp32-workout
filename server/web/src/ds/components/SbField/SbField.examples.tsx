@@ -5,23 +5,13 @@ import { SbField } from './SbField';
 
 export const layer: SbComponentLayer = 'shells';
 
-const types = [
-  { value: 'full_body', label: 'Full body' },
-  { value: 'push', label: 'Push' },
-  { value: 'pull', label: 'Pull', disabled: true },
-];
-
 function Form({ disabled }: { disabled?: boolean }) {
   const [name, setName] = useState('Routine B');
-  const [type, setType] = useState('push');
   const [note, setNote] = useState('');
   return (
     <SbBox direction="column" gap="md" maxWidth="layer">
       <SbField label="Name">
         <SbField.Input value={name} onValueChange={setName} disabled={disabled} />
-      </SbField>
-      <SbField label="Type" description="What the routine trains">
-        <SbField.Select value={type} onValueChange={setType} options={types} disabled={disabled} />
       </SbField>
       <SbField label="Note">
         <SbField.TextArea value={note} onValueChange={setNote} placeholder="Cues, setup" disabled={disabled} />
@@ -31,7 +21,7 @@ function Form({ disabled }: { disabled?: boolean }) {
 }
 
 export const examples: SbExample[] = [
-  { name: 'input, select, text area', render: () => <Form /> },
+  { name: 'input, text area', render: () => <Form /> },
   { name: 'disabled', render: () => <Form disabled /> },
   {
     name: 'error, and a hidden label',

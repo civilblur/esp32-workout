@@ -49,15 +49,38 @@ const RECIPES: Record<RestAlarm, Tone[]> = {
   triple_beep: [0, 0.2, 0.4].map((at): Tone => ({ wave: 'square', hz: 880, at, lasts: 0.1, gain: 0.15 })),
 };
 
+/** How long one sound of the alarm lasts, in seconds. */
+const lengthOf = (kind: RestAlarm) => Math.max(0, ...RECIPES[kind].map((tone) => tone.at + tone.lasts));
+
+/** The pause between one sound of a ringing alarm and the next. */
+const RING_GAP_S = 0.8;
+
+/** A ringing alarm's sound starts again this many seconds after it last started. */
+export const ringPeriodS = (kind: RestAlarm) => Math.round((lengthOf(kind) + RING_GAP_S) * 1000) / 1000;
+
+/** The sound once, now (Settings' play button). */
 export function playRestAlarm(kind: RestAlarm, ctx: AudioLike): void {
   scheduleRestAlarm(kind, ctx, 0);
 }
 
-/** The alarm `inS` seconds from now on the audio clock. Returns what stops its tones, sounding or still to come. */
-export function scheduleRestAlarm(kind: RestAlarm, ctx: AudioLike, inS: number): () => void {
-  const oscillators = RECIPES[kind].map((tone) => {
-    const from = ctx.currentTime + inS + tone.at;
-    const to = from + tone.lasts;
+/**
+ * The alarm `inS` seconds from now on the audio clock, ringing for `forS` seconds: its sound again and again
+ * (`ringPeriodS` apart), the last one cut at that end. Without `forS`, the sound once. Returns what stops its tones,
+ * sounding or still to come.
+ */
+export function scheduleRestAlarm(kind: RestAlarm, ctx: AudioLike, inS: number, forS = lengthOf(kind)): () => void {
+  const start = ctx.currentTime + inS;
+  const end = start + forS;
+  const period = ringPeriodS(kind);
+  const tones: { tone: Tone; from: number }[] = [];
+  for (let k = 0; k * period < forS; k++) {
+    for (const tone of RECIPES[kind]) {
+      const from = start + k * period + tone.at;
+      if (from < end) tones.push({ tone, from });
+    }
+  }
+  const oscillators = tones.map(({ tone, from }) => {
+    const to = Math.min(from + tone.lasts, end);
     const oscillator = ctx.createOscillator();
     const envelope = ctx.createGain();
     oscillator.type = tone.wave;

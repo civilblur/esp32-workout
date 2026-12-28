@@ -265,3 +265,10 @@ test('a long name in the pill is cut before its last dot: the variant is always 
   expect(variant).toHaveClass('flex-none');
   expect(variant!.textContent).toBe(' ·\u00a0B1');
 });
+
+test("wide, height 'full' leaves the body's foot open: panes inside it run to the window's bottom edge", () => {
+  const css = readFileSync(join(import.meta.dirname, 'SbPage.css'), 'utf8');
+  expect(css).toMatch(
+    /\[data-component="SbPage"\]\[data-height="full"\]\[data-width="wide"\] > \[data-part="body"\] \{\s+padding-bottom: 0;/,
+  );
+});

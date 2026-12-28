@@ -6,6 +6,7 @@ import { copy } from '../../copy';
 import { setTestWidth } from '../../../../test/setup';
 import { dragBy, grab, idOf, open } from './pageTest';
 import { seedRecords } from '../../../../test/snapshot';
+import { optionNames, pick } from '../../../../test/select';
 
 const words = copy.routines;
 const A = idOf('routine', 'Routine A');
@@ -60,6 +61,26 @@ test('shows the routine in session order, the variant at its place', async () =>
   expect(save()).toBeDisabled();
   // The title's icon comes first and names everything this session trains.
   expect(screen.getAllByRole('img', { name: /^Trains / })[0]).toHaveAccessibleName(/^Trains Back, Shoulders, /);
+});
+
+test('wide side by side, the routine and its selected exercise are panes; the page holds still', async () => {
+  const { user } = await openB();
+  expect(document.querySelector('[data-component="SbPage"]')).toHaveAttribute('data-height', 'full');
+  const [start, end] = [...document.querySelectorAll<HTMLElement>('[data-pane]')];
+  // The rotation and DELETE ROUTINE are the routine's: in its pane, under the rows.
+  expect(start).toContainElement(screen.getByRole('region', { name: words.rotation }));
+  expect(start).toContainElement(screen.getByRole('button', { name: words.deleteRoutine }));
+  expect(end).toContainElement(screen.getByRole('region', { name: words.selected }));
+  let top = 300;
+  Object.defineProperty(end!, 'scrollTop', { get: () => top, set: (value: number) => (top = value) });
+  await user.click(screen.getByRole('button', { name: /^Shoulder press/ }));
+  expect(top).toBe(0);
+});
+
+test('at 920 px, a panel: no panes, and the rotation still under the rows', async () => {
+  await open(`/routines/${B}`, 920);
+  expect(document.querySelector('[data-pane]')).toBeNull();
+  expect(screen.getByRole('region', { name: words.rotation })).toBeInTheDocument();
 });
 
 test('changing sets marks the page unsaved and SAVE writes it', async () => {
@@ -364,13 +385,13 @@ test('the selected exercise is edited for every routine, saved with the routine'
   expect(panel()).toHaveTextContent('Shoulder press');
   expect(panel()).toHaveTextContent(words.appliesEverywhere);
   const equipment = within(panel()).getByRole('combobox', { name: copy.exercises.equipment });
-  expect(within(equipment).getAllByRole('option').map((o) => o.textContent)).toEqual([
+  expect(await optionNames(user, equipment)).toEqual([
     'Dumbbell, default handle',
     'Barbell',
     'Bodyweight',
     'Machine',
   ]);
-  await user.selectOptions(equipment, 'Barbell');
+  await pick(user, equipment, 'Barbell');
   await user.click(within(panel()).getByRole('button', { name: 'Chest' }));
   await user.type(within(panel()).getByRole('textbox', { name: copy.exercises.note }), ' Slow.');
   await user.click(save());
@@ -553,7 +574,7 @@ test('the rotation layer removes and adds routines', async () => {
   await user.click(screen.getByRole('button', { name: words.editRotation }));
   const dialog = within(screen.getByRole('dialog'));
   await user.click(dialog.getByRole('button', { name: words.removeLabel('Routine A') }));
-  await user.selectOptions(dialog.getByRole('combobox', { name: words.addToRotation }), 'Routine A');
+  await pick(user, dialog.getByRole('combobox', { name: words.addToRotation }), 'Routine A');
   await user.click(dialog.getByRole('button', { name: words.removeLabel('Routine B') }));
   await user.click(dialog.getByRole('button', { name: words.rotationSave }));
   expect(written(api)[0]![0]!.data).toEqual({ routine_ids: [A] });

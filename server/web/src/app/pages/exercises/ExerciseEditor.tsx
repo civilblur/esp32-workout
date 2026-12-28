@@ -67,7 +67,7 @@ function Form({ snapshot, draft, record, errors, problem, onChange, onDelete, wi
     </Group>
   );
   const equipment = (
-    <EquipmentField draft={draft} onChange={onChange} snapshot={snapshot} className={wide ? 'grow-[2] basis-48' : undefined} />
+    <EquipmentField draft={draft} onChange={onChange} snapshot={snapshot} className={wide ? 'grow-[2] basis-64' : undefined} />
   );
 
   return (
