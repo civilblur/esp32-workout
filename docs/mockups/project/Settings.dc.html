@@ -91,7 +91,7 @@ class Component extends DCLogic {
     // With a reference light the Brightness row reads Follows light; with no presence sensor, Presence sensor reads Off.
     const followsNoSensor = (this.props.ha ?? 'connected') === 'light follow, no sensor';
     // Rest alarm on Home Assistant: Off, Notify or Speaker (dim); with a target missing, what is missing in warn
-    // (No voice, No Music player, No Notify action; Speaker missing both: No Music player).
+    // (No voice, No Media player, No Notify action; Speaker missing both: No Media player).
     const noVoice = (this.props.ha ?? 'connected') === 'rest alarm, no voice';
     const restAlarm = link('Rest alarm on Home Assistant', noVoice ? 'No voice' : 'Speaker', 'Change the rest alarm on Home Assistant, now ' + (noVoice ? 'Speaker, no voice' : 'Speaker'));
     restAlarm.color = noVoice ? c.warn : c.dim;
@@ -116,7 +116,7 @@ class Component extends DCLogic {
         seg('Theme', ['DARK', 'LIGHT'], dark ? 'DARK' : 'LIGHT') ] },
       { label: 'HOME ASSISTANT', rows: [
         link('Notify', 'Phone'),
-        link('Music player', 'Living room speaker'),
+        link('Media player', 'Living room speaker'),
         link('Trigger buttons', (this.props.ha ?? 'connected') === 'no trigger buttons' ? 'None yet' : '2 buttons'),
         restAlarm ] },
       { label: 'CONNECTIONS', rows: [

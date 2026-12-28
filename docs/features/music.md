@@ -11,7 +11,7 @@ The MUSIC tab and the session screen's media bar. Terms: GLOSSARY "Media bar", "
   the WORKOUT MUSIC button (the trigger button marked workout music; none marked, no button).
 - Both are shells over the media port. On the device the port is Home Assistant's media player
   (`home_assistant::HaMediaSource`, the player from the `ha_settings` record, chosen in Settings → HOME ASSISTANT →
-  `Music player`): without a player the controls are off, without times or a volume number, and the song's place says
+  `Media player`): without a player the controls are off, without times or a volume number, and the song's place says
   why (`home_assistant::to_media_off`): no player chosen `Music controls come with Home Assistant`; logged out `Log in
   to Home Assistant first`; unreachable `Can't reach Home Assistant` (warn); connecting `Connecting`; connected but
   the player not reported or unavailable `Unavailable`. A safe start has no player (`media::NoMediaSource`).

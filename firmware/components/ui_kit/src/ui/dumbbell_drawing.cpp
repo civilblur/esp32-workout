@@ -31,6 +31,12 @@ constexpr int32_t kLabelY = 99;    // px: under the highest plate
 constexpr int32_t kLabelGap = 4;   // px, between two weights
 constexpr int32_t kHeight = kLabelY + 17;
 constexpr int32_t kDashPx = 3, kDashGapPx = 2;
+// The handle bracket (DESIGN-LANGUAGE "Motion", the web's twin): under the grip from inner collar to inner collar,
+// its ticks pointing up at it, its words under it. Between the sides' plates, which never come inside the collars,
+// and above the plates' weights; px.
+constexpr int32_t kHandleBracketY = 68;  // its line; the inner collars end at 60
+constexpr int32_t kBracketTickPx = 4;
+constexpr int32_t kHandleLabelY = 72;  // its words, 16 high: clear of the weights at kLabelY
 
 constexpr int32_t kArrowW = 24, kArrowH = 48;
 
@@ -66,11 +72,13 @@ int32_t get_label_width(const std::string& words) {
   return lv_text_get_width(words.c_str(), static_cast<uint32_t>(words.size()), &font_label, 0);
 }
 
-// A weight centred under centre_px, without the label role's tracking: the plates stand close.
-void add_label(lv_obj_t* drawing, const std::string& words, int32_t centre_px, Tone tone) {
-  lv_obj_t* label = text(drawing, Role::label, words, tone);
+// The handle bracket's words, centred under the grip, without the label role's tracking (as the weights): with it,
+// HANDLE 12.75 KG would be wider than the room between the plates.
+lv_obj_t* add_handle_label(lv_obj_t* drawing, const std::string& words) {
+  lv_obj_t* label = text(drawing, Role::label, words);
   lv_obj_set_style_text_letter_space(label, 0, 0);
-  lv_obj_set_pos(label, centre_px - get_label_width(words) / 2, kLabelY);
+  lv_obj_align(label, LV_ALIGN_TOP_MID, 0, kHandleLabelY);
+  return label;
 }
 
 struct PlatePlace {
@@ -168,6 +176,25 @@ void draw_part(lv_layer_t* layer, const Part& part, lv_point_t origin) {
   draw(area.x2, area.y1, area.x2, area.y2 + 1);
 }
 
+// The handle bracket's line: from the grip's left end to its right, a tick up at each end.
+void draw_handle_bracket(lv_layer_t* layer, lv_point_t origin) {
+  lv_draw_line_dsc_t line;
+  lv_draw_line_dsc_init(&line);
+  line.color = kColorSecondaryLabel;  // as its words: the separator colour is too faint to tie them to the grip
+  line.width = kSeparatorPx;
+  const int32_t left = origin.x + to_px(kGripX), right = origin.x + to_px(kGripX + kGripW) - 1;
+  const int32_t y = origin.y + kHandleBracketY, top = y - kBracketTickPx;
+  const auto draw = [layer, &line](int32_t x1, int32_t y1, int32_t x2, int32_t y2) {
+    line.p1 = {static_cast<lv_value_precise_t>(x1), static_cast<lv_value_precise_t>(y1)};
+    line.p2 = {static_cast<lv_value_precise_t>(x2), static_cast<lv_value_precise_t>(y2)};
+    lv_draw_line(layer, &line);
+  };
+  // An end is one past the last pixel, as draw_part's dashes.
+  draw(left, top, left, y + 1);
+  draw(left, y, right + 1, y);
+  draw(right, top, right, y + 1);
+}
+
 // A plate's weight under it, centred on centre_px, without the label role's tracking (the plates stand close).
 void draw_weight(lv_layer_t* layer, const std::string& words, int32_t centre_px, Tone tone, int32_t opa,
                  lv_point_t origin) {
@@ -195,6 +222,7 @@ struct Drawing {
   std::vector<PlateTarget> plates;  // where the last load puts them
   int32_t end_x = 0;
   std::map<int32_t, std::string> words;
+  lv_obj_t* handle_label = nullptr;  // the handle bracket's words
 };
 
 void draw(lv_obj_t* obj, Drawing& drawing, lv_layer_t* layer) {
@@ -220,6 +248,7 @@ void draw(lv_obj_t* obj, Drawing& drawing, lv_layer_t* layer) {
   }
   draw_both(make_part(frame.end_x, kEndCollarW, kEndCollarH, PartLook::solid));
   draw_both(make_part(collar_x, kInnerCollarW, kInnerCollarH, PartLook::solid));
+  draw_handle_bracket(layer, origin);
   for (const PlateFrame& plate : frame.plates) {
     if (plate.label_opa <= 0) continue;
     const auto words = drawing.words.find(plate.weight_g);
@@ -284,7 +313,7 @@ lv_obj_t* make_dumbbell_drawing(lv_obj_t* parent, const DumbbellSpec& spec) {
   drawing->frame.plates.reserve(targets.plates.size() * 2 + 8);
   drawing->plates = targets.plates;
   drawing->end_x = targets.end_x;
-  add_label(obj, spec.handle_label, kWidth / 2, Tone::normal);
+  drawing->handle_label = add_handle_label(obj, spec.handle_label);
   lv_obj_set_user_data(obj, drawing.get());  // update_dumbbell_drawing's; the handler keeps it
   internal::on_event(obj, LV_EVENT_DRAW_MAIN_END,
                      [obj, drawing](lv_event_t* e) { draw(obj, *drawing, lv_event_get_layer(e)); });
@@ -294,6 +323,7 @@ lv_obj_t* make_dumbbell_drawing(lv_obj_t* parent, const DumbbellSpec& spec) {
 void update_dumbbell_drawing(lv_obj_t* obj, const DumbbellSpec& spec) {
   auto* drawing = static_cast<Drawing*>(lv_obj_get_user_data(obj));
   if (drawing == nullptr) return;
+  if (spec.handle_label != drawing->spec.handle_label) set_text(drawing->handle_label, spec.handle_label);
   drawing->spec = spec;
   for (const DumbbellPlate& plate : spec.side) drawing->words[plate.weight_g] = plate.label;
   const Targets targets = make_targets(spec);

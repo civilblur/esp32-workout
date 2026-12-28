@@ -1,7 +1,7 @@
 #pragma once
 // Opens Home Assistant's entity picker for one of the app's controllers (internal to the app slice): SETTINGS'
-// Notify and Music player, the Screen settings pages' sensor and light, a trigger button's RUNS. Nothing it was handed
-// runs once the controller is gone (its `alive`). Runs on the main loop.
+// Notify action and Media player, the Screen settings pages' sensor and light, a trigger button's RUNS. Nothing it
+// was handed runs once the controller is gone (its `alive`). Runs on the main loop.
 #include <functional>
 #include <memory>
 #include <optional>

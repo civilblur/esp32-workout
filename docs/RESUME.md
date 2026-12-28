@@ -1,14 +1,39 @@
 # Resume point
 
-Updated 2026-12-28: **plan 6d (real-time sync) is merged and live** (merge 5874b88, pushed as 4e6812a): a changes
-channel on server, board and web; the board's clock takes the server's time first. **Plan 6c (Home Assistant on the board) is merged** (see "Plan 6c" below); board flash and walk follow.
-**Plan 6e (Home Assistant on the web) is built and reviewed** on `plan-6e-web-ha`, not merged (see "Plan 6e" below).
-**Next:** plan 6e's checkpoint and merge, then the final walk.
+Updated 2026-12-28: **plan 6c (Home Assistant on the board) and web batch 2 are merged and live**; plan 6d
+(real-time sync, merge 5874b88) too.
 
-- Server: image `sibyl-workoutd:5874b88` runs as `:local`.
-- Board: flashed with main 4e6812a on 2026-12-28: 0 crashes, `changes channel: open`, `clock: synced (workout server)`,
-  Home Assistant auth ok. Memory at 30 s: internal free 116955, lowest 111891 (floor 100 KB met); after 10 min lowest
-  112195.
+- **Plan 6c:** merge 35ff12a; smoke count fix c30cd19 (the seed gained `ha_settings`, 26 records). Merge checks: e2e
+  119/119, docker + SMOKE OK. Its checkpoint at 970c42f: full host suite, sims dark + light 318 scenarios 0 failed,
+  device build, cargo test/clippy/fmt, npm check.
+- Board: flashed with c30cd19: 90 s monitor, 0 crashes, `ha: socket auth ok`, `changes channel: open`, clock synced
+  (sntp, then server). Memory at 60 s: internal lowest 112059 (floor 100 KB met), PSRAM lowest 3944048. 0 secret-like
+  lines.
+- **Web batch 2:** merge dc5b46a. The undo menu always opens, with UNDO SET greyed and "No set of this exercise logged
+  yet". Desktop Exercises and routine editor panes scroll on their own. `SbSelect` popover (sheet on phone) replaces
+  the native selects, with muscle and equipment icons. ALARM STOPS AFTER (`settings.rest_alarm_stop_s`, 5/10/30/Never,
+  same word as the board). `HANDLE 1.25 KG` bracket on the web drawing. The screen-may-sleep line is gone. A dumbbell
+  button on the session form opens DUMBBELL LOAD. Units in stepper labels (WEIGHT (KG) …).
+- Web batch 2 checks: npm check 1336, e2e 123/123, docker + SMOKE OK.
+- Server: image `sibyl-workoutd:dc5b46a` runs as `:local`.
+- 👉 Owner walk on the board for 6c: rest alarm on Home Assistant (the speaker announces with the chosen TTS voice,
+  music pauses and resumes, it stops after ALARM STOPS AFTER), trigger buttons, a notify action, workout music, stats
+  in Home Assistant. Plus the 6d walk below (log a set while the server is down).
+- 👉 Owner look at web batch 2: the session form has two dumbbell buttons (head and beside WEIGHT), drop one? A tap
+  outside does not close DUMBBELL LOAD (× or Escape only). At weight 0, LOADED shows 1.25 without saying the handle
+  alone is heavier (open).
+- 👉 Owner questions from 6c: (a) with the sleep schedule off, a reminder goes out just after local midnight; a morning
+  hour would need a new setting. (b) Undoing a session's only set and logging again counts as a new session, so auto
+  workout music runs again. (c) With ALARM STOPS AFTER = Never in an empty room, the screen still goes dark after 30 s
+  (presence wins).
+- **Plan 6e (Home Assistant on the web) is built and reviewed** on `plan-6e-web-ha`, not merged (see "Plan 6e"
+  below); its checkpoint runs next.
+- **Next:** board follow-up on branch `board-followups` (handle bracket on the board's drawing; Home Assistant labels
+  MEDIA PLAYER / NOTIFY ACTION). Plan 6e on `plan-6e-web-ha` (the server's Home Assistant login from `server/.env`, web
+  Settings → HOME ASSISTANT, the media bar per width). Then the final walk and handover.
+
+6d proofs:
+
 - Proof: renaming Routine A on the web reached the board 0.3 s after save.
 - Proof: server stopped 11 min; the board's sync backoff grew 60→120→300→900 s, the channel retried every 30 s, opened
   as the server came back and pulled 30 s later.
@@ -98,43 +123,34 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   None. 👉 Owner walk on the board: leave the room until the screen goes off and come back (it wakes); restart Home
   Assistant (the screen follows the other rules, never "absent"); pick your own light under Settings → SCREEN →
   Light follow and turn it off and on.
-  Next: plan 6c (music, trigger buttons, settings records, notifications; copy map
-  `docs/superpowers/plans/2026-12-25-home-assistant-copy-map-6c-6e.md` on main).
   👉 Owner, open (`docs/features/display.md` → "For the owner"): light off turns the screen off only at night?; keep
   the light's last level however long Home Assistant is gone?; with Never, a vacant room goes dark after 30 s?;
   `OFF` / `ON` in capitals on the readout?; auto-dim barely visible at 10 % brightness.
 
-## Plan 6c: done on `plan-6c`, not merged
+## Plan 6c: merged (35ff12a)
 
 Ledger `.superpowers/sdd/2026-12-25-home-assistant/progress.md` (rulings R23–R55); `docs/features/music.md`,
-`triggers.md`, `home_assistant.md`, `display.md`. Worktree `/Users/caw/git/esp32-workout-6c`, main merged in up to
-2a9a746. The first start moves 6b's presence sensor, light and reference max from NVS `display` into the
+`triggers.md`, `home_assistant.md`, `display.md`. The first start moves 6b's presence sensor, light and reference max from NVS `display` into the
 `ha_settings` record (never erased from NVS).
 
-Before the merge: the full checks through the test queue (host suite, sim shots, `device.sh build`, `cargo test`,
-`npm run check`), the final whole-branch review, then the board (flash, `monitor 60`, memory floor). Never erase NVS,
-run `erase-user-data` or `journal-init`, or log Home Assistant out on this board.
+On this board never erase NVS, run `erase-user-data` or `journal-init`, or log Home Assistant out.
 
 Owner proofs, on the board:
 
-👉 Settings → HOME ASSISTANT → `Music player`: pick your player, then play from MUSIC.
+👉 Settings → HOME ASSISTANT → `Media player`: pick your player, then play from MUSIC.
 👉 Settings → HOME ASSISTANT → `Trigger buttons`: add the button that runs your workout playlist script, turn its
 `Workout music` on, and run it from the session screen.
-👉 Settings → HOME ASSISTANT → `Notify`: pick the notify action.
+👉 Settings → HOME ASSISTANT → `Notify action`: pick the notify action.
 👉 `Rest alarm on Home Assistant`: pick NOTIFY or SPEAKER (with a voice) and tap SEND TEST.
 👉 Server down (D3): stop it yourself (`docker compose -f server/compose.yaml stop workoutd`), check that music, the
 triggers and the screen still work, then `docker compose -f server/compose.yaml start workoutd`.
 
-For the web batch:
+For plan 6e:
 
-- The web's own rest alarm repeats until a tap or until Alarm stops after.
-- The same option in web Settings: `ALARM STOPS AFTER` under REST ALARM, 5 s / 10 s / 30 s / Never
-  (`settings.rest_alarm_stop_s`, 0 = Never).
 - The rest alarm on Home Assistant's choice and voice (`ha_settings.ha_rest_alarm`, `ha_rest_alarm_voice`).
-- With the 6e web pages: `triggers.md` → "For the web app".
+- `triggers.md` → "For the web app".
 
-👉 Owner, open: a notice with the sleep schedule off goes right after midnight (want a fixed hour?); auto workout
-music is not retried when Home Assistant is down at the first set (keep?).
+👉 Owner, open: auto workout music is not retried when Home Assistant is down at the first set (keep?).
 
 ## Plan 6e: built and reviewed on `plan-6e-web-ha`, not merged
 
@@ -422,7 +438,8 @@ eviction accepted; permission hardening stops at 0700/0600 + umask + exact names
 
 ## Next plans
 
-- Plan 6e's checkpoint and merge, then the final walk (6c, 6d and web batch 2 are done; carried notes below).
+- Board follow-up (`board-followups`) and plan 6e's checkpoint and merge (`plan-6e-web-ha`, built and reviewed), then
+  the final walk and handover (carried notes below).
 
 ## Still open from plan 3c Task 10's review (music)
 

@@ -50,7 +50,7 @@ struct DumbbellPlate {
 // One dumbbell from the side (GLOSSARY "Dumbbell view").
 struct DumbbellSpec {
   int32_t handle_g = 0;
-  std::string handle_label;        // under the grip
+  std::string handle_label;        // the handle bracket's words, under the grip (HANDLE 1.25 KG)
   std::vector<DumbbellPlate> side;  // one side, nearest the grip first; the other side mirrors it
 };
 

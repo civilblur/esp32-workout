@@ -79,7 +79,7 @@ TEST_CASE("rest_alarm: what a choice still needs") {
   CHECK(home_assistant::get_rest_alarm_missing(settings) == RestAlarmMissing::none);
   settings.ha_rest_alarm_voice.reset();
   CHECK(home_assistant::get_rest_alarm_missing(settings) == RestAlarmMissing::voice);
-  settings.media_player.reset();  // both missing: the Music player first
+  settings.media_player.reset();  // both missing: the Media player first
   CHECK(home_assistant::get_rest_alarm_missing(settings) == RestAlarmMissing::media_player);
 }
 
@@ -111,7 +111,7 @@ TEST_CASE("rest_alarm: rest end sends one notify call") {
   CHECK(rig.log == std::vector<std::string>{"rest alarm: notify sent"});
 }
 
-TEST_CASE("rest_alarm: rest end sends one tts announcement on the Music player") {
+TEST_CASE("rest_alarm: rest end sends one tts announcement on the Media player") {
   Rig rig;
   rig.rest_over(make_settings(HaRestAlarm::speaker));
   REQUIRE(rig.connection.posts.size() == 1);

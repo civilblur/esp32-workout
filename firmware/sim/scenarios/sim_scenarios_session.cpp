@@ -18,6 +18,7 @@
 //   session.dumbbell_short  too few 0.5 kg plates
 //   session.dumbbell_heavy      39 kg: a side longer than the sleeve, narrowed; USE stays inside the layer
 //   session.dumbbell_no_handle  too few handles
+//   session.dumbbell_bare       ENTERED's - down to the handle alone: no plates, the handle bracket under the grip
 //   session.dumbbell_more       ENTERED's + at 8 kg takes 8.25 (no plate moves, + then grey: the plates make no more);
 //                               - to 7.25 and + back to 8.25: only the drawing redraws while the 0.5 goes on; a fast
 //                               run of taps ends exact (at rest)
@@ -36,8 +37,11 @@
 //   session.howto_no_picture  an exercise without a picture: its muscle icon
 //   session.hidden_exercise   a deleted exercise has no row
 #include <algorithm>
+#include <array>
+#include <cstdlib>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "app/find_label.h"
@@ -642,6 +646,8 @@ void open_shoulder_press_at_8(const AppStart& start) {
   expect(is_weight("8"), "the weight did not reach 8 kg");
 }
 
+void check_handle_bracket();
+
 void open_dumbbell() {
   open_shoulder_press_at_8({});
   tap("Weight");
@@ -657,6 +663,7 @@ void open_dumbbell() {
   settle();
   expect(is_weight("8"), "the weight is not back at 8 kg");
   tap("Weight");
+  check_handle_bracket();
 }
 
 void open_dumbbell_short() {
@@ -683,6 +690,12 @@ constexpr int32_t kDrawingWidth = 405;  // ui_kit's dumbbell drawing
 constexpr int32_t kSleevePx = 134;      // a side's room for plates
 constexpr int32_t kHeavySidePlates = 10;  // 7 x 2.5 and 3 x 0.5
 
+lv_obj_t* get_layer() { return lv_obj_get_child(lv_screen_active(), -1); }
+
+lv_obj_t* get_drawing() {
+  return find_under(get_layer(), [](lv_obj_t* obj) { return lv_obj_get_width(obj) == kDrawingWidth; });
+}
+
 // Ten plates a side narrowed into the sleeve: the seven tall (missing, warn) ones stay within it, and not every plate
 // is named.
 void check_narrowed_drawing() {
@@ -707,6 +720,38 @@ void check_narrowed_drawing() {
   expect(stack > 0 && stack <= kSleevePx, "the tall plates are " + std::to_string(stack) + " px wide");
   const int32_t named = ui_kit::count_dumbbell_named_plates(drawing);
   expect(named > 0 && named < kHeavySidePlates, std::to_string(named) + " weights named a side");
+}
+
+constexpr int32_t kWeightsY = 99;  // the drawing's line of plate weights, px from its top
+constexpr int32_t kLabelLinePx = 16;
+
+// The handle bracket's words under the grip (HANDLE 1.25 KG): one line, above the plates' weights, and no plate pixel
+// within 2 px of them, whatever the load.
+void check_handle_bracket() {
+  lv_obj_t* drawing = get_drawing();
+  expect(drawing != nullptr, "no dumbbell drawing");
+  if (drawing == nullptr) return;
+  lv_obj_t* label = find_under(drawing, [](lv_obj_t* obj) {
+    return lv_obj_check_type(obj, &lv_label_class) && std::string_view(lv_label_get_text(obj)) == "HANDLE 1.25 KG";
+  });
+  expect(label != nullptr, "no HANDLE 1.25 KG under the grip");
+  if (label == nullptr) return;
+  lv_refr_now(nullptr);
+  const lv_area_t box = get_area(drawing);
+  const lv_area_t at = get_area(label);
+  expect(at.y2 - at.y1 + 1 == kLabelLinePx, "the handle's words are not one line");
+  expect(at.y2 < box.y1 + kWeightsY, "the handle's words reach the plates' weights");
+  expect(std::abs(at.x1 + at.x2 + 1 - (2 * box.x1 + kDrawingWidth)) <= 1, "the handle's words are not centred");
+  const std::array plate_colors{lv_color_to_u16(ui_kit::kColorAccent), lv_color_to_u16(ui_kit::kColorAccentFill),
+                                lv_color_to_u16(ui_kit::kColorWarn)};
+  int32_t touched = 0;
+  for (int32_t y = at.y1; y <= at.y2; ++y) {
+    for (int32_t x = at.x1 - 2; x <= at.x2 + 2; ++x) {
+      const auto pixel = read_sim_pixel(x, y);
+      if (pixel && std::ranges::count(plate_colors, lv_color_to_u16(lv_color_hex(*pixel))) > 0) ++touched;
+    }
+  }
+  expect(touched == 0, std::to_string(touched) + " plate pixels by the handle's words");
 }
 
 // A load too tall for the layer scrolls; USE does not scroll with it.
@@ -736,13 +781,8 @@ void open_dumbbell_heavy() {
   tap("Weight");
   expect_text("Nearest you can load");
   check_narrowed_drawing();
+  check_handle_bracket();
   check_use_inside_layer();
-}
-
-lv_obj_t* get_layer() { return lv_obj_get_child(lv_screen_active(), -1); }
-
-lv_obj_t* get_drawing() {
-  return find_under(get_layer(), [](lv_obj_t* obj) { return lv_obj_get_width(obj) == kDrawingWidth; });
 }
 
 // ENTERED's - or + in the layer (the form's own steppers lie under it).
@@ -885,6 +925,21 @@ void open_dumbbell_swap() {
   settle();
   expect(is_weight("6.25"), "+ at 3.25 did not go to 6.25");
   expect_text("Each side 2.5 kg: 2.5");
+}
+
+// ENTERED's - until it takes no tap: the handle alone (1.25 kg), its bracket still under the grip.
+void open_dumbbell_bare() {
+  open_shoulder_press_at_8({});
+  tap("Weight");
+  for (int32_t i = 0; i < 8 && can_step_in_layer(ui_kit::kIconRemove); ++i) {
+    step_in_layer(ui_kit::kIconRemove);
+    settle();
+  }
+  let_plates_settle();
+  expect(is_weight("1.25"), "- did not go down to the handle alone");
+  expect_text("Each side 0 kg");
+  expect(get_drawing() != nullptr && ui_kit::count_dumbbell_named_plates(get_drawing()) == 0, "a plate is named");
+  check_handle_bracket();
 }
 
 void open_dumbbell_no_handle() {
@@ -1072,6 +1127,7 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.dumbbell_short", open_dumbbell_short);
   add_sim_scenario(scenarios, "session.dumbbell_heavy", open_dumbbell_heavy);
   add_sim_scenario(scenarios, "session.dumbbell_no_handle", open_dumbbell_no_handle);
+  add_sim_scenario(scenarios, "session.dumbbell_bare", open_dumbbell_bare);
   add_sim_scenario(scenarios, "session.dumbbell_more", open_dumbbell_more);
   add_sim_scenario(scenarios, "session.dumbbell_more_mid", open_dumbbell_more_tap, 220);
   add_sim_scenario(scenarios, "session.dumbbell_less", open_dumbbell_less);

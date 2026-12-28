@@ -41,7 +41,7 @@ std::string make_notify_row_text(const std::optional<std::string>& notify_action
 }
 
 PickerSpec make_notify_picker_spec() {
-  return {.title = get_words(copy::CopyId::ha_notify),
+  return {.title = get_words(copy::CopyId::ha_notify_action),
           .domains = kNotifyDomains,
           .has_player_state_filter = false,
           .pinned_label = get_words(copy::CopyId::picker_none),
@@ -58,7 +58,7 @@ std::string make_music_player_row_text(const std::optional<EntityOption>& player
 }
 
 PickerSpec make_music_player_picker_spec() {
-  return {.title = get_words(copy::CopyId::ha_music_player),
+  return {.title = get_words(copy::CopyId::ha_media_player),
           .domains = kMediaPlayerDomains,
           .has_player_state_filter = true,
           .pinned_label = get_words(copy::CopyId::picker_none),

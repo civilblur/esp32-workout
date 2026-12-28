@@ -1,4 +1,4 @@
-// Settings → HOME ASSISTANT's Notify and Music player rows and pickers, and why MUSIC has no player
+// Settings → HOME ASSISTANT's Notify action and Media player rows and pickers, and why MUSIC has no player
 // (home_assistant/ui/ha_settings_views.h; Settings.dc.html, NotifyPicker.dc.html, Music.dc.html).
 #include "home_assistant/ui/ha_settings_views.h"
 
@@ -36,7 +36,7 @@ TEST_CASE("ha_settings_views: a notify action's name comes from its id") {
 
 TEST_CASE("ha_settings_views: the notify picker lists /api/services' notify actions by their names, None first") {
   const home_assistant::PickerSpec spec = home_assistant::make_notify_picker_spec();
-  CHECK(spec.title == "Notify");
+  CHECK(spec.title == "Notify action");
   REQUIRE(spec.domains.size() == 1);
   CHECK(spec.domains[0] == home_assistant::kNotifyDomain);
   CHECK(spec.pinned_label == std::optional<std::string>("None"));
@@ -51,7 +51,7 @@ TEST_CASE("ha_settings_views: the music player row and picker") {
   CHECK(home_assistant::make_music_player_row_text(make_option("media_player.living_room", "Living room speaker")) ==
         "Living room speaker");
   const home_assistant::PickerSpec spec = home_assistant::make_music_player_picker_spec();
-  CHECK(spec.title == "Music player");
+  CHECK(spec.title == "Media player");
   REQUIRE(spec.domains.size() == 1);
   CHECK(spec.domains[0] == "media_player");
   CHECK(spec.has_player_state_filter);

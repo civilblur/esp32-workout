@@ -34,7 +34,7 @@ button{cursor:pointer}
        null, domain tts). The choice applies at once, like every setting.
        When the board's rest timer runs out (never a rest skipped or cancelled), the board sends one alarm:
        - Notify: notify.<the Notify row's action> with the message. A push: nothing to stop.
-       - Speaker (R53): media_player.play_media on the Music player (`media_player`), media_content_id
+       - Speaker (R53): media_player.play_media on the Media player (`media_player`), media_content_id
          `media-source://tts/<VOICE entity>?message=<the message, URL-encoded>`, media_content_type music, announce
          true: a player that supports announce pauses the workout music and resumes it. Settings -> TRAINING
          `Alarm stops after` later, media_player.media_stop only if the player's media_content_id is still the
@@ -168,7 +168,7 @@ class Component extends DCLogic {
     const line = kind === 'OFF' ? { text: 'Nothing is sent to Home Assistant.', color: c.dim }
       : noAction ? { text: 'Pick a Notify action in Settings first. Nothing is sent without one.', color: c.warn }
       : kind === 'NOTIFY' ? { text: 'Sent to Phone when a rest runs out.', color: c.dim }
-      : noPlayer ? { text: 'Pick a Music player in Settings first. Nothing is sent without one.', color: c.warn }
+      : noPlayer ? { text: 'Pick a Media player in Settings first. Nothing is sent without one.', color: c.warn }
       : { text: 'Spoken on Living room speaker when a rest runs out.', color: c.dim };
     const voice = { name: noVoice ? 'None' : 'Piper', warn: noVoice, color: loggedOut ? c.dim : c.fg };
     // The message shows while something can be sent; SEND TEST with it while Home Assistant is connected.
