@@ -112,3 +112,10 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   login details as normal. Create the file for me and i'll fill it out": `server/.env` (git-ignored, 0600) holds
   `WORKOUTD_HA_URL`, `WORKOUTD_HA_USERNAME`, `WORKOUTD_HA_PASSWORD` for the server (web) side; plan 6e reads it. The
   board keeps its own login. Never commit the file; agents never print it.
+- 2026-12-28: "Alarms are ephemeral, and are intend to only remind the user during the workout session ... it isn't
+  used as the traditional wakeup alarm, but for a quick reminder to get back to do the next set." A rest alarm is a
+  short in-session nudge, never a long-running alarm. "The presence sensor still is prioritized so that if I'm not
+  present it should still remain sleeping as no one is there": presence wins over a rest alarm's screen wake (an empty
+  room stays dark).
+- 2026-12-28: on the sleep schedule: "it should be possible to set any range, eg 20:00 to 06:00" (the schedule takes
+  any OFF FROM / TO range, crossing midnight).
