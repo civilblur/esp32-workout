@@ -79,6 +79,8 @@ pub struct Script {
     pub states: Value,
     /// `GET /api/states` records the call and never answers.
     pub states_hang: bool,
+    /// `GET /api/states` records the call, then waits for this before answering.
+    pub states_gate: Option<Arc<Notify>>,
     /// What `GET /api/services` answers (`[{"domain", "services": {name: {…}}}]`).
     pub services: Value,
     /// What `POST /api/services/…` answers: status and body.
@@ -109,6 +111,7 @@ impl Default for Script {
             entities: HashMap::new(),
             states: json!([]),
             states_hang: false,
+            states_gate: None,
             services: json!([]),
             service_status: 200,
             service_body: "[]".into(),
@@ -523,16 +526,20 @@ fn bearer_ok(inner: &Inner, headers: &HeaderMap) -> bool {
 }
 
 async fn states(State(fake): State<Shared>, headers: HeaderMap) -> Response {
-    let (ok, hang, body) = fake.with(|inner| {
+    let (ok, hang, gate, body) = fake.with(|inner| {
         record(inner, "/api/states", Value::Null);
         (
             bearer_ok(inner, &headers),
             inner.script.states_hang,
+            inner.script.states_gate.clone(),
             inner.script.states.clone(),
         )
     });
     if hang {
         std::future::pending::<()>().await;
+    }
+    if let Some(gate) = gate {
+        gate.notified().await;
     }
     if !ok {
         return StatusCode::UNAUTHORIZED.into_response();

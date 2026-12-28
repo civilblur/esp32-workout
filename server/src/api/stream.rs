@@ -202,12 +202,10 @@ async fn serve(
                     if expired() {
                         break CLOSE_UNAUTHORIZED;
                     }
-                    // Lagged: start from now (the receiver would otherwise go on with the stale events it still
-                    // holds), then catch up from the snapshot, read after.
-                    if let (Err(RecvError::Lagged(_)), Some(rx)) = (&received, ha_events.as_mut()) {
-                        *rx = rx.resubscribe();
-                    }
-                    let Some(frames) = live::frames_for(received, || state.ha_client.snapshot()) else {
+                    let frames = ha_events
+                        .as_mut()
+                        .and_then(|rx| live::catch_up(rx, received, || state.ha_client.snapshot()));
+                    let Some(frames) = frames else {
                         ha_events = None;
                         continue;
                     };

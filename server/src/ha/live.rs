@@ -10,7 +10,7 @@
 
 use crate::ha::client::{HaEvent, HaStatus};
 use serde_json::{Map, Value, json};
-use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::broadcast::{self, error::RecvError};
 
 /// The most an `ha_state` frame takes.
 pub const MAX_STATE_FRAME_BYTES: usize = 1024;
@@ -65,6 +65,19 @@ pub fn frames_for(
         Err(RecvError::Lagged(_)) => Some(snapshot_frames(snapshot())),
         Err(RecvError::Closed) => None,
     }
+}
+
+/// `frames_for` for a stream's own receiver: after `Lagged` the receiver starts over from now (else it would go on
+/// with the stale events it still holds), and only then is the snapshot read, so nothing after it is missed.
+pub fn catch_up(
+    rx: &mut broadcast::Receiver<HaEvent>,
+    received: Result<HaEvent, RecvError>,
+    snapshot: impl FnOnce() -> (HaStatus, Option<HaEvent>),
+) -> Option<Vec<String>> {
+    if let Err(RecvError::Lagged(_)) = received {
+        *rx = rx.resubscribe();
+    }
+    frames_for(received, snapshot)
 }
 
 /// `s`, cut to at most `max` bytes on a character boundary.
@@ -147,6 +160,37 @@ mod tests {
         let v: Value = serde_json::from_str(&frame).unwrap();
         assert_eq!(v["entity_id"], "media_player.lr");
         assert_eq!(v["attributes"]["media_duration"], 200);
+    }
+
+    /// Task review M1: a reader that lagged starts over from now, so after the snapshot it gets only newer events,
+    /// never the stale ones the 64-slot broadcast still held.
+    #[test]
+    fn a_lagged_reader_gets_the_snapshot_then_only_newer_events() {
+        use tokio::sync::broadcast::{self, error::TryRecvError};
+        let (tx, mut rx) = broadcast::channel(crate::ha::client::EVENTS_CAPACITY);
+        let at = |n: i64| HaEvent::State {
+            entity_id: "media_player.lr".into(),
+            state: "playing".into(),
+            attributes: json!({"media_position": n}),
+        };
+        for n in 1..=70 {
+            tx.send(at(n)).unwrap();
+        }
+        let received = match rx.try_recv() {
+            Err(TryRecvError::Lagged(n)) => Err(RecvError::Lagged(n)),
+            other => panic!("expected a lag, got {other:?}"),
+        };
+        let frames = catch_up(&mut rx, received, || (HaStatus::Connected, Some(at(70)))).unwrap();
+        assert_eq!(
+            frames,
+            vec![
+                status_frame(HaStatus::Connected),
+                state_frame(&at(70)).unwrap()
+            ]
+        );
+        assert!(matches!(rx.try_recv(), Err(TryRecvError::Empty)));
+        tx.send(at(71)).unwrap();
+        assert_eq!(rx.try_recv().unwrap(), at(71));
     }
 
     #[test]

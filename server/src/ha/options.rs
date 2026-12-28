@@ -7,6 +7,7 @@ use crate::clock::Clock;
 use crate::ha::client::{
     EntityStateJson, HaCallError, HaHandle, HaStatus, ServiceDomainJson, entity_domain,
 };
+use crate::ha::login::REQUEST_TIMEOUT;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -17,6 +18,9 @@ pub const CACHE_MS: i64 = 60_000;
 /// A `refresh=1` this soon after the last fetch is served from the cache (every fetch is a full `/api/states`
 /// through the one connection task).
 pub const REFRESH_MIN_MS: i64 = 5_000;
+/// A failed fetch (or one that ran out of time) is the answer for this long, so requests against a slow or dead Home
+/// Assistant share it instead of each queueing to try again.
+pub const FAILURE_MS: i64 = 5_000;
 
 /// What a picker lists (`kind=`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,9 +133,17 @@ struct Cached<T> {
     list: Arc<Vec<T>>,
 }
 
-/// One cached list and the lock that lets one request at a time fetch it.
+/// A failed fetch: the session generation it was under, when (`AppState.clock`), and why.
+struct Failed {
+    generation: u64,
+    at_ms: i64,
+    error: HaCallError,
+}
+
+/// One cached list, the last failure, and the lock that lets one request at a time fetch it.
 struct Slot<T> {
     cached: Mutex<Option<Cached<T>>>,
+    failed: Mutex<Option<Failed>>,
     fill: tokio::sync::Mutex<()>,
 }
 
@@ -139,6 +151,7 @@ impl<T> Default for Slot<T> {
     fn default() -> Self {
         Slot {
             cached: Mutex::new(None),
+            failed: Mutex::new(None),
             fill: tokio::sync::Mutex::new(()),
         }
     }
@@ -153,8 +166,26 @@ impl<T> Slot<T> {
             .then(|| (c.list.clone(), c.fetched_at_ms))
     }
 
+    /// The last failure under `generation` when under `FAILURE_MS` old.
+    fn failure(&self, generation: u64, now_ms: i64) -> Option<HaCallError> {
+        let failed = lock(&self.failed);
+        let f = failed.as_ref()?;
+        (f.generation == generation && (0..FAILURE_MS).contains(&(now_ms - f.at_ms)))
+            .then(|| f.error.clone())
+    }
+
+    fn fail(&self, generation: u64, now_ms: i64, error: HaCallError) -> HaCallError {
+        *lock(&self.failed) = Some(Failed {
+            generation,
+            at_ms: now_ms,
+            error: error.clone(),
+        });
+        error
+    }
+
     /// The cached list while under 60 s old (5 s with `refresh`), else `fetch`'s, then cached. One fetch at a time:
-    /// a request that waited for another's fetch takes its list.
+    /// a request that waited for another's fetch takes its list, or its failure (kept `FAILURE_MS`). The whole of it,
+    /// the wait for another's fetch included, ends within `REQUEST_TIMEOUT` (`Timeout`, which is then the failure).
     async fn get(
         &self,
         ha: &HaHandle,
@@ -162,16 +193,45 @@ impl<T> Slot<T> {
         refresh: bool,
         fetch: impl Future<Output = Result<Vec<T>, HaCallError>>,
     ) -> Result<(Arc<Vec<T>>, i64), HaCallError> {
-        let max_age_ms = if refresh { REFRESH_MIN_MS } else { CACHE_MS };
         let generation = ha.generation();
-        if let Some(hit) = self.hit(generation, clock.now_ms(), max_age_ms) {
-            return Ok(hit);
+        match tokio::time::timeout(
+            REQUEST_TIMEOUT,
+            self.get_within(generation, clock, refresh, fetch),
+        )
+        .await
+        {
+            Ok(answer) => answer,
+            Err(_) => Err(self.fail(generation, clock.now_ms(), HaCallError::Timeout)),
+        }
+    }
+
+    async fn get_within(
+        &self,
+        generation: u64,
+        clock: &dyn Clock,
+        refresh: bool,
+        fetch: impl Future<Output = Result<Vec<T>, HaCallError>>,
+    ) -> Result<(Arc<Vec<T>>, i64), HaCallError> {
+        let max_age_ms = if refresh { REFRESH_MIN_MS } else { CACHE_MS };
+        let known = || {
+            let now_ms = clock.now_ms();
+            match self.hit(generation, now_ms, max_age_ms) {
+                Some(hit) => Some(Ok(hit)),
+                None => self.failure(generation, now_ms).map(Err),
+            }
+        };
+        if let Some(answer) = known() {
+            return answer;
         }
         let _fill = self.fill.lock().await;
-        if let Some(hit) = self.hit(generation, clock.now_ms(), max_age_ms) {
-            return Ok(hit);
+        if let Some(answer) = known() {
+            return answer;
         }
-        let list = Arc::new(fetch.await?);
+        let list = match fetch.await {
+            Ok(list) => Arc::new(list),
+            Err(e) => return Err(self.fail(generation, clock.now_ms(), e)),
+        };
+        *lock(&self.failed) = None;
         let fetched_at_ms = clock.now_ms();
         *lock(&self.cached) = Some(Cached {
             generation,

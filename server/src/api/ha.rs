@@ -131,7 +131,7 @@ pub async fn options(
             )
         })?;
     let refresh = q.refresh.as_deref() == Some("1");
-    // Read-only, so the check at dispatch is enough (a fetch that then waits in the queue changes nothing).
+    // Checked at dispatch and again before replying (read-only: a fetch that waits in the queue changes nothing).
     require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
     let reply = state
         .ha
@@ -139,6 +139,8 @@ pub async fn options(
         .list(&state.ha_client, &*state.clock, kind, refresh)
         .await
         .map_err(call_error)?;
+    // Again after the fetch (up to 10 s): a session that ended meanwhile gets nothing.
+    require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
     Ok(Json(reply))
 }
 

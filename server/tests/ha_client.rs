@@ -1378,3 +1378,23 @@ async fn a_removed_player_has_no_current_state() {
     assert_eq!(within("fetch 2", client.fetch_states()).await, Ok(vec![]));
     assert_eq!(client.snapshot(), (HaStatus::Connected, None));
 }
+
+/// Ruling R26: only the watched player's state ever goes out. An event that names another entity emits nothing.
+#[tokio::test(start_paused = true)]
+async fn an_event_naming_another_entity_emits_nothing() {
+    let mut c = start(Setup::default()).await;
+    let client = c.app.state.ha_client.clone();
+    c.next_state().await;
+    c.fake.push_event(json!({"a": {"light.desk": {"s": "on"}},
+        "c": {MP2: {"+": {"s": "paused"}}, "media_player.other": {"+": {"s": "on"}}}}));
+    c.fake
+        .wait_until("the event sent", |f| f.ws().events == 1)
+        .await;
+    // A real change of the player after it, on the same socket: the next state event is that one.
+    c.fake.push_change(MP, json!({"+": {"s": "paused"}}));
+    let (id, state, _) = c.next_state().await;
+    assert_eq!((id.as_str(), state.as_str()), (MP, "paused"));
+    assert!(
+        matches!(client.current_state(), Some(HaEvent::State { entity_id, .. }) if entity_id == MP)
+    );
+}

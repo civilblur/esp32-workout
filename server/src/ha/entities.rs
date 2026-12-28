@@ -30,28 +30,39 @@ pub struct Trimmed {
     pub attributes: Value,
 }
 
-/// The states of one subscription. A new subscription starts a new table, so its first state always goes out.
+/// The states of one subscription. A new subscription starts a new table, so its first state always goes out. Only
+/// the watched entity is kept: anything else an event names is dropped and never sent (ruling R26).
 #[derive(Debug, Default)]
 pub struct EntityTable {
+    /// The one entity kept (`None`: none).
+    watched: Option<String>,
     entities: HashMap<String, Entity>,
     /// The trimmed state last sent per entity.
     sent: HashMap<String, Trimmed>,
 }
 
 impl EntityTable {
-    pub fn new() -> EntityTable {
-        EntityTable::default()
+    /// A table that keeps only `watched` (none for `None`).
+    pub fn watching(watched: Option<String>) -> EntityTable {
+        EntityTable {
+            watched,
+            ..EntityTable::default()
+        }
     }
 
-    /// Applies one `subscribe_entities` event; returns the trimmed states that really changed. An event that isn't
-    /// an object changes nothing.
+    /// Applies one `subscribe_entities` event; returns the trimmed states of the watched entity that really changed.
+    /// An event that isn't an object, or names only other entities, changes nothing.
     pub fn apply(&mut self, event: &Value) -> Vec<Trimmed> {
         let Some(event) = event.as_object() else {
             return Vec::new();
         };
+        let watched = self.watched.clone();
         let mut touched: Vec<String> = Vec::new();
         if let Some(added) = event.get("a").and_then(Value::as_object) {
-            for (id, compressed) in added {
+            for (id, compressed) in added
+                .iter()
+                .filter(|(id, _)| watched.as_deref() == Some(id.as_str()))
+            {
                 let mut entity = Entity::default();
                 apply_compressed(&mut entity, compressed);
                 self.entities.insert(id.clone(), entity);
@@ -59,7 +70,10 @@ impl EntityTable {
             }
         }
         if let Some(changed) = event.get("c").and_then(Value::as_object) {
-            for (id, change) in changed {
+            for (id, change) in changed
+                .iter()
+                .filter(|(id, _)| watched.as_deref() == Some(id.as_str()))
+            {
                 let entity = self.entities.entry(id.clone()).or_default();
                 if let Some(plus) = change.get("+") {
                     apply_compressed(entity, plus);
@@ -141,9 +155,26 @@ mod tests {
 
     const MP: &str = "media_player.kitchen";
 
+    /// Ruling R26: only the watched entity is kept and sent; an event that names another emits nothing.
+    #[test]
+    fn other_entities_are_dropped() {
+        let mut t = EntityTable::watching(Some(MP.into()));
+        let other = json!({"a": {"light.desk": {"s": "on"}, "media_player.other": {"s": "playing"}},
+            "c": {"media_player.office": {"+": {"s": "paused"}}}});
+        assert!(t.apply(&other).is_empty());
+        let out = t.apply(&json!({"a": {MP: {"s": "idle"}, "light.desk": {"s": "off"}}}));
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].entity_id, MP);
+        assert!(
+            EntityTable::watching(None)
+                .apply(&json!({"a": {MP: {"s": "idle"}}}))
+                .is_empty()
+        );
+    }
+
     #[test]
     fn add_then_change_then_same_again() {
-        let mut t = EntityTable::new();
+        let mut t = EntityTable::watching(Some(MP.into()));
         let out = t.apply(
             &json!({"a": {MP: {"s": "playing", "a": {"media_title": "Song",
             "friendly_name": "Kitchen", "entity_picture": "/x"}, "lc": 1.0}}}),
@@ -168,7 +199,7 @@ mod tests {
 
     #[test]
     fn removed_then_added_goes_out_again() {
-        let mut t = EntityTable::new();
+        let mut t = EntityTable::watching(Some(MP.into()));
         let add = json!({"a": {MP: {"s": "idle"}}});
         assert_eq!(t.apply(&add).len(), 1);
         assert!(t.apply(&json!({"r": [MP]})).is_empty());
@@ -177,7 +208,7 @@ mod tests {
 
     #[test]
     fn other_domains_keep_no_attributes() {
-        let mut t = EntityTable::new();
+        let mut t = EntityTable::watching(Some("light.desk".into()));
         let out = t.apply(&json!({"a": {"light.desk": {"s": "on", "a": {"brightness": 3}}}}));
         assert_eq!(out[0].attributes, json!({}));
     }

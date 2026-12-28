@@ -124,6 +124,10 @@ impl Ha {
         Auth::Cookie(self.cookie.clone())
     }
 
+    async fn options_owned(&self, kind: &'static str) -> Resp {
+        self.options(&format!("kind={kind}")).await
+    }
+
     async fn options(&self, query: &str) -> Resp {
         self.app
             .call(
@@ -998,42 +1002,79 @@ fn an_entity_id_listed_twice_is_listed_once() {
     );
 }
 
-/// Task review M1: a web stream whose reader fell more than 64 events behind gets the current status and state, and
-/// then only what comes after: never the stale events the broadcast still held.
+/// Security review S2: requests against a Home Assistant that never answers all end within the 10 s, with one
+/// fetch between them; the failure is shared for 5 s, so they don't queue up retrying one by one.
 #[tokio::test(start_paused = true)]
-async fn a_web_stream_that_lags_gets_the_snapshot_and_no_stale_frames() {
-    let mut h = connected(playing()).await;
-    h.next_state().await;
-    let addr = serve(&h.app).await;
-    let mut web = open(
-        addr,
-        &[
-            ("cookie", h.cookie.clone()),
-            ("origin", format!("http://{addr}")),
-        ],
-    )
-    .await;
-    assert_eq!(text(&mut web).await["type"], "ha_status");
-    assert_eq!(text(&mut web).await, ha_state("Song A"));
-    assert_eq!(text(&mut web).await["type"], "changes");
-    // One event with 70 other entities, then the player (their keys sort before `media_player.lr`): the connection
-    // task broadcasts 71 states in one go, so the stream's reader lags.
-    let mut burst = serde_json::Map::new();
-    for n in 0..70 {
-        burst.insert(format!("media_player.a{n:03}"), json!({"+": {"s": "on"}}));
+async fn options_against_a_hung_home_assistant_time_out_together_with_one_fetch() {
+    let script = Script {
+        states: five_states(),
+        states_hang: true,
+        ..playing()
+    };
+    let h = connected(script).await;
+    let asked = futures_util::future::join_all(
+        ["presence", "light", "media_player", "action", "tts"].map(|k| h.options_owned(k)),
+    );
+    let advanced = async {
+        h.fake
+            .wait_until("the states request", |f| {
+                !f.calls_to("/api/states").is_empty()
+            })
+            .await;
+        advance(Duration::from_secs(10)).await;
+    };
+    let (replies, ()) = within("the replies", async { tokio::join!(asked, advanced) }).await;
+    for r in &replies {
+        assert_eq!(
+            (r.status, &r.json["error"]),
+            (503, &json!("ha_unreachable")),
+            "{}",
+            r.text
+        );
     }
-    burst.insert(
-        MP.to_string(),
-        json!({"+": {"a": {"media_title": "Song B"}}}),
-    );
-    h.fake.push_event(json!({"c": burst}));
+    // A request now gets the shared failure, without a fetch.
+    let r = within("the shared failure", h.options("kind=light&refresh=1")).await;
     assert_eq!(
-        text(&mut web).await,
-        json!({"type": "ha_status", "status": "connected"})
+        (r.status, &r.json["error"]),
+        (503, &json!("ha_unreachable")),
+        "{}",
+        r.text
     );
-    assert_eq!(text(&mut web).await, ha_state("Song B"));
-    // The next frame is the next change, not a stale one.
+    assert_eq!(h.fake.calls_to("/api/states").len(), 1);
+    // 5 s later it is tried again.
+    h.fake.script(|s| s.states_hang = false);
+    h.app.clock.set(T0 + 5_000);
+    assert_eq!(h.options("kind=light").await.status, 200);
+    assert_eq!(h.fake.calls_to("/api/states").len(), 2);
+}
+
+/// Security review S2: the web session is checked again after the fetch; one that ended meanwhile gets 401.
+#[tokio::test(start_paused = true)]
+async fn options_for_a_web_session_that_ended_during_the_fetch_are_401() {
+    let gate = std::sync::Arc::new(tokio::sync::Notify::new());
+    let script = Script {
+        states: five_states(),
+        states_gate: Some(gate.clone()),
+        ..playing()
+    };
+    let h = connected(script).await;
+    let request = axum::http::Request::builder()
+        .uri("/api/v1/ha/options?kind=presence")
+        .header("cookie", h.cookie.as_str())
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let asked = tokio::spawn(tower::ServiceExt::oneshot(
+        router(h.app.state.clone()),
+        request,
+    ));
     h.fake
-        .push_change(MP, json!({"+": {"a": {"media_title": "Song C"}}}));
-    assert_eq!(text(&mut web).await, ha_state("Song C"));
+        .wait_until("the states request", |f| {
+            f.calls_to("/api/states").len() == 1
+        })
+        .await;
+    let r = h.app.call("POST", "/api/v1/logout", None, &h.web()).await;
+    assert_eq!(r.status, 204, "{}", r.text);
+    gate.notify_one();
+    let reply = within("the options", asked).await.unwrap().unwrap();
+    assert_eq!(reply.status().as_u16(), 401);
 }

@@ -108,7 +108,7 @@ impl Live {
             last_id: 0,
             subscription: None,
             watched: None,
-            table: EntityTable::new(),
+            table: EntityTable::watching(None),
             next_ping: Instant::now() + PING_EVERY,
             pong: None,
         }
@@ -133,7 +133,7 @@ impl Live {
             let id = self.next_id();
             self.send(unsubscribe(id, old)).await?;
         }
-        self.table = EntityTable::new();
+        self.table = EntityTable::watching(watched.clone());
         self.watched = watched;
         match self.watched.clone() {
             Some(entity) => {
