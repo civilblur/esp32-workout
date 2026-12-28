@@ -5,7 +5,7 @@ import { codeOf } from './failureText';
 import type { HaOption, HaOptionKind } from '../../../api/types';
 import { useHaApi } from '../../context';
 
-export const HA_KINDS: readonly HaOptionKind[] = ['notify', 'media_player', 'light', 'presence', 'tts', 'action'];
+export const HA_KINDS: readonly HaOptionKind[] = ['notify', 'media_player', 'light', 'presence', 'action'];
 
 export type HaList =
   | { phase: 'loading' }

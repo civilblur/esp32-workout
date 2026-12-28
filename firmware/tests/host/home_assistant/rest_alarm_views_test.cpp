@@ -24,14 +24,20 @@ HaSettings make_settings(HaRestAlarm alarm) {
   settings.notify_action = "notify.mobile_app_phone";
   settings.media_player =
       home_assistant::EntityOption{.entity_id = "media_player.living_room", .name = "Living room speaker"};
-  settings.ha_rest_alarm_voice = home_assistant::EntityOption{.entity_id = "tts.piper", .name = "Piper"};
   return settings;
 }
 
 RestAlarmView make_view(const HaSettings& settings, HaStatus status = HaStatus::connected,
-                        RestAlarmTest test = RestAlarmTest::idle, shared::Error error = shared::Error::remote_rejected) {
-  return home_assistant::make_rest_alarm_view(
-      RestAlarmInput{.settings = settings, .status = status, .message = kMessage, .test = test, .test_error = error});
+                        RestAlarmTest test = RestAlarmTest::idle, shared::Error error = shared::Error::remote_rejected,
+                        std::string rest_alarm = "chime", bool has_server = true, int32_t stop_s = 10) {
+  return home_assistant::make_rest_alarm_view(RestAlarmInput{.settings = settings,
+                                                             .status = status,
+                                                             .has_server = has_server,
+                                                             .rest_alarm = std::move(rest_alarm),
+                                                             .stop_s = stop_s,
+                                                             .message = kMessage,
+                                                             .test = test,
+                                                             .test_error = error});
 }
 
 }  // namespace
@@ -41,18 +47,22 @@ TEST_CASE("rest_alarm_views: the message") {
 }
 
 TEST_CASE("rest_alarm_views: the row says the choice, or what is missing in warn") {
-  const auto row = [](const HaSettings& settings) { return home_assistant::make_rest_alarm_row_value(settings); };
+  const auto row = [](const HaSettings& settings, bool has_server = true, std::string_view rest_alarm = "chime") {
+    return home_assistant::make_rest_alarm_row_value(settings, has_server, rest_alarm);
+  };
   CHECK(row(HaSettings{}).text == "Off");
   CHECK_FALSE(row(HaSettings{}).is_warn);
   CHECK(row(make_settings(HaRestAlarm::notify)).text == "Notify");
   CHECK(row(make_settings(HaRestAlarm::speaker)).text == "Speaker");
   CHECK_FALSE(row(make_settings(HaRestAlarm::speaker)).is_warn);
   HaSettings settings = make_settings(HaRestAlarm::speaker);
-  settings.ha_rest_alarm_voice.reset();
-  CHECK(row(settings).text == "No voice");
-  CHECK(row(settings).is_warn);
+  CHECK(row(settings, false).text == "No server");
+  CHECK(row(settings, false).is_warn);
+  CHECK(row(settings, false, "off").text == "No sound");
+  CHECK(row(settings, false, "off").is_warn);
   settings.media_player.reset();
-  CHECK(row(settings).text == "No Media player");
+  CHECK(row(settings, false, "off").text == "No Media player");
+  CHECK(row(make_settings(HaRestAlarm::notify), false, "off").text == "Notify");  // a push needs neither
   settings = make_settings(HaRestAlarm::notify);
   settings.notify_action.reset();
   CHECK(row(settings).text == "No Notify action");
@@ -64,15 +74,13 @@ TEST_CASE("rest_alarm_views: speaker") {
   CHECK(view.title == "Rest alarm on Home Assistant");
   CHECK(view.choices == std::vector<std::string>{"Off", "Notify", "Speaker"});
   CHECK(view.selected == 2);
-  CHECK(view.line == "Spoken on Living room speaker when a rest runs out.");
+  CHECK(view.line == "Played on Living room speaker when a rest runs out.");
   CHECK_FALSE(view.is_line_warn);
-  CHECK(view.has_voice);
-  CHECK(view.voice_label == "Voice");
-  CHECK(view.voice_value == "Piper");
-  CHECK(view.voice_warn.empty());
+  CHECK(view.pick_action.empty());
   CHECK(view.has_message);
-  CHECK(view.message_label == "Message");
-  CHECK(view.message == kMessage);
+  CHECK(view.message_label == "Sound");
+  CHECK(view.message ==
+        "Chime for 10 s. The sound is picked in the web app's REST ALARM, the length here under Alarm stops after.");
   CHECK(view.has_test);
   CHECK(view.test_action == "Send test");
   CHECK(view.test_result.empty());
@@ -80,22 +88,41 @@ TEST_CASE("rest_alarm_views: speaker") {
   CHECK(view.cant_reach.empty());
 }
 
-TEST_CASE("rest_alarm_views: speaker without a voice or a player") {
+TEST_CASE("rest_alarm_views: speaker's sound names the record's sound and its ring") {
+  const auto sound = [](std::string rest_alarm, int32_t stop_s) {
+    return make_view(make_settings(HaRestAlarm::speaker), HaStatus::connected, RestAlarmTest::idle,
+                     shared::Error::remote_rejected, std::move(rest_alarm), true, stop_s)
+        .message;
+  };
+  CHECK(sound("triple_beep", 5).starts_with("Triple beep for 5 s. "));
+  CHECK(sound("bell", 30).starts_with("Bell for 30 s. "));
+  CHECK(sound("pulse", 0).starts_with("Pulse for 30 s. "));  // Never: the file's 30 s
+  CHECK(sound("", 10).starts_with("Chime for 10 s. "));      // absent: Chime, as the web reads it
+}
+
+TEST_CASE("rest_alarm_views: speaker without a player, a sound or a server") {
   HaSettings settings = make_settings(HaRestAlarm::speaker);
-  settings.ha_rest_alarm_voice.reset();
-  RestAlarmView view = make_view(settings);
-  CHECK(view.voice_value == "None");
-  CHECK(view.voice_warn == "Pick a voice. Nothing is sent without one.");
-  CHECK_FALSE(view.has_message);
-  CHECK_FALSE(view.has_test);
-  settings = make_settings(HaRestAlarm::speaker);
   settings.media_player.reset();
-  view = make_view(settings);
+  RestAlarmView view = make_view(settings);
   CHECK(view.line == "Pick a Media player in Settings first. Nothing is sent without one.");
   CHECK(view.is_line_warn);
   CHECK(view.pick_action == "Pick media player");
-  CHECK(view.has_voice);
   CHECK_FALSE(view.has_message);
+  CHECK_FALSE(view.has_test);
+  view = make_view(make_settings(HaRestAlarm::speaker), HaStatus::connected, RestAlarmTest::idle,
+                   shared::Error::remote_rejected, "off");
+  CHECK(view.line == "Pick a sound in the web app's REST ALARM first. Nothing is played without one.");
+  CHECK(view.is_line_warn);
+  CHECK(view.pick_action.empty());  // picked on the web
+  CHECK_FALSE(view.has_message);
+  CHECK_FALSE(view.has_test);
+  view = make_view(make_settings(HaRestAlarm::speaker), HaStatus::connected, RestAlarmTest::idle,
+                   shared::Error::remote_rejected, "chime", false);
+  CHECK(view.line == "Pair with the server in Settings first. Nothing is played without it.");
+  CHECK(view.is_line_warn);
+  CHECK(view.pick_action == "Pair with server");
+  CHECK_FALSE(view.has_message);
+  CHECK_FALSE(view.has_test);
 }
 
 TEST_CASE("rest_alarm_views: notify, and without an action") {
@@ -103,8 +130,9 @@ TEST_CASE("rest_alarm_views: notify, and without an action") {
   RestAlarmView view = make_view(settings);
   CHECK(view.selected == 1);
   CHECK(view.line == "Sent to Phone when a rest runs out.");
-  CHECK_FALSE(view.has_voice);
   CHECK(view.has_message);
+  CHECK(view.message_label == "Message");
+  CHECK(view.message == kMessage);
   settings.notify_action.reset();
   view = make_view(settings);
   CHECK(view.line == "Pick a Notify action in Settings first. Nothing is sent without one.");
@@ -117,7 +145,6 @@ TEST_CASE("rest_alarm_views: off") {
   const RestAlarmView view = make_view(HaSettings{});
   CHECK(view.selected == 0);
   CHECK(view.line == "Nothing is sent to Home Assistant.");
-  CHECK_FALSE(view.has_voice);
   CHECK_FALSE(view.has_message);
   CHECK_FALSE(view.has_test);
 }
@@ -125,7 +152,7 @@ TEST_CASE("rest_alarm_views: off") {
 TEST_CASE("rest_alarm_views: unreachable and logged out keep the choice, without SEND TEST") {
   RestAlarmView view = make_view(make_settings(HaRestAlarm::speaker), HaStatus::unreachable);
   CHECK(view.cant_reach == "Can't reach Home Assistant. No alarm is sent until it's back.");
-  CHECK(view.voice_value == "Piper");
+  CHECK(view.line == "Played on Living room speaker when a rest runs out.");
   CHECK(view.has_message);
   CHECK_FALSE(view.has_test);
   view = make_view(make_settings(HaRestAlarm::speaker), HaStatus::logged_out);
@@ -144,6 +171,10 @@ TEST_CASE("rest_alarm_views: SEND TEST's sending, sent and why not") {
   view = make_view(settings, HaStatus::connected, RestAlarmTest::sent);
   CHECK(view.test_result == "Sent.");
   CHECK_FALSE(view.is_test_result_warn);
+  // Speaker: Home Assistant took it; only the player fetches the sound.
+  view = make_view(make_settings(HaRestAlarm::speaker), HaStatus::connected, RestAlarmTest::sent);
+  CHECK(view.test_result == "Sent to Living room speaker. Nothing heard? The speaker may not reach the server.");
+  CHECK_FALSE(view.is_test_result_warn);
   view = make_view(settings, HaStatus::connected, RestAlarmTest::failed, shared::Error::remote_rejected);
   CHECK(view.test_result == "Home Assistant couldn't run it");
   CHECK(view.is_test_result_warn);
@@ -155,13 +186,12 @@ TEST_CASE("rest_alarm_views: SEND TEST's sending, sent and why not") {
         "Home Assistant couldn't run it");
 }
 
-TEST_CASE("rest_alarm_views: VOICE's picker") {
-  const home_assistant::PickerSpec spec = home_assistant::make_voice_picker_spec();
-  CHECK(spec.title == "Voice");
-  REQUIRE(spec.domains.size() == 1);
-  CHECK(spec.domains[0] == "tts");
-  CHECK(spec.pinned_label == "None");
-  CHECK_FALSE(spec.shows_states);
+TEST_CASE("rest_alarm_views: the sounds' names") {
+  using home_assistant::RestAlarmSound;
+  CHECK(home_assistant::get_sound_text(RestAlarmSound::chime) == "Chime");
+  CHECK(home_assistant::get_sound_text(RestAlarmSound::pulse) == "Pulse");
+  CHECK(home_assistant::get_sound_text(RestAlarmSound::bell) == "Bell");
+  CHECK(home_assistant::get_sound_text(RestAlarmSound::triple_beep) == "Triple beep");
 }
 
 TEST_CASE("rest_alarm_views: choices and the record's values") {

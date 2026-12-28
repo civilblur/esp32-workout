@@ -6,7 +6,9 @@ use super::AppState;
 use super::extract::{JsonBody, QueryParams};
 use crate::auth::{AccountAuth, require_session};
 use crate::error::ApiError;
-use crate::ha::actions::{ActionError, WebAction, to_service_call};
+use crate::ha::actions::{
+    ActionError, RestAlarmTest, WebAction, rest_alarm_test_call, to_service_call,
+};
 use crate::ha::client::HaCallError;
 use crate::ha::login::HaError;
 use crate::ha::options::{OptionKind, OptionsReply};
@@ -14,7 +16,7 @@ use crate::ha::secret::Secret;
 use crate::ha::{Retry, WebSession, log};
 use axum::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode, header};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -152,7 +154,7 @@ pub async fn options(
             ApiError::new(
                 StatusCode::BAD_REQUEST,
                 "bad_kind",
-                "kind is media_player, light, presence, action, notify or tts",
+                "kind is media_player, light, presence, action or notify",
             )
         })?;
     let refresh = q.refresh.as_deref() == Some("1");
@@ -187,6 +189,7 @@ pub async fn action(
         ActionError::BadAction(why) => {
             ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "bad_action", why)
         }
+        ActionError::BadHost => bad_host(),
     })?;
     // The web session may have ended while the body was read, or end while the call waits in the connection task's
     // queue: checked now, and again by the task just before it sends (an ended session sends nothing: 401).
@@ -201,5 +204,58 @@ pub async fn action(
         .call_while(call, alive)
         .await
         .map_err(call_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn bad_host() -> ApiError {
+    ApiError::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "bad_host",
+        "open the web app by the server's network address: a media player can't fetch from this one",
+    )
+}
+
+/// SEND TEST of the Speaker rest alarm (GLOSSARY "Rest alarm on Home Assistant"): the sound on the media player now,
+/// through the server's own login, from the address the page reached the server by. At most one per 3 s (429).
+pub async fn rest_alarm_test(
+    auth: AccountAuth,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    JsonBody(body): JsonBody<RestAlarmTest>,
+) -> Result<StatusCode, ApiError> {
+    let host = headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("");
+    let call = rest_alarm_test_call(&body, host).map_err(|e| match e {
+        ActionError::NotAllowed => ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "not_allowed",
+            "not a media player",
+        ),
+        ActionError::BadAction(why) => {
+            ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "bad_action", why)
+        }
+        ActionError::BadHost => bad_host(),
+    })?;
+    require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
+    if !state.ha.take_rest_alarm_test(state.clock.now_ms()) {
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "rate_limited",
+            "one test every 3 s",
+        ));
+    }
+    let (store, clock, hash) = (state.store.clone(), state.clock.clone(), auth.session_hash);
+    let alive = move || {
+        crate::store::accounts::session_account(&store.lock(), &hash, clock.now_ms())
+            .is_ok_and(|found| found.is_some())
+    };
+    state
+        .ha_client
+        .call_while(call, alive)
+        .await
+        .map_err(call_error)?;
+    log::line("rest alarm test sent");
     Ok(StatusCode::NO_CONTENT)
 }

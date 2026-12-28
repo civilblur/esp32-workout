@@ -327,14 +327,25 @@ button{cursor:pointer}
                   </sc-for>
                 </div>
 
-                <!-- REST ALARM ON HOME ASSISTANT (plan 6c's ha_settings.ha_rest_alarm, off / notify / speaker, and
-                     ha_rest_alarm_voice; 6c's GLOSSARY "Rest alarm on Home Assistant", "Voice", RestAlarm.dc.html): what
-                     Home Assistant does when a rest on the device runs out; the device sends it, the web only edits the
-                     record. Not TRAINING's REST ALARM (this browser's sound). VOICE only with SPEAKER. The line under
-                     the switch: Notify "Sent to {0} when a rest runs out." ({0} the notify action's name), Speaker
-                     "Spoken on {0} when a rest runs out." (the media player's); a target missing, in warn: "Pick a Notify
-                     action first. Nothing is sent without one." / "Pick a media player first. ..." / "Pick a voice.
-                     Nothing is sent without one." Shown only once plan 6c's record carries the two keys. -->
+                <!-- REST ALARM ON HOME ASSISTANT (plan 6c's ha_settings.ha_rest_alarm, off / notify / speaker; 6c's
+                     GLOSSARY "Rest alarm on Home Assistant", RestAlarm.dc.html): what Home Assistant does when a rest on
+                     the device runs out; the device sends it, the web only edits the record. SPEAKER plays TRAINING's
+                     REST ALARM sound on the media player (owner 2026-12-28; no voice). The line under the switch: Notify
+                     "Sent to {0} when a rest runs out." ({0} the notify action's name), Speaker "Played on {0} when a
+                     rest runs out." (the media player's name; the sound is REST ALARM's, above). A target missing, in
+                     warn: "Pick a Notify action first. Nothing is sent without one." / "Pick a media player first.
+                     Nothing is sent without one." / REST ALARM above Off (as edited): "Pick a sound in REST ALARM
+                     first. Nothing is played without one."
+                     SEND TEST (owner 2026-12-28: "add ability to test the beep via home assistant"): SPEAKER only, shown
+                     while connected and nothing is missing (else the line above says what is), beside the switch. It
+                     plays REST ALARM's sound for ALARM STOPS AFTER (as edited, saved or not; Never: 30 s) on the MEDIA
+                     PLAYER now, through the server's login (POST /api/v1/ha/rest-alarm-test). Read out "Play Chime on
+                     Living room speaker now". Busy while it sends, then dim "Sent to Living room speaker. Nothing
+                     heard? The speaker may not reach the server." or why not: Home Assistant couldn't run it / Can't
+                     reach Home Assistant / the page opened by localhost: "The speaker can't fetch the sound from this
+                     address. Open the web app by the server's network address." (warn); "Wait a few seconds and try
+                     again." (one test per 3 s) and "Log in to Home Assistant first" (dim). A change to a choice hides
+                     the answer. -->
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 24px; align-items: start">
                   <div role="group" aria-labelledby="l-haalarm" style="display: flex; flex-direction: column; gap: 4px">
                     <span id="l-haalarm" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">REST ALARM ON HOME ASSISTANT</span>
@@ -343,14 +354,11 @@ button{cursor:pointer}
                         <button type="button" role="radio" aria-checked="{{a.checked}}" style="flex: 1 1 0; height: 44px; padding: 0 8px; border: none; background: {{a.bg}}; color: {{a.color}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{a.label}}</button>
                       </sc-for>
                     </div>
-                    <span style="color: {{c.dim}}">Spoken on Living room speaker when a rest runs out.</span>
+                    <span style="color: {{c.dim}}">Played on Living room speaker when a rest runs out.</span>
                   </div>
-                  <div style="display: flex; flex-direction: column; gap: 4px">
-                    <span id="p-voice-l" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">VOICE</span>
-                    <div style="position: relative">
-                      <button type="button" role="combobox" id="p-voice" aria-labelledby="p-voice-l" aria-haspopup="listbox" aria-expanded="false" aria-disabled="{{ha.pickOff}}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 32px 0 12px; border: 1px solid {{c.line}}; background: transparent; color: {{ha.pickColor}}; font-size: 15px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Piper</button>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{ha.chevColor}}" stroke-width="1.5" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
-                    </div>
+                  <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 4px">
+                    <button type="button" aria-label="Play Chime on Living room speaker now" style="height: 44px; padding: 0 20px; border: 1px solid {{c.line}}; background: transparent; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">SEND TEST</button>
+                    <span aria-live="polite" style="color: {{c.dim}}">Sent to Living room speaker. Nothing heard? The speaker may not reach the server.</span>
                   </div>
                 </div>
               </div>

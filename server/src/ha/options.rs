@@ -35,8 +35,6 @@ pub enum OptionKind {
     Action,
     /// `notify.<service>`, from `/api/services`.
     Notify,
-    /// `tts.*` (the speaker rest alarm's voice, `ha_settings.ha_rest_alarm_voice`; ruling R17).
-    Tts,
 }
 
 impl OptionKind {
@@ -47,7 +45,6 @@ impl OptionKind {
             "presence" => OptionKind::Presence,
             "action" => OptionKind::Action,
             "notify" => OptionKind::Notify,
-            "tts" => OptionKind::Tts,
             _ => return None,
         })
     }
@@ -78,7 +75,6 @@ pub fn filter_options(states: &[EntityStateJson], kind: OptionKind) -> Vec<Optio
                     .is_some_and(|c| PRESENCE_CLASSES.contains(&c))
         }
         OptionKind::Action => ACTION_DOMAINS.contains(&domain),
-        OptionKind::Tts => domain == "tts",
         OptionKind::Notify => false,
     };
     let options = states

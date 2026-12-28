@@ -133,3 +133,9 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
 - 2026-12-28: "why is voice the thing to choose when it's supposed to be a sound like the rest alarm": the Home
   Assistant rest alarm's Speaker plays the rest alarm sound (the one picked in Settings: Chime, Pulse, Bell, Triple
   beep) on the media player, not a spoken message; no Voice picker.
+- 2026-12-28: "I just want the audio triple beep or the other sounds i've chosen to play, not a tts": no
+  text-to-speech anywhere in the rest alarm (no `tts.*` entity, no Piper, no spoken message). The Speaker plays only
+  the chosen rest alarm sound file. With the web's REST ALARM Off it plays nothing and says No sound.
+- 2026-12-28: "add ability to test the beep via home assistant, currently it only plays on the device": SEND TEST
+  plays the sound on the Home Assistant media player, on the board (Rest alarm on Home Assistant page) and on the web
+  (Settings → HOME ASSISTANT, through the server's own login).

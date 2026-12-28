@@ -24,7 +24,6 @@ export const HA_FIELDS = [
   'notifyAction',
   'autoWorkoutMusic',
   'haRestAlarm',
-  'haRestAlarmVoice',
 ] as const;
 export type HaField = (typeof HA_FIELDS)[number];
 export type HaSettingsChange = Partial<Pick<HaSettings, HaField>>;

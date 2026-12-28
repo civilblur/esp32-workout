@@ -30,9 +30,8 @@ TEST_CASE("ha_settings_record.reads_the_fixture") {
   CHECK(settings.notify_action == "notify.mobile_app_phone");
   CHECK_FALSE(settings.auto_workout_music);
   CHECK(settings.ha_rest_alarm == home_assistant::HaRestAlarm::speaker);
-  REQUIRE(settings.ha_rest_alarm_voice.has_value());
-  CHECK(settings.ha_rest_alarm_voice->entity_id == "tts.piper");
-  CHECK(settings.ha_rest_alarm_voice->name == "Piper");
+  // The voice the Speaker spoke with until 2026-12-28: ignored, kept as it was.
+  CHECK(settings.other_keys == R"({"ha_rest_alarm_voice":{"entity_id":"tts.piper","name":"Piper"}})");
 }
 
 TEST_CASE("ha_settings_record.round_trip_keeps_unknown_keys") {
@@ -71,10 +70,10 @@ TEST_CASE("ha_settings_record.the_seed_is_the_defaults") {
   REQUIRE(samples.size() == 2);  // the fixture and the seed
   CHECK(samples[1].id.to_hex() == home_assistant::kHaSettingsId);
   CHECK(parse(samples[1].data) == HaSettings{});
-  // The seed has no rest alarm keys (no seed revision for them: absent reads as off and none); the defaults write
-  // them after the seed's own.
+  // The seed has no rest alarm key (no seed revision for it: absent reads as off); the default writes it after the
+  // seed's own.
   std::string seed_and_rest_alarm = samples[1].data;
-  seed_and_rest_alarm.insert(seed_and_rest_alarm.size() - 1, R"(,"ha_rest_alarm":"off","ha_rest_alarm_voice":null)");
+  seed_and_rest_alarm.insert(seed_and_rest_alarm.size() - 1, R"(,"ha_rest_alarm":"off")");
   CHECK(home_assistant::encode_ha_settings(HaSettings{}) == seed_and_rest_alarm);
 }
 
@@ -90,10 +89,8 @@ TEST_CASE("ha_settings_record.rest_alarm_reads_off_unless_notify_or_speaker") {
        {home_assistant::HaRestAlarm::off, home_assistant::HaRestAlarm::notify, home_assistant::HaRestAlarm::speaker}) {
     HaSettings settings;
     settings.ha_rest_alarm = alarm;
-    settings.ha_rest_alarm_voice = home_assistant::EntityOption{.entity_id = "tts.piper", .name = "Piper"};
     CHECK(parse(home_assistant::encode_ha_settings(settings)) == settings);
   }
-  CHECK_FALSE(parse(R"({"ha_rest_alarm_voice":{"name":"x"}})").ha_rest_alarm_voice.has_value());
 }
 
 TEST_CASE("ha_settings_record.reference_max_outside_1_to_100_reads_70") {

@@ -51,13 +51,6 @@ void fill_column(lv_obj_t* column, const RestAlarmView& view) {
     lv_obj_t* pick = add_word_button(column, view.pick_action, ui_kit::ButtonStyle::plain, view.on_pick);
     ui_kit::set_gap_before(pick, Gap::under_header);
   }
-  if (view.has_voice) {
-    lv_obj_t* list = ui_kit::make_grouped_list(column);
-    ui_kit::set_gap_before(list, Gap::under_header);
-    // Logged out it still opens the picker, whose own state says to log in.
-    ui_kit::add_labelled_row(list, view.voice_label, view.voice_value, view.on_voice);
-    if (!view.voice_warn.empty()) add_line(column, view.voice_warn, Tone::warn);
-  }
   if (view.has_message) {
     lv_obj_t* message = ui_kit::stack(column, Gap::tight);
     lv_obj_set_height(message, LV_SIZE_CONTENT);

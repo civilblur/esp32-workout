@@ -66,7 +66,6 @@ test('the seed reads as nothing chosen', () => {
     notifyAction: null,
     autoWorkoutMusic: false,
     haRestAlarm: 'off',
-    haRestAlarmVoice: null,
   });
 });
 
@@ -89,7 +88,8 @@ test('a record reads leniently: wrong values take the defaults', () => {
     referenceMaxPct: 70,
     notifyAction: null,
     haRestAlarm: 'off',
-    haRestAlarmVoice: { entityId: 'tts.piper', name: 'Piper' },
+    // The voice the Speaker spoke with until 2026-12-28: not read, kept as it was.
+    extra: { ha_rest_alarm_voice: { entity_id: 'tts.piper', name: 'Piper' } },
   });
 });
 
@@ -117,7 +117,6 @@ test('a write changes only what was changed and keeps the keys this page does no
       notify_action: 'notify.mobile_app_phone',
       auto_workout_music: false,
       ha_rest_alarm: 'off',
-      ha_rest_alarm_voice: null,
     },
   });
 });

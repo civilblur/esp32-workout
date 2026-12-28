@@ -1,7 +1,8 @@
 // home_assistant::RestAlarmSender and the rest alarm's rules (home_assistant/service/rest_alarm_sender.h,
-// model/rest_alarm.h; task 6c-6b, rulings R50, R53): rest end → one notify or one play_media; cancelled, HA down, no
-// target → none and nothing later; a send not answered in 10 s is dropped; the Speaker's media_stop follows Alarm
-// stops after and only stops the announcement; the notify path is redacted in the log.
+// model/rest_alarm.h; task 6c-6b, rulings R50, R53): rest end → one notify or one play_media of the rest alarm sound
+// on the server; cancelled, HA down, no target, no server → none and nothing later; a send not answered in 10 s is
+// dropped; the Speaker's media_stop follows Alarm stops after and only stops the sound; the notify path is redacted
+// in the log.
 #include "home_assistant/service/rest_alarm_sender.h"
 
 #include <doctest/doctest.h>
@@ -23,14 +24,18 @@ namespace {
 
 constexpr const char* kMessage = "Rest over. Shoulder press, set 2.";
 constexpr const char* kNotifyPath = "/api/services/notify/mobile_app_phone";
-constexpr const char* kAnnounceId = "media-source://tts/tts.piper?message=Rest%20over.%20Shoulder%20press%2C%20set%202.";
+constexpr const char* kServer = "http://192.168.8.178:8787";
+constexpr const char* kAnnounceId = "http://192.168.8.178:8787/api/v1/sounds/bell/10.wav";
+
+home_assistant::RestAlarmCall make_call(int32_t stop_s = 10, std::string rest_alarm = "bell") {
+  return {.message = kMessage, .rest_alarm = std::move(rest_alarm), .stop_s = stop_s};
+}
 
 HaSettings make_settings(HaRestAlarm alarm) {
   HaSettings settings;
   settings.ha_rest_alarm = alarm;
   settings.notify_action = "notify.mobile_app_phone";
   settings.media_player = home_assistant::EntityOption{.entity_id = "media_player.living_room", .name = "Living room"};
-  settings.ha_rest_alarm_voice = home_assistant::EntityOption{.entity_id = "tts.piper", .name = "Piper"};
   return settings;
 }
 
@@ -39,17 +44,19 @@ struct Rig {
   FakeScheduler scheduler;
   home_assistant::RestAlarmSender sender{connection, scheduler};
   std::string content_id;  // the player's, as HaMediaSource reports it
+  std::string server = kServer;  // the board's server address
   std::vector<std::string> log;
 
   Rig() {
     connection.status = HaStatus::connected;
+    sender.get_server_url = [this] { return server; };
     sender.get_player_content_id = [this] { return content_id; };
     sender.log = [this](std::string_view line) { log.emplace_back(line); };
   }
 
   void rest_over(const HaSettings& settings, std::string_view key = "set-1 1000", int64_t late_ms = 0,
                  int32_t stop_s = 10) {
-    sender.on_rest_over(key, late_ms, settings, kMessage, stop_s);
+    sender.on_rest_over(key, late_ms, settings, make_call(stop_s));
   }
 
   void answer(size_t index, shared::Result<std::vector<uint8_t>> result = std::vector<uint8_t>{}) {
@@ -69,30 +76,61 @@ struct Rig {
 }  // namespace
 
 TEST_CASE("rest_alarm: what a choice still needs") {
+  const auto missing = [](const HaSettings& settings, bool has_server, std::string_view rest_alarm = "bell") {
+    return home_assistant::get_rest_alarm_missing(settings, has_server, rest_alarm);
+  };
   HaSettings settings = make_settings(HaRestAlarm::off);
-  CHECK(home_assistant::get_rest_alarm_missing(settings) == RestAlarmMissing::none);
+  CHECK(missing(settings, false, "off") == RestAlarmMissing::none);
   settings.ha_rest_alarm = HaRestAlarm::notify;
-  CHECK(home_assistant::get_rest_alarm_missing(settings) == RestAlarmMissing::none);
+  CHECK(missing(settings, false, "off") == RestAlarmMissing::none);  // a push: no server, no sound
   settings.notify_action.reset();
-  CHECK(home_assistant::get_rest_alarm_missing(settings) == RestAlarmMissing::notify_action);
+  CHECK(missing(settings, true) == RestAlarmMissing::notify_action);
   settings = make_settings(HaRestAlarm::speaker);
-  CHECK(home_assistant::get_rest_alarm_missing(settings) == RestAlarmMissing::none);
-  settings.ha_rest_alarm_voice.reset();
-  CHECK(home_assistant::get_rest_alarm_missing(settings) == RestAlarmMissing::voice);
-  settings.media_player.reset();  // both missing: the Media player first
-  CHECK(home_assistant::get_rest_alarm_missing(settings) == RestAlarmMissing::media_player);
+  CHECK(missing(settings, true) == RestAlarmMissing::none);
+  CHECK(missing(settings, true, "") == RestAlarmMissing::none);  // absent: Chime, as the web reads it
+  CHECK(missing(settings, false) == RestAlarmMissing::server);
+  CHECK(missing(settings, false, "off") == RestAlarmMissing::sound);  // the sound before the server
+  settings.media_player.reset();  // all missing: the Media player first
+  CHECK(missing(settings, false, "off") == RestAlarmMissing::media_player);
 }
 
-TEST_CASE("rest_alarm: the announcement's media id and bodies") {
-  CHECK(home_assistant::encode_tts_media_id("tts.piper", kMessage) == kAnnounceId);
-  CHECK(home_assistant::encode_tts_media_id("tts.piper", "Å & ?") ==
-        "media-source://tts/tts.piper?message=%C3%85%20%26%20%3F");
-  CHECK(home_assistant::encode_announce_body("media_player.living_room", "media-source://tts/tts.piper?message=x") ==
-        R"({"entity_id":"media_player.living_room","media_content_id":"media-source://tts/tts.piper?message=x",)"
-        R"("media_content_type":"music","announce":true})");
+TEST_CASE("rest_alarm: the speaker's sound is the record's rest alarm, absent or unknown Chime") {
+  using home_assistant::RestAlarmSound;
+  CHECK(home_assistant::get_speaker_sound("chime") == RestAlarmSound::chime);
+  CHECK(home_assistant::get_speaker_sound("pulse") == RestAlarmSound::pulse);
+  CHECK(home_assistant::get_speaker_sound("bell") == RestAlarmSound::bell);
+  CHECK(home_assistant::get_speaker_sound("triple_beep") == RestAlarmSound::triple_beep);
+  for (const char* other : {"", "gong", "Bell"}) {
+    CAPTURE(other);
+    CHECK(home_assistant::get_speaker_sound(other) == RestAlarmSound::chime);
+  }
+  for (const RestAlarmSound sound :
+       {RestAlarmSound::chime, RestAlarmSound::pulse, RestAlarmSound::bell, RestAlarmSound::triple_beep}) {
+    CHECK(home_assistant::get_speaker_sound(home_assistant::to_sound_name(sound)) == sound);
+  }
+}
+
+TEST_CASE("rest_alarm: the sound's URL on the server rings for Alarm stops after") {
+  using home_assistant::RestAlarmSound;
+  CHECK(home_assistant::make_sound_url(kServer, RestAlarmSound::bell, 10) == kAnnounceId);
+  CHECK(home_assistant::make_sound_url("http://workout.lan:8787/", RestAlarmSound::triple_beep, 5) ==
+        "http://workout.lan:8787/api/v1/sounds/triple_beep/5.wav");
+  CHECK(home_assistant::get_ring_seconds(5) == 5);
+  CHECK(home_assistant::get_ring_seconds(30) == 30);
+  CHECK(home_assistant::get_ring_seconds(0) == 30);  // Never: the longest ring
+  CHECK(home_assistant::get_ring_seconds(-1) == 30);
+  CHECK(home_assistant::get_ring_seconds(600) == 30);
+  CHECK(home_assistant::make_sound_url(kServer, RestAlarmSound::chime, 0) ==
+        "http://192.168.8.178:8787/api/v1/sounds/chime/30.wav");
+}
+
+TEST_CASE("rest_alarm: the announcement's bodies") {
+  CHECK(home_assistant::encode_announce_body("media_player.living_room", kAnnounceId) ==
+        R"({"entity_id":"media_player.living_room","media_content_id":"http://192.168.8.178:8787/api/v1/sounds/)"
+        R"(bell/10.wav","media_content_type":"music","announce":true})");
   CHECK(home_assistant::encode_entity_body("media_player.living_room") == R"({"entity_id":"media_player.living_room"})");
   CHECK(home_assistant::is_announcement_id(kAnnounceId));
-  CHECK(home_assistant::is_announcement_id("http://192.168.1.20:8123/api/tts_proxy/abc123_en_-_tts.piper.mp3"));
+  CHECK_FALSE(home_assistant::is_announcement_id("http://192.168.1.20:8123/api/tts_proxy/abc123_en_-_tts.piper.mp3"));
   CHECK_FALSE(home_assistant::is_announcement_id("spotify:track:4uLU6hMCjMI75M1A2tKUQC"));
   CHECK_FALSE(home_assistant::is_announcement_id(""));
 }
@@ -111,7 +149,7 @@ TEST_CASE("rest_alarm: rest end sends one notify call") {
   CHECK(rig.log == std::vector<std::string>{"rest alarm: notify sent"});
 }
 
-TEST_CASE("rest_alarm: rest end sends one tts announcement on the Media player") {
+TEST_CASE("rest_alarm: rest end plays the rest alarm sound on the Media player, as an announcement") {
   Rig rig;
   rig.rest_over(make_settings(HaRestAlarm::speaker));
   REQUIRE(rig.connection.posts.size() == 1);
@@ -169,19 +207,21 @@ TEST_CASE("rest_alarm: no target sends nothing") {
   HaSettings bad = make_settings(HaRestAlarm::notify);
   bad.notify_action = "notify.a/../b";  // never into the path
   rig.rest_over(bad, "b");
-  HaSettings no_voice = make_settings(HaRestAlarm::speaker);
-  no_voice.ha_rest_alarm_voice.reset();
-  rig.rest_over(no_voice, "c");
   HaSettings no_player = make_settings(HaRestAlarm::speaker);
   no_player.media_player.reset();
   rig.rest_over(no_player, "d");
+  rig.sender.on_rest_over("e", 0, make_settings(HaRestAlarm::speaker), make_call(10, "off"));  // no sound
+  rig.server.clear();  // no server address: the player could fetch no sound
+  rig.rest_over(make_settings(HaRestAlarm::speaker), "g");
   CHECK(rig.connection.posts.empty());
+  rig.rest_over(make_settings(HaRestAlarm::notify), "f");  // a push needs none
+  CHECK(rig.connection.posts.size() == 1);
 }
 
 TEST_CASE("rest_alarm: a send not answered within 10 s is dropped") {
   Rig rig;
   std::vector<shared::Result<void>> results;
-  rig.sender.send_test(make_settings(HaRestAlarm::speaker), kMessage, 10,
+  rig.sender.send_test(make_settings(HaRestAlarm::speaker), make_call(10),
                        [&results](shared::Result<void> result) { results.push_back(result); });
   REQUIRE(rig.connection.posts.size() == 1);
   rig.scheduler.advance_ms(home_assistant::kRestAlarmAnswerMs - 1);
@@ -213,6 +253,47 @@ TEST_CASE("rest_alarm: the speaker's media_stop follows Alarm stops after") {
   }
 }
 
+TEST_CASE("rest_alarm: a tap on the board while it rings stops the sound") {
+  Rig rig;
+  int64_t touched_at_ms = -1'000'000;  // the scheduler's time of the last touch
+  rig.sender.get_touch_idle_ms = [&rig, &touched_at_ms] {
+    return static_cast<int64_t>(rig.scheduler.get_now_ms()) - touched_at_ms;
+  };
+  touched_at_ms = static_cast<int64_t>(rig.scheduler.get_now_ms());  // the set just logged as the rest ran out
+  rig.rest_over(make_settings(HaRestAlarm::speaker), "set-1 1000", 0, 30);
+  rig.answer(0);
+  rig.content_id = kAnnounceId;
+  rig.scheduler.advance_ms(2'000);
+  CHECK(rig.connection.posts.size() == 1);  // that touch was before the sound
+  touched_at_ms = static_cast<int64_t>(rig.scheduler.get_now_ms());  // a tap
+  rig.scheduler.advance_ms(home_assistant::kRingCheckMs);
+  REQUIRE(rig.connection.posts.size() == 2);
+  CHECK(rig.connection.posts[1].path == home_assistant::kMediaStopPath);
+  rig.scheduler.advance_ms(60'000);
+  CHECK(rig.connection.posts.size() == 2);  // once
+  CHECK(rig.log.back() == "rest alarm: sound stopped by a tap");
+}
+
+TEST_CASE("rest_alarm: a tap with Never stops it too; untouched it ends by itself") {
+  Rig rig;
+  int64_t touched_at_ms = -1'000'000;
+  rig.sender.get_touch_idle_ms = [&rig, &touched_at_ms] {
+    return static_cast<int64_t>(rig.scheduler.get_now_ms()) - touched_at_ms;
+  };
+  rig.rest_over(make_settings(HaRestAlarm::speaker), "set-1 1000", 0, 0);
+  rig.answer(0);
+  rig.content_id = "http://192.168.8.178:8787/api/v1/sounds/bell/30.wav";
+  rig.scheduler.advance_ms(60'000);
+  CHECK(rig.connection.posts.size() == 1);  // no tap: the 30 s file ends by itself
+  rig.rest_over(make_settings(HaRestAlarm::speaker), "set-2 90000", 0, 0);
+  rig.answer(1);
+  rig.scheduler.advance_ms(29'000);
+  touched_at_ms = static_cast<int64_t>(rig.scheduler.get_now_ms());
+  rig.scheduler.advance_ms(home_assistant::kRingCheckMs);
+  REQUIRE(rig.connection.posts.size() == 3);
+  CHECK(rig.connection.posts[2].path == home_assistant::kMediaStopPath);
+}
+
 TEST_CASE("rest_alarm: never sends no media_stop") {
   Rig rig;
   rig.rest_over(make_settings(HaRestAlarm::speaker), "set-1 1000", 0, 0);
@@ -232,7 +313,7 @@ TEST_CASE("rest_alarm: media_stop only while the announcement plays, and only co
 
   rig.rest_over(make_settings(HaRestAlarm::speaker), "set-2 90000", 0, 10);
   rig.answer(1);
-  rig.content_id = "http://192.168.1.20:8123/api/tts_proxy/abc_en_-_tts.piper.mp3";
+  rig.content_id = "http://192.168.8.178:8787/api/v1/sounds/bell/10.wav";
   rig.connection.status = HaStatus::unreachable;  // gone meanwhile: nothing waits for the connect
   rig.scheduler.advance_ms(10'000);
   rig.connection.status = HaStatus::connected;
@@ -244,15 +325,15 @@ TEST_CASE("rest_alarm: send test answers done or why") {
   Rig rig;
   std::vector<shared::Result<void>> results;
   const auto record = [&results](shared::Result<void> result) { results.push_back(result); };
-  rig.sender.send_test(make_settings(HaRestAlarm::notify), kMessage, 10, record);
+  rig.sender.send_test(make_settings(HaRestAlarm::notify), make_call(10), record);
   rig.answer(0);
-  rig.sender.send_test(make_settings(HaRestAlarm::notify), kMessage, 10, record);
+  rig.sender.send_test(make_settings(HaRestAlarm::notify), make_call(10), record);
   rig.answer(1, std::unexpected(shared::Error::remote_rejected));
-  rig.sender.send_test(make_settings(HaRestAlarm::off), kMessage, 10, record);
+  rig.sender.send_test(make_settings(HaRestAlarm::off), make_call(10), record);
   rig.connection.status = HaStatus::logged_out;
-  rig.sender.send_test(make_settings(HaRestAlarm::notify), kMessage, 10, record);
+  rig.sender.send_test(make_settings(HaRestAlarm::notify), make_call(10), record);
   rig.connection.status = HaStatus::unreachable;
-  rig.sender.send_test(make_settings(HaRestAlarm::notify), kMessage, 10, record);
+  rig.sender.send_test(make_settings(HaRestAlarm::notify), make_call(10), record);
   REQUIRE(results.size() == 5);
   CHECK(results[0].has_value());
   CHECK(results[1].error() == shared::Error::remote_rejected);
@@ -277,7 +358,8 @@ TEST_CASE("rest_alarm: the log never holds the action, an entity or the message"
     CHECK(line.find("mobile_app") == std::string::npos);
     CHECK(line.find("phone") == std::string::npos);
     CHECK(line.find("living_room") == std::string::npos);
-    CHECK(line.find("piper") == std::string::npos);
+    CHECK(line.find("192.168") == std::string::npos);
+    CHECK(line.find("bell") == std::string::npos);
     CHECK(line.find("Shoulder") == std::string::npos);
   }
   CHECK(rig.log[0] == "rest alarm: notify not sent (remote_rejected)");
@@ -290,7 +372,8 @@ TEST_CASE("rest_alarm: an answer after the sender is freed does nothing") {
   int done_count = 0;
   {
     home_assistant::RestAlarmSender sender{connection, scheduler};
-    sender.send_test(make_settings(HaRestAlarm::speaker), kMessage, 5, [&done_count](shared::Result<void>) {
+    sender.get_server_url = [] { return std::string(kServer); };
+    sender.send_test(make_settings(HaRestAlarm::speaker), make_call(5), [&done_count](shared::Result<void>) {
       ++done_count;
     });
   }

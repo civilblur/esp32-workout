@@ -68,6 +68,7 @@
 #include "shared/adapter/psram_memory.h"
 #include "shared/adapter/system_clock.h"
 #include "shared/service/read_only_kv_store.h"
+#include "sync/model/server_address.h"
 #include "sync/service/sync_service.h"
 #include "trigger/service/trigger_service.h"
 #include "ui_kit/tokens.h"
@@ -221,6 +222,12 @@ struct Device {
         journal(opened_journal) {
     ha_service.log = log_app_line;
     rest_alarm.get_player_content_id = [this] { return ha_media.get_media_content_id(); };
+    rest_alarm.get_server_url = [this] {
+      const std::optional<server_sync::ServerAddress> address = sync.get_server_address();
+      return address ? server_sync::to_base_url(*address) : std::string();
+    };
+    // On the main loop, which holds the LVGL lock.
+    rest_alarm.get_touch_idle_ms = [] { return static_cast<int64_t>(lv_display_get_inactive_time(nullptr)); };
     rest_alarm.log = log_app_line;
   }
   network::WifiRadio& get_radio() {
@@ -289,7 +296,8 @@ struct Device {
                                      return home_assistant::HaLogin{.ha_url = ha_service.get_ha_url(),
                                                                     .username = ha_service.get_username()};
                                    }};
-  // The rest alarm on Home Assistant (AppPorts::rest_alarm); the announcement's check reads ha_media's player.
+  // The rest alarm on Home Assistant (AppPorts::rest_alarm); the sound's URL is on sync's server address, the
+  // announcement's check reads ha_media's player.
   home_assistant::RestAlarmSender rest_alarm{ha_service, loop};
 };
 

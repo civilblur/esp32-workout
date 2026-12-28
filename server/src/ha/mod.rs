@@ -160,6 +160,9 @@ pub enum Stored {
     NotOurs,
 }
 
+/// SEND TEST of the Speaker rest alarm plays a sound on a media player: at most one per 3 s, whoever asks.
+pub const REST_ALARM_TEST_EVERY_MS: i64 = 3_000;
+
 /// The server's Home Assistant side, shared by the routes (`AppState::ha`): the login, the session file and the
 /// connection task's handle.
 pub struct HaState {
@@ -189,6 +192,8 @@ pub struct HaState {
     env_wake: tokio::sync::Notify,
     /// Held by the one TRY AGAIN at work; it holds when the last one started an attempt (`RETRY_EVERY`).
     retry_gate: tokio::sync::Mutex<Option<Instant>>,
+    /// When the last rest alarm test was sent (the server clock's ms): at most one per `REST_ALARM_TEST_EVERY_MS`.
+    rest_alarm_test_at_ms: Mutex<Option<i64>>,
 }
 
 impl HaState {
@@ -208,7 +213,19 @@ impl HaState {
             env_phase: Mutex::new(EnvPhase::Idle),
             env_wake: tokio::sync::Notify::new(),
             retry_gate: tokio::sync::Mutex::new(None),
+            rest_alarm_test_at_ms: Mutex::new(None),
         }
+    }
+
+    /// A rest alarm test may go now (`now_ms`, the server clock): true, and it is noted; false within
+    /// `REST_ALARM_TEST_EVERY_MS` of the last one.
+    pub fn take_rest_alarm_test(&self, now_ms: i64) -> bool {
+        let mut last = lock(&self.rest_alarm_test_at_ms);
+        if last.is_some_and(|at| now_ms - at < REST_ALARM_TEST_EVERY_MS && now_ms >= at) {
+            return false;
+        }
+        *last = Some(now_ms);
+        true
     }
 
     /// Tests only: the fake Home Assistant listens on 127.0.0.1, so loopback is allowed (and nothing else of

@@ -84,29 +84,36 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   (`http: login_attempts_threshold`) to count; a log-out erases it. The Home Assistant page says
   `Stats in Home Assistant need an administrator user` in warn
   under STATUS (HomeAssistant.dc.html `notadmin`; the open page redraws when it happens).
-- **Rest alarm on Home Assistant** (task 6c-6b, rulings R50–R54; GLOSSARY "Rest alarm on Home Assistant", "Voice",
-  "Alarm stops after"; `home_assistant/service/rest_alarm_sender.h`, `model/rest_alarm.h`): when the running session's
+- **Rest alarm on Home Assistant** (task 6c-6b, rulings R50–R54; GLOSSARY "Rest alarm on Home Assistant", "Rest alarm",
+  "Alarm stops after"; the Speaker plays the rest alarm sound since 2026-12-28, no text-to-speech; `home_assistant/service/rest_alarm_sender.h`, `model/rest_alarm.h`): when the running session's
   rest runs out, whatever screen shows (`app/service/rest_alarm_watch.h`: its end from the records,
   `app/model/running_rest.h`, the session screen's GLOSSARY "Rest end", so `+1 MIN` on the device or a pulled `rest`
   from the web moves it; looked at again at every store change and by a scheduler job at the end; ruling R56), with
   the rest-end alert wake, one alarm by `ha_settings.ha_rest_alarm`:
   Notify → `POST /api/services/notify/<name>` `{"message": "Rest over. Shoulder press, set 2."}` (logged as
   `/api/services/notify/<redacted>`); Speaker → `POST /api/services/media_player/play_media` on the Media player with
-  `media_content_id` `media-source://tts/<voice>?message=<the message, percent-encoded>`, `media_content_type` music,
-  `announce` true (a player that supports announce pauses the music and resumes it). After Alarm stops after
-  (`settings.rest_alarm_stop_s`: 5, 10, 30 s; Never: none) `media_player.media_stop` goes only if the player's
-  `media_content_id` (HaMediaSource's watch) is still a tts one (`media-source://tts/…` or `…/api/tts_proxy/…`) and
-  Home Assistant is still connected. Once per rest (its set and end); never after a routine session's last planned
-  set (the message would name a set the routine doesn't have; the alert wake still ends that rest; a session without
+  `media_content_id` `http://<the board's server address>/api/v1/sounds/<sound>/<seconds>.wav` (the `settings`
+  record's `rest_alarm`, the web's REST ALARM: Chime, Pulse, Bell, Triple beep; absent or unknown: Chime, as the web
+  reads it; `off`: nothing is sent, the row says No sound), `media_content_type` music, `announce` true (a player that
+  supports announce pauses the music and resumes it). The media player fetches the WAV from the server
+  (`protocol/README.md` "Rest alarm sounds"), which rings it for Alarm stops after (`settings.rest_alarm_stop_s`: 5,
+  10, 30 s; Never: 30 s) and so ends by itself. At that time, or at a tap on the board while it rings (LVGL's
+  inactive time, checked every 250 ms; a touch in the first 500 ms not counted), `media_player.media_stop` goes too,
+  only if the player's `media_content_id` (HaMediaSource's watch) is still the sound's (`…/api/v1/sounds/….wav`) and
+  Home Assistant is still connected. No server address on the board: nothing is sent, the row says No server. Once per rest (its set and end); never after a routine session's last planned
+  set (no set comes next; the alert wake still ends that rest; a session without
   a routine keeps naming the exercise's next set), never for a rest cut short by the next set, an undo or the
   session's end, one
   that ran out more than 10 s before it was seen (a restart, the clock set), Home Assistant not connected, or a target missing; no queue,
   no retry; a send not answered in 10 s is dropped. Settings → HOME ASSISTANT → `Rest alarm on Home Assistant`
   (RestAlarm.dc.html): OFF / NOTIFY / SPEAKER, the line that says where it goes or what is missing (PICK NOTIFY
-  ACTION / PICK MUSIC PLAYER open those rows' pickers), VOICE (the tts picker, None pinned; choosing Speaker with no
-  voice picks the first by name), MESSAGE and SEND TEST. The row's value says what is missing in warn. Logs: `rest
-  alarm: notify sent`, `… not sent (<error>)`, `rest alarm: dropped, no answer in 10 s`, `rest alarm: announcement
-  stopped`; never the action, an entity or the message.
+  ACTION / PICK MEDIA PLAYER open those rows' pickers, PAIR WITH SERVER the Server page; a sound is picked on the web,
+  no button), MESSAGE (Notify) or SOUND (Speaker: the sound, how long it rings, where each is picked) and SEND TEST
+  (Speaker: `Sent to <player>. Nothing heard? The speaker may not reach the server.`, as Home Assistant only took
+  the call). The row's value says what is missing in warn (No Media player, No sound, No server, No Notify action).
+  An older record's `ha_rest_alarm_voice` is ignored and kept. Logs: `rest alarm: notify sent`, `… not sent
+  (<error>)`, `rest alarm: dropped, no answer in 10 s`, `rest alarm: sound stopped`, `… stopped by a tap`; never the
+  action, an entity, the message or the server's address.
 
 ## Rules (as built)
 

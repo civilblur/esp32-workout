@@ -518,7 +518,6 @@ export const copy = {
     lowerMax: 'Lower the reference max by 5 %',
     raiseMax: 'Raise the reference max by 5 %',
     presenceSensor: 'PRESENCE SENSOR',
-    voice: 'VOICE',
     /** The picker list (6c's EntityPicker words). */
     none: 'None',
     kinds: 'Kind',
@@ -543,12 +542,21 @@ export const copy = {
     restAlarms: { off: 'OFF', notify: 'NOTIFY', speaker: 'SPEAKER' },
     restAlarmOff: 'Nothing is sent to Home Assistant.',
     restAlarmNotify: (name: string) => `Sent to ${name} when a rest runs out.`,
-    restAlarmSpeaker: (name: string) => `Spoken on ${name} when a rest runs out.`,
+    restAlarmSpeaker: (name: string) => `Played on ${name} when a rest runs out.`,
     /** NOTIFY or SPEAKER while Home Assistant is not connected. */
     restAlarmNotConnected: 'Nothing is sent until Home Assistant is connected.',
     pickNotify: 'Pick a Notify action first. Nothing is sent without one.',
     pickPlayer: 'Pick a media player first. Nothing is sent without one.',
-    pickVoice: 'Pick a voice. Nothing is sent without one.',
+    /** SPEAKER with TRAINING's REST ALARM Off (as edited): no sound to play. */
+    pickSound: 'Pick a sound in REST ALARM first. Nothing is played without one.',
+    /** SEND TEST: the REST ALARM sound (as edited) on the MEDIA PLAYER now, through the server's login. */
+    sendTest: 'SEND TEST',
+    sendTestLabel: (sound: string, name: string) => `Play ${sound} on ${name} now`,
+    testSent: (name: string) => `Sent to ${name}. Nothing heard? The speaker may not reach the server.`,
+    testNotRun: "Home Assistant couldn't run it",
+    testTooSoon: 'Wait a few seconds and try again.',
+    /** The page was opened by an address a speaker can't fetch from (localhost). */
+    testBadHost: "The speaker can't fetch the sound from this address. Open the web app by the server's network address.",
     triggers: 'TRIGGER BUTTONS',
     label: 'LABEL',
     runs: 'RUNS',

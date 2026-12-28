@@ -20,7 +20,7 @@ button{cursor:pointer}
 
   <div style="height: 32px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; border-bottom: 1px solid {{c.line}}">
     <span style="font-variant-numeric: tabular-nums; color: {{c.fg}}">07:42</span>
-    <span>SYNCED</span>
+    <span>{{statusWord}}</span>
   </div>
 
   <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; padding: 0 20px 0 8px; gap: 4px">
@@ -29,36 +29,39 @@ button{cursor:pointer}
   </div>
 
   <!-- Settings -> HOME ASSISTANT -> `Rest alarm` (value Off, Notify or Speaker) opens this page (task 6c-6b, rulings
-       R47, R48, R50). Distinct from the rest alarm sound (the web's REST ALARM, record `settings.rest_alarm`): this is
-       `ha_settings.ha_rest_alarm` ("off" default, "notify", "speaker") and `ha_rest_alarm_voice` ({entity_id, name} or
-       null, domain tts). The choice applies at once, like every setting.
+       R47, R48, R50; Speaker plays the sound since 2026-12-28, owner: "why is voice the thing to choose when it's
+       supposed to be a sound like the rest alarm"). This is `ha_settings.ha_rest_alarm` ("off" default, "notify",
+       "speaker"); the sound is the rest alarm sound (`settings.rest_alarm`: Chime, Pulse, Bell, Triple beep), picked
+       under the web app's TRAINING (the device has no picker: it has no speaker). The choice applies at once.
        When the board's rest timer runs out (never a rest skipped or cancelled), the board sends one alarm:
        - Notify: notify.<the Notify row's action> with the message. A push: nothing to stop.
        - Speaker (R53): media_player.play_media on the Media player (`media_player`), media_content_id
-         `media-source://tts/<VOICE entity>?message=<the message, URL-encoded>`, media_content_type music, announce
-         true: a player that supports announce pauses the workout music and resumes it. Settings -> TRAINING
-         `Alarm stops after` later, media_player.media_stop only if the player's media_content_id is still the
-         announcement's (else nothing: the music is not stopped); Never: no stop. The message is short, under 5 s.
+         `http://<the board's server address>/api/v1/sounds/<sound>/<seconds>.wav` (the server draws it from the
+         notes the web app plays), media_content_type music, announce true: a player that supports announce pauses
+         the workout music and resumes it. The file rings for Settings -> TRAINING `Alarm stops after` (the sound
+         again and again, as the web rings it; Never: 30 s) and ends by itself; media_player.media_stop then too,
+         and at a tap on the board while it rings (as every rest alarm), only if the player still plays it.
+         The web's REST ALARM Off: the speaker has no sound to play: the row says No sound, the line says to pick
+         one (on the web: the device has no sound picker). An unknown value plays Chime, as the web reads it.
        The message names what comes next: the exercise and the number of the set to do (after the last set of an
-       exercise, the next exercise's set 1). Periods and a comma, no middle dots: a voice reads it aloud.
+       exercise, the next exercise's set 1). Notify only.
        Home Assistant down, logged out, or a target missing: nothing is sent, and nothing is sent later (a late alarm is
        useless; one not answered in 10 s is dropped).
        The line under the choice says where it goes, with the name the owner picked; a missing target is a warn line
        instead, with a button to that row's own picker (PICK NOTIFY ACTION, PICK MUSIC PLAYER; the owner picks on
-       purpose, the same record field MUSIC and the reminders use). The voice is picked here.
-       Choosing SPEAKER with no voice yet picks the first tts entity by name (None stays pinned in the picker);
-       `speaker, no voice` is what shows when Home Assistant has none or None was picked.
-       SEND TEST (shown with the message, Home Assistant connected): sends the message now with the current choice;
-       `Sending…` while it sends (the button off), then `Sent.` (dim) or Home Assistant's reason (warn), as a trigger
-       tap: `Home Assistant couldn't run it`, `Home Assistant didn't answer` (10 s).
-       VOICE opens the picker layer (EntityPicker.dc.html as the Notify picker draws it, title VOICE, tts entities,
-       None pinned first, no states): state "voice picker". Shown only with Speaker.
+       purpose, the same record field MUSIC and the reminders use). No server (the board has no server address; the
+       media player fetches the sound from the server): a warn line and PAIR WITH SERVER, which opens Settings ->
+       Server. No sound: a warn line, no button (picked on the web).
+       SOUND (Speaker, shown while something can be sent): the sound, how long it rings, and where each is picked.
+       SEND TEST (shown with MESSAGE or SOUND, Home Assistant connected): sends the alarm now with the current choice;
+       `Sending…` while it sends (the button off), then `Sent.` (Notify; dim) or, for Speaker, `Sent to <player>.
+       Nothing heard? The speaker may not reach the server.` (dim: Home Assistant took it, but only the player
+       fetches the sound), or Home Assistant's reason (warn), as a trigger tap: `Home Assistant couldn't run it`, `Home Assistant didn't answer` (10 s).
        Unreachable: the choice and the names stay (the record keeps the names), one warn line on top.
-       Logged out: the choice is local and kept, as Trigger buttons: one line and LOG IN on top; VOICE dim, it still
-       opens the picker's own logged-out state.
-       Heights (speaker): status 32 + header 56 + 12 + seg 44 + 12 + line 20 + 12 + 1 + VOICE 56 + 16 + 16 + 4 + 20
-       = 301; + SEND TEST 12 + 48 = 361; test sent + 12 + 20 = 393; speaker, no voice 333; no player 32 + 56 + 12 +
-       44 + 12 + 40 + 12 + 48 + 12 + 57 = 325; logged out (no SEND TEST) 391; unreachable (its line two rows) 353. -->
+       Logged out: the choice is local and kept, as Trigger buttons: one line and LOG IN on top.
+       Heights (speaker): status 32 + header 56 + 12 + seg 44 + 12 + line 20 + 16 + SOUND 16 + 4 + 60 = 272; + SEND
+       TEST 12 + 48 = 332; test sent (two lines) + 12 + 40 = 384; no player or no server 32 + 56 + 12 + 44 + 12 + 40
+       + 12 + 48 = 256; logged out (no SEND TEST) 342; unreachable (its line two rows) 384. -->
   <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 12px 20px 0; display: flex; flex-direction: column">
     <sc-if value="{{loggedOut}}" hint-placeholder-val="{{ false }}">
       <div style="flex-shrink: 0; margin-bottom: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px">
@@ -83,25 +86,10 @@ button{cursor:pointer}
       <button type="button" style="flex-shrink: 0; align-self: flex-start; margin-top: 12px; height: 48px; padding: 0 24px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">{{pick}}</button>
     </sc-if>
 
-    <sc-if value="{{speaker}}" hint-placeholder-val="{{ true }}">
-      <div style="flex-shrink: 0; margin-top: 12px; border-top: 1px solid {{c.line}}">
-        <button type="button" aria-label="Change the voice, now {{voice.name}}" style="width: 100%; height: 56px; box-sizing: border-box; padding: 0; display: flex; align-items: center; gap: 12px; background: none; border: none; border-bottom: 1px solid {{c.line}}; color: {{voice.color}}; text-align: left">
-          <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
-            <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">VOICE</span>
-            <span style="font-size: 16px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{voice.name}}</span>
-          </span>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
-        </button>
-      </div>
-      <sc-if value="{{voice.warn}}" hint-placeholder-val="{{ false }}">
-        <span style="flex-shrink: 0; margin-top: 12px; font-size: 16px; line-height: 20px; color: {{c.warn}}">Pick a voice. Nothing is sent without one.</span>
-      </sc-if>
-    </sc-if>
-
     <sc-if value="{{sends}}" hint-placeholder-val="{{ true }}">
       <div style="flex-shrink: 0; margin-top: 16px; display: flex; flex-direction: column; gap: 4px">
-        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">MESSAGE</span>
-        <span style="font-size: 16px; line-height: 20px; color: {{c.dim}}">Rest over. Shoulder press, set 2.</span>
+        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">{{sends.label}}</span>
+        <span style="font-size: 16px; line-height: 20px; color: {{c.dim}}">{{sends.text}}</span>
       </div>
     </sc-if>
     <sc-if value="{{test}}" hint-placeholder-val="{{ true }}">
@@ -112,42 +100,9 @@ button{cursor:pointer}
     </sc-if>
   </div>
 
-  <!-- The VOICE picker layer (state "voice picker"): the Notify picker's layer, tts entities from Home Assistant,
-       None pinned first (None: Speaker sends nothing), a row picks and closes, x picks nothing. No line under the
-       header and no states. Heights: layer 456 - 2 = 454: header 56 + search 56 + 8 + rows. -->
-  <sc-if value="{{picker}}" hint-placeholder-val="{{ false }}">
-    <div style="position: absolute; z-index: 5; inset: 0; background: {{scrim}}"></div>
-    <div role="dialog" aria-label="VOICE" style="position: absolute; z-index: 6; left: 12px; top: 12px; right: 12px; bottom: 12px; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); display: flex">
-    <div style="flex-grow: 1; min-width: 0; min-height: 0; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); display: flex; flex-direction: column">
-      <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; display: flex; align-items: center; border-bottom: 1px solid {{c.line}}">
-        <span style="flex-grow: 1; min-width: 0; padding-left: 16px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em; line-height: 20px">VOICE</span>
-        <button type="button" aria-label="Close, change nothing" style="width: 56px; height: 55px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
-      </div>
-      <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 8px 16px 0">
-        <label style="height: 48px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{c.line}}; display: flex; align-items: center; gap: 8px; color: {{c.dim}}">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM16 16l5 5"></path></svg>
-          <input type="search" readonly="readonly" aria-label="Search" placeholder="Search" value="" style="flex-grow: 1; min-width: 0; padding: 0; border: none; outline: none; background: none; color: {{c.fg}}; font-size: 20px; line-height: 26px">
-        </label>
-      </div>
-      <div style="flex-grow: 1; min-height: 0; margin-top: 8px; border-top: 1px solid {{c.line}}; overflow: hidden; display: flex; flex-direction: column">
-        <div role="listbox" aria-label="VOICE" style="display: flex; flex-direction: column">
-        <sc-for list="{{voices}}" as="r" hint-placeholder-count="3">
-        <button type="button" role="option" aria-selected="{{r.selected}}" style="height: 56px; flex-shrink: 0; box-sizing: border-box; width: 100%; padding: 0 16px; border: none; border-bottom: 1px solid {{c.line}}; background: {{r.bg}}; color: {{c.fg}}; display: flex; align-items: center; gap: 12px; text-align: left">
-          <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column">
-            <span style="font-size: 20px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{r.color}}">{{r.name}}</span>
-            <sc-if value="{{r.id}}" hint-placeholder-val="{{ true }}"><span style="font-size: 16px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{c.dim}}">{{r.id}}</span></sc-if>
-          </span>
-          <sc-if value="{{r.on}}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{c.accent}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M5 12l5 5 9-10"></path></svg></sc-if>
-        </button>
-        </sc-for>
-        </div>
-      </div>
-    </div>
-    </div>
-  </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["speaker","speaker, no voice","speaker, no player","notify","notify, no action","off","unreachable","logged out","voice picker","sending","test sent","test failed"],"default":"speaker"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["speaker","speaker, no sound","speaker, no server","speaker, no player","notify","notify, no action","off","unreachable","logged out","sending","test sent","test failed"],"default":"speaker"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -160,36 +115,32 @@ class Component extends DCLogic {
       bg: t === kind ? c.accentFill : 'none', color: t === kind ? c.accentText : c.dim }));
     const loggedOut = state === 'logged out';
     const unreachable = state === 'unreachable';
-    const speaker = kind === 'SPEAKER';
-    const noVoice = state === 'speaker, no voice';
+    const noServer = state === 'speaker, no server';
     const noPlayer = state === 'speaker, no player';
     const noAction = state === 'notify, no action';
+    const noSound = state === 'speaker, no sound';
     // The line under the choice: where it goes (dim), or what is missing (warn).
     const line = kind === 'OFF' ? { text: 'Nothing is sent to Home Assistant.', color: c.dim }
       : noAction ? { text: 'Pick a Notify action in Settings first. Nothing is sent without one.', color: c.warn }
       : kind === 'NOTIFY' ? { text: 'Sent to Phone when a rest runs out.', color: c.dim }
       : noPlayer ? { text: 'Pick a Media player in Settings first. Nothing is sent without one.', color: c.warn }
-      : { text: 'Spoken on Living room speaker when a rest runs out.', color: c.dim };
-    const voice = { name: noVoice ? 'None' : 'Piper', warn: noVoice, color: loggedOut ? c.dim : c.fg };
-    // The message shows while something can be sent; SEND TEST with it while Home Assistant is connected.
-    const sends = kind !== 'OFF' && !noAction && !noPlayer && !noVoice;
-    const pick = noAction ? 'PICK NOTIFY ACTION' : noPlayer ? 'PICK MUSIC PLAYER' : '';
+      : noSound ? { text: "Pick a sound in the web app's REST ALARM first. Nothing is played without one.", color: c.warn }
+      : noServer ? { text: 'Pair with the server in Settings first. Nothing is played without it.', color: c.warn }
+      : { text: 'Played on Living room speaker when a rest runs out.', color: c.dim };
+    // MESSAGE (Notify) or SOUND (Speaker) while something can be sent; SEND TEST with it while connected.
+    const can = kind !== 'OFF' && !noAction && !noPlayer && !noServer && !noSound;
+    const sends = !can ? null : kind === 'NOTIFY'
+      ? { label: 'MESSAGE', text: 'Rest over. Shoulder press, set 2.' }
+      : { label: 'SOUND', text: "Chime for 10 s. The sound is picked in the web app's REST ALARM, the length here under Alarm stops after." };
+    const pick = noAction ? 'PICK NOTIFY ACTION' : noPlayer ? 'PICK MEDIA PLAYER' : noServer ? 'PAIR WITH SERVER' : '';
     const busy = state === 'sending';
-    const test = sends && !loggedOut && !unreachable ? {
+    const test = can && !loggedOut && !unreachable ? {
       text: busy ? 'Sending…' : 'SEND TEST', busy: busy ? 'true' : 'false',
       edge: busy ? c.off : c.line, color: busy ? c.dim : c.fg,
-      result: state === 'test sent' ? 'Sent.' : state === 'test failed' ? "Home Assistant couldn't run it" : '',
+      result: state === 'test sent' ? (kind === 'SPEAKER' ? 'Sent to Living room speaker. Nothing heard? The speaker may not reach the server.' : 'Sent.') : state === 'test failed' ? "Home Assistant couldn't run it" : '',
       resultColor: state === 'test failed' ? c.warn : c.dim } : null;
-    const item = (name, id, on) => ({ name, id, on, selected: on ? 'true' : 'false',
-      bg: on ? c.accentFill : 'none', color: on ? c.accentText : c.fg });
-    // None first, then by name, ASCII case ignored.
-    const voices = [
-      item('None', '', false),
-      item('Google Translate en com', 'tts.google_translate_en_com', false),
-      item('Piper', 'tts.piper', true)
-    ];
-    const scrim = dark ? 'rgba(11,16,22,0.78)' : 'rgba(255,255,255,0.78)';
-    return { c, choices, loggedOut, unreachable, lines: [line], speaker, voice, sends, pick, test, picker: state === 'voice picker', voices, scrim };
+    const statusWord = noServer ? 'NOT PAIRED' : 'SYNCED';
+    return { c, choices, loggedOut, unreachable, lines: [line], sends, pick, test, statusWord };
   }
 }
 </script>

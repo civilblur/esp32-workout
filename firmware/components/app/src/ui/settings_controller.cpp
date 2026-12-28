@@ -7,6 +7,7 @@
 #include "display/ui/presence_views.h"
 #include "display/ui/screen_views.h"
 #include "entity_picker_opening.h"
+#include "history/model/training_settings.h"
 #include "home_assistant/ui/ha_settings_views.h"
 #include "home_assistant/ui/ha_view.h"
 #include "home_assistant/ui/rest_alarm_views.h"
@@ -81,7 +82,9 @@ settings::ui::SettingsView SettingsController::make_view() {
                   .notice = screen.notice,
                   .is_auto_dim_warn = !screen.notice.empty()};
   const home_assistant::HaSettings ha_settings = ha_settings_.get_settings();
-  const home_assistant::HaRowValue rest_alarm = home_assistant::make_rest_alarm_row_value(ha_settings);
+  const home_assistant::HaRowValue rest_alarm = home_assistant::make_rest_alarm_row_value(
+      ha_settings, ports_.sync.get_server_address().has_value(),
+      history::get_rest_alarm(ports_.training.get_state().settings));
   input.ha = {.notify = home_assistant::make_notify_row_text(ha_settings.notify_action),
               .music_player = home_assistant::make_music_player_row_text(ha_settings.media_player),
               .trigger_buttons = trigger::ui::make_trigger_buttons_row_text(ha_settings_.get_triggers().size()),

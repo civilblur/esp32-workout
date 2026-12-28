@@ -267,6 +267,11 @@ void start_sim_app(const AppStart& start) {
   });
   run.rest_alarm = std::make_unique<home_assistant::RestAlarmSender>(*run.ha, loop);
   run.rest_alarm->log = log_line;
+  run.rest_alarm->get_server_url = [sync = run.sync.get()] {  // sync is freed after rest_alarm
+    const std::optional<server_sync::ServerAddress> address = sync->get_server_address();
+    return address ? server_sync::to_base_url(*address) : std::string();
+  };
+  run.rest_alarm->get_touch_idle_ms = [] { return static_cast<int64_t>(lv_display_get_inactive_time(nullptr)); };
   // As app_main: Home Assistant's media player from the ha_settings record, none in a safe start.
   if (start.has_media) {
     run.media = std::make_unique<demo::DemoMediaSource>(loop);
