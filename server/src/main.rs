@@ -34,16 +34,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(line) = &config.ha_login_incomplete {
         workoutd::ha::log::line(line);
     }
+    if let Some(line) = &config.public_url_refused {
+        eprintln!("{line}");
+    }
     private_or_safe_dir(&config.data_dir)?;
     private_files(&config.db_path(), &config.backup_dir())?;
     let store = Store::open(&config.db_path())?;
     let clock = Arc::new(SystemClock);
     ensure_seeded(&mut store.lock(), clock.now_ms())?;
 
-    let state = AppState::new(store, clock).with_ha(HaState::new(
-        Some(config.data_dir.clone()),
-        config.ha_login.clone(),
-    ));
+    let state = AppState::new(store, clock).with_ha(
+        HaState::new(Some(config.data_dir.clone()), config.ha_login.clone())
+            .with_public_url(config.public_url.clone()),
+    );
     if state.setup_token_generated
         && let Some(t) = state.setup_token.lock().unwrap().as_ref()
     {

@@ -33,6 +33,8 @@ use workoutd::ids::seed_id;
 use workoutd::store::records;
 
 const MP: &str = "media_player.lr";
+/// `WORKOUTD_PUBLIC_URL` of these tests.
+const PUBLIC_URL: &str = "http://192.168.8.178:8787";
 /// Expires in 30 min: no refresh before the connect.
 const FRESH: i64 = T0 + 1_800_000;
 
@@ -75,10 +77,11 @@ async fn start(script: Script, logged_in: bool) -> Ha {
         session_file::write(&dir, &session).unwrap();
     }
     let mut app = TestApp::new();
-    app.state = app
-        .state
-        .clone()
-        .with_ha(HaState::new(Some(dir), None).allowing_loopback_for_tests());
+    app.state = app.state.clone().with_ha(
+        HaState::new(Some(dir), None)
+            .allowing_loopback_for_tests()
+            .with_public_url(Some(PUBLIC_URL.into())),
+    );
     let mut r = rec(
         "ha_settings",
         &seed_id("ha_settings", "main"),
@@ -1101,7 +1104,7 @@ fn the_rest_alarm_test_is_one_play_media_of_this_servers_sound() {
         seconds,
     };
     assert_eq!(
-        rest_alarm_test_call(&test(MP, "triple_beep", 10), "192.168.8.178:8787"),
+        rest_alarm_test_call(&test(MP, "triple_beep", 10), PUBLIC_URL),
         Ok(ServiceCall {
             domain: "media_player".into(),
             service: "play_media".into(),
@@ -1113,43 +1116,22 @@ fn the_rest_alarm_test_is_one_play_media_of_this_servers_sound() {
             }),
         })
     );
-    for host in [
-        "workout.lan",
-        "workout.lan:8787",
-        "[fd00::5]:8787",
-        "10.0.0.2",
-    ] {
-        assert!(
-            rest_alarm_test_call(&test(MP, "bell", 5), host).is_ok(),
-            "{host}"
-        );
-    }
-    for host in [
-        "",
-        "localhost:8787",
-        "LOCALHOST",
-        "app.localhost",
-        "127.0.0.1:8787",
-        "[::1]:8787",
-        "0.0.0.0:8787",
-        "evil.lan/x?",
-        "a b",
-        "user@host",
-    ] {
-        assert_eq!(
-            rest_alarm_test_call(&test(MP, "bell", 5), host),
-            Err(ActionError::BadHost),
-            "{host:?}"
-        );
-    }
     assert_eq!(
-        rest_alarm_test_call(&test("script.x", "bell", 5), "10.0.0.2"),
+        rest_alarm_test_call(&test("script.x", "bell", 5), PUBLIC_URL),
         Err(ActionError::NotAllowed)
     );
-    for (sound, seconds) in [("off", 5), ("gong", 5), ("bell", 0), ("bell", 31)] {
+    for (sound, seconds) in [
+        ("off", 5),
+        ("gong", 5),
+        ("Bell", 5),
+        ("bell/../../x", 5),
+        ("bell?x=", 5),
+        ("bell", 0),
+        ("bell", 31),
+    ] {
         assert!(
             matches!(
-                rest_alarm_test_call(&test(MP, sound, seconds), "10.0.0.2"),
+                rest_alarm_test_call(&test(MP, sound, seconds), PUBLIC_URL),
                 Err(ActionError::BadAction(_))
             ),
             "{sound} {seconds}"
@@ -1161,7 +1143,8 @@ fn the_rest_alarm_test_is_one_play_media_of_this_servers_sound() {
 async fn the_rest_alarm_test_plays_the_sound_once_per_3_s() {
     let h = connected(playing()).await;
     let body = json!({"entity_id": MP, "sound": "bell", "seconds": 10});
-    let r = h.rest_alarm_test(body.clone(), "192.168.8.178:8787").await;
+    // The request's Host is never used: the sound comes from WORKOUTD_PUBLIC_URL.
+    let r = h.rest_alarm_test(body.clone(), "evil.lan:8080").await;
     assert_eq!(r.status, 204, "{}", r.text);
     assert_eq!(
         h.service_calls(),
@@ -1178,42 +1161,37 @@ async fn the_rest_alarm_test_plays_the_sound_once_per_3_s() {
     let r = h.rest_alarm_test(body.clone(), "192.168.8.178:8787").await;
     assert_eq!((r.status, &r.json["error"]), (429, &json!("rate_limited")));
     h.app.clock.set(T0 + 3_000);
-    let r = h.rest_alarm_test(body, "192.168.8.178:8787").await;
+    let r = h.rest_alarm_test(body, "localhost:8787").await;
     assert_eq!(r.status, 204, "{}", r.text);
     assert_eq!(h.service_calls().len(), 2);
+    assert!(h.service_calls().iter().all(|(_, b)| {
+        b["media_content_id"]
+            .as_str()
+            .unwrap()
+            .starts_with("http://192.168.8.178:8787/")
+    }));
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_rest_alarm_test_that_cant_be_played_is_refused_before_home_assistant() {
     let h = connected(playing()).await;
-    for (body, host, code) in [
-        (
-            json!({"entity_id": MP, "sound": "bell", "seconds": 10}),
-            "localhost:8787",
-            "bad_host",
-        ),
+    for (body, code) in [
         (
             json!({"entity_id": "light.x", "sound": "bell", "seconds": 10}),
-            "10.0.0.2",
             "not_allowed",
         ),
         (
             json!({"entity_id": MP, "sound": "off", "seconds": 10}),
-            "10.0.0.2",
             "bad_action",
         ),
         (
-            json!({"entity_id": MP, "sound": "bell"}),
-            "10.0.0.2",
-            "bad_json",
+            json!({"entity_id": MP, "sound": "../health", "seconds": 10}),
+            "bad_action",
         ),
+        (json!({"entity_id": MP, "sound": "bell"}), "bad_json"),
     ] {
-        let r = h.rest_alarm_test(body.clone(), host).await;
-        assert_eq!(
-            (r.status, &r.json["error"]),
-            (422, &json!(code)),
-            "{body} {host}"
-        );
+        let r = h.rest_alarm_test(body.clone(), "10.0.0.2").await;
+        assert_eq!((r.status, &r.json["error"]), (422, &json!(code)), "{body}");
     }
     assert_eq!(h.service_calls(), vec![], "nothing reached Home Assistant");
     // A device token is not a web session.
@@ -1231,6 +1209,26 @@ async fn a_rest_alarm_test_that_cant_be_played_is_refused_before_home_assistant(
     assert_eq!(r.status, 401);
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_rest_alarm_test_without_a_public_url_says_so() {
+    let mut h = connected(playing()).await;
+    let ha = HaState::new(None, None).with_public_url(None);
+    assert_eq!(ha.public_url, None);
+    h.app.state = h.app.state.clone().with_ha(ha);
+    let r = h
+        .rest_alarm_test(
+            json!({"entity_id": MP, "sound": "chime", "seconds": 5}),
+            "192.168.8.178:8787",
+        )
+        .await;
+    assert_eq!(
+        (r.status, &r.json["error"]),
+        (409, &json!("no_public_url")),
+        "{}",
+        r.text
+    );
+    assert_eq!(h.service_calls(), vec![]);
+}
 #[tokio::test(start_paused = true)]
 async fn a_rest_alarm_test_while_logged_out_says_so() {
     let h = start(playing(), false).await;

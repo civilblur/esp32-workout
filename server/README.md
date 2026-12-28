@@ -43,6 +43,7 @@ link.
 | `WORKOUT_DATA_DIR` | `/data` | Database and backups (compose volume `workout-data`) |
 | `WORKOUT_LISTEN` | `0.0.0.0:8787` | Address and port |
 | `WORKOUTD_SETUP_TOKEN` | made at start | The one-time setup token, at least 16 characters (a shorter one is ignored); compose passes it through from your shell |
+| `WORKOUTD_PUBLIC_URL` | none | This server's address on the network, as the device has it (`http://192.168.8.178:8787`): where Home Assistant's media player fetches the rest alarm sound for the web's SEND TEST. Unset: that SEND TEST says to set it. Loopback, `localhost`, a login, a path or a query is refused at start (logged, ignored). Never taken from a request's `Host` |
 
 ## Data and backups
 

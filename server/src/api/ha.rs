@@ -16,7 +16,7 @@ use crate::ha::secret::Secret;
 use crate::ha::{Retry, WebSession, log};
 use axum::Json;
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::StatusCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -189,7 +189,6 @@ pub async fn action(
         ActionError::BadAction(why) => {
             ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "bad_action", why)
         }
-        ActionError::BadHost => bad_host(),
     })?;
     // The web session may have ended while the body was read, or end while the call waits in the connection task's
     // queue: checked now, and again by the task just before it sends (an ended session sends nothing: 401).
@@ -207,27 +206,21 @@ pub async fn action(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn bad_host() -> ApiError {
-    ApiError::new(
-        StatusCode::UNPROCESSABLE_ENTITY,
-        "bad_host",
-        "open the web app by the server's network address: a media player can't fetch from this one",
-    )
-}
-
 /// SEND TEST of the Speaker rest alarm (GLOSSARY "Rest alarm on Home Assistant"): the sound on the media player now,
-/// through the server's own login, from the address the page reached the server by. At most one per 3 s (429).
+/// through the server's own login, from `WORKOUTD_PUBLIC_URL` (never the request's Host). At most one per 3 s (429).
 pub async fn rest_alarm_test(
     auth: AccountAuth,
     State(state): State<AppState>,
-    headers: HeaderMap,
     JsonBody(body): JsonBody<RestAlarmTest>,
 ) -> Result<StatusCode, ApiError> {
-    let host = headers
-        .get(header::HOST)
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or("");
-    let call = rest_alarm_test_call(&body, host).map_err(|e| match e {
+    let base_url = state.ha.public_url.as_deref().ok_or_else(|| {
+        ApiError::new(
+            StatusCode::CONFLICT,
+            "no_public_url",
+            "set WORKOUTD_PUBLIC_URL on the server to its network address",
+        )
+    })?;
+    let call = rest_alarm_test_call(&body, base_url).map_err(|e| match e {
         ActionError::NotAllowed => ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "not_allowed",
@@ -236,7 +229,6 @@ pub async fn rest_alarm_test(
         ActionError::BadAction(why) => {
             ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "bad_action", why)
         }
-        ActionError::BadHost => bad_host(),
     })?;
     require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
     if !state.ha.take_rest_alarm_test(state.clock.now_ms()) {

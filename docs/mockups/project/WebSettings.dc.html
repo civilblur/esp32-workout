@@ -339,11 +339,12 @@ button{cursor:pointer}
                      SEND TEST (owner 2026-12-28: "add ability to test the beep via home assistant"): SPEAKER only, shown
                      while connected and nothing is missing (else the line above says what is), beside the switch. It
                      plays REST ALARM's sound for ALARM STOPS AFTER (as edited, saved or not; Never: 30 s) on the MEDIA
-                     PLAYER now, through the server's login (POST /api/v1/ha/rest-alarm-test). Read out "Play Chime on
+                     PLAYER now, through the server's login (POST /api/v1/ha/rest-alarm-test; the player fetches the sound from the
+                     server's WORKOUTD_PUBLIC_URL, never the request's Host). Read out "Play Chime on
                      Living room speaker now". Busy while it sends, then dim "Sent to Living room speaker. Nothing
                      heard? The speaker may not reach the server." or why not: Home Assistant couldn't run it / Can't
-                     reach Home Assistant / the page opened by localhost: "The speaker can't fetch the sound from this
-                     address. Open the web app by the server's network address." (warn); "Wait a few seconds and try
+                     reach Home Assistant / no WORKOUTD_PUBLIC_URL on the server: "The server doesn't know its network
+                     address. Set WORKOUTD_PUBLIC_URL on the server to test here." (warn); "Wait a few seconds and try
                      again." (one test per 3 s) and "Log in to Home Assistant first" (dim). A change to a choice hides
                      the answer. -->
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 24px; align-items: start">

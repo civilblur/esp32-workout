@@ -47,8 +47,6 @@ pub enum ActionError {
     /// The body's values don't make a call: `volume` without a `volume_pct` that is an integer 0–100 (422
     /// `bad_action`).
     BadAction(&'static str),
-    /// The page reached this server by an address a media player can't fetch from (loopback, or not a host name).
-    BadHost,
 }
 
 /// The one service call `action` stands for (the allowlist). The entity id is checked first: one of another domain,
@@ -109,58 +107,34 @@ pub struct RestAlarmTest {
     pub seconds: u32,
 }
 
-/// The Speaker rest alarm's play_media of the sound at `http://<host>` (the address the page reached this server
-/// by), as the device sends it. `host` is `name` or `name:port` of letters, digits, `.`, `-`, or a bracketed IPv6
-/// address; loopback is refused (`BadHost`: the media player could not fetch from it).
-pub fn rest_alarm_test_call(test: &RestAlarmTest, host: &str) -> Result<ServiceCall, ActionError> {
+/// The sounds a test may play: fixed names, never the body's text.
+const SOUNDS: [&str; 4] = ["chime", "pulse", "bell", "triple_beep"];
+
+/// The Speaker rest alarm's play_media of the sound at `base_url` (`WORKOUTD_PUBLIC_URL`, checked at start by
+/// `config::parse_public_url`; never the request's Host), as the device sends it. The URL is built from the fixed
+/// sound name and the number, never from the body's text.
+pub fn rest_alarm_test_call(
+    test: &RestAlarmTest,
+    base_url: &str,
+) -> Result<ServiceCall, ActionError> {
     if entity_domain(&test.entity_id) != Some("media_player") {
         return Err(ActionError::NotAllowed);
     }
-    let known = crate::sounds::sounds()
-        .sounds
-        .get(&test.sound)
-        .is_some_and(|tones| !tones.is_empty());
-    if !known {
-        return Err(ActionError::BadAction(
-            "sound is chime, pulse, bell or triple_beep",
-        ));
-    }
+    let sound =
+        SOUNDS
+            .into_iter()
+            .find(|name| *name == test.sound)
+            .ok_or(ActionError::BadAction(
+                "sound is chime, pulse, bell or triple_beep",
+            ))?;
     if !(1..=crate::sounds::MAX_RING_S).contains(&test.seconds) {
         return Err(ActionError::BadAction("seconds is 1 to 30"));
     }
-    if !is_lan_host(host) {
-        return Err(ActionError::BadHost);
-    }
-    let url = format!(
-        "http://{host}/api/v1/sounds/{}/{}.wav",
-        test.sound, test.seconds
-    );
+    let url = format!("{base_url}/api/v1/sounds/{sound}/{}.wav", test.seconds);
     Ok(ServiceCall {
         domain: "media_player".into(),
         service: "play_media".into(),
         entity_id: test.entity_id.clone(),
         data: json!({"media_content_id": url, "media_content_type": "music", "announce": true}),
     })
-}
-
-/// A Host header a media player could fetch from: plain characters, not loopback.
-fn is_lan_host(host: &str) -> bool {
-    let name = match host.strip_prefix('[') {
-        Some(rest) => match rest.split_once(']') {
-            Some((ip, port)) if port.is_empty() || port.starts_with(':') => ip,
-            _ => return false,
-        },
-        None => host.rsplit_once(':').map_or(host, |(name, _)| name),
-    };
-    let allowed = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']');
-    let lower = name.to_ascii_lowercase();
-    !host.is_empty()
-        && host.len() <= 255
-        && host.chars().all(allowed)
-        && !name.is_empty()
-        && lower != "localhost"
-        && !lower.ends_with(".localhost")
-        && !lower.starts_with("127.")
-        && lower != "::1"
-        && lower != "0.0.0.0"
 }

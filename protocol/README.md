@@ -264,7 +264,7 @@ A at the end, Routine B after the shoulder press).
 | `POST /api/v1/ha/retry` | web | no body → `{"result":"tried"\|"running"\|"nothing"}` once the attempt ended (up to 15 s); see "Home Assistant login", TRY AGAIN | 401 `unauthorized` (also when the session ended meanwhile) |
 | `GET /api/v1/ha/options?kind&refresh` | web | `kind` = `media_player`, `light`, `presence`, `action` or `notify`; `refresh=1` fetches again → `{"options":[{"entity_id","name","state"}],"fetched_at_ms"}`; see "Home Assistant options and actions" | 400 `bad_kind`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` (the session ended meanwhile) |
 | `POST /api/v1/ha/actions` | web | `{"action":"media","entity_id","command","volume_pct"}` or `{"action":"trigger","entity_id"}`, body ≤ 4 KiB → 204; see "Home Assistant options and actions" | 422 `not_allowed`, `bad_action`, `bad_json`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` (the session ended meanwhile) |
-| `POST /api/v1/ha/rest-alarm-test` | web | `{"entity_id","sound","seconds"}`, body ≤ 4 KiB → 204; SEND TEST of the Speaker rest alarm, see "Home Assistant options and actions" | 422 `not_allowed`, `bad_action`, `bad_host`, `bad_json`; 429 `rate_limited`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` |
+| `POST /api/v1/ha/rest-alarm-test` | web | `{"entity_id","sound","seconds"}`, body ≤ 4 KiB → 204; SEND TEST of the Speaker rest alarm, see "Home Assistant options and actions" | 422 `not_allowed`, `bad_action`, `bad_json`; 409 `no_public_url`; 429 `rate_limited`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` |
 | `GET /api/v1/sounds/{sound}/{seconds}.wav` (and HEAD) | none | → the rest alarm sound ringing that long, `audio/wav`; see "Rest alarm sounds" | 404 `not_found` |
 | `GET /api/v1/stats/training-days?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
 | `GET /api/v1/stats/muscle-groups?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
@@ -382,11 +382,12 @@ Through the server's own login (above), for the web app's pickers and its media 
   one that ended meanwhile sends nothing and gets 401 `unauthorized`.
 - **Rest alarm test** (`POST /api/v1/ha/rest-alarm-test`, the web's SEND TEST): `{"entity_id": "media_player.…",
   "sound": "chime"|"pulse"|"bell"|"triple_beep", "seconds": 1–30}` becomes exactly one `media_player.play_media` with
-  `media_content_id` `http://<the request's Host>/api/v1/sounds/<sound>/<seconds>.wav`, `media_content_type` `music`,
-  `announce` true: the same call the device makes at a rest's end, with the address the page reached the server by.
-  Another entity is 422 `not_allowed`; another sound or length 422 `bad_action`; a Host a media player can't fetch
-  from (loopback: `localhost`, `127.*`, `[::1]`, `0.0.0.0`; or not a plain `name[:port]`) 422 `bad_host`. At most
-  one per 3 s by the server's clock, whoever asks (429 `rate_limited`). The session is checked again before the call.
+  `media_content_id` `<WORKOUTD_PUBLIC_URL>/api/v1/sounds/<sound>/<seconds>.wav`, `media_content_type` `music`,
+  `announce` true: the same call the device makes at a rest's end. The base is the server's own setting, checked at
+  start (http or https, not loopback, unspecified or `localhost`, nothing after the port), never the request's
+  `Host`; the sound is one of the four fixed names, the seconds a number. No `WORKOUTD_PUBLIC_URL`: 409
+  `no_public_url`. Another entity is 422 `not_allowed`; another sound or length 422 `bad_action`. At most one per 3 s
+  by the server's clock, whoever asks (429 `rate_limited`). The session is checked again before the call.
 - **Codes** (all three routes): `ha_logged_out` (409: no Home Assistant login on the server), `ha_unreachable` (503: not
   connected yet, Home Assistant away, or no answer within 10 s), `ha_refused` (502: Home Assistant answered with an
   error; `detail` is the HTTP status' short reason, never its body). A device token gets 401 `unauthorized`.

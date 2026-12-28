@@ -202,7 +202,7 @@ function testFailure(error: unknown): { text: string; warn: boolean } {
   if (code === 'ha_logged_out') return { text: words.logInFirst, warn: false };
   if (code === 'ha_unreachable') return { text: words.cantReach, warn: true };
   if (code === 'rate_limited') return { text: words.testTooSoon, warn: false };
-  if (code === 'bad_host') return { text: words.testBadHost, warn: true };
+  if (code === 'no_public_url') return { text: words.testNoPublicUrl, warn: true };
   if (code === 'offline') return { text: copy.mediaBar.serverAway, warn: true };
   return { text: words.testNotRun, warn: true };
 }

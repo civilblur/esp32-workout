@@ -555,8 +555,8 @@ export const copy = {
     testSent: (name: string) => `Sent to ${name}. Nothing heard? The speaker may not reach the server.`,
     testNotRun: "Home Assistant couldn't run it",
     testTooSoon: 'Wait a few seconds and try again.',
-    /** The page was opened by an address a speaker can't fetch from (localhost). */
-    testBadHost: "The speaker can't fetch the sound from this address. Open the web app by the server's network address.",
+    /** The server has no WORKOUTD_PUBLIC_URL: it doesn't know the address a speaker can fetch the sound from. */
+    testNoPublicUrl: "The server doesn't know its network address. Set WORKOUTD_PUBLIC_URL on the server to test here.",
     triggers: 'TRIGGER BUTTONS',
     label: 'LABEL',
     runs: 'RUNS',

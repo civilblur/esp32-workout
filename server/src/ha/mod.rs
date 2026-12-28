@@ -194,6 +194,9 @@ pub struct HaState {
     retry_gate: tokio::sync::Mutex<Option<Instant>>,
     /// When the last rest alarm test was sent (the server clock's ms): at most one per `REST_ALARM_TEST_EVERY_MS`.
     rest_alarm_test_at_ms: Mutex<Option<i64>>,
+    /// `WORKOUTD_PUBLIC_URL` (`Config::public_url`): where a media player fetches the rest alarm sound for the web's
+    /// SEND TEST. `None`: SEND TEST answers `no_public_url`.
+    pub public_url: Option<String>,
 }
 
 impl HaState {
@@ -214,7 +217,14 @@ impl HaState {
             env_wake: tokio::sync::Notify::new(),
             retry_gate: tokio::sync::Mutex::new(None),
             rest_alarm_test_at_ms: Mutex::new(None),
+            public_url: None,
         }
+    }
+
+    /// This server's network address (`Config::public_url`), for the web's SEND TEST.
+    pub fn with_public_url(mut self, public_url: Option<String>) -> HaState {
+        self.public_url = public_url;
+        self
     }
 
     /// A rest alarm test may go now (`now_ms`, the server clock): true, and it is noted; false within

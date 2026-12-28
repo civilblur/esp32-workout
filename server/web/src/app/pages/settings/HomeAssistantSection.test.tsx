@@ -403,7 +403,7 @@ test('SEND TEST plays REST ALARM\'s sound (as edited) on the media player throug
 test.each([
   [refusal(502, 'ha_refused', 'Bad Request'), words.testNotRun, true],
   [refusal(503, 'ha_unreachable'), words.cantReach, true],
-  [refusal(422, 'bad_host'), words.testBadHost, true],
+  [refusal(409, 'no_public_url'), words.testNoPublicUrl, true],
   [refusal(429, 'rate_limited'), words.testTooSoon, false],
   [refusal(409, 'ha_logged_out'), words.logInFirst, false],
 ])('SEND TEST refused (%s) says why', async (error, text, warn) => {
