@@ -1,7 +1,8 @@
 // open_ha_page: see home_assistant/ui/ha_page.h. HomeAssistant.dc.html: the form (a plain note at the top when a
 // log-out could not erase the saved login, URL with FIND and its line, USER NAME, PASSWORD with the error line, LOG IN
 // pinned at the bottom); the two-factor step (the code field, its line, the
-// number pad with VERIFY left of the 0); logged in (URL, USER NAME, STATUS, LOG OUT pinned at the bottom). Each field
+// number pad with VERIFY left of the 0); logged in (URL, USER NAME, STATUS, the refused stats' warn line under it,
+// LOG OUT pinned at the bottom). Each field
 // is a button that opens its typing page (ui_kit::open_text_entry_page).
 #include "home_assistant/ui/ha_page.h"
 
@@ -160,6 +161,8 @@ void build_logged_in(HaPage& page, const ui_kit::Page& made, const HaView& view,
   ui_kit::set_gap_before(name, Gap::between_cards);
   page.status = ui_kit::text(column, Role::item, view.status_text);
   ui_kit::set_gap_before(page.status, Gap::tight);
+  page.stats_note = ui_kit::text(column, Role::body, {}, Tone::warn);  // HomeAssistant.dc.html `notadmin`
+  ui_kit::set_gap_before(page.stats_note, Gap::between_cards);
 
   lv_obj_t* foot = add_foot(page.screen);
   ui_kit::make_button(foot, {get_words(CopyId::ha_log_out), {}}, ui_kit::ButtonStyle::plain, callbacks.on_log_out);
@@ -168,6 +171,8 @@ void build_logged_in(HaPage& page, const ui_kit::Page& made, const HaView& view,
 void update_logged_in(const HaPage& page, const HaView& view) {
   ui_kit::set_text(page.status, view.status_text);
   ui_kit::set_tone(page.status, view.is_status_warn ? Tone::warn : Tone::normal);
+  ui_kit::set_text(page.stats_note, view.stats_note);
+  set_shown(page.stats_note, !view.stats_note.empty());
 }
 
 }  // namespace

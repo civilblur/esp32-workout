@@ -57,6 +57,29 @@ TEST_CASE("settings_rules.a_stored_value_outside_its_limits_moves_toward_the_ran
   CHECK(step_setting(with_values(2, 1, 0), SettingKey::remind_after, 1).remind_after_days == 2);
 }
 
+TEST_CASE("settings_rules.alarm_stops_after_steps_5_10_30_never") {
+  TrainingSettings values = history::make_seed_settings();
+  REQUIRE(values.rest_alarm_stop_s == 10);
+  values = step_setting(values, SettingKey::rest_alarm_stop, 1);
+  CHECK(values.rest_alarm_stop_s == 30);
+  values = step_setting(values, SettingKey::rest_alarm_stop, 1);
+  CHECK(values.rest_alarm_stop_s == 0);  // Never, at the + end
+  values = step_setting(values, SettingKey::rest_alarm_stop, 1);
+  CHECK(values.rest_alarm_stop_s == 0);
+  for (const int32_t expected : {30, 10, 5, 5}) {
+    values = step_setting(values, SettingKey::rest_alarm_stop, -1);
+    CHECK(values.rest_alarm_stop_s == expected);
+  }
+  values.rest_alarm_stop_s = 15;  // not a value: stepped from 10 s's place
+  CHECK(step_setting(values, SettingKey::rest_alarm_stop, 1).rest_alarm_stop_s == 30);
+  values.rest_alarm_stop_s = 10;  // a later web's 60, read as 10: a step makes it this device's
+  values.unknown_rest_alarm_stop_s = 60;
+  const TrainingSettings stepped = step_setting(values, SettingKey::rest_alarm_stop, -1);
+  CHECK(stepped.rest_alarm_stop_s == 5);
+  CHECK_FALSE(stepped.unknown_rest_alarm_stop_s.has_value());
+  CHECK(settings::get_rest_alarm_stop_index(0) == 3);
+}
+
 TEST_CASE("settings_rules.write_uses_the_settings_id") {
   TrainingSettings values = history::make_seed_settings();
   values.other_keys = R"({"later":1})";

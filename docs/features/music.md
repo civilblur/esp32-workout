@@ -1,29 +1,64 @@
 # Music
 
-The MUSIC tab and the session screen's media bar. Terms: GLOSSARY "Media bar", "Media player".
+The MUSIC tab and the session screen's media bar. Terms: GLOSSARY "Media bar", "Media player", "Triggers row",
+"Trigger tap". The trigger buttons themselves: `triggers.md`.
 
 ## What it does
 
 - MUSIC: playing or paused, the song and artist, previous, play/pause and next, the track times, and the volume (a tap
   or a drag; sent as the finger lifts). The ring of ticks round play/pause is the track position.
-- The media bar: previous, play/pause (a plain ring shows the position), next, the song and artist.
-- Both are shells over the media port. On the device there is no player until Home Assistant is connected (plan 6), so
-  the controls are off and say so, without times or a volume number. TRIGGERS and the workout-music button come with it.
+- The media bar: previous, play/pause (a plain ring shows the position), next, the song and artist, and at its end
+  the WORKOUT MUSIC button (the trigger button marked workout music; none marked, no button).
+- Both are shells over the media port. On the device the port is Home Assistant's media player
+  (`home_assistant::HaMediaSource`, the player from the `ha_settings` record, chosen in Settings → HOME ASSISTANT →
+  `Music player`): without a player the controls are off, without times or a volume number, and the song's place says
+  why (`home_assistant::to_media_off`): no player chosen `Music controls come with Home Assistant`; logged out `Log in
+  to Home Assistant first`; unreachable `Can't reach Home Assistant` (warn); connecting `Connecting`; connected but
+  the player not reported or unavailable `Unavailable`. A safe start has no player (`media::NoMediaSource`).
+- Next on an idle or off player sends play first, and next once it plays (esp32-music-display's play-before-next).
+- The position moves each second while playing: the last report plus the time since, never past the duration.
+  Unreachable keeps the last report for the reconnect; logged out forgets it.
+- A media command Home Assistant refuses changes nothing and says nothing: the page shows what the player reports.
+- A player without previous (`MediaState::can_previous`): the button hidden, its place kept so the ring stays put. A
+  player without volume_set (`can_set_volume`): the volume bar is a readout (lit up to the level in dim, no touch;
+  R45), the value dim.
+- MUSIC's TRIGGERS row: the trigger buttons in their order (none: no section), the workout music one with the music
+  glyph, the others the bolt; two share the row, three or more are 168 px each and the row scrolls sideways. A tap
+  runs it (`trigger::TriggerService::run`) and shows only what Home Assistant answers: held with `Sending…`, then a
+  check and `Done` for 2 s or the warning glyph and why for 4 s (`Can't reach Home Assistant` not connected or the
+  socket dropped, `Home Assistant didn't answer` connected but no answer in 10 s (`shared::Error::timed_out`), `Home
+  Assistant couldn't run it`, all warn; `Log in to Home Assistant first` dim), the words right after the TRIGGERS
+  label. Each button sends on its own (a held one takes no second tap); the line says the latest tap's words. With
+  Home Assistant not connected the buttons are dim and a tap fails at once with why (nothing sent). The media bar's
+  WORKOUT MUSIC button does the same, its words in the song's two lines (the label, then the outcome); auto workout
+  music's run at a session's first set shows there the same way (R44).
 
 ## Files
 
 `firmware/components/media/` (`port/media_source.h`, `ui/`), `app/src/ui/music_controller.{h,cpp}`,
-`app/src/ui/media_slot_hold.h`, `ui_kit` (play ring, skip buttons, level bars, volume bar),
-`demo/demo_media_source.h`. Host tests: `tests/host/media/`, `tests/host/demo/demo_media_source_test.cpp`.
+`app/src/ui/media_slot_hold.h`, `app/include/app/ui/trigger_taps.h`, `trigger/ui/trigger_views.h` (the tap's words),
+`ui_kit` (play ring, skip buttons, level bars, volume bar, trigger buttons),
+`demo/demo_media_source.h`, `home_assistant/service/ha_media_source.h`. Host tests: `tests/host/media/`,
+`tests/host/demo/demo_media_source_test.cpp`, `tests/host/home_assistant/ha_media_source_test.cpp`.
 
 ## Rules
 
 - `MediaSource::on_changed` is one slot: the screen on show takes it and gives it back. A change updates the screen in
-  place.
+  place. `HaMediaSource` calls it only when something shown changed (not for the position alone); `on_position` (one
+  slot too, held with on_changed by `MediaSlotHold`) tells a position that moved alone: each second while playing,
+  and a seek; MUSIC then moves only its ring and time, the media bar its ring.
+- `MediaState::can_previous` and `can_set_volume` say what the player takes (Home Assistant's `supported_features`).
+- The media slice knows no Home Assistant and no trigger: the app hands it the trigger buttons' views
+  (`media::ui::TriggersView`, `WorkoutMusicView`) and why there is no player (`media::ui::MediaOff`).
+- Home Assistant's status reaches `HaMediaSource::set_status` through `AppPorts::on_ha_status` (the app owns
+  `HaService::on_status_changed`).
 - MUSIC's song title is upper case, as every `title`; the artist and the media bar's words are as given (`body`). All
   end in "…" when too long.
 - No call on the port blocks the main loop.
 
 ## Sim scenarios
 
-`music`, `music.paused`, `music.unavailable`, `session.media`, `session.media_unavailable`.
+`music`, `music.paused`, `music.unavailable`, `session.media`, `session.media_unavailable`; plan 6c's in
+`sim/scenarios/sim_scenarios_triggers.cpp`: `music.triggers*`, `music.ha_player`, `music.no_previous`,
+`music.fixed_volume`, `session.media.workout_music*`, `session.media.auto_workout_music`,
+`session.media.auto_workout_music_unreachable`.

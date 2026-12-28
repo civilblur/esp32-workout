@@ -21,7 +21,7 @@ void EntityPickerSource::fetch(const PickerSpec& spec, EntityOptionsCallback on_
   std::vector<std::string_view> domains(spec.domains.begin(), spec.domains.end());
   connection_.fetch_resource(
       is_notify_list ? "/api/services" : "/api/states", kStatesMaxBytes,
-      [is_notify_list, domains = std::move(domains), keep = spec.keep,
+      [is_notify_list, domains = std::move(domains), keep = spec.keep, to_name = spec.to_name,
        on_done = std::move(on_done)](shared::Result<std::vector<uint8_t>> body) {
         if (!body) {
           on_done(std::unexpected(body.error()));
@@ -35,6 +35,10 @@ void EntityPickerSource::fetch(const PickerSpec& spec, EntityOptionsCallback on_
         body->shrink_to_fit();
         if (options && keep) {
           std::erase_if(*options, [&keep](const EntityOption& option) { return !keep(option); });
+        }
+        if (options && to_name) {
+          for (EntityOption& option : *options) option.name = to_name(option);
+          sort_options_by_name(*options);
         }
         on_done(std::move(options));
       });

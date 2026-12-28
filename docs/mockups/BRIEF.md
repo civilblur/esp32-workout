@@ -76,7 +76,7 @@ black text, light blue accent (`c.accentText` for blue text). Copy the `c` objec
 - Last session 2 days ago: Routine A · A2. This week 1 of 2. Weekly target 2. Reminder after 3 days.
 - Home Assistant: media player "Living room speaker"; reference light "Living room lights" (a light group),
   reference max 70 %; presence "Living room presence"; triggers "Shuffle playlist" (script.shuffle_playlist),
-  "Workout music" (script.workout_playlist, marked workout music); notify `notify.mobile_app_phone`.
+  "Gym playlist" (script.workout_playlist, named "Workout playlist", marked workout music); notify `notify.mobile_app_phone`.
 - Time 07:42, Wednesday.
 
 ## When done

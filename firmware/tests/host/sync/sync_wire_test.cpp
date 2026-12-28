@@ -91,7 +91,7 @@ TEST_CASE("sync_wire.changes_reply_reads_the_fixture") {
     CHECK(record.writer == get_fixture_writer());
   }
   CHECK(page->records[0].kind == journal::RecordKind::session);
-  CHECK(page->next == 25);
+  CHECK(page->next == 26);
   CHECK_FALSE(page->more);
   CHECK(page->db_id == kDbId);
   CHECK(page->skipped_count == 0);
@@ -103,7 +103,7 @@ TEST_CASE("sync_wire.changes_reply_reads_the_fixture") {
     REQUIRE(skipped.has_value());
     CHECK(skipped->records.size() == 2);
     CHECK(skipped->skipped_count == 1);
-    CHECK(skipped->next == 25);
+    CHECK(skipped->next == 26);
   }
 
   const auto with_seq = server_sync::parse_changes_reply(replaced(fixture, first_id, first_id + ",\"seq\":4"));

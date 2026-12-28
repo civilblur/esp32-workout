@@ -66,3 +66,34 @@ TEST_CASE("media view: no player") {
   CHECK(view.duration.empty());
   CHECK(view.volume.empty());
 }
+
+TEST_CASE("media view: why there is no player, in warn only when Home Assistant can't be reached") {
+  const media::MediaState none;
+  CHECK(media::ui::make_media_view(none, media::ui::MediaOff::unreachable).unavailable == "Can't reach Home Assistant");
+  CHECK(media::ui::make_media_view(none, media::ui::MediaOff::unreachable).is_unavailable_warn);
+  CHECK(media::ui::make_media_view(none, media::ui::MediaOff::logged_out).unavailable ==
+        "Log in to Home Assistant first");
+  CHECK_FALSE(media::ui::make_media_view(none, media::ui::MediaOff::logged_out).is_unavailable_warn);
+  CHECK(media::ui::make_media_view(none, media::ui::MediaOff::connecting).unavailable == "Connecting");
+  CHECK(media::ui::make_media_view(none, media::ui::MediaOff::unavailable).unavailable == "Unavailable");
+  CHECK(media::ui::make_media_view(none, media::ui::MediaOff::not_set_up).unavailable ==
+        "Music controls come with Home Assistant");
+  // A player shows whatever the reason would have been.
+  CHECK(media::ui::make_media_view(make_state(), media::ui::MediaOff::unreachable).unavailable.empty());
+}
+
+TEST_CASE("media view: a player without previous or volume_set") {
+  media::MediaState state = make_state();
+  state.can_previous = true;
+  state.can_set_volume = true;
+  CHECK(media::ui::make_media_view(state).is_previous_shown);
+  CHECK(media::ui::make_media_view(state).can_set_volume);
+  state.can_previous = false;
+  state.can_set_volume = false;
+  const media::ui::MediaView view = media::ui::make_media_view(state);
+  CHECK_FALSE(view.is_previous_shown);
+  CHECK_FALSE(view.can_set_volume);
+  CHECK(view.volume == "45 %");  // the value stays, a readout
+  // Without a player previous shows, off, as next does.
+  CHECK(media::ui::make_media_view(media::MediaState{}).is_previous_shown);
+}

@@ -1,0 +1,81 @@
+// The Home Assistant settings rows' words and pickers: see home_assistant/ui/ha_settings_views.h.
+#include <array>
+#include <string>
+
+#include "copy/copy.h"
+#include "home_assistant/model/entity_domains.h"
+#include "home_assistant/ui/ha_settings_views.h"
+
+namespace home_assistant {
+namespace {
+
+std::string get_words(copy::CopyId id) { return std::string(copy::get_copy(id, copy::Language::en)); }
+
+constexpr std::string_view kNotifyPrefix = "notify.";
+constexpr std::string_view kMobileAppPrefix = "mobile_app_";
+constexpr std::string_view kDefaultNotify = "notify";
+
+constexpr std::array<std::string_view, 1> kNotifyDomains{kNotifyDomain};
+
+}  // namespace
+
+std::string make_notify_name(std::string_view notify_action) {
+  std::string_view service = notify_action;
+  if (service.starts_with(kNotifyPrefix)) service.remove_prefix(kNotifyPrefix.size());
+  if (service == kDefaultNotify) return get_words(copy::CopyId::notify_default);
+  if (service.starts_with(kMobileAppPrefix) && service.size() > kMobileAppPrefix.size()) {
+    service.remove_prefix(kMobileAppPrefix.size());
+  }
+  std::string name(service);
+  for (char& character : name) {
+    if (character == '_') character = ' ';
+  }
+  if (!name.empty() && name.front() >= 'a' && name.front() <= 'z') {
+    name.front() = static_cast<char>(name.front() - 'a' + 'A');
+  }
+  return name;
+}
+
+std::string make_notify_row_text(const std::optional<std::string>& notify_action) {
+  return notify_action ? make_notify_name(*notify_action) : get_words(copy::CopyId::picker_none);
+}
+
+PickerSpec make_notify_picker_spec() {
+  return {.title = get_words(copy::CopyId::ha_notify),
+          .domains = kNotifyDomains,
+          .has_player_state_filter = false,
+          .pinned_label = get_words(copy::CopyId::picker_none),
+          .keep = {},
+          .shows_states = false,
+          .to_state_text = {},
+          .is_state_shown = {},
+          .to_name = [](const EntityOption& option) { return make_notify_name(option.entity_id); },
+          .intro = get_words(copy::CopyId::notify_line)};
+}
+
+std::string make_music_player_row_text(const std::optional<EntityOption>& player) {
+  return player ? std::string(player->name) : get_words(copy::CopyId::picker_none);
+}
+
+PickerSpec make_music_player_picker_spec() {
+  return {.title = get_words(copy::CopyId::ha_music_player),
+          .domains = kMediaPlayerDomains,
+          .has_player_state_filter = true,
+          .pinned_label = get_words(copy::CopyId::picker_none),
+          .keep = {},
+          .shows_states = true,
+          .to_state_text = {}};
+}
+
+media::ui::MediaOff to_media_off(HaStatus status, bool has_player) {
+  if (!has_player) return media::ui::MediaOff::not_set_up;
+  switch (status) {
+    case HaStatus::logged_out: return media::ui::MediaOff::logged_out;
+    case HaStatus::unreachable: return media::ui::MediaOff::unreachable;
+    case HaStatus::connecting: return media::ui::MediaOff::connecting;
+    case HaStatus::connected: break;
+  }
+  return media::ui::MediaOff::unavailable;
+}
+
+}  // namespace home_assistant

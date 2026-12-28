@@ -92,7 +92,7 @@ async fn web_write_needs_a_web_session() {
         assert_eq!(r.status, 401, "{}", r.text);
         assert_eq!(r.json["error"], "unauthorized");
     }
-    assert_eq!(max_no(&app), 22);
+    assert_eq!(max_no(&app), 23);
 }
 
 #[tokio::test]
@@ -147,8 +147,8 @@ async fn edit_of_a_seed_record_wins_and_keeps_its_id() {
     let now = stored(&app, BENCH);
     assert_eq!(now.record.data["name"], "Bench press (flat)");
     assert_eq!(now.record.writer, server_writer(&app));
-    assert_eq!(now.change_no, 23);
-    assert_eq!(count(&app), 22);
+    assert_eq!(now.change_no, 24);
+    assert_eq!(count(&app), 23);
 }
 
 #[tokio::test]
@@ -265,7 +265,7 @@ async fn web_write_needs_json() {
     assert_eq!(r.status, 415, "{}", r.text);
     assert_eq!(r.json["error"], "not_json");
     assert_eq!(count(&app), before);
-    assert_eq!(max_no(&app), 22);
+    assert_eq!(max_no(&app), 23);
 }
 
 #[tokio::test]
@@ -288,7 +288,7 @@ async fn stale_base_is_refused_whole() {
     assert_eq!(r.json["detail"], "the record changed since it was read");
     assert_eq!(r.json["index"], 1);
     assert_eq!(count(&app), before);
-    assert_eq!(max_no(&app), 22);
+    assert_eq!(max_no(&app), 23);
     assert_eq!(stored(&app, BENCH), b);
 }
 
@@ -305,7 +305,7 @@ async fn existing_record_with_base_zero_is_stale() {
     assert_eq!(r.status, 409, "{}", r.text);
     assert_eq!(r.json["error"], "stale");
     assert_eq!(r.json["index"], 0);
-    assert_eq!(max_no(&app), 22);
+    assert_eq!(max_no(&app), 23);
 }
 
 #[tokio::test]
@@ -320,7 +320,7 @@ async fn new_record_with_a_base_is_stale() {
     .await;
     assert_eq!(r.status, 409, "{}", r.text);
     assert_eq!(r.json["index"], 0);
-    assert_eq!(count(&app), 22);
+    assert_eq!(count(&app), 23);
 }
 
 #[tokio::test]
@@ -338,7 +338,7 @@ async fn kind_cannot_change() {
     assert_eq!(r.json["error"], "invalid_record");
     assert_eq!(r.json["detail"], "kind_mismatch");
     assert_eq!(r.json["index"], 0);
-    assert_eq!(max_no(&app), 22);
+    assert_eq!(max_no(&app), 23);
     assert_eq!(stored(&app, BENCH).record.kind, "exercise");
 }
 
@@ -407,7 +407,7 @@ async fn bad_writes_are_refused_with_their_index() {
         assert_eq!(r.json["error"], "invalid_record", "{code}");
         assert_eq!(r.json["detail"], code);
         assert_eq!(r.json["index"], 1, "{code}");
-        assert_eq!(count(&app), 22, "{code}");
+        assert_eq!(count(&app), 23, "{code}");
     }
 
     let r = write(&app, &cookie, vec![]).await;
@@ -446,8 +446,8 @@ async fn bad_writes_are_refused_with_their_index() {
     assert_eq!(r.status, 422, "{}", r.text);
     assert_eq!(r.json["error"], "bad_json");
 
-    assert_eq!(count(&app), 22);
-    assert_eq!(max_no(&app), 22);
+    assert_eq!(count(&app), 23);
+    assert_eq!(max_no(&app), 23);
 }
 
 #[tokio::test]
@@ -489,7 +489,7 @@ async fn hidden_write_is_stored_hidden() {
     let now = stored(&app, BENCH);
     assert!(now.record.hidden);
     assert_eq!(now.record.data, b.record.data);
-    assert_eq!(count(&app), 22);
+    assert_eq!(count(&app), 23);
 }
 
 #[tokio::test]
@@ -505,7 +505,7 @@ async fn device_pull_sees_web_writes() {
     )
     .await;
     assert_eq!(r.status, 200, "{}", r.text);
-    let p = pull(&app, &Auth::Bearer(token), 22, Some(W_DEV)).await;
+    let p = pull(&app, &Auth::Bearer(token), 23, Some(W_DEV)).await;
     assert_eq!(p.status, 200, "{}", p.text);
     let recs = p.json["records"].as_array().unwrap();
     assert_eq!(recs.len(), 1);
@@ -611,7 +611,7 @@ async fn stored_set_cannot_be_written() {
     assert_eq!(after, before);
     assert_eq!(after.record.writer, W_DEV);
     assert_eq!(max_no(&app), max);
-    assert_eq!(count(&app), 24);
+    assert_eq!(count(&app), 25);
 }
 
 #[tokio::test]
@@ -949,7 +949,7 @@ async fn bad_set_is_refused() {
         assert_eq!(r.json["error"], "invalid_record", "{data}");
         assert_eq!(r.json["detail"], "bad_set", "{data}");
         assert_eq!(r.json["index"], 1, "{data}");
-        assert_eq!(count(&app), 22, "{data}");
+        assert_eq!(count(&app), 23, "{data}");
     }
 
     // The limits themselves are allowed.

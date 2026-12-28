@@ -85,6 +85,13 @@ TEST_CASE("home_view: the notice by priority") {
   CHECK(text(make_status(), {}).empty());
 }
 
+TEST_CASE("home_view: the reminder's line is the banner's, for the phone too") {
+  CHECK(app::ui::make_reminder_line({reminder::Notice::reminder, 3, 0}) == "Train today");
+  CHECK(app::ui::make_reminder_line({reminder::Notice::heads_up, 2, 1}) == "Train by tomorrow");
+  CHECK(app::ui::make_reminder_line({reminder::Notice::heads_up, 1, 2}) == "Train within 2 days");
+  CHECK(app::ui::make_reminder_line({}).empty());
+}
+
 TEST_CASE("home_view: a journal that can't be written disables the bar's main part") {
   const history::TrainingState state = make_seed_state();
   const int64_t now = make_december_ms(24);

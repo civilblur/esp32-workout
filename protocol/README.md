@@ -34,12 +34,13 @@ Fields the server reads are in bold; others pass through untouched.
 | `exercise` | **`name`**, `short`, **`primary`** (muscle group key), **`secondary`** (keys), **`equipment`** (`dumbbell`, `barbell`, `bodyweight`, `machine`), **`dumbbells`** (optional positive integer, R45), `weight_g`, `sets`, `reps`, `rest_s`, `note`, `how` (optional: the how-to, text of at most 600 bytes of UTF-8, one step per line; absent reads as empty), `picture` (built-in slug or null), `picture_upload` (optional: a picture id from `POST /api/v1/pictures`, or null; see "Pictures"), `handle_id` (a `handle`'s id or null; written by the device) |
 | `routine` | `name`, `short`, `type`, `note`, `items` (`{"exercise_id","sets","reps","rest_s"}` or `{"variant_block":true}`), `variants` (list of item lists; names are `short` + 1-based number) |
 | `rotation` | `routine_ids` (in order) |
-| `settings` | **`weekly_target`**, `remind_after_days`, `heads_up_days`, `session_gap_min` |
+| `settings` | **`weekly_target`**, `remind_after_days`, `heads_up_days`, `session_gap_min`, `rest_alarm_stop_s` (how long a rest alarm runs before it stops on its own: 5, 10, 30, or 0 = until a tap; another value reads 10) |
 | `session` | `routine_id` (or null), `variant` (1-based or null), `started_at_ms`, **`day`** (`YYYY-MM-DD`, the writer's local date when it started), `rest` (optional: `{"set_id","ends_at_ms"}`, when the rest after that set ends, written by the web app and the device) |
 | `set` | **`session_id`**, **`exercise_id`**, `set_no` (1-based), **`weight_g`**, **`reps`**, **`logged_at_ms`**, `corrects` (optional: the id of the set this one corrects) |
 | `weight_chip` | `weight_g`, `count` (how many the owner has) |
 | `handle` | `name`, `weight_g`, `count`, `is_default` |
-| `trigger` | reserved name |
+| `ha_settings` | `media_player`, `presence_sensor`, `reference_light` (each `{"entity_id","name"}` or null), `reference_max_pct` (1–100; else read as 70), `notify_action` (`"notify.<service>"` or null), `auto_workout_music`, `ha_rest_alarm` (`"off"`, `"notify"`, `"speaker"`; else read as off), `ha_rest_alarm_voice` (a `tts` entity `{"entity_id","name"}` or null) |
+| `trigger` | `label`, `entity_id`, `order`, `workout_music`; one record per button, its delete is `hidden`; of two marked `workout_music` the one changed last counts |
 
 `weight_chip` is the wire name of a weight plate (GLOSSARY "Weight plate"; code and screens say `plate`). The kind, its
 keys, the server's stored rows and the seed ids keep it, so devices and records from before the rename keep syncing.
@@ -205,9 +206,10 @@ whole journal again and pulls from 0. An empty or missing `db_id` (a server befo
 
 ## Seed data (R17, R18)
 
-`seed.json` is `{"records":[…]}`: 22 records, the single source for the server and the firmware: 15 `exercise` (slug
+`seed.json` is `{"records":[…]}`: 23 records, the single source for the server and the firmware: 15 `exercise` (slug
 = its picture key), `routine` `routine-a` and `routine-b`, `rotation` `main`, `settings` `main`, `handle` `default`
-("Dumbbell handle", 1250 g, two, the default), `weight_chip` `2.5` (2.5 kg × 4) and `0.5` (0.5 kg × 8). An id is
+("Dumbbell handle", 1250 g, two, the default), `weight_chip` `2.5` (2.5 kg × 4) and `0.5` (0.5 kg × 8), `ha_settings`
+`main` (nothing chosen, reference max 70, auto workout music off). An id is
 the first 32 hex characters of SHA-256 of `sibyl-seed/<kind>/<slug>`; `writer` is `SEED_WRITER` (32 zeros),
 `changed_at_ms` the record's **seed revision**, `approx` false, `hidden` false, no `seq`. The server applies it on
 every start, by the conflict rule: a seed version (a time of 0 or a few milliseconds, the seed writer) loses to any

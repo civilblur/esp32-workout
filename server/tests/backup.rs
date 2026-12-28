@@ -44,7 +44,7 @@ fn backup_is_a_readable_copy() {
     let path = backup_once(&store.lock(), &backups, "2026-12-24").unwrap();
     assert_eq!(path, backups.join("workout-2026-12-24.db"));
     let copy = Store::open(&path).unwrap();
-    assert_eq!(count(&copy.lock()).unwrap(), 22);
+    assert_eq!(count(&copy.lock()).unwrap(), 23);
     drop(copy);
 
     let mut hidden = seed_records().remove(0);

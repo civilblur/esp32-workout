@@ -80,7 +80,7 @@ std::string to_login_error_text(const LoginError& error) {
   return copy::format_copy(CopyId::ha_refused, copy::Language::en, values);
 }
 
-HaView make_ha_view(const HaService& service, const LoginOutcome* last, const HaEntry& entry) {
+HaView make_ha_view(const HaService& service, const LoginOutcome* last, const HaEntry& entry, bool is_stats_refused) {
   HaView view;
   view.status = get_shown_status(service);
   view.is_busy = entry.is_waiting;
@@ -90,6 +90,7 @@ HaView make_ha_view(const HaService& service, const LoginOutcome* last, const Ha
     view.username = service.get_username();
     view.status_text = std::string(to_ha_status_text(view.status));
     view.is_status_warn = view.status == HaStatus::unreachable;
+    if (is_stats_refused) view.stats_note = get_words(CopyId::ha_stats_need_admin);
     return view;
   }
   const bool is_two_factor =

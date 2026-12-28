@@ -1,7 +1,7 @@
 #pragma once
 // The server workoutd in memory, behind shared::HttpClient, for host tests and the simulator. It answers POST
 // /api/v1/pair, POST /api/v1/sync, GET /api/v1/device and GET /api/v1/changes under any base URL as protocol/README.md says, starting
-// with the seed records as change numbers 1 to 22. Any other path is 404. A request with on_chunk is not streamed (no
+// with the seed records as change numbers 1 to 23. Any other path is 404. A request with on_chunk is not streamed (no
 // sync request has one). Nothing here logs.
 
 #include <cstddef>

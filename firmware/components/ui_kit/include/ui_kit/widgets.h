@@ -400,8 +400,11 @@ bool is_keyboard_shown(lv_obj_t* keyboard);
 struct TextEntrySpec {
   std::string label;  // above the field
   std::string text;   // what the field starts with; the user's own, shown as given
-  size_t max_bytes = 0;
+  size_t max_bytes = 0;  // the return key's limit; ignored when max_chars is set
   bool allows_empty = false;  // the return key is ready for an empty text
+  // Not 0: the keyboard types no more than this many characters (UTF-8 code points), the return key counts them, and a
+  // quiet `{0}/{1}` count (char_count) under the field says how many are typed (GLOSSARY "Character count").
+  size_t max_chars = 0;
   bool is_multi_line = false;  // three lines (Size::note_field)
   bool is_password = false;    // a password field (dots, SHOW / HIDE), never multi-line
   std::string return_word;
@@ -409,8 +412,8 @@ struct TextEntrySpec {
   std::function<void()> on_back;
 };
 // The page for typing a text (DESIGN-LANGUAGE "Edit"), loaded: ‹ BACK, the label, the field and the keyboard pinned at
-// the bottom. The return key is enabled while the text is 1 to max_bytes bytes (from 0 with allows_empty). Returns the
-// screen; its first child is the status bar.
+// the bottom. The return key is enabled while the text is 1 to max_bytes bytes, or max_chars characters (from 0 with
+// allows_empty). Returns the screen; its first child is the status bar.
 lv_obj_t* open_text_entry_page(const TextEntrySpec& spec);
 
 // ---- Code entry ----
@@ -480,6 +483,9 @@ LayerParts split_layer_body(const Layer& layer);
 // holds text spec.clear_words (Role::button, text only) at its right end, which empties it.
 struct SearchLayerSpec {
   std::string title;
+  // A line under the header, over the search field (Role::body, quiet, Inset 16 at the sides; NotifyPicker.dc.html):
+  // what the choice is for. It stays while the rows scroll. Empty: none.
+  std::string intro;
   std::string placeholder;
   std::string clear_words;
   std::string return_word;
@@ -514,6 +520,35 @@ lv_obj_t* make_layer_footnote(lv_obj_t* parent, std::string_view text);
 // shown (else kept invisible, so the values line up).
 lv_obj_t* add_choice_row(lv_obj_t* list, std::string_view name, std::string_view detail, std::string_view value,
                          bool is_selected, std::function<void()> on_tap);
+
+// A link row of a page's grouped list (TriggerButtons.dc.html), Size::row tall: name (Role::item) over detail
+// (Role::body, quiet; empty: one line), both the user's own text, cut with "…"; then tag (Role::label, quiet; may be
+// empty) and the chevron at the right. is_dim: the name quiet too (the row still taps).
+lv_obj_t* add_two_line_row(lv_obj_t* list, std::string_view name, std::string_view detail, std::string_view tag,
+                           bool is_dim, std::function<void()> on_tap);
+
+// ---- Trigger buttons (Music.dc.html's TRIGGERS, SessionSet.dc.html's WORKOUT MUSIC) ----
+
+// How a trigger button looks: normal; held (a tap is being sent: accent_fill, it takes no tap); warn (the outline, the
+// glyph and the words in warn: it failed); dim (secondary label: it can't work now, still tapped to say why).
+enum class TriggerLook { normal, held, warn, dim };
+struct TriggerButtonSpec {
+  std::string words;  // the owner's own (upper-cased by the button role), cut with "…" when too long
+  const char* glyph;  // ui_kit/icons.h
+  TriggerLook look = TriggerLook::normal;
+};
+// A row of trigger buttons, Size::touch tall, Gap::in_group apart: two or fewer share its width; three or more are 168
+// px each and the row scrolls sideways, the third cut with its glyph showing. Each: a 1 px separator outline, the 20 px
+// glyph and its words Gap::tight apart, centred, 8 px at the sides.
+lv_obj_t* make_trigger_row(lv_obj_t* parent);
+// The row's buttons as given: made again when their number changed, else changed in place. on_tap gets a button's
+// index; never called from a button's own tap with another number of buttons (it would delete it).
+void update_trigger_row(lv_obj_t* row, std::span<const TriggerButtonSpec> buttons,
+                        std::function<void(size_t index)> on_tap);
+// One square trigger button, Size::touch, its glyph alone (the media bar's WORKOUT MUSIC); update_trigger_button sets
+// its glyph and look.
+lv_obj_t* make_trigger_button(lv_obj_t* parent, std::function<void()> on_tap);
+void update_trigger_button(lv_obj_t* button, const char* glyph, TriggerLook look);
 
 // A confirm box (GLOSSARY "Layer"): a small cut frame in the middle with text (Role::body), CANCEL and the named
 // action side by side; no close glyph. Either button closes it, then calls its callback. detail (may be empty): a
@@ -707,9 +742,10 @@ void update_level_bars(lv_obj_t* bars, bool is_playing);
 
 // The volume: 24 rising segments (6..29 px, 3 px apart), the lit ones in the text colour, the rest off; Size::control
 // tall, full width. A tap or a drag sets it: the segments follow the finger, on_change gets the value (0..100) once, as
-// the finger lifts. Disabled: all off, untappable.
+// the finger lifts. Disabled: all off, untappable; is_readout (disabled, a level that can't be set from here): lit up
+// to the level in the secondary colour, untappable.
 lv_obj_t* make_volume_bar(lv_obj_t* parent, std::function<void(int32_t pct)> on_change);
-void update_volume_bar(lv_obj_t* bar, int32_t pct, bool is_enabled);
+void update_volume_bar(lv_obj_t* bar, int32_t pct, bool is_enabled, bool is_readout = false);
 
 // ---- The dumbbell and how-to layers' parts ----
 

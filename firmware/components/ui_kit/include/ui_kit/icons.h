@@ -36,6 +36,10 @@ inline constexpr const char* kIconPlayArrow = "\uE037";     // play_arrow: play
 inline constexpr const char* kIconPause = "\uE034";         // pause
 inline constexpr const char* kIconSkipPrevious = "\uE045";  // skip_previous: the previous track
 inline constexpr const char* kIconSkipNext = "\uE044";      // skip_next: the next track
+// The trigger buttons (MUSIC's TRIGGERS, the media bar's WORKOUT MUSIC).
+inline constexpr const char* kIconQueueMusic = "\uE03D";    // queue_music: the workout music button
+inline constexpr const char* kIconBolt = "\uEA0B";          // bolt: every other trigger button
+inline constexpr const char* kIconWarning = "\uF083";       // warning: a trigger tap that failed
 // The routine editor.
 inline constexpr const char* kIconDragHandle = "\uE945";   // drag_indicator: a row's drag handle in REORDER mode
 inline constexpr const char* kIconSwapVert = "\uE8D5";     // swap_vert: REORDER

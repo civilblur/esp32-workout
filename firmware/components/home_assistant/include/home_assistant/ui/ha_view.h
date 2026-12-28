@@ -52,11 +52,15 @@ struct HaView {
   // Logged in.
   std::string status_text;
   bool is_status_warn = false;  // unreachable
+  std::string stats_note;       // warn, under STATUS: the stats sensors refused (not an administrator); empty: none
 };
 
 // last: the newest answer to a login this page sent (nullptr: none, or the owner left that login). Logged in when the
 // service has a session; else the two-factor step after a needs_two_factor answer or a wrong code; else the form.
-HaView make_ha_view(const HaService& service, const LoginOutcome* last, const HaEntry& entry = {});
+// is_stats_refused: Home Assistant refused the stats sensors, this run or kept for the saved login
+// (reminder::HaNotifier::is_stats_refused).
+HaView make_ha_view(const HaService& service, const LoginOutcome* last, const HaEntry& entry = {},
+                    bool is_stats_refused = false);
 
 // Connected, Connecting, Unreachable, Not logged in.
 std::string_view to_ha_status_text(HaStatus status);

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device: notify picker</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button,input{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; position: relative; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="height: 32px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; border-bottom: 1px solid {{c.line}}">
+    <span style="font-variant-numeric: tabular-nums; color: {{c.fg}}">07:42</span>
+    <span>SYNCED</span>
+  </div>
+
+  <!-- Settings -> HOME ASSISTANT -> Notify: the entity picker's layer (EntityPicker.dc.html) over Settings, with
+       Home Assistant's notify.* actions from /api/services. A row picks and closes, x picks nothing. None is pinned
+       first: no phone notification. One line under the header says what is sent; it stays put while the rows scroll.
+       Search works as the other pickers' (keyboard docked, Nothing matches); not drawn again here.
+       A notify action has no friendly name, so the row's name comes from its id: `mobile_app_` dropped, `_` to spaces,
+       the first letter upper case (notify.mobile_app_phone = Phone); notify.notify, Home Assistant's own, is
+       Default notifier. The id is the second line. Settings' Notify row
+       shows the same name, or None; it needs no list from Home Assistant.
+       No actions at all: None, then `Nothing to choose from in Home Assistant`.
+       Heights: layer 456 - 2 border = 454: header 56 + line 38 + search 56 + 8 + 296 for rows; more rows scroll. -->
+  <div style="position: absolute; z-index: 5; inset: 0; background: {{scrim}}"></div>
+  <div role="dialog" aria-label="NOTIFY" style="position: absolute; z-index: 6; left: 12px; top: 12px; right: 12px; bottom: 12px; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); display: flex">
+  <div style="flex-grow: 1; min-width: 0; min-height: 0; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); display: flex; flex-direction: column">
+    <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; display: flex; align-items: center; border-bottom: 1px solid {{c.line}}">
+      <span style="flex-grow: 1; min-width: 0; padding-left: 16px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em; line-height: 20px">NOTIFY</span>
+      <button type="button" aria-label="Close, change nothing" style="width: 56px; height: 55px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+    </div>
+    <p style="margin: 0; flex-shrink: 0; padding: 8px 16px; font-size: 16px; line-height: 22px; color: {{c.dim}}">Gets the reminder and heads-up, once a day each.</p>
+    <sc-if value="{{hasSearch}}" hint-placeholder-val="{{ true }}">
+    <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 16px 8px">
+      <label style="height: 48px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{c.line}}; display: flex; align-items: center; gap: 8px; color: {{c.dim}}">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM16 16l5 5"></path></svg>
+        <input type="search" readonly="readonly" aria-label="Search" placeholder="Search" value="" style="flex-grow: 1; min-width: 0; padding: 0; border: none; outline: none; background: none; color: {{c.fg}}; font-size: 20px; line-height: 26px">
+      </label>
+    </div>
+    </sc-if>
+    <sc-if value="{{hasRows}}" hint-placeholder-val="{{ true }}">
+      <div style="flex-grow: 1; min-height: 0; position: relative; margin-top: 8px; border-top: 1px solid {{c.line}}; overflow: hidden; display: flex; flex-direction: column">
+        <div role="listbox" aria-label="NOTIFY" style="display: flex; flex-direction: column">
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+        <button type="button" role="option" aria-selected="{{r.selected}}" style="height: 56px; flex-shrink: 0; box-sizing: border-box; width: 100%; padding: 0 16px; border: none; border-bottom: 1px solid {{c.line}}; background: {{r.bg}}; color: {{c.fg}}; display: flex; align-items: center; gap: 12px; text-align: left">
+          <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column">
+            <span style="font-size: 20px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{r.color}}">{{r.name}}</span>
+            <sc-if value="{{r.id}}" hint-placeholder-val="{{ true }}"><span style="font-size: 16px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{c.dim}}">{{r.id}}</span></sc-if>
+          </span>
+          <sc-if value="{{r.on}}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{c.accent}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M5 12l5 5 9-10"></path></svg></sc-if>
+        </button>
+        </sc-for>
+        </div>
+        <sc-if value="{{thumb}}" hint-placeholder-val="{{ true }}"><div aria-hidden="true" style="position: absolute; right: 4px; top: 4px; width: 2px; height: {{thumb}}px; background: {{c.off}}"></div></sc-if>
+      </div>
+    </sc-if>
+    <sc-if value="{{notice}}" hint-placeholder-val="{{ false }}">
+      <div style="flex-grow: 1; min-height: 0; padding: 0 16px 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center">
+        <span role="status" style="font-size: 16px; line-height: 22px; color: {{notice.color}}">{{notice.text}}</span>
+        <sc-if value="{{notice.retry}}" hint-placeholder-val="{{ false }}"><button type="button" style="height: 48px; padding: 0 24px; border: 1px solid {{c.accent}}; background: {{c.accentFill}}; color: {{c.accentText}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">TRY AGAIN</button></sc-if>
+        <sc-if value="{{notice.login}}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="Log in, on the Home Assistant page" style="height: 48px; padding: 0 24px; border: 1px solid {{c.accent}}; background: {{c.accentFill}}; color: {{c.accentText}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">LOG IN</button></sc-if>
+      </div>
+    </sc-if>
+  </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["list","loading","failed","logged out"],"default":"list"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'dark') === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    const state = this.props.state ?? 'list';
+    const item = (name, id, on) => ({ name, id, on, selected: on ? 'true' : 'false',
+      bg: on ? c.accentFill : 'none', color: on ? c.accentText : c.fg });
+    // None first, then by name, ASCII case ignored.
+    const rows = [
+      item('None', '', false),
+      item('Default notifier', 'notify.notify', false),
+      item('Kitchen tablet', 'notify.mobile_app_kitchen_tablet', false),
+      item('Persistent notification', 'notify.persistent_notification', false),
+      item('Phone', 'notify.mobile_app_phone', true)
+    ];
+    const none = { text: '', color: c.dim, retry: false, login: false };
+    const notice = state === 'loading' ? Object.assign(none, { text: 'Loading…' })
+      : state === 'failed' ? Object.assign(none, { text: "Can't reach Home Assistant", color: c.warn, retry: true })
+      : state === 'logged out' ? Object.assign(none, { text: 'Log in to Home Assistant first', login: true }) : null;
+    const scrim = dark ? 'rgba(11,16,22,0.78)' : 'rgba(255,255,255,0.78)';
+    return { c, rows, hasRows: !notice, notice, hasSearch: state !== 'logged out', thumb: 0, scrim };
+  }
+}
+</script>
+</body>
+</html>

@@ -92,7 +92,7 @@ token as bearer, on its own task. It runs while the device is paired and the lin
 - Link up: a try after 1 s; a drop or a refusal: again after 1, 2, 4, 8, 16, then 30 s. Only a connection that stayed
   open 30 s starts these waits over, so a socket that opens and drops cannot hammer the server.
 - A message's `change_no` above the pull cursor runs a cycle; during a cycle, one more after it, unless that cycle
-  pulled as far. During the sync's backoff the notice is only remembered: nothing starts, and the scheduled retry pulls.
+  pulled as far. During the sync's backoff the notice is dropped: nothing starts, and the scheduled retry pulls anyway.
 - A connection open for 30 s ends an offline backoff with a cycle at once (`end_offline_backoff`), so after an outage
   sync carries on within about a minute of the server's return, not at a retry up to 15 min later. Once per connection,
   so at most one extra cycle per 30 s; a refusal's backoff stays.
@@ -186,5 +186,7 @@ memory). Host tests: `tests/host/sync/` (`sync_service_test.cpp` on `tests/host/
   measured on the board with real pages.
 - A stuck pull cursor (the journal full or read-only) leaves it below the newest `change_no`, so every channel notice
   turns into a cycle.
+- With a read-only journal and nothing to push, a device revoke shows late, not at once: such a cycle sends no
+  request, so NOT PAIRED waits for the next push, or the next pull once the journal is writable again.
 - The server's replies and channel messages are not authenticated; TLS, or an HMAC keyed by the pairing token, is a
   follow-up.

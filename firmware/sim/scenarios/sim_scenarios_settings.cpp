@@ -143,7 +143,7 @@ void open_bottom() {
   expect_text("System");
   expect_text("V" + ui_kit::get_version_text());
   expect_text("Hemma");
-  expect_text("Dark");
+  expect_text("Server");
   check_state("settings bottom");
 }
 

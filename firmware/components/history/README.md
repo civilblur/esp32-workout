@@ -11,6 +11,7 @@ Built so far:
   HOME says about the history (the running session too).
 - `ui/stats_view.h`, `ui/stats_screen.h`: the STATS tab (its view and words in `stats_view_copy.cpp`) and its
   exercise picker; the chart and the bars are ui_kit widgets.
+- `model/ha_stats.h`: the stats sensors' `POST /api/states` bodies (the last session, training days this week).
 - `service/training_store.h`: the state on the main loop and every write. The state changes only after the journal
   confirmed the write; one write at a time (`busy`). `store_pulled` writes and applies the records sync pulled
   from the server that are newer than the kept ones (one `pulled` append, no R9 bump).

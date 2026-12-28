@@ -448,6 +448,52 @@ COPY(paused, "Paused", "Paused", "Paused")
 COPY(volume, "Volume", "Volume", "Volume")
 COPY(percent, "{0} %", "{0} %", "{0} %")
 COPY(music_not_set_up, "Music controls come with Home Assistant", "Music controls come with Home Assistant", "Music controls come with Home Assistant")
+// Settings → HOME ASSISTANT (Settings.dc.html; the section's label is home_assistant): Notify, Music player, Trigger
+// buttons and their values (the notify action's name, picker_none; the player's name; none_yet, trigger_count_one,
+// trigger_count). The notify picker (NotifyPicker.dc.html): its line under the header; notify.notify's name. A
+// notify action's other names come from its id (GLOSSARY "Notify action").
+COPY(ha_notify, "Notify", "Notify", "Notify")
+COPY(ha_music_player, "Music player", "Music player", "Music player")
+COPY(trigger_buttons, "Trigger buttons", "Trigger buttons", "Trigger buttons")
+COPY(trigger_count, "{0} buttons", "{0} buttons", "{0} buttons")
+COPY(trigger_count_one, "1 button", "1 button", "1 button")
+COPY(notify_line, "Gets the reminder and heads-up, once a day each.", "Gets the reminder and heads-up, once a day each.", "Gets the reminder and heads-up, once a day each.")
+COPY(notify_default, "Default notifier", "Default notifier", "Default notifier")
+// The trigger buttons page (TriggerButtons.dc.html; GLOSSARY "Trigger buttons page"): a row's second line
+// (trigger_runs: the entity's name, its id while names can't be read), the workout music tag, ADD, the empty line and
+// the auto workout music switch with its line (trigger_uses: the workout music button's label; trigger_none_marked
+// in warn while the switch is on).
+COPY(trigger_runs, "Runs {0}", "Runs {0}", "Runs {0}")
+COPY(workout_music, "Workout music", "Workout music", "Workout music")
+COPY(trigger_add, "Add trigger button", "Add trigger button", "Add trigger button")
+COPY(trigger_none_yet, "No trigger buttons yet", "No trigger buttons yet", "No trigger buttons yet")
+COPY(auto_workout_music, "Play workout music when a session starts", "Play workout music when a session starts", "Play workout music when a session starts")
+COPY(trigger_uses, "Uses {0}", "Uses {0}", "Uses {0}")
+COPY(trigger_none_marked, "No button is marked workout music", "No button is marked workout music", "No button is marked workout music")
+// A trigger button's page (TriggerEdit.dc.html; GLOSSARY "Trigger button page"): the new button's title, LABEL
+// (trigger_label_hint until a label is set), Runs (ha_runs; not_set), the Workout music switch's line (another
+// button holds it: trigger_currently; taken from it, not saved: trigger_instead_of; else trigger_shown_in_session),
+// DELETE TRIGGER BUTTON and its question (delete_trigger_music_question for the workout music button while auto
+// workout music is on); {0} is the button's label.
+COPY(trigger_new, "New trigger button", "New trigger button", "New trigger button")
+COPY(trigger_label, "Label", "Label", "Label")
+COPY(trigger_label_hint, "Named after what it runs", "Named after what it runs", "Named after what it runs")
+COPY(trigger_currently, "Currently {0}", "Currently {0}", "Currently {0}")
+COPY(trigger_instead_of, "Instead of {0}", "Instead of {0}", "Instead of {0}")
+COPY(trigger_shown_in_session, "Shown during a session", "Shown during a session", "Shown during a session")
+COPY(delete_trigger, "Delete trigger button", "Delete trigger button", "Delete trigger button")
+COPY(delete_trigger_question, "Delete {0}? It stays in Home Assistant.", "Delete {0}? It stays in Home Assistant.", "Delete {0}? It stays in Home Assistant.")
+COPY(delete_trigger_music_question, "Delete {0}? Sessions will no longer start music.", "Delete {0}? Sessions will no longer start music.", "Delete {0}? Sessions will no longer start music.")
+// A trigger tap (GLOSSARY "Trigger tap"; Music.dc.html's TRIGGERS, SessionSet.dc.html's WORKOUT MUSIC): sending,
+// done (done) or why it failed: ha_cant_reach (not connected, or the socket dropped), trigger_no_answer (connected,
+// no answer in 10 s), trigger_refused (Home Assistant refused it), picker_log_in_first (logged out, dim). MUSIC's place for a player says why there is none: ha_cant_reach,
+// picker_log_in_first, ha_connecting, ha_state_unavailable, or music_not_set_up (no Home Assistant or no player).
+COPY(triggers, "Triggers", "Triggers", "Triggers")
+COPY(trigger_sending, "Sending…", "Sending…", "Sending…")
+COPY(trigger_refused, "Home Assistant couldn't run it", "Home Assistant couldn't run it", "Home Assistant couldn't run it")
+COPY(trigger_no_answer, "Home Assistant didn't answer", "Home Assistant didn't answer", "Home Assistant didn't answer")
+// The keyboard page's count for a field the keyboard stops at (a trigger button's label): {0} typed of {1}.
+COPY(char_count, "{0}/{1}", "{0}/{1}", "{0}/{1}")
 // The boot screen (Boot.dc.html; GLOSSARY "Boot screen", "Boot line", "Training coefficient", "Verdict"). The
 // Japanese tags are drawn in the tag role's font (a small fixed set of glyphs); every language shows them as they are.
 COPY(boot_display, "Display", "Display", "Display")
@@ -485,3 +531,37 @@ COPY(boot_in_a_row, "In a row", "In a row", "In a row")
 COPY(boot_waiting_network, "Waiting for the network", "Waiting for the network", "Waiting for the network")
 COPY(boot_safe_start, "Safe start", "Safe start", "Safe start")
 COPY(boot_safe_detail, "Started with display and touch only", "Started with display and touch only", "Started with display and touch only")
+// The stats sensors (GLOSSARY "Stats sensors"): the Home Assistant page's warn line under STATUS when Home Assistant
+// refused them (a user who is not an administrator; HomeAssistant.dc.html `notadmin`), and the two sensors'
+// friendly_name in Home Assistant.
+COPY(ha_stats_need_admin, "Stats in Home Assistant need an administrator user", "Stats in Home Assistant need an administrator user", "Stats in Home Assistant need an administrator user")
+COPY(ha_sensor_last_session, "Last workout", "Last workout", "Last workout")
+COPY(ha_sensor_week, "Workouts this week", "Workouts this week", "Workouts this week")
+// Settings → TRAINING's Alarm stops after (GLOSSARY "Alarm stops after"): its values are unit_seconds and never.
+COPY(alarm_stops_after, "Alarm stops after", "Alarm stops after", "Alarm stops after")
+// Settings → HOME ASSISTANT → Rest alarm on Home Assistant (RestAlarm.dc.html; GLOSSARY "Rest alarm on Home
+// Assistant", "Voice"): the row's and the page's title; the row's value (off, ha_notify, rest_alarm_speaker, or what
+// is missing: rest_alarm_no_voice, rest_alarm_no_player, rest_alarm_no_action, in warn); the choice's segments (off,
+// ha_notify, rest_alarm_speaker); the line under it ({0}: the notify action's or the Music player's name) or what is
+// missing (warn) with its button; VOICE (picker_none); MESSAGE and the message itself ({0} the exercise, {1} the set
+// to do next); SEND TEST (trigger_sending while it sends), then rest_alarm_sent or the trigger tap's reasons; the
+// warn line while Home Assistant can't be reached (logged out: picker_log_in_first and ha_log_in).
+COPY(rest_alarm_ha, "Rest alarm on Home Assistant", "Rest alarm on Home Assistant", "Rest alarm on Home Assistant")
+COPY(rest_alarm_speaker, "Speaker", "Speaker", "Speaker")
+COPY(rest_alarm_no_voice, "No voice", "No voice", "No voice")
+COPY(rest_alarm_no_player, "No Music player", "No Music player", "No Music player")
+COPY(rest_alarm_no_action, "No Notify action", "No Notify action", "No Notify action")
+COPY(rest_alarm_off_line, "Nothing is sent to Home Assistant.", "Nothing is sent to Home Assistant.", "Nothing is sent to Home Assistant.")
+COPY(rest_alarm_notify_line, "Sent to {0} when a rest runs out.", "Sent to {0} when a rest runs out.", "Sent to {0} when a rest runs out.")
+COPY(rest_alarm_speaker_line, "Spoken on {0} when a rest runs out.", "Spoken on {0} when a rest runs out.", "Spoken on {0} when a rest runs out.")
+COPY(rest_alarm_pick_action, "Pick a Notify action in Settings first. Nothing is sent without one.", "Pick a Notify action in Settings first. Nothing is sent without one.", "Pick a Notify action in Settings first. Nothing is sent without one.")
+COPY(rest_alarm_pick_player, "Pick a Music player in Settings first. Nothing is sent without one.", "Pick a Music player in Settings first. Nothing is sent without one.", "Pick a Music player in Settings first. Nothing is sent without one.")
+COPY(rest_alarm_pick_action_button, "Pick notify action", "Pick notify action", "Pick notify action")
+COPY(rest_alarm_pick_player_button, "Pick music player", "Pick music player", "Pick music player")
+COPY(rest_alarm_voice, "Voice", "Voice", "Voice")
+COPY(rest_alarm_pick_voice, "Pick a voice. Nothing is sent without one.", "Pick a voice. Nothing is sent without one.", "Pick a voice. Nothing is sent without one.")
+COPY(rest_alarm_message_label, "Message", "Message", "Message")
+COPY(rest_alarm_message, "Rest over. {0}, set {1}.", "Rest over. {0}, set {1}.", "Rest over. {0}, set {1}.")
+COPY(rest_alarm_send_test, "Send test", "Send test", "Send test")
+COPY(rest_alarm_sent, "Sent.", "Sent.", "Sent.")
+COPY(rest_alarm_cant_reach, "Can't reach Home Assistant. No alarm is sent until it's back.", "Can't reach Home Assistant. No alarm is sent until it's back.", "Can't reach Home Assistant. No alarm is sent until it's back.")

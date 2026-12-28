@@ -20,6 +20,12 @@ std::string get_days_text(int32_t days) {
   return days == 1 ? get_text(CopyId::unit_day) : format_text(CopyId::unit_days, std::to_string(days));
 }
 
+// Alarm stops after's value: 5 s, 10 s, 30 s or Never.
+std::string get_rest_alarm_stop_text(int32_t stop_s) {
+  if (stop_s == history::kRestAlarmStopNever) return get_text(CopyId::never);
+  return format_text(CopyId::unit_seconds, std::to_string(stop_s));
+}
+
 SettingsRow make_stepper_row(RowId id, CopyId label, std::string value, int32_t number, StepLimits limits) {
   return {.id = id,
           .kind = RowKind::stepper,
@@ -57,7 +63,11 @@ SettingsView make_settings_view(const SettingsInput& input) {
                 make_stepper_row(RowId::remind_after, CopyId::remind_after, get_days_text(values.remind_after_days),
                                  values.remind_after_days, get_remind_after_limits()),
                 make_stepper_row(RowId::heads_up, CopyId::heads_up, heads_up, values.heads_up_days,
-                                 get_heads_up_limits(values.remind_after_days))},
+                                 get_heads_up_limits(values.remind_after_days)),
+                make_stepper_row(RowId::rest_alarm_stop, CopyId::alarm_stops_after,
+                                 get_rest_alarm_stop_text(values.rest_alarm_stop_s),
+                                 get_rest_alarm_stop_index(values.rest_alarm_stop_s),
+                                 {0, static_cast<int32_t>(history::kRestAlarmStopValues.size()) - 1})},
        .notice = input.has_failed ? get_not_saved_text(input.journal_state) : std::string()});
   view.sections.push_back(
       {.label = get_text(CopyId::settings_equipment),
@@ -87,6 +97,18 @@ SettingsView make_settings_view(const SettingsInput& input) {
                  .options = {get_text(CopyId::theme_dark), get_text(CopyId::theme_light)},
                  .selected = input.theme == Theme::light ? 1 : 0}},
        .notice = screen.notice});
+  view.sections.push_back({.label = get_text(CopyId::home_assistant),
+                           .rows = {make_link_row(RowId::notify, CopyId::ha_notify, input.ha.notify),
+                                    make_link_row(RowId::music_player, CopyId::ha_music_player, input.ha.music_player),
+                                    make_link_row(RowId::trigger_buttons, CopyId::trigger_buttons,
+                                                  input.ha.trigger_buttons),
+                                    [&input] {
+                                      SettingsRow row =
+                                          make_link_row(RowId::rest_alarm, CopyId::rest_alarm_ha, input.ha.rest_alarm);
+                                      row.is_value_warn = input.ha.is_rest_alarm_warn;
+                                      return row;
+                                    }()},
+                           .notice = input.ha.has_failed ? get_not_saved_text(input.journal_state) : std::string()});
   view.sections.push_back(
       {.label = get_text(CopyId::settings_connections),
        .rows = {make_link_row(RowId::wifi, CopyId::setup_wifi_title,

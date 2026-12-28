@@ -13,9 +13,11 @@ namespace {
 // Room kept free above the tab bar: content flush on it reads as cut off.
 constexpr int32_t kTabBarClearancePx = 4;
 
-// A list that scrolls (ui_kit::make_scroll_column): it clips what it holds.
+// A list that scrolls (ui_kit::make_scroll_column), or a row that scrolls sideways (MUSIC's TRIGGERS,
+// ui_kit::make_trigger_row): it clips what it holds.
 bool is_scroll_list(lv_obj_t* obj) {
-  return lv_obj_has_flag(obj, LV_OBJ_FLAG_SCROLLABLE) && lv_obj_get_scroll_dir(obj) == LV_DIR_VER;
+  return lv_obj_has_flag(obj, LV_OBJ_FLAG_SCROLLABLE) &&
+         (lv_obj_get_scroll_dir(obj) == LV_DIR_VER || lv_obj_get_scroll_dir(obj) == LV_DIR_HOR);
 }
 
 // Fails when a descendant of obj reaches into the kTabBarClearancePx above limit_y (the tab bar's top) or past the

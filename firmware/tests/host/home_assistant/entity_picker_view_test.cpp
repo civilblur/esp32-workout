@@ -316,3 +316,17 @@ TEST_CASE("entity_picker_view: the chosen entity past the 60 rows takes the last
   view = make_entity_picker_view(make_runs_spec(), entry);
   CHECK(std::ranges::none_of(view.rows, &home_assistant::PickerRow::is_selected));
 }
+
+TEST_CASE("entity_picker_view: is_state_shown leaves a row's state out; the intro line is the spec's") {
+  PickerSpec spec = make_runs_spec();
+  spec.shows_states = true;
+  spec.is_state_shown = [](std::string_view entity_id) { return entity_id.starts_with("automation."); };
+  spec.intro = "What the choice is for.";
+  const EntityPickerView view = make_entity_picker_view(spec, make_loaded(make_actions()));
+  CHECK(view.intro == "What the choice is for.");
+  REQUIRE(view.rows.size() == 7);
+  CHECK(view.rows[0].state_text.empty());  // scene.evening_lights
+  CHECK(view.rows[1].state_text == "On");  // automation.open_blinds
+  CHECK(view.rows[5].state_text.empty());  // script.workout_playlist
+  CHECK(make_entity_picker_view(make_runs_spec(), make_loaded(make_actions())).intro.empty());
+}

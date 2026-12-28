@@ -16,6 +16,8 @@ TEST_CASE("demo media: starts with the mockup's song") {
   CHECK(state.duration_s == 243);
   CHECK(state.volume_pct == 45);
   CHECK(state.is_playing);
+  CHECK(state.can_previous);
+  CHECK(state.can_set_volume);
 }
 
 TEST_CASE("demo media: the position moves each second only while playing") {

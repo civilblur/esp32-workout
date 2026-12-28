@@ -15,20 +15,15 @@ TEST_CASE("ha choices read as none with reference max 70 from an empty store") {
   CHECK(choices.reference_max_pct == 70);
 }
 
-TEST_CASE("ha choices round trip under esp32-music-display's keys") {
+TEST_CASE("ha choices read plan 6b's picks under esp32-music-display's keys") {
   MemoryKvStore store;
-  shared::SettingsStore settings{store};
-  REQUIRE(display::write_ha_choices(
-      settings, {.presence = home_assistant::EntityOption{.entity_id = "binary_sensor.office", .name = "Office"},
-                 .light = home_assistant::EntityOption{.entity_id = "light.desk", .name = "Desk"},
-                 .reference_max_pct = 55}));
-  CHECK(*store.read_string("presence_entity") == "binary_sensor.office");
-  CHECK(*store.read_string("presence_name") == "Office");
-  CHECK(*store.read_string("rel_light") == "light.desk");
-  CHECK(*store.read_string("rel_light_name") == "Desk");
-  CHECK(*store.read_string("rel_strongest") == "55");
+  REQUIRE(store.write_string("presence_entity", "binary_sensor.office"));
+  REQUIRE(store.write_string("presence_name", "Office"));
+  REQUIRE(store.write_string("rel_light", "light.desk"));
+  REQUIRE(store.write_string("rel_light_name", "Desk"));
+  REQUIRE(store.write_string("rel_strongest", "55"));
 
-  const HaChoices choices = display::read_ha_choices(settings);
+  const HaChoices choices = display::read_ha_choices(shared::SettingsStore{store});
   REQUIRE(choices.presence);
   CHECK(choices.presence->entity_id == "binary_sensor.office");
   CHECK(choices.presence->name == "Office");
@@ -38,17 +33,17 @@ TEST_CASE("ha choices round trip under esp32-music-display's keys") {
   CHECK(choices.reference_max_pct == 55);
 }
 
-TEST_CASE("ha choices with nothing chosen clear what was stored") {
+TEST_CASE("ha choices read an empty entity id as none") {
   MemoryKvStore store;
-  shared::SettingsStore settings{store};
-  REQUIRE(display::write_ha_choices(settings,
-                                    {.presence = home_assistant::EntityOption{.entity_id = "binary_sensor.office"},
-                                     .light = home_assistant::EntityOption{.entity_id = "light.desk"}}));
-  REQUIRE(display::write_ha_choices(settings, {}));
-  const HaChoices choices = display::read_ha_choices(settings);
+  REQUIRE(store.write_string("presence_entity", ""));
+  REQUIRE(store.write_string("presence_name", "Office"));
+  REQUIRE(store.write_string("rel_light", ""));
+  const HaChoices choices = display::read_ha_choices(shared::SettingsStore{store});
   CHECK_FALSE(choices.presence);
   CHECK_FALSE(choices.light);
 }
+
+TEST_CASE("ha choices' move marker is ha_moved") { CHECK(display::kHaMovedSetting.key == "ha_moved"); }
 
 TEST_CASE("ha choices read a reference max outside 1 to 100 as 70") {
   MemoryKvStore store;

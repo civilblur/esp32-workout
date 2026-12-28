@@ -43,6 +43,11 @@ test('the protocol fixtures parse', () => {
     expect(file).toMatch(/^[a-z_]+(-[a-z0-9_-]+)?\.json$/);
     const name = file.replace('.json', '');
     const kind = name.split('-')[0];
+    // Home Assistant kinds the web app doesn't read yet (plan 6e): they parse to null.
+    if (kind === 'ha_settings' || kind === 'trigger') {
+      expect(parseRecord(fixture(name))).toBeNull();
+      continue;
+    }
     expect(parseRecord(fixture(name))?.kind).toBe(kind);
     kinds.add(kind!);
   }
@@ -74,9 +79,10 @@ test('the protocol fixtures parse', () => {
 });
 
 test('the seed parses', () => {
-  expect(seedRecords).toHaveLength(22);
+  expect(seedRecords).toHaveLength(23);
   const all = seedRecords.map((record) => parseRecord(record));
-  expect(all.every((p) => p !== null)).toBe(true);
+  // The web app does not read `ha_settings` yet (plan 6e).
+  expect(seedRecords.filter((_, i) => all[i] === null).map((r) => r.kind)).toEqual(['ha_settings']);
   expect(all.filter((p) => p?.kind === 'exercise')).toHaveLength(15);
   const routineB = all.find((p) => p?.kind === 'routine' && p.value.name === 'Routine B');
   expect(routineB?.kind === 'routine' && routineB.value.items[2]?.kind).toBe('variant_block');

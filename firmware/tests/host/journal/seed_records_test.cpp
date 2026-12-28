@@ -13,7 +13,7 @@ using journal::RecordKind;
 
 TEST_CASE("seed_records.every_seed_decodes") {
   const auto records = journal::get_seed_records();
-  REQUIRE(records.size() == 22);
+  REQUIRE(records.size() == 23);
   std::map<RecordKind, int> counts;
   std::set<std::string> ids;
   for (const auto& record : records) {
@@ -32,12 +32,14 @@ TEST_CASE("seed_records.every_seed_decodes") {
                                             {RecordKind::rotation, 1},
                                             {RecordKind::settings, 1},
                                             {RecordKind::handle, 1},
-                                            {RecordKind::weight_plate, 2}});
+                                            {RecordKind::weight_plate, 2},
+                                            {RecordKind::ha_settings, 1}});
   for (const char* id : {"3dc2b587efdd71d81810a42c910d4fd0",    // exercise/front-squats
                          "1a09f4c29bea4781fd72169b600ea0cd",    // routine/routine-a
                          "6d2f1c399b65dab6321179a97a869753",    // routine/routine-b
                          "74d6a05d3fc075f17322ad6a1afd22e9",    // rotation/main
-                         "e4e53ab7f7349569bc7546f9eccb9f85"}) {  // settings/main
+                         "e4e53ab7f7349569bc7546f9eccb9f85",    // settings/main
+                         "9b136563f5e411d4799922166284d2b5"}) {  // ha_settings/main
     CHECK(ids.contains(id));
   }
 }

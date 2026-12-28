@@ -90,18 +90,19 @@ Built so far (firmware base, look, domain, screens and sync; features: `docs/fea
 | `exercises` | Exercises, muscle groups and pairs, the `exercise` record, kg text, muscle icons and exercise pictures, the exercise editor |
 | `routines` | Routines, variants, rotation and their records, the routine draft, the ROUTINES tab and the routine editor |
 | `session` | Sessions, logged sets, handles and weight plates and their records, the rest timer, dumbbell loads, the session screen and its layers |
-| `media` | The media port (the player), the MUSIC tab and the session's media bar |
+| `media` | The media port (the player; on the device `home_assistant::HaMediaSource`), the MUSIC tab with its TRIGGERS row and the session's media bar with its WORKOUT MUSIC button (`docs/features/music.md`) |
 | `history` | Training settings (the `settings` record), training days, the heat map, the home summary, the HOME screen, the stats model and the STATS tab |
 | `settings` | The SETTINGS tab, About, weight plates, handles, the Wi-Fi page and the theme |
 | `suggestion` | The next routine and its reason |
-| `reminder` | Reminder and heads-up |
+| `reminder` | Reminder and heads-up; their Home Assistant notification and the sending of the stats sensors (`HaNotifier`; the bodies are `history/model/ha_stats.h`) |
 | `display` | The screen's rules (`ScreenService`): brightness, screen timeout, auto-dim, sleep schedule, presence and light follow from Home Assistant, kept on, alert wakes, fades; the SCREEN pages (Brightness, Light follow, Auto-dim, Sleep, Presence sensor). Ports: `HaConnection`, `KvStore` (NVS `display`), `Clock`, `Scheduler`; the app's `ScreenSettingsController` runs the pages (`docs/features/display.md`) |
 | `board` | Panel, touch, backlight (11-bit LEDC through the backlight curve), crash count in RTC memory, serial reader (device only) |
 | `app_shell` | The status bar, content area and five-tab bar (home, routines, stats, music, settings) |
 | `setup` | First-run Wi-Fi setup screens |
-| `app` | Start plan (crash count, safe start), the boot sequence (the boot screen, the Wi-Fi join on it, the training coefficient), page stack, serial commands, record times, the setup, session and tab controllers (HOME, ROUTINES and its editors, STATS, MUSIC, SETTINGS and its pages), the media slot's hold, Home Assistant's start (`app/service/ha_start.h`); `app::start_app` |
+| `app` | Start plan (crash count, safe start), the boot sequence (the boot screen, the Wi-Fi join on it, the training coefficient), page stack, serial commands, record times, the setup, session and tab controllers (HOME, ROUTINES and its editors, STATS, MUSIC, SETTINGS and its pages), the media slot's hold, Home Assistant's start (`app/service/ha_start.h`), the Home Assistant settings and trigger records behind the pages (`app/service/ha_settings_controller.h`), when the notifier is asked (`app/service/ha_notices.h`), the trigger buttons' and rest alarm pages' controllers; the ports that forward Home Assistant's status and the media player (`AppPorts::on_ha_status`, `set_media_player`) and hand in `triggers`, `ha_notifier` and `rest_alarm`; `app::start_app` |
 | `sync` | The server address, the wire codec, the sync rules, the sync state and its words, pairing and the sync cycle, the Server, pairing and address pages (`docs/features/sync.md`) |
-| `home_assistant` | Home Assistant on the device: the login flow and its session, token refresh, the WebSocket, entity watches, actions and REST fetches (`HaService`), the outgoing allowlist's use, mDNS FIND, the Home Assistant page and the entity picker; device adapters `ha_http` and mDNS (`docs/features/home_assistant.md`) |
+| `home_assistant` | Home Assistant on the device: the login flow and its session, token refresh, the WebSocket, entity watches, actions and REST fetches (`HaService`), the outgoing allowlist's use, mDNS FIND, the Home Assistant page and the entity picker, the media player as the media source (`HaMediaSource`), the `ha_settings` record's codec, the rest alarm on Home Assistant (`RestAlarmSender`, its page); device adapters `ha_http` and mDNS (`docs/features/home_assistant.md`) |
+| `trigger` | The `trigger` record and the list of trigger buttons it gives; the service call, the auto workout music; the trigger buttons page and a button's page, and the words of a trigger tap (`ui/`) (`docs/features/triggers.md`) |
 | `demo` | Fakes for the simulator and tests: radio, time, stores, journal files, the demo history, the media player, the sync server (`DemoSyncServer`), Home Assistant (`DemoHomeAssistant`) |
 
 Any other folder under `firmware/components/` is a placeholder for a later plan.

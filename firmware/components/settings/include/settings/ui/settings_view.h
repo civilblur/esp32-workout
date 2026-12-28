@@ -16,6 +16,7 @@ enum class RowId {
   weekly_target,
   remind_after,
   heads_up,
+  rest_alarm_stop,
   weight_plates,
   handles,
   brightness,
@@ -24,6 +25,10 @@ enum class RowId {
   sleep,
   presence_sensor,
   theme,
+  notify,
+  music_player,
+  trigger_buttons,
+  rest_alarm,
   wifi,
   home_assistant,
   server,
@@ -69,6 +74,16 @@ struct ScreenValues {
   bool is_auto_dim_warn = false;  // the Auto-dim row's value in warn: the screen is off before it would dim
 };
 
+// HOME ASSISTANT's values (made by the app from the ha_settings and trigger records: this slice doesn't know them).
+struct HaValues {
+  std::string notify;           // the notify action's name, or None
+  std::string music_player;     // the media player's name, or None
+  std::string trigger_buttons;  // None yet, 1 button, {0} buttons
+  std::string rest_alarm;       // Off, Notify, Speaker, or what is missing (No voice, …)
+  bool is_rest_alarm_warn = false;  // rest_alarm says what is missing
+  bool has_failed = false;      // a Notify or Music player pick was refused: the section's not-saved line
+};
+
 struct SettingsInput {
   history::TrainingSettings settings;
   int32_t plate_count = 0;    // weight plates owned
@@ -79,6 +94,7 @@ struct SettingsInput {
   bool is_ha_warn = false;   // ha_value in warn
   Theme theme = Theme::dark;
   ScreenValues screen;
+  HaValues ha;
   std::string version;  // "1.2.3"
   bool has_failed = false;  // the last change was not saved
   journal::JournalState journal_state = journal::JournalState::ok;

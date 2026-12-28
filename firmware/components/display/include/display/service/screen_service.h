@@ -28,6 +28,7 @@ inline constexpr uint32_t kScheduleTickMs = 1'000;
 inline constexpr int64_t kPreviewHoldMs = 2'000;
 // The watcher name of the screen's entity watches (HaConnection::start_entity_watch).
 inline constexpr std::string_view kScreenWatcher = "display";
+inline constexpr int64_t kAlertUntilTouch = 0;  // start_alert_wake's length: no end but a touch
 // Night for light follow (GLOSSARY "Night"): this entity's state is kNightState; any other, or none, is day.
 inline constexpr std::string_view kSunEntityId = "sun.sun";
 inline constexpr std::string_view kNightState = "below_horizon";
@@ -39,8 +40,9 @@ class ScreenControl {
   // GLOSSARY "Kept on": while true, the sleep hours, the screen timeout and auto-dim don't apply; a vacant room still
   // turns the screen off.
   virtual void set_kept_on(bool is_kept_on) = 0;
-  // GLOSSARY "Alert wake": the brightness, never dimmed, until a touch or kWakeWindowMs.
-  virtual void start_alert_wake() = 0;
+  // GLOSSARY "Alert wake": the brightness, never dimmed, until a touch or length_ms (kAlertUntilTouch: a touch only;
+  // a rest's end: Alarm stops after, a banner: kWakeWindowMs). The screen stays lit for at least the wake window.
+  virtual void start_alert_wake(int64_t length_ms) = 0;
   virtual bool is_sleep_hours() const = 0;  // the sleep schedule's off hours now
 };
 
@@ -124,7 +126,7 @@ class ScreenService final : public ScreenControl {
   void set_kept_on(bool is_kept_on) override;
   bool is_kept_on() const { return is_kept_on_; }
   void start_wake();  // a touch on the dark screen: backlight on until uptime + kWakeWindowMs
-  void start_alert_wake() override;
+  void start_alert_wake(int64_t length_ms) override;
   bool is_backlight_on() const;
   bool is_backlight_dimmed() const;  // on, at the auto-dimmed level or fading to it: a touch undims and still acts
   int32_t get_backlight_pct() const { return backlight_pct_; }  // the level it is at, or fading to
@@ -216,6 +218,7 @@ class ScreenService final : public ScreenControl {
   bool is_fade_job_posted_ = false;  // one chain of steps, also when a fade replaces another
   std::optional<int32_t> level_preview_pct_;
   std::optional<int64_t> alert_woken_ms_;  // uptime of the last start_alert_wake
+  int64_t alert_length_ms_ = kWakeWindowMs;  // its length_ms (kAlertUntilTouch: until a touch)
   RelativeBrightness relative_;
   std::optional<LightReading> light_;  // the light's last real level; nullopt until it reports
   bool is_light_reported_ = false;     // its last state was a real one (not unavailable or unknown)
