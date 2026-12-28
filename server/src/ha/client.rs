@@ -20,7 +20,7 @@ use crate::ha::session_file::HaSessionFile;
 use crate::ha::ws::{self, Incoming, Live, OpenError};
 use crate::ha::{HaState, Stored, env_retry_delay, log};
 use crate::store::Store;
-use futures_util::StreamExt;
+use futures_util::{FutureExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -567,6 +567,8 @@ impl Task {
     }
 
     async fn connect_and_serve(&mut self) -> Next {
+        // This attempt answers any TRY AGAIN rung before it: a wake left over would cut the next backoff short.
+        let _ = self.handle.shared.retry.notified().now_or_never();
         if self.needs_refresh || self.is_stale() {
             match self.refresh().await {
                 Refreshed::Ok => {}

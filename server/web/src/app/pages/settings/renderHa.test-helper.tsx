@@ -1,17 +1,19 @@
 /** The settings page over a fake server and a fake Home Assistant client, for HOME ASSISTANT's tests. */
 import { act, render, screen } from '@testing-library/react';
+import { useEffect } from 'react';
 import userEvent from '@testing-library/user-event';
 
 import { fakeApi } from '../../../../test/fakeApi';
 import { setTestWidth } from '../../../../test/setup';
 import { seedRecords } from '../../../../test/snapshot';
 import type { HaApi } from '../../../api/ha';
-import type { HaOption, HaOptionKind, HaStatusReply, PulledRecord, WebWrite } from '../../../api/types';
+import type { HaOption, HaOptionKind, HaStatus, HaStatusReply, PulledRecord, WebWrite } from '../../../api/types';
 import { SbProvider } from '../../../ds';
 import { SEED_HA_SETTINGS_ID } from '../../../model/records';
 import { Replica } from '../../../model/replica';
 import { ReplicaProvider } from '../../../model/ReplicaProvider';
 import { AppServicesProvider } from '../../context';
+import { HaStatusProvider, useSharedHaStatus } from '../../haStatus';
 import { copy } from '../../copy';
 import { SettingsPage } from './SettingsPage';
 
@@ -135,7 +137,10 @@ export async function openHa({ ha = fakeHa(), records = [haRecord(chosen)], widt
     <SbProvider>
       <AppServicesProvider api={api} ha={ha} now={() => FETCHED_AT}>
         <ReplicaProvider replica={replica}>
-          <SettingsPage username="alex" />
+          <HaStatusProvider>
+            <LiveStatus />
+            <SettingsPage username="alex" />
+          </HaStatusProvider>
         </ReplicaProvider>
       </AppServicesProvider>
     </SbProvider>,
@@ -143,6 +148,21 @@ export async function openHa({ ha = fakeHa(), records = [haRecord(chosen)], widt
   await act(async () => {});
   const written = () => vi.mocked(api.writeRecords).mock.calls.map(([writes]) => writes);
   return { user: userEvent.setup(), api, ha, replica, written };
+}
+
+/** The shared status' `setStatus`, as the changes channel's `ha_status` reaches it (`liveStatus`). */
+const live: { set?: (status: HaStatus) => void } = {};
+function LiveStatus() {
+  const set = useSharedHaStatus()?.setStatus;
+  useEffect(() => {
+    live.set = set;
+  }, [set]);
+  return null;
+}
+
+/** An `ha_status` from the changes channel. */
+export async function liveStatus(status: HaStatus) {
+  await act(async () => live.set?.(status));
 }
 
 export const section = () => screen.getByRole('region', { name: words.title });

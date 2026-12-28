@@ -62,6 +62,14 @@ export function HaLogin({ state }: { state: HaStatusState }) {
   const [retryProblem, setRetryProblem] = useState<string | null>(null);
   /** When the last TRY AGAIN ended: said under the button while Home Assistant is still away. */
   const [triedAt, setTriedAt] = useState<number | null>(null);
+  // Said only while nothing changed since: a status that moved on (connected, then away again) is another story.
+  // Forgotten while rendering, when the status or env_error is another than at the last render.
+  const shownKey = `${reply?.status}|${reply?.env_error}`;
+  const [triedKey, setTriedKey] = useState(shownKey);
+  if (triedKey !== shownKey) {
+    setTriedKey(shownKey);
+    setTriedAt(null);
+  }
 
   // The status never came: say so, with RETRY; nothing else can be shown.
   if (!reply) return state.failed ? <OfflineNotice onRetry={() => void state.reload()} /> : null;
