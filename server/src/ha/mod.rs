@@ -18,6 +18,7 @@ use crate::clock::Clock;
 use crate::store::Store;
 use address::AddressPolicy;
 use client::HaHandle;
+use futures_util::FutureExt;
 use login::{Begun, HaError, LoginResult};
 use rusqlite::Connection;
 use secret::Secret;
@@ -76,6 +77,9 @@ pub const RETRY_EVERY: Duration = Duration::from_secs(5);
 /// How long `POST /api/v1/ha/retry` waits for the attempt it started (a login is a few requests of up to 10 s each;
 /// past this the page reads the status as it is).
 pub const RETRY_WAIT: Duration = Duration::from_secs(15);
+
+/// The env login failures TRY AGAIN runs the env login again for (`env_error`); any other is `nothing`.
+pub const RETRYABLE_ENV_ERRORS: [&str; 3] = ["ha_unreachable", "ha_refused", "save_failed"];
 
 /// What `POST /api/v1/ha/retry` did (`result`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -514,6 +518,8 @@ impl HaState {
         }
         let mut attempt = 0;
         loop {
+            // This try answers any TRY AGAIN rung before it: a wake left over would cut the next wait short.
+            let _ = self.env_wake.notified().now_or_never();
             let begun = login::begin(
                 &self.client,
                 self.addresses,
@@ -569,10 +575,12 @@ impl HaState {
     /// that attempt's end, up to `RETRY_WAIT`, so the page reads the status it left.
     pub async fn retry(self: &Arc<Self>, clock: Arc<dyn Clock>, alive: impl Fn() -> bool) -> Retry {
         let mut attempts = self.connection.attempts();
-        attempts.borrow_and_update();
         let done = match self.retry_gate.try_lock() {
             // Another TRY AGAIN is at work: its attempt is the one to wait for.
-            Err(_) => Retry::Running,
+            Err(_) => {
+                attempts.borrow_and_update();
+                Retry::Running
+            }
             // Connected, or logged out with no env login: answered at once.
             Ok(_) if !self.anything_to_try() => return Retry::Nothing,
             Ok(mut last) => {
@@ -582,6 +590,8 @@ impl HaState {
                 if !alive() {
                     return Retry::SessionEnded;
                 }
+                // Only now: an attempt that ended during the wait above is not the one this TRY AGAIN starts.
+                attempts.borrow_and_update();
                 let done = self.start_retry(clock);
                 if done == Retry::Tried {
                     *last = Some(Instant::now());
@@ -606,7 +616,15 @@ impl HaState {
                 client::HaStatus::Unreachable | client::HaStatus::Connecting
             );
         }
-        self.env_login.is_some() && lock(&self.env_error).is_some()
+        self.env_failed_retryably()
+    }
+
+    /// The env login failed in a way that may pass by itself (`RETRYABLE_ENV_ERRORS`): TRY AGAIN runs it again. A
+    /// wrong login, a two-factor request, a refused user, an unusable URL or an untrusted certificate need the
+    /// server's settings changed: running it again would only send a known-bad login toward an IP ban.
+    fn env_failed_retryably(&self) -> bool {
+        self.env_login.is_some()
+            && lock(&self.env_error).is_some_and(|code| RETRYABLE_ENV_ERRORS.contains(&code))
     }
 
     fn start_retry(self: &Arc<Self>, clock: Arc<dyn Clock>) -> Retry {
@@ -632,7 +650,7 @@ impl HaState {
                 client::HaStatus::Connected | client::HaStatus::LoggedOut => Retry::Nothing,
             };
         }
-        if self.env_login.is_some() && lock(&self.env_error).is_some() {
+        if self.env_failed_retryably() {
             log::line("retry: asked from the web app; env login runs again");
             let ha = self.clone();
             tokio::spawn(async move { ha.env_login_at_start(&*clock).await });

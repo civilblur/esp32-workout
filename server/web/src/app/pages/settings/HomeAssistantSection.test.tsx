@@ -8,6 +8,7 @@ import {
   chosen,
   fakeHa,
   haRecord,
+  liveStatus,
   loggedOut,
   openHa,
   picker,
@@ -482,6 +483,20 @@ test('a TRY AGAIN that found Home Assistant still away says when it tried; the n
   // 07:30, the tests' now.
   expect(within(section()).getByRole('status')).toHaveTextContent(words.stillOff('07:30'));
   await user.click(tryAgain()!);
+  expect(within(section()).queryByText(words.stillOff('07:30'))).toBeNull();
+});
+
+test('the "tried again" line goes once the status moves on, and does not come back with it', async () => {
+  let reply = status({ status: 'unreachable' });
+  const { user } = await openHa({ ha: fakeHa({ status: () => Promise.resolve(reply) }) });
+  await user.click(tryAgain()!);
+  expect(await within(section()).findByText(words.stillOff('07:30'))).toBeInTheDocument();
+  // Connected, then away again (the changes channel): the old line is not shown again.
+  reply = status();
+  await liveStatus('connected');
+  expect(tryAgain()).toBeNull();
+  await liveStatus('unreachable');
+  expect(tryAgain()).toBeEnabled();
   expect(within(section()).queryByText(words.stillOff('07:30'))).toBeNull();
 });
 

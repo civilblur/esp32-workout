@@ -861,16 +861,16 @@ async fn try_again_cuts_the_env_logins_backoff_short() {
 async fn try_again_runs_a_refused_env_login_again() {
     let ha = setup_with(
         Script {
-            form_error: Some("invalid_auth".into()),
+            abort_reason: Some("something_new".into()),
             ..Script::default()
         },
         true,
     )
     .await;
     ha.app.state.ha.env_login_at_start(&*ha.app.clock).await;
-    assert_eq!(ha.status().await["env_error"], "wrong_login");
+    assert_eq!(ha.status().await["env_error"], "ha_refused");
     // Fixed on Home Assistant's side meanwhile.
-    ha.fake.script(|s| s.form_error = None);
+    ha.fake.script(|s| s.abort_reason = None);
     let r = ha.retry().await;
     assert_eq!(r.status, 200, "{}", r.text);
     assert_eq!(r.json["result"], "tried");
@@ -910,4 +910,50 @@ async fn try_again_needs_a_web_session() {
     ha.end_web_session(&ha.auth()).await;
     assert_error(&ha.retry().await, 401, "unauthorized");
     assert_eq!(ha.fake.calls_to("/auth/login_flow").len(), 1);
+}
+
+#[tokio::test]
+async fn try_again_never_sends_a_login_the_servers_settings_must_fix() {
+    let refusals = [
+        (
+            Script {
+                form_error: Some("invalid_auth".into()),
+                ..Script::default()
+            },
+            None,
+            "wrong_login",
+        ),
+        (
+            Script {
+                two_factor: true,
+                ..Script::default()
+            },
+            None,
+            "two_factor",
+        ),
+        (
+            Script {
+                abort_reason: Some("user_not_allowed".into()),
+                ..Script::default()
+            },
+            None,
+            "user_not_allowed",
+        ),
+        (
+            Script::default(),
+            Some("http://user:pw-in-env-9e@ha.lan:8123"),
+            "bad_url",
+        ),
+    ];
+    for (script, url, code) in refusals {
+        let ha = setup_full(script, Some(url)).await;
+        ha.app.state.ha.env_login_at_start(&*ha.app.clock).await;
+        assert_eq!(ha.status().await["env_error"], code);
+        let before = ha.fake.calls().len();
+        let r = ha.retry().await;
+        assert_eq!(r.status, 200, "{}", r.text);
+        assert_eq!(r.json["result"], "nothing", "{code}");
+        assert_eq!(ha.fake.calls().len(), before, "{code}: nothing sent");
+        assert_eq!(ha.status().await["env_error"], code);
+    }
 }
