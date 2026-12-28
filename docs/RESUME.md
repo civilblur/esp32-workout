@@ -2,7 +2,8 @@
 
 Updated 2026-12-28: **plan 6d (real-time sync) is merged and live** (merge 5874b88, pushed as 4e6812a): a changes
 channel on server, board and web; the board's clock takes the server's time first. **Plan 6c (Home Assistant on the board) is merged** (see "Plan 6c" below); board flash and walk follow.
-**Next:** web batch 2 and plan 6e, then the final walk.
+**Plan 6e (Home Assistant on the web) is built and reviewed** on `plan-6e-web-ha`, not merged (see "Plan 6e" below).
+**Next:** plan 6e's checkpoint and merge, then the final walk.
 
 - Server: image `sibyl-workoutd:5874b88` runs as `:local`.
 - Board: flashed with main 4e6812a on 2026-12-28: 0 crashes, `changes channel: open`, `clock: synced (workout server)`,
@@ -134,6 +135,24 @@ For the web batch:
 
 👉 Owner, open: a notice with the sleep schedule off goes right after midnight (want a fixed hour?); auto workout
 music is not retried when Home Assistant is down at the first set (keep?).
+
+## Plan 6e: built and reviewed on `plan-6e-web-ha`, not merged
+
+The web app's Home Assistant through the server's own login: login with two-factor or the env login, the connection
+task, pickers and trigger buttons, live state, Settings → HOME ASSISTANT, the media bar.
+`docs/features/web-home-assistant.md`; rulings in the ledger `.superpowers/sdd/2026-12-25-home-assistant/progress.md`.
+Worktree `/Users/caw/git/esp32-workout/esp32-workout-6e-2`.
+
+Next: the checkpoint (server checks, web checks with `npm run e2e` logged out of Home Assistant, the screenshot pass of
+`e2e/ha.spec.ts` with its UX review, the smoke test), merge to main, the image (`server/tools/docker-build.sh` on a
+clean main), restart the real server.
+
+👉 Owner, after the merge and the restart: in the web app, Settings → HOME ASSISTANT, log in with the IP address URL
+(two-factor if set); pick the media player; play/pause from the Dashboard's media bar (a window at least 1280 px wide;
+on a phone or tablet the bar shows in a session); run the workout music trigger; log out. If `server/.env` holds the
+login, the page says it is from the server's settings: there is nothing to log in or out. Then
+`docker compose -f server/compose.yaml logs workoutd | grep -i -E 'token|password'`: no token or password value. Lines
+such as `home assistant: token refreshed` or `…: refresh token revoked` are fine.
 
 ## Needs the board (plan 6a)
 
@@ -404,7 +423,7 @@ eviction accepted; permission hardening stops at 0700/0600 + umask + exact names
 
 ## Next plans
 
-- Web batch 2 and plan 6e, then the final walk (6c and 6d are done; carried notes below).
+- Plan 6e's checkpoint and merge, then the final walk (6c, 6d and web batch 2 are done; carried notes below).
 
 ## Still open from plan 3c Task 10's review (music)
 

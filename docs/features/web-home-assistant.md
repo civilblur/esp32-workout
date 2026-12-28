@@ -1,0 +1,109 @@
+# Home Assistant on the web
+
+The web app's Home Assistant: media controls, trigger buttons and the pickers for the Home Assistant settings, through
+the server's own login (plan 6e; spec `docs/superpowers/specs/2026-12-25-home-assistant-design.md` → "6e"). The device
+has its own login and never uses this one (`home_assistant.md`). Terms: GLOSSARY "Web Home Assistant login", "Home
+Assistant status", "Web media bar", "More music controls", "Trigger button", "Workout music". Wire rules:
+`protocol/README.md` ("Home Assistant login", "Home Assistant options and actions", "Changes channel").
+
+The device never depends on any of this (D3): it talks to Home Assistant directly, and keeps working with the server
+down or logged out here.
+
+## What it does
+
+- **Log in** (Settings → HOME ASSISTANT): URL, USER NAME and password, LOG IN; TWO-FACTOR CODE and VERIFY only when
+  Home Assistant asks. A bare host gets `http://` and `:8123`. LOG OUT asks first: it stops music and trigger buttons
+  in the web app for everyone, and the choices are kept.
+- **Env login**: the login can instead come from the server's settings (`server/README.md`, "Home Assistant"). The page
+  then says where it is set, and has no log in or log out.
+- **Pick** NOTIFY ACTION, MEDIA PLAYER, REFERENCE LIGHT, PRESENCE SENSOR and VOICE, set REFERENCE MAX and REST ALARM ON
+  HOME ASSISTANT. The lists can be searched; UPDATE LISTS fetches them again. SAVE writes the `ha_settings` record,
+  the one the device reads. Logged out, a picker shows the stored name.
+- **Trigger buttons**: LABEL, RUNS (a script, scene, automation or button), WORKOUT MUSIC, ×, ADD TRIGGER BUTTON and
+  "Play workout music when a session starts". They are `trigger` records, the device's own buttons (`triggers.md`).
+  The web only saves that last option; the device is what runs the music by itself.
+- **The HA rest alarm's voice**: with SPEAKER, VOICE picks the `tts` entity the device speaks with. The alarm itself is
+  the device's (GLOSSARY "Rest alarm on Home Assistant"); the web only edits the choice.
+- **The media bar**: previous, play/pause ringed by the track position, next, the song and artist, volume and the
+  trigger buttons. It shows only what Home Assistant reports. A trigger tap says Sending…, Done or why it failed.
+
+| Width | Where the bar is |
+| --- | --- |
+| Phone (below 600 px) | In the tab bar's place, on the session page in a workout, with a media player chosen |
+| Tablet (600–1279 px) | While a session runs, above the tab bar or at the foot beside the menu rail |
+| Desktop (from 1280 px) | Always, at the window's foot |
+
+Tablet and desktop show no bar while neither a media player nor a trigger button is stored (R19). What doesn't fit
+beside the song goes into More music controls (⋯).
+
+## How it works
+
+- **Login** (`server/src/ha/login.rs`): Home Assistant's login flow with client id `http://sibyl-workoutd.local/` and
+  the code exchange. The flow id stays on the server, tied to the web session that started it; one login at a time, and
+  a code must come within 5 minutes.
+- **Session file**: `<data>/home-assistant.json` holds the URL, user name and tokens (`server/README.md`).
+- **Connection task** (`ha/client.rs`): one WebSocket. It connects at server start with a session file and after every
+  login, pings every 30 s, and subscribes only to the `ha_settings` media player (again after each reconnect and
+  record change).
+- **Refresh and backoff**: the access token is refreshed 60 s before it expires and on a 401. A lost connection is
+  tried again after 1, 2, 4 … 30 s.
+- **Revocation**: only `invalid_grant` or `access_denied` on a refresh erases the session (`logged_out`; the env login
+  then runs once more). Any other failure, a proxy's 403 page too, keeps it (`unreachable`).
+- **Live state**: the changes channel carries `ha_status` and the media player's `ha_state`, to web streams only. A
+  stream that opens gets both at once.
+- **Lists** (`ha/options.rs`): read from Home Assistant, cached 60 s per login, only while connected.
+- **Allowlist** (`ha/actions.rs`): the server makes only these calls.
+
+| On | Calls |
+| --- | --- |
+| `media_player.*` | `media_play_pause`, `media_next_track`, `media_previous_track`, `volume_set` |
+| `script.*`, `scene.*` | `turn_on` |
+| `automation.*` | `automation.trigger` |
+| `button.*`, `input_button.*` | `press` |
+
+## When something fails
+
+| Case | What the screen says |
+| --- | --- |
+| Address unreadable | `Type an address such as 192.168.1.20` |
+| Home Assistant not reachable at login | `Can't reach Home Assistant`; for a `.local` name, to try its IP address |
+| Certificate not trusted | `Home Assistant's certificate isn't trusted` |
+| Wrong password, user not allowed | `Wrong user name or password`, `User isn't allowed to log in` |
+| Wrong two-factor code | `Wrong code` (type it again) |
+| Code too late | `Login took too long. Try again` |
+| Session file not written | `Login not saved. Try again` |
+| Session file not erased | `Logged out. The saved login couldn't be erased` (the token is revoked all the same) |
+| Env login refused | Settings: why, and what to change on the server. Bar: `The server can't log in to Home Assistant` |
+| Logged out | `Log in to Home Assistant first` |
+| Home Assistant away | The bar's controls are off, `Can't reach Home Assistant` |
+| Home Assistant refuses a tap | `Home Assistant couldn't run it` |
+| The server is away | `Can't reach the server` |
+
+The bar's off notices link to Settings → HOME ASSISTANT. An env login that Home Assistant refuses (or that asks for a
+two-factor code) is not tried again until the server restarts; `ha_unreachable` is retried.
+
+## Security
+
+- Tokens live only in the session file (0600), outside the database, so no backup or restore carries them. No reply,
+  log line or error body holds a token, a password or a code.
+- A typed password is sent to Home Assistant and dropped. (The env login's stays in `server/.env`.)
+- Only the allowlist's calls reach Home Assistant, so a stolen web session can't unlock a door through the server.
+- Every `/api/v1/ha*` route takes a web session only; a device token gets 401. The session is checked again before an
+  action is sent and before a list is returned.
+- The server is plain HTTP on the LAN (`server/README.md`): a password typed here crosses the network as it is unless
+  the page is reached through HTTPS or Tailscale.
+
+## Rulings, briefly
+
+- Refusals are never retried in a loop; only an unreachable Home Assistant is (R1, R13).
+- With the env login set, the web can neither log in nor out (R10); a session file of another URL or user is erased
+  first (R15).
+- A login URL holding a user name or password is refused (R9).
+- Live state is the chosen media player's only (R26), in web frames of at most 1 KiB (R24).
+- The bar lives in the app's shell, placed by width, not on the Dashboard (R6, R19, R30).
+
+## Files
+
+`server/src/ha/`, `server/src/api/ha.rs`; in `server/web/src/`: `api/ha.ts`, `model/useHaLive.ts`,
+`app/haStatus.tsx`, `app/pages/settings/HomeAssistantSection.tsx`, `SbMediaBar` (composites). Tests: `server/tests/`,
+beside each web file, and `e2e/ha.spec.ts` (Home Assistant mocked in the page).
