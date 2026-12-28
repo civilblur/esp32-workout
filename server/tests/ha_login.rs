@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 use workoutd::ha::secret::Secret;
-use workoutd::ha::session_file::{self, HaSessionFile};
+use workoutd::ha::session_file::{self, HaSessionFile, MadeBy};
 use workoutd::ha::{HaEnvLogin, HaState, LOGIN_FLOW_MS, env_retry_delay};
 
 struct Ha {
@@ -698,27 +698,252 @@ async fn a_device_token_is_refused() {
 }
 
 #[tokio::test]
-async fn env_login_writes_the_file_and_blocks_the_web_login() {
+async fn env_login_writes_the_file_and_has_no_log_out() {
     let ha = setup_with(Script::default(), true).await;
     ha.app.state.ha.env_login_at_start(&*ha.app.clock).await;
-    assert!(ha.file().is_some());
+    assert_eq!(ha.file().unwrap().made_by, MadeBy::Env);
     let s = ha.status().await;
     assert_eq!(s["status"], "connecting");
     assert_eq!(s["from_env"], true);
+    assert_eq!(s["env_login"], true);
     assert_eq!(s["env_error"], Value::Null);
     assert_eq!(s["username"], fake_ha::USERNAME);
 
-    assert_error(
-        &ha.login(fake_ha::USERNAME, fake_ha::PASSWORD).await,
-        409,
-        "env_login",
-    );
+    // Only a web login can be logged out of.
     assert_error(&ha.logout().await, 409, "env_login");
     assert!(ha.file().is_some());
 
     // A matching file is used as it is: no second login.
     ha.app.state.ha.env_login_at_start(&*ha.app.clock).await;
     assert_eq!(ha.fake.calls_to("/auth/login_flow").len(), 1);
+}
+
+const OTHER_USER: &str = "other-user";
+const OTHER_PASSWORD: &str = "other-password-4c2a";
+
+impl Ha {
+    /// The fake takes `OTHER_USER` from now on (it knows one user at a time).
+    fn other_user_at_home_assistant(&self) {
+        self.fake.script(|s| {
+            s.username = OTHER_USER.into();
+            s.password = OTHER_PASSWORD.into();
+        });
+    }
+
+    fn env_user_at_home_assistant(&self) {
+        self.fake.script(|s| {
+            s.username = fake_ha::USERNAME.into();
+            s.password = fake_ha::PASSWORD.into();
+        });
+    }
+
+    /// Asks the status until `done` holds (the env login runs in the background after a LOG OUT).
+    async fn status_until(&self, what: &str, done: impl Fn(&Value) -> bool) -> Value {
+        within(what, async {
+            loop {
+                let s = self.status().await;
+                if done(&s) {
+                    return s;
+                }
+                fake_ha::real_wait(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+    }
+}
+
+#[tokio::test]
+async fn a_web_login_wins_over_the_env_login_also_after_a_restart() {
+    let ha = setup_with(Script::default(), true).await;
+    ha.app.state.ha.env_login_at_start(&*ha.app.clock).await;
+    ha.other_user_at_home_assistant();
+
+    let r = ha.login(OTHER_USER, OTHER_PASSWORD).await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json, json!({"result": "logged_in"}));
+    let file = ha.file().unwrap();
+    assert_eq!(file.made_by, MadeBy::Web);
+    assert_eq!(file.username, OTHER_USER);
+    let s = ha.status().await;
+    assert_eq!(s["from_env"], false, "{s}");
+    assert_eq!(s["env_login"], true, "{s}");
+    assert_eq!(s["username"], OTHER_USER, "{s}");
+    assert_eq!(s["env_error"], Value::Null, "{s}");
+    // The env login's tokens it replaced are revoked.
+    assert_eq!(ha.fake.revoked(), [fake_ha::REFRESH_TOKEN]);
+
+    // A restart: a new server over the same data folder, the env login still set.
+    ha.env_user_at_home_assistant();
+    let env = HaEnvLogin {
+        url: ha.fake.url.clone(),
+        username: fake_ha::USERNAME.into(),
+        password: Secret::from(fake_ha::PASSWORD),
+    };
+    let restarted = HaState::new(Some(ha.dir.clone()), Some(env)).allowing_loopback_for_tests();
+    let mut app = TestApp::new();
+    app.state = app.state.clone().with_ha(restarted);
+    app.state.ha.env_login_at_start(&*app.clock).await;
+    assert_eq!(ha.fake.calls_to("/auth/login_flow").len(), 2, "env, web");
+    let file = ha.file().unwrap();
+    assert_eq!(
+        (file.made_by, file.username.as_str()),
+        (MadeBy::Web, OTHER_USER)
+    );
+    let auth = Auth::Cookie(app.account_cookie().await);
+    let s = app.call("GET", "/api/v1/ha", None, &auth).await.json;
+    assert_eq!(s["from_env"], false, "{s}");
+    assert_eq!(s["username"], OTHER_USER, "{s}");
+}
+
+#[tokio::test]
+async fn log_out_of_a_web_login_goes_back_to_the_env_login() {
+    let ha = setup_with(Script::default(), true).await;
+    ha.app.state.ha.env_login_at_start(&*ha.app.clock).await;
+    ha.other_user_at_home_assistant();
+    let r = ha.login(OTHER_USER, OTHER_PASSWORD).await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    let web_token = ha.file().unwrap().refresh_token.expose().to_string();
+    ha.env_user_at_home_assistant();
+
+    let r = ha.logout().await;
+    assert_eq!(r.status, 204, "{}", r.text);
+    let s = ha
+        .status_until("the env login again", |s| s["status"] == "connecting")
+        .await;
+    assert_eq!(s["from_env"], true, "{s}");
+    assert_eq!(s["username"], fake_ha::USERNAME, "{s}");
+    let file = ha.file().unwrap();
+    assert_eq!(
+        (file.made_by, file.username.as_str()),
+        (MadeBy::Env, fake_ha::USERNAME)
+    );
+    assert!(ha.fake.revoked().contains(&web_token));
+    assert_eq!(
+        ha.fake.calls_to("/auth/login_flow").len(),
+        3,
+        "env, web, env"
+    );
+    // Back on the env login: no log out.
+    assert_error(&ha.logout().await, 409, "env_login");
+}
+
+#[tokio::test]
+async fn a_web_login_over_a_refused_env_login_and_back() {
+    let ha = setup_with(
+        Script {
+            form_error: Some("invalid_auth".into()),
+            ..Script::default()
+        },
+        true,
+    )
+    .await;
+    ha.app.state.ha.env_login_at_start(&*ha.app.clock).await;
+    let s = ha.status().await;
+    assert_eq!(
+        (s["from_env"].clone(), s["env_error"].clone()),
+        (json!(true), json!("wrong_login"))
+    );
+
+    // Another user that Home Assistant takes.
+    ha.fake.script(|s| s.form_error = None);
+    ha.other_user_at_home_assistant();
+    let r = ha.login(OTHER_USER, OTHER_PASSWORD).await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    let s = ha.status().await;
+    assert_eq!(s["from_env"], false, "{s}");
+    assert_eq!(s["env_error"], Value::Null, "{s}");
+    assert_eq!(s["username"], OTHER_USER, "{s}");
+
+    // LOG OUT: the env login runs again, and is refused again.
+    ha.env_user_at_home_assistant();
+    ha.fake
+        .script(|s| s.form_error = Some("invalid_auth".into()));
+    assert_eq!(ha.logout().await.status, 204);
+    let s = ha
+        .status_until("the env login's refusal", |s| {
+            s["env_error"] == "wrong_login"
+        })
+        .await;
+    assert_eq!(s["status"], "logged_out", "{s}");
+    assert_eq!(s["from_env"], true, "{s}");
+    assert_eq!(s["username"], fake_ha::USERNAME, "{s}");
+    assert!(ha.file().is_none());
+}
+
+#[tokio::test]
+async fn the_env_login_never_overwrites_a_web_login_made_meanwhile() {
+    let gate = Arc::new(Notify::new());
+    let ha = setup_with(
+        Script {
+            token_gate: Some(gate.clone()),
+            ..Script::default()
+        },
+        true,
+    )
+    .await;
+    let (state, clock) = (ha.app.state.ha.clone(), ha.app.clock.clone());
+    let env = tokio::spawn(async move { state.env_login_at_start(&*clock).await });
+    // The env login waits on its token step; the web login goes through meanwhile.
+    ha.fake
+        .wait_until("the env login's token step", |f| {
+            f.calls_to("/auth/token").len() == 1
+        })
+        .await;
+    ha.fake.script(|s| s.token_gate = None);
+    ha.other_user_at_home_assistant();
+    let r = ha.login(OTHER_USER, OTHER_PASSWORD).await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    let web = ha.file().unwrap();
+    assert_eq!(
+        (web.made_by, web.username.as_str()),
+        (MadeBy::Web, OTHER_USER)
+    );
+
+    // Now the env login's tokens come: not written, revoked.
+    gate.notify_one();
+    within("the env login", env).await.unwrap();
+    assert_eq!(ha.file().unwrap(), web);
+    let env_token = format!("{}-2", fake_ha::REFRESH_TOKEN);
+    assert_eq!(ha.fake.revoked(), [env_token]);
+    let s = ha.status().await;
+    assert_eq!(s["from_env"], false, "{s}");
+    assert_eq!(s["env_error"], Value::Null, "{s}");
+}
+
+#[tokio::test]
+async fn a_web_login_ends_the_env_logins_backoff() {
+    let ha = setup_with(
+        Script {
+            unavailable: 1,
+            ..Script::default()
+        },
+        true,
+    )
+    .await;
+    let (state, clock) = (ha.app.state.ha.clone(), ha.app.clock.clone());
+    let env = tokio::spawn(async move { state.env_login_at_start(&*clock).await });
+    ha.fake
+        .wait_until("the env login's first try", |f| {
+            f.calls_to("/auth/login_flow").len() == 1
+        })
+        .await;
+    // Past its answer: the 1 s wait has begun.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let asked = Instant::now();
+    let r = ha.login(fake_ha::USERNAME, fake_ha::PASSWORD).await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    within("the env login", env).await.unwrap();
+    assert!(
+        asked.elapsed() < Duration::from_millis(800),
+        "stopped before its wait ended"
+    );
+    assert_eq!(
+        ha.fake.calls_to("/auth/login_flow").len(),
+        2,
+        "env once, web once"
+    );
+    assert_eq!(ha.file().unwrap().made_by, MadeBy::Web);
+    assert_eq!(ha.status().await["from_env"], false);
 }
 
 #[tokio::test]
@@ -737,6 +962,7 @@ async fn env_login_erases_another_users_session_first() {
         access_token: Secret::from("old-access-token-1c"),
         refresh_token: Secret::from("old-refresh-token-2d"),
         expires_at_ms: T0,
+        made_by: MadeBy::Env,
     };
     session_file::write(&ha.dir, &old).unwrap();
     ha.app.state.ha.env_login_at_start(&*ha.app.clock).await;

@@ -18,7 +18,7 @@ use tokio::sync::{Notify, broadcast};
 use tokio::time::advance;
 use workoutd::ha::client::{HaCallError, HaEvent, HaStatus, ServiceCall, ServiceDomainJson};
 use workoutd::ha::secret::Secret;
-use workoutd::ha::session_file::{self, HaSessionFile};
+use workoutd::ha::session_file::{self, HaSessionFile, MadeBy};
 use workoutd::ha::{HaEnvLogin, HaState};
 use workoutd::ids::seed_id;
 
@@ -48,7 +48,12 @@ struct Setup {
     file_at_localhost: bool,
     /// Without the test escape: loopback is refused as in production.
     production_addresses: bool,
+    /// The session file is a web login's (of `WEB_USER`), not the env login's.
+    file_by_web: bool,
 }
+
+/// The user of a web login made over the env login (`Setup::file_by_web`).
+const WEB_USER: &str = "web-user";
 
 impl Default for Setup {
     fn default() -> Self {
@@ -59,6 +64,7 @@ impl Default for Setup {
             env: false,
             file_at_localhost: false,
             production_addresses: false,
+            file_by_web: false,
         }
     }
 }
@@ -88,6 +94,7 @@ fn session_at(url: &str, expires_at_ms: i64) -> HaSessionFile {
         access_token: Secret::from(fake_ha::ACCESS_TOKEN),
         refresh_token: Secret::from(fake_ha::REFRESH_TOKEN),
         expires_at_ms,
+        made_by: MadeBy::Env,
     }
 }
 
@@ -101,7 +108,12 @@ async fn start(s: Setup) -> Conn {
         } else {
             fake.url.clone()
         };
-        session_file::write(&dir, &session_at(&url, expires)).unwrap();
+        let mut file = session_at(&url, expires);
+        if s.file_by_web {
+            file.made_by = MadeBy::Web;
+            file.username = WEB_USER.into();
+        }
+        session_file::write(&dir, &file).unwrap();
     }
     let env = s.env.then(|| HaEnvLogin {
         url: fake.url.clone(),
@@ -791,6 +803,30 @@ async fn invalid_grant_with_the_env_login_logs_in_again_once() {
     settle().await;
     assert_eq!(c.fake.calls_to("/auth/login_flow").len(), 1);
     assert_eq!(c.connects(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_revoked_web_login_falls_back_to_the_env_login() {
+    let mut script = playing();
+    script.refresh_answers = VecDeque::from([RefreshAnswer::InvalidGrant]);
+    let mut c = start(Setup {
+        script,
+        file: Some(STALE),
+        env: true,
+        file_by_web: true,
+        ..Setup::default()
+    })
+    .await;
+    c.wait_status(HaStatus::LoggedOut).await;
+    c.connected_and_subscribed(1).await;
+    assert_eq!(c.fake.calls_to("/auth/login_flow").len(), 1);
+    let file = c.file().unwrap();
+    assert_eq!(file.made_by, MadeBy::Env);
+    assert_eq!(file.username, fake_ha::USERNAME);
+    let cookie = Auth::Cookie(c.app.account_cookie().await);
+    let status = c.app.call("GET", "/api/v1/ha", None, &cookie).await.json;
+    assert_eq!(status["from_env"], true, "{status}");
+    assert_eq!(status["username"], fake_ha::USERNAME, "{status}");
 }
 
 #[tokio::test(start_paused = true)]

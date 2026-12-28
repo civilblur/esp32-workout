@@ -26,7 +26,7 @@ use workoutd::ha::actions::{ActionError, WebAction, to_service_call};
 use workoutd::ha::client::{EntityStateJson, HaEvent, HaStatus, ServiceCall};
 use workoutd::ha::options::{OptionKind, filter_options};
 use workoutd::ha::secret::Secret;
-use workoutd::ha::session_file::{self, HaSessionFile};
+use workoutd::ha::session_file::{self, HaSessionFile, MadeBy};
 use workoutd::ids::seed_id;
 use workoutd::store::records;
 
@@ -69,6 +69,7 @@ async fn start(script: Script, logged_in: bool) -> Ha {
             access_token: Secret::from(fake_ha::ACCESS_TOKEN),
             refresh_token: Secret::from(fake_ha::REFRESH_TOKEN),
             expires_at_ms: FRESH,
+            made_by: MadeBy::Web,
         };
         session_file::write(&dir, &session).unwrap();
     }
