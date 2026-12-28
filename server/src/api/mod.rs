@@ -168,6 +168,7 @@ pub fn router(state: AppState) -> Router {
             post(ha::code).layer(DefaultBodyLimit::max(CREDENTIALS_LIMIT)),
         )
         .route("/api/v1/ha/session", delete(ha::logout))
+        .route("/api/v1/ha/retry", post(ha::retry))
         .route("/api/v1/ha/options", get(ha::options))
         .route(
             "/api/v1/ha/actions",

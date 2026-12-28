@@ -420,3 +420,91 @@ test('NONE stays pickable while a list failed, so a stored choice can be cleared
   await user.click(saveButton());
   expect(written()[0]![0]!.data).toMatchObject({ presence_sensor: null });
 });
+
+const tryAgain = () => within(section()).queryByRole('button', { name: words.retryLabel });
+
+test.each<[string, Partial<HaStatusReply>]>([
+  ['unreachable', { status: 'unreachable' }],
+  ['the env login unreachable', { status: 'logged_out', from_env: true, env_error: 'ha_unreachable' }],
+  ['the env login refused by Home Assistant', { status: 'logged_out', from_env: true, env_error: 'ha_refused' }],
+  ['the env login not saved', { status: 'logged_out', from_env: true, env_error: 'save_failed' }],
+])('%s: TRY AGAIN is offered', async (_, over) => {
+  await openHa({ ha: fakeHa({ status: () => Promise.resolve(status(over)) }) });
+  expect(tryAgain()).toBeEnabled();
+  expect(tryAgain()).toHaveTextContent(words.tryAgain);
+});
+
+test.each<[string, Partial<HaStatusReply>]>([
+  ['connected', {}],
+  ['connecting', { status: 'connecting' }],
+  ['logged out', { status: 'logged_out', url: null, username: null }],
+  ['the env login asks for a code', { status: 'logged_out', from_env: true, env_error: 'two_factor' }],
+  ['the env URL unusable', { status: 'logged_out', from_env: true, env_error: 'bad_url' }],
+  ['the env login wrong', { status: 'logged_out', from_env: true, env_error: 'wrong_login' }],
+  ['the env user not allowed', { status: 'logged_out', from_env: true, env_error: 'user_not_allowed' }],
+  ['the certificate untrusted', { status: 'logged_out', from_env: true, env_error: 'tls_untrusted' }],
+])('%s: no TRY AGAIN', async (_, over) => {
+  await openHa({ ha: fakeHa({ status: () => Promise.resolve(status(over)) }) });
+  expect(tryAgain()).toBeNull();
+});
+
+test('TRY AGAIN: busy while the server tries, then the status read again', async () => {
+  let reply = status({ status: 'logged_out', from_env: true, env_error: 'ha_unreachable' });
+  let answer: (value: { result: 'tried' }) => void = () => {};
+  const retry = vi.fn(() => new Promise<{ result: 'tried' }>((resolve) => (answer = resolve)));
+  const statusRead = vi.fn(() => Promise.resolve(reply));
+  const { user } = await openHa({ ha: fakeHa({ status: statusRead, retry }) });
+  const reads = statusRead.mock.calls.length;
+  // By keyboard, as any button.
+  tryAgain()!.focus();
+  await user.keyboard('{Enter}');
+  expect(retry).toHaveBeenCalledTimes(1);
+  const busy = within(section()).getByRole('button', { name: words.trying });
+  expect(busy).toHaveAttribute('aria-busy', 'true');
+  expect(busy).toHaveAttribute('aria-disabled', 'true');
+  expect(busy).toHaveFocus();
+  await user.click(busy);
+  expect(retry).toHaveBeenCalledTimes(1);
+  reply = status({ status: 'connecting', from_env: true });
+  await act(async () => answer({ result: 'tried' }));
+  expect(statusRead.mock.calls.length).toBe(reads + 1);
+  expect(within(section()).getByText(words.statuses.connecting)).toBeInTheDocument();
+  expect(tryAgain()).toBeNull();
+  expect(within(section()).queryByRole('alert')).toBeNull();
+});
+
+test('a TRY AGAIN that found Home Assistant still away says when it tried; the next tap clears it', async () => {
+  let answer: (value: { result: 'tried' }) => void = () => {};
+  const retry = vi.fn(() => new Promise<{ result: 'tried' }>((resolve) => (answer = resolve)));
+  const { user } = await openHa({ ha: fakeHa({ status: () => Promise.resolve(status({ status: 'unreachable' })), retry }) });
+  await user.click(tryAgain()!);
+  await act(async () => answer({ result: 'tried' }));
+  // 07:30, the tests' now.
+  expect(within(section()).getByRole('status')).toHaveTextContent(words.stillOff('07:30'));
+  await user.click(tryAgain()!);
+  expect(within(section()).queryByText(words.stillOff('07:30'))).toBeNull();
+});
+
+test('a status read that failed: only its RETRY, no TRY AGAIN', async () => {
+  let reads = 0;
+  const ha = fakeHa({
+    status: () => (++reads === 1 ? Promise.resolve(status({ status: 'unreachable' })) : Promise.reject(refusal(0, 'offline'))),
+  });
+  const { user } = await openHa({ ha });
+  expect(tryAgain()).toBeEnabled();
+  await user.click(tryAgain()!);
+  expect(within(section()).getByRole('button', { name: copy.banner.retry })).toBeInTheDocument();
+  expect(tryAgain()).toBeNull();
+});
+
+test('TRY AGAIN with no answer from the server says so and stays', async () => {
+  const reply = status({ status: 'unreachable' });
+  const ha = fakeHa({
+    status: () => Promise.resolve(reply),
+    retry: vi.fn(() => Promise.reject(refusal(0, 'offline'))),
+  });
+  const { user } = await openHa({ ha });
+  await user.click(tryAgain()!);
+  expect(within(section()).getByText(copy.login.offline)).toBeInTheDocument();
+  expect(tryAgain()).toBeEnabled();
+});

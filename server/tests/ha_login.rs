@@ -139,6 +139,13 @@ impl Ha {
     fn file(&self) -> Option<HaSessionFile> {
         session_file::read(&self.dir).unwrap()
     }
+
+    /// TRY AGAIN.
+    async fn retry(&self) -> Resp {
+        self.app
+            .call("POST", "/api/v1/ha/retry", None, &self.auth())
+            .await
+    }
 }
 
 fn assert_error(r: &Resp, status: u16, code: &str) {
@@ -645,6 +652,8 @@ async fn no_token_in_logs_or_errors() {
     .await;
     env.app.state.ha.env_login_at_start(&*env.app.clock).await;
     bodies.push(env.status().await.to_string());
+    bodies.push(env.retry().await.text);
+    bodies.push(env.status().await.to_string());
 
     let logs = workoutd::ha::log::captured();
     assert!(!logs.is_empty(), "the login logs something");
@@ -680,6 +689,7 @@ async fn a_device_token_is_refused() {
         ("POST", "/api/v1/ha/login", Some(login)),
         ("POST", "/api/v1/ha/login/code", Some(json!({"code": "1"}))),
         ("DELETE", "/api/v1/ha/session", None),
+        ("POST", "/api/v1/ha/retry", None),
     ] {
         let r = ha.app.call(method, path, body, &auth).await;
         assert_error(&r, 401, "unauthorized");
@@ -812,4 +822,92 @@ async fn env_login_retries_while_home_assistant_is_unreachable() {
 fn env_retry_backs_off_to_30_s() {
     let delays: Vec<u64> = (0..8).map(|n| env_retry_delay(n).as_secs()).collect();
     assert_eq!(delays, [1, 2, 4, 8, 16, 30, 30, 30]);
+}
+
+#[tokio::test]
+async fn try_again_cuts_the_env_logins_backoff_short() {
+    let ha = setup_with(
+        Script {
+            unavailable: 100,
+            ..Script::default()
+        },
+        true,
+    )
+    .await;
+    let state = ha.app.state.ha.clone();
+    let clock = ha.app.clock.clone();
+    let env = tokio::spawn(async move { state.env_login_at_start(&*clock).await });
+    // Two tries: 1 s apart, then a wait of 2 s.
+    ha.fake
+        .wait_until("two tries", |f| f.calls_to("/auth/login_flow").len() == 2)
+        .await;
+    // Past the second answer: the wait has begun (a TRY AGAIN during a try is `running`).
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(ha.status().await["env_error"], "ha_unreachable");
+    ha.fake.script(|s| s.unavailable = 0);
+    let asked = Instant::now();
+    let r = ha.retry().await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json["result"], "tried");
+    // Answered once the try ended: logged in, well before the 2 s.
+    assert!(asked.elapsed() < Duration::from_millis(1500));
+    assert!(ha.file().is_some());
+    assert_eq!(ha.status().await["env_error"], Value::Null);
+    assert_eq!(ha.fake.calls_to("/auth/login_flow").len(), 3);
+    within("the env login", env).await.unwrap();
+}
+
+#[tokio::test]
+async fn try_again_runs_a_refused_env_login_again() {
+    let ha = setup_with(
+        Script {
+            form_error: Some("invalid_auth".into()),
+            ..Script::default()
+        },
+        true,
+    )
+    .await;
+    ha.app.state.ha.env_login_at_start(&*ha.app.clock).await;
+    assert_eq!(ha.status().await["env_error"], "wrong_login");
+    // Fixed on Home Assistant's side meanwhile.
+    ha.fake.script(|s| s.form_error = None);
+    let r = ha.retry().await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json["result"], "tried");
+    assert!(ha.file().is_some());
+    let s = ha.status().await;
+    assert_eq!(s["env_error"], Value::Null);
+    assert_eq!(s["status"], "connecting");
+    assert_eq!(ha.fake.calls_to("/auth/login_flow").len(), 2);
+}
+
+#[tokio::test]
+async fn try_again_with_nothing_to_try_sends_nothing() {
+    // Logged out, no env login: only a login helps.
+    let ha = setup(Script::default()).await;
+    let r = ha.retry().await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json["result"], "nothing");
+    assert!(ha.fake.calls().is_empty());
+}
+
+#[tokio::test]
+async fn try_again_needs_a_web_session() {
+    let ha = setup_with(
+        Script {
+            form_error: Some("invalid_auth".into()),
+            ..Script::default()
+        },
+        true,
+    )
+    .await;
+    ha.app.state.ha.env_login_at_start(&*ha.app.clock).await;
+    let r = ha
+        .app
+        .call("POST", "/api/v1/ha/retry", None, &Auth::None)
+        .await;
+    assert_error(&r, 401, "unauthorized");
+    ha.end_web_session(&ha.auth()).await;
+    assert_error(&ha.retry().await, 401, "unauthorized");
+    assert_eq!(ha.fake.calls_to("/auth/login_flow").len(), 1);
 }

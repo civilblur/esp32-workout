@@ -1,4 +1,5 @@
 /** What HOME ASSISTANT says for the server's answers (`protocol/README.md` "Home Assistant login", its codes). */
+import type { HaStatusReply } from '../../../api/types';
 import { copy } from '../../copy';
 
 const words = copy.homeAssistant;
@@ -66,6 +67,22 @@ export function envRefusal(code: string): { reason: string; fix: string } {
   if (code === 'bad_url') return { reason, fix: words.envFixBadUrl };
   if (code === 'wrong_login' || code === 'user_not_allowed') return { reason, fix: words.envFixLogin };
   return { reason, fix: words.envFixRestart };
+}
+
+/**
+ * Env login failures TRY AGAIN can't help with: their fix line says to change the server's settings (and a wrong login
+ * tried again only brings Home Assistant's IP ban nearer).
+ */
+const NEEDS_THE_SETTINGS = new Set(['bad_url', 'two_factor', 'wrong_login', 'user_not_allowed', 'tls_untrusted']);
+
+/**
+ * Whether HOME ASSISTANT offers TRY AGAIN: unreachable, or the env login failed in a way that may pass by itself (Home
+ * Assistant blocked or down, the login not saved, Home Assistant refusing for its own reason). Never while connected.
+ */
+export function canRetry(reply: HaStatusReply): boolean {
+  if (reply.status === 'connected') return false;
+  if (reply.status === 'unreachable') return true;
+  return reply.env_error !== null && !NEEDS_THE_SETTINGS.has(reply.env_error);
 }
 
 /** A picker list that couldn't be read: its line, whether it is a warning, and whether TRY AGAIN can help. */

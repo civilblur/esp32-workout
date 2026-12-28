@@ -3,13 +3,15 @@
  * "Home Assistant options and actions"). The password is sent once, in the body, and kept nowhere here.
  */
 import { createApiRequest, type ApiClientOptions } from './client';
-import type { HaAction, HaLoginReply, HaOptionKind, HaOptionsReply, HaStatusReply } from './types';
+import type { HaAction, HaLoginReply, HaOptionKind, HaOptionsReply, HaRetryReply, HaStatusReply } from './types';
 
 export interface HaApi {
   status(): Promise<HaStatusReply>;
   login(url: string, username: string, password: string): Promise<HaLoginReply>;
   sendCode(code: string): Promise<HaLoginReply>;
   logout(): Promise<void>;
+  /** TRY AGAIN: the server tries to reach Home Assistant now; answers once that attempt ended (up to 15 s). */
+  retry(): Promise<HaRetryReply>;
   /** `refresh`: the server fetches the list again (unless it did less than 5 s ago). */
   options(kind: HaOptionKind, refresh?: boolean): Promise<HaOptionsReply>;
   act(action: HaAction): Promise<void>;
@@ -22,6 +24,7 @@ export function createHaApi(options: ApiClientOptions = {}): HaApi {
     login: (url, username, password) => request('POST', '/ha/login', { url, username, password }),
     sendCode: (code) => request('POST', '/ha/login/code', { code }),
     logout: () => request('DELETE', '/ha/session'),
+    retry: () => request('POST', '/ha/retry'),
     options: (kind, refresh = false) =>
       request('GET', `/ha/options?${new URLSearchParams({ kind, ...(refresh && { refresh: '1' }) }).toString()}`),
     act: (action) => request('POST', '/ha/actions', action),
@@ -34,6 +37,7 @@ export const silentHaApi: HaApi = {
   login: () => new Promise(() => {}),
   sendCode: () => new Promise(() => {}),
   logout: () => new Promise(() => {}),
+  retry: () => new Promise(() => {}),
   options: () => new Promise(() => {}),
   act: () => new Promise(() => {}),
 };

@@ -481,11 +481,16 @@ export const copy = {
     envFixTwoFactor:
       'Remove WORKOUTD_HA_URL, WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD from the server and restart it, then log in here.',
     envFixUrl:
-      'Check WORKOUTD_HA_URL on the server. If it has a .local name, try its IP address instead, then restart the server.',
+      'If Home Assistant was blocked or down, try again. Otherwise check WORKOUTD_HA_URL on the server (for a .local name, try its IP address), then restart the server.',
     envFixBadUrl: 'Set WORKOUTD_HA_URL to an address such as http://192.168.1.20:8123, then restart the server.',
     envFixCertificate:
       "Use an http:// address or the name on Home Assistant's certificate in WORKOUTD_HA_URL, then restart the server.",
-    envFixRestart: 'Restart the server to try again.',
+    envFixRestart: 'Try again, or restart the server.',
+    /** TRY AGAIN under STATUS (GLOSSARY "Web Home Assistant login"): the server tries to reach Home Assistant now. */
+    retryLabel: 'Try again to reach Home Assistant',
+    trying: 'TRYING…',
+    /** Under TRY AGAIN once a try ended and Home Assistant is still away. */
+    stillOff: (time: string) => `Tried again at ${time}. Still not connected`,
     /** The login form's lines, from the server's answer. */
     badUrl: 'Type an address such as 192.168.1.20',
     cantReach: "Can't reach Home Assistant",

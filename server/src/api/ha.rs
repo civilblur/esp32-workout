@@ -1,5 +1,5 @@
 //! The web app's Home Assistant (plan 6e): the login (`GET /api/v1/ha`, `POST /api/v1/ha/login`,
-//! `POST /api/v1/ha/login/code`, `DELETE /api/v1/ha/session`), the picker lists (`GET /api/v1/ha/options`) and the
+//! `POST /api/v1/ha/login/code`, `DELETE /api/v1/ha/session`), TRY AGAIN (`POST /api/v1/ha/retry`), the picker lists (`GET /api/v1/ha/options`) and the
 //! allowlisted actions (`POST /api/v1/ha/actions`). Web session only: a device token gets 401.
 
 use super::AppState;
@@ -11,7 +11,7 @@ use crate::ha::client::HaCallError;
 use crate::ha::login::HaError;
 use crate::ha::options::{OptionKind, OptionsReply};
 use crate::ha::secret::Secret;
-use crate::ha::{WebSession, log};
+use crate::ha::{Retry, WebSession, log};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -106,6 +106,31 @@ fn call_error(e: HaCallError) -> ApiError {
         }
         HaCallError::SessionEnded => ApiError::unauthorized(),
     }
+}
+
+/// TRY AGAIN: tries to reach Home Assistant now (the env login, or the connection), then answers once that attempt
+/// ended (up to 15 s) with what it did; the page reads the status after it. At most one attempt per 5 s.
+pub async fn retry(
+    auth: AccountAuth,
+    State(state): State<AppState>,
+) -> Result<Json<Value>, ApiError> {
+    require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
+    let (store, clock, hash) = (
+        state.store.clone(),
+        state.clock.clone(),
+        auth.session_hash.clone(),
+    );
+    let alive = move || {
+        crate::store::accounts::session_account(&store.lock(), &hash, clock.now_ms())
+            .is_ok_and(|found| found.is_some())
+    };
+    let done = state.ha.retry(state.clock.clone(), alive).await;
+    if done == Retry::SessionEnded {
+        return Err(ApiError::unauthorized());
+    }
+    // Again after the wait (up to 20 s): a session that ended meanwhile gets nothing.
+    require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
+    Ok(Json(json!({"result": done.as_str()})))
 }
 
 #[derive(Deserialize)]

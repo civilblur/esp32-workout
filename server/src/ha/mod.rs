@@ -24,8 +24,9 @@ use secret::Secret;
 use serde_json::{Value, json};
 use session_file::HaSessionFile;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::time::Instant;
 use url::{normalize_ha_url_for, normalize_syntax};
 
 /// How long a login waits for its two-factor code; after that the code is `login_expired` and another login may
@@ -67,6 +68,48 @@ pub fn startup_choice(file: Option<&HaSessionFile>, env: Option<&HaEnvLogin>) ->
 /// The env login's wait after `ha_unreachable` number `attempt` (from 0): 1 s, 2, 4 … capped at 30 s.
 pub fn env_retry_delay(attempt: u32) -> Duration {
     Duration::from_secs(1u64.checked_shl(attempt).unwrap_or(u64::MAX).min(30))
+}
+
+/// At most one TRY AGAIN (`POST /api/v1/ha/retry`) starts an attempt this often: a second one within it waits out
+/// the rest, so the button can't hammer Home Assistant toward an IP ban.
+pub const RETRY_EVERY: Duration = Duration::from_secs(5);
+/// How long `POST /api/v1/ha/retry` waits for the attempt it started (a login is a few requests of up to 10 s each;
+/// past this the page reads the status as it is).
+pub const RETRY_WAIT: Duration = Duration::from_secs(15);
+
+/// What `POST /api/v1/ha/retry` did (`result`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Retry {
+    /// An attempt started now (the env login, or the connection task's connect), its backoff reset.
+    Tried,
+    /// An attempt was already running: nothing more was started.
+    Running,
+    /// Nothing to try: connected, or logged out with no env login to run.
+    Nothing,
+    /// The web session ended before anything was started.
+    SessionEnded,
+}
+
+impl Retry {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Retry::Tried => "tried",
+            Retry::Running => "running",
+            Retry::Nothing => "nothing",
+            Retry::SessionEnded => "session_ended",
+        }
+    }
+}
+
+/// Where the env login stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EnvPhase {
+    /// Not running: before it ran, after it worked, or after a refusal (until a restart or TRY AGAIN).
+    Idle,
+    /// Its requests are on their way.
+    Trying,
+    /// Waiting out the backoff after `ha_unreachable`.
+    Waiting,
 }
 
 /// The web session a request came with: checked again after Home Assistant answered, under the store lock in the
@@ -137,6 +180,11 @@ pub struct HaState {
     pub connection: HaHandle,
     /// The picker lists' cached `/api/states` and `/api/services`.
     pub options: options::OptionsCache,
+    env_phase: Mutex<EnvPhase>,
+    /// Rung by TRY AGAIN while the env login waits out its backoff.
+    env_wake: tokio::sync::Notify,
+    /// Held by the one TRY AGAIN at work; it holds when the last one started an attempt (`RETRY_EVERY`).
+    retry_gate: tokio::sync::Mutex<Option<Instant>>,
 }
 
 impl HaState {
@@ -153,6 +201,9 @@ impl HaState {
             file_lock: Mutex::new(()),
             connection: HaHandle::new(),
             options: options::OptionsCache::default(),
+            env_phase: Mutex::new(EnvPhase::Idle),
+            env_wake: tokio::sync::Notify::new(),
+            retry_gate: tokio::sync::Mutex::new(None),
         }
     }
 
@@ -429,11 +480,22 @@ impl HaState {
     /// At server start: with the env login set and no session file of the same Home Assistant and user, the same
     /// login as the web login. A file of another Home Assistant or user is erased first (its refresh token revoked),
     /// so a refused env login leaves `logged_out`. `ha_unreachable` is retried (1 s → 30 s); any other failure waits
-    /// for a restart.
+    /// for a restart or TRY AGAIN.
+    /// One at a time: a call while another runs does nothing. TRY AGAIN (`retry`) cuts its backoff short, or runs it
+    /// again after a refusal.
     pub async fn env_login_at_start(&self, clock: &dyn Clock) {
         let Some(env) = &self.env_login else { return };
+        {
+            let mut phase = lock(&self.env_phase);
+            if *phase != EnvPhase::Idle {
+                return;
+            }
+            *phase = EnvPhase::Trying;
+        }
+        let _idle = EnvIdleOnDrop(&self.env_phase);
         let file = self.session();
         if startup_choice(file.as_ref(), Some(env)) != StartupChoice::LoginWithEnv {
+            self.connection.attempt_done();
             return;
         }
         if let (Some(old), Some(dir)) = (file, &self.data_dir) {
@@ -474,8 +536,16 @@ impl HaState {
                         "env login: ha_unreachable, trying again in {} s",
                         delay.as_secs()
                     ));
-                    tokio::time::sleep(delay).await;
-                    attempt = attempt.saturating_add(1);
+                    *lock(&self.env_phase) = EnvPhase::Waiting;
+                    self.connection.attempt_done();
+                    tokio::select! {
+                        _ = tokio::time::sleep(delay) => attempt = attempt.saturating_add(1),
+                        _ = self.env_wake.notified() => {
+                            log::line("env login: trying again now (TRY AGAIN)");
+                            attempt = 0;
+                        }
+                    }
+                    *lock(&self.env_phase) = EnvPhase::Trying;
                     continue;
                 }
                 Err(e) => Some(e.code()),
@@ -484,11 +554,91 @@ impl HaState {
             match failed {
                 None => log::line("env login: logged in"),
                 Some(code) => log::line(&format!(
-                    "env login failed: {code}; not tried again until a restart"
+                    "env login failed: {code}; not tried again until a restart or TRY AGAIN"
                 )),
             }
+            self.connection.attempt_done();
             return;
         }
+    }
+
+    /// `POST /api/v1/ha/retry` (TRY AGAIN): tries to reach Home Assistant now, its backoff reset. The env login runs
+    /// at once (cutting its backoff short, or again after a refusal); with a session file, the connection task
+    /// connects at once. At most one attempt starts per `RETRY_EVERY` (a second TRY AGAIN within it waits out the rest)
+    /// and none while one is running; `alive` (the web session) is asked just before anything starts. Then waits for
+    /// that attempt's end, up to `RETRY_WAIT`, so the page reads the status it left.
+    pub async fn retry(self: &Arc<Self>, clock: Arc<dyn Clock>, alive: impl Fn() -> bool) -> Retry {
+        let mut attempts = self.connection.attempts();
+        attempts.borrow_and_update();
+        let done = match self.retry_gate.try_lock() {
+            // Another TRY AGAIN is at work: its attempt is the one to wait for.
+            Err(_) => Retry::Running,
+            // Connected, or logged out with no env login: answered at once.
+            Ok(_) if !self.anything_to_try() => return Retry::Nothing,
+            Ok(mut last) => {
+                if let Some(at) = *last {
+                    tokio::time::sleep_until(at + RETRY_EVERY).await;
+                }
+                if !alive() {
+                    return Retry::SessionEnded;
+                }
+                let done = self.start_retry(clock);
+                if done == Retry::Tried {
+                    *last = Some(Instant::now());
+                }
+                done
+            }
+        };
+        if done != Retry::Nothing {
+            let _ = tokio::time::timeout(RETRY_WAIT, attempts.changed()).await;
+        }
+        done
+    }
+
+    /// What `start_retry` would find something to do for (read only; it decides again once its turn came).
+    fn anything_to_try(&self) -> bool {
+        if *lock(&self.env_phase) != EnvPhase::Idle {
+            return true;
+        }
+        if self.session().is_some() {
+            return matches!(
+                self.connection.status(),
+                client::HaStatus::Unreachable | client::HaStatus::Connecting
+            );
+        }
+        self.env_login.is_some() && lock(&self.env_error).is_some()
+    }
+
+    fn start_retry(self: &Arc<Self>, clock: Arc<dyn Clock>) -> Retry {
+        let phase = lock(&self.env_phase);
+        match *phase {
+            EnvPhase::Trying => return Retry::Running,
+            EnvPhase::Waiting => {
+                log::line("retry: asked from the web app");
+                self.env_wake.notify_one();
+                return Retry::Tried;
+            }
+            EnvPhase::Idle => {}
+        }
+        drop(phase);
+        if self.session().is_some() {
+            return match self.connection.status() {
+                client::HaStatus::Unreachable => {
+                    log::line("retry: asked from the web app");
+                    self.connection.retry_now();
+                    Retry::Tried
+                }
+                client::HaStatus::Connecting => Retry::Running,
+                client::HaStatus::Connected | client::HaStatus::LoggedOut => Retry::Nothing,
+            };
+        }
+        if self.env_login.is_some() && lock(&self.env_error).is_some() {
+            log::line("retry: asked from the web app; env login runs again");
+            let ha = self.clone();
+            tokio::spawn(async move { ha.env_login_at_start(&*clock).await });
+            return Retry::Tried;
+        }
+        Retry::Nothing
     }
 
     /// Takes the one login slot for a new login. The same web session replaces its own login; another session's
@@ -580,6 +730,15 @@ impl HaState {
             Ok(()) => log::line(&format!("{why}: saved login revoked")),
             Err(e) => log::line(&format!("{why}: revoke failed ({})", e.code())),
         }
+    }
+}
+
+/// Puts the env login back to `Idle` however it ends.
+struct EnvIdleOnDrop<'a>(&'a Mutex<EnvPhase>);
+
+impl Drop for EnvIdleOnDrop<'_> {
+    fn drop(&mut self) {
+        *lock(self.0) = EnvPhase::Idle;
     }
 }
 
