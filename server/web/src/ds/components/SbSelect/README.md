@@ -13,8 +13,9 @@ One of a list, in a field: the field shows the chosen option and opens the list.
   the row and, chosen, in the field).
 - From 600 px the list is a popover under the field (over it where there is more room above), as wide as the field, at
   least 14rem, or as its longest label needs on one line, in the top layer so no scroller or layer cuts it; past eight
-  rows it scrolls. Wider than the field, it stays inside the field's panel (`SbCard`'s content box) and the window. On a phone it is a sheet: a modal layer 12 px from every edge, the field's label and × in its
-  header, 56 px rows.
+  rows it scrolls. Wider than the field, it stays inside the window and the content box of the closest `data-bounds`
+  box around the field (SbCard's body). On a phone it is a sheet: a modal layer 12 px from every edge, the field's
+  label and × in its header, 56 px rows.
 - The list box pattern: on the field ↓, ↑, Enter, Space or a letter open it; in the list ↓ ↑ (past an unavailable
   option), Home, End and typed letters move (a space while typing is part of the word), Enter or Space picks and
   closes, Escape closes. A press outside closes the popover (the focus goes to what was pressed, or back to the field

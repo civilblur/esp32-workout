@@ -477,6 +477,36 @@ test('Escape closes the popover from the segments and the notice\'s button too',
   expect(screen.queryByRole('listbox')).toBeNull();
 });
 
+test("wider than its field, the popover stays in the content box of the closest data-bounds (SbCard's body)", async () => {
+  const user = userEvent.setup();
+  HTMLElement.prototype.showPopover = vi.fn();
+  HTMLElement.prototype.hidePopover = vi.fn();
+  // 1280's media player picker: the card body 253–892 with 24 px padding, the field 584–868, 311 px of labels.
+  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const [left, width] =
+      this.dataset.bounds !== undefined
+        ? [253, 639]
+        : this.getAttribute('role') === 'combobox'
+          ? [584, 284]
+          : this.dataset.part === 'popover'
+            ? [0, 311]
+            : [0, 0];
+    return { left, width, right: left + width, top: 100, bottom: 144, height: 44, x: left, y: 100, toJSON: () => ({}) };
+  });
+  render(
+    <div data-bounds="" style={{ paddingLeft: '24px', paddingRight: '24px' }}>
+      <Held />
+    </div>,
+  );
+  await user.click(field());
+  const popover = screen.getByRole('listbox', { hidden: true }).closest<HTMLElement>('[data-part="popover"]')!;
+  expect(popover.style.left).toBe('557px');
+  expect(popover.style.width).toBe('311px');
+  rect.mockRestore();
+  delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover;
+  delete (HTMLElement.prototype as Partial<HTMLElement>).hidePopover;
+});
+
 describe('placePopover', () => {
   const view = { width: 1280, height: 800 };
   test('under the field when the list fits', () => {

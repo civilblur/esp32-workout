@@ -358,11 +358,13 @@ test.describe('Settings → HOME ASSISTANT', () => {
     await section(page).getByRole('combobox', { name: words.mediaPlayer }).click();
     await expect(page.getByRole('option', { name: /Bedroom speaker/ })).toBeVisible();
     if (width() >= 600) {
-      // A popover (not the phone's sheet): inside the panel, its rows with lines.
+      // A popover (not the phone's sheet): inside the card's content box. MEDIA PLAYER is in the right column (or the
+      // only one), so the field's right edge is that box's: the popover ends there or inside it.
       const popover = (await page.locator('[data-part="popover"]').boundingBox())!;
+      const field = (await section(page).getByRole('combobox', { name: words.mediaPlayer }).boundingBox())!;
       const panel = (await section(page).boundingBox())!;
       expect(popover.x).toBeGreaterThanOrEqual(panel.x);
-      expect(popover.x + popover.width).toBeLessThanOrEqual(panel.x + panel.width);
+      expect(popover.x + popover.width).toBeLessThanOrEqual(field.x + field.width + 0.5);
     }
     await expect(page.getByRole('option', { name: /Bedroom speaker/ })).toHaveCSS('border-top-style', 'solid');
     await shot(page, 'settings', 'picker');
@@ -401,7 +403,8 @@ test.describe('Settings → HOME ASSISTANT', () => {
     // LABEL has room for its 16 characters: "Shuffle playlist" is not cut.
     const label = list.getByRole('textbox', { name: words.labelOf('Shuffle playlist') });
     expect(await label.evaluate((input: HTMLInputElement) => input.scrollWidth <= input.clientWidth)).toBe(true);
-    await scrollTo(list, 'end');
+    // From the caption: the column heads (WORKOUT MUSIC over its two columns) and the rows.
+    await scrollTo(section(page).getByText(words.triggers, { exact: true }));
     await shot(page, 'settings', 'triggers');
     const alarm = section(page).getByRole('radiogroup', { name: words.restAlarm });
     await scrollTo(alarm);

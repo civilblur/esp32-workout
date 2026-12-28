@@ -284,4 +284,6 @@ Parts: `area`, `area-start`, `area-end`, `fill-start`, `fill-end`, `grid`, `base
 
 **States:** `disabled`, `loading`, `busy` (`SbConfirm`: its action is running), `active`, `selected`, `dimmed`,
 `required`, `readOnly`, `interactive`, `truncate` (one line, cut with an ellipsis), `tabular` (digits of equal width),
-`sticky` (`SbCard`: its header stays at the top of its scroller while the body scrolls under it).
+`sticky` (`SbCard`: its header stays at the top of its scroller while the body scrolls under it), `bounds`
+(`data-bounds`: a box whose content box a popover opened in it stays inside; SbCard's body carries it, SbSelect looks
+for it).

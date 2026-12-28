@@ -54,9 +54,12 @@ function refocusAfterPress(field: HTMLElement) {
   const giveUp = setTimeout(check, 1000);
 }
 
-/** The content box of the panel (SbCard) the field is in: a popover wider than the field stays inside it. */
-function panelOf(field: HTMLElement | null): SbPopoverBounds | undefined {
-  const panel = field?.closest<HTMLElement>('[data-component="SbCard"]');
+/**
+ * The content box of the closest box marked `data-bounds` around the field (SbCard's body): a popover wider than the
+ * field stays inside it.
+ */
+function boundsOf(field: HTMLElement | null): SbPopoverBounds | undefined {
+  const panel = field?.closest<HTMLElement>('[data-bounds]');
   if (!panel) return undefined;
   const box = panel.getBoundingClientRect();
   if (box.width === 0) return undefined;
@@ -95,7 +98,7 @@ export function Popover({ measureKey, trigger, listProps, active, onClose, head,
       // The search field, the segments, the notice and its own top and bottom lines take room beside the rows.
       const lines = element.offsetHeight - element.clientHeight;
       const extra = (headBox.current?.offsetHeight ?? 0) + (footBox.current?.offsetHeight ?? 0) + lines;
-      setPlace(placePopover(box, view, list.current?.scrollHeight ?? 0, natural, extra, panelOf(trigger.current)));
+      setPlace(placePopover(box, view, list.current?.scrollHeight ?? 0, natural, extra, boundsOf(trigger.current)));
     };
     measuring.current = measure;
     measure();

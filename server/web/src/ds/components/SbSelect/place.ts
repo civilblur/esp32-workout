@@ -24,7 +24,7 @@ interface Box {
   width: number;
 }
 
-/** The panel a field is in, from the window's left: the popover stays between its edges. */
+/** The content box a field is in (the closest `data-bounds`), from the window's left: the popover stays inside. */
 export interface SbPopoverBounds {
   left: number;
   right: number;

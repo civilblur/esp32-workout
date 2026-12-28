@@ -62,7 +62,8 @@ export function TriggerButtonsEditor({
         {words.triggers}
       </SbText>
       {!phone && (
-        <SbBox aria-hidden className={`grid border-b border-sb-outline pb-sb-xs ${COLUMNS}`}>
+        // Bottom-aligned: WORKOUT MUSIC wraps to two lines over its two narrow columns; LABEL and RUNS sit on its last.
+        <SbBox aria-hidden className={`grid items-end border-b border-sb-outline pb-sb-xs ${COLUMNS}`}>
           <SbText variant="label" tone="description">
             {words.label}
           </SbText>

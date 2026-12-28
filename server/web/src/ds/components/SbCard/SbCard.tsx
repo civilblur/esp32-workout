@@ -53,7 +53,8 @@ export function SbCard({
       className={cx('flex min-w-0 flex-col', className)}
     >
       <SbSurface cut={cut} className="grow">
-        <SbBox data-part="body" gap="md" direction="column">
+        {/* `data-bounds`: a popover opened in it (SbSelect's) stays inside its content box. */}
+        <SbBox data-part="body" data-bounds="" gap="md" direction="column">
           {hasHeader && (
             // Clear of the cut corner.
             <SbBox data-part="header" direction="row" gap="md" align="center" justify="between" wrap pe={cut ? 'md' : undefined}>
