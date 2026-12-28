@@ -1,15 +1,20 @@
-//! A fake Home Assistant on 127.0.0.1 for the server's Home Assistant tests: the login flow, the token endpoint and
-//! revocation, scripted per test through `FakeHa::script`, recording every call. `/api/states`, `/api/services` and
-//! `/api/websocket` are minimal for now (later tasks grow them).
+//! A fake Home Assistant on 127.0.0.1 for the server's Home Assistant tests: the login flow, the token endpoint
+//! (code exchange and refresh), revocation, `/api/states`, `/api/services/<domain>/<service>` and `/api/websocket`
+//! (auth, `subscribe_entities`, ping), scripted per test through `FakeHa::script`, recording every call. A test waits
+//! for what the fake saw with `wait_until`, never with a fixed sleep.
 
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Form, Json, Router};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::sync::{Notify, mpsc, watch};
+use tokio::time::Instant;
 
 pub const USERNAME: &str = "fake-user";
 pub const PASSWORD: &str = "fake-password-5d1e8b";
@@ -18,6 +23,18 @@ pub const ACCESS_TOKEN: &str = "fake-access-token-91c4f2";
 pub const REFRESH_TOKEN: &str = "fake-refresh-token-a7e3d0";
 pub const AUTH_CODE: &str = "fake-auth-code-3b6f19";
 pub const EXPIRES_IN_S: i64 = 1800;
+
+/// How the fake answers one refresh grant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefreshAnswer {
+    Ok,
+    /// 400 `{"error":"invalid_grant"}`.
+    InvalidGrant,
+    /// 403 `{"error":"access_denied"}`.
+    AccessDenied,
+    /// 403 with an HTML page, as a proxy in front of Home Assistant.
+    Html403,
+}
 
 /// What the fake answers. The defaults log `USERNAME` / `PASSWORD` in without a code.
 #[derive(Debug, Clone)]
@@ -39,8 +56,23 @@ pub struct Script {
     pub code_unavailable: u32,
     /// The code step answers 404, as a Home Assistant that forgot the flow (restarted, or its own timeout).
     pub forget_flows: bool,
-    /// `POST /auth/token` answers after this long.
-    pub token_delay_ms: u64,
+    /// `POST /auth/token` records the call, then waits for this before answering.
+    pub token_gate: Option<Arc<Notify>>,
+    /// The answers of the next refresh grants, in order; when empty, `Ok`.
+    pub refresh_answers: VecDeque<RefreshAnswer>,
+    /// The next this many socket auths answer `auth_invalid`, whatever the token.
+    pub auth_invalid: u32,
+    /// The socket answers `ping` with `pong`.
+    pub answer_pings: bool,
+    /// The compressed states (`{"s": …, "a": {…}}`) a subscription's first `"a"` event carries, by entity id.
+    pub entities: HashMap<String, Value>,
+    /// What `GET /api/states` answers.
+    pub states: Value,
+    /// `GET /api/states` records the call and never answers.
+    pub states_hang: bool,
+    /// What `POST /api/services/…` answers: status and body.
+    pub service_status: u16,
+    pub service_body: String,
 }
 
 impl Default for Script {
@@ -56,7 +88,15 @@ impl Default for Script {
             revoke_fails: false,
             code_unavailable: 0,
             forget_flows: false,
-            token_delay_ms: 0,
+            token_gate: None,
+            refresh_answers: VecDeque::new(),
+            auth_invalid: 0,
+            answer_pings: true,
+            entities: HashMap::new(),
+            states: json!([]),
+            states_hang: false,
+            service_status: 200,
+            service_body: "[]".into(),
         }
     }
 }
@@ -68,6 +108,31 @@ pub struct Call {
     pub body: Value,
 }
 
+/// What the WebSocket side saw.
+#[derive(Debug, Clone, Default)]
+pub struct WsLog {
+    /// When each socket was accepted (tokio time, so paused-time tests can measure delays).
+    pub connects: Vec<Instant>,
+    /// The request URI of each socket (path and query).
+    pub uris: Vec<String>,
+    /// The access token of each `auth` message.
+    pub auths: Vec<String>,
+    /// The `entity_ids` of each `subscribe_entities`, in order.
+    pub subscriptions: Vec<Vec<String>>,
+    /// The `subscription` of each `unsubscribe_events`, in order.
+    pub unsubscribes: Vec<u64>,
+    pub pings: u32,
+    /// Pongs sent (each one is in the client's socket by then).
+    pub pongs: u32,
+    /// Sockets that ended.
+    pub closed: u32,
+}
+
+enum Ctl {
+    Change(String, Value),
+    Drop,
+}
+
 #[derive(Default)]
 struct Inner {
     script: Script,
@@ -76,21 +141,48 @@ struct Inner {
     next_flow: u32,
     /// The refresh tokens handed out, in order: `REFRESH_TOKEN`, then `REFRESH_TOKEN-2`, `-3` …
     refresh_tokens: Vec<String>,
+    revoked: Vec<String>,
+    /// The access tokens Home Assistant takes now (`ACCESS_TOKEN` and those refreshes handed out).
+    access_tokens: Vec<String>,
+    refreshes: u32,
+    ws: WsLog,
+    /// The live socket's control channel.
+    ctl: Option<mpsc::UnboundedSender<Ctl>>,
 }
+
+struct Fake {
+    inner: Mutex<Inner>,
+    /// Bumped after every change the fake records, so `wait_until` wakes.
+    changed: watch::Sender<u64>,
+}
+
+impl Fake {
+    fn with<R>(&self, op: impl FnOnce(&mut Inner) -> R) -> R {
+        let r = op(&mut self.inner.lock().unwrap());
+        self.changed.send_modify(|n| *n += 1);
+        r
+    }
+}
+
+type Shared = Arc<Fake>;
 
 #[derive(Clone)]
 pub struct FakeHa {
     /// `http://127.0.0.1:<port>`
     pub url: String,
-    inner: Arc<Mutex<Inner>>,
+    fake: Shared,
 }
 
 impl FakeHa {
     pub async fn start(script: Script) -> FakeHa {
-        let inner = Arc::new(Mutex::new(Inner {
-            script,
-            ..Inner::default()
-        }));
+        let fake = Arc::new(Fake {
+            inner: Mutex::new(Inner {
+                script,
+                access_tokens: vec![ACCESS_TOKEN.to_string()],
+                ..Inner::default()
+            }),
+            changed: watch::Sender::new(0),
+        });
         let app = Router::new()
             .route("/auth/login_flow", post(flow_start))
             .route("/auth/login_flow/{id}", post(flow_step))
@@ -98,28 +190,29 @@ impl FakeHa {
             .route("/auth/revoke", post(revoke))
             .route("/api/states", get(states))
             .route("/api/services", get(services))
+            .route("/api/services/{domain}/{service}", post(service_call))
             .route("/api/websocket", get(websocket))
-            .with_state(inner.clone());
+            .with_state(fake.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         FakeHa {
             url: format!("http://{addr}"),
-            inner,
+            fake,
         }
     }
 
     pub fn script(&self, change: impl FnOnce(&mut Script)) {
-        change(&mut self.inner.lock().unwrap().script);
+        self.fake.with(|i| change(&mut i.script));
     }
 
     pub fn calls(&self) -> Vec<Call> {
-        self.inner.lock().unwrap().calls.clone()
+        self.fake.inner.lock().unwrap().calls.clone()
     }
 
     /// The refresh tokens handed out so far, in order.
     pub fn refresh_tokens(&self) -> Vec<String> {
-        self.inner.lock().unwrap().refresh_tokens.clone()
+        self.fake.inner.lock().unwrap().refresh_tokens.clone()
     }
 
     /// The tokens `/auth/revoke` got, in order.
@@ -137,9 +230,63 @@ impl FakeHa {
             .filter(|c| c.path == path)
             .collect()
     }
+
+    /// The refresh grants `/auth/token` got.
+    pub fn refresh_calls(&self) -> usize {
+        self.calls_to("/auth/token")
+            .iter()
+            .filter(|c| c.body["grant_type"] == "refresh_token")
+            .count()
+    }
+
+    /// The access tokens the refreshes handed out, in order.
+    pub fn refreshed_access_tokens(&self) -> Vec<String> {
+        let n = self.fake.inner.lock().unwrap().refreshes;
+        (1..=n).map(refreshed_token).collect()
+    }
+
+    pub fn ws(&self) -> WsLog {
+        self.fake.inner.lock().unwrap().ws.clone()
+    }
+
+    /// From now on every access token handed out so far is refused (`401` on REST, `auth_invalid` on the socket).
+    pub fn expire_access_tokens(&self) {
+        self.fake.with(|i| i.access_tokens.clear());
+    }
+
+    /// Pushes a `"c"` change for `entity_id` to every subscription of the live socket that asked for it.
+    pub fn push_change(&self, entity_id: &str, change: Value) {
+        self.send(Ctl::Change(entity_id.to_string(), change));
+    }
+
+    /// Drops the live socket without a close frame (Home Assistant restarting).
+    pub fn drop_socket(&self) {
+        self.send(Ctl::Drop);
+    }
+
+    fn send(&self, ctl: Ctl) {
+        let tx = self.fake.inner.lock().unwrap().ctl.clone();
+        tx.expect("a live socket")
+            .send(ctl)
+            .ok()
+            .expect("a live socket");
+    }
+
+    /// Waits until `cond` holds for what the fake has recorded.
+    pub async fn wait_until(&self, what: &str, cond: impl Fn(&FakeHa) -> bool) {
+        let mut rx = self.fake.changed.subscribe();
+        crate::common::within(what, async {
+            while !cond(self) {
+                rx.changed().await.unwrap();
+            }
+        })
+        .await;
+    }
 }
 
-type Shared = Arc<Mutex<Inner>>;
+fn refreshed_token(n: u32) -> String {
+    format!("{ACCESS_TOKEN}-r{n}")
+}
 
 fn record(inner: &mut Inner, path: &str, body: Value) {
     inner.calls.push(Call {
@@ -157,26 +304,30 @@ fn form_step(flow_id: &str, step_id: &str, error: Option<&str>) -> Value {
         "data_schema": [], "errors": errors})
 }
 
-async fn flow_start(State(inner): State<Shared>, Json(body): Json<Value>) -> Response {
-    let mut inner = inner.lock().unwrap();
-    record(&mut inner, "/auth/login_flow", body);
-    if inner.script.unavailable > 0 {
-        inner.script.unavailable -= 1;
-        return (StatusCode::SERVICE_UNAVAILABLE, "503 Service Unavailable").into_response();
-    }
-    inner.next_flow += 1;
-    let flow_id = format!("flow{:04}", inner.next_flow);
-    inner.flows.push(flow_id.clone());
-    Json(form_step(&flow_id, "init", None)).into_response()
+async fn flow_start(State(fake): State<Shared>, Json(body): Json<Value>) -> Response {
+    fake.with(|inner| {
+        record(inner, "/auth/login_flow", body);
+        if inner.script.unavailable > 0 {
+            inner.script.unavailable -= 1;
+            return (StatusCode::SERVICE_UNAVAILABLE, "503 Service Unavailable").into_response();
+        }
+        inner.next_flow += 1;
+        let flow_id = format!("flow{:04}", inner.next_flow);
+        inner.flows.push(flow_id.clone());
+        Json(form_step(&flow_id, "init", None)).into_response()
+    })
 }
 
 async fn flow_step(
-    State(inner): State<Shared>,
+    State(fake): State<Shared>,
     Path(id): Path<String>,
     Json(body): Json<Value>,
 ) -> Response {
-    let mut inner = inner.lock().unwrap();
-    record(&mut inner, "/auth/login_flow/{id}", body.clone());
+    fake.with(|inner| flow_step_in(inner, id, body))
+}
+
+fn flow_step_in(inner: &mut Inner, id: String, body: Value) -> Response {
+    record(inner, "/auth/login_flow/{id}", body.clone());
     if !inner.flows.contains(&id) {
         return (
             StatusCode::NOT_FOUND,
@@ -226,78 +377,285 @@ async fn flow_step(
     Json(done).into_response()
 }
 
-async fn token(State(inner): State<Shared>, Form(form): Form<HashMap<String, String>>) -> Response {
-    let delay = {
-        let mut inner = inner.lock().unwrap();
-        record(&mut inner, "/auth/token", json!(form));
-        inner.script.token_delay_ms
-    };
-    if delay > 0 {
-        tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+async fn token(State(fake): State<Shared>, Form(form): Form<HashMap<String, String>>) -> Response {
+    let gate = fake.with(|inner| {
+        record(inner, "/auth/token", json!(form));
+        inner.script.token_gate.clone()
+    });
+    if let Some(gate) = gate {
+        gate.notified().await;
     }
-    let mut inner = inner.lock().unwrap();
-    let field = |k: &str| form.get(k).map(String::as_str);
-    match (field("grant_type"), field("code"), field("refresh_token")) {
-        (Some("authorization_code"), Some(AUTH_CODE), _) => {
-            let refresh = match inner.refresh_tokens.len() {
-                0 => REFRESH_TOKEN.to_string(),
-                n => format!("{REFRESH_TOKEN}-{}", n + 1),
-            };
-            inner.refresh_tokens.push(refresh.clone());
-            Json(
-                json!({"access_token": ACCESS_TOKEN, "refresh_token": refresh,
-                "token_type": "Bearer", "expires_in": EXPIRES_IN_S}),
+    fake.with(|inner| {
+        let field = |k: &str| form.get(k).map(String::as_str);
+        match (field("grant_type"), field("code"), field("refresh_token")) {
+            (Some("authorization_code"), Some(AUTH_CODE), _) => {
+                let refresh = match inner.refresh_tokens.len() {
+                    0 => REFRESH_TOKEN.to_string(),
+                    n => format!("{REFRESH_TOKEN}-{}", n + 1),
+                };
+                inner.refresh_tokens.push(refresh.clone());
+                if !inner.access_tokens.iter().any(|t| t == ACCESS_TOKEN) {
+                    inner.access_tokens.push(ACCESS_TOKEN.to_string());
+                }
+                Json(
+                    json!({"access_token": ACCESS_TOKEN, "refresh_token": refresh,
+                    "token_type": "Bearer", "expires_in": EXPIRES_IN_S}),
+                )
+                .into_response()
+            }
+            (Some("refresh_token"), _, Some(t))
+                if (t == REFRESH_TOKEN || inner.refresh_tokens.iter().any(|r| r == t))
+                    && !inner.revoked.iter().any(|r| r == t) =>
+            {
+                match inner.script.refresh_answers.pop_front() {
+                    None | Some(RefreshAnswer::Ok) => {
+                        inner.refreshes += 1;
+                        let access = refreshed_token(inner.refreshes);
+                        inner.access_tokens.push(access.clone());
+                        Json(json!({"access_token": access, "token_type": "Bearer",
+                            "expires_in": EXPIRES_IN_S}))
+                        .into_response()
+                    }
+                    Some(RefreshAnswer::InvalidGrant) => (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({"error": "invalid_grant"})),
+                    )
+                        .into_response(),
+                    Some(RefreshAnswer::AccessDenied) => (
+                        StatusCode::FORBIDDEN,
+                        Json(json!({"error": "access_denied"})),
+                    )
+                        .into_response(),
+                    Some(RefreshAnswer::Html403) => (
+                        StatusCode::FORBIDDEN,
+                        [("content-type", "text/html")],
+                        "<html><body><h1>403 Forbidden</h1></body></html>",
+                    )
+                        .into_response(),
+                }
+            }
+            _ => (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"error": "invalid_grant"})),
             )
-            .into_response()
+                .into_response(),
         }
-        (Some("refresh_token"), _, Some(t)) if inner.refresh_tokens.iter().any(|r| r == t) => {
-            Json(json!({"access_token": ACCESS_TOKEN, "token_type": "Bearer",
-                "expires_in": EXPIRES_IN_S}))
-            .into_response()
+    })
+}
+
+async fn revoke(State(fake): State<Shared>, Form(form): Form<HashMap<String, String>>) -> Response {
+    fake.with(|inner| {
+        record(inner, "/auth/revoke", json!(form));
+        if inner.script.revoke_fails {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
-        _ => (
-            StatusCode::BAD_REQUEST,
-            Json(json!({"error": "invalid_grant"})),
+        if let Some(t) = form.get("token") {
+            inner.revoked.push(t.clone());
+        }
+        StatusCode::OK.into_response()
+    })
+}
+
+fn bearer_ok(inner: &Inner, headers: &HeaderMap) -> bool {
+    let header = headers.get("authorization").and_then(|v| v.to_str().ok());
+    inner
+        .access_tokens
+        .iter()
+        .any(|t| header == Some(&format!("Bearer {t}")))
+}
+
+async fn states(State(fake): State<Shared>, headers: HeaderMap) -> Response {
+    let (ok, hang, body) = fake.with(|inner| {
+        record(inner, "/api/states", Value::Null);
+        (
+            bearer_ok(inner, &headers),
+            inner.script.states_hang,
+            inner.script.states.clone(),
         )
-            .into_response(),
+    });
+    if hang {
+        std::future::pending::<()>().await;
     }
+    if !ok {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    Json(body).into_response()
 }
 
-async fn revoke(
-    State(inner): State<Shared>,
-    Form(form): Form<HashMap<String, String>>,
+async fn services(State(fake): State<Shared>, headers: HeaderMap) -> Response {
+    let ok = fake.with(|inner| {
+        record(inner, "/api/services", Value::Null);
+        bearer_ok(inner, &headers)
+    });
+    if !ok {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    Json(json!([])).into_response()
+}
+
+async fn service_call(
+    State(fake): State<Shared>,
+    Path((domain, service)): Path<(String, String)>,
+    headers: HeaderMap,
+    body: String,
 ) -> Response {
-    let mut inner = inner.lock().unwrap();
-    record(&mut inner, "/auth/revoke", json!(form));
-    if inner.script.revoke_fails {
-        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    fake.with(|inner| {
+        let body = serde_json::from_str(&body).unwrap_or(Value::String(body));
+        record(inner, &format!("/api/services/{domain}/{service}"), body);
+        if !bearer_ok(inner, &headers) {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        let status = StatusCode::from_u16(inner.script.service_status).unwrap();
+        (status, inner.script.service_body.clone()).into_response()
+    })
+}
+
+async fn websocket(State(fake): State<Shared>, uri: Uri, ws: WebSocketUpgrade) -> Response {
+    fake.with(|inner| {
+        record(inner, "/api/websocket", Value::Null);
+        inner.ws.uris.push(uri.to_string());
+    });
+    ws.on_upgrade(move |socket| ws_session(fake, socket))
+}
+
+async fn send(socket: &mut WebSocket, v: Value) -> bool {
+    socket
+        .send(Message::Text(v.to_string().into()))
+        .await
+        .is_ok()
+}
+
+async fn next_text(socket: &mut WebSocket) -> Option<Value> {
+    loop {
+        match socket.recv().await? {
+            Ok(Message::Text(t)) => return serde_json::from_str(t.as_str()).ok(),
+            Ok(Message::Close(_)) | Err(_) => return None,
+            Ok(_) => {}
+        }
     }
-    StatusCode::OK.into_response()
 }
 
-fn bearer_ok(headers: &HeaderMap) -> bool {
-    headers.get("authorization").and_then(|v| v.to_str().ok())
-        == Some(&format!("Bearer {ACCESS_TOKEN}"))
+async fn ws_session(fake: Shared, mut socket: WebSocket) {
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    fake.with(|inner| {
+        inner.ws.connects.push(Instant::now());
+        inner.ctl = Some(tx.clone());
+    });
+    ws_auth_and_serve(&fake, &mut socket, &mut rx).await;
+    fake.with(|inner| {
+        inner.ws.closed += 1;
+        if inner.ctl.as_ref().is_some_and(|c| c.same_channel(&tx)) {
+            inner.ctl = None;
+        }
+    });
 }
 
-async fn states(State(inner): State<Shared>, headers: HeaderMap) -> Response {
-    record(&mut inner.lock().unwrap(), "/api/states", Value::Null);
-    if !bearer_ok(&headers) {
-        return StatusCode::UNAUTHORIZED.into_response();
+async fn ws_auth_and_serve(
+    fake: &Shared,
+    socket: &mut WebSocket,
+    rx: &mut mpsc::UnboundedReceiver<Ctl>,
+) {
+    if !send(
+        socket,
+        json!({"type": "auth_required", "ha_version": "2026.12.0"}),
+    )
+    .await
+    {
+        return;
     }
-    Json(json!([])).into_response()
-}
-
-async fn services(State(inner): State<Shared>, headers: HeaderMap) -> Response {
-    record(&mut inner.lock().unwrap(), "/api/services", Value::Null);
-    if !bearer_ok(&headers) {
-        return StatusCode::UNAUTHORIZED.into_response();
+    let Some(auth) = next_text(socket).await else {
+        return;
+    };
+    let ok = fake.with(|inner| {
+        let token = auth["access_token"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        let ok = auth["type"] == "auth"
+            && inner.script.auth_invalid == 0
+            && inner.access_tokens.contains(&token);
+        inner.script.auth_invalid = inner.script.auth_invalid.saturating_sub(1);
+        inner.ws.auths.push(token);
+        ok
+    });
+    if !ok {
+        send(
+            socket,
+            json!({"type": "auth_invalid", "message": "Invalid access token"}),
+        )
+        .await;
+        return;
     }
-    Json(json!([])).into_response()
+    if !send(
+        socket,
+        json!({"type": "auth_ok", "ha_version": "2026.12.0"}),
+    )
+    .await
+    {
+        return;
+    }
+    let mut subs: Vec<(u64, Vec<String>)> = Vec::new();
+    loop {
+        tokio::select! {
+            m = next_text(socket) => {
+                let Some(m) = m else { return };
+                let id = m["id"].as_u64().unwrap_or(0);
+                match m["type"].as_str().unwrap_or_default() {
+                    "subscribe_entities" => {
+                        let ids: Vec<String> = m["entity_ids"].as_array().into_iter().flatten()
+                            .filter_map(|v| v.as_str().map(String::from)).collect();
+                        let initial = fake.with(|inner| {
+                            inner.ws.subscriptions.push(ids.clone());
+                            let added: serde_json::Map<String, Value> = ids.iter()
+                                .filter_map(|e| inner.script.entities.get(e).map(|s| (e.clone(), s.clone())))
+                                .collect();
+                            added
+                        });
+                        subs.push((id, ids));
+                        send(socket, json!({"id": id, "type": "result", "success": true, "result": null})).await;
+                        send(socket, json!({"id": id, "type": "event", "event": {"a": initial}})).await;
+                    }
+                    "unsubscribe_events" => {
+                        let sub = m["subscription"].as_u64().unwrap_or(0);
+                        fake.with(|inner| inner.ws.unsubscribes.push(sub));
+                        subs.retain(|(s, _)| *s != sub);
+                        send(socket, json!({"id": id, "type": "result", "success": true, "result": null})).await;
+                    }
+                    "ping" => {
+                        let answer = fake.with(|inner| {
+                            inner.ws.pings += 1;
+                            inner.script.answer_pings
+                        });
+                        if answer && send(socket, json!({"id": id, "type": "pong"})).await {
+                            fake.with(|inner| inner.ws.pongs += 1);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            c = rx.recv() => match c {
+                Some(Ctl::Change(entity, change)) => {
+                    for (sub, ids) in &subs {
+                        if ids.contains(&entity) {
+                            let event = json!({"c": {entity.clone(): change.clone()}});
+                            send(socket, json!({"id": sub, "type": "event", "event": event})).await;
+                        }
+                    }
+                    // So a test can wait for the change to have gone out.
+                    fake.with(|_| ());
+                }
+                Some(Ctl::Drop) | None => return,
+            },
+        }
+    }
 }
 
-/// Not built yet (Task 6e-3 adds the socket).
-async fn websocket(State(inner): State<Shared>) -> Response {
-    record(&mut inner.lock().unwrap(), "/api/websocket", Value::Null);
-    StatusCode::NOT_IMPLEMENTED.into_response()
+/// Lets a test wait out a stretch of real time (for "nothing happens" checks) while the tokio clock is frozen.
+pub async fn real_wait(d: Duration) {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        std::thread::sleep(d);
+        let _ = tx.send(());
+    });
+    let _ = rx.await;
 }

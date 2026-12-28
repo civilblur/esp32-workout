@@ -88,6 +88,13 @@ fn a_backslash_in_the_url_is_refused() {
 }
 
 #[test]
+fn an_empty_login_or_port_in_the_url_is_refused() {
+    for input in ["http://@h", "http://:@h", "http://h:"] {
+        assert!(normalize_ha_url(input).is_err(), "{input:?}");
+    }
+}
+
+#[test]
 fn a_url_without_a_host_is_refused() {
     assert!(normalize_ha_url("http://:8123").is_err());
 }

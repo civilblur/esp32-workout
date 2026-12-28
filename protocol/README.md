@@ -285,8 +285,18 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   restarts; `ha_unreachable` is retried (1 s, 2, 4 … 30 s) and shows meanwhile. A session file of another Home
   Assistant or user is erased (its refresh token revoked) before the env login runs, so a refused env login leaves
   `logged_out`. An env URL that doesn't normalise shows as `url` `null` with `env_error` `bad_url`.
+- **Connection** (the server's connection task; nothing on the device depends on it): `status` is the task's. It
+  connects at server start when a session file exists and after every login; a logout stops it (`logged_out`).
+  The access token goes in the WebSocket `auth` message, never in a URL. It subscribes only to the `ha_settings`
+  record's `media_player.entity_id` (none while the record is absent or hidden, or the player null), re-read on every
+  record change. The token is refreshed 60 s before it expires, before a connect with a stale one, after the first
+  `auth_invalid` and on a REST 401 (one refresh, then one retry). A refresh answered `invalid_grant` or
+  `access_denied` erases the session file (`logged_out`; with the env login set, that login runs once more); any
+  other failure, a proxy's HTML 403 included, keeps the file (`unreachable`) and is tried again after the backoff:
+  1 s, doubling, capped at 30 s, reset by a successful connect. A ping every 30 s; no pong within 10 s drops the
+  socket, and a dropped socket is opened again after 1 s and subscribed again.
 - **Login:** `url` is normalised as on the device (a bare host gets `http://` and `:8123`); a login in the address
-  (`user:pass@host`), no host, a query, a fragment or a backslash is `bad_url`. One login at a time: it belongs to the
+  (`user:pass@host`, an empty one such as `@host` too), an empty port (`host:`), no host, a query, a fragment or a backslash is `bad_url`. One login at a time: it belongs to the
   web session that started it and waits 5 min for its code; a new login from the same web session replaces it, one
   from another session is `login_running`, unless that session has ended. A web session that ends while Home
   Assistant answers gets 401 `unauthorized` and nothing is saved (the new tokens are revoked). A login that replaces

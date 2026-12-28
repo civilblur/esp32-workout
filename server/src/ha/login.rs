@@ -217,6 +217,57 @@ pub async fn revoke(client: &Client, url: &str, refresh_token: &Secret) -> Resul
     }
 }
 
+/// Why a refresh gave no new access token.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RefreshError {
+    /// `invalid_grant` or `access_denied` (as JSON on a 400, 401 or 403): the session is over.
+    Revoked,
+    /// Anything else, a proxy's HTML 403 included: the session is kept. The reason holds no body.
+    Failed(String),
+}
+
+/// Trades the refresh token for a new access token (`grant_type=refresh_token`): the token and its expiry
+/// (`now_ms` + `expires_in`). The revocation rule is NERV OS's `is_session_revoked`.
+pub async fn refresh(
+    client: &Client,
+    url: &str,
+    refresh_token: &Secret,
+    now_ms: i64,
+) -> Result<(Secret, i64), RefreshError> {
+    let reply = client
+        .post(format!("{url}/auth/token"))
+        .form(&[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh_token.expose()),
+            ("client_id", CLIENT_ID),
+        ])
+        .send()
+        .await
+        .map_err(|e| RefreshError::Failed(send_error(e).code().into()))?;
+    let status = reply.status();
+    let body: Option<Value> = reply.json().await.ok();
+    let error = body.as_ref().and_then(|b| b["error"].as_str());
+    if matches!(status.as_u16(), 400 | 401 | 403)
+        && matches!(error, Some("invalid_grant" | "access_denied"))
+    {
+        return Err(RefreshError::Revoked);
+    }
+    if !status.is_success() {
+        return Err(RefreshError::Failed(format!("HTTP {}", status.as_u16())));
+    }
+    let not_ha = || RefreshError::Failed("not a Home Assistant reply".into());
+    let body = body.ok_or_else(not_ha)?;
+    let access = body["access_token"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(not_ha)?;
+    let expires_in = body["expires_in"].as_i64().ok_or_else(not_ha)?;
+    Ok((
+        Secret::from(access),
+        now_ms.saturating_add(expires_in.saturating_mul(1000)),
+    ))
+}
+
 async fn exchange(
     client: &Client,
     url: &str,

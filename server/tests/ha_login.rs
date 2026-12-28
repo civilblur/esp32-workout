@@ -6,7 +6,9 @@ use common::fake_ha::{self, FakeHa, Script};
 use common::*;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tokio::sync::Notify;
 use workoutd::ha::secret::Secret;
 use workoutd::ha::session_file::{self, HaSessionFile};
 use workoutd::ha::{HaEnvLogin, HaState, LOGIN_FLOW_MS, env_retry_delay};
@@ -107,6 +109,15 @@ impl Ha {
     async fn end_web_session(&self, auth: &Auth) {
         let r = self.app.call("POST", "/api/v1/logout", None, auth).await;
         assert_eq!(r.status, 204, "{}", r.text);
+    }
+
+    /// Once the login waits on the fake's `/auth/token`, ends the web session, then lets the token step answer.
+    async fn end_web_session_during_the_token_step(&self, gate: &Notify) {
+        self.fake
+            .wait_until("the token step", |f| !f.calls_to("/auth/token").is_empty())
+            .await;
+        self.end_web_session(&self.auth()).await;
+        gate.notify_one();
     }
 
     fn file(&self) -> Option<HaSessionFile> {
@@ -359,14 +370,14 @@ async fn a_pending_login_of_an_ended_web_session_does_not_block() {
 
 #[tokio::test]
 async fn a_web_session_that_ends_during_the_login_saves_nothing() {
+    let gate = Arc::new(Notify::new());
     let ha = setup(Script {
-        token_delay_ms: 300,
+        token_gate: Some(gate.clone()),
         ..Script::default()
     })
     .await;
     let (r, ()) = tokio::join!(ha.login(fake_ha::USERNAME, fake_ha::PASSWORD), async {
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        ha.end_web_session(&ha.auth()).await;
+        ha.end_web_session_during_the_token_step(&gate).await;
     });
     assert_error(&r, 401, "unauthorized");
     assert!(ha.file().is_none());
@@ -376,9 +387,10 @@ async fn a_web_session_that_ends_during_the_login_saves_nothing() {
 
 #[tokio::test]
 async fn a_web_session_that_ends_during_the_code_step_saves_nothing() {
+    let gate = Arc::new(Notify::new());
     let ha = setup(Script {
         two_factor: true,
-        token_delay_ms: 300,
+        token_gate: Some(gate.clone()),
         ..Script::default()
     })
     .await;
@@ -387,8 +399,7 @@ async fn a_web_session_that_ends_during_the_code_step_saves_nothing() {
         json!({"result": "two_factor"})
     );
     let (r, ()) = tokio::join!(ha.code(fake_ha::CODE), async {
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        ha.end_web_session(&ha.auth()).await;
+        ha.end_web_session_during_the_token_step(&gate).await;
     });
     assert_error(&r, 401, "unauthorized");
     assert!(ha.file().is_none());

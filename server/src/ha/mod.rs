@@ -1,13 +1,17 @@
 //! The server's own Home Assistant login, for the web app only (GLOSSARY "Web Home Assistant login"; plan 6e).
 
+pub mod client;
+pub mod entities;
 pub mod log;
 pub mod login;
 pub mod secret;
 pub mod session_file;
 pub mod url;
+pub mod ws;
 
 use crate::clock::Clock;
 use crate::store::Store;
+use client::HaHandle;
 use login::{Begun, HaError, LoginResult};
 use rusqlite::Connection;
 use secret::Secret;
@@ -93,7 +97,18 @@ struct Waiting {
     flow_id: String,
 }
 
-/// The server's Home Assistant side, shared by the routes (`AppState::ha`). Task 6e-3 adds the connection.
+/// How the connection task's write of a refreshed session went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stored {
+    Written,
+    /// The file still holds this session, but the write failed (the task carries on with the new token).
+    Failed,
+    /// The file no longer holds this session (logged out or replaced meanwhile): nothing written.
+    NotOurs,
+}
+
+/// The server's Home Assistant side, shared by the routes (`AppState::ha`): the login, the session file and the
+/// connection task's handle.
 pub struct HaState {
     /// Where the session file lives; `None` (tests that never log in) refuses to save one.
     data_dir: Option<PathBuf>,
@@ -108,6 +123,8 @@ pub struct HaState {
     /// and the session a write replaces or an erase removes is the one whose refresh token gets revoked. Lock order:
     /// the store (when held) before this.
     file_lock: Mutex<()>,
+    /// The connection task (`client::spawn` starts it); told after every write or erase of the session file.
+    pub connection: HaHandle,
 }
 
 impl HaState {
@@ -120,6 +137,53 @@ impl HaState {
             next_id: Mutex::new(0),
             env_error: Mutex::new(None),
             file_lock: Mutex::new(()),
+            connection: HaHandle::new(),
+        }
+    }
+
+    /// Tells the connection task the session file changed (a login, a logout, the env login's erase).
+    fn session_changed(&self) {
+        self.connection.session_changed(self.session().is_some());
+    }
+
+    /// The connection task's refresh: writes `next` only while the file still holds that session (same URL and
+    /// refresh token), so a logout or a new login that came meanwhile is never overwritten.
+    pub fn store_refreshed(&self, next: &HaSessionFile) -> Stored {
+        let Some(dir) = &self.data_dir else {
+            return Stored::NotOurs;
+        };
+        let _file = lock(&self.file_lock);
+        match session_file::read(dir) {
+            Ok(Some(current))
+                if current.url == next.url && current.refresh_token == next.refresh_token =>
+            {
+                match session_file::write(dir, next) {
+                    Ok(()) => Stored::Written,
+                    Err(e) => {
+                        log::line(&format!("session file not written: {e}"));
+                        Stored::Failed
+                    }
+                }
+            }
+            _ => Stored::NotOurs,
+        }
+    }
+
+    /// The connection task's erase after `invalid_grant` / `access_denied`: only while the file still holds that
+    /// refresh token. False when another session replaced it meanwhile.
+    pub fn erase_revoked(&self, refresh_token: &Secret) -> bool {
+        let Some(dir) = &self.data_dir else {
+            return true;
+        };
+        let _file = lock(&self.file_lock);
+        match session_file::read(dir) {
+            Ok(Some(current)) if current.refresh_token != *refresh_token => false,
+            _ => {
+                if let Err(e) = session_file::erase(dir) {
+                    log::line(&format!("session file not erased: {e}"));
+                }
+                true
+            }
         }
     }
 
@@ -132,8 +196,8 @@ impl HaState {
         })
     }
 
-    /// `GET /api/v1/ha`. Until the connection exists (Task 6e-3): `connecting` with a session file, else
-    /// `logged_out`. An env URL that doesn't normalise shows as `null` (it may hold a login); `env_error` says why.
+    /// `GET /api/v1/ha`. The status is the connection task's. An env URL that doesn't normalise shows as `null` (it
+    /// may hold a login); `env_error` says why.
     pub fn status(&self) -> Value {
         let session = self.session();
         let (url, username) = match (&session, &self.env_login) {
@@ -142,7 +206,7 @@ impl HaState {
             (None, None) => (None, None),
         };
         json!({
-            "status": if session.is_some() { "connecting" } else { "logged_out" },
+            "status": self.connection.status().as_str(),
             "url": url,
             "username": username,
             "from_env": self.env_login.is_some(),
@@ -291,6 +355,7 @@ impl HaState {
                 }
             }
         };
+        self.session_changed();
         if let Some(s) = removed {
             self.revoke_best_effort(&s, "logout").await;
         }
@@ -317,6 +382,7 @@ impl HaState {
                 let _file = lock(&self.file_lock);
                 session_file::erase(dir)
             };
+            self.session_changed();
             match erased {
                 Ok(()) => log::line("env login: the session of another login erased"),
                 Err(e) => log::line(&format!(
@@ -427,6 +493,7 @@ impl HaState {
         match written {
             Ok(previous) => {
                 log::line(&format!("logged in as {}", session.username));
+                self.session_changed();
                 if let Some(old) = previous
                     && old.refresh_token != session.refresh_token
                 {

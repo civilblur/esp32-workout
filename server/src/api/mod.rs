@@ -2,6 +2,7 @@ use crate::auth::LoginLimiter;
 use crate::clock::Clock;
 use crate::error::ApiError;
 use crate::ha::HaState;
+use crate::ha::client::HaHandle;
 use crate::pairing::Pairing;
 use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES, MAX_PICTURE_BYTES};
 use crate::store::Store;
@@ -38,9 +39,11 @@ pub struct AppState {
     pub setup_token: Arc<Mutex<Option<String>>>,
     /// True when the server made the token itself (so `main` prints it once); false when it came from the environment.
     pub setup_token_generated: bool,
-    /// The web Home Assistant login: its pending login, the env login and the session file (Task 6e-3 adds the
-    /// connection).
+    /// The web Home Assistant login: its pending login, the env login and the session file.
     pub ha: Arc<HaState>,
+    /// The Home Assistant connection task's handle (the same as `ha.connection`): status, events, calls. Its task
+    /// runs once `start_ha` is called (`main`, and the tests that connect).
+    pub ha_client: HaHandle,
 }
 
 /// Room for a user name, a password and a token; nothing on a credential route is bigger.
@@ -57,6 +60,7 @@ impl AppState {
                 _ => (Some(crate::ids::random_hex(16)), true),
             },
         };
+        let ha = HaState::new(None, None);
         AppState {
             setup_token: Arc::new(Mutex::new(token)),
             setup_token_generated: generated,
@@ -65,14 +69,22 @@ impl AppState {
             login_limiter: Arc::new(LoginLimiter::new()),
             pairing: Arc::new(Pairing::new()),
             hub: Arc::default(),
-            ha: Arc::new(HaState::new(None, None)),
+            ha_client: ha.connection.clone(),
+            ha: Arc::new(ha),
         }
     }
 
     /// The Home Assistant side with its data folder and the env login (`main`; tests that log in).
     pub fn with_ha(mut self, ha: HaState) -> AppState {
+        self.ha_client = ha.connection.clone();
         self.ha = Arc::new(ha);
         self
+    }
+
+    /// Starts the Home Assistant connection task (once): it connects now when there is a session file, and after
+    /// every login. Needs a tokio runtime.
+    pub fn start_ha(&self) {
+        crate::ha::client::spawn(self.ha.clone(), self.store.clone(), self.clock.clone());
     }
 }
 

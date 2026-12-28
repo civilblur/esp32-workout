@@ -15,7 +15,7 @@ impl std::error::Error for HaUrlError {}
 
 /// Trims spaces; a bare host gets `http://` and, without a port, `:8123`; the scheme must be http or https; a
 /// trailing `/` is dropped. The result is then read by the HTTP client's own URL parser, so both see the same host:
-/// a login in it (`user:pass@host`), no host, a query, a fragment or a backslash is refused (a login would travel in
+/// a login in it (`user:pass@host`, an empty one too), an empty port, no host, a query, a fragment or a backslash is refused (a login would travel in
 /// every request and could reach a log line).
 pub fn normalize_ha_url(input: &str) -> Result<String, HaUrlError> {
     let text = input.trim_matches([' ', '\t', '\r', '\n']);
@@ -43,6 +43,14 @@ pub fn normalize_ha_url(input: &str) -> Result<String, HaUrlError> {
             }
         }
     };
+    // An `@` in the authority is a login, even an empty one (`http://@h`, `http://:@h`); an empty port (`http://h:`)
+    // is a typo the parser would quietly drop.
+    let authority = url.split_once("://").map_or("", |(_, rest)| {
+        rest.split(['/', '?', '#']).next().unwrap_or("")
+    });
+    if authority.contains('@') || authority.ends_with(':') {
+        return Err(HaUrlError);
+    }
     let parsed = reqwest::Url::parse(&url).map_err(|_| HaUrlError)?;
     let plain = parsed.username().is_empty()
         && parsed.password().is_none()
