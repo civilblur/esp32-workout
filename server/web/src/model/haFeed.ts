@@ -1,6 +1,7 @@
 /**
  * The changes channel's Home Assistant frames as last heard (`protocol/README.md` "Changes channel"): the newest
- * `ha_status` and the newest `ha_state`. `ReplicaProvider` feeds it from its stream; `useHaLive` reads it.
+ * `ha_status` and the newest `ha_state`. `ReplicaProvider` feeds it from its stream, and resets it when the stream is
+ * down (what was heard is no longer live); `useHaLive` reads it.
  */
 import { createContext } from 'react';
 
@@ -23,6 +24,13 @@ export class HaFeed {
   take(message: HaMessage): void {
     this.current =
       message.type === 'ha_status' ? { ...this.current, status: message.status } : { ...this.current, state: message };
+    for (const listener of this.listeners) listener();
+  }
+
+  /** The stream is down: nothing heard counts until it is open again and says (its open snapshot does). */
+  reset(): void {
+    if (this.current.status === null && this.current.state === null) return;
+    this.current = { status: null, state: null };
     for (const listener of this.listeners) listener();
   }
 

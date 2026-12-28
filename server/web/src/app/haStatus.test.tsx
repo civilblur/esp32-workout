@@ -12,11 +12,12 @@ function Shown() {
 }
 
 /** Stands for 6e-7's `useHaLive`: what it feeds the shared status with. */
-const live: { feed?: (s: 'connected' | 'logged_out') => void } = {};
+const live: { feed?: (s: 'connected' | 'connecting' | 'logged_out') => void; reload?: () => Promise<void> } = {};
 function Live() {
   const shared = useSharedHaStatus();
   useEffect(() => {
     live.feed = shared?.setStatus;
+    live.reload = shared?.reload;
   });
   return null;
 }
@@ -83,4 +84,36 @@ test('a live status before the first answer is not dropped: it reads the status'
   expect(ha.status).not.toHaveBeenCalled();
   await act(async () => live.feed!('connected'));
   expect(ha.status).toHaveBeenCalledOnce();
+});
+
+test('a read already on its way when a live status comes does not land over it', async () => {
+  let answer: (reply: ReturnType<typeof status>) => void = () => {};
+  const ha = fakeHa({
+    status: vi
+      .fn()
+      .mockResolvedValueOnce(status({ status: 'connecting' }))
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve))),
+  });
+  render(
+    <AppServicesProvider api={fakeApi()} ha={ha}>
+      <HaStatusProvider>
+        <Live />
+        <Shown />
+      </HaStatusProvider>
+    </AppServicesProvider>,
+  );
+  await act(async () => {});
+  expect(screen.getByText('connecting http://192.168.1.20:8123 anna')).toBeInTheDocument();
+  // A reload (as after LOG IN) is slow; the live connected comes first, then the reload's older answer.
+  let slow: Promise<void> = Promise.resolve();
+  act(() => {
+    slow = live.reload!();
+  });
+  act(() => live.feed!('connected'));
+  expect(screen.getByText('connected http://192.168.1.20:8123 anna')).toBeInTheDocument();
+  await act(async () => {
+    answer(status({ status: 'connecting' }));
+    await slow;
+  });
+  expect(screen.getByText('connected http://192.168.1.20:8123 anna')).toBeInTheDocument();
 });

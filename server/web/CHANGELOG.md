@@ -28,6 +28,10 @@
   screenshots for a visual review; Home Assistant mocked in the page, its own server on port 18793.
 - The media bar's off notices lead to Settings → HOME ASSISTANT (`/settings#home-assistant`, scrolled into view);
   `useHash()` in the router. More music controls takes the arrow keys, Home and End.
+- While the changes channel is down the media bar is off: `HaFeed.reset()` drops the last `ha_status` and `ha_state`
+  (controls disabled, the position no longer counts). The first `ha_status` after the channel opens again reads
+  `GET /api/v1/ha` anew, so a change without a status of its own (such as `env_error`) shows in Settings and the bar;
+  a read on its way when a live status comes no longer lands over it.
 - `SbMediaBar` (composites), `SbAppShell`'s `mediaBar` slot, `SbPageLink.labelHidden` (the chevron alone, the session
   page's way to HOME), icons `previous`, `next`, `pause`, `music`, `bolt` and `volume`.
 - Settings → HOME ASSISTANT (`WebSettings.dc.html`, plan 6e): the server's own Home Assistant login (STATUS, URL,

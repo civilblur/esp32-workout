@@ -313,6 +313,44 @@ describe('what it shows', () => {
   });
 });
 
+describe('the changes channel lost', () => {
+  test('the bar is off: its live state dropped, its controls disabled', async () => {
+    const { send } = await open('/');
+    send(connected);
+    send(midnightCity);
+    expect(within(bar()!).getByRole('button', { name: words.next })).toBeEnabled();
+    act(() => FakeSocket.last().drop());
+    expect(within(bar()!).queryByText('Midnight City')).toBeNull();
+    expect(within(bar()!).getByRole('button', { name: words.next })).toBeDisabled();
+    // No position any more: nothing counts on.
+    expect(within(bar()!).getByRole('button', { name: words.play })).toBeDisabled();
+    expect(within(bar()!).queryByRole('button', { name: words.pauseAt('2:14', '4:03') })).toBeNull();
+  });
+
+  test("a change of env_error alone shows once the stream opens again, read once", async () => {
+    let reply = status({ status: 'logged_out', from_env: true, env_error: null });
+    const ha = fakeHa({ status: vi.fn(() => Promise.resolve(reply)) });
+    const { send } = await open('/', { ha });
+    send({ type: 'ha_status', status: 'logged_out' });
+    await act(async () => {});
+    expect(within(bar()!).getByRole('link', { name: words.logInFirst })).toBeInTheDocument();
+    // The server's own login is refused at a restart: the status stays logged_out, so no ha_status frame says it.
+    reply = status({ status: 'logged_out', from_env: true, env_error: 'wrong_login' });
+    act(() => FakeSocket.last().drop());
+    act(() => window.dispatchEvent(new Event('online')));
+    const socket = FakeSocket.last();
+    act(() => socket.open());
+    const before = vi.mocked(ha.status).mock.calls.length;
+    await act(async () => socket.send({ type: 'ha_status', status: 'logged_out' }));
+    expect(within(bar()!).getByRole('link', { name: words.envRefused })).toBeInTheDocument();
+    expect(ha.status).toHaveBeenCalledTimes(before + 1);
+    // Not read again by itself, nor by a later frame of the same stream.
+    await act(async () => {});
+    await act(async () => socket.send({ type: 'ha_status', status: 'logged_out' }));
+    expect(ha.status).toHaveBeenCalledTimes(before + 1);
+  });
+});
+
 describe('trigger buttons', () => {
   test('a tap runs it: Sending…, then Done', async () => {
     let answer: () => void = () => {};

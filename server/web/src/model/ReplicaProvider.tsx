@@ -103,10 +103,16 @@ export function ReplicaProvider({ replica, children }: { replica: Replica; child
 
   // The provider is there only while logged in, and so is the stream.
   useEffect(() => {
-    const close = followChanges(replica, pull, setLive, (message) => haFeed.take(message));
+    const onLive = (open: boolean) => {
+      setLive(open);
+      // Home Assistant as last heard is not live any more: the media bar goes off, its position stops.
+      if (!open) haFeed.reset();
+    };
+    const close = followChanges(replica, pull, onLive, (message) => haFeed.take(message));
     return () => {
       close();
       setLive(false);
+      haFeed.reset();
     };
   }, [replica, pull, haFeed]);
 

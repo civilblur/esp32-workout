@@ -162,3 +162,17 @@ test('the status alone does not redraw with the position each second', async () 
   act(() => vi.advanceTimersByTime(3000));
   expect(renders()).toBe(before);
 });
+
+test('the changes channel lost: no status, no player, and the position no longer counts', async () => {
+  const { hook, send, renders } = await live();
+  send({ type: 'ha_status', status: 'connected' });
+  send(playing());
+  expect(hook.result.current.status).toBe('connected');
+  expect(hook.result.current.player?.positionS).toBe(104);
+  act(() => FakeSocket.last().drop());
+  expect(hook.result.current.status).toBeNull();
+  expect(hook.result.current.player).toBeNull();
+  const before = renders();
+  act(() => vi.advanceTimersByTime(3000));
+  expect(renders()).toBe(before);
+});

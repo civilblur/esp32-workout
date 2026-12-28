@@ -4,7 +4,9 @@
  * `useHaStatus()` reads it when its user mounts and gives `reload` for after a login, a code or a logout. Under an
  * `HaStatusProvider` every user shares one status, and `HaStatusFeed` under it lays the changes channel's `ha_status`
  * messages (`useHaLiveStatus`) over it with `setStatus`: the app's frame mounts both, so Settings and the media bar go live
- * together. Without a provider (Settings alone, in its tests) the user keeps its own.
+ * together. The first `ha_status` after the stream opens again reads the whole status instead: what changed while it
+ * was down without a status of its own (such as `env_error`) shows. Without a provider (Settings alone, in its tests) the
+ * user keeps its own.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -55,6 +57,8 @@ function useHaStatusState(): HaStatusState {
         return;
       }
       const gone = status === 'logged_out' && !held.from_env;
+      // Newer than any read on its way: that one's answer doesn't land over it.
+      newest.current++;
       setState((now) =>
         now.reply ? { ...now, reply: { ...now.reply, status, ...(gone && { url: null, username: null }) } } : now,
       );
@@ -86,13 +90,32 @@ export function useHaStatus(): HaStatusState {
 /** The provider's status, for what feeds it (`useHaLive`); `null` without a provider. */
 export const useSharedHaStatus = (): HaStatusState | null => useContext(Context);
 
-/** Lays each `ha_status` of the changes channel over the provider's status. Renders nothing. */
+/**
+ * Lays each `ha_status` of the changes channel over the provider's status. The first after the stream opens again (the
+ * live status went back to `null` while it was down) reads it all instead; the first after the app opens needn't, as
+ * every user reads it when it mounts. Renders nothing.
+ */
 export function HaStatusFeed(): null {
   // Not `useHaLive`: that one redraws each second while the player plays.
   const status = useHaLiveStatus();
-  const setStatus = useSharedHaStatus()?.setStatus;
+  const shared = useSharedHaStatus();
+  const setStatus = shared?.setStatus;
+  const reload = shared?.reload;
+  /** A status was heard, then the stream went down: the next status is the first of a stream opened again. */
+  const heard = useRef(false);
+  const again = useRef(false);
   useEffect(() => {
-    if (status !== null) setStatus?.(status);
-  }, [status, setStatus]);
+    if (status === null) {
+      again.current = heard.current;
+      return;
+    }
+    heard.current = true;
+    if (again.current) {
+      again.current = false;
+      void reload?.();
+      return;
+    }
+    setStatus?.(status);
+  }, [status, setStatus, reload]);
   return null;
 }
