@@ -33,14 +33,15 @@ It shows what it is told: the app wires it to Home Assistant (`src/app/MediaBar.
 
 - What goes beside the song, in this order (RESPONSIVE.md "Media bar"): the workout music trigger button
   (`workoutMusic`), volume, the other trigger buttons; shown ones keep their order. Wide (from 900 px of the shell):
-  every one that fits with its label, the song keeping 8rem, and volume. Medium: the workout music one with its
+  every one that fits with its label, the song keeping room for the widest of `statusTexts` on one line (at least
+  8rem; a trigger that would leave it less goes into ⋯), and volume. Medium: the workout music one with its
   label; volume and the others in ⋯. Phone: the workout music one as its glyph alone (named by its label). Each
-  trigger button's width is measured as drawn, hidden (the `measure` part, again once the font has loaded), before the
-  first paint; until then it is estimated from its characters (`FIT` in `layOut.ts`). A drawn bar still wider than
+  trigger button's and status line's width is measured as drawn, hidden (the `measure` part, again once the font has
+  loaded), before the first paint; until then it is estimated from its characters (`FIT` in `layOut.ts`). A drawn bar still wider than
   its room moves one more into ⋯ until it fits.
 - `isAvailable` false (no media player, or it can't be driven): the transport and volume are off and play has no
-  ring. `disabled` (Home Assistant away): every control is off, the trigger buttons and ⋯ too; on a phone `notice`
-  takes the transport's room.
+  ring. `disabled` (Home Assistant away): every control is off and ⋯ too; the trigger buttons leave the bar, so
+  `notice` takes their room on one line, and on a phone the transport's room too.
 - `notice` and `noticeHref`: why the bar is off, in the song's place, as an accent link (through the shell's
   `onNavigate`). `status`: what stands in the song's two lines for a while, a trigger tap's outcome (`tone`
   `warning` for the "not run" line); it goes before `notice`, as the trigger buttons still run with no media player.

@@ -21,6 +21,8 @@ const words = copy.mediaBar;
 /** GLOSSARY "Trigger tap": Done shows 2 s, why it failed 4 s; a 503 keeps the bar unreachable as long. */
 const DONE_MS = 2000;
 const FAILED_MS = 4000;
+/** Every line a trigger tap may show under its label: the bar keeps the song room for the widest on one line. */
+const STATUS_TEXTS = [words.sending, words.done, words.notRun, words.logInFirst, words.serverAway];
 
 /** A position as m:ss. */
 export function clock(seconds: number): string {
@@ -115,8 +117,16 @@ export function MediaBar() {
       : known
         ? words.playAt(clock(positionS), clock(durationS))
         : words.play;
-  const title = player?.title ?? chosen?.name ?? '';
-  const artist = player?.title ? (player.artist ?? '') : player ? (copy.homeAssistant.states[player.state] ?? '') : '';
+  // Connecting: why every control is off, first, over the chosen player's name.
+  const connecting = status === 'connecting';
+  const title = connecting ? words.connecting : (player?.title ?? chosen?.name ?? '');
+  const artist = connecting
+    ? (chosen?.name ?? '')
+    : player?.title
+      ? (player.artist ?? '')
+      : player
+        ? (copy.homeAssistant.states[player.state] ?? '')
+        : '';
 
   const send = (action: HaAction, label: string, key: string | null) => {
     if (key !== null) {
@@ -186,6 +196,7 @@ export function MediaBar() {
       volumeLabel={words.volume}
       volumeUnit={copy.homeAssistant.percent}
       menuLabel={words.more}
+      statusTexts={STATUS_TEXTS}
       triggers={triggers.map((t) => ({
         key: t.id,
         label: t.label,

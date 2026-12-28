@@ -5,6 +5,8 @@ export const POPOVER_GAP_PX = 4;
 export const POPOVER_EDGE_PX = 8;
 /** Eight 44 px rows and the 1 px lines: taller, it scrolls. */
 export const POPOVER_MAX_PX = 8 * 44 + 2;
+/** Two 44 px rows: with this much room for rows under the field, it opens down and its rows scroll. */
+export const POPOVER_MIN_ROWS_PX = 2 * 44;
 /** 14rem: a narrow field's popover still has room for its words. */
 export const POPOVER_MIN_WIDTH_PX = 224;
 
@@ -24,10 +26,15 @@ interface Box {
   width: number;
 }
 
-/** The content box a field is in (the closest `data-bounds`), from the window's left: the popover stays inside. */
+/**
+ * Where the popover may go, from the window's top left: across, the content box a field is in (the closest
+ * `data-bounds`); up and down, the field's scroller (so not over a bar under it, the media bar).
+ */
 export interface SbPopoverBounds {
-  left: number;
-  right: number;
+  left?: number;
+  right?: number;
+  top?: number;
+  bottom?: number;
 }
 
 /**
@@ -44,9 +51,11 @@ export function placePopover(
   bounds?: SbPopoverBounds,
 ): SbPopoverPlace {
   const want = Math.min(wantPx, POPOVER_MAX_PX) + extraPx;
-  const below = view.height - field.bottom - POPOVER_GAP_PX - POPOVER_EDGE_PX;
-  const above = field.top - POPOVER_GAP_PX - POPOVER_EDGE_PX;
-  const down = below >= want || below >= above;
+  const below = Math.min(view.height, bounds?.bottom ?? view.height) - field.bottom - POPOVER_GAP_PX - POPOVER_EDGE_PX;
+  const above = field.top - Math.max(0, bounds?.top ?? 0) - POPOVER_GAP_PX - POPOVER_EDGE_PX;
+  // Down where it fits, or where two rows do and the rest scroll (over the field it would hide its label), else
+  // where there is more room.
+  const down = below >= want || below - extraPx >= Math.min(POPOVER_MIN_ROWS_PX, wantPx) || below >= above;
   // Inside the window, and inside the panel where the field is in one.
   const start = Math.max(POPOVER_EDGE_PX, bounds?.left ?? 0);
   const end = Math.min(view.width - POPOVER_EDGE_PX, bounds?.right ?? view.width);

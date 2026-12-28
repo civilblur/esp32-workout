@@ -557,6 +557,8 @@ export const copy = {
     removeTrigger: (label: string) => `Remove ${label}`,
     /** Under RUNS of a new row with a label but nothing to run: SAVE writes it once it runs something. */
     chooseToSave: 'Choose what it runs to save it.',
+    /** RUNS of a row that runs nothing yet. */
+    choosePlaceholder: 'Choose…',
     addTrigger: 'ADD TRIGGER BUTTON',
     autoWorkoutMusic: 'Play workout music when a session starts',
   },
@@ -575,6 +577,8 @@ export const copy = {
     /** A trigger tap (GLOSSARY "Trigger tap"), in the song's two lines under the button's label. */
     sending: 'Sending…',
     done: 'Done',
+    /** In the song's first line while Home Assistant is connecting (GLOSSARY "Home Assistant status"). */
+    connecting: 'Connecting…',
     notRun: "Home Assistant couldn't run it",
     /** The off notices, links to Settings → HOME ASSISTANT. */
     cantReach: "Can't reach Home Assistant",

@@ -292,7 +292,16 @@ describe('what it shows', () => {
     const { send } = await open('/', { ha: fakeHa({ status: vi.fn(() => Promise.resolve(status({ status: 'logged_out' }))) }) });
     send({ type: 'ha_status', status: 'logged_out' });
     expect(within(bar()!).getByRole('link', { name: words.logInFirst })).toHaveAttribute('href', '/settings#home-assistant');
-    expect(within(bar()!).getByRole('button', { name: 'Workout music' })).toBeDisabled();
+    // Off, the trigger buttons leave the bar: the notice takes their room.
+    expect(within(bar()!).queryByRole('button', { name: 'Workout music' })).toBeNull();
+  });
+
+  test('connecting: "Connecting…" first, over the chosen player, every control off', async () => {
+    const { send } = await open('/', { ha: fakeHa({ status: vi.fn(() => Promise.resolve(status({ status: 'connecting' }))) }) });
+    send({ type: 'ha_status', status: 'connecting' });
+    expect(within(bar()!).getByText(words.connecting)).toHaveAttribute('data-part', 'title');
+    expect(within(bar()!).getByText('Living room speaker')).toHaveAttribute('data-part', 'description');
+    expect(within(bar()!).getByRole('button', { name: words.play })).toBeDisabled();
   });
 
   test("the server's own login refused: says so", async () => {
@@ -406,7 +415,8 @@ describe('trigger buttons', () => {
     send(midnightCity);
     await user.click(within(bar()!).getByRole('button', { name: 'Workout music' }));
     expect(within(bar()!).getByRole('link', { name: words.cantReach })).toBeInTheDocument();
-    expect(within(bar()!).getByRole('button', { name: 'Shuffle playlist' })).toBeDisabled();
+    // Off, the trigger buttons leave the bar for the notice.
+    expect(within(bar()!).queryByRole('button', { name: 'Shuffle playlist' })).toBeNull();
   });
 
   test('Home Assistant took it and could not run it: the "not run" line in warn, the button outlined', async () => {

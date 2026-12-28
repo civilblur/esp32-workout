@@ -275,12 +275,15 @@ test('no player: transport and volume off, play without its ring; the triggers s
   expect(navigate).toHaveBeenCalledWith('/settings', expect.anything());
 });
 
-test('disabled (Home Assistant away): every control off, the notice in the song’s place', () => {
+test('disabled (Home Assistant away): every control off, the notice in the song’s place and the triggers’ room', () => {
   setTestWidth(1280);
   bar({ disabled: true, isAvailable: false, notice: "Can't reach Home Assistant", noticeHref: '/settings' });
-  for (const name of ['Previous track', 'Next track', 'Shuffle playlist', 'Workout music']) {
-    expect(button(name)).toBeDisabled();
+  for (const name of ['Previous track', 'Next track']) expect(button(name)).toBeDisabled();
+  // The trigger buttons leave the bar while off, so the notice keeps one line; ⋯ only where it shows when on.
+  for (const name of ['Shuffle playlist', 'Workout music']) {
+    expect(within(region()).queryByRole('button', { name })).toBeNull();
   }
+  expect(more()).toBeNull();
   expect(screen.getByRole('link', { name: "Can't reach Home Assistant" })).toHaveAttribute('href', '/settings');
   expect(within(region()).queryByText('Midnight City')).toBeNull();
   expect(within(region()).queryByText('45 %')).toBeNull();
@@ -374,6 +377,35 @@ describe('what fits beside the song', () => {
     expect(within(region()).queryByRole('button', { name: 'Lights down' })).toBeNull();
     // The measured copies are hidden from the read-out.
     expect(document.querySelector('[data-part="measure"]')).toHaveAttribute('aria-hidden', 'true');
+    rect.mockRestore();
+  });
+
+  test('the song keeps room for the widest status line: a trigger that would leave it less goes into ⋯', () => {
+    const drawn = new Map([
+      ['Shuffle playlist', 217],
+      ['Workout music', 197],
+    ]);
+    const shown = (songPx: number) =>
+      [...layOut(sample, true, 1008, drawn, 0, songPx).shown].map((t) => t.label).sort();
+    // 8rem: both fit (round 1); "Home Assistant couldn't run it" at 214 px: SHUFFLE PLAYLIST goes into ⋯.
+    expect(shown(0)).toEqual(['Shuffle playlist', 'Workout music']);
+    expect(shown(214)).toEqual(['Workout music']);
+  });
+
+  test('the bar measures its status lines, drawn hidden on one line, and keeps the song that room', async () => {
+    setTestWidth(1008);
+    const drawn: Record<string, number> = { 'Shuffle playlist': 217, 'Workout music': 197 };
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const width =
+        this.dataset.part === 'status-text' ? (this.dataset.text === 'Not run' ? 214 : 40) : (drawn[this.dataset.label ?? ''] ?? 0);
+      return { width, height: 44, top: 0, left: 0, right: width, bottom: 44, x: 0, y: 0, toJSON: () => ({}) };
+    });
+    bar({ statusTexts: ['Done', 'Not run'] });
+    await waitFor(() => expect(more()).toBeInTheDocument());
+    expect(within(region()).queryByRole('button', { name: 'Shuffle playlist' })).toBeNull();
+    expect(within(region()).getByRole('button', { name: 'Workout music' })).toBeInTheDocument();
+    // Drawn from an attribute: no second match for the words on the page.
+    expect(region()).not.toHaveTextContent('Not run');
     rect.mockRestore();
   });
 

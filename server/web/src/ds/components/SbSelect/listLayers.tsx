@@ -55,18 +55,32 @@ function refocusAfterPress(field: HTMLElement) {
 }
 
 /**
- * The content box of the closest box marked `data-bounds` around the field (SbCard's body): a popover wider than the
- * field stays inside it.
+ * Across, the content box of the closest box marked `data-bounds` around the field (SbCard's body): a popover wider
+ * than the field stays inside it. Up and down, the closest scroller around the field: the popover stays over it, not
+ * over a bar beside it (the media bar under the page).
  */
 function boundsOf(field: HTMLElement | null): SbPopoverBounds | undefined {
-  const panel = field?.closest<HTMLElement>('[data-bounds]');
-  if (!panel) return undefined;
-  const box = panel.getBoundingClientRect();
-  if (box.width === 0) return undefined;
-  const style = getComputedStyle(panel);
-  const inset = (side: 'Left' | 'Right') =>
-    (parseFloat(style[`padding${side}`]) || 0) + (parseFloat(style[`border${side}Width`]) || 0);
-  return { left: box.left + inset('Left'), right: box.right - inset('Right') };
+  if (!field) return undefined;
+  const bounds: SbPopoverBounds = {};
+  const panel = field.closest<HTMLElement>('[data-bounds]');
+  const box = panel?.getBoundingClientRect();
+  if (panel && box && box.width > 0) {
+    const style = getComputedStyle(panel);
+    const inset = (side: 'Left' | 'Right') =>
+      (parseFloat(style[`padding${side}`]) || 0) + (parseFloat(style[`border${side}Width`]) || 0);
+    bounds.left = box.left + inset('Left');
+    bounds.right = box.right - inset('Right');
+  }
+  for (let at = field.parentElement; at; at = at.parentElement) {
+    if (!/^(auto|scroll)$/.test(getComputedStyle(at).overflowY)) continue;
+    const scroller = at.getBoundingClientRect();
+    if (scroller.height > 0) {
+      bounds.top = scroller.top;
+      bounds.bottom = scroller.bottom;
+    }
+    break;
+  }
+  return bounds;
 }
 
 /** Under the field in the top layer (so no scroller or layer cuts it), placed by the field, kept there while open. */

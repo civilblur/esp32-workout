@@ -517,9 +517,13 @@ describe('placePopover', () => {
       maxHeight: POPOVER_MAX_PX,
     });
   });
-  test('over it where there is more room above', () => {
-    expect(placePopover({ top: 600, bottom: 644, left: 300, width: 400 }, view, 300)).toEqual({
-      bottom: 204,
+  test('over it where not even two rows fit under it and there is more room above', () => {
+    // 144 px under it: two rows fit, so it stays under and scrolls.
+    expect(placePopover({ top: 600, bottom: 644, left: 300, width: 400 }, view, 300)).toEqual(
+      expect.objectContaining({ top: 648, maxHeight: 144 }),
+    );
+    expect(placePopover({ top: 680, bottom: 724, left: 300, width: 400 }, view, 300)).toEqual({
+      bottom: 124,
       left: 300,
       width: 400,
       maxHeight: POPOVER_MAX_PX,
@@ -527,9 +531,17 @@ describe('placePopover', () => {
   });
   test('the search field, segments and notice count: they choose the side and leave the rows the rest', () => {
     const field = { top: 500, bottom: 544, left: 300, width: 400 };
-    // 200 px of rows fit under it (244 px of room); with 110 px of head and notice they don't, and above has more.
+    // 200 px of rows fit under it (244 px of room); with 110 px of head and notice they don't, but two rows do: it
+    // stays under the field (over it, it would hide the field's label) and the rows scroll in the 134 px left.
     expect(placePopover(field, view, 200)).toEqual(expect.objectContaining({ top: 548 }));
-    expect(placePopover(field, view, 200, 0, 110)).toEqual({ bottom: 304, left: 300, width: 400, maxHeight: POPOVER_MAX_PX });
+    expect(placePopover(field, view, 200, 0, 110)).toEqual({ top: 548, left: 300, width: 400, maxHeight: 134 });
+    // Not even two rows under it (94 px of room): over it, where there is more.
+    expect(placePopover({ ...field, top: 650, bottom: 694 }, view, 200, 0, 110)).toEqual({
+      bottom: 154,
+      left: 300,
+      width: 400,
+      maxHeight: POPOVER_MAX_PX,
+    });
     // Under it still (above has less room): the rows get what the head and notice leave.
     expect(placePopover({ top: 40, bottom: 84, left: 300, width: 400 }, { width: 1280, height: 400 }, 200, 0, 110)).toEqual(
       { top: 88, left: 300, width: 400, maxHeight: 194 },
@@ -552,6 +564,13 @@ describe('placePopover', () => {
     );
     // Never narrower than its field, nor wider than the panel.
     expect(placePopover(field, view, 200, 900, 0, panel)).toEqual(expect.objectContaining({ left: 277, width: 591 }));
+  });
+  test("up and down, the field's scroller bounds it: at 1024 it opens down, clear of the media bar, its rows scrolling", () => {
+    // 1024 × 768: MEDIA PLAYER at 414–458, the page's scroller ends at the media bar (704); 5 rows want 290 px, the
+    // search field and segments 116.
+    const field = { top: 414, bottom: 458, left: 145, width: 475 };
+    const place = placePopover(field, { width: 1024, height: 768 }, 290, 0, 116, { top: 84, bottom: 704 });
+    expect(place).toEqual(expect.objectContaining({ top: 462, maxHeight: 704 - 8 - 462 - 116 }));
   });
   test('as tall as the room, at least 14rem wide, inside the window', () => {
     expect(placePopover({ top: 100, bottom: 144, left: 1200, width: 60 }, { width: 1280, height: 400 }, 600)).toEqual({

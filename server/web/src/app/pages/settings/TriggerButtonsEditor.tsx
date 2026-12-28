@@ -4,7 +4,7 @@
  * × (the hidden flag on SAVE). ADD TRIGGER BUTTON adds an empty row; "Play workout music when a session starts" is the
  * `ha_settings` record's.
  */
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
 import { SbBox, SbButton, SbCheckbox, SbField, SbIconButton, SbRadio, SbText, useSbWidth } from '../../../ds';
 import type { TriggerButton } from '../../../model/records';
@@ -122,6 +122,13 @@ interface RowProps {
 
 function Row({ row, phone, runsName, waiting, list, on, onRetry, onChange, onWorkoutMusic, onRemove }: RowProps) {
   const subject = row.label.trim() || words.newTrigger;
+  const hintId = useId();
+  // Under the row (LABEL and RUNS), not under RUNS alone: the row's controls stay on one line.
+  const hint = waiting && (
+    <SbText id={hintId} variant="body" tone="description" className={phone ? undefined : 'col-span-2'}>
+      {words.chooseToSave}
+    </SbText>
+  );
   const label = (
     <SbField label={words.labelOf(subject)} labelHidden>
       <SbField.Input
@@ -144,7 +151,8 @@ function Row({ row, phone, runsName, waiting, list, on, onRetry, onChange, onWor
       onChange={(choice) =>
         choice && onChange({ entityId: choice.entityId, name: choice.name, previousName: runsName || undefined })
       }
-      description={waiting ? words.chooseToSave : undefined}
+      placeholder={words.choosePlaceholder}
+      describedBy={waiting ? hintId : undefined}
       list={list}
       on={on}
       onRetry={onRetry}
@@ -169,6 +177,7 @@ function Row({ row, phone, runsName, waiting, list, on, onRetry, onChange, onWor
         <SbBox direction="column" gap="xs" className="min-w-0 grow">
           <Captioned text={words.label}>{label}</Captioned>
           <Captioned text={words.runs}>{runs}</Captioned>
+          {hint}
           <SbBox direction="row" align="center" gap="xs">
             {radio}
             <SbText variant="label" tone={row.workoutMusic ? 'accent' : 'description'} aria-hidden>
@@ -181,11 +190,13 @@ function Row({ row, phone, runsName, waiting, list, on, onRetry, onChange, onWor
     );
   }
   return (
-    <SbBox as="li" className={`grid min-h-[64px] items-center border-b border-sb-outline ${COLUMNS}`}>
+    // Top-aligned: every control on the row's first line, the hint (if any) on a second one.
+    <SbBox as="li" className={`grid items-start border-b border-sb-outline py-[10px] ${COLUMNS}`}>
       {label}
       {runs}
       <SbBox>{radio}</SbBox>
       {remove}
+      {hint}
     </SbBox>
   );
 }

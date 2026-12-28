@@ -60,6 +60,8 @@ export interface SbSelectProps extends Omit<
   noticeActionLabel?: string;
   /** The notice's button was pressed. @default undefined */
   onNoticeAction?: () => void;
+  /** Shown dim in the field while no option is chosen. @default undefined */
+  placeholder?: string;
 }
 
 /** Letters typed this close together search as one word. */
@@ -115,6 +117,7 @@ export function SbSelect({
   noticeTone = 'description',
   noticeActionLabel,
   onNoticeAction,
+  placeholder,
   ...rest
 }: SbSelectProps) {
   const field = useSbField();
@@ -331,9 +334,15 @@ export function SbSelect({
             {chosen.start}
           </span>
         )}
-        <SbText variant="body" tone="inherit" truncate data-part="value" className="grow">
-          {chosen?.label ?? ''}
-        </SbText>
+        {chosen || placeholder === undefined ? (
+          <SbText variant="body" tone="inherit" truncate data-part="value" className="grow">
+            {chosen?.label ?? ''}
+          </SbText>
+        ) : (
+          <SbText variant="body" tone="description" truncate data-part="placeholder" className="grow">
+            {placeholder}
+          </SbText>
+        )}
         <SbIcon name="chevronDown" size="sm" data-part="chevron" />
       </button>
       {name !== undefined && <input type="hidden" name={name} value={value} />}

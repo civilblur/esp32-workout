@@ -68,6 +68,9 @@ export interface SbMediaBarProps extends Omit<HTMLAttributes<HTMLDivElement>, 't
   menuLabel: string;
   /** The trigger buttons in their order. @default [] */
   triggers?: SbMediaBarTrigger[];
+  /** The lines `status` may show: on a wide bar the song keeps room for the widest on one line, and a trigger button
+   * that would leave it less goes into ⋯. @default [] */
+  statusTexts?: string[];
   /** A trigger button was tapped, in the bar or in the menu. @default undefined */
   onTriggerClick?: (key: string) => void;
   /** Home Assistant away: every control is off, the trigger buttons and ⋯ too; on a phone `notice` takes the
@@ -110,6 +113,7 @@ export function SbMediaBar({
   volumeUnit,
   menuLabel,
   triggers = [],
+  statusTexts = [],
   onTriggerClick,
   disabled = false,
   notice,
@@ -130,9 +134,11 @@ export function SbMediaBar({
   const volumeLabelId = useId();
   const [asked, setAsked] = useState(false);
 
-  const { shown, volumeInBar } = useBarLayout(root, measure, triggers, width === 'wide');
+  const { shown, volumeInBar } = useBarLayout(root, measure, triggers, width === 'wide', statusTexts);
+  const hasMenu = triggers.some((t) => !shown.has(t)) || !volumeInBar;
+  // Off, the trigger buttons leave the bar: `notice` takes their room, on one line (as a phone's takes the transport's).
+  const inBar = triggers.filter((t) => shown.has(t) && !disabled);
   const inMenu = triggers.filter((t) => !shown.has(t));
-  const hasMenu = inMenu.length > 0 || !volumeInBar;
   const open = asked && hasMenu && !disabled;
   const live = isAvailable && !disabled;
   // A phone with Home Assistant away: the notice takes the transport's room (the narrowest width's exception).
@@ -292,29 +298,26 @@ export function SbMediaBar({
       <div data-part="song" role="status">
         {song}
       </div>
-      {triggers
-        .filter((t) => shown.has(t))
-        .map((trigger) => (
-          <button
-            key={trigger.key}
-            type="button"
-            data-part="trigger"
-            data-glyph-only={phone || undefined}
-            data-failed={trigger.failed || undefined}
-            className="sb-state-layer"
-            aria-label={phone ? trigger.label : undefined}
-            aria-busy={trigger.busy || undefined}
-            disabled={disabled}
-            onClick={tap(trigger, false)}
-          >
-            <SbIcon name={trigger.workoutMusic ? 'music' : 'bolt'} />
-            {!phone && (
-              <SbText variant="label" size="sm" tone="inherit">
-                {trigger.label}
-              </SbText>
-            )}
-          </button>
-        ))}
+      {inBar.map((trigger) => (
+        <button
+          key={trigger.key}
+          type="button"
+          data-part="trigger"
+          data-glyph-only={phone || undefined}
+          data-failed={trigger.failed || undefined}
+          className="sb-state-layer"
+          aria-label={phone ? trigger.label : undefined}
+          aria-busy={trigger.busy || undefined}
+          onClick={tap(trigger, false)}
+        >
+          <SbIcon name={trigger.workoutMusic ? 'music' : 'bolt'} />
+          {!phone && (
+            <SbText variant="label" size="sm" tone="inherit">
+              {trigger.label}
+            </SbText>
+          )}
+        </button>
+      ))}
       {volumeInBar && (
         <Volume
           pct={volumePct}
@@ -351,6 +354,12 @@ export function SbMediaBar({
                 {trigger.label}
               </SbText>
             </span>
+          ))}
+          {/* Drawn from `data-text` by the style sheet: the words are no text of the page (no second match for them). */}
+          {statusTexts.map((text) => (
+            <SbText key={text} variant="body" data-part="status-text" data-text={text}>
+              {null}
+            </SbText>
           ))}
         </div>
       )}

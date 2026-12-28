@@ -5,7 +5,7 @@
  */
 import { useState, type FormEvent } from 'react';
 
-import { SbBox, SbButton, SbConfirm, SbField, SbText } from '../../../ds';
+import { SbBox, SbButton, SbConfirm, SbField, SbText, useSbWidth } from '../../../ds';
 import type { HaStatusReply } from '../../../api/types';
 import { useHaApi } from '../../context';
 import { copy } from '../../copy';
@@ -43,6 +43,7 @@ function StatusReadout({ status }: { status: HaStatusReply['status'] }) {
 
 export function HaLogin({ state }: { state: HaStatusState }) {
   const ha = useHaApi();
+  const phone = useSbWidth() === 'phone';
   const { reply } = state;
   const [step, setStep] = useState<'form' | 'code'>('form');
   const [url, setUrl] = useState('');
@@ -144,26 +145,42 @@ export function HaLogin({ state }: { state: HaStatusState }) {
 
   if (reply.from_env || loggedIn) {
     const refusal = reply.env_error ? envRefusal(reply.env_error) : null;
+    const logOutButton = !reply.from_env && (
+      <SbBox className="ms-auto shrink-0">
+        <SbButton
+          label={words.logOut}
+          aria-haspopup="dialog"
+          onClick={() => {
+            setLogoutProblem(null);
+            setAsking(true);
+          }}
+        />
+      </SbBox>
+    );
+    const username = reply.username && <Readout label={words.username} value={reply.username} />;
     return (
       <SbBox direction="column" gap="sm">
         {stale}
-        <SbBox direction="row" wrap align="end" gap="md" className="gap-x-sb-xl">
-          <StatusReadout status={reply.status} />
-          {reply.url && <Readout label={words.url} value={reply.url} />}
-          {reply.username && <Readout label={words.username} value={reply.username} />}
-          {!reply.from_env && (
-            <SbBox className="ms-auto">
-              <SbButton
-                label={words.logOut}
-                aria-haspopup="dialog"
-                onClick={() => {
-                  setLogoutProblem(null);
-                  setAsking(true);
-                }}
-              />
-            </SbBox>
-          )}
-        </SbBox>
+        {phone ? (
+          // One layout at 390 whatever the state: STATUS, URL (wrapped anywhere), then USER NAME with LOG OUT.
+          <SbBox direction="column" gap="md">
+            <StatusReadout status={reply.status} />
+            {reply.url && <Readout label={words.url} value={reply.url} />}
+            {(username || logOutButton) && (
+              <SbBox direction="row" align="end" gap="md">
+                {username}
+                {logOutButton}
+              </SbBox>
+            )}
+          </SbBox>
+        ) : (
+          <SbBox direction="row" wrap align="end" gap="md" className="gap-x-sb-xl">
+            <StatusReadout status={reply.status} />
+            {reply.url && <Readout label={words.url} value={reply.url} />}
+            {username}
+            {logOutButton}
+          </SbBox>
+        )}
         {reply.from_env && !refusal && (
           <SbText variant="body" tone="description">
             {words.envLine}

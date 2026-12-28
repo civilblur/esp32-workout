@@ -256,6 +256,13 @@ async function scrollTo(target: Locator, block: 'start' | 'center' | 'end' = 'st
   await target.evaluate((element, at) => element.scrollIntoView({ block: at, behavior: 'instant' }), block);
 }
 
+/** How many lines an element's text takes (its text's line boxes). */
+function lineCount(element: Element): number {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  return new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size;
+}
+
 /** The dark theme pass: at 390 and 1280 only. */
 const darkWidths = [390, 1280];
 
@@ -281,6 +288,8 @@ test.describe('Settings → HOME ASSISTANT', () => {
     else await page.goto('/settings#home-assistant');
     await expect(section(page).getByRole('heading', { name: words.title })).toBeVisible();
   }
+
+  const mediaBar = (page: Page) => page.getByRole('region', { name: bar.label, exact: true });
 
   /** A shot with the section's top in view: STATUS, URL, LOG OUT or the form, UPDATE LISTS, the env line. */
   async function topShot(page: Page, state: string) {
@@ -347,7 +356,16 @@ test.describe('Settings → HOME ASSISTANT', () => {
   test('connecting', async ({ page }) => {
     await open(page, reply({ status: 'connecting' }));
     await expect(section(page).getByText(words.statuses.connecting)).toBeVisible();
+    // The bar (where it shows here) says why its controls are off.
+    if (await mediaBar(page).isVisible()) await expect(mediaBar(page).getByText(bar.connecting)).toBeVisible();
     await topShot(page, 'connecting');
+  });
+
+  test('a long URL wraps inside the card, at every width', async ({ page }) => {
+    await open(page, reply({ status: 'unreachable', url: 'http://homeassistant-in-the-basement.example.internal:8123' }));
+    await expect(section(page).getByText(words.statuses.unreachable)).toBeVisible();
+    expect(await section(page).evaluate((card) => card.scrollWidth <= card.clientWidth)).toBe(true);
+    await topShot(page, 'long-url');
   });
 
   test('connected: STATUS and the pickers, MEDIA PLAYER open', async ({ page }) => {
@@ -358,6 +376,13 @@ test.describe('Settings → HOME ASSISTANT', () => {
     await section(page).getByRole('combobox', { name: words.mediaPlayer }).click();
     await expect(page.getByRole('option', { name: /Bedroom speaker/ })).toBeVisible();
     if (width() >= 600) {
+      // Never over its own field's label (1024 opened it upward over MEDIA PLAYER and the page title), nor over the bar.
+      const list = (await page.locator('[data-part="popover"]').boundingBox())!;
+      const caption = (await section(page).getByText(words.mediaPlayer, { exact: true }).boundingBox())!;
+      expect(list.y >= caption.y + caption.height || list.y + list.height <= caption.y).toBe(true);
+      if (await mediaBar(page).isVisible()) {
+        expect(list.y + list.height).toBeLessThanOrEqual((await mediaBar(page).boundingBox())!.y);
+      }
       // A popover (not the phone's sheet): inside the card's content box. MEDIA PLAYER is in the right column (or the
       // only one), so the field's right edge is that box's: the popover ends there or inside it.
       const popover = (await page.locator('[data-part="popover"]').boundingBox())!;
@@ -383,6 +408,11 @@ test.describe('Settings → HOME ASSISTANT', () => {
     await topShot(page, 'env-login');
     await open(page, reply({ status: 'logged_out', from_env: true, env_error: 'wrong_login' }));
     await expect(section(page).getByText(words.envReasons.wrong_login)).toBeVisible();
+    // The bar's notice takes the off trigger buttons' room: one line box.
+    if (await mediaBar(page).isVisible()) {
+      const notice = mediaBar(page).getByRole('link', { name: bar.envRefused });
+      expect(await notice.evaluate(lineCount)).toBe(1);
+    }
     await topShot(page, 'env-refused');
     await open(page, reply({ status: 'logged_out', from_env: true, env_error: 'tls_untrusted' }));
     await expect(section(page).getByText(words.envFixCertificate)).toBeVisible();
@@ -415,9 +445,20 @@ test.describe('Settings → HOME ASSISTANT', () => {
   test('a new trigger button with a label and nothing to run says how to save it', async ({ page }) => {
     await open(page, reply());
     await section(page).getByRole('button', { name: words.addTrigger }).click();
-    await section(page).getByRole('textbox', { name: words.labelOf(words.newTrigger) }).fill('Fan on');
+    await expect(section(page).getByText(words.choosePlaceholder)).toBeVisible();
+    const label = section(page).getByRole('textbox', { name: words.labelOf(words.newTrigger) });
+    await label.fill('Fan on');
     const line = section(page).getByText(words.chooseToSave);
     await expect(line).toBeVisible();
+    if (width() >= 600) {
+      // Every control on the row's first line; the line under them, on one line.
+      const field = (await label.boundingBox())!;
+      const runs = (await section(page).getByRole('combobox', { name: words.whatRuns('Fan on') }).boundingBox())!;
+      const hint = (await line.boundingBox())!;
+      expect(Math.abs(field.y - runs.y)).toBeLessThan(1);
+      expect(hint.y).toBeGreaterThanOrEqual(field.y + field.height);
+      expect(hint.height).toBeLessThan(30);
+    }
     await scrollTo(line, 'center');
     await shot(page, 'settings', 'trigger-unsaved');
   });
@@ -434,10 +475,6 @@ test.describe('the media bar, in a session', () => {
 
   test('playing, paused, unreachable, logged out', async ({ page }) => {
     await open(page);
-    if (width() === 1280) {
-      // Measured, not guessed: SHUFFLE PLAYLIST fits beside the song with WORKOUT MUSIC (WebSession.dc.html).
-      await expect(region(page).getByRole('button', { name: 'Shuffle playlist', exact: true })).toBeVisible();
-    }
     await shot(page, 'session', 'playing');
     ha.set(reply(), midnightCity('paused'));
     await expect(region(page).getByRole('button', { name: bar.playAt('2:14', '4:03') })).toBeVisible();
@@ -454,7 +491,10 @@ test.describe('the media bar, in a session', () => {
     await open(page);
     ha.act = { status: 502, body: { error: 'ha_refused', detail: 'Bad Request' } };
     await region(page).getByRole('button', { name: 'Workout music', exact: true }).click();
-    await expect(region(page).getByText(bar.notRun)).toBeVisible();
+    const line = region(page).getByText(bar.notRun);
+    await expect(line).toBeVisible();
+    // The song keeps room for it on one line: not cut.
+    expect(await line.evaluate((text) => text.scrollWidth <= text.clientWidth)).toBe(true);
     await shot(page, 'session', 'failed-tap');
   });
 
@@ -480,6 +520,7 @@ test.describe('the media bar, in a session', () => {
     // A tap outside it, the bar's song too (the phone's menu covers the rest countdown).
     await region(page).getByText('Midnight City').click();
     await expect(menu).toBeHidden();
+    await shot(page, 'session', 'more-closed');
     await more.click();
     await menu.getByRole('menuitem', { name: 'Lights down' }).click();
     await expect(menu).toBeHidden();

@@ -157,6 +157,15 @@
     pointer-events: none;
   }
 
+  [data-component="SbMediaBar"] > [data-part="measure"] > [data-part="status-text"] {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  [data-component="SbMediaBar"] > [data-part="measure"] > [data-part="status-text"]::before {
+    content: attr(data-text);
+  }
+
   [data-component="SbMediaBar"] [data-part="trigger"][data-glyph-only] {
     justify-content: center;
     /* approved-override: the phone's 48 px glyph button */

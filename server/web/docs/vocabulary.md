@@ -191,7 +191,8 @@ short step into its section's fade),
 (a row's and a card's regions).
 
 **Select** (`SbSelect`): parts `control` (the field), `start` (an option's free slot before its label, in its row and,
-chosen, in the field), `value` (the chosen label), `chevron`, `popover` (the list under the field), `sheet` (the
+chosen, in the field), `value` (the chosen label), `placeholder` (what the field shows dim while none is chosen),
+`chevron`, `popover` (the list under the field), `sheet` (the
 phone's layer), `header`, `option` (a row); `active` (`data-active`: the row the keys or the pointer moved to), `size`
 (`data-size`: `md` popover rows, `lg` sheet rows), `search` (the filter field over the list), `segments` (the
 switch between it and the rows), `notice` (what shows in place of the rows: loading, nothing matches, the app's own
@@ -200,17 +201,19 @@ fields `start`, `description` (a dim second line in the list only), `end` (text 
 `pinned` (kept beside a notice: NONE)
 (`SbOptionItem`). Props `filterable` (the search field: typing narrows the rows by label or description),
 `segmentOptions` / `segmentValue` / `onSegmentValueChange` / `segmentLabel`, `loading`, `notice` / `noticeTone` /
-`noticeActionLabel` / `onNoticeAction`.
+`noticeActionLabel` / `onNoticeAction`, `placeholder` (shown dim in the field while no option is chosen).
 
 **Media bar** (`SbMediaBar`, GLOSSARY "Web media bar"): props `title`, `artist`, `isPlaying`, `positionS` and
 `durationS` (the track's place and length, seconds), `volumePct`, `isAvailable` (the media player can be driven; the
 brief's names, kept), `onPrevious`, `onPlayPause`, `onNext`, `onVolume`, `previousLabel`, `nextLabel`, `playLabel`
 (play/pause's read-out name), `volumeLabel`, `volumeUnit`, `menuLabel` (⋯ and its menu), `triggers`
-(`SbMediaBarTrigger`: `key`, `label`, `workoutMusic`, `busy`, `failed`), `onTriggerClick`, `notice` and `noticeHref`
+(`SbMediaBarTrigger`: `key`, `label`, `workoutMusic`, `busy`, `failed`), `statusTexts` (the lines `status` may show:
+a wide bar keeps the song room for the widest on one line), `onTriggerClick`, `notice` and `noticeHref`
 (why the bar is off, a link), `status` (`SbMediaBarStatus`: what stands in the song's lines a while). Parts
 `transport`, `skip` (previous and next), `toggle` (play/pause), `ring-frame`, `track`, `ring` (the play ring) and
 `disc`, `song`, `title`, `description`, `notice`, `trigger`, `volume`, `segments`, `value`, `more` (⋯), `menu`, `item`,
-`menu-volume`, `measure` (every trigger button drawn hidden, for its width; `data-label` names each); `playing` (`data-playing`), `progress` (`data-progress`: the ring's share, 0 to 1), `glyph-only`
+`menu-volume`, `measure` (every trigger button and status line drawn hidden, for its width; `data-label` names each
+button), `status-text` (a status line in it); `playing` (`data-playing`), `progress` (`data-progress`: the ring's share, 0 to 1), `glyph-only`
 (`data-glyph-only`: a phone's trigger button), `failed` (`data-failed`), `lit` (`data-lit`: a volume segment),
 `live` (`data-live`: volume can be set), `tone` (`data-tone`: the second line's colour role). Icons `previous`,
 `next`, `pause`, `music`, `bolt`, `volume`.

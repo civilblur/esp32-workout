@@ -51,6 +51,10 @@ export interface HaPickerProps {
   nameOf?: (option: HaOption) => string;
   /** A dim line under the field. */
   description?: string;
+  /** Shown dim in the field while nothing is chosen. */
+  placeholder?: string;
+  /** The id of a line elsewhere that describes the field (a row's own line). */
+  describedBy?: string;
 }
 
 export function HaPicker({
@@ -65,6 +69,8 @@ export function HaPicker({
   none = true,
   nameOf = (option) => option.name,
   description,
+  placeholder,
+  describedBy,
 }: HaPickerProps) {
   const [playerKind, setPlayerKind] = useState<PlayerKind>('all');
   const loaded = on && list.phase === 'loaded' ? list.options : [];
@@ -103,6 +109,8 @@ export function HaPicker({
       <SbSelect
         filterable
         disabled={!on}
+        placeholder={placeholder}
+        aria-describedby={describedBy}
         value={value?.entityId ?? ''}
         options={options}
         onValueChange={pick}

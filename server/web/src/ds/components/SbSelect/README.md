@@ -11,7 +11,9 @@ One of a list, in a field: the field shows the chosen option and opens the list.
 - Inside `SbField`, which names it (`role="combobox"`, the label) and describes it. Controlled: `value`,
   `onValueChange`; `options`: `SbOptionItem[]` (`disabled`; `start`, a free slot before the label, an icon, shown in
   the row and, chosen, in the field).
-- From 600 px the list is a popover under the field (over it where there is more room above), as wide as the field, at
+- From 600 px the list is a popover under the field, its rows scrolling, as long as two rows fit there (over it only
+  where they don't and there is more room above; up and down it stays over the field's scroller, so not over a bar
+  under it), as wide as the field, at
   least 14rem, or as its longest label needs on one line, in the top layer so no scroller or layer cuts it; past eight
   rows it scrolls. Wider than the field, it stays inside the window and the content box of the closest `data-bounds`
   box around the field (SbCard's body). On a phone it is a sheet: a modal layer 12 px from every edge, the field's
@@ -21,6 +23,7 @@ One of a list, in a field: the field shows the chosen option and opens the list.
   closes, Escape closes. A press outside closes the popover (the focus goes to what was pressed, or back to the field
   when that takes none), Tab closes it and goes on from the field; × or the back gesture closes the sheet. The focus
   comes back to the field. The chosen option is `aria-selected`, the moved-to one `aria-activedescendant` and has the pressed fill.
+- `placeholder`: shown dim in the field while no option is chosen.
 - `name`: a hidden input sends the value with a form. `disabled`: it opens nothing; the value still reads, dim
   (description, AA), only the line and chevron faint.
 - An option's `description` is a dim second line under its label, and `end` a short text at the row's end before the

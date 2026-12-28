@@ -217,6 +217,13 @@
   10rem. New lines: an env login refused for its certificate or a bad URL says what to set, and every env fix ends
   with the restart; "Choose what it runs to save it."; REST ALARM ON HOME ASSISTANT says nothing is sent until Home
   Assistant is connected.
+- Home Assistant screens after the UX re-check: the media bar keeps the song room for its widest status line ("Home
+  Assistant couldn't run it" on one line), a trigger that would leave it less going into ⋯; while Home Assistant is
+  away the trigger buttons leave the bar so its notice keeps one line; connecting, it says "Connecting…" over the
+  chosen player. A trigger row keeps its controls on one line, "Choose what it runs to save it." under LABEL and RUNS,
+  and an empty RUNS says "Choose…" (SbSelect's new `placeholder`). At 390 the login readout is one layout in every
+  state, a long URL wrapping in the card. A select's popover opens down whenever two rows fit there, kept over the
+  field's scroller (not over the media bar), and no longer flips over its own field's label at 1024.
 - Log-out leaves nothing on disk: a send under way goes no further and nothing is cached after it. The log-out
   question says when waiting writes stay only in the tab. An empty server-time header is ignored.
 - Session pages after the UX review: HIDE / UNHIDE share a right edge; LOG SET's menu no longer cuts the countdown; the
