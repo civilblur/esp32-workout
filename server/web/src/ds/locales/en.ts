@@ -4,6 +4,8 @@ export interface SbMessages {
   /** The menu rail's button, and the menu layer it opens (its title). */
   shell: { openMenu: string; menu: string };
   confirm: { cancel: string };
+  /** A select's search field (its placeholder and name), and what its list says in place of the rows. */
+  select: { search: string; noMatch: string; loading: string };
   table: { showMore: (n: number) => string };
   chart: {
     noData: string;
@@ -35,6 +37,7 @@ export const sbMessagesEn: SbMessages = {
   layer: { close: 'Close' },
   shell: { openMenu: 'Open menu', menu: 'MENU' },
   confirm: { cancel: 'CANCEL' },
+  select: { search: 'Search', noMatch: 'Nothing matches', loading: 'Loading…' },
   table: { showMore: (n) => `SHOW ${n} MORE` },
   chart: {
     noData: 'No data in this range',

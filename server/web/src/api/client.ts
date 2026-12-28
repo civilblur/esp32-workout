@@ -86,7 +86,7 @@ export interface ApiClient {
   exerciseSeries(id: string, q: StatsQuery): Promise<ExerciseSeriesReply>;
 }
 
-type Method = 'GET' | 'POST' | 'DELETE';
+export type Method = 'GET' | 'POST' | 'DELETE';
 
 function parseJson(text: string): unknown {
   try {
@@ -126,7 +126,14 @@ function noteReplyTime(response: Response, sentAt: number): void {
   if (Number.isFinite(serverMs)) noteServerTime(serverMs, sentAt, Date.now());
 }
 
-export function createApiClient(options: ApiClientOptions = {}): ApiClient {
+/** A request to the server's API: JSON in and out, its errors as `ApiError`s. */
+export type ApiRequest = <T>(method: Method, path: string, body?: unknown) => Promise<T>;
+
+/** Sends to `/api/v1` with the session cookie; a 401 `unauthorized` calls `onUnauthorized`. */
+export function createApiRequest(options: ApiClientOptions = {}): {
+  request: ApiRequest;
+  exchange: <T>(method: Method, path: string, content: Pick<RequestInit, 'headers' | 'body'>) => Promise<T>;
+} {
   const base = `${options.baseUrl ?? ''}/api/v1`;
   // Looked up per call, and never called as a method of `options` (a browser's `fetch` refuses that).
   const send: typeof fetch = options.fetch ?? ((input, init) => fetch(input, init));
@@ -153,12 +160,18 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     return reply as T;
   }
 
-  const request = <T>(method: Method, path: string, body?: unknown) =>
+  const request: ApiRequest = <T>(method: Method, path: string, body?: unknown) =>
     exchange<T>(
       method,
       path,
       body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
     );
+
+  return { request, exchange };
+}
+
+export function createApiClient(options: ApiClientOptions = {}): ApiClient {
+  const { request, exchange } = createApiRequest(options);
 
   const get = <T>(path: string) => request<T>('GET', path);
   const post = <T>(path: string, body?: unknown) => request<T>('POST', path, body);

@@ -31,8 +31,49 @@ function Held({ options, disabled }: { options: SbOptionItem[]; disabled?: boole
   );
 }
 
+const players: SbOptionItem[] = [
+  { value: '', label: 'None' },
+  { value: 'media_player.bedroom', label: 'Bedroom speaker', description: 'media_player.bedroom', end: 'Idle' },
+  { value: 'media_player.kitchen', label: 'Kitchen speaker', description: 'media_player.kitchen', end: 'Paused' },
+  { value: 'media_player.living_room', label: 'Living room speaker', description: 'media_player.living_room', end: 'Playing' },
+];
+
+const kindsOfPlayer: SbOptionItem[] = [
+  { value: 'all', label: 'ALL' },
+  { value: 'active', label: 'ACTIVE' },
+];
+
+function Filtered(props: { loading?: boolean; notice?: string }) {
+  const [value, setValue] = useState('media_player.living_room');
+  const [kind, setKind] = useState('all');
+  const shown = kind === 'active' ? players.filter((option) => option.end === 'Playing') : players;
+  return (
+    <SbBox direction="column" maxWidth="layer">
+      <SbField label="Media player">
+        <SbSelect
+          filterable
+          value={value}
+          onValueChange={setValue}
+          options={shown}
+          segmentOptions={kindsOfPlayer}
+          segmentValue={kind}
+          onSegmentValueChange={setKind}
+          segmentLabel="Kind"
+          noticeTone="warning"
+          noticeActionLabel={props.notice ? 'TRY AGAIN' : undefined}
+          onNoticeAction={() => {}}
+          {...props}
+        />
+      </SbField>
+    </SbBox>
+  );
+}
+
 export const examples: SbExample[] = [
   { name: 'one unavailable', render: () => <Held options={types} /> },
   { name: 'with icons', render: () => <Held options={kinds} /> },
   { name: 'disabled', render: () => <Held options={types} disabled /> },
+  { name: 'filterable, second lines and segments', render: () => <Filtered /> },
+  { name: 'loading', render: () => <Filtered loading /> },
+  { name: 'a notice with its action', render: () => <Filtered notice="Can't reach Home Assistant" /> },
 ];

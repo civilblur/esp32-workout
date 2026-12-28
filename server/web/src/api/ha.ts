@@ -1,0 +1,39 @@
+/**
+ * The server's own Home Assistant login and what goes through it (`protocol/README.md` "Home Assistant login",
+ * "Home Assistant options and actions"). The password is sent once, in the body, and kept nowhere here.
+ */
+import { createApiRequest, type ApiClientOptions } from './client';
+import type { HaAction, HaLoginReply, HaOptionKind, HaOptionsReply, HaStatusReply } from './types';
+
+export interface HaApi {
+  status(): Promise<HaStatusReply>;
+  login(url: string, username: string, password: string): Promise<HaLoginReply>;
+  sendCode(code: string): Promise<HaLoginReply>;
+  logout(): Promise<void>;
+  /** `refresh`: the server fetches the list again (unless it did less than 5 s ago). */
+  options(kind: HaOptionKind, refresh?: boolean): Promise<HaOptionsReply>;
+  act(action: HaAction): Promise<void>;
+}
+
+export function createHaApi(options: ApiClientOptions = {}): HaApi {
+  const { request } = createApiRequest(options);
+  return {
+    status: () => request('GET', '/ha'),
+    login: (url, username, password) => request('POST', '/ha/login', { url, username, password }),
+    sendCode: (code) => request('POST', '/ha/login/code', { code }),
+    logout: () => request('DELETE', '/ha/session'),
+    options: (kind, refresh = false) =>
+      request('GET', `/ha/options?${new URLSearchParams({ kind, ...(refresh && { refresh: '1' }) }).toString()}`),
+    act: (action) => request('POST', '/ha/actions', action),
+  };
+}
+
+/** Where no client is given (page tests that don't look at HOME ASSISTANT): nothing ever answers. */
+export const silentHaApi: HaApi = {
+  status: () => new Promise(() => {}),
+  login: () => new Promise(() => {}),
+  sendCode: () => new Promise(() => {}),
+  logout: () => new Promise(() => {}),
+  options: () => new Promise(() => {}),
+  act: () => new Promise(() => {}),
+};

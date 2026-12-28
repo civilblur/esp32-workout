@@ -129,3 +129,49 @@
     }
   }
 }
+
+/* The search field over the list (the field's 44 px control, the accent line: it has the focus), the segments under
+   it; a row's second line and its end; the notice in place of the rows. */
+@layer components {
+  [data-component="SbSelect"] [data-part="head"] {
+    flex: none;
+  }
+
+  [data-component="SbSelect"] [data-part="search"] {
+    display: flex;
+    align-items: center;
+    gap: var(--sb-space-xs);
+    box-sizing: border-box;
+    /* approved-override: the 44 px control */
+    min-height: 44px;
+    padding-inline: var(--sb-space-sm);
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid rgb(var(--sb-color-accent));
+    color: rgb(var(--sb-color-description));
+  }
+
+  [data-component="SbSelect"] [data-part="search"] > input {
+    flex: 1;
+    min-width: 0;
+    align-self: stretch;
+    border: none;
+    outline: none;
+    background: none;
+    color: rgb(var(--sb-color-on-surface));
+    font: inherit;
+  }
+
+  [data-component="SbSelect"] [data-part="option"]:has([data-part="description"])[data-size="md"] {
+    /* approved-override: two lines need the quick choice layer's 56 px */
+    min-height: 56px;
+  }
+
+  /* A filterable list (the entity picker's): the chosen row has the fill too. */
+  [data-component="SbSelect"][data-filterable] [data-part="option"][aria-selected="true"] {
+    background-color: rgb(var(--sb-color-accent-container));
+  }
+
+  [data-component="SbSelect"] [data-part="notice"] {
+    flex: none;
+  }
+}

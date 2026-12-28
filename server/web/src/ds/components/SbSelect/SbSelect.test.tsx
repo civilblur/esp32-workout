@@ -316,6 +316,127 @@ test('its motion is only for those who want it', () => {
   expect(css.slice(0, css.indexOf('@media (prefers-reduced-motion: no-preference)'))).not.toMatch(/animation\s*:/);
 });
 
+const players: SbOptionItem[] = [
+  { value: '', label: 'None' },
+  { value: 'media_player.bedroom', label: 'Bedroom speaker', description: 'media_player.bedroom', end: 'Idle' },
+  { value: 'media_player.kitchen', label: 'Kitchen speaker', description: 'media_player.kitchen', end: 'Paused' },
+  { value: 'media_player.living', label: 'Living room speaker', description: 'media_player.living', end: 'Playing' },
+];
+
+function Filtered(props: Partial<Parameters<typeof SbSelect>[0]> & { width?: number }) {
+  const [value, setValue] = useState('media_player.living');
+  return (
+    <SbWidthProvider>
+      <SbField label="MEDIA PLAYER">
+        <SbSelect value={value} onValueChange={setValue} options={players} filterable {...props} />
+      </SbField>
+    </SbWidthProvider>
+  );
+}
+
+const playerField = () => screen.getByRole('combobox', { name: 'MEDIA PLAYER' });
+const search = () => screen.getByRole('combobox', { name: 'Search' });
+const rowNames = () => screen.getAllByRole('option').map((row) => row.querySelector('[data-part="label"]')?.textContent);
+
+test('a row shows its second line and its end; the field shows only the label', async () => {
+  const user = userEvent.setup();
+  render(<Filtered />);
+  expect(playerField()).toHaveTextContent(/^Living room speaker$/);
+  await user.click(playerField());
+  const chosen = screen.getByRole('option', { name: /Living room speaker/ });
+  expect(chosen).toHaveAttribute('aria-selected', 'true');
+  expect(within(chosen).getByText('media_player.living')).toHaveAttribute('data-part', 'description');
+  expect(within(chosen).getByText('Playing')).toHaveAttribute('data-part', 'end');
+});
+
+test('filterable: the focus goes to the search field, typing narrows by label or second line', async () => {
+  const user = userEvent.setup();
+  render(<Filtered />);
+  await user.click(playerField());
+  expect(search()).toHaveFocus();
+  await user.keyboard('KITCH');
+  expect(rowNames()).toEqual(['Kitchen speaker']);
+  await user.clear(search());
+  await user.keyboard('bedroom');
+  expect(rowNames()).toEqual(['Bedroom speaker']);
+  await user.keyboard('{Enter}');
+  expect(playerField()).toHaveTextContent('Bedroom speaker');
+  expect(playerField()).toHaveFocus();
+});
+
+test('filterable: arrows move in the narrowed list from the search field, Escape closes it', async () => {
+  const user = userEvent.setup();
+  render(<Filtered />);
+  await user.click(playerField());
+  await user.keyboard('speaker');
+  expect(rowNames()).toEqual(['Bedroom speaker', 'Kitchen speaker', 'Living room speaker']);
+  await user.keyboard('{ArrowDown}');
+  const activeId = search().getAttribute('aria-activedescendant');
+  expect(document.getElementById(activeId!)).toHaveTextContent('Kitchen speaker');
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(playerField()).toHaveTextContent('Living room speaker');
+});
+
+test('a filter that leaves nothing says so', async () => {
+  const user = userEvent.setup();
+  render(<Filtered />);
+  await user.click(playerField());
+  await user.keyboard('xyz');
+  expect(screen.queryAllByRole('option')).toEqual([]);
+  expect(screen.getByText('Nothing matches')).toBeInTheDocument();
+});
+
+test('segments between the search and the rows report their choice', async () => {
+  const user = userEvent.setup();
+  const onSegmentValueChange = vi.fn();
+  render(
+    <Filtered
+      segmentOptions={[
+        { value: 'all', label: 'ALL' },
+        { value: 'active', label: 'ACTIVE' },
+      ]}
+      segmentValue="all"
+      segmentLabel="Kind"
+      onSegmentValueChange={onSegmentValueChange}
+    />,
+  );
+  await user.click(playerField());
+  const kinds = screen.getByRole('radiogroup', { name: 'Kind' });
+  await user.click(within(kinds).getByRole('radio', { name: 'ACTIVE' }));
+  expect(onSegmentValueChange).toHaveBeenCalledWith('active');
+  expect(screen.getByRole('listbox')).toBeInTheDocument();
+});
+
+test('loading, and a notice with its action, in place of the rows', async () => {
+  const user = userEvent.setup();
+  const onNoticeAction = vi.fn();
+  const { rerender } = render(<Filtered loading />);
+  await user.click(playerField());
+  expect(screen.getByText('Loading…')).toBeInTheDocument();
+  expect(screen.queryAllByRole('option')).toEqual([]);
+  rerender(
+    <Filtered notice="Can't reach Home Assistant" noticeTone="warning" noticeActionLabel="TRY AGAIN" onNoticeAction={onNoticeAction} />,
+  );
+  expect(screen.getByText("Can't reach Home Assistant")).toBeInTheDocument();
+  expect(screen.queryAllByRole('option')).toEqual([]);
+  await user.click(screen.getByRole('button', { name: 'TRY AGAIN' }));
+  expect(onNoticeAction).toHaveBeenCalledOnce();
+});
+
+test('on a phone the sheet has the search field too', async () => {
+  setTestWidth(390);
+  const user = userEvent.setup();
+  render(<Filtered />);
+  await user.click(playerField());
+  expect(screen.getByRole('dialog', { name: 'MEDIA PLAYER' })).toBeInTheDocument();
+  expect(search()).toHaveFocus();
+  await user.keyboard('bed');
+  expect(rowNames()).toEqual(['Bedroom speaker']);
+  await user.click(screen.getByRole('option', { name: /Bedroom/ }));
+  expect(playerField()).toHaveTextContent('Bedroom speaker');
+});
+
 describe('placePopover', () => {
   const view = { width: 1280, height: 800 };
   test('under the field when the list fits', () => {

@@ -1,0 +1,329 @@
+import { act, screen, within } from '@testing-library/react';
+
+import { ApiError } from '../../../api/client';
+import type { HaStatusReply } from '../../../api/types';
+import { SEED_HA_SETTINGS_ID } from '../../../model/records';
+import { copy } from '../../copy';
+import {
+  chosen,
+  fakeHa,
+  haRecord,
+  loggedOut,
+  openHa,
+  picker,
+  saveButton,
+  section,
+  status,
+  words,
+} from './renderHa.test-helper';
+
+const refusal = (http: number, code: string, detail = '') => new ApiError(http, code, detail);
+const field = (name: string) => within(section()).getByLabelText(name);
+const button = (name: string) => within(section()).getByRole('button', { name });
+const optionRows = () =>
+  screen.getAllByRole('option').map((row) => row.querySelector('[data-part="label"]')?.textContent ?? '');
+
+/** Types the login and presses LOG IN. */
+async function logIn(user: Awaited<ReturnType<typeof openHa>>['user'], url = '192.168.1.20') {
+  await user.type(field(words.url), url);
+  await user.type(field(words.username), 'anna');
+  await user.type(field(words.password), 'secret pw');
+  await user.click(button(words.logIn));
+}
+
+test('connected: STATUS, URL, USER NAME, LOG OUT and the lists', async () => {
+  await openHa();
+  const ha = section();
+  expect(within(ha).getByText(words.statuses.connected)).toBeInTheDocument();
+  expect(within(ha).getByText('http://192.168.1.20:8123')).toBeInTheDocument();
+  expect(within(ha).getByText('anna')).toBeInTheDocument();
+  expect(button(words.logOut)).toBeEnabled();
+  expect(within(ha).getByText(words.updated('07:30'))).toBeInTheDocument();
+  expect(picker(words.mediaPlayer)).toHaveTextContent('Living room speaker');
+  expect(picker(words.notifyAction)).toHaveTextContent('Phone');
+  expect(picker(words.voice)).toHaveTextContent('Piper');
+  expect(picker(words.mediaPlayer)).toBeEnabled();
+  expect(within(ha).queryByRole('form')).toBeNull();
+});
+
+test('logged out shows the form; the pickers show the stored names under "log in first", off', async () => {
+  await openHa({ ha: fakeHa({ status: () => Promise.resolve(loggedOut) }) });
+  expect(within(section()).getByText(words.statuses.logged_out)).toBeInTheDocument();
+  expect(screen.getByRole('form', { name: words.loginForm })).toBeInTheDocument();
+  expect(field(words.url)).toHaveAttribute('placeholder', '192.168.1.20');
+  expect(field(words.password)).toHaveAttribute('type', 'password');
+  expect(within(section()).getByText(words.logInFirst)).toBeInTheDocument();
+  expect(picker(words.mediaPlayer)).toHaveTextContent('Living room speaker');
+  expect(picker(words.mediaPlayer)).toBeDisabled();
+  expect(picker(words.voice)).toBeDisabled();
+  expect(within(section()).queryByRole('button', { name: words.logOut })).toBeNull();
+  expect(within(section()).queryByText(words.updated('07:30'))).toBeNull();
+});
+
+test('LOG IN sends the login, empties the password and reads the status again', async () => {
+  let reply: HaStatusReply = loggedOut;
+  const ha = fakeHa({ status: vi.fn(() => Promise.resolve(reply)) });
+  const { user } = await openHa({ ha });
+  reply = status();
+  await logIn(user);
+  expect(ha.login).toHaveBeenCalledWith('192.168.1.20', 'anna', 'secret pw');
+  expect(ha.status).toHaveBeenCalledTimes(2);
+  expect(within(section()).getByText(words.statuses.connected)).toBeInTheDocument();
+  expect(screen.queryByRole('form', { name: words.loginForm })).toBeNull();
+});
+
+test('two_factor shows TWO-FACTOR CODE; wrong_code keeps the step; VERIFY logs in', async () => {
+  let reply: HaStatusReply = loggedOut;
+  const sendCode = vi
+    .fn()
+    .mockRejectedValueOnce(refusal(401, 'wrong_code'))
+    .mockImplementationOnce(() => {
+      reply = status();
+      return Promise.resolve({ result: 'logged_in' });
+    });
+  const ha = fakeHa({
+    status: () => Promise.resolve(reply),
+    login: vi.fn(() => Promise.resolve({ result: 'two_factor' as const })),
+    sendCode,
+  });
+  const { user } = await openHa({ ha });
+  await logIn(user);
+  const form = screen.getByRole('form', { name: words.codeForm });
+  expect(within(form).getByText(words.codeHint)).toBeInTheDocument();
+  await user.type(within(form).getByLabelText(words.code), '482913');
+  await user.click(within(form).getByRole('button', { name: words.verify }));
+  expect(sendCode).toHaveBeenLastCalledWith('482913');
+  expect(within(form).getByText(words.wrongCode)).toBeInTheDocument();
+  expect(within(form).getByLabelText(words.code)).toHaveValue('482913');
+  await user.click(within(form).getByRole('button', { name: words.verify }));
+  expect(within(section()).getByText(words.statuses.connected)).toBeInTheDocument();
+});
+
+test('login_expired on the code step goes back to the form with its line; CANCEL goes back too', async () => {
+  const ha = fakeHa({
+    status: () => Promise.resolve(loggedOut),
+    login: vi.fn(() => Promise.resolve({ result: 'two_factor' as const })),
+    sendCode: vi.fn(() => Promise.reject(refusal(410, 'login_expired'))),
+  });
+  const { user } = await openHa({ ha });
+  await logIn(user);
+  await user.type(screen.getByLabelText(words.code), '1');
+  await user.click(button(words.verify));
+  expect(screen.getByRole('form', { name: words.loginForm })).toBeInTheDocument();
+  expect(within(section()).getByText(words.loginExpired)).toBeInTheDocument();
+  await logIn(user);
+  await user.click(button(words.cancel));
+  expect(screen.getByRole('form', { name: words.loginForm })).toBeInTheDocument();
+});
+
+test.each([
+  [refusal(401, 'wrong_login'), '192.168.1.20', words.wrongLogin],
+  [refusal(403, 'user_not_allowed'), '192.168.1.20', words.notAllowed],
+  [refusal(422, 'bad_url'), 'http://', words.badUrl],
+  [refusal(503, 'ha_unreachable'), '192.168.1.20', words.cantReach],
+  [refusal(503, 'ha_unreachable'), 'homeassistant.local', words.cantReachLocal('homeassistant.local')],
+  [refusal(502, 'tls_untrusted'), '192.168.1.20', words.certificate],
+  [refusal(502, 'ha_refused', 'Bad gateway'), '192.168.1.20', words.refused('Bad gateway')],
+  [refusal(502, 'ha_refused'), '192.168.1.20', words.loginFailed],
+  [refusal(409, 'login_running'), '192.168.1.20', words.loginFailed],
+  [refusal(500, 'save_failed'), '192.168.1.20', words.notSaved],
+  [refusal(0, 'offline'), '192.168.1.20', copy.login.offline],
+])('a refused login (%s) says why', async (error, url, line) => {
+  const ha = fakeHa({ status: () => Promise.resolve(loggedOut), login: vi.fn(() => Promise.reject(error)) });
+  const { user } = await openHa({ ha });
+  await logIn(user, url);
+  expect(within(section()).getByRole('alert')).toHaveTextContent(line);
+  expect(field(words.password)).toHaveValue('');
+  expect(field(words.username)).toHaveValue('anna');
+});
+
+test('a plain 503 has no .local hint', async () => {
+  const ha = fakeHa({
+    status: () => Promise.resolve(loggedOut),
+    login: vi.fn(() => Promise.reject(refusal(503, 'ha_unreachable'))),
+  });
+  const { user } = await openHa({ ha });
+  await logIn(user, '192.168.1.20');
+  expect(within(section()).getByRole('alert')).toHaveTextContent(/^Can't reach Home Assistant$/);
+});
+
+test('LOG OUT asks first, then logs out and reads the status again', async () => {
+  let reply = status();
+  const ha = fakeHa({
+    status: vi.fn(() => Promise.resolve(reply)),
+    logout: vi.fn(() => {
+      reply = loggedOut;
+      return Promise.resolve();
+    }),
+  });
+  const { user } = await openHa({ ha });
+  await user.click(button(words.logOut));
+  const dialog = screen.getByRole('alertdialog', { name: words.logOutTitle });
+  expect(dialog).toHaveAccessibleDescription(words.logOutBody);
+  await user.click(within(dialog).getByRole('button', { name: words.logOut }));
+  expect(ha.logout).toHaveBeenCalledOnce();
+  expect(screen.getByRole('form', { name: words.loginForm })).toBeInTheDocument();
+});
+
+test('erase_failed: logged out, with the plain note at the top of the form', async () => {
+  let reply = status();
+  const ha = fakeHa({
+    status: () => Promise.resolve(reply),
+    logout: vi.fn(() => {
+      reply = loggedOut;
+      return Promise.reject(refusal(500, 'erase_failed'));
+    }),
+  });
+  const { user } = await openHa({ ha });
+  await user.click(button(words.logOut));
+  await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: words.logOut }));
+  expect(within(section()).getByText(words.eraseFailed)).toBeInTheDocument();
+});
+
+test('the env login: its line, no form and no LOG OUT', async () => {
+  await openHa({ ha: fakeHa({ status: () => Promise.resolve(status({ from_env: true })) }) });
+  expect(within(section()).getByText(words.envLine)).toBeInTheDocument();
+  expect(within(section()).queryByRole('button', { name: words.logOut })).toBeNull();
+  expect(screen.queryByRole('form', { name: words.loginForm })).toBeNull();
+});
+
+test.each([
+  ['wrong_login', words.envReasons.wrong_login, words.envFixLogin],
+  ['two_factor', words.envReasons.two_factor, words.envFixTwoFactor],
+  ['ha_unreachable', words.envReasons.ha_unreachable, words.envFixUrl],
+])('a refused env login (%s): the reason alone in warn, then what to do', async (code, reason, fix) => {
+  const reply = status({ status: 'logged_out', from_env: true, env_error: code });
+  await openHa({ ha: fakeHa({ status: () => Promise.resolve(reply) }) });
+  expect(within(section()).getByRole('alert')).toHaveTextContent(new RegExp(`^${reason}$`));
+  expect(within(section()).getByText(fix)).toBeInTheDocument();
+  expect(screen.queryByRole('form', { name: words.loginForm })).toBeNull();
+  expect(within(section()).queryByText(words.logInFirst)).toBeNull();
+  expect(picker(words.mediaPlayer)).toBeDisabled();
+});
+
+test('unreachable: the pickers keep their stored names, off, with no line of their own', async () => {
+  await openHa({ ha: fakeHa({ status: () => Promise.resolve(status({ status: 'unreachable' })) }) });
+  expect(within(section()).getByText(words.statuses.unreachable)).toBeInTheDocument();
+  expect(picker(words.mediaPlayer)).toBeDisabled();
+  expect(picker(words.mediaPlayer)).toHaveTextContent('Living room speaker');
+  expect(within(section()).queryByText(words.logInFirst)).toBeNull();
+});
+
+test('a picker lists names, entity ids under them, states at the end, NONE first', async () => {
+  const { user } = await openHa();
+  await user.click(picker(words.mediaPlayer));
+  expect(optionRows()).toEqual([
+    words.none,
+    'Bedroom speaker',
+    'Kitchen speaker',
+    'Living room speaker',
+    'Office speaker',
+  ]);
+  const living = screen.getByRole('option', { name: /Living room speaker/ });
+  expect(living).toHaveAttribute('aria-selected', 'true');
+  expect(living).toHaveTextContent('media_player.living_room');
+  expect(living).toHaveTextContent(words.states.playing!);
+});
+
+test('the media player list: type to filter, ACTIVE and AVAILABLE', async () => {
+  const { user } = await openHa();
+  await user.click(picker(words.mediaPlayer));
+  await user.keyboard('kitch');
+  expect(optionRows()).toEqual(['Kitchen speaker']);
+  await user.clear(screen.getByRole('combobox', { name: 'Search' }));
+  await user.click(screen.getByRole('radio', { name: words.playerKinds.active }));
+  expect(optionRows()).toEqual(['Living room speaker']);
+  await user.click(screen.getByRole('radio', { name: words.playerKinds.available }));
+  expect(optionRows()).toEqual(['Bedroom speaker', 'Kitchen speaker', 'Living room speaker']);
+});
+
+test('picking a media player and SAVE make one ha_settings write with the other keys kept', async () => {
+  const { user, written } = await openHa();
+  await user.click(picker(words.mediaPlayer));
+  await user.click(screen.getByRole('option', { name: /Kitchen speaker/ }));
+  expect(picker(words.mediaPlayer)).toHaveTextContent('Kitchen speaker');
+  await user.click(saveButton());
+  expect(written()).toEqual([
+    [
+      expect.objectContaining({
+        id: SEED_HA_SETTINGS_ID,
+        kind: 'ha_settings',
+        hidden: false,
+        data: { ...chosen, media_player: { entity_id: 'media_player.kitchen', name: 'Kitchen speaker' } },
+      }),
+    ],
+  ]);
+  expect(saveButton()).toBeDisabled();
+});
+
+test('NONE clears a choice; the notify action is written as its id', async () => {
+  const { user, written } = await openHa();
+  await user.click(picker(words.referenceLight));
+  await user.click(screen.getByRole('option', { name: new RegExp(`^${words.none}`) }));
+  await user.click(picker(words.notifyAction));
+  expect(optionRows()).toEqual([words.none, words.notifyDefault, 'Phone']);
+  await user.click(screen.getByRole('option', { name: new RegExp(words.notifyDefault) }));
+  await user.click(saveButton());
+  expect(written()[0]![0]!.data).toMatchObject({ reference_light: null, notify_action: 'notify.notify' });
+});
+
+test('REFERENCE MAX steps by 5 % and saves with the choices', async () => {
+  const { user, written } = await openHa();
+  await user.click(button(words.raiseMax));
+  await user.click(saveButton());
+  expect(written()[0]![0]!.data).toMatchObject({ reference_max_pct: 75 });
+});
+
+test('the rest alarm on Home Assistant: OFF, NOTIFY or SPEAKER, its line, and VOICE', async () => {
+  const { user, written } = await openHa();
+  const alarm = within(section()).getByRole('radiogroup', { name: words.restAlarm });
+  expect(within(alarm).getByRole('radio', { name: words.restAlarms.speaker })).toBeChecked();
+  expect(within(section()).getByText(words.restAlarmSpeaker('Living room speaker'))).toBeInTheDocument();
+  await user.click(within(alarm).getByRole('radio', { name: words.restAlarms.notify }));
+  expect(within(section()).getByText(words.restAlarmNotify('Phone'))).toBeInTheDocument();
+  await user.click(saveButton());
+  expect(written()[0]![0]!.data).toMatchObject({ ha_rest_alarm: 'notify' });
+});
+
+test('a missing target is said in warn', async () => {
+  await openHa({ records: [haRecord({ ha_rest_alarm: 'speaker' })] });
+  expect(within(section()).getByText(words.pickPlayer)).toBeInTheDocument();
+});
+
+test('UPDATE LISTS fetches every list again', async () => {
+  const ha = fakeHa();
+  const { user } = await openHa({ ha });
+  vi.mocked(ha.options).mockClear();
+  await user.click(screen.getByRole('button', { name: words.updateListsLabel('07:30') }));
+  const kinds = vi.mocked(ha.options).mock.calls.map(([kind, refresh]) => [kind, refresh]);
+  expect(kinds).toEqual(expect.arrayContaining([['media_player', true], ['action', true], ['tts', true]]));
+});
+
+test('an empty list and a failed one say so in place of the rows; TRY AGAIN loads it again', async () => {
+  const options = vi.fn((kind: string) =>
+    kind === 'light'
+      ? Promise.resolve({ options: [], fetched_at_ms: 1 })
+      : kind === 'presence'
+        ? Promise.reject(refusal(503, 'ha_unreachable'))
+        : Promise.resolve({ options: [], fetched_at_ms: 1 }),
+  );
+  const { user } = await openHa({ ha: fakeHa({ options }) });
+  await user.click(picker(words.referenceLight));
+  expect(screen.getByText(words.empty)).toBeInTheDocument();
+  await user.keyboard('{Escape}');
+  await user.click(picker(words.presenceSensor));
+  expect(screen.getByText(words.cantReach)).toBeInTheDocument();
+  options.mockClear();
+  await user.click(screen.getByRole('button', { name: words.tryAgain }));
+  await act(async () => {});
+  expect(options).toHaveBeenCalledWith('presence', true);
+});
+
+test('a status that never came says so, and RETRY reads it again', async () => {
+  const statusCall = vi.fn().mockRejectedValueOnce(refusal(0, 'offline')).mockResolvedValue(status());
+  const { user } = await openHa({ ha: fakeHa({ status: statusCall }) });
+  expect(within(section()).getByRole('alert')).toHaveTextContent(copy.banner.offline);
+  expect(picker(words.mediaPlayer)).toBeDisabled();
+  await user.click(button(copy.banner.retry));
+  expect(within(section()).getByText(words.statuses.connected)).toBeInTheDocument();
+});

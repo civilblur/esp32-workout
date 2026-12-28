@@ -1,10 +1,23 @@
 /**
- * The settings (`WebSettings.dc.html`, without Home Assistant and the trigger buttons). Training and the rest alarm are
- * one record, so they share the page's SAVE; devices and accounts act at once.
+ * The settings (`WebSettings.dc.html`). Training and the rest alarm (the `settings` record) and HOME ASSISTANT's choices
+ * (the `ha_settings` and `trigger` records) share the page's SAVE, one batch; devices, accounts and the Home Assistant
+ * login act at once.
  */
 import { useState } from 'react';
 
 import { SbBox, SbButton, SbPage } from '../../../ds';
+import type { WebWrite } from '../../../api/types';
+import {
+  emptyTriggerEdit,
+  haChanged,
+  pruneHaChange,
+  pruneTriggerEdit,
+  readHaSettings,
+  triggerWrites,
+  writeHaSettings,
+  type HaSettingsChange,
+  type TriggerEdit,
+} from '../../../model/haSettings';
 import { settingsWrite, type TrainingSettings } from '../../../model/records';
 import { useReplica, useSnapshot } from '../../../model/ReplicaProvider';
 import { StaleError } from '../../../model/replica';
@@ -14,6 +27,7 @@ import { Warning } from '../../ServerBanner';
 import { useLeaveGuard } from '../../useLeaveGuard';
 import { AccountsSection } from './AccountsSection';
 import { DevicesSection } from './DevicesSection';
+import { HomeAssistantSection } from './HomeAssistantSection';
 import { headsUpMax, TrainingSection } from './TrainingSection';
 
 const words = copy.settings;
@@ -63,8 +77,15 @@ export function SettingsPage({ username }: { username: string }) {
   const replica = useReplica();
   const snapshot = useSnapshot();
   const [held, setHeld] = useState(untouched);
+  // HOME ASSISTANT's choices: what was changed, laid over what is stored now (`haSettings.ts`).
+  const [haChange, setHaChange] = useState<HaSettingsChange>({});
+  const [triggers, setTriggers] = useState<TriggerEdit>(emptyTriggerEdit);
   const draft = held.edit?.draft ?? snapshot.settings;
-  const dirty = held.edit !== null;
+  const haWrites = (s = snapshot): WebWrite[] => [
+    ...(haChanged(readHaSettings(s), haChange) ? [writeHaSettings(s, haChange)] : []),
+    ...triggerWrites(s, triggers),
+  ];
+  const dirty = held.edit !== null || haWrites().length > 0;
   const { confirm: leaveConfirm } = useLeaveGuard(dirty);
 
   const change = (next: TrainingSettings) =>
@@ -75,22 +96,29 @@ export function SettingsPage({ username }: { username: string }) {
     });
 
   const save = () => {
-    if (held.busy || !held.edit) return;
-    const sent = held.edit.draft;
+    const ha = haWrites();
+    if (held.busy || (!held.edit && ha.length === 0)) return;
+    const sent = held.edit?.draft ?? null;
     setHeld((h) => ({ ...h, busy: true, problem: null }));
-    replica.save([settingsWrite(sent)]).then(
+    replica.save([...(sent ? [settingsWrite(sent)] : []), ...ha]).then(
       // What was typed while the answer was out is still unsaved.
-      () =>
+      () => {
+        const stored = replica.snapshot();
+        setHaChange((c) => pruneHaChange(readHaSettings(stored), c));
+        setTriggers((t) => pruneTriggerEdit(stored, t));
         setHeld((h) => {
+          if (!sent) return { ...untouched, edit: h.edit && rebase(h.edit, stored.settings) };
           const newer = h.edit && h.edit.draft !== sent ? { base: sent, draft: h.edit.draft } : null;
-          return { ...untouched, edit: newer && rebase(newer, replica.snapshot().settings) };
-        }),
+          return { ...untouched, edit: newer && rebase(newer, stored.settings) };
+        });
+      },
       (error: unknown) => {
         const stale = error instanceof StaleError;
         setHeld((h) => {
           const edit = h.edit && (stale ? rebase(h.edit, replica.snapshot().settings) : unsaved(h.edit));
-          // With nothing left to replace there is nothing to say.
-          return { busy: false, edit, problem: edit ? (stale ? 'stale' : 'saveFailed') : null };
+          // With nothing left to replace there is nothing to say (HOME ASSISTANT's changes lie over the stored records).
+          const left = edit !== null || haWrites(replica.snapshot()).length > 0;
+          return { busy: false, edit, problem: left ? (stale ? 'stale' : 'saveFailed') : null };
         });
       },
     );
@@ -107,7 +135,15 @@ export function SettingsPage({ username }: { username: string }) {
       <SbBox direction="column" gap="lg">
         {held.problem && <Warning>{held.problem === 'stale' ? copy.stale : copy.saveFailed}</Warning>}
         <SbBox direction="row" gap="lg" align="start" wrap>
-          <TrainingSection draft={draft} onChange={change} className="min-w-0 grow-[999] basis-[32rem]" />
+          <SbBox direction="column" gap="lg" className="min-w-0 grow-[999] basis-[32rem]">
+            <TrainingSection draft={draft} onChange={change} />
+            <HomeAssistantSection
+              change={haChange}
+              onChange={setHaChange}
+              triggers={triggers}
+              onTriggersChange={setTriggers}
+            />
+          </SbBox>
           <SbBox direction="column" gap="lg" className="min-w-0 grow basis-[20rem]">
             <DevicesSection />
             <AccountsSection username={username} />

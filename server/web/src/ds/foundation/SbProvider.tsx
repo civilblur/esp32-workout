@@ -24,6 +24,7 @@ function mergeMessages(override: SbMessagesOverride): SbMessages {
     layer: { ...sbMessagesEn.layer, ...override.layer },
     shell: { ...sbMessagesEn.shell, ...override.shell },
     confirm: { ...sbMessagesEn.confirm, ...override.confirm },
+    select: { ...sbMessagesEn.select, ...override.select },
     table: { ...sbMessagesEn.table, ...override.table },
     chart: { ...sbMessagesEn.chart, ...override.chart },
   };

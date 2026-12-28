@@ -22,7 +22,7 @@ The layer of each is declared in its examples file and checked; a README in its 
 | `SbReadout` | shells | A label over a big number | yes |
 | `SbActionGroup` | shells | A wrapping row of actions | yes |
 | `SbStepper` | composites | A number with − and +: bounds, keys, `spinbutton` | yes |
-| `SbSelect` | composites | One of a list in a field: a popover under it, a sheet on a phone; the list box keys | yes |
+| `SbSelect` | composites | One of a list in a field: a popover under it, a sheet on a phone; the list box keys; optional search field, segments and a notice in place of the rows | yes |
 | `SbSegmented` | composites | One of a few, side by side: a native radio group | yes |
 | `SbSplitButton` | composites | The main action and a chevron that opens a menu of the rarer ones above it | yes |
 | `SbLayer` | composites | The layer: modal dialog, header with ×, scrolling body, footer | yes |

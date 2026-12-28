@@ -17,6 +17,18 @@
 
 ### Added
 
+- Settings → HOME ASSISTANT (`WebSettings.dc.html`, plan 6e): the server's own Home Assistant login (STATUS, URL,
+  USER NAME, LOG OUT with its confirm; the LOG IN form and the TWO-FACTOR CODE step; the env login's line, or why it
+  was refused and what to do), the pickers NOTIFY ACTION, MEDIA PLAYER, REFERENCE LIGHT, PRESENCE SENSOR and VOICE,
+  REFERENCE MAX, REST ALARM ON HOME ASSISTANT, the TRIGGER BUTTONS rows (LABEL, RUNS, WORKOUT MUSIC, ×; ADD TRIGGER
+  BUTTON) and "Play workout music when a session starts", saved with the page's SAVE as the `ha_settings` and
+  `trigger` records; UPDATE LISTS. `createHaApi` (`src/api/ha.ts`) for every `/api/v1/ha*` route.
+- `SbSelect`: `filterable` (a search field over the list that narrows the rows by label or second line), segments
+  between it and the rows (`segmentOptions`, `segmentValue`, `onSegmentValueChange`, `segmentLabel`), `loading`, and
+  a `notice` in place of the rows with an optional action (`noticeTone`, `noticeActionLabel`, `onNoticeAction`).
+  `SbOptionItem` takes `description` (a second line in the list) and `end` (text at the row's end). Existing selects
+  are unchanged.
+
 - The session form has a dumbbell button beside the how-to button on a dumbbell exercise (owner 2026-12-27): it opens
   DUMBBELL LOAD for the weight set now, as WEIGHT's button does; ENTERED there still sets the form's weight.
 - The dumbbell drawing (DUMBBELL LOAD, Equipment's LOAD A DUMBBELL) has a bracket under the grip that says what the

@@ -21,5 +21,30 @@ One of a list, in a field: the field shows the chosen option and opens the list.
   when that takes none), Tab closes it and goes on from the field; × or the back gesture closes the sheet. The focus
   comes back to the field. The chosen option is `aria-selected`, the moved-to one `aria-activedescendant` and has the pressed fill.
 - `name`: a hidden input sends the value with a form. `disabled`: it opens nothing.
+- An option's `description` is a dim second line under its label, and `end` a short text at the row's end before the
+  check (a state); both only in the list, the field shows the label alone.
+- `filterable`: a search field heads the list and takes the focus when it opens; typing narrows the rows to those
+  whose label or description holds the text (case and outer spaces ignored), ↓ ↑ move in what is left
+  (`aria-activedescendant` on the search field), Enter picks, Escape closes. Nothing left: "Nothing matches".
+- `segmentOptions` (with `segmentValue`, `onSegmentValueChange` and its name `segmentLabel`): a segmented switch
+  between the search field and the rows; the app narrows `options` by it.
+- `loading` shows "Loading…" in place of the rows; `notice` shows the app's own line there (`noticeTone`
+  `description` or `warning`), with a button under it when `noticeActionLabel` and `onNoticeAction` are given.
+
+```tsx
+<SbField label={copy.mediaPlayer}>
+  <SbSelect
+    filterable
+    value={player}
+    onValueChange={setPlayer}
+    options={players} // { value, label, description: entity id, end: state }
+    segmentOptions={kinds}
+    segmentValue={kind}
+    onSegmentValueChange={setKind}
+    segmentLabel={copy.kinds}
+    loading={!players}
+  />
+</SbField>
+```
 - Motion: the popover fades in (only with `prefers-reduced-motion: no-preference`); the sheet moves as every layer.
 - Placement: `place.ts`. Types: `SbSelectProps` (`SbSelect.tsx`), `SbOptionItem` (`SbField`).

@@ -1,0 +1,231 @@
+import { seedRecords, snapshotOf } from '../../test/snapshot';
+import type { PulledRecord } from '../api/types';
+import {
+  addTrigger,
+  defaultLabel,
+  draftTriggers,
+  emptyTriggerEdit,
+  haChanged,
+  notifyName,
+  pruneTriggerEdit,
+  readHaSettings,
+  readTriggers,
+  removeTrigger,
+  setWorkoutMusic,
+  triggerWrites,
+  updateTrigger,
+  writeHaSettings,
+} from './haSettings';
+import { SEED_HA_SETTINGS_ID } from './records';
+import { buildSnapshot } from './replica';
+
+const haRecord = (data: Record<string, unknown>, over: Partial<PulledRecord> = {}): PulledRecord => ({
+  id: SEED_HA_SETTINGS_ID,
+  kind: 'ha_settings',
+  changed_at_ms: 10,
+  approx: false,
+  writer: 'w',
+  hidden: false,
+  data,
+  change_no: 40,
+  ...over,
+});
+
+const trigger = (id: string, data: Record<string, unknown>, over: Partial<PulledRecord> = {}): PulledRecord => ({
+  id: id.repeat(32).slice(0, 32),
+  kind: 'trigger',
+  changed_at_ms: 10,
+  approx: false,
+  writer: 'w',
+  hidden: false,
+  data,
+  change_no: 50,
+  ...over,
+});
+
+const withRecords = (...records: PulledRecord[]) => {
+  const held = new Map(seedRecords.map((r) => [r.id, r]));
+  for (const r of records) held.set(r.id, r);
+  return buildSnapshot(held.values());
+};
+
+test('the seed id is SHA-256 of sibyl-seed/ha_settings/main', async () => {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('sibyl-seed/ha_settings/main'));
+  const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  expect(SEED_HA_SETTINGS_ID).toBe(hex.slice(0, 32));
+});
+
+test('the seed reads as nothing chosen', () => {
+  expect(readHaSettings(snapshotOf())).toMatchObject({
+    id: SEED_HA_SETTINGS_ID,
+    mediaPlayer: null,
+    presenceSensor: null,
+    referenceLight: null,
+    referenceMaxPct: 70,
+    notifyAction: null,
+    autoWorkoutMusic: false,
+    haRestAlarm: 'off',
+    haRestAlarmVoice: null,
+  });
+});
+
+test('a record reads leniently: wrong values take the defaults', () => {
+  const s = withRecords(
+    haRecord({
+      media_player: { entity_id: 'media_player.kitchen', name: 'Kitchen speaker' },
+      presence_sensor: { entity_id: 'binary_sensor.gym' },
+      reference_light: 'light.x',
+      reference_max_pct: 140,
+      notify_action: 'script.x',
+      ha_rest_alarm: 'siren',
+      ha_rest_alarm_voice: { entity_id: 'tts.piper', name: 'Piper' },
+    }),
+  );
+  expect(readHaSettings(s)).toMatchObject({
+    mediaPlayer: { entityId: 'media_player.kitchen', name: 'Kitchen speaker' },
+    presenceSensor: { entityId: 'binary_sensor.gym', name: 'binary_sensor.gym' },
+    referenceLight: null,
+    referenceMaxPct: 70,
+    notifyAction: null,
+    haRestAlarm: 'off',
+    haRestAlarmVoice: { entityId: 'tts.piper', name: 'Piper' },
+  });
+});
+
+test('a write changes only what was changed and keeps the keys this page does not know', () => {
+  const s = withRecords(
+    haRecord({
+      media_player: null,
+      notify_action: 'notify.mobile_app_phone',
+      reference_max_pct: 60,
+      board_only: { x: 1 },
+    }),
+  );
+  const write = writeHaSettings(s, { mediaPlayer: { entityId: 'media_player.kitchen', name: 'Kitchen speaker' } });
+  expect(write).toEqual({
+    id: SEED_HA_SETTINGS_ID,
+    kind: 'ha_settings',
+    hidden: false,
+    base_change_no: 40,
+    data: {
+      board_only: { x: 1 },
+      media_player: { entity_id: 'media_player.kitchen', name: 'Kitchen speaker' },
+      presence_sensor: null,
+      reference_light: null,
+      reference_max_pct: 60,
+      notify_action: 'notify.mobile_app_phone',
+      auto_workout_music: false,
+      ha_rest_alarm: 'off',
+      ha_rest_alarm_voice: null,
+    },
+  });
+});
+
+test('a change back to what is stored is no change', () => {
+  const s = withRecords(haRecord({ media_player: { entity_id: 'media_player.a', name: 'A' } }));
+  const settings = readHaSettings(s);
+  expect(haChanged(settings, { mediaPlayer: { entityId: 'media_player.a', name: 'A' } })).toBe(false);
+  expect(haChanged(settings, { mediaPlayer: null })).toBe(true);
+  expect(haChanged(settings, {})).toBe(false);
+});
+
+test("a notify action's name comes from its id", () => {
+  expect(notifyName('notify.mobile_app_phone', 'Default notifier')).toBe('Phone');
+  expect(notifyName('notify.mobile_app_kitchen_tablet', 'Default notifier')).toBe('Kitchen tablet');
+  expect(notifyName('notify.persistent_notification', 'Default notifier')).toBe('Persistent notification');
+  expect(notifyName('notify.notify', 'Default notifier')).toBe('Default notifier');
+  expect(notifyName('notify.mobile_app_', 'Default notifier')).toBe('Mobile app ');
+});
+
+test('a default label is the name cut at the last word within 16 characters', () => {
+  expect(defaultLabel('Shuffle playlist')).toBe('Shuffle playlist');
+  expect(defaultLabel('Workout playlist on the speaker')).toBe('Workout playlist');
+  expect(defaultLabel('Supercalifragilisticexpialidocious')).toBe('Supercalifragili');
+  expect(defaultLabel('Löparspår i skogen')).toBe('Löparspår i');
+});
+
+const two = () =>
+  withRecords(
+    trigger('b', { label: 'Workout music', entity_id: 'script.workout', order: 1, workout_music: true }),
+    trigger('a', { label: 'Shuffle', entity_id: 'script.shuffle', order: 0, workout_music: false, board: 1 }),
+    trigger('c', { label: 'Gone', entity_id: 'scene.x', order: 2 }, { hidden: true }),
+  );
+
+test('the visible triggers in their order', () => {
+  expect(readTriggers(two()).map((t) => t.label)).toEqual(['Shuffle', 'Workout music']);
+});
+
+test('adding a trigger writes a new trigger record after the others', () => {
+  const s = two();
+  let edit = addTrigger(s, emptyTriggerEdit, 'n'.repeat(32));
+  expect(triggerWrites(s, edit)).toEqual([]);
+  edit = updateTrigger(s, edit, 'n'.repeat(32), { entityId: 'scene.lights_down', name: 'Lights down' });
+  expect(draftTriggers(s, edit).at(-1)).toMatchObject({ label: 'Lights down', entityId: 'scene.lights_down' });
+  expect(triggerWrites(s, edit)).toEqual([
+    {
+      id: 'n'.repeat(32),
+      kind: 'trigger',
+      hidden: false,
+      base_change_no: 0,
+      data: { label: 'Lights down', entity_id: 'scene.lights_down', order: 2, workout_music: false },
+    },
+  ]);
+});
+
+test('WORKOUT MUSIC on one clears it on the other in the same batch', () => {
+  const s = two();
+  const edit = setWorkoutMusic(s, emptyTriggerEdit, 'a'.repeat(32));
+  const writes = triggerWrites(s, edit);
+  expect(writes.map((w) => [w.id[0], w.data.workout_music, w.data.board])).toEqual([
+    ['a', true, 1],
+    ['b', false, undefined],
+  ]);
+});
+
+test('removing a stored trigger hides it with its data untouched; a new one just goes', () => {
+  const s = two();
+  let edit = updateTrigger(s, emptyTriggerEdit, 'a'.repeat(32), { label: 'Changed' });
+  edit = removeTrigger(s, edit, 'a'.repeat(32));
+  edit = addTrigger(s, edit, 'n'.repeat(32));
+  edit = removeTrigger(s, edit, 'n'.repeat(32));
+  expect(draftTriggers(s, edit).map((t) => t.label)).toEqual(['Workout music']);
+  expect(triggerWrites(s, edit)).toEqual([
+    {
+      id: 'a'.repeat(32),
+      kind: 'trigger',
+      hidden: true,
+      base_change_no: 50,
+      data: { label: 'Shuffle', entity_id: 'script.shuffle', order: 0, workout_music: false, board: 1 },
+    },
+  ]);
+});
+
+test('a label holds 16 characters, counted as characters', () => {
+  const s = two();
+  const edit = updateTrigger(s, emptyTriggerEdit, 'a'.repeat(32), { label: '跑'.repeat(20) });
+  expect(draftTriggers(s, edit)[0]!.label).toBe('跑'.repeat(16));
+});
+
+test('RUNS on a row with no label names it', () => {
+  const s = two();
+  let edit = updateTrigger(s, emptyTriggerEdit, 'a'.repeat(32), { label: '' });
+  edit = updateTrigger(s, edit, 'a'.repeat(32), { entityId: 'script.long', name: 'Workout playlist on the speaker' });
+  expect(draftTriggers(s, edit)[0]).toMatchObject({ label: 'Workout playlist', entityId: 'script.long' });
+});
+
+test('once saved, an edit keeps only what was not written', () => {
+  const s = two();
+  let edit = updateTrigger(s, emptyTriggerEdit, 'a'.repeat(32), { label: 'X' });
+  edit = addTrigger(s, edit, 'n'.repeat(32));
+  edit = updateTrigger(s, edit, 'n'.repeat(32), { entityId: 'scene.x', name: 'X' });
+  edit = addTrigger(s, edit, 'm'.repeat(32));
+  const saved = withRecords(
+    trigger('b', { label: 'Workout music', entity_id: 'script.workout', order: 1, workout_music: true }),
+    trigger('a', { label: 'X', entity_id: 'script.shuffle', order: 0, workout_music: false }, { change_no: 60 }),
+    trigger('n', { label: 'X', entity_id: 'scene.x', order: 2, workout_music: false }, { change_no: 61 }),
+  );
+  const left = pruneTriggerEdit(saved, edit);
+  expect(left.changes).toEqual({});
+  expect(left.added.map((t) => t.id)).toEqual(['m'.repeat(32)]);
+  expect(triggerWrites(saved, left)).toEqual([]);
+});

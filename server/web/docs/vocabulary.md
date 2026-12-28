@@ -192,7 +192,13 @@ short step into its section's fade),
 **Select** (`SbSelect`): parts `control` (the field), `start` (an option's free slot before its label, in its row and,
 chosen, in the field), `value` (the chosen label), `chevron`, `popover` (the list under the field), `sheet` (the
 phone's layer), `header`, `option` (a row); `active` (`data-active`: the row the keys or the pointer moved to), `size`
-(`data-size`: `md` popover rows, `lg` sheet rows). Option field `start` (`SbOptionItem`).
+(`data-size`: `md` popover rows, `lg` sheet rows), `search` (the filter field over the list), `segments` (the
+switch between it and the rows), `notice` (what shows in place of the rows: loading, nothing matches, the app's own
+line and its action), `label`, `description` and `end` (a row's name, its second line and the text at its end). Option
+fields `start`, `description` (a dim second line in the list only) and `end` (text at the row's end, before the check)
+(`SbOptionItem`). Props `filterable` (the search field: typing narrows the rows by label or description),
+`segmentOptions` / `segmentValue` / `onSegmentValueChange` / `segmentLabel`, `loading`, `notice` / `noticeTone` /
+`noticeActionLabel` / `onNoticeAction`.
 
 **Composite parts:** `segment` (one of a segmented switch), `row`, `primary`, `action` (a stacked table row's).
 

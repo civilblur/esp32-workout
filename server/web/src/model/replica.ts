@@ -13,12 +13,14 @@ import {
   SEED_SETTINGS_ID,
   type Exercise,
   type Handle,
+  type HaSettings,
   type LoggedSet,
   type Parsed,
   type Rotation,
   type Routine,
   type Session,
   type TrainingSettings,
+  type TriggerButton,
   type WeightPlate,
 } from './records';
 import { restoreServerOffset, serverNow, serverOffset } from './serverClock';
@@ -34,6 +36,10 @@ export interface Snapshot {
   sets: LoggedSet[];
   plates: WeightPlate[];
   handles: Handle[];
+  /** Read through `readHaSettings` (`haSettings.ts`). */
+  haSettings: HaSettings[];
+  /** Read through `readTriggers` (`haSettings.ts`). */
+  triggers: TriggerButton[];
 }
 
 /** A save refused because a record changed since it was read. The replica is refreshed by then. */
@@ -104,6 +110,8 @@ export function buildSnapshot(records: Iterable<PulledRecord>): Snapshot {
     sets: of('set'),
     plates: of('weight_chip'),
     handles: of('handle'),
+    haSettings: of('ha_settings'),
+    triggers: of('trigger'),
   };
 }
 

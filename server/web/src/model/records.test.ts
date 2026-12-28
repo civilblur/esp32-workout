@@ -18,6 +18,7 @@ import {
   REST_ALARM_STOPS,
   rotationWrite,
   routineWrite,
+  SEED_HA_SETTINGS_ID,
   SEED_ROTATION_ID,
   SEED_SETTINGS_ID,
   settingsWrite,
@@ -44,11 +45,6 @@ test('the protocol fixtures parse', () => {
     expect(file).toMatch(/^[a-z_]+(-[a-z0-9_-]+)?\.json$/);
     const name = file.replace('.json', '');
     const kind = name.split('-')[0];
-    // Home Assistant kinds the web app doesn't read yet (plan 6e): they parse to null.
-    if (kind === 'ha_settings' || kind === 'trigger') {
-      expect(parseRecord(fixture(name))).toBeNull();
-      continue;
-    }
     expect(parseRecord(fixture(name))?.kind).toBe(kind);
     kinds.add(kind!);
   }
@@ -61,6 +57,8 @@ test('the protocol fixtures parse', () => {
     set: true,
     weight_chip: true,
     handle: true,
+    ha_settings: true,
+    trigger: true,
   };
   expect([...kinds].sort()).toEqual(Object.keys(every).sort());
   expect(parsed(fixture('exercise'), 'exercise')).toMatchObject({
@@ -77,13 +75,27 @@ test('the protocol fixtures parse', () => {
   });
   expect(parsed(fixture('set'), 'set')).toMatchObject({ setNo: 1, weightG: 60000, reps: 8, loggedAtMs: 1797872520000 });
   expect(parsed(fixture('session'), 'session')).toMatchObject({ variant: 1, day: '2026-12-21' });
+  expect(parsed(fixture('ha_settings'), 'ha_settings')).toMatchObject({
+    mediaPlayer: { entityId: 'media_player.living_room', name: 'Living room' },
+    referenceLight: null,
+    notifyAction: 'notify.mobile_app_phone',
+    haRestAlarm: 'speaker',
+    haRestAlarmVoice: { entityId: 'tts.piper', name: 'Piper' },
+    extra: {},
+  });
+  expect(parsed(fixture('trigger'), 'trigger')).toMatchObject({
+    label: 'Workout music',
+    entityId: 'script.workout_music',
+    order: 0,
+    workoutMusic: true,
+  });
 });
 
 test('the seed parses', () => {
   expect(seedRecords).toHaveLength(23);
   const all = seedRecords.map((record) => parseRecord(record));
-  // The web app does not read `ha_settings` yet (plan 6e).
-  expect(seedRecords.filter((_, i) => all[i] === null).map((r) => r.kind)).toEqual(['ha_settings']);
+  expect(all.filter((p) => p === null)).toEqual([]);
+  expect(all.find((p) => p?.kind === 'ha_settings')?.value.id).toBe(SEED_HA_SETTINGS_ID);
   expect(all.filter((p) => p?.kind === 'exercise')).toHaveLength(15);
   const routineB = all.find((p) => p?.kind === 'routine' && p.value.name === 'Routine B');
   expect(routineB?.kind === 'routine' && routineB.value.items[2]?.kind).toBe('variant_block');
@@ -98,7 +110,7 @@ test('the muscle groups are in protocol order', () => {
 });
 
 test('an unknown kind is null', () => {
-  expect(parseRecord({ ...fixture('handle'), kind: 'trigger' })).toBeNull();
+  expect(parseRecord({ ...fixture('handle'), kind: 'scene_button' })).toBeNull();
 });
 
 test('a missing or wrong-typed field takes the default', () => {
