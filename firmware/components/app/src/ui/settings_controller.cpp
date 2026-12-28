@@ -276,7 +276,7 @@ void SettingsController::set_theme(int32_t index) {
 // rebuilt: the screen is square, so the list keeps its place.
 void SettingsController::set_rotation(int32_t index) {
   const int32_t last = static_cast<int32_t>(display::kScreenRotationsDeg.size()) - 1;
-  const int32_t rotation_deg = display::kScreenRotationsDeg[static_cast<size_t>(std::clamp(index, 0, last))];
+  const int32_t rotation_deg = display::kScreenRotationsDeg[static_cast<size_t>(std::clamp<int32_t>(index, 0, last))];
   ports_.scheduler.post_job([this, alive = std::weak_ptr<bool>(alive_), rotation_deg] {
     if (!alive.expired()) ports_.screen.write_rotation_deg(rotation_deg);
   });
