@@ -1,8 +1,8 @@
 # Resume point
 
 Updated 2026-12-28: **plan 6d (real-time sync) is merged and live** (merge 5874b88, pushed as 4e6812a): a changes
-channel on server, board and web; the board's clock takes the server's time first. **Next:** plan 6c (Home Assistant
-on the board: rest alarm, triggers, notify), web batch 2 and plan 6e, then the final walk.
+channel on server, board and web; the board's clock takes the server's time first. **Plan 6c (Home Assistant on the board) is merged** (see "Plan 6c" below); board flash and walk follow.
+**Next:** web batch 2 and plan 6e, then the final walk.
 
 - Server: image `sibyl-workoutd:5874b88` runs as `:local`.
 - Board: flashed with main 4e6812a on 2026-12-28: 0 crashes, `changes channel: open`, `clock: synced (workout server)`,
@@ -102,6 +102,38 @@ merge to main + push when a plan is done and reviewed; up to 3 agents; small fla
   👉 Owner, open (`docs/features/display.md` → "For the owner"): light off turns the screen off only at night?; keep
   the light's last level however long Home Assistant is gone?; with Never, a vacant room goes dark after 30 s?;
   `OFF` / `ON` in capitals on the readout?; auto-dim barely visible at 10 % brightness.
+
+## Plan 6c: done on `plan-6c`, not merged
+
+Ledger `.superpowers/sdd/2026-12-25-home-assistant/progress.md` (rulings R23–R55); `docs/features/music.md`,
+`triggers.md`, `home_assistant.md`, `display.md`. Worktree `/Users/caw/git/esp32-workout-6c`, main merged in up to
+2a9a746. The first start moves 6b's presence sensor, light and reference max from NVS `display` into the
+`ha_settings` record (never erased from NVS).
+
+Before the merge: the full checks through the test queue (host suite, sim shots, `device.sh build`, `cargo test`,
+`npm run check`), the final whole-branch review, then the board (flash, `monitor 60`, memory floor). Never erase NVS,
+run `erase-user-data` or `journal-init`, or log Home Assistant out on this board.
+
+Owner proofs, on the board:
+
+👉 Settings → HOME ASSISTANT → `Music player`: pick your player, then play from MUSIC.
+👉 Settings → HOME ASSISTANT → `Trigger buttons`: add the button that runs your workout playlist script, turn its
+`Workout music` on, and run it from the session screen.
+👉 Settings → HOME ASSISTANT → `Notify`: pick the notify action.
+👉 `Rest alarm on Home Assistant`: pick NOTIFY or SPEAKER (with a voice) and tap SEND TEST.
+👉 Server down (D3): stop it yourself (`docker compose -f server/compose.yaml stop workoutd`), check that music, the
+triggers and the screen still work, then `docker compose -f server/compose.yaml start workoutd`.
+
+For the web batch:
+
+- The web's own rest alarm repeats until a tap or until Alarm stops after.
+- The same option in web Settings: `ALARM STOPS AFTER` under REST ALARM, 5 s / 10 s / 30 s / Never
+  (`settings.rest_alarm_stop_s`, 0 = Never).
+- The rest alarm on Home Assistant's choice and voice (`ha_settings.ha_rest_alarm`, `ha_rest_alarm_voice`).
+- With the 6e web pages: `triggers.md` → "For the web app".
+
+👉 Owner, open: a notice with the sleep schedule off goes right after midnight (want a fixed hour?); auto workout
+music is not retried when Home Assistant is down at the first set (keep?).
 
 ## Needs the board (plan 6a)
 
@@ -372,11 +404,11 @@ eviction accepted; permission hardening stops at 0700/0600 + umask + exact names
 
 ## Next plans
 
-- Plan 6c, web batch 2 and plan 6e, then the final walk (6d is done; the 6b entry above; carried notes below).
+- Web batch 2 and plan 6e, then the final walk (6c and 6d are done; carried notes below).
 
-## Carry into plan 6c (Home Assistant), from plan 3c Task 10's review
+## Still open from plan 3c Task 10's review (music)
 
-- MUSIC redraws on every `on_changed`: send real changes only, and measure the ring on the board.
+- Measure MUSIC's ring on the board (6c sends real changes only; a position alone moves just the ring and time).
 - Titles with glyphs outside the fonts draw blank.
 
 ## Toolchain set up 2026-12-24 ~10:30 (owner present, Little Snitch running; macOS firewall off)

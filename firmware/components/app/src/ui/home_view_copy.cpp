@@ -121,12 +121,9 @@ std::optional<history::ui::HomeNotice> make_notice(const journal::JournalStatus&
   }
   switch (reminder.notice) {
     case reminder::Notice::heads_up:
-      return history::ui::HomeNotice{
-          get_word(CopyId::heads_up),
-          reminder.days_left <= 1 ? get_word(CopyId::heads_up_tomorrow)
-                                  : format_word(CopyId::heads_up_days, {std::to_string(reminder.days_left)})};
+      return history::ui::HomeNotice{get_word(CopyId::heads_up), make_reminder_line(reminder)};
     case reminder::Notice::reminder:
-      return history::ui::HomeNotice{get_word(CopyId::reminder), get_word(CopyId::reminder_today)};
+      return history::ui::HomeNotice{get_word(CopyId::reminder), make_reminder_line(reminder)};
     case reminder::Notice::none: break;
   }
   return std::nullopt;
@@ -222,6 +219,17 @@ history::ui::HomeView make_home_view(const history::HomeSummary& summary,
   view.card = summary.running ? make_running_card(*summary.running, state) : make_next_card(suggestion, state);
   view.card->is_enabled = journal.state == journal::JournalState::ok;
   return view;
+}
+
+std::string make_reminder_line(const reminder::ReminderView& reminder) {
+  switch (reminder.notice) {
+    case reminder::Notice::heads_up:
+      return reminder.days_left <= 1 ? get_word(CopyId::heads_up_tomorrow)
+                                     : format_word(CopyId::heads_up_days, {std::to_string(reminder.days_left)});
+    case reminder::Notice::reminder: return get_word(CopyId::reminder_today);
+    case reminder::Notice::none: break;
+  }
+  return {};
 }
 
 std::string get_home_view_key(const history::ui::HomeView& view) {

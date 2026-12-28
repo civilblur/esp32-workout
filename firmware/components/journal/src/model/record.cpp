@@ -7,8 +7,9 @@ namespace {
 
 constexpr std::string_view kHexDigits = "0123456789abcdef";
 
-constexpr std::array<std::string_view, 8> kKindNames{"exercise", "routine", "rotation", "settings",
-                                                     "weight_chip", "handle", "session", "set"};
+constexpr std::array<std::string_view, 10> kKindNames{"exercise", "routine", "rotation", "settings",
+                                                      "weight_chip", "handle", "session", "set",
+                                                      "ha_settings", "trigger"};
 static_assert(kKindNames.size() == static_cast<size_t>(RecordKind::other));
 
 }  // namespace

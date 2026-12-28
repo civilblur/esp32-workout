@@ -17,9 +17,21 @@ std::string to_track_time(int32_t seconds) {
   return two(seconds / 60) + ":" + two(seconds % 60);
 }
 
+// Why there is no player, in the song's place.
+std::string make_off_text(MediaOff off) {
+  switch (off) {
+    case MediaOff::unreachable: return word(copy::CopyId::ha_cant_reach);
+    case MediaOff::logged_out: return word(copy::CopyId::picker_log_in_first);
+    case MediaOff::connecting: return word(copy::CopyId::ha_connecting);
+    case MediaOff::unavailable: return word(copy::CopyId::ha_state_unavailable);
+    case MediaOff::not_set_up: break;
+  }
+  return word(copy::CopyId::music_not_set_up);
+}
+
 }  // namespace
 
-MediaView make_media_view(const MediaState& state) {
+MediaView make_media_view(const MediaState& state, MediaOff off) {
   MediaView view;
   view.is_available = state.is_available;
   view.volume_label = word(copy::CopyId::volume);
@@ -33,7 +45,8 @@ MediaView make_media_view(const MediaState& state) {
   const std::array<std::string_view, 1> values{percent};
   view.volume = copy::format_copy(copy::CopyId::percent, copy::Language::en, values);
   if (!state.is_available) {
-    view.unavailable = word(copy::CopyId::music_not_set_up);
+    view.unavailable = make_off_text(off);
+    view.is_unavailable_warn = off == MediaOff::unreachable;
     view.position.clear();  // no numbers that would read as a player's
     view.duration.clear();
     view.volume.clear();
@@ -43,6 +56,8 @@ MediaView make_media_view(const MediaState& state) {
   view.status = word(state.is_playing ? copy::CopyId::playing : copy::CopyId::paused);
   view.title = state.title;
   view.artist = state.artist;
+  view.is_previous_shown = state.can_previous;
+  view.can_set_volume = state.can_set_volume;
   return view;
 }
 

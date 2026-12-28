@@ -4,13 +4,17 @@
 #include <utility>
 
 #include "display/model/screen_timeout.h"
-#include "display/model/ha_choices.h"
 #include "display/ui/presence_views.h"
 #include "display/ui/screen_views.h"
+#include "entity_picker_opening.h"
+#include "home_assistant/ui/ha_settings_views.h"
 #include "home_assistant/ui/ha_view.h"
+#include "home_assistant/ui/rest_alarm_views.h"
 #include "settings/ui/settings_page.h"
 #include "sync/ui/sync_status_text.h"
 #include "synced_clock_text.h"
+#include "trigger/model/trigger_record.h"
+#include "trigger/ui/trigger_views.h"
 #include "ui_kit/tokens.h"
 #include "ui_kit/version_text.h"
 
@@ -24,7 +28,8 @@ constexpr uint32_t kWriteAfterMs = 1500;  // after the last tap
 
 }  // namespace
 
-SettingsController::SettingsController(const AppPorts& ports, Hooks hooks) : ports_(ports), hooks_(std::move(hooks)) {}
+SettingsController::SettingsController(const AppPorts& ports, HaSettingsController& ha_settings, Hooks hooks)
+    : ports_(ports), ha_settings_(ha_settings), picker_source_(ports_.home_assistant), hooks_(std::move(hooks)) {}
 
 SettingsController::~SettingsController() { *alive_ = false; }
 
@@ -72,10 +77,17 @@ settings::ui::SettingsView SettingsController::make_view() {
                   .can_shorten_timeout = screen.can_shorten_timeout,
                   .can_lengthen_timeout = screen.can_lengthen_timeout,
                   .sleep = screen.sleep,
-                  .presence_sensor = display::ui::make_presence_sensor_row_text(
-                      display::read_ha_choices(shared::SettingsStore{ports_.display_store})),
+                  .presence_sensor = display::ui::make_presence_sensor_row_text(ha_settings_.get_choices()),
                   .notice = screen.notice,
                   .is_auto_dim_warn = !screen.notice.empty()};
+  const home_assistant::HaSettings ha_settings = ha_settings_.get_settings();
+  const home_assistant::HaRowValue rest_alarm = home_assistant::make_rest_alarm_row_value(ha_settings);
+  input.ha = {.notify = home_assistant::make_notify_row_text(ha_settings.notify_action),
+              .music_player = home_assistant::make_music_player_row_text(ha_settings.media_player),
+              .trigger_buttons = trigger::ui::make_trigger_buttons_row_text(ha_settings_.get_triggers().size()),
+              .rest_alarm = rest_alarm.text,
+              .is_rest_alarm_warn = rest_alarm.is_warn,
+              .has_failed = has_ha_failed_};
   input.version = ui_kit::get_version_text();
   input.has_failed = has_failed_;
   input.journal_state = ports_.training.get_status().state;
@@ -101,6 +113,10 @@ settings::ui::SettingsView SettingsController::make_view() {
         case RowId::heads_up:
           row.on_less = stepper(SettingKey::heads_up, -1);
           row.on_more = stepper(SettingKey::heads_up, 1);
+          break;
+        case RowId::rest_alarm_stop:
+          row.on_less = stepper(SettingKey::rest_alarm_stop, -1);
+          row.on_more = stepper(SettingKey::rest_alarm_stop, 1);
           break;
         case RowId::brightness:
         case RowId::auto_dim:
@@ -157,6 +173,26 @@ settings::ui::SettingsView SettingsController::make_view() {
         case RowId::home_assistant:
           row.on_tap = [this, alive] {
             if (!alive.expired()) open_page(hooks_.open_home_assistant);
+          };
+          break;
+        case RowId::notify:
+          row.on_tap = [this, alive] {
+            if (!alive.expired()) open_page([this] { open_notify_picker(); });
+          };
+          break;
+        case RowId::music_player:
+          row.on_tap = [this, alive] {
+            if (!alive.expired()) open_page([this] { open_music_player_picker(); });
+          };
+          break;
+        case RowId::trigger_buttons:
+          row.on_tap = [this, alive] {
+            if (!alive.expired()) open_page(hooks_.open_trigger_buttons);
+          };
+          break;
+        case RowId::rest_alarm:
+          row.on_tap = [this, alive] {
+            if (!alive.expired()) open_page(hooks_.open_rest_alarm);
           };
           break;
       }
@@ -233,6 +269,63 @@ void SettingsController::open_page(std::function<void()> open) {
     keep_scroll();
     if (open) open();
   });
+}
+
+void SettingsController::open_picker(const home_assistant::PickerSpec& spec, std::optional<std::string> selected_id,
+                                     std::function<void(std::optional<home_assistant::EntityOption>)> on_pick) {
+  open_owned_picker(lv_screen_active(),
+                    {.source = picker_source_,
+                     .scheduler = ports_.scheduler,
+                     .alive = alive_,
+                     .open_ha_page = [this] { open_page(hooks_.open_home_assistant); }},
+                    spec, std::move(selected_id), std::move(on_pick));
+}
+
+// The pick is in use at once (the row shows it); a failed save puts the record's back (HaSettingsController).
+void SettingsController::open_notify_picker() {
+  std::optional<std::string> selected = ha_settings_.get_settings().notify_action;
+  open_picker(home_assistant::make_notify_picker_spec(), std::move(selected),
+              [this](std::optional<home_assistant::EntityOption> option) {
+                std::optional<std::string> action;
+                if (option) action = std::string(option->entity_id);
+                log_choice(action ? "settings: notify action set" : "settings: no notify action");
+                ha_settings_.change_settings(
+                    [&action](home_assistant::HaSettings& settings) { settings.notify_action = action; },
+                    make_ha_written());
+                refresh();
+              });
+}
+
+void SettingsController::open_music_player_picker() {
+  const std::optional<home_assistant::EntityOption> player = ha_settings_.get_settings().media_player;
+  std::optional<std::string> selected;
+  if (player) selected = std::string(player->entity_id);
+  open_picker(home_assistant::make_music_player_picker_spec(), std::move(selected),
+              [this](std::optional<home_assistant::EntityOption> option) {
+                log_choice(option ? "settings: music player set" : "settings: no music player");
+                ha_settings_.change_settings(
+                    [&option](home_assistant::HaSettings& settings) { settings.media_player = std::move(option); },
+                    make_ha_written());
+                refresh();
+              });
+}
+
+// A pick's answer: refused, HOME ASSISTANT says so under its rows (the row shows the record's value again).
+std::function<void(shared::Result<void>)> SettingsController::make_ha_written() {
+  has_ha_failed_ = false;
+  return [this, alive = std::weak_ptr<bool>(alive_)](shared::Result<void> result) {
+    if (alive.expired()) return;
+    if (!result) log_choice("settings: Home Assistant choice not saved");
+    ports_.scheduler.post_job([this, alive, has_failed = !result.has_value()] {
+      if (alive.expired()) return;
+      has_ha_failed_ = has_failed;
+      refresh();
+    });
+  };
+}
+
+void SettingsController::log_choice(std::string_view line) const {
+  if (ports_.log) ports_.log(line);
 }
 
 }  // namespace app::ui

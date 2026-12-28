@@ -43,6 +43,15 @@ struct PickerSpec {
   // The words for an entity's state where shows_states (the presence sensor: Someone there / No one there); empty: the
   // picker's own (to_entity_state_text: On, Off, Playing, …).
   std::function<std::string(std::string_view state)> to_state_text;
+  // Where shows_states: whether this entity's row shows its state (RUNS: scripts and automations, not scenes and
+  // buttons); empty: every row.
+  std::function<bool(std::string_view entity_id)> is_state_shown = {};
+  // The rows' names made from the option (the notify actions have no friendly name: theirs come from the id); empty:
+  // Home Assistant's. The options are sorted by them.
+  std::function<std::string(const EntityOption&)> to_name = {};
+  // A line under the header that says what the choice is for (NotifyPicker.dc.html); it stays while the rows scroll.
+  // Empty: none.
+  std::string intro = {};
 };
 
 using EntityOptionsCallback = std::function<void(shared::Result<std::vector<EntityOption>>)>;
@@ -51,8 +60,8 @@ class EntityPickerSource {
  public:
   explicit EntityPickerSource(HaConnection& connection) : connection_(connection) {}
 
-  // The spec's options, sorted by name (ASCII case ignored), `keep` applied. Errors as the connection gives them
-  // (auth_rejected without a session: the picker asks to log in first; network_unreachable, remote_rejected,
+  // The spec's options, sorted by name (ASCII case ignored), `keep` and `to_name` applied. Errors as the connection
+  // gives them (auth_rejected without a session: the picker asks to log in first; network_unreachable, remote_rejected,
   // too_large) or protocol_invalid for a reply that is not the list. Answers as the connection does: on the main loop,
   // at once without a session.
   void fetch(const PickerSpec& spec, EntityOptionsCallback on_done);

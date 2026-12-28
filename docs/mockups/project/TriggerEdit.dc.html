@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device: trigger button</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira:wght@300;400;500;600&amp;family=Noto+Sans+JP:wght@300;400&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button,input{font-family:inherit}
+button{cursor:pointer}
+</style>
+</helmet>
+<div style="width: 480px; height: 480px; box-sizing: border-box; position: relative; background: {{c.bg}}; color: {{c.fg}}; font-family: Saira, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="height: 32px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}; border-bottom: 1px solid {{c.line}}">
+    <span style="font-variant-numeric: tabular-nums; color: {{c.fg}}">07:42</span>
+    <span>SYNCED</span>
+  </div>
+
+  <!-- One trigger button (spec 6c "Pages"). The page is a draft: SAVE writes it (DESIGN-LANGUAGE "Saving edits"),
+       outlined while there is nothing to save. BACK with unsaved changes asks `Discard changes?` (CANCEL / DISCARD,
+       the routine editor's box).
+       Label opens the keyboard page (Keyboard.dc.html: field LABEL, DONE). Default label, as NERV OS's: the entity's
+       name, written into `label` when the entity is picked (the record holds no entity name, and MUSIC must show the
+       button with Home Assistant down). A label is at most 16 characters: the keyboard stops there, and a longer
+       entity name is cut at the last word boundary within 16 (inside the word when the first one is longer). A label of your own stays when the entity changes; a label still equal to the
+       old entity's name follows the new one; an emptied field takes the entity's name again. No icon picker.
+       Runs opens the entity picker (EntityPicker.dc.html, titled RUNS: script, scene, automation, button and
+       input_button; no NONE, a button must run something; scenes and buttons show no state, `is_trigger_state_shown`).
+       New button: SAVE waits for Runs; no DELETE.
+       Workout music: one button at most. Turning it on here takes it from the other one, when SAVE is tapped (both
+       records are written). The row's line: off while another holds it, `Currently {0}`; on and not saved, taken from
+       another, `Instead of {0}`; on, or no button holds it, `Shown during a session`. Should two records be marked all the same (edited
+       on both sides), the one changed last counts, and this page shows the other as off.
+       DELETE TRIGGER BUTTON asks first (the hidden flag is set); deleting returns to the list. The box says Home
+       Assistant is left alone; for the workout music button with auto workout music on, that sessions stop starting it.
+       Its DELETE is destructive (warn outline and words), as every other delete or discard box (UX 6c-5b finding 1).
+       The label's keyboard page shows a quiet `{0}/16` count under the field (copy char_count, GLOSSARY "Character
+       count"; state `label`), so the keys stopping at 16 is no surprise (finding 9). A default label (from Runs) stays
+       in the dim hint colour; one the owner typed is in the text colour (finding 11).
+       Heights: status 32 + top bar 56 + 12 + title 32 + 12 + 1 + 56 + 56 + 64; DELETE TRIGGER BUTTON 48 sits 16 above the bottom. -->
+  <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px 0 8px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid {{c.line}}">
+    <button type="button" aria-label="Back to trigger buttons" style="height: 48px; padding: 0 8px 0 4px; background: none; border: none; color: {{c.fg}}; display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>BACK</button>
+    <sc-if value="{{unsaved}}" hint-placeholder-val="{{ false }}">
+      <span role="status" style="margin-left: auto; margin-right: 8px; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">UNSAVED CHANGES</span>
+    </sc-if>
+    <button type="button" aria-label="Save this trigger button" aria-disabled="{{save.off}}" style="height: 48px; box-sizing: border-box; padding: 0 24px; border: 1px solid {{save.border}}; background: {{save.bg}}; color: {{save.color}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">SAVE</button>
+  </div>
+
+  <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 12px 20px 16px; display: flex; flex-direction: column">
+    <span style="flex-shrink: 0; font-size: 28px; font-weight: 300; line-height: 32px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{title}}</span>
+    <div style="margin-top: 12px; border-top: 1px solid {{c.line}}; display: flex; flex-direction: column">
+      <button type="button" aria-label="Change the label" style="width: 100%; height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0; border: none; border-bottom: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 12px; text-align: left">
+        <span style="flex-shrink: 0; font-size: 16px; line-height: 20px">Label</span>
+        <span style="flex-grow: 1; min-width: 0; text-align: right; font-size: 16px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{label.color}}">{{label.text}}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
+      </button>
+      <button type="button" aria-label="Change what the button runs" style="width: 100%; height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0; border: none; border-bottom: 1px solid {{c.line}}; background: none; color: {{c.fg}}; display: flex; align-items: center; gap: 12px; text-align: left">
+        <span style="flex-shrink: 0; font-size: 16px; line-height: 20px">Runs</span>
+        <span style="flex-grow: 1; min-width: 0; text-align: right; font-size: 16px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{c.dim}}">{{runs}}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
+      </button>
+      <label style="position: relative; min-height: 64px; flex-shrink: 0; box-sizing: border-box; padding: 8px 0; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid {{c.line}}; cursor: pointer">
+        <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 16px; line-height: 20px; color: {{workout.label}}">Workout music</span>
+          <span style="font-size: 16px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{c.dim}}">{{workoutLine}}</span>
+        </span>
+        <input type="checkbox" role="switch" aria-checked="{{workout.checked}}" aria-label="Workout music" aria-disabled="false" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
+        <span aria-hidden="true" style="position: relative; display: block; flex-shrink: 0; width: 44px; height: 24px; box-sizing: border-box; border: 1px solid {{workout.line}}"><span style="position: absolute; top: 3px; left: {{workout.x}}px; width: 16px; height: 16px; background: {{workout.knob}}"></span></span>
+      </label>
+    </div>
+    <sc-if value="{{canDelete}}" hint-placeholder-val="{{ true }}">
+      <button type="button" aria-label="Delete this trigger button. Asks first" style="margin-top: auto; align-self: flex-start; flex-shrink: 0; height: 48px; padding: 0; border: none; background: none; color: {{c.dim}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">DELETE TRIGGER BUTTON</button>
+    </sc-if>
+  </div>
+  <sc-if value="{{typing}}" hint-placeholder-val="{{ false }}">
+  <!-- The label's keyboard page (Keyboard.dc.html), as far as it differs: the count under the field. -->
+  <div style="position: absolute; z-index: 4; inset: 32px 0 0 0; background: {{c.bg}}; display: flex; flex-direction: column">
+    <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0 20px 0 8px; display: flex; align-items: center; border-bottom: 1px solid {{c.line}}">
+      <button type="button" aria-label="Back to the trigger button" style="height: 48px; padding: 0 8px 0 4px; background: none; border: none; color: {{c.fg}}; display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>BACK</button>
+    </div>
+    <div style="padding: 12px 20px 0; display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">LABEL</span>
+      <span style="height: 48px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{c.line}}; display: flex; align-items: center; font-size: 18px">Living room ligh</span>
+      <span role="status" style="align-self: flex-end; font-size: 16px; line-height: 20px; color: {{c.dim}}; font-variant-numeric: tabular-nums">16/16</span>
+    </div>
+    <div aria-hidden="true" style="margin-top: auto; height: 200px; border-top: 1px solid {{c.line}}; display: flex; align-items: center; justify-content: center; font-size: 12px; letter-spacing: 0.14em; color: {{c.dim}}">KEYBOARD (Keyboard.dc.html)</div>
+  </div>
+  </sc-if>
+  <sc-if value="{{confirm}}" hint-placeholder-val="{{ false }}">
+  <div style="position: absolute; z-index: 5; inset: 0; background: {{scrim}}; display: flex; align-items: center; justify-content: center">
+    <div role="alertdialog" aria-labelledby="cf" style="width: 384px; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+      <div style="background: {{c.bg}}; padding: 16px; display: flex; flex-direction: column; gap: 16px; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%)">
+        <span id="cf" style="font-size: 16px; line-height: 22px">{{question}}</span>
+        <div style="display: flex; gap: 8px">
+          <button type="button" style="flex: 1 1 0; height: 48px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">CANCEL</button>
+          <button type="button" style="flex: 1 1 0; height: 48px; border: 1px solid {{c.warn}}; background: none; color: {{c.warn}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">DELETE</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["new","first","picked","filled","changed","workout","confirm","confirm workout","label"],"default":"filled"},"$preview":{"width":480,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'dark') === 'dark';
+    const c = dark
+      ? { bg: '#0B1016', fg: '#F2F5F7', dim: 'rgba(242,245,247,0.62)', line: 'rgba(95,212,230,0.3)', accent: '#5FD4E6', accentText: '#5FD4E6', accentFill: 'rgba(95,212,230,0.12)', warn: '#E6B35F', off: 'rgba(242,245,247,0.22)' }
+      : { bg: '#FFFFFF', fg: '#0A0A0A', dim: 'rgba(10,10,10,0.62)', line: 'rgba(0,157,191,0.5)', accent: '#009DBF', accentText: '#00809C', accentFill: 'rgba(0,157,191,0.12)', warn: '#9A6417', off: 'rgba(10,10,10,0.22)' };
+    const state = this.props.state ?? 'filled';
+    // The switch as the other pages draw it: knob right and full colour when on; knob left, dim when off.
+    const toggle = (on, enabled) => ({ checked: on ? 'true' : 'false', x: on ? 23 : 3,
+      line: on ? c.fg : (enabled ? c.dim : c.off), knob: on ? c.fg : (enabled ? c.dim : c.off), label: enabled ? c.fg : c.dim });
+    // new: nothing picked, another button holds the workout music; first: the same, no button holds it. picked: Runs
+    // picked on a new button, the label taken from the entity. filled: a saved button. changed: its switch turned on,
+    // not saved. workout: the workout music button's page. confirm: delete; confirm workout: with auto workout music on.
+    const isNew = state === 'new' || state === 'first' || state === 'picked';
+    const isWorkout = state === 'workout' || state === 'confirm workout';
+    const nothing = state === 'new' || state === 'first';
+    const name = nothing ? '' : isWorkout ? 'Gym playlist' : 'Shuffle playlist';
+    const title = name ? name.toUpperCase() : 'NEW TRIGGER BUTTON';
+    const label = name ? { text: name, color: c.dim } : { text: 'Named after what it runs', color: c.dim };
+    const runs = nothing ? 'Not set' : isWorkout ? 'Workout playlist' : 'Shuffle playlist';
+    const on = isWorkout || state === 'changed';
+    const workout = toggle(on, true);
+    const workoutLine = on && state === 'changed' ? 'Instead of Gym playlist'
+      : on || state === 'first' ? 'Shown during a session' : 'Currently Gym playlist';
+    const question = state === 'confirm workout' ? 'Delete Gym playlist? Sessions will no longer start music.'
+      : 'Delete Shuffle playlist? It stays in Home Assistant.';
+    const unsaved = state === 'picked' || state === 'changed';
+    const save = unsaved
+      ? { off: 'false', border: c.accent, bg: c.accentFill, color: c.accentText }
+      : { off: 'true', border: c.line, bg: 'none', color: c.dim };
+    const scrim = dark ? 'rgba(11,16,22,0.78)' : 'rgba(255,255,255,0.78)';
+    return { c, title, label, runs, workout, workoutLine, unsaved, save, canDelete: !isNew, confirm: state === 'confirm' || state === 'confirm workout', question, scrim, typing: state === 'label' };
+  }
+}
+</script>
+</body>
+</html>

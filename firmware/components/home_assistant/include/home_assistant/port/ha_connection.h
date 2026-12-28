@@ -36,9 +36,13 @@ class HaConnection {
                                   std::string_view watcher = {}) = 0;
   virtual void stop_entity_watch(std::string_view entity_id, std::string_view watcher = {}) = 0;
   virtual void send_service_call(const ServiceCall& call, DoneCallback on_done) = 0;
-  // GET / POST (a JSON body) of `path` on Home Assistant's URL; the reply's body.
+  // GET / POST (a JSON body) of `path` on Home Assistant's URL; the reply's body. log_path: what the HTTP client logs
+  // instead of a path that holds something personal (HttpRequest::log_path); empty: the path.
   virtual void fetch_resource(std::string path, size_t max_bytes, BytesCallback on_done) = 0;
-  virtual void post_resource(std::string path, std::string json_body, BytesCallback on_done) = 0;
+  virtual void post_resource(std::string path, std::string json_body, BytesCallback on_done,
+                             std::string log_path = {}) = 0;
+  // Once a connect attempt has failed it stays unreachable through every retry until a connect succeeds; connecting
+  // is said only for the first attempt after boot, a new login or Wi-Fi back (R43).
   virtual HaStatus get_status() const = 0;
   std::function<void(HaStatus)> on_status_changed;
 };

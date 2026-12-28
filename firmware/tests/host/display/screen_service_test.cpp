@@ -301,7 +301,7 @@ TEST_CASE("alert wake shows brightness until a touch") {
   f.service.start();
   f.idle_ms(15'000 + display::kDimFadeMs);
   REQUIRE(f.backlight_pcts.back() == display::kAutoDimPct);
-  f.service.start_alert_wake();
+  f.service.start_alert_wake(display::kWakeWindowMs);
   CHECK(f.backlight_pcts.back() == 80);
   CHECK_FALSE(f.service.is_backlight_dimmed());
   f.idle_ms(20'000);
@@ -310,13 +310,48 @@ TEST_CASE("alert wake shows brightness until a touch") {
   CHECK(f.service.is_backlight_dimmed());
 }
 
+// GLOSSARY "Alarm stops after": the rest's end holds the brightness that long (5, 10, 30 s), or until a touch. Auto-dim
+// counts 15 s from the alert's wake: an alert shorter than that dims then, one longer holds until its end.
+TEST_CASE("alert wake for a rest ends after its length, or at a touch") {
+  for (const int64_t length_ms : {int64_t{5'000}, int64_t{10'000}, int64_t{30'000}}) {
+    CAPTURE(length_ms);
+    ScreenFixture f;
+    (void)f.settings().write_setting(display::kDisplayBrightnessSetting, 80);
+    (void)f.settings().write_setting(display::kAutoDimSetting, 15);
+    f.service.start();
+    f.idle_ms(15'000 + display::kDimFadeMs);
+    REQUIRE(f.service.is_backlight_dimmed());
+    f.service.start_alert_wake(length_ms);
+    CHECK(f.backlight_pcts.back() == 80);
+    f.idle_ms(15'000 + 1'100);  // auto-dim's time from the wake
+    CHECK(f.service.is_backlight_dimmed() == (length_ms < 15'000));  // the 30 s alert still holds the brightness
+    f.idle_ms(15'000);  // past every length
+    CHECK(f.service.is_backlight_dimmed());
+  }
+}
+
+TEST_CASE("alert wake until a touch outlasts the wake window and ends at the touch") {
+  ScreenFixture f;
+  (void)f.settings().write_setting(display::kDisplayBrightnessSetting, 80);
+  (void)f.settings().write_setting(display::kAutoDimSetting, 15);
+  f.service.start();
+  f.idle_ms(15'000 + display::kDimFadeMs);
+  f.service.start_alert_wake(display::kAlertUntilTouch);
+  f.idle_ms(5 * 60'000);  // within the default screen timeout
+  CHECK(f.backlight_pcts.back() == 80);
+  CHECK_FALSE(f.service.is_backlight_dimmed());
+  f.touch_idle_ms = 0;  // a tap
+  f.idle_ms(15'000 + display::kDimFadeMs);
+  CHECK(f.service.is_backlight_dimmed());  // auto-dim again after the tap
+}
+
 TEST_CASE("alert wake lights a screen that timed out") {
   ScreenFixture f;
   f.service.start();
   f.service.write_timeout_s(30);
   f.idle_ms(31'000);
   REQUIRE_FALSE(f.service.is_backlight_on());
-  f.service.start_alert_wake();
+  f.service.start_alert_wake(display::kWakeWindowMs);
   CHECK(f.service.is_backlight_on());
   f.idle_ms(30'100);
   CHECK_FALSE(f.service.is_backlight_on());
@@ -593,7 +628,7 @@ TEST_CASE("alert wakes a vacant room") {
   report_presence(f, "off");
   f.idle_ms(31'000);
   REQUIRE_FALSE(f.service.is_backlight_on());
-  f.service.start_alert_wake();  // rest end
+  f.service.start_alert_wake(display::kWakeWindowMs);  // rest end
   CHECK(f.backlight_pcts.back() == 80);  // the brightness, not the dim level
   f.idle_ms(29'000);
   CHECK(f.service.is_backlight_on());
@@ -733,7 +768,7 @@ TEST_CASE("screen service wakes at the dim level when someone arrives, at the br
   f.service.refresh_backlight();  // the dim fade starts
   f.advance_ms(display::kDimFadeMs);
   REQUIRE(f.backlight_pcts.back() == display::kAutoDimPct);
-  f.service.start_alert_wake();
+  f.service.start_alert_wake(display::kWakeWindowMs);
   CHECK(f.backlight_pcts.back() == 60);
 }
 

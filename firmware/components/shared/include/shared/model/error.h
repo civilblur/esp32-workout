@@ -22,6 +22,8 @@ enum class Error {
   storage_full,  // the journal has no room
   busy,          // a write is in flight
   outgoing_refused,  // a destination not on the outgoing allowlist (shared/service/outgoing_gate.h): never sent
+  timed_out,         // sent and connected, but no answer came within the time limit
+  forbidden,  // Home Assistant answered 401 / 403 with a fresh token: this user may not (a non-admin's POST /api/states)
 };
 
 template <class T>

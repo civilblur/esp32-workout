@@ -330,7 +330,39 @@ TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: posts a JSON body w
   CHECK(request.bearer_token == "A");
   CHECK(request.max_bytes == 64 * 1024);
   http.send_reply(0, 403, "");
-  CHECK(bytes->error() == Error::remote_rejected);
+  CHECK(bytes->error() == Error::forbidden);  // a user who may not (the stats sensors' non-admin)
+}
+
+TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: a post's log path goes on the request, the retry's too") {
+  service.post_resource("/api/services/notify/mobile_app_annas_iphone", "{}", [](shared::Result<std::vector<uint8_t>>) {},
+                        "/api/services/notify/<redacted>");
+  REQUIRE(http.pending.size() == 1);
+  CHECK(http.pending[0].request.log_path == "/api/services/notify/<redacted>");
+  http.send_reply(0, 401, "");
+  REQUIRE(http.pending[1].request.url.ends_with("/auth/token"));
+  CHECK(http.pending[1].request.log_path.empty());
+  http.send_reply(1, 200, kFreshTokenReply);
+  REQUIRE(http.pending.size() == 3);
+  CHECK(http.pending[2].request.log_path == "/api/services/notify/<redacted>");
+  service.post_resource("/api/states/sensor.workout_week", "{}", [](shared::Result<std::vector<uint8_t>>) {});
+  CHECK(http.pending.back().request.log_path.empty());
+}
+
+TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: a 401 again with a fresh token is forbidden; others stay remote_rejected") {
+  std::optional<shared::Result<std::vector<uint8_t>>> bytes;
+  service.post_resource("/api/states/sensor.workout_week", R"({"state":"3"})",
+                        [&](shared::Result<std::vector<uint8_t>> r) { bytes = r; });
+  http.send_reply(0, 401, "");
+  REQUIRE(http.pending[1].request.url.ends_with("/auth/token"));
+  http.send_reply(1, 200, kFreshTokenReply);
+  REQUIRE(http.pending[2].request.url.ends_with("/api/states/sensor.workout_week"));
+  http.send_reply(2, 401, "");
+  CHECK(bytes->error() == Error::forbidden);
+  CHECK(http.pending.size() == 3);  // one refresh, no more
+  std::optional<shared::Result<std::vector<uint8_t>>> other;
+  service.post_resource("/api/services/notify/x", "{}", [&](shared::Result<std::vector<uint8_t>> r) { other = r; });
+  http.send_reply(3, 500, "");
+  CHECK(other->error() == Error::remote_rejected);
 }
 
 TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: retries a fetch once after 401") {
@@ -446,4 +478,62 @@ TEST_CASE("ha_service_connection: knows the saved login before it starts (Wi-Fi 
   service.start();
   REQUIRE(http.pending.size() == 1);
   CHECK(http.pending[0].request.url.ends_with("/api/config"));
+}
+
+// R43: one status for every page. Once a connect attempt has failed, the status stays unreachable through every retry
+// until a connect succeeds; connecting is said only for the first attempt after boot, a new login or Wi-Fi back.
+TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: the first attempt after boot says connecting") {
+  CHECK(ws.start_count == 1);
+  CHECK(service.get_status() == HaStatus::connecting);
+  connect();
+  CHECK(service.get_status() == HaStatus::connected);
+}
+
+TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: a retry stays unreachable until a connect succeeds") {
+  std::vector<HaStatus> said;
+  service.on_status_changed = [&said](HaStatus status) { said.push_back(status); };
+  ws.refuse(502);
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    run_next_job();
+    CHECK(service.get_status() == HaStatus::unreachable);
+    ws.close(1006);
+  }
+  CHECK(ws.start_count == 4);
+  CHECK(said == std::vector<HaStatus>{HaStatus::unreachable});
+  run_next_job();
+  connect();
+  CHECK(service.get_status() == HaStatus::connected);
+  CHECK(said == std::vector<HaStatus>{HaStatus::unreachable, HaStatus::connected});
+}
+
+TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: a drop after a connect retries as unreachable") {
+  connect();
+  ws.close(1006);
+  run_next_job();
+  CHECK(ws.start_count == 2);
+  CHECK(service.get_status() == HaStatus::unreachable);
+}
+
+TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: a stale-token retry stays unreachable during its refresh") {
+  ws.refuse(502);
+  clock.unix_s = 2790;  // the token is about to expire: the retry refreshes first
+  run_next_job();
+  REQUIRE(http.pending.size() == 1);
+  CHECK(http.pending[0].request.url.ends_with("/auth/token"));
+  CHECK(service.get_status() == HaStatus::unreachable);
+}
+
+TEST_CASE_FIXTURE(ConnectionFixture, "ha_service_connection: the first attempt after Wi-Fi is back says connecting") {
+  service.set_network_up(false);
+  ws.refuse(502);
+  run_next_job();
+  ws.close(0);
+  service.set_network_up(true);
+  CHECK(service.get_status() == HaStatus::unreachable);  // nothing tried yet
+  scheduler.advance_ms(1000);
+  CHECK(service.get_status() == HaStatus::connecting);
+  ws.close(0);
+  CHECK(service.get_status() == HaStatus::unreachable);
+  run_next_job();
+  CHECK(service.get_status() == HaStatus::unreachable);  // failed again: retries stay unreachable
 }

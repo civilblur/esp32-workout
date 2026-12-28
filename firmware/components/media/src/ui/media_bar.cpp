@@ -1,4 +1,4 @@
-// make_media_bar, update_media_bar: see media/ui/music_screen.h.
+// make_media_bar, update_media_bar, update_media_bar_position: see media/ui/music_screen.h.
 #include <utility>
 
 #include "media/ui/music_screen.h"
@@ -19,11 +19,13 @@ struct Parts {
   lv_obj_t* title = nullptr;
   lv_obj_t* artist = nullptr;
   lv_obj_t* message = nullptr;
+  lv_obj_t* workout_music = nullptr;  // WORKOUT MUSIC: hidden when no button is marked so
 };
 
 }  // namespace
 
-lv_obj_t* make_media_bar(lv_obj_t* slot, const MediaView& view, MediaActions actions) {
+lv_obj_t* make_media_bar(lv_obj_t* slot, const MediaView& view, const WorkoutMusicView& workout_music,
+                         MediaActions actions) {
   lv_obj_t* bar = ui_kit::line(slot, Gap::under_header);
   lv_obj_set_size(bar, LV_PCT(100), LV_PCT(100));
   ui_kit::set_inset_sides(bar, ui_kit::Inset::screen);
@@ -47,20 +49,39 @@ lv_obj_t* make_media_bar(lv_obj_t* slot, const MediaView& view, MediaActions act
   parts->artist = ui_kit::text_cut(words, Role::body, view.artist, Tone::quiet);
   parts->message = ui_kit::paragraph(words, Role::body, view.unavailable, Tone::quiet);
 
-  update_media_bar(bar, view);
+  parts->workout_music = ui_kit::make_trigger_button(bar, std::move(actions.on_workout_music));
+
+  update_media_bar(bar, view, workout_music);
   return bar;
 }
 
-void update_media_bar(lv_obj_t* bar, const MediaView& view) {
+void update_media_bar(lv_obj_t* bar, const MediaView& view, const WorkoutMusicView& workout_music) {
   const Parts& parts = *static_cast<const Parts*>(lv_obj_get_user_data(bar));
-  set_shown(parts.title, view.is_available);
-  set_shown(parts.artist, view.is_available);
-  set_shown(parts.message, !view.is_available);
-  ui_kit::set_text(parts.title, view.title);
-  ui_kit::set_text(parts.artist, view.artist);
-  ui_kit::set_skip_button_enabled(parts.previous, view.is_available);
+  // A tap's words take the song's two lines: the button's label, then Sending… / Done / why it failed.
+  const bool is_tap_said = workout_music.is_shown && !workout_music.said.text.empty();
+  const bool has_lines = view.is_available || is_tap_said;
+  set_shown(parts.title, has_lines);
+  set_shown(parts.artist, has_lines);
+  set_shown(parts.message, !has_lines);
+  ui_kit::set_text(parts.title, is_tap_said ? workout_music.button.label : view.title);
+  ui_kit::set_text(parts.artist, is_tap_said ? workout_music.said.text : view.artist);
+  ui_kit::set_tone(parts.artist, is_tap_said ? get_words_tone(workout_music.said) : Tone::quiet);
+  ui_kit::set_text(parts.message, view.unavailable);
+  ui_kit::set_tone(parts.message, view.is_unavailable_warn ? Tone::warn : Tone::quiet);
+  ui_kit::set_skip_button_enabled(parts.previous, view.is_available && view.is_previous_shown);
+  lv_obj_set_style_opa(parts.previous, view.is_previous_shown ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
   ui_kit::update_play_ring(parts.ring, view.position_permille, view.is_playing, view.is_available);
   ui_kit::set_skip_button_enabled(parts.next, view.is_available);
+  set_shown(parts.workout_music, workout_music.is_shown);
+  if (workout_music.is_shown) {
+    ui_kit::update_trigger_button(parts.workout_music, get_trigger_glyph(workout_music.button),
+                                  get_trigger_look(workout_music.button));
+  }
+}
+
+void update_media_bar_position(lv_obj_t* bar, const MediaView& view) {
+  const Parts& parts = *static_cast<const Parts*>(lv_obj_get_user_data(bar));
+  ui_kit::update_play_ring(parts.ring, view.position_permille, view.is_playing, view.is_available);
 }
 
 }  // namespace media::ui

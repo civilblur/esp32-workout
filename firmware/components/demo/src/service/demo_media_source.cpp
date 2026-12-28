@@ -29,7 +29,9 @@ media::MediaState DemoMediaSource::get_state() const {
           .is_playing = is_playing_,
           .position_s = position_s_,
           .duration_s = song.duration_s,
-          .volume_pct = volume_pct_};
+          .volume_pct = volume_pct_,
+          .can_previous = true,
+          .can_set_volume = true};
 }
 
 void DemoMediaSource::play_pause() {

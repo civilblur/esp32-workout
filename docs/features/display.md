@@ -19,7 +19,7 @@ The first rule that applies (spec 6b, esp32-music-display's order):
 2. The reference light off at night with *Screen off when the light is off*, outside the wake window: off.
 3. The screen timeout has run out, outside the wake window: off. With a presence sensor it never runs while someone is
    there; presence unknown: from the last touch, or from when presence became unknown while lit.
-4. An alert wake, until a touch or 30 s: the brightness, never dimmed (not the followed level).
+4. An alert wake, until a touch or its length: the brightness, never dimmed (not the followed level). A rest's end lasts Alarm stops after (5, 10 or 30 s; Never: until a touch; `settings.rest_alarm_stop_s`), a banner 30 s. Before task 6c-6b every alert lasted 30 s.
 5. Auto-dim: the dimmed level of the level below, faded over 60 s.
 6. The level light follow gives, or the brightness with no reference light or none reported yet.
 
@@ -63,7 +63,9 @@ Worked out every second and on every change; the board is given a level only whe
   never starts them.
 - Every value is the device's own (NVS `display`), never a record: the web app never sets the screen (REQUIREMENTS
   Y11; spec 6b "Settings"). The screen settings' writes are not checked (as esp32-music-display): a failed one lasts until
-  a restart. A failed write of the Home Assistant choices is logged; they stay in use until a restart.
+  a restart. The Home Assistant choices are the exception: they live in the `ha_settings` record (below). A failed save
+  of them is logged and the record's choices are in use again; only a failed save of the move (below) keeps the
+  moved choices in use for the run, so the screen keeps the sensor and light it had before 6c.
 
 ## Light follow
 
@@ -104,13 +106,18 @@ Whether someone is in the room, from the presence sensor: a binary sensor with d
 - **Arrival:** turning occupied (from vacant or unknown, not when sent again) counts as a touch for the screen timeout,
   so the screen wakes. Where auto-dim applies and there was no touch for DIM AFTER, it wakes dimmed. Not in the sleep
   hours unless STAY ON WHILE SOMEONE IS THERE, and not while the light keeps the screen off.
-- **Alert in a vacant room:** the alert wake lights the screen (the brightness until a touch, at most 30 s).
+- **Alert in a vacant room:** the alert wake lights the screen (the brightness until a touch or its length; a vacant room still turns the screen off after the 30 s wake window, so Never lasts at most that there).
 - **STAY ON WHILE SOMEONE IS THERE:** the sleep hours give way while the sensor says someone is there (default off).
 
 ## Sent again and Home Assistant's status
 
-- `ScreenService` takes a `HaConnection`. The app reads the Home Assistant choices (`read_ha_choices`, NVS `display`)
-  and hands them to `set_watched` at start and on each change; the service never stores them. It watches the presence
+- `ScreenService` takes a `HaConnection`. The app reads the Home Assistant choices from the `ha_settings` record
+  (`app::HaSettingsController`) and hands them to `set_watched` at a normal start and at every change of the record
+  (the device's own pages and a pulled version alike); the service never stores them. Plan 6b kept them in NVS
+  `display`: the first 6c start moves them into the record once (ruling R27: marker `ha_moved`, set only after the
+  save and tried again at each store change while its write fails; only a `not_found` marker counts as missing; a
+  record that already holds the NVS choices gets only the marker, never a new version; the old keys are never erased
+  and never read again). An open light follow or Presence sensor page redraws when a pulled version changes them. It watches the presence
   sensor, the reference light and, while a light is set, `sun.sun` as watcher `display`; a choice changed or cleared
   stops its watch.
 - **Sent again** states (`is_resent`) are values, never an arrival.
@@ -143,8 +150,9 @@ Whether someone is in the room, from the presence sensor: a binary sensor with d
   …`. No sensor: `Pick a sensor to wake the screen when someone comes in.` Logged out: the name kept, `Log in to Home
   Assistant first` and `Until then the screen works as without a sensor.` It redraws in place.
 - **Sleep:** `Stay on while someone is there` shows only with a presence sensor (kept while logged out).
-- **The app** (`ScreenSettingsController`) writes each pick to the choices and hands them to `set_watched`; the picker
-  opens over the page on show, its LOG IN opens the Home Assistant page.
+- **The app** (`ScreenSettingsController`) writes each pick through `HaSettingsController` into the `ha_settings`
+  record, which hands the choices to `set_watched`; the picker opens over the page on show, its LOG IN opens the Home
+  Assistant page.
 
 ## Stored values (NVS namespace `display`)
 
@@ -159,9 +167,10 @@ Whether someone is in the room, from the presence sensor: a binary sensor with d
 | `on_if_occupied` | STAY ON WHILE SOMEONE IS THERE (default 0; its row with a sensor, 6b) |
 | `rel_least` | screen floor, 10–100 (default 10) |
 | `rel_light_off` | Screen off when the light is off, `1` / `0` (default 1) |
-| `presence_entity`, `presence_name` | the presence sensor (empty = none; until `ha_settings`, 6c) |
-| `rel_light`, `rel_light_name` | the reference light (empty = none; until `ha_settings`, 6c) |
-| `rel_strongest` | reference max, 1–100 (default 70; until `ha_settings`, 6c) |
+| `presence_entity`, `presence_name` | plan 6b's presence sensor (empty = none); moved into `ha_settings` once, kept |
+| `rel_light`, `rel_light_name` | plan 6b's reference light (empty = none); moved into `ha_settings` once, kept |
+| `rel_strongest` | plan 6b's reference max, 1–100 (default 70); moved into `ha_settings` once, kept |
+| `ha_moved` | `1` once the three above are saved in the `ha_settings` record (the move never runs again) |
 
 Any other stored value reads as the default. `erase-user-data` erases the namespace.
 
@@ -197,7 +206,8 @@ All start `screen:`.
 rest past Screen off after in the sleep hours stays lit, one alert wake, ‹ HOME lets go: lit 30 s, then dark),
 `display.banner_wakes`, `display.banner_sleep_hours`, `display.settings_rows.follows`,
 `display.brightness.light_follow`, `display.brightness.follows`, `display.light_follow` and its states (`above_max`,
-`night_off`, `day_off`, `unavailable`, `unreachable`, `on_off`, `on_off_unavailable`, `no_light`, `logged_out`, `picker`, `picked`, `slide`);
+`night_off`, `day_off`, `unavailable`, `unreachable`, `on_off`, `on_off_unavailable`, `no_light`, `logged_out`, `picker`,
+`picked`, `pulled`, `slide`);
 `display.settings_rows.presence`, `display.presence_sensor` and its states (`vacant`, `never`, `screen_never_off`,
 `unavailable`, `unreachable`, `logged_out`, `picker`, `picked`), `display.sleep.stay_on`; the owner's presence rule,
 timed on the demo sensor: `display.presence.vacant_beats_session.before` / `.vacant_beats_session` and

@@ -70,17 +70,18 @@ TEST_CASE("journal.record_id_hex") {
 
 TEST_CASE("journal.kind_names") {
   for (const char* name :
-       {"exercise", "routine", "rotation", "settings", "weight_chip", "handle", "session", "set"}) {
+       {"exercise", "routine", "rotation", "settings", "weight_chip", "handle", "session", "set", "ha_settings",
+        "trigger"}) {
     CHECK(journal::to_kind_name(journal::parse_kind_name(name)) == name);
   }
   CHECK(journal::parse_kind_name("plate") == RecordKind::other);
-  CHECK(journal::parse_kind_name("trigger") == RecordKind::other);
+  CHECK(journal::parse_kind_name("other") == RecordKind::other);
 }
 
 TEST_CASE("journal.round_trip") {
   for (const RecordKind kind :
        {RecordKind::exercise, RecordKind::routine, RecordKind::rotation, RecordKind::settings, RecordKind::weight_plate,
-        RecordKind::handle, RecordKind::session, RecordKind::set}) {
+        RecordKind::handle, RecordKind::session, RecordKind::set, RecordKind::ha_settings, RecordKind::trigger}) {
     for (const uint64_t seq : {uint64_t{0}, uint64_t{1} << 40}) {
       for (const bool flag : {false, true}) {
         Record record = make_record(kind);
@@ -112,12 +113,12 @@ TEST_CASE("journal.line_is_the_envelope_and_a_crc") {
 
 TEST_CASE("journal.unknown_kind_is_other_and_round_trips") {
   Record record = make_record(RecordKind::other);
-  record.kind_name = "trigger";
+  record.kind_name = "heart_rate";
   const std::string line = journal::encode_record_line(record);
   const auto decoded = journal::decode_record_line(strip_newline(line));
   REQUIRE(decoded.has_value());
   CHECK(decoded->kind == RecordKind::other);
-  CHECK(decoded->kind_name == "trigger");
+  CHECK(decoded->kind_name == "heart_rate");
   CHECK(journal::encode_record_line(*decoded) == line);
 }
 

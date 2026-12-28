@@ -10,7 +10,9 @@
 #include <vector>
 
 #include "app/app.h"
+#include "app/service/ha_settings_controller.h"
 #include "app/service/rest_minute.h"
+#include "app/ui/trigger_taps.h"
 #include "copy/copy.h"
 #include "journal/model/record.h"
 #include "lvgl.h"
@@ -36,7 +38,10 @@ class SessionController {
   // hold_off_until_ms: the uptime until which LOG stays inert after a set saved on an earlier screen (0: none).
   // routine_id: the routine to do, or the running session's (none, unknown here, or with nothing to show: the screen
   // lists the exercises that session logged, so its sets can still be added to and undone).
-  SessionController(const AppPorts& ports, const std::optional<journal::RecordId>& routine_id, int32_t variant_index,
+  // ha_settings: the Home Assistant settings in use (the chosen player, auto workout music), as MUSIC reads them;
+  // AppController's, which outlives this and every write's answer.
+  SessionController(const AppPorts& ports, const HaSettingsController& ha_settings,
+                    const std::optional<journal::RecordId>& routine_id, int32_t variant_index,
                     int64_t hold_off_until_ms, Hooks hooks);
   ~SessionController();
   SessionController(const SessionController&) = delete;
@@ -44,6 +49,8 @@ class SessionController {
 
   // Builds and loads the screen; the caller owns it. False when the routine has no exercise to show.
   bool open();
+  // The store or Home Assistant's status changed: the media bar (its WORKOUT MUSIC button, why there is no player).
+  void refresh_media() { update_media(); }
 
  private:
   struct Values {
@@ -76,6 +83,9 @@ class SessionController {
   void update();
   void add_media_bar();
   void update_media();
+  media::ui::MediaView make_media_view() const;
+  media::ui::WorkoutMusicView make_workout_music_view() const;
+  void tap_workout_music();
   void post_tick(const Now& now, bool has_rest);
   void hold_off(int64_t ms);
 
@@ -96,6 +106,7 @@ class SessionController {
   void log(std::string_view line) const;
 
   AppPorts ports_;
+  const HaSettingsController& ha_settings_;
   // What this screen asks of the screen's rules (plan 6b: the controllers take ScreenControl, so a double can stand in).
   display::ScreenControl& screen_control_;
   std::optional<journal::RecordId> routine_id_;
@@ -106,6 +117,7 @@ class SessionController {
   lv_obj_t* screen_ = nullptr;  // until it is deleted
   lv_obj_t* media_bar_ = nullptr;  // on screen_, and gone with it
   MediaSlotHold media_hold_;
+  TriggerTaps taps_;  // the WORKOUT MUSIC button's
   RestMinute rest_minute_;  // +1 MIN, kept while another write is in flight
   std::optional<journal::RecordId> selected_;  // the exercise
   std::map<journal::RecordId, Values> values_;  // what the form was set to, per exercise, until logged
@@ -114,7 +126,6 @@ class SessionController {
   session::ui::DumbbellLayerRef dumbbell_layer_;  // the open dumbbell layer (it knows when it has closed)
   std::optional<journal::RecordId> dumbbell_exercise_;  // whose weight it shows
   bool is_keeping_screen_on_ = false;  // set_kept_on(true) was called: the destructor lets go
-  bool was_rest_over_ = false;         // the last update's rest had run out (the alert wakes once)
   uint32_t tick_ = 0;  // the newest posted tick; older ones do nothing
 };
 

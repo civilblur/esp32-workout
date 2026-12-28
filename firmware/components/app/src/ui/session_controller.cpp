@@ -6,13 +6,18 @@
 #include <string_view>
 #include <utility>
 
+#include "app/model/running_rest.h"
 #include "app/ui/exercise_edit_view_copy.h"
 #include "exercises/ui/how_to_layer.h"
+#include "home_assistant/ui/ha_settings_views.h"
+#include "media/ui/music_screen.h"
 #include "routines/model/routine.h"
 #include "session/model/dumbbell_load.h"
 #include "session/model/rest_timer.h"
 #include "session/model/session_rules.h"
 #include "session/ui/session_screen.h"
+#include "trigger/model/trigger_record.h"
+#include "trigger/ui/trigger_views.h"
 #include "ui_kit/widgets.h"
 
 namespace app::ui {
@@ -24,15 +29,18 @@ constexpr int64_t kMinuteMs = 60'000;
 
 }  // namespace
 
-SessionController::SessionController(const AppPorts& ports, const std::optional<journal::RecordId>& routine_id,
-                                     int32_t variant_index, int64_t hold_off_until_ms, Hooks hooks)
+SessionController::SessionController(const AppPorts& ports, const HaSettingsController& ha_settings,
+                                     const std::optional<journal::RecordId>& routine_id, int32_t variant_index,
+                                     int64_t hold_off_until_ms, Hooks hooks)
     : ports_(ports),
+      ha_settings_(ha_settings),
       screen_control_(ports.screen),
       routine_id_(routine_id),
       variant_index_(variant_index),
       hold_off_until_ms_(hold_off_until_ms),
       hooks_(std::move(hooks)),
       media_hold_(ports.media),
+      taps_(ports.triggers, ports.home_assistant, ports.scheduler, [this] { update_media(); }),
       rest_minute_(ports.training) {}
 
 SessionController::~SessionController() {
@@ -71,18 +79,49 @@ bool SessionController::open() {
 }
 
 void SessionController::add_media_bar() {
-  media_bar_ = media::ui::make_media_bar(session::ui::get_media_slot(screen_),
-                                         media::ui::make_media_view(ports_.media.get_state()),
-                                         make_media_actions(ports_.media));
-  media_hold_.take([this, alive = std::weak_ptr<bool>(alive_)] {
-    if (!alive.expired()) update_media();
-  });
+  media::ui::MediaActions actions = make_media_actions(ports_.media);
+  actions.on_workout_music = [this, alive = std::weak_ptr<bool>(alive_)] {
+    if (!alive.expired()) tap_workout_music();
+  };
+  media_bar_ = media::ui::make_media_bar(session::ui::get_media_slot(screen_), make_media_view(),
+                                         make_workout_music_view(), std::move(actions));
+  const std::weak_ptr<bool> alive = alive_;
+  media_hold_.take(
+      [this, alive] {
+        if (!alive.expired()) update_media();
+      },
+      [this, alive](int32_t) {
+        // The position alone, each second while playing: no record read for it.
+        if (!alive.expired() && screen_ != nullptr) {
+          media::ui::update_media_bar_position(media_bar_, media::ui::make_media_view(ports_.media.get_state()));
+        }
+      });
+}
+
+media::ui::MediaView SessionController::make_media_view() const {
+  const bool has_player = ha_settings_.get_settings().media_player.has_value();  // as MUSIC: a pick not saved yet too
+  return media::ui::make_media_view(ports_.media.get_state(),
+                                    home_assistant::to_media_off(ports_.home_assistant.get_status(), has_player));
+}
+
+media::ui::WorkoutMusicView SessionController::make_workout_music_view() const {
+  const std::optional<trigger::TriggerButton> workout_music = trigger::find_workout_music(ports_.training.get_state());
+  return trigger::ui::make_workout_music_view(
+      workout_music, workout_music ? taps_.get_state(workout_music->id) : trigger::ui::TriggerTapState{},
+      ports_.home_assistant.get_status());
+}
+
+void SessionController::tap_workout_music() {
+  const std::optional<trigger::TriggerButton> workout_music = trigger::find_workout_music(ports_.training.get_state());
+  if (!workout_music) return;
+  log("session: workout music tapped");
+  taps_.tap(*workout_music);
 }
 
 void SessionController::update_media() {
   // The bar goes with the screen.
   if (screen_ == nullptr) return;
-  media::ui::update_media_bar(media_bar_, media::ui::make_media_view(ports_.media.get_state()));
+  media::ui::update_media_bar(media_bar_, make_media_view(), make_workout_music_view());
 }
 
 SessionController::Now SessionController::read() const {
@@ -157,21 +196,9 @@ const session::LoggedSet* SessionController::find_last_of(const Now& now, const 
   return last;
 }
 
-// The rest of the last set's exercise: the routine's, whichever variant it is of; else the exercise's own.
+// The rest of the last set's exercise: one rule with the rest alarm's (app/model/running_rest.h).
 int32_t SessionController::get_rest_s(const Now& now) const {
-  const journal::RecordId& id = now.last->exercise_id;
-  for (const Item& item : now.items) {
-    if (item.exercise->id == id) return item.entry.rest_s;
-  }
-  if (now.routine != nullptr) {
-    for (const auto& variant : now.routine->variants) {
-      for (const routines::RoutineEntry& entry : variant) {
-        if (entry.exercise_id == id) return entry.rest_s;
-      }
-    }
-  }
-  const exercises::Exercise* exercise = ports_.training.get_state().find_exercise(id);
-  return exercise != nullptr ? exercise->rest_s : 0;
+  return app::get_rest_s(ports_.training.get_state(), now.routine, variant_index_, now.last->exercise_id);
 }
 
 // When the running rest ends; only with a last set.
@@ -259,10 +286,7 @@ void SessionController::update() {
   if (now.last != nullptr) rest_minute_.poll(*now.last, get_rest_s(now), now.time, on_minute_written());
   const session::ui::SessionView view = make_view(now);
   session::ui::update_session_screen(screen_, view);
-  // The rest ran out: an alert wake (GLOSSARY), the brightness until a touch.
-  const bool is_rest_over = view.rest.is_shown && view.rest.is_over;
-  if (is_rest_over && !was_rest_over_) screen_control_.start_alert_wake();
-  was_rest_over_ = is_rest_over;
+  // The rest's end (its alert wake, the rest alarm on Home Assistant) is app::RestAlarmWatch's, whatever screen shows.
   post_tick(now, view.rest.is_shown);
 }
 
@@ -344,6 +368,8 @@ void SessionController::log_set() {
   const Values values = get_values(now, item);
   const journal::RecordId exercise_id = item.exercise->id;
   values_[exercise_id] = values;  // the form keeps them if the write fails
+  // No running session of this routine (a pulled one counts as running): this set starts a session of the device's own.
+  const bool is_first_of_session = !now.session_id;
   error_.reset();
   ports_.training.log_set(
       {.routine_id = routine_id_,
@@ -353,7 +379,21 @@ void SessionController::log_set() {
        .reps = values.reps},
       now.time,
       [this, alive = std::weak_ptr<bool>(alive_), exercise_id, on_hold_off = hooks_.on_hold_off,
-       clock = &ports_.wall_clock](shared::Result<session::LoggedSet> written) {
+       clock = &ports_.wall_clock, is_first_of_session, triggers = &ports_.triggers, training = &ports_.training,
+       ha_settings = &ha_settings_](shared::Result<session::LoggedSet> written) {
+        // Before the check: the music starts even when ‹ HOME was tapped during the write. While this screen is
+        // there, its media bar shows the run as a WORKOUT MUSIC tap (R44).
+        if (written && is_first_of_session) {
+          const history::TrainingState& state = training->get_state();
+          triggers->run_auto_workout_music(
+              written->session_id, ha_settings->get_settings(), state,
+              [this, alive](const trigger::TriggerButton& button) {
+                if (!alive.expired()) taps_.show_sending(button);
+              },
+              [this, alive](const trigger::TriggerButton& button, shared::Result<void> result) {
+                if (!alive.expired()) taps_.show_answer(button.id, result);
+              });
+        }
         // Before the check: ‹ HOME and back inside the hold-off must still hold off.
         if (written && on_hold_off) on_hold_off(clock->get_uptime_ms() + kLogHoldOffMs);
         if (alive.expired()) return;

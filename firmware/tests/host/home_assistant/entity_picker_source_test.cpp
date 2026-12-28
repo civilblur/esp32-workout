@@ -216,3 +216,23 @@ TEST_CASE("entity_picker_source: a notify domain over 64 KB is too_large before 
   REQUIRE(!spaced.has_value());
   CHECK(spaced.error() == Error::too_large);
 }
+
+TEST_CASE("entity_picker_source names the options by to_name and sorts them by it") {
+  FakeHaConnection connection;
+  EntityPickerSource source(connection);
+  Fetched fetched;
+  source.fetch({.title = "Notify",
+                .domains = kNotify,
+                .to_name = [](const EntityOption& option) {
+                  return option.entity_id == "notify.mobile_app_phone" ? std::string("Zed phone")
+                                                                        : std::string("alpha");
+                }},
+               [&fetched](shared::Result<std::vector<EntityOption>> result) { fetched.result = std::move(result); });
+  connection.resources[0].on_done(to_body(kServices));
+  REQUIRE(fetched.result->has_value());
+  const std::vector<EntityOption>& options = **fetched.result;
+  REQUIRE(options.size() == 2);
+  CHECK(options[0].name == "alpha");
+  CHECK(options[0].entity_id == "notify.persistent_notification");
+  CHECK(options[1].name == "Zed phone");
+}

@@ -278,6 +278,25 @@ lv_obj_t* add_choice_row(lv_obj_t* list, std::string_view name, std::string_view
   return row;
 }
 
+lv_obj_t* add_two_line_row(lv_obj_t* list, std::string_view name, std::string_view detail, std::string_view tag,
+                           bool is_dim, std::function<void()> on_tap) {
+  lv_obj_t* row = make_row(list, {});
+  lv_obj_delete(lv_obj_get_child(row, 0));  // make_row's title: two lines of the user's own text instead
+  // Two lines with no gap fill Size::row (26 + 22 of 56), as add_choice_row's.
+  lv_obj_t* column = stack(row, Gap::paragraph);
+  lv_obj_set_width(column, 0);
+  lv_obj_set_flex_grow(column, 1);
+  text_cut(column, Role::item, name, is_dim ? Tone::quiet : Tone::normal);
+  if (!detail.empty()) text_cut(column, Role::body, detail, Tone::quiet);
+  if (!tag.empty()) {
+    lv_obj_t* tag_label = internal::make_line_label(row, tag, Role::label, Tone::quiet);
+    lv_obj_set_width(tag_label, text_width(Role::label, tag) + 1);
+  }
+  internal::make_chevron(row, false, kChevronHeight, kColorSecondaryLabel);
+  internal::set_on_tap(row, std::move(on_tap));
+  return row;
+}
+
 namespace {
 
 // The SIBYL slider in parent, flex-grown: on_change gets each new value, on_release the value the finger leaves it at

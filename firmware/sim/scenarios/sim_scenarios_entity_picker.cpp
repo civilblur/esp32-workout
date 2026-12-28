@@ -2,7 +2,7 @@
 // fetching from demo::DemoHomeAssistant through the app's HaService. No Settings row opens it in plan 6a (6b and 6c
 // add them), so each scenario opens it directly. States:
 //   picker.list        RUNS: the action entities, segments ALL … BUTTON (the last cut at the frame's edge), no states,
-//                      Workout music chosen
+//                      Workout playlist chosen
 //   picker.segment     SCENE chosen: the two scenes
 //   picker.none        PRESENCE SENSOR: one kind (no segments), None pinned first, states On / Off, the door sensor
 //                      left out; Living room presence chosen
@@ -193,7 +193,7 @@ void open_list() {
                           copy::CopyId::picker_automation, copy::CopyId::picker_button}) {
     expect_text(get_words(id));
   }
-  expect_text("Workout music");
+  expect_text("Workout playlist");
   expect_text("script.workout_playlist");
   expect_no_text("Off");  // finding 6: no state on action rows
   expect_no_text("Unknown");
@@ -208,7 +208,7 @@ void open_segment() {
   tap_in_layer(get_words(copy::CopyId::picker_scene));
   expect_text("Evening lights");
   expect_text("Workout scene");
-  expect_no_text("Workout music");
+  expect_no_text("Workout playlist");
   check_page("picker segment");
 }
 
@@ -234,7 +234,7 @@ void open_search() {
   open_list();
   type_search("wo");
   expect(is_keyboard_shown(), "the keyboard hid while typing");
-  expect_text("Workout music");
+  expect_text("Workout playlist");
   expect_text("Workout scene");
   expect_no_text("Evening lights");
   expect_no_text(get_words(copy::CopyId::picker_all));  // finding 8: no segments while typing
@@ -266,7 +266,7 @@ void open_loading() {
   open_picker({.ha = {.is_logged_in = true}}, make_runs_spec(), std::nullopt, 100,
               [](demo::DemoHomeAssistant& ha) { ha.reply_delay_ms = 600'000; });  // not in when the shot is taken
   expect_text(get_words(copy::CopyId::picker_loading));
-  expect_no_text("Workout music");
+  expect_no_text("Workout playlist");
   check_page("picker loading");
 }
 
@@ -283,7 +283,7 @@ void open_too_large() {
   expect_text(get_words(copy::CopyId::picker_too_many));
   expect_no_text(get_words(copy::CopyId::ha_cant_reach));
   expect_text(get_words(copy::CopyId::try_again));
-  expect_no_text("Workout music");
+  expect_no_text("Workout playlist");
   expect_no_text(get_words(copy::CopyId::search));  // nothing loaded to search
   check_page("picker too large");
 }
@@ -293,7 +293,7 @@ void open_retried() {
   get_sim_home_assistant()->has_huge_states = false;
   tap_in_layer(get_words(copy::CopyId::try_again));
   settle(kAnswerMs);
-  expect_text("Workout music");
+  expect_text("Workout playlist");
   expect_no_text(get_words(copy::CopyId::try_again));
   expect_text(get_words(copy::CopyId::search));
   check_page("picker retried");
@@ -324,7 +324,7 @@ void open_many() {
   scroll_rows_to(get_words(copy::CopyId::picker_search_for_more));
   expect_text("Script 057");  // the 60th row
   expect_no_text("Script 058");
-  expect_no_text("Workout music");  // past the 60 rows (R33)
+  expect_no_text("Workout playlist");  // past the 60 rows (R33)
   check_page("picker many");
 }
 
@@ -332,7 +332,7 @@ void open_many_searched() {
   open_picker({.ha = {.is_logged_in = true}}, make_runs_spec(), std::nullopt, kAnswerMs,
               [](demo::DemoHomeAssistant& ha) { ha.extra_scripts = 100; });
   type_search("workout");
-  expect_text("Workout music");  // search covers every option held
+  expect_text("Workout playlist");  // search covers every option held
   expect_no_text(get_words(copy::CopyId::picker_search_for_more));
   check_page("picker many searched");
 }
@@ -384,7 +384,7 @@ void open_closed() {
   lv_obj_send_event(lv_obj_get_child(header, -1), LV_EVENT_CLICKED, nullptr);
   settle();
   expect(!get_run().picked.has_value(), "× picked something");
-  expect(!app::find_label_centre("Workout music").has_value(), "the layer is still open");
+  expect(!app::find_label_centre("Workout playlist").has_value(), "the layer is still open");
   check_page("picker closed");
 }
 

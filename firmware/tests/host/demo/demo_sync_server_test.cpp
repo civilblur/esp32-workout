@@ -137,7 +137,7 @@ TEST_CASE("demo_sync_server.push_needs_a_token") {
     CHECK(get_fault(reply) == "unauthorized/");
     CHECK(rig.answer(shared::HttpMethod::get, "/api/v1/changes", "", bearer).status_code == 401);
   }
-  CHECK(rig.server.get_last_change_no() == 22);
+  CHECK(rig.server.get_last_change_no() == 23);
 
   rig.token = rig.server.issue_token();
   rig.server.revoke();
@@ -152,15 +152,15 @@ TEST_CASE("demo_sync_server.starts_with_the_seed_records") {
   Rig rig;
   const auto records = rig.server.get_records();
   const auto seeds = journal::get_seed_records();
-  REQUIRE(records.size() == 22);
-  REQUIRE(seeds.size() == 22);
+  REQUIRE(records.size() == 23);
+  REQUIRE(seeds.size() == 23);
   for (size_t i = 0; i < seeds.size(); ++i) CHECK(records[i].id == seeds[i].id);
-  CHECK(rig.server.get_last_change_no() == 22);
+  CHECK(rig.server.get_last_change_no() == 23);
   const auto page = server_sync::parse_changes_reply(rig.pull("?since=0&limit=100").body);
   REQUIRE(page.has_value());
-  CHECK(page->records.size() == 22);
+  CHECK(page->records.size() == 23);
   CHECK(page->skipped_count == 0);
-  CHECK(page->next == 22);
+  CHECK(page->next == 23);
 }
 
 TEST_CASE("demo_sync_server.push_acks_the_batch") {
@@ -169,10 +169,10 @@ TEST_CASE("demo_sync_server.push_acks_the_batch") {
   CHECK(reply.status_code == 200);
   CHECK(is_same_json(reply.body, read_protocol_file("fixtures/push-response.json")));
   CHECK(rig.server.get_db_id() == "db0000000000000000000000000000d1");
-  CHECK(rig.server.get_records().size() == 25);
-  CHECK(rig.server.get_last_change_no() == 25);
-  // The three records come back as the Contract's pull reply: change numbers 23 to 25, no seq.
-  const auto pulled = rig.pull("?since=22");
+  CHECK(rig.server.get_records().size() == 26);
+  CHECK(rig.server.get_last_change_no() == 26);
+  // The three records come back as the Contract's pull reply: change numbers 24 to 26, no seq.
+  const auto pulled = rig.pull("?since=23");
   CHECK(pulled.status_code == 200);
   CHECK(is_same_json(pulled.body, read_protocol_file("fixtures/changes-response.json")));
 }
@@ -195,7 +195,7 @@ TEST_CASE("demo_sync_server.resend_bumps_nothing") {
   CHECK(reply->acked_seq == 3);
   CHECK(reply->stored == 0);
   CHECK(reply->kept == 3);
-  CHECK(rig.server.get_last_change_no() == 25);
+  CHECK(rig.server.get_last_change_no() == 26);
 }
 
 TEST_CASE("demo_sync_server.conflicts_fixture") {
@@ -222,7 +222,7 @@ TEST_CASE("demo_sync_server.conflicts_fixture") {
     REQUIRE(reply.has_value());
     CHECK(reply->stored == (wins ? 1 : 0));
     CHECK(rig.server.get_records().back().data == (wins ? incoming.data : stored.data));
-    CHECK(rig.server.get_last_change_no() == (wins ? 24 : 23));
+    CHECK(rig.server.get_last_change_no() == (wins ? 25 : 24));
     ++count;
   }
   CHECK(count == 8);
@@ -257,7 +257,7 @@ TEST_CASE("demo_sync_server.record_faults_give_the_index") {
   }
   const auto other_writer = rig.push(make_push({make_record(1)}, std::string(32, 'e')));
   CHECK(get_fault(other_writer) == "invalid_record/writer_mismatch@0");
-  CHECK(rig.server.get_last_change_no() == 22);
+  CHECK(rig.server.get_last_change_no() == 23);
 }
 
 TEST_CASE("demo_sync_server.batch_and_body_faults") {
@@ -283,7 +283,7 @@ TEST_CASE("demo_sync_server.batch_and_body_faults") {
   rig.server.add_web_record(make_record(9));
   const std::string web_writer = rig.server.get_records().back().writer.to_hex();
   check(make_push({make_record(1, web_writer)}, web_writer), 422, "bad_writer/");
-  CHECK(rig.server.get_last_change_no() == 23);
+  CHECK(rig.server.get_last_change_no() == 24);
 }
 
 TEST_CASE("demo_sync_server.refused_id_gives_its_index") {
@@ -292,14 +292,14 @@ TEST_CASE("demo_sync_server.refused_id_gives_its_index") {
   const auto reply = rig.push(make_push({make_record(1), make_record(2), make_record(3)}));
   CHECK(reply.status_code == 422);
   CHECK(get_fault(reply) == "invalid_record/bad_data@1");
-  CHECK(rig.server.get_last_change_no() == 22);  // all or nothing
+  CHECK(rig.server.get_last_change_no() == 23);  // all or nothing
 }
 
 TEST_CASE("demo_sync_server.changes_pages_and_excludes") {
   Rig rig;
   for (int i = 1; i <= 250; ++i) rig.server.add_web_record(make_record(i));
   const auto records = rig.server.get_records();
-  REQUIRE(records.size() == 272);
+  REQUIRE(records.size() == 273);
   const journal::WriterId web_writer = records.back().writer;
   CHECK(web_writer != make_id(kWriterHex));  // stored as the web app's, not as given
   CHECK(records.back().seq == 0);
@@ -311,24 +311,24 @@ TEST_CASE("demo_sync_server.changes_pages_and_excludes") {
     CHECK(page->db_id == rig.server.get_db_id());
     return *page;
   };
-  const auto first = read_page(22);
+  const auto first = read_page(23);
   CHECK(first.records.size() == 100);
-  CHECK(first.next == 122);
+  CHECK(first.next == 123);
   CHECK(first.more);
   const auto second = read_page(first.next);
-  CHECK(second.next == 222);
+  CHECK(second.next == 223);
   CHECK(second.more);
   const auto third = read_page(second.next);
   CHECK(third.records.size() == 50);
-  CHECK(third.next == 272);
+  CHECK(third.next == 273);
   CHECK_FALSE(third.more);
   const auto after = read_page(third.next);
   CHECK(after.records.empty());
-  CHECK(after.next == 272);
+  CHECK(after.next == 273);
 
-  const auto excluded = read_page(22, "&exclude_writer=" + web_writer.to_hex());
+  const auto excluded = read_page(23, "&exclude_writer=" + web_writer.to_hex());
   CHECK(excluded.records.empty());
-  CHECK(excluded.next == 122);
+  CHECK(excluded.next == 123);
   CHECK(excluded.more);
 
   const auto defaults = server_sync::parse_changes_reply(rig.pull("").body);
@@ -356,8 +356,8 @@ TEST_CASE("demo_sync_server.restore_changes_the_db_id") {
   rig.server.restore(snapshot);
   const std::string second = rig.server.get_db_id();
   CHECK(second != first);
-  CHECK(rig.server.get_records().size() == 22);
-  CHECK(rig.server.get_last_change_no() == 22);
+  CHECK(rig.server.get_records().size() == 23);
+  CHECK(rig.server.get_last_change_no() == 23);
   rig.server.restore(snapshot);
   CHECK(rig.server.get_db_id() != second);
   CHECK(rig.server.get_db_id() != first);
@@ -385,7 +385,7 @@ TEST_CASE("demo_sync_server.lost_reply_still_stores") {
   REQUIRE(lost.has_value());
   REQUIRE_FALSE(lost->has_value());
   CHECK(lost->error() == shared::Error::network_unreachable);
-  CHECK(rig.server.get_last_change_no() == 25);
+  CHECK(rig.server.get_last_change_no() == 26);
   CHECK(rig.pull("").status_code == 200);  // only the one
 }
 
@@ -398,7 +398,7 @@ TEST_CASE("demo_sync_server.unreachable_fails_without_effect") {
   REQUIRE(reply.has_value());
   REQUIRE_FALSE(reply->has_value());
   CHECK(reply->error() == shared::Error::network_unreachable);
-  CHECK(rig.server.get_last_change_no() == 22);
+  CHECK(rig.server.get_last_change_no() == 23);
   CHECK(rig.server.get_request_lines().empty());
 
   rig.server.is_reachable = true;
@@ -408,7 +408,7 @@ TEST_CASE("demo_sync_server.unreachable_fails_without_effect") {
     CHECK(failed.status_code == 500);
     CHECK(get_fault(failed) == "internal/");
   }
-  CHECK(rig.server.get_last_change_no() == 22);
+  CHECK(rig.server.get_last_change_no() == 23);
   CHECK(rig.push(body).status_code == 200);
 }
 
@@ -423,7 +423,7 @@ TEST_CASE("demo_sync_server.delayed_reply_comes_on_the_scheduler") {
   request.body = read_protocol_file("fixtures/push-request.json");
   request.bearer_token = rig.token;
   rig.server.send_request(std::move(request), [&reply](Reply result) { reply = std::move(result); });
-  CHECK(rig.server.get_last_change_no() == 25);  // committed on arrival
+  CHECK(rig.server.get_last_change_no() == 26);  // committed on arrival
   rig.scheduler.advance_ms(49);
   CHECK_FALSE(reply.has_value());
   rig.scheduler.advance_ms(1);
