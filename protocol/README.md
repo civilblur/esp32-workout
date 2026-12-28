@@ -309,8 +309,9 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   backslash is `bad_url`. So is an address Home Assistant can't be at (`detail` "this address isn't allowed …"):
   loopback (127.0.0.0/8, `::1`), link-local (169.254.0.0/16, `fe80::/10`), unspecified (0.0.0.0/8, `::`),
   multicast (224.0.0.0/4, `ff00::/8`) and broadcast (255.255.255.255), their IPv4-mapped forms (`::ffff:127.0.0.1`)
-  too. LAN (10/8, 172.16/12, 192.168/16, `fc00::/7`) and public addresses are allowed. A name is checked after DNS
-  (any refused address refuses it) and every request and the WebSocket go only to an address that was checked; the
+  too, every IPv4-compatible address (`::/96`) and a NAT64 one (`64:ff9b::/96`) of a refused IPv4 address. LAN
+  (10/8, 172.16/12, 192.168/16, `fc00::/7`) and public addresses are allowed. A name is checked after DNS (any
+  refused address refuses it) and every request and the WebSocket go only to an address that was checked; the
   env login treats it as any other `bad_url` (not retried). A session file saved at a refused literal address counts
   as none (`logged_out`; nothing is sent there, its refresh token isn't revoked); a session whose name resolves to a
   refused address makes the connection task stop at `unreachable`, not retried until the next login (a REST request

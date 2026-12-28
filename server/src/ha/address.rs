@@ -7,7 +7,7 @@
 //! goes only to an address that was checked: reqwest resolves through `CheckedResolver`, and the WebSocket
 //! (`ws.rs`) connects itself to what `resolve` returned. A name with any refused address is refused as a whole.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 /// Which of `is_forbidden`'s addresses are allowed after all: none in production (`AddressPolicy::default()`);
 /// loopback only in the tests.
@@ -33,7 +33,8 @@ impl AddressPolicy {
 }
 
 /// True for an address Home Assistant can never be at: loopback, link-local, unspecified, multicast, broadcast
-/// (IPv4-mapped IPv6 forms are read as their IPv4 address).
+/// (IPv4-mapped IPv6 forms are read as their IPv4 address). Also every IPv4-compatible address (`::/96`, deprecated,
+/// which some stacks still route to IPv4) and a NAT64 one (`64:ff9b::/96`) whose IPv4 address is refused.
 pub fn is_forbidden(ip: IpAddr) -> bool {
     match ip.to_canonical() {
         IpAddr::V4(v4) => {
@@ -50,6 +51,11 @@ pub fn is_forbidden(ip: IpAddr) -> bool {
                 || v6.is_multicast()
                 // fe80::/10
                 || (v6.segments()[0] & 0xffc0) == 0xfe80
+                // ::/96, IPv4-compatible (`::7f00:1`)
+                || v6.segments()[..6] == [0; 6]
+                // 64:ff9b::/96, NAT64, by the IPv4 address in its last 32 bits
+                || (v6.segments()[..6] == [0x64, 0xff9b, 0, 0, 0, 0]
+                    && is_forbidden(IpAddr::V4(Ipv4Addr::from_bits(v6.to_bits() as u32))))
         }
     }
 }
@@ -199,6 +205,35 @@ mod tests {
             "::ffff:255.255.255.255",
         ] {
             assert!(is_forbidden(ip(s)), "{s}");
+        }
+    }
+
+    #[test]
+    fn ipv4_compatible_and_nat64_forms_are_refused() {
+        // IPv4-compatible (::/96, deprecated): refused whatever it embeds.
+        for s in [
+            "::7f00:1",
+            "::127.0.0.1",
+            "::a9fe:a9fe",
+            "::c0a8:114",
+            "::2",
+        ] {
+            assert!(is_forbidden(ip(s)), "{s}");
+        }
+        // NAT64 (64:ff9b::/96): refused when the IPv4 address it embeds is.
+        for s in [
+            "64:ff9b::7f00:1",
+            "64:ff9b::169.254.169.254",
+            "64:ff9b::",
+            "64:ff9b::e000:1",
+            "64:ff9b::ffff:ffff",
+        ] {
+            assert!(is_forbidden(ip(s)), "{s}");
+            // Not loopback to this host: the test escape doesn't open it.
+            assert!(!AddressPolicy::loopback_for_tests().allows(ip(s)), "{s}");
+        }
+        for s in ["64:ff9b::c0a8:114", "64:ff9b::93.184.216.34"] {
+            assert!(!is_forbidden(ip(s)), "{s}");
         }
     }
 

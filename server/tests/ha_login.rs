@@ -308,7 +308,8 @@ async fn a_loopback_address_is_bad_url_and_never_reached() {
             .await;
         assert_error(&r, 422, "bad_url");
         assert!(
-            r.json["detail"].as_str().unwrap().contains("isn't allowed"),
+            r.json["detail"].as_str().unwrap().contains("isn't allowed")
+                && r.json["detail"].as_str().unwrap().contains("unspecified"),
             "{}",
             r.text
         );

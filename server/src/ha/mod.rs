@@ -127,6 +127,8 @@ pub struct HaState {
     next_id: Mutex<u64>,
     /// Why the env login failed (an error code, or `two_factor`); `None` before it ran and after it worked.
     env_error: Mutex<Option<&'static str>>,
+    /// The URL of the session file last found not allowed, so `session()` (read on every status) logs it once.
+    refused_file_url: Mutex<Option<String>>,
     /// Every read-then-write and erase of the session file holds this: the writer uses one fixed temporary name,
     /// and the session a write replaces or an erase removes is the one whose refresh token gets revoked. Lock order:
     /// the store (when held) before this.
@@ -147,6 +149,7 @@ impl HaState {
             pending: Mutex::new(None),
             next_id: Mutex::new(0),
             env_error: Mutex::new(None),
+            refused_file_url: Mutex::new(None),
             file_lock: Mutex::new(()),
             connection: HaHandle::new(),
             options: options::OptionsCache::default(),
@@ -222,11 +225,17 @@ impl HaState {
             log::line(&format!("session file unreadable: {e}"));
             None
         })?;
-        if !self.allows_url(&file.url) {
-            log::line("session file not used: its address isn't allowed");
-            return None;
+        let allowed = self.allows_url(&file.url);
+        let mut refused = lock(&self.refused_file_url);
+        if allowed {
+            *refused = None;
+            return Some(file);
         }
-        Some(file)
+        if refused.as_deref() != Some(file.url.as_str()) {
+            log::line("session file not used: its address isn't allowed");
+            *refused = Some(file.url);
+        }
+        None
     }
 
     /// A saved URL is still one the login would take: its literal address, if it has one, is allowed (a name is

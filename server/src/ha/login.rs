@@ -113,7 +113,7 @@ impl HaError {
         match self {
             HaError::BadUrl => "not an http or https address of Home Assistant".into(),
             HaError::AddressNotAllowed => {
-                "this address isn't allowed (loopback, link-local, multicast or broadcast)".into()
+                "this address isn't allowed (loopback, link-local, unspecified, multicast or broadcast)".into()
             }
             HaError::WrongLogin => "wrong user name or password".into(),
             HaError::UserNotAllowed => "this user isn't allowed to log in".into(),
