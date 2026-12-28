@@ -171,6 +171,31 @@ test('More music controls closes on ⋯ again, Escape and a press outside', asyn
   expect(screen.queryByRole('menu')).toBeNull();
 });
 
+test('More music controls closes on a press anywhere outside it, the rest of the bar too, and not on one in it', async () => {
+  setTestWidth(768);
+  bar({ triggers: [shuffle, music, { key: 'l', label: 'Lights down' }] });
+  const user = userEvent.setup();
+  await user.click(more()!);
+  fireEvent.pointerDown(within(screen.getByRole('menu')).getByRole('slider', { name: 'Volume' }));
+  expect(screen.getByRole('menu')).toBeInTheDocument();
+  fireEvent.pointerDown(within(region()).getByText('Midnight City'));
+  expect(screen.queryByRole('menu')).toBeNull();
+});
+
+test('More music controls closes after a trigger runs, from the menu or from the bar', async () => {
+  setTestWidth(768);
+  const { onTriggerClick } = bar({ triggers: [shuffle, music] });
+  const user = userEvent.setup();
+  await user.click(more()!);
+  await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Shuffle playlist' }));
+  expect(onTriggerClick).toHaveBeenLastCalledWith('s');
+  expect(screen.queryByRole('menu')).toBeNull();
+  await user.click(more()!);
+  fireEvent.click(within(region()).getByRole('button', { name: 'Workout music' }));
+  expect(onTriggerClick).toHaveBeenLastCalledWith('w');
+  expect(screen.queryByRole('menu')).toBeNull();
+});
+
 test('a tap being sent: the button is pressed and takes no second tap; failed: a warn outline, its glyph kept', async () => {
   setTestWidth(1280);
   const { onTriggerClick, rerender } = bar({ triggers: [shuffle, { ...music, busy: true }] });
@@ -318,6 +343,40 @@ describe('what fits beside the song', () => {
     expect(layOut(sample, true, 892).volumeInBar).toBe(true);
   });
 
+  test('with the drawn widths: a label narrower than its estimate still fits (1280, three triggers)', () => {
+    const lights: SbMediaBarTrigger = { key: 'l', label: 'Lights down' };
+    const three = [shuffle, music, lights];
+    // As Chromium draws them at 1280: "Shuffle playlist" 217 px, where 16 characters estimate 250.
+    const drawn = new Map([
+      ['Shuffle playlist', 217],
+      ['Workout music', 197],
+      ['Lights down', 181],
+    ]);
+    const shown = (widths?: Map<string, number>) => [...layOut(three, true, 1008, widths).shown].map((t) => t.label);
+    expect(shown()).toEqual(['Workout music']);
+    expect(shown(drawn)).toEqual(['Workout music', 'Shuffle playlist']);
+    // A label not measured (0: not laid out) is estimated.
+    expect(shown(new Map([['Shuffle playlist', 0]]))).toEqual(['Workout music']);
+    // Dropped ones go from the last fitted.
+    expect([...layOut(three, true, 1008, drawn, 1).shown].map((t) => t.label)).toEqual(['Workout music']);
+  });
+
+  test('the bar measures its trigger buttons, drawn hidden, and fits them by those widths', async () => {
+    // The test's resize observer reports this as the bar's room too: the 1280 px desktop's 1008.
+    setTestWidth(1008);
+    const drawn: Record<string, number> = { 'Shuffle playlist': 217, 'Workout music': 197, 'Lights down': 181 };
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const width = drawn[this.dataset.label ?? ''] ?? 0;
+      return { width, height: 44, top: 0, left: 0, right: width, bottom: 44, x: 0, y: 0, toJSON: () => ({}) };
+    });
+    bar({ triggers: [shuffle, music, { key: 'l', label: 'Lights down' }] });
+    await waitFor(() => expect(within(region()).getByRole('button', { name: 'Shuffle playlist' })).toBeInTheDocument());
+    expect(within(region()).queryByRole('button', { name: 'Lights down' })).toBeNull();
+    // The measured copies are hidden from the read-out.
+    expect(document.querySelector('[data-part="measure"]')).toHaveAttribute('aria-hidden', 'true');
+    rect.mockRestore();
+  });
+
   test('under 900 px: the workout music one alone, volume in ⋯; none without a workout music one', () => {
     expect([...layOut(sample, false, 700).shown].map((t) => t.label)).toEqual(['Workout music']);
     expect(layOut(sample, false, 700).volumeInBar).toBe(false);
@@ -326,7 +385,7 @@ describe('what fits beside the song', () => {
 
   test('drawn wider than its room: one more goes into ⋯ until it fits', async () => {
     setTestWidth(1280);
-    const trigger = (el: Element) => el.querySelectorAll('[data-part="trigger"]').length;
+    const trigger = (el: Element) => el.querySelectorAll('button[data-part="trigger"]').length;
     const scroll = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return this.dataset.component === 'SbMediaBar' ? 1000 + 100 * trigger(this) : 0;
     });

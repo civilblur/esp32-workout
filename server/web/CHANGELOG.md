@@ -208,6 +208,15 @@
 
 ### Fixed
 
+- Home Assistant screens after the visual review (plan 6e): the media bar measures its trigger buttons as drawn
+  (hidden), so SHUFFLE PLAYLIST fits beside the song at 1280 px; More music controls closes on any press outside it,
+  the rest of the bar too, and after any trigger runs. A switched-off select shows its value in description (AA),
+  only its line and chevron faint. A filterable select's rows have lines, and its popover stays inside the field's
+  panel, its border counted. REFERENCE MAX (%) carries its unit; the trigger buttons' LABEL has room for 16
+  characters, WORKOUT MUSIC is as wide as its radio; the two-factor hint has the whole row; LOG IN and VERIFY are
+  10rem. New lines: an env login refused for its certificate or a bad URL says what to set, and every env fix ends
+  with the restart; "Choose what it runs to save it."; REST ALARM ON HOME ASSISTANT says nothing is sent until Home
+  Assistant is connected.
 - Log-out leaves nothing on disk: a send under way goes no further and nothing is cached after it. The log-out
   question says when waiting writes stay only in the tab. An empty server-time header is ignored.
 - Session pages after the UX review: HIDE / UNHIDE share a right edge; LOG SET's menu no longer cuts the countdown; the

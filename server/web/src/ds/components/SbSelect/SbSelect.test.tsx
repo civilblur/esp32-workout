@@ -270,6 +270,15 @@ test('disabled, it opens nothing', async () => {
   expect(screen.queryByRole('listbox')).toBeNull();
 });
 
+test('switched off, the value reads in description (AA), the line and chevron faint; a filterable list has row lines', () => {
+  const css = readFileSync(join(import.meta.dirname, 'SbSelect.css'), 'utf8').replace(/\s+/g, ' ');
+  expect(css).toContain(
+    '[data-component="SbSelect"] > button[data-part="control"]:disabled { color: rgb(var(--sb-color-description)); }',
+  );
+  expect(css).toContain('[data-part="control"]:disabled > [data-part="chevron"] { color: rgb(var(--sb-color-disabled)); }');
+  expect(css).toMatch(/\[data-filterable\] \[data-part="option"\] \{ \/\*[^*]*\*\/ border-top: 1px solid/);
+});
+
 test('the popover is in the top layer and placed by its field', async () => {
   const user = userEvent.setup();
   const shown = vi.fn();
@@ -501,6 +510,18 @@ describe('placePopover', () => {
     expect(placePopover({ top: 100, bottom: 144, left: 300, width: 220 }, { width: 390, height: 800 }, 200, 500)).toEqual(
       expect.objectContaining({ width: 374, left: 8 }),
     );
+  });
+  test("wider than its field, it stays inside the field's panel: it ends at the panel's edge", () => {
+    // 1280's media player picker: the right column's field, 311 px of labels, the panel's content box 277–868.
+    const field = { top: 100, bottom: 144, left: 584, width: 284 };
+    const panel = { left: 277, right: 868 };
+    expect(placePopover(field, view, 200, 311, 0, panel)).toEqual(expect.objectContaining({ left: 557, width: 311 }));
+    // The left column's field grows to the right, as it fits there.
+    expect(placePopover({ ...field, left: 277 }, view, 200, 311, 0, panel)).toEqual(
+      expect.objectContaining({ left: 277, width: 311 }),
+    );
+    // Never narrower than its field, nor wider than the panel.
+    expect(placePopover(field, view, 200, 900, 0, panel)).toEqual(expect.objectContaining({ left: 277, width: 591 }));
   });
   test('as tall as the room, at least 14rem wide, inside the window', () => {
     expect(placePopover({ top: 100, bottom: 144, left: 1200, width: 60 }, { width: 1280, height: 400 }, 600)).toEqual({

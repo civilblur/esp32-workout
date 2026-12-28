@@ -8,9 +8,9 @@ interface Placed {
 
 /**
  * What fits beside the song on a wide bar, with the mockup's sizes (`WebSession.dc.html`): the parts that are always
- * there take their room, a trigger button its glyph, padding and label. A label's width is estimated by its characters
- * (14 px, 0.12em tracking, upper case: 11 px is the widest of the sample's); where the drawn bar is still too wide,
- * `useBarLayout` moves one more into ⋯ until it fits.
+ * there take their room, a trigger button its drawn width (`useBarLayout` measures each one, drawn hidden). Until it
+ * is measured, a button's width is estimated by its characters (14 px, 0.12em tracking, upper case: 11 px is the
+ * widest of the sample's); where the drawn bar is still too wide, `useBarLayout` moves one more into ⋯ until it fits.
  */
 const FIT = {
   transport: 140,
@@ -22,7 +22,10 @@ const FIT = {
   character: 11,
 };
 
-const triggerWidth = (label: string) => FIT.triggerFixed + [...label].length * FIT.character;
+const estimate = (label: string) => FIT.triggerFixed + [...label].length * FIT.character;
+
+/** Each trigger button's drawn width in px, by its label; a label missing (or 0, not laid out) is estimated. */
+export type ButtonWidths = ReadonlyMap<string, number>;
 
 export interface BarLayout<T> {
   /** The triggers beside the song (they keep their own order where they are drawn). */
@@ -32,9 +35,17 @@ export interface BarLayout<T> {
 
 /**
  * WORKOUT MUSIC first, then volume, then the others in their order. Under 900 px volume does not fit, so neither does
- * anything after it. `dropped`: how many of the fitted ones still go into ⋯, the last fitted first.
+ * anything after it. `widths`: the buttons' drawn widths. `dropped`: how many of the fitted ones still go into ⋯, the
+ * last fitted first.
  */
-export function layOut<T extends Placed>(triggers: T[], wide: boolean, contentPx: number, dropped = 0): BarLayout<T> {
+export function layOut<T extends Placed>(
+  triggers: T[],
+  wide: boolean,
+  contentPx: number,
+  widths: ButtonWidths = new Map(),
+  dropped = 0,
+): BarLayout<T> {
+  const triggerWidth = (label: string) => widths.get(label) || estimate(label);
   const ranked = [...triggers.filter((t) => t.workoutMusic), ...triggers.filter((t) => !t.workoutMusic)];
   let fitted: T[];
   if (!wide) {
@@ -62,20 +73,34 @@ function contentWidth(element: HTMLElement): number {
   return element.getBoundingClientRect().width - padding;
 }
 
+/** The drawn widths of the hidden buttons in `measure` (each with `data-label`); none when they are not laid out. */
+function measureButtons(measure: HTMLElement | null): Map<string, number> {
+  const widths = new Map<string, number>();
+  for (const button of measure?.querySelectorAll<HTMLElement>('[data-label]') ?? []) {
+    const px = button.getBoundingClientRect().width;
+    if (px > 0) widths.set(button.dataset.label ?? '', Math.ceil(px));
+  }
+  return widths;
+}
+
 /**
- * `layOut` for the bar `root`, measured before the first paint (as `useSbFits`) and on every resize. Once drawn, a bar
- * still wider than its room (a label wider than its estimate) moves one more trigger into ⋯ in the next frame, again
- * until it fits.
+ * `layOut` for the bar `root`, measured before the first paint (as `useSbFits`) and on every resize: the bar's room,
+ * and every trigger button as drawn hidden in `measure` (again once the font has loaded). Once drawn, a bar still
+ * wider than its room moves one more trigger into ⋯ in the next frame, again until it fits.
  */
 export function useBarLayout<T extends Placed>(
   root: RefObject<HTMLElement | null>,
+  measure: RefObject<HTMLElement | null>,
   triggers: T[],
   wide: boolean,
 ): BarLayout<T> {
   const [contentPx, setContentPx] = useState(0);
   const [dropped, setDropped] = useState(0);
-  // A new width or other triggers: measured afresh.
-  const key = `${wide}|${contentPx}|${triggers.map((t) => `${t.workoutMusic ? '*' : ''}${t.label}`).join('\n')}`;
+  const [widths, setWidths] = useState<ButtonWidths>(() => new Map());
+  const labels = triggers.map((t) => `${t.workoutMusic ? '*' : ''}${t.label}`).join('\n');
+  const widthsKey = [...widths].join('\n');
+  // A new width, other triggers or other drawn widths: measured afresh.
+  const key = `${wide}|${contentPx}|${labels}|${widthsKey}`;
   const [droppedFor, setDroppedFor] = useState(key);
   if (droppedFor !== key) {
     setDroppedFor(key);
@@ -94,7 +119,21 @@ export function useBarLayout<T extends Placed>(
     return () => observer.disconnect();
   }, [root]);
 
-  const layout = layOut(triggers, wide, contentPx, dropped);
+  useLayoutEffect(() => {
+    const take = () => {
+      const next = measureButtons(measure.current);
+      setWidths((now) => ([...now].join('\n') === [...next].join('\n') ? now : next));
+    };
+    take();
+    let gone = false;
+    // The font may load after the first paint, and draws the labels wider or narrower.
+    if ('fonts' in document) void document.fonts.ready.then(() => !gone && take());
+    return () => {
+      gone = true;
+    };
+  }, [measure, labels, wide]);
+
+  const layout = layOut(triggers, wide, contentPx, widths, dropped);
   const shownCount = layout.shown.size;
   // Looked at in the next frame, once drawn; each drop draws anew and looks again.
   useEffect(() => {

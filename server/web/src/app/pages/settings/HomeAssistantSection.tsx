@@ -120,7 +120,7 @@ export function HomeAssistantSection({ change, onChange, triggers, onTriggersCha
             {picker(words.referenceLight, 'light', 'referenceLight')}
             <SbBox direction="column" gap="2xs">
               <SbText variant="label" tone="description" aria-hidden>
-                {words.referenceMax}
+                {words.referenceMaxCaption}
               </SbText>
               <SbStepper
                 label={words.referenceMax}
@@ -154,8 +154,12 @@ export function HomeAssistantSection({ change, onChange, triggers, onTriggersCha
 
 const alarmOptions = HA_REST_ALARMS.map((value) => ({ value, label: words.restAlarms[value] }));
 
-/** What the line under REST ALARM ON HOME ASSISTANT says, and whether it is what is missing (warn). */
-function alarmLine(draft: HaSettings): { text: string; warn: boolean } {
+/**
+ * What the line under REST ALARM ON HOME ASSISTANT says, and whether it is what is missing (warn). Not connected,
+ * NOTIFY and SPEAKER send nothing, and their pickers are off: it says that instead.
+ */
+function alarmLine(draft: HaSettings, connected: boolean): { text: string; warn: boolean } {
+  if (draft.haRestAlarm !== 'off' && !connected) return { text: words.restAlarmNotConnected, warn: false };
   if (draft.haRestAlarm === 'notify') {
     return draft.notifyAction
       ? { text: words.restAlarmNotify(notifyLabel(draft.notifyAction)), warn: false }
@@ -184,7 +188,7 @@ function RestAlarm({
   lists: HaLists;
   on: boolean;
 }) {
-  const line = alarmLine(draft);
+  const line = alarmLine(draft, on);
   // GLOSSARY "Voice": choosing Speaker with none picks the first by name (when the list can be read).
   const firstVoice = (alarm: HaRestAlarm): HaSettingsChange => {
     const voices = lists.lists.tts;

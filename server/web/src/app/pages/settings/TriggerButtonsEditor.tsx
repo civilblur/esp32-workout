@@ -25,7 +25,8 @@ import type { HaList } from './useHaLists';
 
 const words = copy.homeAssistant;
 
-const COLUMNS = 'grid-cols-[minmax(8rem,1fr)_minmax(11rem,1.3fr)_120px_44px] gap-sb-xs';
+/** LABEL with room for its 16 characters, RUNS, WORKOUT MUSIC as wide as its radio, ×. */
+const COLUMNS = 'grid-cols-[minmax(10.5rem,1fr)_minmax(11rem,1.3fr)_44px_44px] gap-sb-xs';
 
 export interface TriggerButtonsEditorProps {
   edit: TriggerEdit;
@@ -68,7 +69,8 @@ export function TriggerButtonsEditor({
           <SbText variant="label" tone="description">
             {words.runs}
           </SbText>
-          <SbText variant="label" tone="description">
+          {/* Over the radio and ×: the radio's column is too narrow for the word. */}
+          <SbText variant="label" tone="description" className="col-span-2">
             {words.workoutMusic}
           </SbText>
         </SbBox>
@@ -141,7 +143,7 @@ function Row({ row, phone, runsName, waiting, list, on, onRetry, onChange, onWor
       onChange={(choice) =>
         choice && onChange({ entityId: choice.entityId, name: choice.name, previousName: runsName || undefined })
       }
-      description={waiting ? words.savedOnceItRuns : undefined}
+      description={waiting ? words.chooseToSave : undefined}
       list={list}
       on={on}
       onRetry={onRetry}

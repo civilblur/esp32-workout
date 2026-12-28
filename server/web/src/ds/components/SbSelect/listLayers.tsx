@@ -9,7 +9,7 @@ import { SbHeading } from '../SbHeading';
 import { SbIconButton } from '../SbIconButton';
 import { SbScroll } from '../SbScroll';
 import { SbSurface } from '../SbSurface';
-import { placePopover, type SbPopoverPlace } from './place';
+import { placePopover, type SbPopoverBounds, type SbPopoverPlace } from './place';
 
 /** A browser without the top layer's popovers (jsdom) shows it in place. */
 const topLayer = () => typeof HTMLElement.prototype.showPopover === 'function';
@@ -54,6 +54,18 @@ function refocusAfterPress(field: HTMLElement) {
   const giveUp = setTimeout(check, 1000);
 }
 
+/** The content box of the panel (SbCard) the field is in: a popover wider than the field stays inside it. */
+function panelOf(field: HTMLElement | null): SbPopoverBounds | undefined {
+  const panel = field?.closest<HTMLElement>('[data-component="SbCard"]');
+  if (!panel) return undefined;
+  const box = panel.getBoundingClientRect();
+  if (box.width === 0) return undefined;
+  const style = getComputedStyle(panel);
+  const inset = (side: 'Left' | 'Right') =>
+    (parseFloat(style[`padding${side}`]) || 0) + (parseFloat(style[`border${side}Width`]) || 0);
+  return { left: box.left + inset('Left'), right: box.right - inset('Right') };
+}
+
 /** Under the field in the top layer (so no scroller or layer cuts it), placed by the field, kept there while open. */
 export function Popover({ measureKey, trigger, listProps, active, onClose, head, foot, focus, children }: PopoverProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -80,9 +92,10 @@ export function Popover({ measureKey, trigger, listProps, active, onClose, head,
       const natural = Math.ceil(element.getBoundingClientRect().width);
       element.style.width = held;
       const view = { width: window.innerWidth, height: window.innerHeight };
-      // The search field, the segments and the notice take room beside the rows.
-      const extra = (headBox.current?.offsetHeight ?? 0) + (footBox.current?.offsetHeight ?? 0);
-      setPlace(placePopover(box, view, list.current?.scrollHeight ?? 0, natural, extra));
+      // The search field, the segments, the notice and its own top and bottom lines take room beside the rows.
+      const lines = element.offsetHeight - element.clientHeight;
+      const extra = (headBox.current?.offsetHeight ?? 0) + (footBox.current?.offsetHeight ?? 0) + lines;
+      setPlace(placePopover(box, view, list.current?.scrollHeight ?? 0, natural, extra, panelOf(trigger.current)));
     };
     measuring.current = measure;
     measure();

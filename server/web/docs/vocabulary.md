@@ -210,7 +210,7 @@ brief's names, kept), `onPrevious`, `onPlayPause`, `onNext`, `onVolume`, `previo
 (why the bar is off, a link), `status` (`SbMediaBarStatus`: what stands in the song's lines a while). Parts
 `transport`, `skip` (previous and next), `toggle` (play/pause), `ring-frame`, `track`, `ring` (the play ring) and
 `disc`, `song`, `title`, `description`, `notice`, `trigger`, `volume`, `segments`, `value`, `more` (⋯), `menu`, `item`,
-`menu-volume`; `playing` (`data-playing`), `progress` (`data-progress`: the ring's share, 0 to 1), `glyph-only`
+`menu-volume`, `measure` (every trigger button drawn hidden, for its width; `data-label` names each); `playing` (`data-playing`), `progress` (`data-progress`: the ring's share, 0 to 1), `glyph-only`
 (`data-glyph-only`: a phone's trigger button), `failed` (`data-failed`), `lit` (`data-lit`: a volume segment),
 `live` (`data-live`: volume can be set), `tone` (`data-tone`: the second line's colour role). Icons `previous`,
 `next`, `pause`, `music`, `bolt`, `volume`.

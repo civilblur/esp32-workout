@@ -24,9 +24,16 @@ interface Box {
   width: number;
 }
 
+/** The panel a field is in, from the window's left: the popover stays between its edges. */
+export interface SbPopoverBounds {
+  left: number;
+  right: number;
+}
+
 /**
  * `wantPx`: the list's full height; `naturalPx`: its width with every label on one line; `extraPx`: what the popover
- * holds beside the rows (a search field, segments, a notice), which never scrolls: `maxHeight` is the rows' alone.
+ * holds beside the rows (a search field, segments, a notice, its own border lines), which never scrolls: `maxHeight`
+ * is the rows' alone. `bounds`: the field's panel (else the window): wider than the field, the popover stays inside it.
  */
 export function placePopover(
   field: Box,
@@ -34,14 +41,18 @@ export function placePopover(
   wantPx: number,
   naturalPx = 0,
   extraPx = 0,
+  bounds?: SbPopoverBounds,
 ): SbPopoverPlace {
   const want = Math.min(wantPx, POPOVER_MAX_PX) + extraPx;
   const below = view.height - field.bottom - POPOVER_GAP_PX - POPOVER_EDGE_PX;
   const above = field.top - POPOVER_GAP_PX - POPOVER_EDGE_PX;
   const down = below >= want || below >= above;
-  // As wide as the field, or as its longest label needs (a label on one line reads at a glance), inside the window.
-  const width = Math.min(Math.max(field.width, POPOVER_MIN_WIDTH_PX, naturalPx), view.width - 2 * POPOVER_EDGE_PX);
-  const left = Math.max(POPOVER_EDGE_PX, Math.min(field.left, view.width - POPOVER_EDGE_PX - width));
+  // Inside the window, and inside the panel where the field is in one.
+  const start = Math.max(POPOVER_EDGE_PX, bounds?.left ?? 0);
+  const end = Math.min(view.width - POPOVER_EDGE_PX, bounds?.right ?? view.width);
+  // As wide as the field, or as its longest label needs (a label on one line reads at a glance), inside both.
+  const width = Math.min(Math.max(field.width, POPOVER_MIN_WIDTH_PX, naturalPx), Math.max(field.width, end - start));
+  const left = Math.max(start, Math.min(field.left, end - width));
   const maxHeight = Math.max(0, Math.min((down ? below : above) - extraPx, POPOVER_MAX_PX));
   return down
     ? { top: field.bottom + POPOVER_GAP_PX, left, width, maxHeight }

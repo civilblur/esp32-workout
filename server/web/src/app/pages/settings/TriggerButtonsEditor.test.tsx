@@ -97,7 +97,7 @@ test('a new row with a label but nothing to run guards the leave; SAVE stays off
   expect(guarded()).toBe(true);
   expect(saveButton()).toBeDisabled();
   expect(screen.getByText(copy.unsaved)).toBeInTheDocument();
-  expect(runs('Lights')).toHaveAccessibleDescription(words.savedOnceItRuns);
+  expect(runs('Lights')).toHaveAccessibleDescription(words.chooseToSave);
 });
 
 test('an emptied label is the default again when the field is left', async () => {

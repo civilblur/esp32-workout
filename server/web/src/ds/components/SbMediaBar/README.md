@@ -34,9 +34,10 @@ It shows what it is told: the app wires it to Home Assistant (`src/app/MediaBar.
 - What goes beside the song, in this order (RESPONSIVE.md "Media bar"): the workout music trigger button
   (`workoutMusic`), volume, the other trigger buttons; shown ones keep their order. Wide (from 900 px of the shell):
   every one that fits with its label, the song keeping 8rem, and volume. Medium: the workout music one with its
-  label; volume and the others in ⋯. Phone: the workout music one as its glyph alone (named by its label). A label's
-  width is estimated from its characters (`FIT` in `layOut.ts`), measured before the first paint; a drawn bar still
-  wider than its room moves one more into ⋯ until it fits.
+  label; volume and the others in ⋯. Phone: the workout music one as its glyph alone (named by its label). Each
+  trigger button's width is measured as drawn, hidden (the `measure` part, again once the font has loaded), before the
+  first paint; until then it is estimated from its characters (`FIT` in `layOut.ts`). A drawn bar still wider than
+  its room moves one more into ⋯ until it fits.
 - `isAvailable` false (no media player, or it can't be driven): the transport and volume are off and play has no
   ring. `disabled` (Home Assistant away): every control is off, the trigger buttons and ⋯ too; on a phone `notice`
   takes the transport's room.
@@ -47,8 +48,9 @@ It shows what it is told: the app wires it to Home Assistant (`src/app/MediaBar.
 - Volume: 16 rising segments with a range input over them; `onVolume` comes once the value is let go, and the set
   shows until Home Assistant says another value (4 s at most).
 - More music controls (DESIGN-LANGUAGE "Menus"), a `menu` as SbSplitButton's: opening focuses its first trigger (else
-  volume); the arrow keys, Home and End move between its triggers (on volume they are the slider's). A press outside,
-  Escape (the focus back on ⋯), ⋯ again or a trigger in it closes it; Tab out of it too.
+  volume); the arrow keys, Home and End move between its triggers (on volume they are the slider's). A press anywhere
+  outside it (the rest of the bar too), Escape (the focus back on ⋯), ⋯ again or any trigger run (from it or the bar)
+  closes it; Tab out of it too.
 - 64 px with a line over it; 44 px controls (the phone's glyph button 48). Hover, pressed and focus:
   `foundation/stateLayer.css`.
 - Types: `SbMediaBarProps`, `SbMediaBarTrigger`, `SbMediaBarStatus` (`SbMediaBar.tsx`).

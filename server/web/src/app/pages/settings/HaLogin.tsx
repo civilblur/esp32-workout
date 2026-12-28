@@ -196,16 +196,19 @@ export function HaLogin({ state }: { state: HaStatusState }) {
       <SbBox as="form" aria-label={words.codeForm} direction="column" gap="md" onSubmit={(e: FormEvent) => void verify(e)}>
         {stale}
         <StatusReadout status={reply.status} />
-        <SbField
-          label={words.code}
-          description={codeProblem ? undefined : words.codeHint}
-          error={codeProblem ?? undefined}
-          className="max-w-[12rem]"
-        >
-          <SbField.Input inputMode="numeric" autoComplete="one-time-code" autoFocus value={code} onValueChange={setCode} />
+        {/* The input 12rem as the mockup; its line has the whole row. */}
+        <SbField label={words.code} description={codeProblem ? undefined : words.codeHint} error={codeProblem ?? undefined}>
+          <SbField.Input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            autoFocus
+            value={code}
+            onValueChange={setCode}
+            className="max-w-[12rem]"
+          />
         </SbField>
         <SbBox direction="row" wrap gap="xs">
-          <SbButton label={words.verify} variant="primary" type="submit" loading={busy} />
+          <SbButton label={words.verify} variant="primary" type="submit" loading={busy} className="min-w-[10rem]" />
           <SbButton
             label={words.cancel}
             onClick={() => {
@@ -261,7 +264,14 @@ export function HaLogin({ state }: { state: HaStatusState }) {
         </SbField>
       </SbBox>
       <SbBox>
-        <SbButton label={busy ? words.loggingIn : words.logIn} variant="primary" type="submit" disabled={busy} />
+        {/* 10rem as the mockup, so LOGGING IN… keeps its place. */}
+        <SbButton
+          label={busy ? words.loggingIn : words.logIn}
+          variant="primary"
+          type="submit"
+          disabled={busy}
+          className="min-w-[10rem]"
+        />
       </SbBox>
     </SbBox>
   );

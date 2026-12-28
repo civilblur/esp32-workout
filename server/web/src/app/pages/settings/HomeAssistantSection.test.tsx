@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, cleanup, screen, within } from '@testing-library/react';
 
 import { ApiError } from '../../../api/client';
 import type { HaStatusReply } from '../../../api/types';
@@ -191,6 +191,8 @@ test.each([
   ['wrong_login', words.envReasons.wrong_login, words.envFixLogin],
   ['two_factor', words.envReasons.two_factor, words.envFixTwoFactor],
   ['ha_unreachable', words.envReasons.ha_unreachable, words.envFixUrl],
+  ['tls_untrusted', words.envReasons.tls_untrusted, words.envFixCertificate],
+  ['bad_url', words.envReasons.bad_url, words.envFixBadUrl],
 ])('a refused env login (%s): the reason alone in warn, then what to do', async (code, reason, fix) => {
   const reply = status({ status: 'logged_out', from_env: true, env_error: code });
   await openHa({ ha: fakeHa({ status: () => Promise.resolve(reply) }) });
@@ -267,8 +269,10 @@ test('NONE clears a choice; the notify action is written as its id', async () =>
   expect(written()[0]![0]!.data).toMatchObject({ reference_light: null, notify_action: 'notify.notify' });
 });
 
-test('REFERENCE MAX steps by 5 % and saves with the choices', async () => {
+test('REFERENCE MAX steps by 5 % and saves with the choices; its caption carries the unit', async () => {
   const { user, written } = await openHa();
+  expect(within(section()).getByText(words.referenceMaxCaption)).toBeInTheDocument();
+  expect(within(section()).getByRole('spinbutton', { name: words.referenceMax })).toHaveAttribute('aria-valuetext', '70 %');
   await user.click(button(words.raiseMax));
   await user.click(saveButton());
   expect(written()[0]![0]!.data).toMatchObject({ reference_max_pct: 75 });
@@ -283,6 +287,22 @@ test('the rest alarm on Home Assistant: OFF, NOTIFY or SPEAKER, its line, and VO
   expect(within(section()).getByText(words.restAlarmNotify('Phone'))).toBeInTheDocument();
   await user.click(saveButton());
   expect(written()[0]![0]!.data).toMatchObject({ ha_rest_alarm: 'notify' });
+});
+
+test('not connected, NOTIFY and SPEAKER say nothing is sent until it is, not where it would go', async () => {
+  for (const reply of [status({ status: 'unreachable' }), status({ status: 'logged_out' })]) {
+    await openHa({ ha: fakeHa({ status: () => Promise.resolve(reply) }) });
+    expect(within(section()).getByText(words.restAlarmNotConnected)).toBeInTheDocument();
+    expect(within(section()).queryByText(words.restAlarmSpeaker('Living room speaker'))).toBeNull();
+    cleanup();
+  }
+  // Not even what is missing: its picker is off.
+  await openHa({
+    ha: fakeHa({ status: () => Promise.resolve(status({ status: 'unreachable' })) }),
+    records: [haRecord({ ha_rest_alarm: 'speaker' })],
+  });
+  expect(within(section()).getByText(words.restAlarmNotConnected)).toBeInTheDocument();
+  expect(within(section()).queryByText(words.pickPlayer)).toBeNull();
 });
 
 test('a missing target is said in warn', async () => {

@@ -144,6 +144,19 @@
     white-space: nowrap;
   }
 
+  /* The trigger buttons drawn hidden for their widths: clipped to nothing, so the bar never scrolls for them. */
+  [data-component="SbMediaBar"] > [data-part="measure"] {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    display: flex;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
   [data-component="SbMediaBar"] [data-part="trigger"][data-glyph-only] {
     justify-content: center;
     /* approved-override: the phone's 48 px glyph button */

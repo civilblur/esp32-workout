@@ -28,6 +28,12 @@
     color: rgb(var(--sb-color-disabled));
   }
 
+  /* Switched off, the stored value still reads (AA): dim, not disabled; the line and the chevron stay faint. Over
+     SbField's disabled colour. */
+  [data-component="SbSelect"] > button[data-part="control"]:disabled {
+    color: rgb(var(--sb-color-description));
+  }
+
   /* In the top layer, placed by the field (inline top, left, width). */
   [data-component="SbSelect"] > [data-part="popover"] {
     position: fixed;
@@ -169,6 +175,12 @@
   /* A filterable list (the entity picker's): the chosen row has the fill too. */
   [data-component="SbSelect"][data-filterable] [data-part="option"][aria-selected="true"] {
     background-color: rgb(var(--sb-color-accent-container));
+  }
+
+  /* ... and a line over each row (WebSettings.dc.html): under the search field and segments, then between rows. */
+  [data-component="SbSelect"][data-filterable] [data-part="option"] {
+    /* approved-override: a hairline's 1 px */
+    border-top: 1px solid rgb(var(--sb-color-outline));
   }
 
   [data-component="SbSelect"] [data-part="notice"] {

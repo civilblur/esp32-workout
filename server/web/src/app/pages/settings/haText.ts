@@ -61,7 +61,9 @@ type EnvReason = keyof typeof words.envReasons;
 export function envRefusal(code: string): { reason: string; fix: string } {
   const reason = words.envReasons[(code in words.envReasons ? code : 'other') as EnvReason];
   if (code === 'two_factor') return { reason, fix: words.envFixTwoFactor };
-  if (code === 'ha_unreachable' || code === 'tls_untrusted' || code === 'bad_url') return { reason, fix: words.envFixUrl };
+  if (code === 'ha_unreachable') return { reason, fix: words.envFixUrl };
+  if (code === 'tls_untrusted') return { reason, fix: words.envFixCertificate };
+  if (code === 'bad_url') return { reason, fix: words.envFixBadUrl };
   if (code === 'wrong_login' || code === 'user_not_allowed') return { reason, fix: words.envFixLogin };
   return { reason, fix: words.envFixRestart };
 }

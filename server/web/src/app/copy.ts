@@ -480,7 +480,11 @@ export const copy = {
     envFixLogin: 'Change WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD on the server, then restart the server.',
     envFixTwoFactor:
       'Remove WORKOUTD_HA_URL, WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD from the server and restart it, then log in here.',
-    envFixUrl: 'Check WORKOUTD_HA_URL on the server. If it has a .local name, try its IP address instead.',
+    envFixUrl:
+      'Check WORKOUTD_HA_URL on the server. If it has a .local name, try its IP address instead, then restart the server.',
+    envFixBadUrl: 'Set WORKOUTD_HA_URL to an address such as http://192.168.1.20:8123, then restart the server.',
+    envFixCertificate:
+      "Use an http:// address or the name on Home Assistant's certificate in WORKOUTD_HA_URL, then restart the server.",
     envFixRestart: 'Restart the server to try again.',
     /** The login form's lines, from the server's answer. */
     badUrl: 'Type an address such as 192.168.1.20',
@@ -502,7 +506,9 @@ export const copy = {
     notifyAction: 'NOTIFY ACTION',
     mediaPlayer: 'MEDIA PLAYER',
     referenceLight: 'REFERENCE LIGHT',
+    /** Read out by the stepper (its unit read after the value); `referenceMaxCaption` shows, the unit in it. */
     referenceMax: 'REFERENCE MAX',
+    referenceMaxCaption: 'REFERENCE MAX (%)',
     percent: '%',
     lowerMax: 'Lower the reference max by 5 %',
     raiseMax: 'Raise the reference max by 5 %',
@@ -533,6 +539,8 @@ export const copy = {
     restAlarmOff: 'Nothing is sent to Home Assistant.',
     restAlarmNotify: (name: string) => `Sent to ${name} when a rest runs out.`,
     restAlarmSpeaker: (name: string) => `Spoken on ${name} when a rest runs out.`,
+    /** NOTIFY or SPEAKER while Home Assistant is not connected. */
+    restAlarmNotConnected: 'Nothing is sent until Home Assistant is connected.',
     pickNotify: 'Pick a Notify action first. Nothing is sent without one.',
     pickPlayer: 'Pick a media player first. Nothing is sent without one.',
     pickVoice: 'Pick a voice. Nothing is sent without one.',
@@ -548,7 +556,7 @@ export const copy = {
     makeWorkoutMusic: (label: string) => `Make ${label} the workout music`,
     removeTrigger: (label: string) => `Remove ${label}`,
     /** Under RUNS of a new row with a label but nothing to run: SAVE writes it once it runs something. */
-    savedOnceItRuns: 'Saved once it runs something',
+    chooseToSave: 'Choose what it runs to save it.',
     addTrigger: 'ADD TRIGGER BUTTON',
     autoWorkoutMusic: 'Play workout music when a session starts',
   },

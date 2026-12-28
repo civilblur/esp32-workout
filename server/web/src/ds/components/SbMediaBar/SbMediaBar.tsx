@@ -123,13 +123,14 @@ export function SbMediaBar({
   const phone = width === 'phone';
   const navigate = useSbNavigate();
   const root = useRef<HTMLDivElement | null>(null);
+  const measure = useRef<HTMLDivElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const volumeLabelId = useId();
   const [asked, setAsked] = useState(false);
 
-  const { shown, volumeInBar } = useBarLayout(root, triggers, width === 'wide');
+  const { shown, volumeInBar } = useBarLayout(root, measure, triggers, width === 'wide');
   const inMenu = triggers.filter((t) => !shown.has(t));
   const hasMenu = inMenu.length > 0 || !volumeInBar;
   const open = asked && hasMenu && !disabled;
@@ -144,8 +145,10 @@ export function SbMediaBar({
     if (!open) return;
     // The first trigger in it, else volume.
     menuRef.current?.querySelector<HTMLElement>(`${ITEM}, input`)?.focus();
+    // Any press outside the menu closes it (the rest of the bar too); ⋯ toggles it itself.
     const onPointerDown = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setAsked(false);
+      const target = event.target as Node;
+      if (!menuRef.current?.contains(target) && !moreButton.current?.contains(target)) setAsked(false);
     };
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
@@ -181,10 +184,11 @@ export function SbMediaBar({
     items[(next + items.length) % items.length]?.focus();
   };
 
+  // A trigger run closes the menu, from the bar or from it.
   const tap = (trigger: SbMediaBarTrigger, inMenuNow: boolean) => () => {
     if (trigger.busy || disabled) return;
     onTriggerClick?.(trigger.key);
-    if (inMenuNow) close(true);
+    close(inMenuNow);
   };
 
   const progress = positionS !== null && durationS ? Math.min(Math.max(positionS / durationS, 0), 1) : 0;
@@ -336,6 +340,19 @@ export function SbMediaBar({
         >
           <SbIcon name="more" />
         </button>
+      )}
+      {width === 'wide' && (
+        // Every trigger button drawn hidden, for its width (`useBarLayout`).
+        <div ref={measure} data-part="measure" aria-hidden="true">
+          {triggers.map((trigger) => (
+            <span key={trigger.key} data-part="trigger" data-label={trigger.label}>
+              <SbIcon name={trigger.workoutMusic ? 'music' : 'bolt'} />
+              <SbText variant="label" size="sm" tone="inherit">
+                {trigger.label}
+              </SbText>
+            </span>
+          ))}
+        </div>
       )}
       {open && (
         <div ref={menuRef} id={menuId} data-part="menu" role="menu" aria-label={menuLabel}>
