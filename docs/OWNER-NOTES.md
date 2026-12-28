@@ -127,3 +127,5 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   from the sleep schedule yes". The reminder is a full-screen takeover on the board that stays until tapped; no Home
   Assistant notification for it; it shows when the display's sleep window ends (never during sleep hours; presence
   still wins, an empty room stays dark). The sleep schedule stays a display setting.
+- 2026-12-28: "the never should not be an option": ALARM STOPS AFTER offers 5, 10 (default) and 30 s only, on the
+  board and the web. A stored 0 (the old "Never") reads as 10, like any other unknown value.
