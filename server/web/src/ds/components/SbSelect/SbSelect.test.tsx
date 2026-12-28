@@ -155,7 +155,58 @@ test('Escape and a press outside close it without a change, the focus back on th
   await user.click(field());
   fireEvent.pointerDown(document.body);
   expect(screen.queryByRole('listbox')).toBeNull();
+  // A press on nothing focusable: the focus is not dropped to the page, it goes back to the field.
+  expect(field()).toHaveFocus();
   expect(onValueChange).not.toHaveBeenCalled();
+});
+
+test('a press on another control closes it and leaves the focus to that control', async () => {
+  const user = userEvent.setup();
+  render(<Held />);
+  await user.click(field());
+  await user.click(screen.getByRole('button', { name: 'After' }));
+  expect(screen.queryByRole('listbox')).toBeNull();
+  expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
+});
+
+test('while typing, a space is part of the word, not a pick', async () => {
+  const user = userEvent.setup();
+  const onValueChange = vi.fn();
+  render(
+    <SbWidthProvider>
+      <SbField label="HANDLE">
+        <SbSelect
+          value="a"
+          options={[
+            { value: 'a', label: 'Dumbbell handle' },
+            { value: 'b', label: 'Long bar' },
+            { value: 'c', label: 'Long handle' },
+          ]}
+          onValueChange={onValueChange}
+        />
+      </SbField>
+    </SbWidthProvider>,
+  );
+  await user.click(screen.getByRole('combobox', { name: 'HANDLE' }));
+  await user.keyboard('long h');
+  expect(onValueChange).not.toHaveBeenCalled();
+  const listbox = screen.getByRole('listbox', { name: 'HANDLE' });
+  expect(listbox.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Long handle' }).id);
+  // After a pause, Space picks again.
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  await user.keyboard(' ');
+  expect(onValueChange).toHaveBeenCalledWith('c');
+});
+
+test("the list's own scrolling does not measure the field again; a scroll elsewhere does", async () => {
+  const user = userEvent.setup();
+  render(<Held />);
+  await user.click(field());
+  const measured = vi.spyOn(field(), 'getBoundingClientRect');
+  fireEvent.scroll(list());
+  expect(measured).not.toHaveBeenCalled();
+  fireEvent.scroll(document);
+  expect(measured).toHaveBeenCalled();
 });
 
 test('Tab closes it and goes on from the field', async () => {

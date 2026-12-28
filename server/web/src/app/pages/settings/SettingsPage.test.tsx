@@ -102,7 +102,7 @@ test.each([1280, 390])('shows the training settings and the rest alarm at %i px'
   expect(alarm()).toHaveTextContent('Chime');
   expect(await optionNames(user, alarm())).toEqual(['Off', 'Chime', 'Pulse', 'Bell', 'Triple beep']);
   expect(stop()).toHaveTextContent('10 s');
-  expect(await optionNames(user, stop())).toEqual(['5 s', '10 s', '30 s', 'When tapped']);
+  expect(await optionNames(user, stop())).toEqual(['5 s', '10 s', '30 s', 'Never']);
   expect(save()).toBeDisabled();
 });
 
@@ -339,7 +339,7 @@ test('the play button plays the selected alarm', async () => {
 test('ALARM STOPS AFTER saves in the same record, beside the sound', async () => {
   const { user, api } = await open({ settings: { rest_alarm_stop_s: 30 } });
   expect(stop()).toHaveTextContent('30 s');
-  await pick(user, stop(), 'When tapped');
+  await pick(user, stop(), 'Never');
   expect(screen.getByRole('status')).toHaveTextContent(copy.unsaved);
   await user.click(save());
   expect(written(api)[0]).toEqual([

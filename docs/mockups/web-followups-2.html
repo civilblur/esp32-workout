@@ -163,7 +163,7 @@
 <div class="notes"><ul>
   <li>Owner: "let it auto stop the alarm after 10s" and "expose this as an option".</li>
   <li>The web's alarm rings (its sound again and again, 0.8 s apart) from the end of the rest until the time set here
-    has passed: 5 s, 10 s (the default), 30 s, or When tapped. A tap or a key anywhere on the page stops it sooner;
+    has passed: 5 s, 10 s (the default), 30 s, or Never (until a tap; the board's word, CopyId::never). A tap or a key anywhere on the page stops it sooner;
     LOG SET and leaving the page stop it as before.</li>
   <li>TRAINING gets ALARM STOPS AFTER beside REST ALARM (the settings record's `rest_alarm_stop_s`: 5, 10, 30, 0). The
     options are sentence case, as REST ALARM's sounds. The play button still plays the sound once.</li>
@@ -430,7 +430,7 @@ document.getElementById('settings').innerHTML = `
     </div>
   </div>
   <div class="pop" style="left:322px;width:256px;top:218px">
-          ${['5 s', '10 s', '30 s', 'When tapped'].map((n) => `<div class="opt ${n === '10 s' ? 'sel' : ''}"><span class="v">${n}</span>${n === '10 s' ? icon('check') : ''}</div>`).join('')}
+          ${['5 s', '10 s', '30 s', 'Never'].map((n) => `<div class="opt ${n === '10 s' ? 'sel' : ''}"><span class="v">${n}</span>${n === '10 s' ? icon('check') : ''}</div>`).join('')}
         </div>
   ${tag('A: new, beside REST ALARM', 470, 196)}`;
 

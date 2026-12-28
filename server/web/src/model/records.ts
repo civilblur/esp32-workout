@@ -27,7 +27,7 @@ export type Equipment = (typeof EQUIPMENT)[number];
 export const REST_ALARMS = ['off', 'chime', 'pulse', 'bell', 'triple_beep'] as const;
 export type RestAlarm = (typeof REST_ALARMS)[number];
 
-/** GLOSSARY "Alarm stops after": seconds after the rest's end, 0 when tapped (`rest_alarm_stop_s`). */
+/** GLOSSARY "Alarm stops after": seconds after the rest's end, 0 for Never, until a tap (`rest_alarm_stop_s`). */
 export const REST_ALARM_STOPS = [5, 10, 30, 0] as const;
 export type RestAlarmStop = (typeof REST_ALARM_STOPS)[number];
 
@@ -401,7 +401,12 @@ export function settingsWrite(s: TrainingSettings, hidden = s.hidden): WebWrite 
     heads_up_days: s.headsUpDays,
     session_gap_min: s.sessionGapMin,
     rest_alarm: s.restAlarm,
-    rest_alarm_stop_s: s.restAlarmStopS,
+    // A stop the web does not know stays in `extra` (it reads as 10): kept as it was unless another stop is picked,
+    // as the board keeps it (picking 10 over it changes nothing anyone sees).
+    rest_alarm_stop_s:
+      Object.hasOwn(s.extra, 'rest_alarm_stop_s') && s.restAlarmStopS === defaultSettings.restAlarmStopS
+        ? s.extra.rest_alarm_stop_s
+        : s.restAlarmStopS,
   });
 }
 

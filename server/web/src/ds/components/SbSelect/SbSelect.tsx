@@ -157,6 +157,10 @@ export function SbSelect({
     if (move) {
       event.preventDefault();
       setActive(move());
+    } else if (event.key === ' ' && Date.now() - typed.current.at < TYPE_AHEAD_MS) {
+      // A space while typing is part of the word ("Long h…"), not a pick.
+      event.preventDefault();
+      setActive(typeAhead(event.key, active));
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       pick(active);
@@ -241,7 +245,7 @@ export function SbSelect({
             {rows}
           </Sheet>
         ) : (
-          <Popover trigger={trigger} listProps={listProps} active={optionId(active)} onClose={() => close(false)}>
+          <Popover trigger={trigger} listProps={listProps} active={optionId(active)} onClose={close}>
             {rows}
           </Popover>
         ))}
@@ -301,9 +305,13 @@ interface PopoverProps {
   listProps: ListProps;
   /** The active option's id: scrolled into view. */
   active: string;
-  onClose: () => void;
+  /** Closed by a press outside: `true` when that press took no focus, so the focus goes back to the field. */
+  onClose: (focusField: boolean) => void;
   children: ReactNode;
 }
+
+/** What a press can give the focus to. */
+const FOCUSABLE = 'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]';
 
 /** Under the field in the top layer (so no scroller or layer cuts it), placed by the field, kept there while open. */
 function Popover({ trigger, listProps, active, onClose, children }: PopoverProps) {
@@ -333,16 +341,22 @@ function Popover({ trigger, listProps, active, onClose, children }: PopoverProps
     measure();
     list.current?.focus();
     // A scroll anywhere (a pane, the page) or a resize moves the field.
+    // Not the list's own scrolling: that moves nothing, and a layout a pointer move is not worth.
+    const onScroll = (event: Event) => {
+      if (!element.contains(event.target as Node)) measure();
+    };
     window.addEventListener('resize', measure);
-    document.addEventListener('scroll', measure, true);
+    document.addEventListener('scroll', onScroll, true);
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (!element.contains(target) && !trigger.current?.contains(target)) closing.current();
+      if (element.contains(target) || trigger.current?.contains(target)) return;
+      // A press on nothing focusable would drop the focus to the page: it goes back to the field.
+      closing.current(!(target instanceof Element && target.closest(FOCUSABLE)));
     };
     document.addEventListener('pointerdown', onPointerDown);
     return () => {
       window.removeEventListener('resize', measure);
-      document.removeEventListener('scroll', measure, true);
+      document.removeEventListener('scroll', onScroll, true);
       document.removeEventListener('pointerdown', onPointerDown);
       if (element.isConnected) element.hidePopover?.();
     };

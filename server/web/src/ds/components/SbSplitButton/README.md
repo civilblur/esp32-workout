@@ -9,13 +9,15 @@ actions for the same thing above it. Layer: composites (it holds the menu's open
   onClick={logSet}
   menuLabel={copy.session.moreForSet}
   menu={<UndoItem />}
-  menuDisabled={last === null}
 />
 ```
 
 - `label` and `onClick`: the main part (`LOG SET 3`). `disabled` turns it off.
 - `menuLabel`: the read-out name of the chevron part and of its menu. `menu`: the items, each with `role="menuitem"`;
-  the page draws them. `menuDisabled`: the chevron opens nothing (nothing to undo yet).
+  the page draws them. An item that cannot act now stays in the menu, `aria-disabled="true"`, greyed, with a
+  description that says why (the session's UNDO SET with nothing to undo: "No set of this exercise logged yet"); a
+  click on it does nothing and leaves the menu open. `menuDisabled` (the chevron opens nothing) is only for a menu
+  with no items at all.
 - `coverFrom`: the row above the bar that the open menu must not cut. Where the menu would reach only into it, the menu
   grows to that row's top, solid over all it covers. With `coverFrom` the menu is always the bar's width, past the
   22rem limit below.

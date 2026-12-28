@@ -178,7 +178,7 @@ test('settings take the device defaults', () => {
   expect(parsed({ ...fixture('settings'), data: { weekly_target: 0 } }, 'settings').weeklyTarget).toBe(2);
 });
 
-test('the alarm stops after 5, 10 or 30 s, or when tapped (0); anything else reads as 10', () => {
+test('the alarm stops after 5, 10 or 30 s, or never (0, until a tap); anything else reads as 10', () => {
   const settings = fixture('settings');
   const stopS = (value: unknown) =>
     parsed({ ...settings, data: { ...settings.data, rest_alarm_stop_s: value } }, 'settings').restAlarmStopS;
@@ -188,6 +188,17 @@ test('the alarm stops after 5, 10 or 30 s, or when tapped (0); anything else rea
   // Next to it, a key the web does not know stays.
   const read = parsed({ ...settings, data: { ...settings.data, rest_alarm_stop_s: 30, later: 'kept' } }, 'settings');
   expect(settingsWrite(read).data).toMatchObject({ rest_alarm_stop_s: 30, later: 'kept' });
+});
+
+test("a stop the web does not know (a later board's) is written back as it was, unless another is picked", () => {
+  const settings = fixture('settings');
+  const read = parsed({ ...settings, data: { ...settings.data, rest_alarm_stop_s: 60 } }, 'settings');
+  expect(read.restAlarmStopS).toBe(10);
+  // Another field saved: the 60 stays.
+  expect(settingsWrite({ ...read, weeklyTarget: 4 }).data).toMatchObject({ rest_alarm_stop_s: 60, weekly_target: 4 });
+  // A stop picked: it is written.
+  expect(settingsWrite({ ...read, restAlarmStopS: 30 }).data).toMatchObject({ rest_alarm_stop_s: 30 });
+  expect(settingsWrite({ ...read, restAlarmStopS: 0 }).data).toMatchObject({ rest_alarm_stop_s: 0 });
 });
 
 test('the other writes give back the fixture data', () => {

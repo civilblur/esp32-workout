@@ -411,7 +411,7 @@ export const copy = {
     playAlarm: 'Play the rest alarm',
     /** GLOSSARY "Alarm stops after": how long every rest alarm rings. */
     alarmStopsAfter: 'ALARM STOPS AFTER',
-    alarmStops: { 5: '5 s', 10: '10 s', 30: '30 s', 0: 'When tapped' },
+    alarmStops: { 5: '5 s', 10: '10 s', 30: '30 s', 0: 'Never' },
     /** An action of DEVICES or ACCOUNTS that the server failed. */
     failed: 'That did not work. Try again.',
     devices: 'DEVICES',

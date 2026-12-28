@@ -26,14 +26,19 @@ function ringUntilTapped(kind: RestAlarm, context: AudioLike, inS: number): () =
   const start = context.currentTime + inS;
   const stops: (() => void)[] = [];
   let until = 0;
-  const extend = () => {
-    while (start + until < context.currentTime + LEAD_S) {
-      stops.push(scheduleRestAlarm(kind, context, start + until - context.currentTime, stretch));
+  const extend = (first = false) => {
+    // A timer held back past what was set: go on from now, on the beat, never setting sounds in the past.
+    const now = context.currentTime;
+    if (start + until < now) until = Math.ceil((now - start) / period) * period;
+    // The first stretch at once, however far the end is: a hidden tab's timer may come late.
+    while (first || start + until < now + LEAD_S) {
+      first = false;
+      stops.push(scheduleRestAlarm(kind, context, start + until - now, stretch));
       until += stretch;
     }
   };
-  extend();
-  const timer = setInterval(extend, EXTEND_MS);
+  extend(true);
+  const timer = setInterval(() => extend(), EXTEND_MS);
   return () => {
     clearInterval(timer);
     stops.forEach((stop) => stop());

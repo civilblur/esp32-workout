@@ -37,7 +37,7 @@
 - The undo menu opens with nothing to undo: a greyed UNDO SET that says "No set of this exercise logged yet" and does
   nothing (`SbSplitButton`: an `aria-disabled` item leaves the menu open).
 - The rest alarm rings, its sound again and again, until ALARM STOPS AFTER (new in Settings → TRAINING; the settings
-  record's `rest_alarm_stop_s`: 5, 10 by default, 30 or 0 for When tapped) has passed; a tap or a key on the page stops
+  record's `rest_alarm_stop_s`: 5, 10 by default, 30 or 0 for Never, until a tap) has passed; a tap or a key on the page stops
   it sooner. `scheduleRestAlarm(kind, ctx, inS, forS)`, `ringPeriodS`.
 
 - The dumbbell drawing's plates slide on and off when the load changes, as on the board (DESIGN-LANGUAGE "Motion (web
