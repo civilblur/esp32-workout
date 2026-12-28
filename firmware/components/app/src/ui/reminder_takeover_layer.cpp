@@ -7,13 +7,31 @@
 #include "reminder/ui/takeover_screen.h"
 
 namespace app::ui {
+namespace {
+
+// Deleted with the top layer's children (the simulator clears it between scenarios): forget it.
+void on_root_deleted(lv_event_t* event) {
+  auto* self = static_cast<ReminderTakeoverLayer*>(lv_event_get_user_data(event));
+  self->forget(static_cast<lv_obj_t*>(lv_event_get_target(event)));
+}
+
+}  // namespace
 
 ReminderTakeoverLayer::ReminderTakeoverLayer(shared::Scheduler& scheduler, std::function<void()> on_dismiss)
     : scheduler_(scheduler), on_dismiss_(std::move(on_dismiss)) {}
 
+// Freed with the app (the simulator between scenarios, and at its exit, after LVGL's helpers may be gone): the layer
+// goes later, without this object.
 ReminderTakeoverLayer::~ReminderTakeoverLayer() {
   *alive_ = false;
-  hide();
+  if (root_ == nullptr) return;
+  lv_obj_remove_event_cb_with_user_data(root_, on_root_deleted, this);
+  lv_obj_delete_async(root_);
+  root_ = nullptr;
+}
+
+void ReminderTakeoverLayer::forget(lv_obj_t* root) {
+  if (root_ == root) root_ = nullptr;
 }
 
 void ReminderTakeoverLayer::show(reminder::ui::TakeoverView view) {
@@ -25,14 +43,7 @@ void ReminderTakeoverLayer::show(reminder::ui::TakeoverView view) {
     });
   };
   lv_obj_t* root = reminder::ui::open_takeover(view);
-  // Deleted with the top layer's children (the simulator clears it between scenarios): forget it.
-  lv_obj_add_event_cb(
-      root,
-      [](lv_event_t* event) {
-        auto* self = static_cast<ReminderTakeoverLayer*>(lv_event_get_user_data(event));
-        if (self->root_ == lv_event_get_target(event)) self->root_ = nullptr;
-      },
-      LV_EVENT_DELETE, this);
+  lv_obj_add_event_cb(root, on_root_deleted, LV_EVENT_DELETE, this);
   root_ = root;
 }
 

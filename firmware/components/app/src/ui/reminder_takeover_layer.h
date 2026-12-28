@@ -3,6 +3,7 @@
 // shown again in place when it says something else, gone at hide. DISMISS is handed on posted, never inside LVGL's own
 // event (its answer deletes the layer). Runs on the main loop (the LVGL lock held on the device).
 #include <functional>
+#include <memory>
 
 #include "lvgl.h"
 #include "reminder/ui/takeover_view.h"
@@ -20,6 +21,7 @@ class ReminderTakeoverLayer {
   void show(reminder::ui::TakeoverView view);  // the view's on_dismiss is this layer's
   void hide();
   bool is_shown() const { return root_ != nullptr; }
+  void forget(lv_obj_t* root);  // its root was deleted from outside (the top layer cleared)
 
  private:
   shared::Scheduler& scheduler_;

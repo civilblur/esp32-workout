@@ -407,7 +407,15 @@ lv_obj_t* find_sim_tap_target(std::string_view text) {
   const auto centre = app::find_label_centre(text);
   if (!centre) return nullptr;
   lv_point_t point = *centre;
-  lv_obj_t* target = lv_indev_search_obj(lv_screen_active(), &point);
+  // A layer with content on the top layer (the reminder takeover) takes the press first, as on the panel; the empty
+  // wake overlay is left to the scenarios that tap through it.
+  lv_obj_t* target = nullptr;
+  lv_obj_t* top = lv_layer_top();
+  for (int32_t index = static_cast<int32_t>(lv_obj_get_child_count(top)) - 1; index >= 0 && target == nullptr; --index) {
+    lv_obj_t* child = lv_obj_get_child(top, index);
+    if (lv_obj_get_child_count(child) > 0) target = lv_indev_search_obj(child, &point);
+  }
+  if (target == nullptr) target = lv_indev_search_obj(lv_screen_active(), &point);
   while (target != nullptr && !lv_obj_has_flag(target, LV_OBJ_FLAG_CLICKABLE)) target = lv_obj_get_parent(target);
   if (target == nullptr || lv_obj_get_parent(target) == nullptr) return nullptr;
   // A scroll column takes presses only to scroll (ui_kit::make_scroll_column).

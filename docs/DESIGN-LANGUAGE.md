@@ -81,6 +81,17 @@ One composed screen, top to bottom (mockup `Home.dc.html`):
   the main part takes no tap; the chevron part still opens OTHER ROUTINE (to look at the session screen). No muscle
   figures, no button words.
 
+## Reminder takeover (owner 2026-12-28: "take over the screen at large, so that it requires a manual tap to dismiss it")
+
+The day's reminder or heads-up over the whole board (mockup `ReminderTakeover.dc.html`; GLOSSARY "Reminder
+takeover"), over the status and tab bars too, on the background colour. One block, centred in the room above the
+button: LAST SESSION over its days at the hero's size (`numeral`, warn when the reminder is due, the unit dim as on
+HOME), then HOME's notice grown: its label (REMINDER, HEADS-UP) over its line in `title`, both warn for either kind,
+as on HOME. Its one action, DISMISS (filled), full width at the foot, 20 px from the edges; a row tall (56 px), not the
+48 px button: one deliberate target for a screen tapped from across the room. No header band, no ×, no tap anywhere
+else: a press beside DISMISS does nothing. It appears and goes at once (no motion), and HOME's quiet notice under LAST
+SESSION stays after it. UX review 2026-12-28 (no header band; the whole notice warn; the block centred).
+
 ## Reorder by drag (owner 2026-12-25: "can you make reorder drag and drop instead? for exercises")
 
 The routine editor's REORDER (mockup `RoutineEdit.dc.html`, states `order` and `drag`):
