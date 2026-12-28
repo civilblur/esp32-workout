@@ -124,8 +124,8 @@ async fn next_ha(events: &mut Option<broadcast::Receiver<HaEvent>>) -> Result<Ha
 ///
 /// A web stream (`web`) opens with the Home Assistant status and the watched player's state when known (R23), then
 /// sends each Home Assistant event as it comes (not held by the 200 ms gap, which is for `changes`). Those events
-/// queue in the connection task's 64-slot broadcast; a stream that falls further behind gets the status and state
-/// again from the snapshot instead of what it missed.
+/// queue in the connection task's 64-slot broadcast; a stream that falls further behind starts over from that moment
+/// and gets the status and state again from the snapshot, instead of what it missed.
 async fn serve(
     mut socket: WebSocket,
     state: AppState,
@@ -201,6 +201,11 @@ async fn serve(
                 received = next_ha(&mut ha_events), if ha_events.is_some() => {
                     if expired() {
                         break CLOSE_UNAUTHORIZED;
+                    }
+                    // Lagged: start from now (the receiver would otherwise go on with the stale events it still
+                    // holds), then catch up from the snapshot, read after.
+                    if let (Err(RecvError::Lagged(_)), Some(rx)) = (&received, ha_events.as_mut()) {
+                        *rx = rx.resubscribe();
                     }
                     let Some(frames) = live::frames_for(received, || state.ha_client.snapshot()) else {
                         ha_events = None;

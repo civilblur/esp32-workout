@@ -1,7 +1,7 @@
 //! The web app's Home Assistant picker lists (plan 6e, `GET /api/v1/ha/options`): from one cached `/api/states`
 //! (every kind but notify) and one cached `/api/services` (notify), each kept 60 s by `AppState.clock` or fetched
-//! again on `refresh=1`. A cache belongs to the session it was fetched under (the connection's generation), so a
-//! logout or another login never sees the old login's lists.
+//! again on `refresh=1` (unless fetched under 5 s ago), one fetch at a time. A cache belongs to the session it was
+//! fetched under (the connection's generation), so a logout or another login never sees the old login's lists.
 
 use crate::clock::Clock;
 use crate::ha::client::{
@@ -9,10 +9,14 @@ use crate::ha::client::{
 };
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
 /// How long a fetched list is served from the cache.
 pub const CACHE_MS: i64 = 60_000;
+/// A `refresh=1` this soon after the last fetch is served from the cache (every fetch is a full `/api/states`
+/// through the one connection task).
+pub const REFRESH_MIN_MS: i64 = 5_000;
 
 /// What a picker lists (`kind=`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,11 +109,16 @@ pub fn notify_options(services: &[ServiceDomainJson]) -> Vec<OptionJson> {
     sorted(options)
 }
 
-fn sorted(mut options: Vec<OptionJson>) -> Vec<OptionJson> {
+/// Each entity id once (the first), then by name, case ignored, then entity id.
+fn sorted(options: Vec<OptionJson>) -> Vec<OptionJson> {
+    let mut seen = HashSet::new();
+    let mut options: Vec<OptionJson> = options
+        .into_iter()
+        .filter(|o| seen.insert(o.entity_id.clone()))
+        .collect();
     options.sort_by(|a, b| {
         (a.name.to_lowercase(), &a.entity_id).cmp(&(b.name.to_lowercase(), &b.entity_id))
     });
-    options.dedup_by(|a, b| a.entity_id == b.entity_id);
     options
 }
 
@@ -120,17 +129,64 @@ struct Cached<T> {
     list: Arc<Vec<T>>,
 }
 
-impl<T> Cached<T> {
-    fn fresh(&self, generation: u64, now_ms: i64) -> bool {
-        self.generation == generation && (0..CACHE_MS).contains(&(now_ms - self.fetched_at_ms))
+/// One cached list and the lock that lets one request at a time fetch it.
+struct Slot<T> {
+    cached: Mutex<Option<Cached<T>>>,
+    fill: tokio::sync::Mutex<()>,
+}
+
+impl<T> Default for Slot<T> {
+    fn default() -> Self {
+        Slot {
+            cached: Mutex::new(None),
+            fill: tokio::sync::Mutex::new(()),
+        }
+    }
+}
+
+impl<T> Slot<T> {
+    /// The cached list when it was fetched under `generation` less than `max_age_ms` ago.
+    fn hit(&self, generation: u64, now_ms: i64, max_age_ms: i64) -> Option<(Arc<Vec<T>>, i64)> {
+        let cached = lock(&self.cached);
+        let c = cached.as_ref()?;
+        (c.generation == generation && (0..max_age_ms).contains(&(now_ms - c.fetched_at_ms)))
+            .then(|| (c.list.clone(), c.fetched_at_ms))
+    }
+
+    /// The cached list while under 60 s old (5 s with `refresh`), else `fetch`'s, then cached. One fetch at a time:
+    /// a request that waited for another's fetch takes its list.
+    async fn get(
+        &self,
+        ha: &HaHandle,
+        clock: &dyn Clock,
+        refresh: bool,
+        fetch: impl Future<Output = Result<Vec<T>, HaCallError>>,
+    ) -> Result<(Arc<Vec<T>>, i64), HaCallError> {
+        let max_age_ms = if refresh { REFRESH_MIN_MS } else { CACHE_MS };
+        let generation = ha.generation();
+        if let Some(hit) = self.hit(generation, clock.now_ms(), max_age_ms) {
+            return Ok(hit);
+        }
+        let _fill = self.fill.lock().await;
+        if let Some(hit) = self.hit(generation, clock.now_ms(), max_age_ms) {
+            return Ok(hit);
+        }
+        let list = Arc::new(fetch.await?);
+        let fetched_at_ms = clock.now_ms();
+        *lock(&self.cached) = Some(Cached {
+            generation,
+            fetched_at_ms,
+            list: list.clone(),
+        });
+        Ok((list, fetched_at_ms))
     }
 }
 
 /// The cached `/api/states` and `/api/services` (`HaState::options`).
 #[derive(Default)]
 pub struct OptionsCache {
-    states: Mutex<Option<Cached<EntityStateJson>>>,
-    services: Mutex<Option<Cached<ServiceDomainJson>>>,
+    states: Slot<EntityStateJson>,
+    services: Slot<ServiceDomainJson>,
 }
 
 /// `GET /api/v1/ha/options`' reply.
@@ -141,8 +197,9 @@ pub struct OptionsReply {
 }
 
 impl OptionsCache {
-    /// The options of `kind`: from the cache while it is fresh (under 60 s old, the same session) unless `refresh`,
-    /// else fetched through the connection task. Logged out is `LoggedOut` even with a list cached.
+    /// The options of `kind`, only while connected (logged out: `LoggedOut`; else `Unreachable`, even with a list
+    /// cached): from the cache while it is fresh (under 60 s old, the same session; with `refresh`, under 5 s), else
+    /// fetched through the connection task.
     pub async fn list(
         &self,
         ha: &HaHandle,
@@ -150,53 +207,30 @@ impl OptionsCache {
         kind: OptionKind,
         refresh: bool,
     ) -> Result<OptionsReply, HaCallError> {
-        if ha.status() == HaStatus::LoggedOut {
-            return Err(HaCallError::LoggedOut);
+        match ha.status() {
+            HaStatus::Connected => {}
+            HaStatus::LoggedOut => return Err(HaCallError::LoggedOut),
+            HaStatus::Connecting | HaStatus::Unreachable => return Err(HaCallError::Unreachable),
         }
         if kind == OptionKind::Notify {
-            let (list, fetched_at_ms) =
-                cached_or_fetch(&self.services, ha, clock, refresh, ha.fetch_services()).await?;
+            let (list, fetched_at_ms) = self
+                .services
+                .get(ha, clock, refresh, ha.fetch_services())
+                .await?;
             return Ok(OptionsReply {
                 options: notify_options(&list),
                 fetched_at_ms,
             });
         }
-        let (list, fetched_at_ms) =
-            cached_or_fetch(&self.states, ha, clock, refresh, ha.fetch_states()).await?;
+        let (list, fetched_at_ms) = self
+            .states
+            .get(ha, clock, refresh, ha.fetch_states())
+            .await?;
         Ok(OptionsReply {
             options: filter_options(&list, kind),
             fetched_at_ms,
         })
     }
-}
-
-/// The cached list when fresh, else `fetch`'s (then cached). No lock is held across the fetch; two requests that
-/// miss at once both fetch, and the later answer stays.
-async fn cached_or_fetch<T>(
-    slot: &Mutex<Option<Cached<T>>>,
-    ha: &HaHandle,
-    clock: &dyn Clock,
-    refresh: bool,
-    fetch: impl Future<Output = Result<Vec<T>, HaCallError>>,
-) -> Result<(Arc<Vec<T>>, i64), HaCallError> {
-    let generation = ha.generation();
-    if !refresh {
-        let cached = lock(slot);
-        if let Some(c) = cached
-            .as_ref()
-            .filter(|c| c.fresh(generation, clock.now_ms()))
-        {
-            return Ok((c.list.clone(), c.fetched_at_ms));
-        }
-    }
-    let list = Arc::new(fetch.await?);
-    let fetched_at_ms = clock.now_ms();
-    *lock(slot) = Some(Cached {
-        generation,
-        fetched_at_ms,
-        list: list.clone(),
-    });
-    Ok((list, fetched_at_ms))
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

@@ -1359,3 +1359,22 @@ async fn the_current_state_is_kept_while_it_holds() {
     c.wait_status(HaStatus::Unreachable).await;
     assert_eq!(client.snapshot(), (HaStatus::Unreachable, None));
 }
+
+/// Task review M4: Home Assistant removing the watched player (`"r"`) forgets its state, so a page that joins later
+/// isn't shown a removed player.
+#[tokio::test(start_paused = true)]
+async fn a_removed_player_has_no_current_state() {
+    let mut c = start(Setup::default()).await;
+    let client = c.app.state.ha_client.clone();
+    c.next_state().await;
+    assert!(client.current_state().is_some());
+    c.fake.push_event(json!({"r": [MP]}));
+    c.fake
+        .wait_until("the removal sent", |f| f.ws().events == 1)
+        .await;
+    // Two round trips through the task: by the second, the socket message that came before the first has been read
+    // (the task reads socket messages before commands).
+    assert_eq!(within("fetch 1", client.fetch_states()).await, Ok(vec![]));
+    assert_eq!(within("fetch 2", client.fetch_states()).await, Ok(vec![]));
+    assert_eq!(client.snapshot(), (HaStatus::Connected, None));
+}

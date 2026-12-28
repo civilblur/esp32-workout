@@ -332,8 +332,9 @@ Through the server's own login (above), for the web app's pickers and its media 
   `notify` comes from `/api/services`: each service of the `notify` domain as `notify.<service>`, `name` the service,
   `state` `null`. An entity id that isn't `<domain>.<object id>` (both `[a-z0-9_]+`, at most 255 bytes) is left out.
   The two lists are cached 60 s by the server's clock (`fetched_at_ms` is when the list was fetched), per login: a
-  logout or another login never sees the old lists; `refresh=1` fetches again. Logged out is `ha_logged_out` even
-  with a list cached; while connecting or unreachable, a list still in the cache is served, else `ha_unreachable`.
+  logout or another login never sees the old lists. `refresh=1` fetches again, unless the last fetch is less than
+  5 s old; requests that miss at once share one fetch. Only while connected: logged out is `ha_logged_out` and
+  connecting or unreachable is `ha_unreachable`, even with a list cached.
 - **Actions** (`POST /api/v1/ha/actions`): exactly these service calls, nothing else:
 
   | Body | Entity | Service | Data |
@@ -346,9 +347,11 @@ Through the server's own login (above), for the web app's pickers and its media 
   | `"action":"trigger"` | `automation.*` | `automation.trigger` | |
   | `"action":"trigger"` | `button.*` / `input_button.*` | `button.press` / `input_button.press` | |
 
-  `volume_pct` is ignored for the other commands. Any other entity, or an entity id not of the form above, is 422
-  `not_allowed` (checked first, and never logged). `volume` without `volume_pct`, or over 100, is 422 `bad_action`; an
-  unknown `action` or `command`, a missing field, or a `volume_pct` that isn't an integer 0–255 is 422 `bad_json`.
+  `volume_pct` is read only for `volume` (any value is ignored for the other commands). Any other entity, or an
+  entity id not of the form above, is 422 `not_allowed` (checked first, and never logged). `volume` without a
+  `volume_pct` that is an integer 0–100 is 422 `bad_action`; an unknown `action` or `command`, or a missing field, is
+  422 `bad_json`. The web session is checked again just before the call is sent (it can wait behind another request):
+  one that ended meanwhile sends nothing and gets 401 `unauthorized`.
 - **Codes** (both routes): `ha_logged_out` (409: no Home Assistant login on the server), `ha_unreachable` (503: not
   connected yet, Home Assistant away, or no answer within 10 s), `ha_refused` (502: Home Assistant answered with an
   error; `detail` is the HTTP status' short reason, never its body). A device token gets 401 `unauthorized`.
@@ -369,8 +372,9 @@ Through the server's own login (above), for the web app's pickers and its media 
     256 bytes on a character boundary (shorter if escapes would still pass 1 KiB).
   - A web stream opens with the current `ha_status`, then the player's current `ha_state` when one is known
     (connected, and that player), before its first `changes`. A stream that falls more than 64 events behind gets
-    the current `ha_status` and `ha_state` again instead of what it missed. A state names its `entity_id`: one of a
-    player no longer chosen is stale. These are sent as they come, outside the 200 ms gap.
+    the current `ha_status` and `ha_state` again instead of what it missed, then only what comes after. A state
+    names its `entity_id`: one of a player no longer chosen is stale. These are sent as they come, outside the
+    200 ms gap.
 - **Client → server:** nothing. A message over 1 KiB closes with 1009.
 - **Liveness:** the server pings every 30 s and closes a connection silent for 75 s.
 - **Ends:** code 4401 when the device is revoked, or the web session ends (logout, a new login over its cookie, a

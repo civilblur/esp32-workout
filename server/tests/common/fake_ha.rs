@@ -141,10 +141,14 @@ pub struct WsLog {
     pub pongs: u32,
     /// Sockets that ended.
     pub closed: u32,
+    /// `push_event`s sent (each one is in the client's socket by then).
+    pub events: u32,
 }
 
 enum Ctl {
     Change(String, Value),
+    /// One `subscribe_entities` event, as given, to every subscription.
+    Event(Value),
     Drop,
 }
 
@@ -279,6 +283,11 @@ impl FakeHa {
     /// Pushes a `"c"` change for `entity_id` to every subscription of the live socket that asked for it.
     pub fn push_change(&self, entity_id: &str, change: Value) {
         self.send(Ctl::Change(entity_id.to_string(), change));
+    }
+
+    /// Sends `event` (`{"a"|"c"|"r": …}`) as one event to every subscription of the live socket.
+    pub fn push_event(&self, event: Value) {
+        self.send(Ctl::Event(event));
     }
 
     /// Drops the live socket without a close frame (Home Assistant restarting).
@@ -696,6 +705,12 @@ async fn ws_auth_and_serve(
                     }
                     // So a test can wait for the change to have gone out.
                     fake.with(|_| ());
+                }
+                Some(Ctl::Event(event)) => {
+                    for (sub, _) in &subs {
+                        send(socket, json!({"id": sub, "type": "event", "event": event.clone()})).await;
+                    }
+                    fake.with(|inner| inner.ws.events += 1);
                 }
                 Some(Ctl::Drop) | None => return,
             },

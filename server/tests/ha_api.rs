@@ -325,7 +325,7 @@ async fn a_malformed_action_is_422() {
         ),
         (
             json!({"action":"media","entity_id":MP,"command":"volume","volume_pct":-1}),
-            "bad_json",
+            "bad_action",
         ),
         (json!({"action":"media","entity_id":MP}), "bad_json"),
         (
@@ -652,6 +652,8 @@ async fn options_are_cached_60_s_or_until_refresh() {
     assert_eq!(h.options("kind=notify").await.status, 200);
     assert_eq!(h.options("kind=notify").await.status, 200);
     assert_eq!(h.fake.calls_to("/api/services").len(), 1);
+    // Its `refresh=1` too fetches again once the last fetch is 5 s old.
+    h.app.clock.set(T0 + 95_000);
     assert_eq!(h.options("kind=notify&refresh=1").await.status, 200);
     assert_eq!(h.fake.calls_to("/api/services").len(), 2);
     assert_eq!(fetches(), 3);
@@ -824,4 +826,214 @@ async fn a_web_stream_opened_while_logged_out_says_so() {
         json!({"type": "ha_status", "status": "logged_out"})
     );
     assert_eq!(text(&mut web).await, changes(&h.app));
+}
+
+/// Security review S1: an action waits in the connection task's queue; the web session that sent it ends meanwhile.
+/// The task checks the session again just before sending: nothing is sent, and the reply is 401.
+#[tokio::test(start_paused = true)]
+async fn an_action_queued_when_its_web_session_ends_is_never_sent() {
+    let script = Script {
+        states_hang: true,
+        ..playing()
+    };
+    let h = connected(script).await;
+    let client = h.app.state.ha_client.clone();
+    // t = 0: a fetch that hangs holds the task until its own timeout at t = 10.
+    let hung = tokio::spawn({
+        let client = client.clone();
+        async move { client.fetch_states().await }
+    });
+    h.fake
+        .wait_until("the hung request", |f| f.calls_to("/api/states").len() == 1)
+        .await;
+    // t = 1: the action is checked (the session is alive) and queued; its caller would give up at t = 11.
+    advance(Duration::from_secs(1)).await;
+    let request = axum::http::Request::builder()
+        .method("POST")
+        .uri("/api/v1/ha/actions")
+        .header("content-type", "application/json")
+        .header("cookie", h.cookie.as_str())
+        .body(axum::body::Body::from(
+            json!({"action": "trigger", "entity_id": "script.workout"}).to_string(),
+        ))
+        .unwrap();
+    let action = tokio::spawn(tower::ServiceExt::oneshot(
+        router(h.app.state.clone()),
+        request,
+    ));
+    within("the action queued", async {
+        while client.queued_commands() == 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    let r = h.app.call("POST", "/api/v1/logout", None, &h.web()).await;
+    assert_eq!(r.status, 204, "{}", r.text);
+    // t = 10: the task is free and takes the action.
+    advance(Duration::from_secs(9)).await;
+    assert!(within("the hung fetch", hung).await.unwrap().is_err());
+    let reply = within("the action", action).await.unwrap().unwrap();
+    assert_eq!(reply.status().as_u16(), 401);
+    // A fetch after it is served after it, so by its answer the action had its turn.
+    h.fake.script(|s| s.states_hang = false);
+    assert!(within("the fetch", client.fetch_states()).await.is_ok());
+    assert_eq!(h.service_calls(), vec![], "nothing reached Home Assistant");
+}
+
+/// Task review M2: `volume_pct` is read only for `volume`; for another command any value is ignored.
+#[tokio::test(start_paused = true)]
+async fn volume_pct_is_ignored_unless_the_command_is_volume() {
+    let h = connected(playing()).await;
+    for pct in [json!(300), json!(-1), json!(1.5), json!("x"), json!(null)] {
+        let r = h
+            .act(json!({"action":"media","entity_id":MP,"command":"next","volume_pct":pct}))
+            .await;
+        assert_eq!(r.status, 204, "{pct}: {}", r.text);
+    }
+    assert_eq!(h.service_calls().len(), 5);
+    assert!(h.service_calls().iter().all(|(path, body)| {
+        path == "/api/services/media_player/media_next_track" && *body == json!({"entity_id": MP})
+    }));
+    for pct in [
+        json!(300),
+        json!(-1),
+        json!(1.5),
+        json!("x"),
+        json!(null),
+        json!(101),
+    ] {
+        let r = h
+            .act(json!({"action":"media","entity_id":MP,"command":"volume","volume_pct":pct}))
+            .await;
+        assert_eq!(
+            (r.status, &r.json["error"]),
+            (422, &json!("bad_action")),
+            "{pct}"
+        );
+    }
+    assert_eq!(h.service_calls().len(), 5);
+}
+
+/// Task review I1: options use the same 503 as the actions while not connected, even with a list cached.
+#[tokio::test(start_paused = true)]
+async fn options_while_unreachable_are_503_even_when_cached() {
+    let script = Script {
+        states: five_states(),
+        ..playing()
+    };
+    let mut h = connected(script).await;
+    assert_eq!(h.options("kind=presence").await.status, 200);
+    h.fake.drop_socket();
+    h.wait_status(HaStatus::Unreachable).await;
+    let r = h.options("kind=presence").await;
+    assert_eq!(
+        (r.status, &r.json["error"]),
+        (503, &json!("ha_unreachable")),
+        "{}",
+        r.text
+    );
+    assert_eq!(h.fake.calls_to("/api/states").len(), 1);
+}
+
+/// Task review M5: a `refresh=1` within 5 s of the last fetch is served from the cache.
+#[tokio::test(start_paused = true)]
+async fn a_refresh_within_5_s_of_the_last_fetch_is_cached() {
+    let script = Script {
+        states: five_states(),
+        ..playing()
+    };
+    let h = connected(script).await;
+    let fetches = || h.fake.calls_to("/api/states").len();
+    assert_eq!(
+        h.options("kind=presence&refresh=1").await.json["fetched_at_ms"],
+        T0
+    );
+    h.app.clock.set(T0 + 4_999);
+    assert_eq!(
+        h.options("kind=presence&refresh=1").await.json["fetched_at_ms"],
+        T0
+    );
+    assert_eq!(fetches(), 1);
+    h.app.clock.set(T0 + 5_000);
+    let r = h.options("kind=presence&refresh=1").await;
+    assert_eq!(r.json["fetched_at_ms"], T0 + 5_000);
+    assert_eq!(fetches(), 2);
+}
+
+/// Task review M5: two requests that miss at once fetch once; the second waits for the first's list.
+#[tokio::test(start_paused = true)]
+async fn misses_at_once_fetch_once() {
+    let script = Script {
+        states: five_states(),
+        ..playing()
+    };
+    let h = connected(script).await;
+    let (a, b) = within("both", async {
+        tokio::join!(h.options("kind=presence"), h.options("kind=light"))
+    })
+    .await;
+    assert_eq!((a.status, b.status), (200, 200), "{} {}", a.text, b.text);
+    assert_eq!(b.json["options"][0]["entity_id"], "light.desk");
+    assert_eq!(h.fake.calls_to("/api/states").len(), 1);
+}
+
+/// Task review M6: an entity id listed twice is listed once (the first), whatever the names sort to.
+#[test]
+fn an_entity_id_listed_twice_is_listed_once() {
+    let s = states(json!([
+        {"entity_id": "light.desk", "state": "on", "attributes": {"friendly_name": "A desk"}},
+        {"entity_id": "light.m", "state": "on", "attributes": {"friendly_name": "M"}},
+        {"entity_id": "light.desk", "state": "off", "attributes": {"friendly_name": "Z desk"}},
+    ]));
+    let got: Vec<_> = filter_options(&s, OptionKind::Light)
+        .into_iter()
+        .map(|o| (o.entity_id, o.name))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            ("light.desk".to_string(), "A desk".to_string()),
+            ("light.m".to_string(), "M".to_string())
+        ]
+    );
+}
+
+/// Task review M1: a web stream whose reader fell more than 64 events behind gets the current status and state, and
+/// then only what comes after: never the stale events the broadcast still held.
+#[tokio::test(start_paused = true)]
+async fn a_web_stream_that_lags_gets_the_snapshot_and_no_stale_frames() {
+    let mut h = connected(playing()).await;
+    h.next_state().await;
+    let addr = serve(&h.app).await;
+    let mut web = open(
+        addr,
+        &[
+            ("cookie", h.cookie.clone()),
+            ("origin", format!("http://{addr}")),
+        ],
+    )
+    .await;
+    assert_eq!(text(&mut web).await["type"], "ha_status");
+    assert_eq!(text(&mut web).await, ha_state("Song A"));
+    assert_eq!(text(&mut web).await["type"], "changes");
+    // One event with 70 other entities, then the player (their keys sort before `media_player.lr`): the connection
+    // task broadcasts 71 states in one go, so the stream's reader lags.
+    let mut burst = serde_json::Map::new();
+    for n in 0..70 {
+        burst.insert(format!("media_player.a{n:03}"), json!({"+": {"s": "on"}}));
+    }
+    burst.insert(
+        MP.to_string(),
+        json!({"+": {"a": {"media_title": "Song B"}}}),
+    );
+    h.fake.push_event(json!({"c": burst}));
+    assert_eq!(
+        text(&mut web).await,
+        json!({"type": "ha_status", "status": "connected"})
+    );
+    assert_eq!(text(&mut web).await, ha_state("Song B"));
+    // The next frame is the next change, not a stale one.
+    h.fake
+        .push_change(MP, json!({"+": {"a": {"media_title": "Song C"}}}));
+    assert_eq!(text(&mut web).await, ha_state("Song C"));
 }

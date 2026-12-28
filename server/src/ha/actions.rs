@@ -15,12 +15,12 @@ use serde_json::{Value, json};
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum WebAction {
-    /// `volume_pct` is required for `volume` (0–100) and ignored for the other commands.
+    /// `volume_pct` is read only for `volume` (an integer 0–100); for the other commands any value is ignored.
     Media {
         entity_id: String,
         command: MediaCommand,
         #[serde(default)]
-        volume_pct: Option<u8>,
+        volume_pct: Option<Value>,
     },
     Trigger {
         entity_id: String,
@@ -41,7 +41,8 @@ pub enum MediaCommand {
 pub enum ActionError {
     /// The entity is not of the action's domains, or not an entity id at all (422 `not_allowed`).
     NotAllowed,
-    /// The body's values don't make a call: `volume` without `volume_pct`, or over 100 (422 `bad_action`).
+    /// The body's values don't make a call: `volume` without a `volume_pct` that is an integer 0–100 (422
+    /// `bad_action`).
     BadAction(&'static str),
 }
 
@@ -61,14 +62,16 @@ pub fn to_service_call(action: &WebAction) -> Result<ServiceCall, ActionError> {
                 MediaCommand::PlayPause => ("media_play_pause", Value::Null),
                 MediaCommand::Next => ("media_next_track", Value::Null),
                 MediaCommand::Previous => ("media_previous_track", Value::Null),
-                MediaCommand::Volume => match volume_pct {
-                    Some(pct) if *pct <= 100 => (
-                        "volume_set",
-                        json!({"volume_level": f64::from(*pct) / 100.0}),
-                    ),
-                    Some(_) => return Err(ActionError::BadAction("volume_pct is 0 to 100")),
-                    None => return Err(ActionError::BadAction("volume needs volume_pct")),
-                },
+                MediaCommand::Volume => {
+                    let pct = volume_pct
+                        .as_ref()
+                        .and_then(Value::as_u64)
+                        .filter(|p| *p <= 100)
+                        .ok_or(ActionError::BadAction(
+                            "volume needs volume_pct, an integer 0 to 100",
+                        ))?;
+                    ("volume_set", json!({"volume_level": pct as f64 / 100.0}))
+                }
             };
             (entity_id, "media_player", service, data)
         }

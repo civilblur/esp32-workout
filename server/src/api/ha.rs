@@ -4,7 +4,7 @@
 
 use super::AppState;
 use super::extract::{JsonBody, QueryParams};
-use crate::auth::AccountAuth;
+use crate::auth::{AccountAuth, require_session};
 use crate::error::ApiError;
 use crate::ha::actions::{ActionError, WebAction, to_service_call};
 use crate::ha::client::HaCallError;
@@ -88,7 +88,7 @@ pub async fn logout(
 
 /// A call through the connection task that failed. Logged out → 409 `ha_logged_out`; no connection, still
 /// connecting, or no answer within 10 s → 503 `ha_unreachable`; refused → 502 `ha_refused`, with the status' short
-/// reason only (never a reply body).
+/// reason only (never a reply body); the web session ended before the call was sent → 401 `unauthorized`.
 fn call_error(e: HaCallError) -> ApiError {
     match e {
         HaCallError::LoggedOut => ApiError::new(
@@ -104,6 +104,7 @@ fn call_error(e: HaCallError) -> ApiError {
         HaCallError::Refused { reason, .. } => {
             ApiError::new(StatusCode::BAD_GATEWAY, "ha_refused", reason)
         }
+        HaCallError::SessionEnded => ApiError::unauthorized(),
     }
 }
 
@@ -114,7 +115,7 @@ pub struct OptionsQuery {
 }
 
 pub async fn options(
-    _auth: AccountAuth,
+    auth: AccountAuth,
     State(state): State<AppState>,
     QueryParams(q): QueryParams<OptionsQuery>,
 ) -> Result<Json<OptionsReply>, ApiError> {
@@ -130,6 +131,8 @@ pub async fn options(
             )
         })?;
     let refresh = q.refresh.as_deref() == Some("1");
+    // Read-only, so the check at dispatch is enough (a fetch that then waits in the queue changes nothing).
+    require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
     let reply = state
         .ha
         .options
@@ -140,7 +143,7 @@ pub async fn options(
 }
 
 pub async fn action(
-    _auth: AccountAuth,
+    auth: AccountAuth,
     State(state): State<AppState>,
     JsonBody(body): JsonBody<WebAction>,
 ) -> Result<StatusCode, ApiError> {
@@ -158,6 +161,18 @@ pub async fn action(
             ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "bad_action", why)
         }
     })?;
-    state.ha_client.call(call).await.map_err(call_error)?;
+    // The web session may have ended while the body was read, or end while the call waits in the connection task's
+    // queue: checked now, and again by the task just before it sends (an ended session sends nothing: 401).
+    require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
+    let (store, clock, hash) = (state.store.clone(), state.clock.clone(), auth.session_hash);
+    let alive = move || {
+        crate::store::accounts::session_account(&store.lock(), &hash, clock.now_ms())
+            .is_ok_and(|found| found.is_some())
+    };
+    state
+        .ha_client
+        .call_while(call, alive)
+        .await
+        .map_err(call_error)?;
     Ok(StatusCode::NO_CONTENT)
 }

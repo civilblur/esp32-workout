@@ -126,10 +126,19 @@ pub enum HaCallError {
     },
     /// No answer within 10 s.
     Timeout,
+    /// The web session that asked ended before the call was sent (`call_while`): nothing was sent.
+    SessionEnded,
 }
 
+/// A check the task runs just before it sends a call (the first try and a retry after a 401): false stops it.
+pub type StillAllowed = Box<dyn Fn() -> bool + Send + Sync>;
+
 enum Command {
-    Call(ServiceCall, oneshot::Sender<Result<(), HaCallError>>),
+    Call(
+        ServiceCall,
+        Option<StillAllowed>,
+        oneshot::Sender<Result<(), HaCallError>>,
+    ),
     FetchStates(oneshot::Sender<Result<Vec<EntityStateJson>, HaCallError>>),
     FetchServices(oneshot::Sender<Result<Vec<ServiceDomainJson>, HaCallError>>),
 }
@@ -138,7 +147,7 @@ impl Command {
     /// The caller stopped waiting (its 10 s passed, or it was dropped).
     fn given_up(&self) -> bool {
         match self {
-            Command::Call(_, reply) => reply.is_closed(),
+            Command::Call(_, _, reply) => reply.is_closed(),
             Command::FetchStates(reply) => reply.is_closed(),
             Command::FetchServices(reply) => reply.is_closed(),
         }
@@ -218,7 +227,24 @@ impl HaHandle {
     }
 
     pub async fn call(&self, call: ServiceCall) -> Result<(), HaCallError> {
-        self.ask(|reply| Command::Call(call, reply)).await
+        self.ask(|reply| Command::Call(call, None, reply)).await
+    }
+
+    /// As `call`, but the task asks `allowed` just before each send (a call can wait in the queue, and a retry
+    /// follows a refresh); false sends nothing more and answers `SessionEnded`. The web app's actions pass "the web
+    /// session that asked is still alive".
+    pub async fn call_while(
+        &self,
+        call: ServiceCall,
+        allowed: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Result<(), HaCallError> {
+        self.ask(|reply| Command::Call(call, Some(Box::new(allowed)), reply))
+            .await
+    }
+
+    /// How many calls and fetches wait in the task's queue (for tests that sequence on it).
+    pub fn queued_commands(&self) -> usize {
+        COMMANDS_CAPACITY - self.shared.commands.capacity()
     }
 
     pub async fn fetch_states(&self) -> Result<Vec<EntityStateJson>, HaCallError> {
@@ -562,6 +588,10 @@ impl Task {
                 message = live.socket.next() => match message {
                     Some(Ok(Message::Text(text))) => match ws::parse(text.as_str()) {
                         Some(Incoming::Event { id, event }) if Some(id) == live.subscription => {
+                            // Home Assistant removed the watched player: its state no longer holds.
+                            if removes(&event, live.watched.as_deref()) {
+                                self.handle.forget_state();
+                            }
                             for s in live.table.apply(&event) {
                                 self.handle
                                     .send_state(self.generation, s.entity_id, s.state, s.attributes);
@@ -669,16 +699,35 @@ impl Task {
             return;
         }
         match command {
-            Command::Call(call, reply) => {
-                let r = self.call(&call, &|| reply.is_closed()).await;
+            Command::Call(call, allowed, reply) => {
+                let ended = || allowed.as_ref().is_some_and(|a| !a());
+                if ended() {
+                    log::line("request dropped: its web session ended");
+                    let _ = reply.send(Err(HaCallError::SessionEnded));
+                    return;
+                }
+                let stop = || {
+                    if reply.is_closed() {
+                        Some(HaCallError::Timeout)
+                    } else if ended() {
+                        Some(HaCallError::SessionEnded)
+                    } else {
+                        None
+                    }
+                };
+                let r = self.call(&call, &stop).await;
                 let _ = reply.send(r);
             }
             Command::FetchStates(reply) => {
-                let r = self.fetch_states(&|| reply.is_closed()).await;
+                let r = self
+                    .fetch_states(&|| reply.is_closed().then_some(HaCallError::Timeout))
+                    .await;
                 let _ = reply.send(r);
             }
             Command::FetchServices(reply) => {
-                let r = self.fetch_services(&|| reply.is_closed()).await;
+                let r = self
+                    .fetch_services(&|| reply.is_closed().then_some(HaCallError::Timeout))
+                    .await;
                 let _ = reply.send(r);
             }
         }
@@ -687,11 +736,11 @@ impl Task {
     async fn call(
         &mut self,
         call: &ServiceCall,
-        given_up: &(dyn Fn() -> bool + Sync),
+        stop: &(dyn Fn() -> Option<HaCallError> + Sync),
     ) -> Result<(), HaCallError> {
         let (path, body) = rest::service_request(call)?;
         let reply = self
-            .rest(given_up, |client, url| {
+            .rest(stop, |client, url| {
                 client.post(format!("{url}{path}")).json(&body)
             })
             .await?;
@@ -700,22 +749,20 @@ impl Task {
 
     async fn fetch_states(
         &mut self,
-        given_up: &(dyn Fn() -> bool + Sync),
+        stop: &(dyn Fn() -> Option<HaCallError> + Sync),
     ) -> Result<Vec<EntityStateJson>, HaCallError> {
         let reply = self
-            .rest(given_up, |client, url| {
-                client.get(format!("{url}/api/states"))
-            })
+            .rest(stop, |client, url| client.get(format!("{url}/api/states")))
             .await?;
         rest::read_list(reply).await
     }
 
     async fn fetch_services(
         &mut self,
-        given_up: &(dyn Fn() -> bool + Sync),
+        stop: &(dyn Fn() -> Option<HaCallError> + Sync),
     ) -> Result<Vec<ServiceDomainJson>, HaCallError> {
         let reply = self
-            .rest(given_up, |client, url| {
+            .rest(stop, |client, url| {
                 client.get(format!("{url}/api/services"))
             })
             .await?;
@@ -723,11 +770,12 @@ impl Task {
     }
 
     /// One request with the session's bearer token, to its own URL only. A 401: one refresh, then one retry (with
-    /// the new session, when another login replaced it meanwhile), unless the caller gave up meanwhile: then the
-    /// retry is not sent (a play/pause the page was told failed must not run later).
+    /// the new session, when another login replaced it meanwhile), unless `stop` says otherwise meanwhile (the caller
+    /// gave up, or its web session ended): then the retry is not sent (a play/pause the page was told failed must not
+    /// run later) and the answer is `stop`'s.
     async fn rest(
         &mut self,
-        given_up: &(dyn Fn() -> bool + Sync),
+        stop: &(dyn Fn() -> Option<HaCallError> + Sync),
         build: impl Fn(&reqwest::Client, &str) -> reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, HaCallError> {
         let mut refreshed = false;
@@ -749,9 +797,9 @@ impl Task {
                 Refreshed::Gone => return Err(HaCallError::LoggedOut),
                 Refreshed::Failed => return Err(HaCallError::Unreachable),
             }
-            if given_up() {
-                log::line("retry dropped: its caller gave up");
-                return Err(HaCallError::Timeout);
+            if let Some(e) = stop() {
+                log::line("retry dropped: its caller gave up or its web session ended");
+                return Err(e);
             }
         }
     }
@@ -823,6 +871,16 @@ fn watched_id(raw: &Value) -> Result<Option<String>, ()> {
         Value::String(id) if is_media_player_id(id) => Ok(Some(id.clone())),
         _ => Err(()),
     }
+}
+
+/// True when a `subscribe_entities` event removes (`"r"`) `watched`. A removal is applied after the event's
+/// additions and changes, so the event can't bring the entity back.
+fn removes(event: &Value, watched: Option<&str>) -> bool {
+    watched.is_some_and(|w| {
+        event["r"]
+            .as_array()
+            .is_some_and(|r| r.iter().any(|id| id.as_str() == Some(w)))
+    })
 }
 
 /// Remembers the last refused value by its hash only (the value itself may be anything and is never logged).
