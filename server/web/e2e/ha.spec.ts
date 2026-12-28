@@ -250,7 +250,10 @@ test.describe('Settings → HOME ASSISTANT', () => {
 
   async function open(page: Page, status: HaStatusReply) {
     ha.set(status);
-    await page.goto('/settings#home-assistant');
+    // A second open of the same address and `#` is no new load (the browser only scrolls to the `#`), so the page would
+    // keep the status it read: load it again instead, and Settings reads the new one.
+    if (new URL(page.url()).pathname === '/settings') await page.reload();
+    else await page.goto('/settings#home-assistant');
     await expect(section(page).getByRole('heading', { name: words.title })).toBeVisible();
   }
 

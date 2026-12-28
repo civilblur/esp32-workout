@@ -303,10 +303,8 @@ impl FakeHa {
 
     fn send(&self, ctl: Ctl) {
         let tx = self.fake.inner.lock().unwrap().ctl.clone();
-        tx.expect("a live socket")
-            .send(ctl)
-            .ok()
-            .expect("a live socket");
+        let sent = tx.expect("a live socket").send(ctl);
+        assert!(sent.is_ok(), "a live socket");
     }
 
     /// Waits until `cond` holds for what the fake has recorded.
