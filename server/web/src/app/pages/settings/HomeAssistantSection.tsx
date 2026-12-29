@@ -3,13 +3,13 @@
  * app only; the device keeps its own), then the choices: the `ha_settings` record and the trigger buttons, edited
  * under the page's SAVE like TRAINING (one save point per page). The lists come through the server's login.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { SbBox, SbButton, SbCard, SbSegmented, SbStepper, SbText } from '../../../ds';
 import { ApiError } from '../../../api/client';
 import type { HaOption } from '../../../api/types';
 import {
-  alarmSpeaker,
+  alarmSpeakers,
   applyHaChange,
   mediaEntities,
   notifyName,
@@ -19,6 +19,7 @@ import {
 } from '../../../model/haSettings';
 import {
   HA_REST_ALARMS,
+  MAX_ALARM_SPEAKERS,
   type EntityChoice,
   type HaRestAlarm,
   type HaSettings,
@@ -30,7 +31,7 @@ import { copy } from '../../copy';
 import { formatTime } from '../../dates';
 import { Warning } from '../../ServerBanner';
 import { HaLogin } from './HaLogin';
-import { HaPicker } from './HaPicker';
+import { HaPicker, HaSeveralPicker, sortedNames } from './HaPicker';
 import { TriggerButtonsEditor } from './TriggerButtonsEditor';
 import { useHaLists } from './useHaLists';
 import { useHaApi } from '../../context';
@@ -103,7 +104,7 @@ export function HomeAssistantSection({
       </SbBox>
     ) : undefined;
 
-  type PickerField = 'mediaPlayer' | 'mediaControl' | 'mediaVolume' | 'restAlarmSpeaker' | 'referenceLight' | 'presenceSensor';
+  type PickerField = 'mediaPlayer' | 'mediaControl' | 'mediaVolume' | 'referenceLight' | 'presenceSensor';
   // No media player: no music controls, so PLAYBACK CONTROL and VOLUME CONTROL read None and are off (what is
   // stored stays, for when one is picked).
   const isControlOff = (field: PickerField) =>
@@ -117,9 +118,7 @@ export function HomeAssistantSection({
       list={lists.lists[kind]}
       on={connected && !isControlOff(field)}
       onRetry={() => lists.reload(kind)}
-      {...(field === 'mediaControl' || field === 'mediaVolume' || field === 'restAlarmSpeaker'
-        ? sameAsPlayer(draft.mediaPlayer)
-        : {})}
+      {...(field === 'mediaControl' || field === 'mediaVolume' ? sameAsPlayer(draft.mediaPlayer) : {})}
     />
   );
 
@@ -174,7 +173,18 @@ export function HomeAssistantSection({
             set={set}
             training={training ?? snapshot.settings}
             on={connected}
-            speakerPicker={picker(words.alarmSpeaker, 'media_player', 'restAlarmSpeaker')}
+            speakerPicker={
+              <HaSeveralPicker
+                label={words.alarmSpeakers}
+                value={draft.restAlarmSpeakers}
+                onChange={(restAlarmSpeakers) => set({ restAlarmSpeakers })}
+                list={lists.lists.media_player}
+                on={connected}
+                onRetry={() => lists.reload('media_player')}
+                max={MAX_ALARM_SPEAKERS}
+                {...sameAsPlayer(draft.mediaPlayer)}
+              />
+            }
           />
         </SbBox>
         <TriggerButtonsEditor
@@ -215,10 +225,10 @@ function alarmLine(draft: HaSettings, sound: RestAlarmSound, connected: boolean)
       : { text: words.pickNotify, warn: true };
   }
   if (draft.haRestAlarm === 'speaker') {
-    const speaker = alarmSpeaker(draft);
-    if (!speaker) return { text: words.pickSpeaker, warn: true };
+    const speakers = alarmSpeakers(draft);
+    if (speakers.length === 0) return { text: words.pickSpeaker, warn: true };
     if (sound === 'off') return { text: words.pickSound, warn: true };
-    return { text: words.restAlarmSpeaker(speaker.name), warn: false };
+    return { text: words.restAlarmSpeaker(sortedNames(speakers)), warn: false };
   }
   return { text: words.restAlarmOff, warn: false };
 }
@@ -260,13 +270,26 @@ function RestAlarm({
   const ha = useHaApi();
   const [sendingKey, setSendingKey] = useState<string | null>(null);
   const [said, setSaid] = useState<TestSaid | null>(null);
+  // GLOSSARY "Stop test": the test whose sound rings now (STOP TEST), until ALARM STOPS AFTER is over.
+  const [playingKey, setPlayingKey] = useState<string | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const ringTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (ringTimer.current !== null) clearTimeout(ringTimer.current);
+    },
+    [],
+  );
   const sound = training.restAlarm;
   const line = alarmLine(draft, sound, on);
-  const player = alarmSpeaker(draft);
+  const speakers = alarmSpeakers(draft);
+  const names = sortedNames(speakers);
+  const ids = speakers.map((speaker) => speaker.entityId);
   const isSpeaker = draft.haRestAlarm === 'speaker';
-  const canTest = isSpeaker && on && !line.warn && player !== null && sound !== 'off';
-  const testKey = `${draft.haRestAlarm} ${player?.entityId ?? ''} ${sound} ${training.restAlarmStopS} ${on}`;
+  const canTest = isSpeaker && on && !line.warn && speakers.length > 0 && sound !== 'off';
+  const testKey = `${draft.haRestAlarm} ${ids.join(',')} ${sound} ${training.restAlarmStopS} ${on}`;
   const sending = sendingKey === testKey;
+  const playing = playingKey === testKey;
   const shown = said?.key === testKey ? said : null;
   const lineText = line.warn ? (
     <Warning>{line.text}</Warning>
@@ -275,19 +298,51 @@ function RestAlarm({
       {line.text}
     </SbText>
   );
+  const endRing = () => {
+    if (ringTimer.current !== null) clearTimeout(ringTimer.current);
+    ringTimer.current = null;
+    setPlayingKey(null);
+  };
   const sendTest = () => {
-    if (!player || sound === 'off') return;
+    if (speakers.length === 0 || sound === 'off') return;
     const key = testKey;
+    const playedOn = names;
     setSendingKey(key);
     setSaid(null);
-    const seconds = training.restAlarmStopS;  // ALARM STOPS AFTER: 5, 10 or 30 s
+    endRing();
+    const seconds = training.restAlarmStopS; // ALARM STOPS AFTER: 5, 10 or 30 s
     const done = (answer: Omit<TestSaid, 'key'>) => {
       setSendingKey((now) => (now === key ? null : now));
       setSaid({ key, ...answer });
     };
-    ha.restAlarmTest({ entity_id: player.entityId, sound, seconds }).then(
-      () => done({ text: words.testSent(player.name), warn: false }),
+    ha.restAlarmTest({ entity_ids: ids, sound, seconds }).then(
+      () => {
+        // It rings for ALARM STOPS AFTER from the answer: STOP TEST until then, then the old answer.
+        done({ text: words.testPlaying(playedOn), warn: false });
+        setPlayingKey(key);
+        ringTimer.current = setTimeout(() => {
+          ringTimer.current = null;
+          setPlayingKey((now) => (now === key ? null : now));
+          setSaid((now) => (now?.key === key ? { key, text: words.testSent(playedOn), warn: false } : now));
+        }, seconds * 1000);
+      },
       (error: unknown) => done(testFailure(error)),
+    );
+  };
+  const stopTest = () => {
+    const key = testKey;
+    setStopping(true);
+    ha.restAlarmTestStop({ entity_ids: ids }).then(
+      () => {
+        setStopping(false);
+        endRing();
+        setSaid({ key, text: words.testStopped, warn: false });
+      },
+      (error: unknown) => {
+        // The sound may still ring: STOP TEST stays until its time is up.
+        setStopping(false);
+        setSaid({ key, ...testFailure(error) });
+      },
     );
   };
   return (
@@ -309,14 +364,24 @@ function RestAlarm({
         <SbBox direction="column" gap="2xs">
           {speakerPicker}
           {lineText}
-          {canTest && player && (
+          {canTest && (
             <SbBox direction="column" gap="2xs" align="start" className="pt-sb-sm">
-              <SbButton
-                label={words.sendTest}
-                ariaLabel={words.sendTestLabel(copy.settings.alarms[sound], player.name)}
-                loading={sending}
-                onClick={sendTest}
-              />
+              {playing ? (
+                <SbButton
+                  variant="primary"
+                  label={words.stopTest}
+                  ariaLabel={words.stopTestLabel(names)}
+                  loading={stopping}
+                  onClick={stopTest}
+                />
+              ) : (
+                <SbButton
+                  label={words.sendTest}
+                  ariaLabel={words.sendTestLabel(copy.settings.alarms[sound], names)}
+                  loading={sending}
+                  onClick={sendTest}
+                />
+              )}
               {shown &&
                 (shown.warn ? (
                   <Warning>{shown.text}</Warning>

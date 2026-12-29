@@ -66,6 +66,7 @@ export function fakeHa(over: Partial<HaApi> = {}): HaApi {
     options: vi.fn((kind: HaOptionKind) => Promise.resolve({ options: lists[kind], fetched_at_ms: FETCHED_AT })),
     act: vi.fn(() => Promise.resolve()),
     restAlarmTest: vi.fn(() => Promise.resolve()),
+    restAlarmTestStop: vi.fn(() => Promise.resolve()),
     ...over,
   };
 }

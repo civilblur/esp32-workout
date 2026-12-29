@@ -24,6 +24,15 @@
 
 ### Added
 
+- Settings → HOME ASSISTANT → ALARM SPEAKERS (owner 2026-12-29: "allow to select multiple speakers as multi-select
+  checkbox in the dropdown"): several media players ticked in one list, at most 8; SPEAKER and SEND TEST play on each.
+  The field reads the one name or `2 speakers`, the line under it names them all. `HaSettings.restAlarmSpeakers`
+  (`rest_alarm_speakers`; an older record's `rest_alarm_speaker` reads as a list of one, and is written as the list's
+  first). `HaSeveralPicker`; `SbSelect` takes `values`, `onValuesChange`, `summary`, `summaryLabel` and `headNote`.
+- STOP TEST (owner 2026-12-29: "Allow to also stop the send test while it is still running"): SEND TEST reads STOP
+  TEST for ALARM STOPS AFTER once the server took it; a press stops it on every speaker
+  (`POST /api/v1/ha/rest-alarm-test/stop`, `HaApi.restAlarmTestStop`), then `Stopped.`.
+
 - Settings → HOME ASSISTANT: PLAYBACK CONTROL and VOLUME CONTROL on a row of their own with MEDIA PLAYER, and ALARM
   SPEAKER beside REST ALARM ON HOME ASSISTANT's SPEAKER (owner 2026-12-29; GLOSSARY "Media entities", "Alarm
   speaker"). Each empty reads "Same as media player" (None with no media player), the first item of its list, which
@@ -199,6 +208,10 @@
 - A page's entrance lasts until the sections that came during it have played theirs (`useSbEntering` with a root).
 
 ### Changed
+
+- The media bar shows on the session page as soon as a routine is open, before its first set too (phone and tablet),
+  as the board (owner 2026-12-29). `MediaBarPlace.onSessionPage` is any session page.
+- `POST /api/v1/ha/rest-alarm-test`'s body names `entity_ids` (a list) in place of `entity_id`.
 
 - A stepper shows only its number: its unit moved into its label (`WEIGHT (KG)`, `ENTERED (KG)` and `LOADED (KG)` under it, `WEEKLY TARGET (DAYS)`,
   `REMINDER AFTER (DAYS)`, `HEADS-UP (DAYS BEFORE)`), and `SbStepper unit` is read out after the value but not drawn

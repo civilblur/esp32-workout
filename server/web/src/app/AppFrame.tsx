@@ -105,7 +105,7 @@ function useLoad() {
 }
 
 /** Whether the web media bar shows here and now (`mediaBarShown`); `desktop` is measured on the shell. */
-function useMediaBar(pill: SbPill | undefined) {
+function useMediaBar(pill: SbPill | undefined, route: Route) {
   const width = useSbWidth();
   const { ref: shellRef, fits } = useSbFits(DESKTOP_PX);
   const snapshot = useSnapshot();
@@ -113,9 +113,9 @@ function useMediaBar(pill: SbPill | undefined) {
   const shown = mediaBarShown({
     width,
     desktop: fits === true,
-    // The pill is there exactly while a session runs, and current on that session's own page.
+    // The pill is there exactly while a session runs; the session page shows a routine, started or not.
     running: pill !== undefined,
-    onSessionPage: pill?.current === true,
+    onSessionPage: route.name === 'session',
     hasPlayer,
     stored: hasPlayer || readTriggers(snapshot).length > 0,
   });
@@ -148,7 +148,7 @@ function Frame({ username, onLogOut }: { username: string; onLogOut: () => void 
   const version = useVersion();
   const { loaded, failed } = useLoad();
   const pill = useSessionPill(route);
-  const [barShown, shellRef] = useMediaBar(pill);
+  const [barShown, shellRef] = useMediaBar(pill, route);
   // MORE and a wrong address show nothing of the records.
   const needsRecords = route.name !== 'more' && route.name !== 'not_found';
   const viewport = useRef<HTMLDivElement>(null);

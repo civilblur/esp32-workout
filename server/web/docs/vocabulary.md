@@ -141,6 +141,9 @@ names only and never appear in a token name.
 | `error` | What is wrong with a field's value |
 | `unit` | The small word or sign after a value |
 | `options` | A select's choices (`SbOptionItem`) |
+| `values` | The ticked options of a select of several (`SbSelect`; with `onValuesChange`) |
+| `summary` | What the field of a select of several shows: the app's words for what is ticked (`summaryLabel`: read out in its place) |
+| `headNote` | A line at the top of a select's list, under its search field |
 | `chevron` | The `›` of a row that opens something |
 | `step` | How far one press of a stepper goes |
 | `stepTo` | A function giving where one press of a stepper goes from a value, lower or higher, when the numbers are not evenly apart |
@@ -192,7 +195,8 @@ short step into its section's fade),
 
 **Select** (`SbSelect`): parts `control` (the field), `start` (an option's free slot before its label, in its row and,
 chosen, in the field), `value` (the chosen label), `placeholder` (what the field shows dim while none is chosen),
-`chevron`, `popover` (the list under the field), `sheet` (the
+`chevron`, `box` (a select of several's checkbox before a row's label; `data-checked` when ticked), `note` (the
+`headNote` line), `popover` (the list under the field), `sheet` (the
 phone's layer), `header`, `option` (a row); `active` (`data-active`: the row the keys or the pointer moved to), `size`
 (`data-size`: `md` popover rows, `lg` sheet rows), `search` (the filter field over the list), `segments` (the
 switch between it and the rows), `notice` (what shows in place of the rows: loading, nothing matches, the app's own

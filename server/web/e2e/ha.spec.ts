@@ -114,6 +114,7 @@ class FakeHa {
   retries = 0;
   /** The bodies of SEND TEST (`POST /api/v1/ha/rest-alarm-test`). */
   restAlarmTests: Record<string, unknown>[] = [];
+  restAlarmStops: Record<string, unknown>[] = [];
   private frames: { status: HaStatus; state: unknown } = { status: 'connected', state: midnightCity('playing') };
   private socket: WebSocketRoute | null = null;
 
@@ -149,6 +150,9 @@ class FakeHa {
             return answer(this.act);
           case '/api/v1/ha/rest-alarm-test':
             this.restAlarmTests.push(route.request().postDataJSON() as Record<string, unknown>);
+            return answer({ status: 204 });
+          case '/api/v1/ha/rest-alarm-test/stop':
+            this.restAlarmStops.push(route.request().postDataJSON() as Record<string, unknown>);
             return answer({ status: 204 });
           default:
             return answer({ status: 404, body: { error: 'not_found' } });
@@ -518,13 +522,16 @@ test.describe('Settings → HOME ASSISTANT', () => {
     const alarm = section(page).getByRole('radiogroup', { name: words.restAlarm });
     await scrollTo(alarm);
     await expect(section(page).getByText(words.restAlarmSpeaker(PLAYER.name))).toBeVisible();
-    // ALARM SPEAKER beside the choice: Same as media player, so the media player plays it.
-    await expect(section(page).getByRole('combobox', { name: words.alarmSpeaker })).toHaveText(words.sameAsPlayer);
-    // SEND TEST: TRAINING's sound on the media player, through the server.
+    // ALARM SPEAKERS beside the choice: Same as media player, so the media player plays it.
+    await expect(section(page).getByRole('combobox', { name: words.alarmSpeakers })).toHaveText(words.sameAsPlayer);
+    // SEND TEST: TRAINING's sound on the media player, through the server; STOP TEST while it rings.
     await section(page).getByRole('button', { name: words.sendTestLabel('Chime', PLAYER.name) }).click();
-    await expect(section(page).getByText(words.testSent(PLAYER.name))).toBeVisible();
-    expect(ha.restAlarmTests).toEqual([{ entity_id: PLAYER.entity_id, sound: 'chime', seconds: 10 }]);
+    await expect(section(page).getByText(words.testPlaying(PLAYER.name))).toBeVisible();
+    expect(ha.restAlarmTests).toEqual([{ entity_ids: [PLAYER.entity_id], sound: 'chime', seconds: 10 }]);
     await shot(page, 'settings', 'rest-alarm-speaker');
+    await section(page).getByRole('button', { name: words.stopTestLabel(PLAYER.name) }).click();
+    await expect(section(page).getByText(words.testStopped)).toBeVisible();
+    expect(ha.restAlarmStops).toEqual([{ entity_ids: [PLAYER.entity_id] }]);
   });
 
   test('a new trigger button with a label and nothing to run says how to save it', async ({ page }) => {

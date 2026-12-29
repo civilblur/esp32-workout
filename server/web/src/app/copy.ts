@@ -522,8 +522,15 @@ export const copy = {
     /** GLOSSARY "Media entities": where play/pause, next and previous go, and where the volume goes. */
     mediaControl: 'PLAYBACK CONTROL',
     mediaVolume: 'VOLUME CONTROL',
-    /** GLOSSARY "Alarm speaker": where SPEAKER plays. */
-    alarmSpeaker: 'ALARM SPEAKER',
+    /** GLOSSARY "Alarm speaker": where SPEAKER plays, several at once (owner 2026-12-29). */
+    alarmSpeakers: 'ALARM SPEAKERS',
+    /** The field with several ticked, as the board's row. */
+    speakersCount: (n: number) => `${n} speakers`,
+    /** Their names in a line, as the list sorts them: `A`, `A and B`, `A, B and C`. */
+    speakerNames: (names: readonly string[]) =>
+      names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`,
+    /** At the most a list holds, at its top. */
+    speakersFull: (max: number) => `${max} speakers at most. Untick one to tick another.`,
     /** An empty Playback control, Volume control or Alarm speaker, and their pickers' first item. */
     sameAsPlayer: 'Same as media player',
     /** That item's second line: the media player it stands for, or none. */
@@ -572,6 +579,11 @@ export const copy = {
      * server's login. */
     sendTest: 'SEND TEST',
     sendTestLabel: (sound: string, name: string) => `Play ${sound} on ${name} now`,
+    /** GLOSSARY "Stop test": while the test sound rings. */
+    stopTest: 'STOP TEST',
+    stopTestLabel: (names: string) => `Stop the test on ${names}`,
+    testPlaying: (names: string) => `Playing on ${names}. Nothing heard? The speaker may not reach the server.`,
+    testStopped: 'Stopped.',
     testSent: (name: string) => `Sent to ${name}. Nothing heard? The speaker may not reach the server.`,
     testNotRun: "Home Assistant couldn't run it",
     testTooSoon: 'Wait a few seconds and try again.',

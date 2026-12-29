@@ -26,7 +26,7 @@ export const HA_FIELDS = [
   'notifyAction',
   'autoWorkoutMusic',
   'haRestAlarm',
-  'restAlarmSpeaker',
+  'restAlarmSpeakers',
 ] as const;
 export type HaField = (typeof HA_FIELDS)[number];
 export type HaSettingsChange = Partial<Pick<HaSettings, HaField>>;
@@ -40,6 +40,9 @@ const sameChoice = (a: EntityChoice | null, b: EntityChoice | null) =>
   a === b || (a !== null && b !== null && a.entityId === b.entityId && a.name === b.name);
 
 function sameValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, at) => sameChoice(item as EntityChoice, b[at] as EntityChoice));
+  }
   if (typeof a === 'object' && typeof b === 'object') return sameChoice(a as EntityChoice, b as EntityChoice);
   return a === b;
 }
@@ -101,8 +104,16 @@ export function mediaEntities(s: HaSettings): MediaEntities | null {
   return { player, control: usable(s.mediaControl) ?? player, volume: usable(s.mediaVolume) ?? player };
 }
 
-/** GLOSSARY "Alarm speaker": the one set, else the media player; `null` with neither (an unusable id: not set). */
-export const alarmSpeaker = (s: HaSettings): EntityChoice | null => usable(s.restAlarmSpeaker) ?? usable(s.mediaPlayer);
+/**
+ * GLOSSARY "Alarm speaker": the ones chosen that are usable, else the media player; none with neither (an unusable id:
+ * not set).
+ */
+export function alarmSpeakers(s: HaSettings): EntityChoice[] {
+  const chosen = s.restAlarmSpeakers.filter((speaker) => usable(speaker) !== null);
+  if (chosen.length > 0) return chosen;
+  const player = usable(s.mediaPlayer);
+  return player ? [player] : [];
+}
 
 /** GLOSSARY "Notify action": `notify.mobile_app_phone` is Phone, `notify.notify` the default notifier. */
 /** `defaultName`: the copy table's word for `notify.notify`. */

@@ -134,11 +134,19 @@ export interface HaRetryReply {
 /** What `GET /api/v1/ha/options` lists. */
 export type HaOptionKind = 'media_player' | 'light' | 'presence' | 'action' | 'notify';
 
-/** `POST /api/v1/ha/rest-alarm-test`: the media player, the sound (not `off`) and how long it rings (1–30 s). */
+/**
+ * `POST /api/v1/ha/rest-alarm-test`: the Alarm speakers (one or more, the media player while none is chosen), the
+ * sound (not `off`) and how long it rings (1–30 s).
+ */
 export interface HaRestAlarmTest {
-  entity_id: string;
+  entity_ids: string[];
   sound: string;
   seconds: number;
+}
+
+/** `POST /api/v1/ha/rest-alarm-test/stop` (GLOSSARY "Stop test"): the speakers the test plays on. */
+export interface HaRestAlarmStop {
+  entity_ids: string[];
 }
 
 /** One entity of a picker's list: `name` is its friendly name, else its id; `state` is `null` for a notify action. */

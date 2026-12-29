@@ -106,16 +106,17 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   from the web moves it; looked at again at every store change and by a scheduler job at the end; ruling R56), with
   the rest-end alert wake, one alarm by `ha_settings.ha_rest_alarm`:
   Notify → `POST /api/services/notify/<name>` `{"message": "Rest over. Shoulder press, set 2."}` (logged as
-  `/api/services/notify/<redacted>`); Speaker → `POST /api/services/media_player/play_media` on the Alarm speaker
-  (`ha_settings.rest_alarm_speaker`; empty: the Media player; owner 2026-12-29) with
+  `/api/services/notify/<redacted>`); Speaker → one `POST /api/services/media_player/play_media` on every Alarm speaker
+  (`ha_settings.rest_alarm_speakers`, at most 8, `entity_id` a list with several; an older record's single
+  `rest_alarm_speaker` as a list of one; none: the Media player; owner 2026-12-29) with
   `media_content_id` `http://<the board's server address>/api/v1/sounds/<sound>/<seconds>.wav` (the `settings`
   record's `rest_alarm`, the web's REST ALARM: Chime, Pulse, Bell, Triple beep; absent or unknown: Chime, as the web
   reads it; `off`: nothing is sent, the row says No sound), `media_content_type` music, `announce` true (a player that
   supports announce pauses the music and resumes it). The media player fetches the WAV from the server
   (`protocol/README.md` "Rest alarm sounds"), which rings it for Alarm stops after (`settings.rest_alarm_stop_s`: 5,
   10 or 30 s; whole rings only, so it ends at the last ring that fits) and so ends by itself. At that time, or at a tap on the board while it rings (LVGL's
-  inactive time, checked every 250 ms; a touch in the first 500 ms not counted), `media_player.media_stop` goes to the
-  same entity too, only if its `media_content_id` (HaMediaSource's watch of the Alarm speaker) is still the sound's (`…/api/v1/sounds/….wav`) and
+  inactive time, checked every 250 ms; a touch in the first 500 ms not counted), one `media_player.media_stop` goes to
+  those speakers too, each only if its `media_content_id` (HaMediaSource watches every Alarm speaker) is still the sound's (`…/api/v1/sounds/….wav`) and
   Home Assistant is still connected. Many players keep the music's `media_content_id` during an announcement: there
   the check finds the music and sends nothing, which is safe (the file ends by itself at Alarm stops after; only a tap
   can't cut it short). A play_media answered after the 10 s drop (the request can't be cancelled) gets media_stop at
@@ -125,14 +126,19 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   session's end, one
   that ran out more than 10 s before it was seen (a restart, the clock set), Home Assistant not connected, or a target missing; no queue,
   no retry; a send not answered in 10 s is dropped. Settings → HOME ASSISTANT → `Rest alarm on Home Assistant`
-  (RestAlarm.dc.html): OFF / NOTIFY / SPEAKER, with Speaker the `Alarm speaker` row (its name, `Same as media
-  player`, or None; it opens its picker), the line that says where it goes or what is missing (PICK NOTIFY ACTION
+  (RestAlarm.dc.html): OFF / NOTIFY / SPEAKER, with Speaker the `Alarm speakers` row (the one's name, `2 speakers`, `Same as media
+  player`, or None; it opens the picker of several: a checkbox on each row, a tap ticks or unticks it and is saved at
+  once, the layer stays; search, no segments; Same as media player unticks all; 8 at most, then the rest are dim and
+  the line under the pinned row says why), the line that says where it goes or what is missing (PICK NOTIFY ACTION
   opens that row's picker, PAIR WITH SERVER the Server page; no speaker at all: the warn line, the row above is the
   picker; a sound is picked on the web, no button), MESSAGE (Notify) or SOUND (Speaker: the sound and how long it rings, `Chime, 10 s`) and SEND TEST
-  (Speaker: `Sent to <player>. Nothing heard? The speaker may not reach the server.`, as Home Assistant only took
-  the call). The row's value says what is missing in warn (No speaker, No sound, Not paired, No Notify action).
+  (Speaker: once Home Assistant took it, STOP TEST for as long as the sound rings with `Playing on <speakers>. Nothing
+  heard? The speaker may not reach the server.`; STOP TEST, or a tap elsewhere that stops it, gives `Stopped.`, the
+  sound's own end `Sent to <speakers>. …`, as Home Assistant only took the call; GLOSSARY "Stop test": STOP TEST sends
+  media_stop to every speaker the test plays on, whatever they report). The line names every speaker, as the picker
+  sorts them. The row's value says what is missing in warn (No speaker, No sound, Not paired, No Notify action).
   An older record's `ha_rest_alarm_voice` is ignored and kept. Logs: `rest alarm: notify sent`, `… not sent
-  (<error>)`, `rest alarm: dropped, no answer in 10 s`, `rest alarm: sound stopped`, `… stopped by a tap`; never the
+  (<error>)`, `rest alarm: dropped, no answer in 10 s`, `rest alarm: sound stopped`, `… stopped by a tap`, `rest alarm: test stopped`; never the
   action, an entity, the message or the server's address.
 
 ## Rules (as built)

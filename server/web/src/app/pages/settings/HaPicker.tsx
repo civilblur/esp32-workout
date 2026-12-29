@@ -88,7 +88,7 @@ export function HaPicker({
       description: option.entity_id,
       end: stateText(kind, option.state),
     }))
-    .sort((a, b) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }) || a.value.localeCompare(b.value));
+    .sort(byName);
   // The stored choice, as the record names it, where the list doesn't hold it (or isn't read).
   const stored =
     value && !loaded.some((o) => o.entity_id === value.entityId) && playerKind !== 'active'
@@ -135,6 +135,106 @@ export function HaPicker({
               onSegmentValueChange: (next: string) => setPlayerKind(next as PlayerKind),
             }
           : {})}
+      />
+    </SbField>
+  );
+}
+
+/** By the name shown, then the entity id: as the lists sort their rows. */
+export const byName = (a: { label: string; value: string }, b: { label: string; value: string }) =>
+  a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }) || a.value.localeCompare(b.value);
+
+/** The names of the choices as the lists sort them, in one line: `A`, `A and B`, `A, B and C`. */
+export function sortedNames(choices: readonly EntityChoice[]): string {
+  const sorted = choices
+    .map((choice) => ({ label: choice.name, value: choice.entityId }))
+    .sort(byName)
+    .map((row) => row.label);
+  return words.speakerNames(sorted);
+}
+
+export interface HaSeveralPickerProps {
+  label: string;
+  /** The media players ticked, in the order they were ticked. */
+  value: EntityChoice[];
+  onChange: (value: EntityChoice[]) => void;
+  list: HaList;
+  /** The lists can be read now; else the field shows the stored names and opens nothing. */
+  on: boolean;
+  onRetry: () => void;
+  /** The pinned first item that stands for none of them (Same as media player), and its second line. */
+  noneLabel: string;
+  noneDescription?: string;
+  /** The most that can be ticked. */
+  max: number;
+}
+
+/**
+ * Several media players of Home Assistant's list (the ALARM SPEAKERS; DESIGN-LANGUAGE "Several of a select"): a
+ * checkbox on each row, a pick ticks or unticks it and the list stays open; the pinned first item unticks all. The
+ * field reads as the board's row: the one name, `2 speakers`, else the pinned item's words. Search, no segments (ACTIVE
+ * would hide a ticked idle speaker). At the most, the rows not ticked are off and a line at the top says why.
+ */
+export function HaSeveralPicker({
+  label,
+  value,
+  onChange,
+  list,
+  on,
+  onRetry,
+  noneLabel,
+  noneDescription,
+  max,
+}: HaSeveralPickerProps) {
+  const loaded = on && list.phase === 'loaded' ? list.options : [];
+  const ticked = value.map((choice) => choice.entityId);
+  const full = ticked.length >= max;
+  const rows: SbOptionItem[] = loaded
+    .map((option) => ({
+      value: option.entity_id,
+      label: option.name,
+      description: option.entity_id,
+      end: stateText('media_player', option.state),
+      ...(full && !ticked.includes(option.entity_id) ? { disabled: true } : {}),
+    }))
+    .sort(byName);
+  // The stored ones, as the record names them, where the list doesn't hold them (or isn't read).
+  const stored = value
+    .filter((choice) => !loaded.some((o) => o.entity_id === choice.entityId))
+    .map((choice) => ({ value: choice.entityId, label: choice.name, description: choice.entityId }));
+  const lead = [{ value: '', label: noneLabel, pinned: true, ...(noneDescription ? { description: noneDescription } : {}) }];
+  const failure = list.phase === 'failed' ? listLine(list.code) : null;
+  const emptyList = list.phase === 'loaded' && list.options.length === 0;
+  const notice = failure?.text ?? (emptyList ? words.empty : undefined);
+  const summary =
+    value.length === 0 ? noneLabel : value.length === 1 ? value[0]!.name : words.speakersCount(value.length);
+
+  const pick = (ids: string[]) =>
+    onChange(
+      ids.flatMap((id) => {
+        const held = value.find((choice) => choice.entityId === id);
+        if (held) return [held];
+        const option = loaded.find((o) => o.entity_id === id);
+        return option ? [{ entityId: id, name: option.name }] : [];
+      }),
+    );
+
+  return (
+    <SbField label={label}>
+      <SbSelect
+        filterable
+        disabled={!on}
+        values={ticked}
+        onValuesChange={pick}
+        summary={summary}
+        summaryLabel={value.length > 1 ? sortedNames(value) : undefined}
+        options={[...lead, ...rows, ...stored]}
+        loading={on && list.phase === 'loading'}
+        notice={notice}
+        noticeTone={failure?.warn ? 'warning' : 'description'}
+        noticeActionLabel={failure?.retry ? words.tryAgain : undefined}
+        onNoticeAction={onRetry}
+        headNote={full ? words.speakersFull(max) : undefined}
       />
     </SbField>
   );

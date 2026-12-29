@@ -22,14 +22,10 @@ import { ListHead, ListNotice } from './listFrame';
 import { Popover, Sheet } from './listLayers';
 import './SbSelect.css';
 
-export interface SbSelectProps extends Omit<
+interface SbSelectBase extends Omit<
   ButtonHTMLAttributes<HTMLButtonElement>,
   'children' | 'id' | 'value' | 'defaultValue' | 'onChange' | 'type' | 'name'
 > {
-  /** The chosen option's value. */
-  value: string;
-  /** Another option was chosen. */
-  onValueChange: (value: string) => void;
   /** The choices, in order; an option's `start` (an icon) goes before its label. */
   options: SbOptionItem[];
   /** Unavailable: it opens nothing. @default false */
@@ -62,7 +58,41 @@ export interface SbSelectProps extends Omit<
   onNoticeAction?: () => void;
   /** Shown dim in the field while no option is chosen. @default undefined */
   placeholder?: string;
+  /** A line at the list's top, under the search field (why some rows are off). @default undefined */
+  headNote?: string;
 }
+
+/** One of a list. */
+export interface SbSelectOneProps extends SbSelectBase {
+  /** The chosen option's value. */
+  value: string;
+  /** Another option was chosen. */
+  onValueChange: (value: string) => void;
+  values?: never;
+  onValuesChange?: never;
+  summary?: never;
+  summaryLabel?: never;
+}
+
+/**
+ * Several of a list (DESIGN-LANGUAGE "Several of a select"): a checkbox before each row's label; a pick ticks or unticks
+ * the row and the list stays open. A pinned option whose value is `''` stands for none of them: ticked while none is,
+ * a pick on it unticks all.
+ */
+export interface SbSelectSeveralProps extends SbSelectBase {
+  /** The ticked options' values, in the order they were ticked. */
+  values: string[];
+  /** A row was ticked or unticked: every value ticked now. */
+  onValuesChange: (values: string[]) => void;
+  /** What the field shows: the app's words for what is ticked (one name, `2 speakers`). */
+  summary: string;
+  /** The field's text read out in place of `summary` (every name). @default summary */
+  summaryLabel?: string;
+  value?: never;
+  onValueChange?: never;
+}
+
+export type SbSelectProps = SbSelectOneProps | SbSelectSeveralProps;
 
 /** Letters typed this close together search as one word. */
 const TYPE_AHEAD_MS = 500;
@@ -99,6 +129,11 @@ function narrowed(options: SbOptionItem[], query: string): SbOptionItem[] {
 export function SbSelect({
   value,
   onValueChange,
+  values,
+  onValuesChange,
+  summary,
+  summaryLabel,
+  headNote,
   options,
   disabled = false,
   name,
@@ -131,10 +166,14 @@ export function SbSelect({
   const search = useRef<HTMLInputElement | null>(null);
   const messages = useSbMessages();
   const [query, setQuery] = useState('');
-  const chosen = options.find((option) => option.value === value);
+  const several = values !== undefined;
+  const ticked = values ?? [];
+  const isChosen = (option: SbOptionItem) =>
+    several ? (option.value === '' ? ticked.length === 0 : ticked.includes(option.value)) : option.value === value;
+  const chosen = several ? undefined : options.find(isChosen);
   // The rows the list shows: all of them, or what the search field leaves; none while a notice takes their place.
   const shown = narrowed(listed(options, loading || notice !== undefined), filterable ? query : '');
-  const chosenAt = shown.findIndex((option) => option.value === value);
+  const chosenAt = shown.findIndex(isChosen);
 
   const setTrigger = (element: HTMLButtonElement | null) => {
     trigger.current = element;
@@ -160,8 +199,20 @@ export function SbSelect({
   const pick = (at: number) => {
     const option = shown[at];
     if (!option || option.disabled) return;
+    if (several) {
+      // The list stays open: the row is ticked or unticked; none of them unticks all.
+      setActive(at);
+      if (option.value === '') {
+        if (ticked.length > 0) onValuesChange?.([]);
+      } else {
+        onValuesChange?.(
+          ticked.includes(option.value) ? ticked.filter((v) => v !== option.value) : [...ticked, option.value],
+        );
+      }
+      return;
+    }
     close(true);
-    if (option.value !== value) onValueChange(option.value);
+    if (option.value !== value) onValueChange?.(option.value);
   };
 
   /** The option whose label starts with what was typed: a letter again goes on to the next one with it. */
@@ -257,11 +308,13 @@ export function SbSelect({
     role: 'listbox',
     tabIndex: -1,
     'aria-labelledby': field.labelId,
+    'aria-multiselectable': several || undefined,
     'aria-activedescendant': filterable ? undefined : activeId,
     onKeyDown: handleListKey,
   } as const;
-  const head = (filterable || segmentOptions) && (
+  const head = (filterable || segmentOptions || headNote) && (
     <ListHead
+      note={headNote}
       search={
         filterable
           ? { listId, activeId, value: query, onValueChange: narrow, onKeyDown: handleSearchKey }
@@ -292,7 +345,8 @@ export function SbSelect({
   const rows = (
     <Rows
       options={shown}
-      value={value}
+      isChosen={isChosen}
+      several={several}
       active={active}
       optionId={optionId}
       size={phone ? 'lg' : 'md'}
@@ -334,7 +388,12 @@ export function SbSelect({
             {chosen.start}
           </span>
         )}
-        {chosen || placeholder === undefined ? (
+        {several ? (
+          <SbText variant="body" tone="inherit" truncate data-part="value" className="grow">
+            <span aria-hidden={summaryLabel !== undefined || undefined}>{summary}</span>
+            {summaryLabel !== undefined && <span className="sr-only">{summaryLabel}</span>}
+          </SbText>
+        ) : chosen || placeholder === undefined ? (
           <SbText variant="body" tone="inherit" truncate data-part="value" className="grow">
             {chosen?.label ?? ''}
           </SbText>
@@ -345,7 +404,7 @@ export function SbSelect({
         )}
         <SbIcon name="chevronDown" size="sm" data-part="chevron" />
       </button>
-      {name !== undefined && <input type="hidden" name={name} value={value} />}
+      {name !== undefined && <input type="hidden" name={name} value={several ? ticked.join(',') : value} />}
       {open &&
         (phone ? (
           <Sheet
@@ -360,7 +419,7 @@ export function SbSelect({
           </Sheet>
         ) : (
           <Popover
-            measureKey={`${shown.length}:${noticeText ?? ''}`}
+            measureKey={`${shown.length}:${noticeText ?? ''}:${headNote ?? ''}`}
             trigger={trigger}
             listProps={listProps}
             active={optionId(active)}
@@ -378,7 +437,9 @@ export function SbSelect({
 
 interface RowsProps {
   options: SbOptionItem[];
-  value: string;
+  isChosen: (option: SbOptionItem) => boolean;
+  /** Several of a list: a checkbox before each label, no check after it. */
+  several: boolean;
   active: number;
   optionId: (at: number) => string;
   /** `md`: a popover's 44 px rows; `lg`: a sheet's 56 px, the label a list row's title. */
@@ -387,9 +448,9 @@ interface RowsProps {
   onPick: (at: number) => void;
 }
 
-function Rows({ options, value, active, optionId, size, onActive, onPick }: RowsProps) {
+function Rows({ options, isChosen, several, active, optionId, size, onActive, onPick }: RowsProps) {
   return options.map((option, at) => {
-    const selected = option.value === value;
+    const selected = isChosen(option);
     return (
       <div
         key={option.value}
@@ -407,6 +468,11 @@ function Rows({ options, value, active, optionId, size, onActive, onPick }: Rows
         }}
         onClick={() => onPick(at)}
       >
+        {several && (
+          <span data-part="box" data-checked={selected || undefined} aria-hidden="true">
+            {selected && <SbIcon name="check" size="sm" />}
+          </span>
+        )}
         {option.start && (
           <span data-part="start" aria-hidden="true">
             {option.start}
@@ -436,7 +502,7 @@ function Rows({ options, value, active, optionId, size, onActive, onPick }: Rows
             {option.end}
           </SbText>
         )}
-        {selected && <SbIcon name="check" size={size === 'lg' ? 'lg' : 'md'} />}
+        {selected && !several && <SbIcon name="check" size={size === 'lg' ? 'lg' : 'md'} />}
       </div>
     );
   });

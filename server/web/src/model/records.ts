@@ -169,8 +169,11 @@ export interface HaSettings extends Base {
   notifyAction: string | null;
   autoWorkoutMusic: boolean;
   haRestAlarm: HaRestAlarm;
-  /** GLOSSARY "Alarm speaker" (`rest_alarm_speaker`): where SPEAKER plays; `null`: the media player. */
-  restAlarmSpeaker: EntityChoice | null;
+  /**
+   * GLOSSARY "Alarm speaker" (`rest_alarm_speakers`, an older record's single `rest_alarm_speaker` as a list of one):
+   * where SPEAKER plays, every one at once, at most `MAX_ALARM_SPEAKERS`, none twice; empty: the media player.
+   */
+  restAlarmSpeakers: EntityChoice[];
 }
 
 /** GLOSSARY "Trigger record": one trigger button. */
@@ -208,8 +211,11 @@ export const defaultHaSettings: Omit<HaSettings, keyof Base> = {
   notifyAction: null,
   autoWorkoutMusic: false,
   haRestAlarm: 'off',
-  restAlarmSpeaker: null,
+  restAlarmSpeakers: [],
 };
+
+/** The most Alarm speakers a record holds (`protocol/README.md`, as the board). */
+export const MAX_ALARM_SPEAKERS = 8;
 
 export const defaultSettings: Omit<TrainingSettings, keyof Base> = {
   weeklyTarget: 2,
@@ -253,6 +259,17 @@ const entity: Read<EntityChoice> = (v) => {
   const { entity_id: entityId, name } = object(v);
   if (typeof entityId !== 'string' || entityId === '') return undefined;
   return { entityId, name: typeof name === 'string' && name !== '' ? name : entityId };
+};
+/** The Alarm speakers' list: entries without an id, an id again and those past the most are left out. */
+const entities: Read<EntityChoice[]> = (v) => {
+  if (!Array.isArray(v)) return undefined;
+  const kept: EntityChoice[] = [];
+  for (const item of v) {
+    if (kept.length === MAX_ALARM_SPEAKERS) break;
+    const choice = entity(item);
+    if (choice && !kept.some((k) => k.entityId === choice.entityId)) kept.push(choice);
+  }
+  return kept;
 };
 const notifyId: Read<string> = (v) => (typeof v === 'string' && /^notify\.[a-z0-9_]+$/.test(v) ? v : undefined);
 
@@ -404,7 +421,10 @@ export function parseRecord(r: PulledRecord): Parsed | null {
         },
       };
     }
-    case 'ha_settings':
+    case 'ha_settings': {
+      // The list wins; an older record's single speaker is a list of one (owner 2026-12-29: several speakers).
+      const single = take('rest_alarm_speaker', orNull(entity), null);
+      const speakers = take<EntityChoice[] | null>('rest_alarm_speakers', entities, null);
       return {
         kind: r.kind,
         value: {
@@ -418,9 +438,10 @@ export function parseRecord(r: PulledRecord): Parsed | null {
           notifyAction: take('notify_action', orNull(notifyId), null),
           autoWorkoutMusic: take('auto_workout_music', flag, false),
           haRestAlarm: take('ha_rest_alarm', oneOf(HA_REST_ALARMS), 'off'),
-          restAlarmSpeaker: take('rest_alarm_speaker', orNull(entity), null),
+          restAlarmSpeakers: speakers ?? (single ? [single] : []),
         },
       };
+    }
     case 'trigger':
       return {
         kind: r.kind,
@@ -536,7 +557,9 @@ export function haSettingsWrite(s: HaSettings, hidden = s.hidden): WebWrite {
     ha_rest_alarm: s.haRestAlarm,
     media_control: entityData(s.mediaControl),
     media_volume: entityData(s.mediaVolume),
-    rest_alarm_speaker: entityData(s.restAlarmSpeaker),
+    // The first for a board or web from before, then the list.
+    rest_alarm_speaker: entityData(s.restAlarmSpeakers[0] ?? null),
+    rest_alarm_speakers: s.restAlarmSpeakers.map((speaker) => entityData(speaker)),
   });
 }
 
