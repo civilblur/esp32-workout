@@ -78,11 +78,12 @@ GLOSSARY "Web media bar"; mockups `WebSession.dc.html` (its `media` tweak: every
 | Page width | When | Where | Beside the song (the rest in More music controls, ⋯) |
 | --- | --- | --- | --- |
 | ≥ 1280 px (side menu) | always | the window's foot, the page's column wide (the side menu keeps its height) | the trigger buttons with labels as far as they fit, volume (the sample: both, no ⋯) |
-| 900–1279 px (menu rail) | while a session runs, on every page | the window's foot, beside the rail | WORKOUT MUSIC with its label, volume (1024: the other triggers in ⋯) |
-| 600–899 px (phone navigation) | while a session runs, on every page | above the tab bar, both shown | WORKOUT MUSIC with its label (768: the other triggers and volume in ⋯) |
+| 900–1279 px (menu rail) | while a session runs, on every page; on the session page | the window's foot, beside the rail | WORKOUT MUSIC with its label, volume (1024: the other triggers in ⋯) |
+| 600–899 px (phone navigation) | while a session runs, on every page; on the session page | above the tab bar, both shown | WORKOUT MUSIC with its label (768: the other triggers and volume in ⋯) |
 | < 600 px | on the session page | in the tab bar's place (the session's back is the chevron alone, 44 × 44, to HOME); no media player chosen: the tab bar stays | the WORKOUT MUSIC glyph alone; the other triggers and volume in ⋯ |
 
-What fits beside the song (8rem at least) goes in this order: WORKOUT MUSIC, volume, the other trigger buttons; shown
+"On the session page" is as soon as a routine is open, before its first set too, as the device's session screen
+(owner 2026-12-29). What fits beside the song (8rem at least) goes in this order: WORKOUT MUSIC, volume, the other trigger buttons; shown
 ones keep their order. The phone keeps the bar to the session page because elsewhere the tab bar is the only way
 between pages. Tablet and desktop show no bar while neither a media player nor a trigger button is stored (R19).
 Home Assistant unreachable, logged out or the env login refused: every control off and why in the song's place; no

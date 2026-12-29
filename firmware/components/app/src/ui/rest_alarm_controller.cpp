@@ -142,7 +142,7 @@ void RestAlarmController::open_picker(const home_assistant::PickerSpec& spec, st
 // server, PAIR WITH SERVER: the Server page.
 void RestAlarmController::open_pick() {
   const HaSettings settings = ha_settings_.get_settings();
-  if (settings.ha_rest_alarm == HaRestAlarm::speaker && home_assistant::get_alarm_speaker(settings) &&
+  if (settings.ha_rest_alarm == HaRestAlarm::speaker && !home_assistant::get_alarm_speakers(settings).empty() &&
       !ports_.sync.get_server_address().has_value()) {
     if (hooks_.open_server) hooks_.open_server();
     return;
@@ -158,21 +158,38 @@ void RestAlarmController::open_pick() {
   }
 }
 
-// The Alarm speaker row's picker: Same as media player (the pinned row) empties the choice.
+// The Alarm speakers row's picker of several: each tick is saved at once; Same as media player (the pinned row)
+// unticks all.
 void RestAlarmController::open_speaker_pick() {
   const HaSettings settings = ha_settings_.get_settings();
-  std::optional<std::string> selected;
-  if (settings.rest_alarm_speaker) selected = std::string(settings.rest_alarm_speaker->entity_id);
-  open_picker(home_assistant::make_alarm_speaker_picker_spec(settings.media_player), std::move(selected),
-              [this](std::optional<home_assistant::EntityOption> option) {
-                const bool is_set = option.has_value();
-                change([&option](HaSettings& settings) { settings.rest_alarm_speaker = std::move(option); },
-                       is_set ? "rest alarm: speaker set" : "rest alarm: speaker default");
-              });
+  open_owned_multi_picker(lv_screen_active(),
+                          {.source = picker_source_,
+                           .scheduler = ports_.scheduler,
+                           .alive = alive_,
+                           .open_ha_page = post([this] {
+                             if (hooks_.open_home_assistant) hooks_.open_home_assistant();
+                           })},
+                          home_assistant::make_alarm_speaker_picker_spec(settings.media_player),
+                          settings.rest_alarm_speakers, [this](std::vector<home_assistant::EntityOption> speakers) {
+                            const size_t count = speakers.size();
+                            change([&speakers](HaSettings& held) { held.rest_alarm_speakers = std::move(speakers); },
+                                   count == 0 ? "rest alarm: speakers default"
+                                              : "rest alarm: speakers " + std::to_string(count));
+                          });
 }
 
+// SEND TEST, or STOP TEST while its sound rings (GLOSSARY "Stop test").
 void RestAlarmController::send_test() {
   if (ports_.rest_alarm == nullptr || test_ == RestAlarmTest::sending) return;
+  if (test_ == RestAlarmTest::playing) {
+    log("rest alarm: stop test");
+    ports_.rest_alarm->stop_test();  // its ring's end says Stopped.
+    if (!ports_.rest_alarm->is_test_ringing()) {
+      test_ = RestAlarmTest::stopped;
+      fill();
+    }
+    return;
+  }
   test_ = RestAlarmTest::sending;
   const uint32_t count = ++test_count_;
   log("rest alarm: test");
@@ -180,12 +197,22 @@ void RestAlarmController::send_test() {
   ports_.rest_alarm->send_test(
       ha_settings_.get_settings(),
       {.message = make_message(), .rest_alarm = history::get_rest_alarm(training), .stop_s = training.rest_alarm_stop_s},
-      [this, alive = std::weak_ptr<bool>(alive_), count](shared::Result<void> result) {
+      [this, alive = std::weak_ptr<bool>(alive_), count, is_speaker = ha_settings_.get_settings().ha_rest_alarm ==
+                                                                        HaRestAlarm::speaker](shared::Result<void> result) {
         if (alive.expired()) return;
-        post([this, count, result] {
+        post([this, count, result, is_speaker] {
           if (count != test_count_) return;
-          test_ = result ? RestAlarmTest::sent : RestAlarmTest::failed;
+          // Speaker: its sound rings now, STOP TEST until the ring's end says otherwise.
+          test_ = !result ? RestAlarmTest::failed : is_speaker ? RestAlarmTest::playing : RestAlarmTest::sent;
           if (!result) test_error_ = result.error();
+          fill();
+        })();
+      },
+      [this, alive = std::weak_ptr<bool>(alive_), count](bool is_stopped) {
+        if (alive.expired()) return;
+        post([this, count, is_stopped] {
+          if (count != test_count_ || test_ != RestAlarmTest::playing) return;
+          test_ = is_stopped ? RestAlarmTest::stopped : RestAlarmTest::sent;
           fill();
         })();
       });

@@ -1,5 +1,6 @@
 #include "home_assistant/model/ha_settings_record.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "journal/model/record_data.h"
@@ -7,14 +8,35 @@
 namespace home_assistant {
 namespace {
 
-std::optional<EntityOption> parse_entity(const shared::Json& item) {
-  const auto entity_id = shared::get_json_string(item.get(), "entity_id");
+std::optional<EntityOption> parse_entity(const cJSON* item) {
+  const auto entity_id = shared::get_json_string(item, "entity_id");
   if (!entity_id || entity_id->empty()) return std::nullopt;
-  const auto name = shared::get_json_string(item.get(), "name");
+  const auto name = shared::get_json_string(item, "name");
   EntityOption entity;
   entity.entity_id = *entity_id;
   if (name) entity.name = *name;
   return entity;
+}
+
+std::optional<EntityOption> parse_entity(const shared::Json& item) { return parse_entity(item.get()); }
+
+// The Alarm speakers: the list, else an older record's single speaker (both keys are taken: neither is an other key).
+std::vector<EntityOption> parse_speakers(shared::Json list, shared::Json single) {
+  std::vector<EntityOption> speakers;
+  if (list && cJSON_IsArray(list.get())) {
+    const cJSON* item = nullptr;
+    cJSON_ArrayForEach(item, list.get()) {
+      if (speakers.size() == kMaxAlarmSpeakers) break;
+      std::optional<EntityOption> entity = parse_entity(item);
+      if (!entity) continue;
+      const bool is_again = std::ranges::any_of(
+          speakers, [&entity](const EntityOption& held) { return held.entity_id == entity->entity_id; });
+      if (!is_again) speakers.push_back(std::move(*entity));
+    }
+    return speakers;
+  }
+  if (std::optional<EntityOption> entity = parse_entity(single)) speakers.push_back(std::move(*entity));
+  return speakers;
 }
 
 // Null when memory runs out: DataWriter::add then refuses the whole record.
@@ -24,6 +46,17 @@ shared::Json make_entity(const std::optional<EntityOption>& entity) {
   const bool is_complete = item && cJSON_AddStringToObject(item.get(), "entity_id", entity->entity_id.c_str()) &&
                            cJSON_AddStringToObject(item.get(), "name", entity->name.c_str());
   return is_complete ? std::move(item) : nullptr;
+}
+
+shared::Json make_entities(const std::vector<EntityOption>& entities) {
+  shared::Json list{cJSON_CreateArray()};
+  if (!list) return nullptr;
+  for (const EntityOption& entity : entities) {
+    shared::Json item = make_entity(entity);
+    if (!item || !cJSON_AddItemToArray(list.get(), item.get())) return nullptr;
+    item.release();  // the list owns it now
+  }
+  return list;
 }
 
 constexpr std::string_view kRestAlarmOff = "off";
@@ -50,7 +83,10 @@ std::string_view to_rest_alarm_text(HaRestAlarm alarm) {
 bool HaSettings::operator==(const HaSettings& other) const {
   return is_same_entity(media_player, other.media_player) && is_same_entity(media_control, other.media_control) &&
          is_same_entity(media_volume, other.media_volume) &&
-         is_same_entity(rest_alarm_speaker, other.rest_alarm_speaker) &&
+         std::ranges::equal(rest_alarm_speakers, other.rest_alarm_speakers,
+                            [](const EntityOption& a, const EntityOption& b) {
+                              return a.entity_id == b.entity_id && a.name == b.name;
+                            }) &&
          is_same_entity(presence_sensor, other.presence_sensor) &&
          is_same_entity(reference_light, other.reference_light) && reference_max_pct == other.reference_max_pct &&
          notify_action == other.notify_action && auto_workout_music == other.auto_workout_music &&
@@ -81,7 +117,8 @@ shared::Result<HaSettings> parse_ha_settings(std::string_view data_text) {
   if (rest_alarm && *rest_alarm != to_rest_alarm_text(settings.ha_rest_alarm)) {
     settings.unknown_ha_rest_alarm = rest_alarm;  // reads off, written back as it was
   }
-  settings.rest_alarm_speaker = parse_entity(data->take("rest_alarm_speaker"));
+  shared::Json single = data->take("rest_alarm_speaker");
+  settings.rest_alarm_speakers = parse_speakers(data->take("rest_alarm_speakers"), std::move(single));
   settings.other_keys = data->take_rest();
   return settings;
 }
@@ -99,7 +136,11 @@ std::string encode_ha_settings(const HaSettings& settings) {
   // The keys after the seed's (2026-12-29): an older record gains them as null, which reads as the media player.
   data.add("media_control", make_entity(settings.media_control));
   data.add("media_volume", make_entity(settings.media_volume));
-  data.add("rest_alarm_speaker", make_entity(settings.rest_alarm_speaker));
+  // One speaker for a board or web from before (2026-12-29), then the list.
+  std::optional<EntityOption> first;
+  if (!settings.rest_alarm_speakers.empty()) first = settings.rest_alarm_speakers.front();
+  data.add("rest_alarm_speaker", make_entity(first));
+  data.add("rest_alarm_speakers", make_entities(settings.rest_alarm_speakers));
   return data.finish(settings.other_keys);
 }
 
@@ -133,10 +174,19 @@ MediaEntityIds to_media_entity_ids(const HaSettings& settings) {
   return {.player = player, .control = or_player(settings.media_control), .volume = or_player(settings.media_volume)};
 }
 
-std::optional<EntityOption> get_alarm_speaker(const HaSettings& settings) {
-  if (is_usable(settings.rest_alarm_speaker)) return settings.rest_alarm_speaker;
-  if (is_usable(settings.media_player)) return settings.media_player;
-  return std::nullopt;
+std::vector<EntityOption> get_alarm_speakers(const HaSettings& settings) {
+  std::vector<EntityOption> speakers;
+  for (const EntityOption& speaker : settings.rest_alarm_speakers) {
+    if (is_media_player_id(speaker.entity_id)) speakers.push_back(speaker);
+  }
+  if (speakers.empty() && is_usable(settings.media_player)) speakers.push_back(*settings.media_player);
+  return speakers;
+}
+
+std::vector<std::string> get_alarm_speaker_ids(const HaSettings& settings) {
+  std::vector<std::string> ids;
+  for (const EntityOption& speaker : get_alarm_speakers(settings)) ids.emplace_back(speaker.entity_id);
+  return ids;
 }
 
 HaSettings read_ha_settings(const std::optional<journal::Record>& record) {

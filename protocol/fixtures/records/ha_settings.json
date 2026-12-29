@@ -29,6 +29,16 @@
       "entity_id": "media_player.kitchen",
       "name": "Kitchen"
     },
+    "rest_alarm_speakers": [
+      {
+        "entity_id": "media_player.kitchen",
+        "name": "Kitchen"
+      },
+      {
+        "entity_id": "media_player.bedroom",
+        "name": "Bedroom"
+      }
+    ],
     "ha_rest_alarm_voice": {
       "entity_id": "tts.piper",
       "name": "Piper"

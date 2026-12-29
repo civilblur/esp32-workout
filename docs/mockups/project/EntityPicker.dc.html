@@ -24,14 +24,27 @@ button{cursor:pointer}
   </div>
 
   <!-- A quick choice layer (DESIGN-LANGUAGE "Close or back"): a row picks and closes, × picks nothing. It covers the
-       status bar; the page behind is the one that opened it. -->
+       status bar; the page behind is the one that opened it.
+       multi (owner 2026-12-29: "allow to select multiple speakers as multi-select checkbox in the dropdown"): the
+       Alarm speakers picker, the one that picks several. Each row has a checkbox at its right (20 px square, 1 px
+       line; ticked: the accent box with its check, the row in accent_fill and its name in accent_text). A tap ticks or
+       unticks that row, saved at once, and the layer stays open; × closes it (nothing to lose: every tick is saved).
+       The pinned Same as media player row (its line the media player's name) is ticked while nothing else is (state
+       multi, none); a tap on it unticks every speaker. Search, no segments: ACTIVE would hide a ticked speaker that is
+       idle (UX review 2026-12-29). multi, full: 8 ticked, the most (ha_settings.rest_alarm_speakers holds 8): the
+       speaker rows not ticked are dim and a tap on one does nothing, and the line under the header says why; Same as
+       media player stays at full strength (it still unticks all); the line stands under it, over the speaker rows (it
+       does not scroll away). -->
   <div style="position: absolute; z-index: 5; inset: 0; background: {{scrim}}"></div>
   <div role="dialog" aria-label="{{title}}" style="position: absolute; z-index: 6; left: 12px; top: 12px; right: 12px; bottom: {{layerBottom}}px; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); display: flex">
   <div style="flex-grow: 1; min-width: 0; min-height: 0; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); display: flex; flex-direction: column">
     <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; display: flex; align-items: center; border-bottom: 1px solid {{c.line}}">
       <span style="flex-grow: 1; min-width: 0; padding-left: 16px; font-size: 15px; font-weight: 500; letter-spacing: 0.12em; line-height: 20px">{{title}}</span>
-      <button type="button" aria-label="Close, change nothing" style="width: 56px; height: 55px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+      <button type="button" aria-label="{{closeAria}}" style="width: 56px; height: 55px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
     </div>
+    <sc-if value="{{intro}}" hint-placeholder-val="{{ false }}">
+      <span style="flex-shrink: 0; padding: 8px 16px 0; font-size: 16px; line-height: 22px; color: {{c.dim}}">{{intro}}</span>
+    </sc-if>
     <sc-if value="{{hasSearch}}" hint-placeholder-val="{{ true }}">
     <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 8px 16px 0">
       <label style="height: 48px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{fieldBorder}}; display: flex; align-items: center; gap: 8px; color: {{c.dim}}">
@@ -53,18 +66,27 @@ button{cursor:pointer}
     </sc-if>
     <sc-if value="{{hasRows}}" hint-placeholder-val="{{ true }}">
       <div style="flex-grow: 1; min-height: 0; position: relative; margin-top: {{listTop}}px; border-top: 1px solid {{c.line}}; overflow: hidden; display: flex; flex-direction: column">
-        <div role="listbox" aria-label="{{title}}" style="display: flex; flex-direction: column">
+        <div role="listbox" aria-label="{{title}}" aria-multiselectable="{{multiAria}}" style="display: flex; flex-direction: column">
         <sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+        <sc-if value="{{r.note}}" hint-placeholder-val="{{ false }}">
+          <span role="status" style="flex-shrink: 0; padding: 8px 16px; border-bottom: 1px solid {{c.line}}; font-size: 16px; line-height: 22px; color: {{c.dim}}">{{r.note}}</span>
+        </sc-if>
+        <sc-if value="{{r.name}}" hint-placeholder-val="{{ true }}">
         <button type="button" role="option" aria-selected="{{r.selected}}" style="height: 56px; flex-shrink: 0; box-sizing: border-box; width: 100%; padding: 0 16px; border: none; border-bottom: 1px solid {{c.line}}; background: {{r.bg}}; color: {{c.fg}}; display: flex; align-items: center; gap: 12px; text-align: left">
           <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column">
             <span style="font-size: 20px; line-height: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{r.color}}">{{r.name}}</span>
             <sc-if value="{{r.id}}" hint-placeholder-val="{{ true }}"><span style="font-size: 16px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{c.dim}}">{{r.id}}</span></sc-if>
           </span>
           <sc-if value="{{r.state}}" hint-placeholder-val="{{ false }}"><span style="flex-shrink: 0; font-size: 16px; line-height: 22px; font-variant-numeric: tabular-nums; color: {{c.dim}}">{{r.state}}</span></sc-if>
-          <sc-if value="{{r.on}}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{c.accent}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M5 12l5 5 9-10"></path></svg></sc-if>
+          <sc-if value="{{r.check}}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{c.accent}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M5 12l5 5 9-10"></path></svg></sc-if>
+          <sc-if value="{{r.box}}" hint-placeholder-val="{{ false }}"><span aria-hidden="true" style="width: 20px; height: 20px; flex-shrink: 0; box-sizing: border-box; border: 1px solid {{r.box.edge}}; display: flex; align-items: center; justify-content: center; color: {{c.accent}}"><sc-if value="{{r.box.on}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></sc-if></span></sc-if>
         </button>
+        </sc-if>
         </sc-for>
         </div>
+        <sc-if value="{{foot}}" hint-placeholder-val="{{ false }}">
+          <span style="padding: 12px 16px; font-size: 16px; line-height: 22px; text-align: center; color: {{c.dim}}">{{foot}}</span>
+        </sc-if>
         <sc-if value="{{thumb}}" hint-placeholder-val="{{ true }}"><div aria-hidden="true" style="position: absolute; right: 4px; top: 4px; width: 2px; height: {{thumb}}px; background: {{c.off}}"></div></sc-if>
       </div>
     </sc-if>
@@ -93,7 +115,7 @@ button{cursor:pointer}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["list","none","search","nomatch","loading","failed","loggedout"],"default":"list"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["list","none","multi","multi, none","multi, full","search","nomatch","loading","failed","loggedout"],"default":"list"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -109,9 +131,13 @@ class Component extends DCLogic {
     const state = this.props.state ?? 'list';
     const typing = state === 'search' || state === 'nomatch';
     const presence = state === 'none';
-    const title = presence ? 'PRESENCE SENSOR' : 'RUNS';
-    const item = (name, id, value, on) => ({ name, id, state: value, on, selected: on ? 'true' : 'false',
-      bg: on ? c.accentFill : 'none', color: on ? c.accentText : c.fg });
+    const multi = state.indexOf('multi') === 0;
+    const full = state === 'multi, full';
+    const noneTicked = state === 'multi, none';
+    const title = presence ? 'PRESENCE SENSOR' : multi ? 'ALARM SPEAKERS' : 'RUNS';
+    const item = (name, id, value, on) => ({ name, id, state: value, check: on && !multi, selected: on ? 'true' : 'false',
+      box: multi ? { on, edge: on ? c.accent : c.line } : null,
+      bg: on ? c.accentFill : 'none', color: on ? c.accentText : full && id.indexOf('media_player.') === 0 ? c.dim : c.fg });
     // Sorted by name, ASCII case ignored.
     const actions = [
       item('Evening lights', 'scene.evening_lights', '', false),
@@ -127,8 +153,22 @@ class Component extends DCLogic {
       item('Living room presence', 'binary_sensor.living_room_presence', 'Someone there', true),
       item('Office occupancy', 'binary_sensor.office_occupancy', 'No one there', false)
     ];
+    // The pinned row first (its line the media player it stands for), then the media players by name, their states.
+    const speakers = [
+      item('Same as media player', 'Living room speaker', '', noneTicked),
+      { note: full ? '8 speakers at most. Untick one to tick another.' : '' },
+      item('Bathroom speaker', 'media_player.bathroom', 'Idle', full),
+      item('Bedroom speaker', 'media_player.bedroom', 'Idle', !noneTicked),
+      item('Kitchen speaker', 'media_player.kitchen', 'Playing', !noneTicked),
+      item('Living room speaker', 'media_player.living_room', 'Paused', false),
+      item('Office speaker', 'media_player.office', 'Off', full)
+    ];
     const query = state === 'search' ? 'wo' : state === 'nomatch' ? 'garage' : '';
-    const rows = presence ? sensors : typing ? actions.filter((r) => r.name.toLowerCase().includes(query)) : actions;
+    const rows = presence ? sensors : multi ? speakers : typing ? actions.filter((r) => r.name.toLowerCase().includes(query)) : actions;
+    const intro = '';
+    const foot = '';
+    const closeAria = multi ? 'Close. Each tick is saved' : 'Close, change nothing';
+    const multiAria = multi ? 'true' : 'false';
     const none = { text: '', color: c.dim, retry: false, login: false };
     const notice = state === 'nomatch' ? Object.assign(none, { text: 'Nothing matches' })
       : state === 'loading' ? Object.assign(none, { text: 'Loading…' })
@@ -141,7 +181,7 @@ class Component extends DCLogic {
       bg: i === 0 ? c.accentFill : 'none', color: i === 0 ? c.accentText : c.dim }));
     const fieldBorder = typing ? c.accent : c.line;
     // Scroll thumb only where rows are below the fold.
-    const thumb = state === 'list' ? 230 : 0;
+    const thumb = state === 'list' ? 230 : multi ? 150 : 0;
     const listTop = hasSegments || typing ? 0 : 8;
     const layerBottom = typing ? 236 : 12;
     const noticePad = typing ? 0 : 56;
@@ -161,7 +201,7 @@ class Component extends DCLogic {
         word('DONE', 'Done', { border: c.accent, bg: c.accentFill, color: c.accentText })] }
     ];
     const scrim = dark ? 'rgba(11,16,22,0.78)' : 'rgba(255,255,255,0.78)';
-    return { c, title, rows, hasRows, notice, hasSearch, hasSegments, segments, typing, query, fieldBorder, thumb, listTop, layerBottom, noticePad, noticeGap, keyRows, scrim };
+    return { c, title, intro, foot, closeAria, multiAria, rows, hasRows, notice, hasSearch, hasSegments, segments, typing, query, fieldBorder, thumb, listTop, layerBottom, noticePad, noticeGap, keyRows, scrim };
   }
 }
 </script>

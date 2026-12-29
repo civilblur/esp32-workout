@@ -111,11 +111,14 @@ EntityPickerView make_entity_picker_view(const PickerSpec& spec, const PickerEnt
   view.search_placeholder = get_words(CopyId::search);
   view.search_text = entry.search_text;
   if (!entry.search_text.empty()) view.clear_text = get_words(CopyId::picker_clear);
+  view.is_multi = spec.is_multi;
   if (spec.pinned_label) {
     view.pinned_label = *spec.pinned_label;
     view.pinned_detail = spec.pinned_detail;
-    view.is_pinned_selected = !entry.selected_id.has_value();
+    view.is_pinned_selected = spec.is_multi ? entry.ticked_ids.empty() : !entry.selected_id.has_value();
   }
+  const bool is_full = spec.is_multi && spec.max_ticked > 0 && entry.ticked_ids.size() >= spec.max_ticked;
+  if (is_full) view.full_line = spec.full_line;
 
   switch (entry.load) {
     case PickerLoad::loading:
@@ -158,6 +161,7 @@ EntityPickerView make_entity_picker_view(const PickerSpec& spec, const PickerEnt
            (segments.kind == nullptr || is_in_kind(*segments.kind, get_entity_domain(option.entity_id)));
   };
   const auto is_selected = [&](const EntityOption& option) {
+    if (spec.is_multi) return std::ranges::find(entry.ticked_ids, std::string_view(option.entity_id)) != entry.ticked_ids.end();
     return entry.selected_id == std::string_view(option.entity_id);
   };
   const auto make_row = [&](size_t index) {
@@ -169,6 +173,7 @@ EntityPickerView make_entity_picker_view(const PickerSpec& spec, const PickerEnt
                                    : spec.to_state_text ? spec.to_state_text(option.state)
                                                         : std::string(to_entity_state_text(option.state)),
                      .is_selected = is_selected(option),
+                     .is_dim = is_full && !is_selected(option),
                      .option_index = index};
   };
   for (size_t index = 0; index < entry.options.size(); ++index) {

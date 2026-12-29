@@ -541,7 +541,8 @@ void open_handle() {
   if (!type_and_finish("travel")) return;
   expect_text("New handle");
   expect_text("travel");
-  expect_text("1.25 kg");
+  expect_text("Weight (kg)");  // the unit in the label, the number alone (owner 2026-12-29)
+  expect_text("1.25");
   expect_no_text("Delete handle");
   expect_text("Unsaved changes");
   // The name page twice more: DONE, then back (the keyboard closes with its page).
@@ -553,7 +554,7 @@ void open_handle() {
   }
   expect_text("travelss");
   tap_page_step(1, 2);
-  expect_text("1.5 kg");
+  expect_text("1.5");
   expect(count_records("handle") == before, "a handle was written before SAVE");
   check_page("settings handle new");
   tap("Save");

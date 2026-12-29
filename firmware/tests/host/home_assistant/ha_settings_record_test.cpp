@@ -34,8 +34,10 @@ TEST_CASE("ha_settings_record.reads_the_fixture") {
   REQUIRE(settings.media_volume.has_value());
   CHECK(settings.media_volume->entity_id == "media_player.living_room_amp");
   CHECK(settings.media_volume->name == "Living room amp");
-  REQUIRE(settings.rest_alarm_speaker.has_value());
-  CHECK(settings.rest_alarm_speaker->entity_id == "media_player.kitchen");
+  REQUIRE(settings.rest_alarm_speakers.size() == 2);  // the list wins over the single key
+  CHECK(settings.rest_alarm_speakers[0].entity_id == "media_player.kitchen");
+  CHECK(settings.rest_alarm_speakers[1].entity_id == "media_player.bedroom");
+  CHECK(settings.rest_alarm_speakers[1].name == "Bedroom");
   // The voice the Speaker spoke with until 2026-12-28: ignored, kept as it was.
   CHECK(settings.other_keys == R"({"ha_rest_alarm_voice":{"entity_id":"tts.piper","name":"Piper"}})");
 }
@@ -81,7 +83,8 @@ TEST_CASE("ha_settings_record.the_seed_is_the_defaults") {
   std::string seed_and_rest_alarm = samples[1].data;
   seed_and_rest_alarm.insert(
       seed_and_rest_alarm.size() - 1,
-      R"(,"ha_rest_alarm":"off","media_control":null,"media_volume":null,"rest_alarm_speaker":null)");
+      R"(,"ha_rest_alarm":"off","media_control":null,"media_volume":null,"rest_alarm_speaker":null,)"
+      R"("rest_alarm_speakers":[])");
   CHECK(home_assistant::encode_ha_settings(HaSettings{}) == seed_and_rest_alarm);
 }
 
@@ -90,13 +93,12 @@ TEST_CASE("ha_settings_record.media_entities_default_to_the_media_player") {
   HaSettings settings = parse(R"({"media_player":{"entity_id":"media_player.lr","name":"Living room"}})");
   CHECK_FALSE(settings.media_control.has_value());
   CHECK_FALSE(settings.media_volume.has_value());
-  CHECK_FALSE(settings.rest_alarm_speaker.has_value());
+  CHECK(settings.rest_alarm_speakers.empty());
   home_assistant::MediaEntityIds ids = home_assistant::to_media_entity_ids(settings);
   CHECK(ids.player == "media_player.lr");
   CHECK(ids.control == "media_player.lr");
   CHECK(ids.volume == "media_player.lr");
-  REQUIRE(home_assistant::get_alarm_speaker(settings).has_value());
-  CHECK(home_assistant::get_alarm_speaker(settings)->entity_id == "media_player.lr");
+  CHECK(home_assistant::get_alarm_speaker_ids(settings) == std::vector<std::string>{"media_player.lr"});
   // Each set: its own.
   settings = parse(R"({"media_player":{"entity_id":"media_player.lr","name":"Living room"},)"
                    R"("media_control":{"entity_id":"media_player.group","name":"Group"},)"
@@ -106,18 +108,20 @@ TEST_CASE("ha_settings_record.media_entities_default_to_the_media_player") {
   CHECK(ids.player == "media_player.lr");
   CHECK(ids.control == "media_player.group");
   CHECK(ids.volume == "media_player.amp");
-  CHECK(home_assistant::get_alarm_speaker(settings)->entity_id == "media_player.kitchen");
+  // An older record's single speaker: a list of one.
+  CHECK(home_assistant::get_alarm_speaker_ids(settings) == std::vector<std::string>{"media_player.kitchen"});
   // No media player: no music controls; the Alarm speaker still plays.
   settings.media_player.reset();
   CHECK(home_assistant::to_media_entity_ids(settings) == home_assistant::MediaEntityIds{});
-  CHECK(home_assistant::get_alarm_speaker(settings)->entity_id == "media_player.kitchen");
-  settings.rest_alarm_speaker.reset();
-  CHECK_FALSE(home_assistant::get_alarm_speaker(settings).has_value());
+  CHECK(home_assistant::get_alarm_speaker_ids(settings) == std::vector<std::string>{"media_player.kitchen"});
+  settings.rest_alarm_speakers.clear();
+  CHECK(home_assistant::get_alarm_speakers(settings).empty());
   // Written back as null, and read the same.
   settings = parse(R"({"media_player":{"entity_id":"media_player.lr","name":"Living room"}})");
   const std::string written = home_assistant::encode_ha_settings(settings);
   CHECK(written.find(R"("media_control":null)") != std::string::npos);
   CHECK(written.find(R"("rest_alarm_speaker":null)") != std::string::npos);
+  CHECK(written.find(R"("rest_alarm_speakers":[])") != std::string::npos);
   CHECK(parse(written) == settings);
 }
 
@@ -130,8 +134,45 @@ TEST_CASE("ha_settings_record.equality_reads_the_media_entities") {
   b.media_volume = home_assistant::EntityOption{.entity_id = "media_player.g", .name = "G"};
   CHECK_FALSE(a == b);
   b = {};
-  b.rest_alarm_speaker = home_assistant::EntityOption{.entity_id = "media_player.g", .name = "G"};
+  b.rest_alarm_speakers = {home_assistant::EntityOption{.entity_id = "media_player.g", .name = "G"}};
   CHECK_FALSE(a == b);
+  a = b;
+  b.rest_alarm_speakers.push_back({.entity_id = "media_player.h", .name = "H"});
+  CHECK_FALSE(a == b);  // one more
+  a.rest_alarm_speakers.insert(a.rest_alarm_speakers.begin(), {.entity_id = "media_player.h", .name = "H"});
+  CHECK_FALSE(a == b);  // the same two, another order
+}
+
+// Several Alarm speakers (owner 2026-12-29): the list wins over an older record's single key; what can't be a
+// speaker, an id again and those past kMaxAlarmSpeakers are left out; written as the list and its first as the single.
+TEST_CASE("ha_settings_record.several_alarm_speakers") {
+  HaSettings settings = parse(R"({"rest_alarm_speaker":{"entity_id":"media_player.old","name":"Old"},)"
+                              R"("rest_alarm_speakers":[{"entity_id":"media_player.a","name":"A"},{"name":"No id"},7,)"
+                              R"({"entity_id":"media_player.a","name":"A again"},{"entity_id":"media_player.b","name":"B"}]})");
+  REQUIRE(settings.rest_alarm_speakers.size() == 2);
+  CHECK(settings.rest_alarm_speakers[0].name == "A");
+  CHECK(settings.rest_alarm_speakers[1].entity_id == "media_player.b");
+  CHECK(settings.other_keys == "{}");  // both keys are the record's own
+  const std::string written = home_assistant::encode_ha_settings(settings);
+  CHECK(written.find(R"("rest_alarm_speaker":{"entity_id":"media_player.a","name":"A"})") != std::string::npos);
+  CHECK(written.find(R"("rest_alarm_speakers":[{"entity_id":"media_player.a","name":"A"},)"
+                     R"({"entity_id":"media_player.b","name":"B"}])") != std::string::npos);
+  CHECK(parse(written) == settings);
+  // An empty list is none chosen, whatever the single key says.
+  settings = parse(R"({"rest_alarm_speaker":{"entity_id":"media_player.old","name":"Old"},"rest_alarm_speakers":[]})");
+  CHECK(settings.rest_alarm_speakers.empty());
+  // Not a list: the single key.
+  settings = parse(R"({"rest_alarm_speaker":{"entity_id":"media_player.old","name":"Old"},"rest_alarm_speakers":"x"})");
+  REQUIRE(settings.rest_alarm_speakers.size() == 1);
+  CHECK(settings.rest_alarm_speakers[0].entity_id == "media_player.old");
+  // At most kMaxAlarmSpeakers.
+  std::string many = R"({"rest_alarm_speakers":[)";
+  for (int index = 0; index < 10; ++index) {
+    many += (index > 0 ? "," : "") + std::string(R"({"entity_id":"media_player.s)") + std::to_string(index) +
+            R"(","name":"S"})";
+  }
+  many += "]}";
+  CHECK(parse(many).rest_alarm_speakers.size() == home_assistant::kMaxAlarmSpeakers);
 }
 
 TEST_CASE("ha_settings_record.rest_alarm_reads_off_unless_notify_or_speaker") {

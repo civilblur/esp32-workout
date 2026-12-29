@@ -172,11 +172,15 @@ Units sit on the number's baseline in `body` size, `c.dim` (`8 KG`, `2 DAYS AGO`
 
 `label` 12, `body` 15, `item` 18, `button` 14, `title` 32, `readout` 40, `hero` 72; same weights and cases.
 
-A web stepper's unit stands in its label, not beside its number (owner 2026-12-27: "you can move the kg out to
+A stepper's unit stands in its label, not beside its number (owner 2026-12-27: "you can move the kg out to
 'weight (kg)' instead, and you won't have to change the font size of the inner number"): `WEIGHT (KG)`,
 `ENTERED (KG)`, `WEEKLY TARGET (DAYS)`; the value shows only the number, at one size, and is read out with its unit
 ("8.25 kg"). Readouts keep their unit on the number's baseline, except a readout right under a stepper of the same
 quantity, which follows it (DUMBBELL LOAD's `LOADED (KG)` under `ENTERED (KG)`).
+On the board too for weight (owner 2026-12-29: "The adjustment for placing "kg" in "weight (kg)" label should also
+reach the board"): the session's `WEIGHT (KG)` and a handle's `Weight (kg)` (Settings → Equipment), the stepper
+showing the number only. Beside the session's stepper the label has 88 px, so it wraps at its space onto a second line
+(`WEIGHT` / `(KG)`, the dumbbell glyph after it).
 
 ### Spacing
 
@@ -396,6 +400,13 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
     in a 56×56 square (glyph only, no box, clear of the cut corner). Only the area under the header scrolls. Tapping
     a row picks it and closes. No tap outside: the 12 px strip round the frame is not a real target. A layer covers
     the status and session bars, so its × is its only exit.
+    **Several of a list** (the Alarm speakers, owner 2026-12-29: "multi-select checkbox in the dropdown"): the same
+    layer with search but no segments (a segment could hide a ticked row), and a checkbox at each row's right (20 px
+    square, 1 px separator line; ticked: the accent box with its check, the row in `accent_fill`, its name in
+    `accent_text`). A tap ticks or unticks the row and is saved at once; the layer stays open, and its × closes it
+    (nothing to lose). A pinned row that means "none of them" (Same as media player) is ticked while nothing else is,
+    and a tap on it unticks all. At the most a list holds, the rows not ticked are dim and take no tick, and a line
+    under the pinned row says why; the pinned row stays at full strength.
   - **Edit** (keyboard for the Wi-Fi password or server token, number entry): a full page with `‹ BACK` and a button
     that says its effect (`JOIN`, `SAVE`). No ×, so typed input is never thrown away by accident.
   - **Confirm** (end session, unpair, reset): a small box with `CANCEL` and the action named (`UNPAIR`). No ×.
@@ -414,6 +425,11 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
   `accent_fill`; past eight rows it scrolls. A press outside, Escape or Tab closes it. On a phone it is a look or
   quick choice layer (above): a frame 12 px from every edge with the field's name and ×, 56 px rows; a tap on a row
   picks it and closes.
+- **Several of a select (web)** (the ALARM SPEAKERS): the field reads as the board's row (the one name, else `2
+  speakers`, read out with every name); its list has SbCheckbox's 18 px box before each row's name in place of the
+  check, search but no segments, and a press, Enter or Space ticks or unticks the row with the list left open;
+  Escape, a press outside or Tab closes it (phone: the sheet's ×). The pinned "none of them" row unticks all. At the
+  most, the rows not ticked are off and a line at the list's top says why.
 - **Menus** (the split log button's menu): small, opened from a button, they leave the page visible; tapping outside
   or the button again closes them.
 - **Split button**: the main part does the main action (`LOG SET 3`); the narrow part (chevron) opens a menu of the

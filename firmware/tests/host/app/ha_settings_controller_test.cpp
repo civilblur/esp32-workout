@@ -213,7 +213,7 @@ TEST_CASE("ha_settings_controller: picking a media player writes one version wit
         home_assistant::MediaEntityIds{.player = "media_player.kitchen",
                                        .control = "media_player.kitchen",
                                        .volume = "media_player.kitchen"});
-  CHECK(rig.players.back().speaker.empty());  // the rest alarm is not Speaker
+  CHECK(rig.players.back().speakers.empty());  // the rest alarm is not Speaker
 }
 
 TEST_CASE("ha_settings_controller: the media watch routes each entity, and the Alarm speaker only with Speaker") {
@@ -229,13 +229,18 @@ TEST_CASE("ha_settings_controller: the media watch routes each entity, and the A
   CHECK(rig.players.back().media == home_assistant::MediaEntityIds{.player = "media_player.lr",
                                                                     .control = "media_player.group",
                                                                     .volume = "media_player.amp"});
-  CHECK(rig.players.back().speaker.empty());
+  CHECK(rig.players.back().speakers.empty());
   rig.controller->change_settings([](HaSettings& settings) { settings.ha_rest_alarm = home_assistant::HaRestAlarm::speaker; });
   rig.settle();
-  CHECK(rig.players.back().speaker == "media_player.kitchen");
-  rig.controller->change_settings([](HaSettings& settings) { settings.rest_alarm_speaker.reset(); });
+  CHECK(rig.players.back().speakers == std::vector<std::string>{"media_player.kitchen"});  // the older single key
+  rig.controller->change_settings([](HaSettings& settings) {
+    settings.rest_alarm_speakers.push_back({.entity_id = "media_player.bedroom", .name = "Bedroom"});
+  });
   rig.settle();
-  CHECK(rig.players.back().speaker == "media_player.lr");  // empty: the media player
+  CHECK(rig.players.back().speakers == std::vector<std::string>{"media_player.kitchen", "media_player.bedroom"});
+  rig.controller->change_settings([](HaSettings& settings) { settings.rest_alarm_speakers.clear(); });
+  rig.settle();
+  CHECK(rig.players.back().speakers == std::vector<std::string>{"media_player.lr"});  // none: the media player
 }
 
 TEST_CASE("ha_settings_controller: a pulled ha_settings with another reference light goes to set_watched") {

@@ -1,6 +1,7 @@
 // The Rest alarm on Home Assistant row's and page's words: see home_assistant/ui/rest_alarm_views.h.
 #include <array>
 #include <string>
+#include <vector>
 
 #include "copy/copy.h"
 #include "home_assistant/model/rest_alarm.h"
@@ -61,13 +62,33 @@ std::string get_sound_text(RestAlarmSound sound) {
 }
 
 std::string make_alarm_speaker_row_text(const HaSettings& settings) {
-  if (settings.rest_alarm_speaker) return std::string(settings.rest_alarm_speaker->name);
+  const std::vector<EntityOption>& speakers = settings.rest_alarm_speakers;
+  if (speakers.size() == 1) return std::string(speakers.front().name);
+  if (speakers.size() > 1) return format_words(CopyId::alarm_speakers_count, std::to_string(speakers.size()));
   return get_words(settings.media_player ? CopyId::ha_same_as_player : CopyId::picker_none);
+}
+
+std::string make_speaker_names(std::vector<EntityOption> speakers) {
+  sort_options_by_name(speakers);
+  if (speakers.empty()) return {};
+  if (speakers.size() == 1) return std::string(speakers.front().name);
+  std::string before;
+  for (size_t index = 0; index + 1 < speakers.size(); ++index) {
+    if (index > 0) before += get_words(CopyId::alarm_speakers_comma);
+    before += speakers[index].name;
+  }
+  const std::string last(speakers.back().name);
+  const std::array<std::string_view, 2> values{before, last};
+  return copy::format_copy(CopyId::alarm_speakers_two, copy::Language::en, values);
 }
 
 PickerSpec make_alarm_speaker_picker_spec(const std::optional<EntityOption>& player) {
   PickerSpec spec = make_music_player_picker_spec();
   spec.title = get_words(CopyId::ha_alarm_speaker);
+  spec.has_player_state_filter = false;  // ACTIVE would hide a ticked speaker that is idle (UX review 2026-12-29)
+  spec.is_multi = true;
+  spec.max_ticked = kMaxAlarmSpeakers;
+  spec.full_line = get_words(CopyId::alarm_speakers_full);
   set_same_as_player_row(spec, player);
   return spec;
 }
@@ -121,7 +142,7 @@ RestAlarmView make_rest_alarm_view(const RestAlarmInput& input) {
         view.is_line_warn = true;
         view.pick_action = get_words(CopyId::rest_alarm_pick_server_button);
       } else {
-        view.line = format_words(CopyId::rest_alarm_speaker_line, get_alarm_speaker(settings)->name);
+        view.line = format_words(CopyId::rest_alarm_speaker_line, make_speaker_names(get_alarm_speakers(settings)));
       }
       break;
   }
@@ -138,13 +159,19 @@ RestAlarmView make_rest_alarm_view(const RestAlarmInput& input) {
   }
   view.has_test = view.has_message && input.status == HaStatus::connected;
   if (view.has_test) {
+    const bool is_speaker = settings.ha_rest_alarm == HaRestAlarm::speaker;
+    const std::string names = is_speaker ? make_speaker_names(get_alarm_speakers(settings)) : std::string();
     view.is_test_busy = input.test == RestAlarmTest::sending;
-    view.test_action = get_words(view.is_test_busy ? CopyId::trigger_sending : CopyId::rest_alarm_send_test);
+    view.is_test_stop = is_speaker && input.test == RestAlarmTest::playing;
+    view.test_action = get_words(view.is_test_busy   ? CopyId::trigger_sending
+                                 : view.is_test_stop ? CopyId::rest_alarm_stop_test
+                                                     : CopyId::rest_alarm_send_test);
+    // Speaker: Home Assistant took it, but only the player fetches the sound from the server.
+    if (view.is_test_stop) view.test_result = format_words(CopyId::rest_alarm_playing, names);
+    if (input.test == RestAlarmTest::stopped) view.test_result = get_words(CopyId::rest_alarm_stopped);
     if (input.test == RestAlarmTest::sent) {
-      // Speaker: Home Assistant took it, but only the player fetches the sound from the server.
-      view.test_result = settings.ha_rest_alarm == HaRestAlarm::speaker
-                             ? format_words(CopyId::rest_alarm_sent_speaker, get_alarm_speaker(settings)->name)
-                             : get_words(CopyId::rest_alarm_sent);
+      view.test_result = is_speaker ? format_words(CopyId::rest_alarm_sent_speaker, names)
+                                    : get_words(CopyId::rest_alarm_sent);
     }
     if (input.test == RestAlarmTest::failed) {
       view.test_result = get_test_failure(input.test_error);

@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "home_assistant/model/entity_options.h"
 #include "journal/model/record.h"
@@ -31,8 +32,9 @@ struct HaSettings {
   std::optional<std::string> notify_action;  // "notify.<service>"
   bool auto_workout_music = false;
   HaRestAlarm ha_rest_alarm = HaRestAlarm::off;     // "off", "notify", "speaker"
-  // GLOSSARY "Alarm speaker": where the Speaker rest alarm plays. nullopt: the media player.
-  std::optional<EntityOption> rest_alarm_speaker;
+  // GLOSSARY "Alarm speaker": where the Speaker rest alarm plays, every one at once (owner 2026-12-29), at most
+  // kMaxAlarmSpeakers, no entity twice. Empty: the media player.
+  std::vector<EntityOption> rest_alarm_speakers;
   // Another text (a later web's): reads off, written back as it was until this device changes the choice.
   std::optional<std::string> unknown_ha_rest_alarm;
   // Other keys, kept as they were: an older record's `ha_rest_alarm_voice` (the Speaker spoke until 2026-12-28; it
@@ -43,9 +45,14 @@ struct HaSettings {
   bool operator==(const HaSettings& other) const;
 };
 
+// The most Alarm speakers a record holds (protocol/README.md `rest_alarm_speakers`).
+inline constexpr size_t kMaxAlarmSpeakers = 8;
+
 // A record's `data`. protocol_invalid when it is not a JSON object; a key absent or of the wrong type reads as its
 // default, an entity without an id as none, a reference max outside 1–100 as 70, a rest alarm not off / notify /
-// speaker as off.
+// speaker as off. The Alarm speakers: `rest_alarm_speakers` (a list; entries without an id, an id again and those past
+// kMaxAlarmSpeakers left out), else an older record's single `rest_alarm_speaker` as a list of one. Written: the list,
+// and `rest_alarm_speaker` its first entry or null, for a board or web from before.
 shared::Result<HaSettings> parse_ha_settings(std::string_view data);
 std::string encode_ha_settings(const HaSettings& settings);  // empty when memory ran out
 
@@ -69,9 +76,11 @@ MediaEntityIds to_media_entity_ids(const HaSettings& settings);
 // A media player is set and usable (is_media_player_id): the music controls exist.
 inline bool has_media_player(const HaSettings& settings) { return !to_media_entity_ids(settings).player.empty(); }
 
-// The Alarm speaker in use: rest_alarm_speaker, else the media player; nullopt with neither (an id that is not
-// is_media_player_id counts as not set, as above).
-std::optional<EntityOption> get_alarm_speaker(const HaSettings& settings);
+// The Alarm speakers in use: the chosen ones that are usable (is_media_player_id, as above), else the media player;
+// empty with neither.
+std::vector<EntityOption> get_alarm_speakers(const HaSettings& settings);
+// Their entity ids, in the same order.
+std::vector<std::string> get_alarm_speaker_ids(const HaSettings& settings);
 
 // The settings the stored record holds (history::TrainingState::ha_settings); the defaults when there is none, it is
 // hidden or its data does not parse.

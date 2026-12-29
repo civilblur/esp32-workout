@@ -6,6 +6,7 @@
 // the screen's bottom (ui_kit::open_search_layer).
 #include "home_assistant/ui/entity_picker_page.h"
 
+#include <algorithm>
 #include <memory>
 #include <span>
 #include <utility>
@@ -34,6 +35,10 @@ struct PickerState {
   PickerSpec spec;
   PickerEntry entry;
   std::function<void(std::optional<EntityOption>)> on_pick;
+  // spec.is_multi: the entities ticked, in their order (entry.ticked_ids follows), and who hears each change.
+  std::vector<EntityOption> ticked = {};
+  std::function<void(std::vector<EntityOption>)> on_change = {};
+  bool keeps_scroll = false;  // the next render_rows keeps the rows where they are (a tick, not a new list)
   ui_kit::SearchLayer layer;
   uint32_t fetch_count = 0;            // an answer to an older fetch is dropped
   std::vector<std::string> segments;   // the segments the control shows now
@@ -62,8 +67,34 @@ void close(const std::shared_ptr<PickerState>& state) {
   ui_kit::close_layer(state->layer.layer);
 }
 
+// spec.is_multi: the row ticked or unticked (the pinned row: all unticked); the layer stays.
+void toggle(const std::shared_ptr<PickerState>& state, std::optional<size_t> option_index) {
+  std::vector<EntityOption>& ticked = state->ticked;
+  if (!option_index) {
+    if (ticked.empty()) return;
+    ticked.clear();
+  } else {
+    if (*option_index >= state->entry.options.size()) return;
+    const EntityOption& option = state->entry.options[*option_index];
+    const auto held = std::ranges::find(ticked, option.entity_id, &EntityOption::entity_id);
+    if (held != ticked.end()) {
+      ticked.erase(held);
+    } else {
+      if (state->spec.max_ticked > 0 && ticked.size() >= state->spec.max_ticked) return;  // dim: no tick
+      ticked.push_back(option);
+    }
+  }
+  state->entry.ticked_ids.clear();
+  for (const EntityOption& entity : ticked) state->entry.ticked_ids.emplace_back(entity.entity_id);
+  state->keeps_scroll = true;
+  render(state);
+  const std::function<void(std::vector<EntityOption>)> on_change = state->on_change;
+  if (on_change) on_change(ticked);
+}
+
 void pick(const StateRef& weak, std::optional<size_t> option_index) {
   post(weak, [option_index](const std::shared_ptr<PickerState>& state) {
+    if (state->spec.is_multi) return toggle(state, option_index);
     std::optional<EntityOption> picked;
     if (option_index) {
       if (*option_index >= state->entry.options.size()) return;
@@ -107,13 +138,18 @@ void render_pinned(const std::shared_ptr<PickerState>& state, const EntityPicker
   if (view.pinned_label.empty()) return;
   lv_obj_t* list = ui_kit::make_grouped_list(holder);
   ui_kit::add_choice_row(list, view.pinned_label, view.pinned_detail, {}, view.is_pinned_selected,
-                         [weak = StateRef(state)] { pick(weak, std::nullopt); });
+                         [weak = StateRef(state)] { pick(weak, std::nullopt); },
+                         view.is_multi ? ui_kit::ChoiceMark::box : ui_kit::ChoiceMark::check);
+  // At the most: why the rows are dim, where it can't scroll away (UX review 2026-12-29).
+  if (!view.full_line.empty()) ui_kit::make_layer_footnote(holder, view.full_line);
 }
 
 void render_rows(const std::shared_ptr<PickerState>& state, const EntityPickerView& view) {
   lv_obj_t* holder = state->layer.rows;
+  // A tick keeps the rows where they are; a new list starts from its top (a scroll from code leaves the keyboard
+  // shown).
+  const int32_t kept_y = std::exchange(state->keeps_scroll, false) ? lv_obj_get_scroll_y(holder) : 0;
   lv_obj_clean(holder);
-  // A new list from its top (a scroll from code leaves the keyboard shown).
   if (lv_obj_get_scroll_y(holder) != 0) lv_obj_scroll_to_y(holder, 0, LV_ANIM_OFF);
   const StateRef weak = state;
   if (!view.notice.empty()) {
@@ -137,10 +173,17 @@ void render_rows(const std::shared_ptr<PickerState>& state, const EntityPickerVi
   lv_obj_t* selected = nullptr;
   for (const PickerRow& row : view.rows) {
     lv_obj_t* made = ui_kit::add_choice_row(list, row.name, row.entity_id, row.state_text, row.is_selected,
-                                            [weak, index = row.option_index] { pick(weak, index); });
-    if (row.is_selected) selected = made;
+                                            [weak, index = row.option_index] { pick(weak, index); },
+                                            view.is_multi ? ui_kit::ChoiceMark::box : ui_kit::ChoiceMark::check,
+                                            row.is_dim);
+    if (row.is_selected && selected == nullptr) selected = made;
   }
   if (!view.more_text.empty()) ui_kit::make_layer_footnote(holder, view.more_text);  // R33: at most kPickerRowsMax
+  if (kept_y != 0) {
+    lv_obj_update_layout(holder);
+    lv_obj_scroll_to_y(holder, kept_y, LV_ANIM_OFF);
+    return;
+  }
   // The first rows open at the chosen one (NERV OS: a long list shows the choice).
   if (!state->is_scrolled_to_selected) {
     state->is_scrolled_to_selected = true;
@@ -183,6 +226,8 @@ void fetch(const std::shared_ptr<PickerState>& state) {
 
 void free_state(lv_event_t* e) { delete static_cast<std::shared_ptr<PickerState>*>(lv_event_get_user_data(e)); }
 
+void open_layer(const std::shared_ptr<PickerState>& state, lv_obj_t* screen);
+
 }  // namespace
 
 void open_entity_picker(lv_obj_t* screen, const EntityPickerPorts& ports, const PickerSpec& spec,
@@ -190,7 +235,25 @@ void open_entity_picker(lv_obj_t* screen, const EntityPickerPorts& ports, const 
                         std::function<void(std::optional<EntityOption>)> on_pick) {
   auto state = std::make_shared<PickerState>(PickerState{
       .ports = ports, .spec = spec, .entry = {}, .on_pick = std::move(on_pick), .layer = {}, .segments = {}});
+  state->spec.is_multi = false;
   state->entry.selected_id = std::move(selected_id);
+  open_layer(state, screen);
+}
+
+void open_entity_multi_picker(lv_obj_t* screen, const EntityPickerPorts& ports, const PickerSpec& spec,
+                              std::vector<EntityOption> ticked,
+                              std::function<void(std::vector<EntityOption>)> on_change) {
+  auto state = std::make_shared<PickerState>(PickerState{
+      .ports = ports, .spec = spec, .entry = {}, .on_pick = {}, .ticked = std::move(ticked),
+      .on_change = std::move(on_change), .layer = {}, .segments = {}});
+  state->spec.is_multi = true;
+  for (const EntityOption& entity : state->ticked) state->entry.ticked_ids.emplace_back(entity.entity_id);
+  open_layer(state, screen);
+}
+
+namespace {
+
+void open_layer(const std::shared_ptr<PickerState>& state, lv_obj_t* screen) {
   const EntityPickerView first = make_entity_picker_view(state->spec, state->entry);
   const StateRef weak = state;
   state->layer = ui_kit::open_search_layer(
@@ -219,5 +282,7 @@ void open_entity_picker(lv_obj_t* screen, const EntityPickerPorts& ports, const 
                       new std::shared_ptr<PickerState>(state));
   fetch(state);
 }
+
+}  // namespace
 
 }  // namespace home_assistant

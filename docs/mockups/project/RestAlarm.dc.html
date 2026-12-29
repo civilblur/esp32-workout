@@ -48,10 +48,14 @@ button{cursor:pointer}
        exercise, the next exercise's set 1). Notify only.
        Home Assistant down, logged out, or a target missing: nothing is sent, and nothing is sent later (a late alarm is
        useless; one not answered in 10 s is dropped).
-       ALARM SPEAKER (Speaker only): a row under the choice, its value the entity's name, else Same as media player
-       (empty, a Media player chosen), else None (dim; neither: nothing is sent, the warn line under it says so); it opens the media player picker, Same as
-       media player pinned first. The line under it names the entity that plays (the Alarm speaker, else the Media
-       player).
+       ALARM SPEAKERS (Speaker only; owner 2026-12-29: "allow to select multiple speakers as multi-select checkbox"):
+       a row under the choice, its value the one ticked speaker's name, `2 speakers` (and up) with several, else Same
+       as media player (none ticked, a Media player chosen), else None (dim; neither: nothing is sent, the warn line
+       under it says so); it opens the media player picker with a checkbox on each row (EntityPicker.dc.html, state
+       `multi`), Same as media player pinned first. The line under it names every speaker it plays on, by name as the
+       list sorts them, wrapping: `Kitchen speaker`, `Bedroom speaker and Kitchen speaker`, `Bathroom speaker, Bedroom
+       speaker and Kitchen speaker` (else the Media player).
+       The sound plays on every ticked speaker at once (one play_media naming them all), and media_stop goes to each.
        The line under the choice says where it goes, with the name the owner picked; a missing target is a warn line
        instead, with a button to that row's own picker (PICK NOTIFY ACTION; the owner picks on purpose, the same record
        field the reminders use). No speaker at all: the warn line only, the ALARM SPEAKER row above is the picker. No server (the board has no server address; the
@@ -59,9 +63,16 @@ button{cursor:pointer}
        Server. No sound: a warn line, no button (picked on the web).
        SOUND (Speaker, shown while something can be sent): the sound and how long it rings (`Chime, 10 s`).
        SEND TEST (shown with MESSAGE or SOUND, Home Assistant connected): sends the alarm now with the current choice;
-       `Sending…` while it sends (the button off), then `Sent.` (Notify; dim) or, for Speaker, `Sent to <player>.
-       Nothing heard? The speaker may not reach the server.` (dim: Home Assistant took it, but only the player
-       fetches the sound), or Home Assistant's reason (warn), as a trigger tap: `Home Assistant couldn't run it`, `Home Assistant didn't answer` (10 s).
+       `Sending…` while it sends (the button off), then `Sent.` (Notify; dim) or, for Speaker, Home Assistant's reason
+       (warn), as a trigger tap: `Home Assistant couldn't run it`, `Home Assistant didn't answer` (10 s).
+       Speaker, once Home Assistant took it (owner 2026-12-29: "Allow to also stop the send test while it is still
+       running"): the button reads STOP TEST (accent: something plays now) for as long as the sound rings (Alarm stops
+       after, from the answer), the line under it `Playing on <speakers>. Nothing heard? The speaker may not reach the
+       server.` (dim: only the player fetches the sound). STOP TEST sends media_stop to every speaker the test plays
+       on, at once, whatever they report (the owner asked to stop it), then SEND TEST and `Stopped.` (dim); a tap
+       elsewhere on the board that stops it (every rest alarm) says `Stopped.` too. The sound ending by itself gives
+       SEND TEST and `Sent to <speakers>. Nothing heard? The speaker may not reach the server.` as before. The finger that taps STOP TEST
+       never sends a test as SEND TEST comes back under it (the page is drawn again: the new button was not pressed).
        Unreachable: the choice and the names stay (the record keeps the names), one warn line on top.
        Logged out: the choice is local and kept, as Trigger buttons: one line and LOG IN on top.
        Heights (speaker): status 32 + header 56 + 12 + seg 44 + 12 + ALARM SPEAKER 57 + 12 + line 20 + 16 + SOUND 16 + 4
@@ -88,7 +99,7 @@ button{cursor:pointer}
     <sc-if value="{{speakerRow}}" hint-placeholder-val="{{ true }}">
       <div style="flex-shrink: 0; margin-top: 12px; border-top: 1px solid {{c.line}}">
         <div style="height: 56px; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px">
-          <span style="flex-grow: 1; min-width: 0; font-size: 16px; line-height: 20px; white-space: nowrap">Alarm speaker</span>
+          <span style="flex-grow: 1; min-width: 0; font-size: 16px; line-height: 20px; white-space: nowrap">Alarm speakers</span>
           <button type="button" aria-label="{{speakerRow.aria}}" style="margin-right: -8px; height: 54px; min-width: 0; padding: 0 8px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 20px">
             <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{speakerRow.color}}">{{speakerRow.value}}</span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
@@ -110,7 +121,7 @@ button{cursor:pointer}
       </div>
     </sc-if>
     <sc-if value="{{test}}" hint-placeholder-val="{{ true }}">
-      <button type="button" aria-disabled="{{test.busy}}" style="flex-shrink: 0; align-self: flex-start; margin-top: 12px; height: 48px; padding: 0 24px; border: 1px solid {{test.edge}}; background: none; color: {{test.color}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">{{test.text}}</button>
+      <button type="button" aria-disabled="{{test.busy}}" style="flex-shrink: 0; align-self: flex-start; margin-top: 12px; height: 48px; padding: 0 24px; border: 1px solid {{test.edge}}; background: {{test.bg}}; color: {{test.color}}; font-size: 15px; font-weight: 500; letter-spacing: 0.12em">{{test.text}}</button>
       <sc-if value="{{test.result}}" hint-placeholder-val="{{ false }}">
         <span role="status" style="flex-shrink: 0; margin-top: 12px; font-size: 16px; line-height: 20px; color: {{test.resultColor}}">{{test.result}}</span>
       </sc-if>
@@ -119,7 +130,7 @@ button{cursor:pointer}
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["speaker","speaker, own speaker","speaker, no sound","speaker, no server","speaker, no player","notify","notify, no action","off","unreachable","logged out","sending","test sent","test failed"],"default":"speaker"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["speaker","speaker, own speaker","speaker, two speakers","speaker, no sound","speaker, no server","speaker, no player","notify","notify, no action","off","unreachable","logged out","sending","test playing","test stopped","test sent","test failed"],"default":"speaker"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -137,11 +148,12 @@ class Component extends DCLogic {
     const noAction = state === 'notify, no action';
     const noSound = state === 'speaker, no sound';
     const ownSpeaker = state === 'speaker, own speaker';
-    // Where the sound plays: the Alarm speaker, else the Media player.
-    const plays = ownSpeaker ? 'Kitchen speaker' : 'Living room speaker';
-    const speakerValue = ownSpeaker ? 'Kitchen speaker' : noPlayer ? 'None' : 'Same as media player';
+    const twoSpeakers = state === 'speaker, two speakers';
+    // Where the sound plays: the Alarm speakers ticked, else the Media player.
+    const plays = ownSpeaker ? 'Kitchen speaker' : twoSpeakers ? 'Bedroom speaker and Kitchen speaker' : 'Living room speaker';
+    const speakerValue = ownSpeaker ? 'Kitchen speaker' : twoSpeakers ? '2 speakers' : noPlayer ? 'None' : 'Same as media player';
     const speakerRow = kind !== 'SPEAKER' ? null : { value: speakerValue, color: c.dim,
-      aria: 'Change the alarm speaker, now ' + speakerValue };
+      aria: 'Change the alarm speakers, now ' + (twoSpeakers ? plays : speakerValue) };
     // The line under the choice: where it goes (dim), or what is missing (warn).
     const line = kind === 'OFF' ? { text: 'Nothing is sent to Home Assistant.', color: c.dim }
       : noAction ? { text: 'Pick a Notify action first. Nothing is sent without one.', color: c.warn }
@@ -157,10 +169,14 @@ class Component extends DCLogic {
       : { label: 'SOUND', text: "Chime, 10 s" };
     const pick = noAction ? 'PICK NOTIFY ACTION' : noServer ? 'PAIR WITH SERVER' : '';
     const busy = state === 'sending';
+    const playing = state === 'test playing';
     const test = can && !loggedOut && !unreachable ? {
-      text: busy ? 'Sending…' : 'SEND TEST', busy: busy ? 'true' : 'false',
-      edge: busy ? c.off : c.line, color: busy ? c.dim : c.fg,
-      result: state === 'test sent' ? (kind === 'SPEAKER' ? 'Sent to ' + plays + '. Nothing heard? The speaker may not reach the server.' : 'Sent.') : state === 'test failed' ? "Home Assistant couldn't run it" : '',
+      text: busy ? 'Sending…' : playing ? 'STOP TEST' : 'SEND TEST', busy: busy ? 'true' : 'false',
+      edge: busy ? c.off : playing ? c.accent : c.line, color: busy ? c.dim : playing ? c.accentText : c.fg,
+      bg: playing ? c.accentFill : 'none',
+      result: playing ? 'Playing on ' + plays + '. Nothing heard? The speaker may not reach the server.'
+        : state === 'test stopped' ? 'Stopped.'
+        : state === 'test sent' ? (kind === 'SPEAKER' ? 'Sent to ' + plays + '. Nothing heard? The speaker may not reach the server.' : 'Sent.') : state === 'test failed' ? "Home Assistant couldn't run it" : '',
       resultColor: state === 'test failed' ? c.warn : c.dim } : null;
     const statusWord = noServer ? 'NOT PAIRED' : 'SYNCED';
     return { c, choices, loggedOut, unreachable, speakerRow, lines: [line], sends, pick, test, statusWord };

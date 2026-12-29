@@ -108,7 +108,7 @@ COPY(ha_media_player, "Media player", "Media player", "Media player")
 // ha_same_as_player is what each of them reads while empty (a Media player chosen) and their pickers' first item.
 COPY(ha_media_control, "Playback control", "Playback control", "Playback control")
 COPY(ha_media_volume, "Volume control", "Volume control", "Volume control")
-COPY(ha_alarm_speaker, "Alarm speaker", "Alarm speaker", "Alarm speaker")
+COPY(ha_alarm_speaker, "Alarm speakers", "Alarm speakers", "Alarm speakers")
 COPY(ha_same_as_player, "Same as media player", "Same as media player", "Same as media player")
 // The pinned row's second line with no Media player (its first line then picker_none).
 COPY(ha_no_player_set, "None set", "None set", "None set")
@@ -223,10 +223,10 @@ COPY(group_hamstrings, "Hamstrings", "Hamstrings", "Hamstrings")
 COPY(group_glutes, "Glutes", "Glutes", "Glutes")
 COPY(group_calves, "Calves", "Calves", "Calves")
 COPY(group_traps, "Traps", "Traps", "Traps")
-// The session screen.
+// The session screen. weight: the unit in the label (WEIGHT (KG), owner 2026-12-29), on the session screen and a handle.
 COPY(set_of, "Set {0} of {1}", "Set {0} of {1}", "Set {0} of {1}")
 COPY(set_extra, "Set {0}", "Set {0}", "Set {0}")
-COPY(weight, "Weight", "Weight", "Weight")
+COPY(weight, "Weight (kg)", "Weight (kg)", "Weight (kg)")
 COPY(reps, "Reps", "Reps", "Reps")
 COPY(unit_kg, "kg", "kg", "kg")
 COPY(log_set, "Log set {0}", "Log set {0}", "Log set {0}")
@@ -561,7 +561,7 @@ COPY(alarm_stops_after, "Alarm stops after", "Alarm stops after", "Alarm stops a
 // Assistant", "Rest alarm"): the row's and the page's title; the row's value (off, ha_notify, rest_alarm_speaker, or
 // what is missing: rest_alarm_no_speaker, rest_alarm_no_sound, rest_alarm_no_server (Not paired: no server address), rest_alarm_no_action,
 // in warn);
-// the choice's segments (off, ha_notify, rest_alarm_speaker); Speaker's Alarm speaker row (ha_alarm_speaker); the line
+// the choice's segments (off, ha_notify, rest_alarm_speaker); Speaker's Alarm speakers row (ha_alarm_speaker); the line
 // under it ({0}: the notify action's name, or the Alarm speaker's, else the Media player's) or what is missing (warn)
 // with its button (none for the speaker: its row is the picker; none for the sound: it is picked on the web); MESSAGE and
 // the message itself ({0} the exercise, {1} the set to do next), or SOUND and the sound ({0} its name, one of
@@ -579,6 +579,13 @@ COPY(rest_alarm_notify_line, "Sent to {0} when a rest runs out.", "Sent to {0} w
 COPY(rest_alarm_speaker_line, "Played on {0} when a rest runs out.", "Played on {0} when a rest runs out.", "Played on {0} when a rest runs out.")
 COPY(rest_alarm_pick_action, "Pick a Notify action first. Nothing is sent without one.", "Pick a Notify action first. Nothing is sent without one.", "Pick a Notify action first. Nothing is sent without one.")
 COPY(rest_alarm_pick_speaker, "Pick an Alarm speaker first. Nothing is sent without one.", "Pick an Alarm speaker first. Nothing is sent without one.", "Pick an Alarm speaker first. Nothing is sent without one.")
+// The Alarm speakers (GLOSSARY "Alarm speaker", several since 2026-12-29): the row's value with two and more ({0} the
+// count); their names in a line, as the picker sorts them (alarm_speakers_two's {0} the names before the last, joined
+// with alarm_speakers_comma, {1} the last); the picker's line under its header at the most (8).
+COPY(alarm_speakers_count, "{0} speakers", "{0} speakers", "{0} speakers")
+COPY(alarm_speakers_two, "{0} and {1}", "{0} and {1}", "{0} and {1}")
+COPY(alarm_speakers_comma, ", ", ", ", ", ")
+COPY(alarm_speakers_full, "8 speakers at most. Untick one to tick another.", "8 speakers at most. Untick one to tick another.", "8 speakers at most. Untick one to tick another.")
 COPY(rest_alarm_pick_sound, "Pick a sound in the web app's REST ALARM first. Nothing is played without one.", "Pick a sound in the web app's REST ALARM first. Nothing is played without one.", "Pick a sound in the web app's REST ALARM first. Nothing is played without one.")
 COPY(rest_alarm_pick_server, "Pair with the server first. Nothing is played without it.", "Pair with the server first. Nothing is played without it.", "Pair with the server first. Nothing is played without it.")
 COPY(rest_alarm_pick_action_button, "Pick notify action", "Pick notify action", "Pick notify action")
@@ -594,4 +601,9 @@ COPY(rest_alarm_triple_beep, "Triple beep", "Triple beep", "Triple beep")
 COPY(rest_alarm_send_test, "Send test", "Send test", "Send test")
 COPY(rest_alarm_sent, "Sent.", "Sent.", "Sent.")
 COPY(rest_alarm_sent_speaker, "Sent to {0}. Nothing heard? The speaker may not reach the server.", "Sent to {0}. Nothing heard? The speaker may not reach the server.", "Sent to {0}. Nothing heard? The speaker may not reach the server.")
+// GLOSSARY "Stop test": while the Speaker's test sound rings, the button and its line ({0} the speakers' names); after a
+// tap on it, rest_alarm_stopped.
+COPY(rest_alarm_stop_test, "Stop test", "Stop test", "Stop test")
+COPY(rest_alarm_playing, "Playing on {0}. Nothing heard? The speaker may not reach the server.", "Playing on {0}. Nothing heard? The speaker may not reach the server.", "Playing on {0}. Nothing heard? The speaker may not reach the server.")
+COPY(rest_alarm_stopped, "Stopped.", "Stopped.", "Stopped.")
 COPY(rest_alarm_cant_reach, "Can't reach Home Assistant. No alarm is sent until it's back.", "Can't reach Home Assistant. No alarm is sent until it's back.", "Can't reach Home Assistant. No alarm is sent until it's back.")

@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "home_assistant/model/entity_options.h"
 #include "home_assistant/model/ha_settings_record.h"
@@ -16,11 +17,11 @@
 
 namespace home_assistant {
 
-// The entities HaMediaSource watches (HaSettingsController): the media entities, and the Alarm speaker while the rest
-// alarm is Speaker (empty otherwise: nothing to stop).
+// The entities HaMediaSource watches (HaSettingsController): the media entities, and the Alarm speakers while the rest
+// alarm is Speaker (none otherwise: nothing to stop).
 struct MediaWatch {
   MediaEntityIds media;
-  std::string speaker;
+  std::vector<std::string> speakers;
 
   bool operator==(const MediaWatch&) const = default;
 };
@@ -57,9 +58,9 @@ class HaMediaSource final : public media::MediaSource {
   const MediaWatch& get_entities() const { return watch_; }
   // Home Assistant's status changed (app::AppPorts::on_ha_status).
   void set_status(HaStatus status);
-  // The Alarm speaker's media_content_id as last reported (the rest alarm's announcement check, RestAlarmSender);
-  // empty unless entity_id is the Alarm speaker watched now (one changed during a ring is not the sound's), and while
-  // it is not connected, not reported or unavailable.
+  // An Alarm speaker's media_content_id as last reported (the rest alarm's announcement check, RestAlarmSender);
+  // empty unless entity_id is one of the Alarm speakers watched now (one changed during a ring is not the sound's),
+  // and while it is not connected, not reported or unavailable.
   std::string get_speaker_content_id(std::string_view entity_id) const;
 
  private:
@@ -91,9 +92,14 @@ class HaMediaSource final : public media::MediaSource {
   PlaybackState control_state_ = PlaybackState::unavailable;
   bool can_previous_ = false;
   VolumeState volume_;  // the volume control's
-  bool has_speaker_report_ = false;
-  PlaybackState speaker_state_ = PlaybackState::unavailable;
-  std::string speaker_content_id_;  // the Alarm speaker's latest media_content_id attribute
+  // Each Alarm speaker's latest report: its state and media_content_id attribute.
+  struct SpeakerReport {
+    std::string entity_id;
+    bool has_report = false;
+    PlaybackState state = PlaybackState::unavailable;
+    std::string content_id;
+  };
+  std::vector<SpeakerReport> speakers_;
   bool is_ticking_ = false;
   int32_t told_position_s_ = 0;  // the position last told (on_changed or on_position): a tick repeats none
   uint32_t tick_generation_ = 0;  // a tick posted under an older one does nothing

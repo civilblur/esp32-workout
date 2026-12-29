@@ -3,6 +3,7 @@
 // what a choice still needs, the message (its words from the copy table), the sound the Speaker plays and its URL on
 // the workout server, and the bodies of notify, play_media (an announcement, ruling R53) and media_stop. Pure.
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -41,10 +42,12 @@ std::string make_sound_url(std::string_view server_url, RestAlarmSound sound, in
 // `Rest over. Shoulder press, set 2.`: the exercise and the number of the set to do next.
 std::string make_rest_alarm_message(std::string_view exercise_name, int32_t set_number);
 
-// media_player.play_media's body: the player, that id, media_content_type music, announce true. Empty when memory ran
-// out.
+// media_player.play_media's body: the players (one: its id; several: the list, Home Assistant plays on each), that
+// id, media_content_type music, announce true. Empty when memory ran out or with no player.
+std::string encode_announce_body(std::span<const std::string> player_entity_ids, std::string_view media_content_id);
 std::string encode_announce_body(std::string_view player_entity_id, std::string_view media_content_id);
-// {"entity_id": the player} (media_player.media_stop). Empty when memory ran out.
+// {"entity_id": the player, or the list} (media_player.media_stop). Empty when memory ran out or with none.
+std::string encode_entity_body(std::span<const std::string> entity_ids);
 std::string encode_entity_body(std::string_view entity_id);
 // A media_content_id a player reports while it plays the rest alarm sound: a URL with the server's sounds path.
 bool is_announcement_id(std::string_view media_content_id);

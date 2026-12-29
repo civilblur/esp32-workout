@@ -2,6 +2,7 @@
 #include "home_assistant/model/rest_alarm.h"
 
 #include <array>
+#include <span>
 
 #include "cJSON.h"
 #include "copy/copy.h"
@@ -21,6 +22,21 @@ constexpr std::array<SoundName, 4> kSoundNames{{{RestAlarmSound::chime, "chime"}
                                                 {RestAlarmSound::bell, "bell"},
                                                 {RestAlarmSound::triple_beep, "triple_beep"}}};
 
+// "entity_id": the one id as a text, several as a list (Home Assistant takes both). False when memory ran out.
+bool add_entity_ids(cJSON* root, std::span<const std::string> entity_ids) {
+  if (entity_ids.size() == 1) return cJSON_AddStringToObject(root, "entity_id", entity_ids.front().c_str()) != nullptr;
+  cJSON* list = cJSON_AddArrayToObject(root, "entity_id");
+  if (list == nullptr) return false;
+  for (const std::string& id : entity_ids) {
+    cJSON* item = cJSON_CreateString(id.c_str());
+    if (item == nullptr || !cJSON_AddItemToArray(list, item)) {
+      cJSON_Delete(item);
+      return false;
+    }
+  }
+  return true;
+}
+
 }  // namespace
 
 RestAlarmMissing get_rest_alarm_missing(const HaSettings& settings, bool has_server, std::string_view rest_alarm) {
@@ -29,7 +45,7 @@ RestAlarmMissing get_rest_alarm_missing(const HaSettings& settings, bool has_ser
     case HaRestAlarm::notify:
       return settings.notify_action ? RestAlarmMissing::none : RestAlarmMissing::notify_action;
     case HaRestAlarm::speaker:
-      if (!get_alarm_speaker(settings)) return RestAlarmMissing::speaker;
+      if (get_alarm_speakers(settings).empty()) return RestAlarmMissing::speaker;
       if (rest_alarm == kRestAlarmOff) return RestAlarmMissing::sound;
       return has_server ? RestAlarmMissing::none : RestAlarmMissing::server;
   }
@@ -69,22 +85,34 @@ std::string make_rest_alarm_message(std::string_view exercise_name, int32_t set_
   return copy::format_copy(copy::CopyId::rest_alarm_message, copy::Language::en, values);
 }
 
-std::string encode_announce_body(std::string_view player_entity_id, std::string_view media_content_id) {
+std::string encode_announce_body(std::span<const std::string> player_entity_ids, std::string_view media_content_id) {
+  if (player_entity_ids.empty()) return {};
   shared::Json root{cJSON_CreateObject()};
   if (!root) return {};
   const bool is_complete =
-      cJSON_AddStringToObject(root.get(), "entity_id", std::string(player_entity_id).c_str()) != nullptr &&
+      add_entity_ids(root.get(), player_entity_ids) &&
       cJSON_AddStringToObject(root.get(), "media_content_id", std::string(media_content_id).c_str()) != nullptr &&
       cJSON_AddStringToObject(root.get(), "media_content_type", "music") != nullptr &&
       cJSON_AddBoolToObject(root.get(), "announce", true) != nullptr;
   return is_complete ? shared::to_json_text(*root) : std::string();
 }
 
-std::string encode_entity_body(std::string_view entity_id) {
+std::string encode_announce_body(std::string_view player_entity_id, std::string_view media_content_id) {
+  const std::array<std::string, 1> ids{std::string(player_entity_id)};
+  return encode_announce_body(ids, media_content_id);
+}
+
+std::string encode_entity_body(std::span<const std::string> entity_ids) {
+  if (entity_ids.empty()) return {};
   shared::Json root{cJSON_CreateObject()};
   if (!root) return {};
-  if (cJSON_AddStringToObject(root.get(), "entity_id", std::string(entity_id).c_str()) == nullptr) return {};
+  if (!add_entity_ids(root.get(), entity_ids)) return {};
   return shared::to_json_text(*root);
+}
+
+std::string encode_entity_body(std::string_view entity_id) {
+  const std::array<std::string, 1> ids{std::string(entity_id)};
+  return encode_entity_body(ids);
 }
 
 bool is_announcement_id(std::string_view media_content_id) {

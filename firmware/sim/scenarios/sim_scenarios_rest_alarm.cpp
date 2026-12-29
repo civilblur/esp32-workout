@@ -9,14 +9,21 @@
 //   rest_alarm.speaker_no_server      `speaker, no server`: the warn line and PAIR WITH SERVER
 //   rest_alarm.pair_with_server       PAIR WITH SERVER opens Settings → Server
 //   rest_alarm.speaker_no_player      `speaker, no player`: Alarm speaker None, the warn line, no button
-//   rest_alarm.speaker_own            `speaker, own speaker`: Alarm speaker Kitchen; SEND TEST plays there
-//   rest_alarm.pick_speaker           the Alarm speaker row's picker, Same as media player first; Kitchen picked
+//   rest_alarm.speaker_own            `speaker, own speaker`: Alarm speakers Kitchen; SEND TEST plays there
+//   rest_alarm.speakers_two           `speaker, two speakers`: Alarm speakers 2 speakers; the line names both; SEND
+//                                     TEST plays on both in one play_media
+//   rest_alarm.pick_speaker           the Alarm speakers picker of several (EntityPicker `multi`): Kitchen and
+//                                     Bedroom ticked, each saved at once, the layer open; Same as media player unticks
+//                                     both
 //   rest_alarm.notify                 `notify`: Sent to Phone when a rest runs out.
 //   rest_alarm.notify_no_action       `notify, no action`: the warn line and PICK NOTIFY ACTION
 //   rest_alarm.off                    `off`: Nothing is sent to Home Assistant.
 //   rest_alarm.unreachable            `unreachable`: the warn line on top, the choice kept, no SEND TEST
 //   rest_alarm.logged_out             `logged out`: the line and LOG IN on top, the choice kept
-//   rest_alarm.test_sent              `test sent`: SEND TEST, one play_media of the sound, then Sent to …
+//   rest_alarm.test_playing           `test playing`: SEND TEST answered: STOP TEST, Playing on …
+//   rest_alarm.test_stopped           `test stopped`: STOP TEST: media_stop on the speaker, Stopped.
+//   rest_alarm.test_sent              `test sent`: SEND TEST, one play_media of the sound, STOP TEST while it rings,
+//                                     then Sent to … once Alarm stops after is over
 //   session.rest_alarm                Speaker on: the rest runs out, one play_media of the sound on the server as
 //                                     an announcement; the next rest cut short by a set sends nothing
 //   session.rest_alarm_home           the rest runs out with HOME showing: one play_media; back, not again (R56)
@@ -93,14 +100,15 @@ struct Choice {
   home_assistant::HaRestAlarm alarm = home_assistant::HaRestAlarm::speaker;
   bool has_player = true;  // the living room speaker
   bool has_notify = true;  // notify.mobile_app_phone
-  bool has_speaker = false;  // the kitchen as the Alarm speaker
+  int speakers = 0;  // the Alarm speakers: 1 the kitchen, 2 the kitchen and the bedroom
 };
 
 journal::Record make_ha_settings(const Choice& choice) {
   home_assistant::HaSettings settings;
   if (choice.has_player) settings.media_player = make_option("media_player.living_room", "Living room speaker");
   if (choice.has_notify) settings.notify_action = "notify.mobile_app_phone";
-  if (choice.has_speaker) settings.rest_alarm_speaker = make_option("media_player.kitchen", "Kitchen");
+  if (choice.speakers >= 1) settings.rest_alarm_speakers.push_back(make_option("media_player.kitchen", "Kitchen"));
+  if (choice.speakers >= 2) settings.rest_alarm_speakers.push_back(make_option("media_player.bedroom", "Bedroom"));
   settings.ha_rest_alarm = choice.alarm;
   journal::Record record;
   record.id = *journal::RecordId::parse_hex(home_assistant::kHaSettingsId);
@@ -209,7 +217,7 @@ constexpr std::string_view kSoundLine =
 
 void open_speaker() {
   open_page({});
-  expect_text("Alarm speaker");
+  expect_text("Alarm speakers");
   expect_text("Same as media player");
   expect_text("Played on Living room speaker when a rest runs out.");
   expect_text("Sound");
@@ -246,14 +254,14 @@ void open_speaker_pair_with_server() {
 void open_speaker_no_player() {
   open_page({.choice = {.has_player = false}});
   expect_text("Pick an Alarm speaker first. Nothing is sent without one.");
-  expect_text("Alarm speaker");
+  expect_text("Alarm speakers");
   expect_text("None");
   expect_no_text("Send test");
   check_page("rest alarm no player");
 }
 
 void open_speaker_own() {
-  open_page({.choice = {.has_speaker = true}});
+  open_page({.choice = {.speakers = 1}});
   expect_text("Kitchen");
   expect_text("Played on Kitchen when a rest runs out.");
   tap("Send test", 20);
@@ -262,23 +270,82 @@ void open_speaker_own() {
   expect(count_media_posts("play_media") == 1, "SEND TEST did not send one play_media");
   expect(!posts.empty() && posts[0].find(R"("entity_id":"media_player.kitchen")") != std::string::npos,
          "SEND TEST did not play on the Alarm speaker");
+  advance_sim_app(10'000);  // Alarm stops after
+  settle();
   expect_text("Sent to Kitchen. Nothing heard? The speaker may not reach the server.");
   check_page("rest alarm own speaker");
 }
 
+void open_speakers_two() {
+  open_page({.choice = {.speakers = 2}});
+  expect_text("2 speakers");
+  expect_text("Played on Bedroom and Kitchen when a rest runs out.");
+  tap("Send test", 20);
+  settle(kAnswerMs);
+  const std::vector<std::string>& posts = get_sim_home_assistant()->get_media_posts();
+  expect(count_media_posts("play_media") == 1, "SEND TEST did not send one play_media");
+  expect(!posts.empty() &&
+             posts[0].find(R"("entity_id":["media_player.kitchen","media_player.bedroom"])") != std::string::npos,
+         "SEND TEST did not play on both Alarm speakers");
+  advance_sim_app(10'000);
+  settle();
+  check_page("rest alarm two speakers");
+}
+
+std::vector<std::string> get_stored_speakers() {
+  std::vector<std::string> ids;
+  for (const home_assistant::EntityOption& speaker :
+       home_assistant::read_ha_settings(get_sim_training()->get_state().ha_settings).rest_alarm_speakers) {
+    ids.emplace_back(speaker.entity_id);
+  }
+  return ids;
+}
+
 void open_pick_speaker() {
   open_page({});
-  tap("Alarm speaker", kAnswerMs);
+  tap("Alarm speakers", kAnswerMs);
   expect_text("Kitchen");
   expect_text("Living room speaker");
+  expect_no_text("Active");  // no segments: a ticked idle speaker never hides
   tap("Kitchen", 200);
-  const std::optional<home_assistant::EntityOption> speaker =
-      home_assistant::read_ha_settings(get_sim_training()->get_state().ha_settings).rest_alarm_speaker;
-  expect(speaker && speaker->entity_id == "media_player.kitchen", "the Alarm speaker is not stored");
-  expect_text("Played on Kitchen when a rest runs out.");
-  // The shot: the picker open, Same as media player first.
-  tap("Alarm speaker", kAnswerMs);
-  expect_text("Same as media player");
+  expect(get_stored_speakers() == std::vector<std::string>{"media_player.kitchen"}, "Kitchen is not stored");
+  expect_text("Same as media player");  // the layer stays open
+  tap("Same as media player", 200);
+  expect(get_stored_speakers().empty(), "Same as media player did not untick all");
+  tap("Kitchen", 200);
+  tap("Bedroom", 200);
+  expect(get_stored_speakers() == std::vector<std::string>{"media_player.kitchen", "media_player.bedroom"},
+         "Kitchen and Bedroom are not stored");
+  // The shot: the picker open, both ticked.
+  check_page("rest alarm pick speakers");
+}
+
+void open_test_playing() {
+  open_page({});
+  tap("Send test", 20);
+  settle(kAnswerMs);
+  expect_text("Stop test");
+  expect_text("Playing on Living room speaker. Nothing heard? The speaker may not reach the server.");
+  check_page("rest alarm test playing");
+}
+
+void open_test_stopped() {
+  open_page({});
+  tap("Send test", 20);
+  settle(kAnswerMs);
+  advance_sim_app(2'000);
+  settle();
+  tap("Stop test", 100);
+  expect(count_media_posts("media_stop") >= 1, "STOP TEST sent no media_stop");
+  const std::vector<std::string>& posts = get_sim_home_assistant()->get_media_posts();
+  expect(!posts.empty() && posts.back().find(R"("entity_id":"media_player.living_room")") != std::string::npos,
+         "STOP TEST did not stop the speaker");
+  expect_text("Stopped.");
+  expect_text("Send test");
+  advance_sim_app(30'000);
+  settle();
+  expect(count_media_posts("play_media") == 1, "STOP TEST sent a test again");
+  check_page("rest alarm test stopped");
 }
 
 void open_notify() {
@@ -333,7 +400,11 @@ void open_test_sent() {
   const std::vector<std::string>& posts = get_sim_home_assistant()->get_media_posts();
   expect(!posts.empty() && posts[0].find("http://192.168.8.178:8787/api/v1/sounds/chime/10.wav") != std::string::npos,
          "SEND TEST did not play the sound");
+  expect_text("Stop test");  // while it rings
+  advance_sim_app(10'000);   // Alarm stops after
+  settle();
   expect_text("Sent to Living room speaker. Nothing heard? The speaker may not reach the server.");
+  expect_text("Send test");
   check_page("rest alarm test sent");
 }
 
@@ -413,12 +484,15 @@ void add_sim_scenarios_rest_alarm(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "rest_alarm.pair_with_server", open_speaker_pair_with_server);
   add_sim_scenario(scenarios, "rest_alarm.speaker_no_player", open_speaker_no_player);
   add_sim_scenario(scenarios, "rest_alarm.speaker_own", open_speaker_own);
+  add_sim_scenario(scenarios, "rest_alarm.speakers_two", open_speakers_two);
   add_sim_scenario(scenarios, "rest_alarm.pick_speaker", open_pick_speaker);
   add_sim_scenario(scenarios, "rest_alarm.notify", open_notify);
   add_sim_scenario(scenarios, "rest_alarm.notify_no_action", open_notify_no_action);
   add_sim_scenario(scenarios, "rest_alarm.off", open_off);
   add_sim_scenario(scenarios, "rest_alarm.unreachable", open_unreachable);
   add_sim_scenario(scenarios, "rest_alarm.logged_out", open_logged_out);
+  add_sim_scenario(scenarios, "rest_alarm.test_playing", open_test_playing);
+  add_sim_scenario(scenarios, "rest_alarm.test_stopped", open_test_stopped);
   add_sim_scenario(scenarios, "rest_alarm.test_sent", open_test_sent);
   add_sim_scenario(scenarios, "session.rest_alarm", open_session_rest_alarm);
   add_sim_scenario(scenarios, "session.rest_alarm_home", open_session_rest_alarm_home);

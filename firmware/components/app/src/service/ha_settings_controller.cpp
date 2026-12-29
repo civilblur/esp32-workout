@@ -41,11 +41,9 @@ display::HaChoices to_ha_choices(const HaSettings& settings) {
 }
 
 ::home_assistant::MediaWatch to_media_watch(const HaSettings& settings) {
-  ::home_assistant::MediaWatch watch{.media = ::home_assistant::to_media_entity_ids(settings), .speaker = {}};
+  ::home_assistant::MediaWatch watch{.media = ::home_assistant::to_media_entity_ids(settings), .speakers = {}};
   if (settings.ha_rest_alarm == ::home_assistant::HaRestAlarm::speaker) {
-    if (const std::optional<EntityOption> speaker = ::home_assistant::get_alarm_speaker(settings)) {
-      watch.speaker = std::string(speaker->entity_id);
-    }
+    watch.speakers = ::home_assistant::get_alarm_speaker_ids(settings);
   }
   return watch;
 }
