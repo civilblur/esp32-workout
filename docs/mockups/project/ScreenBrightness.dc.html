@@ -41,17 +41,10 @@ button{font-family:inherit;cursor:pointer}
       <span>10</span>
       <span>100</span>
     </div>
-    <sc-if value="{{hasLight}}" hint-placeholder-val="{{ true }}">
-      <button type="button" aria-label="Light follow, now {{light}}" style="margin-top: 16px; width: 100%; height: 56px; box-sizing: border-box; padding: 0; display: flex; align-items: center; gap: 12px; background: none; border: none; border-top: 1px solid {{c.line}}; border-bottom: 1px solid {{c.line}}; color: {{c.fg}}; text-align: left; font-size: 16px; line-height: 20px">
-        <span style="flex-grow: 1; white-space: nowrap">Light follow</span>
-        <span style="min-width: 0; color: {{c.dim}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{light}}</span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
-      </button>
-    </sc-if>
   </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["home assistant","follows light","no home assistant"],"default":"home assistant"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["plain","relative brightness"],"default":"plain"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -61,20 +54,17 @@ class Component extends DCLogic {
     const theme = dark ? 'dark' : 'light';
     // The slider runs 10..100 % in 5 % steps; it applies while it moves and is stored on release (GLOSSARY "Level
     // preview"). 75 %: (75 - 10) / 90 of the track.
-    const state = this.props.state ?? 'home assistant';
-    // "follows light": the number is not the screen's level now but the screen ceiling (LightFollow.dc.html's SCREEN
-    // CEILING, one setting), so it is labelled so.
-    const follows = state === 'follows light';
+    const state = this.props.state ?? 'plain';
+    // "relative brightness": the number is not the screen's level now but the screen ceiling (LightFollow.dc.html's
+    // SCREEN CEILING, one setting), so it is labelled so.
+    const follows = state === 'relative brightness';
     const level = follows ? 100 : 75;
     const label = follows ? 'SCREEN CEILING' : 'LEVEL';
     const fillPct = Math.round((level - 10) / 90 * 1000) / 10;
-    // `Light follow` opens LightFollow.dc.html; its row shows once Home Assistant is logged in (unreachable too). Off:
-    // no reference light picked; with one, the light's name.
-    const hasLight = state !== 'no home assistant';
-    const light = follows ? 'Living room lights' : 'Off';
-    // Heights: status 32 + header 56 + 16 + label 16 + 4 + readout 44 + 16 + slider 56 + 4 + range 16 + 16 + row 56
-    // = 332 of 480.
-    return { c, theme, level, fillPct, hasLight, light, label };
+    // Relative brightness is a row of the Screen group now (SettingsGroup.dc.html, as esp32-music-display's DISPLAY
+    // sub-menu), not a row of this page (owner 2026-12-29: the settings as drill-downs).
+    // Heights: status 32 + header 56 + 16 + label 16 + 4 + readout 44 + 16 + slider 56 + 4 + range 16 = 260 of 480.
+    return { c, theme, level, fillPct, label };
   }
 }
 </script>

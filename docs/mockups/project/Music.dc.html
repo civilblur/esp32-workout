@@ -60,14 +60,22 @@ button{font-family:inherit;cursor:pointer}
       </div>
     </div>
 
+    <!-- VOLUME (owner 2026-12-29: "Replace the volume slider with tap buttons to step the volume up and down, as NERV OS
+         does"): − and + (44 px, as a stepper's) each send one step down or up to the Volume control
+         (media_player.volume_down / volume_up: Home Assistant's own step, 10 % by default; no repeat while held: NERV has
+         none). Between them the level the Volume level entity reports (GLOSSARY "Volume level"): 10 segments, one per
+         10 %, and the number; Muted (segments off) while muted; "–" before a level comes. Only what Home Assistant
+         reports: after a tap the old level stays until the new state arrives. The Volume control can't step
+         (unavailable, or no volume in its features): both buttons off (dim, no tap), the level stays dim. -->
     <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 4px">
-      <label for="volume" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">VOLUME</label>
-      <div style="height: 44px; display: flex; align-items: center; gap: 16px">
-        <div style="position: relative; flex-grow: 1; height: 44px; display: flex; align-items: flex-end; gap: 3px; padding-bottom: 10px; box-sizing: border-box">
-          <sc-for list="{{vol}}" as="v" hint-placeholder-count="24"><span aria-hidden="true" style="flex: 1 1 0; height: {{v.h}}px; background: {{v.bg}}"></span></sc-for>
-          <input id="volume" type="range" min="0" max="100" value="45" aria-disabled="{{volumeOff}}" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
+      <span id="volume-label" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">VOLUME</span>
+      <div role="group" aria-labelledby="volume-label" style="height: 44px; display: flex; align-items: center; gap: 12px">
+        <button type="button" aria-label="Volume down" aria-disabled="{{volumeOff}}" style="width: 44px; height: 44px; flex-shrink: 0; border: 1px solid {{volumeEdge}}; background: none; color: {{volumeButton}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
+        <div aria-hidden="true" style="flex-grow: 1; height: 44px; display: flex; align-items: center; gap: 4px">
+          <sc-for list="{{vol}}" as="v" hint-placeholder-count="10"><span style="flex: 1 1 0; height: 12px; box-sizing: border-box; border: 1px solid {{v.edge}}; background: {{v.bg}}"></span></sc-for>
         </div>
-        <span style="width: 48px; flex-shrink: 0; text-align: right; font-size: 16px; font-weight: 400; line-height: 22px; font-variant-numeric: tabular-nums; color: {{volumeColor}}">{{volumeValue}}<span style="font-size: 16px; font-weight: 400; color: {{c.dim}}">{{volumeUnit}}</span></span>
+        <span role="status" aria-label="{{volumeAria}}" style="width: 56px; flex-shrink: 0; text-align: right; font-size: 16px; font-weight: 400; line-height: 22px; font-variant-numeric: tabular-nums; color: {{volumeColor}}">{{volumeValue}}<span style="font-size: 16px; font-weight: 400; color: {{c.dim}}">{{volumeUnit}}</span></span>
+        <button type="button" aria-label="Volume up" aria-disabled="{{volumeOff}}" style="width: 44px; height: 44px; flex-shrink: 0; border: 1px solid {{volumeEdge}}; background: none; color: {{volumeButton}}; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
       </div>
     </div>
 
@@ -91,8 +99,7 @@ button{font-family:inherit;cursor:pointer}
          `Log in to Home Assistant first`; no Home Assistant or no media player set, `Music controls come with Home
          Assistant` (drawn with a player unset: the buttons work).
          The player (same page): without previous (`supported_features`) that button is hidden, its slot kept so the
-         ring stays centred; without volume_set (step only) the bar's segments are all off and it takes no touch, the value
-         stays, dim ("–" when the player reports none).
+         ring stays centred.
          Heights: status 32 + 12 + song 78 + 8 + ring 104 + 12 + volume 64 + 16 + TRIGGERS 22 + 4 + 48 + 12 + nav 56
          = 468 of 480. -->
     <sc-if value="{{hasTriggers}}" hint-placeholder-val="{{ true }}">
@@ -123,7 +130,7 @@ button{font-family:inherit;cursor:pointer}
   </nav>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["playing","paused","sending","done","failed","unreachable","logged out","not set up","three buttons","no buttons","no previous","fixed volume"],"default":"playing"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["playing","paused","sending","done","failed","unreachable","logged out","not set up","three buttons","no buttons","no previous","volume can't step","muted"],"default":"playing"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -148,15 +155,18 @@ class Component extends DCLogic {
     };
     const active = 3;
     const tabs = Object.keys(icons).map((label, i) => ({ label, icon: icons[label], color: i === active ? c.accentText : c.dim, mark: i === active ? c.accent : 'transparent' }));
-    // Track position 2:14 of 4:03 as the lit part of the ring round play; volume 45 % as 24 rising segments.
+    // Track position 2:14 of 4:03 as the lit part of the ring round play; volume 45 % as 10 segments.
     const available = !['unreachable', 'logged out', 'not set up'].includes(state);
     const connected = state !== 'unreachable' && state !== 'logged out';
     const why = state === 'unreachable' ? { text: "Can't reach Home Assistant", color: c.warn }
       : state === 'logged out' ? { text: 'Log in to Home Assistant first', color: c.dim }
       : { text: 'Music controls come with Home Assistant', color: c.dim };
-    const fixed = state === 'fixed volume';
+    const fixed = state === "volume can't step";
+    const muted = state === 'muted';
     const volumeLive = available && !fixed;
-    const vol = Array.from({ length: 24 }, (_, k) => ({ h: 6 + k, bg: volumeLive && k < Math.round(24 * 0.45) ? c.fg : c.off }));
+    // The level: lit segments in the text colour (dim while the buttons are off), the rest outlined.
+    const lit = available && !muted ? Math.round(10 * 0.45) : 0;
+    const vol = Array.from({ length: 10 }, (_, k) => ({ bg: k < lit ? (volumeLive ? c.fg : c.dim) : 'none', edge: k < lit ? 'transparent' : c.off }));
 
     const music = 'M3 6h11M3 11h11M3 16h6M17 17V6l4-1M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z';
     const bolt = 'M13 3L5 14h6l-1 7 8-11h-6z';
@@ -186,8 +196,10 @@ class Component extends DCLogic {
       previousShown: state === 'no previous' ? 'hidden' : 'visible',
       ringIcon: available ? c.accentText : c.off, ringFill: available ? c.accentFill : 'none', ringLine: available ? c.accent : c.off,
       position: available ? '02:14' : '', duration: available ? '04:03' : '',
-      volumeOff: volumeLive ? 'false' : 'true', volumeColor: volumeLive ? c.fg : c.dim,
-      volumeValue: available ? '45' : '', volumeUnit: available ? ' %' : '' };
+      volumeOff: volumeLive ? 'false' : 'true', volumeColor: volumeLive && !muted ? c.fg : c.dim,
+      volumeEdge: volumeLive ? c.line : c.off, volumeButton: volumeLive ? c.fg : c.off,
+      volumeValue: !available ? '' : muted ? 'Muted' : '45', volumeUnit: available && !muted ? ' %' : '',
+      volumeAria: !available ? 'Volume, none' : muted ? 'Volume muted' : 'Volume 45 percent' };
   }
 }
 </script>

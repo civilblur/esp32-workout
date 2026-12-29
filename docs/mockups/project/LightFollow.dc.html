@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Device: light follow</title>
+<title>Device: relative brightness</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -24,20 +24,22 @@ button{font-family:inherit;cursor:pointer}
 
   <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; padding: 0 20px 0 8px; gap: 4px">
     <button type="button" aria-label="Back to brightness" style="width: 48px; height: 48px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
-    <span style="flex-grow: 1; font-size: 20px; line-height: 24px">Light follow</span>
+    <span style="flex-grow: 1; font-size: 20px; line-height: 24px">Relative brightness</span>
   </div>
 
-  <!-- Light follow (spec 6b "Light follow"; opened by ScreenBrightness.dc.html's `Light follow` row). No on/off switch:
-       the reference light's picker pins NONE, and None is light follow off. The picker (EntityPicker.dc.html's layer,
-       domain light, titled REFERENCE LIGHT, states shown) opens from the first row.
+  <!-- Relative brightness (GLOSSARY; spec 6b's "Light follow", renamed 2026-12-29 after esp32-music-display's RELATIVE
+       BRIGHTNESS: "The reference light is called Relative brightness"). Opened by the Screen group's `Relative
+       brightness` row (SettingsGroup.dc.html; its value the light's name, or Off). No on/off switch: the light's picker
+       pins NONE, and None is relative brightness off. The picker (EntityPicker.dc.html's layer, domain light, titled
+       RELATIVE BRIGHTNESS, states shown) opens from the first row, LIGHT. REFERENCE MAX is LIGHT'S STRONGEST (NERV's).
        SCREEN FLOOR and SCREEN CEILING are both 10 to 100 % in 5 % steps. The ceiling is the brightness setting itself:
        moving it moves Brightness. A floor above the ceiling counts as the ceiling (the floor's value shows the ceiling).
-       Sliders apply while they move and store on release. A light that can only be on or off has no REFERENCE MAX
+       Sliders apply while they move and store on release. A light that can only be on or off has no LIGHT'S STRONGEST
        and no chart. -->
   <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 0 20px; display: flex; flex-direction: column">
-      <button type="button" aria-label="Change the reference light, now {{lightName}}" style="width: 100%; height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0; display: flex; align-items: center; gap: 12px; background: none; border: none; border-bottom: 1px solid {{c.line}}; color: {{c.fg}}; text-align: left">
+      <button type="button" aria-label="Change the light, now {{lightName}}" style="width: 100%; height: 56px; flex-shrink: 0; box-sizing: border-box; padding: 0; display: flex; align-items: center; gap: 12px; background: none; border: none; border-bottom: 1px solid {{c.line}}; color: {{c.fg}}; text-align: left">
         <span style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
-          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">REFERENCE LIGHT</span>
+          <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">LIGHT</span>
           <span style="font-size: 16px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{lightName}}</span>
         </span>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{c.dim}}" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
@@ -55,7 +57,7 @@ button{font-family:inherit;cursor:pointer}
       <sc-if value="{{dimmable}}" hint-placeholder-val="{{ true }}">
         <div style="border-bottom: 1px solid {{c.line}}">
         <div style="position: relative; height: 64px; box-sizing: border-box; padding: 8px 0; display: flex; flex-direction: column; gap: 4px">
-          <label for="refmax" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">REFERENCE MAX</label>
+          <label for="refmax" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">LIGHT'S STRONGEST</label>
           <div style="height: 28px; display: flex; align-items: center; gap: 8px">
             <div style="position: relative; flex-grow: 1; height: 28px">
               <div style="position: absolute; left: 0; right: 0; top: 13px; height: 2px; background: {{c.off}}"></div>
@@ -165,7 +167,7 @@ class Component extends DCLogic {
     const following = !noLight && !loggedOut;
     const dimmable = state !== 'on/off light';
     const lightName = noLight ? 'None' : dimmable ? 'Living room lights' : 'Hallway switch';
-    // LIGHT 35 % -> SCREEN 60 % (Ruling R6): floor 15, ceiling 100, reference max 70: 15 + 35/70 x 85 = 57.5, to the
+    // LIGHT 35 % -> SCREEN 60 % (Ruling R6): floor 15, ceiling 100, light's strongest 70: 15 + 35/70 x 85 = 57.5, to the
     // nearest 5 % = 60. Off at night with the toggle on: the screen is off (lit only by a wake; with the toggle off it
     // is the floor, 15 %). Off by day: the ceiling. A light with no level read yet shows "–" and the ceiling.
     const off = state === 'light off at night' || state === 'light off by day';

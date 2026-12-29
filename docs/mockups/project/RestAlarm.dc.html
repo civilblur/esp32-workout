@@ -28,13 +28,16 @@ button{cursor:pointer}
     <span style="flex-grow: 1; font-size: 20px; line-height: 24px">Rest alarm on Home Assistant</span>
   </div>
 
-  <!-- Settings -> HOME ASSISTANT -> `Rest alarm` (value Off, Notify or Speaker) opens this page (task 6c-6b, rulings
+  <!-- Settings -> Rest alarm -> `On Home Assistant` (value Off, Notify or Speaker; SettingsGroup.dc.html) opens this page (task 6c-6b, rulings
        R47, R48, R50; Speaker plays the sound since 2026-12-28, owner: "why is voice the thing to choose when it's
        supposed to be a sound like the rest alarm"). This is `ha_settings.ha_rest_alarm` ("off" default, "notify",
        "speaker"); the sound is the rest alarm sound (`settings.rest_alarm`: Chime, Pulse, Bell, Triple beep), picked
        under the web app's TRAINING (the device has no picker: it has no speaker). The choice applies at once.
        When the board's rest timer runs out (never a rest skipped or cancelled), the board sends one alarm:
-       - Notify: notify.<the Notify row's action> with the message. A push: nothing to stop.
+       - Notify: notify.<the Notify action row's action> with the message. A push: nothing to stop.
+       NOTIFY ACTION (Notify only; owner 2026-12-29: notify, speakers and light were "quite mixed up"): a row under
+       the choice, as ALARM SPEAKERS is for Speaker: its value the action's name (Phone), or None; a tap opens the
+       notify picker (NotifyPicker.dc.html). It was a Settings row of its own; only this alarm uses it.
        - Speaker (R53): media_player.play_media on the Alarm speaker (`rest_alarm_speaker`; empty: the Media player,
          `media_player`; owner 2026-12-29: "the media player isn't the same as the speaker"), media_content_id
          `http://<the board's server address>/api/v1/sounds/<sound>/<seconds>.wav` (the server draws it from the
@@ -57,8 +60,7 @@ button{cursor:pointer}
        speaker and Kitchen speaker` (else the Media player).
        The sound plays on every ticked speaker at once (one play_media naming them all), and media_stop goes to each.
        The line under the choice says where it goes, with the name the owner picked; a missing target is a warn line
-       instead, with a button to that row's own picker (PICK NOTIFY ACTION; the owner picks on purpose, the same record
-       field the reminders use). No speaker at all: the warn line only, the ALARM SPEAKER row above is the picker. No server (the board has no server address; the
+       instead. No Notify action, no speaker at all: the warn line only, the row above it is the picker. No server (the board has no server address; the
        media player fetches the sound from the server): a warn line and PAIR WITH SERVER, which opens Settings ->
        Server. No sound: a warn line, no button (picked on the web).
        SOUND (Speaker, shown while something can be sent): the sound and how long it rings (`Chime, 10 s`).
@@ -96,12 +98,12 @@ button{cursor:pointer}
       </sc-for>
     </div>
 
-    <sc-if value="{{speakerRow}}" hint-placeholder-val="{{ true }}">
+    <sc-if value="{{targetRow}}" hint-placeholder-val="{{ true }}">
       <div style="flex-shrink: 0; margin-top: 12px; border-top: 1px solid {{c.line}}">
         <div style="height: 56px; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px">
-          <span style="flex-grow: 1; min-width: 0; font-size: 16px; line-height: 20px; white-space: nowrap">Alarm speakers</span>
-          <button type="button" aria-label="{{speakerRow.aria}}" style="margin-right: -8px; height: 54px; min-width: 0; padding: 0 8px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 20px">
-            <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{speakerRow.color}}">{{speakerRow.value}}</span>
+          <span style="flex-grow: 1; min-width: 0; font-size: 16px; line-height: 20px; white-space: nowrap">{{targetRow.label}}</span>
+          <button type="button" aria-label="{{targetRow.aria}}" style="margin-right: -8px; height: 54px; min-width: 0; padding: 0 8px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 20px">
+            <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{targetRow.color}}">{{targetRow.value}}</span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
           </button>
         </div>
@@ -152,8 +154,11 @@ class Component extends DCLogic {
     // Where the sound plays: the Alarm speakers ticked, else the Media player.
     const plays = ownSpeaker ? 'Kitchen speaker' : twoSpeakers ? 'Bedroom speaker and Kitchen speaker' : 'Living room speaker';
     const speakerValue = ownSpeaker ? 'Kitchen speaker' : twoSpeakers ? '2 speakers' : noPlayer ? 'None' : 'Same as media player';
-    const speakerRow = kind !== 'SPEAKER' ? null : { value: speakerValue, color: c.dim,
-      aria: 'Change the alarm speakers, now ' + (twoSpeakers ? plays : speakerValue) };
+    // The row under the choice: Notify action for NOTIFY, Alarm speakers for SPEAKER; none for OFF.
+    const targetRow = kind === 'SPEAKER' ? { label: 'Alarm speakers', value: speakerValue, color: c.dim,
+      aria: 'Change the alarm speakers, now ' + (twoSpeakers ? plays : speakerValue) }
+      : kind === 'NOTIFY' ? { label: 'Notify action', value: noAction ? 'None' : 'Phone', color: c.dim,
+        aria: 'Change the notify action, now ' + (noAction ? 'none' : 'Phone') } : null;
     // The line under the choice: where it goes (dim), or what is missing (warn).
     const line = kind === 'OFF' ? { text: 'Nothing is sent to Home Assistant.', color: c.dim }
       : noAction ? { text: 'Pick a Notify action first. Nothing is sent without one.', color: c.warn }
@@ -167,7 +172,7 @@ class Component extends DCLogic {
     const sends = !can ? null : kind === 'NOTIFY'
       ? { label: 'MESSAGE', text: 'Rest over. Shoulder press, set 2.' }
       : { label: 'SOUND', text: "Chime, 10 s" };
-    const pick = noAction ? 'PICK NOTIFY ACTION' : noServer ? 'PAIR WITH SERVER' : '';
+    const pick = noServer ? 'PAIR WITH SERVER' : '';
     const busy = state === 'sending';
     const playing = state === 'test playing';
     const test = can && !loggedOut && !unreachable ? {
@@ -179,7 +184,7 @@ class Component extends DCLogic {
         : state === 'test sent' ? (kind === 'SPEAKER' ? 'Sent to ' + plays + '. Nothing heard? The speaker may not reach the server.' : 'Sent.') : state === 'test failed' ? "Home Assistant couldn't run it" : '',
       resultColor: state === 'test failed' ? c.warn : c.dim } : null;
     const statusWord = noServer ? 'NOT PAIRED' : 'SYNCED';
-    return { c, choices, loggedOut, unreachable, speakerRow, lines: [line], sends, pick, test, statusWord };
+    return { c, choices, loggedOut, unreachable, targetRow, lines: [line], sends, pick, test, statusWord };
   }
 }
 </script>

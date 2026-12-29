@@ -124,7 +124,7 @@ button{font-family:inherit;cursor:pointer}
       </button>
       <button type="button" aria-label="Next track" style="width: 40px; height: 48px; border: none; background: none; color: {{media.skip}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M18 6v12M6 6l9 6-9 6z"></path></svg></button>
     </div>
-    <!-- WORKOUT MUSIC: the trigger button marked workout music; none marked, no button (the words take its room).
+    <!-- The trigger buttons (below): the workout music one first; none marked, only the others; no trigger buttons, none (the words take their room).
          Its 40 px has no words, so the song's two lines say the tap's outcome: the label, then Sending… / Done (2 s) /
          why it failed (4 s, warn), as on MUSIC (Music.dc.html); then the song again. The sample button is Gym playlist. The same when auto workout music
          runs it at the session's first set. Home Assistant unreachable or logged out: dim, still takes the tap, which says why.
@@ -139,8 +139,17 @@ button{font-family:inherit;cursor:pointer}
         <span style="color: {{media.why.color}}">{{media.why.text}}</span>
       </sc-if>
     </div>
+    <!-- The trigger buttons as glyphs (owner 2026-12-29: "The triggers you add to the music page should also display as
+         icon in the workout bottom row music control, like how the workout trigger shows there today"): the workout
+         music one first, then the others in MUSIC's order, at most three (48 px each, 8 px apart: the song keeps at least
+         100 px); a fourth and later stay on MUSIC. Each is named by its label (aria); a tap's words take the song's two
+         lines (the tapped button's label, then Sending… / Done / why), as for the workout music before. -->
     <sc-if value="{{media.button}}" hint-placeholder-val="{{ true }}">
-      <button type="button" aria-label="Gym playlist, the workout music" aria-busy="{{media.busy}}" style="width: 48px; height: 48px; flex-shrink: 0; box-sizing: border-box; border: 1px solid {{media.border}}; background: {{media.bg}}; color: {{media.color}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{media.glyph}}"></path></svg></button>
+      <div style="display: flex; flex-shrink: 0; gap: 8px">
+        <sc-for list="{{media.buttons}}" as="t" hint-placeholder-count="2">
+          <button type="button" aria-label="{{t.aria}}" aria-busy="{{t.busy}}" style="width: 48px; height: 48px; flex-shrink: 0; box-sizing: border-box; border: 1px solid {{t.border}}; background: {{t.bg}}; color: {{t.color}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{t.glyph}}"></path></svg></button>
+        </sc-for>
+      </div>
     </sc-if>
   </div>
   <sc-if value="{{howto}}" hint-placeholder-val="{{ false }}">
@@ -189,7 +198,7 @@ button{font-family:inherit;cursor:pointer}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["log","rest"],"default":"log"},"menu":{"editor":"boolean","default":false},"howto":{"editor":"boolean","default":false},"nonote":{"editor":"boolean","default":false},"trigger":{"editor":"enum","options":["idle","sending","done","failed","unreachable","logged out","not set up","none marked"],"default":"idle"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["log","rest"],"default":"log"},"menu":{"editor":"boolean","default":false},"howto":{"editor":"boolean","default":false},"nonote":{"editor":"boolean","default":false},"trigger":{"editor":"enum","options":["idle","sending","done","failed","unreachable","logged out","not set up","none marked","four buttons"],"default":"idle"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
@@ -253,16 +262,29 @@ class Component extends DCLogic {
       : trigger === 'logged out' ? { text: 'Log in to Home Assistant first', color: c.dim }
       : { text: 'Music controls come with Home Assistant', color: c.dim };
     const said = { sending: ['Sending…', c.dim], done: ['Done', c.fg], failed: ["Can't reach Home Assistant", c.warn] }[trigger];
+    const music = 'M3 6h11M3 11h11M3 16h6M17 17V6l4-1M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z';
+    const bolt = 'M13 3L5 14h6l-1 7 8-11h-6z';
+    const names = trigger === 'four buttons' ? ['Gym playlist', 'Shuffle playlist', 'Lights down', 'Fan on']
+      : trigger === 'none marked' ? ['Shuffle playlist'] : ['Gym playlist', 'Shuffle playlist'];
+    const buttons = names.slice(0, 3).map((name, i) => {
+      const isMusic = trigger !== 'none marked' && i === 0;
+      const hit = i === 0 && said;
+      return {
+        aria: isMusic ? name + ', the workout music' : name,
+        busy: hit && trigger === 'sending' ? 'true' : 'false',
+        border: hit && trigger === 'failed' ? c.warn : c.line,
+        bg: hit && trigger === 'sending' ? c.accentFill : 'none',
+        color: hit && trigger === 'failed' ? c.warn : connected ? c.fg : c.dim,
+        glyph: hit && trigger === 'done' ? 'M5 12l5 5 9-10' : hit && trigger === 'failed' ? 'M12 4l9 16H3zM12 10v4M12 17v.5'
+          : isMusic ? music : bolt
+      };
+    });
     const media = {
       on: available, skip: available ? c.fg : c.off, icon: available ? c.accentText : c.off,
       fill: available ? c.accentFill : 'none', line: available ? c.accent : c.off,
       words: available, message: !available, why,
       first: said ? 'Gym playlist' : 'Midnight City', second: said ? said[0] : 'M83', secondColor: said ? said[1] : c.dim,
-      button: trigger !== 'none marked', busy: trigger === 'sending' ? 'true' : 'false',
-      border: trigger === 'failed' ? c.warn : c.line, bg: trigger === 'sending' ? c.accentFill : 'none',
-      color: trigger === 'failed' ? c.warn : connected ? c.fg : c.dim,
-      glyph: trigger === 'done' ? 'M5 12l5 5 9-10' : trigger === 'failed' ? 'M12 4l9 16H3zM12 10v4M12 17v.5'
-        : 'M3 6h11M3 11h11M3 16h6M17 17V6l4-1M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z'
+      button: buttons.length > 0, buttons
     };
     return {
       media, c, theme, rows, howto, hasNote, noNote: !hasNote, howScroll, howSteps,

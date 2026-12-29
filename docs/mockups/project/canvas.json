@@ -444,6 +444,14 @@
       "x": 4480,
       "y": 1120
     },
+    "SettingsGroup.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Settings: a group (drill-down)",
+      "w": 480,
+      "x": 8400,
+      "y": 1120
+    },
     "Sleep.dc.html": {
       "h": 480,
       "page": "device",
@@ -612,7 +620,8 @@
     "TriggerButtons.dc.html",
     "TriggerEdit.dc.html",
     "NotifyPicker.dc.html",
-    "RestAlarm.dc.html"
+    "RestAlarm.dc.html",
+    "SettingsGroup.dc.html"
   ],
   "pages": [
     {
