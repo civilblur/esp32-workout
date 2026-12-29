@@ -123,10 +123,15 @@ impl Devices {
         store::list(&self.db.lock())
     }
 
-    /// False when there is no such device. Revoking twice keeps the first time; the device's streams close.
-    pub fn revoke(&self, id: i64) -> Result<bool, StoreError> {
+    /// False when there is no such device. `who` is checked again under the lock (spec G2). Revoking twice keeps the
+    /// first time; the device's streams close.
+    pub fn revoke(&self, who: &WebSession, id: i64) -> Result<bool, DeviceError> {
+        let now = self.clock.now_ms();
         let conn = self.db.lock();
-        let revoked = store::revoke(&conn, id, self.clock.now_ms())?;
+        if !who.is_live(&Reader::new(&conn), now)? {
+            return Err(DeviceError::Unauthorized);
+        }
+        let revoked = store::revoke(&conn, id, now)?;
         if revoked {
             self.streams.close_device(id);
         }
@@ -209,7 +214,7 @@ mod tests {
             .streams
             .open(Owner::Device(id + 1), &TestWho::live())
             .unwrap();
-        assert!(f.devices.revoke(id).unwrap());
+        assert!(f.devices.revoke(&who, id).unwrap());
         assert!(
             place
                 .ended
@@ -219,6 +224,27 @@ mod tests {
         assert_eq!(f.streams.open_streams(), 1);
         drop(other);
         assert!(f.devices.authenticate(&token).unwrap().is_none());
-        assert!(!f.devices.revoke(id + 100).unwrap());
+        assert!(!f.devices.revoke(&who, id + 100).unwrap());
+    }
+
+    #[tokio::test]
+    async fn revoke_rechecks_the_session() {
+        let f = fixture();
+        let opened = f
+            .accounts
+            .setup("owner".into(), "secret1".into(), Some("t".repeat(16)), None)
+            .await
+            .unwrap();
+        let who = f.accounts.authenticate(&opened.token).unwrap().unwrap();
+        let (code, _) = f.devices.issue_code(&who).unwrap();
+        let (token, id) = f.devices.pair(&code, "board").unwrap();
+        // The session ends after the request passed auth: the device stays paired.
+        f.accounts.logout(&opened.token).unwrap();
+        assert!(matches!(
+            f.devices.revoke(&who, id),
+            Err(DeviceError::Unauthorized)
+        ));
+        assert!(f.devices.authenticate(&token).unwrap().is_some());
+        assert!(!f.devices.list().unwrap()[0].revoked);
     }
 }

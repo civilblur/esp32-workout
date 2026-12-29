@@ -89,11 +89,16 @@ pub async fn list(
 }
 
 pub async fn revoke(
-    _auth: WebSession,
+    auth: WebSession,
     State(state): State<AppState>,
     PathParam(id): PathParam<i64>,
 ) -> Result<StatusCode, ApiError> {
-    if state.slices.devices.revoke(id)? {
+    if state
+        .slices
+        .devices
+        .revoke(&auth, id)
+        .map_err(device_error)?
+    {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(ApiError::new(
