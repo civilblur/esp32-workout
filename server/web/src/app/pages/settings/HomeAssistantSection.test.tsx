@@ -17,6 +17,7 @@ import {
   status,
   words,
 } from './renderHa.test-helper';
+import { pick } from '../../../../test/select';
 
 const refusal = (http: number, code: string, detail = '') => new ApiError(http, code, detail);
 const field = (name: string) => within(section()).getByLabelText(name);
@@ -42,7 +43,6 @@ test('connected: STATUS, URL, USER NAME, LOG OUT and the lists', async () => {
   expect(within(ha).getByText(words.updated('07:30'))).toBeInTheDocument();
   expect(picker(words.mediaPlayer)).toHaveTextContent('Living room speaker');
   expect(picker(words.notifyAction)).toHaveTextContent('Phone');
-  expect(picker(words.voice)).toHaveTextContent('Piper');
   expect(picker(words.mediaPlayer)).toBeEnabled();
   expect(within(ha).queryByRole('form')).toBeNull();
 });
@@ -56,7 +56,6 @@ test('logged out shows the form; the pickers show the stored names under "log in
   expect(within(section()).getByText(words.logInFirst)).toBeInTheDocument();
   expect(picker(words.mediaPlayer)).toHaveTextContent('Living room speaker');
   expect(picker(words.mediaPlayer)).toBeDisabled();
-  expect(picker(words.voice)).toBeDisabled();
   expect(within(section()).queryByRole('button', { name: words.logOut })).toBeNull();
   expect(within(section()).queryByText(words.updated('07:30'))).toBeNull();
 });
@@ -279,11 +278,12 @@ test('REFERENCE MAX steps by 5 % and saves with the choices; its caption carries
   expect(written()[0]![0]!.data).toMatchObject({ reference_max_pct: 75 });
 });
 
-test('the rest alarm on Home Assistant: OFF, NOTIFY or SPEAKER, its line, and VOICE', async () => {
+test('the rest alarm on Home Assistant: OFF, NOTIFY or SPEAKER and its line; no voice', async () => {
   const { user, written } = await openHa();
   const alarm = within(section()).getByRole('radiogroup', { name: words.restAlarm });
   expect(within(alarm).getByRole('radio', { name: words.restAlarms.speaker })).toBeChecked();
   expect(within(section()).getByText(words.restAlarmSpeaker('Living room speaker'))).toBeInTheDocument();
+  expect(within(section()).queryByText(/voice/i)).toBeNull();
   await user.click(within(alarm).getByRole('radio', { name: words.restAlarms.notify }));
   expect(within(section()).getByText(words.restAlarmNotify('Phone'))).toBeInTheDocument();
   await user.click(saveButton());
@@ -320,7 +320,7 @@ test('UPDATE LISTS fetches every list again', async () => {
   await user.click(screen.getByRole('button', { name: words.updateListsLabel('07:30') }));
   const kinds = vi.mocked(ha.options).mock.calls.map(([kind, refresh]) => `${kind}:${String(refresh)}`);
   expect(kinds.sort()).toEqual(
-    ['action', 'light', 'media_player', 'notify', 'presence', 'tts'].map((kind) => `${kind}:true`),
+    ['action', 'light', 'media_player', 'notify', 'presence'].map((kind) => `${kind}:true`),
   );
 });
 
@@ -372,41 +372,77 @@ test('a status read that fails after an answer says so above what was shown', as
   expect(within(section()).getByRole('button', { name: copy.banner.retry })).toBeInTheDocument();
 });
 
-test('choosing SPEAKER with no voice picks the first voice by name', async () => {
-  const options = vi.fn((kind: string) =>
-    Promise.resolve({
-      options:
-        kind === 'tts'
-          ? [
-              { entity_id: 'tts.zed', name: 'Zed', state: 'unknown' },
-              { entity_id: 'tts.amy', name: 'amy', state: 'unknown' },
-            ]
-          : [],
-      fetched_at_ms: 1,
-    }),
-  );
-  const { user, written } = await openHa({
-    ha: fakeHa({ options }),
-    records: [haRecord({ media_player: chosen.media_player, ha_rest_alarm: 'off' })],
-  });
-  await user.click(screen.getByRole('radio', { name: words.restAlarms.speaker }));
-  expect(picker(words.voice)).toHaveTextContent('amy');
-  expect(within(section()).queryByText(words.pickVoice)).toBeNull();
+test('a stored voice is ignored and kept as it was', async () => {
+  const { user, written } = await openHa();
+  await user.click(screen.getByRole('radio', { name: words.restAlarms.notify }));
   await user.click(saveButton());
   expect(written()[0]![0]!.data).toMatchObject({
-    ha_rest_alarm: 'speaker',
-    ha_rest_alarm_voice: { entity_id: 'tts.amy', name: 'amy' },
+    ha_rest_alarm: 'notify',
+    ha_rest_alarm_voice: { entity_id: 'tts.piper', name: 'Piper' },
   });
 });
 
-test('with no voice to pick, SPEAKER says so in warn', async () => {
-  const options = vi.fn(() => Promise.resolve({ options: [], fetched_at_ms: 1 }));
-  const { user } = await openHa({
-    ha: fakeHa({ options }),
-    records: [haRecord({ media_player: chosen.media_player, ha_rest_alarm: 'off' })],
-  });
-  await user.click(screen.getByRole('radio', { name: words.restAlarms.speaker }));
-  expect(within(section()).getByRole('alert')).toHaveTextContent(words.pickVoice);
+const sendTest = () => within(section()).queryByRole('button', { name: /^Play .* now$/ });
+
+test('SEND TEST plays REST ALARM\'s sound (as edited) on the media player through the server', async () => {
+  let answer: () => void = () => {};
+  const restAlarmTest = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+  const { user } = await openHa({ ha: fakeHa({ restAlarmTest }) });
+  const test = sendTest();
+  expect(test).toHaveAccessibleName(words.sendTestLabel('Chime', 'Living room speaker'));
+  expect(test).toHaveTextContent(words.sendTest);
+  // TRAINING's choices as edited, not yet saved: Triple beep for 30 s.
+  await pick(user, screen.getByRole('combobox', { name: copy.settings.restAlarm }), 'Triple beep');
+  await pick(user, screen.getByRole('combobox', { name: copy.settings.alarmStopsAfter }), '30 s');
+  await user.click(sendTest()!);
+  expect(restAlarmTest).toHaveBeenCalledWith({ entity_id: 'media_player.living_room', sound: 'triple_beep', seconds: 30 });
+  await act(async () => answer());
+  expect(within(section()).getByText(words.testSent('Living room speaker'))).toBeInTheDocument();
+});
+
+test.each([
+  [refusal(502, 'ha_refused', 'Bad Request'), words.testNotRun, true],
+  [refusal(503, 'ha_unreachable'), words.cantReach, true],
+  [refusal(409, 'no_public_url'), words.testNoPublicUrl, true],
+  [refusal(429, 'rate_limited'), words.testTooSoon, false],
+  [refusal(409, 'ha_logged_out'), words.logInFirst, false],
+])('SEND TEST refused (%s) says why', async (error, text, warn) => {
+  const restAlarmTest = vi.fn(() => Promise.reject(error));
+  const { user } = await openHa({ ha: fakeHa({ restAlarmTest }) });
+  await user.click(sendTest()!);
+  const line = within(section()).getByText(text);
+  if (warn) expect(line.closest('[role="alert"]')).not.toBeNull();
+  else expect(line.closest('[role="alert"]')).toBeNull();
+});
+
+test('no SEND TEST while something is missing; the line says what', async () => {
+  // REST ALARM Off: no sound to play.
+  const { user } = await openHa();
+  await pick(user, screen.getByRole('combobox', { name: copy.settings.restAlarm }), 'Off');
+  expect(within(section()).getByRole('alert')).toHaveTextContent(words.pickSound);
+  expect(sendTest()).toBeNull();
+  cleanup();
+  // No media player.
+  await openHa({ records: [haRecord({ ha_rest_alarm: 'speaker' })] });
+  expect(within(section()).getByRole('alert')).toHaveTextContent(words.pickPlayer);
+  expect(sendTest()).toBeNull();
+  cleanup();
+  // Not connected.
+  await openHa({ ha: fakeHa({ status: () => Promise.resolve(status({ status: 'unreachable' })) }) });
+  expect(within(section()).getByText(words.restAlarmNotConnected)).toBeInTheDocument();
+  expect(sendTest()).toBeNull();
+  cleanup();
+  // NOTIFY: the device's SEND TEST only.
+  await openHa({ records: [haRecord({ ...chosen, ha_rest_alarm: 'notify' })] });
+  expect(sendTest()).toBeNull();
+});
+
+test('a change after SEND TEST hides its answer', async () => {
+  const { user } = await openHa();
+  await user.click(sendTest()!);
+  expect(within(section()).getByText(words.testSent('Living room speaker'))).toBeInTheDocument();
+  await pick(user, screen.getByRole('combobox', { name: copy.settings.restAlarm }), 'Bell');
+  expect(within(section()).queryByText(words.testSent('Living room speaker'))).toBeNull();
 });
 
 test('NONE stays pickable while a list failed, so a stored choice can be cleared', async () => {

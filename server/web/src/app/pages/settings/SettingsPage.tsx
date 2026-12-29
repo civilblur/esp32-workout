@@ -145,6 +145,7 @@ export function SettingsPage({ username }: { username: string }) {
               onChange={setHaChange}
               triggers={triggers}
               onTriggersChange={setTriggers}
+              training={draft}
             />
           </SbBox>
           <SbBox direction="column" gap="lg" className="min-w-0 grow basis-[20rem]">

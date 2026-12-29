@@ -9,6 +9,7 @@ pub mod ids;
 pub mod pairing;
 pub mod protocol;
 pub mod seed;
+pub mod sounds;
 pub mod stats;
 pub mod store;
 pub mod stream_hub;

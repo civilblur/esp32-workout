@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "entity_picker_opening.h"
+#include "history/model/training_settings.h"
 #include "home_assistant/ui/ha_settings_views.h"
 #include "settings/ui/settings_view.h"
 
@@ -67,9 +68,13 @@ std::string RestAlarmController::make_message() const {
 }
 
 home_assistant::RestAlarmView RestAlarmController::make_view() {
+  const history::TrainingSettings& training = ports_.training.get_state().settings;
   home_assistant::RestAlarmView view = home_assistant::make_rest_alarm_view(
       {.settings = ha_settings_.get_settings(),
        .status = ports_.home_assistant.get_status(),
+       .has_server = ports_.sync.get_server_address().has_value(),
+       .rest_alarm = history::get_rest_alarm(training),
+       .stop_s = training.rest_alarm_stop_s,
        .message = make_message(),
        .test = test_,
        .test_error = test_error_,
@@ -85,7 +90,6 @@ home_assistant::RestAlarmView RestAlarmController::make_view() {
     if (alive.expired()) return;
     post([this, choice] { choose(choice); })();
   };
-  view.on_voice = post([this] { open_voice_picker(); });
   view.on_pick = post([this] { open_pick(); });
   view.on_test = post([this] { send_test(); });
   return view;
@@ -119,25 +123,6 @@ void RestAlarmController::choose(int32_t choice) {
          alarm == HaRestAlarm::speaker  ? "rest alarm: speaker"
          : alarm == HaRestAlarm::notify ? "rest alarm: notify"
                                         : "rest alarm: off");
-  if (alarm == HaRestAlarm::speaker && !ha_settings_.get_settings().ha_rest_alarm_voice) pick_first_voice();
-}
-
-// Home Assistant usually has one voice: Speaker takes the first by name, so it works without a step (UX finding 8).
-void RestAlarmController::pick_first_voice() {
-  if (ports_.home_assistant.get_status() != home_assistant::HaStatus::connected) return;
-  picker_source_.fetch(home_assistant::make_voice_picker_spec(),
-                       [this, alive = std::weak_ptr<bool>(alive_)](
-                           shared::Result<std::vector<home_assistant::EntityOption>> result) {
-                         if (alive.expired() || !result || result->empty()) return;
-                         auto first = std::make_shared<home_assistant::EntityOption>(result->front());
-                         ports_.scheduler.post_job([this, alive, first] {
-                           if (alive.expired()) return;
-                           const HaSettings now = ha_settings_.get_settings();
-                           if (now.ha_rest_alarm != HaRestAlarm::speaker || now.ha_rest_alarm_voice) return;
-                           change([first](HaSettings& settings) { settings.ha_rest_alarm_voice = *first; },
-                                  "rest alarm: voice set");
-                         });
-                       });
 }
 
 void RestAlarmController::open_picker(const home_assistant::PickerSpec& spec, std::optional<std::string> selected_id,
@@ -152,20 +137,15 @@ void RestAlarmController::open_picker(const home_assistant::PickerSpec& spec, st
                     spec, std::move(selected_id), std::move(on_pick));
 }
 
-void RestAlarmController::open_voice_picker() {
-  const std::optional<home_assistant::EntityOption> voice = ha_settings_.get_settings().ha_rest_alarm_voice;
-  std::optional<std::string> selected;
-  if (voice) selected = std::string(voice->entity_id);
-  open_picker(home_assistant::make_voice_picker_spec(), std::move(selected),
-              [this](std::optional<home_assistant::EntityOption> option) {
-                change([&option](HaSettings& settings) { settings.ha_rest_alarm_voice = std::move(option); },
-                       "rest alarm: voice set");
-              });
-}
-
-// The Settings rows' own pickers, picked on purpose here: the same record fields MUSIC and the reminders use.
+// The Settings rows' own pickers, picked on purpose here: the same record fields MUSIC and the reminders use. With no
+// server, PAIR WITH SERVER: the Server page.
 void RestAlarmController::open_pick() {
   const HaSettings settings = ha_settings_.get_settings();
+  if (settings.ha_rest_alarm == HaRestAlarm::speaker && settings.media_player &&
+      !ports_.sync.get_server_address().has_value()) {
+    if (hooks_.open_server) hooks_.open_server();
+    return;
+  }
   if (settings.ha_rest_alarm == HaRestAlarm::notify && !settings.notify_action) {
     open_picker(home_assistant::make_notify_picker_spec(), std::nullopt,
                 [this](std::optional<home_assistant::EntityOption> option) {
@@ -188,8 +168,10 @@ void RestAlarmController::send_test() {
   test_ = RestAlarmTest::sending;
   const uint32_t count = ++test_count_;
   log("rest alarm: test");
+  const history::TrainingSettings& training = ports_.training.get_state().settings;
   ports_.rest_alarm->send_test(
-      ha_settings_.get_settings(), make_message(), ports_.training.get_state().settings.rest_alarm_stop_s,
+      ha_settings_.get_settings(),
+      {.message = make_message(), .rest_alarm = history::get_rest_alarm(training), .stop_s = training.rest_alarm_stop_s},
       [this, alive = std::weak_ptr<bool>(alive_), count](shared::Result<void> result) {
         if (alive.expired()) return;
         post([this, count, result] {

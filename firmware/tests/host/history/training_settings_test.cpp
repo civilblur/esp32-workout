@@ -2,6 +2,9 @@
 
 #include <doctest/doctest.h>
 
+#include <utility>
+#include <vector>
+
 #include "record_test_support.h"
 
 using test_support::read_fixture;
@@ -28,6 +31,7 @@ TEST_CASE("training_settings.rest_alarm_stop_s_round_trips") {
   REQUIRE(settings.has_value());
   CHECK(settings->rest_alarm_stop_s == 30);
   CHECK(settings->other_keys == R"({"rest_alarm":"bell"})");  // the web's sound, kept
+  CHECK(history::get_rest_alarm(*settings) == "bell");
   for (const int32_t stop_s : history::kRestAlarmStopValues) {
     CAPTURE(stop_s);
     history::TrainingSettings values = *settings;
@@ -37,6 +41,21 @@ TEST_CASE("training_settings.rest_alarm_stop_s_round_trips") {
     CHECK(again->rest_alarm_stop_s == stop_s);
     CHECK(again->other_keys == R"({"rest_alarm":"bell"})");
   }
+}
+
+TEST_CASE("training_settings.rest_alarm_reads_as_stored") {
+  for (const auto& [data, want] : std::vector<std::pair<const char*, const char*>>{
+           {R"({"weekly_target":2,"rest_alarm":"triple_beep"})", "triple_beep"},
+           {R"({"weekly_target":2,"rest_alarm":"off"})", "off"},
+           {R"({"weekly_target":2,"rest_alarm":"gong"})", "gong"},
+           {R"({"weekly_target":2,"rest_alarm":3})", ""},
+           {R"({"weekly_target":2})", ""}}) {
+    CAPTURE(data);
+    const auto settings = history::decode_settings(with_data(read_fixture("settings"), data));
+    REQUIRE(settings.has_value());
+    CHECK(history::get_rest_alarm(*settings) == want);
+  }
+  CHECK(history::get_rest_alarm(history::TrainingSettings{}).empty());
 }
 
 TEST_CASE("training_settings.an_unknown_rest_alarm_stop_reads_10") {

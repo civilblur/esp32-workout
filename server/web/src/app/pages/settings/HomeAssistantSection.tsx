@@ -3,9 +3,10 @@
  * app only; the device keeps its own), then the choices: the `ha_settings` record and the trigger buttons, edited
  * under the page's SAVE like TRAINING (one save point per page). The lists come through the server's login.
  */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { SbBox, SbButton, SbCard, SbSegmented, SbStepper, SbText } from '../../../ds';
+import { ApiError } from '../../../api/client';
 import type { HaOption } from '../../../api/types';
 import {
   applyHaChange,
@@ -14,7 +15,13 @@ import {
   type HaSettingsChange,
   type TriggerEdit,
 } from '../../../model/haSettings';
-import { HA_REST_ALARMS, type HaRestAlarm, type HaSettings } from '../../../model/records';
+import {
+  HA_REST_ALARMS,
+  type HaRestAlarm,
+  type HaSettings,
+  type RestAlarm as RestAlarmSound,
+  type TrainingSettings,
+} from '../../../model/records';
 import { useSnapshot } from '../../../model/ReplicaProvider';
 import { copy } from '../../copy';
 import { formatTime } from '../../dates';
@@ -22,7 +29,8 @@ import { Warning } from '../../ServerBanner';
 import { HaLogin } from './HaLogin';
 import { HaPicker } from './HaPicker';
 import { TriggerButtonsEditor } from './TriggerButtonsEditor';
-import { useHaLists, type HaLists } from './useHaLists';
+import { useHaLists } from './useHaLists';
+import { useHaApi } from '../../context';
 import { useHaStatus } from '../../haStatus';
 import { hrefOf, useHash } from '../../router';
 
@@ -52,10 +60,19 @@ export interface HomeAssistantSectionProps {
   onChange: (change: HaSettingsChange) => void;
   triggers: TriggerEdit;
   onTriggersChange: (edit: TriggerEdit) => void;
+  /** TRAINING's REST ALARM and ALARM STOPS AFTER as edited (the Speaker plays that sound that long); none: as saved. */
+  training?: Pick<TrainingSettings, 'restAlarm' | 'restAlarmStopS'>;
   className?: string;
 }
 
-export function HomeAssistantSection({ change, onChange, triggers, onTriggersChange, className }: HomeAssistantSectionProps) {
+export function HomeAssistantSection({
+  change,
+  onChange,
+  triggers,
+  onTriggersChange,
+  training,
+  className,
+}: HomeAssistantSectionProps) {
   const snapshot = useSnapshot();
   const status = useHaStatus();
   useScrolledToOnArrival();
@@ -136,7 +153,7 @@ export function HomeAssistantSection({ change, onChange, triggers, onTriggersCha
             </SbBox>
             {picker(words.presenceSensor, 'presence', 'presenceSensor')}
           </SbBox>
-          <RestAlarm draft={draft} set={set} lists={lists} on={connected} />
+          <RestAlarm draft={draft} set={set} training={training ?? snapshot.settings} on={connected} />
         </SbBox>
         <TriggerButtonsEditor
           edit={triggers}
@@ -158,7 +175,7 @@ const alarmOptions = HA_REST_ALARMS.map((value) => ({ value, label: words.restAl
  * What the line under REST ALARM ON HOME ASSISTANT says, and whether it is what is missing (warn). Not connected,
  * NOTIFY and SPEAKER send nothing, and their pickers are off: it says that instead.
  */
-function alarmLine(draft: HaSettings, connected: boolean): { text: string; warn: boolean } {
+function alarmLine(draft: HaSettings, sound: RestAlarmSound, connected: boolean): { text: string; warn: boolean } {
   if (draft.haRestAlarm !== 'off' && !connected) return { text: words.restAlarmNotConnected, warn: false };
   if (draft.haRestAlarm === 'notify') {
     return draft.notifyAction
@@ -167,34 +184,69 @@ function alarmLine(draft: HaSettings, connected: boolean): { text: string; warn:
   }
   if (draft.haRestAlarm === 'speaker') {
     if (!draft.mediaPlayer) return { text: words.pickPlayer, warn: true };
-    if (!draft.haRestAlarmVoice) return { text: words.pickVoice, warn: true };
+    if (sound === 'off') return { text: words.pickSound, warn: true };
     return { text: words.restAlarmSpeaker(draft.mediaPlayer.name), warn: false };
   }
   return { text: words.restAlarmOff, warn: false };
 }
 
+/** The longest ring, for Never (ALARM STOPS AFTER): the server's sound files ring 1–30 s. */
+const LONGEST_RING_S = 30;
+
+/** SEND TEST's answer, for the choices it was sent with (`key`): a change since hides it. */
+type TestSaid = { key: string; text: string; warn: boolean };
+
+/** What SEND TEST says when the server refused it. */
+function testFailure(error: unknown): { text: string; warn: boolean } {
+  const code = error instanceof ApiError ? error.code : 'offline';
+  if (code === 'ha_logged_out') return { text: words.logInFirst, warn: false };
+  if (code === 'ha_unreachable') return { text: words.cantReach, warn: true };
+  if (code === 'rate_limited') return { text: words.testTooSoon, warn: false };
+  if (code === 'no_public_url') return { text: words.testNoPublicUrl, warn: true };
+  if (code === 'offline') return { text: copy.mediaBar.serverAway, warn: true };
+  return { text: words.testNotRun, warn: true };
+}
+
 /**
  * REST ALARM ON HOME ASSISTANT (plan 6c's `ha_rest_alarm`, GLOSSARY "Rest alarm on Home Assistant"): what Home
- * Assistant does when a rest on the device runs out; VOICE only with SPEAKER. Not TRAINING's REST ALARM.
+ * Assistant does when a rest on the device runs out. SPEAKER plays TRAINING's REST ALARM sound on the MEDIA PLAYER;
+ * SEND TEST plays it there now, through the server's login (the choices as edited, saved or not).
  */
 function RestAlarm({
   draft,
   set,
-  lists,
+  training,
   on,
 }: {
   draft: HaSettings;
   set: (change: HaSettingsChange) => void;
-  lists: HaLists;
+  training: Pick<TrainingSettings, 'restAlarm' | 'restAlarmStopS'>;
   on: boolean;
 }) {
-  const line = alarmLine(draft, on);
-  // GLOSSARY "Voice": choosing Speaker with none picks the first by name (when the list can be read).
-  const firstVoice = (alarm: HaRestAlarm): HaSettingsChange => {
-    const voices = lists.lists.tts;
-    if (alarm !== 'speaker' || draft.haRestAlarmVoice || !on || voices.phase !== 'loaded') return {};
-    const first = [...voices.options].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))[0];
-    return first ? { haRestAlarmVoice: { entityId: first.entity_id, name: first.name } } : {};
+  const ha = useHaApi();
+  const [sendingKey, setSendingKey] = useState<string | null>(null);
+  const [said, setSaid] = useState<TestSaid | null>(null);
+  const sound = training.restAlarm;
+  const line = alarmLine(draft, sound, on);
+  const player = draft.mediaPlayer;
+  const canTest = draft.haRestAlarm === 'speaker' && on && !line.warn && player !== null && sound !== 'off';
+  const testKey = `${draft.haRestAlarm} ${player?.entityId ?? ''} ${sound} ${training.restAlarmStopS} ${on}`;
+  const sending = sendingKey === testKey;
+  const shown = said?.key === testKey ? said : null;
+  const sendTest = () => {
+    if (!player || sound === 'off') return;
+    const key = testKey;
+    setSendingKey(key);
+    setSaid(null);
+    const seconds = training.restAlarmStopS > 0 ? training.restAlarmStopS : LONGEST_RING_S;
+    const done = (answer: Omit<TestSaid, 'key'>) => {
+      setSendingKey((now) => (now === key ? null : now));
+      setSaid({ key, ...answer });
+    };
+    ha.restAlarmTest({ entity_id: player.entityId, sound, seconds }).then(
+      () => done({ text: words.testSent(player.name), warn: false }),
+      (error: unknown) => done(testFailure(error)),
+    );
   };
   return (
     <SbBox className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] items-start gap-sb-lg">
@@ -207,7 +259,7 @@ function RestAlarm({
           width="full"
           value={draft.haRestAlarm}
           options={alarmOptions}
-          onValueChange={(haRestAlarm) => set({ haRestAlarm, ...firstVoice(haRestAlarm) })}
+          onValueChange={(haRestAlarm) => set({ haRestAlarm })}
         />
         {line.warn ? (
           <Warning>{line.text}</Warning>
@@ -217,16 +269,23 @@ function RestAlarm({
           </SbText>
         )}
       </SbBox>
-      {draft.haRestAlarm === 'speaker' && (
-        <HaPicker
-          label={words.voice}
-          kind="tts"
-          value={draft.haRestAlarmVoice}
-          onChange={(haRestAlarmVoice) => set({ haRestAlarmVoice })}
-          list={lists.lists.tts}
-          on={on}
-          onRetry={() => lists.reload('tts')}
-        />
+      {canTest && player && (
+        <SbBox direction="column" gap="2xs" align="start">
+          <SbButton
+            label={words.sendTest}
+            ariaLabel={words.sendTestLabel(copy.settings.alarms[sound], player.name)}
+            loading={sending}
+            onClick={sendTest}
+          />
+          {shown &&
+            (shown.warn ? (
+              <Warning>{shown.text}</Warning>
+            ) : (
+              <SbText variant="body" tone="description" aria-live="polite">
+                {shown.text}
+              </SbText>
+            ))}
+        </SbBox>
       )}
     </SbBox>
   );

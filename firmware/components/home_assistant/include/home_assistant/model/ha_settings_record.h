@@ -28,7 +28,8 @@ struct HaSettings {
   HaRestAlarm ha_rest_alarm = HaRestAlarm::off;     // "off", "notify", "speaker"
   // Another text (a later web's): reads off, written back as it was until this device changes the choice.
   std::optional<std::string> unknown_ha_rest_alarm;
-  std::optional<EntityOption> ha_rest_alarm_voice;  // a tts entity (GLOSSARY "Voice")
+  // Other keys, kept as they were: an older record's `ha_rest_alarm_voice` (the Speaker spoke until 2026-12-28; it
+  // plays the rest alarm sound now) is ignored and written back.
   std::string other_keys = "{}";
 
   // Of an entity only the id and name count: a picker's option also carries a state, which the record does not keep.

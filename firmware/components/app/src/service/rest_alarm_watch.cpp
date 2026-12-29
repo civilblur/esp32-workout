@@ -48,8 +48,11 @@ void RestAlarmWatch::check() {
   if (ports_.log) ports_.log("rest alarm: the rest ran out");
   // Past the routine's last planned set, the speaker or the phone would name a set the routine doesn't have.
   if (ports_.sender == nullptr || !rest->has_next) return;
-  ports_.sender->on_rest_over(key, late_ms, home_assistant::read_ha_settings(state.ha_settings),
-                              home_assistant::make_rest_alarm_message(rest->exercise_name, rest->set_number), stop_s);
+  ports_.sender->on_rest_over(
+      key, late_ms, home_assistant::read_ha_settings(state.ha_settings),
+      {.message = home_assistant::make_rest_alarm_message(rest->exercise_name, rest->set_number),
+       .rest_alarm = history::get_rest_alarm(state.settings),
+       .stop_s = stop_s});
 }
 
 }  // namespace app

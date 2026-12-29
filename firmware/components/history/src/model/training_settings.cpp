@@ -4,6 +4,7 @@
 
 #include "journal/model/record_data.h"
 #include "journal/model/seed_records.h"
+#include "shared/model/json.h"
 
 namespace history {
 
@@ -15,6 +16,12 @@ std::string encode_settings_data(const TrainingSettings& settings) {
   data.add_int("session_gap_min", settings.session_gap_min);
   data.add_int("rest_alarm_stop_s", settings.unknown_rest_alarm_stop_s.value_or(settings.rest_alarm_stop_s));
   return data.finish(settings.other_keys);
+}
+
+std::string get_rest_alarm(const TrainingSettings& settings) {
+  const auto root = shared::parse_json(settings.other_keys);
+  if (!root) return {};
+  return shared::get_json_string(root->get(), "rest_alarm").value_or(std::string());
 }
 
 shared::Result<TrainingSettings> decode_settings(const journal::Record& record) {

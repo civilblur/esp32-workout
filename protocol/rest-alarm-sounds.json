@@ -1,0 +1,20 @@
+{
+  "ring_gap_s": 0.8,
+  "faint": 0.001,
+  "sounds": {
+    "chime": [{ "wave": "sine", "hz": 1046.5, "at": 0, "lasts": 1.2, "gain": 0.3, "fade": true }],
+    "pulse": [
+      { "wave": "triangle", "hz": 660, "at": 0, "lasts": 0.15, "gain": 0.25 },
+      { "wave": "triangle", "hz": 660, "at": 0.3, "lasts": 0.15, "gain": 0.25 }
+    ],
+    "bell": [
+      { "wave": "sine", "hz": 523.25, "at": 0, "lasts": 2, "gain": 0.3, "fade": true },
+      { "wave": "sine", "hz": 1318.5, "at": 0, "lasts": 2, "gain": 0.15, "fade": true }
+    ],
+    "triple_beep": [
+      { "wave": "square", "hz": 880, "at": 0, "lasts": 0.1, "gain": 0.15 },
+      { "wave": "square", "hz": 880, "at": 0.2, "lasts": 0.1, "gain": 0.15 },
+      { "wave": "square", "hz": 880, "at": 0.4, "lasts": 0.1, "gain": 0.15 }
+    ]
+  }
+}

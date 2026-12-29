@@ -53,7 +53,6 @@ const LISTS: Record<HaOptionKind, HaOption[]> = {
   light: [option('light.living_room', 'Living room lights', 'on')],
   presence: [option('binary_sensor.living_room', 'Living room presence', 'off')],
   notify: [option('notify.mobile_app_phone', 'mobile_app_phone', null), option('notify.notify', 'notify', null)],
-  tts: [option('tts.piper', 'Piper', 'unknown')],
   action: [
     option('script.shuffle', 'Shuffle playlist', 'off'),
     option('script.workout', 'Workout playlist', 'off'),
@@ -113,6 +112,8 @@ class FakeHa {
   /** Answers held back until let go: LOGGING IN…, a trigger tap's Sending…, TRYING…. */
   hold: { login?: Promise<void>; act?: Promise<void>; retry?: Promise<void> } = {};
   retries = 0;
+  /** The bodies of SEND TEST (`POST /api/v1/ha/rest-alarm-test`). */
+  restAlarmTests: Record<string, unknown>[] = [];
   private frames: { status: HaStatus; state: unknown } = { status: 'connected', state: midnightCity('playing') };
   private socket: WebSocketRoute | null = null;
 
@@ -146,6 +147,9 @@ class FakeHa {
           case '/api/v1/ha/actions':
             await this.hold.act;
             return answer(this.act);
+          case '/api/v1/ha/rest-alarm-test':
+            this.restAlarmTests.push(route.request().postDataJSON() as Record<string, unknown>);
+            return answer({ status: 204 });
           default:
             return answer({ status: 404, body: { error: 'not_found' } });
         }
@@ -492,6 +496,10 @@ test.describe('Settings → HOME ASSISTANT', () => {
     const alarm = section(page).getByRole('radiogroup', { name: words.restAlarm });
     await scrollTo(alarm);
     await expect(section(page).getByText(words.restAlarmSpeaker(PLAYER.name))).toBeVisible();
+    // SEND TEST: TRAINING's sound on the media player, through the server.
+    await section(page).getByRole('button', { name: words.sendTestLabel('Chime', PLAYER.name) }).click();
+    await expect(section(page).getByText(words.testSent(PLAYER.name))).toBeVisible();
+    expect(ha.restAlarmTests).toEqual([{ entity_id: PLAYER.entity_id, sound: 'chime', seconds: 10 }]);
     await shot(page, 'settings', 'rest-alarm-speaker');
   });
 

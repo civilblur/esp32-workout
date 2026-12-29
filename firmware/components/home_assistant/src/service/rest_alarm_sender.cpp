@@ -21,19 +21,18 @@ void RestAlarmSender::write_log(std::string_view line) const {
 }
 
 void RestAlarmSender::on_rest_over(std::string_view rest_key, int64_t late_ms, const HaSettings& settings,
-                                   std::string_view message, int32_t stop_s) {
+                                   const RestAlarmCall& call) {
   if (settings.ha_rest_alarm == HaRestAlarm::off || rest_key == last_rest_key_) return;
   last_rest_key_ = std::string(rest_key);  // seen: sent now or never
   if (late_ms > kRestAlarmLateMs) return;
-  send(settings, message, stop_s, {});
+  send(settings, call, {});
 }
 
-void RestAlarmSender::send_test(const HaSettings& settings, std::string_view message, int32_t stop_s,
-                                Done on_done) {
-  send(settings, message, stop_s, std::move(on_done));
+void RestAlarmSender::send_test(const HaSettings& settings, const RestAlarmCall& call, Done on_done) {
+  send(settings, call, std::move(on_done));
 }
 
-void RestAlarmSender::send(const HaSettings& settings, std::string_view message, int32_t stop_s, Done on_done) {
+void RestAlarmSender::send(const HaSettings& settings, const RestAlarmCall& call, Done on_done) {
   // on_done once: the first of the answer and the time limit takes it; a late answer is dropped.
   auto waiting = std::make_shared<Done>(std::move(on_done));
   auto is_open = std::make_shared<bool>(true);
@@ -46,7 +45,9 @@ void RestAlarmSender::send(const HaSettings& settings, std::string_view message,
     return finish(std::unexpected(status == HaStatus::logged_out ? shared::Error::auth_rejected
                                                                  : shared::Error::network_unreachable));
   }
-  if (get_rest_alarm_missing(settings) != RestAlarmMissing::none || settings.ha_rest_alarm == HaRestAlarm::off) {
+  const std::string server_url = get_server_url ? get_server_url() : std::string();
+  if (get_rest_alarm_missing(settings, !server_url.empty(), call.rest_alarm) != RestAlarmMissing::none ||
+      settings.ha_rest_alarm == HaRestAlarm::off) {
     return finish(std::unexpected(shared::Error::not_found));
   }
   const bool is_speaker = settings.ha_rest_alarm == HaRestAlarm::speaker;
@@ -57,21 +58,33 @@ void RestAlarmSender::send(const HaSettings& settings, std::string_view message,
   if (is_speaker) {
     player_id = settings.media_player->entity_id;
     path = std::string(kPlayMediaPath);
-    body = encode_announce_body(player_id, encode_tts_media_id(settings.ha_rest_alarm_voice->entity_id, message));
+    body = encode_announce_body(
+        player_id, make_sound_url(server_url, get_speaker_sound(call.rest_alarm), get_ring_seconds(call.stop_s)));
   } else {
     const std::string service = get_notify_service(settings.notify_action);
     if (service.empty()) return finish(std::unexpected(shared::Error::input_invalid));
     path = std::string(kNotifyPath) + service;
-    body = encode_notify_body(message);
+    body = encode_notify_body(call.message);
     log_path = std::string(kNotifyLoggedPath);  // the service's name is the owner's phone
   }
   if (body.empty()) return finish(std::unexpected(shared::Error::storage_failed));
   const std::string_view kind = is_speaker ? "speaker" : "notify";
+  // Every send moves the generation on: a stop for an older one (its timer, a late answer) never stops this one.
+  const uint32_t generation = ++stop_generation_;
   connection_.post_resource(
       std::move(path), std::move(body),
-      [this, alive = std::weak_ptr<bool>(alive_), finish, is_open, kind, player_id,
-       stop_s](shared::Result<std::vector<uint8_t>> reply) {
-        if (alive.expired() || !*is_open) return;
+      [this, alive = std::weak_ptr<bool>(alive_), finish, is_open, kind, player_id, generation,
+       stop_s = call.stop_s](shared::Result<std::vector<uint8_t>> reply) {
+        if (alive.expired()) return;
+        // Dropped at kRestAlarmAnswerMs, but HaConnection can't cancel a request: a sound Home Assistant started late
+        // is stopped at once (a late alarm is useless), if the player still plays it.
+        if (!*is_open) {
+          // Only while no newer alarm or test went since: its sound is not this one's to stop.
+          if (reply && !player_id.empty() && generation == stop_generation_) {
+            stop_sound(player_id, "rest alarm: late, sound stopped");
+          }
+          return;
+        }
         if (!reply) {
           write_log("rest alarm: " + std::string(kind) + " not sent (" + std::string(shared::to_error_name(reply.error())) +
                     ")");
@@ -91,23 +104,40 @@ void RestAlarmSender::send(const HaSettings& settings, std::string_view message,
   }
 }
 
-// Alarm stops after: counted from the announcement's start (Home Assistant's answer).
+// Alarm stops after: counted from the sound's start (Home Assistant's answer). The file ends by itself then; this stops
+// a player still on it (one that buffered late, or plays it again). A tap on the board while it rings stops it sooner,
+// as every rest alarm; checked every kRingCheckMs, a touch within kTapGraceMs of the start not counted (the finger of
+// SEND TEST, a set being logged as the rest ran out).
 void RestAlarmSender::post_stop(std::string player_id, int32_t stop_s) {
   const uint32_t generation = ++stop_generation_;
-  if (stop_s <= 0) return;  // Never: a tap on the player, or the message's own end
+  const int64_t stop_ms = stop_s > 0 ? int64_t{stop_s} * 1000 : 0;  // 0: Never, the file's own end
+  const int64_t ring_ms = int64_t{get_ring_seconds(stop_s)} * 1000;
+  if (stop_ms == 0 && !get_touch_idle_ms) return;
+  check_ring(std::make_shared<const std::string>(std::move(player_id)), generation, kRingCheckMs, stop_ms, ring_ms);
+}
+
+void RestAlarmSender::check_ring(std::shared_ptr<const std::string> player_id, uint32_t generation, int64_t at_ms,
+                                 int64_t stop_ms, int64_t ring_ms) {
   scheduler_.post_delayed_job(
-      static_cast<uint32_t>(stop_s) * 1000U,
-      [this, alive = std::weak_ptr<bool>(alive_), generation, player_id = std::move(player_id)] {
+      kRingCheckMs, [this, alive = std::weak_ptr<bool>(alive_), player_id, generation, at_ms, stop_ms, ring_ms] {
         if (alive.expired() || generation != stop_generation_) return;
-        if (connection_.get_status() != HaStatus::connected) return;  // nothing waits for a connect
-        const std::string content_id = get_player_content_id ? get_player_content_id() : std::string();
-        if (!is_announcement_id(content_id)) return;  // over: the music (or nothing) plays, and is left alone
-        std::string body = encode_entity_body(player_id);
-        if (body.empty()) return;
-        write_log("rest alarm: announcement stopped");
-        connection_.post_resource(std::string(kMediaStopPath), std::move(body),
-                                  [](shared::Result<std::vector<uint8_t>>) {});
+        const bool is_tapped = get_touch_idle_ms && get_touch_idle_ms() + kTapGraceMs < at_ms;
+        const bool is_over = stop_ms > 0 && at_ms >= stop_ms;
+        if (is_tapped || is_over) {
+          return stop_sound(*player_id, is_tapped ? "rest alarm: sound stopped by a tap" : "rest alarm: sound stopped");
+        }
+        if (at_ms < ring_ms) check_ring(player_id, generation, at_ms + kRingCheckMs, stop_ms, ring_ms);
       });
+}
+
+void RestAlarmSender::stop_sound(const std::string& player_id, std::string_view line) {
+  if (connection_.get_status() != HaStatus::connected) return;  // nothing waits for a connect
+  const std::string content_id = get_player_content_id ? get_player_content_id() : std::string();
+  if (!is_announcement_id(content_id)) return;  // over: the music (or nothing) plays, and is left alone
+  std::string body = encode_entity_body(player_id);
+  if (body.empty()) return;
+  write_log(line);
+  connection_.post_resource(std::string(kMediaStopPath), std::move(body), [](shared::Result<std::vector<uint8_t>>) {});
 }
 
 }  // namespace home_assistant

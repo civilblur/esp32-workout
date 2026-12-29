@@ -5,7 +5,10 @@
 //! - `media_player.*`: `play_pause` → `media_play_pause`, `next` → `media_next_track`, `previous` →
 //!   `media_previous_track`, `volume` → `volume_set` with `volume_level` = `volume_pct` / 100;
 //! - `script.*` → `script.turn_on`, `scene.*` → `scene.turn_on`, `automation.*` → `automation.trigger`,
-//!   `button.*` → `button.press`, `input_button.*` → `input_button.press` (the device's trigger buttons, spec 6c).
+//!   `button.*` → `button.press`, `input_button.*` → `input_button.press` (the device's trigger buttons, spec 6c);
+//! - SEND TEST of the Speaker rest alarm (`POST /api/v1/ha/rest-alarm-test`): `media_player.*` →
+//!   `media_player.play_media` of this server's own rest alarm sound (`/api/v1/sounds/…`) and nothing else, as an
+//!   announcement.
 
 use crate::ha::client::{ServiceCall, entity_domain};
 use serde::Deserialize;
@@ -92,5 +95,40 @@ pub fn to_service_call(action: &WebAction) -> Result<ServiceCall, ActionError> {
         service: service.into(),
         entity_id: entity_id.clone(),
         data,
+    })
+}
+
+/// A body of `POST /api/v1/ha/rest-alarm-test`: the media player, the sound and how long it rings (the page's choices,
+/// saved or not).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct RestAlarmTest {
+    pub entity_id: String,
+    pub sound: String,
+    pub seconds: u32,
+}
+
+/// The Speaker rest alarm's play_media of the sound at `base_url` (`WORKOUTD_PUBLIC_URL`, checked at start by
+/// `config::parse_public_url`; never the request's Host), as the device sends it. The URL is built from the fixed
+/// sound name and the number, never from the body's text.
+pub fn rest_alarm_test_call(
+    test: &RestAlarmTest,
+    base_url: &str,
+) -> Result<ServiceCall, ActionError> {
+    if entity_domain(&test.entity_id) != Some("media_player") {
+        return Err(ActionError::NotAllowed);
+    }
+    // A fixed name (`sounds::SOUND_NAMES`), never the body's text.
+    let sound = crate::sounds::sound_name(&test.sound).ok_or(ActionError::BadAction(
+        "sound is chime, pulse, bell or triple_beep",
+    ))?;
+    if !(1..=crate::sounds::MAX_RING_S).contains(&test.seconds) {
+        return Err(ActionError::BadAction("seconds is 1 to 30"));
+    }
+    let url = format!("{base_url}/api/v1/sounds/{sound}/{}.wav", test.seconds);
+    Ok(ServiceCall {
+        domain: "media_player".into(),
+        service: "play_media".into(),
+        entity_id: test.entity_id.clone(),
+        data: json!({"media_content_id": url, "media_content_type": "music", "announce": true}),
     })
 }

@@ -177,6 +177,9 @@ pub enum Stored {
     NotOurs,
 }
 
+/// SEND TEST of the Speaker rest alarm plays a sound on a media player: at most one per 3 s, whoever asks.
+pub const REST_ALARM_TEST_EVERY_MS: i64 = 3_000;
+
 /// The server's Home Assistant side, shared by the routes (`AppState::ha`): the login, the session file and the
 /// connection task's handle.
 pub struct HaState {
@@ -207,6 +210,11 @@ pub struct HaState {
     env_wake: tokio::sync::Notify,
     /// Held by the one TRY AGAIN at work; it holds when the last one started an attempt (`RETRY_EVERY`).
     retry_gate: tokio::sync::Mutex<Option<Instant>>,
+    /// When the last rest alarm test was sent (the server clock's ms): at most one per `REST_ALARM_TEST_EVERY_MS`.
+    rest_alarm_test_at_ms: Mutex<Option<i64>>,
+    /// `WORKOUTD_PUBLIC_URL` (`Config::public_url`): where a media player fetches the rest alarm sound for the web's
+    /// SEND TEST. `None`: SEND TEST answers `no_public_url`.
+    pub public_url: Option<String>,
 }
 
 impl HaState {
@@ -229,6 +237,33 @@ impl HaState {
             }),
             env_wake: tokio::sync::Notify::new(),
             retry_gate: tokio::sync::Mutex::new(None),
+            rest_alarm_test_at_ms: Mutex::new(None),
+            public_url: None,
+        }
+    }
+
+    /// This server's network address (`Config::public_url`), for the web's SEND TEST.
+    pub fn with_public_url(mut self, public_url: Option<String>) -> HaState {
+        self.public_url = public_url;
+        self
+    }
+
+    /// A rest alarm test may go now (`now_ms`, the server clock): true, and it is noted; false within
+    /// `REST_ALARM_TEST_EVERY_MS` of the last one.
+    pub fn take_rest_alarm_test(&self, now_ms: i64) -> bool {
+        let mut last = lock(&self.rest_alarm_test_at_ms);
+        if last.is_some_and(|at| now_ms - at < REST_ALARM_TEST_EVERY_MS && now_ms >= at) {
+            return false;
+        }
+        *last = Some(now_ms);
+        true
+    }
+
+    /// A test taken at `taken_ms` that was never sent: its 3 s go back, so SEND TEST can ask again at once.
+    pub fn release_rest_alarm_test(&self, taken_ms: i64) {
+        let mut last = lock(&self.rest_alarm_test_at_ms);
+        if *last == Some(taken_ms) {
+            *last = None;
         }
     }
 

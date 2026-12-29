@@ -49,7 +49,6 @@ export const lists: Record<HaOptionKind, HaOption[]> = {
   light: [option('light.living_room', 'Living room lights', 'on')],
   presence: [option('binary_sensor.living_room', 'Living room presence', 'off')],
   notify: [option('notify.mobile_app_phone', 'mobile_app_phone'), option('notify.notify', 'notify')],
-  tts: [option('tts.piper', 'Piper', 'unknown')],
   action: [
     option('script.shuffle', 'Shuffle playlist', 'off'),
     option('script.workout', 'Workout playlist', 'off'),
@@ -66,6 +65,7 @@ export function fakeHa(over: Partial<HaApi> = {}): HaApi {
     retry: vi.fn(() => Promise.resolve({ result: 'tried' as const })),
     options: vi.fn((kind: HaOptionKind) => Promise.resolve({ options: lists[kind], fetched_at_ms: FETCHED_AT })),
     act: vi.fn(() => Promise.resolve()),
+    restAlarmTest: vi.fn(() => Promise.resolve()),
     ...over,
   };
 }
@@ -90,7 +90,7 @@ export const triggerRecord = (id: string, data: Record<string, unknown>): Omit<P
   data,
 });
 
-/** The fixture's choices: Living room speaker, Phone, Piper, Speaker. */
+/** The fixture's choices: Living room speaker, Phone, Speaker; the voice of an older record, ignored and kept. */
 export const chosen = {
   media_player: { entity_id: 'media_player.living_room', name: 'Living room speaker' },
   presence_sensor: { entity_id: 'binary_sensor.living_room', name: 'Living room presence' },

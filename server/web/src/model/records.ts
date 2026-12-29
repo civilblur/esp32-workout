@@ -161,7 +161,6 @@ export interface HaSettings extends Base {
   notifyAction: string | null;
   autoWorkoutMusic: boolean;
   haRestAlarm: HaRestAlarm;
-  haRestAlarmVoice: EntityChoice | null;
 }
 
 /** GLOSSARY "Trigger record": one trigger button. */
@@ -197,7 +196,6 @@ export const defaultHaSettings: Omit<HaSettings, keyof Base> = {
   notifyAction: null,
   autoWorkoutMusic: false,
   haRestAlarm: 'off',
-  haRestAlarmVoice: null,
 };
 
 export const defaultSettings: Omit<TrainingSettings, keyof Base> = {
@@ -405,7 +403,6 @@ export function parseRecord(r: PulledRecord): Parsed | null {
           notifyAction: take('notify_action', orNull(notifyId), null),
           autoWorkoutMusic: take('auto_workout_music', flag, false),
           haRestAlarm: take('ha_rest_alarm', oneOf(HA_REST_ALARMS), 'off'),
-          haRestAlarmVoice: take('ha_rest_alarm_voice', orNull(entity), null),
         },
       };
     case 'trigger':
@@ -521,7 +518,6 @@ export function haSettingsWrite(s: HaSettings, hidden = s.hidden): WebWrite {
     notify_action: s.notifyAction,
     auto_workout_music: s.autoWorkoutMusic,
     ha_rest_alarm: s.haRestAlarm,
-    ha_rest_alarm_voice: entityData(s.haRestAlarmVoice),
   });
 }
 

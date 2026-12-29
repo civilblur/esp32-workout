@@ -33,6 +33,7 @@ pub struct Resp {
     pub status: u16,
     pub json: Value,
     pub text: String,
+    pub bytes: Vec<u8>,
     pub headers: HeaderMap,
 }
 
@@ -166,6 +167,20 @@ impl TestApp {
         }
     }
 
+    /// A JSON call with these headers too (`Host`, say).
+    pub async fn call_with_headers(
+        &self,
+        method: &str,
+        path: &str,
+        body: Value,
+        auth: &Auth,
+        headers: &[(&str, &str)],
+    ) -> Resp {
+        let body = serde_json::to_vec(&body).unwrap();
+        self.call_raw_with(method, path, "application/json", body, auth, headers)
+            .await
+    }
+
     pub async fn call_raw(
         &self,
         method: &str,
@@ -174,7 +189,23 @@ impl TestApp {
         body: Vec<u8>,
         auth: &Auth,
     ) -> Resp {
+        self.call_raw_with(method, path, content_type, body, auth, &[])
+            .await
+    }
+
+    async fn call_raw_with(
+        &self,
+        method: &str,
+        path: &str,
+        content_type: &str,
+        body: Vec<u8>,
+        auth: &Auth,
+        headers: &[(&str, &str)],
+    ) -> Resp {
         let mut req = Request::builder().method(method).uri(path);
+        for (name, value) in headers {
+            req = req.header(*name, *value);
+        }
         if !content_type.is_empty() {
             req = req.header("content-type", content_type);
         }
@@ -199,6 +230,7 @@ impl TestApp {
             status,
             json,
             text,
+            bytes: bytes.to_vec(),
             headers,
         }
     }

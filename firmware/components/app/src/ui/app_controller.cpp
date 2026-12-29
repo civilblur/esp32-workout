@@ -544,6 +544,14 @@ void AppController::open_rest_alarm() {
       open_home_assistant();
     });
   };
+  // PAIR WITH SERVER: the Server page in place of this one (posted, as LOG IN).
+  hooks.open_server = [this, alive] {
+    ports_.scheduler.post_job([this, alive] {
+      if (alive.expired()) return;
+      rest_alarm_.reset();
+      open_server();
+    });
+  };
   rest_alarm_ = std::make_unique<RestAlarmController>(ports_, ha_settings_, std::move(hooks));
   rest_alarm_->open();
 }

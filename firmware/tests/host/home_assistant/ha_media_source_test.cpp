@@ -316,9 +316,9 @@ TEST_CASE("ha_media: the media_content_id as last reported, none while not avail
   SourceFixture f;
   CHECK(f.source->get_media_content_id().empty());
   EntityState song = make_song();
-  song.attributes.emplace("media_content_id", "media-source://tts/tts.piper?message=Rest");
+  song.attributes.emplace("media_content_id", "http://192.168.8.178:8787/api/v1/sounds/chime/10.wav");
   f.emit(song);
-  CHECK(f.source->get_media_content_id() == "media-source://tts/tts.piper?message=Rest");
+  CHECK(f.source->get_media_content_id() == "http://192.168.8.178:8787/api/v1/sounds/chime/10.wav");
   f.emit(make_song());
   CHECK(f.source->get_media_content_id().empty());
   f.emit(song);

@@ -1,9 +1,10 @@
 #pragma once
 // Settings → HOME ASSISTANT → Rest alarm on Home Assistant (internal to the app slice; RestAlarm.dc.html, GLOSSARY
-// "Rest alarm on Home Assistant", "Voice"): the page, VOICE's picker, PICK NOTIFY ACTION / PICK MUSIC PLAYER (the
-// Settings rows' own pickers) and SEND TEST. Reads and writes the `ha_settings` record through HaSettingsController:
-// a choice applies at once. Choosing Speaker with no voice picks the first tts entity by name. It lives from the
-// row's tap until back leaves for SETTINGS (or LOG IN opens the Home Assistant page). Runs on the main loop.
+// "Rest alarm on Home Assistant"): the page, PICK NOTIFY ACTION / PICK MEDIA PLAYER (the Settings rows' own pickers),
+// PAIR WITH SERVER (the Server page) and SEND TEST. Reads and writes the `ha_settings` record through
+// HaSettingsController: a choice applies at once. The Speaker's sound and its length come from the `settings` record
+// (the web's REST ALARM, Alarm stops after). It lives from the row's tap until back leaves for SETTINGS (or LOG IN
+// opens the Home Assistant page, PAIR WITH SERVER the Server page). Runs on the main loop.
 #include <functional>
 #include <memory>
 #include <optional>
@@ -25,6 +26,7 @@ class RestAlarmController {
     std::function<void(lv_obj_t* status_bar)> on_page;  // a screen of ours was loaded
     std::function<void()> on_close;                     // back to SETTINGS; may free the controller
     std::function<void()> open_home_assistant;          // LOG IN; may free the controller
+    std::function<void()> open_server;                  // PAIR WITH SERVER; may free the controller
   };
 
   // ha_settings: AppController's, which outlives this.
@@ -40,9 +42,7 @@ class RestAlarmController {
   home_assistant::RestAlarmView make_view();
   void fill();
   void choose(int32_t choice);
-  void pick_first_voice();
-  void open_voice_picker();
-  void open_pick();  // the missing target's picker
+  void open_pick();  // the missing target's picker, or the Server page
   void send_test();
   void change(const std::function<void(home_assistant::HaSettings&)>& change, std::string_view line);
   std::string make_message() const;

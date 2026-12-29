@@ -546,28 +546,40 @@ COPY(ha_sensor_week, "Workouts this week", "Workouts this week", "Workouts this 
 // Settings → TRAINING's Alarm stops after (GLOSSARY "Alarm stops after"): its values are unit_seconds and never.
 COPY(alarm_stops_after, "Alarm stops after", "Alarm stops after", "Alarm stops after")
 // Settings → HOME ASSISTANT → Rest alarm on Home Assistant (RestAlarm.dc.html; GLOSSARY "Rest alarm on Home
-// Assistant", "Voice"): the row's and the page's title; the row's value (off, ha_notify, rest_alarm_speaker, or what
-// is missing: rest_alarm_no_voice, rest_alarm_no_player, rest_alarm_no_action, in warn); the choice's segments (off,
-// ha_notify, rest_alarm_speaker); the line under it ({0}: the notify action's or the Media player's name) or what is
-// missing (warn) with its button; VOICE (picker_none); MESSAGE and the message itself ({0} the exercise, {1} the set
-// to do next); SEND TEST (trigger_sending while it sends), then rest_alarm_sent or the trigger tap's reasons; the
+// Assistant", "Rest alarm"): the row's and the page's title; the row's value (off, ha_notify, rest_alarm_speaker, or
+// what is missing: rest_alarm_no_player, rest_alarm_no_sound, rest_alarm_no_server (Not paired: no server address), rest_alarm_no_action,
+// in warn);
+// the choice's segments (off, ha_notify, rest_alarm_speaker); the line under it ({0}: the notify action's or the Media
+// player's name) or what is missing (warn) with its button (none for the sound: it is picked on the web); MESSAGE and
+// the message itself ({0} the exercise, {1} the set to do next), or SOUND and the sound ({0} its name, one of
+// rest_alarm_chime…rest_alarm_triple_beep; {1} the seconds it rings; the sound is picked on the web); SEND TEST (trigger_sending while it sends), then
+// rest_alarm_sent (Notify) or rest_alarm_sent_speaker ({0} the Media player's name) or the trigger tap's reasons; the
 // warn line while Home Assistant can't be reached (logged out: picker_log_in_first and ha_log_in).
 COPY(rest_alarm_ha, "Rest alarm on Home Assistant", "Rest alarm on Home Assistant", "Rest alarm on Home Assistant")
 COPY(rest_alarm_speaker, "Speaker", "Speaker", "Speaker")
-COPY(rest_alarm_no_voice, "No voice", "No voice", "No voice")
 COPY(rest_alarm_no_player, "No Media player", "No Media player", "No Media player")
+COPY(rest_alarm_no_sound, "No sound", "No sound", "No sound")
+COPY(rest_alarm_no_server, "Not paired", "Not paired", "Not paired")
 COPY(rest_alarm_no_action, "No Notify action", "No Notify action", "No Notify action")
 COPY(rest_alarm_off_line, "Nothing is sent to Home Assistant.", "Nothing is sent to Home Assistant.", "Nothing is sent to Home Assistant.")
 COPY(rest_alarm_notify_line, "Sent to {0} when a rest runs out.", "Sent to {0} when a rest runs out.", "Sent to {0} when a rest runs out.")
-COPY(rest_alarm_speaker_line, "Spoken on {0} when a rest runs out.", "Spoken on {0} when a rest runs out.", "Spoken on {0} when a rest runs out.")
-COPY(rest_alarm_pick_action, "Pick a Notify action in Settings first. Nothing is sent without one.", "Pick a Notify action in Settings first. Nothing is sent without one.", "Pick a Notify action in Settings first. Nothing is sent without one.")
-COPY(rest_alarm_pick_player, "Pick a Media player in Settings first. Nothing is sent without one.", "Pick a Media player in Settings first. Nothing is sent without one.", "Pick a Media player in Settings first. Nothing is sent without one.")
+COPY(rest_alarm_speaker_line, "Played on {0} when a rest runs out.", "Played on {0} when a rest runs out.", "Played on {0} when a rest runs out.")
+COPY(rest_alarm_pick_action, "Pick a Notify action first. Nothing is sent without one.", "Pick a Notify action first. Nothing is sent without one.", "Pick a Notify action first. Nothing is sent without one.")
+COPY(rest_alarm_pick_player, "Pick a Media player first. Nothing is sent without one.", "Pick a Media player first. Nothing is sent without one.", "Pick a Media player first. Nothing is sent without one.")
+COPY(rest_alarm_pick_sound, "Pick a sound in the web app's REST ALARM first. Nothing is played without one.", "Pick a sound in the web app's REST ALARM first. Nothing is played without one.", "Pick a sound in the web app's REST ALARM first. Nothing is played without one.")
+COPY(rest_alarm_pick_server, "Pair with the server first. Nothing is played without it.", "Pair with the server first. Nothing is played without it.", "Pair with the server first. Nothing is played without it.")
 COPY(rest_alarm_pick_action_button, "Pick notify action", "Pick notify action", "Pick notify action")
 COPY(rest_alarm_pick_player_button, "Pick media player", "Pick media player", "Pick media player")
-COPY(rest_alarm_voice, "Voice", "Voice", "Voice")
-COPY(rest_alarm_pick_voice, "Pick a voice. Nothing is sent without one.", "Pick a voice. Nothing is sent without one.", "Pick a voice. Nothing is sent without one.")
+COPY(rest_alarm_pick_server_button, "Pair with server", "Pair with server", "Pair with server")
 COPY(rest_alarm_message_label, "Message", "Message", "Message")
 COPY(rest_alarm_message, "Rest over. {0}, set {1}.", "Rest over. {0}, set {1}.", "Rest over. {0}, set {1}.")
+COPY(rest_alarm_sound_label, "Sound", "Sound", "Sound")
+COPY(rest_alarm_sound, "{0}, {1} s", "{0}, {1} s", "{0}, {1} s")
+COPY(rest_alarm_chime, "Chime", "Chime", "Chime")
+COPY(rest_alarm_pulse, "Pulse", "Pulse", "Pulse")
+COPY(rest_alarm_bell, "Bell", "Bell", "Bell")
+COPY(rest_alarm_triple_beep, "Triple beep", "Triple beep", "Triple beep")
 COPY(rest_alarm_send_test, "Send test", "Send test", "Send test")
 COPY(rest_alarm_sent, "Sent.", "Sent.", "Sent.")
+COPY(rest_alarm_sent_speaker, "Sent to {0}. Nothing heard? The speaker may not reach the server.", "Sent to {0}. Nothing heard? The speaker may not reach the server.", "Sent to {0}. Nothing heard? The speaker may not reach the server.")
 COPY(rest_alarm_cant_reach, "Can't reach Home Assistant. No alarm is sent until it's back.", "Can't reach Home Assistant. No alarm is sent until it's back.", "Can't reach Home Assistant. No alarm is sent until it's back.")

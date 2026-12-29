@@ -12,6 +12,10 @@
 
 ### Removed
 
+- Settings → HOME ASSISTANT's VOICE picker, and the `tts` picker list (`HaOptionKind` no longer has `tts`): SPEAKER
+  plays the rest alarm sound, not a spoken message (owner 2026-12-28). `HaSettings.haRestAlarmVoice` is gone; an older
+  record's `ha_rest_alarm_voice` stays in `extra`, written back as it was.
+
 - The session form's "The screen may sleep. Open the app at its https:// address to keep it on." (owner 2026-12-27:
   run locally over HTTP it kept nagging). The wake lock is still held where the browser allows it.
 
@@ -24,6 +28,11 @@
   After a refusal only the server's settings fix, LOG OUT says the server stays logged out (`logOutBlockedBody`).
   `GET /api/v1/ha` adds `env_login`, `env_username` and `env_login_blocked`; `from_env` now says the env login is the one in use.
   `HaLogin.test.tsx`.
+- Settings → HOME ASSISTANT → REST ALARM ON HOME ASSISTANT: SEND TEST on SPEAKER plays TRAINING's REST ALARM sound (as
+  edited) on the media player now, through the server (`HaApi.restAlarmTest`, `POST /api/v1/ha/rest-alarm-test`);
+  the line says what is missing, now also a sound (REST ALARM Off). The rest alarm notes live in
+  `protocol/rest-alarm-sounds.json`, shared with the server's WAV files.
+
 - The web media bar (GLOSSARY "Web media bar", plan 6e; owner 2026-12-27, rulings R6, R19, R30) in the app's shell:
   previous, play/pause ringed by the track position, next, the song, the trigger buttons and volume as far as they
   fit, the rest in More music controls (⋯). A desktop (from 1280 px) has it always, a tablet while a session runs, a

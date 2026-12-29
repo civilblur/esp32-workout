@@ -1,4 +1,5 @@
 /** The rest alarms, synthesized with Web Audio (ruling W12): no audio files. */
+import notesJson from '../../../../../../protocol/rest-alarm-sounds.json';
 import { REST_ALARMS, type RestAlarm } from '../../../model/records';
 
 export { REST_ALARMS };
@@ -34,26 +35,24 @@ interface Tone {
   at: number;
   lasts: number;
   gain: number;
-  fade?: true;
+  fade?: boolean;
 }
 
-const FAINT = 0.001;
+/**
+ * The notes, shared with the server, which draws the same sounds as WAV files for the Speaker rest alarm on Home
+ * Assistant (`protocol/rest-alarm-sounds.json`, `server/src/sounds.rs`).
+ */
+const NOTES = notesJson as { ring_gap_s: number; faint: number; sounds: Record<Exclude<RestAlarm, 'off'>, Tone[]> };
 
-const fading = (hz: number, gain: number, lasts: number): Tone => ({ wave: 'sine', hz, at: 0, lasts, gain, fade: true });
+const FAINT = NOTES.faint;
 
-const RECIPES: Record<RestAlarm, Tone[]> = {
-  off: [],
-  chime: [fading(1046.5, 0.3, 1.2)],
-  pulse: [0, 0.3].map((at): Tone => ({ wave: 'triangle', hz: 660, at, lasts: 0.15, gain: 0.25 })),
-  bell: [fading(523.25, 0.3, 2), fading(1318.5, 0.15, 2)],
-  triple_beep: [0, 0.2, 0.4].map((at): Tone => ({ wave: 'square', hz: 880, at, lasts: 0.1, gain: 0.15 })),
-};
+const RECIPES: Record<RestAlarm, Tone[]> = { off: [], ...NOTES.sounds };
 
 /** How long one sound of the alarm lasts, in seconds. */
 const lengthOf = (kind: RestAlarm) => Math.max(0, ...RECIPES[kind].map((tone) => tone.at + tone.lasts));
 
 /** The pause between one sound of a ringing alarm and the next. */
-const RING_GAP_S = 0.8;
+const RING_GAP_S = NOTES.ring_gap_s;
 
 /** A ringing alarm's sound starts again this many seconds after it last started. */
 export const ringPeriodS = (kind: RestAlarm) => Math.round((lengthOf(kind) + RING_GAP_S) * 1000) / 1000;
