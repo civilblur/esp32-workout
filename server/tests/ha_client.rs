@@ -232,9 +232,10 @@ impl Conn {
     }
 }
 
-/// 200 real milliseconds pass with the tokio clock where it is: for "nothing happens" checks.
+/// One real second passes with the tokio clock where it is: for "nothing happens" checks, and to let the client read
+/// what the fake has already sent before the clock moves on. A positive check waits for its event instead.
 async fn settle() {
-    real_wait(Duration::from_millis(200)).await;
+    real_wait(Duration::from_secs(1)).await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -604,20 +605,26 @@ async fn ping_every_30_s_and_no_pong_in_10_s_reconnects() {
     settle().await;
     assert_eq!(c.fake.ws().pings, 0);
     advance(Duration::from_secs(1)).await;
+    c.fake.wait_until("ping 1", |f| f.ws().pings == 1).await;
     c.fake
         .wait_until("ping 1 answered", |f| f.ws().pongs == 1)
         .await;
+    // The pong is on the wire: the client reads it before the 10 s run out.
+    settle().await;
     advance(Duration::from_secs(10)).await;
     settle().await;
     assert_eq!(c.connects(), 1);
     assert_eq!(c.status(), HaStatus::Connected);
+    assert_eq!(c.fake.ws().pings, 1);
 
     c.fake.script(|s| s.answer_pings = false);
     advance(Duration::from_secs(20)).await;
     c.fake.wait_until("ping 2", |f| f.ws().pings == 2).await;
+    settle().await;
     advance(Duration::from_secs(9)).await;
     settle().await;
     assert_eq!(c.status(), HaStatus::Connected);
+    assert_eq!(c.connects(), 1);
     advance(Duration::from_secs(1)).await;
     c.wait_status(HaStatus::Unreachable).await;
     advance(Duration::from_secs(1)).await;
