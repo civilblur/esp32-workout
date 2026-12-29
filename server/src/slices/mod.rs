@@ -1,3 +1,4 @@
 //! The server slices (GLOSSARY "Server slice"): each owns its tables and is their only writer.
 
 pub mod db;
+pub mod records;

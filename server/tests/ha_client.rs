@@ -162,7 +162,7 @@ fn set_player(app: &TestApp, player: Option<&str>, hidden: bool, n: i64) {
     );
     r.seq = None;
     r.hidden = hidden;
-    workoutd::store::records::apply_records(&mut app.state.store.lock(), &[r], T0).unwrap();
+    workoutd::slices::records::store::apply_records(&mut app.state.store.lock(), &[r], T0).unwrap();
 }
 
 /// Writes the `ha_settings` record with a media player and a volume control (version `n`).
@@ -178,7 +178,7 @@ fn set_player_and_volume(app: &TestApp, player: &str, volume: Value, n: i64) {
         data,
     );
     r.seq = None;
-    workoutd::store::records::apply_records(&mut app.state.store.lock(), &[r], T0).unwrap();
+    workoutd::slices::records::store::apply_records(&mut app.state.store.lock(), &[r], T0).unwrap();
 }
 
 impl Conn {
@@ -395,7 +395,8 @@ async fn the_volume_control_is_watched_with_the_media_player() {
             "media_volume": {"entity_id": MP2, "name": "Amp"}}),
     );
     r.seq = None;
-    workoutd::store::records::apply_records(&mut c.app.state.store.lock(), &[r], T0).unwrap();
+    workoutd::slices::records::store::apply_records(&mut c.app.state.store.lock(), &[r], T0)
+        .unwrap();
     c.fake
         .wait_until("the unsubscribe", |f| f.ws().unsubscribes.len() == 3)
         .await;

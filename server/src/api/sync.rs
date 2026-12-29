@@ -8,7 +8,8 @@ use crate::ids::is_id;
 use crate::protocol::{
     ChangesResponse, Invalid, PULL_DEFAULT, PULL_MAX, PushRequest, PushResponse,
 };
-use crate::store::{self, ha_options, records};
+use crate::slices::records::store as records;
+use crate::store::{self, ha_options};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;

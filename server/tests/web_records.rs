@@ -4,7 +4,7 @@ mod common;
 use common::*;
 use serde_json::{Value, json};
 use workoutd::protocol::{MAX_DATA_DEPTH, MAX_HOW_BYTES, WebWriteRequest, data_depth};
-use workoutd::store::records;
+use workoutd::slices::records::store as records;
 
 /// The seed's Bench press (`sibyl-seed/exercise/bench-press`).
 const BENCH: &str = "5c016a58ce1d999617508ed35b900bf6";

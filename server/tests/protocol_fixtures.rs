@@ -2,9 +2,9 @@ mod common;
 
 use common::fixture;
 use serde_json::{Value, json};
-use workoutd::conflict::{Version, wins};
 use workoutd::ids::SEED_WRITER;
 use workoutd::protocol::{ChangesResponse, PushRequest, PushResponse, Record};
+use workoutd::slices::records::conflict::{Version, wins};
 
 fn push_request_fixture() -> PushRequest {
     serde_json::from_value(fixture("push-request.json")).unwrap()

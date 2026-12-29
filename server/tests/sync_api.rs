@@ -2,7 +2,7 @@ mod common;
 use common::*;
 use serde_json::{Value, json};
 use workoutd::protocol::PushRequest;
-use workoutd::store::records;
+use workoutd::slices::records::store as records;
 
 async fn push(app: &TestApp, token: &str, req: &PushRequest) -> Resp {
     app.call(

@@ -13,7 +13,7 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use workoutd::api::router;
 use workoutd::auth::SESSION_MS;
-use workoutd::store::records;
+use workoutd::slices::records::store as records;
 
 type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -182,9 +182,9 @@ async fn seed_is_told_and_a_commit_that_moves_nothing_is_not() {
     let cookie = app.account_cookie().await;
     let mut ws = web(serve(&app).await, &cookie).await.unwrap();
     assert_eq!(message(&mut ws).await, changes(0));
-    workoutd::seed::ensure_seeded(&mut app.state.store.lock(), T0).unwrap();
+    workoutd::slices::records::seed::ensure_seeded(&mut app.state.store.lock(), T0).unwrap();
     assert_eq!(message(&mut ws).await, changes(max_no(&app)));
-    workoutd::seed::ensure_seeded(&mut app.state.store.lock(), T0).unwrap();
+    workoutd::slices::records::seed::ensure_seeded(&mut app.state.store.lock(), T0).unwrap();
     assert_quiet(&mut ws).await;
 }
 

@@ -2,7 +2,6 @@ pub mod accounts;
 pub mod devices;
 pub mod ha_options;
 pub mod pictures;
-pub mod records;
 
 use crate::slices::db::{self, Locked, StoreError};
 use rusqlite::Connection;
@@ -50,7 +49,7 @@ impl DerefMut for StoreGuard<'_> {
 impl Drop for StoreGuard<'_> {
     fn drop(&mut self) {
         // Still locked, so the numbers are told in order. A transaction cannot outlive the guard: all is committed.
-        match records::max_change_no(&self.conn) {
+        match crate::slices::records::store::max_change_no(&self.conn) {
             Ok(newest) => {
                 self.changes.send_if_modified(|told| {
                     let rose = newest > *told;
@@ -75,7 +74,7 @@ impl Store {
     }
 
     fn new(db: db::Store) -> Result<Store, StoreError> {
-        let changes = watch::Sender::new(records::max_change_no(&db.lock())?);
+        let changes = watch::Sender::new(crate::slices::records::store::max_change_no(&db.lock())?);
         Ok(Store { db, changes })
     }
 

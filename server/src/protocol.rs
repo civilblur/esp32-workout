@@ -1,8 +1,8 @@
 //! Wire types of the sync protocol and the validation of a pushed batch (R5, R10).
 //! The contract is written out in `protocol/README.md`.
 
-use crate::conflict::Version;
 use crate::ids::{SEED_WRITER, is_id};
+use crate::slices::records::conflict::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

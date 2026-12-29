@@ -3,9 +3,9 @@ use common::*;
 use serde_json::{Value, json};
 use workoutd::ids::{SEED_WRITER, seed_id};
 use workoutd::protocol::MAX_HOW_BYTES;
-use workoutd::seed::{ensure_seeded, seed_records};
+use workoutd::slices::records::seed::{ensure_seeded, seed_records};
+use workoutd::slices::records::store::*;
 use workoutd::store::Store;
-use workoutd::store::records::*;
 
 const EXERCISES: [(&str, &str); 15] = [
     ("front-squats", "3dc2b587efdd71d81810a42c910d4fd0"),

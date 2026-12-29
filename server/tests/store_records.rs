@@ -1,8 +1,8 @@
 mod common;
 use common::*;
 use serde_json::json;
+use workoutd::slices::records::store::*;
 use workoutd::store::Store;
-use workoutd::store::records::*;
 
 fn three(writer: &str) -> workoutd::protocol::PushRequest {
     batch(

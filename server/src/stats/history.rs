@@ -3,7 +3,7 @@
 use super::muscle_groups::GROUPS;
 use crate::day::Day;
 use crate::slices::db::StoreError;
-use crate::store::records::all_of_kind;
+use crate::slices::records::store::all_of_kind;
 use rusqlite::Connection;
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap, HashSet};

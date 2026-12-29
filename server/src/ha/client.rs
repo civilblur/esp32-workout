@@ -726,7 +726,7 @@ impl Task {
     /// nothing, a refused volume control only the player; the refusal is logged without the value.
     fn watched(&mut self) -> Vec<String> {
         let id = crate::ids::seed_id("ha_settings", "main");
-        let found = crate::store::records::get(&self.store.lock(), &id);
+        let found = crate::slices::records::store::get(&self.store.lock(), &id);
         let record = match found {
             Ok(Some(r)) if !r.record.hidden => r.record,
             Ok(_) => return Vec::new(),

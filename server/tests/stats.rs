@@ -3,7 +3,7 @@ use common::*;
 use serde_json::{Value, json};
 use workoutd::day::Day;
 use workoutd::ids::seed_id;
-use workoutd::store::records;
+use workoutd::slices::records::store as records;
 
 fn bench() -> String {
     seed_id("exercise", "bench-press")

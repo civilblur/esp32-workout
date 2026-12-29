@@ -30,7 +30,7 @@ use workoutd::ha::options::{OptionKind, filter_options};
 use workoutd::ha::secret::Secret;
 use workoutd::ha::session_file::{self, HaSessionFile, MadeBy};
 use workoutd::ids::seed_id;
-use workoutd::store::records;
+use workoutd::slices::records::store as records;
 
 const MP: &str = "media_player.lr";
 /// `WORKOUTD_PUBLIC_URL` of these tests.

@@ -2,11 +2,11 @@
 
 use crate::protocol::Record;
 use crate::slices::db::StoreError;
-use crate::store::records::apply_records;
+use crate::slices::records::store::apply_records;
 use rusqlite::Connection;
 use serde::Deserialize;
 
-pub const SEED_JSON: &str = include_str!("../../protocol/seed.json");
+pub const SEED_JSON: &str = include_str!("../../../../protocol/seed.json");
 
 #[derive(Deserialize)]
 struct SeedFile {

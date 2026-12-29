@@ -9,9 +9,9 @@ use workoutd::ha::secret::Secret;
 use workoutd::ha::session_file::{HaSessionFile, MadeBy, erase, read, write};
 use workoutd::ha::url::{normalize_ha_url, normalize_ha_url_for};
 use workoutd::ha::{HaEnvLogin, StartupChoice, startup_choice};
-use workoutd::seed::ensure_seeded;
 use workoutd::slices::db::StoreError;
 use workoutd::slices::db::backup::backup_once;
+use workoutd::slices::records::seed::ensure_seeded;
 use workoutd::store::Store;
 
 const PLANTED: &str = "planted-refresh-token-7f3a9c";

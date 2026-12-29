@@ -4,11 +4,11 @@ use common::*;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use workoutd::config::Config;
-use workoutd::seed::{ensure_seeded, seed_records};
 use workoutd::slices::db::backup::{Backup, backup_if_changed, backup_once, private_files, prune};
+use workoutd::slices::records::seed::{ensure_seeded, seed_records};
+use workoutd::slices::records::store::{apply_records, count, get};
 use workoutd::store::Store;
 use workoutd::store::pictures;
-use workoutd::store::records::{apply_records, count, get};
 use workoutd::store::{accounts, devices, ha_options};
 
 fn config(vars: &[(&str, &str)]) -> Result<Config, String> {
