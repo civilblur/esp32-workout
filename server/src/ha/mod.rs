@@ -250,6 +250,12 @@ impl HaState {
         self
     }
 
+    /// Tests only: the env login's run is claimed or running (not `Idle`).
+    #[doc(hidden)]
+    pub fn env_login_running_for_tests(&self) -> bool {
+        lock(&self.env_run).phase != EnvPhase::Idle
+    }
+
     pub(crate) fn addresses(&self) -> AddressPolicy {
         self.addresses
     }
@@ -612,12 +618,16 @@ impl HaState {
         if self.env_login.is_none() {
             return;
         }
-        if self.env_refused_for_good() {
-            log::line("env login: not run again; its refusal needs the server's settings changed");
-            return;
-        }
         {
             let mut run = lock(&self.env_run);
+            // Under the run's lock (env_run, then env_error, as the run's end): a run that just ended refused
+            // wrote its refusal before it gave the run back, so it is seen here.
+            if self.env_refused_for_good() {
+                log::line(
+                    "env login: not run again; its refusal needs the server's settings changed",
+                );
+                return;
+            }
             if run.phase != EnvPhase::Idle {
                 run.again = true;
                 self.env_wake.notify_one();
