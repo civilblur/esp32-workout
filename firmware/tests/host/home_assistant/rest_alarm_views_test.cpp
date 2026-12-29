@@ -61,7 +61,9 @@ TEST_CASE("rest_alarm_views: the row says the choice, or what is missing in warn
   CHECK(row(settings, false, "off").text == "No sound");
   CHECK(row(settings, false, "off").is_warn);
   settings.media_player.reset();
-  CHECK(row(settings, false, "off").text == "No Media player");
+  CHECK(row(settings, false, "off").text == "No speaker");
+  settings.rest_alarm_speaker = home_assistant::EntityOption{.entity_id = "media_player.kitchen", .name = "Kitchen"};
+  CHECK(row(settings, false, "off").text == "No sound");  // the Alarm speaker plays without a Media player
   CHECK(row(make_settings(HaRestAlarm::notify), false, "off").text == "Notify");  // a push needs neither
   settings = make_settings(HaRestAlarm::notify);
   settings.notify_action.reset();
@@ -77,6 +79,9 @@ TEST_CASE("rest_alarm_views: speaker") {
   CHECK(view.line == "Played on Living room speaker when a rest runs out.");
   CHECK_FALSE(view.is_line_warn);
   CHECK(view.pick_action.empty());
+  CHECK(view.has_speaker_row);
+  CHECK(view.speaker_label == "Alarm speaker");
+  CHECK(view.speaker_value == "Same as media player");
   CHECK(view.has_message);
   CHECK(view.message_label == "Sound");
   CHECK(view.message ==
@@ -86,6 +91,18 @@ TEST_CASE("rest_alarm_views: speaker") {
   CHECK(view.test_result.empty());
   CHECK(view.log_in_line.empty());
   CHECK(view.cant_reach.empty());
+}
+
+TEST_CASE("rest_alarm_views: an Alarm speaker of its own plays, and the test names it") {
+  HaSettings settings = make_settings(HaRestAlarm::speaker);
+  settings.rest_alarm_speaker = home_assistant::EntityOption{.entity_id = "media_player.kitchen", .name = "Kitchen"};
+  RestAlarmView view = make_view(settings);
+  CHECK(view.speaker_value == "Kitchen");
+  CHECK(view.line == "Played on Kitchen when a rest runs out.");
+  view = make_view(settings, HaStatus::connected, RestAlarmTest::sent);
+  CHECK(view.test_result == "Sent to Kitchen. Nothing heard? The speaker may not reach the server.");
+  CHECK_FALSE(make_view(make_settings(HaRestAlarm::notify)).has_speaker_row);  // Speaker only
+  CHECK_FALSE(make_view(make_settings(HaRestAlarm::off)).has_speaker_row);
 }
 
 TEST_CASE("rest_alarm_views: speaker's sound names the record's sound and its ring") {
@@ -104,9 +121,10 @@ TEST_CASE("rest_alarm_views: speaker without a player, a sound or a server") {
   HaSettings settings = make_settings(HaRestAlarm::speaker);
   settings.media_player.reset();
   RestAlarmView view = make_view(settings);
-  CHECK(view.line == "Pick a Media player first. Nothing is sent without one.");
+  CHECK(view.line == "Pick an Alarm speaker first. Nothing is sent without one.");
   CHECK(view.is_line_warn);
-  CHECK(view.pick_action == "Pick media player");
+  CHECK(view.speaker_value == "None");
+  CHECK(view.pick_action.empty());  // the Alarm speaker row is the picker
   CHECK_FALSE(view.has_message);
   CHECK_FALSE(view.has_test);
   view = make_view(make_settings(HaRestAlarm::speaker), HaStatus::connected, RestAlarmTest::idle,

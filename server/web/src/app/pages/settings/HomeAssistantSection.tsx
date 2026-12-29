@@ -3,12 +3,13 @@
  * app only; the device keeps its own), then the choices: the `ha_settings` record and the trigger buttons, edited
  * under the page's SAVE like TRAINING (one save point per page). The lists come through the server's login.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { SbBox, SbButton, SbCard, SbSegmented, SbStepper, SbText } from '../../../ds';
 import { ApiError } from '../../../api/client';
 import type { HaOption } from '../../../api/types';
 import {
+  alarmSpeaker,
   applyHaChange,
   notifyName,
   readHaSettings,
@@ -17,6 +18,7 @@ import {
 } from '../../../model/haSettings';
 import {
   HA_REST_ALARMS,
+  type EntityChoice,
   type HaRestAlarm,
   type HaSettings,
   type RestAlarm as RestAlarmSound,
@@ -100,7 +102,8 @@ export function HomeAssistantSection({
       </SbBox>
     ) : undefined;
 
-  const picker = (label: string, kind: 'media_player' | 'light' | 'presence', field: 'mediaPlayer' | 'referenceLight' | 'presenceSensor') => (
+  type PickerField = 'mediaPlayer' | 'mediaControl' | 'mediaVolume' | 'restAlarmSpeaker' | 'referenceLight' | 'presenceSensor';
+  const picker = (label: string, kind: 'media_player' | 'light' | 'presence', field: PickerField) => (
     <HaPicker
       label={label}
       kind={kind}
@@ -109,6 +112,9 @@ export function HomeAssistantSection({
       list={lists.lists[kind]}
       on={connected}
       onRetry={() => lists.reload(kind)}
+      {...(field === 'mediaControl' || field === 'mediaVolume' || field === 'restAlarmSpeaker'
+        ? sameAsPlayer(draft.mediaPlayer)
+        : {})}
     />
   );
 
@@ -122,6 +128,12 @@ export function HomeAssistantSection({
               {words.logInFirst}
             </SbText>
           )}
+          {/* The media entities (owner 2026-12-29) on a row of their own, in their order, at every width. */}
+          <SbBox className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-sb-lg">
+            {picker(words.mediaPlayer, 'media_player', 'mediaPlayer')}
+            {picker(words.mediaControl, 'media_player', 'mediaControl')}
+            {picker(words.mediaVolume, 'media_player', 'mediaVolume')}
+          </SbBox>
           <SbBox className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-sb-lg">
             <HaPicker
               label={words.notifyAction}
@@ -133,7 +145,6 @@ export function HomeAssistantSection({
               onRetry={() => lists.reload('notify')}
               nameOf={notifyOptionName}
             />
-            {picker(words.mediaPlayer, 'media_player', 'mediaPlayer')}
             {picker(words.referenceLight, 'light', 'referenceLight')}
             <SbBox direction="column" gap="2xs">
               <SbText variant="label" tone="description" aria-hidden>
@@ -153,7 +164,13 @@ export function HomeAssistantSection({
             </SbBox>
             {picker(words.presenceSensor, 'presence', 'presenceSensor')}
           </SbBox>
-          <RestAlarm draft={draft} set={set} training={training ?? snapshot.settings} on={connected} />
+          <RestAlarm
+            draft={draft}
+            set={set}
+            training={training ?? snapshot.settings}
+            on={connected}
+            speakerPicker={picker(words.alarmSpeaker, 'media_player', 'restAlarmSpeaker')}
+          />
         </SbBox>
         <TriggerButtonsEditor
           edit={triggers}
@@ -167,6 +184,16 @@ export function HomeAssistantSection({
       </SbBox>
     </SbCard>
   );
+}
+
+/**
+ * An empty Playback control, Volume control or Alarm speaker (GLOSSARY "Same as media player"): its pinned first item
+ * says it stands for the media player and names it; with no media player it is None.
+ */
+function sameAsPlayer(player: EntityChoice | null) {
+  return player
+    ? { noneLabel: words.sameAsPlayer, noneDescription: player.name }
+    : { noneLabel: words.none, noneDescription: words.noPlayerSet };
 }
 
 const alarmOptions = HA_REST_ALARMS.map((value) => ({ value, label: words.restAlarms[value] }));
@@ -183,9 +210,10 @@ function alarmLine(draft: HaSettings, sound: RestAlarmSound, connected: boolean)
       : { text: words.pickNotify, warn: true };
   }
   if (draft.haRestAlarm === 'speaker') {
-    if (!draft.mediaPlayer) return { text: words.pickPlayer, warn: true };
+    const speaker = alarmSpeaker(draft);
+    if (!speaker) return { text: words.pickSpeaker, warn: true };
     if (sound === 'off') return { text: words.pickSound, warn: true };
-    return { text: words.restAlarmSpeaker(draft.mediaPlayer.name), warn: false };
+    return { text: words.restAlarmSpeaker(speaker.name), warn: false };
   }
   return { text: words.restAlarmOff, warn: false };
 }
@@ -209,30 +237,42 @@ function testFailure(error: unknown): { text: string; warn: boolean } {
 
 /**
  * REST ALARM ON HOME ASSISTANT (plan 6c's `ha_rest_alarm`, GLOSSARY "Rest alarm on Home Assistant"): what Home
- * Assistant does when a rest on the device runs out. SPEAKER plays TRAINING's REST ALARM sound on the MEDIA PLAYER;
- * SEND TEST plays it there now, through the server's login (the choices as edited, saved or not).
+ * Assistant does when a rest on the device runs out. SPEAKER plays TRAINING's REST ALARM sound on the ALARM SPEAKER
+ * (else the MEDIA PLAYER; GLOSSARY "Alarm speaker"), picked beside it; SEND TEST plays it there now, through the
+ * server's login (the choices as edited, saved or not).
  */
 function RestAlarm({
   draft,
   set,
   training,
   on,
+  speakerPicker,
 }: {
   draft: HaSettings;
   set: (change: HaSettingsChange) => void;
   training: Pick<TrainingSettings, 'restAlarm' | 'restAlarmStopS'>;
   on: boolean;
+  /** ALARM SPEAKER's picker: shown with SPEAKER, the line under it (it says what the picker decides). */
+  speakerPicker: ReactNode;
 }) {
   const ha = useHaApi();
   const [sendingKey, setSendingKey] = useState<string | null>(null);
   const [said, setSaid] = useState<TestSaid | null>(null);
   const sound = training.restAlarm;
   const line = alarmLine(draft, sound, on);
-  const player = draft.mediaPlayer;
-  const canTest = draft.haRestAlarm === 'speaker' && on && !line.warn && player !== null && sound !== 'off';
+  const player = alarmSpeaker(draft);
+  const isSpeaker = draft.haRestAlarm === 'speaker';
+  const canTest = isSpeaker && on && !line.warn && player !== null && sound !== 'off';
   const testKey = `${draft.haRestAlarm} ${player?.entityId ?? ''} ${sound} ${training.restAlarmStopS} ${on}`;
   const sending = sendingKey === testKey;
   const shown = said?.key === testKey ? said : null;
+  const lineText = line.warn ? (
+    <Warning>{line.text}</Warning>
+  ) : (
+    <SbText variant="body" tone="description">
+      {line.text}
+    </SbText>
+  );
   const sendTest = () => {
     if (!player || sound === 'off') return;
     const key = testKey;
@@ -261,14 +301,14 @@ function RestAlarm({
           options={alarmOptions}
           onValueChange={(haRestAlarm) => set({ haRestAlarm })}
         />
-        {line.warn ? (
-          <Warning>{line.text}</Warning>
-        ) : (
-          <SbText variant="body" tone="description">
-            {line.text}
-          </SbText>
-        )}
+        {!isSpeaker && lineText}
       </SbBox>
+      {isSpeaker && (
+        <SbBox direction="column" gap="2xs">
+          {speakerPicker}
+          {lineText}
+        </SbBox>
+      )}
       {canTest && player && (
         <SbBox direction="column" gap="2xs" align="start">
           <SbButton

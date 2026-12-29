@@ -91,6 +91,10 @@ settings::ui::SettingsView SettingsController::make_view() {
       history::get_rest_alarm(ports_.training.get_state().settings));
   input.ha = {.notify = home_assistant::make_notify_row_text(ha_settings.notify_action),
               .music_player = home_assistant::make_music_player_row_text(ha_settings.media_player),
+              .media_control = home_assistant::make_media_entity_row_text(ha_settings.media_control,
+                                                                          ha_settings.media_player.has_value()),
+              .media_volume = home_assistant::make_media_entity_row_text(ha_settings.media_volume,
+                                                                         ha_settings.media_player.has_value()),
               .trigger_buttons = trigger::ui::make_trigger_buttons_row_text(ha_settings_.get_triggers().size()),
               .rest_alarm = rest_alarm.text,
               .is_rest_alarm_warn = rest_alarm.is_warn,
@@ -195,6 +199,20 @@ settings::ui::SettingsView SettingsController::make_view() {
         case RowId::music_player:
           row.on_tap = [this, alive] {
             if (!alive.expired()) open_page([this] { open_music_player_picker(); });
+          };
+          break;
+        case RowId::media_control:
+          row.on_tap = [this, alive] {
+            if (!alive.expired()) {
+              open_page([this] { open_media_entity_picker(home_assistant::MediaEntityRow::control); });
+            }
+          };
+          break;
+        case RowId::media_volume:
+          row.on_tap = [this, alive] {
+            if (!alive.expired()) {
+              open_page([this] { open_media_entity_picker(home_assistant::MediaEntityRow::volume); });
+            }
           };
           break;
         case RowId::trigger_buttons:
@@ -328,6 +346,26 @@ void SettingsController::open_music_player_picker() {
                 log_choice(option ? "settings: music player set" : "settings: no music player");
                 ha_settings_.change_settings(
                     [&option](home_assistant::HaSettings& settings) { settings.media_player = std::move(option); },
+                    make_ha_written());
+                refresh();
+              });
+}
+
+// Same as media player (the pinned row) empties the choice.
+void SettingsController::open_media_entity_picker(home_assistant::MediaEntityRow row) {
+  const bool is_control = row == home_assistant::MediaEntityRow::control;
+  const home_assistant::HaSettings settings = ha_settings_.get_settings();
+  const std::optional<home_assistant::EntityOption>& entity = is_control ? settings.media_control : settings.media_volume;
+  std::optional<std::string> selected;
+  if (entity) selected = std::string(entity->entity_id);
+  open_picker(home_assistant::make_media_entity_picker_spec(row), std::move(selected),
+              [this, is_control](std::optional<home_assistant::EntityOption> option) {
+                log_choice(is_control ? (option ? "settings: playback control set" : "settings: playback control default")
+                                      : (option ? "settings: volume control set" : "settings: volume control default"));
+                ha_settings_.change_settings(
+                    [&option, is_control](home_assistant::HaSettings& settings) {
+                      (is_control ? settings.media_control : settings.media_volume) = std::move(option);
+                    },
                     make_ha_written());
                 refresh();
               });

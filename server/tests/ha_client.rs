@@ -165,6 +165,21 @@ fn set_player(app: &TestApp, player: Option<&str>, hidden: bool, n: i64) {
     workoutd::store::records::apply_records(&mut app.state.store.lock(), &[r], T0).unwrap();
 }
 
+/// Writes the `ha_settings` record with a media player and a volume control (version `n`).
+fn set_player_and_volume(app: &TestApp, player: &str, volume: Value, n: i64) {
+    let data = json!({"media_player": {"entity_id": player, "name": "Speaker"}, "media_volume": volume});
+    let mut r = rec(
+        "ha_settings",
+        &seed_id("ha_settings", "main"),
+        T0 + n,
+        W_A,
+        n,
+        data,
+    );
+    r.seq = None;
+    workoutd::store::records::apply_records(&mut app.state.store.lock(), &[r], T0).unwrap();
+}
+
 impl Conn {
     async fn next_event(&mut self) -> HaEvent {
         within("an event", self.events.recv()).await.unwrap()
@@ -324,6 +339,38 @@ async fn the_media_player_changes_unsubscribe_then_subscribe_the_new_one() {
     assert_eq!(ws.subscriptions[2], vec![MP.to_string()]);
     assert_eq!(ws.unsubscribes.len(), 2);
     assert_eq!(c.connects(), 1);
+}
+
+/// The owner's media entities (2026-12-29): the Volume control, when it is another entity, is watched with the media
+/// player in one subscription (the web's media bar shows its level); the same one, or none, adds nothing. The
+/// Playback control is never watched here (the web shows nothing of it).
+#[tokio::test(start_paused = true)]
+async fn the_volume_control_is_watched_with_the_media_player() {
+    let mut c = start(Setup::default()).await;
+    c.connected_and_subscribed(1).await;
+    c.next_state().await;
+    set_player_and_volume(&c.app, MP, json!({"entity_id": MP2, "name": "Amp"}), 2);
+    c.fake
+        .wait_until("the second subscription", |f| f.ws().subscriptions.len() == 2)
+        .await;
+    assert_eq!(c.fake.ws().subscriptions[1], vec![MP.to_string(), MP2.to_string()]);
+    // Both states go out, each its own; the snapshot holds both.
+    let mut ids = vec![c.next_state().await.0, c.next_state().await.0];
+    ids.sort();
+    assert_eq!(ids, vec![MP.to_string(), MP2.to_string()]);
+    assert_eq!(c.app.state.ha_client.current_states().len(), 2);
+    // The volume control the same as the player: one entity again.
+    set_player_and_volume(&c.app, MP, json!({"entity_id": MP, "name": "Speaker"}), 3);
+    c.fake
+        .wait_until("the third subscription", |f| f.ws().subscriptions.len() == 3)
+        .await;
+    assert_eq!(c.fake.ws().subscriptions[2], vec![MP.to_string()]);
+    // Null (an older record has none): the same, so nothing new.
+    set_player_and_volume(&c.app, MP, Value::Null, 4);
+    // A volume control id that is not one: only the player, the refusal logged without the value.
+    set_player_and_volume(&c.app, MP, json!({"entity_id": "light.desk", "name": "Desk"}), 5);
+    settle().await;
+    assert_eq!(c.fake.ws().subscriptions.len(), 3);
 }
 
 #[tokio::test(start_paused = true)]
@@ -1422,12 +1469,12 @@ async fn the_current_state_is_kept_while_it_holds() {
         attributes,
     };
     let first = state(first);
-    assert_eq!(client.current_state(), Some(first.clone()));
-    assert_eq!(client.snapshot(), (HaStatus::Connected, Some(first)));
+    assert_eq!(client.current_states(), vec![first.clone()]);
+    assert_eq!(client.snapshot(), (HaStatus::Connected, vec![first]));
 
     c.fake.push_change(MP, json!({"+": {"s": "paused"}}));
     let paused = state(c.next_state().await);
-    assert_eq!(client.current_state(), Some(paused));
+    assert_eq!(client.current_states(), vec![paused]);
 
     // Another player: the old one's state is forgotten before the new subscription.
     set_player(&c.app, Some(MP2), false, 2);
@@ -1436,20 +1483,20 @@ async fn the_current_state_is_kept_while_it_holds() {
         .await;
     let second = state(c.next_state().await);
     assert!(matches!(&second, HaEvent::State { entity_id, .. } if entity_id == MP2));
-    assert_eq!(client.current_state(), Some(second));
+    assert_eq!(client.current_states(), vec![second]);
     set_player(&c.app, None, false, 3);
     c.fake
         .wait_until("the unsubscribe", |f| f.ws().unsubscribes.len() == 2)
         .await;
-    assert_eq!(client.current_state(), None);
+    assert_eq!(client.current_states(), vec![]);
 
     // The connection drops: `unreachable` and no state.
     set_player(&c.app, Some(MP), false, 4);
     state(c.next_state().await);
-    assert!(client.current_state().is_some());
+    assert!(!client.current_states().is_empty());
     c.fake.drop_socket();
     c.wait_status(HaStatus::Unreachable).await;
-    assert_eq!(client.snapshot(), (HaStatus::Unreachable, None));
+    assert_eq!(client.snapshot(), (HaStatus::Unreachable, vec![]));
 }
 
 /// Task review M4: Home Assistant removing the watched player (`"r"`) forgets its state, so a page that joins later
@@ -1459,7 +1506,7 @@ async fn a_removed_player_has_no_current_state() {
     let mut c = start(Setup::default()).await;
     let client = c.app.state.ha_client.clone();
     c.next_state().await;
-    assert!(client.current_state().is_some());
+    assert!(!client.current_states().is_empty());
     c.fake.push_event(json!({"r": [MP]}));
     c.fake
         .wait_until("the removal sent", |f| f.ws().events == 1)
@@ -1468,7 +1515,7 @@ async fn a_removed_player_has_no_current_state() {
     // (the task reads socket messages before commands).
     assert_eq!(within("fetch 1", client.fetch_states()).await, Ok(vec![]));
     assert_eq!(within("fetch 2", client.fetch_states()).await, Ok(vec![]));
-    assert_eq!(client.snapshot(), (HaStatus::Connected, None));
+    assert_eq!(client.snapshot(), (HaStatus::Connected, vec![]));
 }
 
 /// Ruling R26: only the watched player's state ever goes out. An event that names another entity emits nothing.
@@ -1487,7 +1534,7 @@ async fn an_event_naming_another_entity_emits_nothing() {
     let (id, state, _) = c.next_state().await;
     assert_eq!((id.as_str(), state.as_str()), (MP, "paused"));
     assert!(
-        matches!(client.current_state(), Some(HaEvent::State { entity_id, .. }) if entity_id == MP)
+        matches!(client.current_states().as_slice(), [HaEvent::State { entity_id, .. }] if entity_id == MP)
     );
 }
 

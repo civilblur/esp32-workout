@@ -31,26 +31,26 @@ pub struct Trimmed {
 }
 
 /// The states of one subscription. A new subscription starts a new table, so its first state always goes out. Only
-/// the watched entity is kept: anything else an event names is dropped and never sent (ruling R26).
+/// the watched entities are kept: anything else an event names is dropped and never sent (ruling R26).
 #[derive(Debug, Default)]
 pub struct EntityTable {
-    /// The one entity kept (`None`: none).
-    watched: Option<String>,
+    /// The entities kept (the media player, and the volume control when it is another; empty: none).
+    watched: Vec<String>,
     entities: HashMap<String, Entity>,
     /// The trimmed state last sent per entity.
     sent: HashMap<String, Trimmed>,
 }
 
 impl EntityTable {
-    /// A table that keeps only `watched` (none for `None`).
-    pub fn watching(watched: Option<String>) -> EntityTable {
+    /// A table that keeps only `watched` (none when empty).
+    pub fn watching(watched: Vec<String>) -> EntityTable {
         EntityTable {
             watched,
             ..EntityTable::default()
         }
     }
 
-    /// Applies one `subscribe_entities` event; returns the trimmed states of the watched entity that really changed.
+    /// Applies one `subscribe_entities` event; returns the trimmed states of the watched entities that really changed.
     /// An event that isn't an object, or names only other entities, changes nothing.
     pub fn apply(&mut self, event: &Value) -> Vec<Trimmed> {
         let Some(event) = event.as_object() else {
@@ -61,7 +61,7 @@ impl EntityTable {
         if let Some(added) = event.get("a").and_then(Value::as_object) {
             for (id, compressed) in added
                 .iter()
-                .filter(|(id, _)| watched.as_deref() == Some(id.as_str()))
+                .filter(|(id, _)| watched.iter().any(|w| w == *id))
             {
                 let mut entity = Entity::default();
                 apply_compressed(&mut entity, compressed);
@@ -72,7 +72,7 @@ impl EntityTable {
         if let Some(changed) = event.get("c").and_then(Value::as_object) {
             for (id, change) in changed
                 .iter()
-                .filter(|(id, _)| watched.as_deref() == Some(id.as_str()))
+                .filter(|(id, _)| watched.iter().any(|w| w == *id))
             {
                 let entity = self.entities.entry(id.clone()).or_default();
                 if let Some(plus) = change.get("+") {
@@ -158,7 +158,7 @@ mod tests {
     /// Ruling R26: only the watched entity is kept and sent; an event that names another emits nothing.
     #[test]
     fn other_entities_are_dropped() {
-        let mut t = EntityTable::watching(Some(MP.into()));
+        let mut t = EntityTable::watching(vec![MP.into()]);
         let other = json!({"a": {"light.desk": {"s": "on"}, "media_player.other": {"s": "playing"}},
             "c": {"media_player.office": {"+": {"s": "paused"}}}});
         assert!(t.apply(&other).is_empty());
@@ -166,7 +166,7 @@ mod tests {
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].entity_id, MP);
         assert!(
-            EntityTable::watching(None)
+            EntityTable::watching(Vec::new())
                 .apply(&json!({"a": {MP: {"s": "idle"}}}))
                 .is_empty()
         );
@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn add_then_change_then_same_again() {
-        let mut t = EntityTable::watching(Some(MP.into()));
+        let mut t = EntityTable::watching(vec![MP.into()]);
         let out = t.apply(
             &json!({"a": {MP: {"s": "playing", "a": {"media_title": "Song",
             "friendly_name": "Kitchen", "entity_picture": "/x"}, "lc": 1.0}}}),
@@ -199,16 +199,32 @@ mod tests {
 
     #[test]
     fn removed_then_added_goes_out_again() {
-        let mut t = EntityTable::watching(Some(MP.into()));
+        let mut t = EntityTable::watching(vec![MP.into()]);
         let add = json!({"a": {MP: {"s": "idle"}}});
         assert_eq!(t.apply(&add).len(), 1);
         assert!(t.apply(&json!({"r": [MP]})).is_empty());
         assert_eq!(t.apply(&add).len(), 1);
     }
 
+    /// The media player and its volume control (owner 2026-12-29): both kept, each sent on its own change.
+    #[test]
+    fn two_watched_entities_each_go_out() {
+        const AMP: &str = "media_player.amp";
+        let mut t = EntityTable::watching(vec![MP.into(), AMP.into()]);
+        let out = t.apply(&json!({"a": {MP: {"s": "playing"}, AMP: {"s": "on", "a": {"volume_level": 0.3}},
+            "media_player.other": {"s": "idle"}}}));
+        let mut ids: Vec<&str> = out.iter().map(|s| s.entity_id.as_str()).collect();
+        ids.sort();
+        assert_eq!(ids, vec![AMP, MP]);
+        let out = t.apply(&json!({"c": {AMP: {"+": {"a": {"volume_level": 0.5}}}}}));
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].entity_id, AMP);
+        assert_eq!(out[0].attributes, json!({"volume_level": 0.5}));
+    }
+
     #[test]
     fn other_domains_keep_no_attributes() {
-        let mut t = EntityTable::watching(Some("light.desk".into()));
+        let mut t = EntityTable::watching(vec!["light.desk".into()]);
         let out = t.apply(&json!({"a": {"light.desk": {"s": "on", "a": {"brightness": 3}}}}));
         assert_eq!(out[0].attributes, json!({}));
     }

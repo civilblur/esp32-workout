@@ -20,6 +20,15 @@
     "notify_action": "notify.mobile_app_phone",
     "auto_workout_music": false,
     "ha_rest_alarm": "speaker",
+    "media_control": null,
+    "media_volume": {
+      "entity_id": "media_player.living_room_amp",
+      "name": "Living room amp"
+    },
+    "rest_alarm_speaker": {
+      "entity_id": "media_player.kitchen",
+      "name": "Kitchen"
+    },
     "ha_rest_alarm_voice": {
       "entity_id": "tts.piper",
       "name": "Piper"

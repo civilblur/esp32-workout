@@ -251,11 +251,54 @@ test('picking a media player and SAVE make one ha_settings write with the other 
         id: SEED_HA_SETTINGS_ID,
         kind: 'ha_settings',
         hidden: false,
-        data: { ...chosen, media_player: { entity_id: 'media_player.kitchen', name: 'Kitchen speaker' } },
+        data: {
+          ...chosen,
+          media_player: { entity_id: 'media_player.kitchen', name: 'Kitchen speaker' },
+          // An older record gains the media entities as null: the media player.
+          media_control: null,
+          media_volume: null,
+          rest_alarm_speaker: null,
+        },
       }),
     ],
   ]);
   expect(saveButton()).toBeDisabled();
+});
+
+test('PLAYBACK CONTROL and VOLUME CONTROL sit with MEDIA PLAYER, read Same as media player, and save their own', async () => {
+  const { user, written } = await openHa();
+  expect(picker(words.mediaControl)).toHaveTextContent(words.sameAsPlayer);
+  expect(picker(words.mediaVolume)).toHaveTextContent(words.sameAsPlayer);
+  // One row of their own, in their order.
+  const row = picker(words.mediaPlayer).closest('.grid')!;
+  expect(within(row as HTMLElement).getAllByRole('combobox')).toHaveLength(3);
+  await user.click(picker(words.mediaControl));
+  // The pinned first item names the player it stands for.
+  expect(optionRows()[0]).toBe(words.sameAsPlayer);
+  expect(screen.getAllByRole('option')[0]).toHaveTextContent('Living room speaker');
+  await user.click(screen.getByRole('option', { name: /Kitchen speaker/ }));
+  await user.click(picker(words.mediaVolume));
+  await user.click(screen.getByRole('option', { name: /Office speaker/ }));
+  await user.click(saveButton());
+  expect(written()[0]![0]!.data).toMatchObject({
+    media_player: chosen.media_player,
+    media_control: { entity_id: 'media_player.kitchen', name: 'Kitchen speaker' },
+    media_volume: { entity_id: 'media_player.office', name: 'Office speaker' },
+  });
+});
+
+test('Same as media player empties PLAYBACK CONTROL again; with no media player both read None', async () => {
+  const control = { entity_id: 'media_player.kitchen', name: 'Kitchen speaker' };
+  const { user, written } = await openHa({ records: [haRecord({ ...chosen, media_control: control })] });
+  expect(picker(words.mediaControl)).toHaveTextContent('Kitchen speaker');
+  await user.click(picker(words.mediaControl));
+  await user.click(screen.getAllByRole('option')[0]!);
+  await user.click(saveButton());
+  expect(written()[0]![0]!.data).toMatchObject({ media_control: null });
+  cleanup();
+  await openHa({ records: [haRecord({ ...chosen, media_player: null })] });
+  expect(picker(words.mediaControl)).toHaveTextContent(words.none);
+  expect(picker(words.mediaVolume)).toHaveTextContent(words.none);
 });
 
 test('NONE clears a choice; the notify action is written as its id', async () => {
@@ -303,13 +346,13 @@ test('not connected, NOTIFY and SPEAKER say nothing is sent until it is, not whe
     records: [haRecord({ ha_rest_alarm: 'speaker' })],
   });
   expect(within(section()).getByText(words.restAlarmNotConnected)).toBeInTheDocument();
-  expect(within(section()).queryByText(words.pickPlayer)).toBeNull();
+  expect(within(section()).queryByText(words.pickSpeaker)).toBeNull();
 });
 
 test('a missing target is said in warn', async () => {
   await openHa({ records: [haRecord({ ha_rest_alarm: 'speaker' })] });
   const line = within(section()).getByRole('alert');
-  expect(line).toHaveTextContent(words.pickPlayer);
+  expect(line).toHaveTextContent(words.pickSpeaker);
   expect(line).toHaveClass('text-sb-warning');
 });
 
@@ -424,7 +467,7 @@ test('no SEND TEST while something is missing; the line says what', async () => 
   cleanup();
   // No media player.
   await openHa({ records: [haRecord({ ha_rest_alarm: 'speaker' })] });
-  expect(within(section()).getByRole('alert')).toHaveTextContent(words.pickPlayer);
+  expect(within(section()).getByRole('alert')).toHaveTextContent(words.pickSpeaker);
   expect(sendTest()).toBeNull();
   cleanup();
   // Not connected.
@@ -435,6 +478,36 @@ test('no SEND TEST while something is missing; the line says what', async () => 
   // NOTIFY: the device's SEND TEST only.
   await openHa({ records: [haRecord({ ...chosen, ha_rest_alarm: 'notify' })] });
   expect(sendTest()).toBeNull();
+});
+
+test('ALARM SPEAKER shows with SPEAKER, the line under it; SEND TEST plays there', async () => {
+  const restAlarmTest = vi.fn(() => Promise.resolve());
+  const { user, written } = await openHa({ ha: fakeHa({ restAlarmTest }) });
+  expect(picker(words.alarmSpeaker)).toHaveTextContent(words.sameAsPlayer);
+  expect(within(section()).getByText(words.restAlarmSpeaker('Living room speaker'))).toBeInTheDocument();
+  await user.click(picker(words.alarmSpeaker));
+  await user.click(screen.getByRole('option', { name: /Bedroom speaker/ }));
+  expect(within(section()).getByText(words.restAlarmSpeaker('Bedroom speaker'))).toBeInTheDocument();
+  expect(sendTest()).toHaveAccessibleName(words.sendTestLabel('Chime', 'Bedroom speaker'));
+  await user.click(sendTest()!);
+  expect(restAlarmTest).toHaveBeenCalledWith({ entity_id: 'media_player.bedroom', sound: 'chime', seconds: 10 });
+  await user.click(saveButton());
+  expect(written()[0]![0]!.data).toMatchObject({
+    rest_alarm_speaker: { entity_id: 'media_player.bedroom', name: 'Bedroom speaker' },
+  });
+  // NOTIFY: no ALARM SPEAKER.
+  await user.click(within(section()).getByRole('radio', { name: words.restAlarms.notify }));
+  expect(screen.queryByRole('combobox', { name: words.alarmSpeaker })).toBeNull();
+});
+
+test('an Alarm speaker plays without a media player', async () => {
+  await openHa({
+    records: [
+      haRecord({ ...chosen, media_player: null, rest_alarm_speaker: { entity_id: 'media_player.bedroom', name: 'Bed' } }),
+    ],
+  });
+  expect(within(section()).getByText(words.restAlarmSpeaker('Bed'))).toBeInTheDocument();
+  expect(sendTest()).not.toBeNull();
 });
 
 test('a change after SEND TEST hides its answer', async () => {

@@ -28,6 +28,8 @@ enum class RowId {
   screen_rotation,
   notify,
   music_player,
+  media_control,  // Playback control
+  media_volume,   // Volume control
   trigger_buttons,
   rest_alarm,
   wifi,
@@ -82,10 +84,12 @@ struct ScreenValues {
 struct HaValues {
   std::string notify;           // the notify action's name, or None
   std::string music_player;     // the media player's name, or None
+  std::string media_control;    // the Playback control's name, Same as media player, or None
+  std::string media_volume;     // the Volume control's name, Same as media player, or None
   std::string trigger_buttons;  // None yet, 1 button, {0} buttons
   std::string rest_alarm;       // Off, Notify, Speaker, or what is missing (Not paired, …)
   bool is_rest_alarm_warn = false;  // rest_alarm says what is missing
-  bool has_failed = false;      // a Notify action or Media player pick was refused: the section's not-saved line
+  bool has_failed = false;      // a pick of one of the rows was refused: the section's not-saved line
 };
 
 struct SettingsInput {

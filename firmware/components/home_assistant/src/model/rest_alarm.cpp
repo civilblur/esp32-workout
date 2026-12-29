@@ -29,7 +29,7 @@ RestAlarmMissing get_rest_alarm_missing(const HaSettings& settings, bool has_ser
     case HaRestAlarm::notify:
       return settings.notify_action ? RestAlarmMissing::none : RestAlarmMissing::notify_action;
     case HaRestAlarm::speaker:
-      if (!settings.media_player) return RestAlarmMissing::media_player;
+      if (!get_alarm_speaker(settings)) return RestAlarmMissing::speaker;
       if (rest_alarm == kRestAlarmOff) return RestAlarmMissing::sound;
       return has_server ? RestAlarmMissing::none : RestAlarmMissing::server;
   }

@@ -281,9 +281,9 @@ void start_sim_app(const AppStart& start) {
     run.media = std::make_unique<media::NoMediaSource>();
   } else {
     auto ha_media = std::make_unique<home_assistant::HaMediaSource>(*run.ha, *run.time, loop);
-    run.ha_media = ha_media.get();  // the record's player comes through AppPorts::set_media_player
-    run.rest_alarm->get_player_content_id = [] {
-      return app_run && app_run->ha_media ? app_run->ha_media->get_media_content_id() : std::string();
+    run.ha_media = ha_media.get();  // the record's entities come through AppPorts::set_media_entities
+    run.rest_alarm->get_speaker_content_id = [] {
+      return app_run && app_run->ha_media ? app_run->ha_media->get_speaker_content_id() : std::string();
     };
     run.media = std::move(ha_media);
   }
@@ -320,9 +320,9 @@ void start_sim_app(const AppStart& start) {
                   .wall_clock = *run.time,
                   .training = *run.training,
                   .media = *run.media,
-                  .set_media_player =
-                      [](std::optional<home_assistant::EntityOption> player) {
-                        if (app_run && app_run->ha_media) app_run->ha_media->set_player(std::move(player));
+                  .set_media_entities =
+                      [](const home_assistant::MediaWatch& watch) {
+                        if (app_run && app_run->ha_media) app_run->ha_media->set_entities(watch);
                       },
                   .sync = *run.sync,
                   .home_assistant = *run.ha,

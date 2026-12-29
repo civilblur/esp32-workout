@@ -152,7 +152,12 @@ export type HaRestAlarm = (typeof HA_REST_ALARMS)[number];
 
 /** GLOSSARY "Home Assistant settings": the `ha_settings` record. */
 export interface HaSettings extends Base {
+  /** GLOSSARY "Media player": what the media bar shows. */
   mediaPlayer: EntityChoice | null;
+  /** GLOSSARY "Playback control" (`media_control`): where play/pause, next and previous go; `null`: the media player. */
+  mediaControl: EntityChoice | null;
+  /** GLOSSARY "Volume control" (`media_volume`): where the volume goes, whose level shows; `null`: the media player. */
+  mediaVolume: EntityChoice | null;
   presenceSensor: EntityChoice | null;
   referenceLight: EntityChoice | null;
   /** 1–100. */
@@ -161,6 +166,8 @@ export interface HaSettings extends Base {
   notifyAction: string | null;
   autoWorkoutMusic: boolean;
   haRestAlarm: HaRestAlarm;
+  /** GLOSSARY "Alarm speaker" (`rest_alarm_speaker`): where SPEAKER plays; `null`: the media player. */
+  restAlarmSpeaker: EntityChoice | null;
 }
 
 /** GLOSSARY "Trigger record": one trigger button. */
@@ -190,12 +197,15 @@ export const SEED_HA_SETTINGS_ID = '9b136563f5e411d4799922166284d2b5';
 
 export const defaultHaSettings: Omit<HaSettings, keyof Base> = {
   mediaPlayer: null,
+  mediaControl: null,
+  mediaVolume: null,
   presenceSensor: null,
   referenceLight: null,
   referenceMaxPct: 70,
   notifyAction: null,
   autoWorkoutMusic: false,
   haRestAlarm: 'off',
+  restAlarmSpeaker: null,
 };
 
 export const defaultSettings: Omit<TrainingSettings, keyof Base> = {
@@ -397,12 +407,15 @@ export function parseRecord(r: PulledRecord): Parsed | null {
         value: {
           ...base,
           mediaPlayer: take('media_player', orNull(entity), null),
+          mediaControl: take('media_control', orNull(entity), null),
+          mediaVolume: take('media_volume', orNull(entity), null),
           presenceSensor: take('presence_sensor', orNull(entity), null),
           referenceLight: take('reference_light', orNull(entity), null),
           referenceMaxPct: take('reference_max_pct', within(1, 100), defaultHaSettings.referenceMaxPct),
           notifyAction: take('notify_action', orNull(notifyId), null),
           autoWorkoutMusic: take('auto_workout_music', flag, false),
           haRestAlarm: take('ha_rest_alarm', oneOf(HA_REST_ALARMS), 'off'),
+          restAlarmSpeaker: take('rest_alarm_speaker', orNull(entity), null),
         },
       };
     case 'trigger':
@@ -518,6 +531,9 @@ export function haSettingsWrite(s: HaSettings, hidden = s.hidden): WebWrite {
     notify_action: s.notifyAction,
     auto_workout_music: s.autoWorkoutMusic,
     ha_rest_alarm: s.haRestAlarm,
+    media_control: entityData(s.mediaControl),
+    media_volume: entityData(s.mediaVolume),
+    rest_alarm_speaker: entityData(s.restAlarmSpeaker),
   });
 }
 

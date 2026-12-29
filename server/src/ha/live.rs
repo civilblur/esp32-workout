@@ -1,9 +1,11 @@
 //! Home Assistant live state on the changes channel (plan 6e): the frames a web stream gets, never a device's.
 //!
 //! - `{"type":"ha_status","status"}` on every status change; `{"type":"ha_state","entity_id","state","attributes"}`
-//!   on every real change of the watched media player (its six trimmed attributes).
-//! - On open, and after the stream's reader lagged behind the 64-slot broadcast, the current status, then the current
-//!   state when one is known (`HaHandle::snapshot`), so a page never waits for the next change (ruling R23).
+//!   on every real change of a watched entity (the media player, and the volume control when it is another; their six
+//!   trimmed attributes).
+//! - On open, and after the stream's reader lagged behind the 64-slot broadcast, the current status, then each watched
+//!   entity's current state that is known (`HaHandle::snapshot`), so a page never waits for the next change (ruling
+//!   R23).
 //! - Size: a device's frames stay within the channel's 256 bytes (it never gets these). `ha_status` is far below
 //!   that; `ha_state` is at most `MAX_STATE_FRAME_BYTES` (1 KiB, the channel's other cap): string values are cut to
 //!   `MAX_TEXT_BYTES` on a character boundary, and shorter still in the rare case that is not enough.
@@ -45,11 +47,11 @@ pub fn state_frame(event: &HaEvent) -> Option<String> {
     }
 }
 
-/// The frames that catch a reader up: the status, then the state when one is known.
-pub fn snapshot_frames(snapshot: (HaStatus, Option<HaEvent>)) -> Vec<String> {
+/// The frames that catch a reader up: the status, then each state that is known.
+pub fn snapshot_frames(snapshot: (HaStatus, Vec<HaEvent>)) -> Vec<String> {
     let (status, current) = snapshot;
     let mut frames = vec![status_frame(status)];
-    frames.extend(current.as_ref().and_then(state_frame));
+    frames.extend(current.iter().filter_map(state_frame));
     frames
 }
 
@@ -57,7 +59,7 @@ pub fn snapshot_frames(snapshot: (HaStatus, Option<HaEvent>)) -> Vec<String> {
 /// (`snapshot` is read only then). `None` when the broadcast has closed.
 pub fn frames_for(
     received: Result<HaEvent, RecvError>,
-    snapshot: impl FnOnce() -> (HaStatus, Option<HaEvent>),
+    snapshot: impl FnOnce() -> (HaStatus, Vec<HaEvent>),
 ) -> Option<Vec<String>> {
     match received {
         Ok(HaEvent::Status(status)) => Some(vec![status_frame(status)]),
@@ -72,7 +74,7 @@ pub fn frames_for(
 pub fn catch_up(
     rx: &mut broadcast::Receiver<HaEvent>,
     received: Result<HaEvent, RecvError>,
-    snapshot: impl FnOnce() -> (HaStatus, Option<HaEvent>),
+    snapshot: impl FnOnce() -> (HaStatus, Vec<HaEvent>),
 ) -> Option<Vec<String>> {
     if let Err(RecvError::Lagged(_)) = received {
         *rx = rx.resubscribe();
@@ -180,7 +182,7 @@ mod tests {
             Err(TryRecvError::Lagged(n)) => Err(RecvError::Lagged(n)),
             other => panic!("expected a lag, got {other:?}"),
         };
-        let frames = catch_up(&mut rx, received, || (HaStatus::Connected, Some(at(70)))).unwrap();
+        let frames = catch_up(&mut rx, received, || (HaStatus::Connected, vec![at(70)])).unwrap();
         assert_eq!(
             frames,
             vec![
@@ -196,19 +198,26 @@ mod tests {
     #[test]
     fn lagged_sends_the_snapshot() {
         let current = state("Song", "playing");
+        // The media player and its volume control: both again.
+        let volume = HaEvent::State {
+            entity_id: "media_player.amp".into(),
+            state: "on".into(),
+            attributes: json!({"volume_level": 0.3}),
+        };
         let frames = frames_for(Err(RecvError::Lagged(3)), || {
-            (HaStatus::Connected, Some(current.clone()))
+            (HaStatus::Connected, vec![current.clone(), volume.clone()])
         })
         .unwrap();
         assert_eq!(
             frames,
             vec![
                 status_frame(HaStatus::Connected),
-                state_frame(&current).unwrap()
+                state_frame(&current).unwrap(),
+                state_frame(&volume).unwrap()
             ]
         );
         let frames =
-            frames_for(Err(RecvError::Lagged(1)), || (HaStatus::Unreachable, None)).unwrap();
+            frames_for(Err(RecvError::Lagged(1)), || (HaStatus::Unreachable, Vec::new())).unwrap();
         assert_eq!(frames, vec![status_frame(HaStatus::Unreachable)]);
         // The snapshot is read only when lagging.
         let frames =

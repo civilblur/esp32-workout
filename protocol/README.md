@@ -39,7 +39,7 @@ Fields the server reads are in bold; others pass through untouched.
 | `set` | **`session_id`**, **`exercise_id`**, `set_no` (1-based), **`weight_g`**, **`reps`**, **`logged_at_ms`**, `corrects` (optional: the id of the set this one corrects) |
 | `weight_chip` | `weight_g`, `count` (how many the owner has) |
 | `handle` | `name`, `weight_g`, `count`, `is_default` |
-| `ha_settings` | `media_player`, `presence_sensor`, `reference_light` (each `{"entity_id","name"}` or null), `reference_max_pct` (1–100; else read as 70), `notify_action` (`"notify.<service>"` or null), `auto_workout_music`, `ha_rest_alarm` (`"off"`, `"notify"`, `"speaker"`; else read as off; Speaker plays the `settings` record's `rest_alarm`, see "Rest alarm sounds"). An older record's `ha_rest_alarm_voice` (the Speaker spoke with a `tts` entity until 2026-12-28) is ignored and written back as it was |
+| `ha_settings` | `media_player`, `presence_sensor`, `reference_light` (each `{"entity_id","name"}` or null); `media_control`, `media_volume` (the Playback control and Volume control: where play/pause, next and previous go, and where the volume goes and whose level shows) and `rest_alarm_speaker` (where Speaker plays), each `{"entity_id","name"}` or null, null or absent (an older record) meaning the `media_player` (GLOSSARY "Media entities", "Alarm speaker"; written after the seed's keys); `reference_max_pct` (1–100; else read as 70), `notify_action` (`"notify.<service>"` or null), `auto_workout_music`, `ha_rest_alarm` (`"off"`, `"notify"`, `"speaker"`; else read as off; Speaker plays the `settings` record's `rest_alarm`, see "Rest alarm sounds"). An older record's `ha_rest_alarm_voice` (the Speaker spoke with a `tts` entity until 2026-12-28) is ignored and written back as it was |
 | `trigger` | `label`, `entity_id`, `order`, `workout_music`; one record per button, its delete is `hidden`; of two marked `workout_music` the one changed last counts |
 
 `weight_chip` is the wire name of a weight plate (GLOSSARY "Weight plate"; code and screens say `plate`). The kind, its
@@ -307,7 +307,8 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   connects at server start when a session file exists and after every login; a logout stops it (`logged_out`).
   The access token goes in the WebSocket `auth` message, never in a URL. It subscribes only to the `ha_settings`
   record's `media_player.entity_id` (none while the record is absent or hidden, the player null or `""`, or the id
-  not `media_player.<[a-z0-9_]+>` of at most 255 bytes), re-read on every record change. The token is refreshed 60 s
+  not `media_player.<[a-z0-9_]+>` of at most 255 bytes) and, in the same subscription, its `media_volume.entity_id`
+  when that is another entity of the same form (a refused one is left out), re-read on every record change. The token is refreshed 60 s
   before it expires, before a connect with a stale one, after the first `auth_invalid` and on a REST 401 (one
   refresh, then one retry); the scheduled refresh is never less than 30 s after the last one. A refresh answered
   `invalid_grant` or `access_denied` erases the session file (`logged_out`; with the env login set, that login runs
@@ -388,7 +389,8 @@ Through the server's own login (above), for the web app's pickers and its media 
   `volume_pct` that is an integer 0–100 is 422 `bad_action`; an unknown `action` or `command`, or a missing field, is
   422 `bad_json`. The web session is checked again just before the call is sent (it can wait behind another request):
   one that ended meanwhile sends nothing and gets 401 `unauthorized`.
-- **Rest alarm test** (`POST /api/v1/ha/rest-alarm-test`, the web's SEND TEST): `{"entity_id": "media_player.…",
+- **Rest alarm test** (`POST /api/v1/ha/rest-alarm-test`, the web's SEND TEST; `entity_id` the Alarm speaker, else
+  the media player): `{"entity_id": "media_player.…",
   "sound": "chime"|"pulse"|"bell"|"triple_beep", "seconds": 1–30}` becomes exactly one `media_player.play_media` with
   `media_content_id` `<WORKOUTD_PUBLIC_URL>/api/v1/sounds/<sound>/<seconds>.wav`, `media_content_type` `music`,
   `announce` true: the same call the device makes at a rest's end. The base is the server's own setting, checked at
@@ -410,15 +412,16 @@ Through the server's own login (above), for the web app's pickers and its media 
   the newest `change_no` rises. A slow client gets only the latest; at most one message per 200 ms.
 - **Home Assistant, web streams only** (a device's stream never gets these):
   - `{"type":"ha_status","status"}` (a GLOSSARY "Home Assistant status") whenever the server's connection changes;
-  - `{"type":"ha_state","entity_id","state","attributes":{…}}` whenever the watched media player (`ha_settings`'
-    `media_player`) really changes, and never for another entity, whatever Home Assistant sends; `attributes` holds
+  - `{"type":"ha_state","entity_id","state","attributes":{…}}` whenever a watched entity (`ha_settings`'
+    `media_player`, and its `media_volume` when another) really changes, and never for another entity, whatever Home
+    Assistant sends; `attributes` holds
     only `media_title`, `media_artist`, `media_duration`, `media_position`, `media_position_updated_at` and
     `volume_level`. Text, at most 1 KiB: a string value is cut to 256 bytes on a character boundary (shorter if
     escapes would still pass 1 KiB).
-  - A web stream opens with the current `ha_status`, then the player's current `ha_state` when one is known
-    (connected, and that player), before its first `changes`. A stream that falls more than 64 events behind gets
-    the current `ha_status` and `ha_state` again instead of what it missed, then only what comes after. A state
-    names its `entity_id`: one of a player no longer chosen is stale. These are sent as they come, outside the
+  - A web stream opens with the current `ha_status`, then each watched entity's current `ha_state` that is known
+    (connected, and still watched), before its first `changes`. A stream that falls more than 64 events behind gets
+    the current `ha_status` and `ha_state`s again instead of what it missed, then only what comes after. A state
+    names its `entity_id`: one of an entity no longer chosen is stale. These are sent as they come, outside the
     200 ms gap.
 - **Client → server:** nothing. A message over 1 KiB closes with 1009.
 - **Liveness:** the server pings every 30 s and closes a connection silent for 75 s.
@@ -494,7 +497,7 @@ Web Audio) and the server (`server/src/sounds.rs`, band-limited like Web Audio's
 
 The device's Speaker rest alarm calls `media_player.play_media` with `http://<its server address>/api/v1/sounds/
 <the settings record's rest_alarm>/<Alarm stops after, Never: 30>.wav`, `media_content_type` `music`, `announce`
-true. The media player itself fetches the file: it must reach the server at that address (plain HTTP, on the LAN).
+true, on the Alarm speaker (else the media player). That player itself fetches the file: it must reach the server at that address (plain HTTP, on the LAN).
 
 ## Fixtures
 

@@ -122,10 +122,10 @@ async fn next_ha(events: &mut Option<broadcast::Receiver<HaEvent>>) -> Result<Ha
 /// due. A web session's stream ends with the session: its expiry is checked before anything is sent, so at the latest
 /// at the next ping.
 ///
-/// A web stream (`web`) opens with the Home Assistant status and the watched player's state when known (R23), then
+/// A web stream (`web`) opens with the Home Assistant status and the watched entities' states when known (R23), then
 /// sends each Home Assistant event as it comes (not held by the 200 ms gap, which is for `changes`). Those events
 /// queue in the connection task's 64-slot broadcast; a stream that falls further behind starts over from that moment
-/// and gets the status and state again from the snapshot, instead of what it missed.
+/// and gets the status and states again from the snapshot, instead of what it missed.
 async fn serve(
     mut socket: WebSocket,
     state: AppState,

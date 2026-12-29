@@ -67,6 +67,18 @@ PickerSpec make_music_player_picker_spec() {
           .to_state_text = {}};
 }
 
+std::string make_media_entity_row_text(const std::optional<EntityOption>& entity, bool has_player) {
+  if (entity) return std::string(entity->name);
+  return get_words(has_player ? copy::CopyId::ha_same_as_player : copy::CopyId::picker_none);
+}
+
+PickerSpec make_media_entity_picker_spec(MediaEntityRow row) {
+  PickerSpec spec = make_music_player_picker_spec();
+  spec.title = get_words(row == MediaEntityRow::control ? copy::CopyId::ha_media_control : copy::CopyId::ha_media_volume);
+  spec.pinned_label = get_words(copy::CopyId::ha_same_as_player);
+  return spec;
+}
+
 media::ui::MediaOff to_media_off(HaStatus status, bool has_player) {
   if (!has_player) return media::ui::MediaOff::not_set_up;
   switch (status) {

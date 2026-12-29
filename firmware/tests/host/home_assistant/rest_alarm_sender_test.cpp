@@ -43,14 +43,14 @@ struct Rig {
   FakeHaConnection connection;
   FakeScheduler scheduler;
   home_assistant::RestAlarmSender sender{connection, scheduler};
-  std::string content_id;  // the player's, as HaMediaSource reports it
+  std::string content_id;  // the Alarm speaker's, as HaMediaSource reports it
   std::string server = kServer;  // the board's server address
   std::vector<std::string> log;
 
   Rig() {
     connection.status = HaStatus::connected;
     sender.get_server_url = [this] { return server; };
-    sender.get_player_content_id = [this] { return content_id; };
+    sender.get_speaker_content_id = [this] { return content_id; };
     sender.log = [this](std::string_view line) { log.emplace_back(line); };
   }
 
@@ -90,8 +90,10 @@ TEST_CASE("rest_alarm: what a choice still needs") {
   CHECK(missing(settings, true, "") == RestAlarmMissing::none);  // absent: Chime, as the web reads it
   CHECK(missing(settings, false) == RestAlarmMissing::server);
   CHECK(missing(settings, false, "off") == RestAlarmMissing::sound);  // the sound before the server
-  settings.media_player.reset();  // all missing: the Media player first
-  CHECK(missing(settings, false, "off") == RestAlarmMissing::media_player);
+  settings.media_player.reset();  // all missing: the speaker first
+  CHECK(missing(settings, false, "off") == RestAlarmMissing::speaker);
+  settings.rest_alarm_speaker = home_assistant::EntityOption{.entity_id = "media_player.kitchen", .name = "Kitchen"};
+  CHECK(missing(settings, true) == RestAlarmMissing::none);  // the Alarm speaker plays without a Media player
 }
 
 TEST_CASE("rest_alarm: the speaker's sound is the record's rest alarm, absent or unknown Chime") {
@@ -158,6 +160,25 @@ TEST_CASE("rest_alarm: rest end plays the rest alarm sound on the Media player, 
         std::string(R"({"entity_id":"media_player.living_room","media_content_id":")") + kAnnounceId +
             R"(","media_content_type":"music","announce":true})");
   CHECK(rig.connection.posts[0].log_path.empty());  // the path holds nothing personal
+}
+
+TEST_CASE("rest_alarm: an Alarm speaker of its own plays the sound and gets the media_stop") {
+  Rig rig;
+  HaSettings settings = make_settings(HaRestAlarm::speaker);
+  settings.rest_alarm_speaker = home_assistant::EntityOption{.entity_id = "media_player.kitchen", .name = "Kitchen"};
+  rig.rest_over(settings, "set-1 1000", 0, 5);
+  REQUIRE(rig.connection.posts.size() == 1);
+  CHECK(rig.connection.posts[0].path == home_assistant::kPlayMediaPath);
+  CHECK(rig.connection.posts[0].json_body ==
+        std::string(R"({"entity_id":"media_player.kitchen","media_content_id":")") +
+            "http://192.168.8.178:8787/api/v1/sounds/bell/5.wav" +
+            R"(","media_content_type":"music","announce":true})");
+  rig.answer(0);
+  rig.content_id = "http://192.168.8.178:8787/api/v1/sounds/bell/5.wav";
+  rig.scheduler.advance_ms(5'000);
+  REQUIRE(rig.connection.posts.size() == 2);
+  CHECK(rig.connection.posts[1].path == home_assistant::kMediaStopPath);
+  CHECK(rig.connection.posts[1].json_body == R"({"entity_id":"media_player.kitchen"})");
 }
 
 TEST_CASE("rest_alarm: a new rest sends again, the same one never") {

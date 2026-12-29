@@ -15,7 +15,7 @@ import { useHaLive, useHaLiveStatus } from './useHaLive';
 const PLAYER = 'media_player.living_room';
 const T = Date.UTC(2026, 11, 28, 10, 0);
 
-const haSettings = (mediaPlayer: string | null): PulledRecord => ({
+const haSettings = (mediaPlayer: string | null, more: Record<string, unknown> = {}): PulledRecord => ({
   id: SEED_HA_SETTINGS_ID,
   kind: 'ha_settings',
   changed_at_ms: 5,
@@ -23,6 +23,7 @@ const haSettings = (mediaPlayer: string | null): PulledRecord => ({
   writer: 'w',
   hidden: false,
   data: {
+    ...more,
     media_player: mediaPlayer && { entity_id: mediaPlayer, name: 'Living room speaker' },
     presence_sensor: null,
     reference_light: null,
@@ -33,8 +34,12 @@ const haSettings = (mediaPlayer: string | null): PulledRecord => ({
   change_no: 9000,
 });
 
-async function live(mediaPlayer: string | null = PLAYER, use: () => unknown = useHaLive) {
-  const records = [...seedRecords.filter((r) => r.kind !== 'ha_settings'), haSettings(mediaPlayer)];
+async function live(
+  mediaPlayer: string | null = PLAYER,
+  use: () => unknown = useHaLive,
+  more: Record<string, unknown> = {},
+) {
+  const records = [...seedRecords.filter((r) => r.kind !== 'ha_settings'), haSettings(mediaPlayer, more)];
   const api = fakeApi({ changes: () => Promise.resolve({ records, next: 9999, more: false, db_id: 'd'.repeat(32) }) });
   const replica = new Replica(api, { store: memoryStore() });
   await replica.load();
@@ -103,6 +108,17 @@ test("another entity's ha_state is not taken: a player no longer chosen is stale
   const { hook, send } = await live();
   send(playing({}, 'media_player.kitchen'));
   expect(hook.result.current.player).toBeNull();
+});
+
+test("with a volume control: the player's song, the volume control's level", async () => {
+  const AMP = 'media_player.amp';
+  const { hook, send } = await live(PLAYER, useHaLive, { media_volume: { entity_id: AMP, name: 'Amp' } });
+  send(playing());
+  expect(hook.result.current.player).toMatchObject({ title: 'Midnight City', volumePct: null });  // the amp not heard
+  send(playing({ volume_level: 0.2 }, AMP, 'on'));
+  expect(hook.result.current.player).toMatchObject({ entityId: PLAYER, title: 'Midnight City', volumePct: 20 });
+  send(playing({ volume_level: 0.9 }));  // the player's own level counts no more
+  expect(hook.result.current.player?.volumePct).toBe(20);
 });
 
 test('no media player chosen: no player, whatever comes', async () => {

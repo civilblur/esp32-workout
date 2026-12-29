@@ -59,6 +59,23 @@ TEST_CASE("ha_settings_views: the music player row and picker") {
   CHECK(spec.pinned_label == std::optional<std::string>("None"));
 }
 
+TEST_CASE("ha_settings_views: the playback control and volume control rows and pickers") {
+  using home_assistant::MediaEntityRow;
+  CHECK(home_assistant::make_media_entity_row_text(std::nullopt, true) == "Same as media player");
+  CHECK(home_assistant::make_media_entity_row_text(std::nullopt, false) == "None");  // no music controls
+  CHECK(home_assistant::make_media_entity_row_text(make_option("media_player.amp", "Amp"), true) == "Amp");
+  CHECK(home_assistant::make_media_entity_row_text(make_option("media_player.amp", "Amp"), false) == "Amp");
+  home_assistant::PickerSpec spec = home_assistant::make_media_entity_picker_spec(MediaEntityRow::control);
+  CHECK(spec.title == "Playback control");
+  REQUIRE(spec.domains.size() == 1);
+  CHECK(spec.domains[0] == "media_player");
+  CHECK(spec.has_player_state_filter);
+  CHECK(spec.pinned_label == std::optional<std::string>("Same as media player"));
+  spec = home_assistant::make_media_entity_picker_spec(MediaEntityRow::volume);
+  CHECK(spec.title == "Volume control");
+  CHECK(spec.pinned_label == std::optional<std::string>("Same as media player"));
+}
+
 TEST_CASE("ha_settings_views: why MUSIC has no player") {
   CHECK(home_assistant::to_media_off(HaStatus::unreachable, false) == MediaOff::not_set_up);
   CHECK(home_assistant::to_media_off(HaStatus::logged_out, false) == MediaOff::not_set_up);

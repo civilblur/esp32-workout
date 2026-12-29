@@ -13,7 +13,7 @@ namespace home_assistant {
 // What the choice needs and the records (or the board) lack: Notify a notify action; Speaker a Media player, then a
 // sound (rest_alarm, the `settings` record's, not "off"), then the server's address (has_server: the board knows one),
 // where the player fetches the sound. Off lacks nothing.
-enum class RestAlarmMissing { none, notify_action, media_player, sound, server };
+enum class RestAlarmMissing { none, notify_action, speaker, sound, server };  // speaker: no Alarm speaker, no Media player
 RestAlarmMissing get_rest_alarm_missing(const HaSettings& settings, bool has_server, std::string_view rest_alarm);
 
 // What one alarm says and plays: Notify's message, the Speaker's sound and how long it rings.

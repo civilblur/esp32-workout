@@ -80,6 +80,9 @@ test('the protocol fixtures parse', () => {
     referenceLight: null,
     notifyAction: 'notify.mobile_app_phone',
     haRestAlarm: 'speaker',
+    mediaControl: null,
+    mediaVolume: { entityId: 'media_player.living_room_amp', name: 'Living room amp' },
+    restAlarmSpeaker: { entityId: 'media_player.kitchen', name: 'Kitchen' },
     // The voice the Speaker spoke with until 2026-12-28: ignored, kept as it was.
     extra: { ha_rest_alarm_voice: { entity_id: 'tts.piper', name: 'Piper' } },
   });

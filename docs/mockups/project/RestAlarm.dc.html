@@ -35,7 +35,8 @@ button{cursor:pointer}
        under the web app's TRAINING (the device has no picker: it has no speaker). The choice applies at once.
        When the board's rest timer runs out (never a rest skipped or cancelled), the board sends one alarm:
        - Notify: notify.<the Notify row's action> with the message. A push: nothing to stop.
-       - Speaker (R53): media_player.play_media on the Media player (`media_player`), media_content_id
+       - Speaker (R53): media_player.play_media on the Alarm speaker (`rest_alarm_speaker`; empty: the Media player,
+         `media_player`; owner 2026-12-29: "the media player isn't the same as the speaker"), media_content_id
          `http://<the board's server address>/api/v1/sounds/<sound>/<seconds>.wav` (the server draws it from the
          notes the web app plays), media_content_type music, announce true: a player that supports announce pauses
          the workout music and resumes it. The file rings for Settings -> TRAINING `Alarm stops after` (the sound
@@ -47,9 +48,13 @@ button{cursor:pointer}
        exercise, the next exercise's set 1). Notify only.
        Home Assistant down, logged out, or a target missing: nothing is sent, and nothing is sent later (a late alarm is
        useless; one not answered in 10 s is dropped).
+       ALARM SPEAKER (Speaker only): a row under the choice, its value the entity's name, else Same as media player
+       (empty, a Media player chosen), else None (dim; neither: nothing is sent, the warn line under it says so); it opens the media player picker, Same as
+       media player pinned first. The line under it names the entity that plays (the Alarm speaker, else the Media
+       player).
        The line under the choice says where it goes, with the name the owner picked; a missing target is a warn line
-       instead, with a button to that row's own picker (PICK NOTIFY ACTION, PICK MUSIC PLAYER; the owner picks on
-       purpose, the same record field MUSIC and the reminders use). No server (the board has no server address; the
+       instead, with a button to that row's own picker (PICK NOTIFY ACTION; the owner picks on purpose, the same record
+       field the reminders use). No speaker at all: the warn line only, the ALARM SPEAKER row above is the picker. No server (the board has no server address; the
        media player fetches the sound from the server): a warn line and PAIR WITH SERVER, which opens Settings ->
        Server. No sound: a warn line, no button (picked on the web).
        SOUND (Speaker, shown while something can be sent): the sound and how long it rings (`Chime, 10 s`; Never: 30 s).
@@ -59,9 +64,10 @@ button{cursor:pointer}
        fetches the sound), or Home Assistant's reason (warn), as a trigger tap: `Home Assistant couldn't run it`, `Home Assistant didn't answer` (10 s).
        Unreachable: the choice and the names stay (the record keeps the names), one warn line on top.
        Logged out: the choice is local and kept, as Trigger buttons: one line and LOG IN on top.
-       Heights (speaker): status 32 + header 56 + 12 + seg 44 + 12 + line 20 + 16 + SOUND 16 + 4 + 60 = 272; + SEND
-       TEST 12 + 48 = 332; test sent (two lines) + 12 + 40 = 384; no player or no server 32 + 56 + 12 + 44 + 12 + 40
-       + 12 + 48 = 256; logged out (no SEND TEST) 342; unreachable (its line two rows) 384. -->
+       Heights (speaker): status 32 + header 56 + 12 + seg 44 + 12 + ALARM SPEAKER 57 + 12 + line 20 + 16 + SOUND 16 + 4
+       + 20 = 301; + SEND TEST 12 + 48 = 361; test sent (two lines) + 12 + 40 = 413; no speaker 32 + 56 + 12 + 44 + 12
+       + 57 + 12 + 40 = 265; no server + 12 + 48 = 325; logged out (no SEND TEST) 411; unreachable (its line two rows)
+       413: all within the 480 px, the column scrolls past it. -->
   <div style="flex-grow: 1; min-height: 0; box-sizing: border-box; padding: 12px 20px 0; display: flex; flex-direction: column">
     <sc-if value="{{loggedOut}}" hint-placeholder-val="{{ false }}">
       <div style="flex-shrink: 0; margin-bottom: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px">
@@ -79,6 +85,17 @@ button{cursor:pointer}
       </sc-for>
     </div>
 
+    <sc-if value="{{speakerRow}}" hint-placeholder-val="{{ true }}">
+      <div style="flex-shrink: 0; margin-top: 12px; border-top: 1px solid {{c.line}}">
+        <div style="height: 56px; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; gap: 12px">
+          <span style="flex-grow: 1; min-width: 0; font-size: 16px; line-height: 20px; white-space: nowrap">Alarm speaker</span>
+          <button type="button" aria-label="{{speakerRow.aria}}" style="margin-right: -8px; height: 54px; min-width: 0; padding: 0 8px; border: none; background: none; color: {{c.dim}}; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 20px">
+            <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{speakerRow.color}}">{{speakerRow.value}}</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="flex-shrink: 0"><path d="M9 5l7 7-7 7"></path></svg>
+          </button>
+        </div>
+      </div>
+    </sc-if>
     <sc-for list="{{lines}}" as="n" hint-placeholder-count="1">
       <span style="flex-shrink: 0; margin-top: 12px; font-size: 16px; line-height: 20px; color: {{n.color}}">{{n.text}}</span>
     </sc-for>
@@ -102,7 +119,7 @@ button{cursor:pointer}
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["speaker","speaker, no sound","speaker, no server","speaker, no player","notify","notify, no action","off","unreachable","logged out","sending","test sent","test failed"],"default":"speaker"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["speaker","speaker, own speaker","speaker, no sound","speaker, no server","speaker, no player","notify","notify, no action","off","unreachable","logged out","sending","test sent","test failed"],"default":"speaker"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -119,28 +136,34 @@ class Component extends DCLogic {
     const noPlayer = state === 'speaker, no player';
     const noAction = state === 'notify, no action';
     const noSound = state === 'speaker, no sound';
+    const ownSpeaker = state === 'speaker, own speaker';
+    // Where the sound plays: the Alarm speaker, else the Media player.
+    const plays = ownSpeaker ? 'Kitchen speaker' : 'Living room speaker';
+    const speakerValue = ownSpeaker ? 'Kitchen speaker' : noPlayer ? 'None' : 'Same as media player';
+    const speakerRow = kind !== 'SPEAKER' ? null : { value: speakerValue, color: c.dim,
+      aria: 'Change the alarm speaker, now ' + speakerValue };
     // The line under the choice: where it goes (dim), or what is missing (warn).
     const line = kind === 'OFF' ? { text: 'Nothing is sent to Home Assistant.', color: c.dim }
       : noAction ? { text: 'Pick a Notify action first. Nothing is sent without one.', color: c.warn }
       : kind === 'NOTIFY' ? { text: 'Sent to Phone when a rest runs out.', color: c.dim }
-      : noPlayer ? { text: 'Pick a Media player first. Nothing is sent without one.', color: c.warn }
+      : noPlayer ? { text: 'Pick an Alarm speaker first. Nothing is sent without one.', color: c.warn }
       : noSound ? { text: "Pick a sound in the web app's REST ALARM first. Nothing is played without one.", color: c.warn }
       : noServer ? { text: 'Pair with the server first. Nothing is played without it.', color: c.warn }
-      : { text: 'Played on Living room speaker when a rest runs out.', color: c.dim };
+      : { text: 'Played on ' + plays + ' when a rest runs out.', color: c.dim };
     // MESSAGE (Notify) or SOUND (Speaker) while something can be sent; SEND TEST with it while connected.
     const can = kind !== 'OFF' && !noAction && !noPlayer && !noServer && !noSound;
     const sends = !can ? null : kind === 'NOTIFY'
       ? { label: 'MESSAGE', text: 'Rest over. Shoulder press, set 2.' }
       : { label: 'SOUND', text: "Chime, 10 s" };
-    const pick = noAction ? 'PICK NOTIFY ACTION' : noPlayer ? 'PICK MEDIA PLAYER' : noServer ? 'PAIR WITH SERVER' : '';
+    const pick = noAction ? 'PICK NOTIFY ACTION' : noServer ? 'PAIR WITH SERVER' : '';
     const busy = state === 'sending';
     const test = can && !loggedOut && !unreachable ? {
       text: busy ? 'Sending…' : 'SEND TEST', busy: busy ? 'true' : 'false',
       edge: busy ? c.off : c.line, color: busy ? c.dim : c.fg,
-      result: state === 'test sent' ? (kind === 'SPEAKER' ? 'Sent to Living room speaker. Nothing heard? The speaker may not reach the server.' : 'Sent.') : state === 'test failed' ? "Home Assistant couldn't run it" : '',
+      result: state === 'test sent' ? (kind === 'SPEAKER' ? 'Sent to ' + plays + '. Nothing heard? The speaker may not reach the server.' : 'Sent.') : state === 'test failed' ? "Home Assistant couldn't run it" : '',
       resultColor: state === 'test failed' ? c.warn : c.dim } : null;
     const statusWord = noServer ? 'NOT PAIRED' : 'SYNCED';
-    return { c, choices, loggedOut, unreachable, lines: [line], sends, pick, test, statusWord };
+    return { c, choices, loggedOut, unreachable, speakerRow, lines: [line], sends, pick, test, statusWord };
   }
 }
 </script>

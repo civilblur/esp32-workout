@@ -106,6 +106,9 @@ SettingsView make_settings_view(const SettingsInput& input) {
   view.sections.push_back({.label = get_text(CopyId::home_assistant),
                            .rows = {make_link_row(RowId::notify, CopyId::ha_notify_action, input.ha.notify),
                                     make_link_row(RowId::music_player, CopyId::ha_media_player, input.ha.music_player),
+                                    make_link_row(RowId::media_control, CopyId::ha_media_control,
+                                                  input.ha.media_control),
+                                    make_link_row(RowId::media_volume, CopyId::ha_media_volume, input.ha.media_volume),
                                     make_link_row(RowId::trigger_buttons, CopyId::trigger_buttons,
                                                   input.ha.trigger_buttons),
                                     [&input] {

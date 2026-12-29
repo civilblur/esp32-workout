@@ -519,6 +519,15 @@ export const copy = {
     updateListsLabel: (time: string) => `Update the lists from Home Assistant, last updated ${time}`,
     notifyAction: 'NOTIFY ACTION',
     mediaPlayer: 'MEDIA PLAYER',
+    /** GLOSSARY "Media entities": where play/pause, next and previous go, and where the volume goes. */
+    mediaControl: 'PLAYBACK CONTROL',
+    mediaVolume: 'VOLUME CONTROL',
+    /** GLOSSARY "Alarm speaker": where SPEAKER plays. */
+    alarmSpeaker: 'ALARM SPEAKER',
+    /** An empty Playback control, Volume control or Alarm speaker, and their pickers' first item. */
+    sameAsPlayer: 'Same as media player',
+    /** That item's second line: the media player it stands for, or none. */
+    noPlayerSet: 'None set',
     referenceLight: 'REFERENCE LIGHT',
     /** Read out by the stepper (its unit read after the value); `referenceMaxCaption` shows, the unit in it. */
     referenceMax: 'REFERENCE MAX',
@@ -555,10 +564,12 @@ export const copy = {
     /** NOTIFY or SPEAKER while Home Assistant is not connected. */
     restAlarmNotConnected: 'Nothing is sent until Home Assistant is connected.',
     pickNotify: 'Pick a Notify action first. Nothing is sent without one.',
-    pickPlayer: 'Pick a media player first. Nothing is sent without one.',
+    /** SPEAKER with neither an Alarm speaker nor a media player. */
+    pickSpeaker: 'Pick an Alarm speaker first. Nothing is sent without one.',
     /** SPEAKER with TRAINING's REST ALARM Off (as edited): no sound to play. */
     pickSound: 'Pick a sound in REST ALARM first. Nothing is played without one.',
-    /** SEND TEST: the REST ALARM sound (as edited) on the MEDIA PLAYER now, through the server's login. */
+    /** SEND TEST: the REST ALARM sound (as edited) on the ALARM SPEAKER (else the MEDIA PLAYER) now, through the
+     * server's login. */
     sendTest: 'SEND TEST',
     sendTestLabel: (sound: string, name: string) => `Play ${sound} on ${name} now`,
     testSent: (name: string) => `Sent to ${name}. Nothing heard? The speaker may not reach the server.`,

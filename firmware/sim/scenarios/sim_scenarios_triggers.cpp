@@ -2,12 +2,16 @@
 // TRIGGERS row and the session's WORKOUT MUSIC button in the real app, on the demo Home Assistant (logged in unless
 // said; the buttons Gym playlist → script.workout_playlist "Workout playlist", the workout music, and Shuffle
 // playlist):
-//   settings.home_assistant          the section: Notify action Phone, Media player Living room speaker, 2 buttons
-//   settings.home_assistant.none     nothing chosen: None, None, None yet
+//   settings.home_assistant          the section: Notify action Phone, Media player Living room speaker, Playback
+//                                    control and Volume control Same as media player, 2 buttons
+//   settings.home_assistant.none     nothing chosen: None, None (the two media rows too), None yet
 //   trigger.notify_picker            NotifyPicker.dc.html `list`: the line, None, Default notifier … Phone chosen
 //   trigger.notify_picker.picked     Kitchen tablet picked: stored, the row says it
 //   trigger.notify_picker.logged_out `logged out`: the line and LOG IN, no search
 //   trigger.music_player_picker      ALL / ACTIVE / AVAILABLE with states; Kitchen picked and stored
+//   trigger.playback_control_picker  Same as media player pinned first; Kitchen picked: stored as media_control, the
+//                                    row says it; Same as media player picked: empty again
+//   trigger.volume_control_picker    Kitchen picked: stored as media_volume, the media player and control untouched
 //   trigger.list                     TriggerButtons.dc.html `two`: Runs with the names, the tag, Uses Gym playlist
 //   trigger.list.auto_on             the switch tapped on: stored in ha_settings
 //   trigger.list.three               `three`: Lights down runs Evening lights
@@ -145,6 +149,20 @@ bool tap(std::string_view text, int64_t ms = 20) {
   return true;
 }
 
+// The last label of `text` (the picker's layer is searched after the screen) taps its clickable parent.
+bool tap_last(std::string_view text, int64_t ms = 20) {
+  const std::vector<lv_obj_t*> labels = find_labels(text);
+  lv_obj_t* at = labels.empty() ? nullptr : labels.back();
+  while (at != nullptr && !lv_obj_has_flag(at, LV_OBJ_FLAG_CLICKABLE)) at = lv_obj_get_parent(at);
+  if (at == nullptr) {
+    set_sim_scenario_failed("triggers: nothing to tap at '" + std::string(text) + "'");
+    return false;
+  }
+  lv_obj_send_event(at, LV_EVENT_CLICKED, nullptr);
+  settle(ms);
+  return true;
+}
+
 void check_page(const char* what) {
   lv_obj_update_layout(lv_screen_active());
   if (!has_sim_failure()) check_text_layout(what);
@@ -275,6 +293,9 @@ void open_settings_section() {
   expect_text("Phone");
   expect_text("Media player");
   expect_text("Living room speaker");
+  expect_text("Playback control");
+  expect_text("Volume control");
+  expect(find_labels("Same as media player").size() == 2, "the two media rows don't say Same as media player");
   expect_text("Trigger buttons");
   expect_text("2 buttons");
   check_tab("settings home assistant");
@@ -285,6 +306,7 @@ void open_settings_section_none() {
   expect_text("None yet");
   expect_no_text("Phone");
   expect_text("None");
+  expect_no_text("Same as media player");  // no media player: no music controls
   check_tab("settings home assistant none");
 }
 
@@ -353,6 +375,33 @@ void open_music_player_picker() {
   // The shot: the picker open.
   tap("Media player", kAnswerMs);
 }
+
+void open_media_entity_picker(std::string_view row, bool is_control) {
+  open_ha_section({.choice = {.has_player = true}});
+  tap(row, kAnswerMs);
+  expect_text("Same as media player");
+  expect_text("Living room speaker");
+  expect_text("Kitchen");
+  tap("Kitchen", 200);
+  const home_assistant::HaSettings stored = get_stored_settings();
+  const std::optional<home_assistant::EntityOption>& entity = is_control ? stored.media_control : stored.media_volume;
+  expect(entity && entity->entity_id == "media_player.kitchen" && entity->name == "Kitchen",
+         std::string(row) + " is not stored");
+  expect(!(is_control ? stored.media_volume : stored.media_control).has_value(), "the other media row changed");
+  expect(stored.media_player && stored.media_player->entity_id == "media_player.living_room",
+         "the media player changed");
+  expect_text("Kitchen");
+  if (is_control) {
+    tap(row, kAnswerMs);
+    tap_last("Same as media player", 200);  // the picker's pinned row (the Volume control row says it too)
+    expect(!get_stored_settings().media_control.has_value(), "Same as media player did not empty it");
+  }
+  // The shot: the picker open.
+  tap(row, kAnswerMs);
+}
+
+void open_playback_control_picker() { open_media_entity_picker("Playback control", true); }
+void open_volume_control_picker() { open_media_entity_picker("Volume control", false); }
 
 // ---- The trigger buttons page ----
 
@@ -930,6 +979,8 @@ void add_sim_scenarios_triggers(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "trigger.notify_picker.picked", open_notify_picked);
   add_sim_scenario(scenarios, "trigger.notify_picker.logged_out", open_notify_logged_out);
   add_sim_scenario(scenarios, "trigger.music_player_picker", open_music_player_picker);
+  add_sim_scenario(scenarios, "trigger.playback_control_picker", open_playback_control_picker);
+  add_sim_scenario(scenarios, "trigger.volume_control_picker", open_volume_control_picker);
   add_sim_scenario(scenarios, "trigger.list", open_list);
   add_sim_scenario(scenarios, "trigger.list.auto_on", open_list_auto_on);
   add_sim_scenario(scenarios, "trigger.list.three", open_list_three);

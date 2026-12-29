@@ -224,7 +224,7 @@ struct Device {
     ha_service.log = log_app_line;
     // Settings → SCREEN → Screen rotation, on the main loop (it holds the LVGL lock).
     screen.set_rotation = [](int32_t rotation_deg) { board::set_display_rotation_deg(rotation_deg); };
-    rest_alarm.get_player_content_id = [this] { return ha_media.get_media_content_id(); };
+    rest_alarm.get_speaker_content_id = [this] { return ha_media.get_speaker_content_id(); };
     rest_alarm.get_server_url = [this] {
       const std::optional<server_sync::ServerAddress> address = sync.get_server_address();
       return address ? server_sync::to_base_url(*address) : std::string();
@@ -486,15 +486,13 @@ extern "C" void app_main() {
                                 .erase_user_data = kHasTestCommands ? std::function<int32_t()>(erase_user_data)
                                                                     : std::function<int32_t()>()});
     static logbook::NullEventLog no_event_log;  // the event log is off without the `log` partition
-    // The screen's Home Assistant choices and the media player come from the ha_settings record: a normal start hands
-    // them on (and moves plan 6b's choices out of NVS `display` once), then every change of the record
+    // The screen's Home Assistant choices and the media entities come from the ha_settings record: a normal start
+    // hands them on (and moves plan 6b's choices out of NVS `display` once), then every change of the record
     // (app/service/ha_settings_controller.h). A safe start has no player (Home Assistant never connects).
     static media::NoMediaSource no_media;
-    std::function<void(std::optional<home_assistant::EntityOption>)> set_media_player;
+    std::function<void(const home_assistant::MediaWatch&)> set_media_entities;
     if (!is_safe_start) {
-      set_media_player = [](std::optional<home_assistant::EntityOption> player) {
-        device->ha_media.set_player(std::move(player));
-      };
+      set_media_entities = [](const home_assistant::MediaWatch& watch) { device->ha_media.set_entities(watch); };
     }
     logbook::EventLog* event_log = logbook::get_event_log();
     app::start_app({.network = device->network_service,
@@ -507,7 +505,7 @@ extern "C" void app_main() {
                     .training = device->training,
                     .media = is_safe_start ? static_cast<media::MediaSource&>(no_media)
                                            : static_cast<media::MediaSource&>(device->ha_media),
-                    .set_media_player = set_media_player,
+                    .set_media_entities = set_media_entities,
                     .sync = device->sync,
                     .home_assistant = device->ha_service,
                     // The media source, and the notifier: a connect (stats sensors again, the retry gap over) and a

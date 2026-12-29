@@ -21,6 +21,14 @@
 
 ### Added
 
+- Settings → HOME ASSISTANT: PLAYBACK CONTROL and VOLUME CONTROL on a row of their own with MEDIA PLAYER, and ALARM
+  SPEAKER beside REST ALARM ON HOME ASSISTANT's SPEAKER (owner 2026-12-29; GLOSSARY "Media entities", "Alarm
+  speaker"). Each empty reads "Same as media player" (None with no media player), the first item of its list, which
+  names the player it stands for (`HaPicker`'s `noneLabel`, `noneDescription`). The media bar sends play/pause, next
+  and previous to the playback control and the volume to the volume control, whose level it shows; SEND TEST plays on
+  the alarm speaker. `HaSettings` adds `mediaControl`, `mediaVolume`, `restAlarmSpeaker` (`media_control`,
+  `media_volume`, `rest_alarm_speaker`; null: the media player), `mediaEntities` and `alarmSpeaker` resolve them;
+  `HaFeedState.state` is `states`, by entity.
 - Settings → HOME ASSISTANT can log in as another user while the server's env login is set (owner 2026-12-28): the
   LOGIN readout says "Server settings" or "Web app"; SWITCH USER opens the login form under the env login, its URL
   filled in (open at once after a refusal only the server's settings fix). A login made there takes the env login's

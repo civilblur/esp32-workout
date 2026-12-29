@@ -30,6 +30,12 @@ TEST_CASE("ha_settings_record.reads_the_fixture") {
   CHECK(settings.notify_action == "notify.mobile_app_phone");
   CHECK_FALSE(settings.auto_workout_music);
   CHECK(settings.ha_rest_alarm == home_assistant::HaRestAlarm::speaker);
+  CHECK_FALSE(settings.media_control.has_value());  // null: the media player
+  REQUIRE(settings.media_volume.has_value());
+  CHECK(settings.media_volume->entity_id == "media_player.living_room_amp");
+  CHECK(settings.media_volume->name == "Living room amp");
+  REQUIRE(settings.rest_alarm_speaker.has_value());
+  CHECK(settings.rest_alarm_speaker->entity_id == "media_player.kitchen");
   // The voice the Speaker spoke with until 2026-12-28: ignored, kept as it was.
   CHECK(settings.other_keys == R"({"ha_rest_alarm_voice":{"entity_id":"tts.piper","name":"Piper"}})");
 }
@@ -70,11 +76,62 @@ TEST_CASE("ha_settings_record.the_seed_is_the_defaults") {
   REQUIRE(samples.size() == 2);  // the fixture and the seed
   CHECK(samples[1].id.to_hex() == home_assistant::kHaSettingsId);
   CHECK(parse(samples[1].data) == HaSettings{});
-  // The seed has no rest alarm key (no seed revision for it: absent reads as off); the default writes it after the
-  // seed's own.
+  // The seed has no rest alarm key nor the media entities' (no seed revision for them: absent reads as off and as
+  // the media player); the default writes them after the seed's own.
   std::string seed_and_rest_alarm = samples[1].data;
-  seed_and_rest_alarm.insert(seed_and_rest_alarm.size() - 1, R"(,"ha_rest_alarm":"off")");
+  seed_and_rest_alarm.insert(
+      seed_and_rest_alarm.size() - 1,
+      R"(,"ha_rest_alarm":"off","media_control":null,"media_volume":null,"rest_alarm_speaker":null)");
   CHECK(home_assistant::encode_ha_settings(HaSettings{}) == seed_and_rest_alarm);
+}
+
+TEST_CASE("ha_settings_record.media_entities_default_to_the_media_player") {
+  // An older record: no media_control, media_volume or rest_alarm_speaker.
+  HaSettings settings = parse(R"({"media_player":{"entity_id":"media_player.lr","name":"Living room"}})");
+  CHECK_FALSE(settings.media_control.has_value());
+  CHECK_FALSE(settings.media_volume.has_value());
+  CHECK_FALSE(settings.rest_alarm_speaker.has_value());
+  home_assistant::MediaEntityIds ids = home_assistant::to_media_entity_ids(settings);
+  CHECK(ids.player == "media_player.lr");
+  CHECK(ids.control == "media_player.lr");
+  CHECK(ids.volume == "media_player.lr");
+  REQUIRE(home_assistant::get_alarm_speaker(settings).has_value());
+  CHECK(home_assistant::get_alarm_speaker(settings)->entity_id == "media_player.lr");
+  // Each set: its own.
+  settings = parse(R"({"media_player":{"entity_id":"media_player.lr","name":"Living room"},)"
+                   R"("media_control":{"entity_id":"media_player.group","name":"Group"},)"
+                   R"("media_volume":{"entity_id":"media_player.amp","name":"Amp"},)"
+                   R"("rest_alarm_speaker":{"entity_id":"media_player.kitchen","name":"Kitchen"}})");
+  ids = home_assistant::to_media_entity_ids(settings);
+  CHECK(ids.player == "media_player.lr");
+  CHECK(ids.control == "media_player.group");
+  CHECK(ids.volume == "media_player.amp");
+  CHECK(home_assistant::get_alarm_speaker(settings)->entity_id == "media_player.kitchen");
+  // No media player: no music controls; the Alarm speaker still plays.
+  settings.media_player.reset();
+  CHECK(home_assistant::to_media_entity_ids(settings) == home_assistant::MediaEntityIds{});
+  CHECK(home_assistant::get_alarm_speaker(settings)->entity_id == "media_player.kitchen");
+  settings.rest_alarm_speaker.reset();
+  CHECK_FALSE(home_assistant::get_alarm_speaker(settings).has_value());
+  // Written back as null, and read the same.
+  settings = parse(R"({"media_player":{"entity_id":"media_player.lr","name":"Living room"}})");
+  const std::string written = home_assistant::encode_ha_settings(settings);
+  CHECK(written.find(R"("media_control":null)") != std::string::npos);
+  CHECK(written.find(R"("rest_alarm_speaker":null)") != std::string::npos);
+  CHECK(parse(written) == settings);
+}
+
+TEST_CASE("ha_settings_record.equality_reads_the_media_entities") {
+  HaSettings a;
+  HaSettings b;
+  b.media_control = home_assistant::EntityOption{.entity_id = "media_player.g", .name = "G"};
+  CHECK_FALSE(a == b);
+  b = {};
+  b.media_volume = home_assistant::EntityOption{.entity_id = "media_player.g", .name = "G"};
+  CHECK_FALSE(a == b);
+  b = {};
+  b.rest_alarm_speaker = home_assistant::EntityOption{.entity_id = "media_player.g", .name = "G"};
+  CHECK_FALSE(a == b);
 }
 
 TEST_CASE("ha_settings_record.rest_alarm_reads_off_unless_notify_or_speaker") {

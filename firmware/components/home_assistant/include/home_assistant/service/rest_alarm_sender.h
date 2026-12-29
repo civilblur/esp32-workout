@@ -4,12 +4,13 @@
 // `ha_settings` record's choice:
 // - Notify: POST /api/services/notify/<name> {"message": …} (as reminder::HaNotifier; logged as
 //   kNotifyLoggedPath).
-// - Speaker: POST /api/services/media_player/play_media on the Media player, media_content_id the rest alarm sound on
+// - Speaker: POST /api/services/media_player/play_media on the Alarm speaker (get_alarm_speaker: the Media player
+//   while it is empty), media_content_id the rest alarm sound on
 //   the workout server (<get_server_url>/api/v1/sounds/<sound>/<seconds>.wav, model/rest_alarm.h; the player fetches
 //   it), media_content_type music, announce true (a player that can pauses its music and resumes it). The file rings
 //   for Alarm stops after and ends by itself; after stop_s (0: Never, no stop), or at a tap on the board while it rings
-//   (get_touch_idle_ms), media_player.media_stop goes too, only if the player still plays the sound
-//   (get_player_content_id says so) and Home Assistant is still connected. Many players keep the music's
+//   (get_touch_idle_ms), media_player.media_stop goes to the same entity too, only if it still plays the sound
+//   (get_speaker_content_id says so) and Home Assistant is still connected. Many players keep the music's
 //   media_content_id during an announcement: then nothing is stopped, which is safe (the file ends by itself).
 // Once per rest (its key), never for a rest that ran out longer than kRestAlarmLateMs ago (a screen opened late),
 // nothing while Home Assistant is not connected or a target is missing, and nothing later: no queue, no retry. A
@@ -57,8 +58,9 @@ class RestAlarmSender {
 
   // The workout server's base URL now (server_sync::to_base_url); empty: the board has no server address.
   std::function<std::string()> get_server_url;
-  // The Media player's media_content_id now (home_assistant::HaMediaSource); empty: none known.
-  std::function<std::string()> get_player_content_id;
+  // The Alarm speaker's media_content_id now (home_assistant::HaMediaSource::get_speaker_content_id); empty: none
+  // known.
+  std::function<std::string()> get_speaker_content_id;
   // How long since the last touch on the board (LVGL's inactive time); none: a tap never stops the sound.
   std::function<int64_t()> get_touch_idle_ms;
   std::function<void(std::string_view)> log;  // never the action, an entity, the message, the server, a token or a network

@@ -1,4 +1,4 @@
-// Copied from esp32-music-display tests/host/home_assistant/ha_media_source_test.cpp at 63816ace (from "watches the stored media player") and tests/host/player/now_playing_test.cpp (the position cases); changed: media::MediaSource's get_state, on_changed and on_position over set_player and set_status; no NVS settings, volume entities, covers, links or done callbacks
+// Copied from esp32-music-display tests/host/home_assistant/ha_media_source_test.cpp at 63816ace (from "watches the stored media player") and tests/host/player/now_playing_test.cpp (the position cases); changed: media::MediaSource's get_state, on_changed and on_position over set_entities and set_status; no NVS settings, covers, links or done callbacks; the playback control, volume control and Alarm speaker cases added
 #include "home_assistant/service/ha_media_source.h"
 
 #include <doctest/doctest.h>
@@ -16,6 +16,7 @@
 using home_assistant::EntityOption;
 using home_assistant::EntityState;
 using home_assistant::HaStatus;
+using home_assistant::MediaWatch;
 
 namespace {
 
@@ -38,6 +39,15 @@ EntityState make_song(const char* state = "playing", const char* position = "134
            {"supported_features", features}}};
 }
 
+// `player` for all three media entities (an older record, or Same as media player), no Alarm speaker.
+MediaWatch make_watch(const std::string& player, const std::string& control = {}, const std::string& volume = {},
+                      const std::string& speaker = {}) {
+  return {.media = {.player = player,
+                    .control = control.empty() ? player : control,
+                    .volume = volume.empty() ? player : volume},
+          .speaker = speaker};
+}
+
 // The Home Assistant media source over a fake connection (connected), its player media_player.k, the clock at ten
 // o'clock; counts on_changed and records on_position.
 struct SourceFixture {
@@ -54,7 +64,7 @@ struct SourceFixture {
     source.emplace(connection, clock, scheduler);
     source->on_changed = [this] { ++changes; };
     source->on_position = [this](int32_t position_s) { positions.push_back(position_s); };
-    if (has_player) source->set_player(EntityOption{kPlayer, "Kitchen", ""});
+    if (has_player) source->set_entities(make_watch(kPlayer));
   }
 
   void emit(const EntityState& entity) { connection.emit(entity); }
@@ -234,6 +244,76 @@ TEST_CASE("ha_media: play_pause, previous and set_volume call the media player")
   CHECK(f.connection.calls[3].data_value == doctest::Approx(1.0));  // clamped to 100 %
 }
 
+// GLOSSARY "Media entities" (owner 2026-12-29): what is shown comes from the media player, the commands go to the
+// playback control, the volume to the volume control, whose level shows.
+TEST_CASE("ha_media: play/pause, next and previous go to the playback control, the volume to the volume control") {
+  SourceFixture f;
+  f.source->set_entities(make_watch(kPlayer, "media_player.group", "media_player.amp"));
+  CHECK(f.connection.watches.size() == 3);  // each distinct entity once
+  f.emit(make_song());
+  f.emit({"media_player.group", "playing", {{"supported_features", "16"}}});
+  f.emit({"media_player.amp", "on", {{"volume_level", "0.3"}, {"supported_features", "4"}}});
+  const media::MediaState state = f.source->get_state();
+  CHECK(state.title == "Midnight City");  // the media player's
+  CHECK(state.volume_pct == 30);          // the volume control's
+  CHECK(state.can_set_volume);
+  CHECK(state.can_previous);              // the playback control's
+  f.source->play_pause();
+  f.source->next();
+  f.source->previous();
+  f.source->set_volume(60);
+  REQUIRE(f.connection.calls.size() == 4);
+  CHECK(f.connection.calls[0].service == "media_play_pause");
+  CHECK(f.connection.calls[0].entity_id == "media_player.group");
+  CHECK(f.connection.calls[1].service == "media_next_track");
+  CHECK(f.connection.calls[1].entity_id == "media_player.group");
+  CHECK(f.connection.calls[2].service == "media_previous_track");
+  CHECK(f.connection.calls[2].entity_id == "media_player.group");
+  CHECK(f.connection.calls[3].service == "volume_set");
+  CHECK(f.connection.calls[3].entity_id == "media_player.amp");
+  // The media player's own volume and features count no more.
+  f.emit(make_song("playing", "140"));
+  CHECK(f.source->get_state().volume_pct == 30);
+}
+
+TEST_CASE("ha_media: next on an idle playback control sends play there, then next once it plays") {
+  SourceFixture f;
+  f.source->set_entities(make_watch(kPlayer, "media_player.group"));
+  f.emit(make_song());  // the media player plays: the playback control's state decides
+  f.emit({"media_player.group", "idle", {}});
+  f.source->next();
+  REQUIRE(f.connection.calls.size() == 1);
+  CHECK(f.connection.calls[0].service == "media_play");
+  CHECK(f.connection.calls[0].entity_id == "media_player.group");
+  f.connection.answer_call({});
+  f.emit({"media_player.group", "playing", {}});
+  REQUIRE(f.connection.calls.size() == 2);
+  CHECK(f.connection.calls[1].service == "media_next_track");
+  CHECK(f.connection.calls[1].entity_id == "media_player.group");
+}
+
+TEST_CASE("ha_media: one entity in two roles is one watch; a role moved back is watched again") {
+  SourceFixture f;
+  f.source->set_entities(make_watch(kPlayer, "media_player.group", "media_player.group"));
+  CHECK(f.connection.watches.size() == 2);
+  f.emit(make_song());
+  f.emit({"media_player.group", "playing", {{"volume_level", "0.2"}, {"supported_features", "4"}}});
+  CHECK(f.source->get_state().volume_pct == 20);
+  // Volume back to Same as media player: the group stays watched (the control), the player is watched again so its
+  // level comes at once; until then none is shown.
+  f.connection.watches.at(kPlayer).clear();  // to see the watch started again
+  f.source->set_entities(make_watch(kPlayer, "media_player.group"));
+  CHECK(f.connection.watches.size() == 2);
+  CHECK(f.connection.watches.at(kPlayer).contains("media"));
+  CHECK(f.source->get_state().volume_pct == 0);
+  f.emit(make_song());
+  CHECK(f.source->get_state().volume_pct == 45);
+  CHECK(f.source->get_state().title == "Midnight City");  // the player's state was kept
+  // Both back: only the player.
+  f.source->set_entities(make_watch(kPlayer));
+  CHECK(f.connection.watches.size() == 1);
+}
+
 TEST_CASE("ha_media: no player, no calls") {
   SourceFixture f{HaStatus::connected, false};
   f.source->play_pause();
@@ -285,19 +365,19 @@ TEST_CASE("ha_media: a failed play drops the next") {
   CHECK(f.connection.calls.size() == 1);
 }
 
-TEST_CASE("ha_media: set_player moves the watch and tells a change") {
+TEST_CASE("ha_media: set_entities moves the watch and tells a change") {
   SourceFixture f;
   CHECK(f.connection.watches.at(kPlayer).contains("media"));
   f.emit(make_song());
   const int changes_before = f.changes;
-  f.source->set_player(EntityOption{"media_player.l", "Living room", ""});
+  f.source->set_entities(make_watch("media_player.l"));
   CHECK_FALSE(f.connection.watches.contains(kPlayer));
   CHECK(f.connection.watches.at("media_player.l").contains("media"));
   CHECK_FALSE(f.source->get_state().is_available);  // until the new player reports
   CHECK(f.changes == changes_before + 1);
-  f.source->set_player(EntityOption{"media_player.l", "Living room", ""});  // the same: nothing
+  f.source->set_entities(make_watch("media_player.l"));  // the same: nothing
   CHECK(f.changes == changes_before + 1);
-  f.source->set_player(std::nullopt);
+  f.source->set_entities({});
   CHECK(f.connection.watches.empty());
   CHECK(f.changes == changes_before + 1);  // nothing shown changed (it was not available)
 }
@@ -311,20 +391,39 @@ TEST_CASE("ha_media: freed, it stops its watch and its ticks do nothing") {
   CHECK(f.positions.empty());
 }
 
-// The rest alarm's announcement check (RestAlarmSender::get_player_content_id).
-TEST_CASE("ha_media: the media_content_id as last reported, none while not available") {
+// The rest alarm's announcement check (RestAlarmSender::get_speaker_content_id): the Alarm speaker's.
+TEST_CASE("ha_media: the Alarm speaker's media_content_id as last reported, none while not available") {
   SourceFixture f;
-  CHECK(f.source->get_media_content_id().empty());
+  f.source->set_entities(make_watch(kPlayer, {}, {}, kPlayer));  // Same as media player: one watch
+  CHECK(f.connection.watches.size() == 1);
+  CHECK(f.source->get_speaker_content_id().empty());
   EntityState song = make_song();
   song.attributes.emplace("media_content_id", "http://192.168.8.178:8787/api/v1/sounds/chime/10.wav");
   f.emit(song);
-  CHECK(f.source->get_media_content_id() == "http://192.168.8.178:8787/api/v1/sounds/chime/10.wav");
+  CHECK(f.source->get_speaker_content_id() == "http://192.168.8.178:8787/api/v1/sounds/chime/10.wav");
   f.emit(make_song());
-  CHECK(f.source->get_media_content_id().empty());
+  CHECK(f.source->get_speaker_content_id().empty());
   f.emit(song);
   f.source->set_status(HaStatus::unreachable);
-  CHECK(f.source->get_media_content_id().empty());
+  CHECK(f.source->get_speaker_content_id().empty());
   f.source->set_status(HaStatus::connected);
-  f.source->set_player(std::nullopt);
-  CHECK(f.source->get_media_content_id().empty());
+  f.source->set_entities(make_watch(kPlayer));  // no Speaker rest alarm: no speaker
+  CHECK(f.source->get_speaker_content_id().empty());
+}
+
+TEST_CASE("ha_media: an Alarm speaker of its own gets a watch of its own, without a media player too") {
+  SourceFixture f(HaStatus::connected, false);
+  f.source->set_entities({.media = {}, .speaker = "media_player.kitchen"});
+  CHECK(f.connection.watches.size() == 1);
+  EntityState kitchen{"media_player.kitchen", "playing", {{"media_content_id", "http://s/api/v1/sounds/bell/5.wav"}}};
+  f.emit(kitchen);
+  CHECK(f.source->get_speaker_content_id() == "http://s/api/v1/sounds/bell/5.wav");
+  CHECK_FALSE(f.source->get_state().is_available);  // no media player: MUSIC has none
+  f.source->set_entities(make_watch(kPlayer, {}, {}, "media_player.kitchen"));
+  CHECK(f.connection.watches.size() == 2);
+  CHECK(f.source->get_speaker_content_id() == "http://s/api/v1/sounds/bell/5.wav");  // its entity stayed
+  EntityState song = make_song();
+  song.attributes.emplace("media_content_id", "music");
+  f.emit(song);
+  CHECK(f.source->get_speaker_content_id() == "http://s/api/v1/sounds/bell/5.wav");  // the player's is not it
 }

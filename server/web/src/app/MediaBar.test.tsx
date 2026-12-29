@@ -53,10 +53,11 @@ const running = () => {
   ];
 };
 
-const haSettings = (mediaPlayer: string | null) =>
+const haSettings = (mediaPlayer: string | null, more: Record<string, unknown> = {}) =>
   record(
     'ha_settings',
     {
+      ...more,
       media_player: mediaPlayer && { entity_id: mediaPlayer, name: 'Living room speaker' },
       presence_sensor: null,
       reference_light: null,
@@ -81,14 +82,16 @@ interface Options {
   player?: string | null;
   withTriggers?: boolean;
   ha?: HaApi;
+  /** More `ha_settings` keys (the media entities). */
+  settings?: Record<string, unknown>;
 }
 
-async function open(path: string, { width = 1280, session = false, player = PLAYER, withTriggers = true, ha = fakeHa() }: Options = {}) {
+async function open(path: string, { width = 1280, session = false, player = PLAYER, withTriggers = true, ha = fakeHa(), settings = {} }: Options = {}) {
   setTestWidth(width);
   history.replaceState(null, '', path);
   const records = [
     ...seedRecords.filter((r) => r.kind !== 'ha_settings'),
-    haSettings(player),
+    haSettings(player, settings),
     ...(withTriggers ? triggers() : []),
     ...(session ? running() : []),
   ];
@@ -262,6 +265,32 @@ describe('what it shows', () => {
       { action: 'media', entity_id: PLAYER, command: 'next' },
       { action: 'media', entity_id: PLAYER, command: 'previous' },
       { action: 'media', entity_id: PLAYER, command: 'volume', volume_pct: 60 },
+    ]);
+  });
+
+  // GLOSSARY "Media entities" (owner 2026-12-29).
+  test('with a playback control and a volume control: commands and the volume go to them, the level from the volume control', async () => {
+    const { send, ha, user } = await open('/', {
+      settings: {
+        media_control: { entity_id: 'media_player.group', name: 'Group' },
+        media_volume: { entity_id: 'media_player.amp', name: 'Amp' },
+      },
+    });
+    send(connected);
+    send(midnightCity);
+    expect(screen.getByRole('slider', { name: words.volume })).not.toHaveValue('45');  // the amp not heard yet
+    send({ type: 'ha_state', entity_id: 'media_player.amp', state: 'on', attributes: { volume_level: 0.3 } });
+    expect(screen.getByRole('slider', { name: words.volume })).toHaveValue('30');
+    expect(within(bar()!).getByText('Midnight City')).toBeInTheDocument();  // the media player's song
+    await user.click(screen.getByRole('button', { name: words.pauseAt('2:14', '4:03') }));
+    await user.click(screen.getByRole('button', { name: words.next }));
+    await user.click(screen.getByRole('button', { name: words.previous }));
+    fireEvent.change(screen.getByRole('slider', { name: words.volume }), { target: { value: '60' } });
+    expect(vi.mocked(ha.act).mock.calls.map(([action]) => action)).toEqual([
+      { action: 'media', entity_id: 'media_player.group', command: 'play_pause' },
+      { action: 'media', entity_id: 'media_player.group', command: 'next' },
+      { action: 'media', entity_id: 'media_player.group', command: 'previous' },
+      { action: 'media', entity_id: 'media_player.amp', command: 'volume', volume_pct: 60 },
     ]);
   });
 

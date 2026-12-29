@@ -43,6 +43,7 @@ class RestAlarmController {
   void fill();
   void choose(int32_t choice);
   void open_pick();  // the missing target's picker, or the Server page
+  void open_speaker_pick();  // the Alarm speaker row's picker
   void send_test();
   void change(const std::function<void(home_assistant::HaSettings&)>& change, std::string_view line);
   std::string make_message() const;

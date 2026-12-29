@@ -2,6 +2,8 @@ import { seedRecords, snapshotOf } from '../../test/snapshot';
 import type { PulledRecord } from '../api/types';
 import {
   addTrigger,
+  alarmSpeaker,
+  mediaEntities,
   defaultLabel,
   draftTriggers,
   emptyTriggerEdit,
@@ -117,8 +119,41 @@ test('a write changes only what was changed and keeps the keys this page does no
       notify_action: 'notify.mobile_app_phone',
       auto_workout_music: false,
       ha_rest_alarm: 'off',
+      media_control: null,
+      media_volume: null,
+      rest_alarm_speaker: null,
     },
   });
+});
+
+test('the media entities and the Alarm speaker default to the media player; with none, there are none', () => {
+  const player = { entity_id: 'media_player.lr', name: 'Living room' };
+  // An older record: none of the new keys.
+  let settings = readHaSettings(withRecords(haRecord({ media_player: player })));
+  expect(settings).toMatchObject({ mediaControl: null, mediaVolume: null, restAlarmSpeaker: null });
+  const lr = { entityId: 'media_player.lr', name: 'Living room' };
+  expect(mediaEntities(settings)).toEqual({ player: lr, control: lr, volume: lr });
+  expect(alarmSpeaker(settings)).toEqual(lr);
+  settings = readHaSettings(
+    withRecords(
+      haRecord({
+        media_player: player,
+        media_control: { entity_id: 'media_player.group', name: 'Group' },
+        media_volume: { entity_id: 'media_player.amp', name: 'Amp' },
+        rest_alarm_speaker: { entity_id: 'media_player.kitchen', name: 'Kitchen' },
+      }),
+    ),
+  );
+  expect(mediaEntities(settings)).toEqual({
+    player: lr,
+    control: { entityId: 'media_player.group', name: 'Group' },
+    volume: { entityId: 'media_player.amp', name: 'Amp' },
+  });
+  expect(alarmSpeaker(settings)).toEqual({ entityId: 'media_player.kitchen', name: 'Kitchen' });
+  // No media player: no music controls, the Alarm speaker still its own.
+  expect(mediaEntities({ ...settings, mediaPlayer: null })).toBeNull();
+  expect(alarmSpeaker({ ...settings, mediaPlayer: null })).toEqual({ entityId: 'media_player.kitchen', name: 'Kitchen' });
+  expect(alarmSpeaker({ ...settings, mediaPlayer: null, restAlarmSpeaker: null })).toBeNull();
 });
 
 test('a change back to what is stored is no change', () => {

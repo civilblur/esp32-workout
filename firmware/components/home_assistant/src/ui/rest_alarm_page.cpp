@@ -46,6 +46,12 @@ void fill_column(lv_obj_t* column, const RestAlarmView& view) {
   lv_obj_t* choices = ui_kit::make_segmented(column, items, view.selected, view.on_choice);
   if (lv_obj_get_index(choices) > 0) ui_kit::set_gap_before(choices, Gap::under_header);
 
+  if (view.has_speaker_row) {
+    lv_obj_t* list = ui_kit::make_grouped_list(column);
+    ui_kit::set_gap_before(list, Gap::under_header);
+    ui_kit::add_list_row(list, {view.speaker_label, {}}, view.speaker_value, true, view.on_speaker);
+  }
+
   add_line(column, view.line, view.is_line_warn ? Tone::warn : Tone::quiet, !view.is_line_warn);
   if (!view.pick_action.empty()) {
     lv_obj_t* pick = add_word_button(column, view.pick_action, ui_kit::ButtonStyle::plain, view.on_pick);
