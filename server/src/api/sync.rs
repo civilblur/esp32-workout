@@ -2,8 +2,9 @@
 
 use super::AppState;
 use super::extract::{JsonBody, QueryParams};
+use crate::api::auth::AnyAuth;
 use crate::api::error::ApiError;
-use crate::auth::{AnyAuth, DeviceAuth};
+use crate::auth::DeviceAuth;
 use crate::ids::is_id;
 use crate::protocol::{
     ChangesResponse, Invalid, PULL_DEFAULT, PULL_MAX, PushRequest, PushResponse,

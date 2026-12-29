@@ -48,9 +48,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .with_public_url(config.public_url.clone()),
     );
     state.records.apply_seed()?;
-    if state.setup_token_generated
-        && let Some(t) = state.setup_token.lock().unwrap().as_ref()
-    {
+    if let Some(t) = state.accounts.setup_token_to_print() {
         // The one secret ever logged: the owner reads it from `docker logs` to create the first account.
         eprintln!("setup token: {t}");
     }

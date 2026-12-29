@@ -3,14 +3,14 @@ mod common;
 use axum::body::{Body, Bytes};
 use axum::extract::State;
 use axum::http::Request;
-use common::{Auth, T0, TestApp, cookie_pair, hex_id};
+use common::{Auth, TestApp, cookie_pair, hex_id};
 use http_body_util::{BodyExt, Full};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use workoutd::api::extract::PathParam;
 use workoutd::api::{accounts as account_api, pairing as pairing_api, router};
-use workoutd::auth::AccountAuth;
-use workoutd::slices::accounts::store as accounts;
+use workoutd::slices::accounts::WebSession;
+use workoutd::slices::accounts::seams::web_session;
 
 async fn login(app: &TestApp, user: &str, password: &str) -> String {
     let r = app
@@ -71,19 +71,9 @@ async fn remove(app: &TestApp, by: &str, name: &str) {
 }
 
 /// What the auth extractor made of a cookie, to hand to a handler after the session has ended.
-fn auth_of(app: &TestApp, cookie: &str) -> AccountAuth {
+fn auth_of(app: &TestApp, cookie: &str) -> WebSession {
     let token = cookie.strip_prefix("sibyl_session=").unwrap();
-    let session_hash = workoutd::ids::sha256_hex(token);
-    let (account_id, username, expires_at_ms) =
-        accounts::session_account(&app.state.store.lock(), &session_hash, T0)
-            .unwrap()
-            .expect("a live session");
-    AccountAuth {
-        account_id,
-        username,
-        session_hash,
-        expires_at_ms,
-    }
+    web_session(&app.state.accounts, token)
 }
 
 #[tokio::test]
@@ -161,7 +151,7 @@ async fn two_accounts_removing_each_other_leave_one() {
         } else {
             ((b, a), "owner")
         };
-        let survivor = winner.username.clone();
+        let survivor = winner.username().to_string();
         let status = account_api::remove(
             winner,
             State(app.state.clone()),
@@ -174,7 +164,7 @@ async fn two_accounts_removing_each_other_leave_one() {
             .await
             .expect_err("refused");
         assert_eq!((err.status.as_u16(), err.code), (401, "unauthorized"));
-        let names = accounts::list(&app.state.store.lock()).unwrap();
+        let names = app.state.accounts.list().unwrap();
         assert_eq!(names, std::slice::from_ref(&survivor));
         login(&app, &survivor, "secret1").await;
     }

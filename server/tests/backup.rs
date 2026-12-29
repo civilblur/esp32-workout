@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use workoutd::config::Config;
-use workoutd::slices::accounts::store as accounts;
 use workoutd::slices::db::backup::{Backup, backup_if_changed, backup_once, private_files, prune};
 use workoutd::slices::records::seams::{apply_versions, seed_records};
 use workoutd::store::Store;
@@ -246,15 +245,65 @@ fn backup_names(dir: &std::path::Path) -> Vec<String> {
     names
 }
 
+/// The account and session rows the bookkeeping tests need, on a store with no accounts owner: what
+/// `slices::accounts`' store writes.
+mod accounts {
+    use rusqlite::{Connection, OptionalExtension, params};
+
+    pub fn create(c: &Connection, username: &str, phc: &str, at: i64) -> Option<i64> {
+        let n = c
+            .execute(
+                "INSERT OR IGNORE INTO accounts (username, password_hash, created_at_ms) VALUES (?1, ?2, ?3)",
+                params![username, phc, at],
+            )
+            .unwrap();
+        (n > 0).then(|| c.last_insert_rowid())
+    }
+
+    pub fn create_session(c: &Connection, account: i64, hash: &str, expires_at_ms: i64) {
+        c.execute(
+            "INSERT INTO web_sessions (token_hash, account_id, expires_at_ms) VALUES (?1, ?2, ?3)",
+            params![hash, account, expires_at_ms],
+        )
+        .unwrap();
+    }
+
+    pub fn find(c: &Connection, username: &str) -> Option<i64> {
+        c.query_row(
+            "SELECT id FROM accounts WHERE username = ?1",
+            [username],
+            |r| r.get(0),
+        )
+        .optional()
+        .unwrap()
+    }
+
+    pub fn purge_expired_sessions(c: &Connection, now_ms: i64) {
+        c.execute(
+            "DELETE FROM web_sessions WHERE expires_at_ms <= ?1",
+            [now_ms],
+        )
+        .unwrap();
+    }
+
+    pub fn list(c: &Connection) -> Vec<String> {
+        let mut st = c
+            .prepare("SELECT username FROM accounts ORDER BY username")
+            .unwrap();
+        st.query_map([], |r| r.get(0))
+            .unwrap()
+            .map(|x| x.unwrap())
+            .collect()
+    }
+}
+
 /// A store with an account, a device, a web session and Home Assistant options, so the bookkeeping columns are there.
 fn store_with_everything(dir: &std::path::Path) -> Arc<Store> {
     let store = Arc::new(Store::open(&dir.join("workout.db")).unwrap());
     {
         let c = store.lock();
-        let account = accounts::create(&c, "owner", "phc-hash", T0)
-            .unwrap()
-            .unwrap();
-        accounts::create_session(&c, account, "session-1", T0 + 1000).unwrap();
+        let account = accounts::create(&c, "owner", "phc-hash", T0).unwrap();
+        accounts::create_session(&c, account, "session-1", T0 + 1000);
         devices::create(&c, "kitchen", "device-token-hash", T0).unwrap();
         ha_options::put(&c, r#"{"light":"light.gym"}"#, T0).unwrap();
     }
@@ -324,7 +373,7 @@ fn a_data_change_is_written() {
     // Settings, accounts and devices count too.
     ha_options::put(&store.lock(), r#"{"light":"light.garage"}"#, T0).unwrap();
     written(backup_if_changed(&store, &backups, "2026-12-26").unwrap());
-    accounts::create(&store.lock(), "guest", "phc-hash", T0).unwrap();
+    accounts::create(&store.lock(), "guest", "phc-hash", T0);
     written(backup_if_changed(&store, &backups, "2026-12-27").unwrap());
     let id = devices::create(&store.lock(), "garage", "other-token-hash", T0).unwrap();
     written(backup_if_changed(&store, &backups, "2026-12-28").unwrap());
@@ -346,9 +395,9 @@ fn a_bookkeeping_change_is_skipped() {
         let c = store.lock();
         let device = devices::by_token(&c, "device-token-hash").unwrap().unwrap();
         devices::touch(&c, device, T0 + 60_000).unwrap();
-        let (account, _) = accounts::find(&c, "owner").unwrap().unwrap();
-        accounts::create_session(&c, account, "session-2", T0 + 9000).unwrap();
-        accounts::purge_expired_sessions(&c, T0 + 5000).unwrap();
+        let account = accounts::find(&c, "owner").unwrap();
+        accounts::create_session(&c, account, "session-2", T0 + 9000);
+        accounts::purge_expired_sessions(&c, T0 + 5000);
         // The same options sent again: only the time moves.
         ha_options::put(&c, r#"{"light":"light.gym"}"#, T0 + 70_000).unwrap();
     }
@@ -365,7 +414,7 @@ fn an_unreadable_newest_backup_is_written() {
     std::fs::write(backups.join("workout-2026-12-25.db"), b"not a database").unwrap();
     let path = written(backup_if_changed(&store, &backups, "2026-12-25").unwrap());
     let copy = Store::open(&path).unwrap();
-    assert_eq!(accounts::list(&copy.lock()).unwrap(), ["owner"]);
+    assert_eq!(accounts::list(&copy.lock()), ["owner"]);
 
     // An empty file, and a database of something else.
     std::fs::write(backups.join("workout-2026-12-26.db"), b"").unwrap();

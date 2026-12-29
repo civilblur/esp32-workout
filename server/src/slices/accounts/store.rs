@@ -1,14 +1,23 @@
 //! Accounts and web sessions (R23–R25). Only hashes are stored: of passwords (PHC) and of session tokens.
 
 use crate::slices::db::StoreError;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
-pub fn count(c: &Connection) -> Result<i64, StoreError> {
+/// Starts the transaction a password change writes in.
+pub(super) fn begin(c: &mut Connection) -> Result<Transaction<'_>, StoreError> {
+    Ok(c.transaction()?)
+}
+
+pub(super) fn commit(tx: Transaction<'_>) -> Result<(), StoreError> {
+    Ok(tx.commit()?)
+}
+
+pub(super) fn count(c: &Connection) -> Result<i64, StoreError> {
     Ok(c.query_row("SELECT COUNT(*) FROM accounts", [], |r| r.get(0))?)
 }
 
 /// `Ok(None)` when the (already lowercased) name is taken.
-pub fn create(
+pub(super) fn create(
     c: &Connection,
     username: &str,
     password_hash: &str,
@@ -26,7 +35,7 @@ pub fn create(
 }
 
 /// The account id and its password hash.
-pub fn find(c: &Connection, username: &str) -> Result<Option<(i64, String)>, StoreError> {
+pub(super) fn find(c: &Connection, username: &str) -> Result<Option<(i64, String)>, StoreError> {
     Ok(c.query_row(
         "SELECT id, password_hash FROM accounts WHERE username = ?1",
         [username],
@@ -35,13 +44,13 @@ pub fn find(c: &Connection, username: &str) -> Result<Option<(i64, String)>, Sto
     .optional()?)
 }
 
-pub fn list(c: &Connection) -> Result<Vec<String>, StoreError> {
+pub(super) fn list(c: &Connection) -> Result<Vec<String>, StoreError> {
     let mut st = c.prepare("SELECT username FROM accounts ORDER BY username")?;
     let rows = st.query_map([], |r| r.get(0))?;
     Ok(rows.collect::<Result<Vec<String>, _>>()?)
 }
 
-pub fn create_session(
+pub(super) fn create_session(
     c: &Connection,
     account_id: i64,
     token_hash: &str,
@@ -55,7 +64,7 @@ pub fn create_session(
 }
 
 /// The account id, user name and expiry of a live (unexpired) session.
-pub fn session_account(
+pub(super) fn session_account(
     c: &Connection,
     token_hash: &str,
     now_ms: i64,
@@ -69,7 +78,7 @@ pub fn session_account(
     .optional()?)
 }
 
-pub fn delete_session(c: &Connection, token_hash: &str) -> Result<(), StoreError> {
+pub(super) fn delete_session(c: &Connection, token_hash: &str) -> Result<(), StoreError> {
     c.execute(
         "DELETE FROM web_sessions WHERE token_hash = ?1",
         [token_hash],
@@ -78,14 +87,17 @@ pub fn delete_session(c: &Connection, token_hash: &str) -> Result<(), StoreError
 }
 
 /// Deletes the expired sessions; returns their token hashes.
-pub fn purge_expired_sessions(c: &Connection, now_ms: i64) -> Result<Vec<String>, StoreError> {
+pub(super) fn purge_expired_sessions(
+    c: &Connection,
+    now_ms: i64,
+) -> Result<Vec<String>, StoreError> {
     let mut st =
         c.prepare("DELETE FROM web_sessions WHERE expires_at_ms <= ?1 RETURNING token_hash")?;
     let rows = st.query_map([now_ms], |r| r.get(0))?;
     Ok(rows.collect::<Result<Vec<String>, _>>()?)
 }
 
-pub fn password_hash(c: &Connection, account_id: i64) -> Result<Option<String>, StoreError> {
+pub(super) fn password_hash(c: &Connection, account_id: i64) -> Result<Option<String>, StoreError> {
     Ok(c.query_row(
         "SELECT password_hash FROM accounts WHERE id = ?1",
         [account_id],
@@ -94,7 +106,7 @@ pub fn password_hash(c: &Connection, account_id: i64) -> Result<Option<String>, 
     .optional()?)
 }
 
-pub fn set_password(c: &Connection, account_id: i64, phc: &str) -> Result<(), StoreError> {
+pub(super) fn set_password(c: &Connection, account_id: i64, phc: &str) -> Result<(), StoreError> {
     c.execute(
         "UPDATE accounts SET password_hash = ?1 WHERE id = ?2",
         params![phc, account_id],
@@ -103,7 +115,7 @@ pub fn set_password(c: &Connection, account_id: i64, phc: &str) -> Result<(), St
 }
 
 /// The token hashes of the account's sessions; none when no account has this name.
-pub fn session_hashes(c: &Connection, username: &str) -> Result<Vec<String>, StoreError> {
+pub(super) fn session_hashes(c: &Connection, username: &str) -> Result<Vec<String>, StoreError> {
     let mut st = c.prepare(
         "SELECT s.token_hash FROM web_sessions s JOIN accounts a ON a.id = s.account_id WHERE a.username = ?1",
     )?;
@@ -112,7 +124,7 @@ pub fn session_hashes(c: &Connection, username: &str) -> Result<Vec<String>, Sto
 }
 
 /// Ends every session of the account but the one with `keep_hash`; returns their token hashes.
-pub fn delete_other_sessions(
+pub(super) fn delete_other_sessions(
     c: &Connection,
     account_id: i64,
     keep_hash: &str,
@@ -126,6 +138,6 @@ pub fn delete_other_sessions(
 
 /// False when no account has this (lowercased) name. Its sessions go with it (ON DELETE CASCADE). The id may be
 /// given to the next account made: whoever held it across an `.await` checks again before writing.
-pub fn remove(c: &Connection, username: &str) -> Result<bool, StoreError> {
+pub(super) fn remove(c: &Connection, username: &str) -> Result<bool, StoreError> {
     Ok(c.execute("DELETE FROM accounts WHERE username = ?1", [username])? > 0)
 }

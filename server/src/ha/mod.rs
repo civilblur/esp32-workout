@@ -15,6 +15,8 @@ pub mod url;
 pub mod ws;
 
 use crate::clock::Clock;
+use crate::slices::accounts::SessionHash;
+use crate::slices::db::{Credential, Reader};
 use crate::store::Store;
 use address::AddressPolicy;
 use client::HaHandle;
@@ -148,8 +150,9 @@ impl WebSession<'_> {
 
 /// A store error counts as ended: nothing is saved for a session that can't be shown to exist.
 fn is_alive(conn: &Connection, hash: &str, now_ms: i64) -> bool {
-    crate::slices::accounts::store::session_account(conn, hash, now_ms)
-        .is_ok_and(|found| found.is_some())
+    SessionHash::new(hash.to_string())
+        .is_live(&Reader::new(conn), now_ms)
+        .is_ok_and(|live| live)
 }
 
 /// The one login in progress: started (its first requests are on their way) or waiting for its code. It belongs to

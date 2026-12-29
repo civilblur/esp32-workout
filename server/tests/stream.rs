@@ -12,7 +12,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use workoutd::api::router;
-use workoutd::auth::SESSION_MS;
+use workoutd::slices::accounts::SESSION_MS;
 
 type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 

@@ -3,8 +3,8 @@
 //! server's Home Assistant status and the watched media player's state (plan 6e, `ha::live`); a device's never does.
 
 use super::AppState;
+use crate::api::auth::AnyAuth;
 use crate::api::error::ApiError;
-use crate::auth::AnyAuth;
 use crate::ha::client::HaEvent;
 use crate::ha::live;
 use crate::slices::db::Credential;
@@ -45,7 +45,7 @@ fn same_origin(headers: &HeaderMap) -> bool {
 fn open_place(state: &AppState, auth: &AnyAuth) -> Result<Place, ApiError> {
     let (owner, who): (Owner, &dyn Credential) = match auth {
         AnyAuth::Device(d) => (Owner::Device(d.device_id), d),
-        AnyAuth::Account(a) => (Owner::Session(a.session_hash.clone()), a),
+        AnyAuth::Account(a) => (Owner::Session(a.session_hash().to_string()), a),
     };
     state.streams.open(owner, who).map_err(|e| match e {
         OpenError::Unauthorized => ApiError::unauthorized(),
@@ -75,7 +75,7 @@ pub async fn stream(
     let place = open_place(&state, &auth)?;
     // A device's token does not expire. Only a web stream hears Home Assistant.
     let (expires_at_ms, web) = match &auth {
-        AnyAuth::Account(a) => (Some(a.expires_at_ms), true),
+        AnyAuth::Account(a) => (Some(a.expires_at_ms()), true),
         AnyAuth::Device(_) => (None, false),
     };
     Ok(ws

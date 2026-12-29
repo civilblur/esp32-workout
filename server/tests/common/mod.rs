@@ -92,11 +92,7 @@ impl TestApp {
 
     /// The one-time setup token of a server with no account yet.
     pub fn setup_token(&self) -> String {
-        self.state
-            .setup_token
-            .lock()
-            .unwrap()
-            .clone()
+        workoutd::slices::accounts::seams::setup_token(&self.state.accounts)
             .expect("server has a setup token")
     }
 

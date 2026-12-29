@@ -15,7 +15,9 @@ pub struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    pub(in crate::slices) fn new(c: &'a Connection) -> Reader<'a> {
+    /// `pub(crate)` while handlers outside the slices still check a credential under their own lock (until plan 1
+    /// Task 10).
+    pub(crate) fn new(c: &'a Connection) -> Reader<'a> {
         Reader { c }
     }
 

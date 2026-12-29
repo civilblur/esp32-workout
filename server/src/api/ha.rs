@@ -4,8 +4,8 @@
 
 use super::AppState;
 use super::extract::{JsonBody, QueryParams};
+use crate::api::auth::require_session;
 use crate::api::error::ApiError;
-use crate::auth::{AccountAuth, require_session};
 use crate::ha::actions::{
     ActionError, RestAlarmTest, WebAction, rest_alarm_test_call, to_service_call,
 };
@@ -14,6 +14,8 @@ use crate::ha::login::HaError;
 use crate::ha::options::{OptionKind, OptionsReply};
 use crate::ha::secret::Secret;
 use crate::ha::{Retry, WebSession, log};
+use crate::slices::accounts::{SessionHash, WebSession as Web};
+use crate::slices::db::{Credential, Reader};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -39,19 +41,19 @@ impl From<HaError> for ApiError {
 }
 
 /// The request's web session, checked again after Home Assistant answers.
-fn web<'a>(state: &'a AppState, auth: &'a AccountAuth) -> WebSession<'a> {
+fn web<'a>(state: &'a AppState, auth: &'a Web) -> WebSession<'a> {
     WebSession {
         store: &state.store,
-        hash: &auth.session_hash,
+        hash: auth.session_hash(),
     }
 }
 
-pub async fn status(_auth: AccountAuth, State(state): State<AppState>) -> Json<Value> {
+pub async fn status(_auth: Web, State(state): State<AppState>) -> Json<Value> {
     Json(state.ha.status())
 }
 
 pub async fn login(
-    auth: AccountAuth,
+    auth: Web,
     State(state): State<AppState>,
     JsonBody(body): JsonBody<LoginBody>,
 ) -> Result<Json<Value>, ApiError> {
@@ -69,7 +71,7 @@ pub async fn login(
 }
 
 pub async fn code(
-    auth: AccountAuth,
+    auth: Web,
     State(state): State<AppState>,
     JsonBody(body): JsonBody<CodeBody>,
 ) -> Result<Json<Value>, ApiError> {
@@ -80,10 +82,7 @@ pub async fn code(
     Ok(Json(json!({"result": result.as_str()})))
 }
 
-pub async fn logout(
-    auth: AccountAuth,
-    State(state): State<AppState>,
-) -> Result<StatusCode, ApiError> {
+pub async fn logout(auth: Web, State(state): State<AppState>) -> Result<StatusCode, ApiError> {
     state
         .ha
         .logout(&web(&state, &auth), state.clock.clone())
@@ -115,19 +114,17 @@ fn call_error(e: HaCallError) -> ApiError {
 
 /// TRY AGAIN: tries to reach Home Assistant now (the env login, or the connection), then answers once that attempt
 /// ended (up to 15 s) with what it did; the page reads the status after it. At most one attempt per 5 s.
-pub async fn retry(
-    auth: AccountAuth,
-    State(state): State<AppState>,
-) -> Result<Json<Value>, ApiError> {
+pub async fn retry(auth: Web, State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
     let (store, clock, hash) = (
         state.store.clone(),
         state.clock.clone(),
-        auth.session_hash.clone(),
+        auth.session_hash().to_string(),
     );
     let alive = move || {
-        crate::slices::accounts::store::session_account(&store.lock(), &hash, clock.now_ms())
-            .is_ok_and(|found| found.is_some())
+        SessionHash::new(hash.clone())
+            .is_live(&Reader::new(&store.lock()), clock.now_ms())
+            .is_ok_and(|live| live)
     };
     let done = state.ha.retry(state.clock.clone(), alive).await;
     if done == Retry::SessionEnded {
@@ -145,7 +142,7 @@ pub struct OptionsQuery {
 }
 
 pub async fn options(
-    auth: AccountAuth,
+    auth: Web,
     State(state): State<AppState>,
     QueryParams(q): QueryParams<OptionsQuery>,
 ) -> Result<Json<OptionsReply>, ApiError> {
@@ -175,7 +172,7 @@ pub async fn options(
 }
 
 pub async fn action(
-    auth: AccountAuth,
+    auth: Web,
     State(state): State<AppState>,
     JsonBody(body): JsonBody<WebAction>,
 ) -> Result<StatusCode, ApiError> {
@@ -196,10 +193,10 @@ pub async fn action(
     // The web session may have ended while the body was read, or end while the call waits in the connection task's
     // queue: checked now, and again by the task just before it sends (an ended session sends nothing: 401).
     require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
-    let (store, clock, hash) = (state.store.clone(), state.clock.clone(), auth.session_hash);
+    let (store, clock) = (state.store.clone(), state.clock.clone());
     let alive = move || {
-        crate::slices::accounts::store::session_account(&store.lock(), &hash, clock.now_ms())
-            .is_ok_and(|found| found.is_some())
+        auth.is_live(&Reader::new(&store.lock()), clock.now_ms())
+            .is_ok_and(|live| live)
     };
     state
         .ha_client
@@ -212,7 +209,7 @@ pub async fn action(
 /// SEND TEST of the Speaker rest alarm (GLOSSARY "Rest alarm on Home Assistant"): the sound on the media player now,
 /// through the server's own login, from `WORKOUTD_PUBLIC_URL` (never the request's Host). At most one per 3 s (429).
 pub async fn rest_alarm_test(
-    auth: AccountAuth,
+    auth: Web,
     State(state): State<AppState>,
     JsonBody(body): JsonBody<RestAlarmTest>,
 ) -> Result<StatusCode, ApiError> {
@@ -242,10 +239,10 @@ pub async fn rest_alarm_test(
             "one test every 3 s",
         ));
     }
-    let (store, clock, hash) = (state.store.clone(), state.clock.clone(), auth.session_hash);
+    let (store, clock) = (state.store.clone(), state.clock.clone());
     let alive = move || {
-        crate::slices::accounts::store::session_account(&store.lock(), &hash, clock.now_ms())
-            .is_ok_and(|found| found.is_some())
+        auth.is_live(&Reader::new(&store.lock()), clock.now_ms())
+            .is_ok_and(|live| live)
     };
     // A call never sent gives its slot back: logged out, the session gone, or refused before sending (status 0).
     // Not after a timeout or a lost connection, which may have reached Home Assistant and be playing.

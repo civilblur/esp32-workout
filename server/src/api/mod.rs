@@ -1,10 +1,10 @@
 use crate::api::error::ApiError;
-use crate::auth::LoginLimiter;
 use crate::clock::Clock;
 use crate::ha::HaState;
 use crate::ha::client::HaHandle;
 use crate::pairing::Pairing;
 use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES, MAX_PICTURE_BYTES};
+use crate::slices::accounts::Accounts;
 use crate::slices::records::Records;
 use crate::slices::streams::Streams;
 use crate::store::Store;
@@ -14,9 +14,10 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::map_response_with_state;
 use axum::response::Response;
 use axum::routing::{delete, get, post};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 pub mod accounts;
+pub mod auth;
 pub mod error;
 pub mod extract;
 pub mod ha;
@@ -36,14 +37,11 @@ pub struct AppState {
     /// The owner of `records` and the changes channel.
     pub records: Arc<Records>,
     pub clock: Arc<dyn Clock>,
-    pub login_limiter: Arc<LoginLimiter>,
     pub pairing: Arc<Pairing>,
     /// The open changes channel streams.
     pub streams: Arc<Streams>,
-    /// The one-time token `POST /setup` demands while no account exists; `None` once one does.
-    pub setup_token: Arc<Mutex<Option<String>>>,
-    /// True when the server made the token itself (so `main` prints it once); false when it came from the environment.
-    pub setup_token_generated: bool,
+    /// Owner of accounts and web sessions, the login limiter and the setup token.
+    pub accounts: Arc<Accounts>,
     /// The web Home Assistant login: its pending login, the env login and the session file.
     pub ha: Arc<HaState>,
     /// The Home Assistant connection task's handle (the same as `ha.connection`): status, events, calls. Its task
@@ -58,26 +56,22 @@ const HA_ACTION_LIMIT: usize = 4096;
 
 impl AppState {
     pub fn new(store: Store, clock: Arc<dyn Clock>) -> AppState {
-        crate::auth::dummy_hash();
-        let needs_setup = crate::slices::accounts::store::count(&store.lock()).map(|n| n == 0);
-        let (token, generated) = match needs_setup {
-            Ok(false) => (None, false),
-            _ => match std::env::var("WORKOUTD_SETUP_TOKEN") {
-                Ok(t) if t.len() >= 16 => (Some(t), false),
-                _ => (Some(crate::ids::random_hex(16)), true),
-            },
-        };
         let ha = HaState::new(None, None);
         let store = Arc::new(store);
         let records = Records::new(store.clone(), clock.clone()).expect("records open");
         let streams = Arc::new(Streams::new(store.clone(), clock.clone()));
+        let accounts = Accounts::new(
+            store.clone(),
+            clock.clone(),
+            streams.clone(),
+            std::env::var("WORKOUTD_SETUP_TOKEN").ok(),
+        )
+        .expect("accounts open");
         AppState {
             records: Arc::new(records),
-            setup_token: Arc::new(Mutex::new(token)),
-            setup_token_generated: generated,
+            accounts: Arc::new(accounts),
             store,
             clock,
-            login_limiter: Arc::new(LoginLimiter::new()),
             pairing: Arc::new(Pairing::new()),
             streams,
             ha_client: ha.connection.clone(),

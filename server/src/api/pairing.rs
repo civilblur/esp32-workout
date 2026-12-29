@@ -2,10 +2,12 @@
 
 use super::AppState;
 use super::extract::{JsonBody, PathParam};
+use crate::api::auth::require_session;
 use crate::api::error::ApiError;
-use crate::auth::{AccountAuth, DeviceAuth, require_session};
+use crate::auth::DeviceAuth;
 use crate::ids::{random_hex, sha256_hex};
-use crate::slices::accounts::store as accounts;
+use crate::slices::accounts::{SessionHash, WebSession};
+use crate::slices::db::{Credential, Reader};
 use crate::store::devices;
 use axum::Json;
 use axum::extract::State;
@@ -21,7 +23,7 @@ pub struct PairRequest {
 }
 
 pub async fn issue_code(
-    auth: AccountAuth,
+    auth: WebSession,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
     let now = state.clock.now_ms();
@@ -29,7 +31,7 @@ pub async fn issue_code(
     let (code, expires_at_ms) = {
         let conn = state.store.lock();
         require_session(&conn, &auth, now)?;
-        state.pairing.issue(&auth.session_hash, now)
+        state.pairing.issue(auth.session_hash(), now)
     };
     Ok((
         StatusCode::CREATED,
@@ -65,7 +67,7 @@ pub async fn pair(
     let id = {
         let conn = state.store.lock();
         let session = state.pairing.redeem(&req.code, now).ok_or_else(bad_code)?;
-        if accounts::session_account(&conn, &session, now)?.is_none() {
+        if !SessionHash::new(session).is_live(&Reader::new(&conn), now)? {
             return Err(bad_code());
         }
         devices::create(&conn, &req.name, &sha256_hex(&token), now)?
@@ -86,7 +88,7 @@ pub async fn device(
 }
 
 pub async fn list(
-    _auth: AccountAuth,
+    _auth: WebSession,
     State(state): State<AppState>,
 ) -> Result<Json<Value>, ApiError> {
     let rows = devices::list(&state.store.lock())?;
@@ -94,7 +96,7 @@ pub async fn list(
 }
 
 pub async fn revoke(
-    _auth: AccountAuth,
+    _auth: WebSession,
     State(state): State<AppState>,
     PathParam(id): PathParam<i64>,
 ) -> Result<StatusCode, ApiError> {

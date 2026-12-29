@@ -2,10 +2,11 @@
 
 use super::AppState;
 use super::extract::{JpegBody, PathParam};
+use crate::api::auth::{AnyAuth, require_session};
 use crate::api::error::ApiError;
-use crate::auth::{AccountAuth, AnyAuth, require_session};
 use crate::ids::is_id;
 use crate::protocol::{MAX_PICTURES_BYTES, PictureResponse};
+use crate::slices::accounts::WebSession;
 use crate::store::pictures;
 use axum::Json;
 use axum::extract::State;
@@ -13,7 +14,7 @@ use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 
 pub async fn upload(
-    auth: AccountAuth,
+    auth: WebSession,
     State(state): State<AppState>,
     JpegBody(bytes): JpegBody,
 ) -> Result<(StatusCode, Json<PictureResponse>), ApiError> {

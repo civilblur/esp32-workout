@@ -5,15 +5,15 @@ use super::AppState;
 use super::extract::JsonBody;
 use super::sync::{invalid, too_large};
 use crate::api::error::ApiError;
-use crate::auth::AccountAuth;
 use crate::protocol::{WebWriteRequest, WebWriteResponse};
+use crate::slices::accounts::WebSession;
 use crate::slices::records::WriteError;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 
 pub async fn write(
-    auth: AccountAuth,
+    auth: WebSession,
     State(state): State<AppState>,
     body: Result<JsonBody<WebWriteRequest>, ApiError>,
 ) -> Result<Json<WebWriteResponse>, ApiError> {
