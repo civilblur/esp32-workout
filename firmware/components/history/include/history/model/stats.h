@@ -1,5 +1,5 @@
 #pragma once
-// What the STATS tab shows, counted from the device's own journal exactly as the server counts (server/src/stats/).
+// What the STATS tab shows, counted from the device's own journal exactly as the server counts (server/src/slices/stats/).
 // GLOSSARY "Stats", "Range", "Top set", "New best", "Bucket", "Sets per muscle group".
 #include <cstdint>
 #include <limits>

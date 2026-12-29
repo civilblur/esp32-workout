@@ -3,7 +3,7 @@
 use rand::Rng;
 use std::sync::Mutex;
 
-pub(super) const CODE_MS: i64 = 600_000;
+pub const CODE_MS: i64 = 600_000;
 const MAX_WRONG: u32 = 5;
 
 struct ActiveCode {

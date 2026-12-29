@@ -40,7 +40,7 @@ interface Tone {
 
 /**
  * The notes, shared with the server, which draws the same sounds as WAV files for the Speaker rest alarm on Home
- * Assistant (`protocol/rest-alarm-sounds.json`, `server/src/sounds.rs`).
+ * Assistant (`protocol/rest-alarm-sounds.json`, `server/src/slices/sounds/mod.rs`).
  */
 const NOTES = notesJson as { ring_gap_s: number; faint: number; sounds: Record<Exclude<RestAlarm, 'off'>, Tone[]> };
 
