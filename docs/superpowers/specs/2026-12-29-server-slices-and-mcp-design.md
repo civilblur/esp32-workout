@@ -1,7 +1,8 @@
 # Server feature slices with owners, then a read-write MCP endpoint
 
-Status: design, revised after the expert review and its re-review (`.superpowers/reviews/2026-12-29-expert-review.md`;
-every finding is answered in "Review findings" at the end). Plans:
+Status: plan 1 (server slices) built on branch `server-slices`, awaiting the merge check; plan 2 (MCP) not started.
+Design revised after the expert review and its re-review (`.superpowers/reviews/2026-12-29-expert-review.md`; every
+finding is answered in "Review findings" at the end). Plans:
 `docs/superpowers/plans/2026-12-29-server-slices.md` (first, on its own), then
 `docs/superpowers/plans/2026-12-29-mcp-endpoint.md`.
 

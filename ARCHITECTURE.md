@@ -33,23 +33,53 @@ The general rules the firmware follows (feature slices, layers, purity, one main
 
 ## Server modules
 
-`server/src/` (crate `workoutd`; `main.rs`: config, open, seed, daily backup, serve until SIGTERM or Ctrl-C).
+`server/src/` (crate `workoutd`; `main.rs`: config, open, the slices, seed, daily backup, serve until SIGTERM or
+Ctrl-C). Split into feature slices (GLOSSARY "Server slice"; design:
+`docs/superpowers/specs/2026-12-29-server-slices-and-mcp-design.md`): each slice owns its tables and is their only
+writer, through its entry points; the HTTP handlers only parse, call one entry point and map its answer.
 
 | Module | What |
 | --- | --- |
-| `config` | The environment variables and the paths under the data dir |
-| `protocol`, `conflict` | Wire types and their validation; the one comparison rule |
-| `store/` | SQLite: `records`, `accounts`, `devices`, `ha_options`, `pictures`, `backup` (daily copy when something changed, private directories) |
-| `ha/` | The web Home Assistant login: URL normalising, `Secret`, the session file, the env login and which of the two the start uses; the connection task (`client`, `ws`, `rest`, `entities`); the picker lists (`options`), the allowlisted actions (`actions`) and the changes channel's Home Assistant frames (`live`) |
-| `seed` | Applies `protocol/seed.json` on every start (an edit or hide wins) |
-| `auth`, `pairing`, `ids`, `clock` | Password and token hashing, the login limiter, pairing codes, random ids, the time source |
-| `api/` | HTTP handlers and the router; `extract` gives rejections the API's error shape |
-| `api/records` | `POST /api/v1/records`, the web app's edits (web writes) |
-| `api/pictures` | `POST` and `GET /api/v1/pictures`, the uploaded exercise pictures |
-| `api/stream`, `stream_hub` | `GET /api/v1/stream`, the changes channel (web streams also get the Home Assistant status and player state); the open streams, their cap and their end on revocation or logout |
-| `api/web` | Serves the web app embedded from `web/dist`, or the placeholder page without a build |
-| `stats/` | The data points behind the graphs |
-| `error` | Store and API errors |
+| `clock`, `day`, `ids`, `protocol` | Kernel: the time source, calendar days, random ids and hashes, the wire types and limits. No SQL, no feature rule, names no slice |
+| `config` | The environment variables and the paths under the data dir (adapter side: it names Home Assistant's login types) |
+| `api/` | The HTTP adapter: the router, `extract` (rejections in the API's error shape), `auth` (the session cookie, the bearer header, the `WebSession`, `DeviceAuth` and `AnyAuth` extractors), `error` (`ApiError`), one file per route group (`accounts`, `pairing`, `sync`, `records`, `pictures`, `stream`, `stats`, `sounds`, `ha`, `health`, `web`) |
+| `slices/mod.rs` | `Slices`: builds every slice once and holds their handles (`AppState.slices`) |
+
+Slices (`server/src/slices/<slice>/`: `mod.rs` the public face, `model.rs` pure rules, `store.rs` the only file with
+SQL, `seams.rs` helpers for the integration tests only):
+
+| Slice | Owns | Entry points (writes **bold**) |
+| --- | --- | --- |
+| `db` | `meta`, the schema and migrations, the database file, the daily backups (`backup`: a copy only when something changed, 7 kept, oldest first; the private directories) | `Store::open`, `open_in_memory`, `db_id`, `server_writer`, `backup_once`, `backup_if_changed`, `prune`; for slices only: `lock`, `Reader`, the sealed `Credential` |
+| `records` | `records`, the changes channel | **`push`**, **`write_web`**, **`edit`**, **`apply_seed`**; `changes`, `get`, `all_of_kinds`, `max_change_no`, `count`, `subscribe_changes`. The conflict rule (`wins`, `Version`), the shape checks, the seed |
+| `stats` | nothing | `training_days`, `muscle_groups`, `exercise_list`, `exercise_series` (four kinds through one `records.all_of_kinds`, computed after the lock) |
+| `accounts` | `accounts`, `web_sessions`, the login limiter, the setup token | `needs_setup`, **`setup`**, **`login`**, **`logout`**, `authenticate` → `WebSession`, `list`, **`create`**, **`change_password`**, **`remove`**; argon2 off the lock |
+| `devices` | `devices`, the pairing code (memory) | **`issue_code`**, **`pair`**, `authenticate` → `DeviceAuth`, `name`, `list`, **`revoke`** |
+| `pictures` | `pictures` | **`upload`**, `read` |
+| `home_assistant` | `ha_options`, `<data>/home-assistant.json` | The web Home Assistant login (status, **login**, **code**, **logout**, retry), the connection task (`client`, `ws`, `rest`, `entities`), the picker lists (`options`), the allowlisted actions (`actions`), the changes channel's Home Assistant frames (`live`); **`put_device_options`**, `device_options` |
+| `sounds` | nothing | `prepare`, `sound`: the rest alarm WAVs |
+| `streams` | nothing (memory) | `open` (only for a live credential), `close_session`, `close_device`, `open_streams` |
+
+Who may use whom (arrows point down; checked by `server/tests/slice_boundaries.rs`):
+
+```
+adapters:  api ──► every slice
+slices:    stats ──► records, db            home_assistant ──► records, accounts, sounds, db
+           devices ──► accounts, streams, db accounts ──► streams, db
+           records ──► db   pictures ──► db   streams ──► db   sounds ──► (none)   db ──► (none)
+kernel:    names no slice and no adapter
+```
+
+A write checks its shape before the lock; then, under one lock (and one transaction), the credential again
+(`Credential::is_live`: the web session or device still there, a session not expired), what is stored, the conflict
+rule, the save, and (records) the changes channel. Board `POST /sync` and `PUT /ha-options` keep no re-check.
+
+Lock order (also at the top of `slices/db/mod.rs`): Home Assistant's `pending` login slot → the store → one of {the
+stream hub, the pairing code, Home Assistant's session-file lock}. No lock across an `.await`; a poisoned lock is
+recovered; one thread taking the store twice panics ("store lock taken twice on one thread") instead of deadlocking.
+
+A new table needs an owner in `server/tests/boundaries/mod.rs` (`OWNERS`, read by `slice_boundaries.rs`), and its
+bookkeeping columns in the backup's `BOOKKEEPING_COLUMNS`.
 
 `protocol/`: `README.md` (the contract), `seed.json` (the seed data for both sides), `fixtures/` (example requests,
 replies and records, `conflicts.json`), read by the server's tests and the firmware's host tests.
