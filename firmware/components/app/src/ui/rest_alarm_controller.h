@@ -61,6 +61,8 @@ class RestAlarmController {
   home_assistant::RestAlarmTest test_ = home_assistant::RestAlarmTest::idle;
   shared::Error test_error_ = shared::Error::remote_rejected;
   uint32_t test_count_ = 0;  // an answer for an older test, or after a change, says nothing
+  std::string test_names_;   // the speakers the last test plays on (its line, STOP TEST's), and how many
+  size_t test_speakers_ = 0;
   bool has_failed_ = false;  // the last change was refused: its line shows
 };
 

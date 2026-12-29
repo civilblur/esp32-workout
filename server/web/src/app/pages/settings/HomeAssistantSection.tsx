@@ -270,9 +270,11 @@ function RestAlarm({
   const ha = useHaApi();
   const [sendingKey, setSendingKey] = useState<string | null>(null);
   const [said, setSaid] = useState<TestSaid | null>(null);
-  // GLOSSARY "Stop test": the test whose sound rings now (STOP TEST), until ALARM STOPS AFTER is over.
-  const [playingKey, setPlayingKey] = useState<string | null>(null);
+  // GLOSSARY "Stop test": the test whose sound rings now (STOP TEST), until ALARM STOPS AFTER is over. Its own
+  // speakers: an edit meanwhile never hides STOP TEST while the sound still rings (UX review 2026-12-29).
+  const [playing, setPlaying] = useState<{ ids: string[]; names: string; count: number } | null>(null);
   const [stopping, setStopping] = useState(false);
+  const [stopFailed, setStopFailed] = useState<Omit<TestSaid, 'key'> | null>(null);
   const ringTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -289,8 +291,7 @@ function RestAlarm({
   const canTest = isSpeaker && on && !line.warn && speakers.length > 0 && sound !== 'off';
   const testKey = `${draft.haRestAlarm} ${ids.join(',')} ${sound} ${training.restAlarmStopS} ${on}`;
   const sending = sendingKey === testKey;
-  const playing = playingKey === testKey;
-  const shown = said?.key === testKey ? said : null;
+  const shown = playing ? null : said?.key === testKey ? said : null;
   const lineText = line.warn ? (
     <Warning>{line.text}</Warning>
   ) : (
@@ -301,12 +302,13 @@ function RestAlarm({
   const endRing = () => {
     if (ringTimer.current !== null) clearTimeout(ringTimer.current);
     ringTimer.current = null;
-    setPlayingKey(null);
+    setPlaying(null);
+    setStopFailed(null);
   };
   const sendTest = () => {
     if (speakers.length === 0 || sound === 'off') return;
     const key = testKey;
-    const playedOn = names;
+    const test = { ids, names, count: speakers.length };
     setSendingKey(key);
     setSaid(null);
     endRing();
@@ -317,31 +319,33 @@ function RestAlarm({
     };
     ha.restAlarmTest({ entity_ids: ids, sound, seconds }).then(
       () => {
-        // It rings for ALARM STOPS AFTER from the answer: STOP TEST until then, then the old answer.
-        done({ text: words.testPlaying(playedOn), warn: false });
-        setPlayingKey(key);
+        // It rings for ALARM STOPS AFTER from the answer: STOP TEST until then, then Sent to ….
+        setSendingKey((now) => (now === key ? null : now));
+        setSaid(null);
+        setPlaying(test);
         ringTimer.current = setTimeout(() => {
           ringTimer.current = null;
-          setPlayingKey((now) => (now === key ? null : now));
-          setSaid((now) => (now?.key === key ? { key, text: words.testSent(playedOn), warn: false } : now));
+          setPlaying(null);
+          setSaid({ key, text: words.testSent(test.names, test.count), warn: false });
         }, seconds * 1000);
       },
       (error: unknown) => done(testFailure(error)),
     );
   };
   const stopTest = () => {
+    if (!playing) return;
     const key = testKey;
     setStopping(true);
-    ha.restAlarmTestStop({ entity_ids: ids }).then(
+    ha.restAlarmTestStop({ entity_ids: playing.ids }).then(
       () => {
         setStopping(false);
         endRing();
         setSaid({ key, text: words.testStopped, warn: false });
       },
       (error: unknown) => {
-        // The sound may still ring: STOP TEST stays until its time is up.
+        // The sound may still ring: STOP TEST stays until its time is up, the reason under it.
         setStopping(false);
-        setSaid({ key, ...testFailure(error) });
+        setStopFailed(testFailure(error));
       },
     );
   };
@@ -364,13 +368,13 @@ function RestAlarm({
         <SbBox direction="column" gap="2xs">
           {speakerPicker}
           {lineText}
-          {canTest && (
+          {(canTest || playing) && (
             <SbBox direction="column" gap="2xs" align="start" className="pt-sb-sm">
               {playing ? (
                 <SbButton
                   variant="primary"
                   label={words.stopTest}
-                  ariaLabel={words.stopTestLabel(names)}
+                  ariaLabel={words.stopTestLabel(playing.names)}
                   loading={stopping}
                   onClick={stopTest}
                 />
@@ -382,6 +386,20 @@ function RestAlarm({
                   onClick={sendTest}
                 />
               )}
+              {playing &&
+                (stopFailed ? (
+                  stopFailed.warn ? (
+                    <Warning>{stopFailed.text}</Warning>
+                  ) : (
+                    <SbText variant="body" tone="description" aria-live="polite">
+                      {stopFailed.text}
+                    </SbText>
+                  )
+                ) : (
+                  <SbText variant="body" tone="description" aria-live="polite">
+                    {words.testPlaying(playing.names, playing.count)}
+                  </SbText>
+                ))}
               {shown &&
                 (shown.warn ? (
                   <Warning>{shown.text}</Warning>

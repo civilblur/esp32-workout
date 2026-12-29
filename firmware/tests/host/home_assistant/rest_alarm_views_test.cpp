@@ -246,8 +246,14 @@ TEST_CASE("rest_alarm_views: several Alarm speakers") {
   view = make_view(settings, HaStatus::connected, RestAlarmTest::sent);
   CHECK(view.speaker_value == "3 speakers");
   CHECK(view.test_result ==
-        "Sent to Bathroom speaker, Bedroom speaker and Kitchen speaker. Nothing heard? The speaker may not reach the "
-        "server.");
+        "Sent to Bathroom speaker, Bedroom speaker and Kitchen speaker. Nothing heard? The speakers may not reach the "
+        "server.");  // two and up: the speakers
+  // A test still ringing names the speakers it plays on, whatever the choice is now.
+  RestAlarmInput input{.settings = settings, .status = HaStatus::connected, .has_server = true, .rest_alarm = "chime",
+                       .stop_s = 10, .message = kMessage, .test = RestAlarmTest::playing,
+                       .test_names = "Office", .test_count = 1};
+  view = home_assistant::make_rest_alarm_view(input);
+  CHECK(view.test_result == "Playing on Office. Nothing heard? The speaker may not reach the server.");
   CHECK(home_assistant::make_speaker_names({}).empty());
 }
 

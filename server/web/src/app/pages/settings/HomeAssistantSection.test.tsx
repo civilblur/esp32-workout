@@ -505,6 +505,28 @@ test('left to ring, SEND TEST comes back after ALARM STOPS AFTER with Sent to â€
   }
 });
 
+test('an edit while the test rings keeps STOP TEST for the speakers it plays on', async () => {
+  const restAlarmTestStop = vi.fn(() => Promise.resolve());
+  const speakers = [
+    { entity_id: 'media_player.kitchen', name: 'Kitchen speaker' },
+    { entity_id: 'media_player.bedroom', name: 'Bedroom speaker' },
+  ];
+  const { user } = await openHa({
+    ha: fakeHa({ restAlarmTestStop }),
+    records: [haRecord({ ...chosen, rest_alarm_speakers: speakers })],
+  });
+  await user.click(sendTest()!);
+  const names = 'Bedroom speaker and Kitchen speaker';
+  expect(within(section()).getByText(words.testPlaying(names, 2))).toBeInTheDocument();
+  expect(words.testPlaying(names, 2)).toContain('The speakers may not');
+  await pick(user, screen.getByRole('combobox', { name: copy.settings.restAlarm }), 'Bell');
+  await user.click(picker(words.alarmSpeakers));
+  await user.click(screen.getAllByRole('option')[0]!);  // Same as media player
+  await user.keyboard('{Escape}');
+  await user.click(button(words.stopTestLabel(names)));
+  expect(restAlarmTestStop).toHaveBeenCalledWith({ entity_ids: ['media_player.kitchen', 'media_player.bedroom'] });
+});
+
 test('STOP TEST refused says why and stays while the sound may still ring', async () => {
   const restAlarmTestStop = vi.fn(() => Promise.reject(refusal(503, 'ha_unreachable')));
   const { user } = await openHa({ ha: fakeHa({ restAlarmTestStop }) });
@@ -617,11 +639,13 @@ test('an Alarm speaker plays without a media player', async () => {
 });
 
 test('a change after SEND TEST hides its answer', async () => {
-  const { user } = await openHa();
+  // A ringing test keeps its STOP TEST through an edit (above); an answer that is over is about the old choices.
+  const restAlarmTest = vi.fn(() => Promise.reject(refusal(502, 'ha_refused', 'Bad Request')));
+  const { user } = await openHa({ ha: fakeHa({ restAlarmTest }) });
   await user.click(sendTest()!);
-  expect(within(section()).getByText(words.testPlaying('Living room speaker'))).toBeInTheDocument();
+  expect(within(section()).getByText(words.testNotRun)).toBeInTheDocument();
   await pick(user, screen.getByRole('combobox', { name: copy.settings.restAlarm }), 'Bell');
-  expect(within(section()).queryByText(words.testPlaying('Living room speaker'))).toBeNull();
+  expect(within(section()).queryByText(words.testNotRun)).toBeNull();
 });
 
 test('NONE stays pickable while a list failed, so a stored choice can be cleared', async () => {

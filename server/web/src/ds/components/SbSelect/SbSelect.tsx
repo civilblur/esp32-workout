@@ -451,6 +451,7 @@ interface RowsProps {
 function Rows({ options, isChosen, several, active, optionId, size, onActive, onPick }: RowsProps) {
   return options.map((option, at) => {
     const selected = isChosen(option);
+    const dim = option.disabled ? 'inherit' : 'description';
     return (
       <div
         key={option.value}
@@ -492,13 +493,14 @@ function Rows({ options, isChosen, several, active, optionId, size, onActive, on
             <SbText variant="body" tone="inherit" truncate data-part="label">
               {option.label}
             </SbText>
-            <SbText variant="body" tone="description" truncate data-part="description">
+            {/* A row that is off is off whole: its second line and its end too (UX review 2026-12-29). */}
+            <SbText variant="body" tone={dim} truncate data-part="description">
               {option.description}
             </SbText>
           </SbBox>
         )}
         {option.end && (
-          <SbText variant="body" tone="description" data-part="end" className="shrink-0">
+          <SbText variant="body" tone={dim} data-part="end" className="shrink-0">
             {option.end}
           </SbText>
         )}

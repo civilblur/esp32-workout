@@ -178,8 +178,8 @@ A stepper's unit stands in its label, not beside its number (owner 2026-12-27: "
 ("8.25 kg"). Readouts keep their unit on the number's baseline, except a readout right under a stepper of the same
 quantity, which follows it (DUMBBELL LOAD's `LOADED (KG)` under `ENTERED (KG)`).
 On the board too for weight (owner 2026-12-29: "The adjustment for placing "kg" in "weight (kg)" label should also
-reach the board"): the session's `WEIGHT (KG)` and a handle's `Weight (kg)` (Settings → Equipment), the stepper
-showing the number only. Beside the session's stepper the label has 88 px, so it wraps at its space onto a second line
+reach the board"): the session's `WEIGHT (KG)`, a handle's `Weight (kg)` (Settings → Equipment) and the dumbbell
+layer's `ENTERED (KG)` and `LOADED (KG)` (UX review 2026-12-29), showing the numbers only. Beside the session's stepper the label has 88 px, so it wraps at its space onto a second line
 (`WEIGHT` / `(KG)`, the dumbbell glyph after it).
 
 ### Spacing

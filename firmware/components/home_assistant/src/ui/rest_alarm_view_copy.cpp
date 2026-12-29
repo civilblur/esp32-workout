@@ -160,18 +160,27 @@ RestAlarmView make_rest_alarm_view(const RestAlarmInput& input) {
   view.has_test = view.has_message && input.status == HaStatus::connected;
   if (view.has_test) {
     const bool is_speaker = settings.ha_rest_alarm == HaRestAlarm::speaker;
-    const std::string names = is_speaker ? make_speaker_names(get_alarm_speakers(settings)) : std::string();
+    const std::vector<EntityOption> speakers = get_alarm_speakers(settings);
+    const std::string names = !input.test_names.empty() ? input.test_names
+                              : is_speaker            ? make_speaker_names(speakers)
+                                                      : std::string();
+    const bool is_several = (input.test_names.empty() ? speakers.size() : input.test_count) > 1;
     view.is_test_busy = input.test == RestAlarmTest::sending;
     view.is_test_stop = is_speaker && input.test == RestAlarmTest::playing;
     view.test_action = get_words(view.is_test_busy   ? CopyId::trigger_sending
                                  : view.is_test_stop ? CopyId::rest_alarm_stop_test
                                                      : CopyId::rest_alarm_send_test);
     // Speaker: Home Assistant took it, but only the player fetches the sound from the server.
-    if (view.is_test_stop) view.test_result = format_words(CopyId::rest_alarm_playing, names);
+    if (view.is_test_stop) {
+      view.test_result =
+          format_words(is_several ? CopyId::rest_alarm_playing_speakers : CopyId::rest_alarm_playing, names);
+    }
     if (input.test == RestAlarmTest::stopped) view.test_result = get_words(CopyId::rest_alarm_stopped);
     if (input.test == RestAlarmTest::sent) {
-      view.test_result = is_speaker ? format_words(CopyId::rest_alarm_sent_speaker, names)
-                                    : get_words(CopyId::rest_alarm_sent);
+      view.test_result =
+          is_speaker
+              ? format_words(is_several ? CopyId::rest_alarm_sent_speakers : CopyId::rest_alarm_sent_speaker, names)
+              : get_words(CopyId::rest_alarm_sent);
     }
     if (input.test == RestAlarmTest::failed) {
       view.test_result = get_test_failure(input.test_error);

@@ -36,6 +36,9 @@ struct RestAlarmInput {
   int32_t stop_s = 10;      // Alarm stops after: how long the Speaker's sound rings
   std::string message;  // the example the page shows and SEND TEST sends
   RestAlarmTest test = RestAlarmTest::idle;
+  // playing, stopped, sent: the speakers the test played on (make_speaker_names) and how many; empty: the choice's now.
+  std::string test_names;
+  size_t test_count = 0;
   shared::Error test_error = shared::Error::remote_rejected;  // with failed
   std::string not_saved;  // a refused change's line; empty: none
 };

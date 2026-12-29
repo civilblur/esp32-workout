@@ -249,8 +249,9 @@ COPY(steps_count, "{0} steps", "{0} steps", "{0} steps")
 COPY(steps_one, "1 step", "1 step", "1 step")
 COPY(steps_none, "None", "None", "None")
 COPY(dumbbell_load, "Dumbbell load", "Dumbbell load", "Dumbbell load")
-COPY(entered, "Entered", "Entered", "Entered")
-COPY(loaded, "Loaded", "Loaded", "Loaded")
+// The dumbbell layer: the unit in the label, the numbers alone (as the web, UX review 2026-12-29).
+COPY(entered, "Entered (kg)", "Entered (kg)", "Entered (kg)")
+COPY(loaded, "Loaded (kg)", "Loaded (kg)", "Loaded (kg)")
 COPY(each_side, "Each side {0} kg: {1}", "Each side {0} kg: {1}", "Each side {0} kg: {1}")
 COPY(each_side_bare, "Each side {0} kg", "Each side {0} kg", "Each side {0} kg")
 COPY(handle, "Handle", "Handle", "Handle")
@@ -605,5 +606,8 @@ COPY(rest_alarm_sent_speaker, "Sent to {0}. Nothing heard? The speaker may not r
 // tap on it, rest_alarm_stopped.
 COPY(rest_alarm_stop_test, "Stop test", "Stop test", "Stop test")
 COPY(rest_alarm_playing, "Playing on {0}. Nothing heard? The speaker may not reach the server.", "Playing on {0}. Nothing heard? The speaker may not reach the server.", "Playing on {0}. Nothing heard? The speaker may not reach the server.")
+// With two speakers and up (UX review 2026-12-29).
+COPY(rest_alarm_playing_speakers, "Playing on {0}. Nothing heard? The speakers may not reach the server.", "Playing on {0}. Nothing heard? The speakers may not reach the server.", "Playing on {0}. Nothing heard? The speakers may not reach the server.")
+COPY(rest_alarm_sent_speakers, "Sent to {0}. Nothing heard? The speakers may not reach the server.", "Sent to {0}. Nothing heard? The speakers may not reach the server.", "Sent to {0}. Nothing heard? The speakers may not reach the server.")
 COPY(rest_alarm_stopped, "Stopped.", "Stopped.", "Stopped.")
 COPY(rest_alarm_cant_reach, "Can't reach Home Assistant. No alarm is sent until it's back.", "Can't reach Home Assistant. No alarm is sent until it's back.", "Can't reach Home Assistant. No alarm is sent until it's back.")

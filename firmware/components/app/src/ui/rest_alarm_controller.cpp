@@ -77,6 +77,8 @@ home_assistant::RestAlarmView RestAlarmController::make_view() {
        .stop_s = training.rest_alarm_stop_s,
        .message = make_message(),
        .test = test_,
+       .test_names = test_ == home_assistant::RestAlarmTest::idle ? std::string() : test_names_,
+       .test_count = test_speakers_,
        .test_error = test_error_,
        .not_saved = has_failed_ ? settings::ui::get_not_saved_text(ports_.training.get_status().state)
                                 : std::string()});
@@ -100,8 +102,14 @@ home_assistant::RestAlarmView RestAlarmController::make_view() {
 void RestAlarmController::change(const std::function<void(HaSettings&)>& change, std::string_view line) {
   log(line);
   has_failed_ = false;
-  ++test_count_;  // SEND TEST's answer was about the choice before
-  test_ = RestAlarmTest::idle;
+  // SEND TEST's answer was about the choice before; a test still ringing keeps STOP TEST for its own speakers (UX
+  // review 2026-12-29: an edit must not hide how to stop a sound that plays).
+  const bool is_ringing = test_ == RestAlarmTest::playing && ports_.rest_alarm != nullptr &&
+                          ports_.rest_alarm->is_test_ringing();
+  if (!is_ringing) {
+    ++test_count_;
+    test_ = RestAlarmTest::idle;
+  }
   ha_settings_.change_settings(change, [this, alive = std::weak_ptr<bool>(alive_)](shared::Result<void> result) {
     if (alive.expired()) return;
     if (!result) log("rest alarm: choice not saved");
@@ -192,6 +200,9 @@ void RestAlarmController::send_test() {
   }
   test_ = RestAlarmTest::sending;
   const uint32_t count = ++test_count_;
+  const std::vector<home_assistant::EntityOption> speakers = home_assistant::get_alarm_speakers(ha_settings_.get_settings());
+  test_names_ = home_assistant::make_speaker_names(speakers);
+  test_speakers_ = speakers.size();
   log("rest alarm: test");
   const history::TrainingSettings& training = ports_.training.get_state().settings;
   ports_.rest_alarm->send_test(

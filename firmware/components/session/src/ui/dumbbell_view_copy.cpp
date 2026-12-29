@@ -32,7 +32,7 @@ DumbbellView make_dumbbell_view(const DumbbellPlan& plan, const Handle& handle, 
   DumbbellView view;
   view.entered_label = get_word(CopyId::entered);
   view.loaded_label = get_word(CopyId::loaded);
-  view.unit = get_word(CopyId::unit_kg);
+  view.unit = {};  // the unit in ENTERED (KG) and LOADED (KG), as the web (UX review 2026-12-29)
   view.entered = exercises::to_kg_text(plan.entered_g);
   view.loaded = exercises::to_kg_text(plan.ideal.loaded_g);
   view.is_exact = plan.ideal.loaded_g == plan.entered_g;

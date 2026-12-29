@@ -582,9 +582,12 @@ export const copy = {
     /** GLOSSARY "Stop test": while the test sound rings. */
     stopTest: 'STOP TEST',
     stopTestLabel: (names: string) => `Stop the test on ${names}`,
-    testPlaying: (names: string) => `Playing on ${names}. Nothing heard? The speaker may not reach the server.`,
+    testPlaying: (names: string, count = 1) =>
+      `Playing on ${names}. Nothing heard? The ${count > 1 ? 'speakers' : 'speaker'} may not reach the server.`,
     testStopped: 'Stopped.',
-    testSent: (name: string) => `Sent to ${name}. Nothing heard? The speaker may not reach the server.`,
+    /** `count`: how many speakers it names (two and up: "The speakers"). */
+    testSent: (name: string, count = 1) =>
+      `Sent to ${name}. Nothing heard? The ${count > 1 ? 'speakers' : 'speaker'} may not reach the server.`,
     testNotRun: "Home Assistant couldn't run it",
     testTooSoon: 'Wait a few seconds and try again.',
     /** The server has no WORKOUTD_PUBLIC_URL: it doesn't know the address a speaker can fetch the sound from. */
