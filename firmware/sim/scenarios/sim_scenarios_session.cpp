@@ -52,12 +52,14 @@
 #include "routines/model/routine_record.h"
 #include "routines/model/seed_routines.h"
 #include "session/model/session_record.h"
+#include "settings/model/settings_rules.h"
 #include "lvgl.h"
 #include "src/widgets/span/lv_span_private.h"
 #include "sim_app.h"
 #include "sim_display.h"
 #include "sim_finger.h"
 #include "sim_layout_check.h"
+#include "sim_main_loop.h"
 #include "sim_scenarios.h"
 #include "sim_text_check.h"
 #include "ui_kit/dumbbell_motion.h"
@@ -450,11 +452,16 @@ void open_journal_read_only() {
 void open_other_write() {
   start_sim_app({});
   tap("SETTINGS");
-  // Weekly target's +.
-  lv_obj_t* more = get_child(lv_screen_active(), {1, 0, 1, 0, 1, 0, 2});
+  tap("Reminders");
+  // Weekly target's + (the group page: status bar, header, column; its rows, then the row's value box).
+  lv_obj_t* more = get_child(lv_screen_active(), {2, 0, 0, 1, 0, 2});
   lv_obj_send_event(more, LV_EVENT_SHORT_CLICKED, nullptr);
   settle();
-  // No time passes from here: leaving the tab starts the write, and its answer is still due.
+  // No time passes from here: back to the tab starts the write (the back's own job, run alone), and its answer is
+  // still due.
+  lv_obj_send_event(get_child(lv_screen_active(), {1, 0}), LV_EVENT_CLICKED, nullptr);
+  for (int32_t job = 0; job < 8 && !is_shown("HOME"); ++job) SimMainLoop::get().run_one_due_job();
+  lv_obj_update_layout(lv_screen_active());
   tap_sim_text("HOME");
   tap_sim_text("Routine B");
   expect(get_sim_training()->is_writing(), "no write in flight");
@@ -469,18 +476,18 @@ void open_other_write() {
   expect(count_sets() == before + 1, "the set was not logged");
 }
 
-// The session pill on SETTINGS: the screen is drawn with LOG on, and only then does leaving the tab start the write. A
-// tap on LOG in that window logs nothing, so LOG goes off to say so, and comes back when the write ends.
+// Another screen's write that starts only after the session screen is drawn with LOG on (as SETTINGS' did when the
+// tab still held its steppers; a settings record here). A tap on LOG in that window logs nothing, so LOG goes off to
+// say so, and comes back when the write ends.
 void open_other_write_tap() {
   start_sim_app({.running_minutes_ago = 1});
-  tap("SETTINGS");
-  // Weekly target's +.
-  lv_obj_t* more = get_child(lv_screen_active(), {1, 0, 1, 0, 1, 0, 2});
-  lv_obj_send_event(more, LV_EVENT_SHORT_CLICKED, nullptr);
-  settle();
   const size_t before = count_sets();
-  // No time passes from here: the write's answer is still due.
   tap_sim_text("Routine B · B1");
+  settle();
+  // No time passes from here: the write's answer is still due.
+  history::TrainingSettings values = get_sim_training()->get_state().settings;
+  values.weekly_target += 1;
+  get_sim_training()->save({settings::to_settings_record(values, {.unix_ms = journal::kBuildFloorUnixMs + 1})}, [](shared::Result<void>) {});
   expect(get_sim_training()->is_writing(), "no write in flight");
   lv_obj_t* main_part = lv_obj_get_child(get_split(), 0);
   expect(lv_obj_has_flag(main_part, LV_OBJ_FLAG_CLICKABLE), "LOG is not drawn on as the screen opens");

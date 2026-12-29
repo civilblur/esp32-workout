@@ -1,8 +1,8 @@
 // The rest alarm (task 6c-6b): Settings → TRAINING's Alarm stops after, Settings → HOME ASSISTANT → Rest alarm on
 // Home Assistant (RestAlarm.dc.html) and the alarm at a rest's end, in the real app on the demo Home Assistant
 // (logged in and paired unless said; the web's REST ALARM as the seed has it: Chime):
-//   settings.alarm_stops_after        TRAINING's stepper: 10 s, + to 30 s (its end: no Never), stored in the settings record
-//   settings.rest_alarm_row           HOME ASSISTANT's row: Speaker with no server says Not paired in warn
+//   settings.alarm_stops_after        the Rest alarm group's stepper: 10 s, + to 30 s (its end: no Never), stored in the settings record
+//   settings.rest_alarm_row           the tab's Rest alarm row and the group's On Home Assistant: Not paired in warn
 //   rest_alarm.speaker                `speaker`: SPEAKER, Alarm speaker Same as media player, Played on Living room
 //                                     speaker…, SOUND Chime for 10 s, SEND TEST
 //   rest_alarm.speaker_no_sound       `speaker, no sound`: the web's REST ALARM Off: the warn line, no SEND TEST
@@ -16,7 +16,7 @@
 //                                     Bedroom ticked, each saved at once, the layer open; Same as media player unticks
 //                                     both
 //   rest_alarm.notify                 `notify`: Sent to Phone when a rest runs out.
-//   rest_alarm.notify_no_action       `notify, no action`: the warn line and PICK NOTIFY ACTION
+//   rest_alarm.notify_no_action       `notify, no action`: the Notify action row None and the warn line
 //   rest_alarm.off                    `off`: Nothing is sent to Home Assistant.
 //   rest_alarm.unreachable            `unreachable`: the warn line on top, the choice kept, no SEND TEST
 //   rest_alarm.logged_out             `logged out`: the line and LOG IN on top, the choice kept
@@ -153,19 +153,16 @@ void wait_unreachable() {
   expect(status() == home_assistant::HaStatus::unreachable, "Home Assistant is not unreachable");
 }
 
-// SETTINGS, scrolled so HOME ASSISTANT's header is at the top (per section: header, rows, notice).
+// SETTINGS → Rest alarm (a group, GLOSSARY "Settings group"): Alarm stops after, On Home Assistant.
 void open_ha_section() {
   tap("SETTINGS");
-  lv_obj_t* list = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 1), 0);
-  lv_obj_t* header = lv_obj_get_child(list, 3 * 3);
-  lv_obj_scroll_to_y(list, lv_obj_get_y(header) - lv_obj_get_style_pad_top(list, 0), LV_ANIM_OFF);
-  settle();
+  tap("Rest alarm");
 }
 
 void open_page(const Start& start_with) {
   start(start_with);
   open_ha_section();
-  tap("Rest alarm on Home Assistant", 100);
+  tap("On Home Assistant", 100);
   expect_text("Rest alarm on Home Assistant");
 }
 
@@ -179,10 +176,10 @@ size_t count_media_posts(std::string_view service) {
 
 // ---- Settings ----
 
-// The TRAINING section's fourth row: its stepper's - (0) and + (2).
+// The Rest alarm group's first row: its stepper's - (0) and + (2). The group page's column: rows, notice.
 void tap_alarm_step(int32_t button) {
-  lv_obj_t* list = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 1), 0);
-  lv_obj_t* row = lv_obj_get_child(lv_obj_get_child(list, 1), 3);
+  lv_obj_t* list = lv_obj_get_child(lv_screen_active(), 2);
+  lv_obj_t* row = lv_obj_get_child(lv_obj_get_child(list, 0), 0);
   lv_obj_t* stepper = lv_obj_get_child(lv_obj_get_child(row, 1), 0);
   lv_obj_send_event(lv_obj_get_child(stepper, button), LV_EVENT_SHORT_CLICKED, nullptr);
   settle();
@@ -190,7 +187,7 @@ void tap_alarm_step(int32_t button) {
 
 void open_alarm_stops_after() {
   start({});
-  tap("SETTINGS");
+  open_ha_section();
   expect_text("Alarm stops after");
   expect_text("10 s");
   tap_alarm_step(2);
@@ -199,15 +196,18 @@ void open_alarm_stops_after() {
   advance_sim_app(1'600);  // the write after the last tap
   settle();
   expect(get_sim_training()->get_state().settings.rest_alarm_stop_s == 30, "30 s is not stored");
-  check_tab("settings alarm stops after");
+  check_page("settings alarm stops after");
 }
 
 void open_rest_alarm_row() {
   start({.is_paired = false});
-  open_ha_section();
-  expect_text("Rest alarm on Home Assistant");
+  tap("SETTINGS");
+  expect_text("Rings 10 s · Not paired");  // the tab's Rest alarm row, in warn
+  check_tab("settings rest alarm row tab");
+  tap("Rest alarm");
+  expect_text("On Home Assistant");
   expect_text("Not paired");
-  check_tab("settings rest alarm row");
+  check_page("settings rest alarm row");
 }
 
 // ---- The page ----
@@ -351,6 +351,8 @@ void open_test_stopped() {
 void open_notify() {
   open_page({.choice = {.alarm = home_assistant::HaRestAlarm::notify}});
   expect_text("Sent to Phone when a rest runs out.");
+  expect_text("Notify action");
+  expect_text("Phone");
   expect_text("Message");
   expect_no_text("Sound");
   expect_text("Send test");
@@ -360,7 +362,9 @@ void open_notify() {
 void open_notify_no_action() {
   open_page({.choice = {.alarm = home_assistant::HaRestAlarm::notify, .has_notify = false}});
   expect_text("Pick a Notify action first. Nothing is sent without one.");
-  expect_text("Pick notify action");
+  expect_text("Notify action");  // owner 2026-12-29: its row here, the picker (no button)
+  expect_text("None");
+  expect_no_text("Pick notify action");
   check_page("rest alarm no action");
 }
 
@@ -375,7 +379,7 @@ void open_unreachable() {
   start({.is_reachable = false});
   wait_unreachable();
   open_ha_section();
-  tap("Rest alarm on Home Assistant", 100);
+  tap("On Home Assistant", 100);
   expect_text("Can't reach Home Assistant. No alarm is sent until it's back.");
   expect_text("Played on Living room speaker when a rest runs out.");
   expect_no_text("Send test");

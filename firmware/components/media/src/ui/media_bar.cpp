@@ -67,17 +67,20 @@ lv_obj_t* make_media_bar(lv_obj_t* slot, const MediaView& view, const BarTrigger
 
 void update_media_bar(lv_obj_t* bar, const MediaView& view, const BarTriggersView& triggers) {
   const Parts& parts = *static_cast<const Parts*>(lv_obj_get_user_data(bar));
-  // A tap's words take the song's two lines: the button's label, then Sending… / Done / why it failed.
-  const bool is_tap_said = !triggers.said.text.empty();
-  const bool has_lines = view.is_available || is_tap_said;
+  // A tap's words take the song's two lines: the button's label, then Sending… / Done. Why it failed is longer than
+  // the room beside up to three buttons: it takes both lines, wrapped, in warn (the tapped button shows the warning
+  // glyph, so it names which).
+  const bool is_tap_failed = triggers.said.is_warn;
+  const bool is_tap_said = !triggers.said.text.empty() && !is_tap_failed;
+  const bool has_lines = (view.is_available || is_tap_said) && !is_tap_failed;
   set_shown(parts.title, has_lines);
   set_shown(parts.artist, has_lines);
   set_shown(parts.message, !has_lines);
   ui_kit::set_text(parts.title, is_tap_said ? triggers.said_label : view.title);
   ui_kit::set_text(parts.artist, is_tap_said ? triggers.said.text : view.artist);
   ui_kit::set_tone(parts.artist, is_tap_said ? get_words_tone(triggers.said) : Tone::quiet);
-  ui_kit::set_text(parts.message, view.unavailable);
-  ui_kit::set_tone(parts.message, view.is_unavailable_warn ? Tone::warn : Tone::quiet);
+  ui_kit::set_text(parts.message, is_tap_failed ? triggers.said.text : view.unavailable);
+  ui_kit::set_tone(parts.message, is_tap_failed || view.is_unavailable_warn ? Tone::warn : Tone::quiet);
   ui_kit::set_skip_button_enabled(parts.previous, view.is_available && view.is_previous_shown);
   lv_obj_set_style_opa(parts.previous, view.is_previous_shown ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
   ui_kit::update_play_ring(parts.ring, view.position_permille, view.is_playing, view.is_available);

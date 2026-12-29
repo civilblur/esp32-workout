@@ -275,13 +275,15 @@ COPY(no_handle, "Add your handles and weight plates in Settings", "Add your hand
 // settings_device, connections, system) and the rows that open a group (SettingsGroup.dc.html) with their values:
 // Reminders ({0} the weekly target: days_a_week, day_a_week), Rest alarm and Equipment (value_pair: {0} and {1} the
 // two values; rings_for), Screen (value_pair: the brightness, off_after the screen timeout), Media (the media
-// player's name). The Screen group's sections: brightness, settings_screen_off, settings_look; the Media group's:
+// player's name). The Screen group's sections: settings_level (not Brightness: a header never repeats a row's words,
+// esp32-music-display's rule), settings_screen_off, settings_look; the Media group's:
 // settings_player, volume, then Trigger buttons without a label.
 COPY(settings_training, "Training", "Training", "Training")
 COPY(settings_device, "Device", "Device", "Device")
 COPY(settings_reminders, "Reminders", "Reminders", "Reminders")
 COPY(settings_rest_alarm, "Rest alarm", "Rest alarm", "Rest alarm")
 COPY(settings_media, "Media", "Media", "Media")
+COPY(settings_level, "Level", "Level", "Level")
 COPY(settings_screen_off, "Screen off", "Screen off", "Screen off")
 COPY(settings_look, "Look", "Look", "Look")
 COPY(settings_player, "Player", "Player", "Player")

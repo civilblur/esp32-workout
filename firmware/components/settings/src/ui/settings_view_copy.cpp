@@ -153,7 +153,7 @@ SettingsView make_screen(const SettingsInput& input) {
   return {
       .title = get_text(CopyId::settings_screen),
       .sections = {
-          {.label = get_text(CopyId::brightness),
+          {.label = get_text(CopyId::settings_level),
            .rows = {make_link_row(RowId::brightness, CopyId::brightness, screen.brightness),
                     make_link_row(RowId::relative_brightness, CopyId::relative_brightness, screen.relative_brightness),
                     std::move(auto_dim)},
@@ -190,10 +190,11 @@ SettingsView make_media(const SettingsInput& input) {
                        {.label = get_text(CopyId::volume),
                         .rows = {make_link_row(RowId::media_volume, CopyId::ha_media_volume, ha.media_volume),
                                  make_link_row(RowId::media_volume_level, CopyId::ha_media_volume_level,
-                                               ha.media_volume_level)}},
+                                               ha.media_volume_level)},
+                        // Under the pickers it is about, in the first screen (not under Trigger buttons, off it).
+                        .notice = get_not_saved_notice(input, ha.has_failed)},
                        {.label = {},
-                        .rows = {make_link_row(RowId::trigger_buttons, CopyId::trigger_buttons, ha.trigger_buttons)},
-                        .notice = get_not_saved_notice(input, ha.has_failed)}}};
+                        .rows = {make_link_row(RowId::trigger_buttons, CopyId::trigger_buttons, ha.trigger_buttons)}}}};
 }
 
 }  // namespace

@@ -56,6 +56,9 @@ class SettingsController {
   settings::ui::SettingsGroup get_group() const { return group_; }
   void open_group(settings::ui::SettingsGroup group);
   void reopen_group();
+  // Another screen took the group page's place (one of its pages, another tab, the session): an unwritten change is
+  // written then, as when the tab is left.
+  void adopt_screen(lv_obj_t* active);
 
  private:
   settings::ui::SettingsView make_view(settings::ui::SettingsGroup group);

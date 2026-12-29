@@ -70,6 +70,10 @@ void SettingsController::open_group(SettingsGroup group) {
   show_group(0);
 }
 
+void SettingsController::adopt_screen(lv_obj_t* active) {
+  if (column_ != nullptr && lv_obj_get_screen(column_) != active) write();
+}
+
 void SettingsController::reopen_group() {
   if (group_ != SettingsGroup::top) show_group(group_scroll_);
 }

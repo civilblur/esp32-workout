@@ -157,7 +157,7 @@ TEST_CASE("settings_view.screen_group") {
   const SettingsView view = make_settings_view(input, SettingsGroup::screen);
   CHECK(view.title == "Screen");
   REQUIRE(view.sections.size() == 3);
-  CHECK(view.sections[0].label == "Brightness");
+  CHECK(view.sections[0].label == "Level");
   CHECK(view.sections[1].label == "Screen off");
   CHECK(view.sections[2].label == "Look");
   const auto& light = view.sections[0].rows;
@@ -213,7 +213,7 @@ TEST_CASE("settings_view.media_group") {
   CHECK(get_row(view, RowId::trigger_buttons).value == "2 buttons");
   input.ha.has_failed = true;
   input.journal_state = journal::JournalState::read_only;
-  CHECK(make_settings_view(input, SettingsGroup::media).sections[2].notice == "Newer log version. Nothing is saved");
+  CHECK(make_settings_view(input, SettingsGroup::media).sections[1].notice == "Newer log version. Nothing is saved");
   CHECK(make_settings_view(input).sections[1].notice == "Newer log version. Nothing is saved");
   CHECK(make_settings_view(input).sections[0].notice.empty());  // the training settings' line is their own
 }

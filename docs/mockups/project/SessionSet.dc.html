@@ -125,8 +125,9 @@ button{font-family:inherit;cursor:pointer}
       <button type="button" aria-label="Next track" style="width: 40px; height: 48px; border: none; background: none; color: {{media.skip}}; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M18 6v12M6 6l9 6-9 6z"></path></svg></button>
     </div>
     <!-- The trigger buttons (below): the workout music one first; none marked, only the others; no trigger buttons, none (the words take their room).
-         Its 40 px has no words, so the song's two lines say the tap's outcome: the label, then Sending… / Done (2 s) /
-         why it failed (4 s, warn), as on MUSIC (Music.dc.html); then the song again. The sample button is Gym playlist. The same when auto workout music
+         Its 40 px has no words, so the song's two lines say the tap's outcome: the label, then Sending… / Done (2 s);
+         why it failed (4 s, warn) takes both lines, wrapped (no room for the label beside three buttons: the tapped
+         button's warning glyph names it), as on MUSIC (Music.dc.html); then the song again. The sample button is Gym playlist. The same when auto workout music
          runs it at the session's first set. Home Assistant unreachable or logged out: dim, still takes the tap, which says why.
          Without a player the song's place says why, as MUSIC does (not set: the buttons work).
          A player without previous hides that button, as MUSIC does. -->
@@ -282,7 +283,8 @@ class Component extends DCLogic {
     const media = {
       on: available, skip: available ? c.fg : c.off, icon: available ? c.accentText : c.off,
       fill: available ? c.accentFill : 'none', line: available ? c.accent : c.off,
-      words: available, message: !available, why,
+      words: available && trigger !== 'failed', message: !available || trigger === 'failed',
+      why: trigger === 'failed' ? { text: "Can't reach Home Assistant", color: c.warn } : why,
       first: said ? 'Gym playlist' : 'Midnight City', second: said ? said[0] : 'M83', secondColor: said ? said[1] : c.dim,
       button: buttons.length > 0, buttons
     };

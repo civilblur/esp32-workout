@@ -746,6 +746,7 @@ void AppController::adopt_screen() {
   lv_obj_t* active = lv_screen_active();
   release_boot_screen();  // the first screen the app loads replaces the boot screen
   if (active == screen_) return;
+  if (settings_) settings_->adopt_screen(active);
   lv_obj_t* old = std::exchange(screen_, active);
   if (old != nullptr) lv_obj_delete_async(old);
   if (lv_obj_get_screen(content_ != nullptr ? content_ : active) != active) {

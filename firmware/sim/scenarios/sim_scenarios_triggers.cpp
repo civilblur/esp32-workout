@@ -9,6 +9,7 @@
 //   trigger.notify_picker.picked     Kitchen tablet picked: stored, the row says it
 //   trigger.notify_picker.logged_out `logged out`: the line and LOG IN, no search
 //   trigger.music_player_picker      ALL / ACTIVE / AVAILABLE with states; Kitchen picked and stored
+//   trigger.volume_level_picker      Same as volume control pinned; Kitchen picked and stored as the Volume level
 //   trigger.playback_control_picker  Same as media player pinned first; Kitchen picked: stored as media_control, the
 //                                    row says it; Same as media player picked: empty again
 //   trigger.volume_control_picker    Kitchen picked: stored as media_volume, the media player and control untouched
@@ -219,6 +220,7 @@ struct HaChoice {
   bool has_player = false;  // the living room speaker
   bool has_notify = false;  // notify.mobile_app_phone
   bool is_auto_on = false;
+  bool is_notify_alarm = false;  // the rest alarm on Home Assistant is Notify (its page holds the Notify action row)
 };
 
 journal::Record make_ha_settings(const HaChoice& choice) {
@@ -226,6 +228,7 @@ journal::Record make_ha_settings(const HaChoice& choice) {
   if (choice.has_player) settings.media_player = make_option("media_player.living_room", "Living room speaker");
   if (choice.has_notify) settings.notify_action = "notify.mobile_app_phone";
   settings.auto_workout_music = choice.is_auto_on;
+  if (choice.is_notify_alarm) settings.ha_rest_alarm = home_assistant::HaRestAlarm::notify;
   journal::Record record;
   record.id = *journal::RecordId::parse_hex(home_assistant::kHaSettingsId);
   record.kind = journal::RecordKind::ha_settings;
@@ -276,42 +279,54 @@ void wait_unreachable() {
 
 // ---- Settings → HOME ASSISTANT ----
 
-// SETTINGS, the list scrolled so HOME ASSISTANT's header is at the top (per section: header, rows, notice).
-void open_ha_section(const Start& start) {
+// SETTINGS → Media (a group, GLOSSARY "Settings group"): PLAYER, VOLUME, then Trigger buttons; its page's column
+// scrolled to its foot when asked.
+void open_ha_section(const Start& start, bool is_scrolled = false) {
   start_sim_app(make_start(start));
   tap("SETTINGS");
-  lv_obj_t* list = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 1), 0);
-  lv_obj_t* header = lv_obj_get_child(list, 3 * 3);
-  lv_obj_scroll_to_y(list, lv_obj_get_y(header) - lv_obj_get_style_pad_top(list, 0), LV_ANIM_OFF);
-  settle();
+  tap("Media");
+  if (is_scrolled) {
+    lv_obj_t* column = lv_obj_get_child(lv_screen_active(), 2);
+    lv_obj_scroll_to_y(column, lv_obj_get_scroll_y(column) + lv_obj_get_scroll_bottom(column), LV_ANIM_OFF);
+    settle();
+  }
 }
 
 void open_settings_section() {
   open_ha_section({.choice = {.has_player = true, .has_notify = true}});
-  expect_text("Home Assistant");
-  expect_text("Notify action");
-  expect_text("Phone");
+  expect_text("Media");
   expect_text("Media player");
   expect_text("Living room speaker");
   expect_text("Playback control");
   expect_text("Volume control");
+  expect_text("Volume level");
   expect(find_labels("Same as media player").size() == 2, "the two media rows don't say Same as media player");
+  expect_text("Same as volume control");
+  expect_no_text("Notify action");  // owner 2026-12-29: on the rest alarm's page now
+  check_page("settings media");
+  lv_obj_t* column = lv_obj_get_child(lv_screen_active(), 2);
+  lv_obj_scroll_to_y(column, lv_obj_get_scroll_bottom(column), LV_ANIM_OFF);
+  settle();
   expect_text("Trigger buttons");
   expect_text("2 buttons");
-  check_tab("settings home assistant");
 }
 
 void open_settings_section_none() {
-  open_ha_section({.triggers = {}});
+  open_ha_section({.triggers = {}}, true);
   expect_text("None yet");
-  expect_no_text("Phone");
   expect_text("None");
   expect_no_text("Same as media player");  // no media player: no music controls
-  check_tab("settings home assistant none");
+  expect_no_text("Same as volume control");
+  check_page("settings media none");
 }
 
-void open_notify_picker(const Start& start) {
-  open_ha_section(start);
+// The Notify action row on the Rest alarm on Home Assistant page (owner 2026-12-29), its alarm set to Notify.
+void open_notify_picker(Start start) {
+  start.choice.is_notify_alarm = true;
+  start_sim_app(make_start(start));
+  tap("SETTINGS");
+  tap("Rest alarm");
+  tap("On Home Assistant", 100);
   tap("Notify action", kAnswerMs);
 }
 
@@ -340,7 +355,7 @@ void open_notify_picked() {
          "the notify action is not stored");
   expect_text("Kitchen tablet");
   expect_no_text("Phone");
-  check_tab("settings notify picked");
+  check_page("settings notify picked");
 }
 
 void open_notify_logged_out() {
@@ -403,10 +418,25 @@ void open_media_entity_picker(std::string_view row, bool is_control) {
 void open_playback_control_picker() { open_media_entity_picker("Playback control", true); }
 void open_volume_control_picker() { open_media_entity_picker("Volume control", false); }
 
+// GLOSSARY "Volume level": Same as volume control pinned first, over the entity it stands for (the media player here).
+void open_volume_level_picker() {
+  open_ha_section({.choice = {.has_player = true}});
+  tap("Volume level", kAnswerMs);
+  expect_text("Same as volume control");
+  expect_text("Kitchen");
+  tap("Kitchen", 200);
+  const std::optional<home_assistant::EntityOption> level = get_stored_settings().media_volume_level;
+  expect(level && level->entity_id == "media_player.kitchen", "the volume level is not stored");
+  expect(!get_stored_settings().media_volume.has_value(), "the volume control changed");
+  expect_text("Kitchen");
+  // The shot: the picker open.
+  tap("Volume level", kAnswerMs);
+}
+
 // ---- The trigger buttons page ----
 
 void open_list_page(const Start& start) {
-  open_ha_section(start);
+  open_ha_section(start, true);
   tap("Trigger buttons", kAnswerMs);  // the names' fetch answers
 }
 
@@ -633,13 +663,14 @@ void open_deleted() {
 
 // A full journal: each refused write says so where it was made (I1, UX 4).
 void open_save_failed() {
-  open_ha_section({.choice = {.has_notify = true}, .is_journal_full = true});
-  tap("Notify action", kAnswerMs);
-  tap("Kitchen tablet", 300);
-  expect(get_stored_settings().notify_action == std::optional<std::string>("notify.mobile_app_phone"),
+  open_ha_section({.choice = {.has_player = true}, .is_journal_full = true});
+  tap("Media player", kAnswerMs);
+  tap("Kitchen", 300);
+  expect(get_stored_settings().media_player && get_stored_settings().media_player->entity_id ==
+                                                   "media_player.living_room",
          "the refused pick is stored");
-  expect_text("Not saved. Try again");  // under HOME ASSISTANT
-  expect_text("Phone");                 // the row shows the record's again
+  expect_text("Not saved. Try again");  // under the Media group's VOLUME, in the first screen
+  expect_text("Living room speaker");   // the row shows the record's again
   tap("Trigger buttons", kAnswerMs);
   expect_no_text("Not saved. Try again");
   tap("Play workout music when a session starts", 300);
@@ -803,14 +834,14 @@ void open_ha_player_without(uint32_t feature) {
 void open_no_previous() {
   open_ha_player_without(16);
   const media::MediaState player = get_sim_media()->get_state();
-  expect(!player.can_previous && player.can_set_volume, "the player still says it has previous");
+  expect(!player.can_previous && player.can_step_volume, "the player still says it has previous");
   check_tab("music no previous");
 }
 
 void open_fixed_volume() {
   open_ha_player_without(4);
   const media::MediaState player = get_sim_media()->get_state();
-  expect(player.can_previous && !player.can_set_volume, "the player still takes volume_set");
+  expect(player.can_previous && !player.can_step_volume, "the player still takes a volume step");
   expect_text("45 %");
   check_tab("music fixed volume");
 }
@@ -856,8 +887,7 @@ void open_bar_failed() {
   tap(ui_kit::kIconQueueMusic, 100);
   advance_sim_app(10'100);
   settle();
-  expect_text("Home Assistant didn't answer");
-  expect_text("Gym playlist");
+  expect_text("Home Assistant didn't answer");  // both lines, wrapped: the warning glyph on the button names it
 }
 
 void open_bar_unreachable() {
@@ -904,7 +934,6 @@ void open_auto_workout_music_unreachable() {
   tap("Routine B");
   tap("Log set 1", 100);
   expect(count_calls() == 0, "a call was sent to an unreachable Home Assistant");
-  expect_text("Gym playlist");
   expect_text("Can't reach Home Assistant");  // not tried again: TriggerService's host test (once per session id)
 }
 
@@ -979,6 +1008,7 @@ void add_sim_scenarios_triggers(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "trigger.notify_picker.picked", open_notify_picked);
   add_sim_scenario(scenarios, "trigger.notify_picker.logged_out", open_notify_logged_out);
   add_sim_scenario(scenarios, "trigger.music_player_picker", open_music_player_picker);
+  add_sim_scenario(scenarios, "trigger.volume_level_picker", open_volume_level_picker);
   add_sim_scenario(scenarios, "trigger.playback_control_picker", open_playback_control_picker);
   add_sim_scenario(scenarios, "trigger.volume_control_picker", open_volume_control_picker);
   add_sim_scenario(scenarios, "trigger.list", open_list);

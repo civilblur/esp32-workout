@@ -1,5 +1,9 @@
-// SETTINGS (settings/ui/settings_page.h) in the real app on the demo journal:
+// SETTINGS (settings/ui/settings_page.h) in the real app on the demo journal; its rows open groups (GLOSSARY
+// "Settings group", SettingsGroup.dc.html):
 //   settings                 the list's top: rows at x 20, values at the right, the thumb
+//   settings.reminders       the Reminders group: three steppers on one column
+//   settings.screen_group    the Screen group: BRIGHTNESS, SCREEN OFF, LOOK
+//   settings.media_group     the Media group: PLAYER, VOLUME, then Trigger buttons
 //   settings.bottom          scrolled to SYSTEM
 //   settings.theme_persists  the other theme at once, after a restart, and back
 //   settings.about           the About page, and back to the list where it was
@@ -64,10 +68,15 @@ void settle() {
 }
 
 lv_obj_t* get_content() { return lv_obj_get_child(lv_screen_active(), 1); }
-lv_obj_t* get_list() { return lv_obj_get_child(get_content(), 0); }
-// The list holds, per section: its header, its rows' block and its notice.
+bool is_group = false;  // set by open_group: the list is the group page's column
+lv_obj_t* get_list() {
+  return is_group ? lv_obj_get_child(lv_screen_active(), 2) : lv_obj_get_child(get_content(), 0);
+}
+// The list holds, per section: its header (none in a group of one section), its rows' block and its notice.
+int32_t section_size() { return is_group && lv_obj_get_child_count(get_list()) == 2 ? 2 : 3; }
 lv_obj_t* get_row(int32_t section, int32_t row) {
-  return lv_obj_get_child(lv_obj_get_child(get_list(), section * 3 + 1), row);
+  const int32_t size = section_size();
+  return lv_obj_get_child(lv_obj_get_child(get_list(), section * size + size - 2), row);
 }
 // A row's control: in the value box after the title.
 lv_obj_t* get_control(int32_t section, int32_t row) {
@@ -88,9 +97,18 @@ void check_state(const char* what) {
 }
 
 void open_tab(const AppStart& start) {
+  is_group = false;
   start_sim_app(start);
   tap_sim_text("SETTINGS");
   settle();
+}
+
+// The tab, then one of its groups.
+void open_group(std::string_view group, const AppStart& start = {}) {
+  open_tab(start);
+  tap_sim_text(group);
+  settle();
+  is_group = true;
 }
 
 void scroll_to_bottom() {
@@ -116,21 +134,32 @@ size_t count_settings_records() { return count_records("settings"); }
 void open_list() {
   open_tab({});
   expect_text("Training");
-  expect_text("Weekly target");
-  expect_text("2 days");
-  expect_text("3 days");
-  expect_text("1 day");
-  expect_text("12 plates");
-  expect_text("2 handles");
-  // A tap on a row that takes none presses nothing: tap_sim_text would fail it.
-  expect(find_sim_tap_target("Weekly target") == nullptr, "an inert row's words take a tap");
-  expect(find_sim_tap_target("Weight plates") != nullptr, "a link's words take no tap");
+  expect_text("Reminders");
+  expect_text("2 days a week");
+  expect_text("Rest alarm");
+  expect_text("12 plates · 2 handles");
+  expect_text("Device");
+  expect_text("Screen");
+  expect_text("Media");
+  expect(find_sim_tap_target("Reminders") != nullptr, "a group's row takes no tap");
   check_tab_layout("settings layout");
   check_state("settings");
   expect(get_area(get_row(0, 0)).x1 == 20, "the rows do not start at x 20");
   expect(get_area(get_row(0, 0)).x2 == 459, "the rows do not end at x 459");
-  // The chevron row's right end, and one column of stepper buttons.
   expect(get_area(lv_obj_get_child(get_row(1, 0), -1)).x2 == 459, "a link's chevron does not end at x 459");
+  const lv_area_t list = get_area(get_list());
+  lv_refr_now(nullptr);
+  expect(is_sim_pixel(470, list.y1 + 20, ui_kit::kColorOff), "no thumb at x 470");
+}
+
+// Reminders: the three steppers on one column; a row that takes no tap presses nothing.
+void open_reminders() {
+  open_group("Reminders");
+  expect_text("Weekly target");
+  expect_text("2 days");
+  expect_text("3 days");
+  expect_text("1 day");
+  expect(find_sim_tap_target("Weekly target") == nullptr, "an inert row's words take a tap");
   for (const int32_t button : {0, 2}) {
     const lv_area_t first = get_area(lv_obj_get_child(get_control(0, 0), button));
     for (const int32_t row : {1, 2}) {
@@ -138,9 +167,31 @@ void open_list() {
       expect(first.x1 == other.x1 && first.x2 == other.x2, "the steppers' buttons don't line up");
     }
   }
-  const lv_area_t list = get_area(get_list());
-  lv_refr_now(nullptr);
-  expect(is_sim_pixel(470, list.y1 + 20, ui_kit::kColorOff), "no thumb at x 470");
+  check_page_layout("settings reminders");
+  check_state("settings reminders");
+}
+
+void open_screen_group() {
+  open_group("Screen");
+  expect_text("Brightness");
+  expect_text("Relative brightness");
+  expect_text("Auto-dim");
+  expect_text("Screen off");
+  check_state("settings screen group");
+}
+
+void open_media_group() {
+  open_group("Media");
+  expect_text("Player");
+  expect_text("Media player");
+  expect_text("Playback control");
+  expect_text("Volume");
+  expect_text("Volume control");
+  expect_text("Volume level");
+  lv_obj_scroll_to_y(get_list(), lv_obj_get_scroll_bottom(get_list()), LV_ANIM_OFF);
+  settle();
+  expect_text("Trigger buttons");
+  check_state("settings media group");
 }
 
 void open_bottom() {
@@ -157,7 +208,7 @@ void open_bottom() {
 void show_theme_row() {
   lv_obj_scroll_to_y(get_list(), 0, LV_ANIM_OFF);
   settle();
-  lv_obj_scroll_to_view_recursive(get_row(2, 5), LV_ANIM_OFF);  // Theme, under the screen's rules
+  lv_obj_scroll_to_view_recursive(get_row(2, 0), LV_ANIM_OFF);  // Theme, LOOK's first
   settle();
 }
 
@@ -168,7 +219,7 @@ void open_theme_persists() {
   const char* other_word = is_run_light ? "Dark" : "Light";
   const char* own_word = is_run_light ? "Light" : "Dark";
 
-  open_tab({});
+  open_group("Screen");
   show_theme_row();
   expect(is_sim_pixel(240, 200, own), "(240, 200) is not the run's background");
   const int32_t scroll = lv_obj_get_scroll_y(get_list());
@@ -185,7 +236,7 @@ void open_theme_persists() {
   expect(is_sim_pixel(240, 200, boot_other), "the boot screen is not in the chosen theme");
 
   stop_sim_app();
-  open_tab({.keeps_stores = true});
+  open_group("Screen", {.keeps_stores = true});
   show_theme_row();
   expect(is_sim_pixel(240, 200, other), "the theme did not survive the restart");
   check_state("settings other theme");
@@ -194,8 +245,8 @@ void open_theme_persists() {
   expect(is_sim_pixel(240, 200, own), "(240, 200) is not the run's background again");
 }
 
-// Screen rotation (GLOSSARY): SCREEN's last row into view, the list's foot.
-lv_obj_t* get_rotation_row() { return get_row(2, 6); }
+// Screen rotation (GLOSSARY): the Screen group's last row into view, the list's foot.
+lv_obj_t* get_rotation_row() { return get_row(2, 1); }
 
 void show_rotation_row() {
   lv_obj_scroll_to_view_recursive(get_rotation_row(), LV_ANIM_OFF);
@@ -206,24 +257,24 @@ lv_display_rotation_t get_rotation() { return lv_display_get_rotation(lv_display
 
 // Whether Screen rotation's segment at index is the selected one.
 bool is_rotation_selected(int32_t index) {
-  lv_obj_t* segments = get_control(2, 6);
+  lv_obj_t* segments = get_control(2, 1);
   return lv_obj_has_state(lv_obj_get_child(segments, index), LV_STATE_CHECKED);
 }
 
 void open_rotation(std::optional<int32_t> rotation_deg) {
-  open_tab({.rotation_deg = rotation_deg});
+  open_group("Screen", {.rotation_deg = rotation_deg});
   show_rotation_row();
   expect_text("Screen rotation");
   for (const char* angle : {"0°", "90°", "180°", "270°"}) expect_text(angle);
   const int32_t deg = rotation_deg.value_or(0);
   expect(is_rotation_selected(deg / 90), "the stored rotation's segment is not selected");
   expect(get_rotation() == static_cast<lv_display_rotation_t>(deg / 90), "the screen is not turned as stored");
-  expect(get_area(get_rotation_row()).y2 <= 480 - 56, "the Screen rotation row is under the tab bar");
+  expect(get_area(get_rotation_row()).y2 <= 480, "the Screen rotation row is off the screen");
   check_state("settings rotation");
 }
 
 void open_rotation_persists() {
-  open_tab({});
+  open_group("Screen");
   show_rotation_row();
   const int32_t scroll = lv_obj_get_scroll_y(get_list());
   tap_sim_text("180°");
@@ -241,7 +292,7 @@ void open_rotation_persists() {
   expect(get_rotation() == LV_DISPLAY_ROTATION_180, "the boot screen is not turned");
 
   stop_sim_app();
-  open_tab({.keeps_stores = true});
+  open_group("Screen", {.keeps_stores = true});
   show_rotation_row();
   expect(get_rotation() == LV_DISPLAY_ROTATION_180, "the rotation did not survive the restart");
   expect(is_rotation_selected(2), "180° is not selected after the restart");
@@ -297,7 +348,7 @@ void open_about() {
 }
 
 void open_target() {
-  open_tab({});
+  open_group("Reminders");
   const size_t before = count_settings_records();
   for (int32_t tap = 0; tap < 3; ++tap) {
     tap_step(0, 2);
@@ -311,25 +362,31 @@ void open_target() {
   const history::TrainingSettings& stored = get_sim_training()->get_state().settings;
   expect(stored.weekly_target == 5, "the stored target is not 5");
   expect(stored.id == history::make_seed_settings().id, "the record has another id than the seed's");
-  // Leaving the tab writes at once.
+  // Leaving the group writes at once.
   tap_step(0, 0);
-  tap_sim_text("HOME");
+  lv_obj_send_event(lv_obj_get_child(get_content(), 0), LV_EVENT_CLICKED, nullptr);  // the header's back
   settle();
-  expect(get_sim_training()->get_state().settings.weekly_target == 4, "leaving the tab did not write");
-  tap_sim_text("SETTINGS");
+  is_group = false;
+  expect(get_sim_training()->get_state().settings.weekly_target == 4, "leaving the group did not write");
+  expect_text("4 days a week");
+  tap_sim_text("Reminders");
   settle();
+  is_group = true;
   tap_step(0, 2);
   advance_sim_app(1'600);
+  lv_obj_send_event(lv_obj_get_child(get_content(), 0), LV_EVENT_CLICKED, nullptr);
+  settle();
+  is_group = false;
   tap_sim_text("HOME");
   settle();
   expect_text("1 / 5");  // this week of the new target
   tap_sim_text("SETTINGS");
   settle();
-  expect_text("5 days");
+  expect_text("5 days a week");
 }
 
 void open_target_full() {
-  open_tab({.is_journal_full = true});
+  open_group("Reminders", {.is_journal_full = true});
   tap_step(0, 2);
   expect_text("3 days");
   expect_no_text("Not saved. Try again");
@@ -348,7 +405,7 @@ void open_target_full() {
 
 // A journal that takes nothing: the line says why, not "Try again".
 void open_target_read_only() {
-  open_tab({.is_journal_read_only = true});
+  open_group("Reminders", {.is_journal_read_only = true});
   tap_step(0, 2);
   advance_sim_app(1'600);
   settle();
@@ -398,7 +455,7 @@ bool is_save_enabled() {
 }
 
 void open_equipment(std::string_view row, const AppStart& start = {}) {
-  open_tab(start);
+  open_group("Equipment", start);
   tap(row);
 }
 
@@ -473,7 +530,7 @@ void open_plates_discard() {
   expect_text("Unsaved changes");
   tap_back();
   tap("Discard");
-  expect_text("Weekly target");
+  expect_text("Handles");  // back on the Equipment group
   expect_text("12 plates");
   expect(count_records("weight_chip") == before, "a discarded change was written");
   // And again, for the screenshot.
@@ -820,6 +877,9 @@ void open_wifi_failed() {
 void add_sim_scenarios_settings(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "settings", open_list);
   add_sim_scenario(scenarios, "settings.bottom", open_bottom);
+  add_sim_scenario(scenarios, "settings.reminders", open_reminders);
+  add_sim_scenario(scenarios, "settings.screen_group", open_screen_group);
+  add_sim_scenario(scenarios, "settings.media_group", open_media_group);
   add_sim_scenario(scenarios, "settings.theme_persists", open_theme_persists);
   add_sim_scenario(scenarios, "settings.about", open_about);
   add_sim_scenario(scenarios, "settings.target", open_target);
@@ -850,7 +910,7 @@ void add_sim_scenarios_settings(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "home.rotation_90", [] { open_home_rotated(90); });
   add_sim_scenario(scenarios, "home.rotation_180", [] { open_home_rotated(180); });
   add_sim_walk(scenarios, "settings.rotation_touch", make_rotation_touch_walk(), [] {
-    open_tab({.rotation_deg = 90});
+    open_group("Screen", {.rotation_deg = 90});
     show_rotation_row();
   });
 }
