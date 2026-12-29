@@ -52,7 +52,7 @@ void MusicController::resume() {
 }
 
 media::ui::MediaView MusicController::make_view() const {
-  const bool has_player = ha_settings_.get_settings().media_player.has_value();
+  const bool has_player = ::home_assistant::has_media_player(ha_settings_.get_settings());
   return media::ui::make_media_view(ports_.media.get_state(),
                                     ::home_assistant::to_media_off(ports_.home_assistant.get_status(), has_player));
 }

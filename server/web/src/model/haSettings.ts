@@ -88,13 +88,21 @@ export interface MediaEntities {
   control: EntityChoice;
   volume: EntityChoice;
 }
+/**
+ * An entity id a media call may name: `media_player.` and `[a-z0-9_]+`, at most 255 bytes (as the board and the
+ * server check it). Checked at use, so the record keeps what it holds: any other id counts as not set.
+ */
+export const isMediaPlayerId = (id: string) => id.length <= 255 && /^media_player\.[a-z0-9_]+$/.test(id);
+const usable = (choice: EntityChoice | null) => (choice !== null && isMediaPlayerId(choice.entityId) ? choice : null);
+
 export function mediaEntities(s: HaSettings): MediaEntities | null {
-  if (s.mediaPlayer === null) return null;
-  return { player: s.mediaPlayer, control: s.mediaControl ?? s.mediaPlayer, volume: s.mediaVolume ?? s.mediaPlayer };
+  const player = usable(s.mediaPlayer);
+  if (player === null) return null;
+  return { player, control: usable(s.mediaControl) ?? player, volume: usable(s.mediaVolume) ?? player };
 }
 
-/** GLOSSARY "Alarm speaker": the one set, else the media player; `null` with neither. */
-export const alarmSpeaker = (s: HaSettings): EntityChoice | null => s.restAlarmSpeaker ?? s.mediaPlayer;
+/** GLOSSARY "Alarm speaker": the one set, else the media player; `null` with neither (an unusable id: not set). */
+export const alarmSpeaker = (s: HaSettings): EntityChoice | null => usable(s.restAlarmSpeaker) ?? usable(s.mediaPlayer);
 
 /** GLOSSARY "Notify action": `notify.mobile_app_phone` is Phone, `notify.notify` the default notifier. */
 /** `defaultName`: the copy table's word for `notify.notify`. */

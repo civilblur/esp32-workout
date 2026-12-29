@@ -11,6 +11,7 @@ import type { HaOption } from '../../../api/types';
 import {
   alarmSpeaker,
   applyHaChange,
+  mediaEntities,
   notifyName,
   readHaSettings,
   type HaSettingsChange,
@@ -106,7 +107,7 @@ export function HomeAssistantSection({
   // No media player: no music controls, so PLAYBACK CONTROL and VOLUME CONTROL read None and are off (what is
   // stored stays, for when one is picked).
   const isControlOff = (field: PickerField) =>
-    (field === 'mediaControl' || field === 'mediaVolume') && draft.mediaPlayer === null;
+    (field === 'mediaControl' || field === 'mediaVolume') && mediaEntities(draft) === null;
   const picker = (label: string, kind: 'media_player' | 'light' | 'presence', field: PickerField) => (
     <HaPicker
       label={label}

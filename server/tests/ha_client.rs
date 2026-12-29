@@ -384,6 +384,24 @@ async fn the_volume_control_is_watched_with_the_media_player() {
     );
     settle().await;
     assert_eq!(c.fake.ws().subscriptions.len(), 3);
+    // A refused media player with a valid volume control: nothing is watched (no music controls without a player).
+    let mut r = rec(
+        "ha_settings",
+        &seed_id("ha_settings", "main"),
+        T0 + 6,
+        W_A,
+        6,
+        json!({"media_player": {"entity_id": "all", "name": "All"},
+            "media_volume": {"entity_id": MP2, "name": "Amp"}}),
+    );
+    r.seq = None;
+    workoutd::store::records::apply_records(&mut c.app.state.store.lock(), &[r], T0).unwrap();
+    c.fake
+        .wait_until("the unsubscribe", |f| f.ws().unsubscribes.len() == 3)
+        .await;
+    settle().await;
+    assert_eq!(c.fake.ws().subscriptions.len(), 3);
+    assert!(c.app.state.ha_client.current_states().is_empty());
 }
 
 #[tokio::test(start_paused = true)]

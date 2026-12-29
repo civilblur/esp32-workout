@@ -396,19 +396,19 @@ TEST_CASE("ha_media: the Alarm speaker's media_content_id as last reported, none
   SourceFixture f;
   f.source->set_entities(make_watch(kPlayer, {}, {}, kPlayer));  // Same as media player: one watch
   CHECK(f.connection.watches.size() == 1);
-  CHECK(f.source->get_speaker_content_id().empty());
+  CHECK(f.source->get_speaker_content_id(kPlayer).empty());
   EntityState song = make_song();
   song.attributes.emplace("media_content_id", "http://192.168.8.178:8787/api/v1/sounds/chime/10.wav");
   f.emit(song);
-  CHECK(f.source->get_speaker_content_id() == "http://192.168.8.178:8787/api/v1/sounds/chime/10.wav");
+  CHECK(f.source->get_speaker_content_id(kPlayer) == "http://192.168.8.178:8787/api/v1/sounds/chime/10.wav");
   f.emit(make_song());
-  CHECK(f.source->get_speaker_content_id().empty());
+  CHECK(f.source->get_speaker_content_id(kPlayer).empty());
   f.emit(song);
   f.source->set_status(HaStatus::unreachable);
-  CHECK(f.source->get_speaker_content_id().empty());
+  CHECK(f.source->get_speaker_content_id(kPlayer).empty());
   f.source->set_status(HaStatus::connected);
   f.source->set_entities(make_watch(kPlayer));  // no Speaker rest alarm: no speaker
-  CHECK(f.source->get_speaker_content_id().empty());
+  CHECK(f.source->get_speaker_content_id(kPlayer).empty());
 }
 
 TEST_CASE("ha_media: an Alarm speaker of its own gets a watch of its own, without a media player too") {
@@ -417,13 +417,68 @@ TEST_CASE("ha_media: an Alarm speaker of its own gets a watch of its own, withou
   CHECK(f.connection.watches.size() == 1);
   EntityState kitchen{"media_player.kitchen", "playing", {{"media_content_id", "http://s/api/v1/sounds/bell/5.wav"}}};
   f.emit(kitchen);
-  CHECK(f.source->get_speaker_content_id() == "http://s/api/v1/sounds/bell/5.wav");
+  CHECK(f.source->get_speaker_content_id("media_player.kitchen") == "http://s/api/v1/sounds/bell/5.wav");
   CHECK_FALSE(f.source->get_state().is_available);  // no media player: MUSIC has none
   f.source->set_entities(make_watch(kPlayer, {}, {}, "media_player.kitchen"));
   CHECK(f.connection.watches.size() == 2);
-  CHECK(f.source->get_speaker_content_id() == "http://s/api/v1/sounds/bell/5.wav");  // its entity stayed
+  CHECK(f.source->get_speaker_content_id("media_player.kitchen") == "http://s/api/v1/sounds/bell/5.wav");  // its entity stayed
   EntityState song = make_song();
   song.attributes.emplace("media_content_id", "music");
   f.emit(song);
-  CHECK(f.source->get_speaker_content_id() == "http://s/api/v1/sounds/bell/5.wav");  // the player's is not it
+  CHECK(f.source->get_speaker_content_id("media_player.kitchen") == "http://s/api/v1/sounds/bell/5.wav");  // the player's is not it
+}
+
+// A sound played on one Alarm speaker is never stopped through another chosen during the ring.
+TEST_CASE("ha_media: the content id only for the Alarm speaker watched now") {
+  SourceFixture f;
+  f.source->set_entities(make_watch(kPlayer, {}, {}, "media_player.kitchen"));
+  f.emit({"media_player.kitchen", "playing", {{"media_content_id", "http://s/api/v1/sounds/bell/5.wav"}}});
+  CHECK(f.source->get_speaker_content_id("media_player.kitchen") == "http://s/api/v1/sounds/bell/5.wav");
+  CHECK(f.source->get_speaker_content_id(kPlayer).empty());  // not the Alarm speaker
+  f.source->set_entities(make_watch(kPlayer, {}, {}, "media_player.bedroom"));
+  f.emit({"media_player.bedroom", "playing", {{"media_content_id", "http://s/api/v1/sounds/bell/5.wav"}}});
+  CHECK(f.source->get_speaker_content_id("media_player.kitchen").empty());  // no longer the Alarm speaker
+}
+
+// The playback control and the media player swap entities: each role follows its entity, both watched again.
+TEST_CASE("ha_media: the media player and the playback control swap entities") {
+  SourceFixture f;
+  f.source->set_entities(make_watch(kPlayer, "media_player.group"));
+  f.emit(make_song());
+  f.emit({"media_player.group", "idle", {{"media_title", "Other"}, {"supported_features", "0"}}});
+  f.source->set_entities(make_watch("media_player.group", kPlayer));
+  CHECK(f.connection.watches.size() == 2);
+  CHECK_FALSE(f.source->get_state().is_available);  // the new player has not reported yet
+  f.emit({"media_player.group", "idle", {{"media_title", "Other"}, {"supported_features", "0"}}});
+  f.emit(make_song());
+  const media::MediaState state = f.source->get_state();
+  CHECK(state.title == "Other");  // the group's, now the media player
+  CHECK(state.can_previous);      // kPlayer's PREVIOUS_TRACK, now the playback control
+  f.source->next();
+  REQUIRE(f.connection.calls.size() == 1);
+  CHECK(f.connection.calls[0].entity_id == kPlayer);
+  CHECK(f.connection.calls[0].service == "media_next_track");  // kPlayer plays: no play first
+}
+
+// GLOSSARY "Media entities": an id that is not media_player.<[a-z0-9_]+> is never called ("all" is every player).
+TEST_CASE("ha_media: an id that is not a media player's counts as not set") {
+  home_assistant::HaSettings settings;
+  settings.media_player = EntityOption{"media_player.lr", "Living room", ""};
+  settings.media_control = EntityOption{"all", "All", ""};
+  settings.media_volume = EntityOption{"media_player.a,media_player.b", "Both", ""};
+  settings.rest_alarm_speaker = EntityOption{"light.desk", "Desk", ""};
+  const home_assistant::MediaEntityIds ids = home_assistant::to_media_entity_ids(settings);
+  CHECK(ids.control == "media_player.lr");
+  CHECK(ids.volume == "media_player.lr");
+  CHECK(home_assistant::get_alarm_speaker(settings)->entity_id == "media_player.lr");
+  settings.media_player = EntityOption{"all", "All", ""};
+  CHECK(home_assistant::to_media_entity_ids(settings) == home_assistant::MediaEntityIds{});
+  CHECK_FALSE(home_assistant::get_alarm_speaker(settings).has_value());
+  CHECK_FALSE(home_assistant::has_media_player(settings));
+  CHECK(home_assistant::is_media_player_id("media_player.kitchen_2"));
+  CHECK_FALSE(home_assistant::is_media_player_id("media_player."));
+  CHECK_FALSE(home_assistant::is_media_player_id("media_player.Kitchen"));
+  CHECK_FALSE(home_assistant::is_media_player_id("media_player.a b"));
+  CHECK_FALSE(home_assistant::is_media_player_id("media_player." + std::string(243, 'a')));  // 256 bytes
+  CHECK(home_assistant::is_media_player_id("media_player." + std::string(242, 'a')));        // 255 bytes
 }

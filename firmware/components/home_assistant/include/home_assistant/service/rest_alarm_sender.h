@@ -58,9 +58,9 @@ class RestAlarmSender {
 
   // The workout server's base URL now (server_sync::to_base_url); empty: the board has no server address.
   std::function<std::string()> get_server_url;
-  // The Alarm speaker's media_content_id now (home_assistant::HaMediaSource::get_speaker_content_id); empty: none
-  // known.
-  std::function<std::string()> get_speaker_content_id;
+  // The media_content_id now of the entity the sound was played on, while it is still the Alarm speaker
+  // (home_assistant::HaMediaSource::get_speaker_content_id); empty: none known.
+  std::function<std::string(std::string_view entity_id)> get_speaker_content_id;
   // How long since the last touch on the board (LVGL's inactive time); none: a tap never stops the sound.
   std::function<int64_t()> get_touch_idle_ms;
   std::function<void(std::string_view)> log;  // never the action, an entity, the message, the server, a token or a network

@@ -224,7 +224,9 @@ struct Device {
     ha_service.log = log_app_line;
     // Settings → SCREEN → Screen rotation, on the main loop (it holds the LVGL lock).
     screen.set_rotation = [](int32_t rotation_deg) { board::set_display_rotation_deg(rotation_deg); };
-    rest_alarm.get_speaker_content_id = [this] { return ha_media.get_speaker_content_id(); };
+    rest_alarm.get_speaker_content_id = [this](std::string_view entity_id) {
+      return ha_media.get_speaker_content_id(entity_id);
+    };
     rest_alarm.get_server_url = [this] {
       const std::optional<server_sync::ServerAddress> address = sync.get_server_address();
       return address ? server_sync::to_base_url(*address) : std::string();

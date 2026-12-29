@@ -282,8 +282,8 @@ void start_sim_app(const AppStart& start) {
   } else {
     auto ha_media = std::make_unique<home_assistant::HaMediaSource>(*run.ha, *run.time, loop);
     run.ha_media = ha_media.get();  // the record's entities come through AppPorts::set_media_entities
-    run.rest_alarm->get_speaker_content_id = [] {
-      return app_run && app_run->ha_media ? app_run->ha_media->get_speaker_content_id() : std::string();
+    run.rest_alarm->get_speaker_content_id = [](std::string_view entity_id) {
+      return app_run && app_run->ha_media ? app_run->ha_media->get_speaker_content_id(entity_id) : std::string();
     };
     run.media = std::move(ha_media);
   }

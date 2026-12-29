@@ -132,7 +132,7 @@ void RestAlarmSender::check_ring(std::shared_ptr<const std::string> player_id, u
 
 void RestAlarmSender::stop_sound(const std::string& player_id, std::string_view line) {
   if (connection_.get_status() != HaStatus::connected) return;  // nothing waits for a connect
-  const std::string content_id = get_speaker_content_id ? get_speaker_content_id() : std::string();
+  const std::string content_id = get_speaker_content_id ? get_speaker_content_id(player_id) : std::string();
   if (!is_announcement_id(content_id)) return;  // over: the music (or nothing) plays, and is left alone
   std::string body = encode_entity_body(player_id);
   if (body.empty()) return;

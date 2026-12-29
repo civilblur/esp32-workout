@@ -148,8 +148,9 @@ void HaMediaSource::set_entities(const MediaWatch& watch) {
   tell_change(before);
 }
 
-std::string HaMediaSource::get_speaker_content_id() const {
-  const bool is_known = !watch_.speaker.empty() && status_ == HaStatus::connected && has_speaker_report_ &&
+std::string HaMediaSource::get_speaker_content_id(std::string_view entity_id) const {
+  const bool is_known = !watch_.speaker.empty() && entity_id == watch_.speaker && status_ == HaStatus::connected &&
+                        has_speaker_report_ &&
                         speaker_state_ != PlaybackState::unavailable;
   return is_known ? speaker_content_id_ : std::string();
 }

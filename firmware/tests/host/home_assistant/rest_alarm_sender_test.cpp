@@ -44,13 +44,16 @@ struct Rig {
   FakeScheduler scheduler;
   home_assistant::RestAlarmSender sender{connection, scheduler};
   std::string content_id;  // the Alarm speaker's, as HaMediaSource reports it
+  std::string speaker = "media_player.living_room";  // the Alarm speaker watched now
   std::string server = kServer;  // the board's server address
   std::vector<std::string> log;
 
   Rig() {
     connection.status = HaStatus::connected;
     sender.get_server_url = [this] { return server; };
-    sender.get_speaker_content_id = [this] { return content_id; };
+    sender.get_speaker_content_id = [this](std::string_view entity_id) {
+      return entity_id == speaker ? content_id : std::string();
+    };
     sender.log = [this](std::string_view line) { log.emplace_back(line); };
   }
 
@@ -174,11 +177,25 @@ TEST_CASE("rest_alarm: an Alarm speaker of its own plays the sound and gets the 
             "http://192.168.8.178:8787/api/v1/sounds/bell/5.wav" +
             R"(","media_content_type":"music","announce":true})");
   rig.answer(0);
+  rig.speaker = "media_player.kitchen";
   rig.content_id = "http://192.168.8.178:8787/api/v1/sounds/bell/5.wav";
   rig.scheduler.advance_ms(5'000);
   REQUIRE(rig.connection.posts.size() == 2);
   CHECK(rig.connection.posts[1].path == home_assistant::kMediaStopPath);
   CHECK(rig.connection.posts[1].json_body == R"({"entity_id":"media_player.kitchen"})");
+}
+
+TEST_CASE("rest_alarm: an Alarm speaker changed during the ring is not asked, nor stopped") {
+  Rig rig;
+  HaSettings settings = make_settings(HaRestAlarm::speaker);
+  settings.rest_alarm_speaker = home_assistant::EntityOption{.entity_id = "media_player.kitchen", .name = "Kitchen"};
+  rig.speaker = "media_player.kitchen";
+  rig.rest_over(settings, "set-1 1000", 0, 5);
+  rig.answer(0);
+  rig.content_id = kAnnounceId;
+  rig.speaker = "media_player.living_room";  // picked another while it rings: it plays an announcement too
+  rig.scheduler.advance_ms(5'000);
+  CHECK(rig.connection.posts.size() == 1);  // no media_stop: neither entity's sound is known as the kitchen's
 }
 
 TEST_CASE("rest_alarm: a new rest sends again, the same one never") {

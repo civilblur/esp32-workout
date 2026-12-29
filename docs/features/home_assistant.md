@@ -72,7 +72,12 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   its one watch; an entity's state lives in PSRAM (the default `std::pmr` resource), not internal RAM. How
   esp32-music-display's split maps here: its MEDIA PLAYER is the Media player; its VOLUME → CONTROL and VOLUME →
   LEVEL (`volume_entity`, `level_entity`) are both the one Volume control (the owner asked for three, not four); it
-  has no Playback control (its commands go to the media player) and no Alarm speaker.
+  has no Playback control (its commands go to the media player) and no Alarm speaker. Every id is checked at use
+  (`is_media_player_id`: `media_player.` and `[a-z0-9_]+`, at most 255 bytes; the record keeps what it holds): any
+  other (`all`, a comma list, another domain) counts as not set, so no call ever reaches more players than one.
+  Follow-up: `set_entities` starts and stops each changed watch on its own, and HaService sends one unsubscribe and
+  subscribe (and Home Assistant all the watched states again) per start or stop, so one settings change can cost a
+  few round trips; a batch that sends one subscription would need a new `HaConnection` call.
 - **Notifications** (REQUIREMENTS T5; `reminder/service/ha_notifier.h`, asked by `app/service/ha_notices.h`): the
   day's reminder or heads-up goes to the notify action as `POST /api/services/notify/<name>` `{"message": the banner's
   line}` ("Train today", "Train by tomorrow", "Train within 3 days"; ruling R33), at most once per day per kind. The

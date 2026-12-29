@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -48,8 +49,15 @@ struct HaSettings {
 shared::Result<HaSettings> parse_ha_settings(std::string_view data);
 std::string encode_ha_settings(const HaSettings& settings);  // empty when memory ran out
 
+// An entity id a media call may name: `media_player.` and an object id of [a-z0-9_]+, at most kMaxEntityIdBytes in
+// all. Anything else ("all", a comma list, another domain) would act on other entities or every player.
+inline constexpr size_t kMaxEntityIdBytes = 255;
+bool is_media_player_id(std::string_view entity_id);
+
 // The media entities in use (GLOSSARY "Media player", "Playback control", "Volume control"), as entity ids: the
 // control and the volume each default to the player. No media player: all three empty (the controls come with it).
+// Checked here, at use (the record keeps what it holds, written back as it came): an id that is not
+// is_media_player_id counts as not set.
 struct MediaEntityIds {
   std::string player;
   std::string control;
@@ -58,8 +66,11 @@ struct MediaEntityIds {
   bool operator==(const MediaEntityIds&) const = default;
 };
 MediaEntityIds to_media_entity_ids(const HaSettings& settings);
+// A media player is set and usable (is_media_player_id): the music controls exist.
+inline bool has_media_player(const HaSettings& settings) { return !to_media_entity_ids(settings).player.empty(); }
 
-// The Alarm speaker in use: rest_alarm_speaker, else the media player; nullopt with neither.
+// The Alarm speaker in use: rest_alarm_speaker, else the media player; nullopt with neither (an id that is not
+// is_media_player_id counts as not set, as above).
 std::optional<EntityOption> get_alarm_speaker(const HaSettings& settings);
 
 // The settings the stored record holds (history::TrainingState::ha_settings); the defaults when there is none, it is

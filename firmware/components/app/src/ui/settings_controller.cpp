@@ -91,10 +91,10 @@ settings::ui::SettingsView SettingsController::make_view() {
       history::get_rest_alarm(ports_.training.get_state().settings));
   input.ha = {.notify = home_assistant::make_notify_row_text(ha_settings.notify_action),
               .music_player = home_assistant::make_music_player_row_text(ha_settings.media_player),
-              .media_control = home_assistant::make_media_entity_row_text(ha_settings.media_control,
-                                                                          ha_settings.media_player.has_value()),
-              .media_volume = home_assistant::make_media_entity_row_text(ha_settings.media_volume,
-                                                                         ha_settings.media_player.has_value()),
+              .media_control = home_assistant::make_media_entity_row_text(
+                  ha_settings.media_control, home_assistant::has_media_player(ha_settings)),
+              .media_volume = home_assistant::make_media_entity_row_text(
+                  ha_settings.media_volume, home_assistant::has_media_player(ha_settings)),
               .trigger_buttons = trigger::ui::make_trigger_buttons_row_text(ha_settings_.get_triggers().size()),
               .rest_alarm = rest_alarm.text,
               .is_rest_alarm_warn = rest_alarm.is_warn,
@@ -105,7 +105,7 @@ settings::ui::SettingsView SettingsController::make_view() {
 
   settings::ui::SettingsView view = settings::ui::make_settings_view(input);
   const std::weak_ptr<bool> alive = alive_;
-  const bool has_player = ha_settings.media_player.has_value();
+  const bool has_player = home_assistant::has_media_player(ha_settings);
   const auto stepper = [this, alive](SettingKey key, int32_t delta) {
     return [this, alive, key, delta] {
       if (!alive.expired()) step(key, delta);

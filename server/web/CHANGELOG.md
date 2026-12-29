@@ -28,7 +28,9 @@
   and previous to the playback control and the volume to the volume control, whose level it shows; SEND TEST plays on
   the alarm speaker. `HaSettings` adds `mediaControl`, `mediaVolume`, `restAlarmSpeaker` (`media_control`,
   `media_volume`, `rest_alarm_speaker`; null: the media player), `mediaEntities` and `alarmSpeaker` resolve them;
-  `HaFeedState.state` is `states`, by entity.
+  `HaFeedState.state` is `states`, by entity. Release note: a tab still on the older build, once the server watches a
+  volume control of its own, takes the volume control's `ha_state` as the newest and shows no player until the media
+  player's next one; reload the tab.
 - Settings → HOME ASSISTANT can log in as another user while the server's env login is set (owner 2026-12-28): the
   LOGIN readout says "Server settings" or "Web app"; SWITCH USER opens the login form under the env login, its URL
   filled in (open at once after a refusal only the server's settings fix). A login made there takes the env login's

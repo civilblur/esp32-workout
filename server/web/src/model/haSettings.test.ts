@@ -3,6 +3,7 @@ import type { PulledRecord } from '../api/types';
 import {
   addTrigger,
   alarmSpeaker,
+  isMediaPlayerId,
   mediaEntities,
   defaultLabel,
   draftTriggers,
@@ -154,6 +155,27 @@ test('the media entities and the Alarm speaker default to the media player; with
   expect(mediaEntities({ ...settings, mediaPlayer: null })).toBeNull();
   expect(alarmSpeaker({ ...settings, mediaPlayer: null })).toEqual({ entityId: 'media_player.kitchen', name: 'Kitchen' });
   expect(alarmSpeaker({ ...settings, mediaPlayer: null, restAlarmSpeaker: null })).toBeNull();
+});
+
+test('an id that is not a media player\'s counts as not set ("all" would be every player)', () => {
+  const settings = readHaSettings(
+    withRecords(
+      haRecord({
+        media_player: { entity_id: 'media_player.lr', name: 'Living room' },
+        media_control: { entity_id: 'all', name: 'All' },
+        media_volume: { entity_id: 'media_player.a,media_player.b', name: 'Both' },
+        rest_alarm_speaker: { entity_id: 'light.desk', name: 'Desk' },
+      }),
+    ),
+  );
+  const lr = { entityId: 'media_player.lr', name: 'Living room' };
+  expect(mediaEntities(settings)).toEqual({ player: lr, control: lr, volume: lr });
+  expect(alarmSpeaker(settings)).toEqual(lr);
+  expect(mediaEntities({ ...settings, mediaPlayer: { entityId: 'all', name: 'All' } })).toBeNull();
+  expect(alarmSpeaker({ ...settings, mediaPlayer: { entityId: 'all', name: 'All' } })).toBeNull();
+  expect(isMediaPlayerId(`media_player.${'a'.repeat(242)}`)).toBe(true);
+  expect(isMediaPlayerId(`media_player.${'a'.repeat(243)}`)).toBe(false);
+  expect(isMediaPlayerId('media_player.Kitchen')).toBe(false);
 });
 
 test('a change back to what is stored is no change', () => {

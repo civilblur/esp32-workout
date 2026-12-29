@@ -99,7 +99,8 @@ void SessionController::add_media_bar() {
 }
 
 media::ui::MediaView SessionController::make_media_view() const {
-  const bool has_player = ha_settings_.get_settings().media_player.has_value();  // as MUSIC: a pick not saved yet too
+  // As MUSIC: a pick not saved yet too.
+  const bool has_player = home_assistant::has_media_player(ha_settings_.get_settings());
   return media::ui::make_media_view(ports_.media.get_state(),
                                     home_assistant::to_media_off(ports_.home_assistant.get_status(), has_player));
 }

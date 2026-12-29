@@ -287,6 +287,19 @@ test('PLAYBACK CONTROL and VOLUME CONTROL sit with MEDIA PLAYER, read Same as me
   });
 });
 
+test('a new media player with the controls empty: their first item names it, and they follow it', async () => {
+  const { user, written } = await openHa();
+  await user.click(picker(words.mediaPlayer));
+  await user.click(screen.getByRole('option', { name: /Kitchen speaker/ }));
+  expect(picker(words.mediaControl)).toHaveTextContent(words.sameAsPlayer);
+  await user.click(picker(words.mediaControl));
+  expect(screen.getAllByRole('option')[0]).toHaveTextContent('Kitchen speaker');
+  await user.keyboard('{Escape}');
+  expect(within(section()).getByText(words.restAlarmSpeaker('Kitchen speaker'))).toBeInTheDocument();
+  await user.click(saveButton());
+  expect(written()[0]![0]!.data).toMatchObject({ media_control: null, media_volume: null, rest_alarm_speaker: null });
+});
+
 test('Same as media player empties PLAYBACK CONTROL again; with no media player both read None', async () => {
   const control = { entity_id: 'media_player.kitchen', name: 'Kitchen speaker' };
   const { user, written } = await openHa({ records: [haRecord({ ...chosen, media_control: control })] });

@@ -58,8 +58,9 @@ class HaMediaSource final : public media::MediaSource {
   // Home Assistant's status changed (app::AppPorts::on_ha_status).
   void set_status(HaStatus status);
   // The Alarm speaker's media_content_id as last reported (the rest alarm's announcement check, RestAlarmSender);
-  // empty while it is not connected, not reported or unavailable.
-  std::string get_speaker_content_id() const;
+  // empty unless entity_id is the Alarm speaker watched now (one changed during a ring is not the sound's), and while
+  // it is not connected, not reported or unavailable.
+  std::string get_speaker_content_id(std::string_view entity_id) const;
 
  private:
   bool is_available() const;

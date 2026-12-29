@@ -103,17 +103,40 @@ std::string encode_ha_settings(const HaSettings& settings) {
   return data.finish(settings.other_keys);
 }
 
+bool is_media_player_id(std::string_view entity_id) {
+  constexpr std::string_view kPrefix = "media_player.";
+  if (entity_id.size() > kMaxEntityIdBytes || !entity_id.starts_with(kPrefix)) return false;
+  const std::string_view object = entity_id.substr(kPrefix.size());
+  if (object.empty()) return false;
+  for (const char character : object) {
+    const bool is_ok = (character >= 'a' && character <= 'z') || (character >= '0' && character <= '9') ||
+                       character == '_';
+    if (!is_ok) return false;
+  }
+  return true;
+}
+
+namespace {
+
+bool is_usable(const std::optional<EntityOption>& entity) {
+  return entity && is_media_player_id(entity->entity_id);
+}
+
+}  // namespace
+
 MediaEntityIds to_media_entity_ids(const HaSettings& settings) {
-  if (!settings.media_player) return {};
+  if (!is_usable(settings.media_player)) return {};
   const std::string player(settings.media_player->entity_id);
   const auto or_player = [&player](const std::optional<EntityOption>& entity) {
-    return entity ? std::string(entity->entity_id) : player;
+    return is_usable(entity) ? std::string(entity->entity_id) : player;
   };
   return {.player = player, .control = or_player(settings.media_control), .volume = or_player(settings.media_volume)};
 }
 
 std::optional<EntityOption> get_alarm_speaker(const HaSettings& settings) {
-  return settings.rest_alarm_speaker ? settings.rest_alarm_speaker : settings.media_player;
+  if (is_usable(settings.rest_alarm_speaker)) return settings.rest_alarm_speaker;
+  if (is_usable(settings.media_player)) return settings.media_player;
+  return std::nullopt;
 }
 
 HaSettings read_ha_settings(const std::optional<journal::Record>& record) {
