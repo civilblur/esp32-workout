@@ -34,7 +34,10 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
 - Protocol versions: modern `2026-07-28`; legacy `2025-11-25`, `2025-06-18`. `2025-03-26` is not served.
 - `/mcp` body limit 65536 bytes; any `Origin` header → 403.
 - Every MCP write goes through `training` → `records.edit` with the caller's `McpAuth`; every create derives its id
-  from `request_id` (spec "Retry-safe creates").
+  from `request_id` (spec "Retry-safe creates"): a stored id is a repeat only with matching content within
+  `RETRY_WINDOW_MS = 900_000`, else `request_id_used`.
+- Content rules allow `\n` only in an exercise's `how` and in an exercise's or routine's `note` (the board's codec
+  was checked: it takes the note as text).
 - The daily backup's digest leaves out `mcp_tokens.last_used_ms` (`BOOKKEEPING_COLUMNS`), and counts the rest.
 - Every word on a web screen comes from `server/web/src/app/copy.ts`; new terms go into `docs/GLOSSARY.md` first; the
   Settings card is built only after its mockup passed caw-ux-review.
@@ -48,18 +51,21 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
 
 1. A retried `log_set` (same `request_id`, after a lost reply) stores one set, not two: pinned by
    `training::tests::a_retried_log_set_stores_one_set` (Task 5).
-2. A token removed while a write is on its way writes nothing: pinned by
+2. A `request_id` reused next week (or with other numbers) is refused, never answered with last week's set: pinned by
+   `training::tests::a_reused_request_id_with_other_numbers_is_refused` and
+   `a_request_id_reused_after_the_window_is_refused` (Task 5).
+3. A token removed while a write is on its way writes nothing: pinned by
    `training::tests::a_write_after_the_token_was_removed_stores_nothing` (Task 5).
-3. Two `log_set` calls at once with no running session start one session: pinned by
+4. Two `log_set` calls at once with no running session start one session: pinned by
    `training::tests::two_log_sets_at_once_start_one_session` (Task 5).
-4. `src/mcp/` cannot reach `AppState` (and so accounts, devices, Home Assistant): pinned by the compiler
+5. `src/mcp/` cannot reach `AppState` (and so accounts, devices, Home Assistant): pinned by the compiler
    (`mcp::routes(McpState) -> Router`) and `slice_boundaries` rule 8 (Task 7).
-5. A web save of a record stored before the content rules (an old long name) still works when it changes another
+6. A web save of a record stored before the content rules (an old long name) still works when it changes another
    field: pinned by `web_records::an_unchanged_old_field_is_not_checked` (Task 4).
-6. A rollback after the upgrade keeps every set: pinned by `db::tests::downgrade_from_3_keeps_every_record` (Task 2).
-7. A client's OAuth discovery after a 401 gets JSON, not the web page: pinned by
+7. A rollback after the upgrade keeps every set: pinned by `db::tests::downgrade_from_3_keeps_every_record` (Task 2).
+8. A client's OAuth discovery after a 401 gets JSON, not the web page: pinned by
    `web::well_known_paths_are_json_404` (Task 7).
-8. An MCP token on any `/api/v1` route, and a device token or cookie on `/mcp`, are refused: pinned by
+9. An MCP token on any `/api/v1` route, and a device token or cookie on `/mcp`, are refused: pinned by
    `mcp_tokens::an_mcp_token_opens_no_api_route` (Task 3) and `mcp_transport::only_an_mcp_token_opens_mcp` (Task 7).
 
 ---
@@ -72,8 +78,9 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
 - [ ] **Step 1: Read** modelcontextprotocol.io, revision 2026-07-28 (and any newer one): "Transports" → Streamable
   HTTP (headers, Server Validation, Backward Compatibility), "Versioning", `server/discover`, "Tools", the changelog.
   Check every rule of the spec's "Transport" against it (codes `-32020`, `-32022`, `404` for unknown methods,
-  `resultType`, `ttlMs`, `cacheScope`, `_meta` keys, the base64 sentinel). Write any difference into the spec and this
-  plan's Global Constraints before going on, and commit that with the words.
+  `resultType`, `ttlMs`, `cacheScope`, `_meta` keys, the base64 sentinel). Read the schema's list of required
+  request `_meta` keys and the error code for a missing one, and write them into the spec's "Modern" rules. Write any
+  difference into the spec and this plan's Global Constraints before going on, and commit that with the words.
 - [ ] **Step 2: Glossary.** **MCP endpoint** (`/mcp` on the server: the tools an AI assistant uses to read and write
   the training records; the owner's word: MCP); **MCP token** (the named secret, `sibyl_mcp_…`, an assistant sends to
   the MCP endpoint; made and removed in the web app's Settings, shown once; never the web password or a device token;
@@ -84,7 +91,8 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
 ### Task 2: `mcp_tokens`, `mcp_access`, the copy before a migration and the downgrade
 
 **Files:**
-- Create: `server/migrations/0003_mcp_tokens.sql`, `server/src/slices/mcp_access/{mod.rs, model.rs, store.rs, seams.rs}`
+- Create: `server/migrations/0003_mcp_tokens.sql`, `server/migrations/0003_mcp_tokens.down.sql`,
+  `server/src/slices/mcp_access/{mod.rs, model.rs, store.rs, seams.rs}`
 - Modify: `server/src/slices/db/{mod.rs, backup.rs}` (`MIGRATIONS`, `SCHEMA_VERSION = 3`, `open_for_server`,
   `downgrade`, `BOOKKEEPING_COLUMNS` gains `("mcp_tokens", "last_used_ms")`), `server/src/main.rs`
   (`--downgrade-to <n>`; `open_for_server`), `server/src/slices/mod.rs` (`Slices` gains `pub mcp_access`),
@@ -96,9 +104,12 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
 - Produces (in `crate::slices::db`):
   `pub fn open_for_server(path: &Path, backup_dir: &Path, day: &str) -> Result<Store, StoreError>` (when
   `0 < user_version < SCHEMA_VERSION`, writes `backup_dir/workout-pre-v<SCHEMA_VERSION>-<day>.db`, 0600, before the
-  first migration; `is_backup_name` does not match it);
+  first migration, as `backup_once` writes (a stale `.tmp` removed, `VACUUM INTO` the `.tmp`, renamed over);
+  `is_backup_name` does not match it);
   `pub fn downgrade(path: &Path, to: i64) -> Result<(), StoreError>` (only `to == 2` from version 3: one transaction
-  `DROP TABLE mcp_tokens; PRAGMA user_version = 2`; anything else is `StoreError::Migration` with the versions).
+  running `include_str!("../../../migrations/0003_mcp_tokens.down.sql")` (`DROP TABLE mcp_tokens;`) and
+  `PRAGMA user_version = 2`, so no table name is in a Rust string; anything else is `StoreError::Migration` with the
+  versions).
   `main`: `workoutd --downgrade-to 2` runs `downgrade` on `config.db_path()`, prints one line, exits 0 (1 on error)
   without serving.
 - Produces (in `crate::slices::mcp_access`): `pub struct McpAccess`; `pub fn new(db: Arc<Store>, clock: Arc<dyn Clock>) -> McpAccess`;
@@ -124,15 +135,17 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
   `downgrade(path, 2)` → `user_version` 2, no `mcp_tokens`, every other row equal); `downgrade_refuses_other_versions`
   (from 2, to 1, to 3 → errors, nothing changed); `a_migration_is_preceded_by_a_copy` (a version-2 file opened with
   `open_for_server` → `workout-pre-v3-<day>.db` exists, is at version 2 and holds the same records; a new empty file
-  makes no copy; `prune` leaves the copy). In `tests/store_open.rs`: `a_version_2_database_opens_as_3`. In
+  makes no copy; `prune` leaves the copy); `a_second_upgrade_on_one_day_replaces_the_copy` (upgrade, downgrade,
+  upgrade on one day → the server opens, one copy, at version 2). In `tests/store_open.rs`: `a_version_2_database_opens_as_3`. In
   `tests/backup.rs`: `using_a_token_alone_makes_no_new_backup`, `a_new_token_makes_a_new_backup`.
 - [ ] **Step 2: Run** `cargo test --locked --lib slices::mcp_access` and `--lib slices::db` → FAIL.
 - [ ] **Step 3: Implement.** Migration: `CREATE TABLE mcp_tokens (id INTEGER PRIMARY KEY, name TEXT NOT NULL,
   token_hash TEXT NOT NULL UNIQUE, created_at_ms INTEGER NOT NULL, last_used_ms INTEGER, revoked_at_ms INTEGER);`
   The count and the insert under one lock with `who.is_live`. Token: prefix + `random_hex(32)`. README "Restore"
-  starts with: to go back to an older server, stop it and run
-  `docker compose -f server/compose.yaml run --rm --no-deps workoutd --downgrade-to 2`, then start the older image; a
-  restore is for a damaged file only (it loses what was synced since the copy).
+  starts with the way back to an older server, in this order: stop; `docker compose -f server/compose.yaml run --rm
+  --no-deps workoutd --downgrade-to 2` with the current image; `server/tools/docker-build.sh` at the older commit;
+  `docker compose -f server/compose.yaml up -d`. A restore is for a damaged file only (it loses what was synced since
+  the copy).
 - [ ] **Step 4: Run** `--lib slices::mcp_access`, `--lib slices::db`; `--test` `store_open`, `backup`,
   `slice_boundaries`; `--no-run`; clippy; fmt → PASS.
 - [ ] **Step 5: Commit** `feat(server): MCP tokens, a copy before every migration, and the downgrade to 2`.
@@ -177,7 +190,8 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
   `pub struct ContentFault { pub code: &'static str /* "bad_text" | "bad_value" */, pub field: String }`; `edit` turns
   it into `WriteError::Invalid(Invalid { status: 422, code, index: Some(i), field: Some(field), .. })`, checked after
   `bad_set` and before `bad_base`. The rules are the spec's "Content rules of the records owner"; a top-level key
-  equal to the stored version's is not checked; `push` never calls it (Q6, the default lives in `push`'s doc comment).
+  equal to the stored version's is not checked, a two-key rule runs when either key changed, an absent key is not
+  checked; `push` never calls it (Q6, the default lives in `push`'s doc comment).
 
 - [ ] **Step 1: Confirm the limits.** Read `server/web/src/app/pages/exercises/exerciseDraft.ts`,
   `routines/routineDraft.ts`, `server/web/src/model/routineRules.ts`, `server/web/src/model/records.ts` and the
@@ -186,7 +200,10 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
   before coding.
 - [ ] **Step 2: Write tests** in `slices/records/model.rs`: `every_seed_record_passes` (all 23 of `seed.json`);
   `a_control_character_anywhere_is_bad_text` (`"Bench\u{0000}"` as `name`; a `\u{001b}` inside a routine item's
-  unknown key; a `\t` in a trigger's `label` → `bad_text` with that top-level `field`); `a_newline_only_in_how`;
+  unknown key; a `\t` in a trigger's `label` → `bad_text` with that top-level `field`); `newlines_only_in_how_and_note` (`\n` in an exercise's `how` and `note` and a routine's `note` passes; in a
+  `name` it is `bad_text`); `a_two_key_rule_runs_when_either_key_changed` (only `primary` changed to a group in the
+  stored `secondary` → `bad_value` `primary`; only `items` changed to drop the variant block while `variants` stays →
+  `bad_value` `items`); `an_absent_key_is_not_checked` (an exercise without `sets` passes);
   `exercise_limits` (41-byte `name`, 6-letter `short`, 161-byte `note`, unknown group, `primary` in `secondary`, a
   repeated `secondary`, `sets` 11, `reps` 0, `rest_s` 601, `dumbbells` 0, `weight_g` 500001 → `bad_value`);
   `routine_limits` (two variant blocks, variants without a block, 51 items, an item `sets` 0, an `exercise_id` not 32
@@ -234,7 +251,9 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
   Codes: `bad_request_id`, `bad_set` (weight 0–500000, reps 0–100), `bad_day` (absent when a session starts, not
   `YYYY-MM-DD`, more than one day from the server's UTC date (Q5, the constant `DAY_SLACK = 1` in `model.rs`), or not
   the running session's day when joining), `bad_exercise`, `bad_routine`, `bad_variant`, `bad_kind`, `bad_limit`,
-  `already_hidden`.
+  `already_hidden`, `request_id_used` (the derived id is stored but the record does not match the call, or the call
+  comes more than `RETRY_WINDOW_MS = 900_000` after its `changed_at_ms`; detail "this request_id already made <id> at
+  <time>; send a new one").
 
 - [ ] **Step 1: Write the pure tests in `model.rs`**, ported from `server/web/src/model/summary.test.ts`
   (`runningSession`) and `session.test.ts` (`planLogSet`): no counted set → none; newest counted set 119 min old with
@@ -245,7 +264,9 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
   `log_set_starts_then_joins_a_session` (first `started_session` true, second false, same `session_id`, `set_no` 1
   then 2, the joined call's `variant` ignored); `log_set_checks_its_input` (each code);
   `a_retried_log_set_stores_one_set` (the same `request_id` twice → the second `repeated: true`, same ids,
-  `records.count()` up by 2 only once, session included); `two_log_sets_at_once_start_one_session` (two threads, two
+  `records.count()` up by 2 only once, session included); `a_reused_request_id_with_other_numbers_is_refused` (the
+  same `request_id`, other `reps` → `request_id_used`, nothing stored); `a_request_id_reused_after_the_window_is_refused`
+  (the same call 16 min later by the test clock → `request_id_used`); `correct_set_with_a_used_request_id_on_another_set_is_refused`; `two_log_sets_at_once_start_one_session` (two threads, two
   `request_id`s: one session, two sets); `correct_set_keeps_the_old_sets_keys` (an old set with `"x_extra": 1`: the new
   set has it, `corrects` the old id, same session, exercise, `set_no`, `logged_at_ms`; the old one hidden);
   `correct_set_on_a_stale_base_is_stale`; `set_hidden_shows_again`; `a_write_after_the_token_was_removed_stores_nothing`;
@@ -253,8 +274,8 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
   `sessions_are_newest_first_and_mark_the_running_one`.
 - [ ] **Step 3: Run** `cargo test --locked --lib slices::training` → FAIL.
 - [ ] **Step 4: Implement.** Views: one `all_of_kinds` call, parsed leniently as the web's `parseRecord`. Commands:
-  pure input checks, then `records.edit(who, plan)`; the plan reads the derived ids first (a stored one → return it
-  with `repeated: true` and no writes), then checks references through `RecordsView`, then returns the writes
+  pure input checks, then `records.edit(who, plan)`; the plan reads the derived ids first (a stored one that matches the call within
+  the window → return it with `repeated: true` and no writes; one that does not → `request_id_used`), then checks references through `RecordsView`, then returns the writes
   (`logged_at_ms`, `started_at_ms` = the clock's now). `Refusal { code, detail }` carries the codes back.
 - [ ] **Step 5: Run** `--lib slices::training`, `--test slice_boundaries`, `--no-run`, clippy, fmt → PASS.
 - [ ] **Step 6: Commit** `feat(server): training views and set commands, retry-safe, written through records`.
@@ -279,6 +300,7 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
   limits are not checked here: the records owner's content rules (Task 4) refuse them, and the MCP tool error carries
   their `field`.
 - [ ] **Step 1: Write tests:** `save_exercise_makes_a_new_one_with_defaults`; `a_retried_new_exercise_is_made_once`;
+  `a_reused_request_id_for_another_exercise_is_refused` (other `name` → `request_id_used`);
   `save_exercise_patches_and_keeps_unknown_keys`; `save_exercise_bad_text_comes_from_the_records_owner`
   (`"Bench\u{0000}"` → `Write(Invalid { code: "bad_text", field: Some("name") .. })`);
   `save_routine_checks_items` (unknown exercise → `bad_exercise`; empty variants dropped);
@@ -294,16 +316,16 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
 
 **Files:**
 - Create: `server/src/mcp/{mod.rs, rpc.rs, era.rs}`, `server/tests/mcp_transport.rs`
-- Modify: `server/src/lib.rs` (`pub mod mcp`), `server/src/api/mod.rs` (builds `McpState`, merges
-  `mcp::routes(state)`), `server/src/api/web.rs` (`/.well-known/` GET → JSON 404), `protocol/README.md` (the "MCP
+- Modify: `server/src/lib.rs` (`pub mod mcp`), `server/src/api/mod.rs` (builds `McpState`, mounts
+  `.route_service("/mcp", mcp::routes(state))` before the `server_time` layer), `server/src/api/web.rs` (`/.well-known/` GET → JSON 404), `protocol/README.md` (the "MCP
   endpoint" section, not Endpoints rows; R32's exception), `server/tests/web.rs`, `server/tests/boundaries/mod.rs`
   (adapter `mcp` = `src/mcp/`; `ALLOWED`: `mcp` → `mcp_access`, `training`, `stats`)
 
 **Interfaces:**
 - Consumes: `McpAccess::authenticate`, `McpAuth` (Task 2).
 - Produces: `pub struct McpState { pub access: Arc<McpAccess>, pub training: Arc<Training>, pub stats: Arc<Stats> }`;
-  `pub fn routes(state: McpState) -> Router` (POST handler, GET and DELETE 405, `DefaultBodyLimit::max(65536)`,
-  `.with_state(state)`); in `rpc.rs`: `pub const MODERN: &str = "2026-07-28"; pub const LEGACY: [&str; 2] =
+  `pub fn routes(state: McpState) -> Router` (POST handler; GET and DELETE 405 and a method-not-allowed fallback in
+  the API's error shape; `DefaultBodyLimit::max(65536)`; `.with_state(state)`); in `rpc.rs`: `pub const MODERN: &str = "2026-07-28"; pub const LEGACY: [&str; 2] =
   ["2025-11-25", "2025-06-18"];` `pub fn parse(body: &[u8]) -> Result<Message, RpcFault>`,
   `pub enum Message { Request { id: Value, method: String, params: Map<String, Value> }, Notification { method: String } }`,
   `pub fn decode_header_value(v: &str) -> Option<String>` (plain ASCII, or the `=?base64?…?=` sentinel, standard
@@ -315,14 +337,15 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
   `a_missing_or_different_header_is_32020` (no `Mcp-Method`; `Mcp-Name: other` on `tools/call`; a protocol header
   unlike `_meta`'s → 400, `-32020`); `a_base64_name_header_is_decoded`; `an_unknown_version_is_32022`
   (`data.supported`, `data.requested`); `an_unknown_method_is_404` (`ping`, `initialize` with modern `_meta`,
-  `resources/list` → 404, `-32601`); legacy — `initialize_answers_a_known_version` (`2025-06-18` echoed; `1999-01-01`
+  `resources/list` → 404, `-32601`); `a_missing_required_meta_key_is_400` (no `clientCapabilities`, the schema's
+  error from Task 1); legacy — `initialize_answers_a_known_version` (`2025-06-18` echoed; `1999-01-01`
   → `2025-11-25`; `capabilities.tools.listChanged` false; no `Mcp-Session-Id`); `a_legacy_call_without_the_header_is_400`
-  (`-32022`); `a_2025_03_26_header_is_400`; `initialized_notification_is_202`; `ping_is_an_empty_result`;
+  (`-32022`); `a_2025_03_26_header_is_400`; `initialized_notification_is_202` (also without `MCP-Protocol-Version`); `ping_is_an_empty_result`;
   `an_unknown_legacy_method_is_200_32601`; both —
   `only_an_mcp_token_opens_mcp` (none, a device token, a web cookie, a removed MCP token → 401 with
   `WWW-Authenticate: Bearer`; `bearer sibyl_mcp_…` lower case passes); `another_origin_is_refused` (any `Origin`, the
   server's own included → 403; none passes); `a_batch_a_null_id_no_jsonrpc_or_array_params_is_32600`;
-  `not_json_is_32700_with_a_null_id`; `get_and_delete_are_405`; `a_text_body_is_415_and_over_64_kib_413`. In
+  `not_json_is_32700_with_a_null_id`; `get_and_delete_are_405`; `mcp_replies_carry_the_server_time`; `a_text_body_is_415_and_over_64_kib_413`. In
   `server/tests/web.rs`: `well_known_paths_are_json_404` (`/.well-known/oauth-protected-resource`,
   `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server` → 404 JSON `not_found`).
 - [ ] **Step 2: Run** `cargo test --locked --test mcp_transport` → FAIL.
@@ -437,14 +460,20 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
 
 - [ ] **Step 1: Run a test server** from this branch's build on a spare port with a temporary data folder, never
   8787 or the compose volume: `WORKOUT_DATA_DIR=$(mktemp -d) WORKOUT_LISTEN=127.0.0.1:18795 cargo run --locked
-  --release` (in `server/`; release build through the test queue if the load is high). Make the first account with
-  its setup token, then a token in Settings (Playwright or curl with the cookie).
-- [ ] **Step 2: Connect Claude Code:** `claude mcp add --transport http workout-test http://127.0.0.1:18795/mcp
-  --header "Authorization: Bearer <token>"`; `claude mcp list` shows it connected; one `list_exercises` call answers
-  with the 15 exercises; one `log_set` stores a set (seen with `GET /api/v1/changes`).
-- [ ] **Step 3: Remove the token** in Settings; the next call shows unauthorized (not an OAuth or HTML error).
-- [ ] **Step 4: Clean up:** `claude mcp remove workout-test`; stop the server; delete its temp folder. Record the
-  client version and era in `docs/features/mcp.md`; commit `docs: MCP checked with Claude Code`.
+  --release` (in `server/`; the release build through the test queue if the load is high). Make the first account
+  with its setup token, then a token (curl with the cookie on `POST /api/v1/mcp-tokens`).
+- [ ] **Step 2: A one-off Claude Code run that writes no configuration.** Write the token into a temp file in the
+  session's scratch folder: `{"mcpServers":{"workout-test":{"type":"http","url":"http://127.0.0.1:18795/mcp",
+  "headers":{"Authorization":"Bearer <token>"}}}}`. Run `claude -p --strict-mcp-config --mcp-config <that file>
+  --allowedTools "mcp__workout-test__list_exercises,mcp__workout-test__log_set" "List my exercises, then log one set
+  of Bench press, 20 kg x 8, request id check-1, today <YYYY-MM-DD>."` and keep its output. Expected: the 15
+  exercises, and one set stored (seen with `GET /api/v1/changes` as the account). Never `claude mcp add`: it would
+  write the owner's `~/.claude.json`.
+- [ ] **Step 3: Remove the token** (`DELETE /api/v1/mcp-tokens/{id}`); the same run again shows unauthorized, not an
+  OAuth or HTML error.
+- [ ] **Step 4: Clean up:** stop the server; delete its temp folder and the config file. Record the client version
+  (`claude --version`), the era the server logged, and the date in `docs/features/mcp.md`; commit `docs: MCP checked
+  with Claude Code`.
 
 ### Task 14: Docs and the merge check
 
@@ -456,6 +485,7 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
 - [ ] **Step 2: The full merge check** through the shared test queue, plan 1's Task 11 command with label
   `mcp-endpoint-merge`. Expected: all pass, `smoke.sh` includes the MCP steps.
 - [ ] **Step 3: Deploy note for the orchestrator:** the database goes to version 3; on the first start the server
-  writes `backup/workout-pre-v3-<day>.db`. To go back: stop, `docker compose -f server/compose.yaml run --rm --no-deps
-  workoutd --downgrade-to 2`, start the older image (no set lost). Report for the merge; never merge or push from the
+  writes `backup/workout-pre-v3-<day>.db`. To go back, in this order: stop; `docker compose -f server/compose.yaml run
+  --rm --no-deps workoutd --downgrade-to 2` with the current image; `server/tools/docker-build.sh` at the older
+  commit; `docker compose -f server/compose.yaml up -d` (no set lost). Report for the merge; never merge or push from the
   worker.

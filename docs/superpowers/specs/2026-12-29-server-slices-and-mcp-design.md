@@ -1,7 +1,7 @@
 # Server feature slices with owners, then a read-write MCP endpoint
 
-Status: design, revised after the expert review (`.superpowers/reviews/2026-12-29-expert-review.md`, "ready after
-fixes"; every finding is answered in "Review findings" at the end). Plans:
+Status: design, revised after the expert review and its re-review (`.superpowers/reviews/2026-12-29-expert-review.md`;
+every finding is answered in "Review findings" at the end). Plans:
 `docs/superpowers/plans/2026-12-29-server-slices.md` (first, on its own), then
 `docs/superpowers/plans/2026-12-29-mcp-endpoint.md`.
 
@@ -143,8 +143,9 @@ returns the slice's own error enum; adapters map it (HTTP: `ApiError`; MCP: a to
 `Credential` (in `slices/db`) is sealed: `pub trait Credential: sealed::Sealed`, with `sealed` visible only inside
 `crate::slices`, so no adapter can implement it. Methods: `fn is_live(&self, r: &Reader<'_>, now_ms: i64) ->
 Result<bool, StoreError>` (a web session also checks its expiry, as `require_session` does today) and
-`fn id_scope(&self) -> String` (`web:<account_id>`, `device:<id>`, `mcp:<token_id>`; plan 2 derives retry-safe record
-ids from it). The implementations (`accounts::WebSession`, `accounts::SessionHash`, `devices::DeviceAuth`,
+`fn id_scope(&self) -> String` (`web:<account_id>`, `device:<id>`, `mcp:<token_id>`, and for `SessionHash`, which
+only checks a pairing code and never writes, `web-session:<first 16 hex of the hash>`; plan 2 derives retry-safe
+record ids from it). The implementations (`accounts::WebSession`, `accounts::SessionHash`, `devices::DeviceAuth`,
 `mcp_access::McpAuth`) have private fields with getters and `pub(in crate::slices)` constructors: only their slice's
 `authenticate` makes one. Tests build them through seams.
 
@@ -169,7 +170,10 @@ kernel:    names no slice and no adapter
 credential decides whether it is still live, inside the records lock.
 
 The MCP adapter's reach is fixed by the compiler: `mcp::routes(state: McpState) -> Router` calls `.with_state(state)`
-inside `src/mcp/`, and `api::router` merges that finished router. `McpState { access, training, stats }` is built in
+inside `src/mcp/` (its own `post`, `GET`/`DELETE` 405 and method-not-allowed fallback in the API's error shape, its
+own 64 KiB body limit), and `api::router` mounts it with `.route_service("/mcp", mcp::routes(state))` before the
+`server_time` layer, so `/mcp` replies carry `x-server-time-ms` like every route (a `Router<()>` cannot be
+`merge`d into a `Router<AppState>`). `McpState { access, training, stats }` is built in
 `api/mod.rs`; nothing in `src/mcp/` can name `AppState` or extract it.
 
 `server/tests/slice_boundaries.rs` reads every `.rs` file under `server/src/` and the migrations, and fails on:
@@ -184,14 +188,18 @@ inside `src/mcp/`, and `api::router` merges that finished router. `McpState { ac
    `ha_options` → `home_assistant`; `mcp_tokens` → `mcp_access`). The one exception, noted beside it in the test:
    `slices/db/backup.rs` may read every table and writes none (`SELECT` only; its digest builds its SQL from
    `sqlite_schema`, and its own `DELETE FROM meta` on a copy names `db`'s own table). A table added later gets its
-   bookkeeping columns into `BOOKKEEPING_COLUMNS` in the same task (plan 2: `mcp_tokens.last_used_ms`);
-4. a string literal that starts (after whitespace) with `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `REPLACE`, `WITH`,
+   bookkeeping columns into `BOOKKEEPING_COLUMNS` in the same task (plan 2: `mcp_tokens.last_used_ms`). The downgrade
+   (plan 2) names no table in Rust: it runs `migrations/0003_mcp_tokens.down.sql` through `include_str!`. The keywords
+   match in upper case followed by whitespace, as all of the server's SQL is written, so a literal such as
+   `"updated_at_ms"` or `"create_entry"` is not SQL;
+4. a string literal that starts (after whitespace) with the upper-case keyword and whitespace: `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `REPLACE`, `WITH`,
    `CREATE`, `DROP`, `ALTER`, `PRAGMA`, `VACUUM`, `BEGIN` outside `slices/db/**` and `slices/*/store.rs`, and
    `rusqlite` named outside those files (so `lock().execute(…)` in a slice's `mod.rs` fails too);
 5. `pub mod store` or `pub mod model` in a slice's `mod.rs`;
 6. `seams` named anywhere in `server/src/` outside the slice that defines it;
 7. a table in `migrations/` with no owner in the test's map;
-8. `crate::api` or `AppState` named in `src/mcp/` or in any slice, and any slice or adapter named in the kernel.
+8. `crate::api`, `crate::mcp`, `crate::config` or `AppState` named in `src/mcp/` (`crate::mcp` aside) or in any
+   slice, and any slice or adapter named in the kernel (`src/lib.rs`, which declares the modules, is exempt).
 
 Comments and doc comments are stripped before rules 1, 2 and 8; rules 3 and 4 read only string literals. Each rule
 has its own passing and failing text fixture, as `server/web/scripts/check-layers.test.ts` does for the web app.
@@ -207,8 +215,9 @@ need more move into the slice as unit tests.
 
 - One `Mutex<Connection>` in `db::Store`. `Store::lock()` is `pub(in crate::slices)`: adapters cannot take it
   (compile error). The guard is not `Send`, so a guard held across an `.await` in a handler does not compile (R29).
-- **No second lock on one thread.** `lock()` sets a thread-local "held" flag and panics with "store lock taken twice
-  on one thread" when it is already set; the guard clears it on drop. An `edit` plan or a `Credential::is_live` runs
+- **No second lock on one thread.** `lock()` keeps a thread-local list of the stores (their addresses) this thread
+  holds and panics with "store lock taken twice on one thread" when it already holds this one; the guard removes it
+  on drop. Two different stores on one thread (a test with two databases) pass. An `edit` plan or a `Credential::is_live` runs
   under the lock and gets only a `Reader`/`RecordsView`: calling an entry point from there panics in the first test
   that does it, never deadlocks in production.
 - **Lock order, everywhere** (also written at the top of `slices/db/mod.rs`): Home Assistant's `pending` login slot →
@@ -232,10 +241,14 @@ need more move into the slice as unit tests.
 
 `slices/records/model.rs` `check_content(kind, data, stored: Option<&Value>) -> Result<(), ContentFault>`, run by
 `edit` for every web and MCP write (never for a board push, Q6). A top-level key whose value equals the stored
-version's is not checked, so a record stored before the rules (by the board or the seed) stays editable.
+version's is not checked, so a record stored before the rules (by the board or the seed) stays editable; a rule
+between two keys (`primary`/`secondary`, `items`/`variants`) runs when either of them changed. An absent key is not
+checked, as today: the web and the board may leave any key out.
 
 - Every kind, every string at any depth under a checked key: no control character (`char::is_control`), except
-  `\n` in an exercise's `how`.
+  `\n` in an exercise's `how` and in the `note` of an exercise or a routine (both are text areas on the web; the
+  board takes the note as text, shows it as a paragraph in the how-to layer and as one line on the edit row:
+  `exercise_record.cpp`, `how_to_layer.cpp`, `exercise_edit_page.cpp` `to_one_line`).
 - `exercise`: `name` text 1–40 bytes; `short` null or ≤ 5 characters; `note` ≤ 160 bytes; `how` as today (`bad_how`);
   `primary` null or a muscle group key; `secondary` distinct keys without `primary`; `equipment` one of the four;
   `dumbbells` null or 1–10; `weight_g` 0–500000; `sets` 1–10; `reps` 1–100; `rest_s` 0–600; `picture_upload`,
@@ -262,6 +275,8 @@ open with `initialize`. `POST /mcp` serves both, decided per request (the spec's
   - Headers: `MCP-Protocol-Version` equal to that version, `Mcp-Method` equal to `method`, and for `tools/call`
     `Mcp-Name` equal to `params.name` (after decoding the `=?base64?…?=` form, with a small decoder in `rpc.rs`; no
     crate). Missing or different: `400`, JSON-RPC `-32020` (HeaderMismatch).
+  - `_meta` lacks another key the 2026-07-28 schema requires (`io.modelcontextprotocol/clientCapabilities`; plan 2
+    Task 1 reads the schema's list and its error code): `400` with that error.
   - A version other than `2026-07-28`: `400`, `-32022`, `data: {"supported": ["2026-07-28", "2025-11-25",
     "2025-06-18"], "requested": <v>}`.
   - Methods `server/discover`, `tools/list`, `tools/call`; anything else (`ping`, `initialize`, `resources/list` …):
@@ -274,7 +289,9 @@ open with `initialize`. `POST /mcp` serves both, decided per request (the spec's
   - `initialize`: answers `params.protocolVersion` when it is `2025-11-25` or `2025-06-18`, else `2025-11-25`;
     `capabilities: {"tools": {"listChanged": false}}`, `serverInfo`, `instructions`. No header needed on it.
   - Every other legacy request needs `MCP-Protocol-Version` `2025-11-25` or `2025-06-18`; missing or other is `400`
-    with `-32022` and the same `data` (so a dual-era client learns the modern version too).
+    with `-32022` and the same `data` (so a dual-era client learns the modern version too). This departs on purpose
+    from both legacy revisions' "SHOULD assume 2025-03-26" when the header is missing: 2025-03-26 is not served.
+    A legacy notification (`notifications/initialized`) gets `202` whatever its header.
   - Methods `notifications/initialized` (202), `ping` (`{}`), `tools/list`, `tools/call`; another method is HTTP 200
     with `-32601`. No `Mcp-Session-Id` is ever sent.
 - **Both eras:**
@@ -290,8 +307,9 @@ open with `initialize`. `POST /mcp` serves both, decided per request (the spec's
     and the same JSON as one text item.
   - `tools/list` returns the tools in one fixed order, each with `annotations` (below).
   - `instructions`: "Ids are 32 hex characters. Weights are grams. Read a record before you change it and pass its
-    change_no as base_change_no. Make a new request_id for every new set, exercise or routine, and send the same one
-    again when you retry a call. A session starts with its first logged set and ends two hours after its last; there
+    change_no as base_change_no. Make a request_id that is unique for every new set, exercise or routine (for example
+    the date, the time and the exercise), and send the same one again only when you retry the same call within 15
+    minutes. A session starts with its first logged set and ends two hours after its last; there
     is no start or end."
 - `GET /.well-known/<anything>` answers JSON `404 not_found` (one exception to R32's "every non-`/api` GET serves the
   web page"), so a client's OAuth discovery after a `401` gets a plain "not found" instead of the web page's HTML.
@@ -349,9 +367,13 @@ Every record a tool returns carries its `id` and `change_no`; every write that c
 
 **Retry-safe creates.** `request_id` is 1–64 characters of `[A-Za-z0-9_-]`. A record a call creates gets the id
 `sha256("<tool>/<what>\n" + who.id_scope() + "\n" + request_id)[..32]` (`log_set/set`, `log_set/session`,
-`correct_set/set`, `save_exercise/exercise`, `save_routine/routine`). The plan first reads that id: when it is
-stored, the call answers with the stored record and `repeated: true` and writes nothing. A retried call after a lost
-reply or a broken stream therefore stores once, as the web's client-made ids do.
+`correct_set/set`, `save_exercise/exercise`, `save_routine/routine`). The plan first reads that id. When it is stored,
+the call is a repeat only if the stored record matches it (`log_set`: `exercise_id`, `weight_g`, `reps`;
+`correct_set`: `corrects` is the given `set_id` and the numbers are the same; `save_*`: every given field equals the
+stored one) and the call comes within `RETRY_WINDOW_MS` = 15 min of the stored record's `changed_at_ms`: then it
+answers with the stored record and `repeated: true` and writes nothing. Otherwise it fails with `request_id_used`
+("this request_id already made <id> at <time>; send a new one"), so a request id reused next week never swallows a
+new set. A retried call after a lost reply or a broken stream therefore stores once, as the web's client-made ids do.
 
 The rules `training` adds (the records owner's content rules apply after them, to every write):
 
@@ -404,13 +426,17 @@ caw-ux-review before it is built; new words go into `docs/GLOSSARY.md` ("MCP end
 
 - Before running any migration on a database that already has a schema (`0 < user_version < SCHEMA_VERSION`),
   `Store::open_for_server` writes a whole copy to `<data>/backup/workout-pre-v<N>-<YYYY-MM-DD>.db` (N the target
-  version; 0600). That name is not a daily backup's, so `prune` never removes it and the daily skip never compares
-  against it.
-- Rollback without losing anything: `workoutd --downgrade-to 2` on the stopped container
-  (`docker compose -f server/compose.yaml run --rm --no-deps workoutd --downgrade-to 2`), then start the older image.
-  It refuses unless the database is at version 3, then in one transaction runs `DROP TABLE mcp_tokens; PRAGMA
-  user_version = 2`. Migration 3 only adds that table, so every record, set and account stays. Restoring a backup
-  stays only for a damaged file (a backup can be a day old, and sets the board sent since are gone from its journal).
+  version; 0600), written as `backup_once` writes (a stale `.tmp` removed, `VACUUM INTO` the `.tmp`, then renamed
+  over), so a second upgrade on one day (after a test of the rollback) replaces it. That name is not a daily
+  backup's, so `prune` never removes it and the daily skip never compares against it.
+- Rollback without losing anything: `workoutd --downgrade-to 2` on the stopped container. It refuses unless the
+  database is at version 3, then in one transaction runs `migrations/0003_mcp_tokens.down.sql` (`DROP TABLE
+  mcp_tokens;`, read with `include_str!`) and `PRAGMA user_version = 2`. Migration 3 only adds that table, so every
+  record, set and account stays. The order, since compose runs one tag (`sibyl-workoutd:local`): stop;
+  `docker compose -f server/compose.yaml run --rm --no-deps workoutd --downgrade-to 2` with the current image;
+  `server/tools/docker-build.sh` at the older commit; `docker compose -f server/compose.yaml up -d`. Restoring a
+  backup stays only for a damaged file (a backup can be a day old, and sets the board sent since are gone from its
+  journal).
 
 ## Migration steps
 
@@ -431,6 +457,7 @@ mockup and its review; the Settings card; e2e; a real `claude mcp add` against a
   commit per behaviour-neutral edit.
 - **Tests that inject races lose their hooks.** Seams, or the test moves into the slice; each listed in its task.
 - **A re-entrant lock deadlocks only in production.** The thread-local guard panics in the first test instead.
+- **A reused request id swallows a set.** A repeat needs the same content within 15 minutes; else `request_id_used`.
 - **The content rules refuse a web save that used to pass.** Only changed keys are checked; the limits are the web
   editors'; the seed passes; the web e2e saves every page once.
 - **MCP spec drift.** Both eras are served; plan 2's first task reads the spec again and records any change.
@@ -463,3 +490,14 @@ mockup and its review; the Settings card; e2e; a real `claude mcp add` against a
 | 21 | Hardening | Fixed: `no-store`, 64 KiB, case-insensitive `Bearer`, the `text/plain` test |
 | 22 | Tool metadata | Fixed: annotations, fixed order |
 | 23 | Contract guard vs `/mcp`; Review Focus | Fixed: `/mcp` in its own README section; both Review Focus lists extended |
+| R1 | Reused `request_id` silently logs nothing | Fixed: a repeat needs matching content within `RETRY_WINDOW_MS` (15 min), else `request_id_used`; instructions ask for unique ids; plan 2 Tasks 5, 6 |
+| R2 | `\n` refused in multi-line notes | Fixed: `\n` allowed in exercise and routine `note`; the board codec was checked (it takes the note as text, a paragraph in the how-to layer, one line on the edit row) |
+| R3 | Downgrade SQL in `slices/db` breaks rule 3 | Fixed: `migrations/0003_mcp_tokens.down.sql` through `include_str!`; no table name in a Rust string |
+| R4 | Cross-field rules and absent keys | Fixed: a two-key rule runs when either key changed; an absent key is not checked; tests |
+| R5 | Double-lock guard per thread, not per store | Fixed: a per-thread list of held stores; two stores on one thread pass |
+| R6 | Rule 4 keyword matching; rule 8 reach | Fixed: upper-case keyword plus whitespace (rules 3 and 4); rule 8 adds `crate::config`, `crate::mcp`; `src/lib.rs` exempt; `"updated_at_ms"` fixture |
+| R7 | Legacy notifications, the 2025-03-26 departure, required `_meta` | Fixed: legacy notifications 202 whatever the header; the departure written down; missing required `_meta` keys are 400 (Task 1 reads the schema) |
+| R8 | Pre-migration copy on a second upgrade; rollback order | Fixed: written via `.tmp` and rename; test; the stop, downgrade, rebuild, up order written |
+| R9 | Task 13 writes the owner's Claude Code config | Fixed: a one-off `claude -p --strict-mcp-config --mcp-config <temp file>` run; no `mcp add`, `list` or `remove` |
+| R10 | A `Router<()>` cannot be merged | Fixed: `.route_service("/mcp", mcp::routes(state))` before the `server_time` layer; 405s and body limit inside the MCP router |
+| R11 | `SessionHash` has no `id_scope` | Fixed: `web-session:<first 16 hex of the hash>` (it never writes) |

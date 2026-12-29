@@ -142,15 +142,19 @@ transactions", "Migration steps").
   `records/mod.rs`; `format!("SELECT {} FROM {}", a, b)` in `stats/mod.rs`; `use rusqlite::Connection` in
   `records/mod.rs`; all fail; the same in `records/store.rs` and `db/mod.rs` pass);
   `rule5_refuses_a_public_store_module`; `rule6_refuses_seams_in_src`; `rule7_refuses_a_table_without_an_owner`;
-  `rule8_refuses_appstate_and_api_in_slices_and_mcp_and_slices_in_the_kernel` (`AppState` in `src/mcp/tools.rs`;
-  `crate::api::` in a slice; `crate::slices::` in `src/day.rs`);
+  `rule4_lets_identifiers_that_start_like_sql_pass` (`"updated_at_ms"`, `"create_entry"`, `"Update the list"`
+  pass; `"UPDATE records SET"` fails);
+  `rule8_refuses_appstate_api_mcp_and_config_in_slices_and_slices_in_the_kernel` (`AppState` in `src/mcp/tools.rs`;
+  `crate::api::`, `crate::mcp::`, `crate::config::` in a slice; `crate::slices::` in `src/day.rs`; `src/lib.rs`
+  declaring `pub mod slices;` passes);
   `legacy_files_are_exempt_from_rules_1_to_4_and_8`.
 - [ ] **Step 3: Run** `cargo test --locked --test slice_boundaries` → FAIL to compile.
 - [ ] **Step 4: Implement `check`** with plain string scanning (no regex crate). A file's slice is the path segment
   after `src/slices/`; `src/api/`, `src/main.rs` and `src/config.rs` (the environment `main` reads; it names
   Home Assistant's login types) are the adapter `api`; `src/mcp/` the adapter `mcp`; anything else is
-  kernel. Rules 1, 2, 8 run on `strip_comments(text)`; rules 3, 4 on `string_literals(text)` (case-insensitive
-  keyword match, then the table name followed by a non-identifier character).
+  kernel. Rules 1, 2, 8 run on `strip_comments(text)`; rules 3, 4 on `string_literals(text)` (the keyword in upper case
+  followed by whitespace, as all of the server's SQL is written; for rule 3 then the table name followed by a
+  non-identifier character). `src/lib.rs` is exempt from the kernel part of rule 8.
 - [ ] **Step 5: Add `the_server_keeps_its_slice_boundaries`** (walks `server/src/**/*.rs` and
   `server/migrations/*.sql`; asserts `check` is empty) and `legacy_entries_name_existing_paths`. `LEGACY` starts as:
   `src/store/`, `src/api/`, `src/ha/`, `src/stats/`, `src/auth.rs`, `src/pairing.rs`, `src/seed.rs`,
@@ -174,8 +178,8 @@ transactions", "Migration steps").
     `pub fn lock(&self) -> Locked<'_>` (`pub` until Task 10, then `pub(in crate::slices)`), `pub fn db_id(&self)`,
     `pub fn server_writer(&self)`; `pub const SCHEMA_VERSION: i64 = 2`.
   - `pub struct Locked<'a>`: derefs to `Connection`; made by `lock()`, which panics with
-    `"store lock taken twice on one thread"` when this thread already holds one (a `thread_local!` `Cell<bool>`,
-    cleared in `Drop`). The change-number telling stays in `store::StoreGuard` until Task 4.
+    `"store lock taken twice on one thread"` when this thread already holds this store (a `thread_local!`
+    `RefCell<Vec<usize>>` of the held stores' addresses; the guard removes its own in `Drop`). The change-number telling stays in `store::StoreGuard` until Task 4.
   - `pub use error::StoreError;` (same variants as today).
   - The backup: `backup-changed`'s public functions keep their names; one taking a `&Connection` or a lock closure
     takes `&Store` instead and locks inside; `private_files`, `private_or_safe_dir`, `prune` stay `pub`.
@@ -191,7 +195,7 @@ transactions", "Migration steps").
 
 - [ ] **Step 1: Write unit tests in `slices/db/mod.rs`:** `lock_recovers_after_a_panic` (a thread panics holding
   `lock()`; the next `lock()` answers `SELECT 1`); `a_second_lock_on_one_thread_panics` (`#[should_panic(expected =
-  "store lock taken twice on one thread")]`); `two_threads_lock_in_turn` (no false alarm); `db_id_is_made_once`.
+  "store lock taken twice on one thread")]`); `two_threads_lock_in_turn` and `two_stores_on_one_thread_pass` (no false alarm); `db_id_is_made_once`.
 - [ ] **Step 2: Run** `cargo test --locked --lib slices::db` → FAIL (module missing).
 - [ ] **Step 3: Move** backup, `error.rs`, `stats/days.rs` with the path fixes that make it compile; run
   `cargo test --locked --no-run`; commit `refactor(server): move the backup, StoreError and Day out of the way of
@@ -303,7 +307,7 @@ transactions", "Migration steps").
     `session_hash() -> &str`, `expires_at_ms() -> i64`; made only by `authenticate`); implements `Credential`
     (`is_live`: the session row exists and `expires_at_ms > now_ms`; `id_scope`: `web:<account_id>`).
   - `pub struct SessionHash` (private; `pub(in crate::slices) fn new(hash: String)`), implements `Credential` (the
-    pairing code's session).
+    pairing code's session; it never writes, so `id_scope` is `web-session:<first 16 hex of the hash>`).
   - `pub struct Opened { pub token: String, pub username: String, pub expires_at_ms: i64 }`
   - `pub struct Accounts`; `pub fn new(db: Arc<Store>, clock: Arc<dyn Clock>, streams: Arc<Streams>,
      setup_token_env: Option<String>) -> Result<Accounts, StoreError>`; `pub fn setup_token_to_print(&self) -> Option<String>`;
