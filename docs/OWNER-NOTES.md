@@ -166,3 +166,11 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
 - 2026-12-29: "I want to have a database daily backup as well that should keep seven copies only if anything has
   actually changed the oldest one first". The daily backup is skipped when nothing changed since the newest backup,
   so seven copies are seven different states; the oldest is removed first.
+- 2026-12-29: "Allow to also stop the send test while it is still running" (SEND TEST on the speaker, board and web).
+- 2026-12-29: "allow to select multiple speakers as multi-select checkbox in the dropdown to select multiple alarm
+  speakers": the rest alarm on Home Assistant plays on every chosen alarm speaker (board and web).
+- 2026-12-29: "I want the music bar on the web version to display when you're inside a routine like how you already
+  show it even before a logged set on the board version": the web session page shows the media bar as soon as a
+  routine is open, before the first logged set, as the board does.
+- 2026-12-29: "The adjustment for placing "kg" in "weight (kg)" label should also reach the board": the board's weight
+  label reads "Weight (kg)" like the web's WEIGHT (KG).
