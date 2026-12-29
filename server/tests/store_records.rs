@@ -210,7 +210,7 @@ fn exclude_writer_still_advances_next() {
 }
 
 #[test]
-fn twoversions_in_one_batch_apply_in_order() {
+fn two_versions_in_one_batch_apply_in_order() {
     let own = owner();
     let x = hex_id(1);
     let b = batch(
@@ -228,7 +228,7 @@ fn twoversions_in_one_batch_apply_in_order() {
 }
 
 #[test]
-fn pulled_records_carry_change_nonot_seq() {
+fn pulled_records_carry_change_no_not_seq() {
     let own = owner();
     own.r.push(&three(W_A)).unwrap();
     let p = own.r.changes(0, 10, None).unwrap();
