@@ -153,3 +153,7 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
 - 2026-12-29: "idk if you need a specific one for the speaker one too, because the media player isn't the same as the
   speaker": the Speaker rest alarm and its SEND TEST play on an Alarm speaker of their own (Rest alarm on Home
   Assistant page, the web's ALARM SPEAKER beside SPEAKER), defaulting to the media player.
+- 2026-12-29: "One home is fine and I'd like to add MCP"; "Make it read write". The server stays sized for one
+  home (single SQLite connection is fine). Add an MCP endpoint on the server, read and write, reached with its own
+  named, revocable token made in the web's Settings (not the web password, not the board's token; the assistant does
+  not pair). Writes go through the same rules as the web's edits (conflicts, never lose a set).
