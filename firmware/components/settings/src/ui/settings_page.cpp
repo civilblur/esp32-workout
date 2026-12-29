@@ -55,7 +55,9 @@ lv_obj_t* add_row(lv_obj_t* list, const SettingsRow& row) {
       lv_obj_set_height(value, ui_kit::size(Size::touch));  // the segments are touched over it
       std::vector<ui_kit::BilingualText> options;
       for (const std::string& option : row.options) options.push_back({option, {}});
-      return ui_kit::make_segmented(value, options, row.selected, row.on_select, {}, true);
+      lv_obj_t* segmented = ui_kit::make_segmented(value, options, row.selected, row.on_select, {}, true);
+      if (row.is_figures) ui_kit::set_segmented_figures(segmented);
+      return segmented;
     }
     case RowKind::link:
       break;

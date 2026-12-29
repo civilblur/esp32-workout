@@ -246,3 +246,6 @@ their turned order instead of letting LVGL redraw and turn their area.
 miss most of its frames turned.
 
 **Mistake it prevents:** a rotation setting that quietly halves the frame rate of the busiest screens.
+
+Here: the board allocates the extra frame on the first turn and logs `rotation N: full redraw X ms (turning Y ms)`
+(`docs/HARDWARE.md`, rotation); the setting is Settings → SCREEN → Screen rotation (`docs/features/display.md`).

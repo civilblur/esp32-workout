@@ -136,3 +136,6 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
 - 2026-12-28: "why shouldn't i be able to switch account?" (about the web's Home Assistant login when the server's
   WORKOUTD_HA_* settings are set): the web can log in to Home Assistant as another account even with the env login
   set; a web login wins, LOG OUT goes back to the env login, and the page says which one is in use.
+- 2026-12-28: "rotation of screen should be supported too, see how nerv os implemented it": Settings → SCREEN →
+  Screen rotation (0°, 90°, 180°, 270°; touch follows), from esp32-music-display's SCREEN ROTATION
+  (`docs/features/display.md` "Screen rotation", REQUIREMENTS A15).

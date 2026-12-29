@@ -57,6 +57,7 @@ class SettingsController {
   void write();
   void on_written(uint32_t edit, const shared::Result<void>& result);
   void set_theme(int32_t index);
+  void set_rotation(int32_t index);  // Screen rotation's segment index (display::kScreenRotationsDeg)
   void open_page(std::function<void()> open);
   void keep_scroll();
   // Notify action's or Media player's picker over the tab; a pick is written (HaSettingsController), the rows follow.
