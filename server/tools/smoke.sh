@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run the built image and walk the whole API once: setup, pair, push, pull, changes channel (if websocat is there),
-# stats, restart, backup, user.
+# stats, the MCP endpoint, restart, backup, user.
 # IMAGE names the image; by default the one docker-build.sh tagged for HEAD.
 # Uses only its own container and volume. Prints status lines only, never a token, cookie or pairing code (R48).
 set -euo pipefail
@@ -121,6 +121,33 @@ fi
 count=$(api -b "$tmp/cookies" "$base/api/v1/stats/training-days?range=4w&today=2026-12-24" |
   jq -r '.weeks[] | select(.start == "2026-12-21") | .count')
 expect "training days in the week of 12-21" "$count" 1
+
+# The MCP endpoint: a token made with the web session (kept in a header file, never on a command line), a modern
+# server/discover and tools/list, a legacy initialize; removed, it opens nothing.
+api -b "$tmp/cookies" -H 'content-type: application/json' --data '{"name":"smoke"}' \
+  "$base/api/v1/mcp-tokens" >"$tmp/mcp-token.json"
+jq -r '"authorization: Bearer " + .token' "$tmp/mcp-token.json" >"$tmp/mcp-header"
+mcp_id=$(jq -r .id "$tmp/mcp-token.json")
+modern_meta='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
+mcp() { # <method> <extra headers…>; the body comes on stdin
+  local method=$1
+  shift
+  curl -sS --max-time 10 -H @"$tmp/mcp-header" -H 'content-type: application/json' "$@" \
+    --data-binary @- "$base/mcp"
+}
+discover=$(mcp server/discover -H 'mcp-protocol-version: 2026-07-28' -H 'mcp-method: server/discover' \
+  <<<"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{$modern_meta}}")
+expect "mcp server/discover" "$(jq -r '.result.resultType + " " + .result.supportedVersions[0]' <<<"$discover")" \
+  "complete 2026-07-28"
+tools=$(mcp tools/list -H 'mcp-protocol-version: 2026-07-28' -H 'mcp-method: tools/list' \
+  <<<"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{$modern_meta}}")
+expect "mcp tools" "$(jq -r '.result.tools | length' <<<"$tools")" 12
+init=$(mcp initialize <<<'{"jsonrpc":"2.0","id":3,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}')
+expect "mcp initialize" "$(jq -r .result.protocolVersion <<<"$init")" 2025-06-18
+api -b "$tmp/cookies" -X DELETE "$base/api/v1/mcp-tokens/$mcp_id" >/dev/null
+gone=$(mcp ping -o /dev/null -w '%{http_code}' -H 'mcp-protocol-version: 2025-11-25' \
+  <<<'{"jsonrpc":"2.0","id":4,"method":"ping"}')
+expect "mcp after the token was removed" "$gone" 401
 
 docker restart "$name" >/dev/null
 wait_health

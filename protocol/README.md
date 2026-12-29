@@ -542,6 +542,63 @@ replies only, in both eras, decided per request:
   /mcp` are 405. `tools/call` of an unknown tool is 200 with `-32602`.
 - Logged per call: `mcp: <method or tool> by token <id>: ok|<code>`; never the arguments, never the token.
 
+### Tools
+
+`tools/list` gives these, in this order, each with `title`, `description`, an `inputSchema` (`additionalProperties:
+false`) and `annotations` (the reads `readOnlyHint: true`; the writes `readOnlyHint: false`, `destructiveHint: false`,
+`idempotentHint: true`). Every record a tool returns has its `id` and `change_no`; a change to a stored record takes
+`base_change_no` (0 for a new one). Weights in grams, days `YYYY-MM-DD`, times Unix ms.
+
+| Tool | Arguments | Result (`structuredContent`) |
+| --- | --- | --- |
+| `list_exercises` | `include_hidden?` (false) | `{"exercises":[{id, change_no, hidden, name, short, primary, secondary, equipment, dumbbells, weight_g, sets, reps, rest_s, note, how}]}` by name |
+| `list_routines` | `include_hidden?` | `{"routines":[{id, change_no, hidden, name, short, type, note, items:[{exercise_id, exercise_name, sets, reps, rest_s} \| {variant_block:true}], variants:[[…]]}], "rotation":{id, change_no, routine_ids}}` |
+| `list_sessions` | `from_day?`, `to_day?`, `limit?` (1–100, 20) | `{"sessions":[{id, change_no, hidden, day, started_at_ms, routine_id, routine_name, variant, set_count, running}]}` newest first (dated sessions, hidden ones marked) |
+| `get_session` | `session_id` | `{"session":{…}, "sets":[{id, change_no, hidden, exercise_id, exercise_name, set_no, weight_g, reps, logged_at_ms, corrects}]}` by `logged_at_ms` |
+| `get_settings` | none | `{"settings":{change_no, weekly_target, remind_after_days, heads_up_days, session_gap_min, rest_alarm, rest_alarm_stop_s}}` (read only) |
+| `get_stats` | `view` (`training_days`, `muscle_groups`, `exercises`, `exercise`), `range?` (12w), `today?`, `exercise_id?` | the matching `/api/v1/stats/*` reply |
+| `log_set` | `request_id`, `exercise_id`, `weight_g` (0–500000), `reps` (0–100), `day?`, `routine_id?`, `variant?` | `{"session_id","set_id","set_no","started_session","repeated","change_no"}` |
+| `correct_set` | `request_id`, `set_id`, `base_change_no`, `weight_g`, `reps` | `{"hidden_set_id","set_id","repeated","change_no"}` |
+| `set_hidden` | `kind` (`exercise`, `routine`, `session`, `set`), `id`, `hidden`, `base_change_no` | `{"id","hidden","change_no"}` |
+| `save_exercise` | `id` or `request_id`, `base_change_no`, any of `name, short, primary, secondary, equipment, dumbbells, weight_g, sets, reps, rest_s, note, how` | `{"id","repeated","change_no"}` |
+| `save_routine` | `id` or `request_id`, `base_change_no`, any of `name, short, type, note, items, variants` | `{"id","repeated","change_no"}` |
+| `save_rotation` | `routine_ids`, `base_change_no` | `{"id","change_no"}` |
+
+The writes go through the records owner exactly as a web write does (the conflict rule, the content rules of "Web
+writes", a logged set never changed in place): each is a few records in one edit, written by the server under its own
+writer id, so the board pulls them as any web edit.
+
+- **`log_set`** joins the running session (GLOSSARY "Running session") when its `routine_id` is the given one (none
+  for none); then `variant` is ignored and a `day` other than the session's is `bad_day`. Else it starts a session in
+  the same edit, which needs `day` within one day of the server's UTC date (`bad_day`; no logging for a past day).
+  `set_no` is the exercise's shown sets in the session + 1; the set and a new session are logged at the server's now.
+  The exercise must be stored, shown and readable (`bad_exercise`); `routine_id` a stored routine (`bad_routine`);
+  `variant` (1-based) one of its variants (`bad_variant`).
+- **`correct_set`** hides the stored, shown set (`already_hidden` when it is not) and writes a new one: the old
+  set's data with `weight_g`, `reps` and `corrects` (the old id) replaced, every other key kept.
+- **`save_exercise`, `save_routine`**: patch semantics (given fields replace, the rest stays, unknown keys too; an item
+  keeps the keys of the stored item at its place when that names the same exercise; a new item starts from the
+  exercise's own sets, reps and rest). A new exercise needs `name`, `primary`, `equipment` (`missing_field`) and
+  takes `secondary` `[]`, `weight_g` 0, `sets` 3, `reps` 10, `rest_s` 90, `note` `""` and null `how`, `short`,
+  `dumbbells`, `picture`, `picture_upload`, `handle_id`; a new routine needs `name` and takes type `full_body`. Items
+  name stored exercises (`bad_exercise`); empty variants are dropped, and the block with the last one. `short`,
+  `dumbbells` and `how` take `null` to clear. Exactly one of `id` and `request_id` (`bad_request_id`).
+- **`save_rotation`** writes the seed rotation (`rotation` `main`) with stored routines only (`bad_routine`).
+- **Request id** (GLOSSARY "Request id"): 1–64 characters of `[A-Za-z0-9_-]` (`bad_request_id`). A record a call
+  creates gets the id `sha256("<tool>/<what>\n" + <the token's scope mcp:<id>> + "\n" + request_id)[..32]`
+  (`log_set/set`, `log_set/session`, `correct_set/set`, `save_exercise/exercise`, `save_routine/routine`). When that id
+  is stored, the call is a retry only if the stored record matches it (`log_set`: `exercise_id`, `weight_g`, `reps`;
+  `correct_set`: `corrects` and the numbers; `save_*`: every given field) and comes within 15 minutes of the stored
+  version's `changed_at_ms`: then it answers with the stored record and `repeated: true` and writes nothing. Else
+  `request_id_used` ("this request_id already made <id> at <time>; send a new one").
+
+**Errors.** An unknown tool is JSON-RPC `-32602`. Everything else is a tool result with `isError: true` and
+`structuredContent` `{"error": <code>, "detail": <words>, "field"?: <data key>}` (the text item the same JSON), so the
+assistant can correct itself: `bad_arguments` (the arguments do not fit the schema, unknown fields included; `detail`
+says which), the codes above, `not_found`, `stale` ("the record changed since it was read: read it again"),
+`bad_text` and `bad_value` with `field` (the content rules), `logged_record`, `kind_mismatch`, `unauthorized` (the
+token was removed while the call waited: nothing is written), `bad_range`, `bad_today`, and `internal`.
+
 ## Rest alarm sounds
 
 `GET /api/v1/sounds/{sound}/{seconds}.wav` (GLOSSARY "Rest alarm", "Rest alarm on Home Assistant"): no auth, so

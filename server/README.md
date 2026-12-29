@@ -163,6 +163,26 @@ curl -b cookies.txt -X POST http://<server>:8787/api/v1/pairing-codes      # {"c
 The device then calls `POST /api/v1/pair` with `{"code","name"}`. List and revoke devices with `GET /api/v1/devices` and
 `DELETE /api/v1/devices/{id}`.
 
+## Connecting an assistant (MCP)
+
+An AI assistant (Claude Code, or another MCP client that sends a fixed `Authorization` header) reads and writes the
+training records through the MCP endpoint, `http://<server>:8787/mcp` (`protocol/README.md` "MCP endpoint"):
+
+1. In the web app: Settings → MCP TOKENS → NEW TOKEN, a name ("Claude Code"). The token is shown once: copy it.
+2. In Claude Code:
+
+   ```
+   claude mcp add --transport http workout http://<server>:8787/mcp --header "Authorization: Bearer <token>"
+   ```
+
+The assistant sees the exercises, routines, sessions, settings and stats, and can log and correct sets, hide or show
+records and save exercises, routines and the rotation, with the same rules as the web app (a stale change is refused,
+a logged set is never lost). It never reaches accounts, devices, Home Assistant or the tokens. REMOVE in Settings cuts
+it off at once; removing the account that made a token, or changing its password, ends the token too.
+
+Plain HTTP, as for the board: use it on the home network, and Tailscale from away. claude.ai's remote connectors
+(internet, OAuth) are not supported.
+
 ## Test
 
 ```

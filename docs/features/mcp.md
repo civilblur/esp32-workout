@@ -1,0 +1,47 @@
+# MCP endpoint
+
+An AI assistant reads and writes the training records through the server's MCP endpoint (GLOSSARY "MCP endpoint"),
+with its own MCP token (GLOSSARY "MCP token"), made and removed in the web app's Settings. The owner's words
+(`docs/OWNER-NOTES.md`, 2026-12-29): "One home is fine and I'd like to add MCP"; "Make it read write".
+
+Design: `docs/superpowers/specs/2026-12-29-server-slices-and-mcp-design.md` ("MCP endpoint"). Contract:
+`protocol/README.md` ("MCP tokens", "MCP endpoint"). Connecting: `server/README.md` ("Connecting an assistant").
+
+## What it does
+
+- **Reads:** the exercises, the routines and the rotation, the sessions and their sets, the training settings, and
+  the stats as the Stats page shows them.
+- **Writes:** log a set, correct a set, hide or show an exercise, routine, session or set, and save an exercise, a
+  routine or the rotation. Each goes through the records owner (`server/src/slices/records`) as a web write does:
+  the conflict rule, the content rules (no control characters, the editors' limits), and a logged set is never
+  changed in place or lost (REQUIREMENTS P1, Y3; protocol W41). The board pulls them like any web edit.
+- **Retries store once:** a call that makes something carries a request id; the same call again within 15 minutes
+  (after a lost reply) answers with what it made, and a request id used for something else is refused.
+- **Never:** accounts, devices, pairing, Home Assistant, pictures, equipment, the training settings' changes, or the
+  tokens. No session start or end: a session starts with its first set and ends two hours after its last.
+
+## Where it lives
+
+| Part | Where |
+| --- | --- |
+| The `/mcp` transport (both MCP eras, JSON-RPC, the checks) | `server/src/mcp/` (`mod.rs`, `rpc.rs`, `era.rs`) |
+| The tools | `server/src/mcp/tools.rs` |
+| Views and commands | `server/src/slices/training/` (no tables; writes through `records.edit`) |
+| The tokens | `server/src/slices/mcp_access/` (owner of `mcp_tokens`), routes `server/src/api/mcp_tokens.rs` |
+| Content rules | `server/src/slices/records/model.rs` `check_content` |
+| Settings card | `server/web/src/app/pages/settings/McpTokensSection.tsx` |
+
+## Owner questions (defaults built; each in one place)
+
+| # | Default | Where |
+| --- | --- | --- |
+| Q1 | Clients with a fixed `Authorization: Bearer` header (Claude Code), LAN or Tailscale; no OAuth | `server/src/mcp/mod.rs` `bearer` |
+| Q2 | No session start or end tool | `server/src/mcp/tools.rs` `list` |
+| Q3 | Settings read only; equipment not reachable | `server/src/mcp/tools.rs` `list` |
+| Q4 | Every token reads and writes | `server/src/slices/mcp_access/mod.rs` |
+| Q5 | A set is logged now; a new session's day within one day of the server's date | `server/src/slices/training/model.rs` `DAY_SLACK` |
+| Q6 | Board pushes keep their checks; the content rules are for web and MCP writes | `server/src/slices/records/mod.rs` `push` |
+
+## Checked with
+
+(Filled in after the real-client check, plan 2 Task 13.)
