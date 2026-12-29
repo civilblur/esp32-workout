@@ -346,14 +346,47 @@ fn check_file(f: &SourceFile, out: &mut Vec<String>) {
     let path = f.path.as_str();
     let role = role(path);
     let code = code_only(&f.text);
-    rule1(path, role, &code, out);
-    rule2(path, role, &code, out);
+    let paths = crate_paths(path, &code);
+    rule1(path, role, &paths, out);
+    rule2(path, role, &paths, out);
     let literals = string_literals(&f.text);
     rule3(path, &literals, out);
     rule4(path, &code, &literals, out);
-    rule8(path, role, &code, out);
+    rule8(path, role, &paths, out);
     rule5(path, &code, out);
     rule6(path, role, &code, out);
+}
+
+/// `code` with the relative paths that reach a crate-root module from outside `src/slices/` written as
+/// `crate::…` (`super::slices::` and `super::super::slices::` in `src/mcp/`, `super::api` in the kernel, …), so rules
+/// 1, 2 and 8 see them. Inside `src/slices/`, `super::super` is refused by rule 2 and `super::<slice>` read by rule 1.
+fn crate_paths(path: &str, code: &str) -> String {
+    if path.starts_with("src/slices/") {
+        return code.to_string();
+    }
+    let mut out = code.to_string();
+    for module in ["slices", "api", "mcp", "config"] {
+        for prefix in ["super::super::", "super::"] {
+            let from = format!("{prefix}{module}");
+            let mut done = String::with_capacity(out.len());
+            let mut rest = out.as_str();
+            while let Some(i) = rest.find(&from) {
+                let before = rest[..i].chars().next_back();
+                let after = rest[i + from.len()..].chars().next();
+                done.push_str(&rest[..i]);
+                if before.is_some_and(is_ident) || after.is_some_and(is_ident) {
+                    done.push_str(&from);
+                } else {
+                    done.push_str("crate::");
+                    done.push_str(module);
+                }
+                rest = &rest[i + from.len()..];
+            }
+            done.push_str(rest);
+            out = done;
+        }
+    }
+    out
 }
 
 /// The slice or adapter whose edges rule 1 checks, if `role` has any.
@@ -434,6 +467,14 @@ fn rule2(path: &str, role: Role<'_>, code: &str, out: &mut Vec<String>) {
             fail("a bare crate::slices import");
         }
     }
+    // `use crate as c;` (then `c::slices::…`) and `extern crate self as c;`.
+    for at in find_word(code, "crate") {
+        let rest = code[at + "crate".len()..].trim_start();
+        let rest = rest.strip_prefix("self").map_or(rest, str::trim_start);
+        if rest.starts_with("as") && !rest[2..].starts_with(is_ident) {
+            fail("an alias of crate");
+        }
+    }
     // `use crate::{slices, …}` and `use crate::{…, slices::x}`.
     for at in find_word(code, "crate::{") {
         let inner = &code[at + "crate::{".len()..];
@@ -497,11 +538,13 @@ fn keyword_ends(lit: &str, keyword: &str) -> Vec<usize> {
 /// backup may read every table).
 fn rule3(path: &str, literals: &[String], out: &mut Vec<String>) {
     for lit in literals {
-        let reads_only = lit.trim_start().starts_with("SELECT ");
+        // SQLite reads keywords and table names in any case. ASCII upper case keeps the byte offsets.
+        let upper = lit.to_ascii_uppercase();
+        let reads_only = upper.trim_start().starts_with("SELECT ");
         for kw in TABLE_KEYWORDS {
-            for end in keyword_ends(lit, kw) {
-                let table = ident_at(lit[end..].trim_start());
-                let Some(owner) = owner_of(table) else {
+            for end in keyword_ends(&upper, kw) {
+                let table = ident_at(lit[end..].trim_start()).to_ascii_lowercase();
+                let Some(owner) = owner_of(&table) else {
                     continue;
                 };
                 if is_owner_file(path, owner) {
@@ -535,6 +578,48 @@ fn may_run_sql(path: &str) -> bool {
     }
 }
 
+/// A literal that is SQL: an upper-case statement keyword followed by whitespace or the end, or a statement's shape
+/// in any case (`select … from`, `insert into`, `update x set`, `delete from`, `create table`, a bare `begin`, …).
+/// Prose that starts with such a word ("Update the list", "updated_at_ms", "create_entry") is not.
+fn is_sql(lit: &str) -> bool {
+    let first = ident_at(lit);
+    let rest = &lit[first.len()..];
+    let ends_word = rest.is_empty() || rest.starts_with(char::is_whitespace);
+    if !ends_word {
+        return false;
+    }
+    if SQL_KEYWORDS.contains(&first) {
+        return true;
+    }
+    let upper = lit.to_ascii_uppercase();
+    let words: Vec<&str> = upper
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c: char| !is_ident(c)))
+        .collect();
+    let word = |i: usize| words.get(i).copied().unwrap_or("");
+    match word(0) {
+        "SELECT" => words[1..].contains(&"FROM"),
+        "INSERT" => matches!(word(1), "INTO" | "OR"),
+        "REPLACE" => word(1) == "INTO",
+        "UPDATE" => word(1) == "OR" || word(2) == "SET",
+        "DELETE" => word(1) == "FROM",
+        "CREATE" | "DROP" | "ALTER" => matches!(
+            word(1),
+            "TABLE" | "INDEX" | "TRIGGER" | "VIEW" | "UNIQUE" | "TEMP" | "TEMPORARY"
+        ),
+        "WITH" => {
+            (upper.contains(" AS (") || upper.contains(" AS("))
+                && words[1..]
+                    .iter()
+                    .any(|w| matches!(*w, "SELECT" | "INSERT" | "UPDATE" | "DELETE"))
+        }
+        "BEGIN" | "COMMIT" | "END" | "ROLLBACK" | "SAVEPOINT" | "RELEASE" | "VACUUM" | "PRAGMA" => {
+            true
+        }
+        _ => false,
+    }
+}
+
 /// Rule 4: SQL and `rusqlite` only in `slices/db/**` and the slices' `store.rs`.
 fn rule4(path: &str, code: &str, literals: &[String], out: &mut Vec<String>) {
     if may_run_sql(path) {
@@ -542,11 +627,7 @@ fn rule4(path: &str, code: &str, literals: &[String], out: &mut Vec<String>) {
     }
     for lit in literals {
         let lit = lit.trim_start();
-        let first = ident_at(lit);
-        let rest = &lit[first.len()..];
-        if SQL_KEYWORDS.contains(&first)
-            && (rest.is_empty() || rest.starts_with(char::is_whitespace))
-        {
+        if is_sql(lit) {
             out.push(format!("{path}: SQL \"{lit}\" outside a store (rule 4)"));
         }
     }
@@ -576,6 +657,45 @@ fn rule5(path: &str, code: &str, out: &mut Vec<String>) {
             out.push(format!("{path}: pub mod {name} in a slice (rule 5)"));
         }
     }
+    // `pub use store::create;` would hand out the slice's writes; a type (`pub use store::DeviceRow;`) is fine.
+    for at in find_word(code, "use") {
+        if !is_public(&code[..at]) {
+            continue;
+        }
+        let rest = code[at + 3..].trim_start();
+        let rest = rest.strip_prefix("self::").unwrap_or(rest);
+        let Some(after) = rest.strip_prefix("store::") else {
+            continue;
+        };
+        let after = after.trim_start();
+        let items: Vec<&str> = match after.strip_prefix('{') {
+            Some(inner) => inner[..inner.find('}').unwrap_or(inner.len())]
+                .split(',')
+                .map(str::trim)
+                .filter(|x| !x.is_empty())
+                .collect(),
+            None => vec![after],
+        };
+        for item in items {
+            let name = ident_at(item);
+            if name.is_empty() || !name.starts_with(char::is_uppercase) {
+                out.push(format!(
+                    "{path}: pub use store::{} re-exports a store function (rule 5)",
+                    if name.is_empty() { "*" } else { name }
+                ));
+            }
+        }
+    }
+}
+
+/// The text before a `use` or `mod` ends with `pub` or `pub(…)`.
+fn is_public(before: &str) -> bool {
+    let before = before.trim_end();
+    before.ends_with("pub")
+        || (before.ends_with(')')
+            && before.rfind("pub").is_some_and(|p| {
+                !before[p..].contains(';') && before[p + 3..].trim_start().starts_with('(')
+            }))
 }
 
 /// Rule 6: `seams` only inside the slice that defines it (they are for the integration tests).

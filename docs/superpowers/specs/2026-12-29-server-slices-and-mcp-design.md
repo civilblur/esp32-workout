@@ -157,8 +157,8 @@ items only:
 
 ```
 adapters:  api ──► every slice          mcp (plan 2) ──► mcp_access, training, stats
-slices:    training ──► records, stats  stats ──► records
-           home_assistant ──► records, accounts, db
+slices:    training ──► records, stats  stats ──► records, db
+           home_assistant ──► records, accounts, sounds, db
            devices ──► accounts, streams, db
            accounts ──► streams, db
            mcp_access ──► accounts, db
@@ -166,6 +166,10 @@ slices:    training ──► records, stats  stats ──► records
            db ──► (none)
 kernel:    names no slice and no adapter
 ```
+
+`stats ──► db`: its entry points answer `StoreError`, the shared error type. `home_assistant ──► sounds`: SEND TEST
+checks the sound's name with `sounds::sound_name`, a pure check. Both point down (plan 1's ledger, accepted by the
+code review).
 
 `records` does not depend on `accounts` or `mcp_access`: a write takes a `&dyn Credential`, so the owner of the
 credential decides whether it is still live, inside the records lock.
@@ -179,8 +183,11 @@ own 64 KiB body limit), and `api::router` mounts it with `.route_service("/mcp",
 
 `server/tests/slice_boundaries.rs` reads every `.rs` file under `server/src/` and the migrations, and fails on:
 
-1. a reference `crate::slices::<b>` from slice or adapter `a` that the graph does not allow;
-2. a grouped slice import (`crate::slices::{…}`), an alias (`crate::slices as`, `crate::slices::<x> as`), a bare
+1. a reference `crate::slices::<b>` from slice or adapter `a` that the graph does not allow (outside `src/slices/`,
+   `super::slices::` and `super::super::slices::` count as `crate::slices::`; in a slice's `mod.rs`,
+   `super::<slice>` does);
+2. a grouped slice import (`crate::slices::{…}`, `crate::slices::*`, `crate::{…slices…}`), an alias
+   (`crate::slices as`, `crate::slices::<x> as`, `use crate as`, `extern crate self as`), a bare
    `use crate::slices;`, a `pub use crate::slices::` inside a slice (no laundering an edge), or a `super::super`
    inside `slices/`;
 3. a table name inside a string literal (raw strings included, whitespace normalised) after `FROM`, `INTO`,
@@ -191,16 +198,24 @@ own 64 KiB body limit), and `api::router` mounts it with `.route_service("/mcp",
    `sqlite_schema`, and its own `DELETE FROM meta` on a copy names `db`'s own table). A table added later gets its
    bookkeeping columns into `BOOKKEEPING_COLUMNS` in the same task (plan 2: `mcp_tokens.last_used_ms`). The downgrade
    (plan 2) names no table in Rust: it runs `migrations/0003_mcp_tokens.down.sql` through `include_str!`. The keywords
-   match in upper case followed by whitespace, as all of the server's SQL is written, so a literal such as
-   `"updated_at_ms"` or `"create_entry"` is not SQL;
-4. a string literal that starts (after whitespace) with the upper-case keyword and whitespace: `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `REPLACE`, `WITH`,
-   `CREATE`, `DROP`, `ALTER`, `PRAGMA`, `VACUUM`, `BEGIN` outside `slices/db/**` and `slices/*/store.rs`, and
-   `rusqlite` named outside those files (so `lock().execute(…)` in a slice's `mod.rs` fails too);
-5. `pub mod store` or `pub mod model` in a slice's `mod.rs`;
+   and table names match in any case, as SQLite reads them (the keyword followed by whitespace, the table name by a
+   non-identifier character), so `"select x from devices"` fails while `"updated_at_ms"` or `"create_entry"` is not
+   SQL;
+4. SQL in a string literal outside `slices/db/**` and `slices/*/store.rs`: a literal that starts (after whitespace)
+   with an upper-case statement keyword (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `REPLACE`, `WITH`, `CREATE`, `DROP`,
+   `ALTER`, `PRAGMA`, `VACUUM`, `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`) followed by whitespace or the
+   literal's end, or with a statement's shape in any case (`select … from`, `insert into`, `insert or`,
+   `replace into`, `update <x> set`, `delete from`, `create|drop|alter table|index|trigger|view`, `with <x> as (…`
+   then a statement, and `begin`, `commit`, `end`, `rollback`, `savepoint`, `release`, `vacuum`, `pragma` as the
+   first word), so `"Update the list"` stays prose; and `rusqlite` named outside those files (so `lock().execute(…)`
+   in a slice's `mod.rs` fails too);
+5. `pub mod store` or `pub mod model` in a slice's `mod.rs`, or a `pub use store::<function>` there (a type such as
+   `pub use store::DeviceRow` is fine);
 6. `seams` named anywhere in `server/src/` outside the slice that defines it;
 7. a table in `migrations/` with no owner in the test's map;
 8. `crate::api`, `crate::mcp`, `crate::config` or `AppState` named in `src/mcp/` (`crate::mcp` aside) or in any
-   slice, and any slice or adapter named in the kernel (`src/lib.rs`, which declares the modules, is exempt).
+   slice, and any slice or adapter named in the kernel (`src/lib.rs`, which declares the modules, is exempt);
+   outside `src/slices/`, `super::api`, `super::mcp`, `super::config` and `super::slices` count too.
 
 Comments and doc comments are stripped before rules 1, 2 and 8; rules 3 and 4 read only string literals. Each rule
 has its own passing and failing text fixture, as `server/web/scripts/check-layers.test.ts` does for the web app.

@@ -219,6 +219,62 @@ fn rule4_refuses_sql_and_rusqlite_outside_store_files() {
     );
 }
 
+/// SQLite reads SQL in any case (code review finding 1): the reviewer's four planted literals fail.
+#[test]
+fn rules3_and_4_read_sql_in_any_case() {
+    fails(
+        "src/slices/stats/mod.rs",
+        r#"const Q: &str = "select count(*) from records";"#,
+        "(rule 4)",
+        "select count(*) from records",
+    );
+    fails(
+        "src/slices/stats/mod.rs",
+        r#"const Q: &str = "select count(*) from records";"#,
+        "(rule 3)",
+        "names table records outside src/slices/records/store.rs",
+    );
+    fails(
+        "src/slices/records/store.rs",
+        r#"const Q: &str = "select token_hash from devices";"#,
+        "(rule 3)",
+        "names table devices outside src/slices/devices/store.rs",
+    );
+    fails(
+        "src/slices/records/mod.rs",
+        r#"const Q: &str = "Select * From devices";"#,
+        "(rule 4)",
+        "Select * From devices",
+    );
+    fails(
+        "src/slices/records/mod.rs",
+        r#"fn f(c: &C) { c.execute_batch("begin immediate").unwrap(); }"#,
+        "(rule 4)",
+        "begin immediate",
+    );
+    for text in [
+        "insert into x values (1)",
+        "Update records Set hidden = 1",
+        "delete from records",
+        "create table x (a)",
+        "drop table x",
+        "commit",
+        "pragma user_version",
+    ] {
+        fails(
+            "src/slices/records/mod.rs",
+            &format!("const Q: &str = \"{text}\";"),
+            "(rule 4)",
+            text,
+        );
+    }
+    // Prose that starts like SQL stays prose.
+    passes(
+        "src/slices/records/mod.rs",
+        r#"const A: &str = "Update the list"; const B: &str = "select a routine"; const C: &str = "delete it?"; const D: &str = "created from the seed";"#,
+    );
+}
+
 #[test]
 fn rule4_lets_identifiers_that_start_like_sql_pass() {
     passes(
@@ -256,6 +312,23 @@ fn rule5_refuses_a_public_store_module() {
     passes(
         "src/slices/records/mod.rs",
         "mod store;\nmod model;\npub mod seams;",
+    );
+    // A store's function re-exported would hand out the slice's writes (code review finding 3); a type is fine.
+    fails(
+        "src/slices/devices/mod.rs",
+        "mod store;\npub use store::create;",
+        "(rule 5)",
+        "pub use store::create",
+    );
+    fails(
+        "src/slices/devices/mod.rs",
+        "mod store;\npub(crate) use self::store::{DeviceRow, revoke};",
+        "(rule 5)",
+        "pub use store::revoke",
+    );
+    passes(
+        "src/slices/devices/mod.rs",
+        "mod store;\npub use store::DeviceRow;\nuse store::create;",
     );
 }
 
@@ -302,6 +375,55 @@ fn rule7_refuses_a_table_without_an_owner() {
             && m.contains("widgets")
             && m.contains("(rule 7)")),
         "{v:?}"
+    );
+}
+
+/// Relative paths and an alias of the crate reach a module as `crate::` does (code review finding 2).
+#[test]
+fn relative_paths_and_a_crate_alias_are_edges_too() {
+    fails(
+        "src/day.rs",
+        "use super::slices::db::Store;",
+        "(rule 8)",
+        "crate::slices",
+    );
+    fails(
+        "src/mcp/tools.rs",
+        "use super::slices::accounts::Accounts;",
+        "(rule 1)",
+        "mcp may not use accounts",
+    );
+    fails(
+        "src/mcp/rpc/x.rs",
+        "use super::super::slices::records::Records;",
+        "(rule 1)",
+        "mcp may not use records",
+    );
+    fails(
+        "src/mcp/tools.rs",
+        "use super::api::AppState;",
+        "(rule 8)",
+        "crate::api",
+    );
+    fails(
+        "src/slices/records/mod.rs",
+        "use crate as c; fn f() { c::slices::accounts::x(); }",
+        "(rule 2)",
+        "an alias of crate",
+    );
+    fails(
+        "src/mcp/tools.rs",
+        "extern crate self as c;",
+        "(rule 2)",
+        "an alias of crate",
+    );
+    passes(
+        "src/api/sync.rs",
+        "use super::AppState;\nuse super::extract::JsonBody;",
+    );
+    passes(
+        "src/mcp/tools.rs",
+        "use super::rpc::Reply; fn f(supers: u8) {}",
     );
 }
 
