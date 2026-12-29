@@ -96,6 +96,15 @@ async fn server_time(State(state): State<AppState>, mut reply: Response) -> Resp
     reply
 }
 
+/// What the MCP endpoint may use: the MCP tokens, training and stats.
+fn mcp_state(state: &AppState) -> crate::mcp::McpState {
+    crate::mcp::McpState {
+        access: state.slices.mcp_access.clone(),
+        training: state.slices.training.clone(),
+        stats: state.slices.stats.clone(),
+    }
+}
+
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/health", get(health::health))
@@ -180,6 +189,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/stats/muscle-groups", get(stats::muscle_groups))
         .route("/api/v1/stats/exercises", get(stats::exercises))
         .route("/api/v1/stats/exercises/{id}", get(stats::exercise))
+        // The MCP endpoint: its own router and state (no `AppState`), mounted before the `server_time` layer so its
+        // replies carry the server time too.
+        .route_service("/mcp", crate::mcp::routes(mcp_state(&state)))
         .fallback(web::fallback)
         // After the routes: it covers only those already added.
         .method_not_allowed_fallback(method_not_allowed)

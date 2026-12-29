@@ -23,11 +23,13 @@ const CSP: &str = "default-src 'self'; img-src 'self' data: blob:; media-src 'se
 style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; \
 base-uri 'self'; form-action 'self'";
 
-/// R32: every non-`/api` GET serves the web app; anything else is a JSON 404.
+/// R32: every non-`/api` GET serves the web app (but `/.well-known/…`); anything else is a JSON 404.
 pub async fn fallback(method: Method, uri: Uri) -> Response {
     let path = uri.path();
     let is_api = path == "/api" || path.starts_with("/api/");
-    if method != Method::GET || is_api {
+    // An MCP client's OAuth discovery after a 401 gets a plain "not found", not the web page.
+    let is_well_known = path == "/.well-known" || path.starts_with("/.well-known/");
+    if method != Method::GET || is_api || is_well_known {
         return not_found("no such path");
     }
     serve_embedded::<App>(path)

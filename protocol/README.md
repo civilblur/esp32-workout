@@ -483,7 +483,8 @@ Auth is checked before the query and the body.
 | 503 | `busy` | a route that checks or sets a password waited 5 s for its turn to hash; try again |
 | 500 | `internal` | the server failed; safe to retry a `/sync` batch |
 
-A known path with the wrong method answers 405 `method_not_allowed`. A `GET` outside `/api` serves the web page.
+A known path with the wrong method answers 405 `method_not_allowed`. A `GET` outside `/api` serves the web page,
+but `/.well-known/…`, which answers JSON 404 `not_found` (an MCP client's OAuth discovery gets a plain "not found").
 
 ### Stats replies
 
@@ -511,6 +512,35 @@ older clients ignore them.
   `best` = heavier than every earlier session's top set (the first is not one). More than 100 sessions in the range →
   `bucket` `month`: one point per calendar month (`day` = its first day, top set of the month, summed volume, `best`
   if any session in it was). `bucket` `month` has at most 121 points. Unknown exercise → 404 `not_found`.
+
+## MCP endpoint
+
+`POST /mcp` serves the Model Context Protocol (modelcontextprotocol.io) to an AI assistant, statelessly, JSON
+replies only, in both eras, decided per request:
+
+- **Modern (2026-07-28)** when `params._meta["io.modelcontextprotocol/protocolVersion"]` is there. The request also
+  carries `MCP-Protocol-Version` equal to it, `Mcp-Method` equal to `method` and, on `tools/call`, `Mcp-Name` equal
+  to `params.name` (plain ASCII, or `=?base64?<standard base64 of UTF-8>?=`); missing, different or malformed is
+  400 with JSON-RPC `-32020`. `_meta` needs `io.modelcontextprotocol/clientCapabilities` (an object): else 400,
+  `-32602`. Another version is 400, `-32022`, `data: {"supported": ["2026-07-28", "2025-11-25", "2025-06-18"],
+  "requested": <v>}`. Methods: `server/discover` (`supportedVersions`, `capabilities: {"tools": {}}`,
+  `instructions`), `tools/list`, `tools/call`; another (`ping`, `initialize`, `resources/list` …) is 404, `-32601`.
+  Every result has `"resultType": "complete"` and `_meta: {"io.modelcontextprotocol/serverInfo": {"name":
+  "sibyl-workoutd", "version"}}`; `server/discover` and `tools/list` add `"ttlMs": 3600000, "cacheScope": "private"`.
+- **Legacy (2025-11-25, 2025-06-18)** otherwise. `initialize` answers the client's `protocolVersion` when it is one
+  of those two, else `2025-11-25`, with `capabilities: {"tools": {"listChanged": false}}`, `serverInfo` and
+  `instructions`; no header needed. Every other request needs `MCP-Protocol-Version` `2025-11-25` or `2025-06-18`:
+  missing or another is 400 `-32022` with the same `data` (on purpose, not "assume 2025-03-26": that revision is not
+  served). Methods: `ping` (`{}`), `tools/list`, `tools/call`; another is 200 with `-32601`. No `Mcp-Session-Id` is
+  ever sent.
+- **Both:** checks in this order: an `Origin` header → 403 (a JSON-RPC error without `id`; no browser has a reason
+  to call `/mcp`); no live MCP token as `Authorization: Bearer` (scheme in any case) → 401 `unauthorized` in the
+  API's error shape with `WWW-Authenticate: Bearer`; a body not sent as JSON → 415 `not_json`; over 64 KiB → 413
+  `too_large`; not JSON → 400, `-32700`, `id` null; a batch (array), an `id` of null (or not a string or number), no
+  `"jsonrpc": "2.0"`, no method, or `params` not an object → 400, `-32600`; then the era's rules. A notification
+  (no `id`, such as `notifications/initialized`, whatever its header) gets 202 with no body. `GET` and `DELETE
+  /mcp` are 405. `tools/call` of an unknown tool is 200 with `-32602`.
+- Logged per call: `mcp: <method or tool> by token <id>: ok|<code>`; never the arguments, never the token.
 
 ## Rest alarm sounds
 

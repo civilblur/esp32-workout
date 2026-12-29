@@ -202,7 +202,7 @@ impl TestApp {
             .await
     }
 
-    async fn call_raw_with(
+    pub async fn call_raw_with(
         &self,
         method: &str,
         path: &str,
