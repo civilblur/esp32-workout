@@ -117,7 +117,8 @@ again (keep?). (d) Auto workout music is not retried when Home Assistant is down
 
 👉 Screen (`docs/features/display.md` → "For the owner"): light off turns the screen off only at night?; keep the
 light's last level however long Home Assistant is gone?; `OFF` / `ON` in capitals on the readout?; auto-dim barely
-visible at 10 % brightness (NERV's constants).
+visible at 10 % brightness (NERV's constants); with Screen off after on Never, a vacant room goes dark after 30 s:
+right span?
 
 👉 The device token crosses the home network in plain HTTP. TLS or request signing (HMAC) later, or sync only on the
 Wi-Fi network the board was paired on?
