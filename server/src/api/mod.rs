@@ -20,6 +20,7 @@ pub mod error;
 pub mod extract;
 pub mod ha;
 pub mod health;
+pub mod mcp_tokens;
 pub mod pairing;
 pub mod pictures;
 pub mod records;
@@ -126,6 +127,13 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/device", get(pairing::device))
         .route("/api/v1/devices", get(pairing::list))
         .route("/api/v1/devices/{id}", delete(pairing::revoke))
+        .route(
+            "/api/v1/mcp-tokens",
+            get(mcp_tokens::list)
+                .post(mcp_tokens::create)
+                .layer(DefaultBodyLimit::max(CREDENTIALS_LIMIT)),
+        )
+        .route("/api/v1/mcp-tokens/{id}", delete(mcp_tokens::revoke))
         .route(
             "/api/v1/sync",
             post(sync::push).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)),

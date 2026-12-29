@@ -180,6 +180,17 @@ Checks run in this order and the first fault is returned:
 | `kind_mismatch` | the id is stored with another kind |
 | `logged_record` | the id is a stored `set` whose `data` would change, or a stored `session` whose `data` would change outside `variant` and `rest` |
 
+## MCP tokens
+
+An MCP token is what an AI assistant sends to the MCP endpoint (`/mcp`, see "MCP endpoint"):
+`Authorization: Bearer sibyl_mcp_<64 lower-case hex>`. It is made from a web session (`POST /api/v1/mcp-tokens`)
+with a name the owner picks ("Claude Code"), shown in that reply only (the server keeps its SHA-256), listed without
+it, and removed with `DELETE` (from any web session); a removed token keeps its row but opens nothing. A token
+belongs to the account that made it: removing that account removes its tokens, and changing its password ends them
+(as it ends the account's other web sessions). At most 20 are live. An MCP token opens no `/api/v1` route (device
+and "either" routes take only a 64-hex device token; web routes only the cookie), and `/mcp` takes nothing else: not
+the cookie, not a device token.
+
 ## Pictures
 
 `POST /api/v1/pictures` (web auth) takes a picture's bytes as they are, `Content-Type: image/jpeg`, at most 262144
@@ -249,6 +260,9 @@ A at the end, Routine B after the shoulder press).
 | `GET /api/v1/device` | device | → `{"device_id","name"}` (the device checks it is still paired) | |
 | `GET /api/v1/devices` | web | → `{"devices":[{"id","name","created_at_ms","last_seen_ms","revoked"}]}` | |
 | `DELETE /api/v1/devices/{id}` | web | → 204 (also when already revoked) | 404 `not_found` |
+| `GET /api/v1/mcp-tokens` | web | → `{"tokens":[{"id","name","created_by","created_at_ms","last_used_ms"}]}` (live tokens, oldest first, `created_by` the user name that made it; never the token itself) | |
+| `POST /api/v1/mcp-tokens` | web | `{"name"}`, body ≤ 4 KiB → 201 `{"id","name","token","created_at_ms"}`, `Cache-Control: no-store`; see "MCP tokens" | 422 `bad_name` (not 1–64 characters after trimming, or a control character); 409 `too_many_tokens` (20 live) |
+| `DELETE /api/v1/mcp-tokens/{id}` | web | → 204 (also when already removed); the token opens nothing from then on | 404 `not_found` |
 | `POST /api/v1/sync` | device | `{"writer","sent_at_ms","records":[…]}` → `{"acked_seq","stored","kept","future","server_time_ms","db_id"}` | see "Push" |
 | `GET /api/v1/changes?since&limit&exclude_writer` | either | → `{"records":[…+change_no],"next","more","db_id"}` | 400 `bad_since`, `bad_limit`, `bad_writer`; see "Pull" |
 | `GET /api/v1/stream` (WebSocket upgrade) | either | → 101, then server messages; see "Changes channel" | before the upgrade: 401 `unauthorized`; 403 `bad_origin` (web); 400 or 426 `not_websocket`; 503 `busy` |
