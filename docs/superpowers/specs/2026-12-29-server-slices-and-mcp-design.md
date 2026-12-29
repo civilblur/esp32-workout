@@ -295,8 +295,11 @@ open with `initialize`. `POST /mcp` serves both, decided per request (the spec's
   - Headers: `MCP-Protocol-Version` equal to that version, `Mcp-Method` equal to `method`, and for `tools/call`
     `Mcp-Name` equal to `params.name` (after decoding the `=?base64?…?=` form, with a small decoder in `rpc.rs`; no
     crate). Missing or different: `400`, JSON-RPC `-32020` (HeaderMismatch).
-  - `_meta` lacks another key the 2026-07-28 schema requires (`io.modelcontextprotocol/clientCapabilities`; plan 2
-    Task 1 reads the schema's list and its error code): `400` with that error.
+  - `_meta` lacks another key the 2026-07-28 revision requires (read 2026-12-29, "Per-request protocol fields": the
+    required keys are `io.modelcontextprotocol/protocolVersion` and `io.modelcontextprotocol/clientCapabilities`;
+    `clientInfo` and `logLevel` are optional), or one of them is not of its type (a string, an object): `400`,
+    JSON-RPC `-32602` (Invalid params), as the revision says for a malformed request. A header value with a control
+    character or a broken `=?base64?…?=` form is a mismatch (`-32020`).
   - A version other than `2026-07-28`: `400`, `-32022`, `data: {"supported": ["2026-07-28", "2025-11-25",
     "2025-06-18"], "requested": <v>}`.
   - Methods `server/discover`, `tools/list`, `tools/call`; anything else (`ping`, `initialize`, `resources/list` …):
