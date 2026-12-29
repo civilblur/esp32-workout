@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use workoutd::config::Config;
 use workoutd::seed::{ensure_seeded, seed_records};
 use workoutd::slices::db::backup::{Backup, backup_if_changed, backup_once, private_files, prune};
+use workoutd::store::Store;
 use workoutd::store::pictures;
 use workoutd::store::records::{apply_records, count, get};
-use workoutd::store::{Store, db_id};
 use workoutd::store::{accounts, devices, ha_options};
 
 fn config(vars: &[(&str, &str)]) -> Result<Config, String> {
@@ -42,7 +42,7 @@ fn backup_is_a_readable_copy() {
     let store = Store::open(&dir.join("workout.db")).unwrap();
     ensure_seeded(&mut store.lock(), T0).unwrap();
 
-    let path = backup_once(&store.lock(), &backups, "2026-12-24").unwrap();
+    let path = backup_once(&store, &backups, "2026-12-24").unwrap();
     assert_eq!(path, backups.join("workout-2026-12-24.db"));
     let copy = Store::open(&path).unwrap();
     assert_eq!(count(&copy.lock()).unwrap(), 23);
@@ -55,7 +55,7 @@ fn backup_is_a_readable_copy() {
     apply_records(&mut store.lock(), std::slice::from_ref(&hidden), T0).unwrap();
     std::fs::write(backups.join("workout-2026-12-24.db.tmp"), b"stale").unwrap();
 
-    backup_once(&store.lock(), &backups, "2026-12-24").unwrap();
+    backup_once(&store, &backups, "2026-12-24").unwrap();
     let copy = Store::open(&path).unwrap();
     assert!(
         get(&copy.lock(), &hidden.id)
@@ -81,7 +81,7 @@ fn backup_carries_pictures() {
     let bytes = [0xFF, 0xD8, 0xFF, 0xD9];
     let (id, _) = pictures::put(&store.lock(), &bytes, T0).unwrap();
 
-    let path = backup_once(&store.lock(), &dir.join("backup"), "2026-12-24").unwrap();
+    let path = backup_once(&store, &dir.join("backup"), "2026-12-24").unwrap();
     let copy = Store::open(&path).unwrap();
     assert_eq!(
         pictures::get(&copy.lock(), &id).unwrap().as_deref(),
@@ -94,9 +94,9 @@ fn restored_copy_gets_a_new_db_id_each_time() {
     let dir = temp_dir();
     let backups = dir.join("backup");
     let store = Store::open(&dir.join("workout.db")).unwrap();
-    let live = db_id(&store.lock()).unwrap();
+    let live = store.db_id().unwrap();
 
-    let path = backup_once(&store.lock(), &backups, "2026-12-24").unwrap();
+    let path = backup_once(&store, &backups, "2026-12-24").unwrap();
     // Nothing but the copy: no `-wal` or `-journal` stays beside it.
     let names: Vec<_> = std::fs::read_dir(&backups)
         .unwrap()
@@ -118,14 +118,14 @@ fn restored_copy_gets_a_new_db_id_each_time() {
             let to = dir.join(name);
             std::fs::copy(&path, &to).unwrap();
             let s = Store::open(&to).unwrap();
-            let id = db_id(&s.lock()).unwrap();
+            let id = s.db_id().unwrap();
             assert!(workoutd::ids::is_id(&id));
             id
         })
         .collect();
     assert_ne!(restored[0], restored[1]);
     assert!(!restored.contains(&live));
-    assert_eq!(db_id(&store.lock()).unwrap(), live);
+    assert_eq!(store.db_id().unwrap(), live);
 }
 
 #[test]
@@ -164,14 +164,14 @@ fn backups_are_private() {
     let store = Store::open(&dir.join("workout.db")).unwrap();
 
     let new = dir.join("new");
-    let path = backup_once(&store.lock(), &new, "2026-12-24").unwrap();
+    let path = backup_once(&store, &new, "2026-12-24").unwrap();
     assert_eq!((mode(&new), mode(&path)), (0o700, 0o600));
 
     // A directory that is already there and open to others is tightened.
     let old = dir.join("old");
     std::fs::create_dir(&old).unwrap();
     std::fs::set_permissions(&old, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let path = backup_once(&store.lock(), &old, "2026-12-24").unwrap();
+    let path = backup_once(&store, &old, "2026-12-24").unwrap();
     assert_eq!((mode(&old), mode(&path)), (0o700, 0o600));
 }
 
@@ -283,7 +283,7 @@ fn no_backup_yet_is_written() {
     let dir = temp_dir();
     let store = store_with_everything(&dir);
     let backups = dir.join("backup");
-    let path = written(backup_if_changed(|| store.lock(), &backups, "2026-12-24").unwrap());
+    let path = written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
     assert_eq!(path, backups.join("workout-2026-12-24.db"));
 }
 
@@ -292,15 +292,15 @@ fn nothing_changed_is_skipped() {
     let dir = temp_dir();
     let store = store_with_everything(&dir);
     let backups = dir.join("backup");
-    written(backup_if_changed(|| store.lock(), &backups, "2026-12-24").unwrap());
+    written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
 
-    let newest = skipped(backup_if_changed(|| store.lock(), &backups, "2026-12-25").unwrap());
+    let newest = skipped(backup_if_changed(&store, &backups, "2026-12-25").unwrap());
     assert_eq!(newest, "workout-2026-12-24.db");
     // Also on the same day, and after a restart (a new connection to the same file).
-    skipped(backup_if_changed(|| store.lock(), &backups, "2026-12-24").unwrap());
+    skipped(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
     drop(store);
     let store = Store::open(&dir.join("workout.db")).unwrap();
-    skipped(backup_if_changed(|| store.lock(), &backups, "2026-12-26").unwrap());
+    skipped(backup_if_changed(&store, &backups, "2026-12-26").unwrap());
     // Reading the copy leaves nothing beside it (no `-wal`, `-shm`).
     let all: Vec<_> = std::fs::read_dir(&backups)
         .unwrap()
@@ -314,22 +314,22 @@ fn a_data_change_is_written() {
     let dir = temp_dir();
     let store = store_with_everything(&dir);
     let backups = dir.join("backup");
-    written(backup_if_changed(|| store.lock(), &backups, "2026-12-24").unwrap());
+    written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
 
     log_one(&store, "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", T0);
-    written(backup_if_changed(|| store.lock(), &backups, "2026-12-25").unwrap());
+    written(backup_if_changed(&store, &backups, "2026-12-25").unwrap());
 
     // Settings, accounts and devices count too.
     ha_options::put(&store.lock(), r#"{"light":"light.garage"}"#, T0).unwrap();
-    written(backup_if_changed(|| store.lock(), &backups, "2026-12-26").unwrap());
+    written(backup_if_changed(&store, &backups, "2026-12-26").unwrap());
     accounts::create(&store.lock(), "guest", "phc-hash", T0).unwrap();
-    written(backup_if_changed(|| store.lock(), &backups, "2026-12-27").unwrap());
+    written(backup_if_changed(&store, &backups, "2026-12-27").unwrap());
     let id = devices::create(&store.lock(), "garage", "other-token-hash", T0).unwrap();
-    written(backup_if_changed(|| store.lock(), &backups, "2026-12-28").unwrap());
+    written(backup_if_changed(&store, &backups, "2026-12-28").unwrap());
     devices::revoke(&store.lock(), id, T0 + 5).unwrap();
-    written(backup_if_changed(|| store.lock(), &backups, "2026-12-29").unwrap());
+    written(backup_if_changed(&store, &backups, "2026-12-29").unwrap());
     let (_, _) = pictures::put(&store.lock(), &[0xFF, 0xD8, 0xFF, 0xD9], T0).unwrap();
-    written(backup_if_changed(|| store.lock(), &backups, "2026-12-30").unwrap());
+    written(backup_if_changed(&store, &backups, "2026-12-30").unwrap());
     assert_eq!(backup_names(&backups).len(), 7);
 }
 
@@ -338,7 +338,7 @@ fn a_bookkeeping_change_is_skipped() {
     let dir = temp_dir();
     let store = store_with_everything(&dir);
     let backups = dir.join("backup");
-    written(backup_if_changed(|| store.lock(), &backups, "2026-12-24").unwrap());
+    written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
 
     {
         let c = store.lock();
@@ -350,7 +350,7 @@ fn a_bookkeeping_change_is_skipped() {
         // The same options sent again: only the time moves.
         ha_options::put(&c, r#"{"light":"light.gym"}"#, T0 + 70_000).unwrap();
     }
-    skipped(backup_if_changed(|| store.lock(), &backups, "2026-12-25").unwrap());
+    skipped(backup_if_changed(&store, &backups, "2026-12-25").unwrap());
 }
 
 #[test]
@@ -358,21 +358,21 @@ fn an_unreadable_newest_backup_is_written() {
     let dir = temp_dir();
     let store = store_with_everything(&dir);
     let backups = dir.join("backup");
-    written(backup_if_changed(|| store.lock(), &backups, "2026-12-24").unwrap());
+    written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
     // A newer file that is not a database: no telling what it holds, so a new copy is made.
     std::fs::write(backups.join("workout-2026-12-25.db"), b"not a database").unwrap();
-    let path = written(backup_if_changed(|| store.lock(), &backups, "2026-12-25").unwrap());
+    let path = written(backup_if_changed(&store, &backups, "2026-12-25").unwrap());
     let copy = Store::open(&path).unwrap();
     assert_eq!(accounts::list(&copy.lock()).unwrap(), ["owner"]);
 
     // An empty file, and a database of something else.
     std::fs::write(backups.join("workout-2026-12-26.db"), b"").unwrap();
-    written(backup_if_changed(|| store.lock(), &backups, "2026-12-26").unwrap());
+    written(backup_if_changed(&store, &backups, "2026-12-26").unwrap());
     rusqlite::Connection::open(backups.join("workout-2026-12-27.db"))
         .unwrap()
         .execute_batch("CREATE TABLE other (x)")
         .unwrap();
-    written(backup_if_changed(|| store.lock(), &backups, "2026-12-27").unwrap());
+    written(backup_if_changed(&store, &backups, "2026-12-27").unwrap());
 }
 
 #[test]
@@ -380,9 +380,9 @@ fn a_change_on_the_same_day_replaces_that_days_copy() {
     let dir = temp_dir();
     let store = store_with_everything(&dir);
     let backups = dir.join("backup");
-    written(backup_if_changed(|| store.lock(), &backups, "2026-12-24").unwrap());
+    written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
     log_one(&store, "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", T0);
-    written(backup_if_changed(|| store.lock(), &backups, "2026-12-24").unwrap());
+    written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
 
     assert_eq!(backup_names(&backups), ["workout-2026-12-24.db"]);
     let copy = Store::open(&backups.join("workout-2026-12-24.db")).unwrap();
@@ -404,9 +404,9 @@ fn seven_different_states_are_kept() {
             &format!("a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1{day}"),
             T0 + day,
         );
-        written(backup_if_changed(|| store.lock(), &backups, &format!("2026-12-{day}")).unwrap());
+        written(backup_if_changed(&store, &backups, &format!("2026-12-{day}")).unwrap());
         // A quiet day between changes adds nothing.
-        skipped(backup_if_changed(|| store.lock(), &backups, &format!("2026-12-{day}")).unwrap());
+        skipped(backup_if_changed(&store, &backups, &format!("2026-12-{day}")).unwrap());
         prune(&backups, 7).unwrap();
     }
     let expected: Vec<String> = (21..=27)

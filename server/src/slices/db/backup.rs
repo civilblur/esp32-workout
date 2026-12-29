@@ -1,11 +1,10 @@
 //! The daily copy of the database (R34, R44) and the private directories it and the database live in.
 
+use super::{Store, StoreError};
 use crate::day::Day;
-use crate::slices::db::StoreError;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
 use sha2::{Digest, Sha256};
-use std::ops::Deref;
 use std::path::{Path, PathBuf};
 
 /// Creates `dir` (and missing parents) for the owner only, and takes group and others off one that is already there.
@@ -113,7 +112,12 @@ pub(crate) fn private_file(file: &Path) -> std::io::Result<()> {
 
 /// Writes `<dir>/workout-<day>.db`, replacing that day's copy. The copy is made under a `.tmp` name and renamed, so a
 /// crash never leaves half a backup under the real name.
-pub fn backup_once(c: &Connection, dir: &Path, day: &str) -> Result<PathBuf, StoreError> {
+pub fn backup_once(s: &Store, dir: &Path, day: &str) -> Result<PathBuf, StoreError> {
+    copy_once(&s.lock(), dir, day)
+}
+
+/// `backup_once` on a connection already locked.
+fn copy_once(c: &Connection, dir: &Path, day: &str) -> Result<PathBuf, StoreError> {
     let io = |e: std::io::Error| StoreError::Io(e);
     private_or_safe_dir(dir).map_err(|e| io(std::io::Error::other(e)))?;
     let path = dir.join(format!("workout-{day}.db"));
@@ -153,25 +157,21 @@ pub enum Backup {
 }
 
 /// Writes today's copy (`backup_once`) unless the database holds the same as the newest backup in `dir`, so the
-/// copies kept are different states. The newest backup is read without the store lock; `lock` is taken only for the
+/// copies kept are different states. The newest backup is read without the store lock; the lock is taken only for the
 /// digest of the live database and the copy, like the copy alone before. A newest backup that cannot be read counts
 /// as changed.
-pub fn backup_if_changed<G: Deref<Target = Connection>>(
-    lock: impl FnOnce() -> G,
-    dir: &Path,
-    day: &str,
-) -> Result<Backup, StoreError> {
+pub fn backup_if_changed(s: &Store, dir: &Path, day: &str) -> Result<Backup, StoreError> {
     let newest = newest_backup(dir);
     let saved = newest
         .as_ref()
         .and_then(|name| backup_digest(&dir.join(name)).ok());
-    let c = lock();
+    let c = s.lock();
     if let (Some(newest), Some(saved)) = (newest, saved)
         && content_digest(&c)? == saved
     {
         return Ok(Backup::Skipped { newest });
     }
-    Ok(Backup::Written(backup_once(&c, dir, day)?))
+    Ok(Backup::Written(copy_once(&c, dir, day)?))
 }
 
 /// The newest backup's name (the names sort by date), if any can be listed.

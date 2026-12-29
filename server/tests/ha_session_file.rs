@@ -220,7 +220,7 @@ fn session_file_not_in_backup() {
     let store = Store::open(&data.join("workout.db")).unwrap();
     ensure_seeded(&mut store.lock(), T0).unwrap();
     let backups = data.join("backup");
-    let copy = backup_once(&store.lock(), &backups, "2026-12-24").unwrap();
+    let copy = backup_once(&store, &backups, "2026-12-24").unwrap();
 
     for entry in std::fs::read_dir(&backups).unwrap() {
         let name = entry.unwrap().file_name().into_string().unwrap();

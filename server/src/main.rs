@@ -106,7 +106,7 @@ async fn backup_daily(state: AppState, config: Config) {
 }
 
 fn backup(store: &Store, dir: &Path, day: &str) -> Result<(), StoreError> {
-    match backup_if_changed(|| store.lock(), dir, day)? {
+    match backup_if_changed(store, dir, day)? {
         Backup::Written(path) => eprintln!("backup written: {}", path.display()),
         Backup::Skipped { newest } => eprintln!("backup skipped: nothing changed since {newest}"),
     }

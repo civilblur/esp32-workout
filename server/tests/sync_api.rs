@@ -81,7 +81,7 @@ async fn push_needs_a_device_token() {
 async fn server_writer_is_reserved() {
     let app = TestApp::new();
     let token = app.device_token("dev").await;
-    let sw = workoutd::store::server_writer(&app.state.store.lock()).unwrap();
+    let sw = app.state.store.server_writer().unwrap();
     let r = push(
         &app,
         &token,
@@ -103,7 +103,7 @@ async fn push_fixture_then_pull_it_back() {
         .as_str()
         .unwrap()
         .to_string();
-    workoutd::store::meta_set(&app.state.store.lock(), "db_id", &db).unwrap();
+    workoutd::slices::db::seams::meta_set(&app.state.store, "db_id", &db).unwrap();
     let r = push(&app, &token, &fixture_push()).await;
     assert_eq!(r.status, 200, "{}", r.text);
     assert_eq!(r.json, fixture("push-response.json"));

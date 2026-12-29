@@ -2,13 +2,14 @@ mod common;
 use common::temp_dir;
 use workoutd::ids::{SEED_WRITER, is_id, seed_id};
 use workoutd::slices::db::StoreError;
-use workoutd::store::{Store, db_id, meta_get, schema_version, server_writer};
+use workoutd::slices::db::seams::{meta_get, schema_version};
+use workoutd::store::Store;
 
 #[test]
 fn fresh_database_is_migrated_with_wal() {
     let s = Store::open(&temp_dir().join("w.db")).unwrap();
+    assert_eq!(schema_version(&s).unwrap(), 2);
     let c = s.lock();
-    assert_eq!(schema_version(&c).unwrap(), 2);
     let jm: String = c
         .query_row("PRAGMA journal_mode", [], |r| r.get(0))
         .unwrap();
@@ -26,15 +27,13 @@ fn reopen_keeps_server_writer_and_version() {
     let p = temp_dir().join("w.db");
     let w1 = {
         let s = Store::open(&p).unwrap();
-        let c = s.lock();
-        server_writer(&c).unwrap()
+        s.server_writer().unwrap()
     };
     let s = Store::open(&p).unwrap();
-    let c = s.lock();
-    assert_eq!(server_writer(&c).unwrap(), w1);
+    assert_eq!(s.server_writer().unwrap(), w1);
     assert!(is_id(&w1));
     assert_ne!(w1, SEED_WRITER);
-    assert_eq!(schema_version(&c).unwrap(), 2);
+    assert_eq!(schema_version(&s).unwrap(), 2);
 }
 
 #[test]
@@ -42,15 +41,14 @@ fn db_id_survives_a_restart() {
     let p = temp_dir().join("w.db");
     let first = {
         let s = Store::open(&p).unwrap();
-        let c = s.lock();
         // Made by `open` itself, not by the first reader.
-        let made = meta_get(&c, "db_id").unwrap().expect("made at open");
-        assert_eq!(db_id(&c).unwrap(), made);
+        let made = meta_get(&s, "db_id").unwrap().expect("made at open");
+        assert_eq!(s.db_id().unwrap(), made);
         made
     };
     assert!(is_id(&first));
     let s = Store::open(&p).unwrap();
-    assert_eq!(db_id(&s.lock()).unwrap(), first);
+    assert_eq!(s.db_id().unwrap(), first);
 }
 
 #[test]
@@ -64,8 +62,8 @@ fn a_version_1_database_gains_the_pictures_table() {
         ))
         .unwrap();
     let s = Store::open(&p).unwrap();
+    assert_eq!(schema_version(&s).unwrap(), 2);
     let c = s.lock();
-    assert_eq!(schema_version(&c).unwrap(), 2);
     let rows: i64 = c
         .query_row("SELECT count(*) FROM pictures", [], |r| r.get(0))
         .unwrap();

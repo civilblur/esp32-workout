@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 use workoutd::ids::{SEED_WRITER, seed_id};
 use workoutd::protocol::MAX_HOW_BYTES;
 use workoutd::seed::{ensure_seeded, seed_records};
+use workoutd::store::Store;
 use workoutd::store::records::*;
-use workoutd::store::{Store, meta_set};
 
 const EXERCISES: [(&str, &str); 15] = [
     ("front-squats", "3dc2b587efdd71d81810a42c910d4fd0"),
@@ -272,7 +272,11 @@ fn a_new_seed_record_reaches_a_seeded_database() {
         .filter(|r| r.kind != "handle" && r.kind != "weight_chip")
         .collect();
     apply_records(&mut c, &older, T0).unwrap();
-    meta_set(&c, "seeded", "1").unwrap();
+    c.execute(
+        "INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded', '1')",
+        [],
+    )
+    .unwrap();
     assert_eq!(ensure_seeded(&mut c, T0 + 1).unwrap(), 3);
     assert_eq!(count(&c).unwrap(), 23);
     assert!(get(&c, HANDLE).unwrap().is_some());
