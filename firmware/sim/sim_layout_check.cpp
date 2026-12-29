@@ -663,8 +663,17 @@ bool check_upper_case(std::string_view scenario, lv_obj_t* obj) {
   return true;
 }
 
-// The open alert when there is one (a full-screen floating box over the page), else the screen.
+// The reminder takeover when it is up (a full-screen layer with content on LVGL's top layer, over every screen; the
+// wake overlay is empty and never counts), else the open alert when there is one (a full-screen floating box over the
+// page), else the screen.
 lv_obj_t* get_top_root(lv_obj_t* screen) {
+  lv_obj_t* top = lv_layer_top();
+  for (int32_t index = static_cast<int32_t>(lv_obj_get_child_count(top)) - 1; index >= 0; --index) {
+    lv_obj_t* child = lv_obj_get_child(top, index);
+    if (lv_obj_has_flag(child, LV_OBJ_FLAG_HIDDEN) || lv_obj_get_child_count(child) == 0) continue;
+    lv_obj_update_layout(child);
+    if (lv_obj_get_width(child) >= kScreenPx && lv_obj_get_height(child) >= kScreenPx) return child;
+  }
   for (int32_t index = static_cast<int32_t>(lv_obj_get_child_count(screen)) - 1; index >= 0; --index) {
     lv_obj_t* child = lv_obj_get_child(screen, index);
     if (lv_obj_has_flag(child, LV_OBJ_FLAG_HIDDEN) || !lv_obj_has_flag(child, LV_OBJ_FLAG_FLOATING)) continue;

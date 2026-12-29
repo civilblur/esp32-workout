@@ -1,7 +1,8 @@
 # Display (slice `display`)
 
 When the screen is lit and how bright: Settings → SCREEN (Brightness, Auto-dim, Screen off after, Sleep), the session
-screen's hold, alert wakes and the wake overlay; and which way the picture is turned (Screen rotation, below). Copied from esp32-music-display's `screen_schedule` (the backlight
+screen's hold, alert wakes, the wake overlay and when the reminder takeover may show; and which way the picture is
+turned (Screen rotation, below). Copied from esp32-music-display's `screen_schedule` (the backlight
 half, at 63816ace), with Home Assistant's parts (presence sensor, light follow, `sun.sun`) from plan 6b. Spec:
 `docs/superpowers/specs/2026-12-25-home-assistant-design.md` "6b". Terms:
 GLOSSARY "Brightness", "Screen timeout", "Sleep schedule", "Sleep hours", "Auto-dim", "Sleep hours only", "Kept on",
@@ -20,7 +21,7 @@ The first rule that applies (spec 6b, esp32-music-display's order):
 2. The reference light off at night with *Screen off when the light is off*, outside the wake window: off.
 3. The screen timeout has run out, outside the wake window: off. With a presence sensor it never runs while someone is
    there; presence unknown: from the last touch, or from when presence became unknown while lit.
-4. An alert wake, until a touch or its length: the brightness, never dimmed (not the followed level). A rest's end lasts Alarm stops after (5, 10 or 30 s; Never: until a touch; `settings.rest_alarm_stop_s`), a banner 30 s. Before task 6c-6b every alert lasted 30 s.
+4. An alert wake, until a touch or its length: the brightness, never dimmed (not the followed level). A rest's end lasts Alarm stops after (5, 10 or 30 s; `settings.rest_alarm_stop_s`; no Never since 2026-12-28), the reminder takeover until a touch. Before task 6c-6b every alert lasted 30 s; HOME's reminder banner lasted 30 s until 2026-12-28.
 5. Auto-dim: the dimmed level of the level below, faded over 60 s.
 6. The level light follow gives, or the brightness with no reference light or none reported yet.
 
@@ -53,8 +54,8 @@ Worked out every second and on every change; the board is given a level only whe
   after.
 - **A touch on a dark screen** only wakes it: the wake overlay (black, on LVGL's top layer) takes the press; the finger
   must lift before anything else takes a touch. A touch on a dimmed screen undims it and still acts.
-- **Alert wakes**: the session's rest running out; a reminder or heads-up banner that comes up by itself on HOME,
-  outside the sleep hours.
+- **Alert wakes**: the session's rest running out; the reminder takeover appearing (below). HOME's reminder notice
+  itself is quiet (it woke the screen for 30 s until 2026-12-28).
 - **Dark wakes bright**: a touch or an alert lights a dark screen at once, no fade: an alert at the brightness, a touch
   at the level of rules 5 and 6 (with light follow the followed level: the screen floor while the light is off at
   night).
@@ -67,6 +68,28 @@ Worked out every second and on every change; the board is given a level only whe
   a restart. The Home Assistant choices are the exception: they live in the `ha_settings` record (below). A failed save
   of them is logged and the record's choices are in use again; only a failed save of the move (below) keeps the
   moved choices in use for the run, so the screen keeps the sensor and light it had before 6c.
+
+## The reminder takeover
+
+The day's reminder or heads-up over the whole screen (GLOSSARY "Reminder takeover"; owner 2026-12-28; mockup
+`ReminderTakeover.dc.html`; `app/service/reminder_takeover.h`, `reminder/model/takeover.h`,
+`reminder/ui/takeover_screen.h`). The sleep schedule stays a display setting; the takeover only reads it.
+
+- **When it may show:** outside the sleep hours only. Due in the sleep hours (a new day at midnight), it comes when
+  they end; with the sleep schedule off, as soon as it is due (right after local midnight for a new day). Not while a
+  session runs or the session screen is up: it comes after ‹ HOME or the session's end. Not while the clock is not set.
+  STAY ON WHILE SOMEONE IS THERE does not bring it into the sleep hours. If the sleep hours begin while it is up, it
+  goes and comes back when they end.
+- **The wake:** when a notice appears (the heads-up, or the reminder in its place) it is an alert wake until a touch,
+  at the brightness; the screen's own rules (Screen off after, a vacant room) still turn it off. **Presence wins:** in
+  an empty room there is no alert wake, the screen stays dark and the takeover is up for whoever comes in (their
+  arrival lights it).
+- **On the screen:** a layer on LVGL's top layer, over every screen and its bars, behind the wake overlay (a dark
+  screen's first touch still only wakes it). It takes every press; only DISMISS acts.
+- **Dismissed:** gone, HOME's notice under LAST SESSION stays, and that notice does not come back the same day (NVS
+  `reminder` `dismissed`: "2026-12-28 reminder"; a failed write holds it for the run). The next day, or the other
+  notice, shows. A set logged here or on the web closes it (no notice any more). It never touches the journal.
+- **Never** a sound, a ringing alarm or a Home Assistant notification (owner 2026-12-28).
 
 ## Screen rotation
 
@@ -130,7 +153,7 @@ Whether someone is in the room, from the presence sensor: a binary sensor with d
 - **Arrival:** turning occupied (from vacant or unknown, not when sent again) counts as a touch for the screen timeout,
   so the screen wakes. Where auto-dim applies and there was no touch for DIM AFTER, it wakes dimmed. Not in the sleep
   hours unless STAY ON WHILE SOMEONE IS THERE, and not while the light keeps the screen off.
-- **Alert in a vacant room:** the alert wake lights the screen (the brightness until a touch or its length; a vacant room still turns the screen off after the 30 s wake window, so Never lasts at most that there).
+- **Alert in a vacant room:** the alert wake lights the screen (the brightness until a touch or its length; a vacant room still turns the screen off after the 30 s wake window).
 - **STAY ON WHILE SOMEONE IS THERE:** the sleep hours give way while the sensor says someone is there (default off).
 
 ## Sent again and Home Assistant's status
@@ -206,7 +229,8 @@ display_settings, option_step, relative_brightness, ha_choices, screen_rotation)
 `ScreenControl`), `ui/` (screen_views.h, light_follow_views.h, presence_views.h and their `*_view_copy.cpp` texts,
 host-tested; screen_pages, light_follow_page, presence_sensor_page in LVGL). `board/model/backlight_curve`,
 `board::set_backlight_level`, `board::set_display_rotation_deg`. App: `screen_settings_controller`, `wake_overlay`, the session controller (kept on, rest
-end), the HOME controller (banner wake), `AppPorts::screen`, `AppPorts::display_store`. Host tests
+end), the reminder takeover (`app/service/reminder_takeover.h`, `app/src/ui/reminder_takeover_layer.{h,cpp}`),
+`AppPorts::screen`, `AppPorts::display_store`. Host tests
 `tests/host/display/` (`screen_rotation_test.cpp`, `screen_service_rotation_test.cpp` for the rotation), `board/`,
 `shared/setting_test.cpp`; sim `sim/scenarios/sim_scenarios_display.cpp` and, for the rotation,
 `sim_scenarios_settings.cpp`.
@@ -222,6 +246,8 @@ All start `screen:`.
   `Home Assistant not connected, presence unknown`, `Home Assistant logged out, no presence or light until a login`.
 - Light: `light follow, reference max 70%`, `no light follow`, `light reports 35%`, `light unavailable, level kept`,
   `night`, `day`, `light 35%, level 60%` (once a follow fade lands).
+- The reminder takeover (prefix `reminder takeover:`): `reminder`, `heads-up`, `reminder, the room empty: no wake`,
+  `reminder dismissed` (`, not saved`), `gone`.
 - Settings pages: `brightness 60%`, `screen floor 15%`, `reference light set`, `no reference light`,
   `Home Assistant choices not saved`.
 - Rotation: `rotation 90` (at each change), `rotation not saved`. The board's own (tag `board`): `rotation 90`, then
@@ -233,7 +259,9 @@ All start `screen:`.
 `display.auto_dim`, `display.auto_dim.never`, `display.auto_dim.off_first`, `display.auto_dim.sleep_off`,
 `display.sleep`, `display.sleep.off`, `display.sleep.clock_not_set`, `display.dark`, `display.session_kept_on` (a
 rest past Screen off after in the sleep hours stays lit, one alert wake, ‹ HOME lets go: lit 30 s, then dark),
-`display.banner_wakes`, `display.banner_sleep_hours`, `display.settings_rows.follows`,
+`display.takeover_wakes`, `display.takeover_sleep_hours`, `display.takeover_vacant` (the reminder takeover at
+midnight: woken; in the sleep hours dark until 07:00, then woken; in an empty room up but dark until someone comes
+in), `display.settings_rows.follows`,
 `display.brightness.light_follow`, `display.brightness.follows`, `display.light_follow` and its states (`above_max`,
 `night_off`, `day_off`, `unavailable`, `unreachable`, `on_off`, `on_off_unavailable`, `no_light`, `logged_out`, `picker`,
 `picked`, `pulled`, `slide`);

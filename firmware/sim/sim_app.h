@@ -96,6 +96,9 @@ struct AppStart {
   // The Home Assistant choices as plan 6b left them in NVS `display`: a normal start moves them into the ha_settings
   // record (ruling R27). None: NVS as stored (nothing, or what a keeps_stores start kept).
   std::optional<display::HaChoices> ha_choices = {};
+  // The reminder takeover runs (AppPorts::reminder_store, NVS `reminder`). Off by default: the demo's last session is 3
+  // days back, so the reminder is due and the takeover would lie over every other scenario's screens.
+  bool has_reminder_takeover = false;
   // The screen rotation in NVS `display` (GLOSSARY "Screen rotation"), turned before the boot screen as app_main does.
   // None: NVS as stored (nothing, or what a keeps_stores start kept).
   std::optional<int32_t> rotation_deg = {};
@@ -116,6 +119,7 @@ demo::DemoWifiRadio* get_sim_radio();
 
 // What the running app was handed (AppPorts::store, ::training); nullptr when none runs.
 shared::KvStore* get_sim_app_store();
+shared::KvStore* get_sim_reminder_store();  // NVS `reminder` (the reminder takeover's dismissal)
 history::TrainingStore* get_sim_training();
 media::MediaSource* get_sim_media();  // AppPorts::media
 demo::DemoSyncServer* get_sim_sync_server();  // the server behind AppPorts::sync

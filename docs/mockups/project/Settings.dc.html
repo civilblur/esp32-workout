@@ -104,9 +104,9 @@ class Component extends DCLogic {
         step('Weekly target', '2 days', 'One day fewer', 'One day more'),
         step('Remind after', '3 days', 'Remind a day sooner', 'Remind a day later'),
         step('Heads-up', '1 day', 'Heads-up a day later', 'Heads-up a day sooner'),
-        // Alarm stops after (settings.rest_alarm_stop_s: 5, 10 default, 30, 0 = Never, at the + end as Dim after's):
-        // on the board the rest-end alert wake lasts this long (Never: until a touch); the Speaker rest alarm gets
-        // its media_stop then. A tap always stops it sooner.
+        // Alarm stops after (settings.rest_alarm_stop_s: 5, 10 default, 30; no Never, owner 2026-12-28): on the board
+        // the rest-end alert wake lasts this long; the Speaker rest alarm gets its media_stop then. A tap always stops
+        // it sooner.
         step('Alarm stops after', '10 s', 'Stop sooner', 'Stop later') ] },
       { label: 'EQUIPMENT', rows: [
         link('Weight plates', '16 plates'),

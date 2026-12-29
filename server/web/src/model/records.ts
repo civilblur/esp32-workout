@@ -27,8 +27,11 @@ export type Equipment = (typeof EQUIPMENT)[number];
 export const REST_ALARMS = ['off', 'chime', 'pulse', 'bell', 'triple_beep'] as const;
 export type RestAlarm = (typeof REST_ALARMS)[number];
 
-/** GLOSSARY "Alarm stops after": seconds after the rest's end, 0 for Never, until a tap (`rest_alarm_stop_s`). */
-export const REST_ALARM_STOPS = [5, 10, 30, 0] as const;
+/**
+ * GLOSSARY "Alarm stops after": seconds after the rest's end (`rest_alarm_stop_s`). No Never (owner 2026-12-28: "the
+ * never should not be an option"): a stored 0 reads as 10, like any other value not here.
+ */
+export const REST_ALARM_STOPS = [5, 10, 30] as const;
 export type RestAlarmStop = (typeof REST_ALARM_STOPS)[number];
 
 /**

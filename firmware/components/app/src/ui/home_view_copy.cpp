@@ -232,6 +232,16 @@ std::string make_reminder_line(const reminder::ReminderView& reminder) {
   return {};
 }
 
+reminder::ui::TakeoverView make_takeover_view(const reminder::ReminderView& reminder) {
+  return {.figure_label = get_word(CopyId::last_session),
+          .days = std::to_string(reminder.days_since),
+          .unit = get_word(reminder.days_since == 1 ? CopyId::unit_day_ago : CopyId::unit_days_ago),
+          .is_overdue = reminder.notice == reminder::Notice::reminder,
+          .kind = get_word(reminder.notice == reminder::Notice::reminder ? CopyId::reminder : CopyId::heads_up),
+          .message = make_reminder_line(reminder),
+          .dismiss = get_word(CopyId::dismiss)};
+}
+
 std::string get_home_view_key(const history::ui::HomeView& view) {
   std::string key;
   const auto add = [&key](const std::string& word) { key += word + '\n'; };

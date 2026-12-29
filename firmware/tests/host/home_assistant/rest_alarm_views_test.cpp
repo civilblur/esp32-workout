@@ -96,7 +96,7 @@ TEST_CASE("rest_alarm_views: speaker's sound names the record's sound and its ri
   };
   CHECK(sound("triple_beep", 5) == "Triple beep, 5 s");
   CHECK(sound("bell", 30) == "Bell, 30 s");
-  CHECK(sound("pulse", 0) == "Pulse, 30 s");  // Never: the file's 30 s
+  CHECK(sound("pulse", 10) == "Pulse, 10 s");
   CHECK(sound("", 10) == "Chime, 10 s");      // absent: Chime, as the web reads it
 }
 

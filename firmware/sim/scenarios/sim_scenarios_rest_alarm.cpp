@@ -1,7 +1,7 @@
 // The rest alarm (task 6c-6b): Settings → TRAINING's Alarm stops after, Settings → HOME ASSISTANT → Rest alarm on
 // Home Assistant (RestAlarm.dc.html) and the alarm at a rest's end, in the real app on the demo Home Assistant
 // (logged in and paired unless said; the web's REST ALARM as the seed has it: Chime):
-//   settings.alarm_stops_after        TRAINING's stepper: 10 s, + to 30 s and Never, stored in the settings record
+//   settings.alarm_stops_after        TRAINING's stepper: 10 s, + to 30 s (its end: no Never), stored in the settings record
 //   settings.rest_alarm_row           HOME ASSISTANT's row: Speaker with no server says Not paired in warn
 //   rest_alarm.speaker                `speaker`: SPEAKER, Played on Living room speaker…, SOUND Chime for 10 s, SEND TEST
 //   rest_alarm.speaker_no_sound       `speaker, no sound`: the web's REST ALARM Off: the warn line, no SEND TEST
@@ -182,12 +182,10 @@ void open_alarm_stops_after() {
   expect_text("10 s");
   tap_alarm_step(2);
   expect_text("30 s");
-  tap_alarm_step(2);
-  expect_text("Never");
+  expect_no_text("Never");  // owner 2026-12-28: "the never should not be an option"
   advance_sim_app(1'600);  // the write after the last tap
   settle();
-  expect(get_sim_training()->get_state().settings.rest_alarm_stop_s == history::kRestAlarmStopNever,
-         "Never is not stored");
+  expect(get_sim_training()->get_state().settings.rest_alarm_stop_s == 30, "30 s is not stored");
   check_tab("settings alarm stops after");
 }
 

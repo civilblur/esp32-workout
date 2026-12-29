@@ -2,12 +2,12 @@
 // The rest alarm on Home Assistant (GLOSSARY "Rest alarm on Home Assistant"; task 6c-6b, rulings R50, R53, R56): when
 // the app's rest-end watch (app/service/rest_alarm_watch.h) sees a rest run out, one alarm with the message, by the
 // `ha_settings` record's choice:
-// - Notify: POST /api/services/notify/<name> {"message": …} (as reminder::HaNotifier; logged as
+// - Notify: POST /api/services/notify/<name> {"message": …} (logged as
 //   kNotifyLoggedPath).
 // - Speaker: POST /api/services/media_player/play_media on the Media player, media_content_id the rest alarm sound on
 //   the workout server (<get_server_url>/api/v1/sounds/<sound>/<seconds>.wav, model/rest_alarm.h; the player fetches
 //   it), media_content_type music, announce true (a player that can pauses its music and resumes it). The file rings
-//   for Alarm stops after and ends by itself; after stop_s (0: Never, no stop), or at a tap on the board while it rings
+//   for Alarm stops after and ends by itself; after stop_s (Alarm stops after: 5, 10 or 30 s), or at a tap on the board while it rings
 //   (get_touch_idle_ms), media_player.media_stop goes too, only if the player still plays the sound
 //   (get_player_content_id says so) and Home Assistant is still connected. Many players keep the music's
 //   media_content_id during an announcement: then nothing is stopped, which is safe (the file ends by itself).

@@ -42,6 +42,14 @@
       "x": 0,
       "y": 260
     },
+    "ReminderTakeover.dc.html": {
+      "h": 480,
+      "page": "device",
+      "title": "Reminder takeover",
+      "w": 480,
+      "x": 3920,
+      "y": 260
+    },
     "HomeRunning.dc.html": {
       "h": 480,
       "page": "device",
@@ -546,6 +554,7 @@
   },
   "order": [
     "Home.dc.html",
+    "ReminderTakeover.dc.html",
     "SessionSet.dc.html",
     "RestTimer.dc.html",
     "Dumbbell.dc.html",

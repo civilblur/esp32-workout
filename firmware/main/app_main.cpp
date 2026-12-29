@@ -58,7 +58,8 @@
 #include "media/service/no_media_source.h"
 #include "network/adapter/esp_wifi_radio.h"
 #include "network/service/network_store.h"
-#include "reminder/service/ha_notifier.h"
+#include "reminder/model/takeover.h"
+#include "reminder/service/ha_stats_sender.h"
 #include "home_assistant/service/rest_alarm_sender.h"
 #include "sdkconfig.h"
 #include "settings/model/settings_rules.h"
@@ -219,7 +220,8 @@ struct Device {
         home_assistant_store("home_assistant", is_stores_read_only),
         display_store(display::kDisplayStoreNamespace, is_stores_read_only),
         trigger_store("trigger", is_stores_read_only),
-        ha_notify_store(reminder::kHaNotifyNamespace, is_stores_read_only),
+        ha_notify_store(reminder::kHaStatsNamespace, is_stores_read_only),
+        reminder_store(reminder::kReminderNamespace, is_stores_read_only),
         journal(opened_journal) {
     ha_service.log = log_app_line;
     // Settings → SCREEN → Screen rotation, on the main loop (it holds the LVGL lock).
@@ -251,7 +253,8 @@ struct Device {
   AppNvsStore home_assistant_store;  // the Home Assistant session (GLOSSARY "Home Assistant session")
   AppNvsStore display_store;  // the screen's settings (display/model/display_settings.h)
   AppNvsStore trigger_store;  // the session auto workout music last ran for
-  AppNvsStore ha_notify_store;  // the day of the last reminder and heads-up sent to Home Assistant
+  AppNvsStore ha_notify_store;  // the stats sensors' kept refusal (the old reminder days are never read again)
+  AppNvsStore reminder_store;   // the reminder takeover's dismissal
   local_time::ClockService clock_service{clock_source, loop, clock_store.get(), sntp};
   network::NetworkService network_service{get_radio(), network_store.get(), loop};
   journal::Journal& journal;
@@ -293,9 +296,9 @@ struct Device {
   // The app's media port (AppPorts::media): Home Assistant's media player, made after ha_service, whose watch it takes.
   home_assistant::HaMediaSource ha_media{ha_service, clock_source, loop};
   trigger::TriggerService triggers{ha_service, trigger_store.get(), loop};
-  // The reminder and heads-up to Home Assistant's notify action and the stats sensors (AppPorts::ha_notifier). The
-  // saved login names whose stats refusal is kept (never logged).
-  reminder::HaNotifier ha_notifier{ha_service, ha_notify_store.get(), clock_source, [this] {
+  // The stats sensors to Home Assistant (AppPorts::ha_stats). The saved login names whose stats refusal is kept (never
+  // logged).
+  reminder::HaStatsSender ha_stats{ha_service, ha_notify_store.get(), [this] {
                                      return home_assistant::HaLogin{.ha_url = ha_service.get_ha_url(),
                                                                     .username = ha_service.get_username()};
                                    }};
@@ -403,7 +406,7 @@ int32_t erase_user_data() {
   for (shared::NvsKvStore* store : {&device->app_store.nvs, &device->network_store.nvs, &device->clock_store.nvs,
                                     &device->sync_store.nvs, &device->home_assistant_store.nvs,
                                     &device->display_store.nvs, &device->trigger_store.nvs,
-                                    &device->ha_notify_store.nvs}) {
+                                    &device->ha_notify_store.nvs, &device->reminder_store.nvs}) {
     if (!store->erase_all_keys()) ++failed_count;
   }
   return failed_count;
@@ -516,8 +519,8 @@ extern "C" void app_main() {
                     .on_ha_status =
                         [](home_assistant::HaStatus status) {
                           device->ha_media.set_status(status);
-                          if (status == home_assistant::HaStatus::connected) device->ha_notifier.on_connected();
-                          if (status == home_assistant::HaStatus::logged_out) device->ha_notifier.on_logged_out();
+                          if (status == home_assistant::HaStatus::connected) device->ha_stats.on_connected();
+                          if (status == home_assistant::HaStatus::logged_out) device->ha_stats.on_logged_out();
                         },
                     .triggers = device->triggers,
                     .screen = device->screen,
@@ -527,7 +530,8 @@ extern "C" void app_main() {
                     .restart = [] { esp_restart(); },
                     .log = log_app_line,
                     .record_count = record_count,
-                    .ha_notifier = is_safe_start ? nullptr : &device->ha_notifier,
+                    .ha_stats = is_safe_start ? nullptr : &device->ha_stats,
+                    .reminder_store = is_safe_start ? nullptr : &device->reminder_store.get(),
                     .rest_alarm = is_safe_start ? nullptr : &device->rest_alarm,
                     .changes = &device->changes});
     ESP_LOGI(kLogTag, "app started; free heap %u, %s", static_cast<unsigned>(esp_get_free_heap_size()),

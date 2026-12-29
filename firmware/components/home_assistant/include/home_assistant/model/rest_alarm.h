@@ -30,7 +30,8 @@ enum class RestAlarmSound { chime, pulse, bell, triple_beep };
 inline constexpr std::string_view kRestAlarmOff = "off";
 RestAlarmSound get_speaker_sound(std::string_view rest_alarm);
 std::string_view to_sound_name(RestAlarmSound sound);        // "chime", "pulse", "bell", "triple_beep"
-// How long the sound file rings: Alarm stops after, 1–30 s; 0 (Never) or another value rings the longest, 30 s.
+// How long the sound file rings: Alarm stops after (5, 10 or 30 s); a value outside 1–30, never given, rings the
+// longest, 30 s.
 inline constexpr int32_t kLongestRingS = 30;
 int32_t get_ring_seconds(int32_t stop_s);
 // <server>/api/v1/sounds/<sound>/<seconds>.wav, server_url as server_sync::to_base_url gives it

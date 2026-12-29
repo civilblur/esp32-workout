@@ -26,7 +26,7 @@ std::optional<std::string> encode_last_session_state(const TrainingState& state,
 // count reached the target: GLOSSARY "Fulfilled week") and friendly_name. Empty when memory ran out.
 std::string encode_week_state(int32_t training_days, int32_t weekly_target, std::string_view friendly_name);
 
-// Both bodies, as HaNotifier posts them (reminder/service/ha_notifier.h).
+// Both bodies, as HaStatsSender posts them (reminder/service/ha_stats_sender.h).
 struct HaStats {
   std::optional<std::string> last_session;  // none: nothing logged yet
   std::optional<std::string> week;          // none while the clock is not set (no "this week" to count)

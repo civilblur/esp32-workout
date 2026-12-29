@@ -66,10 +66,12 @@ TEST_CASE("training_settings.an_unknown_rest_alarm_stop_reads_10") {
     REQUIRE(settings.has_value());
     CHECK(settings->rest_alarm_stop_s == 10);
   }
+  // The old Never (owner 2026-12-28: "the never should not be an option"): unknown, reads 10, written back as it was.
   const auto never = history::decode_settings(
       with_data(read_fixture("settings"), R"({"weekly_target":2,"rest_alarm_stop_s":0})"));
   REQUIRE(never.has_value());
-  CHECK(never->rest_alarm_stop_s == history::kRestAlarmStopNever);
+  CHECK(never->rest_alarm_stop_s == 10);
+  CHECK(never->unknown_rest_alarm_stop_s == 0);
 }
 
 TEST_CASE("training_settings.weekly_target_is_required") {

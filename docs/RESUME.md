@@ -31,6 +31,10 @@ On this board never erase NVS, run `erase-user-data` or `journal-init`, or log H
 
 👉 Sync (6d): stop the server, log a set on the board, start it again → `SYNCED` within 60 s.
 
+👉 Reminder takeover (2026-12-28): on a reminder or heads-up day the board shows it full screen at the end of the sleep
+hours (or at once with the schedule off); tap DISMISS: it does not come back that day, also after a restart; HOME's
+notice stays. ALARM STOPS AFTER offers 5, 10 and 30 s only.
+
 👉 Home Assistant on the board (6c):
 
 - Settings → HOME ASSISTANT → `Media player`: pick your player, then play from MUSIC.
@@ -84,10 +88,9 @@ map, session log, the dashboard's NEXT icon at 43 px).
 
 ### Questions
 
-👉 From 6c: (a) with the sleep schedule off, a reminder goes out just after local midnight; a morning hour would need a
-new setting. (b) Undoing a session's only set and logging again counts as a new session, so auto workout music runs
-again. (c) With ALARM STOPS AFTER = Never in an empty room, the screen still goes dark after 30 s (presence wins).
-(d) Auto workout music is not retried when Home Assistant is down at the first set (keep?).
+👉 From 6c: (a) answered 2026-12-28: the reminder is the board's takeover now; with the sleep schedule off it shows
+as soon as it is due (local midnight for a new day). (b) Undoing a session's only set and logging again counts as a new session, so auto workout music runs
+again. (c) answered 2026-12-28: ALARM STOPS AFTER has no Never any more. (d) Auto workout music is not retried when Home Assistant is down at the first set (keep?).
 
 👉 Screen (`docs/features/display.md` → "For the owner"): light off turns the screen off only at night?; keep the
 light's last level however long Home Assistant is gone?; with Never, a vacant room goes dark after 30 s?; `OFF` / `ON`

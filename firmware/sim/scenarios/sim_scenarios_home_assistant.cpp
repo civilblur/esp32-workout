@@ -20,8 +20,9 @@
 //                       says so under STATUS in warn (`notadmin`)
 //   ha.stats_refused_live  the page open, the stats posted (an administrator then); the user loses the right and a set
 //                       is logged: the refusal shows on the open page
-//   ha.notify           (checks, no new look) the day's heads-up reaches the notify action once with the banner's text,
-//                       not again after a restart the same day; the stats sensors posted on connect
+//   ha.no_reminder_notify (checks, no new look) the heads-up's day with a notify action picked: nothing goes to the
+//                       notify action (owner 2026-12-28: the board's reminder takeover instead), not after a restart
+//                       either; the stats sensors posted on connect
 #include <string>
 #include <vector>
 
@@ -371,14 +372,15 @@ journal::Record make_notify_settings() {
   return record;
 }
 
-void open_notify() {
+void open_no_reminder_notify() {
   const AppStart start{.last_session_days_ago = 2,  // the heads-up's day
                        .extra_records = {make_notify_settings()},
-                       .ha = {.is_logged_in = true}};
+                       .ha = {.is_logged_in = true},
+                       .has_reminder_takeover = true};
   start_sim_app(start);
   settle(kAnswerMs);
-  const std::vector<std::string> sent{R"(mobile_app_phone {"message":"Train by tomorrow"})"};
-  expect(get_sim_home_assistant()->get_notifications() == sent, "the heads-up did not reach the phone once");
+  expect(get_sim_home_assistant()->get_notifications().empty(), "the heads-up went to the notify action");
+  expect(is_shown("DISMISS"), "the heads-up's takeover is not up");
   const auto& states = get_sim_home_assistant()->get_posted_states();
   expect(states.contains("sensor.workout_last_session") && states.contains("sensor.workout_week"),
          "the stats sensors were not posted on connect");
@@ -386,8 +388,7 @@ void open_notify() {
   again.keeps_stores = true;
   start_sim_app(again);  // a restart, the same day
   settle(kAnswerMs);
-  expect(get_sim_home_assistant()->get_notifications() == sent, "the heads-up went again after the restart");
-  check_tab_layout("ha notify home");
+  expect(get_sim_home_assistant()->get_notifications().empty(), "the heads-up went after the restart");
 }
 
 }  // namespace
@@ -411,7 +412,7 @@ void add_sim_scenarios_home_assistant(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "ha.logged_out", open_logged_out);
   add_sim_scenario(scenarios, "ha.stats_refused", open_stats_refused);
   add_sim_scenario(scenarios, "ha.stats_refused_live", open_stats_refused_live);
-  add_sim_scenario(scenarios, "ha.notify", open_notify);
+  add_sim_scenario(scenarios, "ha.no_reminder_notify", open_no_reminder_notify);
 }
 
 }  // namespace sim

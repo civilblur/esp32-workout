@@ -1,7 +1,7 @@
 #pragma once
 // A notify action's call (GLOSSARY "Notify action"; ruling R33): POST /api/services/notify/<name> {"message": …}. One
-// place for the check that keeps an action's name from writing into the URL's path, used by the reminder's
-// notifications (reminder::HaNotifier) and the rest alarm (RestAlarmSender). The HTTP client logs the post as
+// place for the check that keeps an action's name from writing into the URL's path, used by the rest alarm
+// (RestAlarmSender; the reminder's notifications are gone, owner 2026-12-28). The HTTP client logs the post as
 // kNotifyLoggedPath (model/http_log.h).
 #include <optional>
 #include <string>

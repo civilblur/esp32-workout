@@ -12,6 +12,9 @@
 
 ### Removed
 
+- ALARM STOPS AFTER's `Never` (owner 2026-12-28: "the never should not be an option"): 5 s, 10 s or 30 s only; a stored
+  `rest_alarm_stop_s` of 0 reads as 10, like any value the web does not know, and is written back as it was until
+  another stop is picked. `REST_ALARM_STOPS` is `[5, 10, 30]`; the ring-until-tapped path (`EXTEND_MS`) is gone.
 - Settings → HOME ASSISTANT's VOICE picker, and the `tts` picker list (`HaOptionKind` no longer has `tts`): SPEAKER
   plays the rest alarm sound, not a spoken message (owner 2026-12-28). `HaSettings.haRestAlarmVoice` is gone; an older
   record's `ha_rest_alarm_voice` stays in `extra`, written back as it was.

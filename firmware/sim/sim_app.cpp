@@ -34,7 +34,7 @@
 #include "lvgl.h"
 #include "media/service/no_media_source.h"
 #include "network/service/network_store.h"
-#include "reminder/service/ha_notifier.h"
+#include "reminder/service/ha_stats_sender.h"
 #include "home_assistant/service/rest_alarm_sender.h"
 #include "settings/model/settings_rules.h"
 #include "shared/service/read_only_kv_store.h"
@@ -61,7 +61,7 @@ journal::WriterId make_sim_writer_id() {
 
 // What a restart keeps: the NVS namespaces, the journal's files, and the sync server (it is not on the device).
 struct SimDisks {
-  SimMemoryKvStore app, network, clock, sync, home_assistant, display, trigger, ha_notify;
+  SimMemoryKvStore app, network, clock, sync, home_assistant, display, trigger, ha_notify, reminder_takeover;
   demo::MemoryJournalFiles journal_files;
   demo::DemoSyncServer server{SimMainLoop::get()};
   demo::DemoHomeAssistant ha{SimMainLoop::get()};
@@ -85,11 +85,12 @@ struct AppRun {
   SimMemoryKvStore& display_values = disks->display;
   SimMemoryKvStore& trigger_values = disks->trigger;
   SimMemoryKvStore& ha_notify_values = disks->ha_notify;
+  SimMemoryKvStore& reminder_values = disks->reminder_takeover;
   demo::MemoryJournalFiles& journal_files = disks->journal_files;
   // What a safe start hands out instead, as app_main does.
   shared::ReadOnlyKvStore app_read_only{app}, network_read_only{network}, clock_read_only{clock},
       sync_read_only{sync_values}, ha_read_only{ha_values}, display_read_only{display_values},
-      trigger_read_only{trigger_values}, ha_notify_read_only{ha_notify_values};
+      trigger_read_only{trigger_values}, ha_notify_read_only{ha_notify_values}, reminder_read_only{reminder_values};
   shared::KvStore* app_store = &app;
   std::unique_ptr<journal::Journal> journal;
   std::unique_ptr<journal::InlineJournalWriter> journal_writer;
@@ -101,7 +102,7 @@ struct AppRun {
   std::unique_ptr<local_time::ClockService> clock_service;
   std::unique_ptr<server_sync::SyncService> sync;
   std::unique_ptr<home_assistant::HaService> ha;
-  std::unique_ptr<reminder::HaNotifier> ha_notifier;  // after ha: freed first (its answers come through ha)
+  std::unique_ptr<reminder::HaStatsSender> ha_stats;  // after ha: freed first (its answers come through ha)
   std::unique_ptr<home_assistant::RestAlarmSender> rest_alarm;  // after ha too
   std::unique_ptr<media::MediaSource> media;  // after ha: an HaMediaSource stops its watch on it when freed
   home_assistant::HaMediaSource* ha_media = nullptr;  // `media` when it is Home Assistant's (AppPorts::on_ha_status)
@@ -264,7 +265,7 @@ void start_sim_app(const AppStart& start) {
   run.ha->log = log_line;
   shared::KvStore& ha_notify_store =
       is_read_only ? static_cast<shared::KvStore&>(run.ha_notify_read_only) : run.ha_notify_values;
-  run.ha_notifier = std::make_unique<reminder::HaNotifier>(*run.ha, ha_notify_store, *run.time, [ha = run.ha.get()] {
+  run.ha_stats = std::make_unique<reminder::HaStatsSender>(*run.ha, ha_notify_store, [ha = run.ha.get()] {
     return home_assistant::HaLogin{.ha_url = ha->get_ha_url(), .username = ha->get_username()};
   });
   run.rest_alarm = std::make_unique<home_assistant::RestAlarmSender>(*run.ha, loop);
@@ -287,6 +288,8 @@ void start_sim_app(const AppStart& start) {
     };
     run.media = std::move(ha_media);
   }
+  shared::KvStore* reminder_store =
+      is_read_only ? static_cast<shared::KvStore*>(&run.reminder_read_only) : &run.reminder_values;
   if (start.rotation_deg &&
       !shared::SettingsStore{run.display_values}.write_setting(display::kScreenRotationSetting, *start.rotation_deg)) {
     set_sim_scenario_failed("sim app: the screen rotation was not written");
@@ -330,9 +333,9 @@ void start_sim_app(const AppStart& start) {
                       [](home_assistant::HaStatus status) {
                         if (!app_run) return;
                         if (app_run->ha_media) app_run->ha_media->set_status(status);
-                        // As app_main: a connect and a log-out to the notifier (ruling R28).
-                        if (status == home_assistant::HaStatus::connected) app_run->ha_notifier->on_connected();
-                        if (status == home_assistant::HaStatus::logged_out) app_run->ha_notifier->on_logged_out();
+                        // As app_main: a connect and a log-out to the stats sender (ruling R28).
+                        if (status == home_assistant::HaStatus::connected) app_run->ha_stats->on_connected();
+                        if (status == home_assistant::HaStatus::logged_out) app_run->ha_stats->on_logged_out();
                       },
                   .triggers = *run.triggers,
                   .screen = *run.screen,
@@ -341,7 +344,8 @@ void start_sim_app(const AppStart& start) {
                   .restart = [] {},
                   .log = log_line,
                   .record_count = run.record_count,
-                  .ha_notifier = start.is_safe_start ? nullptr : run.ha_notifier.get(),
+                  .ha_stats = start.is_safe_start ? nullptr : run.ha_stats.get(),
+                  .reminder_store = start.is_safe_start || !start.has_reminder_takeover ? nullptr : reminder_store,
                   .rest_alarm = start.is_safe_start ? nullptr : run.rest_alarm.get()});  // starts Home Assistant at the first link up
   advance_sim_app(start.settle_ms.value_or(kSettleMs));
 }
@@ -359,6 +363,7 @@ void run_sim_frames(int64_t ms) {
 demo::DemoWifiRadio* get_sim_radio() { return app_run ? app_run->radio.get() : nullptr; }
 
 shared::KvStore* get_sim_app_store() { return app_run ? app_run->app_store : nullptr; }
+shared::KvStore* get_sim_reminder_store() { return app_run ? &app_run->reminder_values : nullptr; }
 
 history::TrainingStore* get_sim_training() { return app_run ? app_run->training.get() : nullptr; }
 
@@ -395,7 +400,7 @@ std::string describe_sim_stores() {
   std::string held;
   for (const SimMemoryKvStore* store :
        {&app_run->app, &app_run->network, &app_run->clock, &app_run->sync_values, &app_run->display_values,
-        &app_run->trigger_values, &app_run->ha_notify_values}) {
+        &app_run->trigger_values, &app_run->ha_notify_values, &app_run->reminder_values}) {
     held += "[nvs]";
     for (const auto& [key, value] : store->get_values()) held += " " + key + "=" + value;
   }
@@ -416,7 +421,15 @@ lv_obj_t* find_sim_tap_target(std::string_view text) {
   const auto centre = app::find_label_centre(text);
   if (!centre) return nullptr;
   lv_point_t point = *centre;
-  lv_obj_t* target = lv_indev_search_obj(lv_screen_active(), &point);
+  // A layer with content on the top layer (the reminder takeover) takes the press first, as on the panel; the empty
+  // wake overlay is left to the scenarios that tap through it.
+  lv_obj_t* target = nullptr;
+  lv_obj_t* top = lv_layer_top();
+  for (int32_t index = static_cast<int32_t>(lv_obj_get_child_count(top)) - 1; index >= 0 && target == nullptr; --index) {
+    lv_obj_t* child = lv_obj_get_child(top, index);
+    if (lv_obj_get_child_count(child) > 0) target = lv_indev_search_obj(child, &point);
+  }
+  if (target == nullptr) target = lv_indev_search_obj(lv_screen_active(), &point);
   while (target != nullptr && !lv_obj_has_flag(target, LV_OBJ_FLAG_CLICKABLE)) target = lv_obj_get_parent(target);
   if (target == nullptr || lv_obj_get_parent(target) == nullptr) return nullptr;
   // A scroll column takes presses only to scroll (ui_kit::make_scroll_column).

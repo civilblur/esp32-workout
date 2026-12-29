@@ -48,8 +48,6 @@ class HomeController {
   void open_session(const std::optional<journal::RecordId>& routine_id, int32_t variant_index);
 
   AppPorts ports_;
-  // What this screen asks of the screen's rules (plan 6b: the controllers take ScreenControl, so a double can stand in).
-  display::ScreenControl& screen_control_;
   Hooks hooks_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   lv_obj_t* content_ = nullptr;
@@ -59,7 +57,6 @@ class HomeController {
   bool can_open_pill_ = false;
   ui_kit::Layer layer_{nullptr, nullptr};
   uint32_t tick_ = 0;  // the newest posted tick; older ones do nothing
-  std::optional<reminder::Notice> shown_notice_;  // the banner HOME on show has; none before its first update
 };
 
 }  // namespace app::ui
