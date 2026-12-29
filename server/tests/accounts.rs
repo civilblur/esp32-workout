@@ -4,7 +4,7 @@ use serde_json::json;
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use workoutd::auth::SESSION_MS;
-use workoutd::store::accounts;
+use workoutd::slices::accounts::store as accounts;
 
 fn creds(u: &str, p: &str) -> Option<serde_json::Value> {
     Some(json!({"username": u, "password": p}))

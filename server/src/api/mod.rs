@@ -59,7 +59,7 @@ const HA_ACTION_LIMIT: usize = 4096;
 impl AppState {
     pub fn new(store: Store, clock: Arc<dyn Clock>) -> AppState {
         crate::auth::dummy_hash();
-        let needs_setup = crate::store::accounts::count(&store.lock()).map(|n| n == 0);
+        let needs_setup = crate::slices::accounts::store::count(&store.lock()).map(|n| n == 0);
         let (token, generated) = match needs_setup {
             Ok(false) => (None, false),
             _ => match std::env::var("WORKOUTD_SETUP_TOKEN") {

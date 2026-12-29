@@ -10,7 +10,7 @@ use tower::ServiceExt;
 use workoutd::api::extract::PathParam;
 use workoutd::api::{accounts as account_api, pairing as pairing_api, router};
 use workoutd::auth::AccountAuth;
-use workoutd::store::accounts;
+use workoutd::slices::accounts::store as accounts;
 
 async fn login(app: &TestApp, user: &str, password: &str) -> String {
     let r = app

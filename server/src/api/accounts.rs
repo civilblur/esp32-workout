@@ -11,8 +11,8 @@ use crate::auth::{
     dummy_hash, hash_password_blocking, require_session, session_cookie, verify_password_blocking,
 };
 use crate::ids::{random_hex, sha256_hex};
+use crate::slices::accounts::store as accounts;
 use crate::slices::db::StoreError;
-use crate::store::accounts;
 use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderName, StatusCode, header};

@@ -126,7 +126,7 @@ pub async fn retry(
         auth.session_hash.clone(),
     );
     let alive = move || {
-        crate::store::accounts::session_account(&store.lock(), &hash, clock.now_ms())
+        crate::slices::accounts::store::session_account(&store.lock(), &hash, clock.now_ms())
             .is_ok_and(|found| found.is_some())
     };
     let done = state.ha.retry(state.clock.clone(), alive).await;
@@ -198,7 +198,7 @@ pub async fn action(
     require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
     let (store, clock, hash) = (state.store.clone(), state.clock.clone(), auth.session_hash);
     let alive = move || {
-        crate::store::accounts::session_account(&store.lock(), &hash, clock.now_ms())
+        crate::slices::accounts::store::session_account(&store.lock(), &hash, clock.now_ms())
             .is_ok_and(|found| found.is_some())
     };
     state
@@ -244,7 +244,7 @@ pub async fn rest_alarm_test(
     }
     let (store, clock, hash) = (state.store.clone(), state.clock.clone(), auth.session_hash);
     let alive = move || {
-        crate::store::accounts::session_account(&store.lock(), &hash, clock.now_ms())
+        crate::slices::accounts::store::session_account(&store.lock(), &hash, clock.now_ms())
             .is_ok_and(|found| found.is_some())
     };
     // A call never sent gives its slot back: logged out, the session gone, or refused before sending (status 0).

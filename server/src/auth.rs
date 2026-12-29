@@ -3,7 +3,8 @@
 use crate::api::AppState;
 use crate::api::error::ApiError;
 use crate::ids::sha256_hex;
-use crate::store::{accounts, devices};
+use crate::slices::accounts::store as accounts;
+use crate::store::devices;
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::{Algorithm, Argon2, Params, Version};
 use axum::extract::FromRequestParts;
