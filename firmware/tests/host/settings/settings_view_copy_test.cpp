@@ -112,10 +112,12 @@ TEST_CASE("settings_view.screen_rows") {
                   .sleep = "23:00–07:00",
                   .presence_sensor = "Living room presence",
                   .notice = "The screen turns off before it would dim.",
-                  .is_auto_dim_warn = true};
+                  .is_auto_dim_warn = true,
+                  .rotations = {"0°", "90°", "180°", "270°"},
+                  .rotation_index = 2};
   const SettingsView view = make_settings_view(input);
   const auto& rows = view.sections[2].rows;
-  REQUIRE(rows.size() == 6);
+  REQUIRE(rows.size() == 7);
   CHECK(rows[0].label == "Brightness");
   CHECK(rows[0].kind == RowKind::link);
   CHECK(rows[0].value == "75 %");
@@ -135,6 +137,13 @@ TEST_CASE("settings_view.screen_rows") {
   CHECK(rows[4].kind == RowKind::link);
   CHECK(rows[4].value == "Living room presence");
   CHECK(rows[5].id == RowId::theme);
+  CHECK_FALSE(rows[5].is_figures);
+  CHECK(rows[6].id == RowId::screen_rotation);
+  CHECK(rows[6].label == "Screen rotation");
+  CHECK(rows[6].kind == RowKind::segmented);
+  CHECK(rows[6].options == std::vector<std::string>{"0°", "90°", "180°", "270°"});
+  CHECK(rows[6].selected == 2);
+  CHECK(rows[6].is_figures);
   CHECK(view.sections[2].notice == "The screen turns off before it would dim.");
 }
 

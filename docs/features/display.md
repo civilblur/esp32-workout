@@ -1,13 +1,15 @@
 # Display (slice `display`)
 
 When the screen is lit and how bright: Settings → SCREEN (Brightness, Auto-dim, Screen off after, Sleep), the session
-screen's hold, alert wakes, the wake overlay and when the reminder takeover may show. Copied from esp32-music-display's `screen_schedule` (the backlight
+screen's hold, alert wakes, the wake overlay and when the reminder takeover may show; and which way the picture is
+turned (Screen rotation, below). Copied from esp32-music-display's `screen_schedule` (the backlight
 half, at 63816ace), with Home Assistant's parts (presence sensor, light follow, `sun.sun`) from plan 6b. Spec:
 `docs/superpowers/specs/2026-12-25-home-assistant-design.md` "6b". Terms:
 GLOSSARY "Brightness", "Screen timeout", "Sleep schedule", "Sleep hours", "Auto-dim", "Sleep hours only", "Kept on",
 "Alert wake", "Wake overlay", "Wake window", "Level preview", "Backlight curve", "Follow fade, dim fade", "Presence",
-"Arrival", "Light follow", "Reference light", "Reference max", "Screen floor", "Night", "Sent again". Mockups:
-`ScreenBrightness`, `AutoDim`, `Sleep`, `Settings` (SCREEN), `LightFollow`, `WakeOnPresence`.
+"Arrival", "Light follow", "Reference light", "Reference max", "Screen floor", "Night", "Sent again", "Screen
+rotation". Mockups: `ScreenBrightness`, `AutoDim`, `Sleep`, `Settings` (SCREEN; its `rotation` prop turns the frame),
+`LightFollow`, `WakeOnPresence`.
 
 ## When the screen is lit
 
@@ -88,6 +90,29 @@ The day's reminder or heads-up over the whole screen (GLOSSARY "Reminder takeove
   `reminder` `dismissed`: "2026-12-28 reminder"; a failed write holds it for the run). The next day, or the other
   notice, shows. A set logged here or on the web closes it (no notice any more). It never touches the journal.
 - **Never** a sound, a ringing alarm or a Home Assistant notification (owner 2026-12-28).
+
+## Screen rotation
+
+`Screen rotation` (SETTINGS → SCREEN's last row, REQUIREMENTS A15) turns the picture so it reads upright however the
+board hangs: 0° (default), 90°, 180° or 270°. 90° is for a board hung a quarter turn clockwise (the picture turns a
+quarter counter-clockwise), 270° for one hung a quarter turn counter-clockwise. Copied from esp32-music-display's
+SCREEN ROTATION (`ROT-01`): there a picker, here four segments in the row, as the Theme row (this project's pattern
+for a short choice; UX review 2026-12-28).
+
+- **At once:** a segment turns the picture as the finger lifts (LVGL's CLICKED; the turn waits for the next main-loop
+  job, out of the segment's own event), never under a held finger. Nothing is rebuilt: the screen is square, so the
+  list keeps its place and the row stays where it was in the turned picture.
+- **Touch follows:** LVGL turns every touch point itself once its display is turned (`lv_indev.c`); nothing in the app
+  reads raw panel points.
+- **At start:** the device turns the picture before the boot screen, from the same key (`main/app_main.cpp`), also in
+  a safe start (as the theme). The screen service reads it when made and never turns it at its start.
+- **Any other stored value** reads as 0°. A failed save still turns the picture (`screen: rotation not saved`): it
+  lasts until a restart.
+- **The cost** (docs/foundations/rendering.md "Price screen rotation before you offer it"): turned, LVGL draws into
+  one more 480 × 480 frame in PSRAM (460 KB, allocated on the first turn) and every changed area is copied, turned,
+  into the framebuffer (`docs/HARDWARE.md`, rotation). The board logs `rotation N: full redraw X ms (turning Y ms)`
+  after each change and after a turned boot. Not measured on this board yet (see For the owner).
+- Device only, never a record: the web app never turns the board's screen (REQUIREMENTS Y11).
 
 ## Light follow
 
@@ -193,18 +218,22 @@ Whether someone is in the room, from the presence sensor: a binary sensor with d
 | `rel_light`, `rel_light_name` | plan 6b's reference light (empty = none); moved into `ha_settings` once, kept |
 | `rel_strongest` | plan 6b's reference max, 1–100 (default 70); moved into `ha_settings` once, kept |
 | `ha_moved` | `1` once the three above are saved in the `ha_settings` record (the move never runs again) |
+| `rotation_deg` | Screen rotation: 0, 90, 180 or 270 (default 0) |
 
 Any other stored value reads as the default. `erase-user-data` erases the namespace.
 
 ## Files
 
 `firmware/components/display/`: `model/` (display_brightness, display_schedule, screen_timeout, presence,
-display_settings, option_step, relative_brightness, ha_choices), `service/screen_service` (`ScreenService`,
+display_settings, option_step, relative_brightness, ha_choices, screen_rotation), `service/screen_service` (`ScreenService`,
 `ScreenControl`), `ui/` (screen_views.h, light_follow_views.h, presence_views.h and their `*_view_copy.cpp` texts,
 host-tested; screen_pages, light_follow_page, presence_sensor_page in LVGL). `board/model/backlight_curve`,
-`board::set_backlight_level`. App: `screen_settings_controller`, `wake_overlay`, the session controller (kept on, rest
-end), the reminder takeover (`app/service/reminder_takeover.h`, `app/src/ui/reminder_takeover_layer.{h,cpp}`), `AppPorts::screen`, `AppPorts::display_store`. Host tests
-`tests/host/display/`, `board/`, `shared/setting_test.cpp`; sim `sim/scenarios/sim_scenarios_display.cpp`.
+`board::set_backlight_level`, `board::set_display_rotation_deg`. App: `screen_settings_controller`, `wake_overlay`, the session controller (kept on, rest
+end), the reminder takeover (`app/service/reminder_takeover.h`, `app/src/ui/reminder_takeover_layer.{h,cpp}`),
+`AppPorts::screen`, `AppPorts::display_store`. Host tests
+`tests/host/display/` (`screen_rotation_test.cpp`, `screen_service_rotation_test.cpp` for the rotation), `board/`,
+`shared/setting_test.cpp`; sim `sim/scenarios/sim_scenarios_display.cpp` and, for the rotation,
+`sim_scenarios_settings.cpp`.
 
 ## Log lines
 
@@ -221,6 +250,8 @@ All start `screen:`.
   `reminder dismissed` (`, not saved`), `gone`.
 - Settings pages: `brightness 60%`, `screen floor 15%`, `reference light set`, `no reference light`,
   `Home Assistant choices not saved`.
+- Rotation: `rotation 90` (at each change), `rotation not saved`. The board's own (tag `board`): `rotation 90`, then
+  `rotation 90: full redraw X ms (turning Y ms)`.
 
 ## Sim scenarios
 
@@ -238,11 +269,19 @@ in), `display.settings_rows.follows`,
 `unavailable`, `unreachable`, `logged_out`, `picker`, `picked`), `display.sleep.stay_on`; the owner's presence rule,
 timed on the demo sensor: `display.presence.vacant_beats_session.before` / `.vacant_beats_session` and
 `display.presence.arrival.before` / `.arrival.lit_60` (on the session screen), `.unknown_falls_back`, `.ha_drop`,
-`.only_real_off`; walk `display.wake_overlay`.
+`.only_real_off`; walk `display.wake_overlay`. Rotation: `settings.rotation`, `settings.rotation_90`, `_180`, `_270`,
+`settings.rotation_persists` (180° at once, the list in place, turned before the boot screen after a restart),
+`home.rotation_90`, `home.rotation_180`; walk `settings.rotation_touch` (the finger taps the picture turned 90° where
+it shows its words: the sim's finger reports the panel's point and LVGL turns it back, so a wrong turn misses). The
+simulator writes a turned run's PNGs as the panel shows them.
 
 ## For the owner
 
 Open; each stands as built until the owner says otherwise.
+
+- Screen rotation: after the flash, turn it to 90° and check the board's log for `rotation 90: full redraw X ms
+  (turning Y ms)`; on esp32-music-display the turned copy costs about 0.15 µs a pixel. Then watch the busiest motion
+  turned (the dumbbell plates sliding, the boot reticle, the rest timer's ring): smooth, or does it skip?
 
 - The light off turns the screen off only at night (`sun.sun`), not at any hour (provisional, spec 6b pick 1; A6).
 - With Home Assistant unreachable, light follow keeps the last level for as long as it takes; no fallback to the

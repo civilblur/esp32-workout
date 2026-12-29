@@ -274,6 +274,9 @@ COPY(settings_screen, "Screen", "Screen", "Screen")
 COPY(theme, "Theme", "Theme", "Theme")
 COPY(theme_dark, "Dark", "Dark", "Dark")
 COPY(theme_light, "Light", "Light", "Light")
+// Settings → SCREEN → Screen rotation (GLOSSARY "Screen rotation"): its segments are unit_degrees, {0} the angle.
+COPY(screen_rotation, "Screen rotation", "Screen rotation", "Screen rotation")
+COPY(unit_degrees, "{0}°", "{0}°", "{0}°")
 // Settings → SCREEN and its pages (GLOSSARY "Brightness", "Screen timeout", "Auto-dim", "Sleep schedule"; mockups
 // ScreenBrightness, AutoDim, Sleep). unit_seconds' and unit_minutes' {0} is the count; sleep_range's {0} and {1} the
 // off and on times; auto_dim_fades_to's {0} the dimmed level.

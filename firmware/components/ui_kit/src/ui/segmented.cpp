@@ -1,6 +1,8 @@
 // make_segmented: the segmented control.
 #include <algorithm>
+#include <cstddef>
 #include <memory>
+#include <string_view>
 
 #include "ui_kit/icons.h"
 #include "ui_kit/widgets.h"
@@ -24,6 +26,56 @@ void set_segment_look(lv_obj_t* segment, bool is_selected, bool is_enabled = tru
   } else {
     internal::set_bilingual_colors(first, color, color);
   }
+}
+
+// Every label under obj without its role's letter tracking (set_segmented_figures); returns the first one.
+lv_obj_t* set_untracked(lv_obj_t* obj) {
+  lv_obj_t* first = nullptr;
+  if (lv_obj_check_type(obj, &lv_label_class)) {
+    lv_obj_set_style_text_letter_space(obj, 0, 0);
+    first = obj;
+  }
+  for (uint32_t index = 0; index < lv_obj_get_child_count(obj); ++index) {
+    lv_obj_t* found = set_untracked(lv_obj_get_child(obj, static_cast<int32_t>(index)));
+    if (first == nullptr) first = found;
+  }
+  return first;
+}
+
+// The code point of UTF-8 text starting at its byte at (a lead byte); 0 for none.
+uint32_t decode_utf8_at(std::string_view text, size_t at) {
+  if (at >= text.size()) return 0;
+  const auto lead = static_cast<uint8_t>(text[at]);
+  const size_t count = lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
+  uint32_t code = count == 1 ? lead : lead & (0x7F >> count);
+  for (size_t index = 1; index < count && at + index < text.size(); ++index) {
+    code = (code << 6) | (static_cast<uint8_t>(text[at + index]) & 0x3F);
+  }
+  return code;
+}
+
+// A figure segment's words centred by their ink (UX review 2026-12-28): a width of its own, as is_compact's (LVGL
+// centres nothing in a content-sized box its min width stretched: 0° stood at the left), and the left padding grown by
+// the last glyph's right bearing less the first glyph's left bearing.
+void centre_figures_ink(lv_obj_t* segment, lv_obj_t* label) {
+  const std::string_view text = lv_label_get_text(label);
+  if (text.empty()) return;
+  size_t last_at = text.size() - 1;
+  while (last_at > 0 && (static_cast<uint8_t>(text[last_at]) & 0xC0) == 0x80) --last_at;
+  const lv_font_t* font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
+  lv_font_glyph_dsc_t first{};
+  lv_font_glyph_dsc_t last{};
+  if (!lv_font_get_glyph_dsc(font, &first, decode_utf8_at(text, 0), 0) ||
+      !lv_font_get_glyph_dsc(font, &last, decode_utf8_at(text, last_at), 0)) {
+    return;
+  }
+  const int32_t left_bearing = first.ofs_x;
+  const int32_t right_bearing = static_cast<int32_t>(last.adv_w) - last.ofs_x - static_cast<int32_t>(last.box_w);
+  const int32_t pad_left = std::max<int32_t>(0, kSegmentPadHor + right_bearing - left_bearing);
+  lv_obj_set_style_pad_left(segment, pad_left, 0);
+  lv_obj_set_style_pad_right(segment, kSegmentPadHor, 0);
+  const int32_t words = lv_text_get_width(text.data(), static_cast<uint32_t>(text.size()), font, 0);
+  lv_obj_set_width(segment, std::max(kMinTouchPx, pad_left + words + kSegmentPadHor));
 }
 }  // namespace
 
@@ -113,6 +165,14 @@ void set_segmented_enabled(lv_obj_t* segmented, bool is_enabled) {
       lv_obj_remove_flag(segment, LV_OBJ_FLAG_CLICKABLE);
       lv_obj_remove_state(segment, LV_STATE_PRESSED);
     }
+  }
+}
+
+void set_segmented_figures(lv_obj_t* segmented) {
+  for (uint32_t index = 0; index < lv_obj_get_child_count(segmented); ++index) {
+    lv_obj_t* segment = lv_obj_get_child(segmented, static_cast<int32_t>(index));
+    lv_obj_t* label = set_untracked(segment);
+    if (label != nullptr) centre_figures_ink(segment, label);
   }
 }
 

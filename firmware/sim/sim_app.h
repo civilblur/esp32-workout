@@ -99,6 +99,9 @@ struct AppStart {
   // The reminder takeover runs (AppPorts::reminder_store, NVS `reminder`). Off by default: the demo's last session is 3
   // days back, so the reminder is due and the takeover would lie over every other scenario's screens.
   bool has_reminder_takeover = false;
+  // The screen rotation in NVS `display` (GLOSSARY "Screen rotation"), turned before the boot screen as app_main does.
+  // None: NVS as stored (nothing, or what a keeps_stores start kept).
+  std::optional<int32_t> rotation_deg = {};
 };
 
 // Starts the app on the demo sources, Thursday 24 December 2026, 09:41 Stockholm time.

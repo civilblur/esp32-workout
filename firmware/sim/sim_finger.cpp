@@ -28,8 +28,12 @@ struct Finger {
 Finger finger;
 std::vector<std::string> logged;
 
+// The finger is where its words show on the screen; the panel reports that place as it shows it, turned with the
+// screen rotation (sim_display.h), and LVGL turns the point back itself: a walk on a turned screen checks that the
+// touch follows the picture.
 void on_finger_read(lv_indev_t*, lv_indev_data_t* data) {
-  data->point = finger.point;
+  const std::array<int32_t, 2> panel = to_sim_panel_point(finger.point.x, finger.point.y);
+  data->point = {panel[0], panel[1]};
   data->state = finger.is_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
