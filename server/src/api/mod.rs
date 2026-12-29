@@ -63,8 +63,8 @@ const HA_ACTION_LIMIT: usize = 4096;
 
 impl AppState {
     pub fn new(store: Store, clock: Arc<dyn Clock>) -> AppState {
-        let ha = HaState::new(None, None);
         let store = Arc::new(store);
+        let ha = HaState::new(store.clone(), None, None);
         let records = Arc::new(Records::new(store.clone(), clock.clone()).expect("records open"));
         let stats = Arc::new(Stats::new(records.clone(), clock.clone()));
         let pictures = Arc::new(Pictures::new(store.clone(), clock.clone()));

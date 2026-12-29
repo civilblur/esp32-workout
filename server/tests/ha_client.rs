@@ -125,14 +125,14 @@ async fn start(s: Setup) -> Conn {
         username: fake_ha::USERNAME.into(),
         password: Secret::from(fake_ha::PASSWORD),
     });
-    let mut ha = HaState::new(Some(dir.clone()), env);
+    let mut app = TestApp::new();
+    let mut ha = HaState::new(app.state.store.clone(), Some(dir.clone()), env);
     if let Some(code) = s.env_error {
         ha = ha.with_env_error_for_tests(code);
     }
     if !s.production_addresses {
         ha = ha.allowing_loopback_for_tests();
     }
-    let mut app = TestApp::new();
     app.state = app.state.clone().with_ha(ha);
     if let Some(p) = s.player {
         set_player(&app, Some(p), false, 1);
@@ -768,10 +768,9 @@ async fn rest_errors_are_logged_out_unreachable_and_timeout() {
     drop(listener);
     session_file::write(&dir, &session_at(&dead, FRESH)).unwrap();
     let mut app = TestApp::new();
-    app.state = app
-        .state
-        .clone()
-        .with_ha(HaState::new(Some(dir), None).allowing_loopback_for_tests());
+    app.state = app.state.clone().with_ha(
+        HaState::new(app.state.store.clone(), Some(dir), None).allowing_loopback_for_tests(),
+    );
     let mut events = app.state.ha_client.subscribe();
     app.state.start_ha();
     loop {

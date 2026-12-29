@@ -1,4 +1,7 @@
-//! The server's own Home Assistant login, for the web app only (GLOSSARY "Web Home Assistant login"; plan 6e).
+//! The server's own Home Assistant login, for the web app only (GLOSSARY "Web Home Assistant login"; plan 6e), and
+//! owner of `ha_options` (the board's Home Assistant options, R36) and `<data>/home-assistant.json` (the session
+//! file). Every web-session check is `WebSession::is_live` under the store lock, in the same step as the session
+//! file's write or erase. Lock order: the `pending` login slot → the store → the session-file lock.
 
 pub mod actions;
 pub mod address;
@@ -9,21 +12,20 @@ pub mod log;
 pub mod login;
 pub mod options;
 pub mod rest;
+pub mod seams;
 pub mod secret;
 pub mod session_file;
-pub mod store;
+mod store;
 pub mod url;
 pub mod ws;
 
 use crate::clock::Clock;
-use crate::slices::accounts::SessionHash;
-use crate::slices::db::{Credential, Reader};
-use crate::store::Store;
+use crate::slices::accounts::{SessionHash, WebSession};
+use crate::slices::db::{Credential, Locked, Reader, Store, StoreError};
 use address::AddressPolicy;
 use client::HaHandle;
 use futures_util::FutureExt;
 use login::{Begun, HaError, LoginResult};
-use rusqlite::Connection;
 use secret::Secret;
 use serde_json::{Value, json};
 use session_file::{HaSessionFile, MadeBy};
@@ -136,24 +138,17 @@ enum Saved {
     WebLoginKept,
 }
 
-/// The web session a request came with: checked again after Home Assistant answered, under the store lock in the
-/// same step as the session file's write or erase, so a session that ended meanwhile leaves no login behind.
-pub struct WebSession<'a> {
-    pub store: &'a Store,
-    pub hash: &'a str,
-}
-
-impl WebSession<'_> {
-    fn alive_in(&self, conn: &Connection, now_ms: i64) -> bool {
-        is_alive(conn, self.hash, now_ms)
-    }
-}
-
 /// A store error counts as ended: nothing is saved for a session that can't be shown to exist.
-fn is_alive(conn: &Connection, hash: &str, now_ms: i64) -> bool {
-    SessionHash::new(hash.to_string())
-        .is_live(&Reader::new(conn), now_ms)
+fn alive(conn: &Locked<'_>, who: &dyn Credential, now_ms: i64) -> bool {
+    who.is_live(&Reader::new(conn), now_ms)
         .is_ok_and(|live| live)
+}
+
+/// `put_device_options` was given something other than a JSON object.
+#[derive(Debug)]
+pub enum HaOptionsError {
+    NotAnObject,
+    Store(StoreError),
 }
 
 /// The one login in progress: started (its first requests are on their way) or waiting for its code. It belongs to
@@ -220,11 +215,18 @@ pub struct HaState {
     /// `WORKOUTD_PUBLIC_URL` (`Config::public_url`): where a media player fetches the rest alarm sound for the web's
     /// SEND TEST. `None`: SEND TEST answers `no_public_url`.
     pub public_url: Option<String>,
+    /// The store: the web sessions are checked in it, and `ha_options` lives in it.
+    db: Arc<Store>,
 }
 
 impl HaState {
-    pub fn new(data_dir: Option<PathBuf>, env_login: Option<HaEnvLogin>) -> HaState {
+    pub fn new(
+        db: Arc<Store>,
+        data_dir: Option<PathBuf>,
+        env_login: Option<HaEnvLogin>,
+    ) -> HaState {
         HaState {
+            db,
             data_dir,
             env_login,
             addresses: AddressPolicy::default(),
@@ -245,6 +247,40 @@ impl HaState {
             rest_alarm_test_at_ms: Mutex::new(None),
             public_url: None,
         }
+    }
+
+    /// The board's Home Assistant options, stored whole (R36); anything but a JSON object is refused.
+    pub fn put_device_options(&self, v: &Value, now_ms: i64) -> Result<(), HaOptionsError> {
+        if !v.is_object() {
+            return Err(HaOptionsError::NotAnObject);
+        }
+        store::put(&self.db.lock(), &v.to_string(), now_ms).map_err(HaOptionsError::Store)
+    }
+
+    /// The options the board sent last, and when; `None` before any.
+    pub fn device_options(&self) -> Result<Option<(Value, i64)>, StoreError> {
+        let Some((body, at)) = store::get(&self.db.lock())? else {
+            return Ok(None);
+        };
+        // Never the body in a log: it names the home's devices.
+        let options = serde_json::from_str::<Value>(&body)
+            .map_err(|_| StoreError::Internal("ha-options body does not parse".into()))?;
+        Ok(Some((options, at)))
+    }
+
+    /// `who` still live: a request checks this before and after it waits on Home Assistant.
+    pub fn session_live(&self, who: &WebSession, now_ms: i64) -> Result<bool, StoreError> {
+        who.is_live(&Reader::new(&self.db.lock()), now_ms)
+    }
+
+    /// The check the connection task runs just before it sends a call (a store error counts as ended).
+    pub fn session_check(
+        self: &Arc<Self>,
+        who: &WebSession,
+        clock: Arc<dyn Clock>,
+    ) -> impl Fn() -> bool + Send + Sync + 'static {
+        let (ha, who) = (self.clone(), who.clone());
+        move || alive(&ha.db.lock(), &who, clock.now_ms())
     }
 
     /// This server's network address (`Config::public_url`), for the web's SEND TEST.
@@ -431,7 +467,7 @@ impl HaState {
     /// `POST /api/v1/ha/login` from the web session `web`. Also with the env login set: a web login wins over it.
     pub async fn web_login(
         &self,
-        web: &WebSession<'_>,
+        web: &WebSession,
         url: &str,
         username: &str,
         password: &Secret,
@@ -485,7 +521,7 @@ impl HaState {
     /// `POST /api/v1/ha/login/code`: only the web session that started the login, within 5 min.
     pub async fn web_code(
         &self,
-        web: &WebSession<'_>,
+        web: &WebSession,
         code: &Secret,
         clock: &dyn Clock,
     ) -> Result<LoginResult, HaError> {
@@ -494,7 +530,10 @@ impl HaState {
         let (id, waiting) = {
             let mut pending = lock(&self.pending);
             match pending.as_mut() {
-                Some(p) if p.session_hash == web.hash && now - p.started_at_ms <= LOGIN_FLOW_MS => {
+                Some(p)
+                    if p.session_hash == web.session_hash()
+                        && now - p.started_at_ms <= LOGIN_FLOW_MS =>
+                {
                     match p.waiting.take() {
                         Some(w) => (p.id, w),
                         None => return Err(HaError::LoginRunning),
@@ -556,13 +595,13 @@ impl HaState {
     /// in the same step), and the env login then runs again: the server goes back to it.
     pub async fn logout(
         self: &Arc<Self>,
-        web: &WebSession<'_>,
+        web: &WebSession,
         clock: Arc<dyn Clock>,
     ) -> Result<(), HaError> {
         let env = self.env_login.is_some();
         let (removed, erased) = {
-            let conn = web.store.lock();
-            if !web.alive_in(&conn, clock.now_ms()) {
+            let conn = self.db.lock();
+            if !alive(&conn, web, clock.now_ms()) {
                 return Err(HaError::SessionEnded);
             }
             match &self.data_dir {
@@ -867,12 +906,16 @@ impl HaState {
 
     /// Takes the one login slot for a new login. The same web session replaces its own login; another session's
     /// login keeps the slot for 5 min, unless that session has ended.
-    fn claim(&self, web: &WebSession<'_>, now: i64) -> Result<u64, HaError> {
+    fn claim(&self, web: &WebSession, now: i64) -> Result<u64, HaError> {
         let mut pending = lock(&self.pending);
         if let Some(p) = pending.as_ref()
-            && p.session_hash != web.hash
+            && p.session_hash != web.session_hash()
             && now - p.started_at_ms <= LOGIN_FLOW_MS
-            && is_alive(&web.store.lock(), &p.session_hash, now)
+            && alive(
+                &self.db.lock(),
+                &SessionHash::new(p.session_hash.clone()),
+                now,
+            )
         {
             return Err(HaError::LoginRunning);
         }
@@ -883,7 +926,7 @@ impl HaState {
         };
         *pending = Some(Pending {
             id,
-            session_hash: web.hash.to_string(),
+            session_hash: web.session_hash().to_string(),
             started_at_ms: now,
             waiting: None,
         });
@@ -898,14 +941,14 @@ impl HaState {
         &self,
         mut session: HaSessionFile,
         made_by: MadeBy,
-        web: Option<&WebSession<'_>>,
+        web: Option<&WebSession>,
         clock: &dyn Clock,
     ) -> Result<Saved, HaError> {
         session.made_by = made_by;
         let written = {
-            let conn = web.map(|w| (w, w.store.lock()));
+            let conn = web.map(|w| (w, self.db.lock()));
             if let Some((w, conn)) = &conn
-                && !w.alive_in(conn, clock.now_ms())
+                && !alive(conn, *w, clock.now_ms())
             {
                 Err(HaError::SessionEnded)
             } else {

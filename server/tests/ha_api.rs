@@ -78,7 +78,7 @@ async fn start(script: Script, logged_in: bool) -> Ha {
     }
     let mut app = TestApp::new();
     app.state = app.state.clone().with_ha(
-        HaState::new(Some(dir), None)
+        HaState::new(app.state.store.clone(), Some(dir), None)
             .allowing_loopback_for_tests()
             .with_public_url(Some(PUBLIC_URL.into())),
     );
@@ -1212,7 +1212,7 @@ async fn a_rest_alarm_test_that_cant_be_played_is_refused_before_home_assistant(
 #[tokio::test(start_paused = true)]
 async fn a_rest_alarm_test_without_a_public_url_says_so() {
     let mut h = connected(playing()).await;
-    let ha = HaState::new(None, None).with_public_url(None);
+    let ha = HaState::new(h.app.state.store.clone(), None, None).with_public_url(None);
     assert_eq!(ha.public_url, None);
     h.app.state = h.app.state.clone().with_ha(ha);
     let r = h

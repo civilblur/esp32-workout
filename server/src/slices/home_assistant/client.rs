@@ -31,7 +31,7 @@ use tokio::sync::{Notify, broadcast, mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep_until, timeout};
 use tokio_tungstenite::tungstenite::Message;
 
-pub use crate::slices::home_assistant::ws::{PING_EVERY, PONG_WITHIN};
+pub use super::ws::{PING_EVERY, PONG_WITHIN};
 
 /// The refresh goes this long before the access token expires.
 pub const REFRESH_MARGIN_MS: i64 = 60_000;

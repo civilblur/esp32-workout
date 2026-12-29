@@ -6,7 +6,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use workoutd::config::Config;
 use workoutd::slices::db::backup::{Backup, backup_if_changed, backup_once, private_files, prune};
-use workoutd::slices::home_assistant::store as ha_options;
 use workoutd::slices::pictures::{Pictures, seams as pictures};
 use workoutd::slices::records::seams::{apply_versions, seed_records};
 use workoutd::store::Store;
@@ -305,6 +304,20 @@ fn pictures_of(store: &Arc<Store>) -> Pictures {
     )
 }
 
+/// The `ha_options` row, as `slices::home_assistant`' store writes it.
+mod ha_options {
+    use rusqlite::{Connection, params};
+
+    pub fn put(c: &Connection, body: &str, now_ms: i64) {
+        c.execute(
+            "INSERT INTO ha_options (id, body, updated_at_ms) VALUES (1, ?1, ?2) \
+             ON CONFLICT(id) DO UPDATE SET body = excluded.body, updated_at_ms = excluded.updated_at_ms",
+            params![body, now_ms],
+        )
+        .unwrap();
+    }
+}
+
 /// The device rows the bookkeeping tests need, as `slices::devices`' store writes them.
 mod devices {
     use rusqlite::{Connection, params};
@@ -352,7 +365,7 @@ fn store_with_everything(dir: &std::path::Path) -> Arc<Store> {
         let account = accounts::create(&c, "owner", "phc-hash", T0).unwrap();
         accounts::create_session(&c, account, "session-1", T0 + 1000);
         devices::create(&c, "kitchen", "device-token-hash", T0);
-        ha_options::put(&c, r#"{"light":"light.gym"}"#, T0).unwrap();
+        ha_options::put(&c, r#"{"light":"light.gym"}"#, T0);
     }
     store
 }
@@ -418,7 +431,7 @@ fn a_data_change_is_written() {
     written(backup_if_changed(&store, &backups, "2026-12-25").unwrap());
 
     // Settings, accounts and devices count too.
-    ha_options::put(&store.lock(), r#"{"light":"light.garage"}"#, T0).unwrap();
+    ha_options::put(&store.lock(), r#"{"light":"light.garage"}"#, T0);
     written(backup_if_changed(&store, &backups, "2026-12-26").unwrap());
     accounts::create(&store.lock(), "guest", "phc-hash", T0);
     written(backup_if_changed(&store, &backups, "2026-12-27").unwrap());
@@ -446,7 +459,7 @@ fn a_bookkeeping_change_is_skipped() {
         accounts::create_session(&c, account, "session-2", T0 + 9000);
         accounts::purge_expired_sessions(&c, T0 + 5000);
         // The same options sent again: only the time moves.
-        ha_options::put(&c, r#"{"light":"light.gym"}"#, T0 + 70_000).unwrap();
+        ha_options::put(&c, r#"{"light":"light.gym"}"#, T0 + 70_000);
     }
     skipped(backup_if_changed(&store, &backups, "2026-12-25").unwrap());
 }

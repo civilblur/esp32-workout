@@ -4,7 +4,6 @@
 use super::AppState;
 use crate::api::error::ApiError;
 use crate::slices::accounts::{SESSION_MS, WebSession};
-use crate::slices::db::{Credential, Reader, StoreError};
 use crate::slices::devices::DeviceAuth;
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
@@ -50,20 +49,6 @@ pub fn bearer(headers: &HeaderMap) -> Option<&str> {
         .to_str()
         .ok()?
         .strip_prefix("Bearer ")
-}
-
-/// Legacy until the pairing, pictures and Home Assistant handlers call their owners (plan 1 Tasks 7–9): the
-/// credential still live, under the caller's store lock.
-pub(crate) fn require_session(
-    c: &rusqlite::Connection,
-    who: &dyn Credential,
-    now_ms: i64,
-) -> Result<(), ApiError> {
-    match who.is_live(&Reader::new(c), now_ms) {
-        Ok(true) => Ok(()),
-        Ok(false) => Err(ApiError::unauthorized()),
-        Err(e) => Err(ApiError::from(e as StoreError)),
-    }
 }
 
 pub enum AnyAuth {

@@ -52,11 +52,11 @@ async fn setup_as(
         username: fake_ha::USERNAME.into(),
         password: Secret::from(fake_ha::PASSWORD),
     });
-    let mut ha = HaState::new(Some(dir.clone()), env_login);
+    let mut app = TestApp::new();
+    let mut ha = HaState::new(app.state.store.clone(), Some(dir.clone()), env_login);
     if loopback {
         ha = ha.allowing_loopback_for_tests();
     }
-    let mut app = TestApp::new();
     app.state = app.state.clone().with_ha(ha);
     let cookie = app.account_cookie().await;
     Ha {
@@ -554,6 +554,27 @@ async fn unresolvable_host_is_ha_unreachable_within_10_s() {
     assert_error(&r, 503, "ha_unreachable");
 }
 
+/// The owner checks the web session again under the store lock before it erases: a session that ended after the
+/// request passed auth erases nothing and revokes nothing.
+#[tokio::test]
+async fn logout_after_the_web_session_ended_erases_nothing() {
+    let ha = setup(Script::default()).await;
+    assert_eq!(
+        ha.login(fake_ha::USERNAME, fake_ha::PASSWORD).await.status,
+        200
+    );
+    let token = ha.cookie.strip_prefix("sibyl_session=").unwrap();
+    let who = workoutd::slices::accounts::seams::web_session(&ha.app.state.accounts, token);
+    ha.end_web_session(&ha.auth()).await;
+    let r = ha.app.state.ha.logout(&who, ha.app.clock.clone()).await;
+    assert_eq!(
+        r,
+        Err(workoutd::slices::home_assistant::login::HaError::SessionEnded)
+    );
+    assert!(file_path(&ha.dir).exists());
+    assert!(ha.fake.calls_to("/auth/revoke").is_empty());
+}
+
 #[tokio::test]
 async fn logout_revokes_and_erases() {
     let ha = setup(Script::default()).await;
@@ -794,8 +815,9 @@ async fn a_web_login_wins_over_the_env_login_also_after_a_restart() {
         username: fake_ha::USERNAME.into(),
         password: Secret::from(fake_ha::PASSWORD),
     };
-    let restarted = HaState::new(Some(ha.dir.clone()), Some(env)).allowing_loopback_for_tests();
     let mut app = TestApp::new();
+    let restarted = HaState::new(app.state.store.clone(), Some(ha.dir.clone()), Some(env))
+        .allowing_loopback_for_tests();
     app.state = app.state.clone().with_ha(restarted);
     app.state.ha.env_login_at_start(&*app.clock).await;
     assert_eq!(ha.fake.calls_to("/auth/login_flow").len(), 2, "env, web");
@@ -1389,10 +1411,10 @@ async fn try_again_never_sends_a_login_for_an_untrusted_certificate() {
         username: fake_ha::USERNAME.into(),
         password: Secret::from(fake_ha::PASSWORD),
     };
-    let ha = HaState::new(Some(temp_dir()), Some(env))
+    let mut app = TestApp::new();
+    let ha = HaState::new(app.state.store.clone(), Some(temp_dir()), Some(env))
         .allowing_loopback_for_tests()
         .with_env_error_for_tests("tls_untrusted");
-    let mut app = TestApp::new();
     app.state = app.state.clone().with_ha(ha);
     let auth = Auth::Cookie(app.account_cookie().await);
     let r = app.call("POST", "/api/v1/ha/retry", None, &auth).await;

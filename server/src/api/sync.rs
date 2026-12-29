@@ -9,7 +9,7 @@ use crate::protocol::{
     ChangesResponse, Invalid, PULL_DEFAULT, PULL_MAX, PushRequest, PushResponse,
 };
 use crate::slices::devices::DeviceAuth;
-use crate::slices::home_assistant::store as ha_options;
+use crate::slices::home_assistant::HaOptionsError;
 use crate::slices::records::PushError;
 use axum::Json;
 use axum::extract::State;
@@ -93,31 +93,23 @@ pub async fn put_ha_options(
     State(state): State<AppState>,
     JsonBody(v): JsonBody<Value>,
 ) -> Result<StatusCode, ApiError> {
-    if !v.is_object() {
-        return Err(ApiError::new(
+    match state.ha.put_device_options(&v, state.clock.now_ms()) {
+        Ok(()) => Ok(StatusCode::NO_CONTENT),
+        Err(HaOptionsError::NotAnObject) => Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "bad_options",
             "options must be a JSON object",
-        ));
+        )),
+        Err(HaOptionsError::Store(e)) => Err(e.into()),
     }
-    ha_options::put(&state.store.lock(), &v.to_string(), state.clock.now_ms())?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn get_ha_options(
     _auth: AnyAuth,
     State(state): State<AppState>,
 ) -> Result<Json<Value>, ApiError> {
-    let row = ha_options::get(&state.store.lock())?;
-    Ok(Json(match row {
-        Some((body, at)) => {
-            let Ok(options) = serde_json::from_str::<Value>(&body) else {
-                // Never the body: it names the home's devices.
-                eprintln!("ha-options body does not parse");
-                return Err(ApiError::internal());
-            };
-            json!({"options": options, "updated_at_ms": at})
-        }
+    Ok(Json(match state.ha.device_options()? {
+        Some((options, at)) => json!({"options": options, "updated_at_ms": at}),
         None => json!({"options": null, "updated_at_ms": null}),
     }))
 }

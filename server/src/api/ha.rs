@@ -4,10 +4,8 @@
 
 use super::AppState;
 use super::extract::{JsonBody, QueryParams};
-use crate::api::auth::require_session;
 use crate::api::error::ApiError;
-use crate::slices::accounts::{SessionHash, WebSession as Web};
-use crate::slices::db::{Credential, Reader};
+use crate::slices::accounts::WebSession as Web;
 use crate::slices::home_assistant::actions::{
     ActionError, RestAlarmTest, WebAction, rest_alarm_test_call, to_service_call,
 };
@@ -15,7 +13,7 @@ use crate::slices::home_assistant::client::HaCallError;
 use crate::slices::home_assistant::login::HaError;
 use crate::slices::home_assistant::options::{OptionKind, OptionsReply};
 use crate::slices::home_assistant::secret::Secret;
-use crate::slices::home_assistant::{Retry, WebSession, log};
+use crate::slices::home_assistant::{Retry, log};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -40,11 +38,12 @@ impl From<HaError> for ApiError {
     }
 }
 
-/// The request's web session, checked again after Home Assistant answers.
-fn web<'a>(state: &'a AppState, auth: &'a Web) -> WebSession<'a> {
-    WebSession {
-        store: &state.store,
-        hash: auth.session_hash(),
+/// The request's web session still live (the owner checks it under the store lock): else 401.
+fn require_session(state: &AppState, auth: &Web) -> Result<(), ApiError> {
+    if state.ha.session_live(auth, state.clock.now_ms())? {
+        Ok(())
+    } else {
+        Err(ApiError::unauthorized())
     }
 }
 
@@ -60,7 +59,7 @@ pub async fn login(
     let result = state
         .ha
         .web_login(
-            &web(&state, &auth),
+            &auth,
             &body.url,
             &body.username,
             &body.password,
@@ -75,18 +74,12 @@ pub async fn code(
     State(state): State<AppState>,
     JsonBody(body): JsonBody<CodeBody>,
 ) -> Result<Json<Value>, ApiError> {
-    let result = state
-        .ha
-        .web_code(&web(&state, &auth), &body.code, &*state.clock)
-        .await?;
+    let result = state.ha.web_code(&auth, &body.code, &*state.clock).await?;
     Ok(Json(json!({"result": result.as_str()})))
 }
 
 pub async fn logout(auth: Web, State(state): State<AppState>) -> Result<StatusCode, ApiError> {
-    state
-        .ha
-        .logout(&web(&state, &auth), state.clock.clone())
-        .await?;
+    state.ha.logout(&auth, state.clock.clone()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -115,23 +108,14 @@ fn call_error(e: HaCallError) -> ApiError {
 /// TRY AGAIN: tries to reach Home Assistant now (the env login, or the connection), then answers once that attempt
 /// ended (up to 15 s) with what it did; the page reads the status after it. At most one attempt per 5 s.
 pub async fn retry(auth: Web, State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
-    require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
-    let (store, clock, hash) = (
-        state.store.clone(),
-        state.clock.clone(),
-        auth.session_hash().to_string(),
-    );
-    let alive = move || {
-        SessionHash::new(hash.clone())
-            .is_live(&Reader::new(&store.lock()), clock.now_ms())
-            .is_ok_and(|live| live)
-    };
+    require_session(&state, &auth)?;
+    let alive = state.ha.session_check(&auth, state.clock.clone());
     let done = state.ha.retry(state.clock.clone(), alive).await;
     if done == Retry::SessionEnded {
         return Err(ApiError::unauthorized());
     }
     // Again after the wait (up to 20 s): a session that ended meanwhile gets nothing.
-    require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
+    require_session(&state, &auth)?;
     Ok(Json(json!({"result": done.as_str()})))
 }
 
@@ -159,7 +143,7 @@ pub async fn options(
         })?;
     let refresh = q.refresh.as_deref() == Some("1");
     // Checked at dispatch and again before replying (read-only: a fetch that waits in the queue changes nothing).
-    require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
+    require_session(&state, &auth)?;
     let reply = state
         .ha
         .options
@@ -167,7 +151,7 @@ pub async fn options(
         .await
         .map_err(call_error)?;
     // Again after the fetch (up to 10 s): a session that ended meanwhile gets nothing.
-    require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
+    require_session(&state, &auth)?;
     Ok(Json(reply))
 }
 
@@ -192,12 +176,8 @@ pub async fn action(
     })?;
     // The web session may have ended while the body was read, or end while the call waits in the connection task's
     // queue: checked now, and again by the task just before it sends (an ended session sends nothing: 401).
-    require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
-    let (store, clock) = (state.store.clone(), state.clock.clone());
-    let alive = move || {
-        auth.is_live(&Reader::new(&store.lock()), clock.now_ms())
-            .is_ok_and(|live| live)
-    };
+    require_session(&state, &auth)?;
+    let alive = state.ha.session_check(&auth, state.clock.clone());
     state
         .ha_client
         .call_while(call, alive)
@@ -230,7 +210,7 @@ pub async fn rest_alarm_test(
             ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "bad_action", why)
         }
     })?;
-    require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
+    require_session(&state, &auth)?;
     let taken_ms = state.clock.now_ms();
     if !state.ha.take_rest_alarm_test(taken_ms) {
         return Err(ApiError::new(
@@ -239,11 +219,7 @@ pub async fn rest_alarm_test(
             "one test every 3 s",
         ));
     }
-    let (store, clock) = (state.store.clone(), state.clock.clone());
-    let alive = move || {
-        auth.is_live(&Reader::new(&store.lock()), clock.now_ms())
-            .is_ok_and(|live| live)
-    };
+    let alive = state.ha.session_check(&auth, state.clock.clone());
     // A call never sent gives its slot back: logged out, the session gone, or refused before sending (status 0).
     // Not after a timeout or a lost connection, which may have reached Home Assistant and be playing.
     if let Err(e) = state.ha_client.call_while(call, alive).await {

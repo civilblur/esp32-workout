@@ -43,10 +43,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let store = Store::open(&config.db_path())?;
     let clock = Arc::new(SystemClock);
 
-    let state = AppState::new(store, clock).with_ha(
-        HaState::new(Some(config.data_dir.clone()), config.ha_login.clone())
-            .with_public_url(config.public_url.clone()),
-    );
+    let state = AppState::new(store, clock);
+    let ha = HaState::new(
+        state.store.clone(),
+        Some(config.data_dir.clone()),
+        config.ha_login.clone(),
+    )
+    .with_public_url(config.public_url.clone());
+    let state = state.with_ha(ha);
     state.records.apply_seed()?;
     if let Some(t) = state.accounts.setup_token_to_print() {
         // The one secret ever logged: the owner reads it from `docker logs` to create the first account.
