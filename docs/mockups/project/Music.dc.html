@@ -64,7 +64,9 @@ button{font-family:inherit;cursor:pointer}
          does"): − and + (44 px, as a stepper's) each send one step down or up to the Volume control
          (media_player.volume_down / volume_up: Home Assistant's own step, 10 % by default; no repeat while held: NERV has
          none). Between them the level the Volume level entity reports (GLOSSARY "Volume level"): 10 segments, one per
-         10 %, and the number; Muted (segments off) while muted; "–" before a level comes. Only what Home Assistant
+         10 %, and the number; while muted the segments stay lit, dim, and the number reads Muted (a step moves the
+         level, not the mute); "–" before a level comes. A tap shows the button's pressed look while the finger is on
+         it. Only what Home Assistant
          reports: after a tap the old level stays until the new state arrives. The Volume control can't step
          (unavailable, or no volume in its features): both buttons off (dim, no tap), the level stays dim. -->
     <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 4px">
@@ -165,8 +167,9 @@ class Component extends DCLogic {
     const muted = state === 'muted';
     const volumeLive = available && !fixed;
     // The level: lit segments in the text colour (dim while the buttons are off), the rest outlined.
-    const lit = available && !muted ? Math.round(10 * 0.45) : 0;
-    const vol = Array.from({ length: 10 }, (_, k) => ({ bg: k < lit ? (volumeLive ? c.fg : c.dim) : 'none', edge: k < lit ? 'transparent' : c.off }));
+    // Muted: the level stays lit, dim, beside Muted (a step changes the level, not the mute, so it still shows).
+    const lit = available ? Math.round(10 * 0.45) : 0;
+    const vol = Array.from({ length: 10 }, (_, k) => ({ bg: k < lit ? (volumeLive && !muted ? c.fg : c.dim) : 'none', edge: k < lit ? 'transparent' : c.off }));
 
     const music = 'M3 6h11M3 11h11M3 16h6M17 17V6l4-1M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z';
     const bolt = 'M13 3L5 14h6l-1 7 8-11h-6z';

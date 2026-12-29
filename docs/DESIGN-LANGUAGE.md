@@ -280,7 +280,11 @@ has `‹ HOME`; leaving never ends the session (it ends 2 h after the last logge
 
 ## Settings rows (owner, 2026-12-24: tiles were "forced to focus on aesthetic instead of function")
 
-- Settings are one list, read top to bottom: setting name left (body 16), current value right. No tiles.
+- Settings are short lists, read top to bottom: setting name left (body 16), current value right. No tiles. The
+  board's tab is a list of groups (owner 2026-12-29: "using drill downs instead of having everything flat"; GLOSSARY
+  "Settings group"): each row names a group and sums it up in words that say what each part is (`Rings 10 s ·
+  Speaker`, `75 % · Off after 10 min`), and opens the group's page. A group with two or more kinds of setting puts
+  them under section labels (esp32-music-display's "Sub-menu sections"); a section of one row needs no label.
 - A small number or a two-way choice changes in the row: `− 2 days +` on the 44 px button grid, or a segmented
   `DARK | LIGHT`. Anything that needs a list or a page ends with `›` and opens it.
 - No hint lines that only point elsewhere ("Full editor in the web app": owner, bloat).
@@ -289,6 +293,9 @@ has `‹ HOME`; leaving never ends the session (it ends 2 h after the last logge
 
 ## Media controls (owner picked, 2026-12-24)
 
+- Volume (owner 2026-12-29, as esp32-music-display): − and + buttons (a stepper's 44 px) each send one Home Assistant
+  step; between them the level as 10 segments and `45 %`, only as Home Assistant reports it (muted: the segments dim,
+  `Muted`). No slider.
 - Music screen: previous and next are bare glyphs; play/pause is a round button inside a ring of ticks, and the lit
   ticks are the track position (02:14 left, 04:03 right).
 - Small places (the session media bar): no ticks, too detailed at that size; a plain 2 px stroke round play/pause
@@ -393,7 +400,7 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
 
 ## Close or back (owner asked, 2026-12-24)
 
-- **‹ Back** leaves a page for the page it was opened from, in a chain of pages (Settings → Light follow). Top left.
+- **‹ Back** leaves a page for the page it was opened from, in a chain of pages (Settings → Screen → Relative brightness). Top left.
 - **Layers** (owner asked to check every case, 2026-12-24). Three kinds, chosen by what closing would lose:
   - **Look or quick choice** (dumbbell load, variant or handle picker, Home Assistant entity list): one frame for all,
     12 px from every screen edge, so the × is always at the same spot. A fixed 56 px header bar: title left, × right

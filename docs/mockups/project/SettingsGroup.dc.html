@@ -23,7 +23,7 @@ button{font-family:inherit;cursor:pointer}
   </div>
 
   <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; border-bottom: 1px solid {{c.line}}; display: flex; align-items: center; padding: 0 20px 0 8px; gap: 4px">
-    <button type="button" aria-label="Back to settings" style="width: 48px; height: 48px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
+    <button type="button" aria-label="{{backAria}}" style="width: 48px; height: 48px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
     <span style="flex-grow: 1; font-size: 20px; line-height: 24px">{{title}}</span>
   </div>
 
@@ -92,14 +92,14 @@ class Component extends DCLogic {
     // presence, rotation), in three sections as its "Sub-menu sections"; Media holds the media entities in two
     // (PLAYER, VOLUME) and the trigger buttons.
     const pages = {
-      'Reminders': { title: 'Reminders', note: 'HOME counts your training days against the weekly target and reminds you after this many days without one.', sections: [section('', [
+      'Reminders': { title: 'Reminders', note: '', sections: [section('', [
         step('Weekly target', '2 days', 'One day fewer', 'One day more'),
         step('Remind after', '3 days', 'Remind a day sooner', 'Remind a day later'),
         step('Heads-up', '1 day', 'Heads-up a day later', 'Heads-up a day sooner') ])] },
       // Alarm stops after (settings.rest_alarm_stop_s): every rest alarm, the board's alert wake too. On Home
       // Assistant: the Rest alarm on Home Assistant page (RestAlarm.dc.html), which holds the Notify action and the
       // Alarm speakers now.
-      'Rest alarm': { title: 'Rest alarm', note: 'The sound is picked in the web app.', sections: [section('', [
+      'Rest alarm': { title: 'Rest alarm', note: '', sections: [section('', [
         step('Alarm stops after', '10 s', 'Stop sooner', 'Stop later'),
         link('On Home Assistant', 'Speaker', 'Rest alarm on Home Assistant, now Speaker') ])] },
       'Equipment': { title: 'Equipment', note: '', sections: [section('', [
@@ -108,7 +108,7 @@ class Component extends DCLogic {
       'Screen': { title: 'Screen', note: '', sections: [
         section('BRIGHTNESS', [
           link('Brightness', 'Up to 75 %', 'Change brightness, now up to 75 %'),
-          link('Relative brightness', 'Desk lamp'),
+          link('Relative brightness', 'Living room lights'),
           link('Auto-dim', '30 s') ]),
         section('SCREEN OFF', [
           step('Screen off after', '10 min', 'Turn off sooner', 'Turn off later'),
@@ -127,7 +127,7 @@ class Component extends DCLogic {
         section('VOLUME', [
           link('Volume control', noPlayer ? 'None' : 'Living room amp'),
           link('Volume level', noPlayer ? 'None' : 'Same as volume control') ]),
-        section('TRIGGERS', [
+        section('', [
           link('Trigger buttons', '2 buttons') ]) ] }
     };
     const key = group.startsWith('Screen') ? 'Screen' : group.startsWith('Media') ? 'Media' : group;
@@ -146,7 +146,7 @@ class Component extends DCLogic {
     const thumbH = on ? Math.round(visible / total * visible) : 0;
     const y = atBottom ? visible - total : 0;
     const scroll = { on, y, thumbH, thumbTop: atBottom ? visible - thumbH : 0 };
-    return { c, theme, title: page.title, sections: page.sections, note: page.note, hasNote: page.note !== '', scroll };
+    return { c, theme, backAria: 'Back to settings', title: page.title, sections: page.sections, note: page.note, hasNote: page.note !== '', scroll };
   }
 }
 </script>

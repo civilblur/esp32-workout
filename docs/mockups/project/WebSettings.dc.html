@@ -129,7 +129,9 @@ button{cursor:pointer}
                      uses it, so it sits here: with NOTIFY chosen, NOTIFY ACTION's picker stands where ALARM SPEAKERS
                      stands for SPEAKER (the same picker as before, None pinned first; its line "Sent to Phone when a rest
                      runs out." or, with none, "Pick a Notify action first. Nothing is sent without one." in warn); OFF
-                     shows neither. SEND TEST is the Speaker's only, as before.
+                     shows neither. SEND TEST is the Speaker's only, as before. Not connected to Home Assistant: the
+                     pickers are off and the line under the choice says why ("Log in to Home Assistant first" or "Can't
+                     reach Home Assistant"), here in this card, not only in HOME ASSISTANT's.
                      REST ALARM ON HOME ASSISTANT (plan 6c's ha_settings.ha_rest_alarm, off / notify / speaker; 6c's
                      GLOSSARY "Rest alarm on Home Assistant", RestAlarm.dc.html): what Home Assistant does when a rest on
                      the device runs out; the device sends it, the web only edits the record. SPEAKER plays TRAINING's
@@ -375,7 +377,9 @@ button{cursor:pointer}
                      width: MEDIA PLAYER, PLAYBACK CONTROL, VOLUME CONTROL (what the volume buttons step), VOLUME LEVEL
                      (whose level they show; empty "Same as volume control", its second line the entity it stands for). -->
                 <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">MEDIA</span>
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 24px">
+                <!-- Two columns from 32rem, one below: the player pair (MEDIA PLAYER, PLAYBACK CONTROL) over the volume pair
+                     (VOLUME CONTROL, VOLUME LEVEL), as the board's PLAYER and VOLUME sections. -->
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(max(15rem, calc(50% - 12px)), 1fr)); gap: 24px">
                   <sc-for list="{{pickersM}}" as="p" hint-placeholder-count="4">
                     <div style="display: flex; flex-direction: column; gap: 4px">
                       <span id="{{p.id}}-l" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">{{p.label}}</span>
@@ -415,8 +419,11 @@ button{cursor:pointer}
                 </div>
                 <!-- SCREEN: the relative brightness (GLOSSARY; was REFERENCE LIGHT and REFERENCE MAX) and the presence
                      sensor: the board's screen follows them; DIM THIS SCREEN WITH THE LIGHT (Web relative brightness: this
-                     browser only, off by default) dims this page with a black layer as the board's backlight curve
-                     would, from the light's level (ceiling 100 %, floor 10 %). Off while no light is chosen. -->
+                     browser only, off by default; it acts at once and is no part of SAVE, as it is kept in the browser,
+                     not a record) dims this page with a black layer as the board's backlight curve would, from the
+                     light's level (ceiling 100 %, floor 10 %). Drawn off; on, its knob at the right in the accent. The
+                     RELATIVE BRIGHTNESS picker's value is the light, as the board's Screen row (esp32-music-display's
+                     RELATIVE BRIGHTNESS row and picker); on the board's own page that choice is its LIGHT row. -->
                 <span style="padding-top: 12px; border-top: 1px solid {{c.line}}; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">SCREEN</span>
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 24px">
                   <sc-for list="{{pickersA}}" as="p" hint-placeholder-count="1">
@@ -483,14 +490,6 @@ button{cursor:pointer}
                               <sc-for list="{{pk.segments}}" as="g" hint-placeholder-count="3">
                                 <button type="button" role="radio" aria-checked="{{g.on}}" style="flex: 1 1 0; height: 44px; padding: 0 8px; border: none; background: {{g.bg}}; color: {{g.color}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{g.text}}</button>
                               </sc-for>
-                  <label style="position: relative; min-height: 64px; box-sizing: border-box; display: flex; align-items: flex-end; gap: 16px; cursor: pointer">
-                    <span style="flex-grow: 1; display: flex; flex-direction: column; gap: 4px">
-                      <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">THIS SCREEN</span>
-                      <span style="height: 44px; display: flex; align-items: center">Dim with the light</span>
-                    </span>
-                    <input type="checkbox" aria-label="Dim this screen with the light" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
-                    <span style="position: relative; display: block; flex-shrink: 0; margin-bottom: 10px; width: 44px; height: 24px; box-sizing: border-box; border: 1px solid {{c.line}}"><span style="position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: {{c.dim}}"></span></span>
-                  </label>
                             </div>
                             <div role="listbox" aria-label="{{pk.title}}" style="display: flex; flex-direction: column; border-top: 1px solid {{c.line}}">
                               <sc-for list="{{pk.rows}}" as="r" hint-placeholder-count="5">
@@ -509,6 +508,14 @@ button{cursor:pointer}
                       </div>
                     </div>
                   </sc-for>
+                  <label style="position: relative; min-height: 64px; box-sizing: border-box; display: flex; align-items: flex-end; gap: 16px; cursor: pointer">
+                    <span style="flex-grow: 1; display: flex; flex-direction: column; gap: 4px">
+                      <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">THIS SCREEN</span>
+                      <span style="height: 44px; display: flex; align-items: center">Dim with the light</span>
+                    </span>
+                    <input type="checkbox" aria-label="Dim this screen with the light" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
+                    <span style="position: relative; display: block; flex-shrink: 0; margin-bottom: 10px; width: 44px; height: 24px; box-sizing: border-box; border: 1px solid {{c.line}}"><span style="position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: {{c.dim}}"></span></span>
+                  </label>
                 </div>
 
               </div>

@@ -95,7 +95,7 @@ class Component extends DCLogic {
     // Rest alarm: Alarm stops after, then what Home Assistant does (Off, Notify, Speaker); with its target missing,
     // what is missing in warn (No speaker, No sound, Not paired, No Notify action), as the On Home Assistant row says.
     const noServer = state === 'rest alarm, no server';
-    const restAlarm = link('Rest alarm', noServer ? '10 s · Not paired' : '10 s · Speaker', 'Rest alarm, now 10 s, ' + (noServer ? 'Speaker, not paired' : 'Speaker'));
+    const restAlarm = link('Rest alarm', noServer ? 'Rings 10 s · Not paired' : 'Rings 10 s · Speaker', 'Rest alarm, rings 10 s, ' + (noServer ? 'Speaker, not paired' : 'Speaker'));
     restAlarm.color = noServer ? c.warn : c.dim;
     // Screen: the brightness (Up to 75 % with relative brightness), then Screen off after.
     const relative = state === 'relative brightness';
@@ -109,7 +109,7 @@ class Component extends DCLogic {
         restAlarm,
         link('Equipment', '16 plates · 2 handles') ] },
       { label: 'DEVICE', rows: [
-        link('Screen', relative ? 'Up to 75 % · 10 min' : '75 % · 10 min'),
+        link('Screen', relative ? 'Up to 75 % · Off after 10 min' : '75 % · Off after 10 min'),
         link('Media', noPlayer ? 'None' : 'Living room speaker') ] },
       { label: 'CONNECTIONS', rows: [
         link('Wi-Fi', 'Home'),
