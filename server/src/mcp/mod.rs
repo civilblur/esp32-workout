@@ -272,6 +272,22 @@ fn answer(
                         outcome,
                     )
                 }
+                Err(tools::ToolFault::Refused {
+                    code,
+                    detail,
+                    field,
+                }) => {
+                    let result = tools::refusal(code, &detail, field.as_deref());
+                    let result = if era == Era::Modern {
+                        modern(result, false)
+                    } else {
+                        result
+                    };
+                    (
+                        json_reply(StatusCode::OK, rpc::result(&id, result)),
+                        code.to_string(),
+                    )
+                }
                 Err(tools::ToolFault::UnknownTool) => (
                     json_reply(
                         StatusCode::OK,

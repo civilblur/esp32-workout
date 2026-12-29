@@ -194,6 +194,63 @@ pub enum CommandError {
     Store(StoreError),
 }
 
+/// A command's refusal in words an adapter shows: a code, a detail for the assistant, and the data key a content
+/// fault names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fault {
+    pub code: &'static str,
+    pub detail: String,
+    pub field: Option<String>,
+}
+
+impl CommandError {
+    /// The refusal as a `Fault`. A store fault is `internal` (logged here, never shown).
+    pub fn fault(self) -> Fault {
+        let plain = |code: &'static str, detail: &str| Fault {
+            code,
+            detail: detail.to_string(),
+            field: None,
+        };
+        match self {
+            CommandError::Invalid { code, detail } => Fault {
+                code,
+                detail,
+                field: None,
+            },
+            CommandError::NotFound => plain("not_found", "no such record (of that kind)"),
+            CommandError::Write(WriteError::Invalid(inv)) => Fault {
+                code: inv.code,
+                detail: inv.detail,
+                field: inv.field,
+            },
+            CommandError::Write(WriteError::Stale { .. }) => plain(
+                "stale",
+                "the record changed since it was read: read it again",
+            ),
+            CommandError::Write(WriteError::LoggedRecord { .. }) => plain(
+                "logged_record",
+                "a logged set or session cannot change: correct the set or hide it",
+            ),
+            CommandError::Write(WriteError::KindMismatch { .. }) => {
+                plain("kind_mismatch", "the id is another kind of record")
+            }
+            CommandError::Write(WriteError::Unauthorized) => plain(
+                "unauthorized",
+                "the credential ended (the MCP token was removed)",
+            ),
+            CommandError::Write(WriteError::Refused(r)) => Fault {
+                code: r.code,
+                detail: r.detail,
+                field: None,
+            },
+            CommandError::Write(WriteError::Store(e)) | CommandError::Store(e) => {
+                eprintln!("internal error: {e}");
+                plain("internal", "internal error")
+            }
+        }
+    }
+}
+
 impl From<StoreError> for CommandError {
     fn from(e: StoreError) -> Self {
         CommandError::Store(e)
