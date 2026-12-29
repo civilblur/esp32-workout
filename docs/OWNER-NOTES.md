@@ -145,3 +145,11 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
 - 2026-12-28: "add ability to test the beep via home assistant, currently it only plays on the device": SEND TEST
   plays the sound on the Home Assistant media player, on the board (Rest alarm on Home Assistant page) and on the web
   (Settings → HOME ASSISTANT, through the server's own login).
+- 2026-12-29: "The media player handling needs the different layers that nerv os offers, like the selection of the
+  player entity in home assistant, then a different entity for the actual control (play pause next prev) and then one
+  for the audio level (volume) these are three different entities in home assistant when you have a more complex audio
+  setup": Home Assistant settings get three media entities (the media player shown, the one controlled, the one whose
+  volume changes), each defaulting to the media player, as in esp32-music-display's MEDIA PLAYER → VOLUME section.
+- 2026-12-29: "idk if you need a specific one for the speaker one too, because the media player isn't the same as the
+  speaker": the Home Assistant rest alarm gets its own speaker entity (where the alarm sound and SEND TEST play);
+  empty = the media player.
