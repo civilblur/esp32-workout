@@ -3,7 +3,6 @@ use common::*;
 use serde_json::{Value, json};
 use workoutd::day::Day;
 use workoutd::ids::seed_id;
-use workoutd::slices::records::store as records;
 
 fn bench() -> String {
     seed_id("exercise", "bench-press")
@@ -27,7 +26,7 @@ async fn authed(app: &TestApp) -> Auth {
 }
 
 fn apply(app: &TestApp, records: Vec<workoutd::protocol::Record>) {
-    records::apply_batch(&mut app.state.store.lock(), &batch(W_DEV, records), T0).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.records, &records).unwrap();
 }
 
 #[test]
@@ -61,15 +60,15 @@ async fn training_days_count_start_days_once() {
     app.log_session("2026-11-30", &[(&bench(), 60000, 8)]);
     app.log_session("2026-11-23", &[]);
     {
-        let mut conn = app.state.store.lock();
-        let hide: Vec<_> = records::all_of_kind(&conn, "set")
-            .unwrap()
+        let [sets, sessions] = app.state.records.all_of_kinds(["set", "session"]).unwrap();
+        let hide: Vec<_> = sets
             .into_iter()
+            .map(|p| p.record)
             .filter(|r| {
                 r.data["session_id"].as_str().is_some_and(|s| {
-                    records::all_of_kind(&conn, "session")
-                        .unwrap()
+                    sessions
                         .iter()
+                        .map(|p| &p.record)
                         .any(|x| x.id == s && x.data["day"] == "2026-11-30")
                 })
             })
@@ -80,7 +79,7 @@ async fn training_days_count_start_days_once() {
         h.changed_at_ms += 1000;
         h.writer = W_DEV.to_string();
         h.seq = Some(9000);
-        records::apply_batch(&mut conn, &batch(W_DEV, vec![h]), T0).unwrap();
+        workoutd::slices::records::seams::apply_versions(&app.state.records, &[h]).unwrap();
     }
     let r = get(
         &app,

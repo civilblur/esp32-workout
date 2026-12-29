@@ -33,7 +33,7 @@ fn prepare(state: &AppState, q: StatsQuery) -> Result<(History, Range, Day), Api
         None => Day::from_ms_utc(state.clock.now_ms()),
         Some(s) => Day::parse(s).ok_or_else(|| bad("bad_today", "today is YYYY-MM-DD"))?,
     };
-    let history = History::load(&state.store.lock())?;
+    let history = History::load(&state.records)?;
     Ok((history, range, today))
 }
 

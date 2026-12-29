@@ -1,13 +1,14 @@
-//! The record store: applying a batch, server change numbers, pull pages (R9, R11–R14, R50).
+//! The record store: applying a batch, server change numbers, pull pages (R9, R11–R14, R50). The only file that
+//! names the `records` table.
 
+use super::conflict::{Version, wins};
 use crate::protocol::{FUTURE_MS, PulledRecord, PushRequest, Record, WebWrite};
 use crate::slices::db::StoreError;
-use crate::slices::records::conflict::wins;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PushOutcome {
+pub(super) struct PushOutcome {
     pub acked_seq: i64,
     pub stored: usize,
     pub kept: usize,
@@ -15,7 +16,7 @@ pub struct PushOutcome {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct ChangesPage {
+pub(super) struct ChangesPage {
     pub records: Vec<PulledRecord>,
     pub next: i64,
     pub more: bool,
@@ -80,7 +81,7 @@ fn apply_one(tx: &Transaction, r: &Record, now_ms: i64) -> Result<bool, StoreErr
             Ok(true)
         }
         Some(old) => {
-            if !wins(&r.version(), &old.record.version()) || same_content(r, &old.record) {
+            if !wins(&Version::of(r), &Version::of(&old.record)) || same_content(r, &old.record) {
                 return Ok(false);
             }
             let next = max_change_no(tx)? + 1;
@@ -106,7 +107,7 @@ fn apply_one(tx: &Transaction, r: &Record, now_ms: i64) -> Result<bool, StoreErr
 }
 
 /// Applies a validated batch in one transaction (R10, R50). Nothing is stored unless all of it is.
-pub fn apply_batch(
+pub(super) fn apply_batch(
     c: &mut Connection,
     req: &PushRequest,
     now_ms: i64,
@@ -135,7 +136,7 @@ pub fn apply_batch(
 }
 
 /// The shared path for seed and web edits: (stored, kept).
-pub fn apply_records(
+pub(super) fn apply_records(
     c: &mut Connection,
     records: &[Record],
     now_ms: i64,
@@ -147,7 +148,7 @@ pub fn apply_records(
 }
 
 /// `apply_records` inside the caller's transaction, so other writes can commit with it.
-pub fn apply_records_in(
+fn apply_records_in(
     tx: &Transaction,
     records: &[Record],
     now_ms: i64,
@@ -165,7 +166,7 @@ pub fn apply_records_in(
 
 /// What became of a web write batch (W6).
 #[derive(Debug, Clone, PartialEq)]
-pub enum WebWriteOutcome {
+pub(super) enum WebWriteOutcome {
     /// All of it stored; the versions as stored, in batch order.
     Stored(Vec<PulledRecord>),
     /// The record at `index` changed since the page read it; nothing stored.
@@ -204,24 +205,32 @@ fn is_repeat(stored: &Record, w: &WebWrite) -> bool {
     stored.kind == w.kind && stored.hidden == w.hidden && stored.data == w.data
 }
 
-/// Applies a validated web batch in one transaction, all or nothing (W6). A write equal to the stored version
-/// writes nothing and is answered with it. Every other write must name the `change_no` it read (0 = new); it
-/// gets `writer`, exact time `max(now, stored + 1)` and no `seq`, so it beats every version the server holds.
-pub fn apply_web_writes(
-    c: &mut Connection,
+/// Starts the transaction an edit plans and writes in.
+pub(super) fn begin(c: &mut Connection) -> Result<Transaction<'_>, StoreError> {
+    Ok(c.transaction()?)
+}
+
+pub(super) fn commit(tx: Transaction<'_>) -> Result<(), StoreError> {
+    Ok(tx.commit()?)
+}
+
+/// Applies a validated web batch inside `tx`, all or nothing (W6): on anything but `Stored` the caller drops `tx`,
+/// which rolls back. A write equal to the stored version writes nothing and is answered with it. Every other write
+/// must name the `change_no` it read (0 = new); it gets `writer`, exact time `max(now, stored + 1)` and no `seq`, so
+/// it beats every version the server holds. The versions answered are read inside `tx`, as they will be committed.
+pub(super) fn apply_web_writes(
+    tx: &Transaction,
     writes: &[WebWrite],
     writer: &str,
     now_ms: i64,
 ) -> Result<WebWriteOutcome, StoreError> {
-    let tx = c.transaction()?;
     let mut records = Vec::with_capacity(writes.len());
     for (index, w) in writes.iter().enumerate() {
-        let stored = get(&tx, &w.id)?;
+        let stored = get(tx, &w.id)?;
         if stored.as_ref().is_some_and(|s| is_repeat(&s.record, w)) {
             continue;
         }
         let current = stored.as_ref().map_or(0, |s| s.change_no);
-        // Dropping `tx` rolls back.
         if current != w.base_change_no {
             return Ok(WebWriteOutcome::Stale { index });
         }
@@ -249,17 +258,16 @@ pub fn apply_web_writes(
             data: w.data.clone(),
         });
     }
-    let (_, kept) = apply_records_in(&tx, &records, now_ms)?;
+    let (_, kept) = apply_records_in(tx, &records, now_ms)?;
     if kept != 0 {
         // Only a stored time of i64::MAX can beat a web write; refuse rather than report a lost save.
         return Err(StoreError::Internal(
             "a web write lost to a stored version at the end of time".into(),
         ));
     }
-    tx.commit()?;
     let mut out = Vec::with_capacity(writes.len());
     for w in writes {
-        out.push(get(c, &w.id)?.ok_or_else(|| {
+        out.push(get(tx, &w.id)?.ok_or_else(|| {
             StoreError::Internal(format!("web write {} not found after commit", w.id))
         })?);
     }
@@ -268,7 +276,7 @@ pub fn apply_web_writes(
 
 /// Rows after `since` by change number. The page is `limit` scanned rows; excluded rows
 /// still advance `next` so a pull never skips a change (R14).
-pub fn changes_since(
+pub(super) fn changes_since(
     c: &Connection,
     since: i64,
     limit: usize,
@@ -293,7 +301,7 @@ pub fn changes_since(
     })
 }
 
-pub fn get(c: &Connection, id: &str) -> Result<Option<PulledRecord>, StoreError> {
+pub(super) fn get(c: &Connection, id: &str) -> Result<Option<PulledRecord>, StoreError> {
     Ok(c.query_row(
         &format!("SELECT {COLS} FROM records WHERE id = ?1"),
         [id],
@@ -302,18 +310,17 @@ pub fn get(c: &Connection, id: &str) -> Result<Option<PulledRecord>, StoreError>
     .optional()?)
 }
 
-pub fn all_of_kind(c: &Connection, kind: &str) -> Result<Vec<Record>, StoreError> {
+pub(super) fn all_of_kind(c: &Connection, kind: &str) -> Result<Vec<PulledRecord>, StoreError> {
     let mut stmt = c.prepare(&format!(
         "SELECT {COLS} FROM records WHERE kind = ?1 ORDER BY change_no"
     ))?;
     let v = stmt
         .query_map([kind], row_to_pulled)?
-        .map(|r| r.map(|p| p.record))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(v)
 }
 
-pub fn max_change_no(c: &Connection) -> Result<i64, StoreError> {
+pub(super) fn max_change_no(c: &Connection) -> Result<i64, StoreError> {
     Ok(
         c.query_row("SELECT COALESCE(MAX(change_no), 0) FROM records", [], |r| {
             r.get(0)
@@ -321,6 +328,6 @@ pub fn max_change_no(c: &Connection) -> Result<i64, StoreError> {
     )
 }
 
-pub fn count(c: &Connection) -> Result<i64, StoreError> {
+pub(super) fn count(c: &Connection) -> Result<i64, StoreError> {
     Ok(c.query_row("SELECT COUNT(*) FROM records", [], |r| r.get(0))?)
 }

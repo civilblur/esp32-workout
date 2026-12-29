@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::signal::unix::{SignalKind, signal};
 use workoutd::api::{AppState, router};
-use workoutd::clock::{Clock, SystemClock};
+use workoutd::clock::SystemClock;
 use workoutd::config::Config;
 use workoutd::day::Day;
 use workoutd::ha::HaState;
@@ -12,7 +12,6 @@ use workoutd::slices::db::StoreError;
 use workoutd::slices::db::backup::{
     Backup, backup_if_changed, private_files, private_or_safe_dir, prune,
 };
-use workoutd::slices::records::seed::ensure_seeded;
 use workoutd::store::Store;
 
 const BACKUP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -43,12 +42,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
     private_files(&config.db_path(), &config.backup_dir())?;
     let store = Store::open(&config.db_path())?;
     let clock = Arc::new(SystemClock);
-    ensure_seeded(&mut store.lock(), clock.now_ms())?;
 
     let state = AppState::new(store, clock).with_ha(
         HaState::new(Some(config.data_dir.clone()), config.ha_login.clone())
             .with_public_url(config.public_url.clone()),
     );
+    state.records.apply_seed()?;
     if state.setup_token_generated
         && let Some(t) = state.setup_token.lock().unwrap().as_ref()
     {

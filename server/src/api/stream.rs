@@ -134,7 +134,7 @@ async fn serve(
     web: bool,
 ) {
     let expired = || expires_at_ms.is_some_and(|at| state.clock.now_ms() >= at);
-    let mut changes = state.store.subscribe_changes();
+    let mut changes = state.records.subscribe_changes();
     // The first message says where the store is now.
     changes.mark_changed();
     let mut due = false;

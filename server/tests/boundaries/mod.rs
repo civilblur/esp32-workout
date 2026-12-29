@@ -79,7 +79,6 @@ pub const LEGACY: &[&str] = &[
     "src/auth.rs",
     "src/pairing.rs",
     "src/stream_hub.rs",
-    "src/protocol.rs",
     "src/sounds.rs",
     "src/main.rs",
 ];

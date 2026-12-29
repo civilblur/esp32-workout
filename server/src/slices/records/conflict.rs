@@ -1,12 +1,24 @@
 //! The one conflict rule (R9). `protocol/fixtures/conflicts.json` is the test every
 //! implementation of it must pass.
 
+use crate::protocol::Record;
+
 /// What the rule compares of a record version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Version<'a> {
     pub changed_at_ms: i64,
     pub approx: bool,
     pub writer: &'a str,
+}
+
+impl Version<'_> {
+    pub fn of(r: &Record) -> Version<'_> {
+        Version {
+            changed_at_ms: r.changed_at_ms,
+            approx: r.approx,
+            writer: &r.writer,
+        }
+    }
 }
 
 /// Does `incoming` replace `stored`? Later time wins; on equal time an exact time beats an

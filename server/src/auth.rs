@@ -293,6 +293,23 @@ pub fn require_session(c: &Connection, auth: &AccountAuth, now_ms: i64) -> Resul
         .ok_or_else(ApiError::unauthorized)
 }
 
+// Legacy until plan 1 Task 6 (`accounts::WebSession`): the session check `require_session` does, as a credential.
+impl crate::slices::db::sealed::Sealed for AccountAuth {}
+
+impl crate::slices::db::Credential for AccountAuth {
+    fn is_live(
+        &self,
+        r: &crate::slices::db::Reader<'_>,
+        now_ms: i64,
+    ) -> Result<bool, crate::slices::db::StoreError> {
+        Ok(accounts::session_account(r.conn(), &self.session_hash, now_ms)?.is_some())
+    }
+
+    fn id_scope(&self) -> String {
+        format!("web:{}", self.account_id)
+    }
+}
+
 fn device_from(parts: &Parts, state: &AppState) -> Result<DeviceAuth, ApiError> {
     let token = bearer(&parts.headers).ok_or_else(ApiError::unauthorized)?;
     if !is_token(token) {

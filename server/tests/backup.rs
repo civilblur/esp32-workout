@@ -3,10 +3,10 @@ mod common;
 use common::*;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 use workoutd::config::Config;
 use workoutd::slices::db::backup::{Backup, backup_if_changed, backup_once, private_files, prune};
-use workoutd::slices::records::seed::{ensure_seeded, seed_records};
-use workoutd::slices::records::store::{apply_records, count, get};
+use workoutd::slices::records::seams::{apply_versions, seed_records};
 use workoutd::store::Store;
 use workoutd::store::pictures;
 use workoutd::store::{accounts, devices, ha_options};
@@ -39,26 +39,27 @@ fn config_defaults_and_overrides() {
 fn backup_is_a_readable_copy() {
     let dir = temp_dir();
     let backups = dir.join("backup"); // not there yet: backup_once makes it
-    let store = Store::open(&dir.join("workout.db")).unwrap();
-    ensure_seeded(&mut store.lock(), T0).unwrap();
+    let store = Arc::new(Store::open(&dir.join("workout.db")).unwrap());
+    records_of(&store).apply_seed().unwrap();
 
     let path = backup_once(&store, &backups, "2026-12-24").unwrap();
     assert_eq!(path, backups.join("workout-2026-12-24.db"));
-    let copy = Store::open(&path).unwrap();
-    assert_eq!(count(&copy.lock()).unwrap(), 23);
+    let copy = Arc::new(Store::open(&path).unwrap());
+    assert_eq!(records_of(&copy).count().unwrap(), 23);
     drop(copy);
 
     let mut hidden = seed_records().remove(0);
     hidden.hidden = true;
     hidden.changed_at_ms = T0;
     hidden.writer = W_DEV.to_string();
-    apply_records(&mut store.lock(), std::slice::from_ref(&hidden), T0).unwrap();
+    apply_versions(&records_of(&store), std::slice::from_ref(&hidden)).unwrap();
     std::fs::write(backups.join("workout-2026-12-24.db.tmp"), b"stale").unwrap();
 
     backup_once(&store, &backups, "2026-12-24").unwrap();
-    let copy = Store::open(&path).unwrap();
+    let copy = Arc::new(Store::open(&path).unwrap());
     assert!(
-        get(&copy.lock(), &hidden.id)
+        records_of(&copy)
+            .get(&hidden.id)
             .unwrap()
             .unwrap()
             .record
@@ -245,8 +246,8 @@ fn backup_names(dir: &std::path::Path) -> Vec<String> {
 }
 
 /// A store with an account, a device, a web session and Home Assistant options, so the bookkeeping columns are there.
-fn store_with_everything(dir: &std::path::Path) -> Store {
-    let store = Store::open(&dir.join("workout.db")).unwrap();
+fn store_with_everything(dir: &std::path::Path) -> Arc<Store> {
+    let store = Arc::new(Store::open(&dir.join("workout.db")).unwrap());
     {
         let c = store.lock();
         let account = accounts::create(&c, "owner", "phc-hash", T0)
@@ -273,9 +274,9 @@ fn skipped(outcome: Backup) -> String {
     }
 }
 
-fn log_one(store: &Store, id: &str, at: i64) {
+fn log_one(store: &Arc<Store>, id: &str, at: i64) {
     let r = rec("set", id, at, W_DEV, 1, serde_json::json!({"reps": 5}));
-    apply_records(&mut store.lock(), &[r], at).unwrap();
+    apply_versions(&records_of(store), &[r]).unwrap();
 }
 
 #[test]
@@ -385,9 +386,10 @@ fn a_change_on_the_same_day_replaces_that_days_copy() {
     written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
 
     assert_eq!(backup_names(&backups), ["workout-2026-12-24.db"]);
-    let copy = Store::open(&backups.join("workout-2026-12-24.db")).unwrap();
+    let copy = Arc::new(Store::open(&backups.join("workout-2026-12-24.db")).unwrap());
     assert!(
-        get(&copy.lock(), "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1")
+        records_of(&copy)
+            .get("a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1")
             .unwrap()
             .is_some()
     );

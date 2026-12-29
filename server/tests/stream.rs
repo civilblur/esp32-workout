@@ -13,7 +13,6 @@ use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use workoutd::api::router;
 use workoutd::auth::SESSION_MS;
-use workoutd::slices::records::store as records;
 
 type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -102,7 +101,7 @@ fn changes(change_no: i64) -> Value {
 }
 
 fn max_no(app: &TestApp) -> i64 {
-    records::max_change_no(&app.state.store.lock()).unwrap()
+    app.state.records.max_change_no().unwrap()
 }
 
 /// One new record straight into the store, as any write path would leave it.
@@ -115,7 +114,7 @@ fn commit(app: &TestApp, n: u32) {
         i64::from(n),
         json!({"routine_id": null, "variant": null, "started_at_ms": T0, "day": "2026-12-24"}),
     );
-    records::apply_batch(&mut app.state.store.lock(), &batch(W_DEV, vec![record]), T0).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.records, &[record]).unwrap();
 }
 
 async fn login(app: &TestApp) -> String {
@@ -182,9 +181,9 @@ async fn seed_is_told_and_a_commit_that_moves_nothing_is_not() {
     let cookie = app.account_cookie().await;
     let mut ws = web(serve(&app).await, &cookie).await.unwrap();
     assert_eq!(message(&mut ws).await, changes(0));
-    workoutd::slices::records::seed::ensure_seeded(&mut app.state.store.lock(), T0).unwrap();
+    app.state.records.apply_seed().unwrap();
     assert_eq!(message(&mut ws).await, changes(max_no(&app)));
-    workoutd::slices::records::seed::ensure_seeded(&mut app.state.store.lock(), T0).unwrap();
+    app.state.records.apply_seed().unwrap();
     assert_quiet(&mut ws).await;
 }
 

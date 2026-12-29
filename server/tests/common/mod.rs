@@ -41,7 +41,7 @@ impl TestApp {
     /// A fresh in-memory server with the seed data entered, as on a first start.
     pub fn new() -> TestApp {
         let app = TestApp::unseeded();
-        workoutd::slices::records::seed::ensure_seeded(&mut app.state.store.lock(), T0).unwrap();
+        app.state.records.apply_seed().unwrap();
         app
     }
 
@@ -86,12 +86,7 @@ impl TestApp {
                     "set_no": i + 1, "weight_g": weight_g, "reps": reps, "logged_at_ms": at}),
             ));
         }
-        workoutd::slices::records::store::apply_batch(
-            &mut self.state.store.lock(),
-            &batch(W_DEV, records),
-            T0,
-        )
-        .unwrap();
+        workoutd::slices::records::seams::apply_versions(&self.state.records, &records).unwrap();
         session_id
     }
 
@@ -240,6 +235,11 @@ impl Default for TestApp {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// The records owner over a store a test opened itself, its clock at `T0`.
+pub fn records_of(store: &Arc<Store>) -> workoutd::slices::records::Records {
+    workoutd::slices::records::Records::new(store.clone(), Arc::new(FixedClock::new(T0))).unwrap()
 }
 
 pub fn temp_dir() -> PathBuf {

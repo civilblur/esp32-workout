@@ -8,8 +8,8 @@ use crate::ids::is_id;
 use crate::protocol::{
     ChangesResponse, Invalid, PULL_DEFAULT, PULL_MAX, PushRequest, PushResponse,
 };
-use crate::slices::records::store as records;
-use crate::store::{self, ha_options};
+use crate::slices::records::PushError;
+use crate::store::ha_options;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -44,29 +44,12 @@ pub async fn push(
     body: Result<JsonBody<PushRequest>, ApiError>,
 ) -> Result<Json<PushResponse>, ApiError> {
     let JsonBody(req) = body.map_err(too_large)?;
-    req.validate().map_err(invalid)?;
-    let now = state.clock.now_ms();
-    // The reply is built only after apply_batch has committed (R42).
-    let (out, db_id) = {
-        let mut conn = state.store.lock();
-        if req.writer == store::server_writer(&conn)? {
-            return Err(ApiError::new(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "bad_writer",
-                "writer is reserved for the server",
-            ));
-        }
-        let db_id = store::db_id(&conn)?;
-        (records::apply_batch(&mut conn, &req, now)?, db_id)
-    };
-    Ok(Json(PushResponse {
-        acked_seq: out.acked_seq,
-        stored: out.stored,
-        kept: out.kept,
-        future: out.future,
-        server_time_ms: now,
-        db_id,
-    }))
+    // The reply is built only after the batch has committed (R42).
+    match state.records.push(&req) {
+        Ok(reply) => Ok(Json(reply)),
+        Err(PushError::Invalid(inv)) => Err(invalid(inv)),
+        Err(PushError::Store(e)) => Err(e.into()),
+    }
 }
 
 #[derive(Deserialize)]
@@ -98,19 +81,10 @@ pub async fn changes(
     {
         return Err(bad("bad_writer", "exclude_writer is not an id"));
     }
-    let (page, db_id) = {
-        let conn = state.store.lock();
-        let db_id = store::db_id(&conn)?;
-        let page =
-            records::changes_since(&conn, since, limit as usize, q.exclude_writer.as_deref())?;
-        (page, db_id)
-    };
-    Ok(Json(ChangesResponse {
-        records: page.records,
-        next: page.next,
-        more: page.more,
-        db_id,
-    }))
+    let page = state
+        .records
+        .changes(since, limit as usize, q.exclude_writer.as_deref())?;
+    Ok(Json(page))
 }
 
 pub async fn put_ha_options(

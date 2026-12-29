@@ -11,7 +11,6 @@ use workoutd::ha::url::{normalize_ha_url, normalize_ha_url_for};
 use workoutd::ha::{HaEnvLogin, StartupChoice, startup_choice};
 use workoutd::slices::db::StoreError;
 use workoutd::slices::db::backup::backup_once;
-use workoutd::slices::records::seed::ensure_seeded;
 use workoutd::store::Store;
 
 const PLANTED: &str = "planted-refresh-token-7f3a9c";
@@ -217,8 +216,8 @@ fn a_corrupt_file_is_an_error_that_does_not_quote_it() {
 fn session_file_not_in_backup() {
     let data = temp_dir();
     write(&data, &session()).unwrap();
-    let store = Store::open(&data.join("workout.db")).unwrap();
-    ensure_seeded(&mut store.lock(), T0).unwrap();
+    let store = std::sync::Arc::new(Store::open(&data.join("workout.db")).unwrap());
+    records_of(&store).apply_seed().unwrap();
     let backups = data.join("backup");
     let copy = backup_once(&store, &backups, "2026-12-24").unwrap();
 

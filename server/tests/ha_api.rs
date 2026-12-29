@@ -30,7 +30,6 @@ use workoutd::ha::options::{OptionKind, filter_options};
 use workoutd::ha::secret::Secret;
 use workoutd::ha::session_file::{self, HaSessionFile, MadeBy};
 use workoutd::ids::seed_id;
-use workoutd::slices::records::store as records;
 
 const MP: &str = "media_player.lr";
 /// `WORKOUTD_PUBLIC_URL` of these tests.
@@ -92,7 +91,7 @@ async fn start(script: Script, logged_in: bool) -> Ha {
         json!({"media_player": {"entity_id": MP, "name": "Living room"}}),
     );
     r.seq = None;
-    records::apply_records(&mut app.state.store.lock(), &[r], T0).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.records, &[r]).unwrap();
     let cookie = app.account_cookie().await;
     let events = app.state.ha_client.subscribe();
     app.state.start_ha();
@@ -750,7 +749,7 @@ async fn text(ws: &mut Ws) -> Value {
 }
 
 fn max_no(app: &TestApp) -> i64 {
-    records::max_change_no(&app.state.store.lock()).unwrap()
+    app.state.records.max_change_no().unwrap()
 }
 
 fn commit(app: &TestApp, n: u32) {
@@ -762,7 +761,7 @@ fn commit(app: &TestApp, n: u32) {
         i64::from(n),
         json!({"routine_id": null, "variant": null, "started_at_ms": T0, "day": "2026-12-24"}),
     );
-    records::apply_batch(&mut app.state.store.lock(), &batch(W_DEV, vec![record]), T0).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.records, &[record]).unwrap();
 }
 
 fn changes(app: &TestApp) -> Value {

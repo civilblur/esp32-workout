@@ -5,6 +5,7 @@ use crate::ha::HaState;
 use crate::ha::client::HaHandle;
 use crate::pairing::Pairing;
 use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES, MAX_PICTURE_BYTES};
+use crate::slices::records::Records;
 use crate::store::Store;
 use crate::stream_hub::StreamHub;
 use axum::Router;
@@ -32,6 +33,8 @@ pub mod web;
 #[derive(Clone)]
 pub struct AppState {
     pub store: Arc<Store>,
+    /// The owner of `records` and the changes channel.
+    pub records: Arc<Records>,
     pub clock: Arc<dyn Clock>,
     pub login_limiter: Arc<LoginLimiter>,
     pub pairing: Arc<Pairing>,
@@ -65,10 +68,13 @@ impl AppState {
             },
         };
         let ha = HaState::new(None, None);
+        let store = Arc::new(store);
+        let records = Records::new(store.clone(), clock.clone()).expect("records open");
         AppState {
+            records: Arc::new(records),
             setup_token: Arc::new(Mutex::new(token)),
             setup_token_generated: generated,
-            store: Arc::new(store),
+            store,
             clock,
             login_limiter: Arc::new(LoginLimiter::new()),
             pairing: Arc::new(Pairing::new()),
@@ -88,7 +94,7 @@ impl AppState {
     /// Starts the Home Assistant connection task (once): it connects now when there is a session file, and after
     /// every login. Needs a tokio runtime.
     pub fn start_ha(&self) {
-        crate::ha::client::spawn(self.ha.clone(), self.store.clone(), self.clock.clone());
+        crate::ha::client::spawn(self.ha.clone(), self.records.clone(), self.clock.clone());
     }
 }
 

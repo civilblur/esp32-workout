@@ -20,7 +20,7 @@ use crate::ha::rest;
 use crate::ha::session_file::HaSessionFile;
 use crate::ha::ws::{self, Incoming, Live, OpenError};
 use crate::ha::{HaState, Stored, env_retry_delay, log};
-use crate::store::Store;
+use crate::slices::records::Records;
 use futures_util::{FutureExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -384,7 +384,7 @@ impl HaHandle {
 
 /// Starts the connection task of `ha` (once; a second call does nothing). It connects at once when there is a session
 /// file, and otherwise waits for a login.
-pub fn spawn(ha: Arc<HaState>, store: Arc<Store>, clock: Arc<dyn Clock>) {
+pub fn spawn(ha: Arc<HaState>, records: Arc<Records>, clock: Arc<dyn Clock>) {
     let handle = ha.connection.clone();
     let Some(commands) = lock(&handle.shared.waiting).take() else {
         return;
@@ -392,12 +392,12 @@ pub fn spawn(ha: Arc<HaState>, store: Arc<Store>, clock: Arc<dyn Clock>) {
     handle.shared.running.store(true, Ordering::SeqCst);
     // The status is right before the first request reaches the server.
     handle.reset(ha.session().is_some());
-    let store_changes = store.subscribe_changes();
+    let store_changes = records.subscribe_changes();
     let task = Task {
         generation: handle.generation(),
         status: handle.status(),
         ha,
-        store,
+        records,
         clock,
         handle,
         commands,
@@ -436,7 +436,7 @@ enum Refreshed {
 
 struct Task {
     ha: Arc<HaState>,
-    store: Arc<Store>,
+    records: Arc<Records>,
     clock: Arc<dyn Clock>,
     handle: HaHandle,
     commands: mpsc::Receiver<Command>,
@@ -726,7 +726,7 @@ impl Task {
     /// nothing, a refused volume control only the player; the refusal is logged without the value.
     fn watched(&mut self) -> Vec<String> {
         let id = crate::ids::seed_id("ha_settings", "main");
-        let found = crate::slices::records::store::get(&self.store.lock(), &id);
+        let found = self.records.get(&id);
         let record = match found {
             Ok(Some(r)) if !r.record.hidden => r.record,
             Ok(_) => return Vec::new(),

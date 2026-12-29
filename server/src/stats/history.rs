@@ -3,8 +3,7 @@
 use super::muscle_groups::GROUPS;
 use crate::day::Day;
 use crate::slices::db::StoreError;
-use crate::slices::records::store::all_of_kind;
-use rusqlite::Connection;
+use crate::slices::records::Records;
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -81,11 +80,18 @@ fn text(v: &Value, key: &str) -> Option<String> {
 }
 
 impl History {
-    pub fn load(c: &Connection) -> Result<History, StoreError> {
-        let exercise_records = all_of_kind(c, "exercise")?;
-        let session_records = all_of_kind(c, "session")?;
-        let set_records = all_of_kind(c, "set")?;
-        let settings = all_of_kind(c, "settings")?;
+    pub fn load(records: &Records) -> Result<History, StoreError> {
+        let [exercise_records, session_records, set_records, settings] =
+            records.all_of_kinds(["exercise", "session", "set", "settings"])?;
+        let record = |v: Vec<crate::protocol::PulledRecord>| -> Vec<_> {
+            v.into_iter().map(|p| p.record).collect()
+        };
+        let (exercise_records, session_records, set_records, settings) = (
+            record(exercise_records),
+            record(session_records),
+            record(set_records),
+            record(settings),
+        );
 
         let mut exercises = HashMap::new();
         for r in exercise_records {

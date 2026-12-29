@@ -2,7 +2,6 @@ mod common;
 use common::*;
 use serde_json::{Value, json};
 use workoutd::protocol::PushRequest;
-use workoutd::slices::records::store as records;
 
 async fn push(app: &TestApp, token: &str, req: &PushRequest) -> Resp {
     app.call(
@@ -23,7 +22,7 @@ async fn pull(app: &TestApp, auth: &Auth, since: i64, exclude: Option<&str>) -> 
 }
 
 fn max_no(app: &TestApp) -> i64 {
-    records::max_change_no(&app.state.store.lock()).unwrap()
+    app.state.records.max_change_no().unwrap()
 }
 
 fn fixture_push() -> PushRequest {
@@ -139,14 +138,14 @@ async fn resent_batch_after_lost_ack_changes_nothing() {
         (Some(3), Some(3))
     );
     let m = max_no(&app);
-    let n = records::count(&app.state.store.lock()).unwrap();
+    let n = app.state.records.count().unwrap();
     let r = push(&app, &token, &req).await;
     assert_eq!(r.status, 200);
     assert_eq!(r.json["acked_seq"], 3);
     assert_eq!(r.json["stored"], 0);
     assert_eq!(r.json["kept"], 3);
     assert_eq!(max_no(&app), m);
-    assert_eq!(records::count(&app.state.store.lock()).unwrap(), n);
+    assert_eq!(app.state.records.count().unwrap(), n);
     let r = pull(&app, &Auth::Bearer(token), m, None).await;
     assert_eq!(r.json["records"].as_array().unwrap().len(), 0);
 }
@@ -168,7 +167,7 @@ async fn future_dated_record_is_stored_and_flagged() {
     assert_eq!(r.status, 200, "{}", r.text);
     assert_eq!(r.json["future"], 1);
     assert_eq!(r.json["server_time_ms"], T0);
-    let got = records::get(&app.state.store.lock(), &x).unwrap().unwrap();
+    let got = app.state.records.get(&x).unwrap().unwrap();
     assert_eq!(got.record.changed_at_ms, T0 + year);
     let r = push(
         &app,
@@ -221,7 +220,7 @@ async fn two_devices_converge_whatever_the_order() {
     let r = push(a2, ta2, &batch(W_A, vec![va.clone()])).await;
     assert_eq!(r.json["kept"], 1);
     for (app, _, _) in &apps {
-        let got = records::get(&app.state.store.lock(), &x).unwrap().unwrap();
+        let got = app.state.records.get(&x).unwrap().unwrap();
         assert_eq!(got.record.writer, W_B);
         assert_eq!(got.record.data, json!({"v": "b"}));
     }

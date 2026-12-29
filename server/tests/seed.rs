@@ -1,10 +1,11 @@
 mod common;
 use common::*;
 use serde_json::{Value, json};
+use std::sync::Arc;
 use workoutd::ids::{SEED_WRITER, seed_id};
 use workoutd::protocol::MAX_HOW_BYTES;
-use workoutd::slices::records::seed::{ensure_seeded, seed_records};
-use workoutd::slices::records::store::*;
+use workoutd::slices::db::seams::with_connection;
+use workoutd::slices::records::seams::{apply_versions, seed_records};
 use workoutd::store::Store;
 
 const EXERCISES: [(&str, &str); 15] = [
@@ -236,18 +237,16 @@ fn bench_edit(name: &str, hidden: bool) -> workoutd::protocol::Record {
 fn reseed_after(edit: workoutd::protocol::Record) -> workoutd::protocol::PulledRecord {
     let path = temp_dir().join("w.db");
     {
-        let s = Store::open(&path).unwrap();
-        let mut c = s.lock();
-        assert_eq!(ensure_seeded(&mut c, T0).unwrap(), 23);
-        assert_eq!(apply_records(&mut c, &[edit], T0).unwrap(), (1, 0));
+        let r = records_of(&Arc::new(Store::open(&path).unwrap()));
+        assert_eq!(r.apply_seed().unwrap(), 23);
+        assert_eq!(apply_versions(&r, &[edit]).unwrap(), (1, 0));
     }
-    let s = Store::open(&path).unwrap();
-    let mut c = s.lock();
-    let before = max_change_no(&c).unwrap();
-    assert_eq!(ensure_seeded(&mut c, T0 + 1).unwrap(), 0);
-    assert_eq!(max_change_no(&c).unwrap(), before);
-    assert_eq!(count(&c).unwrap(), 23);
-    get(&c, &ex("bench-press")).unwrap().unwrap()
+    let r = records_of(&Arc::new(Store::open(&path).unwrap()));
+    let before = r.max_change_no().unwrap();
+    assert_eq!(r.apply_seed().unwrap(), 0);
+    assert_eq!(r.max_change_no().unwrap(), before);
+    assert_eq!(r.count().unwrap(), 23);
+    r.get(&ex("bench-press")).unwrap().unwrap()
 }
 
 #[test]
@@ -264,29 +263,30 @@ fn reseeding_resurrects_nothing() {
 
 #[test]
 fn a_new_seed_record_reaches_a_seeded_database() {
-    let s = Store::open_in_memory().unwrap();
-    let mut c = s.lock();
+    let s = Arc::new(Store::open_in_memory().unwrap());
+    let r = records_of(&s);
     // A database an earlier server seeded, before the equipment records existed.
     let older: Vec<_> = seed_records()
         .into_iter()
         .filter(|r| r.kind != "handle" && r.kind != "weight_chip")
         .collect();
-    apply_records(&mut c, &older, T0).unwrap();
-    c.execute(
-        "INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded', '1')",
-        [],
-    )
+    apply_versions(&r, &older).unwrap();
+    with_connection(&s, |c| {
+        c.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded', '1')",
+            [],
+        )
+    })
     .unwrap();
-    assert_eq!(ensure_seeded(&mut c, T0 + 1).unwrap(), 3);
-    assert_eq!(count(&c).unwrap(), 23);
-    assert!(get(&c, HANDLE).unwrap().is_some());
+    assert_eq!(r.apply_seed().unwrap(), 3);
+    assert_eq!(r.count().unwrap(), 23);
+    assert!(r.get(HANDLE).unwrap().is_some());
 }
 
 #[tokio::test]
 async fn a_new_device_pulls_the_seed() {
     let app = TestApp::new();
-    let c = app.state.store.lock();
-    let page = changes_since(&c, 0, 500, None).unwrap();
+    let page = app.state.records.changes(0, 500, None).unwrap();
     assert_eq!(page.records.len(), 23);
     assert_eq!(page.next, 23);
     assert!(!page.more);
@@ -335,14 +335,13 @@ fn revision_zero() -> Vec<workoutd::protocol::Record> {
 
 #[test]
 fn a_seed_revision_reaches_a_database_seeded_before_it() {
-    let s = Store::open_in_memory().unwrap();
-    let mut c = s.lock();
-    apply_records(&mut c, &revision_zero(), T0).unwrap();
-    let before = max_change_no(&c).unwrap();
-    assert_eq!(ensure_seeded(&mut c, T0 + 1).unwrap(), 15);
+    let r = records_of(&Arc::new(Store::open_in_memory().unwrap()));
+    apply_versions(&r, &revision_zero()).unwrap();
+    let before = r.max_change_no().unwrap();
+    assert_eq!(r.apply_seed().unwrap(), 15);
     // Each new version moved the change number, so devices and the web app pull it.
-    assert_eq!(max_change_no(&c).unwrap(), before + 15);
-    let bench = get(&c, &ex("bench-press")).unwrap().unwrap();
+    assert_eq!(r.max_change_no().unwrap(), before + 15);
+    let bench = r.get(&ex("bench-press")).unwrap().unwrap();
     assert_eq!(bench.record.changed_at_ms, 1);
     assert!(
         bench.record.data["how"]
@@ -351,15 +350,14 @@ fn a_seed_revision_reaches_a_database_seeded_before_it() {
             .starts_with("1. ")
     );
     // The next start changes nothing.
-    assert_eq!(ensure_seeded(&mut c, T0 + 2).unwrap(), 0);
-    assert_eq!(max_change_no(&c).unwrap(), before + 15);
+    assert_eq!(r.apply_seed().unwrap(), 0);
+    assert_eq!(r.max_change_no().unwrap(), before + 15);
 }
 
 #[test]
 fn a_seed_revision_never_replaces_an_edit_or_a_hide() {
-    let s = Store::open_in_memory().unwrap();
-    let mut c = s.lock();
-    apply_records(&mut c, &revision_zero(), T0).unwrap();
+    let r = records_of(&Arc::new(Store::open_in_memory().unwrap()));
+    apply_versions(&r, &revision_zero()).unwrap();
     let mut hide = rec(
         "exercise",
         &ex("shrugs"),
@@ -369,11 +367,11 @@ fn a_seed_revision_never_replaces_an_edit_or_a_hide() {
         json!({"name": "Shrugs"}),
     );
     hide.hidden = true;
-    apply_records(&mut c, &[bench_edit("Bench", false), hide], T0).unwrap();
-    assert_eq!(ensure_seeded(&mut c, T0 + 1).unwrap(), 13);
-    let bench = get(&c, &ex("bench-press")).unwrap().unwrap();
+    apply_versions(&r, &[bench_edit("Bench", false), hide]).unwrap();
+    assert_eq!(r.apply_seed().unwrap(), 13);
+    let bench = r.get(&ex("bench-press")).unwrap().unwrap();
     assert_eq!(bench.record.data, json!({"name": "Bench"}));
-    let shrugs = get(&c, &ex("shrugs")).unwrap().unwrap();
+    let shrugs = r.get(&ex("shrugs")).unwrap().unwrap();
     assert!(shrugs.record.hidden);
     assert!(shrugs.record.data.get("how").is_none());
 }
