@@ -355,7 +355,8 @@ impl HaState {
 
     /// `GET /api/v1/ha`. The status is the connection task's. An env URL that doesn't normalise shows as `null` (it
     /// may hold a login); `env_error` says why. `from_env`: the login in use is the env login; `env_login`: the
-    /// server's settings hold one (LOG OUT of a web login goes back to it), `env_username` its user. `env_error` only while the env login is
+    /// server's settings hold one (LOG OUT of a web login goes back to it), `env_username` its user, `env_login_blocked`: it was refused for a reason only the
+    /// settings fix, so it isn't run again until a restart. `env_error` only while the env login is
     /// the one in use.
     pub fn status(&self) -> Value {
         let session = self.session();
@@ -375,6 +376,8 @@ impl HaState {
             "from_env": from_env,
             "env_login": self.env_login.is_some(),
             "env_username": self.env_login.as_ref().map(|e| e.username.clone()),
+            // No detail, so it is shown also while a web login is in use: its LOG OUT won't log the env login in.
+            "env_login_blocked": self.env_login.is_some() && self.env_refused_for_good(),
             "env_error": if from_env { *lock(&self.env_error) } else { None },
         })
     }

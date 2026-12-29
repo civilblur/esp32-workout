@@ -53,7 +53,9 @@ beside the song goes into More music controls (⋯).
   runs has it run once more when it ends, so none is lost; two requests close together start one run. After a refusal
   only the server's settings fix (any `env_error` but `ha_unreachable`, `ha_refused`, `save_failed`) it is not run
   again, not after a web login's LOG OUT or revocation either: the refusal is kept (hidden while the web login is in
-  use) and shows again with `logged_out`, until a restart.
+  use) and shows again with `logged_out`, until a restart. Meanwhile `env_login_blocked` says so, and the web
+  login's LOG OUT dialog says the server stays logged out until someone logs in here, or the settings are fixed and it
+  restarts.
 - **Connection task** (`ha/client.rs`): one WebSocket. It connects at server start with a session file and after every
   login, pings every 30 s, and subscribes only to the `ha_settings` media player (again after each reconnect and
   record change).

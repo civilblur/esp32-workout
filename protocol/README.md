@@ -257,7 +257,7 @@ A at the end, Routine B after the shoulder press).
 | `GET /api/v1/pictures/{id}` | either | → the picture, `image/jpeg` | 404 `not_found` |
 | `PUT /api/v1/ha-options` | device | a JSON object, body ≤ 256 KiB → 204 | 413 `too_large`; 422 `bad_options` (JSON, but not an object) |
 | `GET /api/v1/ha-options` | either | → `{"options":{…},"updated_at_ms"}` (`{"options":null,"updated_at_ms":null}` before the first PUT) | |
-| `GET /api/v1/ha` | web | → `{"status","url","username","from_env":bool,"env_login":bool,"env_username","env_error":<code>\|null}`; see "Home Assistant login" | |
+| `GET /api/v1/ha` | web | → `{"status","url","username","from_env":bool,"env_login":bool,"env_username","env_login_blocked":bool,"env_error":<code>\|null}`; see "Home Assistant login" | |
 | `POST /api/v1/ha/login` | web | `{"url","username","password"}`, body ≤ 4 KiB → `{"result":"logged_in"}` or `{"result":"two_factor"}` | 422 `bad_url`; 401 `wrong_login`; 403 `user_not_allowed`; 503 `ha_unreachable`; 502 `tls_untrusted`, `ha_refused`; 409 `login_running`, `env_login`; 410 `login_expired`; 500 `save_failed` |
 | `POST /api/v1/ha/login/code` | web | `{"code"}`, body ≤ 4 KiB → `{"result":"logged_in"}` | 401 `wrong_code` and 503 `ha_unreachable` (may try again); 410 `login_expired`; 409 `login_running`; 502 and 500 as the login |
 | `DELETE /api/v1/ha/session` | web | → 204: erases the session file, then revokes its refresh token at Home Assistant (best effort); also 204 when logged out; with the env login set, the env login then runs again | 409 `env_login` (the env login is the one in use); 500 `erase_failed` |
@@ -285,7 +285,9 @@ server's session file, never in a reply; the password is sent to Home Assistant 
 - **Status** (`GET /api/v1/ha`): `status` is a GLOSSARY "Home Assistant status" (`logged_out`, `connecting`,
   `connected`, `unreachable`); `url` and `username` are the session's (else the env login's, else `null`).
   `from_env` is true while the login in use comes from the server's settings (`WORKOUTD_HA_URL`, `WORKOUTD_HA_USERNAME`,
-  `WORKOUTD_HA_PASSWORD`); `env_login` is true while those are set, `env_username` is their user (else `null`). A web login wins over the env login: logged in on
+  `WORKOUTD_HA_PASSWORD`); `env_login` is true while those are set, `env_username` is their user (else `null`). `env_login_blocked` is true while the env login's refusal is
+  one only the settings fix (it is not run again until a restart); it carries no detail, so it shows also while a web
+  login is in use: that web login's LOG OUT then leaves the server logged out. A web login wins over the env login: logged in on
   the web with the env login set, `from_env` is false and `env_login` true, also after a restart; LOG OUT of it (or its
   revocation) goes back to the env login, except after an env login refusal only the settings fix (any `env_error`
   that TRY AGAIN doesn't rerun): that login is not sent again until a restart, and `logged_out` shows with its

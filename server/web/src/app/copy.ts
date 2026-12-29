@@ -473,6 +473,9 @@ export const copy = {
     logOutToEnvTitle: "Go back to the server's settings login?",
     logOutToEnvBody: (user: string) =>
       `The server logs in again as ${user}. The device keeps its own login. Your choices are kept.`,
+    /** LOG OUT over a server's settings login that was refused (`env_login_blocked`): nothing logs in after it. */
+    logOutBlockedBody:
+      "The server's settings login was refused, so after LOG OUT the server is logged out until you log in here, or until the server's settings are fixed and it restarts. The device keeps its own login. Your choices are kept.",
     /** Why the server's env login failed (its `env_error`), and what to do about it. */
     envReasons: {
       wrong_login: 'Wrong user name or password',

@@ -78,6 +78,15 @@ test('a login there takes the env login’s place: the page says so, and LOG OUT
   expect(form()).toBeNull();
 });
 
+test('LOG OUT over a refused server settings login says the server stays logged out', async () => {
+  const reply = status({ env_login: true, env_username: 'server', env_login_blocked: true });
+  const { user } = await openHa({ ha: fakeHa({ status: () => Promise.resolve(reply) }) });
+  expect(login(words.logins.web)).toBeInTheDocument();
+  await user.click(button(words.logOut));
+  const dialog = screen.getByRole('alertdialog', { name: words.logOutTitle });
+  expect(dialog).toHaveAccessibleDescription(words.logOutBlockedBody);
+});
+
 test('a refused login there keeps the form open with its line', async () => {
   const ha = fakeHa({
     status: () => Promise.resolve(ENV),

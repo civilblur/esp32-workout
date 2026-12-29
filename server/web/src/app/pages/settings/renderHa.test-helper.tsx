@@ -32,6 +32,7 @@ export const status = (over: Partial<HaStatusReply> = {}): HaStatusReply => ({
   // The env login in use means one is set.
   env_login: over.env_login ?? over.from_env ?? false,
   env_username: over.env_username ?? null,
+  env_login_blocked: over.env_login_blocked ?? false,
 });
 
 export const loggedOut = status({ status: 'logged_out', url: null, username: null });

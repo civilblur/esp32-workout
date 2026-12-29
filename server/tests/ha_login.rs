@@ -165,6 +165,7 @@ async fn login_without_two_factor_writes_the_file() {
     assert_eq!(before["from_env"], false);
     assert_eq!(before["env_login"], false);
     assert_eq!(before["env_username"], Value::Null);
+    assert_eq!(before["env_login_blocked"], false);
     assert_eq!(before["env_error"], Value::Null);
 
     let r = ha.login(fake_ha::USERNAME, fake_ha::PASSWORD).await;
@@ -770,6 +771,7 @@ async fn a_web_login_wins_over_the_env_login_also_after_a_restart() {
     assert_eq!(s["from_env"], false, "{s}");
     assert_eq!(s["env_login"], true, "{s}");
     assert_eq!(s["env_username"], fake_ha::USERNAME, "{s}");
+    assert_eq!(s["env_login_blocked"], false, "{s}");
     assert_eq!(s["username"], OTHER_USER, "{s}");
     assert_eq!(s["env_error"], Value::Null, "{s}");
     // The env login's tokens it replaced are revoked.
@@ -856,6 +858,8 @@ async fn a_web_login_over_a_refused_env_login_and_back() {
     assert_eq!(s["from_env"], false, "{s}");
     assert_eq!(s["env_error"], Value::Null, "{s}");
     assert_eq!(s["username"], OTHER_USER, "{s}");
+    // The refusal is hidden, but its LOG OUT won't log the env login in: said.
+    assert_eq!(s["env_login_blocked"], true, "{s}");
 
     // LOG OUT: back to the env login, whose refusal stays. Its known-bad login is not sent again (IP ban).
     ha.env_user_at_home_assistant();
@@ -893,6 +897,7 @@ async fn after_a_retryable_env_failure_log_out_runs_the_env_login_again() {
     ha.fake.script(|s| s.abort_reason = None);
     ha.other_user_at_home_assistant();
     assert_eq!(ha.login(OTHER_USER, OTHER_PASSWORD).await.status, 200);
+    assert_eq!(ha.status().await["env_login_blocked"], false);
     ha.env_user_at_home_assistant();
     assert_eq!(ha.logout().await.status, 204);
     let s = ha

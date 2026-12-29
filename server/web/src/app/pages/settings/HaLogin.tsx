@@ -392,8 +392,14 @@ export function HaLogin({ state }: { state: HaStatusState }) {
         )}
         <SbConfirm
           open={asking}
-          title={reply.env_login ? words.logOutToEnvTitle : words.logOutTitle}
-          description={reply.env_login ? words.logOutToEnvBody(reply.env_username ?? '') : words.logOutBody}
+          title={reply.env_login && !reply.env_login_blocked ? words.logOutToEnvTitle : words.logOutTitle}
+          description={
+            reply.env_login_blocked
+              ? words.logOutBlockedBody
+              : reply.env_login
+                ? words.logOutToEnvBody(reply.env_username ?? '')
+                : words.logOutBody
+          }
           confirmLabel={words.logOut}
           busy={busy}
           onConfirm={() => void logOut()}

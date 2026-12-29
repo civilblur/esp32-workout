@@ -115,6 +115,8 @@ export interface HaStatusReply {
   env_login: boolean;
   /** That login's user (`null` without one): the one LOG OUT of a web login goes back to. */
   env_username: string | null;
+  /** That login was refused for a reason only the server's settings fix: LOG OUT of a web login leaves it logged out. */
+  env_login_blocked: boolean;
   /** Why the env login failed: an error code of the login, or `two_factor`. */
   env_error: string | null;
 }
