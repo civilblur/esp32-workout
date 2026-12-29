@@ -174,6 +174,16 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   routine is open, before the first logged set, as the board does.
 - 2026-12-29: "The adjustment for placing "kg" in "weight (kg)" label should also reach the board": the board's weight
   label reads "Weight (kg)" like the web's WEIGHT (KG).
-- 2026-12-29 (on STOP TEST stopping music on a chosen speaker, relayed by the orchestrator): "keep the test short only
-  then like 3s or so, so that I don't feel the need to actually stop it": SEND TEST plays 3 s of the sound (never longer
-  than Alarm stops after), on the board and the web; STOP TEST stays as built; the rest alarm keeps Alarm stops after.
+- 2026-12-29: STOP TEST stopping whatever plays on the chosen speakers stays; "keep the test short only then like 3s or
+  so, so that I don't feel the need to actually stop it": SEND TEST plays about 3 s.
+- 2026-12-29: "the options for the notify, and the speakers, and the light is now quite mixed up, structure this
+  better." The reference light is called "Relative brightness"; on the web it dims with an artificial black overlay
+  (no screen brightness API there). Use NERV OS's brightness scale (read its code).
+- 2026-12-29: "The board also needs a better structure of its settings, using drill downs instead of having everything
+  flat. specifically for the display settings, you can reference what nerv os has already done." Other NERV settings
+  hierarchy is less relevant: this app serves a different purpose.
+- 2026-12-29: NERV OS's "level": the entity that is displayed as the volume level is separate from the Volume control
+  entity that changes it. Replace the volume slider with tap buttons to step the volume up and down, as NERV OS does.
+- 2026-12-29: "the music metadata needs to support displaying CJK too, right now it just shows rectangular blocks".
+- 2026-12-29: "The triggers you add to the music page should also display as icon in the workout bottom row music
+  control, like how the workout trigger shows there today for both the bar and the music page."
