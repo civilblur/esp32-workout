@@ -1,7 +1,7 @@
 //! The web app (ruling W15): the Vite build in `web/dist`, or the placeholder page when there is none, so
 //! `cargo test` needs no npm.
 
-use crate::error::ApiError;
+use crate::api::error::ApiError;
 use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use rust_embed::{EmbeddedFile, RustEmbed};

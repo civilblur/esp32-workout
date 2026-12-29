@@ -1,21 +1,22 @@
-use crate::auth::LoginLimiter;
+use crate::api::error::ApiError;
 use crate::clock::Clock;
-use crate::error::ApiError;
-use crate::ha::HaState;
-use crate::ha::client::HaHandle;
-use crate::pairing::Pairing;
 use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES, MAX_PICTURE_BYTES};
-use crate::store::Store;
-use crate::stream_hub::StreamHub;
+use crate::slices::HaConfig;
+use crate::slices::Slices;
+use crate::slices::db::Store;
+use crate::slices::home_assistant::HaState;
+use crate::slices::home_assistant::client::HaHandle;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::map_response_with_state;
 use axum::response::Response;
 use axum::routing::{delete, get, post};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 pub mod accounts;
+pub mod auth;
+pub mod error;
 pub mod extract;
 pub mod ha;
 pub mod health;
@@ -30,20 +31,11 @@ pub mod web;
 
 #[derive(Clone)]
 pub struct AppState {
-    pub store: Arc<Store>,
+    /// Every slice: the handlers reach the data only through their entry points.
+    pub slices: Slices,
     pub clock: Arc<dyn Clock>,
-    pub login_limiter: Arc<LoginLimiter>,
-    pub pairing: Arc<Pairing>,
-    /// The open changes channel streams.
-    pub hub: Arc<StreamHub>,
-    /// The one-time token `POST /setup` demands while no account exists; `None` once one does.
-    pub setup_token: Arc<Mutex<Option<String>>>,
-    /// True when the server made the token itself (so `main` prints it once); false when it came from the environment.
-    pub setup_token_generated: bool,
-    /// The web Home Assistant login: its pending login, the env login and the session file.
-    pub ha: Arc<HaState>,
-    /// The Home Assistant connection task's handle (the same as `ha.connection`): status, events, calls. Its task
-    /// runs once `start_ha` is called (`main`, and the tests that connect).
+    /// The Home Assistant connection task's handle (the same as `slices.ha.connection`): status, events, calls. Its
+    /// task runs once `start_ha` is called (`main`, and the tests that connect).
     pub ha_client: HaHandle,
 }
 
@@ -53,41 +45,37 @@ const CREDENTIALS_LIMIT: usize = 4096;
 const HA_ACTION_LIMIT: usize = 4096;
 
 impl AppState {
+    /// A server over `store` with no Home Assistant settings: the tests' harness.
     pub fn new(store: Store, clock: Arc<dyn Clock>) -> AppState {
-        crate::auth::dummy_hash();
-        let needs_setup = crate::store::accounts::count(&store.lock()).map(|n| n == 0);
-        let (token, generated) = match needs_setup {
-            Ok(false) => (None, false),
-            _ => match std::env::var("WORKOUTD_SETUP_TOKEN") {
-                Ok(t) if t.len() >= 16 => (Some(t), false),
-                _ => (Some(crate::ids::random_hex(16)), true),
-            },
-        };
-        let ha = HaState::new(None, None);
+        let setup_token = std::env::var("WORKOUTD_SETUP_TOKEN").ok();
+        let slices = Slices::new(store, clock.clone(), HaConfig::default(), setup_token)
+            .expect("the slices open");
+        AppState::from_slices(slices, clock)
+    }
+
+    pub fn from_slices(slices: Slices, clock: Arc<dyn Clock>) -> AppState {
         AppState {
-            setup_token: Arc::new(Mutex::new(token)),
-            setup_token_generated: generated,
-            store: Arc::new(store),
+            ha_client: slices.ha.connection.clone(),
+            slices,
             clock,
-            login_limiter: Arc::new(LoginLimiter::new()),
-            pairing: Arc::new(Pairing::new()),
-            hub: Arc::default(),
-            ha_client: ha.connection.clone(),
-            ha: Arc::new(ha),
         }
     }
 
-    /// The Home Assistant side with its data folder and the env login (`main`; tests that log in).
+    /// The Home Assistant side with its data folder and the env login (tests that log in).
     pub fn with_ha(mut self, ha: HaState) -> AppState {
         self.ha_client = ha.connection.clone();
-        self.ha = Arc::new(ha);
+        self.slices.ha = Arc::new(ha);
         self
     }
 
     /// Starts the Home Assistant connection task (once): it connects now when there is a session file, and after
     /// every login. Needs a tokio runtime.
     pub fn start_ha(&self) {
-        crate::ha::client::spawn(self.ha.clone(), self.store.clone(), self.clock.clone());
+        crate::slices::home_assistant::client::spawn(
+            self.slices.ha.clone(),
+            self.slices.records.clone(),
+            self.clock.clone(),
+        );
     }
 }
 

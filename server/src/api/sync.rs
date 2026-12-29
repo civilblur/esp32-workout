@@ -2,13 +2,15 @@
 
 use super::AppState;
 use super::extract::{JsonBody, QueryParams};
-use crate::auth::{AnyAuth, DeviceAuth};
-use crate::error::ApiError;
+use crate::api::auth::AnyAuth;
+use crate::api::error::ApiError;
 use crate::ids::is_id;
 use crate::protocol::{
     ChangesResponse, Invalid, PULL_DEFAULT, PULL_MAX, PushRequest, PushResponse,
 };
-use crate::store::{self, ha_options, records};
+use crate::slices::devices::DeviceAuth;
+use crate::slices::home_assistant::HaOptionsError;
+use crate::slices::records::PushError;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -43,29 +45,12 @@ pub async fn push(
     body: Result<JsonBody<PushRequest>, ApiError>,
 ) -> Result<Json<PushResponse>, ApiError> {
     let JsonBody(req) = body.map_err(too_large)?;
-    req.validate().map_err(invalid)?;
-    let now = state.clock.now_ms();
-    // The reply is built only after apply_batch has committed (R42).
-    let (out, db_id) = {
-        let mut conn = state.store.lock();
-        if req.writer == store::server_writer(&conn)? {
-            return Err(ApiError::new(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "bad_writer",
-                "writer is reserved for the server",
-            ));
-        }
-        let db_id = store::db_id(&conn)?;
-        (records::apply_batch(&mut conn, &req, now)?, db_id)
-    };
-    Ok(Json(PushResponse {
-        acked_seq: out.acked_seq,
-        stored: out.stored,
-        kept: out.kept,
-        future: out.future,
-        server_time_ms: now,
-        db_id,
-    }))
+    // The reply is built only after the batch has committed (R42).
+    match state.slices.records.push(&req) {
+        Ok(reply) => Ok(Json(reply)),
+        Err(PushError::Invalid(inv)) => Err(invalid(inv)),
+        Err(PushError::Store(e)) => Err(e.into()),
+    }
 }
 
 #[derive(Deserialize)]
@@ -97,19 +82,11 @@ pub async fn changes(
     {
         return Err(bad("bad_writer", "exclude_writer is not an id"));
     }
-    let (page, db_id) = {
-        let conn = state.store.lock();
-        let db_id = store::db_id(&conn)?;
-        let page =
-            records::changes_since(&conn, since, limit as usize, q.exclude_writer.as_deref())?;
-        (page, db_id)
-    };
-    Ok(Json(ChangesResponse {
-        records: page.records,
-        next: page.next,
-        more: page.more,
-        db_id,
-    }))
+    let page = state
+        .slices
+        .records
+        .changes(since, limit as usize, q.exclude_writer.as_deref())?;
+    Ok(Json(page))
 }
 
 pub async fn put_ha_options(
@@ -117,31 +94,23 @@ pub async fn put_ha_options(
     State(state): State<AppState>,
     JsonBody(v): JsonBody<Value>,
 ) -> Result<StatusCode, ApiError> {
-    if !v.is_object() {
-        return Err(ApiError::new(
+    match state.slices.ha.put_device_options(&v, state.clock.now_ms()) {
+        Ok(()) => Ok(StatusCode::NO_CONTENT),
+        Err(HaOptionsError::NotAnObject) => Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "bad_options",
             "options must be a JSON object",
-        ));
+        )),
+        Err(HaOptionsError::Store(e)) => Err(e.into()),
     }
-    ha_options::put(&state.store.lock(), &v.to_string(), state.clock.now_ms())?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn get_ha_options(
     _auth: AnyAuth,
     State(state): State<AppState>,
 ) -> Result<Json<Value>, ApiError> {
-    let row = ha_options::get(&state.store.lock())?;
-    Ok(Json(match row {
-        Some((body, at)) => {
-            let Ok(options) = serde_json::from_str::<Value>(&body) else {
-                // Never the body: it names the home's devices.
-                eprintln!("ha-options body does not parse");
-                return Err(ApiError::internal());
-            };
-            json!({"options": options, "updated_at_ms": at})
-        }
+    Ok(Json(match state.slices.ha.device_options()? {
+        Some((options, at)) => json!({"options": options, "updated_at_ms": at}),
         None => json!({"options": null, "updated_at_ms": null}),
     }))
 }

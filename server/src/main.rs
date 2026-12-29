@@ -4,16 +4,15 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::signal::unix::{SignalKind, signal};
 use workoutd::api::{AppState, router};
-use workoutd::clock::{Clock, SystemClock};
+use workoutd::clock::SystemClock;
 use workoutd::config::Config;
-use workoutd::error::StoreError;
-use workoutd::ha::HaState;
-use workoutd::seed::ensure_seeded;
-use workoutd::stats::days::Day;
-use workoutd::store::Store;
-use workoutd::store::backup::{
+use workoutd::day::Day;
+use workoutd::slices::db::Store;
+use workoutd::slices::db::StoreError;
+use workoutd::slices::db::backup::{
     Backup, backup_if_changed, private_files, private_or_safe_dir, prune,
 };
+use workoutd::slices::{HaConfig, Slices};
 
 const BACKUP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 const BACKUPS_KEPT: usize = 7;
@@ -34,7 +33,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     umask(0o077);
     let config = Config::from_env()?;
     if let Some(line) = &config.ha_login_incomplete {
-        workoutd::ha::log::line(line);
+        workoutd::slices::home_assistant::log::line(line);
     }
     if let Some(line) = &config.public_url_refused {
         eprintln!("{line}");
@@ -43,15 +42,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
     private_files(&config.db_path(), &config.backup_dir())?;
     let store = Store::open(&config.db_path())?;
     let clock = Arc::new(SystemClock);
-    ensure_seeded(&mut store.lock(), clock.now_ms())?;
 
-    let state = AppState::new(store, clock).with_ha(
-        HaState::new(Some(config.data_dir.clone()), config.ha_login.clone())
-            .with_public_url(config.public_url.clone()),
-    );
-    if state.setup_token_generated
-        && let Some(t) = state.setup_token.lock().unwrap().as_ref()
-    {
+    let ha = HaConfig {
+        data_dir: Some(config.data_dir.clone()),
+        env_login: config.ha_login.clone(),
+        public_url: config.public_url.clone(),
+    };
+    let setup_token = std::env::var("WORKOUTD_SETUP_TOKEN").ok();
+    let slices = Slices::new(store, clock.clone(), ha, setup_token)?;
+    let state = AppState::from_slices(slices, clock);
+    state.slices.records.apply_seed()?;
+    if let Some(t) = state.slices.accounts.setup_token_to_print() {
         // The one secret ever logged: the owner reads it from `docker logs` to create the first account.
         eprintln!("setup token: {t}");
     }
@@ -61,7 +62,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
     // The rest alarm sounds, drawn once now (about 2.6 MB each): no request draws one.
-    workoutd::sounds::prepare();
+    workoutd::slices::sounds::prepare();
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     eprintln!(
         "workoutd {} listening on {}, data {}",
@@ -75,7 +76,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     state.start_ha();
     // The env login (when set, no web login saved and no session file of that Home Assistant and user): in the
     // background, so a Home Assistant that starts after the server is waited for.
-    let (ha, ha_clock) = (state.ha.clone(), state.clock.clone());
+    let (ha, ha_clock) = (state.slices.ha.clone(), state.clock.clone());
     tokio::spawn(async move { ha.env_login_at_start(&*ha_clock).await });
     axum::serve(listener, router(state))
         .with_graceful_shutdown(async move {
@@ -94,7 +95,7 @@ async fn backup_daily(state: AppState, config: Config) {
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         ticks.tick().await;
-        let (store, dir) = (state.store.clone(), config.backup_dir());
+        let (store, dir) = (state.slices.db.clone(), config.backup_dir());
         let day = Day::from_ms_utc(state.clock.now_ms()).to_string();
         let done = tokio::task::spawn_blocking(move || backup(&store, &dir, &day)).await;
         match done {
@@ -106,7 +107,7 @@ async fn backup_daily(state: AppState, config: Config) {
 }
 
 fn backup(store: &Store, dir: &Path, day: &str) -> Result<(), StoreError> {
-    match backup_if_changed(|| store.lock(), dir, day)? {
+    match backup_if_changed(store, dir, day)? {
         Backup::Written(path) => eprintln!("backup written: {}", path.display()),
         Backup::Skipped { newest } => eprintln!("backup skipped: nothing changed since {newest}"),
     }

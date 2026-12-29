@@ -2,9 +2,10 @@ mod common;
 
 use common::fixture;
 use serde_json::{Value, json};
-use workoutd::conflict::{Version, wins};
 use workoutd::ids::SEED_WRITER;
 use workoutd::protocol::{ChangesResponse, PushRequest, PushResponse, Record};
+use workoutd::slices::records::seams::validate_push;
+use workoutd::slices::records::{Version, wins};
 
 fn push_request_fixture() -> PushRequest {
     serde_json::from_value(fixture("push-request.json")).unwrap()
@@ -76,7 +77,7 @@ fn conflicts_fixture_agrees_with_wins() {
 
 #[test]
 fn push_fixture_is_valid() {
-    assert!(push_request_fixture().validate().is_ok());
+    assert!(validate_push(&push_request_fixture()).is_ok());
 }
 
 #[test]
@@ -146,7 +147,7 @@ fn validation_names_the_bad_record() {
     for (name, mutate, (status, code, index)) in cases {
         let mut req = push_request_fixture();
         mutate(&mut req);
-        let err = req.validate().expect_err(name);
+        let err = validate_push(&req).expect_err(name);
         assert_eq!(
             (err.status, err.code, err.index),
             (status, code, index),

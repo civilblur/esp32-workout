@@ -1,7 +1,7 @@
 //! Runtime settings from the environment (R33).
 
-use crate::ha::HaEnvLogin;
-use crate::ha::secret::Secret;
+use crate::slices::home_assistant::HaEnvLogin;
+use crate::slices::home_assistant::secret::Secret;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 

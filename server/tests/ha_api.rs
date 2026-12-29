@@ -21,16 +21,16 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use workoutd::api::router;
-use workoutd::ha::HaState;
-use workoutd::ha::actions::{
+use workoutd::ids::seed_id;
+use workoutd::slices::home_assistant::HaState;
+use workoutd::slices::home_assistant::actions::{
     ActionError, RestAlarmTest, WebAction, rest_alarm_test_call, to_service_call,
 };
-use workoutd::ha::client::{EntityStateJson, HaEvent, HaStatus, ServiceCall};
-use workoutd::ha::options::{OptionKind, filter_options};
-use workoutd::ha::secret::Secret;
-use workoutd::ha::session_file::{self, HaSessionFile, MadeBy};
-use workoutd::ids::seed_id;
-use workoutd::store::records;
+use workoutd::slices::home_assistant::client::{EntityStateJson, HaEvent, HaStatus, ServiceCall};
+use workoutd::slices::home_assistant::options::{OptionKind, filter_options};
+use workoutd::slices::home_assistant::seams::write_session_file;
+use workoutd::slices::home_assistant::secret::Secret;
+use workoutd::slices::home_assistant::{HaSessionFile, MadeBy};
 
 const MP: &str = "media_player.lr";
 /// `WORKOUTD_PUBLIC_URL` of these tests.
@@ -75,11 +75,11 @@ async fn start(script: Script, logged_in: bool) -> Ha {
             expires_at_ms: FRESH,
             made_by: MadeBy::Web,
         };
-        session_file::write(&dir, &session).unwrap();
+        write_session_file(&dir, &session).unwrap();
     }
     let mut app = TestApp::new();
     app.state = app.state.clone().with_ha(
-        HaState::new(Some(dir), None)
+        HaState::new(app.state.slices.db.clone(), Some(dir), None)
             .allowing_loopback_for_tests()
             .with_public_url(Some(PUBLIC_URL.into())),
     );
@@ -92,7 +92,7 @@ async fn start(script: Script, logged_in: bool) -> Ha {
         json!({"media_player": {"entity_id": MP, "name": "Living room"}}),
     );
     r.seq = None;
-    records::apply_records(&mut app.state.store.lock(), &[r], T0).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.slices.records, &[r]).unwrap();
     let cookie = app.account_cookie().await;
     let events = app.state.ha_client.subscribe();
     app.state.start_ha();
@@ -299,7 +299,7 @@ async fn an_action_reaches_home_assistant_as_its_service() {
 #[tokio::test(start_paused = true)]
 async fn light_turn_on_is_not_allowed() {
     let h = connected(playing()).await;
-    workoutd::ha::log::capture_start();
+    workoutd::slices::home_assistant::log::capture_start();
     let long = format!("script.planted{}", "a".repeat(300));
     for entity_id in [
         "light.x",
@@ -328,7 +328,7 @@ async fn light_turn_on_is_not_allowed() {
         .await;
     assert_eq!((r.status, &r.json["error"]), (422, &json!("not_allowed")));
     assert_eq!(h.service_calls(), vec![], "nothing reached Home Assistant");
-    let log = workoutd::ha::log::captured().join("\n");
+    let log = workoutd::slices::home_assistant::log::captured().join("\n");
     assert!(!log.contains("planted"), "{log}");
 }
 
@@ -750,7 +750,7 @@ async fn text(ws: &mut Ws) -> Value {
 }
 
 fn max_no(app: &TestApp) -> i64 {
-    records::max_change_no(&app.state.store.lock()).unwrap()
+    app.state.slices.records.max_change_no().unwrap()
 }
 
 fn commit(app: &TestApp, n: u32) {
@@ -762,7 +762,7 @@ fn commit(app: &TestApp, n: u32) {
         i64::from(n),
         json!({"routine_id": null, "variant": null, "started_at_ms": T0, "day": "2026-12-24"}),
     );
-    records::apply_batch(&mut app.state.store.lock(), &batch(W_DEV, vec![record]), T0).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.slices.records, &[record]).unwrap();
 }
 
 fn changes(app: &TestApp) -> Value {
@@ -1213,7 +1213,7 @@ async fn a_rest_alarm_test_that_cant_be_played_is_refused_before_home_assistant(
 #[tokio::test(start_paused = true)]
 async fn a_rest_alarm_test_without_a_public_url_says_so() {
     let mut h = connected(playing()).await;
-    let ha = HaState::new(None, None).with_public_url(None);
+    let ha = HaState::new(h.app.state.slices.db.clone(), None, None).with_public_url(None);
     assert_eq!(ha.public_url, None);
     h.app.state = h.app.state.clone().with_ha(ha);
     let r = h

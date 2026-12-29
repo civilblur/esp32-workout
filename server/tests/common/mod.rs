@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use tower::ServiceExt;
 use workoutd::api::{AppState, router};
 use workoutd::clock::FixedClock;
-use workoutd::store::Store;
+use workoutd::slices::db::Store;
 
 /// 2026-12-24T10:00:00Z, a Thursday.
 pub const T0: i64 = 1_798_106_400_000;
@@ -41,7 +41,7 @@ impl TestApp {
     /// A fresh in-memory server with the seed data entered, as on a first start.
     pub fn new() -> TestApp {
         let app = TestApp::unseeded();
-        workoutd::seed::ensure_seeded(&mut app.state.store.lock(), T0).unwrap();
+        app.state.slices.records.apply_seed().unwrap();
         app
     }
 
@@ -86,22 +86,14 @@ impl TestApp {
                     "set_no": i + 1, "weight_g": weight_g, "reps": reps, "logged_at_ms": at}),
             ));
         }
-        workoutd::store::records::apply_batch(
-            &mut self.state.store.lock(),
-            &batch(W_DEV, records),
-            T0,
-        )
-        .unwrap();
+        workoutd::slices::records::seams::apply_versions(&self.state.slices.records, &records)
+            .unwrap();
         session_id
     }
 
     /// The one-time setup token of a server with no account yet.
     pub fn setup_token(&self) -> String {
-        self.state
-            .setup_token
-            .lock()
-            .unwrap()
-            .clone()
+        workoutd::slices::accounts::seams::setup_token(&self.state.slices.accounts)
             .expect("server has a setup token")
     }
 
@@ -242,6 +234,11 @@ impl Default for TestApp {
     }
 }
 
+/// The records owner over a store a test opened itself, its clock at `T0`.
+pub fn records_of(store: &Arc<Store>) -> workoutd::slices::records::Records {
+    workoutd::slices::records::Records::new(store.clone(), Arc::new(FixedClock::new(T0))).unwrap()
+}
+
 pub fn temp_dir() -> PathBuf {
     static N: AtomicU64 = AtomicU64::new(0);
     let p = std::env::temp_dir().join(format!(
@@ -353,4 +350,45 @@ impl Drop for Frozen {
         // The blocking task ends, so the runtime can shut down.
         self.0.take();
     }
+}
+
+/// Every row of `protocol/README.md` "Endpoints" as `(method, path)`, the path's parameters filled with values the
+/// router accepts (`{username}` → `nobody`; `{id}` → `1` under `/devices/`, else 32 × `a`; the sound → `chime/1.wav`)
+/// and the query dropped.
+pub fn documented_endpoints() -> Vec<(axum::http::Method, String)> {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../protocol/README.md");
+    let text = std::fs::read_to_string(path).unwrap();
+    let mut out = Vec::new();
+    let mut in_table = false;
+    for line in text.lines() {
+        if line.starts_with("## ") {
+            in_table = line.trim() == "## Endpoints";
+            continue;
+        }
+        if !in_table {
+            continue;
+        }
+        let Some(cell) = line.strip_prefix("| `") else {
+            continue;
+        };
+        let Some(end) = cell.find('`') else { continue };
+        let words = &cell[..end];
+        let Some((method, path)) = words.split_once(' ') else {
+            continue;
+        };
+        if !matches!(method, "GET" | "POST" | "PUT" | "DELETE") {
+            continue;
+        }
+        let path = path.split('?').next().unwrap();
+        let path = path
+            .replace("{sound}/{seconds}.wav", "chime/1.wav")
+            .replace("{username}", "nobody");
+        let path = if path.starts_with("/api/v1/devices/") {
+            path.replace("{id}", "1")
+        } else {
+            path.replace("{id}", &"a".repeat(32))
+        };
+        out.push((method.parse().unwrap(), path));
+    }
+    out
 }

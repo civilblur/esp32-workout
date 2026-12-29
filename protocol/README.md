@@ -493,7 +493,7 @@ Nothing is drawn per request: the server draws each sound once at its start, rin
 in all), and every reply (HEAD the same) is that file's start under its own 44-byte header, sent from memory without
 a copy.
 The notes are `protocol/rest-alarm-sounds.json`, read by the web app (`server/web/src/app/pages/settings/sounds.ts`,
-Web Audio) and the server (`server/src/sounds.rs`, band-limited like Web Audio's oscillators), so both sound alike.
+Web Audio) and the server (`server/src/slices/sounds/mod.rs`, band-limited like Web Audio's oscillators), so both sound alike.
 
 The device's Speaker rest alarm calls `media_player.play_media` with `http://<its server address>/api/v1/sounds/
 <the settings record's rest_alarm>/<Alarm stops after: 5, 10 or 30>.wav`, `media_content_type` `music`, `announce`

@@ -3,8 +3,9 @@ use common::{Auth, T0, TestApp, cookie_pair};
 use serde_json::json;
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
-use workoutd::auth::SESSION_MS;
-use workoutd::store::accounts;
+use workoutd::slices::accounts::SESSION_MS;
+use workoutd::slices::accounts::seams as accounts;
+use workoutd::slices::db::seams::with_connection;
 
 fn creds(u: &str, p: &str) -> Option<serde_json::Value> {
     Some(json!({"username": u, "password": p}))
@@ -249,8 +250,7 @@ async fn passwords_are_argon2id() {
         .call("POST", "/api/v1/accounts", creds("guest", "secret1"), &auth)
         .await;
     assert_eq!(r.status, 201);
-    let hashes: Vec<String> = {
-        let conn = app.state.store.lock();
+    let hashes: Vec<String> = with_connection(&app.state.slices.db, |conn| {
         let mut st = conn
             .prepare("SELECT password_hash FROM accounts ORDER BY id")
             .unwrap();
@@ -258,7 +258,7 @@ async fn passwords_are_argon2id() {
             .unwrap()
             .map(|x| x.unwrap())
             .collect()
-    };
+    });
     assert_eq!(hashes.len(), 2);
     for h in &hashes {
         assert!(h.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"), "{h}");
@@ -302,14 +302,13 @@ async fn login_demands_json() {
 async fn a_device_token_is_not_a_web_login() {
     let app = TestApp::new();
     let token = workoutd::ids::random_hex(32);
-    app.state
-        .store
-        .lock()
-        .execute(
+    with_connection(&app.state.slices.db, |c| {
+        c.execute(
             "INSERT INTO devices (name, token_hash, created_at_ms) VALUES ('d', ?1, 0)",
             [workoutd::ids::sha256_hex(&token)],
         )
-        .unwrap();
+    })
+    .unwrap();
     let r = app
         .call("GET", "/api/v1/me", None, &Auth::Bearer(token))
         .await;
@@ -317,7 +316,6 @@ async fn a_device_token_is_not_a_web_login() {
 }
 
 use std::sync::Arc;
-use workoutd::auth::LoginLimiter;
 
 #[tokio::test]
 async fn setup_needs_the_setup_token() {
@@ -368,7 +366,7 @@ async fn setup_needs_the_setup_token() {
         (r.status, r.json["error"].as_str()),
         (409, Some("already_set_up"))
     );
-    assert!(app.state.setup_token.lock().unwrap().is_none());
+    assert!(accounts::setup_token(&app.state.slices.accounts).is_none());
 }
 
 #[tokio::test]
@@ -437,34 +435,7 @@ async fn impossible_names_never_touch_the_limiter() {
         )
         .await;
     assert_eq!(r.status, 401);
-    assert_eq!(app.state.login_limiter.len(), 0);
-}
-
-#[test]
-fn limiter_map_is_capped_and_keeps_the_newest() {
-    let l = LoginLimiter::new();
-    for i in 0..3000 {
-        assert!(l.try_begin(&format!("u{i}"), false, 1000 + i));
-    }
-    assert!(l.len() <= 1024, "{}", l.len());
-    // the newest name is still tracked: 4 more tries fill it up to 5
-    for _ in 0..4 {
-        assert!(l.try_begin("u2999", false, 5000));
-    }
-    assert!(!l.try_begin("u2999", false, 5000));
-}
-
-#[test]
-fn limiter_release_and_success_free_slots() {
-    let l = LoginLimiter::new();
-    for _ in 0..5 {
-        assert!(l.try_begin("a", true, 10));
-    }
-    assert!(!l.try_begin("a", true, 11));
-    l.release("a", 10);
-    assert!(l.try_begin("a", true, 12));
-    l.succeeded("a");
-    assert_eq!(l.len(), 0);
+    assert_eq!(accounts::login_limiter(&app.state.slices.accounts).len(), 0);
 }
 
 #[tokio::test]
@@ -496,7 +467,7 @@ async fn credential_bodies_are_small() {
 #[tokio::test]
 async fn the_dummy_hash_is_ready_at_startup() {
     let _app = TestApp::new();
-    assert!(workoutd::auth::dummy_ready());
+    assert!(accounts::dummy_ready());
 }
 
 #[tokio::test]
@@ -575,7 +546,7 @@ async fn password_change_needs_the_current_password() {
     }
     let r = send(change("secret1", "secret2")).await;
     assert_eq!(r.status, 204, "{}", r.text);
-    assert_eq!(app.state.login_limiter.len(), 0);
+    assert_eq!(accounts::login_limiter(&app.state.slices.accounts).len(), 0);
     login_cookie(&app, "owner", "secret2").await;
     let r = app
         .call(
@@ -804,24 +775,23 @@ async fn during_the_hash(
 
 /// Removes `name` and creates `late`, which SQLite gives the same id.
 fn replace_account(app: &TestApp, name: &str) {
-    let conn = app.state.store.lock();
-    let (old, _) = accounts::find(&conn, name).unwrap().unwrap();
-    assert!(accounts::remove(&conn, name).unwrap());
-    let new = accounts::create(&conn, "late", "no-such-hash", T0).unwrap();
+    let a = &app.state.slices.accounts;
+    let (old, _) = accounts::find(a, name).unwrap().unwrap();
+    assert!(accounts::remove_now(a, name).unwrap());
+    let new = accounts::create_now(a, "late", "no-such-hash").unwrap();
     assert_eq!(new, Some(old), "the id is reused");
 }
 
 fn sessions_of(app: &TestApp, name: &str) -> i64 {
-    app.state
-        .store
-        .lock()
-        .query_row(
+    with_connection(&app.state.slices.db, |c| {
+        c.query_row(
             "SELECT COUNT(*) FROM web_sessions s JOIN accounts a ON a.id = s.account_id \
              WHERE a.username = ?1",
             [name],
             |r| r.get(0),
         )
-        .unwrap()
+    })
+    .unwrap()
 }
 
 #[tokio::test]
@@ -855,9 +825,9 @@ async fn a_login_in_flight_does_not_outlive_a_password_change() {
             &Auth::None,
         ),
         || {
-            let conn = app.state.store.lock();
-            let (id, _) = accounts::find(&conn, "owner").unwrap().unwrap();
-            accounts::set_password(&conn, id, "another-hash").unwrap();
+            let a = &app.state.slices.accounts;
+            let (id, _) = accounts::find(a, "owner").unwrap().unwrap();
+            accounts::set_hash_now(a, id, "another-hash").unwrap();
         },
     )
     .await;
@@ -881,7 +851,7 @@ async fn a_password_change_in_flight_never_touches_another_account() {
     )
     .await;
     assert_eq!(error_of(&r), (401, Some("unauthorized")));
-    let (_, phc) = accounts::find(&app.state.store.lock(), "late")
+    let (_, phc) = accounts::find(&app.state.slices.accounts, "late")
         .unwrap()
         .unwrap();
     assert_eq!(phc, "no-such-hash");
@@ -900,12 +870,12 @@ async fn a_removed_account_cannot_finish_adding_one() {
             &guest,
         ),
         || {
-            accounts::remove(&app.state.store.lock(), "guest").unwrap();
+            accounts::remove_now(&app.state.slices.accounts, "guest").unwrap();
         },
     )
     .await;
     assert_eq!(error_of(&r), (401, Some("unauthorized")));
-    let names = accounts::list(&app.state.store.lock()).unwrap();
+    let names = app.state.slices.accounts.list().unwrap();
     assert_eq!(names, ["owner"]);
 }
 

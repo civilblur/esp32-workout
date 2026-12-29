@@ -1,15 +1,7 @@
 pub mod api;
-pub mod auth;
 pub mod clock;
 pub mod config;
-pub mod conflict;
-pub mod error;
-pub mod ha;
+pub mod day;
 pub mod ids;
-pub mod pairing;
 pub mod protocol;
-pub mod seed;
-pub mod sounds;
-pub mod stats;
-pub mod store;
-pub mod stream_hub;
+pub mod slices;

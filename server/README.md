@@ -9,7 +9,7 @@ Rust (owner, 2026-12-24): axum, serde, rusqlite (SQLite bundled); the web app in
 
 | Folder | What |
 | --- | --- |
-| `src/` | The `workoutd` crate (modules: `ARCHITECTURE.md`, "Server modules") |
+| `src/` | The `workoutd` crate: the kernel, the HTTP adapter `api/` and the feature slices `slices/` (each owns its tables; `ARCHITECTURE.md`, "Server modules") |
 | `migrations/` | SQL schema migrations |
 | `tests/` | `cargo test` integration tests |
 | `tools/` | `vendor.sh`, `docker-build.sh`, `smoke.sh` |
