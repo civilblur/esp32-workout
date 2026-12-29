@@ -1,25 +1,29 @@
 # Resume point
 
-Updated 2026-12-28: **All plans are merged and live.** Main 9bf7a65, pushed. Server image `sibyl-workoutd:9bf7a65` runs
-as `:local`. The board is flashed with 9833c57 (firmware unchanged since).
+Updated 2026-12-29: all plans are merged. The live server is f1093b42 (pushed); the board is flashed with 2156dc7. Main
+(11e56f1c) is ahead of both.
 
 ## For the owner
 
-### Blocker: the server cannot reach Home Assistant
+### Live now
 
-👉 The Docker runtime is Colima. Neither its VM nor any container can reach Home Assistant at 192.168.8.143:8123 (the
-Mac and the board can). Web Settings shows "Can't reach Home Assistant"; the server retries at most every 30 s. Likely
-cause: the macOS Local Network permission for `limactl`.
+- Server: TRY AGAIN (Settings → HOME ASSISTANT).
+- Server: Home Assistant is connected again (since Colima's restart, 2026-12-28 23:23).
+- Web: SWITCH USER logs in to Home Assistant as another account than the server's `.env` login; LOG OUT goes back to the
+  `.env` login.
+- The Home Assistant rest alarm's Speaker plays the rest alarm sound you picked (no voice).
+- SEND TEST plays it on the speaker, from the board and the web (`WORKOUTD_PUBLIC_URL` is now set in `server/.env`).
+- Board: Settings → SCREEN → Screen rotation (0°, 90°, 180°, 270°).
 
-👉 Fix: System Settings → Privacy & Security → Local Network → `limactl` on, then `colima restart`. If `limactl` isn't
-listed: `colima stop && colima start --network-address`.
+### Merged, not yet on the server or the board
 
-👉 Then, in the web app:
+Next: a final check, then deploy and flash.
 
-- Settings → HOME ASSISTANT shows the login "from the server's settings".
-- Pick a media player, play and pause from the media bar, run the workout music trigger. The bar is at the bottom on
-  desktop; on a phone or tablet it shows during a workout.
-- `docker compose -f server/compose.yaml logs workoutd | grep -ciE 'token|password'` prints 0.
+- The reminder takeover: the reminder fills the board's screen until DISMISS. No Home Assistant notice, no sound. It
+  waits for the sleep hours and a running session to end; in an empty room the screen stays dark until someone comes in.
+- ALARM STOPS AFTER offers 5, 10 and 30 s only (Never is gone).
+- Home Assistant has four media choices: Media player, Playback control, Volume control and Alarm speaker. An empty one
+  uses the media player.
 
 ### Web login
 
@@ -29,21 +33,31 @@ listed: `colima stop && colima start --network-address`.
 
 On this board never erase NVS, run `erase-user-data` or `journal-init`, or log Home Assistant out.
 
+Now:
+
+👉 Rotation: turn to each angle and try touch; check the animations stay smooth while turned (dumbbell plates, boot
+reticle, rest timer ring); the serial log shows `rotation N: full redraw`.
+
+👉 Speaker: on the board's `Rest alarm on Home Assistant` page pick SPEAKER and tap SEND TEST. The sound (Chime, Pulse,
+Bell, Triple beep) plays on the media player, music pauses and resumes, and it stops after ALARM STOPS AFTER or at a tap
+on the board.
+
 👉 Sync (6d): stop the server, log a set on the board, start it again → `SYNCED` within 60 s.
 
-👉 Reminder takeover (2026-12-28): on a reminder or heads-up day the board shows it full screen at the end of the sleep
-hours (or at once with the schedule off); tap DISMISS: it does not come back that day, also after a restart; HOME's
-notice stays. ALARM STOPS AFTER offers 5, 10 and 30 s only.
+👉 Home Assistant in the web app:
+
+- Settings → HOME ASSISTANT says which login is in use; try SWITCH USER, then LOG OUT.
+- Pick a media player, play and pause from the media bar, run the workout music trigger. The bar is at the bottom on
+  desktop; on a phone or tablet it shows during a workout.
+- `docker compose -f server/compose.yaml logs workoutd | grep -ciE 'token|password'` prints 0.
 
 👉 Home Assistant on the board (6c):
 
 - Settings → HOME ASSISTANT → `Media player`: pick your player, then play from MUSIC.
 - Settings → HOME ASSISTANT → `Trigger buttons`: add the button that runs your workout playlist script, turn its
   `Workout music` on, and run it from the session screen.
-- Settings → HOME ASSISTANT → `Notify action`: pick the notify action.
-- `Rest alarm on Home Assistant`: pick NOTIFY or SPEAKER and tap SEND TEST (on the board, or on the web for SPEAKER).
-  On SPEAKER, the media player plays the web's REST ALARM sound (Chime, Pulse, Bell, Triple beep; no voice), music
-  pauses and resumes, and it stops after ALARM STOPS AFTER or at a tap on the board.
+- Settings → HOME ASSISTANT → `Notify action`: pick the notify action; on `Rest alarm on Home Assistant` pick NOTIFY and
+  tap SEND TEST.
 - Stats show up in Home Assistant.
 - Server down (D3): `docker compose -f server/compose.yaml stop workoutd`, check that music, the triggers and the screen
   still work, then `docker compose -f server/compose.yaml start workoutd`.
@@ -60,6 +74,16 @@ plates slide on and off in 300 ms).
 
 👉 Secrets check on the serial log: grep 3 (the password you typed) is still not run
 (`docs/features/home_assistant.md` → "The serial check for secrets").
+
+After the next deploy and flash:
+
+👉 Reminder takeover, on a reminder or heads-up day: it shows after the sleep hours (at once with the schedule off);
+DISMISS keeps HOME's notice; a restart the same day shows no takeover; an empty room stays dark; it never shows during a
+session; no phone notice arrives.
+
+👉 ALARM STOPS AFTER steps through 5, 10 and 30 s.
+
+👉 Media: pick a group as Playback control and the amp as Volume control; pick an Alarm speaker and tap SEND TEST.
 
 ### Looks
 
@@ -88,13 +112,12 @@ map, session log, the dashboard's NEXT icon at 43 px).
 
 ### Questions
 
-👉 From 6c: (a) answered 2026-12-28: the reminder is the board's takeover now; with the sleep schedule off it shows
-as soon as it is due (local midnight for a new day). (b) Undoing a session's only set and logging again counts as a new session, so auto workout music runs
-again. (c) answered 2026-12-28: ALARM STOPS AFTER has no Never any more. (d) Auto workout music is not retried when Home Assistant is down at the first set (keep?).
+👉 From 6c: (b) Undoing a session's only set and logging again counts as a new session, so auto workout music runs
+again (keep?). (d) Auto workout music is not retried when Home Assistant is down at the first set (keep?).
 
 👉 Screen (`docs/features/display.md` → "For the owner"): light off turns the screen off only at night?; keep the
-light's last level however long Home Assistant is gone?; with Never, a vacant room goes dark after 30 s?; `OFF` / `ON`
-in capitals on the readout?; auto-dim barely visible at 10 % brightness (NERV's constants).
+light's last level however long Home Assistant is gone?; `OFF` / `ON` in capitals on the readout?; auto-dim barely
+visible at 10 % brightness (NERV's constants).
 
 👉 The device token crosses the home network in plain HTTP. TLS or request signing (HMAC) later, or sync only on the
 Wi-Fi network the board was paired on?
@@ -137,13 +160,15 @@ Wi-Fi network the board was paired on?
 
 ## Next plans
 
-None left. The next step is the owner's walk and the items above.
+None left. Next: the final check of what is merged, deploy and flash, then the owner's walks and the items above.
 
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH"; merge to main + push when a plan is done and
 reviewed; up to 3 agents; small flash/monitor on `/dev/cu.usbserial-16` may go direct).
 
 ## Follow-ups
 
+- Home Assistant watches on the board: send one subscription for a settings change instead of one per changed watch
+  (`docs/features/home_assistant.md`).
 - Server replies are not authenticated (TLS, or an HMAC keyed by the pairing token).
 - The smoke script's stream step has never run (`websocat` not installed).
 - Trigger RUNS shows the raw entity id while no option list is loaded (needs a name key in the `trigger` record on board
