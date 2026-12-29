@@ -14,16 +14,23 @@ down or logged out here.
 - **Log in** (Settings → HOME ASSISTANT): URL, USER NAME and password, LOG IN; TWO-FACTOR CODE and VERIFY only when
   Home Assistant asks. A bare host gets `http://` and `:8123`. LOG OUT asks first: it stops music and trigger buttons
   in the web app for everyone, and the choices are kept.
-- **Env login**: the login can instead come from the server's settings (`server/README.md`, "Home Assistant"). The page
-  then says where it is set, and has no log in or log out.
-- **Pick** NOTIFY ACTION, MEDIA PLAYER, REFERENCE LIGHT, PRESENCE SENSOR and VOICE, set REFERENCE MAX and REST ALARM ON
+- **Env login**: the login can instead come from the server's settings (`server/README.md`, "Home Assistant"). LOGIN then
+  says "Server settings", with no LOG OUT, and SWITCH USER opens the login form under it, its URL filled in (refused for
+  a reason only the server's settings fix, the form is open at once). A login made there (a web login) takes the env
+  login's place, also after a restart: LOGIN says "Web app", and its LOG OUT ("Go back to the server's settings login?",
+  naming the env login's user) goes back to the env login (owner 2026-12-28).
+- **Pick** NOTIFY ACTION, MEDIA PLAYER, REFERENCE LIGHT, PRESENCE SENSOR, set REFERENCE MAX and REST ALARM ON
   HOME ASSISTANT. The lists can be searched; UPDATE LISTS fetches them again. SAVE writes the `ha_settings` record,
   the one the device reads. Logged out, a picker shows the stored name.
 - **Trigger buttons**: LABEL, RUNS (a script, scene, automation or button), WORKOUT MUSIC, ×, ADD TRIGGER BUTTON and
   "Play workout music when a session starts". They are `trigger` records, the device's own buttons (`triggers.md`).
   The web only saves that last option; the device is what runs the music by itself.
-- **The HA rest alarm's voice**: with SPEAKER, VOICE picks the `tts` entity the device speaks with. The alarm itself is
-  the device's (GLOSSARY "Rest alarm on Home Assistant"); the web only edits the choice.
+- **The HA rest alarm on SPEAKER**: the media player plays TRAINING's REST ALARM sound for ALARM STOPS AFTER (no
+  voice, no text-to-speech; owner 2026-12-28). REST ALARM Off: the line says to pick a sound. The alarm at a rest's
+  end is the device's (GLOSSARY "Rest alarm on Home Assistant"). SEND TEST (SPEAKER, connected, nothing missing)
+  plays the sound on the MEDIA PLAYER now, with the choices as edited, through the server's login
+  (`POST /api/v1/ha/rest-alarm-test`, one per 3 s). The player fetches the sound from the server's
+  `WORKOUTD_PUBLIC_URL` (`server/README.md`; never the request's Host); unset, SEND TEST says to set it.
 - **The media bar**: previous, play/pause ringed by the track position, next, the song and artist, volume and the
   trigger buttons. It shows only what Home Assistant reports. A trigger tap says Sending…, Done or why it failed.
 
@@ -41,7 +48,18 @@ beside the song goes into More music controls (⋯).
 - **Login** (`server/src/ha/login.rs`): Home Assistant's login flow with client id `http://sibyl-workoutd.local/` and
   the code exchange. The flow id stays on the server, tied to the web session that started it; one login at a time, and
   a code must come within 5 minutes.
-- **Session file**: `<data>/home-assistant.json` holds the URL, user name and tokens (`server/README.md`).
+- **Session file**: `<data>/home-assistant.json` holds the URL, user name, tokens and which login made it (`made_by`:
+  `web` or `env`; a file from before reads as `env`) (`server/README.md`).
+- **Which login wins**: a web login's file is always used. The env login runs only while none is saved: at start (with
+  no file of the same Home Assistant and user), after LOG OUT of a web login, and after a revocation. It never
+  overwrites a web login's file: the check and the write are one step under the file lock, and its tokens are then
+  revoked. A web login saved while the env login waits out its backoff stops it at once. A request to run it while it
+  runs has it run once more when it ends, so none is lost; two requests close together start one run. After a refusal
+  only the server's settings fix (any `env_error` but `ha_unreachable`, `ha_refused`, `save_failed`) it is not run
+  again, not after a web login's LOG OUT or revocation either: the refusal is kept (hidden while the web login is in
+  use) and shows again with `logged_out`, until a restart. Meanwhile `env_login_blocked` says so, and the web
+  login's LOG OUT dialog says the server stays logged out until someone logs in here, or the settings are fixed and it
+  restarts.
 - **Connection task** (`ha/client.rs`): one WebSocket. It connects at server start with a session file and after every
   login, pings every 30 s, and subscribes only to the `ha_settings` media player (again after each reconnect and
   record change).
@@ -54,7 +72,7 @@ beside the song goes into More music controls (⋯).
   try per 5 s, none while one runs. The button shows TRYING… until that try ended, then the status is read again; still away, the line under
   it says `Tried again at 19:04. Still not connected`.
 - **Revocation**: only `invalid_grant` or `access_denied` on a refresh erases the session (`logged_out`; the env login
-  then runs once more). Any other failure, a proxy's 403 page too, keeps it (`unreachable`).
+  then runs once more, after a web login's revocation too). Any other failure, a proxy's 403 page too, keeps it (`unreachable`).
 - **Live state**: the changes channel carries `ha_status` and the media player's `ha_state`, to web streams only. A
   stream that opens gets both at once.
 - **Lists** (`ha/options.rs`): read from Home Assistant, cached 60 s per login, only while connected.
@@ -102,8 +120,9 @@ two-factor code) is not tried again until the server restarts or TRY AGAIN; `ha_
 ## Rulings, briefly
 
 - Refusals are never retried in a loop; only an unreachable Home Assistant is (R1, R13).
-- With the env login set, the web can neither log in nor out (R10); a session file of another URL or user is erased
-  first (R15).
+- With the env login set, the web can log in as another user, and that web login wins until its LOG OUT, which goes back
+  to the env login (owner 2026-12-28; R10 was "neither log in nor out"). An env login's session file of another URL or
+  user is erased first (R15); a web login's never is.
 - A login URL holding a user name or password is refused (R9).
 - Live state is the chosen media player's only (R26), in web frames of at most 1 KiB (R24).
 - The bar lives in the app's shell, placed by width, not on the Dashboard (R6, R19, R30).
@@ -111,5 +130,5 @@ two-factor code) is not tried again until the server restarts or TRY AGAIN; `ha_
 ## Files
 
 `server/src/ha/`, `server/src/api/ha.rs`; in `server/web/src/`: `api/ha.ts`, `model/useHaLive.ts`,
-`app/haStatus.tsx`, `app/pages/settings/HomeAssistantSection.tsx`, `SbMediaBar` (composites). Tests: `server/tests/`,
+`app/haStatus.tsx`, `app/pages/settings/HomeAssistantSection.tsx`, `app/pages/settings/HaLogin.tsx`, `SbMediaBar` (composites). Tests: `server/tests/`,
 beside each web file, and `e2e/ha.spec.ts` (Home Assistant mocked in the page).

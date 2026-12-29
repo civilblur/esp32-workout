@@ -51,6 +51,24 @@ test('an env login keeps its URL and user when logged out', async () => {
   expect(screen.getByText('logged_out http://192.168.1.20:8123 anna')).toBeInTheDocument();
 });
 
+test('a web login over the env login that ends reads the whole status again: the env login is back', async () => {
+  let reply = status({ env_login: true });
+  const ha = fakeHa({ status: vi.fn(() => Promise.resolve(reply)) });
+  render(
+    <AppServicesProvider api={fakeApi()} ha={ha}>
+      <HaStatusProvider>
+        <Live />
+        <Shown />
+      </HaStatusProvider>
+    </AppServicesProvider>,
+  );
+  await act(async () => {});
+  reply = status({ status: 'logged_out', from_env: true, username: 'server' });
+  await act(async () => live.feed!('logged_out'));
+  expect(ha.status).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('logged_out http://192.168.1.20:8123 server')).toBeInTheDocument();
+});
+
 test('a live status with no answer yet, or a login coming back, reads the whole status again', async () => {
   let reply = status({ status: 'logged_out', url: null, username: null });
   const ha = fakeHa({ status: vi.fn(() => Promise.resolve(reply)) });

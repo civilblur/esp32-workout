@@ -3,7 +3,6 @@
 #include <string>
 
 #include "copy/copy.h"
-#include "home_assistant/model/entity_domains.h"
 #include "home_assistant/model/rest_alarm.h"
 #include "home_assistant/ui/ha_settings_views.h"
 #include "home_assistant/ui/rest_alarm_views.h"
@@ -35,11 +34,12 @@ std::string get_test_failure(shared::Error error) {
 
 }  // namespace
 
-HaRowValue make_rest_alarm_row_value(const HaSettings& settings) {
-  switch (get_rest_alarm_missing(settings)) {
+HaRowValue make_rest_alarm_row_value(const HaSettings& settings, bool has_server, std::string_view rest_alarm) {
+  switch (get_rest_alarm_missing(settings, has_server, rest_alarm)) {
     case RestAlarmMissing::notify_action: return {.text = get_words(CopyId::rest_alarm_no_action), .is_warn = true};
     case RestAlarmMissing::media_player: return {.text = get_words(CopyId::rest_alarm_no_player), .is_warn = true};
-    case RestAlarmMissing::voice: return {.text = get_words(CopyId::rest_alarm_no_voice), .is_warn = true};
+    case RestAlarmMissing::sound: return {.text = get_words(CopyId::rest_alarm_no_sound), .is_warn = true};
+    case RestAlarmMissing::server: return {.text = get_words(CopyId::rest_alarm_no_server), .is_warn = true};
     case RestAlarmMissing::none: break;
   }
   switch (settings.ha_rest_alarm) {
@@ -50,14 +50,14 @@ HaRowValue make_rest_alarm_row_value(const HaSettings& settings) {
   return {.text = get_words(CopyId::off)};
 }
 
-PickerSpec make_voice_picker_spec() {
-  return {.title = get_words(CopyId::rest_alarm_voice),
-          .domains = kTtsDomains,
-          .has_player_state_filter = false,
-          .pinned_label = get_words(CopyId::picker_none),
-          .keep = {},
-          .shows_states = false,
-          .to_state_text = {}};
+std::string get_sound_text(RestAlarmSound sound) {
+  switch (sound) {
+    case RestAlarmSound::chime: return get_words(CopyId::rest_alarm_chime);
+    case RestAlarmSound::pulse: return get_words(CopyId::rest_alarm_pulse);
+    case RestAlarmSound::bell: return get_words(CopyId::rest_alarm_bell);
+    case RestAlarmSound::triple_beep: return get_words(CopyId::rest_alarm_triple_beep);
+  }
+  return get_words(CopyId::rest_alarm_chime);
 }
 
 HaRestAlarm to_rest_alarm(int32_t choice) {
@@ -82,7 +82,7 @@ RestAlarmView make_rest_alarm_view(const RestAlarmInput& input) {
   if (input.status == HaStatus::unreachable) view.cant_reach = get_words(CopyId::rest_alarm_cant_reach);
   view.choices = {get_words(CopyId::off), get_words(CopyId::ha_notify), get_words(CopyId::rest_alarm_speaker)};
   view.selected = to_rest_alarm_choice(settings.ha_rest_alarm);
-  const RestAlarmMissing missing = get_rest_alarm_missing(settings);
+  const RestAlarmMissing missing = get_rest_alarm_missing(settings, input.has_server, input.rest_alarm);
   switch (settings.ha_rest_alarm) {
     case HaRestAlarm::off: view.line = get_words(CopyId::rest_alarm_off_line); break;
     case HaRestAlarm::notify:
@@ -99,18 +99,26 @@ RestAlarmView make_rest_alarm_view(const RestAlarmInput& input) {
         view.line = get_words(CopyId::rest_alarm_pick_player);
         view.is_line_warn = true;
         view.pick_action = get_words(CopyId::rest_alarm_pick_player_button);
+      } else if (missing == RestAlarmMissing::sound) {
+        view.line = get_words(CopyId::rest_alarm_pick_sound);  // picked on the web: no button
+        view.is_line_warn = true;
+      } else if (missing == RestAlarmMissing::server) {
+        view.line = get_words(CopyId::rest_alarm_pick_server);
+        view.is_line_warn = true;
+        view.pick_action = get_words(CopyId::rest_alarm_pick_server_button);
       } else {
         view.line = format_words(CopyId::rest_alarm_speaker_line, settings.media_player->name);
       }
-      view.has_voice = true;
-      view.voice_label = get_words(CopyId::rest_alarm_voice);
-      view.voice_value = settings.ha_rest_alarm_voice ? std::string(settings.ha_rest_alarm_voice->name)
-                                                      : get_words(CopyId::picker_none);
-      if (!settings.ha_rest_alarm_voice) view.voice_warn = get_words(CopyId::rest_alarm_pick_voice);
       break;
   }
   view.has_message = settings.ha_rest_alarm != HaRestAlarm::off && missing == RestAlarmMissing::none;
-  if (view.has_message) {
+  if (view.has_message && settings.ha_rest_alarm == HaRestAlarm::speaker) {
+    view.message_label = get_words(CopyId::rest_alarm_sound_label);
+    const std::string sound = get_sound_text(get_speaker_sound(input.rest_alarm));
+    const std::string seconds = std::to_string(get_ring_seconds(input.stop_s));
+    const std::array<std::string_view, 2> values{sound, seconds};
+    view.message = copy::format_copy(CopyId::rest_alarm_sound, copy::Language::en, values);
+  } else if (view.has_message) {
     view.message_label = get_words(CopyId::rest_alarm_message_label);
     view.message = input.message;
   }
@@ -118,7 +126,12 @@ RestAlarmView make_rest_alarm_view(const RestAlarmInput& input) {
   if (view.has_test) {
     view.is_test_busy = input.test == RestAlarmTest::sending;
     view.test_action = get_words(view.is_test_busy ? CopyId::trigger_sending : CopyId::rest_alarm_send_test);
-    if (input.test == RestAlarmTest::sent) view.test_result = get_words(CopyId::rest_alarm_sent);
+    if (input.test == RestAlarmTest::sent) {
+      // Speaker: Home Assistant took it, but only the player fetches the sound from the server.
+      view.test_result = settings.ha_rest_alarm == HaRestAlarm::speaker
+                             ? format_words(CopyId::rest_alarm_sent_speaker, settings.media_player->name)
+                             : get_words(CopyId::rest_alarm_sent);
+    }
     if (input.test == RestAlarmTest::failed) {
       view.test_result = get_test_failure(input.test_error);
       view.is_test_result_warn = true;

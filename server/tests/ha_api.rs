@@ -22,15 +22,19 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use workoutd::api::router;
 use workoutd::ha::HaState;
-use workoutd::ha::actions::{ActionError, WebAction, to_service_call};
+use workoutd::ha::actions::{
+    ActionError, RestAlarmTest, WebAction, rest_alarm_test_call, to_service_call,
+};
 use workoutd::ha::client::{EntityStateJson, HaEvent, HaStatus, ServiceCall};
 use workoutd::ha::options::{OptionKind, filter_options};
 use workoutd::ha::secret::Secret;
-use workoutd::ha::session_file::{self, HaSessionFile};
+use workoutd::ha::session_file::{self, HaSessionFile, MadeBy};
 use workoutd::ids::seed_id;
 use workoutd::store::records;
 
 const MP: &str = "media_player.lr";
+/// `WORKOUTD_PUBLIC_URL` of these tests.
+const PUBLIC_URL: &str = "http://192.168.8.178:8787";
 /// Expires in 30 min: no refresh before the connect.
 const FRESH: i64 = T0 + 1_800_000;
 
@@ -69,14 +73,16 @@ async fn start(script: Script, logged_in: bool) -> Ha {
             access_token: Secret::from(fake_ha::ACCESS_TOKEN),
             refresh_token: Secret::from(fake_ha::REFRESH_TOKEN),
             expires_at_ms: FRESH,
+            made_by: MadeBy::Web,
         };
         session_file::write(&dir, &session).unwrap();
     }
     let mut app = TestApp::new();
-    app.state = app
-        .state
-        .clone()
-        .with_ha(HaState::new(Some(dir), None).allowing_loopback_for_tests());
+    app.state = app.state.clone().with_ha(
+        HaState::new(Some(dir), None)
+            .allowing_loopback_for_tests()
+            .with_public_url(Some(PUBLIC_URL.into())),
+    );
     let mut r = rec(
         "ha_settings",
         &seed_id("ha_settings", "main"),
@@ -145,6 +151,18 @@ impl Ha {
     async fn act(&self, body: Value) -> Resp {
         self.app
             .call("POST", "/api/v1/ha/actions", Some(body), &self.web())
+            .await
+    }
+
+    async fn rest_alarm_test(&self, body: Value, host: &str) -> Resp {
+        self.app
+            .call_with_headers(
+                "POST",
+                "/api/v1/ha/rest-alarm-test",
+                body,
+                &self.web(),
+                &[("host", host)],
+            )
             .await
     }
 
@@ -564,10 +582,6 @@ fn each_kind_lists_its_entities_by_name() {
             ("script.workout", "Workout music"),
         ])
     );
-    assert_eq!(
-        ids(OptionKind::Tts),
-        pairs(&[("tts.piper", "Piper"), ("tts.google_en", "tts.google_en")])
-    );
 }
 
 fn services() -> Value {
@@ -595,7 +609,7 @@ async fn options_over_http_for_every_kind() {
             {"entity_id": "media_player.kitchen", "name": "media_player.kitchen", "state": "off"},
         ], "fetched_at_ms": T0})
     );
-    for (kind, n) in [("light", 2), ("presence", 1), ("action", 5), ("tts", 2)] {
+    for (kind, n) in [("light", 2), ("presence", 1), ("action", 5)] {
         let r = h.options(&format!("kind={kind}")).await;
         assert_eq!(r.status, 200, "{}", r.text);
         assert_eq!(
@@ -615,7 +629,8 @@ async fn options_over_http_for_every_kind() {
             {"entity_id": "notify.notify", "name": "notify", "state": null},
         ], "fetched_at_ms": T0})
     );
-    for bad in ["kind=switch", "kind=", "", "kind=Light"] {
+    // tts listed the Speaker rest alarm's voice until it played the rest alarm sound (2026-12-28).
+    for bad in ["kind=switch", "kind=", "", "kind=Light", "kind=tts"] {
         let r = h.options(bad).await;
         assert_eq!(
             (r.status, &r.json["error"]),
@@ -1016,7 +1031,7 @@ async fn options_against_a_hung_home_assistant_time_out_together_with_one_fetch(
     };
     let h = connected(script).await;
     let asked = futures_util::future::join_all(
-        ["presence", "light", "media_player", "action", "tts"].map(|k| h.options_owned(k)),
+        ["presence", "light", "media_player", "action"].map(|k| h.options_owned(k)),
     );
     let advanced = async {
         h.fake
@@ -1080,4 +1095,177 @@ async fn options_for_a_web_session_that_ended_during_the_fetch_are_401() {
     gate.notify_one();
     let reply = within("the options", asked).await.unwrap().unwrap();
     assert_eq!(reply.status().as_u16(), 401);
+}
+
+#[test]
+fn the_rest_alarm_test_is_one_play_media_of_this_servers_sound() {
+    let test = |entity_id: &str, sound: &str, seconds: u32| RestAlarmTest {
+        entity_id: entity_id.into(),
+        sound: sound.into(),
+        seconds,
+    };
+    assert_eq!(
+        rest_alarm_test_call(&test(MP, "triple_beep", 10), PUBLIC_URL),
+        Ok(ServiceCall {
+            domain: "media_player".into(),
+            service: "play_media".into(),
+            entity_id: MP.into(),
+            data: json!({
+                "media_content_id": "http://192.168.8.178:8787/api/v1/sounds/triple_beep/10.wav",
+                "media_content_type": "music",
+                "announce": true,
+            }),
+        })
+    );
+    assert_eq!(
+        rest_alarm_test_call(&test("script.x", "bell", 5), PUBLIC_URL),
+        Err(ActionError::NotAllowed)
+    );
+    for (sound, seconds) in [
+        ("off", 5),
+        ("gong", 5),
+        ("Bell", 5),
+        ("bell/../../x", 5),
+        ("bell?x=", 5),
+        ("bell", 0),
+        ("bell", 31),
+    ] {
+        assert!(
+            matches!(
+                rest_alarm_test_call(&test(MP, sound, seconds), PUBLIC_URL),
+                Err(ActionError::BadAction(_))
+            ),
+            "{sound} {seconds}"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_rest_alarm_test_plays_the_sound_once_per_3_s() {
+    let h = connected(playing()).await;
+    let body = json!({"entity_id": MP, "sound": "bell", "seconds": 10});
+    // The request's Host is never used: the sound comes from WORKOUTD_PUBLIC_URL.
+    let r = h.rest_alarm_test(body.clone(), "evil.lan:8080").await;
+    assert_eq!(r.status, 204, "{}", r.text);
+    assert_eq!(
+        h.service_calls(),
+        vec![(
+            "/api/services/media_player/play_media".to_string(),
+            json!({
+                "entity_id": MP,
+                "media_content_id": "http://192.168.8.178:8787/api/v1/sounds/bell/10.wav",
+                "media_content_type": "music",
+                "announce": true,
+            })
+        )]
+    );
+    let r = h.rest_alarm_test(body.clone(), "192.168.8.178:8787").await;
+    assert_eq!((r.status, &r.json["error"]), (429, &json!("rate_limited")));
+    h.app.clock.set(T0 + 3_000);
+    let r = h.rest_alarm_test(body, "localhost:8787").await;
+    assert_eq!(r.status, 204, "{}", r.text);
+    assert_eq!(h.service_calls().len(), 2);
+    assert!(h.service_calls().iter().all(|(_, b)| {
+        b["media_content_id"]
+            .as_str()
+            .unwrap()
+            .starts_with("http://192.168.8.178:8787/")
+    }));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rest_alarm_test_that_cant_be_played_is_refused_before_home_assistant() {
+    let h = connected(playing()).await;
+    for (body, code) in [
+        (
+            json!({"entity_id": "light.x", "sound": "bell", "seconds": 10}),
+            "not_allowed",
+        ),
+        (
+            json!({"entity_id": MP, "sound": "off", "seconds": 10}),
+            "bad_action",
+        ),
+        (
+            json!({"entity_id": MP, "sound": "../health", "seconds": 10}),
+            "bad_action",
+        ),
+        (json!({"entity_id": MP, "sound": "bell"}), "bad_json"),
+    ] {
+        let r = h.rest_alarm_test(body.clone(), "10.0.0.2").await;
+        assert_eq!((r.status, &r.json["error"]), (422, &json!(code)), "{body}");
+    }
+    assert_eq!(h.service_calls(), vec![], "nothing reached Home Assistant");
+    // A device token is not a web session.
+    let token = h.app.pair_with_cookie(&h.cookie, "Board").await;
+    let r = h
+        .app
+        .call_with_headers(
+            "POST",
+            "/api/v1/ha/rest-alarm-test",
+            json!({"entity_id": MP, "sound": "bell", "seconds": 10}),
+            &Auth::Bearer(token),
+            &[("host", "10.0.0.2")],
+        )
+        .await;
+    assert_eq!(r.status, 401);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rest_alarm_test_without_a_public_url_says_so() {
+    let mut h = connected(playing()).await;
+    let ha = HaState::new(None, None).with_public_url(None);
+    assert_eq!(ha.public_url, None);
+    h.app.state = h.app.state.clone().with_ha(ha);
+    let r = h
+        .rest_alarm_test(
+            json!({"entity_id": MP, "sound": "chime", "seconds": 5}),
+            "192.168.8.178:8787",
+        )
+        .await;
+    assert_eq!(
+        (r.status, &r.json["error"]),
+        (409, &json!("no_public_url")),
+        "{}",
+        r.text
+    );
+    assert_eq!(h.service_calls(), vec![]);
+}
+#[tokio::test(start_paused = true)]
+async fn a_rest_alarm_test_while_logged_out_says_so() {
+    let h = start(playing(), false).await;
+    // Twice at once: one not run gives its 3 s back, so the second is not 429.
+    for _ in 0..2 {
+        let r = h
+            .rest_alarm_test(
+                json!({"entity_id": MP, "sound": "chime", "seconds": 5}),
+                "10.0.0.2",
+            )
+            .await;
+        assert_eq!(
+            (r.status, &r.json["error"]),
+            (409, &json!("ha_logged_out")),
+            "{}",
+            r.text
+        );
+    }
+}
+
+/// A call Home Assistant got and refused keeps its 3 s (it was sent); only an unsent one gives them back.
+#[tokio::test(start_paused = true)]
+async fn a_rest_alarm_test_that_reached_home_assistant_keeps_its_slot() {
+    let script = Script {
+        service_status: 500,
+        ..playing()
+    };
+    let h = connected(script).await;
+    let body = json!({"entity_id": MP, "sound": "chime", "seconds": 5});
+    let r = h.rest_alarm_test(body.clone(), "10.0.0.2").await;
+    assert_eq!(
+        (r.status, &r.json["error"]),
+        (502, &json!("ha_refused")),
+        "{}",
+        r.text
+    );
+    let r = h.rest_alarm_test(body, "10.0.0.2").await;
+    assert_eq!((r.status, &r.json["error"]), (429, &json!("rate_limited")));
 }

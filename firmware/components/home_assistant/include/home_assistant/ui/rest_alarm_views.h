@@ -1,6 +1,6 @@
 #pragma once
 // What Settings → HOME ASSISTANT's Rest alarm on Home Assistant row and page show (Settings.dc.html,
-// RestAlarm.dc.html; GLOSSARY "Rest alarm on Home Assistant", "Voice"), as plain data with every word from the copy
+// RestAlarm.dc.html; GLOSSARY "Rest alarm on Home Assistant", "Rest alarm"), as plain data with every word from the copy
 // table (no LVGL; src/ui/rest_alarm_view_copy.cpp). The message itself: home_assistant/model/rest_alarm.h.
 #include <cstdint>
 #include <functional>
@@ -17,12 +17,12 @@
 
 namespace home_assistant {
 
-// The row's value: Off, Notify or Speaker; with a target missing what is missing, in warn (No Media player before No
-// voice).
-HaRowValue make_rest_alarm_row_value(const HaSettings& settings);
+// The row's value: Off, Notify or Speaker; with a target missing what is missing, in warn (No Media player, then No
+// sound, then Not paired). has_server: the board knows a server address; rest_alarm: the `settings` record's.
+HaRowValue make_rest_alarm_row_value(const HaSettings& settings, bool has_server, std::string_view rest_alarm);
 
-// VOICE's picker: the tts entities, None pinned first, no states.
-PickerSpec make_voice_picker_spec();
+// A sound's name on screen: Chime, Pulse, Bell, Triple beep.
+std::string get_sound_text(RestAlarmSound sound);
 
 // SEND TEST's state.
 enum class RestAlarmTest { idle, sending, sent, failed };
@@ -30,6 +30,9 @@ enum class RestAlarmTest { idle, sending, sent, failed };
 struct RestAlarmInput {
   HaSettings settings;
   HaStatus status = HaStatus::logged_out;
+  bool has_server = false;  // the board knows a server address (the Speaker's sound comes from it)
+  std::string rest_alarm;   // the `settings` record's rest_alarm as stored: the Speaker's sound
+  int32_t stop_s = 10;      // Alarm stops after: how long the Speaker's sound rings
   std::string message;  // the example the page shows and SEND TEST sends
   RestAlarmTest test = RestAlarmTest::idle;
   shared::Error test_error = shared::Error::remote_rejected;  // with failed
@@ -47,21 +50,17 @@ struct RestAlarmView {
   int32_t selected = 0;
   std::string line;  // where it goes, or what is missing
   bool is_line_warn = false;
-  std::string pick_action;  // the PICK … button's words; empty with none
-  bool has_voice = false;   // Speaker: the VOICE row
-  std::string voice_label;
-  std::string voice_value;  // the voice's name, or None
-  std::string voice_warn;       // no voice; empty: none
-  bool has_message = false;     // something can be sent
-  std::string message_label;
-  std::string message;
+  std::string pick_action;  // the PICK … (or PAIR WITH SERVER) button's words; empty with none
+  bool has_message = false;     // something can be sent: MESSAGE (Notify) or SOUND (Speaker)
+  std::string message_label;    // MESSAGE or SOUND
+  std::string message;          // the message, or the sound, how long it rings and where it is picked
   bool has_test = false;  // with the message, connected
   std::string test_action;  // SEND TEST, or Sending… while it sends
   bool is_test_busy = false;
   std::string test_result;  // Sent. or why not; empty: none
   bool is_test_result_warn = false;
 
-  std::function<void()> on_back, on_log_in, on_pick, on_voice, on_test;
+  std::function<void()> on_back, on_log_in, on_pick, on_test;
   std::function<void(int32_t)> on_choice;  // the index of choices
 };
 

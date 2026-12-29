@@ -7,7 +7,7 @@ use workoutd::config::Config;
 use workoutd::error::StoreError;
 use workoutd::ha::address::AddressPolicy;
 use workoutd::ha::secret::Secret;
-use workoutd::ha::session_file::{HaSessionFile, erase, read, write};
+use workoutd::ha::session_file::{HaSessionFile, MadeBy, erase, read, write};
 use workoutd::ha::url::{normalize_ha_url, normalize_ha_url_for};
 use workoutd::ha::{HaEnvLogin, StartupChoice, startup_choice};
 use workoutd::seed::ensure_seeded;
@@ -24,6 +24,7 @@ fn session() -> HaSessionFile {
         access_token: Secret::from("fake-access-token"),
         refresh_token: Secret::from(PLANTED),
         expires_at_ms: T0 + 1_800_000,
+        made_by: MadeBy::Env,
     }
 }
 
@@ -350,4 +351,44 @@ fn the_session_file_wins_only_for_the_same_login() {
     assert_eq!(startup_choice(None, Some(&bad_url)), LoginWithEnv);
     assert_eq!(startup_choice(Some(&file), None), UseFile);
     assert_eq!(startup_choice(None, None), Nothing);
+}
+
+#[test]
+fn a_web_logins_file_wins_over_any_env_login() {
+    let web = HaSessionFile {
+        made_by: MadeBy::Web,
+        ..session()
+    };
+    for env in [
+        env_login("192.168.1.20", "fake-user"),
+        env_login("192.168.1.21", "fake-user"),
+        env_login("192.168.1.20", "other-user"),
+        env_login("ftp://x", "fake-user"),
+    ] {
+        assert_eq!(
+            startup_choice(Some(&web), Some(&env)),
+            StartupChoice::UseFile
+        );
+    }
+}
+
+#[test]
+fn a_file_from_before_made_by_reads_as_the_env_logins() {
+    let dir = temp_dir();
+    let json = format!(
+        r#"{{"url":"http://192.168.1.20:8123","username":"fake-user","access_token":"a","refresh_token":"{PLANTED}","expires_at_ms":1}}"#
+    );
+    write(&dir, &session()).unwrap();
+    std::fs::write(dir.join(FILE), json).unwrap();
+    let read_back = read(&dir).unwrap().unwrap();
+    assert_eq!(read_back.made_by, MadeBy::Env);
+    // And a web login's file says so.
+    let web = HaSessionFile {
+        made_by: MadeBy::Web,
+        ..session()
+    };
+    write(&dir, &web).unwrap();
+    assert_eq!(read(&dir).unwrap().unwrap().made_by, MadeBy::Web);
+    let text = std::fs::read_to_string(dir.join(FILE)).unwrap();
+    assert!(text.contains(r#""made_by":"web""#), "{text}");
 }

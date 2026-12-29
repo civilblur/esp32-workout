@@ -41,8 +41,9 @@ notice stays. ALARM STOPS AFTER offers 5, 10 and 30 s only.
 - Settings → HOME ASSISTANT → `Trigger buttons`: add the button that runs your workout playlist script, turn its
   `Workout music` on, and run it from the session screen.
 - Settings → HOME ASSISTANT → `Notify action`: pick the notify action.
-- `Rest alarm on Home Assistant`: pick NOTIFY or SPEAKER (with a voice) and tap SEND TEST. On SPEAKER, the speaker
-  announces with the chosen TTS voice, music pauses and resumes, and it stops after ALARM STOPS AFTER.
+- `Rest alarm on Home Assistant`: pick NOTIFY or SPEAKER and tap SEND TEST (on the board, or on the web for SPEAKER).
+  On SPEAKER, the media player plays the web's REST ALARM sound (Chime, Pulse, Bell, Triple beep; no voice), music
+  pauses and resumes, and it stops after ALARM STOPS AFTER or at a tap on the board.
 - Stats show up in Home Assistant.
 - Server down (D3): `docker compose -f server/compose.yaml stop workoutd`, check that music, the triggers and the screen
   still work, then `docker compose -f server/compose.yaml start workoutd`.

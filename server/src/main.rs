@@ -34,16 +34,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(line) = &config.ha_login_incomplete {
         workoutd::ha::log::line(line);
     }
+    if let Some(line) = &config.public_url_refused {
+        eprintln!("{line}");
+    }
     private_or_safe_dir(&config.data_dir)?;
     private_files(&config.db_path(), &config.backup_dir())?;
     let store = Store::open(&config.db_path())?;
     let clock = Arc::new(SystemClock);
     ensure_seeded(&mut store.lock(), clock.now_ms())?;
 
-    let state = AppState::new(store, clock).with_ha(HaState::new(
-        Some(config.data_dir.clone()),
-        config.ha_login.clone(),
-    ));
+    let state = AppState::new(store, clock).with_ha(
+        HaState::new(Some(config.data_dir.clone()), config.ha_login.clone())
+            .with_public_url(config.public_url.clone()),
+    );
     if state.setup_token_generated
         && let Some(t) = state.setup_token.lock().unwrap().as_ref()
     {
@@ -55,6 +58,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // the container, SIGTERM would otherwise be ignored.
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
+    // The rest alarm sounds, drawn once now (about 2.6 MB each): no request draws one.
+    workoutd::sounds::prepare();
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     eprintln!(
         "workoutd {} listening on {}, data {}",
@@ -66,8 +71,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // The Home Assistant connection task: connects now when there is a session file, and after every login. Only the
     // web app uses it; the device never goes through the server for Home Assistant.
     state.start_ha();
-    // The env login (when set and no session file of that Home Assistant and user): in the background, so a Home
-    // Assistant that starts after the server is waited for.
+    // The env login (when set, no web login saved and no session file of that Home Assistant and user): in the
+    // background, so a Home Assistant that starts after the server is waited for.
     let (ha, ha_clock) = (state.ha.clone(), state.clock.clone());
     tokio::spawn(async move { ha.env_login_at_start(&*ha_clock).await });
     axum::serve(listener, router(state))

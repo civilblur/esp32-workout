@@ -80,8 +80,8 @@ test('the protocol fixtures parse', () => {
     referenceLight: null,
     notifyAction: 'notify.mobile_app_phone',
     haRestAlarm: 'speaker',
-    haRestAlarmVoice: { entityId: 'tts.piper', name: 'Piper' },
-    extra: {},
+    // The voice the Speaker spoke with until 2026-12-28: ignored, kept as it was.
+    extra: { ha_rest_alarm_voice: { entity_id: 'tts.piper', name: 'Piper' } },
   });
   expect(parsed(fixture('trigger'), 'trigger')).toMatchObject({
     label: 'Workout music',

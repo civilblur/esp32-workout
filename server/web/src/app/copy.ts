@@ -464,8 +464,18 @@ export const copy = {
     logOutTitle: 'Log out of Home Assistant?',
     logOutBody:
       'Music and trigger buttons stop in the web app for everyone until someone logs in again. The device keeps its own login. Your choices are kept.',
-    envLine:
-      'Set on the server by WORKOUTD_HA_URL, WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD. To log in as someone else, change them and restart the server.',
+    /** Which login is in use, while the server's settings hold one (GLOSSARY "Web Home Assistant login"). */
+    login: 'LOGIN',
+    logins: { env: 'Server settings', web: 'Web app' },
+    /** Opens the login form over the server's settings login; a login made there wins until LOG OUT. */
+    switchUser: 'SWITCH USER',
+    switchHint: "Replaces the server's settings login for everyone using the web app, until LOG OUT.",
+    logOutToEnvTitle: "Go back to the server's settings login?",
+    logOutToEnvBody: (user: string) =>
+      `The server logs in again as ${user}. The device keeps its own login. Your choices are kept.`,
+    /** LOG OUT over a server's settings login that was refused (`env_login_blocked`): nothing logs in after it. */
+    logOutBlockedBody:
+      "The server's settings login was refused, so after LOG OUT the server is logged out until you log in here, or until the server's settings are fixed and it restarts. The device keeps its own login. Your choices are kept.",
     /** Why the server's env login failed (its `env_error`), and what to do about it. */
     envReasons: {
       wrong_login: 'Wrong user name or password',
@@ -477,9 +487,8 @@ export const copy = {
       save_failed: 'Login not saved',
       other: 'Home Assistant refused the login',
     },
-    envFixLogin: 'Change WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD on the server, then restart the server.',
-    envFixTwoFactor:
-      'Remove WORKOUTD_HA_URL, WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD from the server and restart it, then log in here.',
+    envFixLogin: 'Log in below, or change WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD on the server and restart it.',
+    envFixTwoFactor: 'Log in below; Home Assistant asks for the code there.',
     envFixUrl:
       'If Home Assistant was blocked or down, try again. Otherwise check WORKOUTD_HA_URL on the server (for a .local name, try its IP address), then restart the server.',
     envFixBadUrl: 'Set WORKOUTD_HA_URL to an address such as http://192.168.1.20:8123, then restart the server.',
@@ -518,7 +527,6 @@ export const copy = {
     lowerMax: 'Lower the reference max by 5 %',
     raiseMax: 'Raise the reference max by 5 %',
     presenceSensor: 'PRESENCE SENSOR',
-    voice: 'VOICE',
     /** The picker list (6c's EntityPicker words). */
     none: 'None',
     kinds: 'Kind',
@@ -543,12 +551,21 @@ export const copy = {
     restAlarms: { off: 'OFF', notify: 'NOTIFY', speaker: 'SPEAKER' },
     restAlarmOff: 'Nothing is sent to Home Assistant.',
     restAlarmNotify: (name: string) => `Sent to ${name} when a rest runs out.`,
-    restAlarmSpeaker: (name: string) => `Spoken on ${name} when a rest runs out.`,
+    restAlarmSpeaker: (name: string) => `Played on ${name} when a rest runs out.`,
     /** NOTIFY or SPEAKER while Home Assistant is not connected. */
     restAlarmNotConnected: 'Nothing is sent until Home Assistant is connected.',
     pickNotify: 'Pick a Notify action first. Nothing is sent without one.',
     pickPlayer: 'Pick a media player first. Nothing is sent without one.',
-    pickVoice: 'Pick a voice. Nothing is sent without one.',
+    /** SPEAKER with TRAINING's REST ALARM Off (as edited): no sound to play. */
+    pickSound: 'Pick a sound in REST ALARM first. Nothing is played without one.',
+    /** SEND TEST: the REST ALARM sound (as edited) on the MEDIA PLAYER now, through the server's login. */
+    sendTest: 'SEND TEST',
+    sendTestLabel: (sound: string, name: string) => `Play ${sound} on ${name} now`,
+    testSent: (name: string) => `Sent to ${name}. Nothing heard? The speaker may not reach the server.`,
+    testNotRun: "Home Assistant couldn't run it",
+    testTooSoon: 'Wait a few seconds and try again.',
+    /** The server has no WORKOUTD_PUBLIC_URL: it doesn't know the address a speaker can fetch the sound from. */
+    testNoPublicUrl: "The server doesn't know its network address. Set WORKOUTD_PUBLIC_URL on the server to test here.",
     triggers: 'TRIGGER BUTTONS',
     label: 'LABEL',
     runs: 'RUNS',

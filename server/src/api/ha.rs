@@ -6,7 +6,9 @@ use super::AppState;
 use super::extract::{JsonBody, QueryParams};
 use crate::auth::{AccountAuth, require_session};
 use crate::error::ApiError;
-use crate::ha::actions::{ActionError, WebAction, to_service_call};
+use crate::ha::actions::{
+    ActionError, RestAlarmTest, WebAction, rest_alarm_test_call, to_service_call,
+};
 use crate::ha::client::HaCallError;
 use crate::ha::login::HaError;
 use crate::ha::options::{OptionKind, OptionsReply};
@@ -82,7 +84,10 @@ pub async fn logout(
     auth: AccountAuth,
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
-    state.ha.logout(&web(&state, &auth), &*state.clock).await?;
+    state
+        .ha
+        .logout(&web(&state, &auth), state.clock.clone())
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -152,7 +157,7 @@ pub async fn options(
             ApiError::new(
                 StatusCode::BAD_REQUEST,
                 "bad_kind",
-                "kind is media_player, light, presence, action, notify or tts",
+                "kind is media_player, light, presence, action or notify",
             )
         })?;
     let refresh = q.refresh.as_deref() == Some("1");
@@ -201,5 +206,61 @@ pub async fn action(
         .call_while(call, alive)
         .await
         .map_err(call_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// SEND TEST of the Speaker rest alarm (GLOSSARY "Rest alarm on Home Assistant"): the sound on the media player now,
+/// through the server's own login, from `WORKOUTD_PUBLIC_URL` (never the request's Host). At most one per 3 s (429).
+pub async fn rest_alarm_test(
+    auth: AccountAuth,
+    State(state): State<AppState>,
+    JsonBody(body): JsonBody<RestAlarmTest>,
+) -> Result<StatusCode, ApiError> {
+    let base_url = state.ha.public_url.as_deref().ok_or_else(|| {
+        ApiError::new(
+            StatusCode::CONFLICT,
+            "no_public_url",
+            "set WORKOUTD_PUBLIC_URL on the server to its network address",
+        )
+    })?;
+    let call = rest_alarm_test_call(&body, base_url).map_err(|e| match e {
+        ActionError::NotAllowed => ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "not_allowed",
+            "not a media player",
+        ),
+        ActionError::BadAction(why) => {
+            ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "bad_action", why)
+        }
+    })?;
+    require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
+    let taken_ms = state.clock.now_ms();
+    if !state.ha.take_rest_alarm_test(taken_ms) {
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "rate_limited",
+            "one test every 3 s",
+        ));
+    }
+    let (store, clock, hash) = (state.store.clone(), state.clock.clone(), auth.session_hash);
+    let alive = move || {
+        crate::store::accounts::session_account(&store.lock(), &hash, clock.now_ms())
+            .is_ok_and(|found| found.is_some())
+    };
+    // A call never sent gives its slot back: logged out, the session gone, or refused before sending (status 0).
+    // Not after a timeout or a lost connection, which may have reached Home Assistant and be playing.
+    if let Err(e) = state.ha_client.call_while(call, alive).await {
+        let is_unsent = matches!(
+            e,
+            HaCallError::LoggedOut
+                | HaCallError::SessionEnded
+                | HaCallError::Refused { status: 0, .. }
+        );
+        if is_unsent {
+            state.ha.release_rest_alarm_test(taken_ms);
+        }
+        return Err(call_error(e));
+    }
+    log::line("rest alarm test sent");
     Ok(StatusCode::NO_CONTENT)
 }

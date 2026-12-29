@@ -109,8 +109,14 @@ export interface HaStatusReply {
   /** The session's, else the env login's, else `null`. */
   url: string | null;
   username: string | null;
-  /** The login comes from the server's settings: the web app can neither log in nor out. */
+  /** The login in use is the env login (from the server's settings): no LOG OUT; a web login can take its place. */
   from_env: boolean;
+  /** The server's settings hold a login: LOG OUT of a web login goes back to it. */
+  env_login: boolean;
+  /** That login's user (`null` without one): the one LOG OUT of a web login goes back to. */
+  env_username: string | null;
+  /** That login was refused for a reason only the server's settings fix: LOG OUT of a web login leaves it logged out. */
+  env_login_blocked: boolean;
   /** Why the env login failed: an error code of the login, or `two_factor`. */
   env_error: string | null;
 }
@@ -126,7 +132,14 @@ export interface HaRetryReply {
 }
 
 /** What `GET /api/v1/ha/options` lists. */
-export type HaOptionKind = 'media_player' | 'light' | 'presence' | 'action' | 'notify' | 'tts';
+export type HaOptionKind = 'media_player' | 'light' | 'presence' | 'action' | 'notify';
+
+/** `POST /api/v1/ha/rest-alarm-test`: the media player, the sound (not `off`) and how long it rings (1–30 s). */
+export interface HaRestAlarmTest {
+  entity_id: string;
+  sound: string;
+  seconds: number;
+}
 
 /** One entity of a picker's list: `name` is its friendly name, else its id; `state` is `null` for a notify action. */
 export interface HaOption {

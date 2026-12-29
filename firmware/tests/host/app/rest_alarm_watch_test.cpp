@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "app/model/running_rest.h"
@@ -58,15 +59,9 @@ struct Rig {
     state.exercises[state.exercises.size() - 2].name = "Bench press";
     state.exercises.back().name = "Rows";
     session_id = add_session(state, now_ms, routine_id, -1);
-    home_assistant::HaSettings settings;
-    settings.ha_rest_alarm = home_assistant::HaRestAlarm::speaker;
-    settings.media_player = home_assistant::EntityOption{.entity_id = "media_player.living_room", .name = "Speaker"};
-    settings.ha_rest_alarm_voice = home_assistant::EntityOption{.entity_id = "tts.piper", .name = "Piper"};
-    journal::Record record;
-    record.kind = journal::RecordKind::ha_settings;
-    record.data = home_assistant::encode_ha_settings(settings);
-    state.ha_settings = record;
+    set_alarm(home_assistant::HaRestAlarm::speaker);
     connection.status = HaStatus::connected;
+    sender.get_server_url = [] { return std::string("http://192.168.8.178:8787"); };
     watch = std::make_unique<app::RestAlarmWatch>(app::RestAlarmWatchPorts{
         .get_state = [this]() -> const history::TrainingState& { return state; },
         .scheduler = scheduler,
@@ -74,6 +69,17 @@ struct Rig {
         .screen = screen,
         .sender = &sender,
         .log = {}});
+  }
+
+  void set_alarm(home_assistant::HaRestAlarm alarm) {
+    home_assistant::HaSettings settings;
+    settings.ha_rest_alarm = alarm;
+    settings.media_player = home_assistant::EntityOption{.entity_id = "media_player.living_room", .name = "Speaker"};
+    settings.notify_action = "notify.mobile_app_phone";
+    journal::Record record;
+    record.kind = journal::RecordKind::ha_settings;
+    record.data = home_assistant::encode_ha_settings(settings);
+    state.ha_settings = record;
   }
 
   // A set now, then the store change AppController passes on.
@@ -194,6 +200,31 @@ TEST_CASE("rest_alarm_watch: Alarm stops after gives the alert wake's length") {
   }
 }
 
+TEST_CASE("rest_alarm_watch: the Speaker plays the record's rest alarm sound for Alarm stops after") {
+  for (const auto& [rest_alarm, stop_s, url] : std::vector<std::tuple<std::string, int32_t, std::string>>{
+           {R"({"rest_alarm":"bell"})", 30, "http://192.168.8.178:8787/api/v1/sounds/bell/30.wav"},
+           {R"({"rest_alarm":"triple_beep"})", 5, "http://192.168.8.178:8787/api/v1/sounds/triple_beep/5.wav"},
+           {R"({"rest_alarm":"gong"})", 10, "http://192.168.8.178:8787/api/v1/sounds/chime/10.wav"},
+           {"{}", 0, "http://192.168.8.178:8787/api/v1/sounds/chime/30.wav"}}) {
+    CAPTURE(rest_alarm);
+    Rig rig;
+    rig.state.settings.other_keys = rest_alarm;
+    rig.state.settings.rest_alarm_stop_s = stop_s;
+    rig.log_set(rig.bench);
+    rig.advance(90'000);
+    REQUIRE(rig.count_announcements() == 1);
+    CHECK(rig.connection.posts.back().json_body ==
+          R"({"entity_id":"media_player.living_room","media_content_id":")" + url +
+              R"(","media_content_type":"music","announce":true})");
+  }
+  Rig rig;  // the web's REST ALARM Off: no sound to play
+  rig.state.settings.other_keys = R"({"rest_alarm":"off"})";
+  rig.log_set(rig.bench);
+  rig.advance(90'000);
+  CHECK(rig.count_announcements() == 0);
+  CHECK(rig.screen.alert_lengths.size() == 1);  // the board's own alert wake still ends the rest
+}
+
 TEST_CASE("rest_alarm_watch: a rest seen long after its end (a restart) gets nothing") {
   Rig rig;
   add_set(rig.state, rig.session_id, rig.bench, rig.now_ms);
@@ -205,16 +236,17 @@ TEST_CASE("rest_alarm_watch: a rest seen long after its end (a restart) gets not
 
 TEST_CASE("rest_alarm_watch: the message names what comes next, past an exercise's last set the next one") {
   Rig rig;
+  rig.set_alarm(home_assistant::HaRestAlarm::notify);
   rig.log_set(rig.bench);
   rig.advance(90'000);
-  REQUIRE(rig.count_announcements() == 1);
-  CHECK(rig.connection.posts.back().json_body.find("Bench%20press%2C%20set%202.") != std::string::npos);
+  REQUIRE(rig.connection.posts.size() == 1);
+  CHECK(rig.connection.posts.back().json_body == R"({"message":"Rest over. Bench press, set 2."})");
   rig.log_set(rig.bench);
   rig.advance(90'000);
   rig.log_set(rig.bench);  // the last of 3
   rig.advance(90'000);
-  REQUIRE(rig.count_announcements() == 3);
-  CHECK(rig.connection.posts.back().json_body.find("Rows%2C%20set%201.") != std::string::npos);
+  REQUIRE(rig.connection.posts.size() == 3);
+  CHECK(rig.connection.posts.back().json_body == R"({"message":"Rest over. Rows, set 1."})");
 }
 
 TEST_CASE("rest_alarm_watch: after the routine's last set, no rest alarm on Home Assistant") {
@@ -239,13 +271,14 @@ TEST_CASE("rest_alarm_watch: after the routine's last set, no rest alarm on Home
 
 TEST_CASE("rest_alarm_watch: a session without a routine keeps naming the exercise's next set") {
   Rig rig;
+  rig.set_alarm(home_assistant::HaRestAlarm::notify);
   rig.state.sessions.back().routine_id = std::nullopt;  // a free session
   for (int i = 0; i < 4; ++i) {  // past the exercise's 3 sets
     rig.log_set(rig.rows);
     rig.advance(90'000);
   }
-  CHECK(rig.count_announcements() == 4);
-  CHECK(rig.connection.posts.back().json_body.find("Rows%2C%20set%205.") != std::string::npos);
+  CHECK(rig.connection.posts.size() == 4);
+  CHECK(rig.connection.posts.back().json_body == R"({"message":"Rest over. Rows, set 5."})");
 }
 
 TEST_CASE("running_rest: the end, the rest's source and the record's rest end") {

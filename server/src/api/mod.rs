@@ -22,6 +22,7 @@ pub mod health;
 pub mod pairing;
 pub mod pictures;
 pub mod records;
+pub mod sounds;
 pub mod stats;
 pub mod stream;
 pub mod sync;
@@ -174,6 +175,11 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/ha/actions",
             post(ha::action).layer(DefaultBodyLimit::max(HA_ACTION_LIMIT)),
         )
+        .route(
+            "/api/v1/ha/rest-alarm-test",
+            post(ha::rest_alarm_test).layer(DefaultBodyLimit::max(HA_ACTION_LIMIT)),
+        )
+        .route("/api/v1/sounds/{name}/{file}", get(sounds::sound))
         .route("/api/v1/stats/training-days", get(stats::training_days))
         .route("/api/v1/stats/muscle-groups", get(stats::muscle_groups))
         .route("/api/v1/stats/exercises", get(stats::exercises))

@@ -33,6 +33,10 @@ struct TrainingSettings {
 };
 
 std::string encode_settings_data(const TrainingSettings& settings);
+// GLOSSARY "Rest alarm": the record's `rest_alarm` as stored ("chime", "off", …; empty when absent or not a string).
+// The web picks and writes it; the device only reads it (the Speaker rest alarm on Home Assistant plays it), so it
+// stays in other_keys, written back as it was.
+std::string get_rest_alarm(const TrainingSettings& settings);
 // protocol_invalid for another kind, or without weekly_target.
 shared::Result<TrainingSettings> decode_settings(const journal::Record& record);
 

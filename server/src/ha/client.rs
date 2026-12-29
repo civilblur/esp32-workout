@@ -6,7 +6,7 @@
 //!   watched media player: the `ha_settings` record's `media_player.entity_id`, re-read on every store change.
 //! - Refresh 60 s before expiry, before a connect with a stale token, on a REST 401 (one refresh, then one retry) and
 //!   after the first `auth_invalid`. A refresh answered `invalid_grant` or `access_denied` erases the session file
-//!   (logged out; with the env login set, that login runs once more); any other failure, a proxy's HTML 403 included,
+//!   (logged out; with the env login set, that login runs once more, also after a web login); any other failure, a proxy's HTML 403 included,
 //!   keeps it and is tried again after the backoff.
 //! - Backoff 1 s, doubling, capped at 30 s, reset by a successful connect. TRY AGAIN (`HaState::retry`) ends a
 //!   backoff (or a parked wait) at once and resets it. A ping every 30 s; no pong within 10 s
@@ -899,9 +899,9 @@ impl Task {
                 self.replace_session(None);
                 self.set_status(HaStatus::LoggedOut);
                 if self.ha.env_login.is_some() {
+                    // A revoked web login goes back to the env login too.
                     log::line("env login: logging in again");
-                    let (ha, clock) = (self.ha.clone(), self.clock.clone());
-                    tokio::spawn(async move { ha.env_login_at_start(&*clock).await });
+                    self.ha.run_env_login(self.clock.clone());
                 }
                 Refreshed::Gone
             }

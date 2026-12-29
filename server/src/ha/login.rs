@@ -5,7 +5,7 @@ use crate::ha::address::{AddressPolicy, CheckedResolver, is_not_allowed};
 use crate::ha::log;
 use crate::ha::rest::{Capped, read_capped};
 use crate::ha::secret::Secret;
-use crate::ha::session_file::HaSessionFile;
+use crate::ha::session_file::{HaSessionFile, MadeBy};
 use crate::ha::url::{HaUrlError, normalize_ha_url_for};
 use axum::http::StatusCode;
 use reqwest::Client;
@@ -65,7 +65,8 @@ pub enum HaError {
     LoginRunning,
     WrongCode,
     LoginExpired,
-    /// The login comes from the server's settings; the web app can't change it.
+    /// LOG OUT while the login in use is the env login (from the server's settings): only a web login can be logged
+    /// out of.
     EnvLogin,
     /// Logged in, but the session file couldn't be written ("Login not saved. Try again").
     SaveFailed,
@@ -123,7 +124,9 @@ impl HaError {
             HaError::LoginRunning => "another login is waiting for its code".into(),
             HaError::WrongCode => "wrong code; try again".into(),
             HaError::LoginExpired => "no login is waiting for a code; log in again".into(),
-            HaError::EnvLogin => "the login comes from the server's settings".into(),
+            HaError::EnvLogin => {
+                "the login comes from the server's settings; only a web login can be logged out of".into()
+            }
             HaError::SaveFailed => "logged in, but the login couldn't be saved; try again".into(),
             HaError::EraseFailed => "logged out, but the saved login couldn't be erased".into(),
             HaError::SessionEnded => "authentication required".into(),
@@ -354,6 +357,8 @@ async fn exchange(
         access_token,
         refresh_token,
         expires_at_ms: now_ms.saturating_add(expires_in.saturating_mul(1000)),
+        // The caller says which login it is (`HaState::save`).
+        made_by: MadeBy::Env,
     })
 }
 

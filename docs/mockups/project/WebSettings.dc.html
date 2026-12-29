@@ -165,6 +165,13 @@ button{cursor:pointer}
                       <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">STATUS</span>
                       <span role="status" style="font-size: 18px; line-height: 24px; color: {{ha.status.color}}">{{ha.status.text}}</span>
                     </div>
+                    <!-- LOGIN: which login is in use, only while the server's settings hold one (owner 2026-12-28) -->
+                    <sc-if value="{{ha.login}}" hint-placeholder-val="{{ false }}">
+                      <div style="display: flex; flex-direction: column; gap: 4px">
+                        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">LOGIN</span>
+                        <span style="font-size: 18px; line-height: 24px">{{ha.login}}</span>
+                      </div>
+                    </sc-if>
                     <div style="min-width: 0; display: flex; flex-direction: column; gap: 4px">
                       <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">URL</span>
                       <span style="font-size: 18px; line-height: 24px; overflow-wrap: anywhere">http://192.168.1.20:8123</span>
@@ -176,25 +183,29 @@ button{cursor:pointer}
                     <sc-if value="{{ha.logOut}}" hint-placeholder-val="{{ true }}">
                       <button type="button" aria-haspopup="dialog" style="margin-left: auto; min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">LOG OUT</button>
                     </sc-if>
+                    <!-- over the env login, in LOG OUT's place: opens the login form under it -->
+                    <sc-if value="{{ha.switchUser}}" hint-placeholder-val="{{ false }}">
+                      <button type="button" style="margin-left: auto; min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">SWITCH USER</button>
+                    </sc-if>
                   </div>
-                  <sc-if value="{{ha.envLine}}" hint-placeholder-val="{{ false }}">
-                    <span style="color: {{c.dim}}">Set on the server by WORKOUTD_HA_URL, WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD. To log in as someone else, change them and restart the server.</span>
-                  </sc-if>
                   <sc-if value="{{ha.refused}}" hint-placeholder-val="{{ false }}">
                     <div style="display: flex; flex-direction: column; gap: 4px">
                       <span role="alert" style="color: {{c.warn}}">Wrong user name or password</span>
-                      <span style="color: {{c.dim}}">Change WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD on the server, then restart the server.</span>
+                      <span style="color: {{c.dim}}">Log in below, or change WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD on the server and restart it.</span>
                     </div>
                   </sc-if>
                 </div>
               </sc-if>
 
               <sc-if value="{{ha.form}}" hint-placeholder-val="{{ false }}">
-                <form aria-label="Log in to Home Assistant" style="margin: 0; display: flex; flex-direction: column; gap: 16px">
-                  <div style="display: flex; flex-direction: column; gap: 4px">
-                    <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">STATUS</span>
-                    <span role="status" style="font-size: 18px; line-height: 24px; color: {{c.dim}}">Not logged in</span>
-                  </div>
+                <form aria-label="Log in to Home Assistant" style="margin: 0; display: flex; flex-direction: column; gap: 16px; {{ha.formOverEnv}}">
+                  <!-- under the env login (refused for a reason only the settings fix) the readouts above say where it stands -->
+                  <sc-if value="{{ha.formStatus}}" hint-placeholder-val="{{ true }}">
+                    <div style="display: flex; flex-direction: column; gap: 4px">
+                      <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">STATUS</span>
+                      <span role="status" style="font-size: 18px; line-height: 24px; color: {{c.dim}}">Not logged in</span>
+                    </div>
+                  </sc-if>
                   <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 16px 24px">
                     <div style="grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px">
                       <label for="ha-url" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">URL</label>
@@ -327,14 +338,26 @@ button{cursor:pointer}
                   </sc-for>
                 </div>
 
-                <!-- REST ALARM ON HOME ASSISTANT (plan 6c's ha_settings.ha_rest_alarm, off / notify / speaker, and
-                     ha_rest_alarm_voice; 6c's GLOSSARY "Rest alarm on Home Assistant", "Voice", RestAlarm.dc.html): what
-                     Home Assistant does when a rest on the device runs out; the device sends it, the web only edits the
-                     record. Not TRAINING's REST ALARM (this browser's sound). VOICE only with SPEAKER. The line under
-                     the switch: Notify "Sent to {0} when a rest runs out." ({0} the notify action's name), Speaker
-                     "Spoken on {0} when a rest runs out." (the media player's); a target missing, in warn: "Pick a Notify
-                     action first. Nothing is sent without one." / "Pick a media player first. ..." / "Pick a voice.
-                     Nothing is sent without one." Shown only once plan 6c's record carries the two keys. -->
+                <!-- REST ALARM ON HOME ASSISTANT (plan 6c's ha_settings.ha_rest_alarm, off / notify / speaker; 6c's
+                     GLOSSARY "Rest alarm on Home Assistant", RestAlarm.dc.html): what Home Assistant does when a rest on
+                     the device runs out; the device sends it, the web only edits the record. SPEAKER plays TRAINING's
+                     REST ALARM sound on the media player (owner 2026-12-28; no voice). The line under the switch: Notify
+                     "Sent to {0} when a rest runs out." ({0} the notify action's name), Speaker "Played on {0} when a
+                     rest runs out." (the media player's name; the sound is REST ALARM's, above). A target missing, in
+                     warn: "Pick a Notify action first. Nothing is sent without one." / "Pick a media player first.
+                     Nothing is sent without one." / REST ALARM above Off (as edited): "Pick a sound in REST ALARM
+                     first. Nothing is played without one."
+                     SEND TEST (owner 2026-12-28: "add ability to test the beep via home assistant"): SPEAKER only, shown
+                     while connected and nothing is missing (else the line above says what is), beside the switch. It
+                     plays REST ALARM's sound for ALARM STOPS AFTER (as edited, saved or not; Never: 30 s) on the MEDIA
+                     PLAYER now, through the server's login (POST /api/v1/ha/rest-alarm-test; the player fetches the sound from the
+                     server's WORKOUTD_PUBLIC_URL, never the request's Host). Read out "Play Chime on
+                     Living room speaker now". Busy while it sends, then dim "Sent to Living room speaker. Nothing
+                     heard? The speaker may not reach the server." or why not: Home Assistant couldn't run it / Can't
+                     reach Home Assistant / no WORKOUTD_PUBLIC_URL on the server: "The server doesn't know its network
+                     address. Set WORKOUTD_PUBLIC_URL on the server to test here." (warn); "Wait a few seconds and try
+                     again." (one test per 3 s) and "Log in to Home Assistant first" (dim). A change to a choice hides
+                     the answer. -->
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 24px; align-items: start">
                   <div role="group" aria-labelledby="l-haalarm" style="display: flex; flex-direction: column; gap: 4px">
                     <span id="l-haalarm" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">REST ALARM ON HOME ASSISTANT</span>
@@ -343,14 +366,11 @@ button{cursor:pointer}
                         <button type="button" role="radio" aria-checked="{{a.checked}}" style="flex: 1 1 0; height: 44px; padding: 0 8px; border: none; background: {{a.bg}}; color: {{a.color}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{a.label}}</button>
                       </sc-for>
                     </div>
-                    <span style="color: {{c.dim}}">Spoken on Living room speaker when a rest runs out.</span>
+                    <span style="color: {{c.dim}}">Played on Living room speaker when a rest runs out.</span>
                   </div>
-                  <div style="display: flex; flex-direction: column; gap: 4px">
-                    <span id="p-voice-l" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">VOICE</span>
-                    <div style="position: relative">
-                      <button type="button" role="combobox" id="p-voice" aria-labelledby="p-voice-l" aria-haspopup="listbox" aria-expanded="false" aria-disabled="{{ha.pickOff}}" style="width: 100%; height: 44px; box-sizing: border-box; padding: 0 32px 0 12px; border: 1px solid {{c.line}}; background: transparent; color: {{ha.pickColor}}; font-size: 15px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Piper</button>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{ha.chevColor}}" stroke-width="1.5" aria-hidden="true" style="position: absolute; right: 12px; top: 14px; pointer-events: none"><path d="M6 9l6 6 6-6"></path></svg>
-                    </div>
+                  <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 4px">
+                    <button type="button" aria-label="Play Chime on Living room speaker now" style="height: 44px; padding: 0 20px; border: 1px solid {{c.line}}; background: transparent; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">SEND TEST</button>
+                    <span aria-live="polite" style="color: {{c.dim}}">Sent to Living room speaker. Nothing heard? The speaker may not reach the server.</span>
                   </div>
                 </div>
               </div>
@@ -545,7 +565,7 @@ button{cursor:pointer}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"pairing":{"editor":"boolean","default":false},"ha":{"editor":"enum","options":["connected","connecting","unreachable","log out","picker","logged out","logging in","wrong login","cant reach","two-factor","wrong code","env login","env refused"],"default":"connected"},"$preview":{"width":1280,"height":1256}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"pairing":{"editor":"boolean","default":false},"ha":{"editor":"enum","options":["connected","connecting","unreachable","log out","picker","logged out","logging in","wrong login","cant reach","two-factor","wrong code","env login","env refused","web over env"],"default":"connected"},"$preview":{"width":1280,"height":1256}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -629,9 +649,10 @@ class Component extends DCLogic {
 
     const pairing = this.props.pairing ?? false;
     // HOME ASSISTANT's login (spec 6e, task 6e-1's env login): the ha tweak. Status words: GLOSSARY "Home Assistant status".
-    const haStates = ['connected', 'connecting', 'unreachable', 'log out', 'picker', 'logged out', 'logging in', 'wrong login', 'cant reach', 'two-factor', 'wrong code', 'env login', 'env refused'];
+    // 'web over env': a web login in the env login's place (owner 2026-12-28); 'env refused' opens the form at once.
+    const haStates = ['connected', 'connecting', 'unreachable', 'log out', 'picker', 'logged out', 'logging in', 'wrong login', 'cant reach', 'two-factor', 'wrong code', 'env login', 'env refused', 'web over env'];
     const hs = haStates.includes(this.props.ha) ? this.props.ha : 'connected';
-    const loggedIn = ['connected', 'connecting', 'unreachable', 'log out', 'picker', 'env login'].includes(hs);
+    const loggedIn = ['connected', 'connecting', 'unreachable', 'log out', 'picker', 'env login', 'web over env'].includes(hs);
     const isForm = ['logged out', 'logging in', 'wrong login', 'cant reach'].includes(hs);
     const isTwo = hs === 'two-factor' || hs === 'wrong code';
     const busy = hs === 'logging in';
@@ -643,16 +664,19 @@ class Component extends DCLogic {
         : hs === 'connecting' ? { text: 'Connecting', color: c.fg }
         : hs === 'env refused' ? { text: 'Not logged in', color: c.dim } : { text: 'Connected', color: c.fg },
       logOut: loggedIn && hs !== 'env login',
-      envLine: hs === 'env login',
+      switchUser: hs === 'env login',
+      login: hs === 'env login' || hs === 'env refused' ? 'Server settings' : hs === 'web over env' ? 'Web app' : '',
       refused: hs === 'env refused',
+      formStatus: hs !== 'env refused',
+      formOverEnv: hs === 'env refused' ? 'border-top: 1px solid ' + c.line + '; padding-top: 16px' : '',
       confirm: hs === 'log out',
-      form: isForm, two: isTwo,
+      form: isForm || hs === 'env refused', two: isTwo,
       busy: busy ? 'true' : 'false', fieldColor: busy ? c.dim : c.fg,
       error: hs === 'wrong login', invalid: hs === 'wrong login' ? 'true' : 'false',
       credBorder: hs === 'wrong login' ? c.warn : c.line,
       loginText: busy ? 'LOGGING IN…' : 'LOG IN',
       // logged out: the fields as a first visit finds them; logging in and wrong login: as typed
-      user: hs === 'logged out' ? '' : 'anna', pass: hs === 'logged out' ? '' : '••••••••••',
+      user: hs === 'logged out' || hs === 'env refused' ? '' : 'anna', pass: hs === 'logged out' || hs === 'env refused' ? '' : '••••••••••',
       url: hs === 'logged out' ? '' : hs === 'cant reach' ? 'http://homeassistant.local:8123' : 'http://192.168.1.20:8123',
       urlError: hs === 'cant reach', urlInvalid: hs === 'cant reach' ? 'true' : 'false', urlBorder: hs === 'cant reach' ? c.warn : c.line,
       loginBorder: busy ? c.off : c.accent, loginBg: busy ? 'none' : c.accentFade, loginColor: busy ? c.dim : c.accentText,

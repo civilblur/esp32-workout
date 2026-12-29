@@ -11,7 +11,7 @@ function client(...replies: FakeReply[]) {
 
 afterEach(() => resetServerClockForTest());
 
-const status = { status: 'connected', url: 'http://192.168.1.20:8123', username: 'anna', from_env: false, env_error: null };
+const status = { status: 'connected', url: 'http://192.168.1.20:8123', username: 'anna', from_env: false, env_login: false, env_username: null, env_login_blocked: false, env_error: null };
 
 test('every Home Assistant route has its method, path and body', async () => {
   const { ha, calls } = client(
@@ -28,7 +28,7 @@ test('every Home Assistant route has its method, path and body', async () => {
   await expect(ha.sendCode('482913')).resolves.toEqual({ result: 'logged_in' });
   await expect(ha.logout()).resolves.toBeUndefined();
   await expect(ha.options('media_player')).resolves.toEqual({ options: [], fetched_at_ms: 5 });
-  await expect(ha.options('tts', true)).resolves.toEqual({ options: [], fetched_at_ms: 6 });
+  await expect(ha.options('light', true)).resolves.toEqual({ options: [], fetched_at_ms: 6 });
   await expect(ha.act({ action: 'trigger', entity_id: 'script.workout_music' })).resolves.toBeUndefined();
   expect(calls.map(({ url, method, body }) => [method, url, body])).toEqual([
     ['GET', '/api/v1/ha', undefined],
@@ -36,7 +36,7 @@ test('every Home Assistant route has its method, path and body', async () => {
     ['POST', '/api/v1/ha/login/code', { code: '482913' }],
     ['DELETE', '/api/v1/ha/session', undefined],
     ['GET', '/api/v1/ha/options?kind=media_player', undefined],
-    ['GET', '/api/v1/ha/options?kind=tts&refresh=1', undefined],
+    ['GET', '/api/v1/ha/options?kind=light&refresh=1', undefined],
     ['POST', '/api/v1/ha/actions', { action: 'trigger', entity_id: 'script.workout_music' }],
   ]);
 });

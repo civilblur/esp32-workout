@@ -70,7 +70,7 @@ button{font-family:inherit;cursor:pointer}
   </nav>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"scroll":{"editor":"enum","options":["top","screen","bottom"],"default":"top"},"ha":{"editor":"enum","options":["connected","unreachable","light follow, no sensor","no trigger buttons","rest alarm, no voice"],"default":"connected"},"rotation":{"editor":"enum","options":["0°","90°","180°","270°"],"default":"0°"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"scroll":{"editor":"enum","options":["top","screen","bottom"],"default":"top"},"ha":{"editor":"enum","options":["connected","unreachable","light follow, no sensor","no trigger buttons","rest alarm, no server"],"default":"connected"},"rotation":{"editor":"enum","options":["0°","90°","180°","270°"],"default":"0°"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -92,10 +92,11 @@ class Component extends DCLogic {
     // With a reference light the Brightness row reads Follows light; with no presence sensor, Presence sensor reads Off.
     const followsNoSensor = (this.props.ha ?? 'connected') === 'light follow, no sensor';
     // Rest alarm on Home Assistant: Off, Notify or Speaker (dim); with a target missing, what is missing in warn
-    // (No voice, No Media player, No Notify action; Speaker missing both: No Media player).
-    const noVoice = (this.props.ha ?? 'connected') === 'rest alarm, no voice';
-    const restAlarm = link('Rest alarm on Home Assistant', noVoice ? 'No voice' : 'Speaker', 'Change the rest alarm on Home Assistant, now ' + (noVoice ? 'Speaker, no voice' : 'Speaker'));
-    restAlarm.color = noVoice ? c.warn : c.dim;
+    // (No Media player, No sound, Not paired, No Notify action; Speaker missing more: in that order). No sound: the
+    // web's REST ALARM is Off; Not paired: the board has no server address (the player fetches the sound there).
+    const noServer = (this.props.ha ?? 'connected') === 'rest alarm, no server';
+    const restAlarm = link('Rest alarm on Home Assistant', noServer ? 'Not paired' : 'Speaker', 'Change the rest alarm on Home Assistant, now ' + (noServer ? 'Speaker, not paired' : 'Speaker'));
+    restAlarm.color = noServer ? c.warn : c.dim;
     const rotation = this.props.rotation ?? '0°';
     const turn = { '0°': 0, '90°': -90, '180°': 180, '270°': 90 }[rotation];
     const sections = [

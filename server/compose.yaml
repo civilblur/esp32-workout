@@ -14,6 +14,9 @@ services:
     environment:
       # Optional: passed through only when set in the shell that runs compose.
       - WORKOUTD_SETUP_TOKEN
+      # Optional: this server's network address (http://<LAN IP>:8787), for the web's rest alarm SEND TEST. It can
+      # also go in .env.
+      - WORKOUTD_PUBLIC_URL
     volumes:
       - workout-data:/data
     restart: unless-stopped

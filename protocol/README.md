@@ -39,7 +39,7 @@ Fields the server reads are in bold; others pass through untouched.
 | `set` | **`session_id`**, **`exercise_id`**, `set_no` (1-based), **`weight_g`**, **`reps`**, **`logged_at_ms`**, `corrects` (optional: the id of the set this one corrects) |
 | `weight_chip` | `weight_g`, `count` (how many the owner has) |
 | `handle` | `name`, `weight_g`, `count`, `is_default` |
-| `ha_settings` | `media_player`, `presence_sensor`, `reference_light` (each `{"entity_id","name"}` or null), `reference_max_pct` (1–100; else read as 70), `notify_action` (`"notify.<service>"` or null), `auto_workout_music`, `ha_rest_alarm` (`"off"`, `"notify"`, `"speaker"`; else read as off), `ha_rest_alarm_voice` (a `tts` entity `{"entity_id","name"}` or null) |
+| `ha_settings` | `media_player`, `presence_sensor`, `reference_light` (each `{"entity_id","name"}` or null), `reference_max_pct` (1–100; else read as 70), `notify_action` (`"notify.<service>"` or null), `auto_workout_music`, `ha_rest_alarm` (`"off"`, `"notify"`, `"speaker"`; else read as off; Speaker plays the `settings` record's `rest_alarm`, see "Rest alarm sounds"). An older record's `ha_rest_alarm_voice` (the Speaker spoke with a `tts` entity until 2026-12-28) is ignored and written back as it was |
 | `trigger` | `label`, `entity_id`, `order`, `workout_music`; one record per button, its delete is `hidden`; of two marked `workout_music` the one changed last counts |
 
 `weight_chip` is the wire name of a weight plate (GLOSSARY "Weight plate"; code and screens say `plate`). The kind, its
@@ -257,13 +257,15 @@ A at the end, Routine B after the shoulder press).
 | `GET /api/v1/pictures/{id}` | either | → the picture, `image/jpeg` | 404 `not_found` |
 | `PUT /api/v1/ha-options` | device | a JSON object, body ≤ 256 KiB → 204 | 413 `too_large`; 422 `bad_options` (JSON, but not an object) |
 | `GET /api/v1/ha-options` | either | → `{"options":{…},"updated_at_ms"}` (`{"options":null,"updated_at_ms":null}` before the first PUT) | |
-| `GET /api/v1/ha` | web | → `{"status","url","username","from_env":bool,"env_error":<code>\|null}`; see "Home Assistant login" | |
+| `GET /api/v1/ha` | web | → `{"status","url","username","from_env":bool,"env_login":bool,"env_username","env_login_blocked":bool,"env_error":<code>\|null}`; see "Home Assistant login" | |
 | `POST /api/v1/ha/login` | web | `{"url","username","password"}`, body ≤ 4 KiB → `{"result":"logged_in"}` or `{"result":"two_factor"}` | 422 `bad_url`; 401 `wrong_login`; 403 `user_not_allowed`; 503 `ha_unreachable`; 502 `tls_untrusted`, `ha_refused`; 409 `login_running`, `env_login`; 410 `login_expired`; 500 `save_failed` |
-| `POST /api/v1/ha/login/code` | web | `{"code"}`, body ≤ 4 KiB → `{"result":"logged_in"}` | 401 `wrong_code` and 503 `ha_unreachable` (may try again); 410 `login_expired`; 409 `login_running`, `env_login`; 502 and 500 as the login |
-| `DELETE /api/v1/ha/session` | web | → 204: erases the session file, then revokes its refresh token at Home Assistant (best effort); also 204 when logged out | 409 `env_login`; 500 `erase_failed` |
+| `POST /api/v1/ha/login/code` | web | `{"code"}`, body ≤ 4 KiB → `{"result":"logged_in"}` | 401 `wrong_code` and 503 `ha_unreachable` (may try again); 410 `login_expired`; 409 `login_running`; 502 and 500 as the login |
+| `DELETE /api/v1/ha/session` | web | → 204: erases the session file, then revokes its refresh token at Home Assistant (best effort); also 204 when logged out; with the env login set, the env login then runs again | 409 `env_login` (the env login is the one in use); 500 `erase_failed` |
 | `POST /api/v1/ha/retry` | web | no body → `{"result":"tried"\|"running"\|"nothing"}` once the attempt ended (up to 15 s); see "Home Assistant login", TRY AGAIN | 401 `unauthorized` (also when the session ended meanwhile) |
-| `GET /api/v1/ha/options?kind&refresh` | web | `kind` = `media_player`, `light`, `presence`, `action`, `notify` or `tts`; `refresh=1` fetches again → `{"options":[{"entity_id","name","state"}],"fetched_at_ms"}`; see "Home Assistant options and actions" | 400 `bad_kind`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` (the session ended meanwhile) |
+| `GET /api/v1/ha/options?kind&refresh` | web | `kind` = `media_player`, `light`, `presence`, `action` or `notify`; `refresh=1` fetches again → `{"options":[{"entity_id","name","state"}],"fetched_at_ms"}`; see "Home Assistant options and actions" | 400 `bad_kind`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` (the session ended meanwhile) |
 | `POST /api/v1/ha/actions` | web | `{"action":"media","entity_id","command","volume_pct"}` or `{"action":"trigger","entity_id"}`, body ≤ 4 KiB → 204; see "Home Assistant options and actions" | 422 `not_allowed`, `bad_action`, `bad_json`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` (the session ended meanwhile) |
+| `POST /api/v1/ha/rest-alarm-test` | web | `{"entity_id","sound","seconds"}`, body ≤ 4 KiB → 204; SEND TEST of the Speaker rest alarm, see "Home Assistant options and actions" | 422 `not_allowed`, `bad_action`, `bad_json`; 409 `no_public_url`; 429 `rate_limited`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` |
+| `GET /api/v1/sounds/{sound}/{seconds}.wav` (and HEAD) | none | → the rest alarm sound ringing that long, `audio/wav`; see "Rest alarm sounds" | 404 `not_found` |
 | `GET /api/v1/stats/training-days?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
 | `GET /api/v1/stats/muscle-groups?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
 | `GET /api/v1/stats/exercises?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
@@ -284,11 +286,19 @@ server's session file, never in a reply; the password is sent to Home Assistant 
 
 - **Status** (`GET /api/v1/ha`): `status` is a GLOSSARY "Home Assistant status" (`logged_out`, `connecting`,
   `connected`, `unreachable`); `url` and `username` are the session's (else the env login's, else `null`).
-  `from_env` is true while the login comes from the server's settings (`WORKOUTD_HA_URL`, `WORKOUTD_HA_USERNAME`,
-  `WORKOUTD_HA_PASSWORD`); `env_error` is why that login failed: an error code below, or `two_factor` (Home
+  `from_env` is true while the login in use comes from the server's settings (`WORKOUTD_HA_URL`, `WORKOUTD_HA_USERNAME`,
+  `WORKOUTD_HA_PASSWORD`); `env_login` is true while those are set, `env_username` is their user (else `null`). `env_login_blocked` is true while the env login's refusal is
+  one only the settings fix (it is not run again until a restart); it carries no detail, so it shows also while a web
+  login is in use: that web login's LOG OUT then leaves the server logged out. A web login wins over the env login: logged in on
+  the web with the env login set, `from_env` is false and `env_login` true, also after a restart; LOG OUT of it (or its
+  revocation) goes back to the env login, except after an env login refusal only the settings fix (any `env_error`
+  that TRY AGAIN doesn't rerun): that login is not sent again until a restart, and `logged_out` shows with its
+  `env_error`. The session file says which login made it (`made_by`). `env_error` is why the env login
+  failed (`null` while a web login is in use): an error code below, or `two_factor` (Home
   Assistant asked for a code, which the env login can't type). A refusal is not tried again until the server
-  restarts or TRY AGAIN; `ha_unreachable` is retried (1 s, 2, 4 … 30 s) and shows meanwhile. A session file of another Home
-  Assistant or user is erased (its refresh token revoked) before the env login runs, so a refused env login leaves
+  restarts or TRY AGAIN; `ha_unreachable` is retried (1 s, 2, 4 … 30 s) and shows meanwhile. An env login's session file of another Home
+  Assistant or user is erased (its refresh token revoked) before the env login runs (a web login's never is; the env
+  login doesn't run while one is saved, and its tokens are revoked unsaved if one was saved while it ran), so a refused env login leaves
   `logged_out`. An env URL that doesn't normalise shows as `url` `null` with `env_error` `bad_url`. With only one or
   two of the three set there is no env login; the server logs one startup line naming the missing ones
   (`home assistant: env login incomplete; ignored (missing: url, username, secret)`, `secret` for
@@ -301,7 +311,7 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   before it expires, before a connect with a stale one, after the first `auth_invalid` and on a REST 401 (one
   refresh, then one retry); the scheduled refresh is never less than 30 s after the last one. A refresh answered
   `invalid_grant` or `access_denied` erases the session file (`logged_out`; with the env login set, that login runs
-  once more); any other failure, a proxy's HTML 403 included, keeps the file (`unreachable`) and is tried again
+  once more, also after a web login); any other failure, a proxy's HTML 403 included, keeps the file (`unreachable`) and is tried again
   after the backoff: 1 s, doubling, capped at 30 s, reset by a successful connect. A ping every 30 s; no pong within
   10 s drops the socket, and a dropped socket is opened again after 1 s and subscribed again. A call or a fetch
   answers at once unless connected, never waits more than 10 s, and is dropped unsent when its caller gave up.
@@ -338,7 +348,7 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   5 min, or Home Assistant forgot the flow), `login_running` (another web session's login started less than 5
   min ago, or this one's code is on its way), `ha_unreachable` (DNS, connect, timeout, or a proxy's 502/503/504), `tls_untrusted` (the
   certificate), `ha_refused` (anything else; `detail` is Home Assistant's reason or `HTTP <status>`), `env_login`
-  (the login comes from the server's settings: the web app can neither log in nor out), `save_failed` (logged in,
+  (LOG OUT while the env login is the one in use: only a web login can be logged out of), `save_failed` (logged in,
   but the session file couldn't be written: "Login not saved. Try again"), `erase_failed` (the refresh token was revoked
   all the same, but the session file couldn't be erased: "Logged out. The saved login couldn't be erased").
 
@@ -349,8 +359,8 @@ Through the server's own login (above), for the web app's pickers and its media 
 - **Options** (`GET /api/v1/ha/options`): the picker list of one `kind`, sorted by `name` (case ignored), then
   `entity_id`. `name` is the entity's `friendly_name`, else its entity id. Every kind but `notify` comes from
   Home Assistant's `/api/states`:
-  - `media_player`: `media_player.*`; `light`: `light.*`; `tts`: `tts.*` (the speaker rest alarm's voice,
-    `ha_settings.ha_rest_alarm_voice`);
+  - `media_player`: `media_player.*`; `light`: `light.*` (`tts` listed the Speaker rest alarm's voice until
+    2026-12-28: now 400 `bad_kind`);
   - `presence`: `binary_sensor.*` whose `device_class` is `occupancy`, `presence` or `motion`;
   - `action`: `script.*`, `scene.*`, `automation.*`, `button.*`, `input_button.*` (what a trigger button runs).
   `notify` comes from `/api/services`: each service of the `notify` domain as `notify.<service>`, `name` the service,
@@ -378,7 +388,15 @@ Through the server's own login (above), for the web app's pickers and its media 
   `volume_pct` that is an integer 0–100 is 422 `bad_action`; an unknown `action` or `command`, or a missing field, is
   422 `bad_json`. The web session is checked again just before the call is sent (it can wait behind another request):
   one that ended meanwhile sends nothing and gets 401 `unauthorized`.
-- **Codes** (both routes): `ha_logged_out` (409: no Home Assistant login on the server), `ha_unreachable` (503: not
+- **Rest alarm test** (`POST /api/v1/ha/rest-alarm-test`, the web's SEND TEST): `{"entity_id": "media_player.…",
+  "sound": "chime"|"pulse"|"bell"|"triple_beep", "seconds": 1–30}` becomes exactly one `media_player.play_media` with
+  `media_content_id` `<WORKOUTD_PUBLIC_URL>/api/v1/sounds/<sound>/<seconds>.wav`, `media_content_type` `music`,
+  `announce` true: the same call the device makes at a rest's end. The base is the server's own setting, checked at
+  start (http or https, not loopback, unspecified or `localhost`, nothing after the port), never the request's
+  `Host`; the sound is one of the four fixed names, the seconds a number. No `WORKOUTD_PUBLIC_URL`: 409
+  `no_public_url`. Another entity is 422 `not_allowed`; another sound or length 422 `bad_action`. At most one per 3 s
+  by the server's clock, whoever asks (429 `rate_limited`). The session is checked again before the call.
+- **Codes** (all three routes): `ha_logged_out` (409: no Home Assistant login on the server), `ha_unreachable` (503: not
   connected yet, Home Assistant away, or no answer within 10 s), `ha_refused` (502: Home Assistant answered with an
   error; `detail` is the HTTP status' short reason, never its body). A device token gets 401 `unauthorized`.
 
@@ -459,6 +477,24 @@ older clients ignore them.
   `best` = heavier than every earlier session's top set (the first is not one). More than 100 sessions in the range →
   `bucket` `month`: one point per calendar month (`day` = its first day, top set of the month, summed volume, `best`
   if any session in it was). `bucket` `month` has at most 121 points. Unknown exercise → 404 `not_found`.
+
+## Rest alarm sounds
+
+`GET /api/v1/sounds/{sound}/{seconds}.wav` (GLOSSARY "Rest alarm", "Rest alarm on Home Assistant"): no auth, so
+Home Assistant's media player can fetch it; it holds nothing but the notes every copy of the web app carries.
+`sound` is `chime`, `pulse`, `bell` or `triple_beep`; `seconds` 1–30 (digits only). The reply is a RIFF WAVE, PCM
+16-bit mono at 44.1 kHz, with its `Content-Length`: the sound again and again, `ring_gap_s` after it ends, as the
+web page rings it, up to the end of the last whole ring within `seconds` (no ring is cut; when not one fits, the
+first ring whole, so Bell for 1 s is 2 s). Anything else is 404 `not_found`. `Cache-Control: public, max-age=3600`.
+Nothing is drawn per request: the server draws each sound once at its start, ringing 30 s (about 2.6 MB each, 10.6 MB
+in all), and every reply (HEAD the same) is that file's start under its own 44-byte header, sent from memory without
+a copy.
+The notes are `protocol/rest-alarm-sounds.json`, read by the web app (`server/web/src/app/pages/settings/sounds.ts`,
+Web Audio) and the server (`server/src/sounds.rs`, band-limited like Web Audio's oscillators), so both sound alike.
+
+The device's Speaker rest alarm calls `media_player.play_media` with `http://<its server address>/api/v1/sounds/
+<the settings record's rest_alarm>/<Alarm stops after: 5, 10 or 30>.wav`, `media_content_type` `music`, `announce`
+true. The media player itself fetches the file: it must reach the server at that address (plain HTTP, on the LAN).
 
 ## Fixtures
 
