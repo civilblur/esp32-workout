@@ -3,8 +3,9 @@
 //! web app plays with Web Audio (`server/web/src/app/pages/settings/sounds.ts`), and rung the same way: the sound
 //! again and again, `ring_gap_s` after it ends, the last one cut at the ring's end.
 
+use axum::body::Bytes;
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::f64::consts::PI;
 use std::sync::OnceLock;
 
@@ -109,14 +110,23 @@ impl Oscillator {
     }
 }
 
-/// The sound `name` ringing for `ring_s` seconds, as 16-bit samples; `None` for a name with no notes (`off`, unknown).
-pub fn render(name: &str, ring_s: u32) -> Option<Vec<i16>> {
+/// The sounds there are, as `protocol/rest-alarm-sounds.json` names them (`off` has no notes).
+pub const SOUND_NAMES: [&str; 4] = ["chime", "pulse", "bell", "triple_beep"];
+
+/// `name` as one of `SOUND_NAMES` (so a key or a URL never holds the request's own text); `None` for another.
+pub fn sound_name(name: &str) -> Option<&'static str> {
+    SOUND_NAMES.into_iter().find(|known| *known == name)
+}
+
+/// The sound `name` ringing for `ring_s` seconds, mixed (f32: half a f64 mix's memory, 5 MB for 30 s); `None` for a
+/// name with no notes (`off`, unknown).
+fn mix(name: &str, ring_s: u32) -> Option<Vec<f32>> {
     let all = sounds();
     let tones = all.sounds.get(name).filter(|tones| !tones.is_empty())?;
     let rate = f64::from(SAMPLE_RATE);
     let end = f64::from(ring_s);
     let period = all.ring_period_s(tones);
-    let mut mix = vec![0.0f64; (ring_s * SAMPLE_RATE) as usize];
+    let mut mix = vec![0.0f32; (ring_s * SAMPLE_RATE) as usize];
     let oscillators: Vec<Oscillator> = tones
         .iter()
         .map(|t| Oscillator::new(t.wave, t.hz))
@@ -139,22 +149,20 @@ pub fn render(name: &str, ring_s: u32) -> Option<Vec<i16>> {
                 } else {
                     tone.gain
                 };
-                *sample += gain * oscillator.at(tone.hz * (t - from));
+                *sample += (gain * oscillator.at(tone.hz * (t - from))) as f32;
             }
         }
         k += 1;
     }
-    Some(
-        mix.into_iter()
-            .map(|v| (v.clamp(-1.0, 1.0) * f64::from(i16::MAX)).round() as i16)
-            .collect(),
-    )
+    Some(mix)
 }
 
-/// A RIFF WAVE file of mono 16-bit samples at `SAMPLE_RATE`.
-pub fn to_wav(samples: &[i16]) -> Vec<u8> {
-    let data_len = (samples.len() * 2) as u32;
-    let mut out = Vec::with_capacity(44 + samples.len() * 2);
+/// The sound `name` ringing for `ring_s` seconds as a RIFF WAVE file: mono, 16-bit, `SAMPLE_RATE`, each sample
+/// written straight from the mix. `None` for a name with no notes.
+pub fn render_wav(name: &str, ring_s: u32) -> Option<Vec<u8>> {
+    let mix = mix(name, ring_s)?;
+    let data_len = (mix.len() * 2) as u32;
+    let mut out = Vec::with_capacity(44 + mix.len() * 2);
     out.extend_from_slice(b"RIFF");
     out.extend_from_slice(&(36 + data_len).to_le_bytes());
     out.extend_from_slice(b"WAVEfmt ");
@@ -167,15 +175,57 @@ pub fn to_wav(samples: &[i16]) -> Vec<u8> {
     out.extend_from_slice(&16u16.to_le_bytes());
     out.extend_from_slice(b"data");
     out.extend_from_slice(&data_len.to_le_bytes());
-    for s in samples {
-        out.extend_from_slice(&s.to_le_bytes());
+    for v in mix {
+        let sample = (v.clamp(-1.0, 1.0) * f32::from(i16::MAX)).round() as i16;
+        out.extend_from_slice(&sample.to_le_bytes());
     }
-    out
+    Some(out)
+}
+
+/// How many files are drawn at once, whoever asks (`GET /api/v1/sounds` needs no login): another request gets 503
+/// `busy` instead of a thread and 5 MB more.
+pub const MAX_RENDERS: usize = 2;
+pub static RENDERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(MAX_RENDERS);
+
+/// The finished files kept, the most recently used first: a player asking again, or a flood of one URL, is answered
+/// from here (at most `CACHED_FILES` × 2.6 MB).
+pub const CACHED_FILES: usize = 8;
+
+type Key = (&'static str, u32);
+static CACHE: std::sync::Mutex<VecDeque<(Key, Bytes)>> = std::sync::Mutex::new(VecDeque::new());
+
+/// A kept file, now the most recently used.
+pub fn get_cached(sound: &'static str, ring_s: u32) -> Option<Bytes> {
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let at = cache.iter().position(|(key, _)| *key == (sound, ring_s))?;
+    let entry = cache.remove(at)?;
+    let bytes = entry.1.clone();
+    cache.push_front(entry);
+    Some(bytes)
+}
+
+/// Keeps a file, dropping the least recently used past `CACHED_FILES`.
+pub fn put_cached(sound: &'static str, ring_s: u32, bytes: Bytes) {
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    cache.retain(|(key, _)| *key != (sound, ring_s));
+    cache.push_front(((sound, ring_s), bytes));
+    cache.truncate(CACHED_FILES);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The samples of `render_wav`'s file.
+    fn render(name: &str, ring_s: u32) -> Option<Vec<i16>> {
+        let wav = render_wav(name, ring_s)?;
+        Some(
+            wav[44..]
+                .chunks(2)
+                .map(|b| i16::from_le_bytes([b[0], b[1]]))
+                .collect(),
+        )
+    }
 
     fn seconds_with_sound(samples: &[i16]) -> Vec<bool> {
         samples
@@ -241,13 +291,41 @@ mod tests {
 
     #[test]
     fn wav_header_says_mono_16_bit_44k() {
-        let wav = to_wav(&[0, 1, -1]);
+        let wav = render_wav("chime", 1).unwrap();
+        let data = 44_100 * 2;
         assert_eq!(&wav[0..4], b"RIFF");
-        assert_eq!(u32::from_le_bytes(wav[4..8].try_into().unwrap()), 36 + 6);
+        assert_eq!(u32::from_le_bytes(wav[4..8].try_into().unwrap()), 36 + data);
         assert_eq!(&wav[8..16], b"WAVEfmt ");
         assert_eq!(u16::from_le_bytes(wav[22..24].try_into().unwrap()), 1);
         assert_eq!(u32::from_le_bytes(wav[24..28].try_into().unwrap()), 44_100);
         assert_eq!(&wav[36..40], b"data");
-        assert_eq!(wav.len(), 44 + 6);
+        assert_eq!(wav.len(), 44 + data as usize);
+    }
+
+    #[test]
+    fn only_the_known_names_are_sounds() {
+        assert_eq!(sound_name("bell"), Some("bell"));
+        for other in ["off", "Bell", "bell ", "../bell", ""] {
+            assert_eq!(sound_name(other), None, "{other:?}");
+        }
+        for name in SOUND_NAMES {
+            assert!(render_wav(name, 1).is_some(), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_cache_keeps_the_last_8_most_recently_used_first() {
+        // Lengths no other test asks for: the cache is the process's.
+        for s in 11..=19 {
+            put_cached("pulse", s, Bytes::from(vec![s as u8]));
+        }
+        assert!(get_cached("pulse", 11).is_none(), "the oldest went");
+        assert_eq!(get_cached("pulse", 12).unwrap()[0], 12);
+        put_cached("pulse", 20, Bytes::from(vec![20]));
+        assert!(get_cached("pulse", 12).is_some(), "used last: kept");
+        assert!(
+            get_cached("pulse", 13).is_none(),
+            "the least recently used went"
+        );
     }
 }

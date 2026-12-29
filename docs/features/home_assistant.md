@@ -100,7 +100,10 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   10, 30 s; Never: 30 s) and so ends by itself. At that time, or at a tap on the board while it rings (LVGL's
   inactive time, checked every 250 ms; a touch in the first 500 ms not counted), `media_player.media_stop` goes too,
   only if the player's `media_content_id` (HaMediaSource's watch) is still the sound's (`…/api/v1/sounds/….wav`) and
-  Home Assistant is still connected. No server address on the board: nothing is sent, the row says Not paired. Once per rest (its set and end); never after a routine session's last planned
+  Home Assistant is still connected. Many players keep the music's `media_content_id` during an announcement: there
+  the check finds the music and sends nothing, which is safe (the file ends by itself at Alarm stops after; only a tap
+  can't cut it short). A play_media answered after the 10 s drop (the request can't be cancelled) gets media_stop at
+  once, by the same check. No server address on the board: nothing is sent, the row says Not paired. Once per rest (its set and end); never after a routine session's last planned
   set (no set comes next; the alert wake still ends that rest; a session without
   a routine keeps naming the exercise's next set), never for a rest cut short by the next set, an undo or the
   session's end, one

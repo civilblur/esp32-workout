@@ -231,7 +231,8 @@ pub async fn rest_alarm_test(
         }
     })?;
     require_session(&state.store.lock(), &auth, state.clock.now_ms())?;
-    if !state.ha.take_rest_alarm_test(state.clock.now_ms()) {
+    let taken_ms = state.clock.now_ms();
+    if !state.ha.take_rest_alarm_test(taken_ms) {
         return Err(ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
             "rate_limited",
@@ -243,11 +244,11 @@ pub async fn rest_alarm_test(
         crate::store::accounts::session_account(&store.lock(), &hash, clock.now_ms())
             .is_ok_and(|found| found.is_some())
     };
-    state
-        .ha_client
-        .call_while(call, alive)
-        .await
-        .map_err(call_error)?;
+    // A call Home Assistant didn't run gives its slot back (only a sound that may be playing holds the 3 s).
+    if let Err(e) = state.ha_client.call_while(call, alive).await {
+        state.ha.release_rest_alarm_test(taken_ms);
+        return Err(call_error(e));
+    }
     log::line("rest alarm test sent");
     Ok(StatusCode::NO_CONTENT)
 }

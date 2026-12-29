@@ -1232,16 +1232,19 @@ async fn a_rest_alarm_test_without_a_public_url_says_so() {
 #[tokio::test(start_paused = true)]
 async fn a_rest_alarm_test_while_logged_out_says_so() {
     let h = start(playing(), false).await;
-    let r = h
-        .rest_alarm_test(
-            json!({"entity_id": MP, "sound": "chime", "seconds": 5}),
-            "10.0.0.2",
-        )
-        .await;
-    assert_eq!(
-        (r.status, &r.json["error"]),
-        (409, &json!("ha_logged_out")),
-        "{}",
-        r.text
-    );
+    // Twice at once: one not run gives its 3 s back, so the second is not 429.
+    for _ in 0..2 {
+        let r = h
+            .rest_alarm_test(
+                json!({"entity_id": MP, "sound": "chime", "seconds": 5}),
+                "10.0.0.2",
+            )
+            .await;
+        assert_eq!(
+            (r.status, &r.json["error"]),
+            (409, &json!("ha_logged_out")),
+            "{}",
+            r.text
+        );
+    }
 }

@@ -107,9 +107,6 @@ pub struct RestAlarmTest {
     pub seconds: u32,
 }
 
-/// The sounds a test may play: fixed names, never the body's text.
-const SOUNDS: [&str; 4] = ["chime", "pulse", "bell", "triple_beep"];
-
 /// The Speaker rest alarm's play_media of the sound at `base_url` (`WORKOUTD_PUBLIC_URL`, checked at start by
 /// `config::parse_public_url`; never the request's Host), as the device sends it. The URL is built from the fixed
 /// sound name and the number, never from the body's text.
@@ -120,13 +117,10 @@ pub fn rest_alarm_test_call(
     if entity_domain(&test.entity_id) != Some("media_player") {
         return Err(ActionError::NotAllowed);
     }
-    let sound =
-        SOUNDS
-            .into_iter()
-            .find(|name| *name == test.sound)
-            .ok_or(ActionError::BadAction(
-                "sound is chime, pulse, bell or triple_beep",
-            ))?;
+    // A fixed name (`sounds::SOUND_NAMES`), never the body's text.
+    let sound = crate::sounds::sound_name(&test.sound).ok_or(ActionError::BadAction(
+        "sound is chime, pulse, bell or triple_beep",
+    ))?;
     if !(1..=crate::sounds::MAX_RING_S).contains(&test.seconds) {
         return Err(ActionError::BadAction("seconds is 1 to 30"));
     }

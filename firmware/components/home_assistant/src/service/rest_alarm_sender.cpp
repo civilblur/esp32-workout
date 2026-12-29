@@ -73,7 +73,13 @@ void RestAlarmSender::send(const HaSettings& settings, const RestAlarmCall& call
       std::move(path), std::move(body),
       [this, alive = std::weak_ptr<bool>(alive_), finish, is_open, kind, player_id,
        stop_s = call.stop_s](shared::Result<std::vector<uint8_t>> reply) {
-        if (alive.expired() || !*is_open) return;
+        if (alive.expired()) return;
+        // Dropped at kRestAlarmAnswerMs, but HaConnection can't cancel a request: a sound Home Assistant started late
+        // is stopped at once (a late alarm is useless), if the player still plays it.
+        if (!*is_open) {
+          if (reply && !player_id.empty()) stop_sound(player_id, "rest alarm: late, sound stopped");
+          return;
+        }
         if (!reply) {
           write_log("rest alarm: " + std::string(kind) + " not sent (" + std::string(shared::to_error_name(reply.error())) +
                     ")");
@@ -112,18 +118,20 @@ void RestAlarmSender::check_ring(std::shared_ptr<const std::string> player_id, u
         if (alive.expired() || generation != stop_generation_) return;
         const bool is_tapped = get_touch_idle_ms && get_touch_idle_ms() + kTapGraceMs < at_ms;
         const bool is_over = stop_ms > 0 && at_ms >= stop_ms;
-        if (is_tapped || is_over) return stop_sound(*player_id, is_tapped);
+        if (is_tapped || is_over) {
+          return stop_sound(*player_id, is_tapped ? "rest alarm: sound stopped by a tap" : "rest alarm: sound stopped");
+        }
         if (at_ms < ring_ms) check_ring(player_id, generation, at_ms + kRingCheckMs, stop_ms, ring_ms);
       });
 }
 
-void RestAlarmSender::stop_sound(const std::string& player_id, bool is_tapped) {
+void RestAlarmSender::stop_sound(const std::string& player_id, std::string_view line) {
   if (connection_.get_status() != HaStatus::connected) return;  // nothing waits for a connect
   const std::string content_id = get_player_content_id ? get_player_content_id() : std::string();
   if (!is_announcement_id(content_id)) return;  // over: the music (or nothing) plays, and is left alone
   std::string body = encode_entity_body(player_id);
   if (body.empty()) return;
-  write_log(is_tapped ? "rest alarm: sound stopped by a tap" : "rest alarm: sound stopped");
+  write_log(line);
   connection_.post_resource(std::string(kMediaStopPath), std::move(body), [](shared::Result<std::vector<uint8_t>>) {});
 }
 

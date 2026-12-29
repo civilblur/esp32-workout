@@ -230,11 +230,28 @@ TEST_CASE("rest_alarm: a send not answered within 10 s is dropped") {
   REQUIRE(results.size() == 1);
   CHECK(results[0].error() == shared::Error::timed_out);
   rig.content_id = kAnnounceId;
-  rig.answer(0);  // the late answer: dropped, no stop follows
+  rig.answer(0);  // the late answer: the sound started late, so it is stopped at once
+  REQUIRE(rig.connection.posts.size() == 2);
+  CHECK(rig.connection.posts[1].path == home_assistant::kMediaStopPath);
   rig.scheduler.advance_ms(60'000);
   CHECK(results.size() == 1);
-  CHECK(rig.connection.posts.size() == 1);
-  CHECK(rig.log == std::vector<std::string>{"rest alarm: dropped, no answer in 10 s"});
+  CHECK(rig.connection.posts.size() == 2);  // and no other stop follows
+  CHECK(rig.log ==
+        std::vector<std::string>{"rest alarm: dropped, no answer in 10 s", "rest alarm: late, sound stopped"});
+}
+
+TEST_CASE("rest_alarm: a late answer leaves the music alone, and a late refusal does nothing") {
+  Rig rig;
+  rig.sender.send_test(make_settings(HaRestAlarm::speaker), make_call(10), {});
+  rig.scheduler.advance_ms(home_assistant::kRestAlarmAnswerMs);
+  rig.content_id = "spotify:track:4uLU6hMCjMI75M1A2tKUQC";  // the player kept the music's id
+  rig.answer(0);
+  rig.sender.send_test(make_settings(HaRestAlarm::speaker), make_call(10), {});
+  rig.scheduler.advance_ms(home_assistant::kRestAlarmAnswerMs);
+  rig.content_id = kAnnounceId;
+  rig.answer(1, std::unexpected(shared::Error::remote_rejected));
+  rig.scheduler.advance_ms(60'000);
+  CHECK(rig.connection.posts.size() == 2);  // no media_stop
 }
 
 TEST_CASE("rest_alarm: the speaker's media_stop follows Alarm stops after") {

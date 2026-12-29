@@ -9,10 +9,13 @@
 //   it), media_content_type music, announce true (a player that can pauses its music and resumes it). The file rings
 //   for Alarm stops after and ends by itself; after stop_s (0: Never, no stop), or at a tap on the board while it rings
 //   (get_touch_idle_ms), media_player.media_stop goes too, only if the player still plays the sound
-//   (get_player_content_id says so) and Home Assistant is still connected.
+//   (get_player_content_id says so) and Home Assistant is still connected. Many players keep the music's
+//   media_content_id during an announcement: then nothing is stopped, which is safe (the file ends by itself).
 // Once per rest (its key), never for a rest that ran out longer than kRestAlarmLateMs ago (a screen opened late),
 // nothing while Home Assistant is not connected or a target is missing, and nothing later: no queue, no retry. A
-// send not answered within kRestAlarmAnswerMs is dropped (timed_out). Nothing here logs the notify action, an entity,
+// send not answered within kRestAlarmAnswerMs is dropped (timed_out). HaConnection can't cancel the request, so Home
+// Assistant may still run it later: a Speaker answer that comes after the drop sends media_stop at once (if the
+// player still plays the sound), and a Notify one is a phone push that can't be taken back. Nothing here logs the notify action, an entity,
 // the message, the server's address, a token or a network name. Main loop only; callbacks after it is freed do
 // nothing.
 #include <cstdint>
@@ -65,7 +68,7 @@ class RestAlarmSender {
   void post_stop(std::string player_id, int32_t stop_s);
   void check_ring(std::shared_ptr<const std::string> player_id, uint32_t generation, int64_t at_ms, int64_t stop_ms,
                   int64_t ring_ms);
-  void stop_sound(const std::string& player_id, bool is_tapped);
+  void stop_sound(const std::string& player_id, std::string_view line);
   void write_log(std::string_view line) const;
 
   HaConnection& connection_;

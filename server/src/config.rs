@@ -88,7 +88,8 @@ impl Config {
 }
 
 /// `WORKOUTD_PUBLIC_URL` as `scheme://host[:port]`: http or https, a host a media player on the network can fetch
-/// from (not loopback, not unspecified, IPv4-mapped ones included; not `localhost`), nothing after it but one `/`.
+/// from (not loopback, not unspecified, IPv4-mapped ones included, nothing in IPv6's `::/96`; not `localhost`, with or
+/// without a trailing `.`), nothing after it but one `/`.
 pub fn parse_public_url(text: &str) -> Result<String, String> {
     use std::net::IpAddr;
     let url = reqwest::Url::parse(text.trim()).map_err(|_| "not a URL".to_string())?;
@@ -105,15 +106,18 @@ pub fn parse_public_url(text: &str) -> Result<String, String> {
     let bare = host.trim_start_matches('[').trim_end_matches(']');
     match bare.parse::<IpAddr>() {
         Ok(ip) => {
+            // `::/96` (the old IPv4-compatible `::a.b.c.d`, `::` and `::1` among them): no address to fetch from.
+            let compatible =
+                matches!(ip, IpAddr::V6(v6) if v6.segments()[..6].iter().all(|s| *s == 0));
             let ip = ip.to_canonical();
-            if ip.is_loopback() || ip.is_unspecified() {
+            if compatible || ip.is_loopback() || ip.is_unspecified() {
                 return Err(
                     "a media player can't fetch from a loopback or unspecified address".into(),
                 );
             }
         }
         Err(_) => {
-            let name = bare.to_ascii_lowercase();
+            let name = bare.strip_suffix('.').unwrap_or(bare).to_ascii_lowercase();
             if name == "localhost" || name.ends_with(".localhost") {
                 return Err("a media player can't fetch from localhost".into());
             }
@@ -152,6 +156,11 @@ mod tests {
             "http://[::ffff:127.0.0.1]:8787",
             "http://0.0.0.0:8787",
             "http://[::]:8787",
+            "http://[::127.0.0.1]:8787",
+            "http://[::7f00:1]",
+            "http://[::c0a8:8b2]:8787",
+            "http://localhost.:8787",
+            "http://app.localhost.",
             "http://user:pw@192.168.8.178",
             "http://192.168.8.178/x",
             "http://192.168.8.178/?a=1",

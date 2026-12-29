@@ -238,6 +238,14 @@ impl HaState {
         true
     }
 
+    /// A test taken at `taken_ms` that Home Assistant didn't run: its 3 s go back, so TRY AGAIN can ask at once.
+    pub fn release_rest_alarm_test(&self, taken_ms: i64) {
+        let mut last = lock(&self.rest_alarm_test_at_ms);
+        if *last == Some(taken_ms) {
+            *last = None;
+        }
+    }
+
     /// Tests only: the fake Home Assistant listens on 127.0.0.1, so loopback is allowed (and nothing else of
     /// `address.rs`'s refused list). Only the test helpers call this; `main` doesn't, and no setting or env var leads
     /// here.
