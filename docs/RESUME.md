@@ -1,7 +1,6 @@
 # Resume point
 
-Updated 2026-12-29: all plans are merged. The live server is f1093b42 (pushed); the board is flashed with 2156dc7. Main
-(11e56f1c) is ahead of both.
+Updated 2026-12-29: all plans are merged and pushed. The live server and the board both run 11e56f1c.
 
 ## For the owner
 
@@ -14,13 +13,9 @@ Updated 2026-12-29: all plans are merged. The live server is f1093b42 (pushed); 
 - The Home Assistant rest alarm's Speaker plays the rest alarm sound you picked (no voice).
 - SEND TEST plays it on the speaker, from the board and the web (`WORKOUTD_PUBLIC_URL` is now set in `server/.env`).
 - Board: Settings → SCREEN → Screen rotation (0°, 90°, 180°, 270°).
-
-### Merged, not yet on the server or the board
-
-Next: a final check, then deploy and flash.
-
-- The reminder takeover: the reminder fills the board's screen until DISMISS. No Home Assistant notice, no sound. It
-  waits for the sleep hours and a running session to end; in an empty room the screen stays dark until someone comes in.
+- Board and server: the reminder takeover. The reminder fills the board's screen until DISMISS. No Home Assistant
+  notice, no sound. It waits for the sleep hours and a running session to end; in an empty room the screen stays dark
+  until someone comes in.
 - ALARM STOPS AFTER offers 5, 10 and 30 s only (Never is gone).
 - Home Assistant has four media choices: Media player, Playback control, Volume control and Alarm speaker. An empty one
   uses the media player.
@@ -75,7 +70,7 @@ plates slide on and off in 300 ms).
 👉 Secrets check on the serial log: grep 3 (the password you typed) is still not run
 (`docs/features/home_assistant.md` → "The serial check for secrets").
 
-After the next deploy and flash:
+Also now (deployed and flashed 11e56f1c):
 
 👉 Reminder takeover, on a reminder or heads-up day: it shows after the sleep hours (at once with the schedule off);
 DISMISS keeps HOME's notice; a restart the same day shows no takeover; an empty room stays dark; it never shows during a
