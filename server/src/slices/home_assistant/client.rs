@@ -79,12 +79,45 @@ pub enum HaEvent {
     },
 }
 
+/// The entities of a service call: one (sent as a string) or several (a list, GLOSSARY "Alarm speaker": the rest
+/// alarm test on every Alarm speaker in one call).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntityIds(pub Vec<String>);
+
+impl EntityIds {
+    /// `entity_id` as Home Assistant takes it: a string for one, a list for several.
+    pub fn to_json(&self) -> Value {
+        match self.0.as_slice() {
+            [one] => Value::String(one.clone()),
+            many => Value::Array(many.iter().cloned().map(Value::String).collect()),
+        }
+    }
+}
+
+impl From<&str> for EntityIds {
+    fn from(id: &str) -> Self {
+        EntityIds(vec![id.to_string()])
+    }
+}
+
+impl From<String> for EntityIds {
+    fn from(id: String) -> Self {
+        EntityIds(vec![id])
+    }
+}
+
+impl From<Vec<String>> for EntityIds {
+    fn from(ids: Vec<String>) -> Self {
+        EntityIds(ids)
+    }
+}
+
 /// A service call: `POST /api/services/<domain>/<service>` with `{"entity_id", ...data}`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ServiceCall {
     pub domain: String,
     pub service: String,
-    pub entity_id: String,
+    pub entity_id: EntityIds,
     /// An object (or null) merged after `entity_id`.
     pub data: Value,
 }

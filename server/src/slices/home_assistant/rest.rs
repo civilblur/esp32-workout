@@ -24,7 +24,7 @@ pub fn service_request(call: &ServiceCall) -> Result<(String, Value), HaCallErro
         });
     }
     let mut body = Map::new();
-    body.insert("entity_id".into(), Value::String(call.entity_id.clone()));
+    body.insert("entity_id".into(), call.entity_id.to_json());
     match &call.data {
         Value::Object(data) => {
             for (k, v) in data.iter().filter(|(k, _)| *k != "entity_id") {

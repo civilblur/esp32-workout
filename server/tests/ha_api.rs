@@ -24,7 +24,8 @@ use workoutd::api::router;
 use workoutd::ids::seed_id;
 use workoutd::slices::home_assistant::HaState;
 use workoutd::slices::home_assistant::actions::{
-    ActionError, RestAlarmTest, WebAction, rest_alarm_test_call, to_service_call,
+    ActionError, RestAlarmStop, RestAlarmTest, WebAction, rest_alarm_stop_call,
+    rest_alarm_test_call, to_service_call,
 };
 use workoutd::slices::home_assistant::client::{EntityStateJson, HaEvent, HaStatus, ServiceCall};
 use workoutd::slices::home_assistant::options::{OptionKind, filter_options};
@@ -151,6 +152,17 @@ impl Ha {
     async fn act(&self, body: Value) -> Resp {
         self.app
             .call("POST", "/api/v1/ha/actions", Some(body), &self.web())
+            .await
+    }
+
+    async fn rest_alarm_stop(&self, body: Value) -> Resp {
+        self.app
+            .call(
+                "POST",
+                "/api/v1/ha/rest-alarm-test/stop",
+                Some(body),
+                &self.web(),
+            )
             .await
     }
 
@@ -1100,7 +1112,8 @@ async fn options_for_a_web_session_that_ended_during_the_fetch_are_401() {
 #[test]
 fn the_rest_alarm_test_is_one_play_media_of_this_servers_sound() {
     let test = |entity_id: &str, sound: &str, seconds: u32| RestAlarmTest {
-        entity_id: entity_id.into(),
+        entity_ids: None,
+        entity_id: Some(entity_id.into()),
         sound: sound.into(),
         seconds,
     };
@@ -1138,6 +1151,139 @@ fn the_rest_alarm_test_is_one_play_media_of_this_servers_sound() {
             "{sound} {seconds}"
         );
     }
+}
+
+/// GLOSSARY "Alarm speaker": several, in one play_media naming them all; the list wins over an older single id.
+#[test]
+fn the_rest_alarm_test_names_every_alarm_speaker_in_one_call() {
+    let several = |ids: &[&str]| RestAlarmTest {
+        entity_ids: Some(ids.iter().map(|id| id.to_string()).collect()),
+        entity_id: Some("media_player.old".into()),
+        sound: "bell".into(),
+        seconds: 5,
+    };
+    let call = rest_alarm_test_call(&several(&[MP, "media_player.kitchen"]), PUBLIC_URL).unwrap();
+    assert_eq!(
+        call.entity_id.to_json(),
+        json!([MP, "media_player.kitchen"])
+    );
+    assert_eq!(
+        rest_alarm_test_call(&several(&[MP]), PUBLIC_URL)
+            .unwrap()
+            .entity_id
+            .to_json(),
+        json!(MP),
+        "one is sent as a string, as before"
+    );
+    let nine: Vec<String> = (0..9).map(|i| format!("media_player.s{i}")).collect();
+    let nine: Vec<&str> = nine.iter().map(String::as_str).collect();
+    for ids in [&[][..], &[MP, MP][..], &nine[..]] {
+        assert_eq!(
+            rest_alarm_test_call(&several(ids), PUBLIC_URL),
+            Err(ActionError::BadIds),
+            "{ids:?}"
+        );
+    }
+    assert_eq!(
+        rest_alarm_test_call(&several(&[MP, "light.x"]), PUBLIC_URL),
+        Err(ActionError::NotAllowed)
+    );
+    let none = RestAlarmTest {
+        entity_ids: None,
+        entity_id: None,
+        sound: "bell".into(),
+        seconds: 5,
+    };
+    assert_eq!(
+        rest_alarm_test_call(&none, PUBLIC_URL),
+        Err(ActionError::BadIds)
+    );
+    // STOP TEST: one media_stop on them all, nothing else.
+    let stop = |ids: &[&str]| RestAlarmStop {
+        entity_ids: ids.iter().map(|id| id.to_string()).collect(),
+    };
+    assert_eq!(
+        rest_alarm_stop_call(&stop(&[MP, "media_player.kitchen"])),
+        Ok(ServiceCall {
+            domain: "media_player".into(),
+            service: "media_stop".into(),
+            entity_id: vec![MP.to_string(), "media_player.kitchen".to_string()].into(),
+            data: Value::Null,
+        })
+    );
+    assert_eq!(
+        rest_alarm_stop_call(&stop(&["script.x"])),
+        Err(ActionError::NotAllowed)
+    );
+    assert_eq!(rest_alarm_stop_call(&stop(&[])), Err(ActionError::BadIds));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_rest_alarm_test_plays_on_several_speakers_and_stop_test_stops_them() {
+    let h = connected(playing()).await;
+    let ids = json!([MP, "media_player.kitchen"]);
+    let r = h
+        .rest_alarm_test(
+            json!({"entity_ids": ids, "sound": "chime", "seconds": 10}),
+            "10.0.0.2",
+        )
+        .await;
+    assert_eq!(r.status, 204, "{}", r.text);
+    // No rate limit on a stop: right after the test.
+    let r = h.rest_alarm_stop(json!({"entity_ids": ids})).await;
+    assert_eq!(r.status, 204, "{}", r.text);
+    assert_eq!(
+        h.service_calls(),
+        vec![
+            (
+                "/api/services/media_player/play_media".to_string(),
+                json!({
+                    "entity_id": ids,
+                    "media_content_id": "http://192.168.8.178:8787/api/v1/sounds/chime/10.wav",
+                    "media_content_type": "music",
+                    "announce": true,
+                })
+            ),
+            (
+                "/api/services/media_player/media_stop".to_string(),
+                json!({"entity_id": ids})
+            ),
+        ]
+    );
+    for (body, code) in [
+        (json!({"entity_ids": ["light.x"]}), "not_allowed"),
+        (json!({"entity_ids": []}), "bad_json"),
+        (json!({"entity_ids": [MP, MP]}), "bad_json"),
+        (json!({"entity_id": MP}), "bad_json"),
+    ] {
+        let r = h.rest_alarm_stop(body.clone()).await;
+        assert_eq!((r.status, &r.json["error"]), (422, &json!(code)), "{body}");
+    }
+    assert_eq!(h.service_calls().len(), 2, "a refused stop reaches nothing");
+    // A device token is not a web session.
+    let token = h.app.pair_with_cookie(&h.cookie, "Board").await;
+    let r = h
+        .app
+        .call(
+            "POST",
+            "/api/v1/ha/rest-alarm-test/stop",
+            Some(json!({"entity_ids": [MP]})),
+            &Auth::Bearer(token),
+        )
+        .await;
+    assert_eq!(r.status, 401);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rest_alarm_test_stop_while_logged_out_says_so() {
+    let h = start(playing(), false).await;
+    let r = h.rest_alarm_stop(json!({"entity_ids": [MP]})).await;
+    assert_eq!(
+        (r.status, &r.json["error"]),
+        (409, &json!("ha_logged_out")),
+        "{}",
+        r.text
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -1190,6 +1336,15 @@ async fn a_rest_alarm_test_that_cant_be_played_is_refused_before_home_assistant(
             "bad_action",
         ),
         (json!({"entity_id": MP, "sound": "bell"}), "bad_json"),
+        (json!({"sound": "bell", "seconds": 10}), "bad_json"),
+        (
+            json!({"entity_ids": [MP, MP], "sound": "bell", "seconds": 10}),
+            "bad_json",
+        ),
+        (
+            json!({"entity_ids": [MP, "light.x"], "sound": "bell", "seconds": 10}),
+            "not_allowed",
+        ),
     ] {
         let r = h.rest_alarm_test(body.clone(), "10.0.0.2").await;
         assert_eq!((r.status, &r.json["error"]), (422, &json!(code)), "{body}");

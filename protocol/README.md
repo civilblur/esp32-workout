@@ -392,8 +392,8 @@ Through the server's own login (above), for the web app's pickers and its media 
   one that ended meanwhile sends nothing and gets 401 `unauthorized`.
 - **Rest alarm test** (`POST /api/v1/ha/rest-alarm-test`, the web's SEND TEST; `entity_ids` the Alarm speakers, else
   the media player): `{"entity_ids": ["media_player.…", …],
-  "sound": "chime"|"pulse"|"bell"|"triple_beep", "seconds": 1–30}` (1 to 8 ids, none twice; an older body's single
-  `"entity_id"` is a list of one) becomes exactly one `media_player.play_media` naming them all (`entity_id` a list) with
+  "sound": "chime"|"pulse"|"bell"|"triple_beep", "seconds": 1–30}` (1 to 8 ids, none twice, else 422 `bad_json`; the
+  list wins, an older body's single `"entity_id"` is a list of one) becomes exactly one `media_player.play_media` naming them all (`entity_id` a list) with
   `media_content_id` `<WORKOUTD_PUBLIC_URL>/api/v1/sounds/<sound>/<seconds>.wav`, `media_content_type` `music`,
   `announce` true: the same call the device makes at a rest's end. The base is the server's own setting, checked at
   start (http or https, not loopback, unspecified or `localhost`, nothing after the port), never the request's
@@ -403,9 +403,9 @@ Through the server's own login (above), for the web app's pickers and its media 
 - **Rest alarm test stop** (`POST /api/v1/ha/rest-alarm-test/stop`, the web's STOP TEST; owner 2026-12-29: "Allow to
   also stop the send test while it is still running"): `{"entity_ids": ["media_player.…", …]}` (1 to 8, as the test's)
   becomes exactly one `media_player.media_stop` naming them all, whatever they play (the owner asked to stop). An id
-  not of the form above is 422 `not_allowed`; none, more than 8 or not a list 422 `bad_json`. No rate limit (a stop
+  not of the form above is 422 `not_allowed`; none, more than 8, one twice or not a list 422 `bad_json`. No rate limit (a stop
   is never louder). The session is checked again before the call.
-- **Codes** (all three routes): `ha_logged_out` (409: no Home Assistant login on the server), `ha_unreachable` (503: not
+- **Codes** (all four routes): `ha_logged_out` (409: no Home Assistant login on the server), `ha_unreachable` (503: not
   connected yet, Home Assistant away, or no answer within 10 s), `ha_refused` (502: Home Assistant answered with an
   error; `detail` is the HTTP status' short reason, never its body). A device token gets 401 `unauthorized`.
 
