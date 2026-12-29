@@ -11,6 +11,7 @@ pub mod options;
 pub mod rest;
 pub mod secret;
 pub mod session_file;
+pub mod store;
 pub mod url;
 pub mod ws;
 

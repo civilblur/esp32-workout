@@ -9,8 +9,8 @@ use crate::protocol::{
     ChangesResponse, Invalid, PULL_DEFAULT, PULL_MAX, PushRequest, PushResponse,
 };
 use crate::slices::devices::DeviceAuth;
+use crate::slices::home_assistant::store as ha_options;
 use crate::slices::records::PushError;
-use crate::store::ha_options;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;

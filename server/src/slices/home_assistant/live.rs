@@ -10,7 +10,7 @@
 //!   that; `ha_state` is at most `MAX_STATE_FRAME_BYTES` (1 KiB, the channel's other cap): string values are cut to
 //!   `MAX_TEXT_BYTES` on a character boundary, and shorter still in the rare case that is not enough.
 
-use crate::ha::client::{HaEvent, HaStatus};
+use crate::slices::home_assistant::client::{HaEvent, HaStatus};
 use serde_json::{Map, Value, json};
 use tokio::sync::broadcast::{self, error::RecvError};
 
@@ -169,7 +169,8 @@ mod tests {
     #[test]
     fn a_lagged_reader_gets_the_snapshot_then_only_newer_events() {
         use tokio::sync::broadcast::{self, error::TryRecvError};
-        let (tx, mut rx) = broadcast::channel(crate::ha::client::EVENTS_CAPACITY);
+        let (tx, mut rx) =
+            broadcast::channel(crate::slices::home_assistant::client::EVENTS_CAPACITY);
         let at = |n: i64| HaEvent::State {
             entity_id: "media_player.lr".into(),
             state: "playing".into(),

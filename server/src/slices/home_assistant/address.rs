@@ -280,7 +280,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_http_client_resolves_through_the_check() {
-        let client = crate::ha::login::http_client(AddressPolicy::default());
+        let client = crate::slices::home_assistant::login::http_client(AddressPolicy::default());
         // Nothing listens there; the refusal comes before any connect.
         let e = client
             .get("http://localhost:9/api/states")

@@ -7,11 +7,11 @@ use workoutd::api::{AppState, router};
 use workoutd::clock::SystemClock;
 use workoutd::config::Config;
 use workoutd::day::Day;
-use workoutd::ha::HaState;
 use workoutd::slices::db::StoreError;
 use workoutd::slices::db::backup::{
     Backup, backup_if_changed, private_files, private_or_safe_dir, prune,
 };
+use workoutd::slices::home_assistant::HaState;
 use workoutd::store::Store;
 
 const BACKUP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -33,7 +33,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     umask(0o077);
     let config = Config::from_env()?;
     if let Some(line) = &config.ha_login_incomplete {
-        workoutd::ha::log::line(line);
+        workoutd::slices::home_assistant::log::line(line);
     }
     if let Some(line) = &config.public_url_refused {
         eprintln!("{line}");

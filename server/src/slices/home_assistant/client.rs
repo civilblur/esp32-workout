@@ -15,11 +15,11 @@
 //! - Every log line goes through `ha::log`, without a token or a URL.
 
 use crate::clock::Clock;
-use crate::ha::login::{self, REQUEST_TIMEOUT, RefreshError};
-use crate::ha::rest;
-use crate::ha::session_file::HaSessionFile;
-use crate::ha::ws::{self, Incoming, Live, OpenError};
-use crate::ha::{HaState, Stored, env_retry_delay, log};
+use crate::slices::home_assistant::login::{self, REQUEST_TIMEOUT, RefreshError};
+use crate::slices::home_assistant::rest;
+use crate::slices::home_assistant::session_file::HaSessionFile;
+use crate::slices::home_assistant::ws::{self, Incoming, Live, OpenError};
+use crate::slices::home_assistant::{HaState, Stored, env_retry_delay, log};
 use crate::slices::records::Records;
 use futures_util::{FutureExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -31,7 +31,7 @@ use tokio::sync::{Notify, broadcast, mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep_until, timeout};
 use tokio_tungstenite::tungstenite::Message;
 
-pub use crate::ha::ws::{PING_EVERY, PONG_WITHIN};
+pub use crate::slices::home_assistant::ws::{PING_EVERY, PONG_WITHIN};
 
 /// The refresh goes this long before the access token expires.
 pub const REFRESH_MARGIN_MS: i64 = 60_000;

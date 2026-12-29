@@ -10,7 +10,7 @@
 //!   `media_player.play_media` of this server's own rest alarm sound (`/api/v1/sounds/…`) and nothing else, as an
 //!   announcement.
 
-use crate::ha::client::{ServiceCall, entity_domain};
+use crate::slices::home_assistant::client::{ServiceCall, entity_domain};
 use serde::Deserialize;
 use serde_json::{Value, json};
 

@@ -1,12 +1,12 @@
 //! Home Assistant's login flow (`/auth/login_flow`), the two-factor code and the code exchange (`/auth/token`), by
 //! the rules of NERV OS's `home_assistant/model/login_flow` and `HaService` (ported, not copied), plus revocation.
 
-use crate::ha::address::{AddressPolicy, CheckedResolver, is_not_allowed};
-use crate::ha::log;
-use crate::ha::rest::{Capped, read_capped};
-use crate::ha::secret::Secret;
-use crate::ha::session_file::{HaSessionFile, MadeBy};
-use crate::ha::url::{HaUrlError, normalize_ha_url_for};
+use crate::slices::home_assistant::address::{AddressPolicy, CheckedResolver, is_not_allowed};
+use crate::slices::home_assistant::log;
+use crate::slices::home_assistant::rest::{Capped, read_capped};
+use crate::slices::home_assistant::secret::Secret;
+use crate::slices::home_assistant::session_file::{HaSessionFile, MadeBy};
+use crate::slices::home_assistant::url::{HaUrlError, normalize_ha_url_for};
 use axum::http::StatusCode;
 use reqwest::Client;
 use serde_json::{Value, json};

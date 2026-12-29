@@ -3,6 +3,7 @@
 pub mod accounts;
 pub mod db;
 pub mod devices;
+pub mod home_assistant;
 pub mod pictures;
 pub mod records;
 pub mod sounds;

@@ -1,10 +1,10 @@
 use crate::api::error::ApiError;
 use crate::clock::Clock;
-use crate::ha::HaState;
-use crate::ha::client::HaHandle;
 use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES, MAX_PICTURE_BYTES};
 use crate::slices::accounts::Accounts;
 use crate::slices::devices::Devices;
+use crate::slices::home_assistant::HaState;
+use crate::slices::home_assistant::client::HaHandle;
 use crate::slices::pictures::Pictures;
 use crate::slices::records::Records;
 use crate::slices::stats::Stats;
@@ -101,7 +101,11 @@ impl AppState {
     /// Starts the Home Assistant connection task (once): it connects now when there is a session file, and after
     /// every login. Needs a tokio runtime.
     pub fn start_ha(&self) {
-        crate::ha::client::spawn(self.ha.clone(), self.records.clone(), self.clock.clone());
+        crate::slices::home_assistant::client::spawn(
+            self.ha.clone(),
+            self.records.clone(),
+            self.clock.clone(),
+        );
     }
 }
 

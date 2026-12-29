@@ -1,5 +1,3 @@
-//! The tables still to move into their slices (plan 1 Tasks 6–9).
-
-pub mod ha_options;
+//! Legacy path of the store until plan 1 Task 10.
 
 pub use crate::slices::db::{SCHEMA_VERSION, Store};

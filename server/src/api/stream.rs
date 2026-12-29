@@ -5,9 +5,9 @@
 use super::AppState;
 use crate::api::auth::AnyAuth;
 use crate::api::error::ApiError;
-use crate::ha::client::HaEvent;
-use crate::ha::live;
 use crate::slices::db::Credential;
+use crate::slices::home_assistant::client::HaEvent;
+use crate::slices::home_assistant::live;
 use crate::slices::streams::{OpenError, Owner, Place};
 use axum::extract::State;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;

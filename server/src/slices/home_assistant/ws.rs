@@ -2,12 +2,12 @@
 //! messages, opening and authenticating a socket, and one live socket's subscription and ping state. The access token
 //! travels only in the `auth` message, never in the URL. The connection task (`client.rs`) decides what to do.
 
-use crate::ha::address::{self, AddressPolicy, ResolveError, literal_ip};
-use crate::ha::entities::EntityTable;
-use crate::ha::log;
-use crate::ha::login::REQUEST_TIMEOUT;
-use crate::ha::secret::Secret;
-use crate::ha::session_file::HaSessionFile;
+use crate::slices::home_assistant::address::{self, AddressPolicy, ResolveError, literal_ip};
+use crate::slices::home_assistant::entities::EntityTable;
+use crate::slices::home_assistant::log;
+use crate::slices::home_assistant::login::REQUEST_TIMEOUT;
+use crate::slices::home_assistant::secret::Secret;
+use crate::slices::home_assistant::session_file::HaSessionFile;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use std::net::SocketAddr;

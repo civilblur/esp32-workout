@@ -6,16 +6,16 @@ use super::AppState;
 use super::extract::{JsonBody, QueryParams};
 use crate::api::auth::require_session;
 use crate::api::error::ApiError;
-use crate::ha::actions::{
-    ActionError, RestAlarmTest, WebAction, rest_alarm_test_call, to_service_call,
-};
-use crate::ha::client::HaCallError;
-use crate::ha::login::HaError;
-use crate::ha::options::{OptionKind, OptionsReply};
-use crate::ha::secret::Secret;
-use crate::ha::{Retry, WebSession, log};
 use crate::slices::accounts::{SessionHash, WebSession as Web};
 use crate::slices::db::{Credential, Reader};
+use crate::slices::home_assistant::actions::{
+    ActionError, RestAlarmTest, WebAction, rest_alarm_test_call, to_service_call,
+};
+use crate::slices::home_assistant::client::HaCallError;
+use crate::slices::home_assistant::login::HaError;
+use crate::slices::home_assistant::options::{OptionKind, OptionsReply};
+use crate::slices::home_assistant::secret::Secret;
+use crate::slices::home_assistant::{Retry, WebSession, log};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;

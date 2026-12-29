@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
-use workoutd::ha::secret::Secret;
-use workoutd::ha::session_file::{self, HaSessionFile, MadeBy};
-use workoutd::ha::{HaEnvLogin, HaState, LOGIN_FLOW_MS, env_retry_delay};
+use workoutd::slices::home_assistant::secret::Secret;
+use workoutd::slices::home_assistant::session_file::{self, HaSessionFile, MadeBy};
+use workoutd::slices::home_assistant::{HaEnvLogin, HaState, LOGIN_FLOW_MS, env_retry_delay};
 
 struct Ha {
     app: TestApp,
@@ -600,7 +600,7 @@ async fn an_erase_that_fails_is_erase_failed() {
 
 #[tokio::test]
 async fn no_token_in_logs_or_errors() {
-    workoutd::ha::log::capture_start();
+    workoutd::slices::home_assistant::log::capture_start();
     let mut bodies = Vec::new();
 
     let ha = setup(Script::default()).await;
@@ -658,7 +658,7 @@ async fn no_token_in_logs_or_errors() {
     bodies.push(env.retry().await.text);
     bodies.push(env.status().await.to_string());
 
-    let logs = workoutd::ha::log::captured();
+    let logs = workoutd::slices::home_assistant::log::captured();
     assert!(!logs.is_empty(), "the login logs something");
     // R31: `docker compose logs workoutd | grep -i -E 'token|password'` prints nothing.
     for line in &logs {

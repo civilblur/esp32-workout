@@ -3,9 +3,9 @@
 //! "a 401: one refresh, then one retry"; this file builds the requests, reads the replies and maps the errors to
 //! `HaCallError`, which never carries a reply body.
 
-use crate::ha::client::{HaCallError, ServiceCall};
-use crate::ha::log;
-use crate::ha::session_file::HaSessionFile;
+use crate::slices::home_assistant::client::{HaCallError, ServiceCall};
+use crate::slices::home_assistant::log;
+use crate::slices::home_assistant::session_file::HaSessionFile;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
@@ -138,7 +138,7 @@ fn refused(status: reqwest::StatusCode) -> HaCallError {
 /// is refused before it is sent (`status` 0). Logged as a kind only (no URL, no address).
 fn call_error(e: reqwest::Error) -> HaCallError {
     let e = e.without_url();
-    if crate::ha::address::is_not_allowed(&e) {
+    if crate::slices::home_assistant::address::is_not_allowed(&e) {
         log::line("request refused: address not allowed");
         return HaCallError::Refused {
             status: 0,

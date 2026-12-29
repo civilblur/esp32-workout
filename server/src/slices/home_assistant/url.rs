@@ -1,6 +1,6 @@
 //! What was typed → the Home Assistant URL, by the firmware's rules (`home_assistant/model/ha_url.h`).
 
-use crate::ha::address::{AddressPolicy, literal_ip};
+use crate::slices::home_assistant::address::{AddressPolicy, literal_ip};
 
 const DEFAULT_PORT: &str = "8123";
 

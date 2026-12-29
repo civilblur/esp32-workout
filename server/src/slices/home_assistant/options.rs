@@ -4,10 +4,10 @@
 //! fetched under (the connection's generation), so a logout or another login never sees the old login's lists.
 
 use crate::clock::Clock;
-use crate::ha::client::{
+use crate::slices::home_assistant::client::{
     EntityStateJson, HaCallError, HaHandle, HaStatus, ServiceDomainJson, entity_domain,
 };
-use crate::ha::login::REQUEST_TIMEOUT;
+use crate::slices::home_assistant::login::REQUEST_TIMEOUT;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashSet;

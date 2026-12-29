@@ -391,7 +391,7 @@ async fn ha_options_keep_the_latest() {
 async fn unparsable_ha_options_is_a_500() {
     let app = TestApp::new();
     let cookie = app.account_cookie().await;
-    workoutd::store::ha_options::put(&app.state.store.lock(), "{not json", T0).unwrap();
+    workoutd::slices::home_assistant::store::put(&app.state.store.lock(), "{not json", T0).unwrap();
     let r = app
         .call("GET", "/api/v1/ha-options", None, &Auth::Cookie(cookie))
         .await;

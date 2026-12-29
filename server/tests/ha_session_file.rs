@@ -4,13 +4,13 @@ use common::*;
 use std::collections::HashMap;
 use std::path::Path;
 use workoutd::config::Config;
-use workoutd::ha::address::AddressPolicy;
-use workoutd::ha::secret::Secret;
-use workoutd::ha::session_file::{HaSessionFile, MadeBy, erase, read, write};
-use workoutd::ha::url::{normalize_ha_url, normalize_ha_url_for};
-use workoutd::ha::{HaEnvLogin, StartupChoice, startup_choice};
 use workoutd::slices::db::StoreError;
 use workoutd::slices::db::backup::backup_once;
+use workoutd::slices::home_assistant::address::AddressPolicy;
+use workoutd::slices::home_assistant::secret::Secret;
+use workoutd::slices::home_assistant::session_file::{HaSessionFile, MadeBy, erase, read, write};
+use workoutd::slices::home_assistant::url::{normalize_ha_url, normalize_ha_url_for};
+use workoutd::slices::home_assistant::{HaEnvLogin, StartupChoice, startup_choice};
 use workoutd::store::Store;
 
 const PLANTED: &str = "planted-refresh-token-7f3a9c";

@@ -16,11 +16,13 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Notify, broadcast};
 use tokio::time::advance;
-use workoutd::ha::client::{HaCallError, HaEvent, HaStatus, ServiceCall, ServiceDomainJson};
-use workoutd::ha::secret::Secret;
-use workoutd::ha::session_file::{self, HaSessionFile, MadeBy};
-use workoutd::ha::{HaEnvLogin, HaState};
 use workoutd::ids::seed_id;
+use workoutd::slices::home_assistant::client::{
+    HaCallError, HaEvent, HaStatus, ServiceCall, ServiceDomainJson,
+};
+use workoutd::slices::home_assistant::secret::Secret;
+use workoutd::slices::home_assistant::session_file::{self, HaSessionFile, MadeBy};
+use workoutd::slices::home_assistant::{HaEnvLogin, HaState};
 
 const MP: &str = "media_player.kitchen";
 const MP2: &str = "media_player.office";
@@ -787,7 +789,7 @@ async fn rest_errors_are_logged_out_unreachable_and_timeout() {
 
 #[tokio::test(start_paused = true)]
 async fn no_token_in_logs_during_connect_and_refresh() {
-    workoutd::ha::log::capture_start();
+    workoutd::slices::home_assistant::log::capture_start();
     let mut script = playing();
     script.auth_invalid = 1;
     let mut c = start(Setup {
@@ -815,7 +817,7 @@ async fn no_token_in_logs_during_connect_and_refresh() {
     c.fake.drop_socket();
     c.wait_status(HaStatus::Unreachable).await;
 
-    let log = workoutd::ha::log::captured().join("\n");
+    let log = workoutd::slices::home_assistant::log::captured().join("\n");
     assert!(log.contains("connected"), "{log}");
     // R31: `docker compose logs workoutd | grep -i -E 'token|password'` prints nothing.
     let lower = log.to_lowercase();
@@ -939,7 +941,7 @@ async fn a_revoked_web_login_never_resends_an_env_login_the_settings_must_fix() 
 
 #[tokio::test(start_paused = true)]
 async fn a_media_player_id_that_is_not_one_is_never_subscribed_nor_logged() {
-    workoutd::ha::log::capture_start();
+    workoutd::slices::home_assistant::log::capture_start();
     for bad in [
         "media_player.a\nplanted-newline-7c1",
         "media_player.a\"planted-quote-q2",
@@ -982,7 +984,7 @@ async fn a_media_player_id_that_is_not_one_is_never_subscribed_nor_logged() {
         .await;
     assert_eq!(c.fake.ws().subscriptions, vec![vec![MP.to_string()]]);
 
-    let log = workoutd::ha::log::captured().join("\n");
+    let log = workoutd::slices::home_assistant::log::captured().join("\n");
     assert!(log.contains("media player id refused"), "{log}");
     let lower = log.to_lowercase();
     assert!(
@@ -1073,7 +1075,9 @@ async fn fetch_with_a_held_refresh(
     answer: RefreshAnswer,
 ) -> (
     Arc<Notify>,
-    tokio::task::JoinHandle<Result<Vec<workoutd::ha::client::EntityStateJson>, HaCallError>>,
+    tokio::task::JoinHandle<
+        Result<Vec<workoutd::slices::home_assistant::client::EntityStateJson>, HaCallError>,
+    >,
 ) {
     let gate = Arc::new(Notify::new());
     let g = gate.clone();
@@ -1259,7 +1263,7 @@ async fn replies_over_their_caps_are_refused() {
     // `/api/states` over 16 MiB: refused, not read whole.
     let mut script = playing();
     script.states = json!([{"entity_id": MP, "state": "on",
-        "attributes": {"padding": "p".repeat(workoutd::ha::rest::MAX_STATES_BYTES)}}]);
+        "attributes": {"padding": "p".repeat(workoutd::slices::home_assistant::rest::MAX_STATES_BYTES)}}]);
     let mut c = start(Setup {
         script,
         ..Setup::default()
@@ -1633,7 +1637,7 @@ async fn a_session_at_a_name_connects_to_its_checked_address() {
 }
 
 /// TRY AGAIN, straight to `HaState::retry` (its web session alive).
-async fn retry(c: &Conn) -> workoutd::ha::Retry {
+async fn retry(c: &Conn) -> workoutd::slices::home_assistant::Retry {
     let clock: Arc<dyn workoutd::clock::Clock> = c.app.clock.clone();
     within("TRY AGAIN", c.app.state.ha.retry(clock, || true)).await
 }
@@ -1675,7 +1679,10 @@ async fn try_again_ends_the_backoff_now_and_resets_it() {
     assert_eq!(c.fake.refresh_calls(), 4);
 
     // Connected: nothing to try.
-    assert_eq!(retry(&c).await, workoutd::ha::Retry::Nothing);
+    assert_eq!(
+        retry(&c).await,
+        workoutd::slices::home_assistant::Retry::Nothing
+    );
     settle().await;
     assert_eq!(c.connects(), 1);
 }
@@ -1699,7 +1706,10 @@ async fn env_refused() -> Conn {
 #[tokio::test(start_paused = true)]
 async fn a_second_try_again_within_5_s_waits_out_the_rest() {
     let c = env_refused().await;
-    assert_eq!(retry(&c).await, workoutd::ha::Retry::Tried);
+    assert_eq!(
+        retry(&c).await,
+        workoutd::slices::home_assistant::Retry::Tried
+    );
     assert_eq!(c.fake.calls_to("/auth/login_flow").len(), 2);
     let tries = || c.fake.calls_to("/auth/login_flow").len();
     let (second, ()) = tokio::join!(retry(&c), async {
@@ -1710,7 +1720,7 @@ async fn a_second_try_again_within_5_s_waits_out_the_rest() {
         assert_eq!(tries(), 2, "not before 5 s");
         advance(Duration::from_millis(1)).await;
     });
-    assert_eq!(second, workoutd::ha::Retry::Tried);
+    assert_eq!(second, workoutd::slices::home_assistant::Retry::Tried);
     assert_eq!(tries(), 3);
 }
 
@@ -1757,7 +1767,7 @@ async fn try_again_while_the_env_login_runs_starts_nothing_more() {
         settle().await;
         gate.notify_one();
     });
-    assert_eq!(asked, workoutd::ha::Retry::Running);
+    assert_eq!(asked, workoutd::slices::home_assistant::Retry::Running);
     within("the env login", env).await.unwrap();
     assert_eq!(c.fake.calls_to("/auth/login_flow").len(), 1);
     assert!(c.file().is_some());
@@ -1776,7 +1786,10 @@ async fn try_again_waits_for_its_own_attempt_not_one_that_ended_during_its_wait(
     c.wait_status(HaStatus::Unreachable).await;
     settle().await;
     // The first TRY AGAIN at T: one try, then the backoff from 1 s.
-    assert_eq!(retry(&c).await, workoutd::ha::Retry::Tried);
+    assert_eq!(
+        retry(&c).await,
+        workoutd::slices::home_assistant::Retry::Tried
+    );
     assert_eq!(c.fake.refresh_calls(), 2);
     let done = std::sync::atomic::AtomicBool::new(false);
     let gate = Arc::new(Notify::new());
@@ -1814,6 +1827,6 @@ async fn try_again_waits_for_its_own_attempt_not_one_that_ended_during_its_wait(
             gate.notify_one();
         }
     );
-    assert_eq!(second, workoutd::ha::Retry::Tried);
+    assert_eq!(second, workoutd::slices::home_assistant::Retry::Tried);
     assert!(done.load(std::sync::atomic::Ordering::SeqCst));
 }
