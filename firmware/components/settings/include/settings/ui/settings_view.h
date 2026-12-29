@@ -79,7 +79,7 @@ struct HaValues {
   std::string notify;           // the notify action's name, or None
   std::string music_player;     // the media player's name, or None
   std::string trigger_buttons;  // None yet, 1 button, {0} buttons
-  std::string rest_alarm;       // Off, Notify, Speaker, or what is missing (No server, …)
+  std::string rest_alarm;       // Off, Notify, Speaker, or what is missing (Not paired, …)
   bool is_rest_alarm_warn = false;  // rest_alarm says what is missing
   bool has_failed = false;      // a Notify action or Media player pick was refused: the section's not-saved line
 };

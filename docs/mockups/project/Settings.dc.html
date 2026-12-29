@@ -91,10 +91,10 @@ class Component extends DCLogic {
     // With a reference light the Brightness row reads Follows light; with no presence sensor, Presence sensor reads Off.
     const followsNoSensor = (this.props.ha ?? 'connected') === 'light follow, no sensor';
     // Rest alarm on Home Assistant: Off, Notify or Speaker (dim); with a target missing, what is missing in warn
-    // (No Media player, No sound, No server, No Notify action; Speaker missing more: in that order). No sound: the
-    // web's REST ALARM is Off; No server: the board has no server address (the player fetches the sound there).
+    // (No Media player, No sound, Not paired, No Notify action; Speaker missing more: in that order). No sound: the
+    // web's REST ALARM is Off; Not paired: the board has no server address (the player fetches the sound there).
     const noServer = (this.props.ha ?? 'connected') === 'rest alarm, no server';
-    const restAlarm = link('Rest alarm on Home Assistant', noServer ? 'No server' : 'Speaker', 'Change the rest alarm on Home Assistant, now ' + (noServer ? 'Speaker, no server' : 'Speaker'));
+    const restAlarm = link('Rest alarm on Home Assistant', noServer ? 'Not paired' : 'Speaker', 'Change the rest alarm on Home Assistant, now ' + (noServer ? 'Speaker, not paired' : 'Speaker'));
     restAlarm.color = noServer ? c.warn : c.dim;
     const sections = [
       { label: 'TRAINING', rows: [

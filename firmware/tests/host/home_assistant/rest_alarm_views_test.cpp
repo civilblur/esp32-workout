@@ -56,7 +56,7 @@ TEST_CASE("rest_alarm_views: the row says the choice, or what is missing in warn
   CHECK(row(make_settings(HaRestAlarm::speaker)).text == "Speaker");
   CHECK_FALSE(row(make_settings(HaRestAlarm::speaker)).is_warn);
   HaSettings settings = make_settings(HaRestAlarm::speaker);
-  CHECK(row(settings, false).text == "No server");
+  CHECK(row(settings, false).text == "Not paired");
   CHECK(row(settings, false).is_warn);
   CHECK(row(settings, false, "off").text == "No sound");
   CHECK(row(settings, false, "off").is_warn);
@@ -80,7 +80,7 @@ TEST_CASE("rest_alarm_views: speaker") {
   CHECK(view.has_message);
   CHECK(view.message_label == "Sound");
   CHECK(view.message ==
-        "Chime for 10 s. The sound is picked in the web app's REST ALARM, the length here under Alarm stops after.");
+        "Chime, 10 s");
   CHECK(view.has_test);
   CHECK(view.test_action == "Send test");
   CHECK(view.test_result.empty());
@@ -94,17 +94,17 @@ TEST_CASE("rest_alarm_views: speaker's sound names the record's sound and its ri
                      shared::Error::remote_rejected, std::move(rest_alarm), true, stop_s)
         .message;
   };
-  CHECK(sound("triple_beep", 5).starts_with("Triple beep for 5 s. "));
-  CHECK(sound("bell", 30).starts_with("Bell for 30 s. "));
-  CHECK(sound("pulse", 0).starts_with("Pulse for 30 s. "));  // Never: the file's 30 s
-  CHECK(sound("", 10).starts_with("Chime for 10 s. "));      // absent: Chime, as the web reads it
+  CHECK(sound("triple_beep", 5) == "Triple beep, 5 s");
+  CHECK(sound("bell", 30) == "Bell, 30 s");
+  CHECK(sound("pulse", 0) == "Pulse, 30 s");  // Never: the file's 30 s
+  CHECK(sound("", 10) == "Chime, 10 s");      // absent: Chime, as the web reads it
 }
 
 TEST_CASE("rest_alarm_views: speaker without a player, a sound or a server") {
   HaSettings settings = make_settings(HaRestAlarm::speaker);
   settings.media_player.reset();
   RestAlarmView view = make_view(settings);
-  CHECK(view.line == "Pick a Media player in Settings first. Nothing is sent without one.");
+  CHECK(view.line == "Pick a Media player first. Nothing is sent without one.");
   CHECK(view.is_line_warn);
   CHECK(view.pick_action == "Pick media player");
   CHECK_FALSE(view.has_message);
@@ -118,7 +118,7 @@ TEST_CASE("rest_alarm_views: speaker without a player, a sound or a server") {
   CHECK_FALSE(view.has_test);
   view = make_view(make_settings(HaRestAlarm::speaker), HaStatus::connected, RestAlarmTest::idle,
                    shared::Error::remote_rejected, "chime", false);
-  CHECK(view.line == "Pair with the server in Settings first. Nothing is played without it.");
+  CHECK(view.line == "Pair with the server first. Nothing is played without it.");
   CHECK(view.is_line_warn);
   CHECK(view.pick_action == "Pair with server");
   CHECK_FALSE(view.has_message);
@@ -135,7 +135,7 @@ TEST_CASE("rest_alarm_views: notify, and without an action") {
   CHECK(view.message == kMessage);
   settings.notify_action.reset();
   view = make_view(settings);
-  CHECK(view.line == "Pick a Notify action in Settings first. Nothing is sent without one.");
+  CHECK(view.line == "Pick a Notify action first. Nothing is sent without one.");
   CHECK(view.is_line_warn);
   CHECK(view.pick_action == "Pick notify action");
   CHECK_FALSE(view.has_message);

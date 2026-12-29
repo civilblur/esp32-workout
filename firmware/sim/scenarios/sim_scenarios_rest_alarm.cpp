@@ -2,7 +2,7 @@
 // Home Assistant (RestAlarm.dc.html) and the alarm at a rest's end, in the real app on the demo Home Assistant
 // (logged in and paired unless said; the web's REST ALARM as the seed has it: Chime):
 //   settings.alarm_stops_after        TRAINING's stepper: 10 s, + to 30 s and Never, stored in the settings record
-//   settings.rest_alarm_row           HOME ASSISTANT's row: Speaker with no server says No server in warn
+//   settings.rest_alarm_row           HOME ASSISTANT's row: Speaker with no server says Not paired in warn
 //   rest_alarm.speaker                `speaker`: SPEAKER, Played on Living room speaker…, SOUND Chime for 10 s, SEND TEST
 //   rest_alarm.speaker_no_sound       `speaker, no sound`: the web's REST ALARM Off: the warn line, no SEND TEST
 //   rest_alarm.speaker_no_server      `speaker, no server`: the warn line and PAIR WITH SERVER
@@ -195,14 +195,14 @@ void open_rest_alarm_row() {
   start({.is_paired = false});
   open_ha_section();
   expect_text("Rest alarm on Home Assistant");
-  expect_text("No server");
+  expect_text("Not paired");
   check_tab("settings rest alarm row");
 }
 
 // ---- The page ----
 
 constexpr std::string_view kSoundLine =
-    "Chime for 10 s. The sound is picked in the web app's REST ALARM, the length here under Alarm stops after.";
+    "Chime, 10 s";
 
 void open_speaker() {
   open_page({});
@@ -225,7 +225,7 @@ void open_speaker_no_sound() {
 
 void open_speaker_no_server() {
   open_page({.is_paired = false});
-  expect_text("Pair with the server in Settings first. Nothing is played without it.");
+  expect_text("Pair with the server first. Nothing is played without it.");
   expect_no_text("Send test");
   expect_text("Pair with server");
   check_page("rest alarm no server");
@@ -240,7 +240,7 @@ void open_speaker_pair_with_server() {
 
 void open_speaker_no_player() {
   open_page({.choice = {.has_player = false}});
-  expect_text("Pick a Media player in Settings first. Nothing is sent without one.");
+  expect_text("Pick a Media player first. Nothing is sent without one.");
   expect_text("Pick media player");
   check_page("rest alarm no player");
 }
@@ -256,7 +256,7 @@ void open_notify() {
 
 void open_notify_no_action() {
   open_page({.choice = {.alarm = home_assistant::HaRestAlarm::notify, .has_notify = false}});
-  expect_text("Pick a Notify action in Settings first. Nothing is sent without one.");
+  expect_text("Pick a Notify action first. Nothing is sent without one.");
   expect_text("Pick notify action");
   check_page("rest alarm no action");
 }

@@ -52,7 +52,7 @@ button{cursor:pointer}
        purpose, the same record field MUSIC and the reminders use). No server (the board has no server address; the
        media player fetches the sound from the server): a warn line and PAIR WITH SERVER, which opens Settings ->
        Server. No sound: a warn line, no button (picked on the web).
-       SOUND (Speaker, shown while something can be sent): the sound, how long it rings, and where each is picked.
+       SOUND (Speaker, shown while something can be sent): the sound and how long it rings (`Chime, 10 s`; Never: 30 s).
        SEND TEST (shown with MESSAGE or SOUND, Home Assistant connected): sends the alarm now with the current choice;
        `Sending…` while it sends (the button off), then `Sent.` (Notify; dim) or, for Speaker, `Sent to <player>.
        Nothing heard? The speaker may not reach the server.` (dim: Home Assistant took it, but only the player
@@ -121,17 +121,17 @@ class Component extends DCLogic {
     const noSound = state === 'speaker, no sound';
     // The line under the choice: where it goes (dim), or what is missing (warn).
     const line = kind === 'OFF' ? { text: 'Nothing is sent to Home Assistant.', color: c.dim }
-      : noAction ? { text: 'Pick a Notify action in Settings first. Nothing is sent without one.', color: c.warn }
+      : noAction ? { text: 'Pick a Notify action first. Nothing is sent without one.', color: c.warn }
       : kind === 'NOTIFY' ? { text: 'Sent to Phone when a rest runs out.', color: c.dim }
-      : noPlayer ? { text: 'Pick a Media player in Settings first. Nothing is sent without one.', color: c.warn }
+      : noPlayer ? { text: 'Pick a Media player first. Nothing is sent without one.', color: c.warn }
       : noSound ? { text: "Pick a sound in the web app's REST ALARM first. Nothing is played without one.", color: c.warn }
-      : noServer ? { text: 'Pair with the server in Settings first. Nothing is played without it.', color: c.warn }
+      : noServer ? { text: 'Pair with the server first. Nothing is played without it.', color: c.warn }
       : { text: 'Played on Living room speaker when a rest runs out.', color: c.dim };
     // MESSAGE (Notify) or SOUND (Speaker) while something can be sent; SEND TEST with it while connected.
     const can = kind !== 'OFF' && !noAction && !noPlayer && !noServer && !noSound;
     const sends = !can ? null : kind === 'NOTIFY'
       ? { label: 'MESSAGE', text: 'Rest over. Shoulder press, set 2.' }
-      : { label: 'SOUND', text: "Chime for 10 s. The sound is picked in the web app's REST ALARM, the length here under Alarm stops after." };
+      : { label: 'SOUND', text: "Chime, 10 s" };
     const pick = noAction ? 'PICK NOTIFY ACTION' : noPlayer ? 'PICK MEDIA PLAYER' : noServer ? 'PAIR WITH SERVER' : '';
     const busy = state === 'sending';
     const test = can && !loggedOut && !unreachable ? {

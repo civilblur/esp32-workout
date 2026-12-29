@@ -18,7 +18,7 @@
 namespace home_assistant {
 
 // The row's value: Off, Notify or Speaker; with a target missing what is missing, in warn (No Media player, then No
-// sound, then No server). has_server: the board knows a server address; rest_alarm: the `settings` record's.
+// sound, then Not paired). has_server: the board knows a server address; rest_alarm: the `settings` record's.
 HaRowValue make_rest_alarm_row_value(const HaSettings& settings, bool has_server, std::string_view rest_alarm);
 
 // A sound's name on screen: Chime, Pulse, Bell, Triple beep.
