@@ -191,7 +191,8 @@ fn downgrade_from_3_keeps_every_record() {
             c.execute_batch(
                 "INSERT INTO accounts (username, password_hash, created_at_ms) VALUES ('owner', 'phc', 1); \
                  INSERT INTO devices (name, token_hash, created_at_ms) VALUES ('board', 'dev-hash', 1); \
-                 INSERT INTO mcp_tokens (name, token_hash, created_at_ms) VALUES ('Claude', 'mcp-hash', 1);",
+                 INSERT INTO mcp_tokens (name, account_id, account_stamp, token_hash, created_at_ms) \
+                 VALUES ('Claude', 1, 'stamp', 'mcp-hash', 1);",
             )
         })
         .unwrap();

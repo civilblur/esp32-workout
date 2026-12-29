@@ -148,3 +148,140 @@ async fn authenticate_marks_the_last_use() {
     access.authenticate(&made.token).unwrap().unwrap();
     assert_eq!(access.list().unwrap()[0].last_used_ms, Some(T0 + 5000));
 }
+
+/// A second account `guest` / `secret2`, logged in: its web session and cookie token.
+async fn guest(app: &TestApp, owner_cookie: &str) -> (WebSession, String) {
+    let r = app
+        .call(
+            "POST",
+            "/api/v1/accounts",
+            Some(serde_json::json!({"username": "guest", "password": "secret2"})),
+            &common::Auth::Cookie(owner_cookie.to_string()),
+        )
+        .await;
+    assert_eq!(r.status, 201, "{}", r.text);
+    let r = app
+        .call(
+            "POST",
+            "/api/v1/login",
+            Some(serde_json::json!({"username": "guest", "password": "secret2"})),
+            &common::Auth::None,
+        )
+        .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    let pair = common::cookie_pair(&r.headers);
+    let token = pair.trim_start_matches("sibyl_session=").to_string();
+    (web_session(&app.state.slices.accounts, &token), token)
+}
+
+#[tokio::test]
+async fn removing_an_account_ends_its_tokens() {
+    let (app, owner, owner_cookie) = app_with_session().await;
+    let access = &app.state.slices.mcp_access;
+    let (guest_who, _) = guest(&app, &owner_cookie).await;
+    let theirs = access.create(&guest_who, "guest's assistant").unwrap();
+    let mine = access.create(&owner, "mine").unwrap();
+    let auth = access.authenticate(&theirs.token).unwrap().unwrap();
+    app.state.slices.accounts.remove(&owner, "guest").unwrap();
+    assert!(access.authenticate(&theirs.token).unwrap().is_none());
+    let names: Vec<String> = access.list().unwrap().into_iter().map(|t| t.name).collect();
+    assert_eq!(names, ["mine"]);
+    assert!(access.authenticate(&mine.token).unwrap().is_some());
+    // The row went with the account (foreign key, cascade).
+    let rows: i64 = with_connection(&app.state.slices.db, |c| {
+        c.query_row("SELECT count(*) FROM mcp_tokens", [], |r| r.get(0))
+            .unwrap()
+    });
+    assert_eq!(rows, 1);
+    // A credential made before the removal is dead too, even when a new account takes the old id.
+    let late = app
+        .state
+        .slices
+        .accounts
+        .create(&owner, "late".into(), "secret9".into())
+        .await
+        .unwrap();
+    assert_eq!(late, "late");
+    assert!(!workoutd::slices::mcp_access::seams::is_live(access, &auth));
+}
+
+#[tokio::test]
+async fn a_password_change_ends_the_accounts_tokens() {
+    let (app, owner, owner_cookie) = app_with_session().await;
+    let access = &app.state.slices.mcp_access;
+    let (guest_who, guest_cookie) = guest(&app, &owner_cookie).await;
+    let theirs = access.create(&guest_who, "guest's").unwrap();
+    let mine = access.create(&owner, "mine").unwrap();
+    let r = app
+        .call(
+            "POST",
+            "/api/v1/password",
+            Some(serde_json::json!({"current_password": "secret2", "new_password": "secret3"})),
+            &common::Auth::Cookie(guest_cookie),
+        )
+        .await;
+    assert_eq!(r.status, 204, "{}", r.text);
+    // As the account's other web sessions end, so do its MCP tokens; another account's stay.
+    assert!(access.authenticate(&theirs.token).unwrap().is_none());
+    assert!(access.authenticate(&mine.token).unwrap().is_some());
+    let names: Vec<String> = access.list().unwrap().into_iter().map(|t| t.name).collect();
+    assert_eq!(names, ["mine"]);
+    // An ended token does not count against the 20.
+    for i in 0..19 {
+        access.create(&owner, &format!("t{i}")).unwrap();
+    }
+    assert_eq!(access.list().unwrap().len(), 20);
+}
+
+#[tokio::test]
+async fn the_list_names_who_made_each_token() {
+    let (app, owner, owner_cookie) = app_with_session().await;
+    let access = &app.state.slices.mcp_access;
+    let (guest_who, _) = guest(&app, &owner_cookie).await;
+    access.create(&owner, "a").unwrap();
+    access.create(&guest_who, "b").unwrap();
+    let by: Vec<(String, String)> = access
+        .list()
+        .unwrap()
+        .into_iter()
+        .map(|t| (t.name, t.created_by))
+        .collect();
+    assert_eq!(
+        by,
+        [
+            ("a".to_string(), "owner".to_string()),
+            ("b".into(), "guest".into())
+        ]
+    );
+}
+
+#[tokio::test]
+async fn without_foreign_keys_a_token_still_ends_with_its_account() {
+    let (app, owner, owner_cookie) = app_with_session().await;
+    let access = &app.state.slices.mcp_access;
+    let (guest_who, _) = guest(&app, &owner_cookie).await;
+    let theirs = access.create(&guest_who, "guest's").unwrap();
+    let auth = access.authenticate(&theirs.token).unwrap().unwrap();
+    // The server turns foreign keys on; this checks the owner's own check alone.
+    with_connection(&app.state.slices.db, |c| {
+        c.execute_batch("PRAGMA foreign_keys = OFF").unwrap()
+    });
+    app.state.slices.accounts.remove(&owner, "guest").unwrap();
+    let rows: i64 = with_connection(&app.state.slices.db, |c| {
+        c.query_row("SELECT count(*) FROM mcp_tokens", [], |r| r.get(0))
+            .unwrap()
+    });
+    assert_eq!(rows, 1, "the row stays without the cascade");
+    assert!(access.authenticate(&theirs.token).unwrap().is_none());
+    assert!(!workoutd::slices::mcp_access::seams::is_live(access, &auth));
+    // A new account given the removed one's id does not inherit the token.
+    app.state
+        .slices
+        .accounts
+        .create(&owner, "late".into(), "secret9".into())
+        .await
+        .unwrap();
+    assert!(access.authenticate(&theirs.token).unwrap().is_none());
+    assert!(!workoutd::slices::mcp_access::seams::is_live(access, &auth));
+    assert!(access.list().unwrap().is_empty());
+}

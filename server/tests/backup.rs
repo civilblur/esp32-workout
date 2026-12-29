@@ -362,9 +362,11 @@ mod devices {
 mod mcp_tokens {
     use rusqlite::{Connection, params};
 
+    /// Made by the first account (`store_with_everything` makes one).
     pub fn create(c: &Connection, name: &str, token_hash: &str, at: i64) -> i64 {
         c.execute(
-            "INSERT INTO mcp_tokens (name, token_hash, created_at_ms) VALUES (?1, ?2, ?3)",
+            "INSERT INTO mcp_tokens (name, account_id, account_stamp, token_hash, created_at_ms) \
+             VALUES (?1, (SELECT min(id) FROM accounts), 'stamp', ?2, ?3)",
             params![name, token_hash, at],
         )
         .unwrap();

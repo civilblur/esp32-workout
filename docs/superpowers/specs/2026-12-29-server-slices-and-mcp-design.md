@@ -136,7 +136,7 @@ returns the slice's own error enum; adapters map it (HTTP: `ApiError`; MCP: a to
 | `home_assistant` | `ha_options`, `<data>/home-assistant.json` | what `ha/` offers today (status, **login**, **code**, **logout**, retry, options, action, rest-alarm test, the connection task), plus **`put_device_options(value)`**, `device_options()`; its web-session checks take `&WebSession` |
 | `sounds` | nothing | `prepare()`, `sound(name, file)` |
 | `streams` | nothing (memory) | `open(owner, &dyn Credential) -> Place`, `close_session(hash)`, `close_device(id)`, `open_streams()` |
-| `mcp_access` (plan 2) | `mcp_tokens` | **`create(&WebSession, name)`**, `list()`, **`revoke(&WebSession, id)`**, `authenticate(bearer) -> McpAuth` (touches `last_used_ms`) |
+| `mcp_access` (plan 2) | `mcp_tokens` | **`create(&WebSession, name)`**, `list()`, **`revoke(&WebSession, id)`**, `authenticate(bearer) -> McpAuth` (touches `last_used_ms`); a token lives while its account and that account's password do (`accounts::account_stamp`) |
 | `training` (plan 2) | nothing | views `exercises`, `routines`, `sessions`, `session`, `settings`; commands **`log_set`**, **`correct_set`**, **`set_hidden`**, **`save_exercise`**, **`save_routine`**, **`save_rotation`**, every one writing only through `records.edit` |
 
 ### Credentials
@@ -347,16 +347,25 @@ requests are ever needed.
 - Format `sibyl_mcp_` + 64 lowercase hex (32 random bytes). Device and "either" routes accept only 64 hex
   (`is_token`), so an MCP token sent there is `401`; `/mcp` accepts only this form. Stored as SHA-256 of the whole
   string, looked up through a UNIQUE index (no constant-time compare needed); shown once.
-- Table `mcp_tokens (id INTEGER PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at_ms
-  INTEGER NOT NULL, last_used_ms INTEGER, revoked_at_ms INTEGER)`, migration `0003_mcp_tokens.sql`,
-  `SCHEMA_VERSION` 3. Removed tokens keep their row; the list shows only live ones.
+- Table `mcp_tokens (id INTEGER PRIMARY KEY, name TEXT NOT NULL, account_id INTEGER NOT NULL REFERENCES
+  accounts(id) ON DELETE CASCADE, account_stamp TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at_ms INTEGER
+  NOT NULL, last_used_ms INTEGER, revoked_at_ms INTEGER)`, migration `0003_mcp_tokens.sql`, `SCHEMA_VERSION` 3.
+  Removed tokens keep their row; the list shows only live ones.
+- **A token belongs to the account that made it** (security review, 2026-12-29): `account_id` is that account and
+  `account_stamp` its password stamp then (`accounts::account_stamp`: the first 32 hex of the SHA-256 of the stored
+  password hash). A token is live only while it is not removed, its account exists and the stamp still matches, checked
+  in `authenticate`, `is_live` and the list, so it holds with foreign keys off (the server turns them on) or an account
+  id given again. Removing the account removes its tokens (cascade); a password change ends them, as it ends the
+  account's other web sessions. An ended token does not count against the 20. The list shows `created_by` (the user
+  name); any web session may remove any token, as with devices. The remove-account confirm in Settings says the
+  account's MCP tokens stop working.
 - Name: 1–64 characters after trimming, no control characters; else `422 bad_name`. At most 20 live: `409
   too_many_tokens`.
 - Routes (web session only; a device or MCP token is `401`); documented as rows of `protocol/README.md` "Endpoints":
 
   | Endpoint | Request → reply | Errors |
   | --- | --- | --- |
-  | `GET /api/v1/mcp-tokens` | → `{"tokens":[{"id","name","created_at_ms","last_used_ms"}]}` (live, oldest first) | |
+  | `GET /api/v1/mcp-tokens` | → `{"tokens":[{"id","name","created_by","created_at_ms","last_used_ms"}]}` (live, oldest first) | |
   | `POST /api/v1/mcp-tokens` | `{"name"}`, body ≤ 4 KiB → 201 `{"id","name","token","created_at_ms"}`, `Cache-Control: no-store` | 422 `bad_name`; 409 `too_many_tokens` |
   | `DELETE /api/v1/mcp-tokens/{id}` | → 204 (also when already removed) | 404 `not_found` |
 

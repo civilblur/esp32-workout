@@ -31,6 +31,9 @@ the records owner", "MCP endpoint (plan 2)" and its subsections, "Credentials", 
 - No new crate (`server/tools/vendor.sh` and the offline Docker build untouched), no new npm package.
 - MCP token: `sibyl_mcp_` + 64 lowercase hex; SHA-256 of the whole string stored; shown once; name 1–64 characters
   after trimming, no control characters; at most 20 live.
+- An MCP token belongs to the account that made it (orchestrator ruling after the security review, 2026-12-29):
+  `account_id` (cascade) and `account_stamp`; removing the account or changing its password ends its tokens; the list
+  has `created_by`; the remove-account confirm says so (Task 11).
 - Protocol versions: modern `2026-07-28`; legacy `2025-11-25`, `2025-06-18`. `2025-03-26` is not served.
 - Checked against modelcontextprotocol.io on 2026-12-29 (Task 1): 2026-07-28 is still the newest revision. A modern
   request missing a required `_meta` key (`protocolVersion`, `clientCapabilities`) is `400` with `-32602`; the other

@@ -1,5 +1,9 @@
 //! Owner of `mcp_tokens` (spec "Access: the MCP token"): the named, revocable secrets an AI assistant sends to the
 //! MCP endpoint. Made and removed from a web session; a token is shown once and only its SHA-256 is stored.
+//!
+//! A token belongs to the account that made it: it ends when that account is removed (its row goes with it) or its
+//! password changes (as the account's other web sessions do), checked on every use through
+//! `accounts::account_stamp`, so it holds even with foreign keys off or an account id given again.
 
 mod model;
 pub mod seams;
@@ -7,7 +11,7 @@ mod store;
 
 use crate::clock::Clock;
 use crate::ids::{random_hex, sha256_hex};
-use crate::slices::accounts::WebSession;
+use crate::slices::accounts::{WebSession, account_stamp};
 use crate::slices::db::{Credential, Reader, Store, StoreError, sealed};
 use serde::Serialize;
 use std::sync::Arc;
@@ -32,9 +36,12 @@ impl McpAuth {
 impl sealed::Sealed for McpAuth {}
 
 impl Credential for McpAuth {
-    /// Not removed. A token does not expire.
+    /// Not removed, and its account still holds it. A token does not expire.
     fn is_live(&self, r: &Reader<'_>, _now_ms: i64) -> Result<bool, StoreError> {
-        store::is_live(r.conn(), self.token_id)
+        Ok(match store::by_id(r.conn(), self.token_id)? {
+            Some(t) => holder(r, &t)?.is_some(),
+            None => false,
+        })
     }
     fn id_scope(&self) -> String {
         format!("mcp:{}", self.token_id)
@@ -50,13 +57,39 @@ pub struct NewToken {
     pub created_at_ms: i64,
 }
 
-/// A live token as Settings lists it (never its text).
+/// A live token as Settings lists it (never its text): `created_by` is the user name of the account that made it.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct TokenRow {
     pub id: i64,
     pub name: String,
+    pub created_by: String,
     pub created_at_ms: i64,
     pub last_used_ms: Option<i64>,
+}
+
+/// The user name of the account holding `t`: the account still exists and its password stamp is the one `t` was made
+/// with. None when the account was removed or its password changed.
+fn holder(r: &Reader<'_>, t: &store::Stored) -> Result<Option<String>, StoreError> {
+    Ok(account_stamp(r, t.account_id)?
+        .filter(|a| a.stamp == t.account_stamp)
+        .map(|a| a.username))
+}
+
+/// The live tokens, oldest first.
+fn live(r: &Reader<'_>) -> Result<Vec<TokenRow>, StoreError> {
+    let mut out = Vec::new();
+    for t in store::not_removed(r.conn())? {
+        if let Some(created_by) = holder(r, &t)? {
+            out.push(TokenRow {
+                id: t.id,
+                name: t.name,
+                created_by,
+                created_at_ms: t.created_at_ms,
+                last_used_ms: t.last_used_ms,
+            });
+        }
+    }
+    Ok(out)
 }
 
 #[derive(Debug)]
@@ -93,13 +126,24 @@ impl McpAccess {
         let token = format!("{TOKEN_PREFIX}{}", random_hex(32));
         let now = self.clock.now_ms();
         let conn = self.db.lock();
-        if !who.is_live(&Reader::new(&conn), now)? {
+        let r = Reader::new(&conn);
+        if !who.is_live(&r, now)? {
             return Err(AccessError::Unauthorized);
         }
-        if store::count_live(&conn)? >= MAX_TOKENS {
+        let Some(account) = account_stamp(&r, who.account_id())? else {
+            return Err(AccessError::Unauthorized);
+        };
+        if live(&r)?.len() >= MAX_TOKENS {
             return Err(AccessError::TooMany);
         }
-        let id = store::create(&conn, &name, &sha256_hex(&token), now)?;
+        let id = store::create(
+            &conn,
+            &name,
+            who.account_id(),
+            &account.stamp,
+            &sha256_hex(&token),
+            now,
+        )?;
         Ok(NewToken {
             id,
             name,
@@ -110,10 +154,11 @@ impl McpAccess {
 
     /// The live tokens, oldest first.
     pub fn list(&self) -> Result<Vec<TokenRow>, StoreError> {
-        store::list(&self.db.lock())
+        live(&Reader::new(&self.db.lock()))
     }
 
-    /// False when there is no such token. `who` is checked again under the lock. Removing twice keeps the first time
+    /// False when there is no such token (an ended one, its account's password changed, still is one). `who` is
+    /// checked again under the lock. Any web session may remove any token, as with devices. Removing twice keeps the first time
     /// and is true.
     pub fn revoke(&self, who: &WebSession, id: i64) -> Result<bool, AccessError> {
         let now = self.clock.now_ms();
@@ -133,10 +178,13 @@ impl McpAccess {
         let hash = sha256_hex(bearer);
         let now = self.clock.now_ms();
         let conn = self.db.lock();
-        let Some(token_id) = store::by_hash(&conn, &hash)? else {
+        let Some(t) = store::by_hash(&conn, &hash)? else {
             return Ok(None);
         };
-        store::touch(&conn, token_id, now)?;
-        Ok(Some(McpAuth { token_id }))
+        if holder(&Reader::new(&conn), &t)?.is_none() {
+            return Ok(None);
+        }
+        store::touch(&conn, t.id, now)?;
+        Ok(Some(McpAuth { token_id: t.id }))
     }
 }
