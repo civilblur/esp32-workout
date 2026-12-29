@@ -5,7 +5,9 @@ use crate::ha::client::HaHandle;
 use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES, MAX_PICTURE_BYTES};
 use crate::slices::accounts::Accounts;
 use crate::slices::devices::Devices;
+use crate::slices::pictures::Pictures;
 use crate::slices::records::Records;
+use crate::slices::stats::Stats;
 use crate::slices::streams::Streams;
 use crate::store::Store;
 use axum::Router;
@@ -39,6 +41,10 @@ pub struct AppState {
     pub clock: Arc<dyn Clock>,
     /// Owner of devices and the pairing code.
     pub devices: Arc<Devices>,
+    /// The data points behind the graphs.
+    pub stats: Arc<Stats>,
+    /// Owner of the uploaded exercise pictures.
+    pub pictures: Arc<Pictures>,
     /// The open changes channel streams.
     pub streams: Arc<Streams>,
     /// Owner of accounts and web sessions, the login limiter and the setup token.
@@ -59,7 +65,9 @@ impl AppState {
     pub fn new(store: Store, clock: Arc<dyn Clock>) -> AppState {
         let ha = HaState::new(None, None);
         let store = Arc::new(store);
-        let records = Records::new(store.clone(), clock.clone()).expect("records open");
+        let records = Arc::new(Records::new(store.clone(), clock.clone()).expect("records open"));
+        let stats = Arc::new(Stats::new(records.clone(), clock.clone()));
+        let pictures = Arc::new(Pictures::new(store.clone(), clock.clone()));
         let streams = Arc::new(Streams::new(store.clone(), clock.clone()));
         let accounts = Accounts::new(
             store.clone(),
@@ -70,7 +78,9 @@ impl AppState {
         .expect("accounts open");
         let devices = Arc::new(Devices::new(store.clone(), clock.clone(), streams.clone()));
         AppState {
-            records: Arc::new(records),
+            records,
+            stats,
+            pictures,
             accounts: Arc::new(accounts),
             store,
             clock,

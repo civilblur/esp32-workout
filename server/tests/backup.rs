@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use workoutd::config::Config;
 use workoutd::slices::db::backup::{Backup, backup_if_changed, backup_once, private_files, prune};
-use workoutd::slices::pictures::store as pictures;
+use workoutd::slices::pictures::{Pictures, seams as pictures};
 use workoutd::slices::records::seams::{apply_versions, seed_records};
 use workoutd::store::Store;
 use workoutd::store::ha_options;
@@ -78,14 +78,14 @@ fn backup_is_a_readable_copy() {
 #[test]
 fn backup_carries_pictures() {
     let dir = temp_dir();
-    let store = Store::open(&dir.join("workout.db")).unwrap();
+    let store = Arc::new(Store::open(&dir.join("workout.db")).unwrap());
     let bytes = [0xFF, 0xD8, 0xFF, 0xD9];
-    let (id, _) = pictures::put(&store.lock(), &bytes, T0).unwrap();
+    let (id, _) = pictures::put_now(&pictures_of(&store), &bytes).unwrap();
 
     let path = backup_once(&store, &dir.join("backup"), "2026-12-24").unwrap();
-    let copy = Store::open(&path).unwrap();
+    let copy = Arc::new(Store::open(&path).unwrap());
     assert_eq!(
-        pictures::get(&copy.lock(), &id).unwrap().as_deref(),
+        pictures_of(&copy).read(&id).unwrap().as_deref(),
         Some(&bytes[..])
     );
 }
@@ -297,6 +297,14 @@ mod accounts {
     }
 }
 
+/// The pictures owner over a store a test opened itself.
+fn pictures_of(store: &Arc<Store>) -> Pictures {
+    Pictures::new(
+        store.clone(),
+        Arc::new(workoutd::clock::FixedClock::new(T0)),
+    )
+}
+
 /// The device rows the bookkeeping tests need, as `slices::devices`' store writes them.
 mod devices {
     use rusqlite::{Connection, params};
@@ -418,7 +426,7 @@ fn a_data_change_is_written() {
     written(backup_if_changed(&store, &backups, "2026-12-28").unwrap());
     devices::revoke(&store.lock(), id, T0 + 5);
     written(backup_if_changed(&store, &backups, "2026-12-29").unwrap());
-    let (_, _) = pictures::put(&store.lock(), &[0xFF, 0xD8, 0xFF, 0xD9], T0).unwrap();
+    let (_, _) = pictures::put_now(&pictures_of(&store), &[0xFF, 0xD8, 0xFF, 0xD9]).unwrap();
     written(backup_if_changed(&store, &backups, "2026-12-30").unwrap());
     assert_eq!(backup_names(&backups).len(), 7);
 }

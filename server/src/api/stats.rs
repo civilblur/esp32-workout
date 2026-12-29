@@ -1,11 +1,11 @@
-//! Stats data points (R19–R22): `/api/v1/stats/...`, either auth.
+//! Stats data points (R19–R22): `/api/v1/stats/...`, either auth. Parse, call `slices::stats`, map.
 
 use super::AppState;
 use super::extract::{PathParam, QueryParams};
 use crate::api::auth::AnyAuth;
 use crate::api::error::ApiError;
 use crate::day::Day;
-use crate::slices::stats::{self, History, Range};
+use crate::slices::stats::{ExerciseList, ExerciseSeries, MuscleGroups, Range, TrainingDays};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -21,8 +21,8 @@ fn bad(code: &'static str, detail: &str) -> ApiError {
     ApiError::new(StatusCode::BAD_REQUEST, code, detail)
 }
 
-/// Parses the query and loads the history; the store lock is released before any computing.
-fn prepare(state: &AppState, q: StatsQuery) -> Result<(History, Range, Day), ApiError> {
+/// The range (12 weeks when absent) and the day the stats end on (the server's date when absent).
+fn parse(q: StatsQuery) -> Result<(Range, Option<Day>), ApiError> {
     let range = match q.range.as_deref() {
         None => Range::W12,
         Some(s) => {
@@ -30,38 +30,37 @@ fn prepare(state: &AppState, q: StatsQuery) -> Result<(History, Range, Day), Api
         }
     };
     let today = match q.today.as_deref() {
-        None => Day::from_ms_utc(state.clock.now_ms()),
-        Some(s) => Day::parse(s).ok_or_else(|| bad("bad_today", "today is YYYY-MM-DD"))?,
+        None => None,
+        Some(s) => Some(Day::parse(s).ok_or_else(|| bad("bad_today", "today is YYYY-MM-DD"))?),
     };
-    let history = History::load(&state.records)?;
-    Ok((history, range, today))
+    Ok((range, today))
 }
 
 pub async fn training_days(
     _auth: AnyAuth,
     State(state): State<AppState>,
     QueryParams(q): QueryParams<StatsQuery>,
-) -> Result<Json<stats::TrainingDays>, ApiError> {
-    let (h, range, today) = prepare(&state, q)?;
-    Ok(Json(stats::training_days(&h, range, today)))
+) -> Result<Json<TrainingDays>, ApiError> {
+    let (range, today) = parse(q)?;
+    Ok(Json(state.stats.training_days(range, today)?))
 }
 
 pub async fn muscle_groups(
     _auth: AnyAuth,
     State(state): State<AppState>,
     QueryParams(q): QueryParams<StatsQuery>,
-) -> Result<Json<stats::MuscleGroups>, ApiError> {
-    let (h, range, today) = prepare(&state, q)?;
-    Ok(Json(stats::muscle_groups(&h, range, today)))
+) -> Result<Json<MuscleGroups>, ApiError> {
+    let (range, today) = parse(q)?;
+    Ok(Json(state.stats.muscle_groups(range, today)?))
 }
 
 pub async fn exercises(
     _auth: AnyAuth,
     State(state): State<AppState>,
     QueryParams(q): QueryParams<StatsQuery>,
-) -> Result<Json<stats::ExerciseList>, ApiError> {
-    let (h, range, today) = prepare(&state, q)?;
-    Ok(Json(stats::exercise_list(&h, range, today)))
+) -> Result<Json<ExerciseList>, ApiError> {
+    let (range, today) = parse(q)?;
+    Ok(Json(state.stats.exercise_list(range, today)?))
 }
 
 pub async fn exercise(
@@ -69,9 +68,11 @@ pub async fn exercise(
     State(state): State<AppState>,
     PathParam(id): PathParam<String>,
     QueryParams(q): QueryParams<StatsQuery>,
-) -> Result<Json<stats::ExerciseSeries>, ApiError> {
-    let (h, range, today) = prepare(&state, q)?;
-    stats::exercise_series(&h, &id, range, today)
+) -> Result<Json<ExerciseSeries>, ApiError> {
+    let (range, today) = parse(q)?;
+    state
+        .stats
+        .exercise_series(&id, range, today)?
         .map(Json)
         .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "not_found", "no such exercise"))
 }

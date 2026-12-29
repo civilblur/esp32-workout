@@ -51,7 +51,7 @@ pub struct CountedSet {
 }
 
 /// Whether the device reads an exercise from the data (`decode_exercise`); what it refuses counts no sets.
-fn is_readable_exercise(data: &Value) -> bool {
+pub fn is_readable_exercise(data: &Value) -> bool {
     let is_group = |v: &Value| v.as_str().is_some_and(|g| GROUPS.contains(&g));
     data.get("name").is_some_and(Value::is_string)
         && data.get("primary").is_some_and(is_group)
