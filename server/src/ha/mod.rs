@@ -339,9 +339,18 @@ impl HaState {
         }
     }
 
-    /// A web login's session file is saved: the env login must neither run nor overwrite it.
+    /// A web login's session file is saved: the env login must neither run nor overwrite it. Read as it is, whatever
+    /// its address (`session()` hides one no longer allowed, and the env login's tokens would only be revoked unsaved).
     fn web_login_saved(&self) -> bool {
-        self.session().is_some_and(|s| s.made_by == MadeBy::Web)
+        self.data_dir.as_ref().is_some_and(|dir| {
+            session_file::read(dir).is_ok_and(|f| f.is_some_and(|s| s.made_by == MadeBy::Web))
+        })
+    }
+
+    /// The env login was refused for a reason only the server's settings fix (not `RETRYABLE_ENV_ERRORS`): running it
+    /// again would send a known-bad login toward an IP ban. A restart clears it (the settings only change then).
+    fn env_refused_for_good(&self) -> bool {
+        lock(&self.env_error).is_some_and(|code| !RETRYABLE_ENV_ERRORS.contains(&code))
     }
 
     /// `GET /api/v1/ha`. The status is the connection task's. An env URL that doesn't normalise shows as `null` (it
@@ -544,23 +553,41 @@ impl HaState {
     /// One at a time: a call while another runs does nothing (`run_env_login` asks the running one to run once more).
     /// TRY AGAIN (`retry`) cuts its backoff short, or runs it again after a refusal.
     pub async fn env_login_at_start(&self, clock: &dyn Clock) {
-        let Some(env) = &self.env_login else { return };
-        {
-            let mut run = lock(&self.env_run);
-            if run.phase != EnvPhase::Idle {
-                return;
-            }
-            run.phase = EnvPhase::Trying;
-            run.again = false;
+        if self.env_login.is_none() || !self.claim_env_run() {
+            return;
         }
+        self.env_login_claimed(clock).await;
+    }
+
+    /// Takes the env login's one run (`Idle` → `Trying`); false while another has it.
+    fn claim_env_run(&self) -> bool {
+        let mut run = lock(&self.env_run);
+        if run.phase != EnvPhase::Idle {
+            return false;
+        }
+        run.phase = EnvPhase::Trying;
+        run.again = false;
+        true
+    }
+
+    /// The env login's run, its claim taken (`claim_env_run`): it gives the claim back when it ends.
+    async fn env_login_claimed(&self, clock: &dyn Clock) {
         let mut idle = EnvIdleOnDrop {
             run: &self.env_run,
             armed: true,
         };
+        let Some(env) = &self.env_login else { return };
         loop {
             self.env_login_once(env, clock).await;
             self.connection.attempt_done();
             let mut run = lock(&self.env_run);
+            // Asked again meanwhile, but just refused for a reason the settings must fix: not sent again.
+            if run.again && self.env_refused_for_good() {
+                log::line(
+                    "env login: not run again; its refusal needs the server's settings changed",
+                );
+                run.again = false;
+            }
             if !run.again {
                 // In the same step as the check, so a `run_env_login` that saw it running is never lost.
                 run.phase = EnvPhase::Idle;
@@ -576,8 +603,14 @@ impl HaState {
 
     /// Goes back to the env login (LOG OUT of a web login, or a web login revoked): runs it in the background, or,
     /// while it runs, has it run once more when it ends (its waiting cut short).
+    /// Not after a refusal the server's settings must fix (`env_refused_for_good`): that login is never sent again
+    /// until a restart. The run is claimed before it is spawned, so two calls close together start one run.
     pub fn run_env_login(self: &Arc<Self>, clock: Arc<dyn Clock>) {
         if self.env_login.is_none() {
+            return;
+        }
+        if self.env_refused_for_good() {
+            log::line("env login: not run again; its refusal needs the server's settings changed");
             return;
         }
         {
@@ -587,9 +620,11 @@ impl HaState {
                 self.env_wake.notify_one();
                 return;
             }
+            run.phase = EnvPhase::Trying;
+            run.again = false;
         }
         let ha = self.clone();
-        tokio::spawn(async move { ha.env_login_at_start(&*clock).await });
+        tokio::spawn(async move { ha.env_login_claimed(&*clock).await });
     }
 
     /// One run of the env login, up to its end (logged in, refused, or a web login in use).
@@ -854,9 +889,14 @@ impl HaState {
             Ok(Some(previous)) => {
                 log::line(&format!("logged in as {}", session.username));
                 if made_by == MadeBy::Web {
-                    // The env login is not the one in use now: its failure is old news, and a run waiting out its
-                    // backoff stops at once.
-                    *lock(&self.env_error) = None;
+                    // A failure that may pass by itself is old news, and a run waiting out its backoff stops at once.
+                    // A refusal the server's settings must fix is kept (hidden while the web login is in use), so the
+                    // way back after LOG OUT never sends that login again (`run_env_login`).
+                    let mut env_error = lock(&self.env_error);
+                    if env_error.is_some_and(|code| RETRYABLE_ENV_ERRORS.contains(&code)) {
+                        *env_error = None;
+                    }
+                    drop(env_error);
                     self.env_wake.notify_one();
                 }
                 self.session_changed();

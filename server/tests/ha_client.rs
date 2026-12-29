@@ -50,6 +50,8 @@ struct Setup {
     production_addresses: bool,
     /// The session file is a web login's (of `WEB_USER`), not the env login's.
     file_by_web: bool,
+    /// The env login as if it had already failed with this code.
+    env_error: Option<&'static str>,
 }
 
 /// The user of a web login made over the env login (`Setup::file_by_web`).
@@ -65,6 +67,7 @@ impl Default for Setup {
             file_at_localhost: false,
             production_addresses: false,
             file_by_web: false,
+            env_error: None,
         }
     }
 }
@@ -121,6 +124,9 @@ async fn start(s: Setup) -> Conn {
         password: Secret::from(fake_ha::PASSWORD),
     });
     let mut ha = HaState::new(Some(dir.clone()), env);
+    if let Some(code) = s.env_error {
+        ha = ha.with_env_error_for_tests(code);
+    }
     if !s.production_addresses {
         ha = ha.allowing_loopback_for_tests();
     }
@@ -827,6 +833,30 @@ async fn a_revoked_web_login_falls_back_to_the_env_login() {
     let status = c.app.call("GET", "/api/v1/ha", None, &cookie).await.json;
     assert_eq!(status["from_env"], true, "{status}");
     assert_eq!(status["username"], fake_ha::USERNAME, "{status}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_revoked_web_login_never_resends_an_env_login_the_settings_must_fix() {
+    let mut script = playing();
+    script.refresh_answers = VecDeque::from([RefreshAnswer::InvalidGrant]);
+    let mut c = start(Setup {
+        script,
+        file: Some(STALE),
+        env: true,
+        file_by_web: true,
+        env_error: Some("wrong_login"),
+        ..Setup::default()
+    })
+    .await;
+    c.wait_status(HaStatus::LoggedOut).await;
+    advance(Duration::from_secs(120)).await;
+    settle().await;
+    assert!(c.fake.calls_to("/auth/login_flow").is_empty());
+    assert!(c.file().is_none());
+    let cookie = Auth::Cookie(c.app.account_cookie().await);
+    let status = c.app.call("GET", "/api/v1/ha", None, &cookie).await.json;
+    assert_eq!(status["from_env"], true, "{status}");
+    assert_eq!(status["env_error"], "wrong_login", "{status}");
 }
 
 #[tokio::test(start_paused = true)]

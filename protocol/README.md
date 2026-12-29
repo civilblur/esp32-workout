@@ -286,8 +286,10 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   `connected`, `unreachable`); `url` and `username` are the session's (else the env login's, else `null`).
   `from_env` is true while the login in use comes from the server's settings (`WORKOUTD_HA_URL`, `WORKOUTD_HA_USERNAME`,
   `WORKOUTD_HA_PASSWORD`); `env_login` is true while those are set, `env_username` is their user (else `null`). A web login wins over the env login: logged in on
-  the web with the env login set, `from_env` is false and `env_login` true, also after a restart; LOG OUT of it goes
-  back to the env login. The session file says which login made it (`made_by`). `env_error` is why the env login
+  the web with the env login set, `from_env` is false and `env_login` true, also after a restart; LOG OUT of it (or its
+  revocation) goes back to the env login, except after an env login refusal only the settings fix (any `env_error`
+  that TRY AGAIN doesn't rerun): that login is not sent again until a restart, and `logged_out` shows with its
+  `env_error`. The session file says which login made it (`made_by`). `env_error` is why the env login
   failed (`null` while a web login is in use): an error code below, or `two_factor` (Home
   Assistant asked for a code, which the env login can't type). A refusal is not tried again until the server
   restarts or TRY AGAIN; `ha_unreachable` is retried (1 s, 2, 4 … 30 s) and shows meanwhile. An env login's session file of another Home

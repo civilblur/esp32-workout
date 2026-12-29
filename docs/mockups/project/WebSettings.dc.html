@@ -165,6 +165,13 @@ button{cursor:pointer}
                       <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">STATUS</span>
                       <span role="status" style="font-size: 18px; line-height: 24px; color: {{ha.status.color}}">{{ha.status.text}}</span>
                     </div>
+                    <!-- LOGIN: which login is in use, only while the server's settings hold one (owner 2026-12-28) -->
+                    <sc-if value="{{ha.login}}" hint-placeholder-val="{{ false }}">
+                      <div style="display: flex; flex-direction: column; gap: 4px">
+                        <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">LOGIN</span>
+                        <span style="font-size: 18px; line-height: 24px">{{ha.login}}</span>
+                      </div>
+                    </sc-if>
                     <div style="min-width: 0; display: flex; flex-direction: column; gap: 4px">
                       <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">URL</span>
                       <span style="font-size: 18px; line-height: 24px; overflow-wrap: anywhere">http://192.168.1.20:8123</span>
@@ -176,25 +183,29 @@ button{cursor:pointer}
                     <sc-if value="{{ha.logOut}}" hint-placeholder-val="{{ true }}">
                       <button type="button" aria-haspopup="dialog" style="margin-left: auto; min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">LOG OUT</button>
                     </sc-if>
+                    <!-- over the env login, in LOG OUT's place: opens the login form under it -->
+                    <sc-if value="{{ha.switchUser}}" hint-placeholder-val="{{ false }}">
+                      <button type="button" style="margin-left: auto; min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">SWITCH USER</button>
+                    </sc-if>
                   </div>
-                  <sc-if value="{{ha.envLine}}" hint-placeholder-val="{{ false }}">
-                    <span style="color: {{c.dim}}">Set on the server by WORKOUTD_HA_URL, WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD. To log in as someone else, change them and restart the server.</span>
-                  </sc-if>
                   <sc-if value="{{ha.refused}}" hint-placeholder-val="{{ false }}">
                     <div style="display: flex; flex-direction: column; gap: 4px">
                       <span role="alert" style="color: {{c.warn}}">Wrong user name or password</span>
-                      <span style="color: {{c.dim}}">Change WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD on the server, then restart the server.</span>
+                      <span style="color: {{c.dim}}">Log in below, or change WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD on the server and restart it.</span>
                     </div>
                   </sc-if>
                 </div>
               </sc-if>
 
               <sc-if value="{{ha.form}}" hint-placeholder-val="{{ false }}">
-                <form aria-label="Log in to Home Assistant" style="margin: 0; display: flex; flex-direction: column; gap: 16px">
-                  <div style="display: flex; flex-direction: column; gap: 4px">
-                    <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">STATUS</span>
-                    <span role="status" style="font-size: 18px; line-height: 24px; color: {{c.dim}}">Not logged in</span>
-                  </div>
+                <form aria-label="Log in to Home Assistant" style="margin: 0; display: flex; flex-direction: column; gap: 16px; {{ha.formOverEnv}}">
+                  <!-- under the env login (refused for a reason only the settings fix) the readouts above say where it stands -->
+                  <sc-if value="{{ha.formStatus}}" hint-placeholder-val="{{ true }}">
+                    <div style="display: flex; flex-direction: column; gap: 4px">
+                      <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">STATUS</span>
+                      <span role="status" style="font-size: 18px; line-height: 24px; color: {{c.dim}}">Not logged in</span>
+                    </div>
+                  </sc-if>
                   <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 16px 24px">
                     <div style="grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px">
                       <label for="ha-url" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">URL</label>
@@ -545,7 +556,7 @@ button{cursor:pointer}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"pairing":{"editor":"boolean","default":false},"ha":{"editor":"enum","options":["connected","connecting","unreachable","log out","picker","logged out","logging in","wrong login","cant reach","two-factor","wrong code","env login","env refused"],"default":"connected"},"$preview":{"width":1280,"height":1256}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"pairing":{"editor":"boolean","default":false},"ha":{"editor":"enum","options":["connected","connecting","unreachable","log out","picker","logged out","logging in","wrong login","cant reach","two-factor","wrong code","env login","env refused","web over env"],"default":"connected"},"$preview":{"width":1280,"height":1256}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -629,9 +640,10 @@ class Component extends DCLogic {
 
     const pairing = this.props.pairing ?? false;
     // HOME ASSISTANT's login (spec 6e, task 6e-1's env login): the ha tweak. Status words: GLOSSARY "Home Assistant status".
-    const haStates = ['connected', 'connecting', 'unreachable', 'log out', 'picker', 'logged out', 'logging in', 'wrong login', 'cant reach', 'two-factor', 'wrong code', 'env login', 'env refused'];
+    // 'web over env': a web login in the env login's place (owner 2026-12-28); 'env refused' opens the form at once.
+    const haStates = ['connected', 'connecting', 'unreachable', 'log out', 'picker', 'logged out', 'logging in', 'wrong login', 'cant reach', 'two-factor', 'wrong code', 'env login', 'env refused', 'web over env'];
     const hs = haStates.includes(this.props.ha) ? this.props.ha : 'connected';
-    const loggedIn = ['connected', 'connecting', 'unreachable', 'log out', 'picker', 'env login'].includes(hs);
+    const loggedIn = ['connected', 'connecting', 'unreachable', 'log out', 'picker', 'env login', 'web over env'].includes(hs);
     const isForm = ['logged out', 'logging in', 'wrong login', 'cant reach'].includes(hs);
     const isTwo = hs === 'two-factor' || hs === 'wrong code';
     const busy = hs === 'logging in';
@@ -643,16 +655,19 @@ class Component extends DCLogic {
         : hs === 'connecting' ? { text: 'Connecting', color: c.fg }
         : hs === 'env refused' ? { text: 'Not logged in', color: c.dim } : { text: 'Connected', color: c.fg },
       logOut: loggedIn && hs !== 'env login',
-      envLine: hs === 'env login',
+      switchUser: hs === 'env login',
+      login: hs === 'env login' || hs === 'env refused' ? 'Server settings' : hs === 'web over env' ? 'Web app' : '',
       refused: hs === 'env refused',
+      formStatus: hs !== 'env refused',
+      formOverEnv: hs === 'env refused' ? 'border-top: 1px solid ' + c.line + '; padding-top: 16px' : '',
       confirm: hs === 'log out',
-      form: isForm, two: isTwo,
+      form: isForm || hs === 'env refused', two: isTwo,
       busy: busy ? 'true' : 'false', fieldColor: busy ? c.dim : c.fg,
       error: hs === 'wrong login', invalid: hs === 'wrong login' ? 'true' : 'false',
       credBorder: hs === 'wrong login' ? c.warn : c.line,
       loginText: busy ? 'LOGGING IN…' : 'LOG IN',
       // logged out: the fields as a first visit finds them; logging in and wrong login: as typed
-      user: hs === 'logged out' ? '' : 'anna', pass: hs === 'logged out' ? '' : '••••••••••',
+      user: hs === 'logged out' || hs === 'env refused' ? '' : 'anna', pass: hs === 'logged out' || hs === 'env refused' ? '' : '••••••••••',
       url: hs === 'logged out' ? '' : hs === 'cant reach' ? 'http://homeassistant.local:8123' : 'http://192.168.1.20:8123',
       urlError: hs === 'cant reach', urlInvalid: hs === 'cant reach' ? 'true' : 'false', urlBorder: hs === 'cant reach' ? c.warn : c.line,
       loginBorder: busy ? c.off : c.accent, loginBg: busy ? 'none' : c.accentFade, loginColor: busy ? c.dim : c.accentText,

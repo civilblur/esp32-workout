@@ -50,7 +50,10 @@ beside the song goes into More music controls (⋯).
   no file of the same Home Assistant and user), after LOG OUT of a web login, and after a revocation. It never
   overwrites a web login's file: the check and the write are one step under the file lock, and its tokens are then
   revoked. A web login saved while the env login waits out its backoff stops it at once. A request to run it while it
-  runs has it run once more when it ends, so none is lost.
+  runs has it run once more when it ends, so none is lost; two requests close together start one run. After a refusal
+  only the server's settings fix (any `env_error` but `ha_unreachable`, `ha_refused`, `save_failed`) it is not run
+  again, not after a web login's LOG OUT or revocation either: the refusal is kept (hidden while the web login is in
+  use) and shows again with `logged_out`, until a restart.
 - **Connection task** (`ha/client.rs`): one WebSocket. It connects at server start with a session file and after every
   login, pings every 30 s, and subscribes only to the `ha_settings` media player (again after each reconnect and
   record change).
