@@ -5,6 +5,7 @@ pub mod accounts;
 pub mod db;
 pub mod devices;
 pub mod home_assistant;
+pub mod mcp_access;
 pub mod pictures;
 pub mod records;
 pub mod sounds;
@@ -16,6 +17,7 @@ use accounts::Accounts;
 use db::{Store, StoreError};
 use devices::Devices;
 use home_assistant::{HaEnvLogin, HaState};
+use mcp_access::McpAccess;
 use pictures::Pictures;
 use records::Records;
 use stats::Stats;
@@ -42,6 +44,7 @@ pub struct Slices {
     pub pictures: Arc<Pictures>,
     pub ha: Arc<HaState>,
     pub streams: Arc<Streams>,
+    pub mcp_access: Arc<McpAccess>,
 }
 
 impl Slices {
@@ -63,6 +66,7 @@ impl Slices {
         )?);
         let devices = Arc::new(Devices::new(db.clone(), clock.clone(), streams.clone()));
         let pictures = Arc::new(Pictures::new(db.clone(), clock.clone()));
+        let mcp_access = Arc::new(McpAccess::new(db.clone(), clock.clone()));
         let stats = Arc::new(Stats::new(records.clone(), clock));
         let ha = Arc::new(
             HaState::new(db.clone(), ha.data_dir, ha.env_login).with_public_url(ha.public_url),
@@ -76,6 +80,7 @@ impl Slices {
             pictures,
             ha,
             streams,
+            mcp_access,
         })
     }
 }

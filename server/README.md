@@ -94,7 +94,27 @@ container): give the address, such as `http://192.168.1.20:8123`.
 
 ## Restore
 
-A backup is a whole database. From the repo root, with the date of the copy you want:
+### Back to an older server (nothing lost)
+
+A server that brings a new database version copies the database first, to
+`/data/backup/workout-pre-v<N>-<YYYY-MM-DD>.db` (never pruned). To go back to the server before it, keep the
+database and take it down a version instead: every record, set and account stays. Version 3 (MCP tokens) goes back
+to 2, in this order, from the repo root:
+
+```
+docker compose -f server/compose.yaml stop workoutd
+docker compose -f server/compose.yaml run --rm --no-deps workoutd --downgrade-to 2   # with the current image
+git checkout <older commit> && server/tools/docker-build.sh
+docker compose -f server/compose.yaml up -d
+```
+
+The downgrade runs with the image that knows version 3, before the older one is built into the same tag. It
+refuses (and changes nothing) unless the database is at version 3. The MCP tokens are gone after it.
+
+### From a backup (a damaged database only)
+
+A restore loses what was synced since the copy (the board has dropped those sets from its journal), so use it only
+for a damaged file. A backup is a whole database. From the repo root, with the date of the copy you want:
 
 ```
 docker compose -f server/compose.yaml stop workoutd

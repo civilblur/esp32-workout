@@ -358,6 +358,28 @@ mod devices {
     }
 }
 
+/// The MCP token rows the bookkeeping tests need, as `slices::mcp_access`' store writes them.
+mod mcp_tokens {
+    use rusqlite::{Connection, params};
+
+    pub fn create(c: &Connection, name: &str, token_hash: &str, at: i64) -> i64 {
+        c.execute(
+            "INSERT INTO mcp_tokens (name, token_hash, created_at_ms) VALUES (?1, ?2, ?3)",
+            params![name, token_hash, at],
+        )
+        .unwrap();
+        c.last_insert_rowid()
+    }
+
+    pub fn touch(c: &Connection, id: i64, now_ms: i64) {
+        c.execute(
+            "UPDATE mcp_tokens SET last_used_ms = ?1 WHERE id = ?2",
+            params![now_ms, id],
+        )
+        .unwrap();
+    }
+}
+
 /// A store with an account, a device, a web session and Home Assistant options, so the bookkeeping columns are there.
 fn store_with_everything(dir: &std::path::Path) -> Arc<Store> {
     let store = Arc::new(Store::open(&dir.join("workout.db")).unwrap());
@@ -528,4 +550,25 @@ fn seven_different_states_are_kept() {
         .map(|d| format!("workout-2026-12-{d}.db"))
         .collect();
     assert_eq!(backup_names(&backups), expected);
+}
+
+#[test]
+fn using_a_token_alone_makes_no_new_backup() {
+    let dir = temp_dir();
+    let store = store_with_everything(&dir);
+    let id = with_connection(&store, |c| mcp_tokens::create(c, "Claude", "mcp-hash", T0));
+    let backups = dir.join("backup");
+    written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
+    with_connection(&store, |c| mcp_tokens::touch(c, id, T0 + 60_000));
+    skipped(backup_if_changed(&store, &backups, "2026-12-25").unwrap());
+}
+
+#[test]
+fn a_new_token_makes_a_new_backup() {
+    let dir = temp_dir();
+    let store = store_with_everything(&dir);
+    let backups = dir.join("backup");
+    written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
+    with_connection(&store, |c| mcp_tokens::create(c, "Claude", "mcp-hash", T0));
+    written(backup_if_changed(&store, &backups, "2026-12-25").unwrap());
 }
