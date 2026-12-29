@@ -1,7 +1,8 @@
 # Server feature slices with owners, then a read-write MCP endpoint
 
-Status: design, waiting for the expert review (owner 2026-12-29: "expert review that plan before starting").
-Plans: `docs/superpowers/plans/2026-12-29-server-slices.md` (first, on its own), then
+Status: design, revised after the expert review (`.superpowers/reviews/2026-12-29-expert-review.md`, "ready after
+fixes"; every finding is answered in "Review findings" at the end). Plans:
+`docs/superpowers/plans/2026-12-29-server-slices.md` (first, on its own), then
 `docs/superpowers/plans/2026-12-29-mcp-endpoint.md`.
 
 ## Intent
@@ -17,119 +18,143 @@ slice's tables or internals. The HTTP handlers become thin adapters over those e
 (`/mcp`, same server, same container) reads and writes the training records through the same owners, with its own
 named, revocable token made in the web app's Settings.
 
+## Owner questions (each has a default the plans build; change the default here and in the plan's task)
+
+| # | Question | Default built |
+| --- | --- | --- |
+| Q1 | Which assistant connects? | Claude Code and other clients that send a fixed `Authorization: Bearer` header, on the LAN or over Tailscale. claude.ai's remote connectors (internet, OAuth) are not supported |
+| Q2 | Tools to start or end a session? | None: the app has no such thing (GLOSSARY "Session"); `log_set` starts one, 2 h without a set ends it |
+| Q3 | May MCP change training settings or equipment (plates, handles)? | No: settings are read only (`get_settings`), equipment is not reachable |
+| Q4 | A read-only token as an option? | None: every MCP token reads and writes ("Make it read write") |
+| Q5 | May an assistant log sets for a past day ("log yesterday's workout")? | No: a set is logged at "now"; `day` must be within one day of the server's UTC date |
+| Q6 | Do the new character and size checks also refuse a board push? | No: a refused board record would stay in the board's journal and never sync, against "never lose a logged set" (P1, Y3). Board pushes keep today's checks; the new checks apply to web and MCP writes |
+
 ## Goals
 
-- G1. Every table has exactly one owning slice; only that slice's private `store.rs` names it in SQL.
+- G1. Every table has exactly one owning slice; only that slice's private `store.rs` names it in SQL (the backup's
+  read-only digest is the one exception, below).
 - G2. Every write goes through one entry point of the owner, which does, in this order: check the input's shape
   (pure, before the lock), take the lock, check the credential again (the web session, device or MCP token that
   authorised the request still exists), check the input against what is stored, apply the conflict rule, save in one
-  transaction, tell the changes channel, release the lock.
+  transaction, tell the changes channel, release the lock. **Exception, kept as today:** the board's `POST /sync` and
+  `PUT /ha-options` do not re-check the device inside the lock (the extractor checked it a moment before; plan 1
+  changes no behaviour, and a revoked board's last push in flight is harmless: its records are its own).
 - G3. A slice's internals are private modules: another slice or an adapter that names one fails to compile. What the
-  compiler can't see (SQL table names, `rusqlite` use, the allowed slice-to-slice edges) fails
-  `server/tests/slice_boundaries.rs`, which runs in `cargo test`.
+  compiler can't see fails `server/tests/slice_boundaries.rs`, which runs in `cargo test`.
 - G4. HTTP handlers only parse the request, call one entry point and map its answer to the API's reply.
-- G5. The `/api/v1` contract does not change by a byte: `protocol/README.md`, `protocol/fixtures/`, every existing
-  integration test's HTTP assertions, the board and the web app are untouched by plan 1.
-- G6. MCP: read (exercises, routines, sessions and sets, stats, settings, Home Assistant status) and write (log a set,
-  correct a set, hide or show, save an exercise, a routine, the rotation) through the owners, so the conflict rule
-  and "never lose a logged set" (REQUIREMENTS P1, Y3; protocol "Web writes", W41) hold for every MCP write.
+- G5. The `/api/v1` contract does not change by a byte in plan 1: `protocol/README.md`, `protocol/fixtures/`, every
+  existing integration test's HTTP assertions, the board and the web app are untouched.
+- G6. MCP: read (exercises, routines, sessions and sets, stats, settings) and write (log a set, correct a set, hide or
+  show, save an exercise, a routine, the rotation) through the owners, so the conflict rule and "never lose a logged
+  set" (REQUIREMENTS P1, Y3; protocol "Web writes", W41) hold for every MCP write, and a retried MCP call never writes
+  twice.
 - G7. MCP access only by an MCP token: named, made and removed in Settings, never the web password, the board's device
   token or a pairing. It reaches nothing but the MCP tools.
+- G8. The owner of the records stops invalid characters and sizes for every web and MCP write (owner: "any invalid
+  characters ... that layer to be able to stop it"), not only for MCP.
+- G9. No rollback or migration loses a logged set.
 
 ## Non-goals
 
-- No change to the single SQLite connection behind one `Mutex` (owner: one home). No connection pool, no second
-  process, no async database driver.
+- No change to the single SQLite connection behind one `Mutex` (owner: one home). No pool, no second process, no async
+  database driver.
 - No new behaviour in plan 1, no new endpoint, no schema change.
-- No OAuth, no MCP sessions (`Mcp-Session-Id`), no server-to-client SSE stream, no resources or prompts, no
-  `listChanged` notifications. Tools only, stateless.
-- MCP does not reach accounts, devices, pairing, the Home Assistant login, Home Assistant actions (media, trigger
-  buttons, SEND TEST), pictures, the `settings`, `ha_settings`, `trigger`, `weight_chip` or `handle` records, or MCP
-  tokens. Settings and equipment are read only through MCP or not at all (below).
-- No "start session" or "end session" tool: the app has no such thing (GLOSSARY "Session": "The first logged set
-  starts it and 2 h without a logged set ends it; there is no start or finish button"). `log_set` starts a session
-  the way the web and the board do.
+- No OAuth, no MCP sessions (`Mcp-Session-Id`), no SSE, no `subscriptions/listen`, no resources or prompts, no
+  `listChanged`, no input requests (MRTR). Tools only, stateless.
+- MCP does not reach accounts, devices, pairing, Home Assistant (login, status, actions, media, trigger buttons, SEND
+  TEST), pictures, the `settings`, `ha_settings`, `trigger`, `weight_chip` or `handle` records, or MCP tokens.
+- No "start session" or "end session" tool (Q2).
 
 ## Today (what the refactor starts from)
 
 - `store/mod.rs`: `Store { conn: Mutex<Connection>, changes: watch::Sender<i64> }`; `Store::lock()` is public, so any
   module can run any SQL. `StoreGuard`'s `Drop` reads `MAX(change_no)` from `records` and tells the changes channel.
-- Three writers of `records`, each doing the steps itself: `api/sync.rs` `push` (validates with
-  `PushRequest::validate`, checks the server writer, calls `records::apply_batch`), `api/records.rs` `write`
-  (validates with `WebWriteRequest::validate`, checks the session under the lock, calls `records::apply_web_writes`),
-  `seed.rs` (`apply_records`).
+- Three writers of `records`, each doing the steps itself: `api/sync.rs` `push`, `api/records.rs` `write`, `seed.rs`.
 - Accounts, sessions, devices, pictures, `ha_options` are written from handlers through `store::*` functions; the
-  session re-check (`auth::require_session`) is each handler's job. `ha/` reads `records` and `web_sessions`
-  directly (`ha/client.rs` `watched`, `ha/mod.rs` `is_alive`).
-- 22 integration test files in `server/tests/` reach `workoutd::store::*` internals (to set up data and to inject a
-  race: remove an account while a hash runs).
+  session re-check (`auth::require_session(conn, auth, now_ms)`, with expiry) is each handler's job. `ha/` reads
+  `records` and `web_sessions` directly.
+- `error.rs` (kernel) holds `StoreError`, which wraps `rusqlite::Error`, and `ApiError` (HTTP).
+- Branch `backup-changed` (on main before plan 1 starts): the daily copy is skipped when nothing changed since the
+  newest one, by a digest over every table (built from `sqlite_schema`) that leaves out bookkeeping
+  (`BOOKKEEPING_TABLES` `web_sessions`; `BOOKKEEPING_COLUMNS` `devices.last_seen_ms`, `ha_options.updated_at_ms`);
+  7 kept, oldest dropped first. It uses `stats::days::Day`.
+- 22 integration test files in `server/tests/` reach `workoutd::store::*` internals.
 
 ## Layout after plan 1
 
 ```
 server/src/
   main.rs            builds the slices, serves (adapter)
-  lib.rs             pub mod api, clock, config, error, ids, protocol, slices
-  clock.rs ids.rs config.rs error.rs protocol.rs      kernel: no feature rules, no SQL
-  api/               HTTP adapter: router, extract, auth (cookie, bearer), one file per route group
+  lib.rs             pub mod api, clock, config, day, ids, protocol, slices
+  clock.rs ids.rs day.rs protocol.rs                 kernel: no feature rules, no SQL, names no slice
+  config.rs          the environment `main` reads (adapter side: it names Home Assistant's login types)
+  api/               HTTP adapter: router, extract, auth (cookie, bearer), error (ApiError), one file per route group
   slices/
     mod.rs           Slices: builds every slice and holds their handles
-    db/              the store kernel: Store, migrations, meta (db_id, server_writer), backup, Credential, Reader
+    db/              the store kernel: Store, StoreError, migrations, meta, the daily backup, Credential, Reader
     records/         owner of `records`: push, web writes, server edits, seed, pull, reads, the changes channel
     stats/           reads records, computes the data points (no tables)
     accounts/        owner of `accounts`, `web_sessions`: setup, login, logout, accounts, passwords, the limiter
-    devices/         owner of `devices` and the in-memory pairing code: pair, list, revoke, device auth
+    devices/         owner of `devices` and the in-memory pairing code
     pictures/        owner of `pictures`
     home_assistant/  owner of `ha_options` and the session file: login, connection, options, actions
     sounds/          the rest alarm WAVs (no tables)
-    streams/         the open changes channel streams (no tables): the cap, the close on revocation or logout
+    streams/         the open changes channel streams (no tables)
 ```
 
 Plan 2 adds `slices/mcp_access/` (owner of `mcp_tokens`), `slices/training/` (typed training views and commands,
 no tables) and the MCP adapter `src/mcp/`.
 
 Inside a slice, as in the firmware's foundations (`docs/foundations/architecture.md`, "Split each slice into model,
-port, service, adapter and ui"): `mod.rs` is the slice's public face (its service struct and the types its entry
-points take and give); `model.rs` (or `model/`) holds pure rules and validation; `store.rs` is the private SQLite
-adapter; `seams.rs` holds test-only helpers (below). Only `mod.rs` items are `pub`; `mod store;` and `mod model;`
-are private, so `crate::slices::records::store` is a compile error outside `records`.
+port, service, adapter and ui"): `mod.rs` is the public face (its service struct and the types its entry points take
+and give); `model.rs` holds pure rules and validation; `store.rs` is the private SQLite adapter and the only file of
+the slice with SQL; `seams.rs` holds test-only helpers. `mod store;` and `mod model;` are private, so
+`crate::slices::records::store` is a compile error outside `records`.
 
-The kernel modules `clock`, `ids`, `config`, `error`, `protocol` keep no feature rules: `protocol` keeps the wire
-types (serde structs, limits as constants) and loses its `validate` functions to `records/model.rs`; `conflict.rs`
-moves to `records/conflict.rs` (re-exported as `slices::records::{wins, Version}` for the fixtures test).
+Kernel: `protocol` keeps the wire types and limits and loses its `validate` functions to `records/model.rs`;
+`conflict.rs` moves to `records/conflict.rs` (re-exported as `slices::records::{wins, Version}`; `Record::version()`
+becomes `Version::of(&Record)` there, so `protocol` names no slice); `day.rs` is today's
+`stats/days.rs` (`Day`, `from_ms_utc`, `parse`, `week_start`, `plus`), used by `db/backup.rs`, `stats`, `training` and
+`api/stats.rs`; `StoreError` moves to `slices/db/error.rs`, `ApiError` and `impl From<StoreError> for ApiError` to
+`api/error.rs`, and `src/error.rs` goes.
 
 ## Slices, their tables and entry points
 
 Each slice's service struct is built once in `Slices::new` and shared as `Arc<…>`. Times come from the slice's own
-`Arc<dyn Clock>` (no caller passes a `now`). Every fallible entry point returns the slice's own error enum; adapters
-map it (HTTP: `ApiError`; MCP: a tool error).
+`Arc<dyn Clock>`; an entry point reads `now` once and uses it for every check in it. Every fallible entry point
+returns the slice's own error enum; adapters map it (HTTP: `ApiError`; MCP: a tool error).
 
 | Slice | Owns | Public entry points (writes **bold**) |
 | --- | --- | --- |
-| `db` | `meta`, the schema (`migrations/`), the database file, the daily backups | `Store::open`, `Store::open_in_memory`, the daily backup (`backup.rs`: one copy a day, only when something changed since the newest copy, 7 kept, oldest dropped first), `db_id()`, `server_writer()`; slices only: `lock()`, `Reader`, `Credential` |
-| `records` | `records`, the changes channel | **`push(&PushRequest) -> PushOutcome`** (the board's sync), **`write_web(&[WebWrite], &dyn Credential) -> WebWriteOutcome`**, **`edit(&dyn Credential, plan) -> EditOutcome`** (server-authored edits planned against a consistent read; plan 2's `training` uses it), **`apply_seed()`**; reads `changes_since`, `get`, `all_of_kinds`, `max_change_no`, `count`; `subscribe_changes()` |
-| `stats` | nothing | `training_days`, `muscle_groups`, `exercise_list`, `exercise_series` (each `(range, today)`; loads the four kinds through `records.all_of_kinds` in one lock, computes outside it) |
-| `accounts` | `accounts`, `web_sessions`, the login limiter, the setup token | `needs_setup`, **`setup`**, **`login`**, **`logout`**, `authenticate(cookie_token) -> WebSession`, `list`, **`create`**, **`change_password`**, **`remove`**; `WebSession` implements `Credential` |
-| `devices` | `devices`, the pairing code (memory) | **`issue_code(&WebSession)`**, **`pair(code, name)`**, `authenticate(bearer_token) -> DeviceAuth` (touches `last_seen_ms`), `device(id)`, `list`, **`revoke(id)`**; `DeviceAuth` implements `Credential` |
+| `db` | `meta`, the schema, the database file, the daily backups, the copy before a migration | `Store::open(path)`, `Store::open_in_memory()`, the daily backup (`backup_if_changed`, `prune`, the private-file checks), `db_id()`, `server_writer()`; slices only: `lock()`, `Reader`, the sealed `Credential`; plan 2: `Store::open_for_server(path, backup_dir, day)` (copies before a migration), `downgrade(path, to)` |
+| `records` | `records`, the changes channel | **`push(&PushRequest) -> Result<PushResponse, PushError>`**; **`write_web(&WebWriteRequest, &dyn Credential) -> Result<WebWriteResponse, WriteError>`**; **`edit(&dyn Credential, plan) -> Result<WebWriteResponse, WriteError>`**; **`apply_seed()`**; reads `changes`, `get`, `all_of_kinds` (each a `PulledRecord` with its `change_no`), `max_change_no`, `count`; `subscribe_changes()` |
+| `stats` | nothing | `training_days`, `muscle_groups`, `exercise_list`, `exercise_series` (each `(range, today)`; loads four kinds through one `records.all_of_kinds`, computes outside the lock) |
+| `accounts` | `accounts`, `web_sessions`, the login limiter, the setup token | `needs_setup`, **`setup`**, **`login`**, **`logout`**, `authenticate(cookie_token) -> WebSession`, `list`, **`create`**, **`change_password`**, **`remove`** |
+| `devices` | `devices`, the pairing code (memory) | **`issue_code(&WebSession)`**, **`pair(code, name)`**, `authenticate(bearer) -> DeviceAuth` (touches `last_seen_ms`), `name(id)`, `list`, **`revoke(id)`** |
 | `pictures` | `pictures` | **`upload(bytes, &dyn Credential) -> (id, is_new)`**, `read(id)` |
-| `home_assistant` | `ha_options`, `<data>/home-assistant.json` | what `ha/` offers today (`status`, **`login`**, **`code`**, **`logout`**, `retry`, `options`, `action`, `rest_alarm_test`, the connection task), plus **`put_device_options(value)`**, `device_options()`; its web-session checks take `&WebSession` |
+| `home_assistant` | `ha_options`, `<data>/home-assistant.json` | what `ha/` offers today (status, **login**, **code**, **logout**, retry, options, action, rest-alarm test, the connection task), plus **`put_device_options(value)`**, `device_options()`; its web-session checks take `&WebSession` |
 | `sounds` | nothing | `prepare()`, `sound(name, file)` |
 | `streams` | nothing (memory) | `open(owner, &dyn Credential) -> Place`, `close_session(hash)`, `close_device(id)`, `open_streams()` |
+| `mcp_access` (plan 2) | `mcp_tokens` | **`create(&WebSession, name)`**, `list()`, **`revoke(&WebSession, id)`**, `authenticate(bearer) -> McpAuth` (touches `last_used_ms`) |
+| `training` (plan 2) | nothing | views `exercises`, `routines`, `sessions`, `session`, `settings`; commands **`log_set`**, **`correct_set`**, **`set_hidden`**, **`save_exercise`**, **`save_routine`**, **`save_rotation`**, every one writing only through `records.edit` |
 
-Plan 2:
+### Credentials
 
-| Slice | Owns | Public entry points |
-| --- | --- | --- |
-| `mcp_access` | `mcp_tokens` | **`create(name, &WebSession)`**, `list()`, **`revoke(id, &WebSession)`**, `authenticate(bearer) -> McpAuth` (touches `last_used_ms`); `McpAuth` implements `Credential` |
-| `training` | nothing (uses `stats`' `Day` and its readable-exercise rule) | views: `exercises`, `routines`, `sessions`, `session`, `settings`; commands: **`log_set`**, **`correct_set`**, **`set_hidden`**, **`save_exercise`**, **`save_routine`**, **`save_rotation`**; every command writes only through `records.edit` |
+`Credential` (in `slices/db`) is sealed: `pub trait Credential: sealed::Sealed`, with `sealed` visible only inside
+`crate::slices`, so no adapter can implement it. Methods: `fn is_live(&self, r: &Reader<'_>, now_ms: i64) ->
+Result<bool, StoreError>` (a web session also checks its expiry, as `require_session` does today) and
+`fn id_scope(&self) -> String` (`web:<account_id>`, `device:<id>`, `mcp:<token_id>`; plan 2 derives retry-safe record
+ids from it). The implementations (`accounts::WebSession`, `accounts::SessionHash`, `devices::DeviceAuth`,
+`mcp_access::McpAuth`) have private fields with getters and `pub(in crate::slices)` constructors: only their slice's
+`authenticate` makes one. Tests build them through seams.
 
 ### Dependency rules
 
 Arrows point down only. A slice may use the kernel modules and the slices listed for it, through their `mod.rs`
-items only; nothing else:
+items only:
 
 ```
-adapters:  api ──► every slice          mcp (plan 2) ──► mcp_access, training, stats, home_assistant
+adapters:  api ──► every slice          mcp (plan 2) ──► mcp_access, training, stats
 slices:    training ──► records, stats  stats ──► records
            home_assistant ──► records, accounts, db
            devices ──► accounts, streams, db
@@ -137,225 +162,304 @@ slices:    training ──► records, stats  stats ──► records
            mcp_access ──► accounts, db
            records ──► db      pictures ──► db      streams ──► db      sounds ──► (none)
            db ──► (none)
+kernel:    names no slice and no adapter
 ```
 
-`records` does not depend on `accounts` or `mcp_access`: a write takes a `&dyn Credential` (trait in `db`), so the
-owner of the credential decides whether it is still live, inside the records lock.
+`records` does not depend on `accounts` or `mcp_access`: a write takes a `&dyn Credential`, so the owner of the
+credential decides whether it is still live, inside the records lock.
 
-`server/tests/slice_boundaries.rs` reads every `.rs` file under `server/src/` and fails on:
+The MCP adapter's reach is fixed by the compiler: `mcp::routes(state: McpState) -> Router` calls `.with_state(state)`
+inside `src/mcp/`, and `api::router` merges that finished router. `McpState { access, training, stats }` is built in
+`api/mod.rs`; nothing in `src/mcp/` can name `AppState` or extract it.
 
-1. a reference `crate::slices::<b>` from slice `a` (or adapter `a`) that the table above does not allow;
-2. a grouped slice import (`crate::slices::{…}`) or a `super::super` inside `slices/` (so every edge is spelled out);
-3. a table name of `migrations/*.sql` after `FROM`, `INTO`, `UPDATE`, `JOIN` or `TABLE` in a file outside its
-   owner (`meta` → `db`; `records` → `records`; `accounts`, `web_sessions` → `accounts`; `devices` → `devices`;
-   `pictures` → `pictures`; `ha_options` → `home_assistant`; `mcp_tokens` → `mcp_access`);
-   The one exception, noted beside it in the test: `slices/db/backup.rs` may name every table in a `SELECT`, never
-   in a write. The backup's change digest reads every table and leaves out the bookkeeping columns (a device's
-   `last_seen_ms`, session refreshes, the limiter; owner 2026-12-29 via the orchestrator, branch `backup-changed`);
-   it copies the whole file and writes nothing to a table. A table added later (plan 2's `mcp_tokens`) gets its
-   bookkeeping columns (`last_used_ms`) added to that list in the same task;
-4. `rusqlite` named outside `slices/db/` and `slices/<x>/store.rs`;
+`server/tests/slice_boundaries.rs` reads every `.rs` file under `server/src/` and the migrations, and fails on:
+
+1. a reference `crate::slices::<b>` from slice or adapter `a` that the graph does not allow;
+2. a grouped slice import (`crate::slices::{…}`), an alias (`crate::slices as`, `crate::slices::<x> as`), a bare
+   `use crate::slices;`, a `pub use crate::slices::` inside a slice (no laundering an edge), or a `super::super`
+   inside `slices/`;
+3. a table name inside a string literal (raw strings included, whitespace normalised) after `FROM`, `INTO`,
+   `UPDATE`, `JOIN`, `TABLE`, `EXISTS` in any file but its owner's `store.rs` (`meta` → `slices/db/`; `records` →
+   `records`; `accounts`, `web_sessions` → `accounts`; `devices` → `devices`; `pictures` → `pictures`;
+   `ha_options` → `home_assistant`; `mcp_tokens` → `mcp_access`). The one exception, noted beside it in the test:
+   `slices/db/backup.rs` may read every table and writes none (`SELECT` only; its digest builds its SQL from
+   `sqlite_schema`, and its own `DELETE FROM meta` on a copy names `db`'s own table). A table added later gets its
+   bookkeeping columns into `BOOKKEEPING_COLUMNS` in the same task (plan 2: `mcp_tokens.last_used_ms`);
+4. a string literal that starts (after whitespace) with `SELECT`, `INSERT`, `UPDATE`, `DELETE`, `REPLACE`, `WITH`,
+   `CREATE`, `DROP`, `ALTER`, `PRAGMA`, `VACUUM`, `BEGIN` outside `slices/db/**` and `slices/*/store.rs`, and
+   `rusqlite` named outside those files (so `lock().execute(…)` in a slice's `mod.rs` fails too);
 5. `pub mod store` or `pub mod model` in a slice's `mod.rs`;
 6. `seams` named anywhere in `server/src/` outside the slice that defines it;
-7. a table in `migrations/` with no owner in the test's map (a new table must be given one).
+7. a table in `migrations/` with no owner in the test's map;
+8. `crate::api` or `AppState` named in `src/mcp/` or in any slice, and any slice or adapter named in the kernel.
 
-Its checker functions have their own tests on small text fixtures (one per rule, each showing the rule fails), as
-`server/web/scripts/check-layers.test.ts` does for the web app.
+Comments and doc comments are stripped before rules 1, 2 and 8; rules 3 and 4 read only string literals. Each rule
+has its own passing and failing text fixture, as `server/web/scripts/check-layers.test.ts` does for the web app.
 
 ### Test seams
 
 Integration tests are another crate: they see only `pub` items. Some tests need what no adapter may do (insert a
-record version by the conflict rule alone, delete `meta.db_id`, remove an account mid-request). Each slice that needs
-it has `pub mod seams` with exactly those helpers (`records::seams::apply_versions`,
-`db::seams::with_connection`, `accounts::seams::remove_account_now`, …). Rule 6 above keeps `src/` from using them.
-Tests that need more than a seam move into the slice as unit tests (`#[cfg(test)] mod tests` in the slice).
+record version by the conflict rule alone, delete `meta.db_id`, remove an account mid-request, build a credential).
+Each slice that needs it has `pub mod seams` with exactly those helpers. Rule 6 keeps `src/` from using them. Tests that
+need more move into the slice as unit tests.
 
 ## Locking and transactions
 
-- One `Mutex<Connection>` in `db::Store`, as today. `Store::lock()` is `pub(in crate::slices)`: adapters cannot take
-  it (compile error), slices can. The guard is not `Send`, so a guard held across an `.await` in a handler does not
-  compile (R29 holds by construction).
-- A write entry point: pure shape checks first (no lock; the order of faults stays as `protocol/README.md` says);
-  then `lock()`, `transaction()`, `credential.is_live(&Reader)` (401 when not), the checks against what is stored,
-  the conflict rule, the writes, `commit()`; then, still under the lock, the changes channel is told the new
-  `max_change_no` (`records` only), so change numbers are told in order; then the lock is released.
-- The changes channel moves from `StoreGuard::drop` into `records`: `db` no longer reads the `records` table. Every
-  `records` write entry point ends with `self.tell_changes(&conn)`; a write that stored nothing tells nothing (as
-  today, `send_if_modified`).
-- Read entry points take the lock once per call, so a reply is one consistent view (stats load four kinds in one
-  lock and compute after releasing it, as today).
-- Argon2 stays off the lock (`accounts`): the entry point hashes first, then locks and checks again that nothing
-  changed meanwhile (as today's handlers do; the code moves, the order does not).
-- Lock order stays: store, then the stream hub; store, then the pairing code.
-- `records.edit(credential, plan)`: `plan` is a `FnOnce(&RecordsView) -> Result<Vec<WebWrite>, Refusal>` that
-  reads through `RecordsView` (`get`, `all_of_kind`) inside the same transaction and returns the versions to write.
-  The edits then go through exactly the web-write path (`WebWriteRequest` validation, repeat, stale,
-  `kind_mismatch`, `logged_record`, the server's writer and time `max(now, stored + 1)`). `write_web` is
-  `edit(credential, |_| Ok(writes))` after the same shape checks. One path for every server-authored version.
+- One `Mutex<Connection>` in `db::Store`. `Store::lock()` is `pub(in crate::slices)`: adapters cannot take it
+  (compile error). The guard is not `Send`, so a guard held across an `.await` in a handler does not compile (R29).
+- **No second lock on one thread.** `lock()` sets a thread-local "held" flag and panics with "store lock taken twice
+  on one thread" when it is already set; the guard clears it on drop. An `edit` plan or a `Credential::is_live` runs
+  under the lock and gets only a `Reader`/`RecordsView`: calling an entry point from there panics in the first test
+  that does it, never deadlocks in production.
+- **Lock order, everywhere** (also written at the top of `slices/db/mod.rs`): Home Assistant's `pending` login slot →
+  the store → one of {the stream hub, the pairing code, Home Assistant's session-file lock}. Nothing takes the store
+  while holding one of the last three; nothing takes two of the last three at once.
+- A poisoned lock is recovered (`unwrap_or_else(|e| e.into_inner())`), as today.
+- A write entry point: pure shape checks first (no lock; fault order as `protocol/README.md` says); then `lock()`,
+  `transaction()`, `credential.is_live(&reader, now)` (401 when not), checks against what is stored, the conflict
+  rule, the writes, `commit()`; then, still under the lock, the changes channel is told the new `max_change_no`
+  (`records` only), so change numbers are told in order; then the lock is released.
+- The changes channel moves from `StoreGuard::drop` into `records`. A write that stored nothing tells nothing.
+- Read entry points take the lock once per call (one consistent view).
+- Argon2 stays off the lock (`accounts`): hash first, then lock and check again (as today).
+- `records.edit(who, plan)`: `plan: FnOnce(&RecordsView) -> Result<Vec<WebWrite>, Refusal>` reads through
+  `RecordsView` (`get`, `all_of_kind`, both `PulledRecord`) inside the transaction and returns the versions to
+  write. They then go through the web-write path (shape checks with the same codes and indexes, repeat, stale,
+  `kind_mismatch`, `logged_record`, plan 2's content rules, the server's writer and time `max(now, stored + 1)`).
+  `write_web` is `edit(who, |_| Ok(writes))` after the same shape checks: one path for every server-authored version.
+
+## Content rules of the records owner (plan 2)
+
+`slices/records/model.rs` `check_content(kind, data, stored: Option<&Value>) -> Result<(), ContentFault>`, run by
+`edit` for every web and MCP write (never for a board push, Q6). A top-level key whose value equals the stored
+version's is not checked, so a record stored before the rules (by the board or the seed) stays editable.
+
+- Every kind, every string at any depth under a checked key: no control character (`char::is_control`), except
+  `\n` in an exercise's `how`.
+- `exercise`: `name` text 1–40 bytes; `short` null or ≤ 5 characters; `note` ≤ 160 bytes; `how` as today (`bad_how`);
+  `primary` null or a muscle group key; `secondary` distinct keys without `primary`; `equipment` one of the four;
+  `dumbbells` null or 1–10; `weight_g` 0–500000; `sets` 1–10; `reps` 1–100; `rest_s` 0–600; `picture_upload`,
+  `handle_id` null or 32 hex.
+- `routine`: `name` 1–40 bytes; `short` null or ≤ 5 characters; `type` 1–32 bytes (a user may add one, GLOSSARY
+  "Routine type"); `note` ≤ 160 bytes; `items` ≤ 50, each `{exercise_id: 32 hex, sets 1–10, reps 1–100, rest_s
+  0–600, …}` or `{variant_block: true}`, at most one block; `variants` ≤ 9 lists of ≤ 50 exercise items, only with a
+  block.
+- `rotation`: `routine_ids` ≤ 20 distinct 32-hex ids.
+- Faults: 422 `invalid_record` with `detail` `bad_text` (a control character) or `bad_value` (a field outside its
+  rule), its `index`, and a new key `field` naming the top-level key. Checked after `bad_set` and before `bad_base`
+  in the fault order. The limits are the web editors' (`exerciseDraft.ts`, `routineDraft.ts`), confirmed against the
+  board's codecs in the task; every seed record passes them (a test).
 
 ## MCP endpoint (plan 2)
 
-### Transport
+### Transport: one stateless endpoint for both eras
 
-MCP Streamable HTTP, stateless, JSON replies only, on `POST /mcp`:
+Revision **2026-07-28** (modelcontextprotocol.io, read 2026-12-29) is the current one: no `initialize`, no `ping`,
+per-request `_meta`, mandatory `server/discover`, mirrored headers. Clients still speaking 2025-11-25 or 2025-06-18
+open with `initialize`. `POST /mcp` serves both, decided per request (the spec's "dual-era server"):
 
-- One JSON-RPC 2.0 message per POST. A request gets `200`, `Content-Type: application/json`, one response. A
-  notification or a response from the client gets `202` with no body. An array (a batch) is `400` with JSON-RPC
-  `-32600`. Not JSON: `400`, `-32700`, `id` null.
-- `GET /mcp` and `DELETE /mcp`: `405` (no server stream, no sessions). No `Mcp-Session-Id` is ever sent.
-- Methods: `initialize`, `notifications/initialized` (202), `ping`, `tools/list`, `tools/call`. Any other: `-32601`.
-- Protocol versions: the server knows `2025-11-25`, `2025-06-18`, `2025-03-26`. `initialize` answers the client's
-  version when known, else `2025-11-25`. A later request whose `MCP-Protocol-Version` header names an unknown
-  version is `400` `bad_protocol_version`; no header is taken as `2025-03-26` (the spec's rule). The first plan-2
-  task checks the current MCP specification and updates this list if a newer revision exists.
-- `initialize` result: `capabilities: {"tools": {"listChanged": false}}`, `serverInfo: {"name": "sibyl-workoutd",
-  "version": <crate version>}`, `instructions`: one paragraph (ids are 32 hex, weights are grams, read before you
-  write and pass the record's `change_no` as `base_change_no`, a session starts with its first set).
-- `tools/call`: unknown tool is JSON-RPC `-32602`. Arguments that don't fit the tool's schema, and every refusal of an
-  owner (stale, invalid, not found), are a tool result with `isError: true`, so the assistant can read it and try
-  again; its `structuredContent` is `{"error": <code>, "detail": <text>}` and its text content the same JSON.
-  A success has `structuredContent` (the tool's JSON) and the same JSON as one text content item.
-- Body: JSON only (`415 not_json` otherwise, checked before the body is read), at most 1 MiB (`413 too_large`).
+- **Modern** when `params._meta["io.modelcontextprotocol/protocolVersion"]` is present:
+  - Headers: `MCP-Protocol-Version` equal to that version, `Mcp-Method` equal to `method`, and for `tools/call`
+    `Mcp-Name` equal to `params.name` (after decoding the `=?base64?…?=` form, with a small decoder in `rpc.rs`; no
+    crate). Missing or different: `400`, JSON-RPC `-32020` (HeaderMismatch).
+  - A version other than `2026-07-28`: `400`, `-32022`, `data: {"supported": ["2026-07-28", "2025-11-25",
+    "2025-06-18"], "requested": <v>}`.
+  - Methods `server/discover`, `tools/list`, `tools/call`; anything else (`ping`, `initialize`, `resources/list` …):
+    `404`, `-32601`.
+  - Every result has `"resultType": "complete"` and `_meta: {"io.modelcontextprotocol/serverInfo": {"name":
+    "sibyl-workoutd", "version": <crate version>}}`; `server/discover` and `tools/list` add `"ttlMs": 3600000,
+    "cacheScope": "private"`. `server/discover`: `supportedVersions` (the three), `capabilities: {"tools": {}}`,
+    `instructions` (below).
+- **Legacy** otherwise:
+  - `initialize`: answers `params.protocolVersion` when it is `2025-11-25` or `2025-06-18`, else `2025-11-25`;
+    `capabilities: {"tools": {"listChanged": false}}`, `serverInfo`, `instructions`. No header needed on it.
+  - Every other legacy request needs `MCP-Protocol-Version` `2025-11-25` or `2025-06-18`; missing or other is `400`
+    with `-32022` and the same `data` (so a dual-era client learns the modern version too).
+  - Methods `notifications/initialized` (202), `ping` (`{}`), `tools/list`, `tools/call`; another method is HTTP 200
+    with `-32601`. No `Mcp-Session-Id` is ever sent.
+- **Both eras:**
+  - Order of checks: `Origin` present → `403` (body a JSON-RPC error without `id`); bearer → `401` with
+    `WWW-Authenticate: Bearer` and the API's error body (scheme matched case-insensitively, RFC 9110); a body not sent
+    as JSON → `415 not_json`; over 64 KiB → `413 too_large`; not JSON → `400`, `-32700`, `id` null; an array, `id`
+    null, a missing `"jsonrpc": "2.0"`, or `params` present and not an object → `400`, `-32600`; then the era rules.
+  - A notification gets `202`, no body. `GET` and `DELETE /mcp` → `405`. `server/discover` and `initialize` also need
+    the token.
+  - `tools/call` with an unknown tool: `-32602` (HTTP 200). Arguments that don't fit the tool's schema, and every
+    refusal of an owner, are a tool result with `isError: true` and `structuredContent: {"error": <code>, "detail":
+    <text>}` (the text content the same JSON), so the assistant can correct itself. A success has `structuredContent`
+    and the same JSON as one text item.
+  - `tools/list` returns the tools in one fixed order, each with `annotations` (below).
+  - `instructions`: "Ids are 32 hex characters. Weights are grams. Read a record before you change it and pass its
+    change_no as base_change_no. Make a new request_id for every new set, exercise or routine, and send the same one
+    again when you retry a call. A session starts with its first logged set and ends two hours after its last; there
+    is no start or end."
+- `GET /.well-known/<anything>` answers JSON `404 not_found` (one exception to R32's "every non-`/api` GET serves the
+  web page"), so a client's OAuth discovery after a `401` gets a plain "not found" instead of the web page's HTML.
 
-Decision: **hand-rolled JSON-RPC, no `rmcp`.** The subset above is small (initialize, ping, two tool methods, JSON
-replies); hand-rolled it adds no crate, so `server/tools/vendor.sh` and the offline Docker build are untouched; auth,
-limits and error shapes stay the server's own, tested with the same `tower::oneshot` harness as every route. `rmcp`
-(3.x in the local cargo cache) brings a session manager, SSE and `schemars`, none of which this endpoint uses, and
-moves fast between minor versions. Revisit if server-to-client messages are ever needed.
+Decision: **hand-rolled JSON-RPC, no `rmcp`.** About 15 methods and error cases, JSON replies only; no crate, so
+`server/tools/vendor.sh` and the offline Docker build are untouched; auth, limits and errors stay the server's own,
+tested with the same `tower::oneshot` harness as every route, one test per edge case. Revisit if SSE or input
+requests are ever needed.
 
 ### Access: the MCP token
 
-- Format `sibyl_mcp_` + 64 lowercase hex (32 random bytes). The prefix makes it useless anywhere else: device and
-  "either" routes accept only 64 hex (`auth::is_token`), so an MCP token sent there is `401`; `/mcp` accepts only this
-  form. Stored as SHA-256 of the whole string. Shown once, in the reply that made it.
+- Format `sibyl_mcp_` + 64 lowercase hex (32 random bytes). Device and "either" routes accept only 64 hex
+  (`is_token`), so an MCP token sent there is `401`; `/mcp` accepts only this form. Stored as SHA-256 of the whole
+  string, looked up through a UNIQUE index (no constant-time compare needed); shown once.
 - Table `mcp_tokens (id INTEGER PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at_ms
   INTEGER NOT NULL, last_used_ms INTEGER, revoked_at_ms INTEGER)`, migration `0003_mcp_tokens.sql`,
-  `SCHEMA_VERSION` 3. Removed tokens keep their row (like devices); the list shows only live ones.
-- Name: 1–64 characters, no control characters (`char::is_control`), trimmed; else `422 bad_name`. At most 20 live
-  tokens: `409 too_many_tokens`.
-- Routes (web session only; a device token or an MCP token is `401`):
+  `SCHEMA_VERSION` 3. Removed tokens keep their row; the list shows only live ones.
+- Name: 1–64 characters after trimming, no control characters; else `422 bad_name`. At most 20 live: `409
+  too_many_tokens`.
+- Routes (web session only; a device or MCP token is `401`); documented as rows of `protocol/README.md` "Endpoints":
 
   | Endpoint | Request → reply | Errors |
   | --- | --- | --- |
   | `GET /api/v1/mcp-tokens` | → `{"tokens":[{"id","name","created_at_ms","last_used_ms"}]}` (live, oldest first) | |
-  | `POST /api/v1/mcp-tokens` | `{"name"}`, body ≤ 4 KiB → 201 `{"id","name","token","created_at_ms"}` | 422 `bad_name`; 409 `too_many_tokens` |
+  | `POST /api/v1/mcp-tokens` | `{"name"}`, body ≤ 4 KiB → 201 `{"id","name","token","created_at_ms"}`, `Cache-Control: no-store` | 422 `bad_name`; 409 `too_many_tokens` |
   | `DELETE /api/v1/mcp-tokens/{id}` | → 204 (also when already removed) | 404 `not_found` |
 
-- `/mcp` auth: `Authorization: Bearer sibyl_mcp_…` checked before the body; missing, malformed, unknown or removed
-  is `401` with `WWW-Authenticate: Bearer` and the API's error body. A cookie is never read on `/mcp`.
+- `/mcp` itself is documented in its own section "MCP endpoint" of `protocol/README.md`, not as Endpoints rows (its
+  `GET` and `DELETE` are 405 by design, which the contract guard would refuse).
 - `McpAuth` is a `Credential`: every MCP write checks it again inside the records lock, so a token removed while a
   call waits writes nothing.
-
-### Scope: what an MCP token can reach
-
-Structural, not a list of checks: the MCP adapter's state (`McpState`) holds only `mcp_access` (authenticate),
-`training`, `stats` and `home_assistant` (status only), so no tool can call accounts, devices, pairing, the Home
-Assistant login or actions, pictures or tokens; rule 1 of the boundary test keeps it that way. A test calls every
-`/api/v1` route with an MCP token and expects `401` from each one that needs a credential.
 
 ### Tools
 
 Every record a tool returns carries its `id` and `change_no`; every write that changes a stored record takes
-`base_change_no` (0 for a new one). Weights in grams, days `YYYY-MM-DD`, times Unix ms.
+`base_change_no` (0 for a new one). Weights in grams, days `YYYY-MM-DD`, times Unix ms. In this order in `tools/list`:
 
-| Tool | Input | Output | Owner called |
-| --- | --- | --- | --- |
-| `list_exercises` | `include_hidden?` (false) | `{"exercises":[{id, change_no, hidden, name, short, primary, secondary, equipment, dumbbells, weight_g, sets, reps, rest_s, note, how}]}` by name | `training.exercises` |
-| `list_routines` | `include_hidden?` | `{"routines":[{id, change_no, hidden, name, short, type, note, items:[{exercise_id, exercise_name, sets, reps, rest_s} \| {variant_block:true}], variants:[[…]]}], "rotation":{id, change_no, routine_ids}}` | `training.routines` |
-| `list_sessions` | `from_day?`, `to_day?`, `limit?` (1–100, 20) | `{"sessions":[{id, change_no, hidden, day, started_at_ms, routine_id, routine_name, variant, set_count, running}]}` newest first | `training.sessions` |
-| `get_session` | `session_id` | `{"session":{…as above}, "sets":[{id, change_no, hidden, exercise_id, exercise_name, set_no, weight_g, reps, logged_at_ms, corrects}]}` by `logged_at_ms` | `training.session` |
-| `get_settings` | none | `{"settings":{change_no, weekly_target, remind_after_days, heads_up_days, session_gap_min, rest_alarm, rest_alarm_stop_s}}` (read as the web reads them) | `training.settings` |
-| `get_stats` | `view` (`training_days`, `muscle_groups`, `exercises`, `exercise`), `range?`, `today?`, `exercise_id?` (for `exercise`) | the matching `/api/v1/stats/*` reply, same JSON | `stats.*` |
-| `ha_status` | none | `{"status": "logged_out"\|"connecting"\|"connected"\|"unreachable"}` (no URL, no user name) | `home_assistant.status` |
-| `log_set` | `exercise_id`, `weight_g` (0–500000), `reps` (0–100), `day`, `routine_id?`, `variant?` | `{"session_id","set_id","set_no","started_session":bool,"change_no"}` | `training.log_set` → `records.edit` |
-| `correct_set` | `set_id`, `base_change_no`, `weight_g`, `reps` | `{"hidden_set_id","set_id","change_no"}` | `training.correct_set` → `records.edit` |
-| `set_hidden` | `kind` (`exercise`, `routine`, `session`, `set`), `id`, `hidden`, `base_change_no` | `{"id","hidden","change_no"}` | `training.set_hidden` → `records.edit` |
-| `save_exercise` | `id?` (new when absent), `base_change_no`, and any of `name, short, primary, secondary, equipment, dumbbells, weight_g, sets, reps, rest_s, note, how` | `{"id","change_no"}` | `training.save_exercise` → `records.edit` |
-| `save_routine` | `id?`, `base_change_no`, any of `name, short, type, note, items, variants` | `{"id","change_no"}` | `training.save_routine` → `records.edit` |
-| `save_rotation` | `routine_ids`, `base_change_no` | `{"id","change_no"}` | `training.save_rotation` → `records.edit` |
+| Tool | Input | Output | Owner called | Annotations |
+| --- | --- | --- | --- | --- |
+| `list_exercises` | `include_hidden?` (false) | `{"exercises":[{id, change_no, hidden, name, short, primary, secondary, equipment, dumbbells, weight_g, sets, reps, rest_s, note, how}]}` by name | `training.exercises` | read only |
+| `list_routines` | `include_hidden?` | `{"routines":[{id, change_no, hidden, name, short, type, note, items:[{exercise_id, exercise_name, sets, reps, rest_s} \| {variant_block:true}], variants:[[…]]}], "rotation":{id, change_no, routine_ids}}` | `training.routines` | read only |
+| `list_sessions` | `from_day?`, `to_day?`, `limit?` (1–100, 20) | `{"sessions":[{id, change_no, hidden, day, started_at_ms, routine_id, routine_name, variant, set_count, running}]}` newest first | `training.sessions` | read only |
+| `get_session` | `session_id` | `{"session":{…as above}, "sets":[{id, change_no, hidden, exercise_id, exercise_name, set_no, weight_g, reps, logged_at_ms, corrects}]}` by `logged_at_ms` | `training.session` | read only |
+| `get_settings` | none | `{"settings":{change_no, weekly_target, remind_after_days, heads_up_days, session_gap_min, rest_alarm, rest_alarm_stop_s}}` (read as the web reads them) | `training.settings` | read only |
+| `get_stats` | `view` (`training_days`, `muscle_groups`, `exercises`, `exercise`), `range?`, `today?`, `exercise_id?` | the matching `/api/v1/stats/*` reply | `stats.*` | read only |
+| `log_set` | `request_id`, `exercise_id`, `weight_g` (0–500000), `reps` (0–100), `day?`, `routine_id?`, `variant?` | `{"session_id","set_id","set_no","started_session","repeated","change_no"}` | `training.log_set` → `records.edit` | idempotent, not destructive |
+| `correct_set` | `request_id`, `set_id`, `base_change_no`, `weight_g`, `reps` | `{"hidden_set_id","set_id","repeated","change_no"}` | `training.correct_set` → `records.edit` | idempotent, not destructive |
+| `set_hidden` | `kind` (`exercise`, `routine`, `session`, `set`), `id`, `hidden`, `base_change_no` | `{"id","hidden","change_no"}` | `training.set_hidden` → `records.edit` | idempotent, not destructive |
+| `save_exercise` | `id?` or `request_id` (one of them), `base_change_no`, any of `name, short, primary, secondary, equipment, dumbbells, weight_g, sets, reps, rest_s, note, how` | `{"id","repeated","change_no"}` | `training.save_exercise` → `records.edit` | idempotent, not destructive |
+| `save_routine` | `id?` or `request_id`, `base_change_no`, any of `name, short, type, note, items, variants` | `{"id","repeated","change_no"}` | `training.save_routine` → `records.edit` | idempotent, not destructive |
+| `save_rotation` | `routine_ids`, `base_change_no` | `{"id","change_no"}` | `training.save_rotation` → `records.edit` | idempotent, not destructive |
 
-Rules the `training` commands add before `records` checks its own (the records rules always apply after them):
+"Read only" is `readOnlyHint: true`; the writes have `readOnlyHint: false`, `destructiveHint: false`,
+`idempotentHint: true`. Every input schema has `additionalProperties: false`.
 
-- **`log_set`**: the exercise is a stored, shown, readable exercise (`stats::history` "readable" rule); `day` is a
-  date within one day of the server's UTC date (a local date is never further off); `routine_id` names a stored
-  routine, `variant` (1-based) one of its variants. Joins the running session (GLOSSARY "Running session": the
-  session of the newest counted set while that set is younger than `session_gap_min`, default 120) when its
-  `routine_id` is the same, else writes a new `session` record (`routine_id`, `variant`, `started_at_ms` = now,
-  `day`) in the same edit. The set: `session_id`, `exercise_id`, `set_no` = that exercise's shown sets in the
-  session + 1, `weight_g`, `reps`, `logged_at_ms` = now. The plan runs inside the records lock, so two `log_set`
-  calls at once never start two sessions. Mirrors `server/web/src/model/session.ts` `planLogSet` and
-  `summary.ts` `runningSession`; their test cases are ported.
-- **`correct_set`**: the stored set is shown; hides it and writes a new set with `corrects` = its id, the same
-  session, exercise, `set_no` and `logged_at_ms`, the new `weight_g` and `reps`, in one edit (W41: a logged set's
-  numbers never change in place).
-- **`set_hidden`**: only those four kinds; the stored record is of that kind. Hidden is the record's delete and is
-  reversible (`hidden: false` shows it again); records are never removed (R7), so P1 holds.
-- **`save_exercise`**: patch semantics: given fields replace, the rest (unknown keys included) stay as stored. A new
-  one needs `name`, `primary`, `equipment`; defaults `secondary` `[]`, `weight_g` 0, `sets` 3, `reps` 10, `rest_s` 90,
-  `note` `""`, `how` null, `short`, `dumbbells`, `picture`, `picture_upload`, `handle_id` null. Limits (the web
-  editor's, `server/web/src/app/pages/exercises/exerciseDraft.ts` and `routineDraft.ts`): `name` 1–40 bytes of UTF-8,
-  `note` ≤ 160, `how` ≤ 600, `short` ≤ 5 letters or null; no control characters in any text but `\n` in `how`; `primary` and
-  `secondary` muscle group keys (no repeat, `primary` not in `secondary`); `equipment` one of the four;
-  `dumbbells` 1–10 or null; `weight_g` 0–500000; `sets` 1–10; `reps` 1–100; `rest_s` 0–600. The implementer
-  confirms each limit against those files and the firmware's exercise codec before coding; a differing limit is
-  taken from the board's codec and noted in the plan.
-- **`save_routine`**: same patch rule and text limits (`name` 1–40 bytes, `short` ≤ 5 letters or null, `note` ≤ 160, `type` 1–32 of `[a-z_]`); items are
-  `{exercise_id, sets 1–10, reps 1–100, rest_s 0–600}` naming stored exercises, or `{variant_block: true}` at most
-  once; `variants` only with a variant block, each a non-empty list of exercise items (an empty one is dropped, as the web's `dropEmptyVariants`), at most 9 (the web names them `short` + 1 to 9); an item's unknown
-  keys of a stored item are kept when the item at that place names the same exercise.
-- **`save_rotation`**: the record `rotation` `main` (seed id); `routine_ids` 0–20 distinct stored routines.
+**Retry-safe creates.** `request_id` is 1–64 characters of `[A-Za-z0-9_-]`. A record a call creates gets the id
+`sha256("<tool>/<what>\n" + who.id_scope() + "\n" + request_id)[..32]` (`log_set/set`, `log_set/session`,
+`correct_set/set`, `save_exercise/exercise`, `save_routine/routine`). The plan first reads that id: when it is
+stored, the call answers with the stored record and `repeated: true` and writes nothing. A retried call after a lost
+reply or a broken stream therefore stores once, as the web's client-made ids do.
+
+The rules `training` adds (the records owner's content rules apply after them, to every write):
+
+- **`log_set`**: the exercise is a stored, shown, readable exercise (`stats` "readable" rule); `routine_id` names a
+  stored routine, `variant` (1-based) one of its variants. It joins the running session (GLOSSARY "Running session":
+  the session of the newest counted set while that set is younger than `session_gap_min`, default 120) when that
+  session's `routine_id` equals the given one, an absent `routine_id` matching a session without a routine (as the
+  web's `planLogSet`). Joining: `variant` is ignored and the session's is returned; a given `day` other than the
+  session's is `bad_day` ("the running session is of <day>"). Starting: `day` is required (`bad_day` when absent),
+  a date within one day of the server's UTC date (Q5); the new `session` record has `routine_id`, `variant`,
+  `started_at_ms` = now, `day`, in the same edit as the set. The set: `session_id`, `exercise_id`, `set_no` = that
+  exercise's shown sets in the session + 1, `weight_g`, `reps`, `logged_at_ms` = now. The plan runs inside the
+  records lock, so two `log_set` calls at once never start two sessions. Test cases ported from
+  `server/web/src/model/session.test.ts` and `summary.test.ts`.
+- **`correct_set`**: the stored set is shown; it is hidden, and the new set is the old set's stored `data` with
+  `weight_g`, `reps` and `corrects` (= the old id) replaced, every other key kept (as the web's `correction()`), in
+  one edit (W41).
+- **`set_hidden`**: only those four kinds; the stored record is of that kind. Hidden is reversible; records are never
+  removed (R7).
+- **`save_exercise`**, **`save_routine`**: patch semantics: given fields replace, the rest (unknown keys included)
+  stay as stored; an item of a routine keeps its unknown keys when the item at that place names the same exercise. A
+  new exercise needs `name`, `primary`, `equipment` (`missing_field`); defaults `secondary` `[]`, `weight_g` 0,
+  `sets` 3, `reps` 10, `rest_s` 90, `note` `""`, and null `how`, `short`, `dumbbells`, `picture`, `picture_upload`,
+  `handle_id`. Items name stored exercises (`bad_exercise`); empty variants are dropped (the web's
+  `dropEmptyVariants`).
+- **`save_rotation`**: the record `rotation` `main` (seed id); `routine_ids` name stored routines (`bad_routine`).
 
 ### Security notes
 
-- `Origin`: a request with an `Origin` header that does not name the request's own `Host` is `403 bad_origin`
-  (the spec's DNS-rebinding rule; the same check as the changes channel). No CORS headers are sent.
-- Plain HTTP on the LAN, like the device token (server README): for use away from home, Tailscale.
-- Logged per call: `mcp: <tool> by token <id>: ok|<code>`; never arguments, never the token.
-- A tool's list arguments are capped (`limit` ≤ 100, `routine_ids` ≤ 20, `items` ≤ 50, variants ≤ 9), and every
-  edit is at most a few records, far inside the records batch limit (100).
-- An assistant can hide many records; hidden is reversible and the token removable at once. No bulk tool exists.
+- `/mcp` refuses any request that carries `Origin` (403). No browser has a reason to call it; the real protection
+  against a web page is the bearer-only rule (no cookie is ever read, and a cross-site `Authorization` header needs a
+  preflight that no CORS header answers). Origin-equals-Host would not stop DNS rebinding (both are the attacker's
+  name then), so it is not used here.
+- Plain HTTP on the LAN, like the device token: for use away from home, Tailscale.
+- Logged per call: `mcp: <method or tool> by token <id>: ok|<code>`; never arguments, never the token.
+- Body ≤ 64 KiB; list arguments capped (`limit` ≤ 100, `routine_ids` ≤ 20, `items` ≤ 50, variants ≤ 9); every edit is
+  a few records, inside the records batch limit (100).
+- An assistant can hide many records; hidden is reversible and the token removable at once. No bulk tool.
+- The token routes' JSON body refuses a cross-site form (`text/plain` → 415), as every JSON route does.
 
 ### Settings UI (plan 2)
 
 Settings gets a card for MCP tokens beside DEVICES and ACCOUNTS: the live tokens (name, made, last used, REMOVE with
 a confirm), and NEW TOKEN (a name, then the token shown once with COPY and the line that it shows only now). Words,
-layout and states come from a mockup (`docs/mockups/project/WebSettings.dc.html` and `WebSettingsPhone.dc.html`) and a
+layout and states come from a mockup (`docs/mockups/project/WebSettings.dc.html`, `WebSettingsPhone.dc.html`) and a
 caw-ux-review before it is built; new words go into `docs/GLOSSARY.md` ("MCP endpoint", "MCP token") and
 `server/web/src/app/copy.ts`.
 
+### Upgrade and rollback
+
+- Before running any migration on a database that already has a schema (`0 < user_version < SCHEMA_VERSION`),
+  `Store::open_for_server` writes a whole copy to `<data>/backup/workout-pre-v<N>-<YYYY-MM-DD>.db` (N the target
+  version; 0600). That name is not a daily backup's, so `prune` never removes it and the daily skip never compares
+  against it.
+- Rollback without losing anything: `workoutd --downgrade-to 2` on the stopped container
+  (`docker compose -f server/compose.yaml run --rm --no-deps workoutd --downgrade-to 2`), then start the older image.
+  It refuses unless the database is at version 3, then in one transaction runs `DROP TABLE mcp_tokens; PRAGMA
+  user_version = 2`. Migration 3 only adds that table, so every record, set and account stays. Restoring a backup
+  stays only for a damaged file (a backup can be a day old, and sets the board sent since are gone from its journal).
+
 ## Migration steps
 
-Plan 1 (one branch, each step green, merged alone before plan 2 starts):
+Plan 1 (each step green, every commit compiles, merged alone before plan 2 starts): the contract guard; the boundary
+test with a shrinking legacy list; `slices/db` with `StoreError`, `Day` to the kernel, the backup, the sealed
+credential and the double-lock guard; `records`; `streams`; `accounts`; `devices`; `pictures`, `stats`, `sounds`;
+`home_assistant`; `AppState` holds the slices and only slices reach the store; docs and the full merge check.
 
-1. A contract guard test: every endpoint row of `protocol/README.md` answers its method with a status other than 404
-   and 405 (catches a route lost in the move).
-2. The boundary test, with a shrinking list of legacy files it still allows; the list must be empty at the end.
-3. `slices/db` (Store, meta, the daily backup as `backup-changed` left it on main, `Credential`, `Reader`), with the
-   changes channel still where it was.
-4. `records` (validation, conflict rule, seed, push, web writes, `edit`, reads, the changes channel). `api/sync.rs`,
-   `api/records.rs` thin.
-5. `accounts` (with argon2, limiter, setup token), `api/auth.rs` for the cookie and bearer extractors.
-6. `devices` (with pairing), `streams` (with credential-checked open).
-7. `pictures`, `stats`, `sounds`.
-8. `home_assistant` (move `ha/` as is, then swap its store reads for `records.get` and `WebSession`).
-9. `AppState` holds the slices; `store/`, `auth.rs`, `pairing.rs`, `seed.rs`, `stream_hub.rs`, `conflict.rs` gone;
-   the legacy list is empty; tests use entry points or seams.
-10. ARCHITECTURE.md "Server modules", `server/README.md`, GLOSSARY; the full merge check through the test queue.
-
-Plan 2: GLOSSARY words; migration 3 and `mcp_access`; token routes; `training`; the `/mcp` adapter and its tools;
-the mockup and its review; the Settings card; e2e; docs; the full merge check.
+Plan 2: words and the MCP spec check; migration 3, `mcp_access`, the pre-migration copy and the downgrade; the token
+routes; the records owner's content rules; `training`; the `/mcp` transport; the tools; docs and the smoke walk; the
+mockup and its review; the Settings card; e2e; a real `claude mcp add` against a test server; the full merge check.
 
 ## Risks
 
-- **A silent contract change in the move.** Mitigation: plan 1 changes no HTTP test assertion (only imports and
-  setup); the contract guard; the protocol fixtures test; `smoke.sh` and the web e2e at the end.
-- **Moving `ha/` (about 4,000 lines) hides edits in a big diff.** Mitigation: one commit that only moves files and
-  fixes paths, then a separate commit for each behaviour-neutral edit.
-- **Tests that inject races lose their hooks.** Mitigation: seams, or the test moves into the slice as a unit test;
-  each such test is listed in its task and must still fail when the race fix is reverted.
-- **Schema 3 blocks a rollback.** An older server refuses a version 3 database (`store_open` rule). Rolling back
-  plan 2 means restoring the backup made before the upgrade (server README "Restore"); the plan-2 deploy note says so.
-- **MCP spec drift.** The version list and the stateless JSON subset are checked against the current spec in plan 2's
-  first task; clients that need SSE replies or sessions would not work with this server.
-- **Which clients can connect.** Claude Code and other local clients that send a bearer header can. claude.ai's
-  remote connectors reach servers from the internet with OAuth and cannot reach a LAN server: not supported.
+- **A silent contract change in the move.** Plan 1 changes no HTTP assertion; the contract guard; the fixtures test;
+  `smoke.sh` and the web e2e at the end.
+- **Moving `ha/` (about 4,000 lines) hides edits.** One commit that moves and fixes paths (it compiles), then one
+  commit per behaviour-neutral edit.
+- **Tests that inject races lose their hooks.** Seams, or the test moves into the slice; each listed in its task.
+- **A re-entrant lock deadlocks only in production.** The thread-local guard panics in the first test instead.
+- **The content rules refuse a web save that used to pass.** Only changed keys are checked; the limits are the web
+  editors'; the seed passes; the web e2e saves every page once.
+- **MCP spec drift.** Both eras are served; plan 2's first task reads the spec again and records any change.
+- **Which clients connect** (Q1). Plan 2 ends with a real `claude mcp add` against a test server.
+
+## Review findings (2026-12-29 expert review) and what was done
+
+| # | Finding | Done |
+| --- | --- | --- |
+| 1 | Rollback by restore loses sets | Fixed: "Upgrade and rollback" (pre-migration copy, `--downgrade-to 2`); plan 2 Task 2 |
+| 2 | Transport targets a replaced revision | Fixed: dual-era transport, 2026-07-28 modern; plan 2 Tasks 1, 7 |
+| 3 | MCP can reach `AppState` | Fixed: `mcp::routes(McpState) -> Router` with its own state; boundary rule 8 |
+| 4 | `ha_status` hands over HA calls | Fixed: tool and edge cut |
+| 5 | MCP creates not idempotent | Fixed: `request_id`, derived ids, `repeated` |
+| 6 | Content checks outside the owner | Fixed: "Content rules of the records owner", web and MCP; board push per Q6 |
+| 7 | Re-entrant lock, lock order | Fixed: thread-local guard, full order |
+| 8 | `is_live` has no clock | Fixed: `is_live(r, now_ms)` |
+| 9 | Credentials forgeable | Fixed: sealed trait, private fields, slice-only constructors |
+| 10 | Boundary test weak | Fixed: rules 2–4 and 8 rewritten (string literals, SQL files, aliases, re-exports) |
+| 11 | `error.rs` names `rusqlite` | Fixed: `StoreError` to `slices/db`, `ApiError` to `api/`, in plan 1 Task 3 |
+| 12 | `db` would need `stats::Day` | Fixed: `Day` to `src/day.rs` in plan 1 Task 3 |
+| 13 | Records without `change_no`; signatures disagree | Fixed: `all_of_kinds` gives `PulledRecord`; one set of signatures (this table = the plans) |
+| 14 | No real-client check; `/.well-known` serves HTML | Fixed: JSON 404 for `/.well-known/*`; plan 2 Task 13 manual `claude mcp add` |
+| 15 | Origin = Host is no rebinding defence | Fixed: any `Origin` refused; reasoning corrected; e2e uses Playwright's `request` |
+| 16 | Versions and JSON-RPC edge cases | Fixed: 2025-03-26 dropped, header rules, `id` null, `jsonrpc`, `params`, statuses |
+| 17 | `log_set` joining unspecified | Fixed: day, variant and routine rules when joining |
+| 18 | `correct_set` drops keys | Fixed: keeps the old set's `data` |
+| 19 | G2 vs push, `put_ha_options` | Fixed: exception written in G2. The optional device re-check is dismissed: it would change the board's contract, and plan 1 changes none |
+| 20 | A move-only commit won't compile | Fixed: every commit passes `cargo test --locked --no-run` |
+| 21 | Hardening | Fixed: `no-store`, 64 KiB, case-insensitive `Bearer`, the `text/plain` test |
+| 22 | Tool metadata | Fixed: annotations, fixed order |
+| 23 | Contract guard vs `/mcp`; Review Focus | Fixed: `/mcp` in its own README section; both Review Focus lists extended |
