@@ -5,6 +5,7 @@ use crate::day::Day;
 use crate::ids::{is_id, sha256_hex};
 use crate::protocol::PulledRecord;
 use crate::slices::stats::is_readable_exercise;
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -28,6 +29,16 @@ pub fn is_request_id(s: &str) -> bool {
     (1..=64).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// For a field where `null` means "clear": absent is `None`, `null` is `Some(None)`, a value `Some(Some(v))`
+/// (`#[serde(default, deserialize_with = "…nullable")]`).
+pub fn nullable<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    Ok(Some(Option::deserialize(d)?))
 }
 
 /// A whole number of a data key.

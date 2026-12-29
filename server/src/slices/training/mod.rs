@@ -85,11 +85,86 @@ pub struct HiddenSaved {
     pub change_no: i64,
 }
 
-/// A saved exercise or routine (Task 6) or the rotation.
+/// A saved exercise or routine.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct Saved {
     pub id: String,
     pub repeated: bool,
+    pub change_no: i64,
+}
+
+/// Make or change an exercise (`save_exercise`): `id` to change a stored one, or `request_id` to make a new one
+/// (exactly one). Given fields replace, the rest stay as stored; `short`, `dumbbells` and `how` take `null` to clear.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExerciseEdit {
+    #[serde(default)]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub request_id: Option<String>,
+    pub base_change_no: i64,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default, deserialize_with = "model::nullable")]
+    pub short: Option<Option<String>>,
+    #[serde(default)]
+    pub primary: Option<String>,
+    #[serde(default)]
+    pub secondary: Option<Vec<String>>,
+    #[serde(default)]
+    pub equipment: Option<String>,
+    #[serde(default, deserialize_with = "model::nullable")]
+    pub dumbbells: Option<Option<i64>>,
+    #[serde(default)]
+    pub weight_g: Option<i64>,
+    #[serde(default)]
+    pub sets: Option<i64>,
+    #[serde(default)]
+    pub reps: Option<i64>,
+    #[serde(default)]
+    pub rest_s: Option<i64>,
+    #[serde(default)]
+    pub note: Option<String>,
+    #[serde(default, deserialize_with = "model::nullable")]
+    pub how: Option<Option<String>>,
+}
+
+/// Make or change a routine (`save_routine`), as `ExerciseEdit`. `items` are `{"exercise_id","sets","reps","rest_s"}`
+/// or `{"variant_block":true}`; `variants` lists of exercise items. An item keeps the unknown keys of the stored item
+/// at its place when that names the same exercise; empty variants are dropped.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoutineEdit {
+    #[serde(default)]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub request_id: Option<String>,
+    pub base_change_no: i64,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default, deserialize_with = "model::nullable")]
+    pub short: Option<Option<String>>,
+    #[serde(default, rename = "type")]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
+    #[serde(default)]
+    pub items: Option<Vec<serde_json::Value>>,
+    #[serde(default)]
+    pub variants: Option<Vec<Vec<serde_json::Value>>>,
+}
+
+/// The rotation's routines in order (`save_rotation`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RotationEdit {
+    pub routine_ids: Vec<String>,
+    pub base_change_no: i64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct RotationSaved {
+    pub id: String,
     pub change_no: i64,
 }
 
@@ -266,6 +341,46 @@ impl Training {
         Ok(saved)
     }
 
+    pub fn save_exercise(
+        &self,
+        who: &dyn Credential,
+        cmd: ExerciseEdit,
+    ) -> Result<Saved, CommandError> {
+        let target = commands::check_target(cmd.id.as_deref(), cmd.request_id.as_deref())?;
+        let now = self.clock.now_ms();
+        let scope = who.id_scope();
+        let (saved, stored) = self.run(who, |view| {
+            commands::plan_save_exercise(view, &cmd, target, &scope, now)
+        })?;
+        Ok(with_change_no(saved, &stored))
+    }
+
+    pub fn save_routine(
+        &self,
+        who: &dyn Credential,
+        cmd: RoutineEdit,
+    ) -> Result<Saved, CommandError> {
+        let target = commands::check_target(cmd.id.as_deref(), cmd.request_id.as_deref())?;
+        let now = self.clock.now_ms();
+        let scope = who.id_scope();
+        let (saved, stored) = self.run(who, |view| {
+            commands::plan_save_routine(view, &cmd, target, &scope, now)
+        })?;
+        Ok(with_change_no(saved, &stored))
+    }
+
+    pub fn save_rotation(
+        &self,
+        who: &dyn Credential,
+        cmd: RotationEdit,
+    ) -> Result<RotationSaved, CommandError> {
+        let (mut saved, stored) = self.run(who, |view| commands::plan_save_rotation(view, &cmd))?;
+        if let Some(r) = stored.iter().find(|r| r.record.id == saved.id) {
+            saved.change_no = r.change_no;
+        }
+        Ok(saved)
+    }
+
     /// `records.edit` with a plan that answers as well as writes. A refusal, a missing record or a store fault met in
     /// the plan comes back as the command's error.
     fn run<T>(
@@ -301,6 +416,14 @@ impl Training {
             ))),
         }
     }
+}
+
+/// A saved record's `change_no` from the write's reply (a repeat already holds the stored one).
+fn with_change_no(mut saved: Saved, stored: &[PulledRecord]) -> Saved {
+    if let Some(r) = stored.iter().find(|r| r.record.id == saved.id) {
+        saved.change_no = r.change_no;
+    }
+    saved
 }
 
 fn change_no_of(stored: &[PulledRecord], id: &str) -> i64 {

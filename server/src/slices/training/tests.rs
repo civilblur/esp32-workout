@@ -4,7 +4,7 @@ use super::*;
 use crate::clock::FixedClock;
 use crate::slices::db::Store;
 use crate::slices::db::test_support::TestWho;
-use serde_json::json;
+use serde_json::{Value, json};
 
 const T0: i64 = 1_798_106_400_000;
 const MIN: i64 = 60_000;
@@ -682,4 +682,434 @@ fn sessions_are_newest_first_and_mark_the_running_one() {
         f.training.session(&"f".repeat(32)),
         Err(CommandError::NotFound)
     ));
+}
+
+fn new_exercise(request_id: &str, name: &str) -> ExerciseEdit {
+    ExerciseEdit {
+        request_id: Some(request_id.into()),
+        name: Some(name.into()),
+        primary: Some("chest".into()),
+        equipment: Some("dumbbell".into()),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn save_exercise_makes_a_new_one_with_defaults() {
+    let f = fixture();
+    let who = TestWho::live();
+    let saved = f
+        .training
+        .save_exercise(&who, new_exercise("fly-1", "Cable fly"))
+        .unwrap();
+    assert!(!saved.repeated);
+    let stored = f.records.get(&saved.id).unwrap().unwrap();
+    assert_eq!(saved.change_no, stored.change_no);
+    assert_eq!(
+        saved.id,
+        model::created_id("save_exercise/exercise", "test:1", "fly-1")
+    );
+    assert_eq!(
+        stored.record.data,
+        json!({"name": "Cable fly", "primary": "chest", "equipment": "dumbbell", "secondary": [],
+               "weight_g": 0, "sets": 3, "reps": 10, "rest_s": 90, "note": "", "how": null, "short": null,
+               "dumbbells": null, "picture": null, "picture_upload": null, "handle_id": null})
+    );
+    for missing in ["name", "primary", "equipment"] {
+        let mut cmd = new_exercise("fly-2", "Fly");
+        match missing {
+            "name" => cmd.name = None,
+            "primary" => cmd.primary = None,
+            _ => cmd.equipment = None,
+        }
+        assert_eq!(
+            code(f.training.save_exercise(&who, cmd).unwrap_err()),
+            "missing_field"
+        );
+    }
+    // Exactly one of id and request_id.
+    let both = ExerciseEdit {
+        id: Some(bench()),
+        ..new_exercise("x", "X")
+    };
+    assert_eq!(
+        code(f.training.save_exercise(&who, both).unwrap_err()),
+        "bad_request_id"
+    );
+    let neither = ExerciseEdit {
+        request_id: None,
+        ..new_exercise("x", "X")
+    };
+    assert_eq!(
+        code(f.training.save_exercise(&who, neither).unwrap_err()),
+        "bad_request_id"
+    );
+}
+
+#[test]
+fn a_retried_new_exercise_is_made_once() {
+    let f = fixture();
+    let who = TestWho::live();
+    let first = f
+        .training
+        .save_exercise(&who, new_exercise("fly-1", "Cable fly"))
+        .unwrap();
+    let before = f.records.count().unwrap();
+    f.clock.advance(MIN);
+    let again = f
+        .training
+        .save_exercise(&who, new_exercise("fly-1", "Cable fly"))
+        .unwrap();
+    assert!(again.repeated);
+    assert_eq!((again.id, again.change_no), (first.id, first.change_no));
+    assert_eq!(f.records.count().unwrap(), before);
+}
+
+#[test]
+fn a_reused_request_id_for_another_exercise_is_refused() {
+    let f = fixture();
+    let who = TestWho::live();
+    f.training
+        .save_exercise(&who, new_exercise("fly-1", "Cable fly"))
+        .unwrap();
+    let e = f
+        .training
+        .save_exercise(&who, new_exercise("fly-1", "Pec deck"))
+        .unwrap_err();
+    assert_eq!(code(e), "request_id_used");
+}
+
+#[test]
+fn save_exercise_patches_and_keeps_unknown_keys() {
+    let f = fixture();
+    let who = TestWho::live();
+    let saved = f
+        .training
+        .save_exercise(&who, new_exercise("fly-1", "Cable fly"))
+        .unwrap();
+    // A key this server does not know, as a newer board might write it.
+    let mut data = f.records.get(&saved.id).unwrap().unwrap().record.data;
+    data["x_board"] = json!({"k": 1});
+    let id = saved.id.clone();
+    let base = saved.change_no;
+    let reply = f
+        .records
+        .edit(&who, move |_| {
+            Ok(vec![WebWrite {
+                id,
+                kind: "exercise".into(),
+                hidden: false,
+                data,
+                base_change_no: base,
+            }])
+        })
+        .unwrap();
+    let base = reply.records[0].change_no;
+    let patch = ExerciseEdit {
+        id: Some(saved.id.clone()),
+        base_change_no: base,
+        sets: Some(4),
+        how: Some(None),
+        short: Some(Some("FLY".into())),
+        ..Default::default()
+    };
+    let done = f.training.save_exercise(&who, patch).unwrap();
+    assert!(done.change_no > base);
+    let d = f.records.get(&saved.id).unwrap().unwrap().record.data;
+    assert_eq!(d["sets"], 4);
+    assert_eq!(d["short"], "FLY");
+    assert_eq!(d["how"], Value::Null);
+    assert_eq!(d["name"], "Cable fly");
+    assert_eq!(d["x_board"], json!({"k": 1}));
+    // No such exercise.
+    let none = ExerciseEdit {
+        id: Some("f".repeat(32)),
+        base_change_no: 1,
+        ..Default::default()
+    };
+    assert_eq!(
+        code(f.training.save_exercise(&who, none).unwrap_err()),
+        "not_found"
+    );
+}
+
+#[test]
+fn save_exercise_bad_text_comes_from_the_records_owner() {
+    let f = fixture();
+    let who = TestWho::live();
+    let e = f
+        .training
+        .save_exercise(&who, new_exercise("x", "Bench\u{0000}"))
+        .unwrap_err();
+    match e {
+        CommandError::Write(WriteError::Invalid(i)) => {
+            assert_eq!(i.code, "bad_text");
+            assert_eq!(i.field.as_deref(), Some("name"));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+fn item(exercise_id: &str) -> Value {
+    json!({"exercise_id": exercise_id})
+}
+
+#[test]
+fn save_routine_checks_items() {
+    let f = fixture();
+    let who = TestWho::live();
+    let new = |items: Vec<Value>, variants: Vec<Vec<Value>>| RoutineEdit {
+        request_id: Some("r-1".into()),
+        name: Some("Routine C".into()),
+        items: Some(items),
+        variants: Some(variants),
+        ..Default::default()
+    };
+    let e = f
+        .training
+        .save_routine(&who, new(vec![item(&"f".repeat(32))], vec![]))
+        .unwrap_err();
+    assert_eq!(code(e), "bad_exercise");
+    // A new item starts from the exercise's numbers; empty variants go, and the block with them.
+    let saved = f
+        .training
+        .save_routine(
+            &who,
+            new(
+                vec![item(&bench()), json!({"variant_block": true})],
+                vec![vec![]],
+            ),
+        )
+        .unwrap();
+    let d = f.records.get(&saved.id).unwrap().unwrap().record.data;
+    assert_eq!(
+        d,
+        json!({"name": "Routine C", "short": null, "type": "full_body", "note": "",
+               "items": [{"exercise_id": bench(), "sets": 3, "reps": 10, "rest_s": 90}], "variants": []})
+    );
+    let missing = RoutineEdit {
+        request_id: Some("r-2".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        code(f.training.save_routine(&who, missing).unwrap_err()),
+        "missing_field"
+    );
+}
+
+#[test]
+fn save_routine_keeps_an_items_unknown_keys() {
+    let f = fixture();
+    let who = TestWho::live();
+    let a = routine_named(&f, "Routine A");
+    let mut data = f.records.get(&a.id).unwrap().unwrap().record.data;
+    data["items"][0]["x_board"] = json!(7);
+    let first = data["items"][0]["exercise_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let second = data["items"][1]["exercise_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (id, base) = (a.id.clone(), a.change_no);
+    let reply = f
+        .records
+        .edit(&who, move |_| {
+            Ok(vec![WebWrite {
+                id,
+                kind: "routine".into(),
+                hidden: false,
+                data,
+                base_change_no: base,
+            }])
+        })
+        .unwrap();
+    let base = reply.records[0].change_no;
+    let mut items: Vec<Value> = f.records.get(&a.id).unwrap().unwrap().record.data["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| match i.get("exercise_id") {
+            Some(e) => json!({"exercise_id": e}),
+            None => i.clone(),
+        })
+        .collect();
+    items[0]["sets"] = json!(5);
+    // Item 1 now names the first exercise: it does not take item 1's stored keys.
+    items[1] = json!({"exercise_id": first});
+    let saved = f
+        .training
+        .save_routine(
+            &who,
+            RoutineEdit {
+                id: Some(a.id.clone()),
+                base_change_no: base,
+                items: Some(items),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let d = f.records.get(&saved.id).unwrap().unwrap().record.data;
+    assert_eq!(d["items"][0]["x_board"], 7);
+    assert_eq!(d["items"][0]["sets"], 5);
+    assert_ne!(d["items"][1]["exercise_id"], json!(second));
+    assert!(d["items"][1].get("x_board").is_none());
+    // Variants untouched.
+    assert_eq!(
+        d["variants"],
+        f.records.get(&a.id).unwrap().unwrap().record.data["variants"]
+    );
+}
+
+#[test]
+fn save_rotation_names_stored_routines_once() {
+    let f = fixture();
+    let who = TestWho::live();
+    let routines = f.training.routines(false).unwrap();
+    let rotation = routines.rotation.unwrap();
+    let ids: Vec<String> = routines
+        .routines
+        .iter()
+        .map(|r| r.id.clone())
+        .rev()
+        .collect();
+    let saved = f
+        .training
+        .save_rotation(
+            &who,
+            RotationEdit {
+                routine_ids: ids.clone(),
+                base_change_no: rotation.change_no,
+            },
+        )
+        .unwrap();
+    assert_eq!(saved.id, rotation.id);
+    let after = f.training.routines(false).unwrap().rotation.unwrap();
+    assert_eq!(after.routine_ids, ids);
+    assert_eq!(after.change_no, saved.change_no);
+    let e = f
+        .training
+        .save_rotation(
+            &who,
+            RotationEdit {
+                routine_ids: vec!["f".repeat(32)],
+                base_change_no: saved.change_no,
+            },
+        )
+        .unwrap_err();
+    assert_eq!(code(e), "bad_routine");
+    // A routine twice: the records owner's content rule.
+    let e = f
+        .training
+        .save_rotation(
+            &who,
+            RotationEdit {
+                routine_ids: vec![ids[0].clone(), ids[0].clone()],
+                base_change_no: saved.change_no,
+            },
+        )
+        .unwrap_err();
+    assert_eq!(code(e), "bad_value");
+}
+
+#[test]
+fn a_stale_save_is_stale() {
+    let f = fixture();
+    let who = TestWho::live();
+    let b = f
+        .training
+        .exercises(false)
+        .unwrap()
+        .into_iter()
+        .find(|e| e.id == bench())
+        .unwrap();
+    let edit = |base| ExerciseEdit {
+        id: Some(bench()),
+        base_change_no: base,
+        note: Some("seat 4".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        code(
+            f.training
+                .save_exercise(&who, edit(b.change_no - 1))
+                .unwrap_err()
+        ),
+        "stale"
+    );
+    let rotation = f.training.routines(false).unwrap().rotation.unwrap();
+    let reversed: Vec<String> = rotation.routine_ids.iter().rev().cloned().collect();
+    let e = f
+        .training
+        .save_rotation(
+            &who,
+            RotationEdit {
+                routine_ids: reversed,
+                base_change_no: rotation.change_no + 5,
+            },
+        )
+        .unwrap_err();
+    assert_eq!(code(e), "stale");
+    // The same ids again are a repeated write: answered, whatever the base.
+    let same = f
+        .training
+        .save_rotation(
+            &who,
+            RotationEdit {
+                routine_ids: rotation.routine_ids.clone(),
+                base_change_no: rotation.change_no + 5,
+            },
+        )
+        .unwrap();
+    assert_eq!(same.change_no, rotation.change_no);
+    let fresh = ExerciseEdit {
+        base_change_no: 3,
+        ..new_exercise("n-1", "New")
+    };
+    assert_eq!(
+        code(f.training.save_exercise(&who, fresh).unwrap_err()),
+        "stale"
+    );
+}
+
+#[test]
+fn edits_of_seed_records_keep_their_ids() {
+    let f = fixture();
+    let who = TestWho::live();
+    let b = f
+        .training
+        .exercises(false)
+        .unwrap()
+        .into_iter()
+        .find(|e| e.id == bench())
+        .unwrap();
+    let saved = f
+        .training
+        .save_exercise(
+            &who,
+            ExerciseEdit {
+                id: Some(bench()),
+                base_change_no: b.change_no,
+                note: Some("seat 4\\nback 2".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(saved.id, bench());
+    let a = routine_named(&f, "Routine A");
+    let saved = f
+        .training
+        .save_routine(
+            &who,
+            RoutineEdit {
+                id: Some(a.id.clone()),
+                base_change_no: a.change_no,
+                name: Some("Routine A1".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(saved.id, a.id);
+    assert_eq!(routine_named(&f, "Routine A1").id, a.id);
 }

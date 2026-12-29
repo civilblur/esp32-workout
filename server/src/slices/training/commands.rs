@@ -3,13 +3,14 @@
 
 use super::model::{self, Counted, RETRY_WINDOW_MS, created_id, int, text};
 use super::{
-    CommandError, CorrectSet, Corrected, Fail, HiddenSaved, LogSet, Logged, Planned, SetHidden,
-    invalid,
+    CommandError, CorrectSet, Corrected, ExerciseEdit, Fail, HiddenSaved, LogSet, Logged, Planned,
+    RotationEdit, RotationSaved, RoutineEdit, Saved, SetHidden, invalid,
 };
 use crate::protocol::{MAX_SET_REPS, MAX_SET_WEIGHT_G, PulledRecord, WebWrite};
 use crate::slices::records::RecordsView;
 use crate::slices::stats::is_readable_exercise;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
+use std::collections::HashMap;
 
 const HIDEABLE: [&str; 4] = ["exercise", "routine", "session", "set"];
 
@@ -335,6 +336,360 @@ pub(super) fn plan_set_hidden(
             id: cmd.id.clone(),
             hidden: cmd.hidden,
             change_no: stored.change_no,
+        },
+    })
+}
+
+/// What a save changes: a stored record by `id`, or a new one made from `request_id`.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Target<'a> {
+    Stored(&'a str),
+    New(&'a str),
+}
+
+pub(super) fn check_target<'a>(
+    id: Option<&'a str>,
+    request_id: Option<&'a str>,
+) -> Result<Target<'a>, CommandError> {
+    match (id, request_id) {
+        (Some(id), None) if model::is_record_id(id) => Ok(Target::Stored(id)),
+        (Some(_), None) => Err(CommandError::NotFound),
+        (None, Some(r)) => {
+            check_request_id(r)?;
+            Ok(Target::New(r))
+        }
+        _ => Err(invalid(
+            "bad_request_id",
+            "give id to change a stored record or request_id to make a new one, exactly one",
+        )),
+    }
+}
+
+/// `data` with `given` over it (an object stays an object).
+fn merged(data: &Value, given: &Map<String, Value>) -> Value {
+    let mut out = data.as_object().cloned().unwrap_or_default();
+    for (k, v) in given {
+        out.insert(k.clone(), v.clone());
+    }
+    Value::Object(out)
+}
+
+/// A save of `kind`: the stored record changed by `given`, or a new one (`fresh` builds its data) whose id comes from
+/// the request id; a stored derived id is a repeat only when every given field equals the stored one within the
+/// retry window.
+#[allow(clippy::too_many_arguments)]
+fn plan_save(
+    view: &RecordsView<'_>,
+    kind: &str,
+    target: Target<'_>,
+    base_change_no: i64,
+    scope: &str,
+    now_ms: i64,
+    given: Map<String, Value>,
+    fresh: impl FnOnce(&Map<String, Value>) -> Result<Value, Fail>,
+    finish: impl Fn(Value) -> Result<Value, Fail>,
+) -> Result<Planned<Saved>, Fail> {
+    match target {
+        Target::Stored(id) => {
+            let Some(stored) = view.get(id)?.filter(|r| r.record.kind == kind) else {
+                return Err(Fail::NotFound);
+            };
+            let data = finish(merged(&stored.record.data, &given))?;
+            Ok(Planned {
+                writes: vec![WebWrite {
+                    id: id.to_string(),
+                    kind: kind.to_string(),
+                    hidden: stored.record.hidden,
+                    data,
+                    base_change_no,
+                }],
+                answer: Saved {
+                    id: id.to_string(),
+                    repeated: false,
+                    change_no: stored.change_no,
+                },
+            })
+        }
+        Target::New(request_id) => {
+            let id = created_id(&format!("save_{kind}/{kind}"), scope, request_id);
+            let data = finish(fresh(&given)?)?;
+            if let Some(stored) = view.get(&id)? {
+                let same = stored.record.kind == kind
+                    && given
+                        .keys()
+                        .all(|k| stored.record.data.get(k) == data.get(k));
+                if !same || !in_window(&stored, now_ms) {
+                    return Err(used(&id, &stored));
+                }
+                return Ok(Planned {
+                    writes: Vec::new(),
+                    answer: Saved {
+                        id,
+                        repeated: true,
+                        change_no: stored.change_no,
+                    },
+                });
+            }
+            Ok(Planned {
+                writes: vec![WebWrite {
+                    id: id.clone(),
+                    kind: kind.to_string(),
+                    hidden: false,
+                    data,
+                    base_change_no,
+                }],
+                answer: Saved {
+                    id,
+                    repeated: false,
+                    change_no: 0,
+                },
+            })
+        }
+    }
+}
+
+fn exercise_fields(cmd: &ExerciseEdit) -> Map<String, Value> {
+    let mut m = Map::new();
+    let mut put = |key: &str, v: Option<Value>| {
+        if let Some(v) = v {
+            m.insert(key.to_string(), v);
+        }
+    };
+    put("name", cmd.name.as_ref().map(|v| json!(v)));
+    put("short", cmd.short.as_ref().map(|v| json!(v)));
+    put("primary", cmd.primary.as_ref().map(|v| json!(v)));
+    put("secondary", cmd.secondary.as_ref().map(|v| json!(v)));
+    put("equipment", cmd.equipment.as_ref().map(|v| json!(v)));
+    put("dumbbells", cmd.dumbbells.as_ref().map(|v| json!(v)));
+    put("weight_g", cmd.weight_g.map(|v| json!(v)));
+    put("sets", cmd.sets.map(|v| json!(v)));
+    put("reps", cmd.reps.map(|v| json!(v)));
+    put("rest_s", cmd.rest_s.map(|v| json!(v)));
+    put("note", cmd.note.as_ref().map(|v| json!(v)));
+    put("how", cmd.how.as_ref().map(|v| json!(v)));
+    m
+}
+
+/// A new exercise needs `name`, `primary` and `equipment`; the rest take the spec's defaults.
+fn new_exercise(given: &Map<String, Value>) -> Result<Value, Fail> {
+    for key in ["name", "primary", "equipment"] {
+        if !given.contains_key(key) {
+            return Err(refuse(
+                "missing_field",
+                format!("a new exercise needs name, primary and equipment ({key} is missing)"),
+            ));
+        }
+    }
+    let defaults = json!({
+        "secondary": [], "weight_g": 0, "sets": 3, "reps": 10, "rest_s": 90, "note": "",
+        "how": null, "short": null, "dumbbells": null, "picture": null, "picture_upload": null, "handle_id": null,
+    });
+    Ok(merged(&defaults, given))
+}
+
+pub(super) fn plan_save_exercise(
+    view: &RecordsView<'_>,
+    cmd: &ExerciseEdit,
+    target: Target<'_>,
+    scope: &str,
+    now_ms: i64,
+) -> Result<Planned<Saved>, Fail> {
+    plan_save(
+        view,
+        "exercise",
+        target,
+        cmd.base_change_no,
+        scope,
+        now_ms,
+        exercise_fields(cmd),
+        new_exercise,
+        Ok,
+    )
+}
+
+/// The stored exercises' numbers by id: what a new item of a routine starts from.
+fn exercise_numbers(view: &RecordsView<'_>) -> Result<HashMap<String, Value>, Fail> {
+    Ok(view
+        .all_of_kind("exercise")?
+        .into_iter()
+        .map(|p| {
+            let d = &p.record.data;
+            let numbers = json!({
+                "sets": int(d, "sets").unwrap_or(3),
+                "reps": int(d, "reps").unwrap_or(10),
+                "rest_s": int(d, "rest_s").unwrap_or(90),
+            });
+            (p.record.id, numbers)
+        })
+        .collect())
+}
+
+/// A given item merged over the stored item at its place: the stored one's keys are kept when it is the same
+/// exercise (or both are the block); a new exercise item starts from the exercise's own numbers.
+fn merge_item(
+    given: &Value,
+    stored: Option<&Value>,
+    exercises: &HashMap<String, Value>,
+) -> Result<Value, Fail> {
+    let Some(g) = given.as_object() else {
+        // Not an item: the records owner's content rules refuse it with its field.
+        return Ok(given.clone());
+    };
+    if g.get("variant_block") == Some(&Value::Bool(true)) {
+        let base = stored.filter(|s| s.get("variant_block") == Some(&Value::Bool(true)));
+        return Ok(merged(base.unwrap_or(&json!({})), g));
+    }
+    let Some(exercise_id) = g.get("exercise_id").and_then(Value::as_str) else {
+        return Ok(given.clone());
+    };
+    let Some(numbers) = exercises.get(exercise_id) else {
+        return Err(refuse(
+            "bad_exercise",
+            format!("{exercise_id} names no stored exercise (list_exercises)"),
+        ));
+    };
+    let same = stored.filter(|s| s.get("exercise_id").and_then(Value::as_str) == Some(exercise_id));
+    Ok(merged(same.unwrap_or(numbers), g))
+}
+
+fn routine_fields(
+    cmd: &RoutineEdit,
+    stored: Option<&Value>,
+    exercises: &HashMap<String, Value>,
+) -> Result<Map<String, Value>, Fail> {
+    let mut m = Map::new();
+    if let Some(v) = &cmd.name {
+        m.insert("name".into(), json!(v));
+    }
+    if let Some(v) = &cmd.short {
+        m.insert("short".into(), json!(v));
+    }
+    if let Some(v) = &cmd.kind {
+        m.insert("type".into(), json!(v));
+    }
+    if let Some(v) = &cmd.note {
+        m.insert("note".into(), json!(v));
+    }
+    let at =
+        |v: Option<&Value>, i: usize| v.and_then(Value::as_array).and_then(|a| a.get(i)).cloned();
+    if let Some(items) = &cmd.items {
+        let old = stored.and_then(|s| s.get("items"));
+        let list = items
+            .iter()
+            .enumerate()
+            .map(|(i, item)| merge_item(item, at(old, i).as_ref(), exercises))
+            .collect::<Result<Vec<_>, _>>()?;
+        m.insert("items".into(), Value::Array(list));
+    }
+    if let Some(variants) = &cmd.variants {
+        let old = stored.and_then(|s| s.get("variants"));
+        let mut lists = Vec::new();
+        for (v, list) in variants.iter().enumerate() {
+            let old_list = at(old, v);
+            let list = list
+                .iter()
+                .enumerate()
+                .map(|(i, item)| merge_item(item, at(old_list.as_ref(), i).as_ref(), exercises))
+                .collect::<Result<Vec<_>, _>>()?;
+            lists.push(Value::Array(list));
+        }
+        m.insert("variants".into(), Value::Array(lists));
+    }
+    Ok(m)
+}
+
+/// The web's `dropEmptyVariants`: empty variants go, and the block with them when none is left.
+fn drop_empty_variants(mut data: Value) -> Value {
+    let Some(m) = data.as_object_mut() else {
+        return data;
+    };
+    if let Some(Value::Array(variants)) = m.get_mut("variants") {
+        variants.retain(|l| l.as_array().is_none_or(|l| !l.is_empty()));
+        if variants.is_empty()
+            && let Some(Value::Array(items)) = m.get_mut("items")
+        {
+            items.retain(|i| i.get("variant_block") != Some(&Value::Bool(true)));
+        }
+    }
+    data
+}
+
+pub(super) fn plan_save_routine(
+    view: &RecordsView<'_>,
+    cmd: &RoutineEdit,
+    target: Target<'_>,
+    scope: &str,
+    now_ms: i64,
+) -> Result<Planned<Saved>, Fail> {
+    let exercises = exercise_numbers(view)?;
+    let stored = match target {
+        Target::Stored(id) => view.get(id)?.filter(|r| r.record.kind == "routine"),
+        Target::New(_) => None,
+    };
+    let given = routine_fields(cmd, stored.as_ref().map(|s| &s.record.data), &exercises)?;
+    let lists_given = cmd.items.is_some() || cmd.variants.is_some();
+    plan_save(
+        view,
+        "routine",
+        target,
+        cmd.base_change_no,
+        scope,
+        now_ms,
+        given,
+        |given| {
+            if !given.contains_key("name") {
+                return Err(refuse("missing_field", "a new routine needs name"));
+            }
+            let defaults = json!({"short": null, "type": "full_body", "note": "", "items": [], "variants": []});
+            Ok(merged(&defaults, given))
+        },
+        |data| {
+            Ok(if lists_given {
+                drop_empty_variants(data)
+            } else {
+                data
+            })
+        },
+    )
+}
+
+pub(super) fn plan_save_rotation(
+    view: &RecordsView<'_>,
+    cmd: &RotationEdit,
+) -> Result<Planned<RotationSaved>, Fail> {
+    for id in &cmd.routine_ids {
+        let routine = if model::is_record_id(id) {
+            view.get(id)?
+        } else {
+            None
+        };
+        if !routine.is_some_and(|r| r.record.kind == "routine") {
+            return Err(refuse(
+                "bad_routine",
+                format!("{id} names no routine (list_routines)"),
+            ));
+        }
+    }
+    let id = crate::ids::seed_id("rotation", "main");
+    let stored = view.get(&id)?;
+    let given: Map<String, Value> = [("routine_ids".to_string(), json!(cmd.routine_ids))]
+        .into_iter()
+        .collect();
+    let (data, hidden) = match &stored {
+        Some(s) => (merged(&s.record.data, &given), s.record.hidden),
+        None => (Value::Object(given), false),
+    };
+    Ok(Planned {
+        writes: vec![WebWrite {
+            id: id.clone(),
+            kind: "rotation".into(),
+            hidden,
+            data,
+            base_change_no: cmd.base_change_no,
+        }],
+        answer: RotationSaved {
+            change_no: stored.map_or(0, |s| s.change_no),
+            id,
         },
     })
 }
